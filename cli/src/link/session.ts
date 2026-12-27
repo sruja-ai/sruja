@@ -1,4 +1,4 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { isRecord } from '../../../src/model/guards.ts'
 import { MAX_STRING_CHARS, shapeProblems } from '../limits.ts'
 import { revisionOf } from '../readInput.ts'
@@ -24,6 +24,7 @@ export type Pairing = { ok: true; secret: string } | { ok: false; reason: 'refus
 export type Shared = { ok: true; revision: string } | { ok: false; reason: 'refused' | 'stopped' }
 export type Held = { ok: false; reason: 'refused' | 'stopped' | 'nothing-open' | 'stale' | 'waiting' } | { ok: true; held: Suggestion }
 
+const CHALLENGE = /^[A-Za-z0-9_-]{43}$/
 const REVISION = /^sha256:[0-9a-f]{64}$/
 const digest = (text: string | Buffer) => createHash('sha256').update(text).digest()
 
@@ -161,6 +162,15 @@ class Session {
     return !this.#stopped && this.#secretHash !== null && sameSecret(secret, this.#secretHash)
   }
 
+  /**
+   * Proves to the page that this is the command it paired with, by the HMAC of its challenge keyed by the secret's hash.
+   * Returns null before the pairing, after a stop, or for a challenge that is not 32 random bytes as base64url.
+   */
+  prove(challenge: unknown): string | null {
+    if (this.#stopped || this.#secretHash === null || typeof challenge !== 'string' || !CHALLENGE.test(challenge)) return null
+    return createHmac('sha256', this.#secretHash).update(challenge).digest('base64url')
+  }
+
   share(value: unknown): Shared {
     if (this.#stopped) return { ok: false, reason: 'stopped' }
     const open = openDiagramOf(value)
@@ -187,6 +197,13 @@ class Session {
     if (this.#waiting.length >= MAX_PENDING_SUGGESTIONS) return { ok: false, reason: 'waiting' }
     this.#waiting.push(suggestion)
     return { ok: true, held: suggestion }
+  }
+
+  /** Clears the waiting suggestion made for this revision, once the person has accepted or discarded it. Returns whether one was cleared. */
+  clearSuggestion(baseRevision: unknown): boolean {
+    const before = this.#waiting.length
+    this.#waiting = this.#waiting.filter((waiting) => waiting.baseRevision !== baseRevision)
+    return this.#waiting.length < before
   }
 
   /** Ends the access now: nothing pairs or authorizes afterwards, what was shared is let go, and the listeners hear it once. */

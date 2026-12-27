@@ -74,7 +74,8 @@ export function DiagramProposal({ mine, packs, other, name }: Props & { other: M
   return <ProposalReview plan={plan} packs={packs} recheck={() => setBase(mine)} />
 }
 
-export function ProposalReview({ plan, packs, recheck }: { plan: ProposedChange; packs: readonly PackManifest[]; recheck: () => void }) {
+/** Reviews a change item by item and applies what was accepted. `onApplied` is for a review outside the comparison sheets, which close themselves. */
+export function ProposalReview({ plan, packs, recheck, onApplied }: { plan: ProposedChange; packs: readonly PackManifest[]; recheck: () => void; onApplied?: () => void }) {
   const live = useDiagram(state => state.model)
   const viewOnly = useUi(state => state.viewOnly)
   const openId = useDiagrams(state => state.id)
@@ -162,7 +163,7 @@ export function ProposalReview({ plan, packs, recheck }: { plan: ProposedChange;
 
   function apply() {
     const ui = useUi.getState()
-    if (ui.presenting || (!ui.timeline && !ui.comparing)) return
+    if (ui.presenting || (!onApplied && !ui.timeline && !ui.comparing)) return
     if (!review || !accepted.size || busy || stale || useDiagrams.getState().id !== origin) return
     if (packRegistry.activeFor(review.draft.packs).leftOut.length) {
       setNotice('Load the missing packs before applying this draft.')
@@ -172,6 +173,7 @@ export function ProposalReview({ plan, packs, recheck }: { plan: ProposedChange;
       setNotice(draftStructureProblem(plan.base, review.draft) ?? 'Could not apply this draft. Check the current diagram and editing access.')
       return
     }
+    if (onApplied) return onApplied()
     if (useUi.getState().timeline) useUi.getState().setTimeline(false)
     else useUi.getState().setComparing(false)
     useUi.getState().toast('info', 'Local draft updated. Review the questions before publishing.')
