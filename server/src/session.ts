@@ -10,7 +10,8 @@ import type { Who } from './http.ts'
  * address, and keeps those two as claims. The token itself is not kept.
  *
  * The caller is only ever the Firebase user in the bearer. Never match by email; never create a user — Firebase
- * sign-in has already done that.
+ * sign-in has already done that. The one exception is `joinGithub`, for a sign-in that Firebase refused because its
+ * address already belongs to a Google user.
  */
 
 /** A Firebase ID token in `Authorization: Bearer …`, and Google's ID token from the sign-in popup. */
@@ -34,6 +35,35 @@ export type SessionDeps = {
   /** The Firebase user, or nothing when there is none. Never created here. */
   findUser(uid: string): Promise<{ providerData: { providerId: string; uid: string }[]; customClaims?: Record<string, unknown> } | null>
   setCustomClaims(uid: string, claims: Record<string, unknown>): Promise<void>
+  /** Joins GitHub sign-ins to Google users. Absent where the service cannot tell which OAuth app a token is for. */
+  joining?: {
+    /** The enabled Firebase user with this address, or nothing when there is none. */
+    findByEmail(email: string): Promise<{ uid: string; email?: string; emailVerified: boolean; providerData: { providerId: string; uid: string; email?: string }[] } | null>
+    linkGithub(uid: string, githubId: string): Promise<void>
+  }
+}
+
+/**
+ * Adds a GitHub sign-in to the Google user with the same address, so that either opens the one account. Both Google and
+ * GitHub must have verified the address, and it must be the primary one on GitHub. Refuses with `email` when GitHub has
+ * no verified primary address, and with `word` for everything else. A GitHub sign-in still opens no Workspace link.
+ */
+export async function joinGithub(accessToken: string, deps: SessionDeps): Promise<{ ok: true } | { ok: false; error: 'word' | 'email' }> {
+  if (!deps.verifyGithub || !deps.joining) return { ok: false, error: 'word' }
+  const github = await deps.verifyGithub(accessToken)
+  if (!github) return { ok: false, error: 'word' }
+  if (!github.email) return { ok: false, error: 'email' }
+
+  const isSameEmail = (email: string | undefined) => email?.toLowerCase() === github.email
+  const user = await deps.joining.findByEmail(github.email)
+  const google = user?.providerData.filter((one) => one.providerId === 'google.com') ?? []
+  if (!user || !user.emailVerified || !isSameEmail(user.email) || google.length !== 1 || !isSameEmail(google[0]!.email)) return { ok: false, error: 'word' }
+
+  const linked = user.providerData.find((one) => one.providerId === 'github.com')
+  // Another GitHub account is there already. Replacing it would take that sign-in away from the person.
+  if (linked && linked.uid !== github.id) return { ok: false, error: 'word' }
+  if (!linked) await deps.joining.linkGithub(user.uid, github.id)
+  return { ok: true }
 }
 
 /**

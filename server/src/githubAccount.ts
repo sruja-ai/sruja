@@ -14,8 +14,11 @@ export type GithubAccount = {
   email: string | null
 }
 
-/** Returns the account behind the token, or null when GitHub refuses it or cannot be reached. */
-export async function readGithubAccount(accessToken: string, ask: typeof fetch = fetch): Promise<GithubAccount | null> {
+/**
+ * Returns the account behind the token, or null when GitHub refuses it or cannot be reached. With `clientId` it is also
+ * null for a token that GitHub gave to another OAuth app, which someone else could hold.
+ */
+export async function readGithubAccount(accessToken: string, clientId = '', ask: typeof fetch = fetch): Promise<GithubAccount | null> {
   const read = async (path: string): Promise<unknown> => {
     const response = await ask(`https://api.github.com${path}`, {
       headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${accessToken}`, 'User-Agent': 'sruja-share-service' },
@@ -23,6 +26,7 @@ export async function readGithubAccount(accessToken: string, ask: typeof fetch =
       signal: AbortSignal.timeout(WAIT),
     })
     if (!response.ok) throw new Error('GitHub refused the request')
+    if (clientId !== '' && response.headers.get('X-OAuth-Client-Id') !== clientId) throw new Error('The token is for another app')
     return response.json()
   }
   try {
