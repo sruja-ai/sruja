@@ -11,7 +11,7 @@ const accessState = vi.hoisted((): { value: Followed<LinkAccess>; refresh: Retur
 const copyTextMock = vi.hoisted(() => vi.fn(async () => true))
 
 vi.mock('react/jsx-dev-runtime', { spy: true })
-vi.mock('react', async (original) => ({ ...(await original<typeof import('react')>()), ...panelReactHooks(() => panel.slots()) }))
+vi.mock('react', async (original) => ({ ...(await original<typeof import('react')>()), ...panelReactHooks(() => panel.slots(), { ref: true }) }))
 vi.mock('../io/systemClipboard.ts', () => ({ copyText: copyTextMock }))
 vi.mock('./useFollowing.ts', () => ({ useFollowing: () => ({ ...accessState.value, refresh: accessState.refresh }) }))
 
@@ -154,5 +154,26 @@ describe('VersionReviewHandoff', () => {
     const afterRefusalCheck = textOf(panel.draw())
     expect(afterRefusalCheck).not.toContain('Version link copied')
     expect(afterRefusalCheck).toContain('Checking who can open this link')
+  })
+
+  it('drops a clipboard result that finishes after a refusal lands, even during a later check', async () => {
+    let finishCopy!: (ok: boolean) => void
+    copyTextMock.mockReturnValueOnce(new Promise<boolean>((resolve) => { finishCopy = resolve }))
+    accessState.value = { status: 'ready', refusal: null, heard: { part: 'publisher', audience: 'workspace' } }
+    panel.draw()
+    panel.click('Copy link')
+
+    accessState.value = { status: 'refused', heard: null, refusal: 'restricted' }
+    expect(textOf(panel.draw())).toContain('You can no longer open this link')
+
+    accessState.value = { status: 'loading', heard: null, refusal: null }
+    panel.draw()
+
+    finishCopy(true)
+    await Promise.resolve()
+    await Promise.resolve()
+    const html = textOf(panel.draw())
+    expect(html).not.toContain('Version link copied')
+    expect(html).toContain('Checking who can open this link')
   })
 })
