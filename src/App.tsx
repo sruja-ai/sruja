@@ -202,12 +202,16 @@ export function App() {
   }, [ready, talkOfLink])
 
   // Leave starter actions unobstructed until a person explicitly asks for a panel.
+  const picked = useUi(state => state.selected.nodes.length + state.selected.edges.length > 0)
   const blank = model.nodes.length === 0 && !model.challenge
   useEffect(() => {
     // Opening properties by touch clears the saved preference. Only a layout or content
     // transition should apply the default again, or it closes the panel just opened.
-    if (ready && !useUi.getState().panelsChosen.panel) useUi.setState({ panelOpen: !blank && !noRoom })
-  }, [blank, noRoom, ready])
+    const ui = useUi.getState()
+    if (ready && !ui.panelsChosen.panel && !(picked && noRoom)) {
+      useUi.setState({ panelOpen: !blank && !noRoom && (ui.reviewMarks || picked || Boolean(model.challenge)) })
+    }
+  }, [blank, noRoom, ready, model.challenge, picked])
 
   useTheme(theme)
   useEffect(() => {

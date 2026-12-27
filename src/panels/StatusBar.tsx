@@ -113,6 +113,9 @@ export function StatusBar() {
           {/* Keep one button mounted when the window changes width so keyboard focus survives rotation. */}
           {!labelled && ' · '}
           {reviewShowing ? <span className={questions > 0 ? 'statusbar__questions' : undefined}>{said}</span> : toQuestions}
+          {!reviewShowing && counts.proven + counts.unverified > 0 && (
+            <span> · CI blockers · {blockerWords(counts)}</span>
+          )}
           {!labelled && inSystem !== null && (
             <span className="statusbar__system" title="What the whole system asks, every diagram of it together.">
               {' · '}

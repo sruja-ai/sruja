@@ -13,6 +13,7 @@ import { linkedSystemOf } from '../../model/linkedSystems.ts'
 import { blockSummary, withoutUnknown } from '../../model/summary.ts'
 import { iconOf, isKindOf, paletteEntry } from '../../packs/resolve.ts'
 import { useDiagram } from '../../state/store.ts'
+import { showMarks } from '../../state/reviewMarks.ts'
 import { useUi } from '../../state/ui.ts'
 import { BlockIcon } from '../icons.tsx'
 import { NO_FACT, nodeFactState } from '../factState.ts'
@@ -61,12 +62,17 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
 
   // The words are broken into lines here, so that the block can be made tall enough for all of them.
   const shape = data.shape ?? 'card'
-  const presenting = useUi((state) => state.presenting !== null)
+  const marked = useUi(showMarks)
   const summary = useMemo(() => (node ? blockSummary(packs, node.type, node.props, node.evidence) : ''), [packs, node])
   const fact = useMemo(() => (node ? nodeFactState(node, packs) : NO_FACT), [node, packs])
   const lines = useMemo(() => (node ? blockLines(node.name, summary, width, shape) : NO_LINES), [node, summary, width, shape])
-  // An audience is not shown what is still unknown. The block keeps the height of all its words, so a talk never resizes it.
-  const shownSummary = useMemo(() => (presenting && node ? blockLines(node.name, withoutUnknown(summary), width, shape).summary : lines.summary), [presenting, node, summary, width, shape, lines])
+  // Measure the full summary in either mode so toggling marks never resizes a saved block.
+  const presenting = useUi(state => state.presenting !== null)
+  const shown = useMemo(() => {
+    if (presenting) return withoutUnknown(summary)
+    return !marked && node ? blockSummary(packs, node.type, node.props, node.evidence, 'stated') : summary
+  }, [marked, presenting, node, packs, summary])
+  const shownSummary = useMemo(() => (node && shown !== summary ? blockLines(node.name, shown, width, shape).summary : lines.summary), [node, shown, summary, width, shape, lines])
   const words = useMemo(
     // The font may be wider than the estimate. Whatever the browser wrapped onto a line of its own is given room too.
     () => (measured: number) => blockHeight(lines, shape, node?.locked) + Math.max(0, measured - wordsHeight(lines)),
@@ -116,7 +122,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
         shaped && `block--shaped block--${shape}`,
         selected && 'is-selected',
         !entry && 'block--unknown',
-        !presenting && fact.assumed && 'block--assumed',
+        marked && fact.assumed && 'block--assumed',
         isKindOf(packs, node.type, 'externalSystem') && 'block--external',
         node.locked && 'block--locked',
         acceptsLink && 'block--can-receive',
@@ -125,9 +131,9 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
         .filter(Boolean)
         .join(' ')}
       style={{ '--block': entry?.colour ?? 'var(--ink-400)' } as CSSProperties}
-      data-fact-state={presenting || fact.state === 'none' ? undefined : fact.state}
+      data-fact-state={!marked || fact.state === 'none' ? undefined : fact.state}
       // A line that ends in an ellipsis, because it is far too long for the block, is given whole on hover.
-      title={summary || undefined}
+      title={shown || undefined}
     >
       {shaped && <BlockOutline shape={shape} {...box} />}
       <ResizeGesture id={id} visible={selected && !node.locked && !viewOnly} minWidth={140} minHeight={52} />
@@ -219,12 +225,12 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
           {questions.count}
         </button>
       )}
-      {!presenting && fact.assumed && (
+      {marked && fact.assumed && (
         <span className="block__fact-assumed" aria-label="Assumed from unconfirmed evidence">
           assumed
         </span>
       )}
-      {!presenting && fact.unknown && (
+      {marked && fact.unknown && (
         <button
           type="button"
           className="block__fact-unknown nodrag"

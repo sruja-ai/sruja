@@ -123,6 +123,7 @@ async function captureDiagramSnapshot(page, link) {
   await page.locator('.react-flow__node').first().waitFor()
   const reviewTab = page.getByRole('tab', { name: /Review/ })
   if (await reviewTab.count()) await reviewTab.click()
+  else await page.locator('#review-trigger').click()
   await page.locator('.review').waitFor()
   return page.evaluate(async () => {
     const storageKeys = Object.keys(localStorage).filter((key) => key.startsWith('sruja')).sort()

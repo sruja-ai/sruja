@@ -322,8 +322,7 @@ async function openSaved(pick: StoredDiagram, saved: Saved, registry: Registry):
     // The steps kept with the tab for this diagram come back with it, so a reload takes nothing back.
     await useDiagram.getState().open(checked.model, keptUndo(pick.id, pick.model, checked.model))
     const tell = () => {
-      // A challenge opens on its goals; any other diagram on the review.
-      useUi.getState().setTab(checked.model.challenge ? 'challenge' : 'review')
+      useUi.getState().setDefaultTab(Boolean(checked.model.challenge))
       for (const leftOut of checked.leftOut) tellPackLeftOut(leftOut)
       tellLeftOut(pick.name, checked.warnings)
       tellOverBlockLimit(pick.name, checked.model)

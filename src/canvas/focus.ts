@@ -1,3 +1,4 @@
+import { designFindings } from './designFindings.ts'
 import { roomAtTheFoot, roomAtTheHead, roomAtTheSide, roomForWindow, roomTrimmedTo } from './fitPadding.ts'
 import { bannerBox, canvasElement, feet, floatingPanelBox, flowElement, FOOT_GAP, footStand, headStand, sideStand } from './overlays.ts'
 import { getViewportForBounds } from '@xyflow/react'
@@ -90,7 +91,7 @@ export function revealTarget(targetId: string, flow: ReactFlowInstance, model: M
 export function pressBadge(target: BadgeTarget, byKeys = false): void {
   const { findings } = useDiagram.getState()
   const id = 'node' in target ? target.node : target.edge
-  useUi.getState().showQuestions(target, questionsAbout(findings, id).map(presentationKey), byKeys)
+  useUi.getState().showQuestions(target, questionsAbout(designFindings(findings), id).map(presentationKey), byKeys)
   // A tap leaves the focus on the badge, which keeps its list up. Where the review opens over the canvas, that list would cover its cards.
   if (narrowWindow()) useUi.getState().leaveBadge(id)
 }

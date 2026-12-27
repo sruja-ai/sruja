@@ -4,7 +4,7 @@ import type { Severity } from './types.ts'
 const MAX_START_HERE = 3
 
 /** Asks for a value to be confirmed and says nothing about the design. An imported diagram asks it of nearly every block. */
-const CONFIRMATION_RULE = 'core-unconfirmed-evidence'
+export const CONFIRMATION_RULE = 'core-unconfirmed-evidence'
 
 const SEVERITY_RANK: Record<Severity, number> = {
   high: 2,
