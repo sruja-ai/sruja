@@ -23,6 +23,7 @@ Set the following service environment variables to `true` only after the prerequ
 | `DEPENDANTS` | `VITE_DEPENDANTS` | [Compatible publishers](#turning-dependants-on) |
 | `SLACK_NOTIFY` | `VITE_SLACK_NOTIFY` | [A Slack app with three scopes and a redirect URL](#private-slack-notification-of-a-review) |
 | `GITHUB_SIGN_IN` | None. The app reads it from `GET /config` | [A GitHub OAuth app in Firebase](#turning-github-sign-in-on) |
+| `MAIL_FROM` with `BREVO_API_KEY` | None | [Brevo and a verified domain](#emailing-the-owner-when-a-sign-in-is-added) |
 
 The optional teammate access scan uses `GET /s/<name>/review?view=assignments` for each owned team link. Only callers allowed to request reviews can read this list. Each outstanding assignment includes a version number and address for matching in the browser. Decisions, notes, account IDs and versions no longer in history are excluded.
 
@@ -54,6 +55,21 @@ Before turning it on, check with test accounts what Firebase does when one addre
 second. It is expected to keep the user, and so the links it owns, and to drop the GitHub sign-in, which then stops working here.
 
 To turn it off, set the switch back to `false`. Links stay stored, and GitHub accounts cannot open or change them until it is on again.
+
+### Emailing the owner when a sign-in is added
+
+Off until the service has both `BREVO_API_KEY` and `MAIL_FROM`. When it is on, the service sends one plain-text email
+when GitHub is added to an account that used Google, or Google to one that used GitHub. It goes to the verified address
+the account already had. An ordinary sign-in sends nothing. The sign-in waits at most three seconds for Brevo, and works
+when the email fails. A failure is logged as `sign-in notice not sent`, without the address, and is not tried again.
+
+1. In Brevo, authenticate the domain of `MAIL_FROM` with the DNS records it shows, and turn off open and click tracking
+   for transactional email.
+2. Let the service account of the running service read the `brevo-api-key` secret.
+3. Name Brevo in the privacy page.
+4. Give the service `BREVO_API_KEY` from that secret, and `MAIL_FROM`.
+
+To turn it off, remove `MAIL_FROM`. To change the key, add a new secret version, deploy, then delete the old key in Brevo.
 
 ## Updating an existing service
 

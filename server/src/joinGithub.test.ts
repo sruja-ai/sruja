@@ -11,9 +11,10 @@ function world(found: Found, github: { id: string; email: string | null } | null
   const linkGithub = vi.fn(async () => {})
   const findByEmail = vi.fn(async () => found)
   const verifyGithub = vi.fn(async () => github)
+  const noticeSignInAdded = vi.fn(async () => {})
   const unused = async () => { throw new Error('not asked here') }
-  const deps: SessionDeps = { verifyFirebase: unused, verifyGoogle: unused, findUser: unused, setCustomClaims: unused, verifyGithub, joining: { findByEmail, linkGithub } }
-  return { deps, linkGithub, findByEmail, verifyGithub }
+  const deps: SessionDeps = { verifyFirebase: unused, verifyGoogle: unused, findUser: unused, setCustomClaims: unused, verifyGithub, joining: { findByEmail, linkGithub }, noticeSignInAdded }
+  return { deps, noticeSignInAdded, linkGithub, findByEmail, verifyGithub }
 }
 
 describe('joining a GitHub sign-in to the Google user with the same address', () => {
@@ -24,10 +25,20 @@ describe('joining a GitHub sign-in to the Google user with the same address', ()
     expect(linkGithub).toHaveBeenCalledExactlyOnceWith('user-1', '42')
   })
 
+  it('tells the owner once the account is linked, and not when linking fails', async () => {
+    const { deps, linkGithub, noticeSignInAdded } = world(person)
+    await joinGithub('token', deps)
+    expect(noticeSignInAdded).toHaveBeenCalledExactlyOnceWith(EMAIL, 'GitHub')
+    linkGithub.mockRejectedValueOnce(new Error('Firebase'))
+    await expect(joinGithub('token', deps)).rejects.toThrow()
+    expect(noticeSignInAdded).toHaveBeenCalledOnce()
+  })
+
   it('links nothing twice', async () => {
-    const { deps, linkGithub } = world({ ...person, providerData: [google, { providerId: 'github.com', uid: '42' }] })
+    const { deps, linkGithub, noticeSignInAdded } = world({ ...person, providerData: [google, { providerId: 'github.com', uid: '42' }] })
     expect(await joinGithub('token', deps)).toEqual({ ok: true })
     expect(linkGithub).not.toHaveBeenCalled()
+    expect(noticeSignInAdded).not.toHaveBeenCalled()
   })
 
   it.each<[string, Found]>([
@@ -39,9 +50,10 @@ describe('joining a GitHub sign-in to the Google user with the same address', ()
     ['the user has two Google accounts', { ...person, providerData: [google, { ...google, uid: 'h' }] }],
     ['another GitHub account is linked', { ...person, providerData: [google, { providerId: 'github.com', uid: '7' }] }],
   ])('refuses when %s', async (_label, found) => {
-    const { deps, linkGithub } = world(found)
+    const { deps, linkGithub, noticeSignInAdded } = world(found)
     expect(await joinGithub('token', deps)).toEqual({ ok: false, error: 'word' })
     expect(linkGithub).not.toHaveBeenCalled()
+    expect(noticeSignInAdded).not.toHaveBeenCalled()
   })
 
   it.each([

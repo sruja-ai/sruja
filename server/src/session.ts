@@ -1,5 +1,6 @@
 import type { GithubAccount } from './githubAccount.ts'
 import type { Who } from './http.ts'
+import type { SignInNotice } from './signInNotice.ts'
 
 /*
  * `POST /me/session`: the app has just signed in to Firebase with Google, and still holds Google's ID token from that
@@ -41,6 +42,8 @@ export type SessionDeps = {
     findByEmail(email: string): Promise<{ uid: string; email?: string; emailVerified: boolean; providerData: { providerId: string; uid: string; email?: string }[] } | null>
     linkGithub(uid: string, githubId: string): Promise<void>
   }
+  /** Tells the owner that a sign-in was added to an account they already had. Absent where no email is set up. */
+  noticeSignInAdded?: SignInNotice
 }
 
 /**
@@ -62,7 +65,10 @@ export async function joinGithub(accessToken: string, deps: SessionDeps): Promis
   const linked = user.providerData.find((one) => one.providerId === 'github.com')
   // Another GitHub account is there already. Replacing it would take that sign-in away from the person.
   if (linked && linked.uid !== github.id) return { ok: false, error: 'word' }
-  if (!linked) await deps.joining.linkGithub(user.uid, github.id)
+  if (!linked) {
+    await deps.joining.linkGithub(user.uid, github.id)
+    await deps.noticeSignInAdded?.(github.email, 'GitHub')
+  }
   return { ok: true }
 }
 
@@ -90,6 +96,8 @@ export async function startSession(request: SessionRequest, deps: SessionDeps, n
   const hd = typeof google.hd === 'string' && google.hd !== '' ? google.hd : undefined
   // `setCustomUserClaims` replaces the whole map, so keep any claim added later and refresh only the account claims.
   const kept = { ...(user.customClaims ?? {}) }
+  // The first Google sign-in on an account that GitHub opened before.
+  const githubEmail = kept.hdSub === undefined && kept.personalGoogleSub === undefined ? kept.githubEmail : undefined
   delete kept.hd
   delete kept.hdSub
   delete kept.personalGoogle
@@ -102,6 +110,7 @@ export async function startSession(request: SessionRequest, deps: SessionDeps, n
     kept.personalGoogleSub = google.sub
   }
   await deps.setCustomClaims(caller.uid, kept)
+  if (typeof githubEmail === 'string') await deps.noticeSignInAdded?.(githubEmail, 'Google')
   return { ok: true, value: { uid: caller.uid, hd: hd ?? null } }
 }
 
