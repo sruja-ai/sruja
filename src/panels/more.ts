@@ -1,4 +1,7 @@
 import type { Watching } from '../io/share.ts'
+import type { Translate } from '../i18n/catalog.ts'
+import { switchLocale } from '../i18n/boot.ts'
+import { LOCALES, type Locale } from '../i18n/locales.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import type { Theme, UiState } from '../state/ui.ts'
 import { useUi } from '../state/ui.ts'
@@ -35,6 +38,7 @@ export type MoreAction =
   | 'toggle-review-panel'
   | 'toggle-mini-map'
   | `theme:${Theme}`
+  | `language:${Locale}`
 
 export type MoreItem = {
   label: string
@@ -89,7 +93,12 @@ export type MoreView = {
   discussion?: boolean
   /** The open diagram came from a team link, whose versions can be reviewed. */
   versionReview?: boolean
+  /** The active interface language. */
+  locale?: Locale
 }
+
+/** Language names stay in their own language, so anyone can find theirs. */
+const LOCALE_NAMES: Record<Locale, string> = { en: 'English', es: 'Español' }
 
 export const CMD = 'Ctrl/Cmd'
 
@@ -106,7 +115,7 @@ const THEMES: readonly { value: Theme; label: string; hint?: string }[] = [
   { value: 'projector', label: 'Projector', hint: 'Strong contrast, for a bright room.' },
 ]
 
-export function moreItems(view: MoreView): MoreSection[] {
+export function moreItems(view: MoreView, t: Translate): MoreSection[] {
   // A diagram without layers has no bands to hide.
   const showing: MoreItem[] = []
   if (view.hasLayers) showing.push({ label: view.layersShown ? 'Hide the layer bands' : 'Show the layer bands', action: 'toggle-bands' })
@@ -186,6 +195,14 @@ export function moreItems(view: MoreView): MoreSection[] {
       choices: true,
       items: THEMES.map((theme) => ({ label: theme.label, action: `theme:${theme.value}`, hint: theme.hint, chosen: theme.value === view.theme })),
     },
+    {
+      key: 'language',
+      title: t('language.title'),
+      // Folded like the view, so the sheet stays short: two languages are a setting, not a doorway.
+      fold: true,
+      choices: true,
+      items: LOCALES.map((code) => ({ label: LOCALE_NAMES[code], action: `language:${code}`, chosen: (view.locale ?? 'en') === code })),
+    },
     // The bands, the panels and the small map are the drawing's, which is not on show under the overview: the section goes
     // with them there, rather than standing empty.
     ...(view.overviewOpen ? [] : [{ key: 'showing', items: showing }]),
@@ -246,6 +263,10 @@ export function carryOut(action: MoreAction): void {
   }
   if (action.startsWith('theme:')) {
     ui.setTheme(action.slice('theme:'.length) as Theme)
+    return
+  }
+  if (action.startsWith('language:')) {
+    void switchLocale(action.slice('language:'.length) as Locale)
     return
   }
   if (action === 'edit-mode') {

@@ -1,4 +1,4 @@
-import type { FeedbackAnchor, FeedbackRequest, FeedbackTarget } from '../../src/io/linkFeedback.ts'
+import type { FeedbackAnchor, FeedbackRequest, FeedbackTarget, ScenarioTarget } from '../../src/io/linkFeedback.ts'
 
 export const THREAD_LIMIT = 100
 export const REPLY_LIMIT = 20
@@ -25,8 +25,17 @@ function readAnchor(value: unknown): FeedbackAnchor | null {
   if (!isRecord(value)) return null
   const { kind, diagram, question, about } = value
   const size = Object.keys(value).length
-  if (kind === 'link') return size === 1 ? { kind } : null
-  if (kind === 'diagram') return size === 2 && validId(diagram) ? { kind, diagram } : null
+  if (kind === 'link' || kind === 'diagram') {
+    const place = kind === 'link' ? { kind } as const : validId(diagram) ? { kind, diagram } as const : null
+    if (!place) return null
+    const count = kind === 'link' ? 1 : 2
+    if (size === count && value.scenario === undefined) return place
+    if (size !== count + 1 || !isRecord(value.scenario)) return null
+    const { flow, step } = value.scenario
+    if (!validId(flow) || Object.keys(value.scenario).length !== (step === undefined ? 1 : 2)) return null
+    if (step === undefined) return { ...place, scenario: { flow } }
+    return validId(step) ? { ...place, scenario: { flow, step } } : null
+  }
   if (diagram !== null && !validId(diagram)) return null
   if (kind !== 'question') {
     const target = readTarget(value)
@@ -87,9 +96,56 @@ function blockName(model: Fields, id: unknown): string | null {
   return validId(id) ? words(unique(model.nodes, id)?.name) : null
 }
 
+// The diagram reader drops repeated step ids across scenarios, including parallel actions.
+// A repeated id could change the selected step or its displayed position.
+function distinctSteps(flows: unknown): boolean {
+  if (!Array.isArray(flows)) return false
+  const seen = new Set<string>()
+  const pending: unknown[] = flows.filter(isRecord).map((one) => one.steps)
+  while (pending.length) {
+    const steps = pending.pop()
+    if (!Array.isArray(steps)) continue
+    for (const step of steps) {
+      if (!isRecord(step) || typeof step.id !== 'string') continue
+      if (seen.has(step.id)) return false
+      seen.add(step.id)
+      if (Array.isArray(step.parallel)) pending.push(step.parallel)
+    }
+  }
+  return true
+}
+
+// Match stepsOf on the published JSON. Parallel actions share their containing step.
+function scenarioWords(model: Fields, target: ScenarioTarget): string | null {
+  const flow = unique(model.flows, target.flow)
+  const name = words(flow?.name)
+  if (!flow || !name || !Array.isArray(flow.steps)) return null
+  if (target.step === undefined) return name
+  if (!distinctSteps(model.flows)) return null
+  let steps: unknown[] = flow.steps
+  if (flow.base !== undefined) {
+    const base = validId(flow.base) && unique(model.flows, flow.base)
+    if (!base || !Array.isArray(base.steps)) return null
+    let end = base.steps.length
+    if (flow.branchAfter !== undefined) {
+      const branch = validId(flow.branchAfter) && unique(base.steps, flow.branchAfter)
+      if (!branch) return null
+      end = base.steps.indexOf(branch) + 1
+    }
+    steps = [...base.steps.slice(0, end), ...steps]
+  }
+  for (const step of steps) {
+    if (!isRecord(step) || !validId(step.id) ||
+        typeof step.caption !== 'string' || typeof step.type !== 'string') return null
+  }
+  const step = unique(steps, target.step)
+  return step ? words(`Step ${steps.indexOf(step) + 1} · ${name}`) : null
+}
+
 /** Copies only words found in the named version. Diagram ids are mandatory in bundles and absent in a single model. */
 export function targetWords(json: string, anchor: FeedbackAnchor): string | null {
-  if (anchor.kind === 'link') return 'Whole link'
+  if (anchor.kind === 'link' && !anchor.scenario) return 'Whole link'
+  const diagram = anchor.kind === 'link' ? null : anchor.diagram
   let file: unknown
   try {
     file = JSON.parse(json)
@@ -97,10 +153,10 @@ export function targetWords(json: string, anchor: FeedbackAnchor): string | null
     return null
   }
   if (!isRecord(file) || (file.diagrams !== undefined && file.nodes !== undefined)) return null
-  const entry = anchor.diagram === null ? undefined : unique(file.diagrams, anchor.diagram)
-  const model = file.diagrams === undefined && anchor.diagram === null ? file : entry?.model
+  const entry = diagram === null ? undefined : unique(file.diagrams, diagram)
+  const model = file.diagrams === undefined && diagram === null ? file : entry?.model
   if (!isRecord(model) || !Array.isArray(model.nodes)) return null
-  if (anchor.kind === 'diagram') return words(entry?.name)
+  if (anchor.kind === 'link' || anchor.kind === 'diagram') return anchor.scenario ? scenarioWords(model, anchor.scenario) : words(entry?.name)
   // A question key is opaque here. Only the page knows the rules that generated it.
   const target = anchor.kind === 'question' ? anchor.about : anchor
   if (!target) return entry ? words(entry.name) : 'Whole diagram'

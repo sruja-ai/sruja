@@ -10,7 +10,7 @@ import { edge, model, node } from '../testing/fixtures.ts'
 import { fakeTeamService } from '../testing/teamService.ts'
 import { useUi } from '../state/ui.ts'
 import { openThreadPlace } from './discussionOpen.ts'
-import { askPlaces } from './discussionPlaces.ts'
+import { askPlaces, questionAnchor } from './discussionPlaces.ts'
 import { placeOf } from './discussionWords.ts'
 
 vi.mock('../io/importExport.ts', { spy: true })
@@ -113,4 +113,32 @@ it('says why a version cannot be asked about', async () => {
   expect(await askPlaces(LINK, 1, 'leaf', NOTHING)).toContain('Version 1 could not be read here')
   shareFetchIs(() => Promise.reject(new TypeError('offline')))
   expect(await askPlaces(LINK, 1, 'leaf', NOTHING)).toContain('did not answer')
+})
+
+it('opens the inherited step of a scenario in the version a reader tested', async () => {
+  const diagram = { ...bundle('Orders').diagrams[1]!.model, flows: [
+    { id: 'base', name: 'Buy', steps: [{ id: 'pay', type: 'note', caption: 'Pay once' }] },
+    { id: 'retry', name: 'Retry', base: 'base', steps: [{ id: 'again', type: 'note', caption: 'Retry once' }] },
+  ] }
+  const publish = { title: 'Shop', days: 30 as const, note: '', summary: '' }
+  expect((await sendTeamShare(LINK, { ...publish, lastSeen: 2, diagram }, 'ana')).ok).toBe(true)
+  const places = await askPlaces(LINK, 3, 'copy', NOTHING)
+  if (typeof places === 'string') throw new Error(places)
+  const place = places.find((one) => one.scenarios)!
+  expect(questionAnchor(place, '', '')).toBeNull()
+  expect(questionAnchor(place, 'base', 'again')).toBeNull()
+  expect(questionAnchor(place, 'base', '')).toEqual({ kind: 'link', scenario: { flow: 'base' } })
+  const anchor = questionAnchor(place, 'retry', 'pay')!
+  const before = await fetchLinkFeedback(LINK, 'ana')
+  if (!before.ok) throw new Error(before.reason)
+  expect((await sendLinkFeedback(LINK, { action: 'start', version: 3, anchor, linkMadeAt: before.value.linkMadeAt, text: 'Is it safe to retry?' }, 'ana')).ok).toBe(true)
+  expect((await sendTeamShare(LINK, { ...publish, lastSeen: 3, diagram: bundle('Different') }, 'ana')).ok).toBe(true)
+  const after = await fetchLinkFeedback(LINK, 'ana')
+  if (!after.ok) throw new Error(after.reason)
+  const thread = after.value.threads[0]!
+  expect(thread.words).toBe('Step 1 · Retry')
+  expect(placeOf(thread, [])).toBe('Scenario step · Version 3, an earlier one')
+  useUi.getState().setDiscussion(true)
+  await openThreadPlace(LINK, thread)
+  expect(useUi.getState()).toMatchObject({ tab: 'flows', panelOpen: true, flowId: 'retry', stepId: 'pay', discussion: false })
 })

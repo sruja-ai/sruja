@@ -18,6 +18,7 @@ export type MaintenanceCategory =
   | 'changed'
   | 'stale'
   | 'never-reviewed'
+  | 'check-review-date'
   | 'no-comparison'
   | 'owner'
   | 'incomplete'
@@ -51,6 +52,7 @@ const LENS_OF: Record<MaintenanceCategory, Lens> = {
   changed: 'changes',
   stale: 'about',
   'never-reviewed': 'about',
+  'check-review-date': 'about',
   'no-comparison': 'about',
   owner: 'about',
   incomplete: 'about',
@@ -59,7 +61,7 @@ const LENS_OF: Record<MaintenanceCategory, Lens> = {
 /** The order the reasons are asked for in the queue's filter, and the words each filter says. */
 export const MAINTENANCE_CATEGORIES: readonly MaintenanceCategory[] = [
   'proven', 'unverified', 'overdue-control', 'expired-exception', 'deployment-drift',
-  'changed', 'stale', 'never-reviewed', 'no-comparison', 'owner', 'incomplete',
+  'changed', 'stale', 'never-reviewed', 'check-review-date', 'no-comparison', 'owner', 'incomplete',
 ]
 
 export const MAINTENANCE_LABEL: Record<MaintenanceCategory, string> = {
@@ -71,6 +73,7 @@ export const MAINTENANCE_LABEL: Record<MaintenanceCategory, string> = {
   changed: 'Changed since review',
   stale: '90-day review overdue',
   'never-reviewed': 'Never reviewed',
+  'check-review-date': 'Check review date',
   'no-comparison': 'Review comparison unavailable',
   owner: 'Missing owner',
   incomplete: 'Incomplete or partial',
@@ -92,6 +95,7 @@ function reasonsOf(drawing: PortfolioDrawing): MaintenanceReason[] {
   if (drawing.changes > 0) push('changed', many(drawing.changes, 'change since review', 'changes since review'))
   if (drawing.review === 'Overdue') push('stale', 'Reviewed more than 90 days ago')
   if (drawing.review === 'Never reviewed') push('never-reviewed', 'Never reviewed')
+  if (drawing.review === 'Check review date') push('check-review-date', 'Check review date')
   if (drawing.comparisonMissing) push('no-comparison', 'Review comparison unavailable')
   if (drawing.incomplete) push('incomplete', 'Incomplete scan')
   // A missing or partial deployment record is a reason, never a clean answer: what was not read

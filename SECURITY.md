@@ -2,9 +2,20 @@
 
 ## Reporting a vulnerability
 
-Please do not open a public issue for a security problem. From the repository's **Security** tab, choose **Report a vulnerability**. Only the maintainers can read what is written there.
+[Report a vulnerability privately on GitHub](https://github.com/sruja-ai/sruja/security/advisories/new).
+Keep the details out of public issues and pull requests.
+
+Include the affected version or commit, steps to reproduce, what you expected and what happened.
+Use a minimal example with invented data. Remove credentials, private diagrams and live share links.
 
 Report files or links that cause the app to lose work, expose data or stop responding. Please also report unauthorized access to stored diagrams or data retained beyond its expiry.
+
+### What happens next
+
+Maintainers acknowledge the report in the private thread, check the impact and ask for any
+missing details. Follow up there if you have not heard back within a week. Fix timing depends
+on severity and the work needed to verify the fix. Please agree on a disclosure date with the
+maintainers before publishing details so users have time to update.
 
 ## Who can read a diagram
 
@@ -17,4 +28,5 @@ The [local MCP server](docs/security/mcp.md) reads files the operator grants. It
 
 ## Supported versions
 
-Only the default branch receives fixes.
+Security fixes go to `main`. Older releases do not receive backports. If you run your own copy,
+update to a commit or release that includes the fix and redeploy the affected components.

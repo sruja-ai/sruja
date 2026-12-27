@@ -14,6 +14,7 @@ import type { Model } from '../model/types.ts'
 import { groupPalette, iconOf, paletteEntry, searchPalette, startersOf, suggestionsFor } from '../packs/resolve.ts'
 import type { Offered } from '../packs/resolve.ts'
 import type { PaletteEntry, Starter } from '../packs/types.ts'
+import { useT } from '../i18n/useT.ts'
 import { useDiagram } from '../state/store.ts'
 import { dropIn } from '../state/starters.ts'
 import { useUi } from '../state/ui.ts'
@@ -54,6 +55,7 @@ export function Palette({
   placeAt,
   connectFrom,
 }: PaletteProps = {}) {
+  const t = useT()
   const packs = useDiagram((state) => state.packs)
   const model = useDiagram((state) => state.model)
   const recent = useUi((state) => state.recent)
@@ -167,7 +169,7 @@ export function Palette({
   const showNext = () => {
     const aside = list.current
     const head = header.current
-    const section = aside?.querySelector<HTMLElement>('[aria-label="Likely next"]')
+    const section = aside?.querySelector<HTMLElement>('[data-next-section]')
     if (!aside || !head || !section) return
     const under = head.getBoundingClientRect().bottom + (Number.parseFloat(getComputedStyle(head).marginBottom) || 0)
     aside.scrollTo({ top: aside.scrollTop + section.getBoundingClientRect().top - under, behavior: 'smooth' })
@@ -177,20 +179,20 @@ export function Palette({
     <aside
       ref={list}
       className={popover ? 'palette palette--popover' : 'palette'}
-      aria-label="Blocks"
+      aria-label={t('palette.blocks')}
       onKeyDown={onKeyDown}
     >
       <header ref={header} className="palette__header">
         <div className="palette__bar">
           {onBack && (
-            <button type="button" className="palette__back" onClick={onBack} aria-label="Back to quick search">
+            <button type="button" className="palette__back" onClick={onBack} aria-label={t('palette.backToSearch')}>
               <ArrowLeft size={14} aria-hidden="true" />
-              <span>Quick search</span>
+              <span>{t('palette.quickSearch')}</span>
             </button>
           )}
-          <h2 className="panel-title">Blocks</h2>
+          <h2 className="panel-title">{t('palette.blocks')}</h2>
           {(onDismiss ?? onClose) && (
-            <IconButton label="Close blocks" onClick={() => (onDismiss ?? onClose)?.()}>
+            <IconButton label={t('palette.close')} onClick={() => (onDismiss ?? onClose)?.()}>
               <X size={16} />
             </IconButton>
           )}
@@ -200,10 +202,10 @@ export function Palette({
           <p className="panel-hint palette__hint">
             {next.length > 0 ? (
               <button type="button" className="link-button palette__cue" onClick={showNext}>
-                What usually comes after it is at the end of this list.
+                {t('palette.nextCue')}
               </button>
             ) : (
-              'Drag onto the canvas, or click to add.'
+              t('palette.dragHint')
             )}
           </p>
           <label className="palette__search">
@@ -211,8 +213,8 @@ export function Palette({
             <input
               id="palette-search"
               type="search"
-              placeholder="Find a block"
-              aria-label="Find a block"
+              placeholder={t('palette.findBlock')}
+              aria-label={t('palette.findBlock')}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
@@ -224,7 +226,7 @@ export function Palette({
         {searching ? (
           matches.length === 0 ? (
             <p className="palette__empty" role="status">
-              No block matches "{query.trim()}".
+              {t('palette.noMatch', { query: query.trim() })}
             </p>
           ) : (
             <ul className="palette__items">
@@ -245,8 +247,8 @@ export function Palette({
         ) : (
           <>
             {starters.length > 0 && (
-              <section className="palette__group" aria-label="Start from a piece">
-                <h3 className="palette__category">Start from a piece</h3>
+              <section className="palette__group" aria-label={t('palette.startFromPiece')}>
+                <h3 className="palette__category">{t('palette.startFromPiece')}</h3>
                 <ul className="palette__items">
                   {starters.map((starter) => (
                     <StarterItem key={`${starter.packId}:${starter.id}`} starter={starter} onAdd={addStarter} />
@@ -275,8 +277,8 @@ export function Palette({
             ))}
 
             {next.length > 0 && (
-              <section className="palette__group palette__group--next" aria-label="Likely next">
-                <h3 className="palette__category">Likely next</h3>
+              <section className="palette__group palette__group--next" aria-label={t('palette.likelyNext')} data-next-section>
+                <h3 className="palette__category">{t('palette.likelyNext')}</h3>
                 <ul className="palette__items">
                   {next.map(({ entry, reasons, joinedTo }) => (
                     <PaletteItem
@@ -286,7 +288,7 @@ export function Palette({
                       onAdd={addBeside}
                       detail={reasons[0]}
                       tip={reasons.join(' ')}
-                      aria={`Add ${entry.label}, joined to ${joinedTo}`}
+                      aria={t('palette.nextNamed', { name: entry.label, joinedTo })}
                       draggable={!connectFrom}
                       onDragStart={onDragStart}
                       onDragEnd={onDragEnd}
@@ -300,7 +302,7 @@ export function Palette({
       </Fragment>
 
       <footer className="palette__packs">
-        {`Packs: ${packNames} · `}
+        {t('palette.packs', { names: packNames })}
         <button
           type="button"
           className="link-button"
@@ -312,7 +314,7 @@ export function Palette({
             onClose?.()
           }}
         >
-          change
+          {t('palette.change')}
         </button>
       </footer>
     </aside>
@@ -341,9 +343,10 @@ function PaletteItem({
   onDragStart: (event: DragEvent, type: string) => void
   onDragEnd: (event: DragEvent, type: string) => void
 }) {
+  const t = useT()
   const packs = useDiagram((state) => state.packs)
   const shape = shapeOf(model, entry.type)
-  const hover = tip ?? (entry.description ? `${entry.label}: ${entry.description}` : `Add a ${entry.label.toLowerCase()}`)
+  const hover = tip ?? (entry.description ? `${entry.label}: ${entry.description}` : t('palette.addGeneric', { name: entry.label.toLowerCase() }))
   return (
     <li
       className="palette__item"
@@ -351,7 +354,7 @@ function PaletteItem({
       onDragStart={(event: DragEvent) => onDragStart(event, entry.type)}
       onDragEnd={(event: DragEvent) => onDragEnd(event, entry.type)}
     >
-      <button type="button" className="palette__button" onClick={() => onAdd(entry.type)} title={hover} aria-label={aria ?? `Add ${entry.label}`}>
+      <button type="button" className="palette__button" onClick={() => onAdd(entry.type)} title={hover} aria-label={aria ?? t('palette.addNamed', { name: entry.label })}>
         <span className="palette__icon" style={{ '--block': entry.colour } as CSSProperties}>
           {shape !== 'card' && <ShapeGlyph shape={shape} />}
           {entry.type === 'searchIndex' ? <Search size={16} aria-hidden="true" /> : <BlockIcon icon={iconOf(packs, entry.type)} size={16} />}
@@ -368,6 +371,7 @@ function PaletteItem({
 
 /** A piece of a diagram to drop in whole. Click to add it at the current target position. */
 function StarterItem({ starter, onAdd }: { starter: Offered<Starter>; onAdd: (starter: Offered<Starter>) => void }) {
+  const t = useT()
   return (
     <li className="palette__item">
       <button
@@ -375,16 +379,14 @@ function StarterItem({ starter, onAdd }: { starter: Offered<Starter>; onAdd: (st
         className="palette__button"
         onClick={() => onAdd(starter)}
         title={`${starter.name}: ${starter.description ?? ''}`}
-        aria-label={`Add ${starter.name}`}
+        aria-label={t('palette.addNamed', { name: starter.name })}
       >
         <span className="palette__icon palette__icon--piece">
           <Layers size={16} aria-hidden="true" />
         </span>
         <span className="palette__text">
           <span className="palette__label">{starter.name}</span>
-          <span className="palette__detail">
-            {starter.diagram.nodes.length} {starter.diagram.nodes.length === 1 ? 'block' : 'blocks'}
-          </span>
+          <span className="palette__detail">{t('palette.starterBlocks', { count: starter.diagram.nodes.length })}</span>
         </span>
       </button>
     </li>
