@@ -1,10 +1,21 @@
-import type { ShareDb, ShareDoc, ShareProjection } from '../src/shareDb.ts'
+import type { LiveDb } from '../src/live/liveDb.ts'
+import type { ShareDoc, ShareProjection } from '../src/shareDb.ts'
 
 /*
  * The version methods run against a fake db, so these run without an emulator. The fake keeps every document in one
  * map keyed by its whole path, and
  * `collectionGroup` scans every collection path that ends in the name.
  */
+
+/** The fake also watches documents the way Firestore does, for the live sessions, with two handles a test uses to stand for an instance that skipped a delivery. */
+export type FakeDb = LiveDb & {
+  /** A whole path here is not delivered to its watchers until `release` names it. */
+  held: Set<string>
+  /** How many times each path has been delivered to a watcher. */
+  deliveries: Map<string, number>
+  /** Delivers a held path as it is now, the way Firestore catches up. */
+  release(path: string): void
+}
 
 /** A fake doc carries the whole path it was made for, which the ShareDoc face does not speak of. */
 type FakeDoc = ShareDoc & { key: string }
@@ -21,11 +32,30 @@ class FakeSnapshot {
 }
 type FakeProjection = ShareProjection & { path: string; fields: string[] }
 type ReadResult = Awaited<ReturnType<ShareDoc['get'] | ShareProjection['get']>>
+type Watcher = { fields: readonly string[]; tell: ((data: Record<string, unknown> | null) => void)[] }
 
 /** A fake db. `txGot` — when given — collects the whole path of every doc a transaction read through `tx.get`. */
-export function aFakeDb(txGot?: string[]): ShareDb {
+export function aFakeDb(txGot?: string[]): FakeDb {
   const docs = new Map<string, Record<string, unknown>>()
   const deleteField = Symbol('delete field')
+  const watchers = new Map<string, Watcher>()
+  const held = new Set<string>()
+  const deliveries = new Map<string, number>()
+  /** Tells the watchers of a path, a moment later as Firestore does, what it holds now. A held path is not told. */
+  const deliver = (key: string) => {
+    queueMicrotask(() => {
+      const watcher = watchers.get(key)
+      if (!watcher || held.has(key)) return
+      deliveries.set(key, (deliveries.get(key) ?? 0) + 1)
+      const data = docs.get(key)
+      for (const tell of watcher.tell) tell(data === undefined ? null : only(data, watcher.fields))
+    })
+  }
+  const notify = (key: string) => deliver(key)
+  const release = (key: string) => {
+    held.delete(key)
+    deliver(key)
+  }
   /** Every document of one collection path, keyed by its last path segment. */
   const under = (path: string) =>
     [...docs.entries()]
@@ -43,7 +73,7 @@ export function aFakeDb(txGot?: string[]): ShareDb {
     if (op === '>=') return kept >= value
     return false
   }
-  const only = (data: Record<string, unknown>, fields: string[]) => {
+  const only = (data: Record<string, unknown>, fields: readonly string[]) => {
     const picked: Record<string, unknown> = {}
     for (const field of fields) picked[field] = data[field]
     return picked
@@ -59,16 +89,32 @@ export function aFakeDb(txGot?: string[]): ShareDb {
       },
       async set(data: Record<string, unknown>) {
         docs.set(key, data)
+        notify(key)
       },
       async delete(only) {
         if (only && docs.get(key) !== only.lastUpdateTime) throw Object.assign(new Error('Changed since'), { code: 9 })
         docs.delete(key)
+        notify(key)
       },
     }
   }
 
-  const db: ShareDb = {
+  const db: FakeDb = {
     deleteField,
+    held,
+    deliveries,
+    release,
+    watch(collection, id, fields, onData) {
+      const key = `${collection}/${id}`
+      const watcher = watchers.get(key) ?? { fields, tell: [] }
+      watchers.set(key, watcher)
+      watcher.tell.push(onData)
+      release(key)
+      return () => {
+        watcher.tell = watcher.tell.filter((one) => one !== onData)
+        if (watcher.tell.length === 0) watchers.delete(key)
+      }
+    },
     collection(name: string) {
       return {
         doc: (id: string) => makeDoc(name, id),
@@ -202,6 +248,7 @@ export function aFakeDb(txGot?: string[]): ShareDb {
         for (const [key, data] of written) {
           if (data === null) docs.delete(key)
           else docs.set(key, data)
+          notify(key)
         }
         return said
       }

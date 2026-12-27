@@ -23,6 +23,7 @@ Set the following service environment variables to `true` only after the prerequ
 | `DEPENDANTS` | `VITE_DEPENDANTS` | [Compatible publishers](#turning-dependants-on) |
 | `SLACK_NOTIFY` | `VITE_SLACK_NOTIFY` | [A Slack app with three scopes and a redirect URL](#private-slack-notification-of-a-review) |
 | `GITHUB_SIGN_IN` | None. The app reads it from `GET /config` | [A GitHub OAuth app in Firebase](#turning-github-sign-in-on) |
+| `LIVE_SESSIONS` | None yet. The app reads it from `GET /config` | [A live session of a team link](#live-sessions-of-a-team-link) |
 | `MAIL_FROM` with `BREVO_API_KEY` | None | [Brevo and a verified domain](#emailing-the-owner-when-a-sign-in-is-added) |
 
 The optional teammate access scan uses `GET /s/<name>/review?view=assignments` for each owned team link. Only callers allowed to request reviews can read this list. Each outstanding assignment includes a version number and address for matching in the browser. Decisions, notes, account IDs and versions no longer in history are excluded.
@@ -524,6 +525,97 @@ the documents behind when it stops a link, so turn writing on in a later change,
 
 After that, do not roll back past the version that added reviews. Turn writing off or roll forward with a fix
 instead; both keep the decisions that exist.
+
+### Live sessions of a team link
+
+Off until the service environment has `LIVE_SESSIONS=true`. Until then `/s/<name>/live` is a path that is not there,
+an upgrade of it is refused with 404, and `GET /config` says nothing of it. Behind it the owner of a team link shows
+the diagram as they are changing it to readers of the link, until they end it. Nothing of it is a version: publishing
+stays its own press, and the session's documents are kept beside the links, in a collection of their own.
+
+**Who.** Only the current owner may start the session, from the tab that started it. While that tab holds the
+session, a second tab of the owner is refused with 4009 `taken`, and no other socket may write a frame, not even
+the owner's own reader socket. Readers opt in themselves, with the checks opening the link makes: a removed reader
+is closed at once. An anonymous or sealed link has no session. The time the link was made (`linkMadeAt`) names the
+exact link, as every change to a link does: a link made again under the id is another one, and the old session is
+nothing on it.
+
+**The socket.** `wss://<service>/s/<name>/live`, opened from a page in `ALLOWED_ORIGINS`. Anything else is refused
+with 403 before the handshake, since a socket has no CORS to lean on. A browser cannot put a header on a socket, so
+the sign-in is the first message, within ten seconds, and no token is ever in a URL, a header, a log or a document:
+
+| First message | Who | Then |
+| --- | --- | --- |
+| `{"type":"start","token":"<Firebase ID token>","linkMadeAt":"…"}` | The owner | `{"type":"started","session":"…"}`, or closed 4003 `forbidden`, 4004 `unknown` or 4009 `taken`. |
+| `{"type":"join","token":"…","linkMadeAt":"…","session":"…"}` | A reader | `{"type":"joined","session":"…","n":<last frame>}`, then the snapshot and the changes kept after it, or closed. `session` is optional: with it, only that session is joined. |
+
+When the token runs out the service asks `{"type":"renew"}` and closes with 4001 a socket that does not answer
+`{"type":"renew","token":"…"}` within sixty seconds, or that answers with another account's token. A renew asks
+Firebase about the token, so a socket may ask five times in five seconds.
+
+**Frames.** The owner sends `{"type":"frame","n":1,"snapshot":{…}}` first, with the whole diagram as a shared copy
+carries it, then `{"type":"frame","n":2,"changes":[…]}` with what changed since the frame before, or another snapshot.
+`n` counts the frames of the session one at a time: a frame sent again is `refused stale`, one that skips a number is
+`refused gap`, and changes before any snapshot are `refused base`. Every frame kept is answered `{"type":"ack","n":k}`;
+a refused one is not kept, so its number stays free to be sent again. The other refusals are `fast` (past fifteen
+frames a second, after a burst of thirty), `size`, `shape` and `private`. The service bounds a frame and looks through
+it for what a shared copy leaves out — `policyRecords`, `externalLinks`, and an evidence entry with more than its
+`origin` and `tool` (`LIVE_PRIVATE_FIELDS` in `src/io/liveSession.ts`) — and does not read the diagram. What a change
+holds is the app's to say: it is one object with an `op` of `add`, `move`, `edit`, `connect` or `delete`.
+
+Readers receive `{"type":"snapshot","session":"…","n":k,"diagram":{…}}` and
+`{"type":"changes","session":"…","n":k,"changes":[…]}`. A reader keeps the last number it was sent and ignores
+anything older. `{"type":"end"}` from the owner ends the session; so does its socket going. Everyone is told
+`{"type":"ended","reason":"owner" | "access" | "link" | "expired" | "limit" | "lease" | "shutdown"}` and then
+closed, with 4000 `ended`, 4003 `forbidden` (a reader who lost the link) or 1001 (the service stopping). A reader
+that is more than 1 MiB behind on its socket is closed with 4008 `refused`, so one slow reader holds nobody up.
+
+The bounds, all in `src/io/liveSession.ts`: fifteen frames a second after a burst of thirty; changes of 32 KiB and
+100 entries at most; a message of `SHARE_MAX_BYTES` and 4 KiB at most; a session of fifty-five minutes and 30,000
+frames; 100 readers on one link on one instance; 500 sockets on an instance.
+
+**What is kept.** `liveSessions/{name}` is the session: its id, the link's time and owner, the writer's key, the
+number of the last frame, how many there were, the last sixteen frames of changes as one JSON string, whether a
+snapshot was asked for, how it ended, and `expiresAt`. `liveSessions/{name}:base` is the snapshot, when there is one.
+A link's own document, its versions, decisions and discussions are never written by a session, and `deleteTeam`
+knows nothing of the collection: a stopped link ends its session by the watch below, and the TTL takes the documents.
+
+**Across instances.** Each instance with a socket on a link watches two documents: the link (its access fields) and
+the session. So a frame kept by the owner's instance reaches readers on any other, and a reader removed, an owner
+changed or a link stopped is seen at once by every instance holding one of its sockets. A Firestore listener cannot
+ask for some of a document's fields, which is why the snapshot is a document of its own: the watched document stays
+small, and a snapshot is read once per snapshot per instance, whatever the readers. A reader that joins late, or an
+instance whose watch skipped a delivery, is brought up to date by the sixteen kept changes; where they no longer reach
+back, the instance sets `wantBase` on the session and the owner's instance asks the owner for a snapshot
+(`{"type":"snapshot-please","after":k}`). No frame reads the link.
+
+**Lease.** The writer's instance moves `expiresAt` forward every thirty seconds, and with every frame. After ninety
+seconds without that, as a crashed instance leaves it, the next instance to notice ends the session (`lease`) and the
+owner may start another. A session ends by its minutes or frames at `limit`.
+
+**Cost.** A join is one token check, two reads in one round trip (the session and its snapshot), and the two watches
+per link per instance. A frame is one transaction on the writer's instance (one read, one write) and one listener
+delivery on each other instance. Measured on the emulator with two instances and forty frames: 3 ms at the median
+and at the 95th percentile from the owner's socket to a reader on the other instance, 45 and 43 deliveries in all on
+the two instances, and no read of the snapshot after the join. The emulator is one machine; production adds
+Firestore's round trip, which is to be measured before any rollout.
+
+`server/src/live/ws.ts` is the WebSocket server. Node has a client and no server, and no library was added: it is the
+handshake and the frames of RFC 6455 with every client frame masked, text only and within a bound, behind
+`LiveTransport`, so a library could take its place without the sessions changing.
+
+#### Turning live sessions on
+
+Off by default. Before setting `LIVE_SESSIONS=true` on the service:
+
+1. Make the TTL that removes ended sessions a day later: `gcloud firestore fields ttls update expiresAt --collection-group=liveSessions --enable-ttl --project "$PROJECT_ID"`. `setup.sh` does not make it yet.
+2. Set the switch on the running service, for example `gcloud run services update "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --update-env-vars LIVE_SESSIONS=true`. `setup.sh` replaces the environment list when it deploys, so set it again after a run of it.
+3. Cloud Run carries WebSockets and ends every request at its timeout, sixty minutes at the most. A session is capped below that; a socket cut by the platform ends its session, and the owner starts another.
+
+With the switch on, `GET /config` says `liveSessions: true`, and `GET /s/<name>/live` answers anyone who may open the
+link with `{"live":{"session":"…","startedAt":"…","n":k}}` or `{"live":null}`. Turning it off again is a new
+deployment: an old instance ends its sockets as it stops (`shutdown`), a new one refuses upgrades, and the TTL removes
+what is left. Rolling back to a service from before this one is safe: it never reads the collection.
 
 ### Private Slack notification of a review
 

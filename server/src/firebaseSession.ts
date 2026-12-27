@@ -20,7 +20,7 @@ export function sessionDeps(googleClientId: string, githubSignIn = false, github
   /** Who a GitHub sign-in is for. The Google claims of the same user are left out: they were given to another sign-in. */
   async function githubCaller(decoded: DecodedIdToken): Promise<Who | null> {
     if (!githubSignIn) return null
-    const said = { uid: decoded.uid, signInProvider: 'github.com' }
+    const said = { uid: decoded.uid, signInProvider: 'github.com', tokenExp: decoded.exp }
     const ids: unknown = decoded.firebase?.identities?.['github.com']
     const sub = Array.isArray(ids) && ids.length === 1 ? (ids[0] as unknown) : undefined
     if (typeof sub !== 'string' || sub === '') return null
@@ -81,6 +81,7 @@ export function sessionDeps(googleClientId: string, githubSignIn = false, github
           ...(personalGoogle ? { personalGoogle: true } : {}),
           ...(needsSession ? { needsSession: true } : {}),
           authTime: decoded.auth_time,
+          tokenExp: decoded.exp,
           signInProvider: decoded.firebase?.sign_in_provider,
           email: decoded.email,
           emailVerified: decoded.email_verified === true,

@@ -1,0 +1,158 @@
+import { describe, expect, it } from 'vitest'
+import { LIVE_LIMITS } from '../../../src/io/liveSession.ts'
+import { aFakeDb } from '../../test/shareDb.ts'
+import { LIVE_COLLECTION, WATCH_FIELDS, askForSnapshot, endSession, readBase, readSession, renewLease, sessionOf, startSession, writeFrame } from './liveRecords.ts'
+
+/* The two documents a live session is, beside the links: started, written, ended and read on the fake database. */
+
+const START = Date.UTC(2026, 11, 27)
+const DAY = 86_400_000
+const LINK = 'live000000000001'
+const BASE = `${LINK}:base`
+const link = { mode: 'team' as const, ownerUid: 'ana', teamDomain: 'example.org', createdAt: new Date(START) }
+const lease = LIVE_LIMITS.leaseSeconds * 1000
+const changes = (n: number) => ({ ok: true as const, n, changes: [{ op: 'move', layout: { a: { x: n } } }] })
+const snapshot = (n: number) => ({ ok: true as const, n, snapshot: `{"version":1,"n":${n}}` })
+
+async function world() {
+  let at = START
+  const db = aFakeDb()
+  const linkData = (createdAt = START) => ({ mode: 'team', ownerUid: 'ana', teamDomain: 'example.org', createdAt: new Date(createdAt), expiresAt: new Date(createdAt + 30 * DAY), diagramJson: '{"version":1}' })
+  await db.collection('shares').doc(LINK).set(linkData())
+  const now = () => new Date(at)
+  const start = (writer: string, as = link) => startSession(db, LINK, as, 'ana', writer, now(), lease)
+  const frame = (writer: string, kept: { ok: true; n: number; snapshot?: string; changes?: unknown[] }) => writeFrame(db, LINK, writer, kept, now(), lease)
+  const stored = async () => (await db.collection(LIVE_COLLECTION).doc(LINK).get()).data?.()
+  const base = async () => (await db.collection(LIVE_COLLECTION).doc(BASE).get()).data?.()
+  return { db, now, start, frame, stored, base, linkData, wait: (ms: number) => { at += ms } }
+}
+
+describe('the session documents', () => {
+  it('starts a session for the owner of a live link, and refuses a second writer while the lease holds', async () => {
+    const { start, stored, base, db } = await world()
+    const first = await start('writer-1')
+    expect(first).toMatchObject({ ownerUid: 'ana', writer: 'writer-1', n: 0, count: 0, baseN: 0, wantBase: false, recent: [], linkMadeAt: new Date(START), expiresAt: new Date(START + lease) })
+    expect((first as { id: string }).id).toMatch(/^[0-9a-f-]{36}$/)
+    expect(await start('writer-2')).toBe('taken')
+    expect(await readSession(db, LINK)).toEqual(first)
+    // The session document holds no token and no diagram, and there is no snapshot yet.
+    expect(Object.keys((await stored())!).sort()).toEqual(['baseN', 'count', 'expiresAt', 'id', 'linkMadeAt', 'n', 'ownerUid', 'recentJson', 'startedAt', 'wantBase', 'writer'])
+    expect(await base()).toBeUndefined()
+    // The same writer, on the link as it was, starts its session again.
+    expect(await start('writer-1')).toMatchObject({ writer: 'writer-1', n: 0 })
+    expect(await readSession(db, LINK)).toMatchObject({ n: 0 })
+  })
+
+  it('refuses to start for someone who is not the owner, or on a link that expired, stopped or was made again', async () => {
+    const { db, start, wait, linkData } = await world()
+    expect(await startSession(db, LINK, link, 'ben', 'w', new Date(START), lease)).toBe('gone')
+    expect(await start('w', { ...link, createdAt: new Date(START + 1) })).toBe('gone')
+    wait(31 * DAY)
+    expect(await start('w')).toBe('gone')
+    wait(-31 * DAY)
+    await db.collection('shares').doc(LINK).delete()
+    expect(await start('w')).toBe('gone')
+    await db.collection('shares').doc(LINK).set(linkData(START + DAY))
+    expect(await start('w')).toBe('gone')
+    expect(await readSession(db, LINK)).toBeNull()
+  })
+
+  it('takes over a session whose lease ran out', async () => {
+    const { start, stored, wait, now } = await world()
+    await start('writer-1')
+    wait(lease + 1)
+    expect(await start('writer-2')).toMatchObject({ writer: 'writer-2', n: 0 })
+    expect(await stored()).toMatchObject({ expiresAt: new Date(now().getTime() + lease) })
+  })
+
+  it('keeps a snapshot as the base of its own document and the last ring of changes after it, and ends a session past its limits', async () => {
+    const { start, frame, stored, base, wait, db } = await world()
+    await start('writer-1')
+    expect(await frame('writer-1', snapshot(1))).toBe('ok')
+    for (let n = 2; n <= 20; n++) expect(await frame('writer-1', changes(n))).toBe('ok')
+    const doc = (await stored())!
+    expect(doc).toMatchObject({ n: 20, baseN: 1, count: 20, wantBase: false })
+    expect(JSON.parse(doc.recentJson as string).map((one: { n: number }) => one.n)).toEqual([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20])
+    expect(await base()).toEqual({ n: 1, baseJson: '{"version":1,"n":1}', expiresAt: new Date(START + DAY) })
+    const whole = (await readSession(db, LINK))!
+    expect(whole.recent).toHaveLength(LIVE_LIMITS.ring)
+    expect(whole.base).toEqual({ n: 1, diagram: { version: 1, n: 1 } })
+    expect(await readBase(db, LINK)).toEqual({ n: 1, diagram: { version: 1, n: 1 } })
+    // Only the writer keeps the session.
+    expect(await frame('writer-2', changes(21))).toBe('gone')
+    expect(await frame('writer-1', snapshot(21))).toBe('ok')
+    expect(await stored()).toMatchObject({ n: 21, baseN: 21, count: 21, recentJson: '[]' })
+    expect(await base()).toMatchObject({ n: 21, baseJson: '{"version":1,"n":21}' })
+    // Past its minutes, the next frame ends the session instead of being kept.
+    wait(LIVE_LIMITS.minutes * 60_000)
+    expect(await frame('writer-1', changes(22))).toBe('limit')
+    expect(await stored()).toMatchObject({ end: 'limit', endedAt: new Date(START + LIVE_LIMITS.minutes * 60_000), n: 21, recentJson: '[]' })
+  })
+
+  it('ends a session at its limit of frames', async () => {
+    const { start, frame, stored, db } = await world()
+    await start('writer-1')
+    await frame('writer-1', snapshot(1))
+    // The count is written on the document, so the limit is reached without sending every frame.
+    await db.collection(LIVE_COLLECTION).doc(LINK).set({ ...(await stored()), count: LIVE_LIMITS.frames })
+    expect(await frame('writer-1', changes(2))).toBe('limit')
+    expect(await stored()).toMatchObject({ end: 'limit', n: 1 })
+  })
+
+  it('ends only for the writer, or for a lease that ran out, and leaves no diagram behind', async () => {
+    const { db, start, frame, stored, base, wait } = await world()
+    const first = (await start('writer-1')) as { id: string }
+    await frame('writer-1', snapshot(1))
+    expect(await endSession(db, LINK, { writer: 'writer-2' }, 'owner', new Date(START))).toBe(false)
+    expect(await endSession(db, LINK, { writer: 'writer-1', id: 'another' }, 'owner', new Date(START))).toBe(false)
+    expect(await endSession(db, LINK, { leaseOut: true }, 'lease', new Date(START))).toBe(false)
+    expect(await stored()).toMatchObject({ n: 1 })
+    expect(await base()).toBeDefined()
+    // Another instance finds the lease run out, whoever held it.
+    wait(lease + 1)
+    expect(await endSession(db, LINK, { leaseOut: true }, 'lease', new Date(START + lease + 1))).toBe(true)
+    const ended = (await stored())!
+    expect(ended).toMatchObject({ end: 'lease', endedAt: new Date(START + lease + 1), expiresAt: new Date(START + lease + 1 + DAY), recentJson: '[]' })
+    expect(await base()).toBeUndefined()
+    expect(await readSession(db, LINK)).toMatchObject({ end: 'lease' })
+    expect((await readSession(db, LINK))!.base).toBeUndefined()
+    // Ended once, it stays as it ended.
+    expect(await endSession(db, LINK, { writer: 'writer-1', id: first.id }, 'owner', new Date(START + lease + 2))).toBe(false)
+    expect(await frame('writer-1', changes(2))).toBe('gone')
+    expect(await askForSnapshot(db, LINK, first.id, new Date(START + lease + 2))).toBe(false)
+    expect(await renewLease(db, LINK, 'writer-1', new Date(START + lease + 2), lease)).toBe(false)
+  })
+
+  it('renews the lease only for the writer, and asks for a snapshot once until one comes', async () => {
+    const { db, start, frame, stored, wait, now } = await world()
+    const session = (await start('writer-1')) as { id: string }
+    await frame('writer-1', snapshot(1))
+    wait(1000)
+    expect(await renewLease(db, LINK, 'writer-2', now(), lease)).toBe(false)
+    expect(await renewLease(db, LINK, 'writer-1', now(), lease)).toBe(true)
+    expect((await stored())!.expiresAt).toEqual(new Date(START + 1000 + lease))
+    expect(await askForSnapshot(db, LINK, 'another', now())).toBe(false)
+    expect(await askForSnapshot(db, LINK, session.id, now())).toBe(true)
+    expect(await askForSnapshot(db, LINK, session.id, now())).toBe(false)
+    expect(await stored()).toMatchObject({ wantBase: true })
+    await frame('writer-1', snapshot(2))
+    expect(await stored()).toMatchObject({ wantBase: false, baseN: 2 })
+    // A frame of changes leaves the request standing.
+    expect(await askForSnapshot(db, LINK, session.id, now())).toBe(true)
+    await frame('writer-1', changes(3))
+    expect(await stored()).toMatchObject({ wantBase: true, n: 3 })
+  })
+
+  it('reads nothing from a document that is not a session, and a watch sees the ring but never the snapshot', async () => {
+    expect(sessionOf(null)).toBeNull()
+    expect(sessionOf({})).toBeNull()
+    expect(sessionOf({ id: 'x', ownerUid: 'a', n: 1 })).toBeNull()
+    expect(sessionOf({ id: 'x', ownerUid: 'a', n: 1, baseN: 1, recentJson: '{' })).toBeNull()
+    expect(sessionOf({ id: 'x', ownerUid: 'a', n: 1, baseN: 1, recentJson: '[{"n":2}, {"changes":[]}]', end: 'nonsense' })).toMatchObject({ n: 1, recent: [] })
+    const { db, start, frame } = await world()
+    await start('w')
+    await frame('w', snapshot(1))
+    const seen = await new Promise<Record<string, unknown> | null>((resolve) => db.watch(LIVE_COLLECTION, LINK, WATCH_FIELDS, resolve))
+    expect(Object.keys(seen!).sort()).toEqual([...WATCH_FIELDS].sort())
+  })
+})
