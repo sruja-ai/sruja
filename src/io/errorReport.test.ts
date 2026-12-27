@@ -2,12 +2,14 @@ import { describe, expect, it, vi } from 'vitest'
 import { createErrorReporter, stackFramesIn } from './errorReport.ts'
 
 const DSN = 'https://publickey@o1.ingest.us.sentry.io/42'
+const LOADED = new Set(['index-Ab_1-x', 'index-a', 'a', 'b'].map((name) => `https://sruja.ai/assets/${name}.js`))
+const isLoaded = (url: string) => LOADED.has(url)
 const SECRET = 'Payroll-Migration-Secret'
 
 function reporterOn(hostname: string, dsn: string | undefined = DSN) {
   const send = vi.fn<(url: string, body: string) => void>()
   const origin = `https://${hostname}`
-  return { send, report: createErrorReporter({ dsn, release: 'abc123', hostname, origin, send }) }
+  return { send, report: createErrorReporter({ dsn, release: 'abc123', hostname, origin, isLoaded, send }) }
 }
 
 function errorWith(message: string, stack: string, name = 'Error'): Error {
@@ -26,7 +28,7 @@ describe('createErrorReporter', () => {
     const [url, body] = send.mock.calls[0]!
     expect(url).toBe('https://o1.ingest.us.sentry.io/api/42/envelope/?sentry_key=publickey&sentry_version=7')
     const event = JSON.parse(body.split('\n')[2]!)
-    expect(Object.keys(event).sort()).toEqual(['environment', 'event_id', 'exception', 'fingerprint', 'level', 'platform', 'release', 'tags', 'timestamp'])
+    expect(Object.keys(event).sort()).toEqual(['environment', 'exception', 'level', 'platform', 'release', 'tags', 'timestamp'])
     expect(event).toMatchObject({ release: 'abc123', environment: 'sruja.ai', tags: { code: 'render-crash' } })
     expect(event.exception.values).toEqual([
       {
@@ -51,6 +53,25 @@ describe('createErrorReporter', () => {
     report('uncaught', error)
     expect(send).toHaveBeenCalledTimes(1)
     expect(send.mock.calls[0]!.join('\n')).not.toContain(SECRET)
+  })
+
+  it('sends no file name taken from a message that changed after the stack was made', () => {
+    const { report, send } = reporterOn('sruja.ai')
+    const error = new Error(`bad\n    at https://sruja.ai/assets/${SECRET}.js:1:2`)
+    void error.stack
+    error.message = 'redacted'
+    report('uncaught', error)
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('sends only a known error type when the name changes between reads', () => {
+    const { report, send } = reporterOn('sruja.ai')
+    const error = errorWith('x', '')
+    let reads = 0
+    Object.defineProperty(error, 'name', { get: () => ((reads += 1) === 1 ? 'TypeError' : SECRET) })
+    report('render-crash', error)
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(send.mock.calls[0]![1]).not.toContain(SECRET)
   })
 
   it.each(['localhost', 'sruja-ai.github.io', 'sruja.example.com', 'evil-sruja.ai'])('sends nothing from %s', (hostname) => {
@@ -103,6 +124,6 @@ describe('createErrorReporter', () => {
 describe('stackFramesIn', () => {
   it('reads Firefox and Safari stacks, oldest call first', () => {
     const error = errorWith('x', 'save@https://sruja.ai/assets/a.js:1:2\n@https://sruja.ai/assets/b.js:3:4\n')
-    expect(stackFramesIn(error, 'https://sruja.ai').map((frame) => [frame.lineno, frame.colno])).toEqual([[3, 4], [1, 2]])
+    expect(stackFramesIn(error, 'https://sruja.ai', isLoaded).map((frame) => [frame.lineno, frame.colno])).toEqual([[3, 4], [1, 2]])
   })
 })

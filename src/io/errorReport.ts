@@ -14,6 +14,8 @@ type ReporterSettings = {
   release: string
   hostname: string
   origin: string
+  /** Whether this page has loaded the file at an address. */
+  isLoaded: (url: string) => boolean
   send: (url: string, body: string) => void
 }
 
@@ -21,21 +23,20 @@ const HOSTED_SITES = new Set(['sruja.ai', 'app.sruja.ai'])
 const MAX_REPORTS_PER_PAGE = 5
 const MAX_FRAMES = 30
 
-/** An error's name can be set to any text, so only the built-in ones are sent. */
-const KNOWN_ERROR_TYPES = new Set(['TypeError', 'RangeError', 'ReferenceError', 'SyntaxError', 'URIError', 'EvalError', 'AggregateError'])
+/** An error's name can be set to any text, so only the common built-in ones are sent. */
+const KNOWN_ERROR_TYPES = new Set(['TypeError', 'RangeError', 'ReferenceError', 'SyntaxError'])
 
-/** Returns the positions in Sruja's own built files that an error's stack names, oldest call first. */
-export function stackFramesIn(error: unknown, origin: string): StackFrame[] {
-  if (!(error instanceof Error) || typeof error.stack !== 'string') return []
-  // Chrome starts the stack with the message, whose lines could look like stack lines.
-  const messageAt = error.message ? error.stack.indexOf(error.message) : -1
-  const calls = messageAt < 0 ? error.stack : error.stack.slice(messageAt + error.message.length)
+/**
+ * Returns the positions in Sruja's own built files that an error's stack names, oldest call first. A stack can repeat
+ * the error's message, whose text could look like a file, so only files this page has loaded are accepted.
+ */
+export function stackFramesIn(error: unknown, origin: string, isLoaded: (url: string) => boolean): StackFrame[] {
+  const stack = error instanceof Error ? error.stack : undefined
+  if (typeof stack !== 'string') return []
   const frames: StackFrame[] = []
-  for (const line of calls.split('\n')) {
-    const address = /(?:^|[\s(@])(https?:\/\/[^\s()@]+):(\d+):(\d+)\)?$/.exec(line)
-    if (!address) continue
-    const [, filename = '', lineno, colno] = address
-    if (!filename.startsWith(`${origin}/assets/`) || !/^[\w.-]+\.js$/.test(filename.slice(`${origin}/assets/`.length))) continue
+  for (const line of stack.split('\n')) {
+    const [, filename = '', lineno, colno] = /(?:^|[\s(@])(https?:\/\/[^\s()@]+\.js):(\d+):(\d+)\)?$/.exec(line) ?? []
+    if (!filename.startsWith(`${origin}/assets/`) || !isLoaded(filename)) continue
     frames.push({ filename, lineno: Number(lineno), colno: Number(colno), in_app: true })
     if (frames.length === MAX_FRAMES) break
   }
@@ -52,33 +53,32 @@ function envelopeUrl(dsn: string | undefined): string | null {
  * Returns a function that reports an error. It does nothing without a DSN or away from the hosted site, sends each
  * distinct error once, and never throws.
  */
-export function createErrorReporter({ dsn, release, hostname, origin, send }: ReporterSettings): (code: ErrorCode, error: unknown) => void {
+export function createErrorReporter({ dsn, release, hostname, origin, isLoaded, send }: ReporterSettings): (code: ErrorCode, error: unknown) => void {
   const url = HOSTED_SITES.has(hostname) ? envelopeUrl(dsn) : null
   const reported = new Set<string>()
   return (code, error) => {
     if (!url || reported.size >= MAX_REPORTS_PER_PAGE) return
     try {
-      const frames = stackFramesIn(error, origin)
+      const frames = stackFramesIn(error, origin, isLoaded)
       // Browser extensions throw into the page too. Their errors name none of Sruja's files.
       if (code === 'uncaught' && frames.length === 0) return
-      const type = error instanceof Error && KNOWN_ERROR_TYPES.has(error.name) ? error.name : 'Error'
+      // Read once: a getter could answer differently the second time.
+      const name = error instanceof Error ? error.name : ''
+      const type = KNOWN_ERROR_TYPES.has(name) ? name : 'Error'
       const newest = frames.at(-1)
       const key = `${code} ${type} ${newest ? `${newest.filename}:${newest.lineno}:${newest.colno}` : ''}`
       if (reported.has(key)) return
       reported.add(key)
-      const eventId = crypto.randomUUID().replaceAll('-', '')
       const event = {
-        event_id: eventId,
         timestamp: Date.now() / 1000,
         platform: 'javascript',
         level: 'error',
         release,
         environment: hostname,
         tags: { code },
-        fingerprint: ['{{ default }}', code],
         exception: { values: [{ type, value: code, ...(frames.length > 0 && { stacktrace: { frames } }) }] },
       }
-      send(url, [{ event_id: eventId }, { type: 'event' }, event].map((part) => JSON.stringify(part)).join('\n'))
+      send(url, [{ event_id: crypto.randomUUID().replaceAll('-', '') }, { type: 'event' }, event].map((part) => JSON.stringify(part)).join('\n'))
     } catch {
       // Reporting an error must never cause another one.
     }
@@ -96,6 +96,7 @@ export const reportAppError = createErrorReporter({
   release: (import.meta.env.VITE_BUILD_COMMIT as string | undefined) || 'unknown',
   hostname: globalThis.location?.hostname ?? '',
   origin: globalThis.location?.origin ?? '',
+  isLoaded: (url) => performance.getEntriesByName(url).length > 0,
   send: sendReport,
 })
 
