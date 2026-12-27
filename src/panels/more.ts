@@ -33,6 +33,7 @@ export type MoreAction =
   | 'share'
   | 'publish'
   | 'edit-mode'
+  | 'account'
   | 'toggle-bands'
   | 'toggle-blocks-panel'
   | 'toggle-review-panel'
@@ -93,6 +94,8 @@ export type MoreView = {
   discussion?: boolean
   /** The open diagram came from a team link, whose versions can be reviewed. */
   versionReview?: boolean
+  /** What the account row says, where the bar has no room for the account button. */
+  account?: { label: string; hint?: string }
   /** The active interface language. */
   locale?: Locale
 }
@@ -127,11 +130,12 @@ export function moreItems(view: MoreView, t: Translate): MoreSection[] {
     ? { label: 'Save', action: 'download', shortcut: `${CMD}+S`, hint: `To "${view.file.name}" on ${view.file.label}` }
     : { label: 'Download', action: 'download', shortcut: `${CMD}+S`, hint: 'The diagram as a file' }
 
-  const phoneItems: MoreItem[] = [
-    ...(view.sharing ? [view.publishOffer
+  const offTheBar: MoreItem[] = [
+    ...(view.phone && view.sharing ? [view.publishOffer
       ? { label: 'Publish', action: 'publish' as const }
       : { label: 'Share', action: 'share' as const }] : []),
-    ...(!view.overviewOpen ? [{ label: view.viewOnly ? 'Edit diagram' : 'View only', action: 'edit-mode' as const }] : []),
+    ...(view.phone && !view.overviewOpen ? [{ label: view.viewOnly ? 'Edit diagram' : 'View only', action: 'edit-mode' as const }] : []),
+    ...(view.account ? [{ ...view.account, action: 'account' as const }] : []),
   ]
 
   // Keep advanced tools and themes folded until requested. Starting and opening are the Library's,
@@ -141,7 +145,7 @@ export function moreItems(view: MoreView, t: Translate): MoreSection[] {
   return [
     // On a phone the bar has no room to name Share, and Publish has no other opener, so Share/Publish stays
     // in this sheet on both Diagram and Overview. The switch between looking and drawing belongs only to the drawing.
-    ...(view.phone && phoneItems.length > 0 ? [{ key: 'phone', items: phoneItems }] : []),
+    ...(offTheBar.length > 0 ? [{ key: 'phone', items: offTheBar }] : []),
     {
       key: 'file',
       title: 'File',
@@ -239,8 +243,8 @@ export function carryOut(action: MoreAction): void {
     ui.setMorePage('file-links')
     return
   }
-  if (action === 'challenges') {
-    ui.setMorePage('challenges')
+  if (action === 'challenges' || action === 'account') {
+    ui.setMorePage(action)
     return
   }
   const openSheet = SHEETS[action]

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
 import { listWatching, sharingOn } from '../io/share.ts'
+import { followAccount, signedInAs } from '../state/account.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
 import { unseenCount } from './more.ts'
@@ -15,19 +16,19 @@ export function useUnseenWatched(): void {
   const library = useUi((state) => state.library)
   const sharing = useUi((state) => state.sharing)
   const reviewing = useUi((state) => state.versionReview)
-  const [uid, setUid] = useState(() => firebaseAuth().current()?.uid ?? null)
+  const [owner, setOwner] = useState(() => ownerOf(firebaseAuth().current()))
 
   useEffect(() => {
-    if (sharingOn()) return firebaseAuth().whenChanged((who) => setUid(who?.uid ?? null))
+    if (sharingOn()) return followAccount((account) => setOwner(ownerOf(signedInAs(account))))
   }, [])
-  // The count belongs to one account, so it goes when that account does.
+  // The count belongs to one sign-in, so it goes when that sign-in does.
   useEffect(() => () => {
     useUi.getState().setUnseenWatched(0)
     useUi.getState().setWaitingReviews(0)
-  }, [uid])
+  }, [owner])
 
   useEffect(() => {
-    if (!sharingOn() || uid === null) return
+    if (!sharingOn() || owner === null) return
     let live = true
     void (async () => {
       const token = await firebaseAuth().idToken()
@@ -38,12 +39,12 @@ export function useUnseenWatched(): void {
     return () => {
       live = false
     }
-  }, [uid, openId, library, sharing])
+  }, [owner, openId, library, sharing])
 
   useEffect(() => {
     // The switch is read directly, so that a build with it off leaves the request out. See onDemandSheets.ts.
     if (import.meta.env.VITE_VERSION_REVIEW !== '1') return
-    if (!sharingOn() || uid === null || library || reviewing) return
+    if (!sharingOn() || owner === null || library || reviewing) return
     let live = true
     void (async () => {
       const [{ fetchWaitingReviews }, token] = await Promise.all([import('../io/teamReview.ts'), firebaseAuth().idToken()])
@@ -54,5 +55,5 @@ export function useUnseenWatched(): void {
     return () => {
       live = false
     }
-  }, [uid, library, reviewing])
+  }, [owner, library, reviewing])
 }

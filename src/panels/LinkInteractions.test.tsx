@@ -2,7 +2,7 @@ import type { DependencyList, EffectCallback, ReactNode } from 'react'
 import { jsxDEV } from 'react/jsx-dev-runtime'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { firebaseAuth, firebaseAuthIs } from '../io/firebaseAuth.ts'
+import { firebaseAuth, ownerOf, firebaseAuthIs } from '../io/firebaseAuth.ts'
 import { shareFetchIs, shareServiceIs } from '../io/share.ts'
 import { noteShare, shareOf } from '../io/shareRecords.ts'
 import { useDiagrams } from '../state/diagrams.ts'
@@ -74,7 +74,7 @@ function settings(initial = row, access: LinkAccess | null = null) {
       hooks.reset()
       active = hooks
       try {
-        return LinkSettingsBody({ row: current, onClose, access: { uid: firebaseAuth().current()?.uid ?? null, access, busy: false, trouble: null, retryable: false, change: () => {}, retry: () => {} } })
+        return LinkSettingsBody({ row: current, onClose, access: { uid: firebaseAuth().current()?.uid ?? null, signIn: ownerOf(firebaseAuth().current()), access, busy: false, trouble: null, retryable: false, change: () => {}, retry: () => {} } })
       } finally {
         active = undefined
       }

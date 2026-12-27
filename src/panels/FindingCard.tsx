@@ -10,8 +10,10 @@ import { findingKey, type Finding } from '../rules/types.ts'
 import { blockingLabel, severityLabel } from '../rules/severity.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { AnswerForm } from './AnswerForm.tsx'
+import { answeredButBlocking } from './answerEffect.ts'
 import { CommentTime } from './CommentTime.tsx'
-import { TextAreaField, TextField } from './fields.tsx'
+import { TextField } from './fields.tsx'
 import { FindingInputsList } from './FindingInputsList.tsx'
 import { QuestionRecords } from './QuestionRecords.tsx'
 import { PolicyControl } from './PolicyControl.tsx'
@@ -82,22 +84,13 @@ export function FindingCard({
   // A question asked of several things opens to list them. One put aside starts open, so each can be brought back.
   const several = question.findings.length > 1
   const shown = putAside || open
-  const { setDismissed, setDismissalNote, addComment, removeComment } = useDiagram.getState()
+  const stillBlocks = answeredButBlocking(question)
+  const { setDismissed, setDismissalNote, removeComment } = useDiagram.getState()
   const { toast } = useUi.getState()
-  // The words being written are kept in the review's store, by the key the comment would be kept under: in a phone window
-  // the review of a card's own press goes away while the words are still unsaid, and they are to come back with it, not
-  // to be lost without warning. They are given up when the answer is saved, or drawn back out of the form.
+  // The answer being written is kept in the review's store, so it survives the review closing on a phone and the form closing.
   const draft = useUi((state) => state.reviewDrafts[questionKey(question)])
   const answering = draft?.answering ?? false
-  const answerWords = draft?.words ?? ''
-  const remembered = useUi((state) => state.author)
-  const answerWho = draft?.who ?? remembered
-  const answerForm = useRef<HTMLDivElement>(null)
-  // Opening the form puts the focus in the answer, where the words go. It is done when the form opens and not on every draw, so
-  // the focus stays where the person carries it in the form: to their name, or to the button that saves.
-  useEffect(() => {
-    if (answering) answerForm.current?.querySelector('textarea')?.focus()
-  }, [answering])
+  const hasDraft = !answering && (draft?.words ?? '').trim() !== ''
   // The why and the suggestion of the question, opened on demand and put away again.
   const [localOpen, setLocalOpen] = useState(revealReason !== undefined)
   const whyOpen = reason?.open ?? localOpen
@@ -119,26 +112,9 @@ export function FindingCard({
   // about: the reason is read, and the properties are the next thing asked of. A question about several things is not
   // about the first of them, so there the ways wait in its why, one for each of them by name — the picked one among them
   // keeps its own way on the card, and the why offers the rest, so any of them is reached from here and not by a detour
-  // over the canvas.
-  const propertiesOf = picked ?? (!several && whyOpen ? question.findings[0] : undefined)
+  // over the canvas. An answer does not change the design, so the way to change it is also offered beside one.
+  const propertiesOf = picked ?? (!several && (whyOpen || (answering && !putAside) || answer) ? question.findings[0] : undefined)
   const whyOffers = several && whyOpen ? question.findings.filter((finding) => finding !== picked) : []
-  // The words go into the kept draft as they are written; drawing the form back out of the row gives them up.
-  const writeDraft = (words: string, who: string, open: boolean) =>
-    useUi.getState().setReviewDraft(questionKey(question), open || words !== '' || who !== '' ? { words, who, answering: open } : undefined)
-
-  // The words answer the question: they are kept as a comment pinned to it, so the question leaves
-  // the open ones, sits under Answered, and its answer goes with the file, the design notes, the map
-  // and the block's own panel. An answer belongs to the question, however the card came out.
-  const saveAnswer = () => {
-    // Read from the fields: they update the draft on blur, and a tap in Firefox does not blur them before the click.
-    const said = (answerForm.current?.querySelector('textarea')?.value ?? answerWords).trim()
-    const who = (answerForm.current?.querySelector('input')?.value ?? answerWho).trim()
-    if (said === '') return
-    addComment(questionKey(question), who === '' ? 'Someone' : who, said)
-    useUi.getState().setAuthor(who)
-    useUi.getState().setReviewDraft(questionKey(question), undefined)
-  }
-
   // Putting the whole question aside is one step, so one undo brings the whole of it back.
   const putAsideAll = () => {
     setDismissed(keys, true)
@@ -210,17 +186,18 @@ export function FindingCard({
                 <button
                   type="button"
                   className="finding__action finding__action--answer"
-                  aria-label={several ? 'Answer these with a comment' : 'Answer with a comment'}
-                  title="Answer"
+                  aria-label={hasDraft ? 'Continue your answer' : several ? 'Answer these with a comment' : 'Answer with a comment'}
+                  title={hasDraft ? 'Continue answer' : 'Answer'}
                   aria-expanded={answering}
                   onClick={() => {
-                    // Drawing the form back out of the row gives the words up: nothing is left half-kept without the form.
-                    if (answering) useUi.getState().setReviewDraft(questionKey(question), undefined)
-                    else writeDraft(answerWords, answerWho, true)
+                    // Closing the form keeps the words. Only Cancel gives them up.
+                    const kept = useUi.getState().reviewDrafts[questionKey(question)]
+                    const { author, setReviewDraft } = useUi.getState()
+                    setReviewDraft(questionKey(question), { words: kept?.words ?? '', who: kept?.who ?? author, answering: !answering })
                   }}
                 >
                   <MessageCircleQuestionMark size={14} aria-hidden="true" />
-                  Answer
+                  {hasDraft ? 'Continue answer' : 'Answer'}
                 </button>
                 <button
                   type="button"
@@ -239,15 +216,7 @@ export function FindingCard({
       </div>
       {/* The answer is written where Answer stands: the form opens under the row, and the why and what else the card
           holds follow it. */}
-      {!answer && answering && !putAside && (
-        <div className="finding__answer-form" ref={answerForm}>
-          <TextAreaField label="The answer" value={answerWords} placeholder="The decision, for the design notes" onChange={(said) => writeDraft(said, answerWho, true)} />
-          <TextField label="Your name" value={answerWho} placeholder="Who is answering" onChange={(said) => writeDraft(answerWords, said, true)} />
-          <button type="button" className="link-button" onClick={saveAnswer}>
-            Save answer
-          </button>
-        </div>
-      )}
+      {!answer && answering && !putAside && <AnswerForm question={question} />}
       {whyOpen && (
         <div className="finding__details">
           <span className="finding__kind-detail">{label}</span>
@@ -302,23 +271,26 @@ export function FindingCard({
       )}
       {answer && (
         <div className="finding__answer">
+          {stillBlocks !== null && <p className="finding__answer-blocks">{stillBlocks}</p>}
           <p className="finding__answer-words">{answer.text}</p>
           <span className="comments__meta">
             <span className="comments__author">{answer.author}</span>
             <CommentTime at={answer.at} />
           </span>
-          <button type="button" className="link-button" onClick={() => removeComment(answer.id)}>
-            Take the answer away
-          </button>
-          {!several && question.findings[0] !== undefined && (
-            <button
-              type="button"
-              className="link-button"
-              onClick={() => useDiagram.getState().addDecision(question.findings[0]!.targetId, { statement: answer.text, context: question.question })}
-            >
-              Keep this answer as a decision
+          <div className="finding__answer-actions">
+            <button type="button" className="link-button" onClick={() => removeComment(answer.id)}>
+              Take the answer away
             </button>
-          )}
+            {!several && question.findings[0] !== undefined && (
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => useDiagram.getState().addDecision(question.findings[0]!.targetId, { statement: answer.text, context: question.question })}
+              >
+                Keep this answer as a decision
+              </button>
+            )}
+          </div>
         </div>
       )}
     </li>

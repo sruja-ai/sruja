@@ -18,6 +18,7 @@ import { openWatched } from './linkOpen.ts'
 
 const as = (over: Partial<AuthApi> = {}): AuthApi => ({
   available: true,
+  signInWithGithub: async () => null,
   async signInWithGoogle() {
     return null
   },
@@ -149,17 +150,17 @@ describe('My links', () => {
   // review's cards are.
   it('asks the sign-in once more when the try again is pressed, and the auth marks a session that would not start', () => {
     const [links] = Object.values(import.meta.glob<string>('./MyLinks.tsx', { eager: true, query: '?raw', import: 'default' }))
-    const [auth] = Object.values(import.meta.glob<string>('../io/firebaseAuth.ts', { eager: true, query: '?raw', import: 'default' }))
+    const [claims] = Object.values(import.meta.glob<string>('../io/accountClaims.ts', { eager: true, query: '?raw', import: 'default' }))
 
     // The try again signs in once more, and the links are read back for whoever is in then.
-    expect(links).toMatch(/const tryAgain = async[\s\S]*?await firebaseAuth\(\)\.signInWithGoogle\(\)[\s\S]*?showLinks\(await readLinks\(\)\)/)
+    expect(links).toMatch(/const tryAgain = async[\s\S]*?await firebaseAuth\(\)\.signInWithGoogle\(\)[\s\S]*?showLinks\(await readLinks\(\)/)
     // It asks once at a time: while a try stands, the press is held.
     expect(links).toMatch(/disabled=\{trying\}/)
     expect(links).toMatch(/Trying…/)
     // A try that lands where the last one did says so, where the press was made.
     expect(links).toMatch(/setSaid\(after\?\.sessionFailed/)
     // And a sign-in whose session would not start is marked, so the sheet can say why team links stay off.
-    expect(auth).toMatch(/sessionFailed: true/)
+    expect(claims).toMatch(/sessionFailed: true/)
   })
 })
 

@@ -18,15 +18,19 @@ This writes both plugins and their marketplaces to `dist-plugins/`.
 ## Who needs it
 
 People who draw, review and change architecture together with an agent. If you
-only read diagrams, you do not need the plugin: open sruja.ai, choose
+only read diagrams, you do not need the plugin: open app.sruja.ai, choose
 **Import existing system**, then **Sruja file**, and open
 `architecture/system.json`.
 
 ## What it installs
 
 - A skill named `sruja` that tells the agent the steps: read
-  `architecture/context.md` first, map the project into `architecture/system.json`,
-  record where each fact came from, review, and report what needs a decision.
+  `architecture/context.md` first, check recorded context before changing code in
+  a mapped part (and stop to ask if a change would contradict an accepted
+  decision), map the project into `architecture/system.json`, record where each
+  fact came from, review, and report what needs a decision. Keep one home for
+  decisions: the agent offers to move decisions from `architecture/context.md`
+  into the diagram only with explicit human confirmation.
 - The bundled Sruja command-line tool, which the agent runs from your project
   folder.
 

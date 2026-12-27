@@ -1,5 +1,6 @@
 import { createHmac, createHash } from 'node:crypto'
 import type { Firestore } from '@google-cloud/firestore'
+import { faultText } from './http.ts'
 
 /*
  * Twenty shares a minute from one address. The address is hashed before it is named, so no raw IP is kept. Each minute
@@ -36,7 +37,7 @@ export function firestoreLimiter(db: Firestore, now: () => number = Date.now, ha
         })
       } catch (error) {
         // The limiter is a brake, not the lock on the door. Sharing continues without it.
-        console.error('upload limiter unavailable, allowing the share', error)
+        console.error('upload limiter unavailable, allowing the share', faultText(error))
         return { success: true }
       }
     },

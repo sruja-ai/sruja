@@ -30,6 +30,7 @@ import { Toolbar } from './Toolbar.tsx'
 /** A stand-in of the sign-in, as the My links tests keep one. */
 const as = (over: Partial<AuthApi> = {}): AuthApi => ({
   available: true,
+  signInWithGithub: async () => null,
   async signInWithGoogle() {
     return null
   },

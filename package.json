@@ -1,7 +1,7 @@
 {
   "name": "sruja",
   "private": true,
-  "version": "0.14.0",
+  "version": "0.15.0",
   "type": "module",
   "description": "Draw a cloud backend system from building blocks and get the design-review questions worth answering before the design meeting.",
   "license": "MIT OR Apache-2.0",
@@ -32,6 +32,7 @@
     "compare": "node scripts/compare-diagrams.ts",
     "check:cli": "tsc -p tsconfig.cli.json",
     "build:cli": "node scripts/build-cli.mjs",
+    "build:home": "node scripts/build-home.mjs",
     "build:plugins": "node scripts/build-plugins.mjs",
     "cli": "node cli/src/main.ts",
     "report:invariants": "node cli/src/writeInvariantReport.ts",

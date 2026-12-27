@@ -314,4 +314,106 @@ describe('read-only system context', () => {
     expect(detail.trust).toContain('untrusted')
     expect(detail.items[0].name).toBe(nodes[0]!.name)
   })
+
+  it('returns accepted decisions, owners (or unknown), and unconfirmed facts across overview, component, and flow views without changing existing fields', async () => {
+    const path = join(dir, 'decisions-and-owners.json')
+    const drawing: Model = {
+      version: 1, layout: {}, dismissed: [], packs: [],
+      responsibilities: [
+        { aspect: 'security', responsible: 'Platform team' },
+        { aspect: 'cost', responsible: 'FinOps team' },
+      ],
+      decisions: [
+        { id: 'd-diagram', target: 'diagram', status: 'accepted', statement: 'Keep a single write path per region.', date: '2026-03-01', link: 'https://adr.example/001' },
+        { id: 'd-api', target: 'api', status: 'accepted', statement: 'Require idempotency keys on retries.', date: '2026-03-10', link: 'https://adr.example/002' },
+        { id: 'd-edge', target: 'e1', status: 'accepted', statement: 'Limit retries to two attempts.', date: '2026-03-12', link: 'https://user:pass@adr.example/secret' },
+        { id: 'd-old', target: 'api', status: 'superseded', statement: 'Allow unkeyed retries.', date: '2025-12-01', link: 'https://adr.example/000' },
+        { id: 'd-other', target: 'audit', status: 'accepted', statement: 'Store audit events for seven years.', date: '2026-01-20' },
+      ],
+      nodes: [
+        { id: 'api', name: 'Orders API', type: 'service', props: { instances: 3 }, about: { owner: 'Orders team' }, evidence: { instances: { origin: 'inferred' } } },
+        { id: 'db', name: 'Orders DB', type: 'database', props: { backups: true }, evidence: { backups: { origin: 'generated', confirmedBy: 'Dana' } } },
+        { id: 'audit', name: 'Audit Log', type: 'database', props: {}, evidence: { '': { origin: 'generated' } } },
+      ],
+      edges: [
+        { id: 'e1', from: 'api', to: 'db', label: 'writes', props: { retries: 2 }, evidence: { retries: { origin: 'inferred' } } },
+      ],
+      flows: [
+        { id: 'place-order', name: 'Place order', steps: [{ id: 's1', type: 'message', caption: 'Save order', edge: 'e1' }] },
+      ],
+    }
+    const raw = JSON.stringify(drawing)
+    await writeFile(path, raw)
+
+    const overview = await read(path)
+    expect(overview.trust).toContain('untrusted')
+    expect(overview.items).toContainEqual(expect.objectContaining({ kind: 'component', id: 'db', owner: null }))
+    expect(overview.items.filter((i: { kind: string }) => i.kind === 'decision').map((i: { id: string }) => i.id)).toEqual(['d-diagram', 'd-api', 'd-edge', 'd-other'])
+    expect(overview.items).not.toContainEqual(expect.objectContaining({ id: 'd-old' }))
+    expect(overview.items).toContainEqual({ kind: 'owner', diagram: 'root', system: 'root', scope: 'component', id: 'api', name: 'Orders API', owner: 'Orders team', source: { kind: 'block' } })
+    expect(overview.items).toContainEqual({ kind: 'owner', diagram: 'root', system: 'root', scope: 'component', id: 'db', name: 'Orders DB', owner: 'unknown' })
+    expect(overview.items).toContainEqual({ kind: 'owner', diagram: 'root', system: 'root', scope: 'aspect', aspect: 'security', owner: 'Platform team' })
+    expect(overview.items).toContainEqual({ kind: 'owner', diagram: 'root', system: 'root', scope: 'aspect', aspect: 'cost', owner: 'FinOps team' })
+    expect(overview.items).toContainEqual({ kind: 'unconfirmed', diagram: 'root', system: 'root', target: 'api', targetKind: 'block', property: 'instances', origin: 'inferred' })
+    expect(overview.items).toContainEqual({ kind: 'unconfirmed', diagram: 'root', system: 'root', target: 'audit', targetKind: 'block', property: '', origin: 'generated' })
+    expect(overview.items).toContainEqual({ kind: 'unconfirmed', diagram: 'root', system: 'root', target: 'e1', targetKind: 'connection', property: 'retries', origin: 'inferred' })
+    expect(overview.items).not.toContainEqual(expect.objectContaining({ kind: 'unconfirmed', property: 'backups' }))
+
+    const byComponent = await read(path, { component: 'api' })
+    expect(byComponent.items[0]).toMatchObject({ kind: 'component', id: 'api', owner: 'Orders team' })
+    expect(byComponent.items.filter((i: { kind: string }) => i.kind === 'decision')).toEqual([
+      { kind: 'decision', diagram: 'root', system: 'root', id: 'd-diagram', target: 'diagram', scope: 'diagram', statement: 'Keep a single write path per region.', date: '2026-03-01', link: 'https://adr.example/001' },
+      { kind: 'decision', diagram: 'root', system: 'root', id: 'd-api', target: 'api', scope: 'target', statement: 'Require idempotency keys on retries.', date: '2026-03-10', link: 'https://adr.example/002' },
+      { kind: 'decision', diagram: 'root', system: 'root', id: 'd-edge', target: 'e1', scope: 'target', statement: 'Limit retries to two attempts.', date: '2026-03-12' },
+    ])
+    expect(JSON.stringify(byComponent)).not.toContain('user:pass@adr.example')
+    expect(JSON.stringify(byComponent)).not.toContain('Allow unkeyed retries.')
+    expect(byComponent.items).toContainEqual({ kind: 'owner', diagram: 'root', system: 'root', scope: 'aspect', aspect: 'security', owner: 'Platform team' })
+    expect(byComponent.items).toContainEqual({ kind: 'unconfirmed', diagram: 'root', system: 'root', target: 'api', targetKind: 'block', property: 'instances', origin: 'inferred' })
+    expect(byComponent.items).toContainEqual({ kind: 'unconfirmed', diagram: 'root', system: 'root', target: 'e1', targetKind: 'connection', property: 'retries', origin: 'inferred' })
+
+    const byFlow = await read(path, { flow: 'place-order' })
+    const out: string[] = []
+    expect(await runCli(['context', '--json', '--flow', 'place-order', path], { out: s => out.push(s), err: s => { throw Error(s) } })).toBe(0)
+    expect(JSON.parse(out.join(''))).toEqual(byFlow)
+    expect(byFlow.items.filter((i: { kind: string }) => i.kind === 'decision').map((i: { id: string }) => i.id)).toEqual(['d-diagram', 'd-api', 'd-edge'])
+    expect(byFlow.items).toContainEqual({ kind: 'owner', diagram: 'root', system: 'root', scope: 'component', id: 'db', name: 'Orders DB', owner: 'unknown' })
+    expect(byFlow.items).toContainEqual({ kind: 'unconfirmed', diagram: 'root', system: 'root', target: 'e1', targetKind: 'connection', property: 'retries', origin: 'inferred' })
+    expect(await readFile(path, 'utf8')).toBe(raw)
+  })
+
+  it('truncates oversized decision statements so paging stays bounded', async () => {
+    const path = join(dir, 'long-decision.json')
+    const drawing: Model = {
+      version: 1, layout: {}, dismissed: [], packs: [],
+      decisions: [{ id: 'd-long', target: 'diagram', status: 'accepted', statement: 'x'.repeat(5000), date: '2026-04-01' }],
+      nodes: [{ id: 'svc', name: 'Service', type: 'service', props: {} }],
+      edges: [],
+    }
+    await writeFile(path, JSON.stringify(drawing))
+    const detail = await read(path, { component: 'svc' })
+    const decision = detail.items.find((i: { kind: string }) => i.kind === 'decision')
+    expect(decision).toMatchObject({ id: 'd-long', scope: 'diagram', truncated: true })
+    expect(decision.statement.length).toBe(2048)
+  })
+
+  it('pages across decisions, owners, and unconfirmed items pinned to revision', async () => {
+    const path = join(dir, 'paged-guidance.json')
+    const drawing: Model = {
+      version: 1, layout: {}, dismissed: [], packs: [],
+      nodes: [{ id: 'svc', name: 'Service', type: 'service', props: {} }],
+      edges: [],
+      decisions: Array.from({ length: 60 }, (_, i) => ({
+        id: `d${i}`, target: 'diagram', status: 'accepted' as const, statement: `Decision ${i}`, date: '2026-04-01',
+      })),
+    }
+    await writeFile(path, JSON.stringify(drawing))
+    const first = await read(path, { component: 'svc' })
+    expect(first.items).toHaveLength(50)
+    expect(first.nextOffset).toBe(50)
+    const second = await read(path, { component: 'svc', offset: first.nextOffset, revision: first.revision })
+    expect(second.nextOffset).toBeNull()
+    expect(second.items.some((i: { kind: string; id?: string }) => i.kind === 'decision' && i.id === 'd59')).toBe(true)
+    expect(second.items).toContainEqual({ kind: 'owner', diagram: 'root', system: 'root', scope: 'component', id: 'svc', name: 'Service', owner: 'unknown' })
+  })
 })

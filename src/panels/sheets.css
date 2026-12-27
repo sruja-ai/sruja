@@ -375,6 +375,17 @@
   position: absolute;
 }
 
+/* Without this a button that cannot be pressed looks the same as one that can. */
+.share .button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* One line, kept while there is nothing to wait for. */
+.share__wait {
+  min-height: calc(1em * var(--leading-body));
+}
+
 /* What is said of a copy takes a row of its own under the buttons, from the left, rather than squeezing in beside them. */
 .dialog__actions > .share__note {
   flex-basis: 100%;
@@ -409,13 +420,21 @@
   background: var(--panel-quiet);
 }
 
+/* The sign-in buttons, as wide as the widest of them, with the notes under them on the full width. */
+.share__sign-in {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  row-gap: var(--space-6);
+  min-width: 0;
+}
+
 /* The way in is Google's own button: white, dark words on it, and the standard-colour mark, as the
    light theme and the loud way in draw it — the dark theme's quiet variant is its own rule below.
    It keeps the shape of the dialog's buttons, so the sheet reads as one thing. */
 .share__google {
   display: inline-flex;
   align-items: center;
-  align-self: flex-start;
+  grid-column: 1;
   gap: var(--space-8);
   height: var(--control-l);
   padding: 0 var(--space-14);
@@ -433,6 +452,18 @@
   box-shadow: var(--shadow-m);
 }
 
+.share__sign-in > .share__note {
+  grid-column: 1 / -1;
+}
+
+/* No fade while a sign-in is pending: it would dim the words and Google's mark. */
+.share__google[aria-disabled='true'],
+.share__account .text-button[aria-disabled='true'] {
+  box-shadow: none;
+  text-decoration: none;
+  cursor: progress;
+}
+
 /* The sign-in inside Share waits on the choice it serves: while that choice is not the one on
    offer, it stands quieter than the sheet's own primary action. The quieting is Google's own
    themes, never a fade — a fade dimmed the words below the contrast minimum on the light sheet
@@ -445,12 +476,27 @@
   color: #e3e3e3;
 }
 
+/* GitHub's logo rules allow its mark in black or white only. */
+.share__github-mark {
+  fill: #000;
+}
+
+[data-theme='dark'] .is-quiet .share__github-mark {
+  fill: #fff;
+}
+
 /* The account of whoever is in: the address, the Workspace it belongs to, and the way out, on one line. */
 .share__account {
   display: flex;
   align-items: center;
   gap: var(--space-8);
   flex-wrap: wrap;
+}
+
+/* A long address or Workspace wraps instead of widening the sheet. */
+.share__account > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .share__account-name {
@@ -568,6 +614,14 @@
   gap: var(--space-2);
   min-width: 0;
   font-size: var(--text-m);
+}
+
+/* What My team still needs, lined up with the words of that choice. */
+.share__mode-sign-in {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding-left: var(--space-28);
 }
 
 /* A choice about what the copy carries: the box at the left, its words beside it, as the kind of link is asked. */
@@ -710,7 +764,7 @@
 /* ---------- Answers to questions, and the form that gives them ---------- */
 
 .finding__answer {
-  margin: var(--space-8) 0 0;
+  margin: var(--space-8) var(--space-14) var(--space-12);
   padding: var(--space-8);
   border: 1px solid var(--line);
   border-radius: var(--radius-m);
@@ -729,6 +783,19 @@
   flex-direction: column;
   gap: var(--space-8);
   margin-top: var(--space-8);
+  padding: 0 var(--space-14) var(--space-8);
+}
+
+.finding__answer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-12);
+}
+
+.finding__answer-blocks {
+  margin: 0 0 var(--space-6);
+  font-size: var(--text-s);
+  font-weight: var(--weight-semibold);
 }
 
 .review__aside-heading {

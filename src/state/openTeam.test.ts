@@ -1,7 +1,9 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { AuthApi } from '../io/firebaseAuth.ts'
 import { shareFetchIs, shareServiceIs } from '../io/share.ts'
+import { githubSignInIs } from '../io/githubSignIn.ts'
+import { signInErrorFor } from '../io/signInErrorFor.ts'
 import { useDiagrams } from './diagrams.ts'
 import type { Toast } from './uiToasts.ts'
 import { useUi } from './ui.ts'
@@ -16,6 +18,7 @@ const MODEL = { version: 1, blocks: [], connections: [] }
 function auth(over: Partial<AuthApi> = {}): AuthApi {
   return {
     available: true,
+    signInWithGithub: async () => null,
     async signInWithGoogle() {
       return { uid: 'user-1', email: 'a@example.com', hd: 'example.com' }
     },
@@ -33,6 +36,7 @@ describe('a team link at startup', () => {
   beforeEach(() => {
     shareServiceIs('https://share.example')
     useUi.setState({ toasts: [] })
+    githubSignInIs(false)
   })
 
   it('says to sign in when there is no token yet, not that the sign-in is too old', async () => {
@@ -88,6 +92,7 @@ describe('a team link at startup', () => {
       auth({
         current: () => (signedIn ? { uid: 'user-1', email: 'a@example.com', hd: 'example.com' } : null),
         idToken: async () => token,
+        signInWithGithub: async () => null,
         async signInWithGoogle() {
           signedIn = true
           token = 'token'
@@ -113,12 +118,66 @@ describe('a team link at startup', () => {
     expect(signedIn).toBe(true)
   })
 
+  it('explains a sign-in that did not finish and keeps offering it, also after the window is closed', async () => {
+    const signIn = vi.fn<AuthApi['signInWithGoogle']>().mockRejectedValueOnce(signInErrorFor('popup-blocked', 'google')).mockResolvedValueOnce(null)
+    firebaseAuthIs(auth({ current: () => null, idToken: async () => null, signInWithGoogle: signIn }))
+    // The toast is dismissed by its button, as in the app.
+    const pressSignIn = () => {
+      const [toast] = useUi.getState().toasts
+      useUi.setState({ toasts: [] })
+      toast!.action!.run()
+    }
+    const messages = () => useUi.getState().toasts.map((toast) => toast.message)
+
+    await useDiagrams.getState().openShared({ id: 'abcdefghijklmnop', key: null }, () => {})
+    pressSignIn()
+    await vi.waitFor(() => expect(messages()).toEqual([expect.stringContaining('Your browser blocked')]))
+    pressSignIn()
+    await vi.waitFor(() => expect(messages()).toEqual(['Sign in to open this team link.']))
+    expect(signIn).toHaveBeenCalledTimes(2)
+  })
+
+  it('offers GitHub as well once the service says it accepts it', async () => {
+    githubSignInIs(null)
+    shareFetchIs(async () => Response.json({ turnstile: null, maxBytes: 1, days: 30, githubSignIn: true }))
+    firebaseAuthIs(auth({ current: () => null, idToken: async () => null }))
+    await useDiagrams.getState().openShared({ id: 'abcdefghijklmnop', key: null }, () => {})
+    await vi.waitFor(() => expect(useUi.getState().toasts.map((toast) => [toast.message, toast.action?.label, toast.otherAction?.label])).toEqual([
+      ['Sign in to open this team link. Sruja reads your GitHub email address, even if it is private.', 'Sign in with Google', 'Sign in with GitHub'],
+    ]))
+  })
+
+  it('tells a GitHub account that a Workspace link needs Google, and opens it after that sign-in', async () => {
+    githubSignInIs(true)
+    let isGoogle = false
+    firebaseAuthIs(auth({
+      current: () => (isGoogle ? { uid: 'one', email: null, hd: 'example.com' } : { uid: 'one', email: null, hd: null, provider: 'github', personalGithub: true }),
+      idToken: async () => (isGoogle ? 'google' : 'github'),
+      signInWithGoogle: async () => {
+        isGoogle = true
+        return { uid: 'one', email: null, hd: 'example.com' }
+      },
+    }))
+    const tokens: (string | null)[] = []
+    shareFetchIs(async (_url, init) => {
+      tokens.push(new Headers(init?.headers).get('Authorization'))
+      return isGoogle ? Response.json({ diagram: MODEL, expiresAt: '2099-01-01T00:00:00.000Z', title: 'T' }) : Response.json({ error: 'team' }, { status: 403 })
+    })
+    await useDiagrams.getState().openShared({ id: 'abcdefghijklmnop', key: null }, () => {})
+    const [toast] = useUi.getState().toasts
+    expect(toast).toMatchObject({ message: expect.stringContaining('Sign in with Google instead'), action: { label: 'Sign in with Google' } })
+    expect(toast!.otherAction).toBeUndefined()
+    toast!.action!.run()
+    await vi.waitFor(() => expect(tokens).toContain('Bearer google'))
+  })
+
   it('says a standalone build has no sign-in to give a team link, with no dead action', async () => {
     firebaseAuthIs(
       auth({
         available: false,
         current: () => null,
         idToken: async () => null,
+        signInWithGithub: async () => null,
         signInWithGoogle: async () => null,
       }),
     )

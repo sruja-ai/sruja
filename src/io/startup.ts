@@ -22,6 +22,9 @@ import { packRefsOf } from '../packs/registry.ts'
 import { exampleLinkIn, talkAskedIn, withoutExample } from './exampleLink.ts'
 import { landAt } from './landAt.ts'
 import { linkTargetIn, sharedLinkIn } from './share.ts'
+import type { SlackFinishOutcome } from './linkSlack.ts'
+import { slackFinishIn } from './slackFinishAddress.ts'
+import { withToken } from './withToken.ts'
 import { markTipsShown, tipsPutAway, tipsStillOpen } from './tips.ts'
 import { openExampleLink } from '../state/examples.ts'
 import { blockCount, loadSaved, pageStorage, parseSaved, saveSaved } from './storage.ts'
@@ -55,6 +58,8 @@ export type Followed = {
   talk: boolean
   /** Whether a link opened a diagram: then nothing of a first visit is to stand in its place. */
   opened: boolean
+  /** What came of the Slack connect a window Slack sent back finished, where the address carried one. */
+  slack?: SlackFinishOutcome
 }
 
 /**
@@ -68,6 +73,17 @@ export type Followed = {
 export async function followPageLinks(address: { hash: string; search: string }, takeOutOfAddress: (search: string, keepHash: boolean) => void, unavailableDiagramIds: readonly string[] = []): Promise<Followed> {
   // Read before anything changes the address.
   const talk = talkAskedIn(address.search)
+  // A window Slack sent back finishes a connect from this session, as the owner who started it: the code and the state come out of
+  // the address at once, so they stay in no history and a reload finishes nothing twice.
+  const finish = slackFinishIn(address.hash)
+  if (finish) {
+    takeOutOfAddress(address.search, false)
+    const slack = await import('./linkSlack.ts').catch(() => null)
+    if (!slack) return { talk: false, opened: false, slack: { kind: 'refused', reason: 'no-answer' } }
+    const { finishSlackConnect, slackFinishOutcome } = slack
+    const reply = await withToken((token) => finishSlackConnect(finish.link, finish.code, finish.state, token))
+    return { talk: false, opened: false, slack: slackFinishOutcome(reply, finish) }
+  }
   if (sharedLinkIn(address.hash)) {
     const before = useDiagrams.getState().id
     await followSharedLink(address.hash, () => takeOutOfAddress(withoutExample(address.search), false))

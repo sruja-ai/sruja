@@ -16,7 +16,7 @@
 
 **Draw your system, spot design risks, and review changes with your team.**
 
-[Try Sruja in your browser](https://sruja.ai) · [Getting started](#getting-started) · [CLI and MCP](docs/cli.md) · [Review skill](docs/cli.md#install-the-optional-review-skill) · [Documentation](docs/README.md) · [Slack](#contributing)
+[Try Sruja in your browser](https://app.sruja.ai) · [Getting started](#getting-started) · [CLI and MCP](docs/cli.md) · [Review skill](docs/cli.md#install-the-optional-review-skill) · [Documentation](docs/README.md) · [Slack](#contributing)
 
 ![Sruja highlights the Orders to Payments connection. Changing Retries from 2 to 0 clears the stacked retries question.](docs/images/review-demo.gif)
 
@@ -34,7 +34,7 @@ That is an upper bound on calls, not a count of successful charges.
 ![Checkout incident in Sruja. The review explains how retries multiply across Checkout, Orders and Payments. The ledger has a separate ownership warning.](docs/images/checkout-incident.png)
 
 1. Download the raw [incident diagram](docs/examples/checkout-incident.json) and drop it onto
-   the [canvas](https://sruja.ai). In **Flows**, select **Lost payment response** and press
+   the [canvas](https://app.sruja.ai). In **Flows**, select **Lost payment response** and press
    its play button. Step through both retry loops, then press **Esc** to return.
 2. In **Review**, open **What happens when retries stack on retries?** and **Why this question**
    to see the calculation. Set **Retries** on **Orders → Payments** to **0** so only Checkout
@@ -100,7 +100,7 @@ Draw a small system and see what the review asks about it. Everything else the a
 | Change a block | Click it. Its properties open on the right. |
 | Change a block’s type | Select the block and choose **Properties → Change type**. Review the settings that will be removed and check the listed connections before choosing **Apply type**. The block keeps its location, notes and connections. Undo restores the original type and settings together. |
 | Say what a connection does | Click it. Under What it does, choose whether it calls and waits for an answer, sends a message or an event, takes them, reads, writes, reads and writes, streams, is a use, depends on the other, or implements it. A sentence under Joins says what the arrow means, and the same is written on the line unless you give the connection a label. Protocol says how it is carried. A dashed line means the sender does not wait. A dotted line means the interaction is **Unspecified**. A line that depends on the other, or implements it, has no timeout or protocol to choose, since nothing travels on it. Where the gap between the blocks is narrower than the words, they go on more lines, or stand over the two blocks. |
-| Read the review | Choose **Questions**. When more than three questions are open in the visible groups, **Start here** highlights three, prioritizing broken rules and checks that need evidence. The remaining cards appear by rule pack. Select a card to see the affected blocks or connections. **Design only** groups operational questions such as backups separately. **All questions** restores the full list. |
+| Read the review | Choose **Questions**. When more than three questions are open in the visible groups, **Start here** highlights three, prioritizing broken rules and checks that need evidence. Imported values waiting for confirmation stay in the list below it. The remaining cards appear by rule pack. Select a card to see the affected blocks or connections. **Design only** groups operational questions such as backups separately. **All questions** restores the full list. |
 | Find a blocking check | In **This diagram**, use **Show CI blockers** to visit proven violations or **Show unverified checks** to find assumptions that need confirmation. Press the same button again to move to the next matching card. Each list remembers its own position. Answering or putting a question aside leaves the check in force. Confirming an assumption can clear a check or reveal a violation. |
 | Describe your system | On an empty canvas, or under **More** (top right). Write one thing a line, and put what it hands its work to on a deeper line — or take the Paste Mermaid tab and paste a flowchart in Mermaid's words, whose boxes become blocks and whose arrows become connections. Name the drawing. The kind of each is guessed from its name — the word the name ends on is heard first, so "Payments service" and "Email worker" are drawn as your own, and a system is outside only when a word says someone else runs it, as "Stripe" is. **Show types and connections** (**Show types** for a flowchart) previews the suggested block types. For an outline, you can also review each arrow and choose its interaction. Choose **Unspecified** if you haven’t decided yet. Press **Draw it** to create the diagram. |
 | Import a system you already have | On an empty canvas, choose **Import existing system**. The sheet says first where the system will be kept, then offers three ways in one row: **Sruja file** (a `.json` diagram saved by Sruja or its command line, which opens beside the systems kept here), **Mermaid** (paste a flowchart; its boxes become blocks and its arrows connections, with the guessed types shown before anything is drawn) and **Deployed file** (`docker-compose.yml`, a Kubernetes manifest, or `terraform show -json`). A flowchart or a deployed file takes the place of an empty, unnamed system, and opens beside the rest otherwise. Files are read in the browser and nothing is uploaded. A file or a flowchart that cannot be read is said in the sheet, beside the way to choose or write another, and closing the sheet changes nothing. |
@@ -195,7 +195,7 @@ Read the [specification](docs/spec/README.md), [build status](docs/build-status.
 Changes are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says how to set up, what a change should
 satisfy before it is called done, and where to add a pack.
 
-Questions? [Join our Slack workspace](https://sruja.ai/slack) or [open an issue](https://github.com/sruja-ai/sruja/issues).
+Questions? [Join our Slack workspace](https://app.sruja.ai/slack) or [open an issue](https://github.com/sruja-ai/sruja/issues).
 
 ## Licence
 

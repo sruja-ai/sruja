@@ -1,7 +1,9 @@
 import { cancelTeamShare } from '../io/cancelTeamShare.ts'
 import type { Audience } from '../io/linkAccess.ts'
-import { firebaseAuth } from '../io/firebaseAuth.ts'
-import { fetchTeamShare, newShareId, sendTeamShare, shareRefusalReason } from '../io/share.ts'
+import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
+import { signInForTeamLinksMessage } from '../io/githubSignIn.ts'
+import { sendTeamShare } from '../io/teamPublish.ts'
+import { fetchTeamShare, newShareId, shareRefusalReason } from '../io/share.ts'
 import { pageStorage } from '../io/storage.ts'
 import type { StorageLike } from '../io/storage.ts'
 import { whileSharing } from '../state/diagramLink.ts'
@@ -53,7 +55,8 @@ export async function makeTeamLink(what: NewLink, storage: StorageLike = pageSto
 
 function createTeamLink(what: NewLink, uid: string | undefined, storage: StorageLike): Promise<MadeLink> {
   return whileSharing(what.diagramId, async () => {
-    const isCurrent = () => firebaseAuth().current()?.uid === uid
+    const owner = ownerOf(firebaseAuth().current())
+    const isCurrent = () => ownerOf(firebaseAuth().current()) === owner
     let token: string | null
     try {
       token = await firebaseAuth().idToken(true)
@@ -62,7 +65,7 @@ function createTeamLink(what: NewLink, uid: string | undefined, storage: Storage
       return { ok: false, trouble: 'Your sign-in could not be checked, so no link was made. Check the connection, then try again.' }
     }
     if (!isCurrent()) return ACCOUNT_CHANGED
-    if (!token) return { ok: false, trouble: 'Sign in with Google to make a team link.' }
+    if (!token) return { ok: false, trouble: signInForTeamLinksMessage() }
 
     const inDoubt = await settleLostLinks(uid ?? '', token, storage)
     if (!isCurrent()) return ACCOUNT_CHANGED
