@@ -30,6 +30,9 @@ export type LinkServer = {
   close(): Promise<void>
 }
 
+/** The requests that carry no secret: each checks a code or a proof of its own. */
+const WITHOUT_SECRET = new Set(['/link/pair', '/link/prove', '/link/leave'])
+
 export type LinkServerOptions = {
   session: LinkSession
   file: LinkedFile
@@ -158,6 +161,13 @@ export async function serveLink(options: LinkServerOptions): Promise<LinkServer>
         json(res, 200, { proof })
       },
     },
+    // Sent as the page closes, when there is no time to ask who answers first, so it carries a proof and not the secret.
+    '/link/leave': {
+      POST: async (req, res) => {
+        if (!session.leave((await jsonObject(req)).proof)) throw new Refused(401, 'unpaired')
+        json(res, 200, { left: true })
+      },
+    },
     '/link/file': {
       GET: async (_req, res) => {
         try {
@@ -236,8 +246,9 @@ export async function serveLink(options: LinkServerOptions): Promise<LinkServer>
     if (route === undefined) throw new Refused(404, 'no such request')
     const answer = route[method as (typeof METHODS)[number]]
     if (answer === undefined) throw new Refused(405, 'not a method for this request')
-    if (pathname === '/link/prove' && session.stopped) throw new Refused(410, 'stopped')
-    if (pathname !== '/link/pair' && pathname !== '/link/prove') {
+    if (WITHOUT_SECRET.has(pathname)) {
+      if (pathname !== '/link/pair' && session.stopped) throw new Refused(410, 'stopped')
+    } else {
       // A stopped link is said to be stopped, not mistaken for a page that came without a code.
       if (session.stopped) throw new Refused(410, 'stopped')
       const token = BEARER.exec(req.headers.authorization ?? '')?.[1]

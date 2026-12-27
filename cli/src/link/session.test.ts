@@ -1,5 +1,6 @@
+import { createHash, createHmac } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { CODE_LIFETIME_MS, MAX_PENDING_SUGGESTIONS } from './limits.ts'
+import { CODE_LIFETIME_MS, MAX_PENDING_SUGGESTIONS, PAGE_SILENT_MS } from './limits.ts'
 import { createLinkSession } from './session.ts'
 
 const DIAGRAM = { version: 1, nodes: [{ id: 'svc', type: 'service', name: 'Orders', props: { instances: 1 } }], edges: [] }
@@ -48,6 +49,39 @@ describe('the link session', () => {
       expect(session.authorize(wrong), String(wrong)).toBe(false)
     }
     expect(session.authorize(secret)).toBe(true)
+  })
+
+  it('lets the agent read nothing from a page that went silent, until the page asks again', () => {
+    let now = 0
+    const session = createLinkSession({ file: FILE, now: () => now })
+    const { secret } = session.pair(session.code) as { secret: string }
+    const shared = session.share(opened()) as { revision: string }
+    now += PAGE_SILENT_MS
+    expect(session.opened).not.toBeNull()
+    now += 1
+    expect(session.pageGone).toBe(true)
+    expect(session.opened).toBeNull()
+    expect(session.hold(suggestion(shared.revision))).toEqual({ ok: false, reason: 'nothing-open' })
+    // Requests without the secret do not count as the page.
+    session.authorize('wrong')
+    session.prove('a'.repeat(43))
+    expect(session.opened).toBeNull()
+    expect(session.authorize(secret)).toBe(true)
+    expect(session.opened).not.toBeNull()
+  })
+
+  it('drops what was shared when the page closes, and never proves the closing itself', () => {
+    const session = createLinkSession({ file: FILE })
+    const { secret } = session.pair(session.code) as { secret: string }
+    session.share(opened())
+    expect(session.prove('leaving')).toBeNull()
+    for (const wrong of [undefined, '', secret, session.prove('a'.repeat(43))]) expect(session.leave(wrong)).toBe(false)
+    expect(session.opened).not.toBeNull()
+    const proof = createHmac('sha256', createHash('sha256').update(secret).digest()).update('leaving').digest('base64url')
+    expect(session.leave(proof)).toBe(true)
+    // A request that was already on its way does not bring the drawing back.
+    session.authorize(secret)
+    expect(session.opened).toBeNull()
   })
 
   it('makes a new secret and code for every session, so two sessions cannot read each other', () => {

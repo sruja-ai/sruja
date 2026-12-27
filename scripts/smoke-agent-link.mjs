@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { execFile, spawn } from 'node:child_process'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { delimiter, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { promisify } from 'node:util'
 
@@ -19,9 +19,9 @@ const DIAGRAM = {
   edges: [{ id: 'pay', from: 'orders', to: 'payments', props: { call: 'sync', interaction: 'call', timeoutMs: 500, retries: 0 } }],
 }
 
-/** Starts the command and returns its page address and a way to call its tools. */
-async function startAgent(project) {
-  const child = spawn(process.execPath, [resolve('dist-cli/sruja.js'), 'mcp', '--project', project, '--link', 'architecture/orders.json', '--no-open'], { cwd: project })
+/** Starts the command and returns a way to call its tools. */
+async function startAgent(project, args = [], env = {}) {
+  const child = spawn(process.execPath, [resolve('dist-cli/sruja.js'), 'mcp', '--project', project, ...args], { cwd: project, env: { ...process.env, ...env } })
   const waiting = new Map()
   createInterface({ input: child.stdout }).on('line', (line) => {
     const message = JSON.parse(line)
@@ -29,14 +29,7 @@ async function startAgent(project) {
     waiting.delete(message.id)
   })
   let said = ''
-  const url = await new Promise((found, reject) => {
-    child.stderr.on('data', (chunk) => {
-      said += chunk
-      const address = /http:\/\/127\.0\.0\.1:\d+\/#link=\S+/.exec(said)
-      if (address) found(address[0])
-    })
-    child.once('exit', () => reject(new Error(`The command ended: ${said}`)))
-  })
+  child.stderr.on('data', (chunk) => (said += chunk))
   let id = 0
   const request = (method, params) => new Promise((answer) => {
     waiting.set(++id, answer)
@@ -49,21 +42,89 @@ async function startAgent(project) {
     assert.ok(result, JSON.stringify(error))
     return { isError: result.isError === true, value: result.structuredContent ?? JSON.parse(result.content[0].text) }
   }
-  return { url, call, end: () => child.kill() }
+  const names = async () => (await request('tools/list')).result.tools.map((tool) => tool.name)
+  return { call, names, said: () => said, end: () => child.kill() }
+}
+
+/** Waits until `read` returns something, and returns it. */
+async function until(read, what) {
+  for (let i = 0; i < 100; i++) {
+    const found = await read()
+    if (found) return found
+    await new Promise((done) => setTimeout(done, 100))
+  }
+  throw new Error(`Never happened: ${what}`)
+}
+
+/** The agent opens the editor itself. A stand-in for the platform's opener notes the address, and the test browser goes there. */
+async function checkAgentOpensEditor(browser, shots) {
+  const project = await mkdtemp(join(tmpdir(), 'sruja-agent-opens-'))
+  await mkdir(join(project, 'architecture'))
+  await writeFile(join(project, 'architecture', 'orders.json'), JSON.stringify(DIAGRAM))
+  const opened = join(project, 'opened.txt')
+  const bin = join(project, 'bin')
+  await mkdir(bin)
+  for (const name of ['open', 'xdg-open']) await writeFile(join(bin, name), `#!/bin/sh\necho "$1" >> '${opened}'\n`, { mode: 0o755 })
+  const agent = await startAgent(project, [], { PATH: `${bin}${delimiter}${process.env.PATH}` })
+  const launches = async () => (await readFile(opened, 'utf8').catch(() => '')).split('\n').filter(Boolean)
+  const file = join(project, 'architecture', 'orders.json')
+  // The browser stays open when a tab closes, as a person's does, so the page's last message goes out.
+  const context = await browser.newContext()
+  const shared = async () => (await agent.call('open_diagram')).value.diagram
+  const openPage = async (count, viewport) => {
+    const asked = await agent.call('open_editor', { file })
+    assert.equal(asked.value.state, 'opening', JSON.stringify(asked.value))
+    const address = (await until(async () => ((await launches()).length === count ? launches() : null), 'the browser was asked to open')).at(-1)
+    const page = await context.newPage()
+    await page.setViewportSize(viewport)
+    page.setDefaultTimeout(10_000)
+    await page.goto(address)
+    const allow = page.getByRole('region', { name: 'Coding agent' }).getByRole('button', { name: 'Allow' })
+    await allow.waitFor()
+    return { page, allow }
+  }
+  try {
+    assert.ok((await agent.names()).includes('open_editor'))
+    const { page, allow } = await openPage(1, { width: 1440, height: 900 })
+    assert.equal((await agent.call('open_editor', { file })).value.state, 'open')
+    await page.waitForTimeout(2500)
+    assert.equal(await shared(), undefined, 'nothing is shared before the person allows it')
+    if (shots) await page.screenshot({ path: join(shots, 'agent-asks-1440.png') })
+    await allow.press('Enter')
+    await until(shared, 'the allowed diagram was shared')
+    assert.equal((await launches()).length, 1)
+
+    // Closing the tab takes the diagram away from the agent, and the next page asks again.
+    await page.close({ runBeforeUnload: true })
+    await until(async () => !(await shared()), 'the closed diagram was taken back')
+    const next = await openPage(2, { width: 390, height: 844 })
+    assert.equal(await shared(), undefined)
+    assert.equal(await next.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+    if (shots) await next.page.screenshot({ path: join(shots, 'agent-asks-390.png') })
+    await next.page.close()
+    assert.equal(agent.said().includes('127.0.0.1'), false, 'the address is not printed')
+  } finally {
+    agent.end()
+    await context.close()
+    await rm(project, { recursive: true, force: true })
+  }
 }
 
 export async function checkAgentLink(browser, { shots } = {}) {
   await promisify(execFile)(process.execPath, ['scripts/build-cli.mjs'])
+  await checkAgentOpensEditor(browser, shots)
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     const project = await mkdtemp(join(tmpdir(), 'sruja-agent-link-'))
     const file = join(project, 'architecture', 'orders.json')
     await mkdir(join(project, 'architecture'))
     await writeFile(file, JSON.stringify(DIAGRAM))
-    const agent = await startAgent(project)
+    const agent = await startAgent(project, ['--link', 'architecture/orders.json', '--no-open'])
+    const url = await until(() => /http:\/\/127\.0\.0\.1:\d+\/#link=\S+/.exec(agent.said())?.[0], 'the command printed its address')
     const page = await browser.newPage({ viewport })
     page.setDefaultTimeout(10_000)
     const problems = []
     page.on('pageerror', (error) => problems.push(error.message))
+    page.on('console', (message) => { if (message.text().includes('Content Security Policy')) problems.push(message.text()) })
     const shot = async (name) => {
       if (!shots) return
       // A sheet fades in.
@@ -71,8 +132,9 @@ export async function checkAgentLink(browser, { shots } = {}) {
       await page.screenshot({ path: join(shots, `agent-${name}-${viewport.width}.png`) })
     }
     try {
-      await page.goto(agent.url)
+      await page.goto(url)
       const bar = page.getByRole('region', { name: 'Coding agent' })
+      await bar.getByRole('button', { name: 'Allow' }).press('Enter')
       await bar.getByText('Linked to your coding agent').waitFor()
 
       const open = async () => {

@@ -39,7 +39,7 @@ export async function openLinkedFile(code: string | null, page: LinkPage = linkP
   } catch {
     // A reload, a second tab, or a browser that came up after the code's minute: only the command can give a new code, and its next run serves a new address.
     useUi.getState().toast('error', 'This page has no working code for the editor link.', {
-      detail: 'Unsaved work is only on this page. Download a copy first, then stop the command that served this page and start it again: it opens the editor with a new code.',
+      detail: 'Unsaved work is only on this page. Download a copy first, then ask your coding agent to open the diagram again. If you started the link yourself, stop the command and start it again.',
       action: { label: 'Download a copy', run: () => useDiagrams.getState().saveAs() },
       stays: true,
     })
@@ -49,15 +49,15 @@ export async function openLinkedFile(code: string | null, page: LinkPage = linkP
   // A blank file opens as a new diagram linked to it; one the editor cannot read opens nothing and says so.
   const opened = await useDiagrams.getState().openRemote('link')
   if (opened) {
-    const linkedId = useDiagrams.getState().id
-    startAgentLink(client, linkedId)
+    const { id: linkedId, file } = useDiagrams.getState()
+    startAgentLink(client, linkedId, file?.name ?? '')
     shareWhileOpen(client, linkedId)
   }
   return opened
 }
 
 /**
- * Shares the diagram the linked file opened as, with its name and its selection, once the
+ * Once the person allows it, shares the diagram the linked file opened as, with its name and its selection, once the
  * drawing has been quiet, until the link has ended. While another diagram is on screen the agent's
  * side is told nothing is open: no other diagram reaches the agent.
  */
@@ -81,6 +81,7 @@ function shareWhileOpen(client: LocalLinkClient, linkedId: string): void {
     }
   }
   const share = async (): Promise<void> => {
+    if (!useAgentLink.getState().isAllowed) return
     const diagrams = useDiagrams.getState()
     const state = diagrams.id === linkedId ? { name: diagrams.name, diagram: useDiagram.getState().model, selection: useUi.getState().selected } : null
     const text = JSON.stringify(state)
@@ -101,12 +102,20 @@ function shareWhileOpen(client: LocalLinkClient, linkedId: string): void {
     clearTimeout(timer)
     timer = setTimeout(() => void share(), SHARE_QUIET_MS)
   }
+  // A page the browser brings back after it was left has told the link that it closed, so it shares again.
+  const cameBack = (event: PageTransitionEvent): void => {
+    if (!event.persisted) return
+    sent = ''
+    schedule()
+  }
+  globalThis.addEventListener?.('pageshow', cameBack)
   stops.push(
+    () => globalThis.removeEventListener?.('pageshow', cameBack),
     // Once the link has ended, another program may be given its port, so nothing more is sent there.
     useAgentLink.subscribe((state, before) => {
       if (state.status === 'ended' || state.status === 'off') stop()
       // What was drawn while the link did not answer has not been shared yet.
-      else if (state.status === 'linked' && before.status === 'silent') schedule()
+      else if ((state.status === 'linked' && before.status === 'silent') || (state.isAllowed && !before.isAllowed)) schedule()
     }),
     useDiagram.subscribe((state, before) => {
       if (state.model !== before.model) schedule()
@@ -118,6 +127,4 @@ function shareWhileOpen(client: LocalLinkClient, linkedId: string): void {
       if (state.selected !== before.selected) schedule()
     }),
   )
-  // What is open is shared once the page is quiet, so the agent sees the diagram before any edit is made.
-  schedule()
 }

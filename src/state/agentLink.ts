@@ -19,8 +19,12 @@ const MAX_SHARED = 50
 type AgentLinkState = {
   /** `silent` is a link that does not answer for now. It is still tried, and saving works again as soon as it answers. */
   status: 'off' | 'linked' | 'silent' | 'ended'
+  /** Whether the person let the agent see the diagram. Nothing is shared before. */
+  isAllowed: boolean
   /** False when the person stopped a link that did not confirm it, so the agent may still read what was shared last. */
   isStopConfirmed: boolean
+  /** The name of the linked file. */
+  fileName: string
   /** The diagram the linked file opened as. Suggestions are for this one only. */
   diagramId: string | null
   suggestion: AgentSuggestion | null
@@ -29,7 +33,7 @@ type AgentLinkState = {
   isReviewing: boolean
 }
 
-const OFF: AgentLinkState = { status: 'off', isStopConfirmed: true, diagramId: null, suggestion: null, base: null, isReviewing: false }
+const OFF: AgentLinkState = { status: 'off', isAllowed: false, isStopConfirmed: true, fileName: '', diagramId: null, suggestion: null, base: null, isReviewing: false }
 export const useAgentLink = create<AgentLinkState>()(() => OFF)
 
 let linkClient: LocalLinkClient | null = null
@@ -50,13 +54,20 @@ export function rememberShared(revision: string, model: Model): void {
 }
 
 /** Shows the link as on and starts asking for suggestions. */
-export function startAgentLink(client: LocalLinkClient, diagramId: string): void {
+export function startAgentLink(client: LocalLinkClient, diagramId: string, fileName: string): void {
   endAgentLink()
   linkClient = client
   unanswered = 0
-  useAgentLink.setState({ ...OFF, status: 'linked', diagramId })
+  useAgentLink.setState({ ...OFF, status: 'linked', diagramId, fileName })
+  globalThis.addEventListener?.('pagehide', leaveLink)
   pollTimer = setTimeout(() => void readSuggestion(), SUGGESTION_POLL_MS)
 }
+
+/** Lets the agent see the diagram from now on, until the link ends. */
+export const allowSharing = (): void => useAgentLink.setState({ isAllowed: true })
+
+/** Tells the link that the page is closing, so the agent can no longer read what was shared. */
+const leaveLink = (): void => linkClient?.leave()
 
 /** Shows the link as ended. The drawing is left as it is. */
 export function endAgentLink(isStopConfirmed = true): void {
@@ -64,6 +75,7 @@ export function endAgentLink(isStopConfirmed = true): void {
   readTurn++
   // Save uses the same client, so closing it here stops that too.
   linkClient?.close()
+  globalThis.removeEventListener?.('pagehide', leaveLink)
   linkClient = null
   sharedModels.clear()
   unclearedRevision = null

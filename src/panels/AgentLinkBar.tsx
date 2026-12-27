@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { planSuggestion } from '../io/agentSuggestion.ts'
 import type { ProposedChange } from '../io/proposedChange.ts'
-import { clearSuggestion, stopAgentLink, useAgentLink } from '../state/agentLink.ts'
+import { allowSharing, clearSuggestion, stopAgentLink, useAgentLink } from '../state/agentLink.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -12,7 +12,7 @@ import './agentLink.css'
 
 /** Shows that a coding agent is linked, the suggestion that waits, and the way to stop. Draws nothing without a link. */
 export function AgentLinkBar() {
-  const { status, isStopConfirmed, suggestion, diagramId, isReviewing } = useAgentLink()
+  const { status, isAllowed, fileName, isStopConfirmed, suggestion, diagramId, isReviewing } = useAgentLink()
   const openId = useDiagrams((state) => state.id)
   if (status === 'off') return null
 
@@ -24,6 +24,18 @@ export function AgentLinkBar() {
         <div className="agent-link__actions">
           <button type="button" className="button" onClick={() => useDiagrams.getState().saveAs()}>Download a copy</button>
           <button type="button" className="button" onClick={() => useAgentLink.setState({ status: 'off' })}>Hide</button>
+        </div>
+      </section>
+    )
+  }
+
+  if (!isAllowed && status === 'linked') {
+    return (
+      <section className="agent-link" aria-label="Coding agent">
+        <p role="status">Let your coding agent see {fileName}? It sees your changes as you draw, before you save, and can suggest changes.</p>
+        <div className="agent-link__actions">
+          <button type="button" className="button button--primary" onClick={allowSharing}>Allow</button>
+          <button type="button" className="button" onClick={() => void stopAgentLink()}>Stop</button>
         </div>
       </section>
     )
