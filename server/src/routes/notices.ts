@@ -1,7 +1,7 @@
 import { signInIsFresh } from './reader.ts'
 import { NOTICE_LIMIT, type NoticeList, type NoticesRead } from '../../../src/io/linkNotices.ts'
 import { isThreadId } from '../feedbackRules.ts'
-import { readToLimit, reply, type Allowed, type Who } from '../http.ts'
+import { isPersonalAccount, readToLimit, reply, type Allowed, type Who } from '../http.ts'
 import type { Env } from '../service.ts'
 import { mayOpen } from './reader.ts'
 import { signInForTeam } from './team.ts'
@@ -12,7 +12,7 @@ import { signInForTeam } from './team.ts'
 async function signedInCaller(request: Request, env: Env, allowed: Allowed, now: number): Promise<Who | Response> {
   const who = env.RECORDS ? await signInForTeam(request, env, now) : null
   if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
-  return who.hd || (who.personalGoogle && signInIsFresh(who, now)) ? who : reply(403, allowed, { error: 'team' })
+  return who.hd || (isPersonalAccount(who) && signInIsFresh(who, now)) ? who : reply(403, allowed, { error: 'team' })
 }
 
 /** Lists what the caller may open now. What is left out is not counted either, so a lost link does not show even as a number. */
@@ -55,7 +55,13 @@ export async function markNoticesRead(request: Request, env: Env, allowed: Allow
   const read = await readBody(request)
   if (!read) return reply(400, allowed, { error: 'word' })
   try {
-    await env.RECORDS!.markNoticesRead(who.uid, read)
+    const records = env.RECORDS!
+    if (who.signInProvider !== 'google.com') {
+      // One Firebase user can hold both sign-ins, so GitHub may clear only the notices it can see.
+      const shown = new Set((await records.noticesFor(who.uid, (link) => mayOpen(records, link, who, now))).map((one) => one.thread))
+      read.threads = read.threads.filter((one) => shown.has(one.id))
+    }
+    await records.markNoticesRead(who.uid, read)
     return reply(200, allowed, { ok: true })
   } catch {
     return reply(503, allowed, { error: 'unknown' })
