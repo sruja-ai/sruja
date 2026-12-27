@@ -1238,6 +1238,7 @@ describe('a team link', () => {
     expect(await back.json()).toEqual({
       diagram: { name: 'first' },
       version: 1,
+      linkMadeAt: new Date(made).toISOString(),
       note: '',
       publishedAt: new Date(made).toISOString(),
       publishedBy: 'maker@example.com',
@@ -1252,6 +1253,31 @@ describe('a team link', () => {
     const zero = await teamPut(null, as(), 'GET', `${id}/versions/0`)
     expect(zero.status).toBe(404)
     expect(await zero.json()).toEqual({ error: 'none' })
+  })
+
+  it('one version reports the current link identity after a stopped id is reused', async () => {
+    const id = 'teamreuse0000001'
+    const firstMade = made
+    await teamPut({ title: 'First', diagram: { name: 'first' } }, as(), 'PUT', id)
+    const firstVersion = await (await teamPut(null, as(), 'GET', `${id}/versions/1`)).json()
+    expect(firstVersion.linkMadeAt).toBe(new Date(firstMade).toISOString())
+
+    await teamPut(null, as(), 'DELETE', id)
+    const secondMade = firstMade + 60_000
+    const headers = { Authorization: 'Bearer firebase', 'Content-Type': 'application/json' }
+    const recreate = await answer(
+      new Request(`https://share.example/s/${id}`, { method: 'PUT', headers, body: JSON.stringify({ title: 'Second', diagram: { name: 'second' } }) }),
+      as(),
+      () => secondMade,
+    )
+    expect(recreate.status).toBe(201)
+
+    const secondVersion = await (
+      await answer(new Request(`https://share.example/s/${id}/versions/1`, { headers: { Authorization: 'Bearer firebase' } }), as(), () => secondMade)
+    ).json()
+    expect(secondVersion.linkMadeAt).toBe(new Date(secondMade).toISOString())
+    expect(secondVersion.linkMadeAt).not.toBe(firstVersion.linkMadeAt)
+    expect(secondVersion.diagram).toEqual({ name: 'second' })
   })
 
   it('every new path refuses an expired link', async () => {
