@@ -47,11 +47,12 @@ describe('POST /me/session', () => {
 
   it('tells the owner when Google opens an account that GitHub opened before, once', async () => {
     const noticeSignInAdded = vi.fn(async () => {})
-    const claimed = (customClaims: Record<string, unknown>) =>
-      fakeDeps({ noticeSignInAdded, findUser: async () => ({ providerData: [{ providerId: 'google.com', uid: 'google-sub-1' }], customClaims }) })
-    const github = { githubSub: '42', githubEmail: 'ana@mail.example' }
+    const claimed = (customClaims: Record<string, unknown>, emailVerified = true) =>
+      fakeDeps({ noticeSignInAdded, findUser: async () => ({ email: 'ana@mail.example', emailVerified, providerData: [{ providerId: 'google.com', uid: 'google-sub-1' }], customClaims }) })
+    const github = { githubSub: '42', githubEmail: 'old@mail.example' }
 
     for (const known of [{}, { ...github, hdSub: 'google-sub-1' }, { ...github, personalGoogleSub: 'google-sub-1' }]) await ask(FIREBASE_TOKEN, GOOGLE_TOKEN, claimed(known))
+    await ask(FIREBASE_TOKEN, GOOGLE_TOKEN, claimed(github, false))
     expect(noticeSignInAdded).not.toHaveBeenCalled()
 
     expect((await ask(FIREBASE_TOKEN, GOOGLE_TOKEN, claimed(github))).ok).toBe(true)

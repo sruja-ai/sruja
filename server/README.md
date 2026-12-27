@@ -59,17 +59,22 @@ To turn it off, set the switch back to `false`. Links stay stored, and GitHub ac
 ### Emailing the owner when a sign-in is added
 
 Off until the service has both `BREVO_API_KEY` and `MAIL_FROM`. When it is on, the service sends one plain-text email
-when GitHub is added to an account that used Google, or Google to one that used GitHub. It goes to the verified address
-the account already had. An ordinary sign-in sends nothing. The sign-in waits at most three seconds for Brevo, and works
-when the email fails. A failure is logged as `sign-in notice not sent`, without the address, and is not tried again.
+when GitHub is added to an account that used Google, or Google to one that used GitHub. It goes to the account's
+verified address. An ordinary sign-in sends nothing. The sign-in waits at most three seconds for Brevo, less when GitHub
+was slow, and works when the email fails. A failure is logged as `sign-in notice not sent`, without the address, and is not
+tried again. Two first sign-ins at the same moment can each send one.
 
 1. In Brevo, authenticate the domain of `MAIL_FROM` with the DNS records it shows, and turn off open and click tracking
    for transactional email.
 2. Let the service account of the running service read the `brevo-api-key` secret.
 3. Name Brevo in the privacy page.
-4. Give the service `BREVO_API_KEY` from that secret, and `MAIL_FROM`.
+4. Set `MAIL_FROM` to one address at that domain, and give the service the key from the secret:
+   `gcloud run services update "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --update-env-vars MAIL_FROM=accounts@mail.example --update-secrets BREVO_API_KEY=brevo-api-key:latest`
+5. With a test account, sign in with GitHub first and Google second, and check that one email arrives. The service knows
+   that Google is new from the claims on the account, so this fails quietly if Firebase does not keep them.
 
-To turn it off, remove `MAIL_FROM`. To change the key, add a new secret version, deploy, then delete the old key in Brevo.
+To turn it off, remove `MAIL_FROM`. To change the key, add a new secret version, deploy again so the service
+reads it, then delete the old key in Brevo.
 
 ## Updating an existing service
 

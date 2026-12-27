@@ -34,6 +34,24 @@ describe('joining a GitHub sign-in to the Google user with the same address', ()
     expect(noticeSignInAdded).toHaveBeenCalledOnce()
   })
 
+  it('answers before the app gives up when the email hangs', async () => {
+    vi.useFakeTimers()
+    try {
+      const { deps, noticeSignInAdded, verifyGithub } = world(person)
+      noticeSignInAdded.mockReturnValueOnce(new Promise(() => {}))
+      verifyGithub.mockImplementationOnce(async () => {
+        vi.advanceTimersByTime(8000)
+        return { id: '42', email: EMAIL }
+      })
+      let answered: unknown
+      void joinGithub('token', deps).then((answer) => { answered = answer })
+      await vi.advanceTimersByTimeAsync(600)
+      expect(answered).toEqual({ ok: true })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('links nothing twice', async () => {
     const { deps, linkGithub, noticeSignInAdded } = world({ ...person, providerData: [google, { providerId: 'github.com', uid: '42' }] })
     expect(await joinGithub('token', deps)).toEqual({ ok: true })
