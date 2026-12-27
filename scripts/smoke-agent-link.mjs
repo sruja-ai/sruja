@@ -114,17 +114,16 @@ export async function checkAgentLink(browser, { shots } = {}) {
       await dialog.getByText('0 → 2').waitFor()
       await shot('review')
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
-      await dialog.getByRole('button', { name: 'Discard suggestion' }).press('Enter')
+      await dialog.getByRole('button', { name: 'Discard', exact: true }).press('Enter')
       await dialog.waitFor({ state: 'detached' })
       assert.equal(await retriesNow(), 0)
 
       if (viewport.width > 600) {
         await suggestRetries(3)
         await bar.getByRole('button', { name: 'Review' }).press('Enter')
-        await dialog.getByRole('button', { name: 'Accept', exact: true }).press('Enter')
-        // It is off until the choice has been checked.
-        await dialog.locator('button:enabled', { hasText: 'Apply to local draft (1)' }).waitFor()
-        await dialog.getByRole('button', { name: /^Apply to local draft/ }).press('Enter')
+        // One change takes one press, and what it adds to the review is said beside it. It is off until the change has been checked.
+        await dialog.getByText('Adds 1 blocking question').waitFor()
+        await dialog.locator('button:enabled', { hasText: 'Accept' }).press('Enter')
         await dialog.waitFor({ state: 'detached' })
         await settled(3)
         assert.equal(JSON.parse(await readFile(file, 'utf8')).edges[0].props.retries, 0, 'only Save writes the file')

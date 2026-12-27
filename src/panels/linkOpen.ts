@@ -60,7 +60,7 @@ async function fetchAndOpenVersion(share: string, n: number, fallbackLanding: La
     return null
   }
   const before = new Set(useDiagrams.getState().listing.map((item) => item.id))
-  const opened = await useDiagrams.getState().openTeamVersion(share, n, JSON.stringify(fetched.value.diagram), isWanted, keepsSheet)
+  const opened = await useDiagrams.getState().openTeamVersion(share, n, JSON.stringify(fetched.value.diagram), isWanted, keepsSheet, fetched.value.linkMadeAt)
   if (!opened) return null
   // Only a newly imported copy (including a nested landing) can own a timeline visit.
   const copies = useDiagrams.getState().listing.filter((item) => !before.has(item.id))

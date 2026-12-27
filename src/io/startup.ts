@@ -5,7 +5,7 @@ import type { Model } from '../model/types.ts'
 import { packRegistry } from '../packs/appRegistry.ts'
 import { besidesCore } from '../packs/registry.ts'
 import type { LeftOut, Registry } from '../packs/registry.ts'
-import { keptSave, useDiagrams } from '../state/diagrams.ts'
+import { keptSave, localIdOf, useDiagrams } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { tellPackLeftOut } from '../state/packRetry.ts'
 import { tellOverlapping } from '../state/overlaps.ts'
@@ -42,11 +42,12 @@ const NEW_TRIES = 3
 export type Startup = Start & { prefs: Prefs; unavailableDiagramIds?: readonly string[] }
 
 /**
- * Opens the diagram that a shared link in the page's address names, and then calls `clear`, which takes the link out of
- * the address: a reload finds the diagram among those kept in this browser, and the key is left in no history. Says
- * whether a link was there. One that opens nothing is said of by the opening, and stays in the address to be tried again.
+ * Opens the diagram that a shared link in the page's address names, and then calls `clear` with the ids its diagrams have in
+ * the file, which takes the link out of the address: a reload finds the diagram among those kept in this browser, and the
+ * key is left in no history. Says whether a link was there. One that opens nothing is said of by the opening, and stays in
+ * the address to be tried again.
  */
-export async function followSharedLink(hash: string, clear: () => void): Promise<boolean> {
+export async function followSharedLink(hash: string, clear: (fileIds: readonly string[]) => void): Promise<boolean> {
   const link = sharedLinkIn(hash)
   if (!link) return false
   await useDiagrams.getState().openShared(link, clear)
@@ -97,17 +98,29 @@ export async function followPageLinks(address: { hash: string; search: string },
       return { talk: false, opened: false, teams: await teams.completeTeamsHandoff(teamsFinish) }
     }
   }
-  if (sharedLinkIn(address.hash)) {
+  const link = sharedLinkIn(address.hash)
+  if (link) {
     const before = useDiagrams.getState().id
-    await followSharedLink(address.hash, () => takeOutOfAddress(withoutExample(address.search), false))
-    // Not where nothing was opened: a talk would then start on the person's own diagram.
-    const opened = useDiagrams.getState().id !== before
-    // A share link may name one diagram of the file and one block on it (`&d=`, `&b=`): land there.
-    const here = linkTargetIn(address.hash)
-    if (opened && here) {
-      await landAt(here)
-      if (here.lens) visitLens(here.lens, true)
+    const hash = address.hash
+    const fields = new URLSearchParams(hash.replace(/^#/, ''))
+    const hasFinding = fields.has('r') || fields.has('t')
+    const version = link.key === null ? link.version : undefined
+    let landed: Promise<void> | null = null
+    const openedWith = (fileIds: readonly string[]) => {
+      takeOutOfAddress(withoutExample(address.search), false)
+      if (!hasFinding) return
+      // Resolve the imported ids before another opening can replace the file-to-local mapping.
+      const imported = fileIds.map(localIdOf)
+      landed = import('./landFinding.ts')
+        .then(({ landFromLink }) => landFromLink(hash, version, imported))
+        .catch(() => useUi.getState().toast('info', 'The linked question could not be shown. Try opening the link again.'))
     }
+    await followSharedLink(address.hash, openedWith)
+    const opened = useDiagrams.getState().id !== before
+    const here = hasFinding ? null : linkTargetIn(hash)
+    if (opened && here) await landAt(here)
+    if (opened && here?.lens) visitLens(here.lens, true)
+    await landed
     return { talk: talk && opened, opened }
   }
   // The address's own way here: the system and diagram it names, when it does. What it names is

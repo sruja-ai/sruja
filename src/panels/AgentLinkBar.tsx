@@ -7,6 +7,7 @@ import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { ProposalReview } from './ProposedChange.tsx'
+import { SingleChangeReview } from './SingleChangeReview.tsx'
 import './agentLink.css'
 
 /** Shows that a coding agent is linked, the suggestion that waits, and the way to stop. Draws nothing without a link. */
@@ -87,8 +88,9 @@ function SuggestionReview() {
         </dl>
         {problem && <p role="alert">{problem}</p>}
         {!plan && !problem && <p role="status">Checking the suggestion…</p>}
-        {plan && <ProposalReview plan={plan} packs={packs} recheck={() => setChecks(checks + 1)} onApplied={applied} />}
-        <button type="button" className="button" onClick={() => void clearSuggestion()}>Discard suggestion</button>
+        {plan?.items.length === 1 && <SingleChangeReview plan={plan} packs={packs} onApplied={applied} onDiscard={() => void clearSuggestion()} />}
+        {plan && plan.items.length !== 1 && <ProposalReview plan={plan} packs={packs} recheck={() => setChecks(checks + 1)} onApplied={applied} />}
+        {plan?.items.length !== 1 && <button type="button" className="button" onClick={() => void clearSuggestion()}>Discard suggestion</button>}
       </div>
     </Dialog>
   )

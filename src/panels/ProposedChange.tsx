@@ -3,11 +3,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { acceptRest, allItems, checkedDraft, consequences, diagramProposal, draftRevision, handoffProposal, type ProposedChange } from '../io/proposedChange.ts'
 import { editableFieldsOf, handoffReplyOf, targetTitleOf, type EditScope } from '../io/proposedChangeRequest.ts'
 import type { Model } from '../model/types.ts'
-import { packRegistry } from '../packs/appRegistry.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
+import { applyDraft } from './applyDraft.ts'
 import { browserRevision } from './browserReview.ts'
 import { ScopedEditRequest } from './ProposedChangeRequest.tsx'
 import './proposedChange.css'
@@ -165,14 +165,8 @@ export function ProposalReview({ plan, packs, recheck, onApplied }: { plan: Prop
     const ui = useUi.getState()
     if (ui.presenting || (!onApplied && !ui.timeline && !ui.comparing)) return
     if (!review || !accepted.size || busy || stale || useDiagrams.getState().id !== origin) return
-    if (packRegistry.activeFor(review.draft.packs).leftOut.length) {
-      setNotice('Load the missing packs before applying this draft.')
-      return
-    }
-    if (!useDiagram.getState().commitDraft(plan.base, review.draft)) {
-      setNotice(draftStructureProblem(plan.base, review.draft) ?? 'Could not apply this draft. Check the current diagram and editing access.')
-      return
-    }
+    const refusal = applyDraft(plan.base, review.draft)
+    if (refusal !== null) return setNotice(refusal)
     if (onApplied) return onApplied()
     if (useUi.getState().timeline) useUi.getState().setTimeline(false)
     else useUi.getState().setComparing(false)
