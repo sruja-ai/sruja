@@ -189,7 +189,7 @@ export function svgPicture(model: Model, packs: readonly PackManifest[], options
     const kind = kindOf(thing)
     if (kind === 'block') parts.push(blockSvg(model, packs, thing, colours, ring, insides))
     // A note is drawn over what it may sit on, as a note about it, so it comes after the blocks.
-    else if (kind === 'note') parts.push(noteSvg(model, thing, paletteEntry(packs, thing.type)?.colour ?? colours.link, colours))
+    else if (kind === 'note') parts.push(noteSvg(model, thing, paletteColour(paletteEntry(packs, thing.type)?.colour, colours.link), colours))
   }
   // Last of all, the marks of the groups that open another diagram, so that a block near the corner cannot hide them.
   for (const group of model.nodes.filter(isGroup)) {
@@ -258,7 +258,7 @@ function legendSvg(legend: Legend, x: number, y: number, room: number, colours: 
     title('BLOCKS')
     place(legend.blocks, (block, at) => {
       // As on the canvas: a tile in the colour of the type, with its icon on it. A type no pack defines is grey.
-      const colour = block.colour ?? colours.link
+      const colour = paletteColour(block.colour, colours.link)
       const icon = iconMarkup(block.icon, 14)?.replaceAll('currentColor', colour)
       const swatch = block.shape
         ? shapeSwatchSvg(block.shape, at.x, at.y - 9, colour)
@@ -366,7 +366,7 @@ function blockSvg(model: Model, packs: readonly PackManifest[], block: ModelNode
   const { x, y, w, h, shape } = shapeBoxOf(model, block, packs)
   const entry = paletteEntry(packs, block.type)
   // A type no active pack defines is drawn plain and grey, as it is on the canvas.
-  const colour = entry?.colour ?? colours.link
+  const colour = paletteColour(entry?.colour, colours.link)
   const outlined = isKindOf(packs, block.type, 'externalSystem') || !entry
   const lines = blockLines(block.name, blockSummary(packs, block.type, block.props, block.evidence), w, shape)
   const icon = iconMarkup(iconOf(packs, block.type), 18)?.replaceAll('currentColor', colour)
@@ -427,3 +427,6 @@ function columned(lines: BlockLines, from: number, x: number, colours: ExportCol
 
 /** Text for inside an attribute, where a quote would end the attribute. A font's name can hold one. */
 const attribute = (text: string) => escapeSvgText(text).replaceAll('"', '&quot;')
+
+/** A palette colour for an attribute: a type's own colour when it is six hex digits, else the fallback. A diagram file can name any text, and an export is opened as a document. */
+const paletteColour = (text: string | undefined, fallback: string) => (typeof text === 'string' && /^#[0-9A-Fa-f]{6}$/.test(text) ? text : fallback)
