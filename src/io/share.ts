@@ -1,4 +1,4 @@
-export { type SharedLink, type OpenedLink, newShareId, newShareWord, linkTo, linkToHere, versionLinkTo, sharedLinkIn, linkTargetIn, systemInLink } from './shareAddress.ts'
+export { type SharedLink, type OpenedLink, isLinkMadeAt, newShareId, newShareWord, linkTo, linkToHere, versionLinkTo, sharedLinkIn, linkTargetIn, systemInLink } from './shareAddress.ts'
 import type { Audience } from './linkAccess.ts'
 import type { Landing } from './compare.ts'
 import { EDIT_HEADER, PROOF_HEADER, VERSION_HEADER, sharePath } from './shareProtocol.ts'
@@ -194,17 +194,19 @@ export async function fetchTeamVersion(
   id: string,
   n: number,
   idToken: string,
-): Promise<Reply<{ diagram: unknown; note: string; publishedAt: string; publishedBy: string; summary: string; landing?: Landing }>> {
+): Promise<Reply<{ diagram: unknown; linkMadeAt?: string; note: string; publishedAt: string; publishedBy: string; summary: string; landing?: Landing }>> {
   const response = await askShareServiceFor(`${sharePath(id)}/versions/${n}`, { method: 'GET', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_READ)
   if (typeof response === 'string') return { ok: false, reason: response }
   if (!response.ok) return { ok: false, reason: await readRefusal(response) }
-  const said = (await response.json().catch(() => null)) as { diagram?: unknown; note?: string; publishedAt?: string; publishedBy?: string; summary?: string; landing?: unknown } | null
+  const said = (await response.json().catch(() => null)) as { diagram?: unknown; version?: unknown; linkMadeAt?: unknown; note?: string; publishedAt?: string; publishedBy?: string; summary?: string; landing?: unknown } | null
   if (!said || typeof said.publishedAt !== 'string' || typeof said.publishedBy !== 'string') return { ok: false, reason: 'bad-answer' }
+  if (said.version !== undefined && said.version !== n) return { ok: false, reason: 'bad-answer' }
   const landing = readLanding(said.landing)
   return {
     ok: true,
     value: {
       diagram: said.diagram ?? null,
+      ...(typeof said.linkMadeAt === 'string' && said.linkMadeAt !== '' ? { linkMadeAt: said.linkMadeAt } : {}),
       note: said.note ?? '',
       publishedAt: said.publishedAt,
       publishedBy: said.publishedBy,

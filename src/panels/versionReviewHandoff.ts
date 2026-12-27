@@ -1,5 +1,5 @@
 import type { Audience, LinkAccess } from '../io/linkAccess.ts'
-import { sharedLinkIn } from '../io/shareAddress.ts'
+import { isLinkMadeAt, sharedLinkIn } from '../io/shareAddress.ts'
 import type { Followed } from './followForAccount.ts'
 import { whoCanOpen } from './share.ts'
 
@@ -27,11 +27,11 @@ export function teamsShareMessage(version: number): string {
 }
 
 /**
- * Returns a Microsoft Teams share URL for a verified exact-version team link with link previews disabled,
- * or null if the URL is not a clean `#s=<id>&v=<version>` link.
+ * Returns a Microsoft Teams share URL for a verified exact-version team link pinned to `linkMadeAt`, with link
+ * previews disabled, or null if the URL is not a clean `#s=<id>&v=<version>&m=<linkMadeAt>` link.
  */
-export function teamsShareUrl(url: string, version: number): string | null {
-  if (!Number.isSafeInteger(version) || version < 1) return null
+export function teamsShareUrl(url: string, version: number, linkMadeAt: string): string | null {
+  if (!Number.isSafeInteger(version) || version < 1 || !isLinkMadeAt(linkMadeAt)) return null
   let parsed: URL
   try {
     parsed = new URL(url)
@@ -41,9 +41,9 @@ export function teamsShareUrl(url: string, version: number): string | null {
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null
   if (parsed.search !== '') return null
   const link = sharedLinkIn(parsed.hash)
-  if (!link || link.key !== null || link.version !== version) return null
+  if (!link || link.key !== null || link.version !== version || link.linkMadeAt !== linkMadeAt) return null
   const params = new URLSearchParams({
-    href: `${parsed.origin}${parsed.pathname}#s=${link.id}&v=${version}`,
+    href: `${parsed.origin}${parsed.pathname}#s=${link.id}&v=${version}&m=${encodeURIComponent(linkMadeAt)}`,
     msgText: teamsShareMessage(version),
     preview: 'false',
   })
@@ -51,8 +51,13 @@ export function teamsShareUrl(url: string, version: number): string | null {
 }
 
 /** Opens the Microsoft Teams share dialog synchronously inside a user click, severing `window.opener` when allowed. */
-export function openTeamsShare(url: string, version: number, opener: WindowOpener = (targetUrl, target, features) => window.open(targetUrl, target, features)): TeamsOpenResult {
-  const shareUrl = teamsShareUrl(url, version)
+export function openTeamsShare(
+  url: string,
+  version: number,
+  linkMadeAt: string,
+  opener: WindowOpener = (targetUrl, target, features) => window.open(targetUrl, target, features),
+): TeamsOpenResult {
+  const shareUrl = teamsShareUrl(url, version, linkMadeAt)
   if (shareUrl === null) return 'invalid'
   let popup: PopupHandle
   try {

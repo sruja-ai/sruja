@@ -111,6 +111,7 @@ export async function teamOneVersion(request: Request, env: Env, name: string, o
   return reply(200, allowed, {
     diagram,
     version: published.n,
+    linkMadeAt: access.record.createdAt.toISOString(),
     note: published.note,
     publishedAt: published.publishedAt.toISOString(),
     publishedBy: published.publishedBy,

@@ -10,6 +10,7 @@ import './version-review-handoff.css'
 
 type Props = {
   share: string
+  linkMadeAt: string
   version: number
 }
 
@@ -21,9 +22,9 @@ const COPIED_FOR_MS = 2000
  * One-time chat handoff actions for an existing version review request. Checks who can open the link before enabling
  * user-initiated sharing; makes no automatic posts and never changes link access.
  */
-export function VersionReviewHandoff({ share, version }: Props) {
+export function VersionReviewHandoff({ share, linkMadeAt, version }: Props) {
   const pageUrl = typeof window === 'undefined' ? '' : window.location.href
-  const reviewUrl = versionLinkTo(pageUrl, share, version)
+  const reviewUrl = versionLinkTo(pageUrl, share, version, linkMadeAt)
   if (reviewUrl === null) {
     return (
       <section className="version-review-handoff" aria-label={`Share version ${version} for review`}>
@@ -32,10 +33,10 @@ export function VersionReviewHandoff({ share, version }: Props) {
       </section>
     )
   }
-  return <VerifiedHandoff share={share} version={version} reviewUrl={reviewUrl} />
+  return <VerifiedHandoff share={share} linkMadeAt={linkMadeAt} version={version} reviewUrl={reviewUrl} />
 }
 
-function VerifiedHandoff({ share, version, reviewUrl }: Props & { reviewUrl: string }) {
+function VerifiedHandoff({ share, linkMadeAt, version, reviewUrl }: Props & { reviewUrl: string }) {
   const follow = useCallback(
     (tell: (state: Followed<LinkAccess>) => void) => followForAccount((token) => fetchLinkAccess(share, token), tell),
     [share],
@@ -95,7 +96,7 @@ function VerifiedHandoff({ share, version, reviewUrl }: Props & { reviewUrl: str
 
   const handleShareToTeams = () => {
     if (!ready) return
-    const outcome = openTeamsShare(reviewUrl, version)
+    const outcome = openTeamsShare(reviewUrl, version, linkMadeAt)
     if (outcome === 'opened') {
       setNotice({ tone: 'info', text: 'Opened Microsoft Teams. Nothing is posted until you send it there.' })
     } else if (outcome === 'blocked') {

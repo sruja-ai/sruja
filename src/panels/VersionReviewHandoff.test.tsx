@@ -18,7 +18,9 @@ vi.mock('./useFollowing.ts', () => ({ useFollowing: () => ({ ...accessState.valu
 import { VersionReviewHandoff } from './VersionReviewHandoff.tsx'
 
 const SHARE = 'abcdefghijklmnop'
-const panel = panelTest(() => renderToStaticMarkup(<VersionReviewHandoff share={SHARE} version={2} />), {
+const MADE = '2026-12-20T10:00:00.000Z'
+const EXPECTED_URL = `https://app.sruja.ai/#s=${SHARE}&v=2&m=${encodeURIComponent(MADE)}`
+const panel = panelTest(() => renderToStaticMarkup(<VersionReviewHandoff share={SHARE} linkMadeAt={MADE} version={2} />), {
   nameOf: (props) => renderToStaticMarkup(<>{props.children}</>).split(/<[^>]+>/).join('').trim(),
 })
 const textOf = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
@@ -51,25 +53,25 @@ describe('VersionReviewHandoff', () => {
     expect(panel.button('Copy link')).toBeDefined()
   })
 
-  it('copies the exact minimal review message and link without implying delivery, and handles failures', async () => {
+  it('copies the exact pinned minimal review message and link without implying delivery, and handles failures', async () => {
     accessState.value = { status: 'ready', refusal: null, heard: { part: 'publisher', audience: 'workspace' } }
     panel.draw()
 
     panel.click('Copy review message')
     await Promise.resolve()
     await Promise.resolve()
-    expect(copyTextMock).toHaveBeenCalledWith(`Please review version 2 in Sruja: https://app.sruja.ai/#s=${SHARE}&v=2`)
+    expect(copyTextMock).toHaveBeenCalledWith(`Please review version 2 in Sruja: ${EXPECTED_URL}`)
     expect(textOf(panel.draw())).toContain('Nothing was sent')
 
     copyTextMock.mockResolvedValueOnce(false)
     panel.click('Copy link')
     await Promise.resolve()
     await Promise.resolve()
-    expect(copyTextMock).toHaveBeenLastCalledWith(`https://app.sruja.ai/#s=${SHARE}&v=2`)
+    expect(copyTextMock).toHaveBeenLastCalledWith(EXPECTED_URL)
     expect(textOf(panel.draw())).toContain('Could not copy the link. Your review request is still saved.')
   })
 
-  it('handles Teams share open and blocked popups without implying a post was sent', () => {
+  it('handles Teams share open and blocked popups with the pinned link and without implying a post was sent', () => {
     accessState.value = { status: 'ready', refusal: null, heard: { part: 'publisher', audience: 'workspace' } }
     const popup = { opener: {} as unknown }
     const openSpy = vi.fn(() => popup)
@@ -79,13 +81,22 @@ describe('VersionReviewHandoff', () => {
     panel.click('Share to Teams')
     expect(openSpy).toHaveBeenCalledOnce()
     const [openedUrl] = openSpy.mock.calls[0]!
-    expect(new URL(openedUrl).searchParams.get('preview')).toBe('false')
+    const parsed = new URL(openedUrl)
+    expect(parsed.searchParams.get('preview')).toBe('false')
+    expect(parsed.searchParams.get('href')).toBe(EXPECTED_URL)
     expect(popup.opener).toBeNull()
     expect(textOf(panel.draw())).toContain('Nothing is posted until you send it there.')
 
     openSpy.mockReturnValueOnce(null as unknown as typeof popup)
     panel.click('Share to Teams')
     expect(textOf(panel.draw())).toContain('Your browser blocked the Teams window. Your review request is still saved.')
+  })
+
+  it('hides sharing actions when linkMadeAt is invalid', () => {
+    accessState.value = { status: 'ready', refusal: null, heard: { part: 'publisher', audience: 'workspace' } }
+    const html = textOf(renderToStaticMarkup(<VersionReviewHandoff share={SHARE} linkMadeAt="invalid" version={2} />))
+    expect(html).toContain('Could not build a verified link to version 2')
+    expect(html).not.toContain('Share to Teams')
   })
 
   it('hides sharing actions when access is denied, expired, or sign-in is stale, and offers Check again', () => {
