@@ -375,6 +375,17 @@
   position: absolute;
 }
 
+/* Without this a button that cannot be pressed looks the same as one that can. */
+.share .button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* One line, kept while there is nothing to wait for. */
+.share__wait {
+  min-height: calc(1em * var(--leading-body));
+}
+
 /* What is said of a copy takes a row of its own under the buttons, from the left, rather than squeezing in beside them. */
 .dialog__actions > .share__note {
   flex-basis: 100%;
@@ -591,6 +602,14 @@
   gap: var(--space-2);
   min-width: 0;
   font-size: var(--text-m);
+}
+
+/* What My team still needs, lined up with the words of that choice. */
+.share__mode-sign-in {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding-left: var(--space-28);
 }
 
 /* A choice about what the copy carries: the box at the left, its words beside it, as the kind of link is asked. */

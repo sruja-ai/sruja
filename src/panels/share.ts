@@ -6,6 +6,13 @@
 import type { Audience } from '../io/linkAccess.ts'
 import type { TeamHook } from '../io/share.ts'
 
+/**
+ * Why this person cannot make a team link yet. `account-unchecked`: signed in, but the sign-in carries no result of the
+ * service's account check, because it is older than personal team links, the check never ran, or it could not be read. `check-unfinished`: the
+ * check was tried at the last sign-in and did not complete. `service-not-asked`: the service has not said what it allows.
+ */
+export type TeamLinkBlocker = 'signed-out' | 'account-unchecked' | 'check-unfinished' | 'workspace-required' | 'service-not-asked'
+
 export type ShareSheet = {
   /**
    * What the service asks for before it keeps a share: the key of a check that a person is asking, `none` where it asks
@@ -29,13 +36,12 @@ export type ShareSheet = {
   includeEvidence: boolean
   /** Whether Firebase sign-in is set up in this build, so team mode is real. */
   canTeam: boolean
-  /** True while the person can make a team link (signed in to a Workspace). */
+  /** True while the person can make a team link. */
   teamReady: boolean
+  /** Why `teamReady` is false. Null when it is true. */
+  teamBlocker?: TeamLinkBlocker | null
   personalEnabled?: boolean
-  personalUnsupported?: boolean
   personalTeam?: boolean
-  /** True while the person is signed in with a Workspace whose confirm did not go through: the reason team links are off is said differently, and not as if the account were personal. */
-  workspaceUnsure?: boolean
   mode: 'link' | 'team'
   teamAudience?: Audience
   teamTitle?: string
@@ -133,6 +139,27 @@ export const NOTHING_ASKED: ShareSheet = {
   mode: 'link',
   teamTitle: '',
   teamDays: 90,
+}
+
+const TEAM_BLOCKER_NOTES: Record<TeamLinkBlocker, string | null> = {
+  'signed-out': 'Sign in with Google to make team links.',
+  'account-unchecked': 'You are signed in, but we cannot tell yet whether this account can make team links. Sign in again to check it.',
+  'check-unfinished': 'You are signed in, but we could not finish checking your account. Sign in again to make team links.',
+  'workspace-required': 'This service requires a Google Workspace account for new team links.',
+  // The answer takes a moment, and may be that nothing more is needed.
+  'service-not-asked': null,
+}
+
+/** Returns why My team cannot be chosen and what to do about it, or null when it can be or there is nothing to do but wait. */
+export function teamBlockerNote(sheet: Pick<ShareSheet, 'teamReady' | 'teamBlocker'>): string | null {
+  return sheet.teamReady ? null : TEAM_BLOCKER_NOTES[sheet.teamBlocker ?? 'signed-out']
+}
+
+/** Returns why the button that makes or updates a link is disabled, or null when it is enabled, already sending, or explained by `teamBlockerNote`. */
+export function makeLinkWaitReason(sheet: ShareSheet): string | null {
+  if (sheet.doing !== 'nothing') return null
+  if (sheet.mode === 'team' ? sheet.teamReady || teamBlockerNote(sheet) !== null : sheet.ready) return null
+  return sheet.check === 'asking' || sheet.mode === 'team' ? 'Getting ready to make a link…' : 'This will be ready once the check above is done.'
 }
 
 /** When a link stops working, in words: when it will, or that it has. */
