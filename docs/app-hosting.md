@@ -1,6 +1,7 @@
-# Publishing the app to Firebase Hosting
+# Publishing the app and the home page to Firebase Hosting
 
-The `publish-app` job in `.github/workflows/ci.yml` publishes each checked build of `main`. It signs in to Google as an
+The `publish-sites` job in `.github/workflows/ci.yml` publishes the app and the home page (`site/`) after each checked
+merge to `main`, to the two sites named in `firebase.json`. It signs in to Google as an
 account of its own that can only publish websites, so it cannot change the share service. No key is stored: GitHub is
 trusted through a Workload Identity pool that accepts this one job.
 
@@ -32,7 +33,7 @@ In the GitHub repository, create the `app-hosting` environment, allow only `main
 | --- | --- | --- |
 | Environment secret | `APP_PUBLISHER_IDENTITY_PROVIDER` | `projects/<number>/locations/global/workloadIdentityPools/github-app/providers/github` |
 | Environment secret | `APP_PUBLISHER_SERVICE_ACCOUNT` | `sruja-app-publisher@<project>.iam.gserviceaccount.com` |
-| Repository variable | `APP_HOSTING_SITE` | the Firebase Hosting site, `sruja-app`. Without it the job does not run |
+| Repository variable | `PUBLISH_TO_FIREBASE` | `1`. Without it the job does not run |
 
-To go back to an earlier version, use **Release history** for the site in the Firebase console. The next merge to `main`
+To go back to an earlier version, use **Release history** for that site in the Firebase console. The next merge to `main`
 publishes again.

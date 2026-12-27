@@ -25,7 +25,7 @@
 | [accessibility-audit.md](accessibility-audit.md) | The interactive components checked against WCAG 2.2 AA, with what is fixed and what follows |
 | [portfolio.md](portfolio.md) | Review local systems and listed Workspace designs, track policy rollout and plan peak traffic |
 | [team-links.md](team-links.md) | Who can publish, how to invite teammates and how to hand over a team link |
-| [app-hosting.md](app-hosting.md) | The owner-only steps that let CI publish the app to Firebase Hosting |
+| [app-hosting.md](app-hosting.md) | The owner-only steps that let CI publish the app and the home page to Firebase Hosting |
 | [sharing-deploy.md](sharing-deploy.md) | The owner-only steps that put the share service out on Google Cloud |
 | [standalone-deploy.md](standalone-deploy.md) | Serving the editor inside a private network from the standalone bundle |
 | [Offline editing trial](evaluation/offline-editing.md) | Restart, update and recovery tests and the desktop packaging decision |
