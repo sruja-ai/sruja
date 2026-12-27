@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, relative, resolve } from 'node:path'
 import { expect, it } from 'vitest'
 
@@ -40,4 +40,17 @@ it('builds every image stage from the same pinned digest of node:26-slim', () =>
   expect(digests).toHaveLength(2)
   expect(digests[0]).toBeTypeOf('string')
   expect(digests[1]).toBe(digests[0])
+})
+
+it('pins every remote workflow action to a full commit with a release comment', () => {
+  const workflows = '.github/workflows'
+  const files = readdirSync(resolve(ROOT, workflows)).filter(file => /\.ya?ml$/.test(file))
+  expect(files.length).toBeGreaterThan(0)
+  for (const file of files) {
+    for (const line of read(`${workflows}/${file}`).split('\n')) {
+      const ref = line.match(/^\s*(?:-\s*)?uses\s*:\s*(.*)$/)?.[1]
+      if (ref === undefined || ref.startsWith('./')) continue
+      expect(ref, `${file}: ${line}`).toMatch(/^\S+@[a-f0-9]{40}\s+# v\d+(?:\.\d+)*$/)
+    }
+  }
 })
