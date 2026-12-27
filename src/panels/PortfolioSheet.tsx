@@ -3,7 +3,8 @@ import { ReserveControls } from './ReserveControls.tsx'
 import type { Lens } from '../io/navLink.ts'
 import { visitLens } from '../state/lensNavigation.ts'
 import { MaintenanceQueue } from './MaintenanceQueue.tsx'
-import { questionWords, blockerWords } from '../io/reviewCounts.ts'
+import { questionWords } from '../io/reviewCounts.ts'
+import { CAPACITY_FLAGS, FOLLOW_UP_NOTES, blockerSummary, groupFollowUpOptions, maintenanceScopeNote, portfolioExportNote, portfolioScopeLabel, reviewNeedLabel } from './portfolioFilters.ts'
 import { ControlWorklist } from './ControlWorklist.tsx'
 import { PolicyDeadlines } from './PolicyDeadlines.tsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -128,8 +129,6 @@ function Directory({ owner }: { owner: string }) {
   )
 }
 
-const capacityFlags = new Set(['More instances needed', 'No recorded services', 'Unknown service load'])
-
 /** Return to the task that opened the discussion without keeping a detached button alive. */
 function useTaskVisit() {
   const origin = useRef<HTMLButtonElement | null>(null)
@@ -188,6 +187,8 @@ function Results({ portfolio }: { portfolio: Portfolio }) {
   const systems = useMemo(() => candidates.map(row => row.system), [candidates])
   const shown = taskOwner ? candidates.filter(row => row.system.tasks?.some(matchesTask)) : candidates
   const count = (flag: keyof PortfolioRow['flags']) => shown.filter(row => row.flags[flag]).length
+  const reviewDue = count('Review due or changed')
+  const followUpGroups = useMemo(() => groupFollowUpOptions(Object.keys(rows[0]?.flags ?? {}), { planning, hasTasks, hasReviews }), [rows, planning, hasTasks, hasReviews])
   const drawings = portfolio.systems.flatMap(system => system.drawings)
   const open = async (row: PortfolioRow, diagram?: string, lens: Lens = 'questions', check?: string) => {
     if (opening) return
@@ -219,7 +220,7 @@ function Results({ portfolio }: { portfolio: Portfolio }) {
       {!portfolio.complete && <p className="form__notice is-warning" role="status">Incomplete scan · {portfolio.unavailable} could not be read. The listing may have changed, or some drawings have missing data or pack warnings. Missing systems do not imply deletion. Refresh before using these totals.</p>}
       <div className="portfolio__actions" role="group" aria-label="All systems tools">
         <button className="button" type="button" aria-pressed={!planning} onClick={() => {
-          if (capacityFlags.has(issue)) setIssue('')
+          if (CAPACITY_FLAGS.has(issue)) setIssue('')
           setPlanning(false)
         }}>Maintenance</button>
         <button className="button" type="button" aria-pressed={planning} onClick={() => setPlanning(true)}>Plan peak traffic</button>
@@ -232,8 +233,9 @@ function Results({ portfolio }: { portfolio: Portfolio }) {
         <label className="field">Follow-up
           <select name="portfolio-issue" className="text-input" value={issue} onChange={event => setIssue(event.target.value)}>
             <option value="">All systems</option>
-            {Object.keys(rows[0]?.flags ?? {}).filter(label =>
-              (planning || !capacityFlags.has(label)) && (!label.toLowerCase().includes('follow-ups') || hasTasks) && (!label.startsWith('Version ') || hasReviews)).map(label => <option key={label}>{label}</option>)}
+            {followUpGroups.map(group => <optgroup label={group.label} key={group.label}>
+              {group.options.map(label => <option key={label}>{label}</option>)}
+            </optgroup>)}
           </select>
         </label>
         <label className="field">Applied policy
@@ -246,6 +248,7 @@ function Results({ portfolio }: { portfolio: Portfolio }) {
           </select>
         </label>
       </div>
+      {issue && FOLLOW_UP_NOTES[issue] && <p className="share__note">{FOLLOW_UP_NOTES[issue]}</p>}
       {policy && (
         <label><input type="checkbox" name="portfolio-missing" checked={missing} onChange={event => setMissing(event.target.checked)} /> Show systems with a diagram missing this version</label>
       )}
@@ -255,10 +258,11 @@ function Results({ portfolio }: { portfolio: Portfolio }) {
           issue === 'Overdue follow-ups' && system.tasks ? { ...system, tasks: system.tasks.filter(inWindow) } : system)} at={portfolio.at} selected={taskOwner} choose={setTaskOwner} />}
         {hasTasks && <TaskAgenda systems={systems} at={portfolio.at} owner={taskOwner} complete={portfolio.complete}
           overdueOnly={issue === 'Overdue follow-ups'} visit={visit} />}
+        <p className="share__note">{maintenanceScopeNote(portfolio.workspace)}</p>
         <div className="portfolio__metrics" role="status">
-          <span><strong>{shown.length} / {rows.length}</strong> {portfolio.workspace ? 'links' : 'systems'}</span>
+          <span><strong>{shown.length} / {rows.length}</strong> {portfolioScopeLabel(portfolio.workspace, rows.length)}</span>
           <span><strong>{count('Blocking findings')}</strong> with blockers</span>
-          <span><strong>{count('Review due or changed')}</strong> need review</span>
+          <span><strong>{reviewDue}</strong> {reviewNeedLabel(reviewDue)}</span>
           <span><strong>{count('No owner')}</strong> without owner</span>
           <span><strong>{count('No applied policy')}</strong> with policy gaps</span>
           <span><strong>{count('Control review overdue')}</strong> with overdue controls</span>
@@ -312,24 +316,29 @@ function Results({ portfolio }: { portfolio: Portfolio }) {
           </section>
         ))}
       </section>}
-      <div className="portfolio__actions">
-        <button type="button" className="button" disabled={!valid || !shown.length} onClick={() => {
-          const report = portfolioReport(portfolio, shown, factor, limit, reserve)
-          downloadBlob(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }), 'system-portfolio.json')
-        }}>Download shown rows</button>
-        <span className="share__note">JSON includes owner and service names{!planning && ` and the last valid plan (${factor}×, default target ${lastTarget} req/s per instance)`}. Blockers include answered and set-aside findings.</span>
-        {!planning && (reserve.headroomPercent > 0 || reserve.unavailablePerService > 0) &&
-          <span className="share__note">Plan includes {reserveLabel(reserve)}.</span>}
+      <div>
+        <div className="portfolio__actions">
+          <button type="button" className="button" disabled={!valid || !shown.length} onClick={() => {
+            const report = portfolioReport(portfolio, shown, factor, limit, reserve)
+            downloadBlob(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }), 'system-portfolio.json')
+          }}>Download shown rows</button>
+        </div>
+        <p className="share__note">
+          {portfolioExportNote(planning, factor, lastTarget)}
+          {!planning && (reserve.headroomPercent > 0 || reserve.unavailablePerService > 0) && ` Plan includes ${reserveLabel(reserve)}.`}
+        </p>
       </div>
       <PortfolioComparison valid={valid} current={() => portfolioReport(portfolio, shown, factor, limit, reserve)} />
       {!shown.length && <p className="dialog__text">No matching systems.</p>}
-      {!planning && shown.map(row => (
-        <details className="portfolio__row" key={row.system.id}>
-          <summary>
-            <strong>{row.system.name}</strong> · {row.system.owner || 'No owner'}{row.system.version && ' · v' + row.system.version}
-            <span>{questionWords(row.counts)} · CI blockers · {blockerWords(row.counts)} · {row.system.drawings.length} {row.system.drawings.length === 1 ? 'diagram' : 'diagrams'}</span>
-          </summary>
-          <p className="share__note">{Object.entries(row.flags).filter(([label, active]) => active && !capacityFlags.has(label)).map(([label]) => label).join(' · ')}</p>
+      {!planning && shown.map(row => {
+        const rowBlockers = blockerSummary(row.counts)
+        return (
+          <details className="portfolio__row" key={row.system.id}>
+            <summary>
+              <strong>{row.system.name}</strong> · {row.system.owner || 'No owner'}{row.system.version && ' · v' + row.system.version}
+              <span>{questionWords(row.counts)}{rowBlockers && ' · ' + rowBlockers} · {row.system.drawings.length} {row.system.drawings.length === 1 ? 'diagram' : 'diagrams'}</span>
+            </summary>
+          <p className="share__note">{Object.entries(row.flags).filter(([label, active]) => active && !CAPACITY_FLAGS.has(label)).map(([label]) => label).join(' · ')}</p>
           {row.system.standing === null && <p className="share__note is-warning">Could not verify the review for this version. Scan again to check for updates.</p>}
           {row.system.standing && row.system.version && <p className="share__note">{standingText(row.system.standing, row.system.version)}</p>}
           {import.meta.env.VITE_VERSION_REVIEW === '1' && row.system.standing && row.system.version && (
@@ -352,11 +361,13 @@ function Results({ portfolio }: { portfolio: Portfolio }) {
               <TaskDiscussion share={row.system.id} title={row.system.name} owner={owner} due={due} version={version} thread={thread} visit={visit} />
             </div>)}
           </div>}
-          {row.system.drawings.map(d => (
+          {row.system.drawings.map(d => {
+            const drawingBlockers = blockerSummary(d.counts)
+            return (
             <section key={d.id} className="portfolio__drawing">
               <strong>{d.name}</strong>
               <p>{d.review} {d.checkedAt?.slice(0, 10)} · {d.comparisonMissing ? 'Comparison unavailable' : d.checkedAt ? d.changes + ' changes since review' : 'No baseline'} · {d.decisions} active decisions</p>
-              <p>{questionWords(d.counts)} · CI blockers · {blockerWords(d.counts)} · {d.policyFindings} open policy findings · {d.setAside} set aside</p>
+              <p>{questionWords(d.counts)}{drawingBlockers && ' · ' + drawingBlockers} · {d.policyFindings} {d.policyFindings === 1 ? 'open policy finding' : 'open policy findings'} · {d.setAside} set aside</p>
               <p>{d.policies.map(p => p.id + ' v' + p.version).join(', ') || 'No applied policy'}</p>
               {Object.values(d.evidence).some(Boolean) && (
                 <p>Policy records · {d.evidence.exceptions} active exceptions · {d.evidence.expired} expired · {d.evidence.reopen} decisions to revisit · {d.evidence.changeNeeded} changes requested · {d.evidence.disputed} stale or conflicting · {d.evidence.detached} detached · {d.evidence.unreadable} unreadable</p>
@@ -375,10 +386,12 @@ function Results({ portfolio }: { portfolio: Portfolio }) {
               {d.deployment && <p>Deployment · {d.deployment.at.slice(0, 10)} · {d.deployment.unresolved} unresolved{d.deployment.partial && ' · partial snapshot'}</p>}
               {!portfolio.workspace && <button type="button" className="button" disabled={opening} onClick={() => void open(row, d.id)}>Review {d.name}</button>}
             </section>
-          ))}
+            )
+          })}
           {portfolio.workspace && <button type="button" className="button" disabled={opening} onClick={() => void open(row)}>Open copy of v{row.system.version}</button>}
         </details>
-      ))}
+        )
+      })}
     </div>
   )
 }
