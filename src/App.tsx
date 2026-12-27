@@ -3,6 +3,7 @@ import { Suspense, useEffect, useState } from 'react'
 import { SkipNavigation } from './panels/ReviewNavigation.tsx'
 import { Canvas } from './canvas/Canvas.tsx'
 import { useShortcuts } from './canvas/keyboard.ts'
+import { reportAppError } from './io/errorReport.ts'
 import { exampleLinkIn } from './io/exampleLink.ts'
 import { sharedLinkIn } from './io/share.ts'
 import { localLinkIn } from './io/localLink/asked.ts'
@@ -170,6 +171,7 @@ export function App() {
     }
     start().catch((error: unknown) => {
       console.error('The page could not finish starting.', error)
+      reportAppError('startup-stopped', error)
       if (live) setStartFailure(error instanceof SaveChangedError ? 'saves kept changing' : 'not loaded')
     })
     return () => {
