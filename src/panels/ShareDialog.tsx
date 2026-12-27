@@ -17,8 +17,8 @@ import { offerUnkeptLink } from './offerUnkeptLink.ts'
 import { PersonCheck } from './PersonCheck.tsx'
 import { makeTeamLink } from './makeTeamLink.ts'
 import { oneAtATime } from './oneAtATime.ts'
-import { idleTeamPublish, NOTHING_ASKED, type ShareActions, type ShareSheet as Sheet, type TeamHooks, type TeamPublish } from './share.ts'
-import { COPIED_FOR, asksPerson, madeTeamSheet, publishTeamUpdate, reloadLatestTeam, stopActiveShare, loadTeamHooks, activeUrlOf, emptyHooks, addChannel, removeChannel, testChannel, withAuth } from './shareFlows.ts'
+import { idleTeamPublish, NOTHING_ASKED, pendingReaderDraft, shareCopyUrl, type ShareActions, type ShareSheet as Sheet, type TeamHooks, type TeamPublish } from './share.ts'
+import { COPIED_FOR, asksPerson, madeTeamSheet, publishTeamUpdate, reloadLatestTeam, stopActiveShare, loadTeamHooks, emptyHooks, addChannel, removeChannel, testChannel, withAuth } from './shareFlows.ts'
 import { ShareSheet } from './ShareSheet.tsx'
 import type { LinkAccessState } from './useLinkAccess.ts'
 import { teamPublishPrefs, type TeamPublishPrefs } from './teamPublishPrefs.ts'
@@ -196,18 +196,10 @@ function ShareForm() {
     )
   }
 
-  const stop = () =>
-    stopActiveShare({ mode, diagramId: diagram.current, teamId }, setSheet, () => {
-      setTeamId(null)
-      setSheet((current) => ({ ...current, readerEmails: undefined }))
-    })
-
-  const copy = async () => {
-    const url = activeUrlOf({ mode, link: sheet.link, team: sheet.team }) ?? (sheet.link === null ? sheet.team?.url ?? null : null)
-    if (!url) return
-    const ok = await copyText(url)
-    setSheet((sheet) => ({ ...sheet, copying: ok ? 'copied' : 'refused' }))
-  }
+  const stop = () => stopActiveShare({ mode, diagramId: diagram.current, teamId }, setSheet, () => {
+    setTeamId(null)
+    setSheet((current) => ({ ...current, readerEmails: undefined }))
+  })
 
   const publishing = useUi((state) => state.publishing)
 
@@ -325,7 +317,10 @@ function ShareForm() {
     testHook: (n) => {
       if (sheet.hooks && teamId !== null) void testChannel({ id: teamId, n, hooks: sheet.hooks }, onHooks)
     },
-    copy: () => void copy(),
+    copy: () => {
+      const url = shareCopyUrl({ mode, link: sheet.link, team: sheet.team })
+      if (url) void copyText(url).then((ok) => setSheet((current) => ({ ...current, copying: ok ? 'copied' : 'refused' })))
+    },
     setIncludeEvidence: (include) => {
       const now = useDiagrams.getState().toShare(include)
       const had = shareOf(diagram.current)
@@ -394,7 +389,7 @@ function ShareForm() {
   const id = sheet.copy?.share ?? (sheet.team ? teamId : null)
   return id ? (
     <Suspense fallback={renderSheet()}>
-      <ShareLinkAccess id={id} readerEmails={sheet.madeTeamHere && sheet.teamAudience === 'named' ? sheet.readerEmails : undefined} prepareOnRead={!publishing} onManage={actions.linkSettings} renderUnavailable={(notice) => renderSheet(undefined, notice)}>
+      <ShareLinkAccess id={id} readerEmails={pendingReaderDraft(sheet)} prepareOnRead={!publishing} onManage={actions.linkSettings} renderUnavailable={(notice) => renderSheet(undefined, notice)}>
         {renderSheet}
       </ShareLinkAccess>
     </Suspense>

@@ -20,7 +20,7 @@ import { PublishSheet } from './PublishSheet.tsx'
 import { HooksBlock } from './LinkSettings.tsx'
 import { withAuth, activeUrlOf, publishTeamUpdate, reloadLatestTeam, loadTeamHooks, addChannel, removeChannel, testChannel } from './shareFlows.ts'
 import type { ShareSheet as Sheet, TeamHooks } from './share.ts'
-import { worksUntil } from './share.ts'
+import { pendingReaderDraft, shareCopyUrl, worksUntil } from './share.ts'
 
 /*
  * The sheet is drawn once, the way a server draws a page, in each state it can be in. What it says and what it offers
@@ -555,6 +555,19 @@ describe('keeping public and team links apart', () => {
   it('picks the active URL for Copy link and keeps the public link when a team link is made', () => {
     expect(activeUrlOf({ mode: 'team', link: { url: LINK, until: UNTIL, changed: false }, team: TEAM_LINK })).toBe(TEAM_URL)
     expect(activeUrlOf({ mode: 'link', link: { url: LINK, until: UNTIL, changed: false }, team: TEAM_LINK })).toBe(LINK)
+  })
+
+  it('selects the copy URL across both modes and falls back to the team link on a team-only sheet', () => {
+    const publicOnly = { url: LINK, until: UNTIL, changed: false }
+    expect(shareCopyUrl({ mode: 'team', link: publicOnly, team: TEAM_LINK })).toBe(TEAM_URL)
+    expect(shareCopyUrl({ mode: 'link', link: publicOnly, team: TEAM_LINK })).toBe(LINK)
+    expect(shareCopyUrl({ mode: 'link', link: null, team: TEAM_LINK })).toBe(TEAM_URL)
+    expect(shareCopyUrl({ mode: 'team', link: null, team: TEAM_LINK })).toBe(TEAM_URL)
+    expect(shareCopyUrl({ mode: 'team', link: publicOnly, team: undefined })).toBeNull()
+    expect(shareCopyUrl({ mode: 'link', link: null, team: undefined })).toBeNull()
+    expect(pendingReaderDraft({ madeTeamHere: true, teamAudience: 'named', readerEmails: 'ben@acme.example' })).toBe('ben@acme.example')
+    expect(pendingReaderDraft({ madeTeamHere: true, teamAudience: 'workspace', readerEmails: 'ben@acme.example' })).toBeUndefined()
+    expect(pendingReaderDraft({ madeTeamHere: false, teamAudience: 'named', readerEmails: 'ben@acme.example' })).toBeUndefined()
   })
 })
 

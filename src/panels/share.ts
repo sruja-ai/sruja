@@ -177,6 +177,17 @@ export function worksUntil(until: string, now: number = Date.now()): string {
 
 export const PUBLISH_ACCESS_LOST = 'You can no longer publish to this team link. Your copy and its changes are still here.'
 
+/** Returns the URL Copy link puts on the clipboard, falling back to the team link when a sheet has no public link. */
+export function shareCopyUrl(sheet: Pick<ShareSheet, 'mode' | 'link' | 'team'>): string | null {
+  if (sheet.mode === 'team') return sheet.team?.url ?? null
+  return sheet.link?.url ?? sheet.team?.url ?? null
+}
+
+/** Returns the pre-publish reader draft only for a newly created named team link. */
+export function pendingReaderDraft(sheet: Pick<ShareSheet, 'madeTeamHere' | 'teamAudience' | 'readerEmails'>): string | undefined {
+  return sheet.madeTeamHere && sheet.teamAudience === 'named' ? sheet.readerEmails : undefined
+}
+
 /** Describes only the access the service has confirmed for this link. */
 export function whoCanOpen(audience?: Audience): string {
   if (audience === 'named') return 'Only the owner, accepted publishers and named readers can open this link.'
