@@ -374,6 +374,51 @@ jobs:
         with:
           artifact_name: github-pages-${{ github.run_attempt }}
 
+  # Puts the checked site on Firebase Hosting, which serves app.sruja.ai. The Pages copy above stays as the way back.
+  # Google trusts this workflow only for a push to main in the app-hosting environment (docs/sharing-deploy.md, step 7).
+  publish-app:
+    needs: [check, server, chromium]
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.APP_HOSTING_SITE != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: publish-app
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    environment:
+      name: app-hosting
+      url: https://app.sruja.ai
+    env:
+      FIREBASE_TOOLS_VERSION: 15.1.0
+      FIREBASE_TOOLS_SHA256: 0611a677ec763348ceccd7e710cb175812ddefa8cee231d4a53aa5536ea6f174
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: firebase.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site
+          path: dist
+      # The standalone program, held to its checksum: no npm package runs in the job that can sign in to Google.
+      - name: Download the Firebase CLI
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/firebase" "https://github.com/firebase/firebase-tools/releases/download/v$FIREBASE_TOOLS_VERSION/firebase-tools-linux"
+          echo "$FIREBASE_TOOLS_SHA256  $RUNNER_TEMP/firebase" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/firebase"
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
+      - name: Publish the app
+        env:
+          PROJECT: ${{ vars.GCP_PROJECT_ID }}
+          SITE: ${{ vars.APP_HOSTING_SITE }}
+        run: '"$RUNNER_TEMP/firebase" deploy --only "hosting:$SITE" --project "$PROJECT" --non-interactive --message "$GITHUB_SHA"'
+
   release:
     needs: [check, server, chromium]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
