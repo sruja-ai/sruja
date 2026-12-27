@@ -205,7 +205,8 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
     setAccountTrouble(null)
     try {
       const after = await firebaseAuth().signInWithGoogle()
-      showLinks(await readLinks())
+      // The sign-in is done. Links that cannot be read now must not be reported as a sign-in error.
+      showLinks(await readLinks().catch(() => null))
       setSaid(after?.sessionFailed ? 'We tried again, and the Workspace still could not be confirmed. You can try once more.' : null)
     } catch (error) {
       setAccountTrouble(signInErrorMessage(error))
