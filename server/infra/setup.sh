@@ -30,7 +30,8 @@ LIFECYCLE_DAYS=366
 REVIEW_WRITES="${REVIEW_WRITES:-false}"
 NOTICE_WRITES="${NOTICE_WRITES:-false}"
 DEPENDANTS="${DEPENDANTS:-false}"
-for feature in REVIEW_WRITES NOTICE_WRITES DEPENDANTS; do
+GITHUB_SIGN_IN="${GITHUB_SIGN_IN:-false}"
+for feature in REVIEW_WRITES NOTICE_WRITES DEPENDANTS GITHUB_SIGN_IN; do
   case "${!feature}" in
     true|false) ;;
     *) echo "$feature must be true or false." >&2; exit 1 ;;
@@ -274,7 +275,7 @@ gcloud run deploy "${SERVICE}" \
   --max-instances=5 \
   --memory=256Mi \
   --concurrency=80 \
-  --set-env-vars="^;^BUCKET=${BUCKET};ALLOWED_ORIGINS=${ORIGINS};SHARE_DAYS=${DAYS};TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-};GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID};REVIEW_WRITES=${REVIEW_WRITES};NOTICE_WRITES=${NOTICE_WRITES};DEPENDANTS=${DEPENDANTS}" \
+  --set-env-vars="^;^BUCKET=${BUCKET};ALLOWED_ORIGINS=${ORIGINS};SHARE_DAYS=${DAYS};TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-};GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID};REVIEW_WRITES=${REVIEW_WRITES};NOTICE_WRITES=${NOTICE_WRITES};DEPENDANTS=${DEPENDANTS};GITHUB_SIGN_IN=${GITHUB_SIGN_IN}" \
   --set-secrets="TURNSTILE_SECRET_KEY=${TURNSTILE_SECRET}:latest,LIMIT_HASH_KEY=${LIMIT_SECRET}:latest" \
   --quiet || {
     echo "The first deploy can wait until the image is pushed by the GitHub workflow."
