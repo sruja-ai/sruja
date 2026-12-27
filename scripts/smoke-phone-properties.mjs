@@ -27,6 +27,19 @@ export async function checkPhoneProperties(browser, url) {
     await togglePanel.tap()
     await panel.waitFor({ state: 'hidden' })
     assert.equal(await selected.count(), 1, 'closing the panel lost the selection')
+    // Only looking, the diagram is faded around the block: the pill or a second tap brings it back, and the next tap opens the properties.
+    const showAll = page.getByRole('button', { name: 'Show all', exact: true })
+    await page.locator('.canvas-block-focus').filter({ hasText: 'Focusing Orders API' }).waitFor()
+    await showAll.tap()
+    await selected.waitFor({ state: 'detached' })
+    assert.equal(await page.locator('.react-flow__node.is-dimmed').count(), 0, 'Show all left the diagram faded')
+    await block.tap()
+    await panel.waitFor()
+    await togglePanel.tap()
+    await panel.waitFor({ state: 'hidden' })
+    await block.tap()
+    await selected.waitFor({ state: 'detached' })
+    assert.equal(await panel.isVisible(), false, 'the tap that ended the focus opened the properties')
     await block.tap()
     await panel.waitFor()
 
@@ -39,7 +52,7 @@ export async function checkPhoneProperties(browser, url) {
     await page.reload()
     await block.waitFor()
     assert.equal(await panel.isVisible(), false, 'the panel covered the diagram after a reload')
-    console.info('Phone properties: a tap on a block opens them, and closing them keeps the block selected')
+    console.info('Phone properties: a tap on a block opens them, closing them keeps the block selected, and Show all or a second tap brings the full diagram back')
   } finally {
     await page.close()
   }
