@@ -204,9 +204,11 @@ export async function checkStartupScript(browser, url) {
   await checkSlowFile(browser, url, false)
   await checkPolicy(browser, url)
   // The catalog the app waits for before it mounts is one of those files too: a page without its catalog keeps the
-  // shell and says so in its own language, and starts once the catalog is back. The Spanish page is seeded with its
-  // saved language rather than a ?lang= query, so nothing is written to storage at any point of the check.
+  // shell and says so in its own language, and starts once the catalog is back. The formatter beside it is required
+  // the same way. The Spanish page is seeded with its saved language rather than a ?lang= query, so nothing is
+  // written to storage at any point of the check.
   await checkMissingFile(browser, url, { file: 'messages.en', width: 1440, colorScheme: 'light', hasTouch: false, sheets: true })
+  await checkMissingFile(browser, url, { file: 'format', width: 1440, colorScheme: 'light', hasTouch: false, sheets: true })
   await checkMissingFile(browser, url, { file: 'messages.es', width: 1440, colorScheme: 'light', hasTouch: false, sheets: true, message: MESSAGE_ES, seed: savedEs, words: 'no pudo terminar de cargar' })
   process.stdout.write('Startup: each file the app cannot start without, missing, says so with a Reload that works by keyboard and touch, and changes nothing saved.\n')
 }

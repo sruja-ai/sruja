@@ -19,14 +19,26 @@ const catalogs: Partial<Record<Locale, Messages>> = {}
 // test that installed its catalog by hand — a message without values still reads, and one with them reads as written.
 let format: FormatMessage | null = null
 
-/** Hands the formatter to the catalog, the way the lazy runtime does when a catalog loads. */
-export function rememberFormatter(given: FormatMessage): void {
+/** Asks the browser for the formatter chunk. A test can stand in for the asking, the way a missing file does. */
+let askForFormatter: () => Promise<FormatMessage> = () => import('./format.ts').then((module) => module.formatMessage)
+
+/** Puts another ask in the place of the browser's own, for a test. */
+export function formatterAskIs(ask: () => Promise<FormatMessage>): void {
+  askForFormatter = ask
+}
+
+/** Hands the formatter to the catalog, the way the lazy runtime does when a catalog loads; null forgets it, for a test. */
+export function rememberFormatter(given: FormatMessage | null): void {
   format = given
 }
 
-/** The formatter, fetched beside the first catalog so it is never a startup byte. */
-const ensureFormatter = () =>
-  format ? Promise.resolve() : import('./format.ts').then((module) => { format = module.formatMessage })
+/** The formatter, fetched beside the catalog; a refusal is a refused start, in either language. */
+const ensureFormatter = () => {
+  if (format !== null) return Promise.resolve()
+  return askForFormatter().then((found) => {
+    format = found
+  })
+}
 
 export function installCatalog(locale: Locale, messages: Messages): void {
   catalogs[locale] = messages
@@ -60,17 +72,19 @@ const defaultLoaders: CatalogLoaders = {
 }
 
 /**
- * Loads the active catalog before the app mounts. The formatter is asked for beside the catalog in either language
- * and is welcome whenever it lands: it never holds the start, and until it is here a message with a value in it
- * reads as it was written. On a Spanish boot, English is asked for beside the required catalog as the fallback; it
- * is installed whenever it lands, and neither its refusal nor its silence holds Spanish back.
+ * Loads the active catalog before the app mounts. The formatter comes with it and is required: without it a message
+ * with a value in it reads as its own source, and nothing that already read it draws again when it arrives. So both
+ * files are in hand before the app mounts, and one that does not arrive keeps the static shell's card, in either
+ * language. On a Spanish boot, English is asked for beside the required files as the fallback; it is installed
+ * whenever it lands, and neither its refusal nor its silence holds Spanish back.
  */
 export async function loadCatalog(locale: Locale, loaders: CatalogLoaders = defaultLoaders): Promise<void> {
-  void ensureFormatter().catch(() => undefined)
+  const formatter = ensureFormatter()
   if (locale === 'en') {
     if (!catalogs.en) installCatalog('en', await loaders.en())
-    return
+  } else {
+    if (!catalogs.en) void loaders.en().then((messages) => installCatalog('en', messages), () => undefined)
+    installCatalog('es', await loaders.es())
   }
-  if (!catalogs.en) void loaders.en().then((messages) => installCatalog('en', messages), () => undefined)
-  installCatalog('es', await loaders.es())
+  await formatter
 }
