@@ -182,7 +182,7 @@ export function presentationOrigin() {
 let nextTalk = 0
 
 /** Whether `current` is still the talk `before` was taken from: the same talk updated, not ended or replaced by a new one. */
-function sameTalk(before: Presentation, current: Presentation | null): boolean {
+export function sameTalk(before: Presentation, current: Presentation | null): boolean {
   if (current === null) return false
   return before.generation === undefined ? current === before : current.generation === before.generation
 }
@@ -317,7 +317,7 @@ async function moveTo(asked: number, keepPlaying = false): Promise<void> {
   const { setPresenting } = useUi.getState()
   let presenting = useUi.getState().presenting
   if (!presenting) return
-  // A step taken by hand pauses the talk. The local copy changes too, so the spreads below cannot carry playing back.
+  // A step taken by hand pauses the talk. The local copy changes too, so the spread before the first await carries the pause.
   if (!keepPlaying && presenting.playing) {
     presenting = { ...presenting, playing: false }
     setPresenting(presenting)
@@ -374,8 +374,11 @@ async function moveTo(asked: number, keepPlaying = false): Promise<void> {
     }
   }
 
-  // A step that goes into another diagram goes in again by itself, once it is on screen.
-  setPresenting({ ...presenting, stayed: undefined, index, away: null })
+  // A step that goes into another diagram goes in again by itself, once it is on screen. The talk takes the state it is in
+  // now: the reader may have played, paused or ended it while a diagram was being read.
+  const running = useUi.getState().presenting
+  if (!running || !sameTalk(presenting, running)) return
+  setPresenting({ ...running, stayed: undefined, index, away: null })
 }
 
 export function stepPresentation(to: 'next' | 'back' | 'first' | 'last', options: StepOptions = {}): Promise<void> {

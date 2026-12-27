@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { edge, model, node } from '../testing/fixtures.ts'
+import { edge, model, node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
 import type { Flow } from '../model/types.ts'
+import { saveSaved } from '../io/storage.ts'
+import type { StorageLike } from '../io/storage.ts'
 import { present, stepPresentation, useStage } from './playback.ts'
 import { setAutoPlaying, toggleAutoPlay, useAutoPlay } from './autoPlay.ts'
+import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import type { Away } from './uiPresentation.ts'
 import { useUi } from './ui.ts'
@@ -50,10 +53,11 @@ describe('playing', () => {
     expect(useUi.getState().presenting).toMatchObject({ playing: false })
   })
 
-  it('Play at the end starts again from the first step, playing', () => {
-    useUi.setState({ presenting: { flowId: 'f1', index: 2, away: null } })
+  it('Play at the end starts again from the first step, playing', async () => {
+    useUi.setState({ presenting: { flowId: 'f1', index: 2, generation: 1, away: null } })
     toggleAutoPlay()
-    expect(useUi.getState().presenting).toMatchObject({ index: 0, playing: true })
+    // The talk plays once the first step is on screen, not on the end itself.
+    await vi.waitFor(() => expect(useUi.getState().presenting).toMatchObject({ index: 0, playing: true }))
   })
 
   it('a manual step pauses the talk', async () => {
@@ -71,6 +75,15 @@ describe('playing', () => {
   it('a talk starts paused', () => {
     present('f1')
     expect(useUi.getState().presenting?.playing).toBeUndefined()
+  })
+
+  it('a Pause pressed while the talk’s own step leaves a diagram stays paused', async () => {
+    useUi.setState({ presenting: { flowId: 'f1', index: 0, generation: 1, away: { homeId: 'sys', steps: ORDER.steps, flow: ORDER.name, by: 'step' }, playing: true } })
+    const moving = stepPresentation('next', { keepPlaying: true })
+    // The reader presses Pause while the way back to the talk's own diagram is being read.
+    setAutoPlaying(false)
+    await moving
+    expect(useUi.getState().presenting).toMatchObject({ index: 1, playing: false })
   })
 
   it('pausing a talk that is not on leaves nothing changed', () => {
@@ -91,11 +104,8 @@ function rerender(): void {
 
 type Showing = { playing?: boolean; reduced?: boolean; away?: Away }
 
-/**
- * Puts a talk on screen with the page as a browser shows it: visible, with or without less motion. Returns the ways
- * to hide and show the tab again.
- */
-function show({ playing, reduced, away }: Showing = {}) {
+/** The page as a browser shows it: visible, with or without less motion. Returns the ways to hide and show the tab again. */
+function stubPage(reduced = false) {
   let visibility: DocumentVisibilityState = 'visible'
   const listeners: Record<string, () => void> = {}
   vi.stubGlobal('document', {
@@ -107,14 +117,20 @@ function show({ playing, reduced, away }: Showing = {}) {
     },
     removeEventListener: () => undefined,
   })
-  vi.stubGlobal('window', { matchMedia: () => ({ matches: reduced === true }) })
-  useUi.setState({ presenting: { flowId: 'f1', index: 0, away: away ?? null, ...(playing ? { playing } : {}) } })
-  rerender()
+  vi.stubGlobal('window', { matchMedia: () => ({ matches: reduced }) })
   const tell = (now: DocumentVisibilityState) => {
     visibility = now
     listeners.visibilitychange?.()
   }
   return { hidden: () => tell('hidden'), shown: () => tell('visible') }
+}
+
+/** Puts a talk on screen with the page as a browser shows it. Returns the ways to hide and show the tab again. */
+function show({ playing, reduced, away }: Showing = {}) {
+  const tab = stubPage(reduced)
+  useUi.setState({ presenting: { flowId: 'f1', index: 0, away: away ?? null, ...(playing ? { playing } : {}) } })
+  rerender()
+  return tab
 }
 
 describe('the timer', () => {
@@ -177,5 +193,62 @@ describe('the timer', () => {
     await vi.advanceTimersByTimeAsync(450 + 2000)
     rerender()
     expect(useUi.getState().presenting).toMatchObject({ index: 1, playing: true })
+  })
+})
+
+/* A lake whose first step is inside the diagram a block opens, so starting again from that step has a diagram to open first. */
+
+const INGESTION: Flow = {
+  id: 'f1',
+  name: 'Nightly load',
+  steps: [
+    { id: 's1', type: 'process', caption: 'The detail cache fills.', diagram: 'detail', nodes: ['cache1'] },
+    { id: 's2', type: 'conclusion', caption: 'That is the night.' },
+  ],
+}
+const lakeModel = () => ({
+  ...model([{ ...node('svc1', 'service'), opens: 'detail' }, node('db1', 'database')], [edge('svc1', 'db1')]),
+  flows: [INGESTION],
+})
+
+function fakeStorage(): StorageLike {
+  const entries = new Map<string, string>()
+  return {
+    getItem: (key) => entries.get(key) ?? null,
+    setItem: (key, value) => void entries.set(key, value),
+    removeItem: (key) => void entries.delete(key),
+  }
+}
+
+/** Saves the lake, the detail a block of it opens, and the overview above both, and opens the lake. Returns the storage they were saved to. */
+async function openLake(): Promise<StorageLike> {
+  useDiagram.setState(createInitialState(), true)
+  const storage = fakeStorage()
+  const top = stored('top', 'Lake overview', [node('svc1', 'service')], { systemId: 'sys' })
+  const lake = stored('lake', 'Lake', [], { systemId: 'sys', model: lakeModel(), viewport: { x: 100, y: 50, zoom: 0.8 }, savedAt: 1, parent: { diagramId: 'top', blockId: 'svc1' } })
+  const detail = stored('detail', 'Ingestion detail', [], { systemId: 'sys', model: model([node('cache1', 'cache')]), savedAt: 2, parent: { diagramId: 'lake', blockId: 'svc1' } })
+  const saved = savedWith([top, lake, detail], { systems: { sys: systemRecord('sys', 'Lake', 'top') }, open: 'lake' })
+  saveSaved(saved, storage)
+  useDiagrams.setState(createDiagramsState(), true)
+  useDiagrams.setState({ id: 'lake', name: 'Lake', viewport: lake.viewport, listing: saved.diagrams.map(({ id, name, savedAt }) => ({ id, name, savedAt })) })
+  useUi.setState(useUi.getInitialState(), true)
+  await useDiagram.getState().open(lakeModel())
+  return storage
+}
+
+describe('Play at the end', () => {
+  afterEach(() => {
+    for (const cleanup of cleanups.splice(0)) cleanup()
+    vi.unstubAllGlobals()
+  })
+
+  it('plays once the first step, inside another diagram, is on screen', async () => {
+    useDiagramStorage(await openLake())
+    useUi.setState({ presenting: { flowId: 'f1', index: 2, generation: 1, away: null } })
+    stubPage()
+    toggleAutoPlay()
+    // While the detail is being opened, the bar draws the end of the flow once more.
+    rerender()
+    await vi.waitFor(() => expect(useUi.getState().presenting).toMatchObject({ index: 0, playing: true }))
   })
 })

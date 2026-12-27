@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { flowsOf, stepsOf } from '../model/flows.ts'
 import { stepHoldMs } from '../model/playback.ts'
-import { cameraTime, goToStep, stageWhileAway, stepPresentation } from './playback.ts'
+import { cameraTime, goToStep, sameTalk, stageWhileAway, stepPresentation } from './playback.ts'
 import type { Stage } from './playback.ts'
 import { useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
@@ -26,10 +26,19 @@ export function toggleAutoPlay(): void {
   const presenting = useUi.getState().presenting
   if (!presenting) return
   if (presenting.playing) return setAutoPlaying(false)
+  const model = useDiagram.getState().model
+  const flow = flowsOf(model).find((own) => own.id === presenting.flowId)
+  const steps = presenting.away ? presenting.away.steps : flow ? stepsOf(model, flow) : null
+  // At the end of the flow the talk starts again from the first step, and plays once that step is on screen. It is never set
+  // playing on the end itself: the bar would draw the end once more while a diagram is being opened, and stop the talk there.
+  if (steps && presenting.index >= steps.length) {
+    void goToStep(0).then(() => {
+      const now = useUi.getState().presenting
+      if (now && sameTalk(presenting, now)) setAutoPlaying(true)
+    })
+    return
+  }
   setAutoPlaying(true)
-  const flow = flowsOf(useDiagram.getState().model).find((own) => own.id === presenting.flowId)
-  const steps = presenting.away ? presenting.away.steps : flow ? stepsOf(useDiagram.getState().model, flow) : null
-  if (steps && presenting.index >= steps.length) void goToStep(0, { keepPlaying: true })
 }
 
 /** The camera's longest move to a step, as usePresentationCamera asks for it: a step's hold starts once the view has landed on it. */
