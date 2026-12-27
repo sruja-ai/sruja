@@ -24,6 +24,20 @@
 .version-review__outcome.is-changes {
   color: var(--warn);
 }
+/* Each reviewer: their decision and the form under it kept apart, and both lined up at the left edge. */
+.version-review__reviewers > li {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-6);
+}
+/* While a version is opening, its buttons rest: dimmed, without the hover that asks to be pressed again. */
+.version-review__actions .button[aria-disabled='true'] {
+  opacity: 0.7;
+}
+.version-review__actions .button--primary[aria-disabled='true']:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+}
 .version-review__changes {
   display: grid;
   justify-items: start;
