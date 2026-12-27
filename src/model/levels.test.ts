@@ -20,10 +20,8 @@ describe('the levels of a diagram', () => {
     expect(belowOf('containers')).toBe('components')
   })
 
-  it('gives a diagram with no level the level of the parts of a system', () => {
-    // A diagram with no level is a drawing of the whole system; the diagram begun for one of its
-    // blocks is a drawing of that block's parts, which is the component level.
-    expect(belowOf(undefined)).toBe('components')
+  it('leaves an unclassified sketch open to any level of detail', () => {
+    expect(belowOf(undefined)).toBeUndefined()
   })
 
   it('has no level below the components', () => {

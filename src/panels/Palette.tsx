@@ -9,6 +9,7 @@ import { shapeOf } from '../model/blockShapes.ts'
 import { startSizeOf } from '../model/blockText.ts'
 import { isGroup } from '../model/groups.ts'
 import type { Point } from '../model/ops.ts'
+import { defaultFrameSpot } from '../canvas/defaultFrameSpot.ts'
 import { besideBlock, clearAt } from '../model/overlaps.ts'
 import type { Model } from '../model/types.ts'
 import { groupPalette, iconOf, paletteEntry, searchPalette, startersOf, suggestionsFor } from '../packs/resolve.ts'
@@ -34,6 +35,7 @@ export type PaletteProps = {
   onDragStateChange?: (dragging: boolean) => void
   /** Preferred canvas position (in canvas units) for additions made from this browser. */
   placeAt?: Point
+  preferFrame?: boolean
   /** Optional hook run before adding a block (e.g. leaving view-only mode from EmptyCanvas). */
   onBeforeAdd?: () => void
   /** Optional block to join additions to when opened from a connected QuickAdd request. */
@@ -52,6 +54,7 @@ export function Palette({
   onBack,
   onDragStateChange,
   onBeforeAdd,
+  preferFrame,
   placeAt,
   connectFrom,
 }: PaletteProps = {}) {
@@ -98,19 +101,20 @@ export function Palette({
   const add = (type: string) => {
     const current = useDiagram.getState().model
     const size = startSizeOf(current, packs, type)
-    const at = connectFrom
+    const inside = preferFrame ? defaultFrameSpot(current, size, connectFrom) : undefined
+    const at = inside ?? (connectFrom
       ? besideBlock(current, connectFrom, type, packs)
       : (() => {
           const middle = placeAt ?? centreOfView(flow)
           return clearAt(current, { x: middle.x - size.w / 2, y: middle.y - size.h / 2 }, size)
-        })()
+        })())
     if (!at) {
       onClose?.()
       return
     }
     onBeforeAdd?.()
     const id = useDiagram.getState().addBlock(type, at, connectFrom)
-    showAdded(flow, id)
+    showAdded(flow, id, inside !== undefined)
     useUi.getState().select({ nodes: [id] })
     useUi.getState().noteUsed(type)
     onClose?.()
@@ -119,11 +123,12 @@ export function Palette({
   // A block that usually comes after the selected one lands beside it and joined to it.
   const addBeside = (type: string) => {
     const current = useDiagram.getState().model
-    const at = besideBlock(current, selected[0] ?? '', type, packs)
+    const inside = preferFrame ? defaultFrameSpot(current, startSizeOf(current, packs, type), selected[0]) : undefined
+    const at = inside ?? besideBlock(current, selected[0] ?? '', type, packs)
     if (!at) return add(type)
     onBeforeAdd?.()
     const id = useDiagram.getState().addBlock(type, at, selected[0])
-    showAdded(flow, id)
+    showAdded(flow, id, inside !== undefined)
     useUi.getState().select({ nodes: [id] })
     useUi.getState().noteUsed(type)
     onClose?.()
