@@ -1,8 +1,7 @@
-import { LIVE_LIMITS, type LiveEnd } from '../../../src/io/liveSession.ts'
-import type { LinkIdentity } from '../records.ts'
-import { SUMMARY_FIELDS, isLive, isSameLink, when } from '../shareDocs.ts'
+import { LIVE_ENDS, LIVE_LIMITS, type LiveChange, type LiveEnd } from '../../../src/io/liveSession.ts'
+import { when } from '../shareDocs.ts'
 import type { LiveDb } from './liveDb.ts'
-import type { KeptFrame } from './liveRules.ts'
+import { utf8Bytes, type KeptFrame } from './liveRules.ts'
 
 /*
  * `liveSessions/{link}` is one live session: the owner's diagram as it is being changed, shown to readers until the
@@ -22,7 +21,7 @@ import type { KeptFrame } from './liveRules.ts'
  */
 
 const DAY = 24 * 60 * 60 * 1000
-const ENDS: readonly LiveEnd[] = ['owner', 'access', 'link', 'expired', 'limit', 'lease', 'shutdown']
+const ENDS = LIVE_ENDS
 
 export type LiveSession = {
   id: string
@@ -37,8 +36,8 @@ export type LiveSession = {
   count: number
   /** The number of the last snapshot, or 0 before any. */
   baseN: number
-  /** The frames of changes after the snapshot, oldest first. */
-  recent: { n: number; changes: unknown[] }[]
+  /** The frames of changes after the snapshot, oldest first: the last `LIVE_LIMITS.ring` of them within `LIVE_LIMITS.ringBytes`. */
+  recent: { n: number; changes: LiveChange[] }[]
   /** Set by an instance whose readers lost frames, until the next snapshot clears it. */
   wantBase: boolean
   end?: LiveEnd
@@ -49,16 +48,15 @@ export type LiveSession = {
 /** The snapshot of a session, as its own document holds it. */
 export type LiveBase = { n: number; diagram: unknown }
 
-/** What a watch of the session document asks for. It carries the ring, so a frame is passed on without another read. */
-export const WATCH_FIELDS = ['id', 'linkMadeAt', 'ownerUid', 'startedAt', 'n', 'baseN', 'count', 'wantBase', 'end', 'endedAt', 'expiresAt', 'recentJson'] as const
+/** What a read of both documents asks for: the session's fields, and the snapshot's. A watch asks for nothing less than the whole session document, which is why that one is kept small. */
+const READ_FIELDS = ['id', 'linkMadeAt', 'ownerUid', 'writer', 'startedAt', 'n', 'baseN', 'count', 'wantBase', 'end', 'endedAt', 'expiresAt', 'recentJson', 'baseJson']
 
 export const LIVE_COLLECTION = 'liveSessions'
 const BASE_SUFFIX = ':base'
-/** What a read of both documents asks for: the session's fields, and the snapshot's. */
-const READ_FIELDS = [...WATCH_FIELDS, 'writer', 'baseJson']
 
 const isFields = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
-const isChange = (value: unknown): value is { n: number; changes: unknown[] } => isFields(value) && typeof value.n === 'number' && Array.isArray(value.changes)
+/** A kept frame of changes, as the ring holds it. The changes were checked against their shape when they were kept. */
+const isChange = (value: unknown): value is { n: number; changes: LiveChange[] } => isFields(value) && typeof value.n === 'number' && Array.isArray(value.changes)
 const sessionDoc = (db: LiveDb, linkId: string) => db.collection(LIVE_COLLECTION).doc(linkId)
 const baseDoc = (db: LiveDb, linkId: string) => db.collection(LIVE_COLLECTION).doc(linkId + BASE_SUFFIX)
 
@@ -98,26 +96,24 @@ export function sessionOf(data: Record<string, unknown> | null | undefined): Liv
 export const isRunning = (session: LiveSession, now: Date): boolean => session.end === undefined && session.expiresAt > now
 
 /**
- * Starts the session of a link for its owner, or says why not: `'taken'` while another writer holds a running session,
- * `'gone'` where the link has stopped, expired, been made again under the id or moved to another owner since the socket
- * was let in. The link is read in the transaction, its diagram left out.
+ * Starts the session of a link for the writer, or says `'taken'` while another writer holds a running session. The
+ * link itself is not read here: sessions are kept in a store of their own, where the links are not, and no transaction
+ * spans the two. The caller reads the link, just before, and checks it is the one named, is live, and has this owner;
+ * a change of the link that overtakes that read is caught by the watch of it, and no reader is let in meanwhile.
  */
-export function startSession(db: LiveDb, linkId: string, link: LinkIdentity, ownerUid: string, writer: string, now: Date, leaseMs: number): Promise<LiveSession | 'taken' | 'gone'> {
+export function startSession(db: LiveDb, linkId: string, linkMadeAt: Date, ownerUid: string, writer: string, now: Date, leaseMs: number): Promise<LiveSession | 'taken'> {
   return db.runTransaction(async (tx) => {
-    const [kept] = await tx.getAll(db.collection('shares').doc(linkId), { fieldMask: [...SUMMARY_FIELDS] })
-    const data = kept!.data()
-    if (!data || !isSameLink(data, link) || !isLive(data, now) || data.ownerUid !== ownerUid) return 'gone'
     const doc = sessionDoc(db, linkId)
     const held = sessionOf((await tx.get(doc)).data?.())
     if (held && isRunning(held, now) && held.writer !== writer) return 'taken'
     const session: LiveSession = {
-      id: crypto.randomUUID(), linkMadeAt: link.createdAt, ownerUid, writer, startedAt: now, n: 0, count: 0, baseN: 0, recent: [], wantBase: false,
+      id: crypto.randomUUID(), linkMadeAt, ownerUid, writer, startedAt: now, n: 0, count: 0, baseN: 0, recent: [], wantBase: false,
       expiresAt: new Date(now.getTime() + leaseMs),
     }
     // Whatever the last session left under this link goes: its snapshot first.
     await tx.delete(baseDoc(db, linkId))
     await tx.set(doc, {
-      id: session.id, linkMadeAt: session.linkMadeAt, ownerUid, writer, startedAt: now, n: 0, count: 0, baseN: 0, recentJson: '[]', wantBase: false,
+      id: session.id, linkMadeAt, ownerUid, writer, startedAt: now, n: 0, count: 0, baseN: 0, recentJson: '[]', wantBase: false,
       // A Date is stored as a Timestamp, which is what the TTL policy counts from.
       expiresAt: session.expiresAt,
     })
@@ -170,7 +166,9 @@ export function writeFrame(db: LiveDb, linkId: string, writer: string, frame: Ke
       await tx.update(doc, { n: frame.n, baseN: frame.n, recentJson: '[]', wantBase: false, count, expiresAt })
       await tx.set(baseDoc(db, linkId), { n: frame.n, baseJson: frame.snapshot, expiresAt: new Date(now.getTime() + DAY) })
     } else {
+      // The ring is bounded in frames and in bytes, so the document every instance watches stays small.
       const recent = [...current.recent.filter((one) => one.n > current.baseN), { n: frame.n, changes: frame.changes ?? [] }].slice(-LIVE_LIMITS.ring)
+      while (recent.length > 1 && utf8Bytes(JSON.stringify(recent)) > LIVE_LIMITS.ringBytes) recent.shift()
       await tx.update(doc, { n: frame.n, recentJson: JSON.stringify(recent), count, expiresAt })
     }
     return 'ok'

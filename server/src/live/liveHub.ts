@@ -1,14 +1,13 @@
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { LIVE_CLOSE, LIVE_LIMITS, type LiveEnd, type LiveFrame, type LiveServerMessage, type LiveStatus } from '../../../src/io/liveSession.ts'
-import { faultText, isAcceptedSignIn } from '../http.ts'
-import { mayRead } from '../accessRules.ts'
+import { faultText } from '../http.ts'
 import type { ShareRecord } from '../records.ts'
-import { matchesTeam, signInIsFresh } from '../routes/reader.ts'
-import { SUMMARY_FIELDS, fromData, isLive, isSameLink } from '../shareDocs.ts'
+import { fromData, isLive, isSameLink } from '../shareDocs.ts'
+import { catchUp, mayStay } from './liveCatchUp.ts'
 import { LEASE_MS, NO_TRANSPORT, TIMING, admitJoin, admitStart, renew, type Admitting, type LiveCounts, type LiveDeps, type LiveTiming, type Peer, type Room } from './liveAdmit.ts'
 import { checkFrame, parseMessage, type KeptFrame } from './liveRules.ts'
-import { LIVE_COLLECTION, WATCH_FIELDS, askForSnapshot, endSession, isRunning, readBase, readSession, renewLease, sessionOf, writeFrame, type LiveSession } from './liveRecords.ts'
+import { LIVE_COLLECTION, endSession, isRunning, readSession, renewLease, sessionOf, writeFrame, type LiveSession } from './liveRecords.ts'
 import { refuseUpgrade, upgradeWebSocket } from './ws.ts'
 
 /*
@@ -18,7 +17,11 @@ import { refuseUpgrade, upgradeWebSocket } from './ws.ts'
  * for every frame the writer's instance keeps. So a frame written on one instance reaches the readers of another, a
  * reader removed from the link is closed at once, and nothing here reads the link per frame.
  *
- * Nothing here knows a diagram: a frame is checked against its bounds and its number, kept, and passed on.
+ * A watch that has failed for good delivers nothing more, and what it last said is worth nothing after that: the room
+ * it watched ends, with the session in it, rather than go on delivering to people it can no longer vouch for.
+ *
+ * Nothing here knows a diagram: a frame is checked against its bounds, its number and the shape of its changes, kept,
+ * and passed on.
  */
 
 export type { LiveCounts, LiveDeps, LiveTiming } from './liveAdmit.ts'
@@ -37,6 +40,8 @@ export type LiveSessions = {
   close(): Promise<void>
   /** The session running on the link now, or null. Asked after the caller was let in. */
   status(record: ShareRecord): Promise<LiveStatus>
+  /** Sockets this instance holds, counted from each one's handshake. */
+  sockets(): number
   size(): number
   counts(): LiveCounts
 }
@@ -76,13 +81,21 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
     if (rooms.get(room.id) === room) rooms.delete(room.id)
   }
 
+  /** A watch of the room has failed for good: nothing it would have said can be relied on any more. */
+  const lost = (room: Room, what: string) => (error: unknown) => {
+    console.error(`live watch of the ${what} lost`, faultText(error))
+    if (!room.peers.size) return closeRoom(room)
+    endNow(room, 'fault')
+  }
+
   const roomFor = (id: string): Room => {
     const found = rooms.get(id)
     if (found) return found
     const room: Room = { id, peers: new Set(), link: null, session: null }
     rooms.set(id, room)
-    room.stopLink = deps.db.watch('shares', id, SUMMARY_FIELDS, (data) => onLink(room, data))
-    room.stopSession = deps.db.watch(LIVE_COLLECTION, id, WATCH_FIELDS, (data) => onSession(room, sessionOf(data)).catch(fault))
+    // Both watches deliver whole documents, so neither can be asked for a few fields: the session document is kept small.
+    room.stopLink = deps.linkDb.watch('shares', id, (data) => onLink(room, data), lost(room, 'link'))
+    room.stopSession = deps.db.watch(LIVE_COLLECTION, id, (data) => onSession(room, sessionOf(data)).catch(fault), lost(room, 'session'))
     return room
   }
 
@@ -110,17 +123,14 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
   /** Checks every socket in the room against the link as it is now. */
   const recheck = (room: Room): void => {
     if (!room.session || room.session.end !== undefined || room.finishing) return
-    const at = now()
     const link = room.link
     // Expiry cuts the session off with or without a write; a link that is gone is not the one this session was for.
     if (!link) return endNow(room, 'link')
     if (!isLive(link, date())) return endNow(room, 'expired')
     for (const peer of [...room.peers]) {
       if (!peer.who || !peer.link) continue
+      if (mayStay(hub, peer)) continue
       const same = isSameLink(link, peer.link)
-      const admitted = same && isAcceptedSignIn(peer.who) && signInIsFresh(peer.who, at) && matchesTeam(link, peer.who, at)
-      const allowed = admitted && (peer.role === 'writer' ? link.ownerUid === peer.link.ownerUid && link.ownerUid === peer.who.uid : mayRead(link, peer.who.uid))
-      if (allowed) continue
       if (peer.role === 'writer') return endNow(room, same ? 'access' : 'link')
       say(peer, { type: 'ended', reason: same ? 'access' : 'link' })
       drop(peer, LIVE_CLOSE.forbidden)
@@ -169,36 +179,7 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
       if (peer.session !== session.id) {
         say(peer, { type: 'ended', reason: 'owner' })
         drop(peer, LIVE_CLOSE.ended)
-      } else if (peer.role === 'reader') await catchUp(room, peer, session)
-    }
-  }
-
-  /** Brings a reader up to the session as it is: the snapshot if it is past one, then the changes kept after it. */
-  const catchUp = async (room: Room, peer: Peer, session: LiveSession): Promise<void> => {
-    if (!room.peers.has(peer) || session.id !== peer.session) return
-    if (session.baseN > peer.sentN) {
-      if (!room.base || room.base.n !== session.baseN) {
-        // Read once per snapshot per instance, whatever the readers.
-        const base = await readBase(deps.db, room.id)
-        counts.snapshotsRead++
-        if (!base) return
-        room.base = base
-      }
-      if (room.base.n <= peer.sentN) return
-      say(peer, { type: 'snapshot', session: session.id, n: room.base.n, diagram: room.base.diagram })
-      peer.sentN = room.base.n
-    }
-    // The ring must start right after what the reader has. Where it does not, the frames between are gone for good:
-    // only a snapshot can bring the reader up to date, and every reader will get it.
-    const next = peer.sentN + 1
-    if (session.n >= next && !session.recent.some((one) => one.n === next)) {
-      await askForSnapshot(deps.db, room.id, session.id, date()).catch(fault)
-      return
-    }
-    for (const frame of session.recent) {
-      if (frame.n <= peer.sentN) continue
-      say(peer, { type: 'changes', session: session.id, n: frame.n, changes: frame.changes })
-      peer.sentN = frame.n
+      } else if (peer.role === 'reader') await catchUp(hub, room, peer, session)
     }
   }
 
@@ -209,7 +190,15 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
         if (!peer.room.peers.has(peer) || peer.role !== 'writer') return
         const kept = checkFrame(message, { n: peer.writtenN, baseN: peer.writtenBaseN }, peer.rate!, now())
         if (!kept.ok) return say(peer, { type: 'refused', reason: kept.reason, ...(kept.n === undefined ? {} : { n: kept.n }), ...(kept.kept === undefined ? {} : { kept: kept.kept }) })
-        const written = await writeFrame(deps.db, peer.room.id, peer.writer!, kept as KeptFrame, date(), LEASE_MS)
+        let written: Awaited<ReturnType<typeof writeFrame>>
+        try {
+          written = await writeFrame(deps.db, peer.room.id, peer.writer!, kept as KeptFrame, date(), LEASE_MS)
+        } catch (error) {
+          // Not kept, and nothing wrong with the frame: its number is still the next one, and the owner is told to send it again.
+          fault(error)
+          if (peer.room.peers.has(peer)) say(peer, { type: 'refused', reason: 'retry', n: kept.n })
+          return
+        }
         if (written === 'ok') {
           peer.writtenN = kept.n
           if (kept.snapshot !== undefined) peer.writtenBaseN = kept.n
@@ -221,15 +210,23 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
       .catch(fault)
   }
 
-  const hub: Admitting = { deps, now, counts, say, drop, recheck, catchUp }
+  const hub: Admitting = { deps, now, counts, say, drop, recheck, mayStay: (peer) => mayStay(hub, peer), catchUp: (room, peer, session) => catchUp(hub, room, peer, session) }
 
   const onMessage = (peer: Peer, text: string): void => {
     const parsed = parseMessage(text)
     if (!parsed.ok) return peer.who ? say(peer, { type: 'refused', reason: 'shape' }) : drop(peer, LIVE_CLOSE.unauthorized)
     const message = parsed.message
     if (!peer.who) {
-      if (message.type === 'start') return void admitStart(hub, peer, message).catch(fault)
-      if (message.type === 'join') return void admitJoin(hub, peer, message).catch(fault)
+      // One sign-in at a time: a message before the one under way is answered is out of turn, whatever it says.
+      if (peer.admitting) return drop(peer, LIVE_CLOSE.refused)
+      if (message.type === 'start' || message.type === 'join') {
+        peer.admitting = true
+        const done = () => {
+          peer.admitting = false
+        }
+        if (message.type === 'start') return void admitStart(hub, peer, message).then(done, done).catch(fault)
+        return void admitJoin(hub, peer, message).then(done, done).catch(fault)
+      }
       return drop(peer, LIVE_CLOSE.unauthorized)
     }
     if (message.type === 'renew') return void renew(hub, peer, message.token).catch(fault)
@@ -240,7 +237,10 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
 
   /** The socket is gone. A writer's going ends its session; a reader's changes nothing but the count. */
   const gone = (peer: Peer): void => {
-    sockets--
+    if (peer.counted) {
+      peer.counted = false
+      sockets--
+    }
     clearTimeout(peer.authTimer)
     const room = peer.room
     if (!room.peers.delete(peer)) return
@@ -255,22 +255,29 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
       const origin = req.headers.origin
       if (!origin || !deps.allowedOrigins.split(',').some((one) => one.trim() === origin)) return refuseUpgrade(socket, 403)
       if (sockets >= SOCKET_LIMIT || closed) return refuseUpgrade(socket, 503)
-      // The room and the peer are made before the handshake is read, so a first frame that came with the handshake is not lost.
+      // The room and the peer are made before the handshake is read, so a first frame that came with the handshake is not
+      // lost. The socket is counted here too, before any data of its own: a close that came with the handshake must not
+      // take out more than was put in.
       const room = roomFor(id)
-      const peer: Peer = { id: crypto.randomUUID(), transport: NO_TRANSPORT, room, role: 'signing-in', session: '', writtenN: 0, writtenBaseN: 0, writing: Promise.resolve(), sentN: 0, renewWindow: 0, renews: 0 }
+      const peer: Peer = {
+        id: crypto.randomUUID(), transport: NO_TRANSPORT, room, role: 'signing-in', session: '', writtenN: 0, writtenBaseN: 0, writing: Promise.resolve(),
+        sentN: 0, syncing: Promise.resolve(), admitting: false, renewWindow: 0, renews: 0, counted: true,
+      }
+      sockets++
       room.peers.add(peer)
       const transport = upgradeWebSocket(req, socket, head, { onMessage: (text) => onMessage(peer, text), onClose: () => gone(peer) }, {
-        maxPayload: LIVE_LIMITS.wireBytes, pingMs: timing.pingMs, idleMs: timing.idleMs, closeGraceMs: timing.closeGraceMs,
+        maxPayload: LIVE_LIMITS.wireBytes, maxFragments: LIVE_LIMITS.fragments, pingMs: timing.pingMs, idleMs: timing.idleMs, closeGraceMs: timing.closeGraceMs,
       })
       if (typeof transport === 'number') {
         room.peers.delete(peer)
+        peer.counted = false
+        sockets--
         if (!room.peers.size) closeRoom(room)
         return refuseUpgrade(socket, transport)
       }
       peer.transport = transport
       // A first frame that came with the handshake was read by now, and may have ended this socket already.
       if (!room.peers.has(peer)) return transport.destroy()
-      sockets++
       peer.authTimer = setTimeout(() => drop(peer, LIVE_CLOSE.unauthorized), timing.authMs)
       peer.authTimer.unref()
     } catch (error) {
@@ -341,6 +348,7 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
       if (!session || !isRunning(session, date()) || session.linkMadeAt.getTime() !== record.createdAt.getTime()) return { live: null }
       return { live: { session: session.id, startedAt: session.startedAt.toISOString(), n: session.n } }
     },
+    sockets: () => sockets,
     size: () => [...rooms.values()].reduce((sum, room) => sum + room.peers.size, 0),
     counts: () => ({ ...counts }),
   }

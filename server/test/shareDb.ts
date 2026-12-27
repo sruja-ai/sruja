@@ -7,7 +7,7 @@ import type { ShareDoc, ShareProjection } from '../src/shareDb.ts'
  * `collectionGroup` scans every collection path that ends in the name.
  */
 
-/** The fake also watches documents the way Firestore does, for the live sessions, with two handles a test uses to stand for an instance that skipped a delivery. */
+  /** The fake also watches documents the way Firestore does, for the live sessions, with handles a test uses to stand for an instance that skipped a delivery, a watch that failed for good, a write that failed, and a read in flight. */
 export type FakeDb = LiveDb & {
   /** A whole path here is not delivered to its watchers until `release` names it. */
   held: Set<string>
@@ -15,6 +15,12 @@ export type FakeDb = LiveDb & {
   deliveries: Map<string, number>
   /** Delivers a held path as it is now, the way Firestore catches up. */
   release(path: string): void
+  /** Ends every watch of a document for good, as Firestore does when a listen has failed: each is told once, and delivered nothing more. */
+  failWatch(collection: string, id: string, error?: unknown): void
+  /** Makes the next transaction fail, as a backend that cannot be reached for a moment. */
+  failNextWrite(): void
+  /** Holds reads of one path outside any transaction in flight until released; `asked` counts the reads held so far. */
+  holdReadsOf(path: string): { readonly asked: number; release(): void }
 }
 
 /** A fake doc carries the whole path it was made for, which the ShareDoc face does not speak of. */
@@ -32,7 +38,7 @@ class FakeSnapshot {
 }
 type FakeProjection = ShareProjection & { path: string; fields: string[] }
 type ReadResult = Awaited<ReturnType<ShareDoc['get'] | ShareProjection['get']>>
-type Watcher = { fields: readonly string[]; tell: ((data: Record<string, unknown> | null) => void)[] }
+type Watcher = { tell: ((data: Record<string, unknown> | null) => void)[]; lost: ((error: unknown) => void)[] }
 
 /** A fake db. `txGot` — when given — collects the whole path of every doc a transaction read through `tx.get`. */
 export function aFakeDb(txGot?: string[]): FakeDb {
@@ -41,20 +47,50 @@ export function aFakeDb(txGot?: string[]): FakeDb {
   const watchers = new Map<string, Watcher>()
   const held = new Set<string>()
   const deliveries = new Map<string, number>()
-  /** Tells the watchers of a path, a moment later as Firestore does, what it holds now. A held path is not told. */
+  /** Tells the watchers of a path, a moment later as Firestore does, what it holds now: the whole document, since a Firestore listener cannot ask for less. A held path is not told. */
   const deliver = (key: string) => {
     queueMicrotask(() => {
       const watcher = watchers.get(key)
       if (!watcher || held.has(key)) return
       deliveries.set(key, (deliveries.get(key) ?? 0) + 1)
       const data = docs.get(key)
-      for (const tell of watcher.tell) tell(data === undefined ? null : only(data, watcher.fields))
+      for (const tell of watcher.tell) tell(data === undefined ? null : { ...data })
     })
   }
   const notify = (key: string) => deliver(key)
   const release = (key: string) => {
     held.delete(key)
     deliver(key)
+  }
+  const failWatch = (collection: string, id: string, error: unknown = new Error('watch lost')) => {
+    const watcher = watchers.get(`${collection}/${id}`)
+    if (!watcher) return
+    watchers.delete(`${collection}/${id}`)
+    for (const lost of watcher.lost) lost(error)
+  }
+  let failNextWrite = false
+  /** The read in flight: of one path, outside any transaction, begun while it is held, answering only when released and with what it had read at the time. */
+  let readGate: { key: string; promise: Promise<void>; asked: number } | undefined
+  const inFlight = async (key: string): Promise<void> => {
+    if (readGate?.key !== key) return
+    readGate.asked++
+    await readGate.promise
+  }
+  const holdReadsOf = (key: string) => {
+    let open = () => {}
+    const promise = new Promise<void>((resolve) => {
+      open = resolve
+    })
+    readGate = { key, promise, asked: 0 }
+    return {
+      get asked() {
+        return readGate?.promise === promise ? readGate.asked : -1
+      },
+      release: () => {
+        if (readGate?.promise === promise) readGate = undefined
+        open()
+      },
+    }
   }
   /** Every document of one collection path, keyed by its last path segment. */
   const under = (path: string) =>
@@ -85,6 +121,7 @@ export function aFakeDb(txGot?: string[]): FakeDb {
       key,
       async get() {
         const data = docs.get(key)
+        await inFlight(key)
         return data === undefined ? { exists: false } : new FakeSnapshot(data)
       },
       async set(data: Record<string, unknown>) {
@@ -104,15 +141,22 @@ export function aFakeDb(txGot?: string[]): FakeDb {
     held,
     deliveries,
     release,
-    watch(collection, id, fields, onData) {
+    failWatch,
+    failNextWrite: () => {
+      failNextWrite = true
+    },
+    holdReadsOf,
+    watch(collection, id, onData, onLost) {
       const key = `${collection}/${id}`
-      const watcher = watchers.get(key) ?? { fields, tell: [] }
+      const watcher = watchers.get(key) ?? { tell: [], lost: [] }
       watchers.set(key, watcher)
       watcher.tell.push(onData)
+      watcher.lost.push(onLost)
       release(key)
       return () => {
         watcher.tell = watcher.tell.filter((one) => one !== onData)
-        if (watcher.tell.length === 0) watchers.delete(key)
+        watcher.lost = watcher.lost.filter((one) => one !== onLost)
+        if (watcher.tell.length === 0 && watchers.get(key) === watcher) watchers.delete(key)
       }
     },
     collection(name: string) {
@@ -162,10 +206,11 @@ export function aFakeDb(txGot?: string[]): FakeDb {
     },
     async getAll(...args) {
       const { fieldMask } = args.pop() as { fieldMask: string[] }
-      return args.filter((doc): doc is FakeDoc => 'key' in doc).map(({ key }) => {
+      return Promise.all(args.filter((doc): doc is FakeDoc => 'key' in doc).map(async ({ key }) => {
         const data = docs.get(key)
+        await inFlight(key)
         return { id: key.split('/').at(-1)!, data: () => data && only(data, fieldMask) }
-      })
+      }))
     },
     collectionGroup(name: string) {
       return {
@@ -193,6 +238,10 @@ export function aFakeDb(txGot?: string[]): FakeDb {
     // Like Firestore, writes land together at the end. Changes to documents or the membership of projected
     // collections read in the transaction make the transaction run again.
     async runTransaction(fn) {
+      if (failNextWrite) {
+        failNextWrite = false
+        throw Object.assign(new Error('The backend is unavailable'), { code: 14 })
+      }
       for (;;) {
         const read = new Map<string, Record<string, unknown> | undefined>()
         const collectionSizes = new Map<string, number>()

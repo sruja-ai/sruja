@@ -1,15 +1,16 @@
 import { SHARE_MAX_BYTES } from '../../../src/io/shareProtocol.ts'
-import { LIVE_EVIDENCE_FIELDS, LIVE_LIMITS, LIVE_PRIVATE_FIELDS, type LiveClientMessage, type LiveFrame, type LiveRefusal } from '../../../src/io/liveSession.ts'
+import { LIVE_EVIDENCE_FIELDS, LIVE_LIMITS, LIVE_PRIVATE_FIELDS, type LiveChange, type LiveClientMessage, type LiveFrame, type LiveRefusal } from '../../../src/io/liveSession.ts'
 
 /*
- * The rules of what a socket may say. Nothing here reads or writes: it reads one message, bounds a frame and looks
- * through it for what a shared copy leaves out. It does not read the diagram: that is the app's.
+ * The rules of what a socket may say. Nothing here reads or writes: it reads one message, bounds a frame, checks every
+ * change against the shape the reader applies, and looks through a snapshot for what a shared copy leaves out. It does
+ * not read the diagram: that is the app's.
  */
 
 export type ParsedMessage = { ok: true; message: LiveClientMessage } | { ok: false; reason: 'shape' }
 
 /** A frame as it is kept: the snapshot as the JSON text the owner sent, or the changes as they were. */
-export type KeptFrame = { ok: true; n: number; snapshot?: string; changes?: unknown[] }
+export type KeptFrame = { ok: true; n: number; snapshot?: string; changes?: LiveChange[] }
 export type FrameCheck = KeptFrame | { ok: false; reason: LiveRefusal; n?: number; kept?: number }
 
 const isFields = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -18,6 +19,10 @@ const isText = (value: unknown, max: number): value is string => typeof value ==
 const TOKEN_MAX = 4096
 const WORD_MAX = 64
 const NO: ParsedMessage = { ok: false, reason: 'shape' }
+const encoder = new TextEncoder()
+
+/** The size of a text as it travels, in bytes of UTF-8: a character of several bytes counts for all of them. */
+export const utf8Bytes = (text: string): number => encoder.encode(text).length
 
 /** Reads one message. Only the fields the service uses are kept; any other shape is `'shape'`. */
 export function parseMessage(text: string): ParsedMessage {
@@ -45,7 +50,7 @@ export function parseMessage(text: string): ParsedMessage {
       const { n, snapshot, changes } = value
       if (typeof n !== 'number' || !Number.isFinite(n) || (snapshot === undefined) === (changes === undefined)) return NO
       if (changes !== undefined && !Array.isArray(changes)) return NO
-      return { ok: true, message: { type: 'frame', n, ...(snapshot !== undefined ? { snapshot } : { changes: changes as unknown[] }) } }
+      return { ok: true, message: { type: 'frame', n, ...(snapshot !== undefined ? { snapshot } : { changes: changes as LiveChange[] }) } }
     }
     default:
       return NO
@@ -55,6 +60,7 @@ export function parseMessage(text: string): ParsedMessage {
 /**
  * Whether a frame may be kept, against the session it is for and what the writer has sent this second. The order is
  * the cheapest refusal first, and a frame refused here is never kept, so its number stays free to be sent again.
+ * Sizes are in bytes of UTF-8, as the text travels.
  */
 export function checkFrame(frame: LiveFrame, session: { n: number; baseN: number }, rate: FrameRate, now: number): FrameCheck {
   const n = frame.n
@@ -67,25 +73,108 @@ export function checkFrame(frame: LiveFrame, session: { n: number; baseN: number
   if (frame.changes !== undefined && session.baseN === 0) return { ok: false, reason: 'base', n }
   if (frame.snapshot !== undefined) {
     const json = asJson(frame.snapshot)
-    if (json === undefined || json.length > SHARE_MAX_BYTES) return { ok: false, reason: 'size', n }
+    if (json === undefined || utf8Bytes(json) > SHARE_MAX_BYTES) return { ok: false, reason: 'size', n }
     return screened(frame.snapshot, n) ?? { ok: true, n, snapshot: json }
   }
   const changes = frame.changes!
-  if (changes.some((one) => !isFields(one))) return { ok: false, reason: 'shape', n }
   if (changes.length > LIVE_LIMITS.changes) return { ok: false, reason: 'size', n }
   const json = asJson(changes)
-  if (json === undefined || json.length > LIVE_LIMITS.changesBytes) return { ok: false, reason: 'size', n }
+  if (json === undefined || utf8Bytes(json) > LIVE_LIMITS.changesBytes) return { ok: false, reason: 'size', n }
   for (const one of changes) {
-    const refused = screened(one, n)
-    if (refused) return refused
+    const refused = checkChange(one)
+    if (refused) return { ok: false, reason: refused, n }
   }
   return { ok: true, n, changes }
 }
 
-/** The refusal for a value a shared copy could not carry, or undefined where it could. */
+/** The refusal for a snapshot a shared copy could not carry, or undefined where it could. */
 const screened = (value: unknown, n: number): Extract<FrameCheck, { ok: false }> | undefined => {
   const verdict = screenFrame(value)
   return verdict === 'ok' ? undefined : { ok: false, reason: verdict, n }
+}
+
+const isId = (value: unknown): value is string => isText(value, LIVE_LIMITS.idChars)
+const isWords = (value: unknown): value is string => typeof value === 'string' && value.length <= LIVE_LIMITS.wordsChars
+const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+const isProps = isFields
+/** Whether an object has only the keys allowed, and all the ones it must have. */
+const shaped = (value: unknown, allowed: readonly string[], required: readonly string[]): value is Record<string, unknown> =>
+  isFields(value) && Object.keys(value).every((key) => allowed.includes(key)) && required.every((key) => key in value)
+const optional = (value: Record<string, unknown>, key: string, check: (one: unknown) => boolean): boolean => !(key in value) || check(value[key])
+
+/** Where a block sits: four finite numbers and nothing else. */
+const isLayout = (value: unknown): boolean => {
+  if (!shaped(value, ['x', 'y', 'w', 'h'], ['x', 'y', 'w', 'h'])) return false
+  const { x, y, w, h } = value
+  return isNumber(x) && isNumber(y) && isNumber(w) && isNumber(h)
+}
+
+const NODE_KEYS = ['id', 'type', 'name', 'props', 'parent', 'layer', 'notes', 'locked'] as const
+const EDGE_KEYS = ['id', 'from', 'to', 'props', 'label'] as const
+const EDGE_PATCH_KEYS = ['id', 'props', 'label'] as const
+
+/** A block, whole or as a patch of one: a patch names at least one field to change. */
+function isNode(value: unknown, patch: boolean): boolean {
+  if (!shaped(value, NODE_KEYS, patch ? ['id'] : ['id', 'type', 'name'])) return false
+  return (
+    isId(value.id) && optional(value, 'type', isWords) && optional(value, 'name', isWords) && optional(value, 'props', isProps) &&
+    optional(value, 'parent', isId) && optional(value, 'layer', isWords) && optional(value, 'notes', isWords) && optional(value, 'locked', (one) => typeof one === 'boolean') &&
+    (patch ? Object.keys(value).length > 1 : true)
+  )
+}
+
+/** A connection, whole or as a patch of one. */
+function isEdge(value: unknown, patch: boolean): boolean {
+  if (!shaped(value, patch ? EDGE_PATCH_KEYS : EDGE_KEYS, patch ? ['id'] : ['id', 'from', 'to'])) return false
+  return (
+    isId(value.id) && (patch || (isId(value.from) && isId(value.to))) && optional(value, 'props', isProps) && optional(value, 'label', isWords) &&
+    (patch ? Object.keys(value).length > 1 : true)
+  )
+}
+
+const isIdList = (value: unknown): value is string[] => Array.isArray(value) && value.length > 0 && value.length <= LIVE_LIMITS.changes && value.every(isId)
+
+/**
+ * Whether a change is one the reader can apply, exactly as `LiveChange` has it: `'shape'` where it is not, `'private'`
+ * where it carries what a shared copy leaves out, undefined where it may travel.
+ */
+export function checkChange(change: LiveChange): Extract<LiveRefusal, 'shape' | 'private'> | undefined {
+  if (!isFields(change)) return 'shape'
+  switch (change.op) {
+    case 'add':
+      if (!shaped(change, ['op', 'node'], ['op', 'node']) || !isNode(change.node, false)) return 'shape'
+      break
+    case 'connect':
+      if (!shaped(change, ['op', 'edge'], ['op', 'edge']) || !isEdge(change.edge, false)) return 'shape'
+      break
+    case 'move': {
+      if (!shaped(change, ['op', 'layout'], ['op', 'layout']) || !isFields(change.layout)) return 'shape'
+      const places = Object.values(change.layout)
+      if (places.length === 0 || places.length > LIVE_LIMITS.changes || !places.every(isLayout)) return 'shape'
+      break
+    }
+    case 'edit': {
+      if (!shaped(change, ['op', 'node', 'edge'], ['op'])) return 'shape'
+      const node = 'node' in change, edge = 'edge' in change
+      if (node === edge) return 'shape'
+      if (node ? !isNode(change.node, true) : !isEdge(change.edge, true)) return 'shape'
+      break
+    }
+    case 'delete': {
+      if (!shaped(change, ['op', 'nodes', 'edges'], ['op'])) return 'shape'
+      const nodes = 'nodes' in change ? change.nodes : undefined
+      const edges = 'edges' in change ? change.edges : undefined
+      if (nodes === undefined && edges === undefined) return 'shape'
+      if (nodes !== undefined && !isIdList(nodes)) return 'shape'
+      if (edges !== undefined && !isIdList(edges)) return 'shape'
+      break
+    }
+    default:
+      return 'shape'
+  }
+  // The shape leaves no room for a field of its own; a prop could still be named after one.
+  const verdict = screenFrame(change)
+  return verdict === 'ok' ? undefined : verdict
 }
 
 /** What a frame is to the screen: fit to keep, holding what a shared copy leaves out, or not a JSON object. */

@@ -13,7 +13,16 @@ import { refuseUpgrade, upgradeWebSocket, type LiveTransport, type TransportEven
 
 const KEY = 'c3J1amEtaXMtbGl2ZQ=='
 const ORIGIN = 'https://app.example'
-const OPTIONS: TransportOptions = { maxPayload: 1024, pingMs: 40, idleMs: 150, closeGraceMs: 80 }
+const OPTIONS: TransportOptions = { maxPayload: 1024, maxFragments: 8, pingMs: 40, idleMs: 150, closeGraceMs: 80 }
+
+/** Resolves once `ready` holds, asking for a moment rather than sleeping a fixed time: a slow machine is not a failure. */
+async function waitFor(ready: () => boolean, ms = 2000): Promise<void> {
+  const until = Date.now() + ms
+  while (!ready()) {
+    if (Date.now() > until) throw new Error('not ready in time')
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+}
 
 type Frame = { opcode: number; payload: Buffer }
 type Raw = { socket: Socket; data: Buffer; cursor: number; pending: Frame[]; closed: Promise<void>; send(...parts: Buffer[]): void; next(kind?: 'any' | 'not-ping'): Promise<Frame> }
@@ -145,9 +154,12 @@ describe('the WebSocket transport', () => {
     raw.send(mask(Buffer.from([0x68, 0xc3]), 1, false), mask(Buffer.from([0xa9]), 0, true))
     // A message exactly at the bound is a message.
     raw.send(mask('x'.repeat(1024)))
-    await new Promise((resolve) => setTimeout(resolve, 40))
-    expect(messages.map((one) => one.length)).toEqual(['hello'.length, 'hello!'.length, 2, 1024])
+    // So is one cut into exactly as many fragments as are allowed.
+    raw.send(mask('a', 1, false), ...Array.from({ length: 6 }, () => mask('b', 0, false)), mask('c', 0, true))
+    await waitFor(() => messages.length >= 5)
+    expect(messages.map((one) => one.length)).toEqual(['hello'.length, 'hello!'.length, 2, 1024, 8])
     expect(messages.slice(0, 3)).toEqual(['hello', 'hello!', 'hé'])
+    expect(messages[4]).toBe('abbbbbbc')
     raw.send(mask('ping!', 9))
     expect(await raw.next()).toEqual({ opcode: 10, payload: Buffer.from('ping!') })
     raw.send(closeFrame(1000))
@@ -171,6 +183,8 @@ describe('the WebSocket transport', () => {
       [[mask(Buffer.from([0x68, 0xc3]), 1, false), mask(Buffer.from([0x28]), 0, true)], 1007], // the same, across fragments
       [[mask('x'.repeat(1025))], 1009], // a payload past the bound
       [[mask('x'.repeat(600), 1, false), mask('x'.repeat(600), 0, true)], 1009], // a fragmented message past the bound
+      [[mask('x'.repeat(400), 1, false), mask('x'.repeat(400), 0, false), mask('x'.repeat(400), 0, true)], 1009], // the same, found as the length runs before any joining
+      [[...Array.from({ length: 9 }, () => mask('x', 0, false)), mask('y', 0, true)].map((one, at) => (at === 0 ? mask('x', 1, false) : one)), 1009], // more fragments than are allowed
       [[Buffer.from([0x81, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 1, 2, 3, 4])], 1009], // a length no one can hold
       [[Buffer.from([0x88, 0x81, 1, 2, 3, 4, 0])], 1002], // a close frame with one payload byte
       [[mask(Buffer.from([0x03, 0xed]), 8)], 1002], // a close code the protocol keeps for itself (1005)
@@ -239,10 +253,10 @@ describe('the WebSocket transport', () => {
     ws.send('{"type":"start"}')
     ws.send('x'.repeat(700))
     ws.send('y'.repeat(700))
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await waitFor(() => messages.length >= 3)
     expect(messages.map((one) => one.length)).toEqual([16, 700, 700])
     ;(transport as LiveTransport).send('{"type":"started"}')
-    await new Promise((resolve) => setTimeout(resolve, 30))
+    await waitFor(() => got.length >= 1)
     expect(got).toEqual(['{"type":"started"}'])
     const end = new Promise<{ code: number; reason: string }>((resolve) => { ws.onclose = (event) => resolve({ code: event.code, reason: event.reason }) })
     ;(transport as LiveTransport).close(4000, 'ended')

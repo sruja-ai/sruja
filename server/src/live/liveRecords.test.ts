@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { LIVE_LIMITS } from '../../../src/io/liveSession.ts'
+import { LIVE_LIMITS, type LiveChange } from '../../../src/io/liveSession.ts'
 import { aFakeDb } from '../../test/shareDb.ts'
-import { LIVE_COLLECTION, WATCH_FIELDS, askForSnapshot, endSession, readBase, readSession, renewLease, sessionOf, startSession, writeFrame } from './liveRecords.ts'
+import { LIVE_COLLECTION, askForSnapshot, endSession, readBase, readSession, renewLease, sessionOf, startSession, writeFrame } from './liveRecords.ts'
 
 /* The two documents a live session is, beside the links: started, written, ended and read on the fake database. */
 
@@ -9,22 +9,20 @@ const START = Date.UTC(2026, 11, 27)
 const DAY = 86_400_000
 const LINK = 'live000000000001'
 const BASE = `${LINK}:base`
-const link = { mode: 'team' as const, ownerUid: 'ana', teamDomain: 'example.org', createdAt: new Date(START) }
+
 const lease = LIVE_LIMITS.leaseSeconds * 1000
-const changes = (n: number) => ({ ok: true as const, n, changes: [{ op: 'move', layout: { a: { x: n } } }] })
+const changes = (n: number) => ({ ok: true as const, n, changes: [{ op: 'move' as const, layout: { a: { x: n, y: 0, w: 1, h: 1 } } }] })
 const snapshot = (n: number) => ({ ok: true as const, n, snapshot: `{"version":1,"n":${n}}` })
 
 async function world() {
   let at = START
   const db = aFakeDb()
-  const linkData = (createdAt = START) => ({ mode: 'team', ownerUid: 'ana', teamDomain: 'example.org', createdAt: new Date(createdAt), expiresAt: new Date(createdAt + 30 * DAY), diagramJson: '{"version":1}' })
-  await db.collection('shares').doc(LINK).set(linkData())
   const now = () => new Date(at)
-  const start = (writer: string, as = link) => startSession(db, LINK, as, 'ana', writer, now(), lease)
-  const frame = (writer: string, kept: { ok: true; n: number; snapshot?: string; changes?: unknown[] }) => writeFrame(db, LINK, writer, kept, now(), lease)
+  const start = (writer: string, madeAt = new Date(START)) => startSession(db, LINK, madeAt, 'ana', writer, now(), lease)
+  const frame = (writer: string, kept: { ok: true; n: number; snapshot?: string; changes?: LiveChange[] }) => writeFrame(db, LINK, writer, kept, now(), lease)
   const stored = async () => (await db.collection(LIVE_COLLECTION).doc(LINK).get()).data?.()
   const base = async () => (await db.collection(LIVE_COLLECTION).doc(BASE).get()).data?.()
-  return { db, now, start, frame, stored, base, linkData, wait: (ms: number) => { at += ms } }
+  return { db, now, start, frame, stored, base, wait: (ms: number) => { at += ms } }
 }
 
 describe('the session documents', () => {
@@ -43,18 +41,15 @@ describe('the session documents', () => {
     expect(await readSession(db, LINK)).toMatchObject({ n: 0 })
   })
 
-  it('refuses to start for someone who is not the owner, or on a link that expired, stopped or was made again', async () => {
-    const { db, start, wait, linkData } = await world()
-    expect(await startSession(db, LINK, link, 'ben', 'w', new Date(START), lease)).toBe('gone')
-    expect(await start('w', { ...link, createdAt: new Date(START + 1) })).toBe('gone')
-    wait(31 * DAY)
-    expect(await start('w')).toBe('gone')
-    wait(-31 * DAY)
-    await db.collection('shares').doc(LINK).delete()
-    expect(await start('w')).toBe('gone')
-    await db.collection('shares').doc(LINK).set(linkData(START + DAY))
-    expect(await start('w')).toBe('gone')
-    expect(await readSession(db, LINK)).toBeNull()
+  it('knows a link only by its time and owner, which every session carries: the store is never asked for the link', async () => {
+    const { start, stored, wait } = await world()
+    await start('writer-1', new Date(START + DAY))
+    expect(await stored()).toMatchObject({ linkMadeAt: new Date(START + DAY), ownerUid: 'ana' })
+    // A link made again under the id is another one, and the session says so by its time. Its writer takes over once
+    // the earlier session's lease has run out, as a new link's writer would.
+    wait(lease + 1)
+    await start('writer-2', new Date(START + 2 * DAY))
+    expect(await stored()).toMatchObject({ linkMadeAt: new Date(START + 2 * DAY), writer: 'writer-2' })
   })
 
   it('takes over a session whose lease ran out', async () => {
@@ -87,6 +82,27 @@ describe('the session documents', () => {
     wait(LIVE_LIMITS.minutes * 60_000)
     expect(await frame('writer-1', changes(22))).toBe('limit')
     expect(await stored()).toMatchObject({ end: 'limit', endedAt: new Date(START + LIVE_LIMITS.minutes * 60_000), n: 21, recentJson: '[]' })
+  })
+
+  it('keeps the ring within a bound of bytes as well as of frames, so the watched document stays small', async () => {
+    const { start, frame, stored } = await world()
+    await start('writer-1')
+    await frame('writer-1', snapshot(1))
+    // Six kilobytes a frame: sixteen of them are past the ring's bound of bytes, well within its bound of frames.
+    const words = 'x'.repeat(6000)
+    for (let n = 2; n <= 17; n++) expect(await frame('writer-1', { ok: true, n, changes: [{ op: 'edit', node: { id: 'a', notes: words } }] })).toBe('ok')
+    const ring = JSON.parse((await stored())!.recentJson as string) as { n: number }[]
+    expect(ring.length).toBeLessThan(LIVE_LIMITS.ring)
+    expect(ring.at(-1)!.n).toBe(17)
+    expect(ring.map((one) => one.n)).toEqual(Array.from({ length: ring.length }, (_, i) => 18 - ring.length + i))
+    expect(Buffer.byteLength((await stored())!.recentJson as string, 'utf8')).toBeLessThanOrEqual(LIVE_LIMITS.ringBytes)
+    // A frame on its own past half the bound is still kept with what fits beside it, and the bound holds.
+    expect(await frame('writer-1', { ok: true, n: 18, changes: [{ op: 'edit', node: { id: 'a', notes: 'y'.repeat(30_000) } }] })).toBe('ok')
+    const after = JSON.parse((await stored())!.recentJson as string) as { n: number }[]
+    expect(after.at(-1)!.n).toBe(18)
+    expect(after.length).toBeGreaterThan(1)
+    expect(after.map((one) => one.n)).toEqual(Array.from({ length: after.length }, (_, i) => 19 - after.length + i))
+    expect(Buffer.byteLength((await stored())!.recentJson as string, 'utf8')).toBeLessThanOrEqual(LIVE_LIMITS.ringBytes)
   })
 
   it('ends a session at its limit of frames', async () => {
@@ -143,7 +159,7 @@ describe('the session documents', () => {
     expect(await stored()).toMatchObject({ wantBase: true, n: 3 })
   })
 
-  it('reads nothing from a document that is not a session, and a watch sees the ring but never the snapshot', async () => {
+  it('reads nothing from a document that is not a session, and a watch is given the ring but never the snapshot', async () => {
     expect(sessionOf(null)).toBeNull()
     expect(sessionOf({})).toBeNull()
     expect(sessionOf({ id: 'x', ownerUid: 'a', n: 1 })).toBeNull()
@@ -152,7 +168,8 @@ describe('the session documents', () => {
     const { db, start, frame } = await world()
     await start('w')
     await frame('w', snapshot(1))
-    const seen = await new Promise<Record<string, unknown> | null>((resolve) => db.watch(LIVE_COLLECTION, LINK, WATCH_FIELDS, resolve))
-    expect(Object.keys(seen!).sort()).toEqual([...WATCH_FIELDS].sort())
+    const seen = await new Promise<Record<string, unknown> | null>((resolve) => db.watch(LIVE_COLLECTION, LINK, resolve, () => {}))
+    // The whole session document, with the ring on it; the snapshot is a document of its own, read once per snapshot.
+    expect(Object.keys(seen!).sort()).toEqual(['baseN', 'count', 'expiresAt', 'id', 'linkMadeAt', 'n', 'ownerUid', 'recentJson', 'startedAt', 'wantBase', 'writer'])
   })
 })

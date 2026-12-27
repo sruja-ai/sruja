@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { LIVE_CLOSE, type LiveRefusal } from '../../../src/io/liveSession.ts'
-import { DIAGRAM, SNAPSHOT, liveWorld, rawUpgrade, type LiveWorld } from '../../test/liveWorld.ts'
+import { DIAGRAM, ORIGIN, SNAPSHOT, liveWorld, rawConnect, rawUpgrade, settle, waitFor, type LiveWorld } from '../../test/liveWorld.ts'
 
 /*
  * A live session over real sockets on this machine: who may start one, who may join, and what ends it. The service
@@ -164,6 +164,8 @@ describe('who may start or join a live session', () => {
     try {
       expect(await off.call('ben', 'GET', '/live')).toEqual({ status: 404, body: { error: 'unknown' } })
       const headers = { ...UPGRADE, Origin: 'https://app.example' }
+      // No upgrade handler is registered where the sessions do not run, so Node takes the upgrade as an ordinary request,
+      // and the router says the path is not there: no word of live sessions is said.
       expect(await rawUpgrade(off.port(0), `/s/${off.id}/live`, headers)).toBe('HTTP/1.1 404 Not Found')
       expect(await off.config()).not.toHaveProperty('liveSessions')
     } finally {
@@ -192,7 +194,7 @@ describe('the life of a session', () => {
   })
 
   it('shows a reader the snapshot and every change until the owner ends it, and keeps the history as it was', async () => {
-    const before = (await world.db.collection('shares').doc(world.id).get()).data?.()
+    const before = (await world.linkDb.collection('shares').doc(world.id).get()).data?.()
     const owner = world.connect('ana')
     await owner.opened
     owner.start(world.madeAt)
@@ -208,7 +210,7 @@ describe('the life of a session', () => {
     expect(await reader.next('joined')).toEqual({ type: 'joined', session, n: 1 })
     expect(await reader.next('snapshot')).toEqual({ type: 'snapshot', session, n: 1, diagram: SNAPSHOT })
 
-    const changes = [{ op: 'add', node: { id: 'b', name: 'B', type: 'service' } }, { op: 'move', layout: { b: { x: 10, y: 20 } } }]
+    const changes = [{ op: 'add', node: { id: 'b', name: 'B', type: 'service' } }, { op: 'move', layout: { b: { x: 10, y: 20, w: 200, h: 64 } } }]
     owner.send({ type: 'frame', n: 2, changes })
     expect(await owner.next('ack')).toEqual({ type: 'ack', n: 2 })
     expect(await reader.next('changes')).toEqual({ type: 'changes', session, n: 2, changes })
@@ -221,7 +223,7 @@ describe('the life of a session', () => {
     expect((await world.call('ben', 'GET', '/live')).body).toEqual({ live: null })
 
     // Nothing of the session reached the link: the same document, one version, no snapshot kept.
-    expect((await world.db.collection('shares').doc(world.id).get()).data?.()).toEqual(before)
+    expect((await world.linkDb.collection('shares').doc(world.id).get()).data?.()).toEqual(before)
     expect((await world.call('ben', 'GET', '/versions')).body!.versions).toHaveLength(1)
     expect((await world.db.collection('liveSessions').doc(world.id).get()).data?.()).toMatchObject({ end: 'owner', n: 2 })
     expect((await world.db.collection('liveSessions').doc(world.id).get()).data?.()?.baseJson).toBeUndefined()
@@ -233,7 +235,7 @@ describe('the life of a session', () => {
     await second.opened
     second.start(world.madeAt)
     expect((await second.closed).code).toBe(LIVE_CLOSE.taken)
-    owner.send({ type: 'frame', n: 2, changes: [{ op: 'move', layout: { a: { x: 1, y: 2 } } }] })
+    owner.send({ type: 'frame', n: 2, changes: [{ op: 'move', layout: { a: { x: 1, y: 2, w: 200, h: 64 } } }] })
     expect((await reader.next('changes')).n).toBe(2)
   })
 
@@ -380,7 +382,7 @@ describe('the life of a session', () => {
     const { owner, reader } = await ownerAndReader(world)
     const key = `liveSessions/${world.id}`
     world.db.held.add(key)
-    for (let n = 2; n <= 20; n++) owner.send({ type: 'frame', n, changes: [{ op: 'move', layout: { a: { x: n, y: n } } }] })
+    for (let n = 2; n <= 20; n++) owner.send({ type: 'frame', n, changes: [{ op: 'move', layout: { a: { x: n, y: n, w: 200, h: 64 } } }] })
     for (let n = 2; n <= 20; n++) expect((await owner.next('ack')).n).toBe(n)
     // The instance skipped everything past the ring: the reader cannot be brought up to date by the kept frames.
     world.db.release(key)
@@ -456,5 +458,198 @@ describe('the life of a session', () => {
     await garbage.opened
     garbage.socket.send('{not json')
     expect((await garbage.closed).code).toBe(LIVE_CLOSE.unauthorized)
+  })
+})
+
+describe('what the review found', () => {
+  let world: LiveWorld
+  beforeEach(async () => {
+    world = await liveWorld('named')
+  })
+  afterEach(async () => {
+    await world.close()
+  })
+  const move = (n: number) => ({ type: 'frame' as const, n, changes: [{ op: 'move' as const, layout: { a: { x: n, y: n, w: 1, h: 1 } } }] })
+  const ownerWithSnapshot = async () => {
+    const owner = world.connect('ana')
+    await owner.opened
+    owner.start(world.madeAt)
+    await owner.next('started')
+    owner.send({ type: 'frame', n: 1, snapshot: SNAPSHOT })
+    await owner.next('ack')
+    return owner
+  }
+  const sessionDoc = async () => (await world.db.collection('liveSessions').doc(world.id).get()).data?.()
+
+  it('leaves no session taken when the writer goes while its start is under way', async () => {
+    const gate = world.holdSignIns()
+    const owner = world.connect('ana')
+    await owner.opened
+    owner.start(world.madeAt)
+    await waitFor(() => gate.asked === 1)
+    // The socket goes while the sign-in is still being checked.
+    owner.close()
+    await owner.closed
+    gate.release()
+    await settle()
+    expect(await world.call('ben', 'GET', '/live')).toEqual({ status: 200, body: { live: null } })
+    expect(world.hubs[0]!.size()).toBe(0)
+    // The owner's next tab starts at once: nothing is held against the one that went.
+    const next = world.connect('ana')
+    await next.opened
+    next.start(world.madeAt)
+    expect((await next.next('started')).type).toBe('started')
+    next.send({ type: 'end' })
+    expect(await next.next('ended')).toEqual({ type: 'ended', reason: 'owner' })
+  })
+
+  it('answers one sign-in at a time, and holds the protocol while one is under way', async () => {
+    const gate = world.holdSignIns()
+    const owner = world.connect('ana')
+    await owner.opened
+    owner.start(world.madeAt)
+    await waitFor(() => gate.asked === 1)
+    // A second message before the first is answered is out of turn, whoever it is for: the socket is closed, and the
+    // start under way comes to nothing.
+    owner.send({ type: 'end' })
+    expect((await owner.closed).code).toBe(LIVE_CLOSE.refused)
+    gate.release()
+    await settle()
+    expect(await world.call('ben', 'GET', '/live')).toEqual({ status: 200, body: { live: null } })
+
+    const second = world.holdSignIns()
+    const both = world.connect('ana')
+    await both.opened
+    both.start(world.madeAt)
+    await waitFor(() => second.asked === 1)
+    both.join(world.madeAt)
+    expect((await both.closed).code).toBe(LIVE_CLOSE.refused)
+    second.release()
+    await settle()
+    expect(await world.call('ben', 'GET', '/live')).toEqual({ status: 200, body: { live: null } })
+    expect(world.hubs[0]!.size()).toBe(0)
+    expect(world.hubs[0]!.sockets()).toBe(0)
+  })
+
+  it('brings in no reader who was removed while the join was under way', async () => {
+    await ownerWithSnapshot()
+    const read = world.db.holdReadsOf(`liveSessions/${world.id}`)
+    const reader = world.connect('ben')
+    await reader.opened
+    reader.join(world.madeAt)
+    await waitFor(() => read.asked >= 1)
+    // The reader is taken off the link while the join's read is in flight. The watch of the link says nothing yet
+    // to a socket that has not signed in.
+    expect((await world.access('ana', { action: 'remove-reader', email: 'ben@example.org' })).status).toBe(200)
+    read.release()
+    expect((await reader.closed).code).toBe(LIVE_CLOSE.forbidden)
+    expect(reader.messages.filter((one) => one.type === 'snapshot' || one.type === 'changes' || one.type === 'joined')).toEqual([])
+    expect(world.hubs[0]!.size()).toBe(1)
+  })
+
+  it('brings a reader who joined up to what was written meanwhile, each frame once', async () => {
+    const owner = await ownerWithSnapshot()
+    const read = world.db.holdReadsOf(`liveSessions/${world.id}`)
+    const reader = world.connect('ben')
+    await reader.opened
+    reader.join(world.madeAt)
+    await waitFor(() => read.asked >= 1)
+    owner.send(move(2))
+    await owner.next('ack')
+    owner.send(move(3))
+    await owner.next('ack')
+    read.release()
+    // The read in flight had one frame; the two written after it follow at once, not at the next write.
+    expect(await reader.next('joined')).toMatchObject({ type: 'joined', n: 1 })
+    expect(await reader.next('snapshot')).toMatchObject({ type: 'snapshot', n: 1 })
+    expect((await reader.next('changes')).n).toBe(2)
+    expect((await reader.next('changes')).n).toBe(3)
+    await settle()
+    expect(reader.messages).toEqual([])
+  })
+
+  it('delivers a snapshot once when frames keep coming while a joining reader is brought to it', async () => {
+    const owner = await ownerWithSnapshot()
+    const read = world.db.holdReadsOf(`liveSessions/${world.id}`)
+    const reader = world.connect('ben')
+    await reader.opened
+    reader.join(world.madeAt)
+    await waitFor(() => read.asked >= 1)
+    owner.send({ type: 'frame', n: 2, snapshot: { ...SNAPSHOT, nodes: [...SNAPSHOT.nodes, { id: 'b', name: 'B', type: 'service' }] } })
+    await owner.next('ack')
+    // The snapshot written meanwhile is wanted twice over: by the join's catch-up and by the watch's. Its read is held.
+    const base = world.db.holdReadsOf(`liveSessions/${world.id}:base`)
+    read.release()
+    expect(await reader.next('joined')).toMatchObject({ n: 1 })
+    expect(await reader.next('snapshot')).toMatchObject({ n: 1 })
+    await waitFor(() => base.asked >= 1)
+    owner.send(move(3))
+    await owner.next('ack')
+    await settle()
+    // One read of the snapshot is in flight; a second catch-up waits for it rather than reading and sending again.
+    expect(base.asked).toBe(1)
+    base.release()
+    expect(await reader.next('snapshot')).toMatchObject({ n: 2 })
+    expect((await reader.next('changes')).n).toBe(3)
+    await settle()
+    expect(reader.messages).toEqual([])
+  })
+
+  it('ends the session when a watch fails for good, rather than go on with what it last saw', async () => {
+    const { owner, reader } = await ownerAndReader(world)
+    world.linkDb.failWatch('shares', world.id)
+    expect(await reader.next('ended')).toEqual({ type: 'ended', reason: 'fault' })
+    expect(await owner.next('ended')).toEqual({ type: 'ended', reason: 'fault' })
+    expect((await reader.closed).code).toBe(LIVE_CLOSE.ended)
+    expect((await owner.closed).code).toBe(LIVE_CLOSE.ended)
+    expect(await sessionDoc()).toMatchObject({ end: 'fault' })
+    expect(world.hubs[0]!.size()).toBe(0)
+
+    const again = await ownerWithSnapshot()
+    const reader2 = world.connect('ben')
+    await reader2.opened
+    reader2.join(world.madeAt)
+    await reader2.next('joined')
+    await reader2.next('snapshot')
+    world.db.failWatch('liveSessions', world.id)
+    expect(await reader2.next('ended')).toEqual({ type: 'ended', reason: 'fault' })
+    expect(await again.next('ended')).toEqual({ type: 'ended', reason: 'fault' })
+    expect(await sessionDoc()).toMatchObject({ end: 'fault' })
+  })
+
+  it('refuses a frame it could not write just now as retry, with its number left free', async () => {
+    const { owner, reader } = await ownerAndReader(world)
+    world.db.failNextWrite()
+    owner.send(move(2))
+    expect(await owner.next('refused')).toEqual({ type: 'refused', reason: 'retry', n: 2 })
+    // Nothing was kept: the same number is the next one still, and the reader loses nothing.
+    owner.send(move(2))
+    expect(await owner.next('ack')).toEqual({ type: 'ack', n: 2 })
+    expect((await reader.next('changes')).n).toBe(2)
+    expect(await sessionDoc()).toMatchObject({ n: 2, count: 2 })
+  })
+
+  it('counts a socket from its handshake, before any data of its own', async () => {
+    // A close frame that came with the handshake bytes is read before the handshake has returned.
+    const key = 'c3J1amEtaXMtbGl2ZQ=='
+    const headers = { Upgrade: 'websocket', Connection: 'Upgrade', 'Sec-WebSocket-Key': key, 'Sec-WebSocket-Version': '13', Origin: ORIGIN }
+    expect(await rawConnect(world.port(0), `/s/${world.id}/live`, headers, Buffer.from([0x88, 0x80, 1, 2, 3, 4]))).toBe('HTTP/1.1 101 Switching Protocols')
+    await settle()
+    expect(world.hubs[0]!.sockets()).toBe(0)
+    const owner = await ownerWithSnapshot()
+    expect(world.hubs[0]!.sockets()).toBe(1)
+    owner.close()
+    await owner.closed
+    await settle()
+    expect(world.hubs[0]!.sockets()).toBe(0)
+  })
+
+  it('keeps sessions in a store of their own, apart from the links', async () => {
+    await ownerAndReader(world)
+    const sessions = (await world.db.collection('liveSessions').get()).docs.map((one) => one.id).sort()
+    expect(sessions).toEqual([world.id, `${world.id}:base`].sort())
+    expect((await world.linkDb.collection('liveSessions').get()).docs).toEqual([])
+    expect((await world.db.collection('shares').get()).docs).toEqual([])
+    expect((await world.linkDb.collection('shares').get()).docs.map((one) => one.id)).toEqual([world.id])
   })
 })

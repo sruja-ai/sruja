@@ -31,6 +31,8 @@ export type TransportEvents = { onMessage(text: string): void; onClose(): void }
 export type TransportOptions = {
   /** The most one message may hold. */
   maxPayload: number
+  /** The most text frames one message may be cut into. */
+  maxFragments: number
   /** How often a ping is sent, to find a socket that is gone. */
   pingMs: number
   /** Nothing heard for this long ends the socket. */
@@ -129,8 +131,9 @@ class SocketTransport implements LiveTransport {
   private readonly decoder = new TextDecoder('utf-8', { fatal: true })
   private readonly ping: NodeJS.Timeout
   private grace: NodeJS.Timeout | undefined
+  /** The message under way, when a client cut one into fragments: its pieces, how many, and how many bytes so far. */
   private fragments: Buffer[] = []
-  private fragmenting = false
+  private fragmentBytes = 0
   private state: 'open' | 'closing' | 'closed' = 'open'
   private lastSeen = Date.now()
 
@@ -185,19 +188,23 @@ class SocketTransport implements LiveTransport {
       case OP.binary:
         throw new ProtocolError(1003, 'binary is not spoken here')
       case OP.text:
-        if (this.fragmenting) throw new ProtocolError(1002, 'a fragmented message is under way')
+        if (this.fragments.length > 0) throw new ProtocolError(1002, 'a fragmented message is under way')
         if (frame.fin) return this.deliver(frame.payload)
-        this.fragmenting = true
         this.fragments = [frame.payload]
+        this.fragmentBytes = frame.payload.length
         return
       case OP.continuation: {
-        if (!this.fragmenting) throw new ProtocolError(1002, 'nothing to continue')
+        if (this.fragments.length === 0) throw new ProtocolError(1002, 'nothing to continue')
+        // The length runs and the fragments are counted as they come: a message is bounded before its last piece,
+        // and the pieces are joined once, at the end, not again for every piece.
+        this.fragmentBytes += frame.payload.length
+        if (this.fragmentBytes > this.options.maxPayload) throw new ProtocolError(1009, 'too large')
+        if (this.fragments.length >= this.options.maxFragments) throw new ProtocolError(1009, 'too many fragments')
         this.fragments.push(frame.payload)
-        const whole = Buffer.concat(this.fragments)
-        if (whole.length > this.options.maxPayload) throw new ProtocolError(1009, 'too large')
         if (!frame.fin) return
-        this.fragmenting = false
+        const whole = Buffer.concat(this.fragments)
         this.fragments = []
+        this.fragmentBytes = 0
         return this.deliver(whole)
       }
       default:

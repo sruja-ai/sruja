@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { LIVE_LIMITS } from '../../../src/io/liveSession.ts'
-import { FrameRate, checkFrame, parseMessage, screenFrame } from './liveRules.ts'
+import { LIVE_LIMITS, type LiveChange } from '../../../src/io/liveSession.ts'
+import { FrameRate, checkChange, checkFrame, parseMessage, screenFrame, utf8Bytes } from './liveRules.ts'
 
 /* The rules of what a socket may say: read, bounded and screened, with nothing read from the database. */
 
@@ -11,7 +11,7 @@ describe('reading a message', () => {
     expect(parseMessage(JSON.stringify({ type: 'start', ...TOKEN, extra: true }))).toEqual({ ok: true, message: { type: 'start', ...TOKEN } })
     expect(parseMessage(JSON.stringify({ type: 'join', ...TOKEN, session: 'abc' }))).toEqual({ ok: true, message: { type: 'join', ...TOKEN, session: 'abc' } })
     expect(parseMessage(JSON.stringify({ type: 'join', ...TOKEN }))).toEqual({ ok: true, message: { type: 'join', ...TOKEN } })
-    expect(parseMessage(JSON.stringify({ type: 'frame', n: 2, changes: [{ op: 'move' }] }))).toEqual({ ok: true, message: { type: 'frame', n: 2, changes: [{ op: 'move' }] } })
+    expect(parseMessage(JSON.stringify({ type: 'frame', n: 2, changes: [{ op: 'move', layout: { a: { x: 1, y: 2, w: 3, h: 4 } } }] }))).toEqual({ ok: true, message: { type: 'frame', n: 2, changes: [{ op: 'move', layout: { a: { x: 1, y: 2, w: 3, h: 4 } } }] } })
     expect(parseMessage(JSON.stringify({ type: 'renew', token: 't' }))).toEqual({ ok: true, message: { type: 'renew', token: 't' } })
     expect(parseMessage('{"type":"end"}')).toEqual({ ok: true, message: { type: 'end' } })
   })
@@ -33,15 +33,26 @@ describe('reading a message', () => {
   })
 })
 
+describe('sizes in bytes of UTF-8', () => {
+  it('counts a character by its bytes, not by its place in a string', () => {
+    expect(utf8Bytes('abc')).toBe(3)
+    expect(utf8Bytes('é')).toBe(2)
+    expect(utf8Bytes('€')).toBe(3)
+    expect(utf8Bytes('😀')).toBe(4)
+    expect(utf8Bytes('')).toBe(0)
+  })
+})
+
 describe('a frame against the session', () => {
   const fresh = () => new FrameRate(LIVE_LIMITS.framesPerSecond, LIVE_LIMITS.burst)
   const session = { n: 2, baseN: 1 }
+  const layout = { x: 1, y: 2, w: 200, h: 64 }
 
   it('is kept when it names the next number and is within the bounds', () => {
-    const snapshot = checkFrame({ type: 'frame', n: 3, snapshot: { version: 1, nodes: [] } }, session, fresh(), 0)
-    expect(snapshot).toEqual({ ok: true, n: 3, snapshot: '{"version":1,"nodes":[]}' })
-    const changes = checkFrame({ type: 'frame', n: 3, changes: [{ op: 'move', layout: { a: { x: 1 } } }] }, session, fresh(), 0)
-    expect(changes).toEqual({ ok: true, n: 3, changes: [{ op: 'move', layout: { a: { x: 1 } } }] })
+    const snapshot = checkFrame({ type: 'frame', n: 3, snapshot: { version: 1, nodes: [], edges: [] } }, session, fresh(), 0)
+    expect(snapshot).toEqual({ ok: true, n: 3, snapshot: '{"version":1,"nodes":[],"edges":[]}' })
+    const changes = checkFrame({ type: 'frame', n: 3, changes: [{ op: 'move', layout: { a: layout } }] }, session, fresh(), 0)
+    expect(changes).toEqual({ ok: true, n: 3, changes: [{ op: 'move', layout: { a: layout } }] })
   })
 
   it('is refused by its number: stale, a gap, changes before any snapshot, or not a number', () => {
@@ -57,7 +68,7 @@ describe('a frame against the session', () => {
     }
   })
 
-  it('is refused for what a shared copy leaves out, wherever it sits, and for nesting too deep to look through', () => {
+  it('is refused for what a shared copy leaves out in a snapshot, wherever it sits, and for nesting too deep to look through', () => {
     const private_ = (value: unknown) => checkFrame({ type: 'frame', n: 3, snapshot: value }, session, fresh(), 0)
     expect(private_({ policyRecords: [] })).toEqual({ ok: false, reason: 'private', n: 3 })
     expect(private_({ nodes: [{ id: 'a', evidence: { '': { origin: 'human', confirmedBy: 'Asha' } } }] })).toEqual({ ok: false, reason: 'private', n: 3 })
@@ -68,19 +79,23 @@ describe('a frame against the session', () => {
     let deep: unknown = 1
     for (let i = 0; i < LIVE_LIMITS.depth + 2; i++) deep = { deeper: deep }
     expect(private_(deep)).toEqual({ ok: false, reason: 'shape', n: 3 })
-    const inChanges = checkFrame({ type: 'frame', n: 3, changes: [{ op: 'add', node: { id: 'a', externalLinks: [1] } }] }, session, fresh(), 0)
-    expect(inChanges).toEqual({ ok: false, reason: 'private', n: 3 })
-  })
-
-  it('is refused for its size: a snapshot past what a share holds, changes past their bound, or too many of them', () => {
-    const big = 'x'.repeat(512 * 1024)
-    expect(checkFrame({ type: 'frame', n: 3, snapshot: { nodes: [{ id: 'a', name: big }] } }, session, fresh(), 0)).toEqual({ ok: false, reason: 'size', n: 3 })
-    expect(checkFrame({ type: 'frame', n: 3, changes: [{ op: 'edit', node: { name: 'x'.repeat(LIVE_LIMITS.changesBytes) } }] }, session, fresh(), 0)).toEqual({ ok: false, reason: 'size', n: 3 })
-    expect(checkFrame({ type: 'frame', n: 3, changes: Array.from({ length: LIVE_LIMITS.changes + 1 }, () => ({ op: 'move' })) }, session, fresh(), 0)).toEqual({ ok: false, reason: 'size', n: 3 })
-    expect(checkFrame({ type: 'frame', n: 3, changes: [{ op: 'move' }, 'not an object'] }, session, fresh(), 0)).toEqual({ ok: false, reason: 'shape', n: 3 })
     expect(screenFrame({ a: 1 })).toBe('ok')
     expect(screenFrame({ a: undefined })).toBe('shape')
     expect(screenFrame([1])).toBe('shape')
+  })
+
+  it('measures a snapshot and a frame of changes in bytes, so a character of several bytes counts for all of them', () => {
+    // Two bytes each in UTF-8, one place each in a string: within the bound by count, past it by bytes.
+    const wide = 'é'.repeat(300_000)
+    expect(wide.length).toBeLessThan(512 * 1024)
+    expect(utf8Bytes(wide)).toBeGreaterThan(512 * 1024)
+    expect(checkFrame({ type: 'frame', n: 3, snapshot: { version: 1, nodes: [{ id: 'a', name: wide }], edges: [] } }, session, fresh(), 0)).toEqual({ ok: false, reason: 'size', n: 3 })
+    const wideChanges = 'é'.repeat(20_000)
+    expect(wideChanges.length).toBeLessThan(LIVE_LIMITS.changesBytes)
+    expect(utf8Bytes(wideChanges)).toBeGreaterThan(LIVE_LIMITS.changesBytes)
+    expect(checkFrame({ type: 'frame', n: 3, changes: [{ op: 'edit', node: { id: 'a', notes: wideChanges } }] }, session, fresh(), 0)).toEqual({ ok: false, reason: 'size', n: 3 })
+    expect(checkFrame({ type: 'frame', n: 3, snapshot: { version: 1, nodes: [{ id: 'a', name: 'x'.repeat(512 * 1024) }], edges: [] } }, session, fresh(), 0)).toEqual({ ok: false, reason: 'size', n: 3 })
+    expect(checkFrame({ type: 'frame', n: 3, changes: Array.from({ length: LIVE_LIMITS.changes + 1 }, () => ({ op: 'delete', nodes: ['a'] })) }, session, fresh(), 0)).toEqual({ ok: false, reason: 'size', n: 3 })
   })
 
   it('is refused as too soon past the burst, and taken again as the second refills the bucket', () => {
@@ -97,5 +112,80 @@ describe('a frame against the session', () => {
     // A long pause fills the bucket to the burst again, and no further.
     for (let n = 200; n < 200 + LIVE_LIMITS.burst; n++) expect(checkFrame(frame(n), after(n), rate, 60_000)).toMatchObject({ ok: true })
     expect(checkFrame(frame(299), after(299), rate, 60_000)).toEqual({ ok: false, reason: 'fast', n: 299 })
+  })
+})
+
+describe('a change against its shape', () => {
+  const kept = (change: unknown) => checkChange(change as LiveChange)
+  const layout = { x: 1.5, y: -2, w: 200, h: 64 }
+  const node = { id: 'orders', type: 'service', name: 'Orders API' }
+
+  it('takes each kind of change in exactly the shape the reader applies', () => {
+    expect(kept({ op: 'add', node })).toBeUndefined()
+    expect(kept({ op: 'add', node: { ...node, props: { instances: 1, stateless: true, note: 'two lines\nhere' }, parent: 'group', layer: 'edge', notes: 'Runs in eu.', locked: true } })).toBeUndefined()
+    expect(kept({ op: 'connect', edge: { id: 'call', from: 'orders', to: 'db' } })).toBeUndefined()
+    expect(kept({ op: 'connect', edge: { id: 'call', from: 'orders', to: 'db', props: { protocol: 'sql', timeoutMs: null, retries: 0 }, label: 'queries' } })).toBeUndefined()
+    expect(kept({ op: 'move', layout: { orders: layout, db: { ...layout, w: 0 } } })).toBeUndefined()
+    expect(kept({ op: 'edit', node: { id: 'orders', name: 'Orders' } })).toBeUndefined()
+    expect(kept({ op: 'edit', node: { id: 'orders', props: {} } })).toBeUndefined()
+    expect(kept({ op: 'edit', edge: { id: 'call', label: 'writes' } })).toBeUndefined()
+    expect(kept({ op: 'delete', nodes: ['orders', 'db'] })).toBeUndefined()
+    expect(kept({ op: 'delete', edges: ['call'] })).toBeUndefined()
+    expect(kept({ op: 'delete', nodes: ['a'], edges: ['b', 'c'] })).toBeUndefined()
+    expect(kept({ op: 'move', layout: Object.fromEntries(Array.from({ length: LIVE_LIMITS.changes }, (_, i) => [`n${i}`, layout])) })).toBeUndefined()
+  })
+
+  it('refuses a change that is not of the shape, with nothing kept', () => {
+    const shape = (change: unknown) => expect(kept(change), JSON.stringify(change)).toBe('shape')
+    shape('move')
+    shape([])
+    shape({})
+    shape({ op: 'rename', node })
+    shape({ op: 'add' })
+    shape({ op: 'add', node, edge: { id: 'e', from: 'a', to: 'b' } })
+    shape({ op: 'add', edge: { id: 'e', from: 'a', to: 'b' } })
+    shape({ op: 'add', node: { ...node, evidence: {} } })
+    shape({ op: 'add', node: { ...node, externalLinks: [] } })
+    shape({ op: 'add', node: { ...node, about: { owner: 'Asha' } } })
+    shape({ op: 'add', node: { ...node, views: [] } })
+    shape({ op: 'add', node: { id: '', type: 'service', name: 'Orders' } })
+    shape({ op: 'add', node: { id: 'x'.repeat(LIVE_LIMITS.idChars + 1), type: 'service', name: 'Orders' } })
+    shape({ op: 'add', node: { id: 'orders', type: 'service' } })
+    shape({ op: 'add', node: { id: 'orders', type: 'service', name: 7 } })
+    shape({ op: 'add', node: { id: 'orders', type: 'service', name: 'x'.repeat(LIVE_LIMITS.wordsChars + 1) } })
+    shape({ op: 'add', node: { ...node, props: 'none' } })
+    shape({ op: 'add', node: { ...node, props: [1] } })
+    shape({ op: 'add', node: { ...node, locked: 'yes' } })
+    shape({ op: 'connect', edge: { id: 'e', from: 'a' } })
+    shape({ op: 'connect', edge: { id: 'e', from: 'a', to: 'b', label: 3 } })
+    shape({ op: 'connect', edge: { id: 'e', from: 'a', to: 'b', evidence: {} } })
+    shape({ op: 'move' })
+    shape({ op: 'move', layout: [] })
+    shape({ op: 'move', layout: { orders: { ...layout, z: 1 } } })
+    shape({ op: 'move', layout: { orders: { x: 1, y: 2, w: 3 } } })
+    shape({ op: 'move', layout: { orders: { ...layout, x: '1' } } })
+    shape({ op: 'move', layout: { orders: { ...layout, w: Number.POSITIVE_INFINITY } } })
+    shape({ op: 'move', layout: { orders: { ...layout, h: Number.NaN } } })
+    shape({ op: 'move', layout: Object.fromEntries(Array.from({ length: LIVE_LIMITS.changes + 1 }, (_, i) => [`n${i}`, layout])) })
+    shape({ op: 'edit' })
+    shape({ op: 'edit', node: { id: 'orders' } })
+    shape({ op: 'edit', node: { id: 'orders', name: 'Orders' }, edge: { id: 'call' } })
+    shape({ op: 'edit', node: { id: 'orders', name: 'Orders', id2: 'x' } })
+    shape({ op: 'edit', node: { id: 'orders', evidence: {} } })
+    shape({ op: 'edit', edge: { id: 'call', from: 'a' } })
+    shape({ op: 'delete' })
+    shape({ op: 'delete', nodes: [] })
+    shape({ op: 'delete', nodes: 'orders' })
+    shape({ op: 'delete', nodes: [7] })
+    shape({ op: 'delete', blocks: ['a'] })
+    shape({ op: 'delete', nodes: Array.from({ length: LIVE_LIMITS.changes + 1 }, (_, i) => `n${i}`) })
+  })
+
+  it('refuses a change that carries what a shared copy leaves out, inside its props too', () => {
+    expect(kept({ op: 'add', node: { ...node, props: { policyRecords: [] } } })).toBe('private')
+    expect(kept({ op: 'connect', edge: { id: 'e', from: 'a', to: 'b', props: { externalLinks: [{ url: 'https://tracker.example/1' }] } } })).toBe('private')
+    expect(kept({ op: 'edit', node: { id: 'orders', props: { evidence: { type: { origin: 'human', confirmedBy: 'Asha' } } } } })).toBe('private')
+    // An address as a value is the pack's business; the service looks at names, not at words.
+    expect(kept({ op: 'add', node: { ...node, props: { docs: 'https://tracker.example/1' } } })).toBeUndefined()
   })
 })

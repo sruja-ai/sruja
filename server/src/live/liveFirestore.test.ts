@@ -1,7 +1,5 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import type { Duplex } from 'node:stream'
-import type { IncomingMessage } from 'node:http'
 import { Firestore } from '@google-cloud/firestore'
 import { expect, it } from 'vitest'
 import { LIVE_CLOSE } from '../../../src/io/liveSession.ts'
@@ -13,7 +11,6 @@ import { LIVE_COLLECTION } from '../live/liveRecords.ts'
 import { toRequest, writeResponse } from '../nodeAdapter.ts'
 import { answer, type Env } from '../service.ts'
 import { shareRecords } from '../shareRecords.ts'
-import { refuseUpgrade } from './ws.ts'
 import { LiveClient, SNAPSHOT, rawUpgrade } from '../../test/liveWorld.ts'
 
 /*
@@ -30,7 +27,11 @@ const DIAGRAM = { version: 1, nodes: [{ id: 'a', name: 'A', type: 'service' }], 
 const WAIT = 10_000
 const UPGRADE = { Upgrade: 'websocket', Connection: 'Upgrade', 'Sec-WebSocket-Key': 'c3J1amEtaXMtbGl2ZQ==', 'Sec-WebSocket-Version': '13', Origin: ORIGIN }
 
-/** Two instances, each with a client of its own, over the emulator's Firestore. */
+/** The database the links are in, which is the one that is backed up, and the one of their own that sessions are kept in. */
+const LINKS_DATABASE = '(default)'
+const SESSIONS_DATABASE = 'live-sessions'
+
+/** Two instances, each with a client of its own to each database, over the emulator's Firestore. */
 async function twoInstances(flag = true) {
   const projectId = 'demo-live-' + crypto.randomUUID().slice(0, 8)
   const id = `live${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`
@@ -38,22 +39,27 @@ async function twoInstances(flag = true) {
   const linkMadeAt = new Date(at).toISOString()
   const whoIs = (token: string) => (token === '' ? null : { uid: token, email: `${token}@example.org`, emailVerified: true, hd: 'example.org', signInProvider: 'google.com', authTime: at / 1000, tokenExp: at / 1000 + 3600 })
   const verifyFirebase = async (token: string) => whoIs(token)
+  /** Watch deliveries per instance, of the session documents: one a frame on the instance that only reads. */
   const deliveries: number[] = []
   const hubs: LiveSessions[] = []
   const servers: Server[] = []
   const clients: Firestore[] = []
   const envs: Env[] = []
   for (let instance = 0; instance < 2; instance++) {
-    const client = new Firestore({ projectId })
-    clients.push(client)
-    const db = firestoreLiveDb(client)
-    const watch = db.watch.bind(db)
-    db.watch = (collection, doc, fields, onData) => watch(collection, doc, fields, (data) => {
-      deliveries[instance] = (deliveries[instance] ?? 0) + 1
-      onData(data)
-    })
-    const records = shareRecords(firestoreShareDb(client), () => new Date(at))
-    const hub = liveSessions({ db, records, verifyFirebase, allowedOrigins: ORIGIN, now: () => at })
+    const links = new Firestore({ projectId, databaseId: LINKS_DATABASE })
+    const sessions = new Firestore({ projectId, databaseId: SESSIONS_DATABASE })
+    clients.push(links, sessions)
+    const counted = (client: Firestore) => {
+      const db = firestoreLiveDb(client)
+      const watch = db.watch.bind(db)
+      db.watch = (collection, doc, onData, onLost) => watch(collection, doc, (data) => {
+        if (client === sessions) deliveries[instance] = (deliveries[instance] ?? 0) + 1
+        onData(data)
+      }, onLost)
+      return db
+    }
+    const records = shareRecords(firestoreShareDb(links), () => new Date(at))
+    const hub = liveSessions({ db: counted(sessions), linkDb: counted(links), records, verifyFirebase, allowedOrigins: ORIGIN, now: () => at })
     const env: Env = {
       SHARES: { head: async () => null, get: async () => null, put: async () => {}, delete: async () => {} },
       RECORDS: records, LIVE_SESSIONS: flag, LIVE: flag ? hub : undefined, ALLOWED_ORIGINS: ORIGIN, clientAddress: () => '192.0.2.1', verifyFirebase,
@@ -61,7 +67,8 @@ async function twoInstances(flag = true) {
     const server = createServer((req, res) => {
       void answer(toRequest(req), env, () => at).then((response) => writeResponse(res, response))
     })
-    server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => (flag ? hub.upgrade(req, socket, head) : refuseUpgrade(socket, 404)))
+    // As `main.ts` wires it: an upgrade is answered only where the sessions run.
+    if (flag) server.on('upgrade', hub.upgrade)
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
     hubs.push(hub)
     servers.push(server)
@@ -81,7 +88,8 @@ async function twoInstances(flag = true) {
     for (const server of servers) await new Promise<void>((resolve) => { server.closeAllConnections(); server.close(() => resolve()) })
     await Promise.all(clients.map((client) => client.terminate()))
   }
-  return { id, linkMadeAt, db: clients[0]!, hubs, call, connect, port, sweep, close, deliveries, wait: (ms: number) => { at += ms }, now: () => at }
+  const [links, sessions] = clients as [Firestore, Firestore]
+  return { id, linkMadeAt, links, db: sessions, hubs, call, connect, port, sweep, close, deliveries, wait: (ms: number) => { at += ms }, now: () => at }
 }
 
 type World = Awaited<ReturnType<typeof twoInstances>>
@@ -100,7 +108,7 @@ async function underWay(world: World, frames = 0) {
   await reader.next('joined', WAIT)
   await reader.next('snapshot', WAIT)
   for (let n = 2; n <= frames + 1; n++) {
-    owner.send({ type: 'frame', n, changes: [{ op: 'move', layout: { a: { x: n, y: n } } }] })
+    owner.send({ type: 'frame', n, changes: [{ op: 'move', layout: { a: { x: n, y: n, w: 200, h: 64 } } }] })
     await owner.next('ack', WAIT)
     await reader.next('changes', WAIT)
   }
@@ -109,14 +117,14 @@ async function underWay(world: World, frames = 0) {
 
 it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('two instances: frames kept on one reach a reader on the other, access is rechecked, and the link is untouched', async () => {
   const world = await twoInstances()
-  const { db, id } = world
+  const { links, db, id } = world
   try {
     expect((await world.call('ana', 'PUT', '', { title: 'Shop', diagram: DIAGRAM, days: 30, audience: 'named' })).status).toBe(201)
     expect((await world.call('ana', 'POST', '/access', { action: 'add-reader', email: 'ben@example.org' })).status).toBe(200)
     // What a session must never touch: the diagram, its version and its history. Who may open the link is the link's own business.
     const published = async () => {
-      const data = (await db.collection('shares').doc(id).get()).data()
-      const versions = (await db.collection(`shares/${id}/versions`).orderBy('n').get()).docs.map((one) => one.data())
+      const data = (await links.collection('shares').doc(id).get()).data()
+      const versions = (await links.collection(`shares/${id}/versions`).orderBy('n').get()).docs.map((one) => one.data())
       return { diagramJson: data!.diagramJson, version: data!.version, publishedAt: data!.publishedAt, versions }
     }
     const before = await published()
@@ -136,7 +144,7 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('two instances: frames kept on one
       // Ten frames a second: within the bucket's fifteen, which counts by the service's clock.
       world.wait(100)
       const started = performance.now()
-      owner.send({ type: 'frame', n, changes: [{ op: 'move', layout: { a: { x: n, y: n } } }] })
+      owner.send({ type: 'frame', n, changes: [{ op: 'move', layout: { a: { x: n, y: n, w: 200, h: 64 } } }] })
       const [got] = await Promise.all([
         reader.next('changes', WAIT).catch(async (error: Error) => {
           throw new Error(`${error.message}\nstate: ${JSON.stringify(await diagnose())}`)
@@ -238,7 +246,7 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('a session ends when the link stop
     expect((await again.closed).code).toBe(LIVE_CLOSE.unknown)
     const madeAgain = (await world.call('ana', 'GET', '/access')).status
     expect(madeAgain).toBe(200)
-    const newMadeAt = (await world.db.collection('shares').doc(world.id).get()).data()!.createdAt.toDate().toISOString()
+    const newMadeAt = (await world.links.collection('shares').doc(world.id).get()).data()!.createdAt.toDate().toISOString()
     const next = world.connect('ana', 1)
     await next.opened
     next.start(newMadeAt)
@@ -274,12 +282,36 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('a session ends when the link stop
   }
 }, 60_000)
 
+it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('keeps sessions in a database of their own: the one the links and their backups are in never holds one, nor it a link', async () => {
+  const world = await twoInstances()
+  try {
+    expect((await world.call('ana', 'PUT', '', { title: 'Shop', diagram: DIAGRAM, days: 30, audience: 'named' })).status).toBe(201)
+    expect((await world.call('ana', 'POST', '/access', { action: 'add-reader', email: 'ben@example.org' })).status).toBe(200)
+    const { owner, reader } = await underWay(world, 3)
+    expect((await world.db.collection(LIVE_COLLECTION).doc(world.id).get()).exists).toBe(true)
+    expect((await world.db.collection(LIVE_COLLECTION).doc(`${world.id}:base`).get()).exists).toBe(true)
+    // Nothing of the session is where the links, their history and the daily backups are, and nothing of the links is
+    // where the sessions are: a backup of the one can hold nothing of the other.
+    expect((await world.links.collection(LIVE_COLLECTION).get()).empty).toBe(true)
+    expect((await world.db.collection('shares').get()).empty).toBe(true)
+    expect((await world.db.listCollections()).map((one) => one.id)).toEqual([LIVE_COLLECTION])
+    owner.send({ type: 'end' })
+    expect(await owner.next('ended')).toEqual({ type: 'ended', reason: 'owner' })
+    expect(await reader.next('ended')).toEqual({ type: 'ended', reason: 'owner' })
+    expect((await world.db.collection(LIVE_COLLECTION).doc(`${world.id}:base`).get()).exists).toBe(false)
+  } finally {
+    await world.close()
+  }
+}, 60_000)
+
 it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('with the flag off, the path is not there and nothing is written', async () => {
   const world = await twoInstances(false)
   try {
     expect((await world.call('ana', 'PUT', '', { title: 'Shop', diagram: DIAGRAM, days: 30, audience: 'named' })).status).toBe(201)
     expect((await world.call('ana', 'POST', '/access', { action: 'add-reader', email: 'ben@example.org' })).status).toBe(200)
     expect(await world.call('ben', 'GET', '/live')).toEqual({ status: 404, body: { error: 'unknown' } })
+    // No upgrade handler is registered where the sessions do not run, so the upgrade is an ordinary request, and the
+    // router says the path is not there.
     expect(await rawUpgrade(world.port(0), `/s/${world.id}/live`, UPGRADE)).toBe('HTTP/1.1 404 Not Found')
     expect((await world.db.collection(LIVE_COLLECTION).get()).empty).toBe(true)
   } finally {
