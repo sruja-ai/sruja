@@ -36,7 +36,12 @@ export async function teamReview(request: Request, env: Env, record: ShareRecord
     if (env.UPLOADS && !(await env.UPLOADS.limit({ key: `review:${person.uid}` })).success) return reply(429, allowed, { error: 'often' })
     // Every request and every decision is recorded with an address.
     if (!person.email) return reply(403, allowed, { error: 'word' })
-  } else if (request.method !== 'GET') return reply(404, allowed, { error: 'unknown' })
+  } else if (request.method === 'GET') {
+    // Every review document is read, so the full read is counted like a write. The standing and assignments
+    // projections are left out: the portfolio and access scans call them once per link, inside the directory's own bound.
+    const view = new URL(request.url).searchParams.get('view')
+    if (view !== 'standing' && view !== 'assignments' && env.UPLOADS && !(await env.UPLOADS.limit({ key: `review-read:${person.uid}` })).success) return reply(429, allowed, { error: 'often' })
+  } else return reply(404, allowed, { error: 'unknown' })
 
   const asked = request.method === 'POST' ? await readChange(request) : undefined
   if (typeof asked === 'string') return reply(400, allowed, { error: asked })
