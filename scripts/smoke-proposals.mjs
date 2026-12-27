@@ -19,7 +19,15 @@ try {
     await page.addInitScript(() => {
       window.testCopies = []
       window.testTools = []
-      Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => window.testCopies.push(text) } })
+      window.testCopyRefused = false
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => {
+        if (window.testCopyRefused) throw new Error('The browser would not allow the copy.')
+        window.testCopies.push(text)
+      } } })
+      // The selection fallback copyText tries when the Clipboard API refuses, refused with it.
+      const realExecCommand = document.execCommand.bind(document)
+      Object.defineProperty(document, 'execCommand', { value: (command, ...rest) =>
+        window.testCopyRefused ? false : realExecCommand(command, ...rest) })
       Object.defineProperty(document, 'modelContext', { value: {
         registerTool: async (tool, { signal }) => window.testTools.push({ tool, signal }),
       } })
@@ -55,10 +63,64 @@ try {
       await button('Agent can read this · Stop').click()
       assert.equal(await page.evaluate(() => window.testTools.every(({ signal }) => signal.aborted)), true)
     }
+    // The connection the scoped request is about, with private values planted around it on the
+    // desktop pass: a note with a credential, a label with an internal URL, a secret property.
+    const checkout = await current()
+    const notif = checkout.nodes.find(n => n.name === 'Notification service')
+    const email = checkout.nodes.find(n => n.name === 'Email provider')
+    const charge = checkout.edges.find(e => e.from === notif.id && e.to === email.id)
+    assert.ok(charge, 'the example holds the Notification service → Email provider connection')
+    if (width === 1440) {
+      await page.evaluate(async ({ email, charge }) => {
+        const { useDiagram } = await import('/src/state/store.ts')
+        const state = useDiagram.getState()
+        state.updateBlock(email, { notes: 'Ticket 4451. Runbook https://runbook.internal/email key AKIA123' })
+        state.updateEdge(charge, { label: 'docs at https://wiki.internal/payments', props: { secretToken: 'hunter2' } })
+      }, { email: email.id, charge: charge.id })
+    }
+    await page.evaluate(async id => {
+      const { useUi } = await import('/src/state/ui.ts')
+      useUi.getState().select({ edges: [id] })
+    }, charge.id)
     await page.locator('.lens-switch').getByText('Changes', { exact: true }).click()
     await page.locator('.changes-panel').getByText('Proposed change', { exact: false }).first().click()
     const dialog = page.getByRole('dialog', { name: 'Compare designs' })
     const field = dialog.getByRole('textbox', { name: 'Agent handoff' })
+    if (width === 1440) {
+      assert.equal(await dialog.getByRole('combobox', { name: 'Block or connection' }).inputValue(), `connection:${charge.id}`)
+    }
+    if (width === 390) {
+      // The phone pass is view-only: a request can be prepared and a reply previewed, but nothing
+      // of it can be accepted or applied.
+      const requestText = dialog.getByRole('textbox', { name: 'Request text' })
+      assert.equal(await dialog.getByRole('combobox', { name: 'Block or connection' }).inputValue(), `connection:${charge.id}`)
+      await dialog.getByRole('combobox', { name: 'Property to change' }).selectOption('props.retries')
+      await dialog.getByRole('textbox', { name: 'Task for the model' }).fill('Set the retries to zero')
+      await dialog.getByRole('button', { name: 'Prepare the request' }).click()
+      await requestText.waitFor()
+      const shown = await requestText.inputValue()
+      assert.ok(shown.includes('Task: Set the retries to zero'))
+      assert.ok(shown.includes('Current value: 3'))
+      assert.ok(/Base revision: sha256:[a-f0-9]{64}/.test(shown))
+      const copies = await page.evaluate(() => window.testCopies.length)
+      await dialog.getByRole('button', { name: 'Copy the request' }).click()
+      await page.waitForFunction(n => window.testCopies.length === n, copies + 1)
+      assert.equal(await page.evaluate(() => window.testCopies.at(-1)), shown)
+      const revision = 'sha256:' + createHash('sha256').update(JSON.stringify(checkout, null, 2) + '\n').digest('hex')
+      await field.fill('```json\n' + JSON.stringify({
+        baseRevision: revision,
+        proposal: { patchVersion: 1, operations: [{ op: 'update', target: 'connection', id: charge.id, changes: { props: { retries: 0 } } }] },
+      }) + '\n```')
+      await button('Preview proposal').click()
+      const scopedReview = page.getByRole('region', { name: 'Proposed change' })
+      await scopedReview.getByText(/Settles/).waitFor()
+      assert.equal(await button('Accept').count(), 0)
+      await dialog.getByText('This diagram is view-only.').waitFor()
+      assert.deepEqual(await current(), checkout)
+      // Clearing the request returns the handoff to its unrestricted form.
+      await dialog.getByRole('button', { name: 'Change the request' }).click()
+      assert.equal(await requestText.count(), 0)
+    }
     const base = await current()
     const task = model => JSON.stringify({
       baseRevision: 'sha256:' + createHash('sha256').update(JSON.stringify(model, null, 2) + '\n').digest('hex'),
@@ -167,8 +229,104 @@ try {
       assert.equal(deployed.deployed.scope, 'compose')
       assert.equal(deployed.nodes[0].name, 'Peer rename')
     }
+    if (width === 1440) {
+      // The scoped round trip (#1082): a request prepared from the selected connection, saved
+      // replies, the refusals around them, a stale request refreshed, and an accepted change undone.
+      await page.locator('.lens-switch').getByText('Changes', { exact: true }).click()
+      await page.locator('.changes-panel').getByText('Proposed change', { exact: false }).first().click()
+      const requestText = dialog.getByRole('textbox', { name: 'Request text' })
+      const scopedReview = page.getByRole('region', { name: 'Proposed change' })
+      await dialog.getByRole('combobox', { name: 'Block or connection' }).selectOption(`connection:${charge.id}`)
+      const property = dialog.getByRole('combobox', { name: 'Property to change' })
+      await property.locator('option[value="props.retries"]').waitFor({ state: 'attached' })
+      await property.selectOption('props.retries')
+      await dialog.getByRole('textbox', { name: 'Task for the model' }).fill('Set the retries to zero')
+      await dialog.getByRole('button', { name: 'Prepare the request' }).click()
+      await requestText.waitFor()
+      const shown = await requestText.inputValue()
+      assert.ok(shown.includes('Task: Set the retries to zero'))
+      assert.ok(shown.includes('Current value: 3'))
+      assert.ok(/Base revision: sha256:[a-f0-9]{64}/.test(shown))
+      assert.ok(shown.includes('Untrusted diagram data'))
+      assert.ok(shown.includes('[link omitted]'), 'the connection’s internal URL is not copied')
+      for (const planted of ['hunter2', 'wiki.internal', 'runbook.internal', 'AKIA123', 'Ticket 4451']) {
+        assert.ok(!shown.includes(planted), `the request leaves “${planted}” out`)
+      }
+      assert.ok(shown.length <= 6000)
+      const copies = await page.evaluate(() => window.testCopies.length)
+      await dialog.getByRole('button', { name: 'Copy the request' }).click()
+      await page.waitForFunction(n => window.testCopies.length === n, copies + 1)
+      assert.equal(await page.evaluate(() => window.testCopies.at(-1)), shown)
+      await page.evaluate(() => { window.testCopyRefused = true })
+      await dialog.getByRole('button', { name: 'Copy the request' }).click()
+      await dialog.getByText(/would not allow the copy/).waitFor()
+      assert.equal(await requestText.inputValue(), shown, 'the selectable text stays when the copy is refused')
+      await page.evaluate(() => { window.testCopyRefused = false })
+      const revision = 'sha256:' + createHash('sha256').update(JSON.stringify(await current(), null, 2) + '\n').digest('hex')
+      const reply = (rev, operations) => JSON.stringify({ baseRevision: rev, proposal: { patchVersion: 1, operations } })
+      const setRetries = value => [{ op: 'update', target: 'connection', id: charge.id, changes: { props: { retries: value } } }]
+      const before = await current()
+      // Prose around the fence, and more than one fenced block, are refused.
+      await field.fill('Here you go:\n```json\n' + reply(revision, setRetries(0)) + '\n```\nThanks')
+      await button('Preview proposal').click()
+      await dialog.getByText(/words around the fenced/).waitFor()
+      await field.fill('```json\n' + reply(revision, setRetries(0)) + '\n```\n```json\n' + reply(revision, setRetries(0)) + '\n```')
+      await button('Preview proposal').click()
+      await dialog.getByText(/more than one fenced/).waitFor()
+      // A reply outside the requested scope is refused, naming the operation.
+      await field.fill(reply(revision, [{ op: 'update', target: 'connection', id: charge.id, changes: { props: { timeoutMs: 500 } } }]))
+      await button('Preview proposal').click()
+      await dialog.getByText(/Operation 1 changes the property "timeoutMs", outside the requested scope/).waitFor()
+      await field.fill(reply(revision, [...setRetries(0), { op: 'update', target: 'block', id: checkout.nodes[0].id, changes: { name: 'Agent rename' } }]))
+      await button('Preview proposal').click()
+      await dialog.getByText(/Operation 2 is not an update of the connection/).waitFor()
+      await field.fill(reply(revision, [{ op: 'update', target: 'connection', id: 'no-such-connection', changes: { props: { retries: 0 } } }]))
+      await button('Preview proposal').click()
+      await dialog.getByText(/changes the connection "no-such-connection" instead/).waitFor()
+      assert.deepEqual(await current(), before)
+      // A saved fenced reply previews the change and the findings it settles.
+      await field.fill('```json\n' + reply(revision, setRetries(0)) + '\n```')
+      await button('Preview proposal').click()
+      await scopedReview.getByText(/Settles/).waitFor()
+      await scopedReview.getByText('3 → 0').waitFor()
+      await scopedReview.getByText(/Unverified/).waitFor()
+      assert.equal(await scopedReview.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true)
+      // A second edit during the preview leaves the current work intact.
+      await page.evaluate(async id => {
+        const { useDiagram } = await import('/src/state/store.ts')
+        useDiagram.getState().updateEdge(id, { props: { retries: 2 } })
+      }, charge.id)
+      await scopedReview.getByText(/base diagram changed/).waitFor()
+      assert.equal((await current()).edges.find(e => e.id === charge.id).props.retries, 2)
+      // The old reply is refused as stale; the request is refreshed, never quietly rebased.
+      await field.fill(reply(revision, setRetries(0)))
+      await button('Preview proposal').click()
+      await dialog.getByText(/Stale base revision/).waitFor()
+      await dialog.getByText(/earlier revision of the diagram/).waitFor()
+      const refreshedRevision = 'sha256:' + createHash('sha256').update(JSON.stringify(await current(), null, 2) + '\n').digest('hex')
+      await dialog.getByRole('button', { name: 'Refresh the request' }).click()
+      await page.waitForFunction(r => document.getElementById('proposal-request-text')?.value.includes(r), refreshedRevision)
+      const refreshed = await requestText.inputValue()
+      assert.ok(refreshed.includes('Current value: 2'))
+      assert.notEqual(refreshed, shown)
+      await field.fill(reply(refreshedRevision, setRetries(0)))
+      await button('Preview proposal').click()
+      await scopedReview.getByText(/Settles/).waitFor()
+      // Accept, apply, and undo: the generated value stays unconfirmed, and one step puts it back.
+      await dialog.getByRole('button', { name: 'Accept', exact: true }).first().click()
+      await button('Apply to local draft (1)').click()
+      await dialog.waitFor({ state: 'detached' })
+      const after = await current()
+      assert.equal(after.edges.find(e => e.id === charge.id).props.retries, 0)
+      assert.equal(after.edges.find(e => e.id === charge.id).evidence.retries.origin, 'generated')
+      await page.keyboard.press('Control+z')
+      await page.waitForFunction(async id => {
+        const { useDiagram } = await import('/src/state/store.ts')
+        return useDiagram.getState().model.edges.find(e => e.id === id).props.retries === 2
+      }, charge.id)
+    }
     assert.deepEqual(errors, [])
-    console.log(width, 'proposal review, local scope and evidence')
+    console.log(width, 'proposal review, scoped request round trip, local scope and evidence')
     await page.close()
   }
 } finally {
