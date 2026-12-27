@@ -221,6 +221,20 @@ describe('the form of what is selected', () => {
     }
   })
 
+  it('offers clear for mixed retry counts and removes the property from every selected connection', () => {
+    const nodes = [node('a', 'service'), node('b', 'service'), node('c', 'service')]
+    const edges = [edge('a', 'b', { retries: 0 }), edge('b', 'c', { retries: 3 })]
+    const ids = edges.map((item) => item.id)
+    useDiagram.setState({ model: model(nodes, edges) })
+    useUi.setState({ selected: { nodes: [], edges: ids } })
+    expect(renderToStaticMarkup(<Inspector />)).toContain('aria-label="Clear Retries"')
+    useDiagram.getState().setProperties([], ids, {}, ['retries'])
+    expect(renderToStaticMarkup(<Inspector />)).not.toContain('aria-label="Clear Retries"')
+    for (const item of useDiagram.getState().model.edges) expect(item.props).not.toHaveProperty('retries')
+    useDiagram.getState().undo()
+    expect(useDiagram.getState().model.edges.map((item) => item.props.retries)).toEqual([0, 3])
+  })
+
   it('asks about the comments of a connection once, whatever the packs put on its form', () => {
     useUi.setState({ selected: { nodes: [], edges: ['svc1->db1'] } })
 

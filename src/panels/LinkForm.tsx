@@ -23,7 +23,7 @@ import { CommentsSection } from './CommentsSection.tsx'
 import type { FieldState } from './fields.tsx'
 import { IconButton } from './IconButton.tsx'
 import { DeleteButton } from './DeleteButton.tsx'
-import { isSet } from './shared.ts'
+import { editableConnectionField, isSet } from './shared.ts'
 
 export function LinkForm({ id }: { id: string }) {
   const reviewField = useUi(state => state.reviewField)
@@ -118,7 +118,7 @@ export function LinkForm({ id }: { id: string }) {
             return (
               <div key={field.key} className="field-with-evidence" data-review-field={reviewField === field.key || undefined}>
                 <PropertyField
-                  field={retryCount ? { ...field, nullable: true } : field}
+                  field={editableConnectionField(field)}
                   value={retryCount && !hasRecordedRetries(edge) ? null : shown(field.key)}
                   onChange={(value: JsonValue) => set(field.key, value)}
                   state={retryCount ? undefined : stateOf(field.key)}

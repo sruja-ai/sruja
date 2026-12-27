@@ -84,6 +84,9 @@ export function addConnection(model: Model, from: string, to: string, packs: rea
 
 /** Whether properties hold exactly what is given, key for key, and nothing else. */
 function carriesOnly(props: Props, expected: Props): boolean {
+  // Until retry counts became optional, every new connection stored zero. Treat it as
+  // a duplicate for this gesture only. Keep the recorded zero intact everywhere else.
+  if (props.retries === 0 && expected.retries === undefined) expected = { ...expected, retries: 0 }
   return Object.keys(props).length === Object.keys(expected).length && Object.entries(expected).every(([key, value]) => JSON.stringify(props[key]) === JSON.stringify(value))
 }
 

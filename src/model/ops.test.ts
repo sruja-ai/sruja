@@ -110,6 +110,11 @@ describe('addConnection', () => {
     // Joined the same way round, with nothing set: the diagram is handed back as it was.
     expect(addConnection(joined, 'svc1', 'db1', packs)).toBe(joined)
 
+    // Earlier drawings stored the old zero default. Joining again must not duplicate it.
+    const legacy = updateConnection(joined, 'e1', { retries: 0 })
+    expect(addConnection(legacy, 'svc1', 'db1', packs)).toBe(legacy)
+    expect(legacy.edges[0]!.props.retries).toBe(0)
+
     // The other way round is another connection.
     expect(addConnection(joined, 'db1', 'svc1', packs).edges).toHaveLength(2)
 
