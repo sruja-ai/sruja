@@ -86,7 +86,7 @@ it('leaves a diagram alone that was opened while a stopped link was asked for', 
   const noAnswerYet = () => {}
   let answer: () => void = noAnswerYet
   shareFetchIs(async (input, init) => {
-    if (String(input).endsWith(`/s/${ID}`)) await new Promise<void>((resolve) => (answer = resolve))
+    if (String(input).endsWith(`/s/${ID}?view=portfolio`)) await new Promise<void>((resolve) => (answer = resolve))
     return team.service.request(input, init)
   })
   const opening = openDirectorySystem(system, { diagram: 'top', block: 'b0', name: 'Orders API' })

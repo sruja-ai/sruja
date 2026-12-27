@@ -133,6 +133,13 @@ it.each<[string, Partial<SignedIn>, string | null]>([
   else expect(draw()).not.toContain('Signs in with')
 })
 
+it('says to reload the page when the provider could not be read at all, since My links has no try again for it', () => {
+  account = { state: 'signed-in', who: { ...ana, hd: null, sessionFailed: true, provider: 'unknown' } }
+  const html = draw()
+  expect(html).toContain('We could not finish checking your account, so team links stay off. Check your connection, then reload the page.')
+  expect(html).not.toContain('Open My links to try again.')
+})
+
 it('says it is signing out, ignores a second press, and says when it did not go through', async () => {
   account = { state: 'signed-in', who: ana }
   const gate = promiseGate()
