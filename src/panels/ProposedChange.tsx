@@ -1,6 +1,7 @@
 import { draftStructureProblem } from '../state/draftStructure.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { acceptRest, allItems, checkedDraft, consequences, diagramProposal, draftRevision, handoffProposal, type ProposedChange } from '../io/proposedChange.ts'
+import { editableFieldsOf, handoffReplyOf, targetTitleOf, type EditScope } from '../io/proposedChangeRequest.ts'
 import type { Model } from '../model/types.ts'
 import { packRegistry } from '../packs/appRegistry.ts'
 import type { PackManifest } from '../packs/types.ts'
@@ -8,49 +9,56 @@ import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
 import { browserRevision } from './browserReview.ts'
+import { ScopedEditRequest } from './ProposedChangeRequest.tsx'
 import './proposedChange.css'
 
 type Props = { mine: Model; packs: readonly PackManifest[] }
 type Review = { selected: Set<number>; packs: readonly PackManifest[] } & (
   { draft: Model; impact: ReturnType<typeof consequences> } | { issue: string }
 )
-const problem = (reason: unknown) => reason instanceof Error ? reason.message : 'The proposal could not be checked.'
+const problem = (reason: unknown) => (reason instanceof Error
+  ? reason.message.replace(/operations\[(\d+)\]/g, (_, at) => `operation ${Number(at) + 1}`)
+  : 'The proposal could not be checked.')
 
 export function AgentProposal({ mine, packs }: Props) {
   const [text, setText] = useState('')
   const [revision, setRevision] = useState('')
   const [plan, setPlan] = useState<ProposedChange>()
   const [error, setError] = useState('')
-  const request = useRef(0)
+  const [scope, setScope] = useState<EditScope>()
+  const attempt = useRef(0)
   useEffect(() => {
     let live = true
     void draftRevision(mine).then(value => { if (live) setRevision(value) }).catch(() => { if (live) setRevision('Use a secure browser to check this revision.') })
     return () => { live = false }
   }, [mine])
   function edit(value: string) {
-    request.current++
+    attempt.current++
     setText(value)
     setPlan(undefined)
     setError('')
   }
   async function preview() {
-    const token = ++request.current
+    const token = ++attempt.current
     setError('')
     setPlan(undefined)
     try {
-      const proposed = await handoffProposal(mine, JSON.parse(text), browserRevision())
+      const proposed = await handoffProposal(mine, handoffReplyOf(text), browserRevision(), scope)
       await checkedDraft(proposed, allItems(proposed), packs)
-      if (token === request.current) setPlan(proposed)
+      if (token === attempt.current) setPlan(proposed)
     } catch (reason) {
-      if (token === request.current) setError(reason instanceof SyntaxError ? 'Check the JSON and try again.' : problem(reason))
+      if (token === attempt.current) setError(problem(reason))
     }
   }
+  const scopedField = scope && editableFieldsOf(packs, mine, scope).find((one) => one.field === scope.field)?.label
   return (
     <div className="proposal">
       <h3>Proposed change</h3>
-      <p>Use the standalone diagram export or an active browser review. Paste the agent’s JSON with baseRevision and proposal.</p>
+      <p>Ask any AI chat to suggest one change: copy the request below into the chat, then paste its reply here. You can also paste a proposal from a coding agent.</p>
       <details><summary>Current export revision</summary><code>{revision}</code></details>
-      <label className="field">Agent handoff
+      <ScopedEditRequest mine={mine} packs={packs} onScope={setScope} />
+      {scope && <p role="status" className="proposal__leaves">Only a reply that changes “{scopedField ?? scope.field}” on “{targetTitleOf(mine, scope) ?? scope.id}” is accepted.</p>}
+      <label className="field">Reply from the chat or agent
         <textarea id="agent-handoff" className="text-input" rows={5} value={text} maxLength={150000} onChange={e => edit(e.target.value)} />
       </label>
       <button type="button" className="button" disabled={!text.trim()} onClick={() => void preview()}>{plan || error ? 'Re-check proposal' : 'Preview proposal'}</button>
@@ -66,7 +74,8 @@ export function DiagramProposal({ mine, packs, other, name }: Props & { other: M
   return <ProposalReview plan={plan} packs={packs} recheck={() => setBase(mine)} />
 }
 
-export function ProposalReview({ plan, packs, recheck }: { plan: ProposedChange; packs: readonly PackManifest[]; recheck: () => void }) {
+/** Reviews a change item by item and applies what was accepted. `onApplied` is for a review outside the comparison sheets, which close themselves. */
+export function ProposalReview({ plan, packs, recheck, onApplied }: { plan: ProposedChange; packs: readonly PackManifest[]; recheck: () => void; onApplied?: () => void }) {
   const live = useDiagram(state => state.model)
   const viewOnly = useUi(state => state.viewOnly)
   const openId = useDiagrams(state => state.id)
@@ -154,7 +163,7 @@ export function ProposalReview({ plan, packs, recheck }: { plan: ProposedChange;
 
   function apply() {
     const ui = useUi.getState()
-    if (ui.presenting || (!ui.timeline && !ui.comparing)) return
+    if (ui.presenting || (!onApplied && !ui.timeline && !ui.comparing)) return
     if (!review || !accepted.size || busy || stale || useDiagrams.getState().id !== origin) return
     if (packRegistry.activeFor(review.draft.packs).leftOut.length) {
       setNotice('Load the missing packs before applying this draft.')
@@ -164,6 +173,7 @@ export function ProposalReview({ plan, packs, recheck }: { plan: ProposedChange;
       setNotice(draftStructureProblem(plan.base, review.draft) ?? 'Could not apply this draft. Check the current diagram and editing access.')
       return
     }
+    if (onApplied) return onApplied()
     if (useUi.getState().timeline) useUi.getState().setTimeline(false)
     else useUi.getState().setComparing(false)
     useUi.getState().toast('info', 'Local draft updated. Review the questions before publishing.')

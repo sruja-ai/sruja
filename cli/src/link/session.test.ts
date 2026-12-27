@@ -116,6 +116,18 @@ describe('the link session', () => {
     expect(session.hold(suggestion(second))).toMatchObject({ ok: true, held: { baseRevision: second } })
   })
 
+  it('clears the suggestion the person settled, so the agent can make another for the same drawing', () => {
+    const session = createLinkSession({ file: FILE })
+    const { revision } = session.share(opened()) as { revision: string }
+    session.hold(suggestion(revision))
+    expect(session.clearSuggestion(OLDER)).toBe(false)
+    expect(session.clearSuggestion(undefined)).toBe(false)
+    expect(session.suggestion).not.toBeNull()
+    expect(session.clearSuggestion(revision)).toBe(true)
+    expect(session.suggestion).toBeNull()
+    expect(session.hold(suggestion(revision)).ok).toBe(true)
+  })
+
   it('refuses a suggestion when nothing is open, and one that is not whole', () => {
     const session = createLinkSession({ file: FILE })
     expect(session.hold(suggestion(OLDER))).toEqual({ ok: false, reason: 'nothing-open' })

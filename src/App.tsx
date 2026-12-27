@@ -26,6 +26,7 @@ const SlackFinishNotice = lazyPart(() => import('./panels/SlackFinishNotice.tsx'
 import { DetailDialog } from './panels/DetailDialog.tsx'
 // The overview is the one page-sized part of the shell, and it is not needed until it is asked
 // for: it loads when the reader first opens it, so the drawing's first paint carries none of it.
+const AgentLinkBar = lazyPart(() => import('./panels/AgentLinkBar.tsx').then((part) => ({ default: part.AgentLinkBar })))
 const SystemOverview = lazyPart(() => import('./panels/SystemOverview.tsx').then((part) => ({ default: part.SystemOverview })))
 import { TidySheet } from './panels/TidySheet.tsx'
 import { Inspector } from './panels/Inspector.tsx'
@@ -270,6 +271,7 @@ export function App() {
         )}
         {/* In the shell's footer track, so the canvas body and the overview always shrink above it. */}
         <AppFoot />
+        {localLink && !presenting && <Suspense fallback={null}><AgentLinkBar /></Suspense>}
         {presenting && <PresentBar />}
         <Shortcuts />
         {dialogProbe && <DialogProbe />}
