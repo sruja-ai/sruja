@@ -1,5 +1,7 @@
 import { create } from 'zustand'
 import { agentSuggestionOf, type AgentSuggestion } from '../io/agentSuggestion.ts'
+import { askClientOf } from '../io/agentAsk.ts'
+import type { AskClientInfo } from '../io/agentAsk.ts'
 import { LinkRefused, type LocalLinkClient } from '../io/localLink/client.ts'
 import type { Model } from '../model/types.ts'
 
@@ -31,9 +33,13 @@ type AgentLinkState = {
   /** The drawing the agent read before it made the suggestion, or null when it is no longer known. */
   base: Model | null
   isReviewing: boolean
+  /** The client of an Ask, as the link names it, or null when the link was started without one. */
+  client: AskClientInfo | null
+  /** The revision the link last gave the shared drawing, or null while nothing is shared. */
+  revision: string | null
 }
 
-const OFF: AgentLinkState = { status: 'off', isAllowed: false, isStopConfirmed: true, fileName: '', diagramId: null, suggestion: null, base: null, isReviewing: false }
+const OFF: AgentLinkState = { status: 'off', isAllowed: false, isStopConfirmed: true, fileName: '', diagramId: null, suggestion: null, base: null, isReviewing: false, client: null, revision: null }
 export const useAgentLink = create<AgentLinkState>()(() => OFF)
 
 let linkClient: LocalLinkClient | null = null
@@ -66,6 +72,11 @@ export function startAgentLink(client: LocalLinkClient, diagramId: string, fileN
 /** Lets the agent see the diagram from now on, until the link ends. */
 export const allowSharing = (): void => useAgentLink.setState({ isAllowed: true })
 
+/** The page's client of the link, while there is one, for an Ask that goes through the same secret. */
+export function agentLinkClient(): LocalLinkClient | null {
+  return linkClient
+}
+
 /** Tells the link that the page is closing, so the agent can no longer read what was shared. */
 const leaveLink = (): void => linkClient?.leave()
 
@@ -87,10 +98,16 @@ async function readSuggestion(): Promise<void> {
   if (!client) return
   const turn = ++readTurn
   try {
-    const suggestion = agentSuggestionOf((await client.readOpen()).suggestion)
+    const answer = await client.readOpen()
+    const suggestion = agentSuggestionOf(answer.suggestion)
     if (client !== linkClient) return
     unanswered = 0
     if (useAgentLink.getState().status === 'silent') useAgentLink.setState({ status: 'linked' })
+    // What the link holds is read on every ask, so the page knows whether an Ask may be sent and against which revision.
+    const askClient = askClientOf(answer.client)
+    const { client: known, revision: knownRevision } = useAgentLink.getState()
+    const isSameClient = askClient?.name === known?.name && askClient?.access === known?.access
+    if (!isSameClient || answer.revision !== knownRevision) useAgentLink.setState({ client: askClient, revision: answer.revision })
     if (turn === readTurn && !isClearing) {
       if (suggestion && suggestion.baseRevision === unclearedRevision) await sendClear(client, unclearedRevision)
       else showSuggestion(suggestion)

@@ -18,9 +18,16 @@ export type LocalLinkClient = {
   shareOpen(state: SharedOpen): Promise<{ revision: string }>
   /** Takes back what was shared: the agent's side then has nothing open, until the page shares again. */
   unshareOpen(): Promise<void>
-  readOpen(): Promise<{ revision: string | null; suggestion: unknown }>
+  /** What the link holds: the shared revision, the waiting suggestion, and the client of an Ask when the link has one. */
+  readOpen(): Promise<{ revision: string | null; suggestion: unknown; client: unknown }>
   /** Clears the waiting suggestion made for this revision, once the person accepted or discarded it. */
   clearSuggestion(baseRevision: string): Promise<void>
+  /** Sends one question to the link's client. Refused with a status and reason when a turn runs, the id was used, or the revision is stale. */
+  askTurn(request: AskRequest): Promise<{ requestId: string }>
+  /** The turn the link holds, running or settled, or null before any. Refused as no link when it is not whole. */
+  readTurn(): Promise<AskTurn | null>
+  /** Asks the link to end the running turn of this request id. */
+  cancelTurn(requestId: string): Promise<void>
   /** Ends the link from the page: nothing can be read or saved afterwards. */
   stop(): Promise<void>
   /** Tells the link that the page is closing. It is sent without waiting, and carries neither the secret nor the drawing. */
@@ -42,6 +49,8 @@ export class LinkRefused extends Error {
   }
 }
 
+import { askClientOf, askTurnOf } from '../agentAsk.ts'
+import type { AskRequest, AskTurn } from '../agentAsk.ts'
 import { localLinkCodeIn } from './asked.ts'
 import { isLinkProof, linkProof, newChallenge } from './proof.ts'
 export { localLinkCodeIn }
@@ -122,9 +131,22 @@ export function localLinkClient(secret: string, origin: string, fetch: LinkFetch
     readOpen: async () => {
       const answer = await send('GET', '/link/open')
       if (!('suggestion' in answer) || answer.revision === undefined) throw new LinkRefused(410, 'not the link')
-      return { revision: answer.revision === null ? null : revisionIn(answer), suggestion: answer.suggestion }
+      return { revision: answer.revision === null ? null : revisionIn(answer), suggestion: answer.suggestion, client: askClientOf(answer.client) }
     },
     clearSuggestion: async (baseRevision) => void (await send('DELETE', '/link/suggestion', { baseRevision })),
+    askTurn: async (request) => {
+      const answer = await send('POST', '/link/ask', request)
+      if (answer.accepted !== true || answer.requestId !== request.requestId) throw new LinkRefused(500, 'not sent')
+      return { requestId: request.requestId }
+    },
+    readTurn: async () => {
+      const answer = await send('GET', '/link/ask')
+      if (!('turn' in answer)) throw new LinkRefused(410, 'not the link')
+      const turn = askTurnOf(answer.turn)
+      if (turn === null && answer.turn !== null) throw new LinkRefused(410, 'not the link')
+      return turn
+    },
+    cancelTurn: async (requestId) => void (await send('DELETE', '/link/ask', { requestId })),
     stop: async () => {
       if ((await send('POST', '/link/stop', {})).stopped !== true) throw new LinkRefused(500, 'not stopped')
     },

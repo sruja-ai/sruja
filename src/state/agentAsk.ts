@@ -1,0 +1,138 @@
+import { create } from 'zustand'
+import type { AskTurn } from '../io/agentAsk.ts'
+import { LinkRefused } from '../io/localLink/client.ts'
+import { agentLinkClient, useAgentLink } from './agentLink.ts'
+import { useUi } from './ui.ts'
+
+/*
+ * The one question the person sends from the page to the link's client: whether the Ask is open,
+ * and the turn that came of the last one, kept with the diagram it was asked of. Nothing is sent
+ * by selecting or dragging: only `ask`, on the person's Send. One turn at a time, and never a
+ * retry: a repeat of the same send is refused by the link, and a settled turn is not sent again.
+ */
+
+/** How often the page reads a running turn. The link is on this machine, so a request is cheap. */
+export const ASK_POLL_MS = 1000
+
+/** The turn with the diagram it was asked of, so it is shown only there. */
+export type AskedTurn = AskTurn & { diagramId: string }
+
+type AgentAskState = {
+  isOpen: boolean
+  turn: AskedTurn | null
+  /** Why the last send could not go, in the link's words where it gave any. */
+  refusal: string | null
+  /** A send is on its way to the link. */
+  isSending: boolean
+}
+
+const EMPTY: AgentAskState = { isOpen: false, turn: null, refusal: null, isSending: false }
+export const useAgentAsk = create<AgentAskState>()(() => EMPTY)
+
+let pollTimer: ReturnType<typeof setTimeout> | undefined
+// A read that began before the turn was cancelled or the link ended can still carry the old turn, so it is ignored.
+let readTurn = 0
+
+/** Why a send did not go, in the link's words where it gave any. */
+function refusalOf(error: unknown): string {
+  if (error instanceof LinkRefused) return error.reason ?? (error.status === 0 ? 'The link to your coding agent did not answer.' : 'The link did not take the question.')
+  return 'The question could not be sent.'
+}
+
+function stopPolling(): void {
+  clearTimeout(pollTimer)
+  readTurn++
+}
+
+/** Opens the Ask, clearing what was refused last time. */
+export function openAsk(): void {
+  useAgentAsk.setState({ isOpen: true, refusal: null })
+}
+
+/** Closes the Ask. A running turn goes on, and its answer is here when it is opened again. */
+export function closeAsk(): void {
+  useAgentAsk.setState({ isOpen: false })
+}
+
+function follows(): void {
+  clearTimeout(pollTimer)
+  pollTimer = setTimeout(() => void read(), ASK_POLL_MS)
+}
+
+async function read(): Promise<void> {
+  const client = agentLinkClient()
+  const { turn } = useAgentAsk.getState()
+  if (!client || !turn || turn.state !== 'running') return
+  const at = ++readTurn
+  try {
+    const held = await client.readTurn()
+    // The turn may have been cancelled or the link ended while the read was on its way.
+    if (at !== readTurn || useAgentAsk.getState().turn?.requestId !== turn.requestId) return
+    if (held === null || held.requestId !== turn.requestId) return endTurn('The link no longer holds this question.')
+    useAgentAsk.setState({ turn: { ...held, diagramId: turn.diagramId } })
+    if (held.state === 'running') return follows()
+  } catch (error) {
+    if (at !== readTurn) return
+    // A link that is silent is still tried, as the suggestion read is; one that is gone ends the turn.
+    if (error instanceof LinkRefused && (error.status === 401 || error.status === 410)) return endTurn('The link to your coding agent ended before it answered.')
+    return follows()
+  }
+}
+
+/** Ends the running turn on the page, with a reason, and reads no more of it. */
+function endTurn(reason: string): void {
+  stopPolling()
+  const { turn } = useAgentAsk.getState()
+  if (turn?.state === 'running') useAgentAsk.setState({ turn: { ...turn, state: 'cancelled', reason } })
+}
+
+/**
+ * Sends one question to the link's client, bound to the diagram on screen, what is picked and the
+ * revision the link last gave. Sends nothing while a turn runs or a send is on its way, and says
+ * why in `refusal` when the link does not take it. Then follows the turn until it settles.
+ */
+export async function ask(question: string): Promise<void> {
+  const { turn, isSending } = useAgentAsk.getState()
+  if (isSending || turn?.state === 'running') return
+  const client = agentLinkClient()
+  const link = useAgentLink.getState()
+  const selection = useUi.getState().selected
+  const refuse = (refusal: string) => useAgentAsk.setState({ refusal, isSending: false })
+  // The command was started without --ask, or has not said yet: there is nothing to send to.
+  if (!client || link.client === null) return refuse('Ask is not available on this link. Start the command with --ask codex to use it.')
+  if (link.diagramId === null || link.revision === null) return refuse('Nothing is shared with your coding agent yet. Open the linked diagram and allow it first.')
+  if (selection.nodes.length + selection.edges.length === 0) return refuse('Select a block or connection first, then ask about it.')
+  const requestId = crypto.randomUUID()
+  useAgentAsk.setState({ isSending: true, refusal: null })
+  try {
+    await client.askTurn({ requestId, question, baseRevision: link.revision, selection })
+  } catch (error) {
+    return refuse(refusalOf(error))
+  }
+  useAgentAsk.setState({
+    isSending: false,
+    turn: { requestId, baseRevision: link.revision, state: 'running', progress: [], answer: null, reason: null, usage: null, diagramId: link.diagramId },
+  })
+  follows()
+}
+
+/** Asks the link to end the running turn. Nothing it says afterwards is shown. */
+export async function cancelAsk(): Promise<void> {
+  const { turn } = useAgentAsk.getState()
+  const client = agentLinkClient()
+  if (!turn || turn.state !== 'running' || !client) return
+  endTurn('You stopped this question.')
+  try {
+    await client.cancelTurn(turn.requestId)
+  } catch {
+    // The page has let go of the turn either way; the link ends it with its own process.
+  }
+}
+
+// The link ending takes the turn with it: nothing can come of it, and nothing of it is left on another diagram.
+useAgentLink.subscribe((state, before) => {
+  if ((state.status === 'ended' || state.status === 'off') && before.status !== state.status) {
+    stopPolling()
+    useAgentAsk.setState({ ...EMPTY })
+  }
+})

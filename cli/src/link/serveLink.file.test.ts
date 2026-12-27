@@ -128,7 +128,8 @@ describe('the one file over the local link', () => {
     expect(shared.status).toBe(200)
     const { revision } = (await shared.json()) as { revision: string }
     expect(session.opened?.revision).toBe(revision)
-    expect(await (await api('/link/open', { secret })).json()).toEqual({ revision, suggestion: null })
+    // No client was given for an Ask, so the answer says so.
+    expect(await (await api('/link/open', { secret })).json()).toEqual({ revision, suggestion: null, client: null })
     expect((await api('/link/open', { method: 'PUT', secret, body: { name: 'orders' } })).status).toBe(400)
     expect((await api('/link/open', { method: 'PUT', secret, body: '{ "' + 'a'.repeat(200) })).status).toBe(400)
   })
@@ -143,7 +144,7 @@ describe('the one file over the local link', () => {
     expect(takenBack.status).toBe(200)
     expect(await takenBack.json()).toEqual({ revision: null })
     expect(session.opened).toBeNull()
-    expect(await (await api('/link/open', { secret })).json()).toEqual({ revision: null, suggestion: null })
+    expect(await (await api('/link/open', { secret })).json()).toEqual({ revision: null, suggestion: null, client: null })
 
     // Only the paired page can: without the secret, it is the ask of a page that came without a code.
     expect((await api('/link/open', { method: 'DELETE', secret: null })).status).toBe(401)
