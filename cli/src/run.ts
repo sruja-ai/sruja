@@ -43,8 +43,8 @@ const HELP = `sruja · a headless review of a diagram
 Usage:
   sruja architecture-check <base> [--project <root> <entry>]   Compare committed JSON drawings since the merge base with HEAD
   sruja project-check <root> <entry>  Validate linked project files under a local directory
-  sruja check [--json] <file...>     Review files (including bundles) and exit 1 when an invariant is violated
-  sruja questions [--json] <file...> Review files (including bundles) and always exit 0 when the review completed
+  sruja check [--json] <file...>     Review every diagram in the files and exit 1 when an invariant is violated
+  sruja questions [--json] <file...> Review every diagram in the files and always exit 0 when the review completed
   sruja diff [--json] [--gate] [--lock-policies] [--gate-retry-growth] <before> <after>  What changed between two versions of a drawing;
                                     --gate exits 1 when the change adds an invariant,
                                     or loses the retry count that proved one

@@ -38,7 +38,7 @@ both commands review every diagram in the file, enforce the whole-file size and 
 and validate cross-diagram flow steps. In text output, each diagram heading includes its ID and
 name (`file#id (name)`); in JSON output, each diagram gets its own entry with `name` and
 `diagram` alongside the existing fields. `check` exits 1 when any diagram has a blocking
-finding, and both exit 2 when any diagram or the bundle envelope fails validation. Single-diagram
+finding, and both exit 2 when any diagram or the file around them cannot be read. Single-diagram
 output is unchanged. `diff` reads two versions of a drawing and says what changed, by block and
 connection, with the questions the change settles and the ones it adds. It uses the same
 `diffDesigns` and `compareDesigns` as the app's comparison. With `--gate` it also exits 1 when
