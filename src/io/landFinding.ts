@@ -1,7 +1,7 @@
 import { isDeploymentFinding } from '../packs/core/deployment.ts'
 import { mergeFindings, presentationKey, runRules } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
-import { localIdOf, useDiagrams } from '../state/diagrams.ts'
+import { fileIdOf, useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import type { FindingAddress } from './shareAddress.ts'
@@ -22,20 +22,20 @@ function notAskedWords(version: number, target: 'block' | 'connection' | null): 
 
 /**
  * Lands the version `version` that a finding link opened at the finding it names, as `landAt` lands a block: the diagram the
- * finding is in is opened by the id it has in the file (a version of one diagram is the one that opened), what the finding
- * is about is selected, and the review opens on the card asking it, wherever it stands. Where the version does not ask that
- * question, that is said, and the review opens anyway with the target selected where the version has it. Nothing stands in
- * for the finding: no other card, no other version. Says so, and lands on nothing, where the diagram is not in the version.
+ * finding is in is opened, what the finding is about is selected, and the review opens on the card asking it, wherever it
+ * stands. Only a diagram of `imported`, the diagrams the opening just made, is reached: one is found by the id the version
+ * gave it, and an id the version does not have reaches nothing, though a diagram kept in this browser carries it or a copy
+ * of an earlier opening does. A version of one diagram is the one that opened. Where the version does not ask that question,
+ * that is said, and the review opens anyway with the target selected where the version has it. Nothing stands in for the
+ * finding: no other card, no other version. Says so, and lands on nothing, where the diagram is not of the import.
  */
-export async function landOnFinding(here: FindingAddress, version: number): Promise<void> {
-  if (here.diagram !== null) {
-    const id = localIdOf(here.diagram)
-    if (!useDiagrams.getState().listing.some((one) => one.id === id)) {
-      useUi.getState().toast('info', NOT_IN_VERSION)
-      return
-    }
-    if (id !== useDiagrams.getState().id) await useDiagrams.getState().open(id, { history: 'replace' })
+export async function landOnFinding(here: FindingAddress, version: number, imported: readonly string[]): Promise<void> {
+  const id = here.diagram === null ? useDiagrams.getState().id : imported.find((one) => fileIdOf(one) === here.diagram)
+  if (id === undefined || !imported.includes(id)) {
+    useUi.getState().toast('info', NOT_IN_VERSION)
+    return
   }
+  if (id !== useDiagrams.getState().id) await useDiagrams.getState().open(id, { history: 'replace' })
   const ui = useUi.getState()
   const { model, packs } = useDiagram.getState()
   const node = model.nodes.find((one) => one.id === here.target)

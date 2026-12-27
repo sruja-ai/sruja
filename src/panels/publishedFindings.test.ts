@@ -9,7 +9,7 @@ import { useDiagram } from '../state/store.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { fakeTeamService } from '../testing/teamService.ts'
 import { useUi } from '../state/ui.ts'
-import { publishedFindings } from './publishedFindings.ts'
+import { forgetPublishedFindings, publishedFindings } from './publishedFindings.ts'
 
 vi.mock('../io/importExport.ts', { spy: true })
 
@@ -34,6 +34,9 @@ function fakeStorage(): StorageLike {
 }
 
 let service: ReturnType<typeof fakeTeamService>
+/** What was asked of the service, so reads of the version are counted. */
+let requests: string[]
+const readsOf = (n: number) => requests.filter((url) => url.endsWith(`/s/${LINK}/versions/${n}`)).length
 
 async function linkMadeAt(): Promise<string> {
   const read = await fetchLinkFeedback(LINK, 'ana')
@@ -50,7 +53,9 @@ beforeEach(async () => {
   service.signUp('ana', 'acme.example')
   firebaseAuthIs({ ...ORIGINAL, available: true, current: () => ({ uid: 'ana', email: null, hd: null }), idToken: async () => 'ana' })
   shareServiceIs('https://share.example')
-  shareFetchIs(service.request)
+  requests = []
+  shareFetchIs(counting(service.request))
+  forgetPublishedFindings()
   useUi.setState({ toasts: [] })
   for (const [lastSeen, diagram] of [[null, bundle('Orders API')], [1, SECOND]] as const) {
     expect((await sendTeamShare(LINK, { title: 'Orders', days: 30, note: '', summary: '', lastSeen, diagram }, 'ana')).ok).toBe(true)
@@ -97,6 +102,43 @@ it('returns null where the version does not hold the diagram, and no diagram id 
   const single = await publishedFindings(LINK, 3, 'copy', 'ana')
   expect(single.ok && single.value?.diagram).toBeNull()
   expect(asked(single)).toEqual(['core-no-timeout:call', 'core-single-instance-service:api', 'core-single-instance-service:ledger'])
+})
+
+it('reads a version once for an account while the page lives, and once more for another copy, another version or another account', async () => {
+  expect(asked(await publishedFindings(LINK, 1, 'orders', 'ana'))).toEqual(['core-no-timeout:call', 'core-single-instance-service:api', 'core-single-instance-service:ledger'])
+  expect(readsOf(1)).toBe(1)
+  expect(asked(await publishedFindings(LINK, 1, 'orders', 'ana'))).toEqual(['core-no-timeout:call', 'core-single-instance-service:api', 'core-single-instance-service:ledger'])
+  expect(readsOf(1)).toBe(1)
+  // Two asks at once share one read.
+  await Promise.all([publishedFindings(LINK, 1, 'orders', 'ana'), publishedFindings(LINK, 1, 'orders', 'ana')])
+  expect(readsOf(1)).toBe(1)
+  // Another copy is asked about by its own id, which the version does not know, and another version is another reading.
+  expect(await publishedFindings(LINK, 1, 'another-copy', 'ana')).toEqual({ ok: true, value: null })
+  expect(readsOf(1)).toBe(2)
+  await publishedFindings(LINK, 2, 'orders', 'ana')
+  expect(readsOf(2)).toBe(1)
+  // Another Workspace is not handed the first account's reading: it asks for itself, and the service refuses it.
+  firebaseAuthIs({ ...ORIGINAL, available: true, current: () => ({ uid: 'zed', email: null, hd: 'other.example' }), idToken: async () => 'zed' })
+  expect(await publishedFindings(LINK, 1, 'orders', 'zed')).toMatchObject({ ok: false })
+  expect(readsOf(1)).toBe(3)
+})
+
+/** The service as it answers now, with each ask counted. */
+const counting = (answer: typeof fetch) => (input: RequestInfo | URL, init?: RequestInit) => {
+  requests.push(String(input))
+  return answer(input, init)
+}
+
+it('reads again where a read could not be made, and keeps what could', async () => {
+  shareFetchIs(counting(async () => Response.json({ error: 'none' }, { status: 404 })))
+  expect(await publishedFindings(LINK, 1, 'orders', 'ana')).toMatchObject({ ok: false })
+  expect(await publishedFindings(LINK, 1, 'orders', 'ana')).toMatchObject({ ok: false })
+  expect(readsOf(1)).toBe(2)
+  shareFetchIs(counting(service.request))
+  expect(asked(await publishedFindings(LINK, 1, 'orders', 'ana'))).toContain('core-single-instance-service:api')
+  expect(readsOf(1)).toBe(3)
+  expect(asked(await publishedFindings(LINK, 1, 'orders', 'ana'))).toContain('core-single-instance-service:api')
+  expect(readsOf(1)).toBe(3)
 })
 
 it('refuses where the version cannot be confirmed, read or opened by this account', async () => {

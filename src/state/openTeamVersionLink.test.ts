@@ -248,7 +248,7 @@ describe('opening an exact version team link', () => {
     /** The card on screen asking `rule` about `target` in the open diagram, by its key. */
     const cardAsking = (rule: string, target: string) =>
       presentationKey(mergeFindings(runRules(useDiagram.getState().model, useDiagram.getState().packs, { includeDismissed: true })).find((card) => card.findings.some((f) => f.ruleId === rule && f.targetId === target))!)
-    const versionAt = (diagram: unknown) => jsonResponse({ diagram, version: 1, linkMadeAt: MADE_A, note: '', publishedAt: MADE_A, publishedBy: 'pub@acme.example', summary: '' })
+    const versionAt = (diagram: unknown, n = 1) => jsonResponse({ diagram, version: n, linkMadeAt: MADE_A, note: '', publishedAt: MADE_A, publishedBy: 'pub@acme.example', summary: '' })
     const finding = (rule: string, target: string, diagram = 'd-main') => `#s=${LINK}&v=1&m=${MADE_A_ENC}&d=${diagram}&r=${rule}&t=${target}`
 
     beforeEach(() => {
@@ -336,6 +336,34 @@ describe('opening an exact version team link', () => {
       expect(useUi.getState().selected).toEqual({ nodes: ['db2'], edges: [] })
       expect(useUi.getState().reviewReturn).toBeNull()
       expect(useUi.getState().toasts.filter((one) => one.tone !== 'success')).toEqual([])
+    })
+
+    it('never reaches a diagram this browser kept before, though the link names its id and it asks the same question', async () => {
+      // A diagram of this browser's own, with the block and the question the link names: its id is not one the version has.
+      await useDiagrams.getState().importModel(ORDERS, 'Mine')
+      const mine = useDiagrams.getState().id
+      expect(mine).not.toBe('d-main')
+      expect(cardAsking('core-single-instance-service', 'svc1')).toBeTruthy()
+      expect(await followPageLinks({ hash: finding('core-single-instance-service', 'svc1', mine), search: '' }, vi.fn())).toEqual({ talk: false, opened: true })
+      // The version opened, as itself, and only its own diagrams are where the link may land.
+      expect(useDiagrams.getState().name).toMatch(/^Checkout \(version 1\)/)
+      expect(useDiagrams.getState().id).not.toBe(mine)
+      expect(useUi.getState().reviewReturn).toBeNull()
+      expect(useUi.getState().selected).toEqual({ nodes: [], edges: [] })
+      expect(useUi.getState().toasts.filter((one) => one.tone !== 'success').map((one) => one.message)).toEqual(['That diagram is not in the version the link opened, so its question cannot be shown.'])
+    })
+
+    it('never reaches a copy of an earlier opening, though the link names a diagram that an earlier version had', async () => {
+      await followPageLinks({ hash: `#s=${LINK}&v=1&m=${MADE_A_ENC}`, search: '' }, vi.fn())
+      const kept = useDiagrams.getState().listing.length
+      // Version 2 holds one diagram; the leaf left it. A link to version 2 naming the leaf reaches nothing, though version 1's copy is still here.
+      shareFetchIs(async (input) => (String(input).endsWith(`/s/${LINK}/versions/2`) ? versionAt({ ...VERSION, diagrams: [VERSION.diagrams[0]!] }, 2) : jsonResponse({ error: 'none' }, 404)))
+      expect(await followPageLinks({ hash: `#s=${LINK}&v=2&m=${MADE_A_ENC}&d=d-leaf&r=core-single-instance-service&t=leaf1`, search: '' }, vi.fn())).toEqual({ talk: false, opened: true })
+      expect(useDiagrams.getState().name).toMatch(/^Checkout \(version 2\)/)
+      expect(useDiagrams.getState().listing.length).toBe(kept + 1)
+      expect(useUi.getState().reviewReturn).toBeNull()
+      expect(useUi.getState().selected).toEqual({ nodes: [], edges: [] })
+      expect(useUi.getState().toasts.filter((one) => one.tone !== 'success').map((one) => one.message)).toEqual(['That diagram is not in the version the link opened, so its question cannot be shown.'])
     })
 
     it('lands on nothing where the version did not open', async () => {

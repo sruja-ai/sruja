@@ -88,13 +88,16 @@ export async function followPageLinks(address: { hash: string; search: string },
   const link = sharedLinkIn(address.hash)
   if (link) {
     const before = useDiagrams.getState().id
+    const kept = new Set(useDiagrams.getState().listing.map((one) => one.id))
     await followSharedLink(address.hash, () => takeOutOfAddress(withoutExample(address.search), false))
     // Not where nothing was opened: a talk would then start on the person's own diagram.
     const opened = useDiagrams.getState().id !== before
     // A link to one exact version may name one finding of it (`&r=`, `&t=`): the review opens at its card, and nothing else is landed on.
     const finding = findingIn(address.hash)
     const version = link.key === null ? link.version : undefined
-    if (opened && finding !== null && finding !== 'malformed' && version !== undefined) await landOnFinding(finding, version)
+    // The diagrams this opening made, and no other, are where such a link may land.
+    const imported = useDiagrams.getState().listing.filter((one) => !kept.has(one.id)).map((one) => one.id)
+    if (opened && finding !== null && finding !== 'malformed' && version !== undefined) await landOnFinding(finding, version, imported)
     if (opened && finding === 'malformed') useUi.getState().toast('info', FINDING_UNREADABLE)
     // A share link may name one diagram of the file and one block on it (`&d=`, `&b=`): land there.
     const here = finding === null ? linkTargetIn(address.hash) : null

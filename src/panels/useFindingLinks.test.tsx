@@ -9,9 +9,10 @@ import type { StorageLike } from '../io/storage.ts'
 import { mergeFindings, runRules } from '../rules/engine.ts'
 import type { Finding } from '../rules/types.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
-import { forgetOrigin } from '../state/teamLinks.ts'
+import { forgetOrigin, setOrigin } from '../state/teamLinks.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { tellSendSettled } from './discussionSends.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { fakeTeamService } from '../testing/teamService.ts'
 import { FindingCard } from './FindingCard.tsx'
@@ -33,6 +34,11 @@ const ORDERS = model([named('api', 'Orders API'), named('ledger', 'Ledger')], [e
 const VERSION = { version: 2, diagrams: [{ id: 'orders', name: 'Orders', model: ORDERS }] }
 let openId = ''
 let madeAt = ''
+/** What the review asked of the share service, so a read of the version is counted. */
+let asked: string[] = []
+const versionReads = () => asked.filter((url) => url.endsWith(`/s/${LINK}/versions/1`)).length
+/** The person comes back to the page: the way `useFollowing` hears of it. */
+const wake = () => (vi.mocked(document.addEventListener).mock.calls.findLast(([name]) => name === 'visibilitychange')![1] as () => void)()
 let finding: Finding | null = null
 /** Draws one button carrying what the hook gives for `finding`, or nothing where it gives nothing. */
 function Probe() {
@@ -68,7 +74,11 @@ beforeEach(async () => {
   service.signUp('ana', 'acme.example')
   firebaseAuthIs(auth('ana') as typeof ORIGINAL)
   shareServiceIs('https://share.example')
-  shareFetchIs(service.request)
+  asked = []
+  shareFetchIs((input, init) => {
+    asked.push(String(input))
+    return service.request(input, init)
+  })
   expect((await sendTeamShare(LINK, { title: 'Orders', days: 30, note: '', summary: '', lastSeen: null, diagram: VERSION }, 'ana')).ok).toBe(true)
   // The service gives the link its own `linkMadeAt`, which a pinned link must carry.
   const read = await fetchLinkFeedback(LINK, 'ana')
@@ -77,7 +87,8 @@ beforeEach(async () => {
   await useDiagrams.getState().openShared({ id: LINK, key: null, version: 1, linkMadeAt: madeAt }, () => {})
   openId = useDiagrams.getState().id
   expect(useDiagram.getState().model.nodes).toHaveLength(2)
-
+  // From here the review alone is what asks: the opening's own read of the version is not counted.
+  asked = []
   finding = null
   panel.reset()
 })
@@ -136,22 +147,65 @@ it('gives the link for what the version asks of the copy, and nothing for a find
   await vi.waitFor(() => expect(panel.draw()).toContain('t=call'))
 })
 
-it('gives nothing where nobody is signed in, the version cannot be read, or the diagram came from no team link', async () => {
+it('reads the version once, and asks for nothing more when the person returns to the page or a message of theirs is answered', async () => {
   finding = { ruleId: 'core-single-instance-service', targetId: 'api', packId: 'core', severity: 'warn', question: '', why: '' }
   await vi.waitFor(() => expect(panel.draw()).toContain('data-link='))
+  expect(versionReads()).toBe(1)
+  // Coming back to the page asks again, as every follower does, and is answered from what was read: the links never leave.
+  wake()
+  expect(panel.draw()).toContain('data-link=')
+  for (let turn = 0; turn < 5; turn++) { await Promise.resolve(); panel.draw() }
+  expect(versionReads()).toBe(1)
+  expect(panel.draw()).toContain('data-link=')
+  // So does a message of theirs being answered.
+  tellSendSettled()
+  expect(panel.draw()).toContain('data-link=')
+  for (let turn = 0; turn < 5; turn++) { await Promise.resolve(); panel.draw() }
+  expect(versionReads()).toBe(1)
+  expect(panel.draw()).toContain('data-link=')
+})
+
+it('gives nothing where nobody is signed in, a version not yet read cannot be read, or the diagram came from no team link', async () => {
+  finding = { ruleId: 'core-single-instance-service', targetId: 'api', packId: 'core', severity: 'warn', question: '', why: '' }
+  await vi.waitFor(() => expect(panel.draw()).toContain('data-link='))
+  const reads = versionReads()
   firebaseAuthIs(auth(null) as typeof ORIGINAL)
   await vi.waitFor(() => expect(panel.draw()).toContain('nothing'))
+  // The same account back again is answered from what it read: nothing is asked of the service.
   firebaseAuthIs(auth('ana') as typeof ORIGINAL)
   await vi.waitFor(() => expect(panel.draw()).toContain('data-link='))
-  // Coming back to the page asks again, and the version is gone.
-  shareFetchIs(async () => Response.json({ error: 'none' }, { status: 404 }))
-  const wake = vi.mocked(document.addEventListener).mock.calls.findLast(([name]) => name === 'visibilitychange')![1] as () => void
-  wake()
+  expect(versionReads()).toBe(reads)
+  // Another account is not handed the first one's reading: it reads for itself, and the service has nothing for it.
+  firebaseAuthIs(auth('zed') as typeof ORIGINAL)
   await vi.waitFor(() => expect(panel.draw()).toContain('nothing'))
-  // The link is stopped here: with the origin gone, the links go too, and nothing is asked.
-  shareFetchIs(async () => Promise.reject(new Error('asked a version of no link')))
+  expect(versionReads()).toBe(reads + 1)
+  firebaseAuthIs(auth('ana') as typeof ORIGINAL)
+  await vi.waitFor(() => expect(panel.draw()).toContain('data-link='))
+  // A version that is not kept is read again each time it is asked for: what could not be read is not kept.
+  setOrigin(openId, { share: LINK, version: 2 })
+  const version2Reads = () => asked.filter((url) => url.endsWith(`/s/${LINK}/versions/2`)).length
+  // The origin is read as the review draws, so each ask here draws first.
+  await vi.waitFor(() => {
+    panel.draw()
+    expect(version2Reads()).toBe(1)
+  })
+  expect(panel.draw()).toContain('nothing')
+  tellSendSettled()
+  await vi.waitFor(() => {
+    panel.draw()
+    expect(version2Reads()).toBe(2)
+  })
+  // The link is stopped here: with the origin gone, the links go too, nothing listens for the page any more, and nothing is asked.
+  const added = () => vi.mocked(document.addEventListener).mock.calls.filter(([name]) => name === 'visibilitychange').length
+  const removed = () => vi.mocked(document.removeEventListener).mock.calls.filter(([name]) => name === 'visibilitychange').length
+  expect(added()).toBeGreaterThan(removed())
   forgetOrigin(openId)
   await vi.waitFor(() => expect(panel.draw()).toContain('nothing'))
+  // Every listener the review had on the page is taken off: nothing is left to ask with.
+  expect(removed()).toBe(added())
+  for (let turn = 0; turn < 5; turn++) { await Promise.resolve(); panel.draw() }
+  expect(version2Reads()).toBe(2)
+  expect(versionReads()).toBe(reads + 1)
   // Nothing was said to the person beyond the opening of the copy: a card that offers no link is not a problem to tell of.
   expect(useUi.getState().toasts.filter((one) => one.tone !== 'success')).toEqual([])
 })

@@ -17,11 +17,12 @@ type Heard = { found: VersionFindings | null }
 export type LinkToFinding = (finding: Finding) => string | null
 
 /**
- * For the diagram `openId`, where it came from a team link: what the published version asks of it, read as the service tells
- * the signed-in account and read again as every follower is, so another account is not shown the first one's version. The
- * function returned gives the link to one finding of that version where the version asks it, and null where it does not,
- * so a card offers the link for a finding the version asks and for no other. It gives null for everything where the diagram
- * came from no team link, nobody is signed in, or the version could not be read.
+ * For the diagram `openId`, where it came from a team link: what the published version asks of it, read for the signed-in
+ * account as every follower is, so another account is not shown the first one's. A version does not change, so it is read
+ * once while the page lives: returning to the page or having a message answered asks for it again and is answered from what
+ * was read, with the links standing meanwhile. The function returned gives the link to one finding of that version where the
+ * version asks it, and null where it does not, so a card offers the link for a finding the version asks and for no other. It
+ * gives null for everything where the diagram came from no team link, nobody is signed in, or the version could not be read.
  */
 export function useFindingLinks(openId: string): LinkToFinding {
   const origin = teamOriginOf(openId)
@@ -36,8 +37,8 @@ export function useFindingLinks(openId: string): LinkToFinding {
       }
       return followForAccount(
         (token) => publishedFindings(share, version, openId, token),
-        (state: Followed<PublishedFindings | null>) =>
-          tell({ found: state.status === 'ready' && state.heard ? { share, version, ...state.heard } : null }),
+        // What was heard stands while it is asked for again, and through a refusal that says nothing of the right to read; it goes with one that does.
+        (state: Followed<PublishedFindings | null>) => tell({ found: state.heard ? { share, version, ...state.heard } : null }),
       )
     },
     [share, version, openId],

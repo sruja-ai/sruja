@@ -193,6 +193,18 @@ async function publisherAndReader(browser, url, service, made) {
     assert.deepEqual(inRow.rows, [CALL], 'the row of the connection is not the one marked')
     await ben.page.locator('.react-flow__edge.selected').first().waitFor()
 
+    // A link naming a diagram by an id this browser gave one of its own copies, which the version never had, reaches
+    // nothing of that copy: the version opens once more, and that is said.
+    const openId = () => ben.page.evaluate(async () => (await import('/src/state/diagrams.ts')).useDiagrams.getState().id)
+    const own = await openId()
+    assert(own, 'the open copy has no id of its own')
+    const kept = await ben.page.evaluate(() => window.discussionSmoke.countCopies())
+    await ben.go(version(made, `&d=${own}&r=core-single-instance-service&t=api`))
+    await ben.toast('That diagram is not in the version the link opened, so its question cannot be shown.').waitFor()
+    assert.equal(await ben.page.locator('.finding.is-marked').count(), 0, 'a diagram the version does not have was landed on')
+    assert.equal(await ben.page.evaluate(() => window.discussionSmoke.countCopies()), kept + 1, 'the version did not open once more')
+    assert.notEqual(await openId(), own, 'the link left the earlier copy open, or went back to it')
+
     // A link whose question the version does not ask: that is said, and its block is selected.
     await ben.go(version(made, '&d=orders&r=core-db-no-backup&t=api'))
     await ben.toast('Version 1 does not ask that question. The block it was about is selected.').waitFor()
