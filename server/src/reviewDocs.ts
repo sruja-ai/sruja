@@ -3,6 +3,7 @@ import { mayPublish, mayRead, mayReadAddress, type Person } from './accessRules.
 import type { ShareRecord } from './records.ts'
 import { DECISION_LIMIT, outcomeOf } from './reviewRules.ts'
 import { belongsTo, madeFor, when } from './shareDocs.ts'
+import { generationOf, noticeEntryFor, slackInstalledBy } from './slackRules.ts'
 
 /* The document of one review, and what a reader is told of it. `reviewRecords.ts` reads and writes the documents. */
 
@@ -10,9 +11,11 @@ type Fields = Record<string, unknown>
 
 /**
  * One Slack notice to a reviewer as the review document keeps it, by the address it was sent to. Keyed by the workspace and the
- * assignment generation, so a retry finds it and a new assignment does not. `pending` is a claim not yet settled: it may have been sent.
+ * assignment generation, so a retry finds it and a new assignment does not. `pending` is a claim not yet settled: it may have been
+ * sent. `claimId` names that claim alone and `slackId` the installation it was made under, so a result that comes back late settles
+ * or revokes nothing but its own.
  */
-export type SlackNoticeRecord = { teamId: string; generation: number; state: 'pending' | 'sent' | 'failed' | 'uncertain' | 'revoked'; at: string; by: string; ts?: string }
+export type SlackNoticeRecord = { claimId: string; slackId: string; teamId: string; generation: number; state: 'pending' | 'sent' | 'failed' | 'uncertain' | 'revoked'; at: string; by: string; ts?: string }
 
 /**
  * A review of one version, as its document keeps it: who asked, who was asked, and every decision since. Account ids stay
@@ -32,8 +35,10 @@ export type StoredReview = {
   decisions: (ReviewDecision & { uid: string })[]
   /** Missing until a reviewer is replaced. */
   replaced?: (ReviewerReplacement & { uid: string })[]
-  /** Missing until a reviewer is told in Slack. */
+  /** Missing until a reviewer is told in Slack. Latest entry per address for older records and readers. */
   notified?: Record<string, SlackNoticeRecord>
+  /** Missing until a reviewer is told in Slack. Keyed by workspace, generation and address so reconnecting to an earlier workspace keeps its dedupe record. */
+  notifiedByWorkspace?: Record<string, SlackNoticeRecord>
 }
 
 /** A short digest of a version's diagram. Uses the digest every runtime has, so this file stays out of the server's imports. */
@@ -101,9 +106,11 @@ const notifiedView = (entry: SlackNoticeRecord | undefined): ReviewView['reviewe
  */
 export function reviewView(review: StoredReview, link: ShareRecord, person: Person, now: Date, kept: ReadonlySet<number>): ReviewView {
   const mayAsk = person.email !== '' && mayPublish(link, person.uid, now)
+  const activeTeam = slackInstalledBy(link.slack, link.ownerUid) && !link.slack!.revoked ? link.slack!.teamId : undefined
   const reviewers = review.reviewers.map((one) => {
     const decision = decidedBy(review, one)
-    const notified = mayAsk ? notifiedView(review.notified?.[one.email]) : undefined
+    const entry = activeTeam === undefined ? review.notified?.[one.email] : noticeEntryFor(review, activeTeam, one.email, generationOf(review, one.email))
+    const notified = mayAsk ? notifiedView(entry) : undefined
     return {
       by: one.email,
       // A reviewer who lost access stays on the review, and is shown as unable to decide.

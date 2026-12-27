@@ -10,7 +10,8 @@ import { readGrantedScopes, SLACK_SCOPES, SLACK_SCOPE_SEPARATOR } from './slackR
 /** The part of `fetch` the provider uses, so a test can stand in for it. */
 export type Post = (url: string, options: RequestInit) => Promise<Response>
 
-export type SlackInstall = { teamId: string; teamName: string; token: string; scopes: string[] }
+/** What an install gives back: the workspace, its bot token, and the Slack account that approved, which the owner must be able to stand for. */
+export type SlackInstall = { teamId: string; teamName: string; token: string; scopes: string[]; authedUserId: string }
 /** Why an install did not come back: `'invalid'` when Slack refused the code or named no token, `'uncertain'` when nothing answered. */
 export type SlackInstallRefused = { ok: false; reason: 'invalid' | 'uncertain' }
 
@@ -99,9 +100,11 @@ export function slackProvider(settings: SlackProviderSettings, post: Post = (url
       // Nothing heard back is not a refusal: Slack may have spent the code, and the person starts again either way.
       const answer = sorted(await ask(post, INSTALL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form }, timeoutMs), true)
       if (!answer.ok) return { ok: false, reason: answer.reason === 'uncertain' ? 'uncertain' : 'invalid' }
-      const { access_token, scope, team } = answer.body
+      const { access_token, scope, team, authed_user } = answer.body
       if (typeof access_token !== 'string' || access_token === '' || !isRecord(team) || typeof team.id !== 'string' || typeof team.name !== 'string') return { ok: false, reason: 'invalid' }
-      return { teamId: team.id, teamName: team.name, token: access_token, scopes: readGrantedScopes(scope) }
+      // Without the account that approved, nobody can be shown to have been the owner: the install is not kept.
+      if (!isRecord(authed_user) || typeof authed_user.id !== 'string' || authed_user.id === '') return { ok: false, reason: 'invalid' }
+      return { teamId: team.id, teamName: team.name, token: access_token, scopes: readGrantedScopes(scope), authedUserId: authed_user.id }
     },
     async lookupByEmail(token, email) {
       const answer = sorted(await ask(post, `${API}users.lookupByEmail?${new URLSearchParams({ email })}`, { method: 'GET', headers: bearer(token) }, timeoutMs), false)

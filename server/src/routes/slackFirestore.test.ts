@@ -18,8 +18,9 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('connects a link, and claims, send
   let post = 'ok'
   const provider: SlackProvider = {
     authorizeUrl: (redirect, state) => `https://slack.com/oauth/v2/authorize?state=${state}&redirect_uri=${encodeURIComponent(redirect)}`,
-    install: async () => ({ teamId: 'T-ACME', teamName: 'Acme', token: TOKEN, scopes: ['chat:write', 'users:read', 'users:read.email'] }),
-    lookupByEmail: async (_token, email) => ({ ok: true, user: { id: 'UBEN1', team_id: 'T-ACME', profile: { email } } }),
+    install: async () => ({ teamId: 'T-ACME', teamName: 'Acme', token: TOKEN, scopes: ['chat:write', 'users:read', 'users:read.email'], authedUserId: 'USANA0001' }),
+    // The owner's own address is looked up at the finish, and the reviewer's at the notice.
+    lookupByEmail: async (_token, email) => ({ ok: true, user: { id: email.startsWith('sana') ? 'USANA0001' : 'UBEN0001', team_id: 'T-ACME', profile: { email } } }),
     postDirect: async (_token, userId, text) => {
       posts.push(`${userId}:${text}`)
       return post === 'ok' ? { ok: true, ts: '1' } : { ok: false, reason: post as 'uncertain' }
@@ -38,7 +39,7 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('connects a link, and claims, send
     const who = uid ? { uid, email: `${uid}@example.org`, emailVerified: true, hd: 'example.org', authTime: made.getTime() / 1000, signInProvider: 'google.com' } : null
     const response = await answer(request, { ...env, verifyFirebase: async () => who }, () => made.getTime())
     const text = await response.text()
-    return { status: response.status, body: text && response.headers.get('content-type')?.includes('json') ? JSON.parse(text) : null, text }
+    return { status: response.status, body: text && response.headers.get('content-type')?.includes('json') ? JSON.parse(text) : null, text, headers: response.headers }
   }
   const notice = (version: number, reviewer = 'sben@example.org') => ({ action: 'notify', linkMadeAt: made.toISOString(), version, reviewer })
   const reviews = db.collection(`shares/${id}/reviews`)
@@ -49,21 +50,25 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('connects a link, and claims, send
     expect((await call('sben', 'GET')).status).toBe(200)
     expect((await call('sana', 'POST', '/review', { action: 'request', linkMadeAt: made.toISOString(), version: 1, reviewers: ['sben@example.org'] })).status).toBe(201)
 
-    // The owner connects; Slack answers the state; the installation is one JSON string on the link document.
+    // The owner connects: Slack's answer is handed on to the app, and the owner finishes from their own session.
     const started = await call('sana', 'POST', '/slack', { action: 'connect' })
     const state = new URL(started.body.url).searchParams.get('state')
-    const answered = await call(null, 'GET', `/slack/callback?code=1&state=${state}`)
-    expect(answered.status).toBe(200)
-    expect(answered.text).toContain('Slack connected to Sruja')
+    const answered = await call(null, 'GET', `/slack/callback?code=1&state=${state}`, undefined, undefined, '')
+    expect(answered.status).toBe(302)
+    expect(answered.headers.get('location')).toContain(`#slack-finish=1&link=${id}&code=1&state=${state}`)
+    expect(answered.text).not.toContain(TOKEN)
+    const finished = await call('sana', 'POST', '/slack', { action: 'finish', code: '1', state })
+    expect(finished.status).toBe(200)
+    expect(finished.text).not.toContain(TOKEN)
     const stored = (await linkDoc.get()).data()!
     expect(JSON.parse(String(stored.slack))).toMatchObject({ teamId: 'T-ACME', teamName: 'Acme', token: TOKEN, by: 'sana', scopes: ['chat:write', 'users:read', 'users:read.email'] })
+    expect(JSON.parse(String(stored.slack)).id).toMatch(/^[0-9a-f-]{36}$/)
     expect(stored.slackPending).toBeUndefined()
-    expect(answered.text).not.toContain(TOKEN)
 
     // Five senders at once: one claim lands, one message goes, and the rest are told what became of it.
     const five = await Promise.all(Array.from({ length: 5 }, () => call('sana', 'POST', '/slack', notice(1))))
     expect(posts).toHaveLength(1)
-    expect(posts[0]).toBe(`UBEN1:Please review version 1 in Sruja: https://app.example/#s=${id}&v=1&m=${encodeURIComponent(made.toISOString())}`)
+    expect(posts[0]).toBe(`UBEN0001:Please review version 1 in Sruja: https://app.example/#s=${id}&v=1&m=${encodeURIComponent(made.toISOString())}`)
     expect(five.filter((one) => one.body.state === 'sent' && one.body.duplicate === undefined)).toHaveLength(1)
     expect(five.filter((one) => one.body.duplicate === true)).toHaveLength(4)
     const row = reviews.doc('1')
@@ -93,11 +98,18 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('connects a link, and claims, send
     expect((await call('sben', 'POST', '/review', { action: 'approve', linkMadeAt: made.toISOString(), version: 2, reason: '' })).body.outcome).toBe('approved')
     expect(await call('sana', 'POST', '/slack', notice(2))).toMatchObject({ status: 409, body: { error: 'reviewer-decided' } })
 
-    // The owner disconnects, and the link takes everything with it when it stops.
-    expect((await call('sana', 'DELETE', '/slack')).status).toBe(204)
+    // The installation goes with the owner, in the transaction that hands the link over: the new owner has none, and the old
+    // one cannot withdraw what is no longer theirs.
+    expect((await call('sana', 'POST', '/access', { action: 'offer', email: 'sben@example.org' })).status).toBe(200)
+    expect((await call('sben', 'POST', '/access', { action: 'accept-ownership' })).status).toBe(200)
     expect((await linkDoc.get()).data()!.slack).toBeUndefined()
-    expect(await call('sana', 'POST', '/slack', notice(1))).toMatchObject({ status: 409, body: { error: 'slack-none' } })
-    expect((await call('sana', 'DELETE')).status).toBe(204)
+    expect(await call('sben', 'GET', '/slack')).toMatchObject({ status: 200, body: { connected: false, revoked: false } })
+    expect(await call('sben', 'POST', '/slack', notice(1))).toMatchObject({ status: 409, body: { error: 'slack-none' } })
+    expect(await call('sana', 'DELETE', '/slack')).toMatchObject({ status: 403 })
+
+    // The new owner disconnects nothing, and the link takes everything with it when it stops.
+    expect((await call('sben', 'DELETE', '/slack')).status).toBe(204)
+    expect((await call('sben', 'DELETE')).status).toBe(204)
     expect((await reviews.get()).empty).toBe(true)
     expect((await linkDoc.get()).exists).toBe(false)
   } finally {

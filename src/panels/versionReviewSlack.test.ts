@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { SlackConnection } from '../io/linkSlack.ts'
-import { openSlackWindow, slackConnectionState, slackConnectionWords, slackNoticeWords, slackNotifiedWords, slackRefusalReason } from './versionReviewSlack.ts'
+import { slackFinishIn, slackFinishOutcome, type SlackConnection } from '../io/linkSlack.ts'
+import { openSlackWindow, slackConnectionState, slackConnectionWords, slackFinishWords, slackNoticeWords, slackNotifiedWords, slackRefusalReason } from './versionReviewSlack.ts'
 
 const BEN = 'ben@acme.example'
 const connected: SlackConnection = { connected: true, workspace: { id: 'T1', name: 'Acme', at: '2026-12-24T00:00:00.000Z' } }
@@ -65,7 +65,7 @@ describe('the Slack notification block helpers', () => {
 
   it('gives each refusal its own words, each saying nothing was sent, and leaves the rest to the service', () => {
     const said: Record<string, string> = {}
-    for (const reason of ['slack-none', 'slack-revoked', 'slack-scope', 'slack-unmapped', 'slack-guest', 'slack-team', 'slack-limited', 'slack-refused', 'reviewer-gone', 'reviewer-decided', 'reviewer-shut-out'] as const) {
+    for (const reason of ['slack-none', 'slack-revoked', 'slack-scope', 'slack-unmapped', 'slack-guest', 'slack-team', 'slack-limited', 'slack-refused', 'slack-withdrawn', 'reviewer-gone', 'reviewer-decided', 'reviewer-shut-out'] as const) {
       said[reason] = slackRefusalReason(reason, BEN)
       expect(said[reason], reason).toContain('nothing was sent')
     }
@@ -78,5 +78,23 @@ describe('the Slack notification block helpers', () => {
     expect(slackRefusalReason('no-answer', BEN)).toContain('did not answer')
     expect(slackRefusalReason('restricted', BEN)).toBe('Ask the owner to add you as a reader of this team link.')
     expect(slackRefusalReason('none', BEN)).toContain('no share left')
+  })
+
+  it('reads only a well-formed Slack finish hand-off and describes each outcome honestly', () => {
+    const state = 'abcdefghijklmnop.7f3a2b1c-9d4e-4f5a-8b6c-1d2e3f4a5b6c'
+    const handoff = { link: 'abcdefghijklmnop', code: '1.2.3', state }
+    expect(slackFinishIn(`#slack-finish=1&link=abcdefghijklmnop&code=1.2.3&state=${encodeURIComponent(state)}`)).toEqual(handoff)
+    expect(slackFinishIn('#slack-finish=1&link=bad&code=1.2.3&state=s')).toBeNull()
+    expect(slackFinishIn('#slack-finish=1&link=abcdefghijklmnop&code=1.2.3&state=qrstuvwxyz012345.7f3a2b1c-9d4e-4f5a-8b6c-1d2e3f4a5b6c')).toBeNull()
+    expect(slackFinishIn(`#slack-finish=1&link=abcdefghijklmnop&code=&state=${encodeURIComponent(state)}`)).toBeNull()
+    expect(slackFinishOutcome(null, handoff)).toEqual({ kind: 'signed-out', handoff })
+    expect(slackFinishOutcome({ ok: true, value: { workspace: 'Acme' } }, handoff)).toEqual({ kind: 'connected', workspace: 'Acme' })
+    expect(slackFinishOutcome({ ok: false, reason: 'slack-owner', status: 409 }, handoff)).toEqual({ kind: 'refused', reason: 'slack-owner', status: 409 })
+    expect(slackFinishWords({ kind: 'connected', workspace: 'Acme' })).toContain('Acme')
+    expect(slackFinishWords({ kind: 'signed-out', handoff })).toContain('Sign in to Sruja as the owner')
+    expect(slackFinishWords({ kind: 'refused', reason: 'slack-owner' })).toContain('not the one with the address')
+    expect(slackFinishWords({ kind: 'refused', reason: 'slack-team' })).toContain('different workspace than expected')
+    expect(slackFinishWords({ kind: 'refused', reason: 'word' })).toContain('not opened from the account that owns this link')
+    expect(slackFinishWords({ kind: 'refused', reason: 'none' })).toContain('already finished or has run out')
   })
 })

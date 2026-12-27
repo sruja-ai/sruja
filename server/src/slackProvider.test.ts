@@ -11,23 +11,23 @@ const JSON_TYPE = 'application/json; charset=utf-8'
 
 describe('the Slack provider', () => {
   it('names the page Slack owns, with the two scopes and the state that binds it to a link', () => {
-    const url = new URL(slackAuthorizeUrl('1234.5678', 'https://share.example/s/abcdefghijklmnop/slack/callback', 'state-1'))
+    const url = new URL(slackAuthorizeUrl('1234.5678', 'https://share.example/slack/callback', 'state-1'))
     expect(`${url.origin}${url.pathname}`).toBe('https://slack.com/oauth/v2/authorize')
     expect(url.searchParams.get('client_id')).toBe('1234.5678')
     // Slack's guidance writes the scopes as a comma-separated list; users:read.email is requested together with users:read.
     expect(url.searchParams.get('scope')).toBe('chat:write,users:read,users:read.email')
     expect(url.search).toContain('scope=chat%3Awrite%2Cusers%3Aread%2Cusers%3Aread.email')
-    expect(url.searchParams.get('redirect_uri')).toBe('https://share.example/s/abcdefghijklmnop/slack/callback')
+    expect(url.searchParams.get('redirect_uri')).toBe('https://share.example/slack/callback')
     expect(url.searchParams.get('state')).toBe('state-1')
     expect(slackProvider(SETTINGS).authorizeUrl('https://share.example/cb', 's')).toContain('state=s')
   })
 
   it('exchanges a code for the bot token, and keeps nothing of a refused or empty answer', async () => {
-    const post = line(200, JSON.stringify({ ok: true, access_token: 'xoxb-1', scope: 'chat:write,users:read,users:read.email', team: { id: 'T1', name: 'Acme' }, authed_user: { id: 'U9' } }))
+    const post = line(200, JSON.stringify({ ok: true, access_token: 'xoxb-1', scope: 'chat:write,users:read,users:read.email', team: { id: 'T1', name: 'Acme' }, authed_user: { id: 'U9', scope: 'identity.basic' } }))
     const installed = await slackProvider(SETTINGS, post).install('1.2.3', 'https://share.example/cb')
-    expect(installed).toEqual({ teamId: 'T1', teamName: 'Acme', token: 'xoxb-1', scopes: ['chat:write', 'users:read', 'users:read.email'] })
+    expect(installed).toEqual({ teamId: 'T1', teamName: 'Acme', token: 'xoxb-1', scopes: ['chat:write', 'users:read', 'users:read.email'], authedUserId: 'U9' })
     // What Slack says it granted is kept as it comes, so a token held back a scope is known before anything is sent.
-    const granted = async (scope: unknown) => ((await slackProvider(SETTINGS, line(200, JSON.stringify({ ok: true, access_token: 'xoxb-1', scope, team: { id: 'T1', name: 'Acme' } }))).install('c', 'r')) as { scopes?: string[] }).scopes
+    const granted = async (scope: unknown) => ((await slackProvider(SETTINGS, line(200, JSON.stringify({ ok: true, access_token: 'xoxb-1', scope, team: { id: 'T1', name: 'Acme' }, authed_user: { id: 'U9' } }))).install('c', 'r')) as { scopes?: string[] }).scopes
     expect(await granted('chat:write, users:read.email')).toEqual(['chat:write', 'users:read.email'])
     expect(await granted('chat:write users:read users:read.email')).toEqual(['chat:write', 'users:read', 'users:read.email'])
     expect(await granted(undefined)).toEqual([])
@@ -43,7 +43,8 @@ describe('the Slack provider', () => {
     expect(form.get('redirect_uri')).toBe('https://share.example/cb')
     expect(init.redirect).toBe('manual')
 
-    for (const [status, body] of [[200, { ok: false, error: 'invalid_code' }], [200, { ok: true, team: { id: 'T1', name: 'Acme' } }], [200, { ok: true, access_token: 'xoxb-1' }], [400, 'nope'], [429, '']] as const) {
+    // An install that names no account that approved is not kept: nobody could be shown to have been the owner.
+    for (const [status, body] of [[200, { ok: false, error: 'invalid_code' }], [200, { ok: true, team: { id: 'T1', name: 'Acme' } }], [200, { ok: true, access_token: 'xoxb-1' }], [400, 'nope'], [429, ''], [200, { ok: true, access_token: 'xoxb-1', team: { id: 'T1', name: 'Acme' }, authed_user: { id: '' } }], [200, { ok: true, access_token: 'xoxb-1', team: { id: 'T1', name: 'Acme' } }]] as const) {
       expect(await slackProvider(SETTINGS, line(status, JSON.stringify(body))).install('c', 'r')).toEqual({ ok: false, reason: 'invalid' })
     }
     // Nothing heard back, or a fault after which the code may have been spent, is uncertain rather than a refusal.

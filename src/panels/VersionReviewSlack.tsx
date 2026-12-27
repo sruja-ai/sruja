@@ -91,7 +91,7 @@ export function VersionReviewSlack({ share, linkMadeAt, version, reviewers, owne
     if (!mounted.current) return
     setBusy(null)
     if (reply === null) return say('warning', SIGNED_OUT)
-    say(reply.ok ? 'info' : 'warning', reply.ok ? 'Slack is disconnected from this link. Messages already sent stand; nobody more is told.' : slackRefusalReason(reply.reason, ''))
+    say(reply.ok ? 'info' : 'warning', reply.ok ? 'Slack is disconnected from this link. Messages already sent, or already handed to Slack, stand; no new notices will be sent.' : slackRefusalReason(reply.reason, ''))
     connection.refresh()
     tellSendSettled()
   }

@@ -247,9 +247,10 @@ are wanted, and a maintainer approves the new credential. No Slack app is made b
 1. In Slack, make an app with a bot token and exactly three scopes: `chat:write`, `users:read.email`
    and `users:read`. The last is asked for only because Slack requires it to be requested at the same time as
    `users:read.email`; Sruja never lists a workspace's people with it. The install screen will say *View people in a
-   workspace*, so tell the owner who connects before they see it. Under *Redirect URLs* add the service's callback: the service address from step 8
-   followed by `/s/<name>/slack/callback`, for example `https://sruja-share-xxxxx-uc.a.run.app/s/abcdefghijklmnop/slack/callback`.
-   Slack matches the whole address, so a custom domain from step 9 needs its own entry.
+   workspace*, so tell the owner who connects before they see it. Under *Redirect URLs* add the service's single fixed
+   callback: the service address from step 8 followed by `/slack/callback`, for example
+   `https://sruja-share-xxxxx-uc.a.run.app/slack/callback`. One registered URL covers every link because the link id
+   travels in the one-time `state`; a custom domain from step 9 needs its own entry.
 2. Put the app's client secret in Secret Manager, as the Turnstile secret was in step 6:
 
    ```sh

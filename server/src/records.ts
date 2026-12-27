@@ -101,7 +101,7 @@ export type FeedbackResult = { tasks: (TaskSummary & { thread: string })[] } | L
 export type ReviewResult = LinkReview | ReviewReceipt | { error: 'review-missing' | 'review-role' | 'review-exists' | 'reviewers' | 'reviews-full' }
 
 /** A notice to one reviewer that was claimed for sending: the token to send with, and everything the claim is keyed by. */
-export type SlackClaim = { token: string; teamId: string; email: string; generation: number; linkMadeAt: string; version: number }
+export type SlackClaim = { claimId: string; slackId: string; token: string; teamId: string; email: string; generation: number; linkMadeAt: string; version: number }
 /** Why nothing is sent. `slack-duplicate` says what became of the earlier notice to this assignment, which is not sent again. */
 export type SlackRefusal =
   | { error: 'review-role' | 'review-missing' | 'slack-none' | 'slack-scope' | 'reviewer-gone' | 'reviewer-decided' | 'reviewer-shut-out' }
@@ -189,8 +189,18 @@ export type ShareStore = {
   pendingSlackConnect(id: string, state: string, now: Date): Promise<{ by: string; redirect: string } | null>
   /** Remembers the one-time state of a connect on the link, bound to this owner. Owner only. */
   beginSlackConnect(id: string, link: LinkIdentity, pending: SlackPending): Promise<OwnerWrite>
-  /** Writes the installation where the connect waiting is this one and its owner installed. `'refused'` where it is another, or has run out. */
-  finishSlackConnect(id: string, link: LinkIdentity, state: string, installation: SlackInstall, by: string, now: Date): Promise<OwnerWrite | 'refused'>
+  /**
+   * Atomically claims a waiting connect before Slack's code is spent, so concurrent or replayed finishes exchange nothing.
+   * Returns `'gone'` where the link stopped or changed, `'refused'` where the state is wrong, already claimed, or run out.
+   */
+  claimSlackPending(id: string, link: LinkIdentity, state: string, by: string, now: Date): Promise<{ redirect: string; finishId: string; expectedTeamId?: string } | 'gone' | 'refused'>
+  /** Clears a claimed connect only where its `finishId` still stands, so a refused finish spends the state without disturbing a newer connect. */
+  clearSlackPending(id: string, link: LinkIdentity, finishId: string): Promise<void>
+  /**
+   * Writes the installation of a connect the owner has finished, where the claimed state is still waiting on this link, installed by the
+   * owner who asked and who still owns it. `'refused'` where it is another, or has run out.
+   */
+  finishSlackConnect(id: string, link: LinkIdentity, state: string, finishId: string, installation: SlackInstall, by: string, now: Date): Promise<OwnerWrite | 'refused'>
   /** Forgets the installation and any connect waiting. Owner only. */
   clearSlack(id: string, link: LinkIdentity): Promise<OwnerWrite>
   /**
@@ -198,8 +208,14 @@ export type ShareStore = {
    * kept before anything is sent, so a retry never posts twice for one assignment. Returns false where the caller may no longer open the link.
    */
   claimSlackNotice(link: ShareRecord, sender: Person, asked: SlackNoticeRequest): Promise<SlackClaim | SlackRefusal | false>
-  /** Records how a claimed notice ended, only where its claim is still the one waiting. */
-  settleSlackNotice(id: string, link: Pick<LinkIdentity, 'createdAt'>, version: number, email: string, outcome: SlackSettlement): Promise<void>
-  /** Marks the installation of this link as no longer working, as Slack said. The owner must connect again. */
-  revokeSlack(id: string, link: LinkIdentity): Promise<void>
+  /**
+   * Whether the claim is still the one waiting and everything it was granted on still stands, read again in a transaction: the link, its
+   * owner, the installation, the review, the reviewer's place, decision and access, and the sender's right to publish. Asked
+   * immediately before a message is posted, since a lookup in Slack can take a moment and the link can change meanwhile.
+   */
+  recheckSlackNotice(link: ShareRecord, sender: Person, asked: SlackNoticeRequest, claim: SlackClaim): Promise<boolean>
+  /** Records how a claimed notice ended, only where that exact claim, installation, workspace and assignment generation are still waiting. */
+  settleSlackNotice(id: string, link: Pick<LinkIdentity, 'createdAt'>, version: number, email: string, claim: Pick<SlackClaim, 'claimId' | 'slackId' | 'teamId' | 'generation'>, outcome: SlackSettlement): Promise<void>
+  /** Marks the installation the claim was made under as no longer working, as Slack said, and no later one. */
+  revokeSlack(id: string, link: LinkIdentity, slackId: string, teamId: string): Promise<void>
 }

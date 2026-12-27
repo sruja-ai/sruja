@@ -10,7 +10,7 @@ import { teamFeedback } from './routes/feedback.ts'
 import { answerConfig } from './routes/session.ts'
 import { markNoticesRead, myNotices } from './routes/notices.ts'
 import { reviewsWaiting, teamReview } from './routes/review.ts'
-import { teamSlack } from './routes/slack.ts'
+import { slackCallback, teamSlack } from './routes/slack.ts'
 import { answerSealed } from './routes/share.ts'
 import { putTeam, signInForTeam, teamHead, teamHooks, teamOpen, teamOneVersion, teamVersions, teamWatch } from './routes/team.ts'
 
@@ -103,14 +103,15 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   if (pathname === '/me/notices' && request.method === 'GET') return myNotices(request, env, allowed, now())
   if (pathname === '/me/notices/read' && request.method === 'POST') return markNoticesRead(request, env, allowed, now())
 
-  const route = /^\/s\/([^/]+)(\/(head|versions|watch|hooks|listing|access|feedback|review|cancel|dependants|slack)|\/versions\/(\d+)|\/hooks\/(\d+)|\/slack\/callback)?$/.exec(pathname)
+  // Slack's answer to a connect arrives at one fixed path, with no sign-in of ours: it is known by the state it carries.
+  if (pathname === '/slack/callback') return env.SLACK_NOTIFY ? slackCallback(request, env, allowed, now()) : reply(404, allowed, { error: 'unknown' })
+
+  const route = /^\/s\/([^/]+)(\/(head|versions|watch|hooks|listing|access|feedback|review|cancel|dependants|slack)|\/versions\/(\d+)|\/hooks\/(\d+))?$/.exec(pathname)
   const name = route?.[1]
   const sub = route?.[3]
   const old = route?.[4] ? Number(route[4]) : null
   const hookN = route?.[5] ? Number(route[5]) : null
-  // Slack's answer to a connect is a page it sends the person to, with no sign-in of ours: it is known by the state it carries.
-  const slackCallback = route?.[2] === '/slack/callback'
-  if (!name || (sub === 'dependants' && !env.DEPENDANTS) || ((sub === 'slack' || slackCallback) && !env.SLACK_NOTIFY)) return reply(404, allowed, { error: 'unknown' })
+  if (!name || (sub === 'dependants' && !env.DEPENDANTS) || (sub === 'slack' && !env.SLACK_NOTIFY)) return reply(404, allowed, { error: 'unknown' })
   if (!SHARE_ID.test(name)) return reply(400, allowed, { error: 'name' })
   // A browser is written through only from a page that was named. A request from nowhere in particular is not one.
   if (request.method !== 'GET' && request.headers.has('Origin') && !allowed) return reply(403, null, { error: 'origin' })
@@ -120,7 +121,7 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   // look in Firestore — a write without a token would otherwise cost 401 on a live team link against 404 on an id
   // that is not there. The bare gets of head and the version list are answered that way further down, each with
   // their own look (or none).
-  if ((sub === 'watch' || sub === 'hooks' || sub === 'listing' || sub === 'access' || sub === 'feedback' || sub === 'review' || sub === 'cancel' || sub === 'dependants' || (sub === 'slack' && !slackCallback) || old !== null || hookN !== null) && !request.headers.has('Authorization')) {
+  if ((sub === 'watch' || sub === 'hooks' || sub === 'listing' || sub === 'access' || sub === 'feedback' || sub === 'review' || sub === 'cancel' || sub === 'dependants' || sub === 'slack' || old !== null || hookN !== null) && !request.headers.has('Authorization')) {
     return reply(404, allowed, { error: 'none' })
   }
 
@@ -155,7 +156,7 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
 
   if (sub === 'dependants' && request.method === 'GET') return teamDependants(request, env, record, allowed, now())
 
-  if (sub === 'slack' || slackCallback) return teamSlack(request, env, name, record, gone, allowed, now(), slackCallback)
+  if (sub === 'slack') return teamSlack(request, env, name, record, gone, allowed, now())
 
   if (sub === 'feedback') return teamFeedback(request, env, record, gone, allowed, now())
 

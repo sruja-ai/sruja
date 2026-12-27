@@ -1,11 +1,13 @@
 import { isRecord, isText } from '../model/guards.ts'
-import { sharePath } from './shareProtocol.ts'
+import { SHARE_ID, sharePath } from './shareProtocol.ts'
 import { askShareServiceFor, readRefusal, WAIT_ASK, WAIT_READ } from './shareRequest.ts'
-import type { Reply } from './shareRequest.ts'
+import type { Refusal, Reply } from './shareRequest.ts'
+import type { withToken } from './withToken.ts'
 
 /*
- * What the app asks the share service about a link's Slack workspace, and what comes back: whether one is connected,
- * the page Slack owns where a person picks it, and the answer to one private notice to a reviewer.
+ * What the app asks the share service about a link's Slack workspace, and what comes back: whether one is connected, the page Slack
+ * owns where a person picks it, the owner's finishing of a connect in the window Slack sent back, and the answer to one private
+ * notice to a reviewer.
  */
 
 /** The Slack workspace a link is connected to, as a sender is told of it: its id and name, and never the token. */
@@ -13,6 +15,15 @@ export type SlackConnection = { connected: false; revoked?: true } | { connected
 
 /** What became of a notice, or of an earlier one to the same assignment when `duplicate` is set. */
 export type SlackNotice = { state: 'sent' | 'uncertain' | 'sending'; duplicate?: true }
+
+/** The hand-off Slack's callback sends into the app, in the fragment alone: the link, Slack's code and the state the owner's connect started. */
+export type SlackFinishHandoff = { link: string; code: string; state: string }
+
+/**
+ * What came of finishing a connect in the window Slack sent back. The words are chosen where they are read. With nobody signed in
+ * the hand-off stays, so that signing in as the owner can finish it.
+ */
+export type SlackFinishOutcome = { kind: 'connected'; workspace: string } | { kind: 'refused'; reason: Refusal; status?: number } | { kind: 'signed-out'; handoff: SlackFinishHandoff }
 
 const isTime = (value: unknown): value is string => isText(value) && Number.isFinite(Date.parse(value))
 
@@ -27,6 +38,10 @@ function readConnection(body: unknown): SlackConnection | null {
 function readNotice(body: unknown): SlackNotice | null {
   if (!isRecord(body) || (body.state !== 'sent' && body.state !== 'uncertain' && body.state !== 'sending')) return null
   return body.duplicate === true ? { state: body.state, duplicate: true } : { state: body.state }
+}
+
+function readConnected(body: unknown): { workspace: string } | null {
+  return isRecord(body) && body.connected === true && isRecord(body.workspace) && typeof body.workspace.name === 'string' ? { workspace: body.workspace.name } : null
 }
 
 /** Only a page of Slack's own is opened for a connect: the service is trusted to say which, not to send the browser anywhere. */
@@ -49,6 +64,22 @@ async function askSlack<T>(path: string, init: RequestInit, read: (body: unknown
   return value === null ? { ok: false, reason: 'bad-answer' } : { ok: true, value }
 }
 
+const SLACK_STATE_SHAPE = /^[A-Za-z0-9_-]{16}\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+
+/**
+ * The connect a page's address was sent back with, `#slack-finish=1&link=<id>&code=<code>&state=<state>`, or null where the address
+ * names none. A link of any other shape is not one, so nothing is asked of the service.
+ */
+export function slackFinishIn(hash: string): SlackFinishHandoff | null {
+  const asked = new URLSearchParams(hash.replace(/^#/, ''))
+  if (asked.get('slack-finish') !== '1') return null
+  const link = asked.get('link')
+  const code = asked.get('code')
+  const state = asked.get('state')
+  if (!link || !SHARE_ID.test(link) || !code || code.length > 512 || !state || !SLACK_STATE_SHAPE.test(state) || !state.startsWith(`${link}.`)) return null
+  return { link, code, state }
+}
+
 /** Whether a Slack workspace is connected to the link, and which. Answered only to people who may ask for a review. */
 export function fetchSlackConnection(id: string, token: string): Promise<Reply<SlackConnection>> {
   return askSlack(`${sharePath(id)}/slack`, { headers: { Authorization: `Bearer ${token}` } }, readConnection, WAIT_ASK)
@@ -57,6 +88,21 @@ export function fetchSlackConnection(id: string, token: string): Promise<Reply<S
 /** Starts a connect for the owner: the page of Slack's own where the workspace is picked, bound to this link. */
 export function startSlackConnect(id: string, token: string): Promise<Reply<{ url: string }>> {
   return askSlack(`${sharePath(id)}/slack`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'connect' }) }, readConnectPage, WAIT_ASK)
+}
+
+/**
+ * Finishes a connect in the window Slack sent back, from the session that started it. The service spends Slack's code only here, and
+ * only for the owner whose connect it was: the workspace is not connected unless this account owns the link and Slack's approver holds
+ * this account's address.
+ */
+export function finishSlackConnect(link: string, code: string, state: string, token: string): Promise<Reply<{ workspace: string }>> {
+  return askSlack(`${sharePath(link)}/slack`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'finish', code, state }) }, readConnected, WAIT_READ)
+}
+
+/** What the service's answer to a finished connect came to, without its words. `handoff` is what to try again once the owner is signed in. */
+export function slackFinishOutcome(reply: Awaited<ReturnType<typeof withToken<{ workspace: string }>>>, handoff: SlackFinishHandoff): SlackFinishOutcome {
+  if (reply === null) return { kind: 'signed-out', handoff }
+  return reply.ok ? { kind: 'connected', workspace: reply.value.workspace } : { kind: 'refused', reason: reply.reason, ...(reply.status === undefined ? {} : { status: reply.status }) }
 }
 
 /** Forgets the workspace the owner connected. Notices already sent stand; no more can be sent. */

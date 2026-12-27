@@ -1,4 +1,4 @@
-import type { SlackConnection, SlackNotice } from '../io/linkSlack.ts'
+import type { SlackConnection, SlackFinishOutcome, SlackNotice } from '../io/linkSlack.ts'
 import type { ReviewerNotice } from '../io/linkReview.ts'
 import type { Refusal } from '../io/shareRequest.ts'
 import { shareRefusalReason } from '../io/shareRequest.ts'
@@ -101,12 +101,34 @@ export function slackNoticeWords(notice: SlackNotice, reviewer: string): string 
     : `Told ${reviewer} in Slack. They decide in Sruja; nothing else was sent.`
 }
 
+/** What the window Slack sent back says of the finished connect. It never says the workspace is connected where the service did not. */
+export function slackFinishWords(outcome: SlackFinishOutcome): string {
+  if (outcome.kind === 'connected') return `Slack is connected to this link through the workspace ${outcome.workspace}. You can close this window and go back to Sruja.`
+  if (outcome.kind === 'signed-out') return 'Sign in to Sruja as the owner of this link to finish connecting Slack.'
+  switch (outcome.reason) {
+    case 'word':
+      return 'This Slack window was not opened from the account that owns this link, so the workspace was not connected. Go back to Sruja as the owner and connect again.'
+    case 'none':
+      return 'This connect was already finished or has run out, so nothing was connected. Go back to Sruja and connect again.'
+    case 'restricted':
+      return 'This account can no longer open the link, so the workspace was not connected.'
+    case 'slack-owner':
+      return 'The Slack account that approved is not the one with the address you sign in to Sruja with, so the workspace was not connected. Approve as yourself in Slack, or make sure you are signed in to Sruja with the same email address.'
+    case 'slack-team':
+      return 'Slack approved a different workspace than expected, so nothing was connected. Go back to Sruja and connect the intended workspace, or disconnect the earlier one first.'
+    default:
+      return shareRefusalReason(outcome.reason, 'link')
+  }
+}
+
 /**
  * Why a notice was not sent, in words for the sender. Each says the review request stands, and points to the copy fallback where
  * that is the way on. The words of the other refusals are the share service's own.
  */
 export function slackRefusalReason(reason: Refusal, reviewer: string): string {
   switch (reason) {
+    case 'slack-withdrawn':
+      return 'The link, the review or the Slack workspace changed while Slack was finding the person, so nothing was sent. Check the review and try again, or copy the message instead.'
     case 'slack-none':
       return 'Slack is not connected to this link, so nothing was sent. The owner can connect it here; copy the message instead.'
     case 'slack-revoked':

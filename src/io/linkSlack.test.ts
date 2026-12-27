@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { emptyModel } from '../model/defaults.ts'
 import { fakeTeamService } from '../testing/teamService.ts'
-import { fetchSlackConnection, disconnectSlack, notifyReviewerInSlack, startSlackConnect } from './linkSlack.ts'
+import { fetchSlackConnection, disconnectSlack, finishSlackConnect, notifyReviewerInSlack, slackFinishIn, startSlackConnect } from './linkSlack.ts'
 import { fetchLinkReview, sendLinkReview } from './teamReview.ts'
 import { sendTeamShare, shareFetchIs, shareServiceIs } from './share.ts'
 import { changeLinkAccess } from './teamAccess.ts'
@@ -11,12 +11,14 @@ const LINK = 'abcdefghijklmnop'
 const MADE = '2026-12-24T00:00:00.000Z'
 let service: ReturnType<typeof fakeTeamService>
 const posts: string[] = []
+let approver = 'UANA1'
+let installTeam = 'T-ACME'
 
-// Slack as a test needs it: one workspace with Ben in it, and a record of every message.
+// Slack as a test needs it: one workspace with Ana and Ben in it, and a record of every message.
 const slack = {
   authorizeUrl: (redirect: string, state: string) => `https://slack.com/oauth/v2/authorize?redirect_uri=${encodeURIComponent(redirect)}&state=${state}`,
-  install: async () => ({ teamId: 'T-ACME', teamName: 'Acme', token: 'xoxb-fake-token', scopes: ['chat:write', 'users:read', 'users:read.email'] }),
-  lookupByEmail: async (_token: string, email: string) => ({ ok: true as const, user: { id: 'UBEN1', team_id: 'T-ACME', profile: { email } } }),
+  install: async () => ({ teamId: installTeam, teamName: installTeam === 'T-ACME' ? 'Acme' : 'Other', token: 'xoxb-fake-token', scopes: ['chat:write', 'users:read', 'users:read.email'], authedUserId: approver }),
+  lookupByEmail: async (_token: string, email: string) => ({ ok: true as const, user: { id: email.startsWith('ana') ? 'UANA1' : 'UBEN1', team_id: installTeam, profile: { email } } }),
   postDirect: async (_token: string, userId: string, text: string) => {
     posts.push(`${userId}:${text}`)
     return { ok: true as const, ts: '1' }
@@ -27,6 +29,8 @@ const over: Partial<Env> = { SLACK_NOTIFY: true, SLACK: slack, SLACK_CALLBACK_OR
 
 beforeEach(async () => {
   posts.length = 0
+  approver = 'UANA1'
+  installTeam = 'T-ACME'
   over.SLACK = slack
   service = fakeTeamService(() => Date.UTC(2026, 11, 24), false, over)
   for (const uid of ['ana', 'ben']) service.signUp(uid, 'acme.example')
@@ -42,13 +46,27 @@ afterEach(() => {
   shareFetchIs(fetch)
 })
 
-/** The owner connects, and Slack answers with the page it sends back. */
-async function connect() {
+/** Starts a connect and follows Slack's fixed callback redirect into the parsed app hand-off. */
+async function startAndCallback() {
   const started = await startSlackConnect(LINK, 'ana')
   if (!started.ok) throw new Error(started.reason)
-  const state = new URL(started.value.url).searchParams.get('state')
-  const answered = await service.request(`https://share.example/s/${LINK}/slack/callback?code=1&state=${state}`)
-  expect(answered.status).toBe(200)
+  const url = new URL(started.value.url)
+  expect(url.searchParams.get('redirect_uri')).toBe('https://share.example/slack/callback')
+  const state = url.searchParams.get('state')!
+  const answered = await service.request(`https://share.example/slack/callback?code=1&state=${encodeURIComponent(state)}`)
+  expect(answered.status).toBe(302)
+  const location = answered.headers.get('location')
+  expect(location).toBeTruthy()
+  const handoff = slackFinishIn(new URL(location!).hash)
+  expect(handoff).toEqual({ link: LINK, code: '1', state })
+  return handoff!
+}
+
+/** The owner connects, Slack redirects to the app, and the owner finishes from their session. */
+async function connect() {
+  const handoff = await startAndCallback()
+  const finished = await finishSlackConnect(handoff.link, handoff.code, handoff.state, 'ana')
+  expect(finished).toEqual({ ok: true, value: { workspace: 'Acme' } })
 }
 
 it('reads the connection as a sender is told of it, and never a token', async () => {
@@ -61,6 +79,21 @@ it('reads the connection as a sender is told of it, and never a token', async ()
   expect(JSON.stringify(await fetchSlackConnection(LINK, 'ana'))).not.toContain('xoxb')
   expect(await disconnectSlack(LINK, 'ana')).toEqual({ ok: true, value: undefined })
   expect(await fetchSlackConnection(LINK, 'ana')).toEqual({ ok: true, value: { connected: false } })
+})
+
+it('refuses finishing a connect as another account, without a session, or when another Slack user approved', async () => {
+  const handoff = await startAndCallback()
+  expect(await finishSlackConnect(handoff.link, handoff.code, handoff.state, 'ben')).toMatchObject({ ok: false, reason: 'word' })
+  expect(await finishSlackConnect(handoff.link, handoff.code, handoff.state, '')).toMatchObject({ ok: false, reason: 'word', status: 401 })
+  expect((await service.request(`https://share.example/s/${handoff.link}/slack`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'finish', code: handoff.code, state: handoff.state }) })).status).toBe(404)
+  expect(await fetchSlackConnection(LINK, 'ana')).toEqual({ ok: true, value: { connected: false } })
+
+  approver = 'UOTHER9'
+  expect(await finishSlackConnect(handoff.link, handoff.code, handoff.state, 'ana')).toMatchObject({ ok: false, reason: 'slack-owner' })
+  expect(await fetchSlackConnection(LINK, 'ana')).toEqual({ ok: true, value: { connected: false } })
+  // The refused finish spent the state, so retrying with the same state cannot connect either.
+  approver = 'UANA1'
+  expect(await finishSlackConnect(handoff.link, handoff.code, handoff.state, 'ana')).toMatchObject({ ok: false, reason: 'none' })
 })
 
 it('names only a page of Slack’s own to open, and says setup when the service has no app', async () => {

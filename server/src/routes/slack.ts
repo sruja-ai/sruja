@@ -1,21 +1,23 @@
 import { mayPublish } from '../accessRules.ts'
-import { counted as countedAddress, readToLimit, reply, type Allowed } from '../http.ts'
+import { counted as countedAddress, corsOf, readToLimit, reply, type Allowed } from '../http.ts'
 import type { ShareRecord, SlackSettlement } from '../records.ts'
-import { readSlackConnect, readSlackNotice, slackRecipientOf, slackWorkspaceOf, type SlackPending } from '../slackRules.ts'
+import { linkInState, readSlackConnect, readSlackFinish, readSlackNotice, slackRecipientOf, slackWorkspaceOf, slackInstalledBy, stateOf, type SlackPending } from '../slackRules.ts'
 import type { Env } from '../service.ts'
 import { reviewNoticeLink, reviewNoticeMessage } from '../words.ts'
 import { verifiedPerson } from './reader.ts'
 import { admitWithoutTelling, ownerWriteRefusal } from './team.ts'
 
 /*
- * `GET`, `POST` and `DELETE /s/{id}/slack`: the Slack workspace a link is connected to, the connect that starts in a window
- * Slack owns, and one private notice to a reviewer. `GET /s/{id}/slack/callback` is the page Slack sends the person back to.
- * Nothing here changes who may open the link, and no decision is made anywhere but in Sruja.
+ * `GET /slack/callback`: the fixed path Slack sends a connect back to, for every link. It exchanges nothing: it hands Slack's code
+ * and the state on to the app, which finishes the connect from the owner's own session.
+ *
+ * `GET`, `POST` and `DELETE /s/{id}/slack`: the Slack workspace a link is connected to, the connect an owner starts, the finish of
+ * it, and one private notice to a reviewer. Nothing here changes who may open the link, and no decision is made anywhere but in Sruja.
  */
 
 /** Slack's words for an installation that was granted less than a notice needs: the owner must connect again. */
 const NO_SCOPE = new Set(['missing_scope', 'no_permission', 'not_allowed_token_type', 'team_access_not_granted', 'app_access_restricted'])
-const STATE = /^[A-Za-z0-9-]{1,64}$/
+const CODE_LIMIT = 512
 
 /** The body of a POST, read up to a small limit, or `'word'` when it is not JSON. */
 async function readBody(request: Request): Promise<unknown | 'word'> {
@@ -28,22 +30,44 @@ async function readBody(request: Request): Promise<unknown | 'word'> {
   }
 }
 
-/** Where the app lives, for the link a notice carries. The default is the one the channel notices use. */
-const appOf = (env: Env): string => env.APP_ORIGIN ?? 'https://app.sruja.ai'
+/** Where the app lives, for the link a notice carries and the window a connect comes back to. The default is the one the channel notices use. */
+const appOf = (env: Env): string => (env.APP_ORIGIN ?? 'https://app.sruja.ai').trim().replace(/\/+$/, '')
+
+/** The app's address, or null where it is not one to send a window to. */
+function appOrigin(env: Env): string | null {
+  const app = appOf(env)
+  try {
+    const parsed = new URL(app)
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? app : null
+  } catch {
+    return null
+  }
+}
+
+/** Where this service can be reached for Slack's callback: a clean https origin with no path, query or fragment. */
+function callbackOrigin(env: Env): string | null {
+  const raw = (env.SLACK_CALLBACK_ORIGIN ?? '').trim().replace(/\/+$/, '')
+  if (!raw) return null
+  try {
+    const parsed = new URL(raw)
+    return parsed.protocol === 'https:' && parsed.origin === raw ? raw : null
+  } catch {
+    return null
+  }
+}
+
+const escapeAttr = (value: string): string => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 
 /**
- * The one page the service shows: the end of a connect, in the window Slack sent back. It says whether the link is connected and
- * nothing of the code, the token or the fault. Nothing on it is loaded from anywhere.
+ * The one page the service shows when a connect is not handed on: it says the link is unchanged and nothing of the code, the state
+ * or the fault. Nothing on it is loaded from anywhere.
  */
-function callbackPage(connected: boolean, back: string | null): Response {
-  const title = connected ? 'Slack connected to Sruja' : 'Slack was not connected'
-  const words = connected
-    ? 'This link can now tell its reviewers in Slack. Return to Sruja and press Check again.'
-    : 'The link is unchanged. Return to Sruja and connect again.'
+function notConnectedPage(back: string | null): Response {
+  const title = 'Slack was not connected'
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head>` +
-    `<body><h1>${title}</h1><p>${words}</p>${back === null ? '' : `<p><a href="${back}">Open Sruja</a></p>`}</body></html>`
+    `<body><h1>${title}</h1><p>The link is unchanged. Return to Sruja and connect again.</p>${back === null ? '' : `<p><a href="${escapeAttr(back)}">Open Sruja</a></p>`}</body></html>`
   return new Response(html, {
-    status: connected ? 200 : 400,
+    status: 400,
     headers: {
       'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'", 'Referrer-Policy': 'no-referrer',
       'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', Vary: 'Origin',
@@ -51,54 +75,38 @@ function callbackPage(connected: boolean, back: string | null): Response {
   })
 }
 
-/** The address the callback page offers back to the app, or null where the app's address is not one to put on a page. */
-function backTo(env: Env, name: string): string | null {
-  try {
-    const { protocol } = new URL(appOf(env))
-    return protocol === 'https:' || protocol === 'http:' ? `${appOf(env)}/#s=${name}` : null
-  } catch {
-    return null
-  }
-}
-
 /**
- * Slack's answer to a connect. The code is spent only where the state it carries is the one waiting on this link, started by its
- * owner within the last ten minutes; the link is written only where the same is still true in the transaction. Anything else is
- * the page that says nothing was connected.
+ * Slack's answer to a connect. Nobody is signed in on this page, so nothing is exchanged here: the state must be the one waiting on
+ * the link it names, started by that link's owner within the last ten minutes, and then the window is sent on to the app with the code
+ * and the state in its fragment alone, which no server is sent. The app finishes the connect from the owner's own session, and the
+ * service exchanges the code only there. Anything else is the page that says nothing was connected.
  */
-async function answerCallback(request: Request, env: Env, name: string, now: number): Promise<Response> {
+export async function slackCallback(request: Request, env: Env, allowed: Allowed, now: number): Promise<Response> {
   const asked = new URL(request.url).searchParams
   const code = asked.get('code') ?? ''
   const state = asked.get('state') ?? ''
-  const provider = env.SLACK
-  const records = env.RECORDS
-  const at = new Date(now)
-  let connected = false
-  // Nobody is signed in on this page, so it is counted by address, as an anonymous put is: one address cannot hammer the lookup.
-  const counted = env.UPLOADS ? (await env.UPLOADS.limit({ key: `slack-callback:${countedAddress(env.clientAddress(request))}` })).success : true
-  if (counted && provider && records && code !== '' && code.length <= 512 && STATE.test(state)) {
-    const record = await records.get(name).catch(() => null)
-    if (record && record.mode === 'team' && record.expiresAt.getTime() > now) {
-      const pending = await records.pendingSlackConnect(name, state, at).catch(() => null)
-      const installed = pending ? await provider.install(code, pending.redirect) : null
-      if (pending && installed && 'teamId' in installed) connected = (await records.finishSlackConnect(name, record, state, installed, pending.by, at).catch(() => 'refused')) === 'ok'
-    }
-  }
-  return callbackPage(connected, backTo(env, name))
+  const app = appOrigin(env)
+  // Counted by address, as an anonymous put is: one address cannot hammer the lookup.
+  const within = env.UPLOADS ? (await env.UPLOADS.limit({ key: `slack-callback:${countedAddress(env.clientAddress(request))}` })).success : true
+  const named = within && env.RECORDS ? linkInState(state) : null
+  const waiting = named && app !== null && code !== '' && code.length <= CODE_LIMIT ? await env.RECORDS!.pendingSlackConnect(named.id, state, new Date(now)).catch(() => null) : null
+  if (!named || !waiting || app === null) return notConnectedPage(app === null ? null : named ? `${app}/#s=${named.id}` : `${app}/`)
+  const fragment = new URLSearchParams({ 'slack-finish': '1', link: named.id, code, state })
+  return new Response(null, { status: 302, headers: { Location: `${app}/#${fragment}`, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', ...corsOf(allowed) } })
 }
 
 /** What a sender is told of the connection: the workspace's id and name, and whether it still works. Never the token. */
 function connectionOf(link: ShareRecord) {
   const installation = link.slack
+  if (installation === undefined || installation === null || !slackInstalledBy(installation, link.ownerUid)) return { connected: false, revoked: false }
   return {
-    connected: installation !== undefined && installation !== null && installation.revoked !== true,
-    revoked: installation?.revoked === true,
-    ...(installation === undefined || installation === null ? {} : { workspace: slackWorkspaceOf(installation) }),
+    connected: installation.revoked !== true,
+    revoked: installation.revoked === true,
+    workspace: slackWorkspaceOf(installation),
   }
 }
 
-export async function teamSlack(request: Request, env: Env, name: string, record: ShareRecord | null, gone: boolean, allowed: Allowed, now: number, callback: boolean): Promise<Response> {
-  if (callback) return request.method === 'GET' ? answerCallback(request, env, name, now) : reply(404, allowed, { error: 'unknown' })
+export async function teamSlack(request: Request, env: Env, name: string, record: ShareRecord | null, gone: boolean, allowed: Allowed, now: number): Promise<Response> {
   const access = await admitWithoutTelling(request, env, record, gone, now, allowed)
   if (access instanceof Response) return access
   const { record: link, who } = access
@@ -110,7 +118,7 @@ export async function teamSlack(request: Request, env: Env, name: string, record
   if (request.method === 'GET') {
     return mayPublish(link, person.uid, new Date(now)) ? reply(200, allowed, connectionOf(link)) : reply(403, allowed, { error: 'word' })
   }
-  // The owner alone connects and disconnects the workspace, as with channels.
+  // The owner alone connects, finishes and disconnects the workspace, as with channels.
   if (request.method === 'DELETE') {
     if (who.uid !== link.ownerUid) return reply(403, allowed, { error: 'word' })
     const outcome = await records.clearSlack(name, link).catch(() => null)
@@ -118,21 +126,64 @@ export async function teamSlack(request: Request, env: Env, name: string, record
   }
   if (request.method !== 'POST') return reply(404, allowed, { error: 'unknown' })
   if (env.UPLOADS && !(await env.UPLOADS.limit({ key: `slack:${person.uid}` })).success) return reply(429, allowed, { error: 'often' })
-  // Every notice is sent with an address: the person who sent it is on record.
+  // Every change here is made with an address: the person who sent it is on record.
   if (!person.email) return reply(403, allowed, { error: 'word' })
   const body = await readBody(request)
   if (body === 'word') return reply(400, allowed, { error: 'word' })
 
-  if (readSlackConnect(body) !== 'word') {
+  const connectAsked = readSlackConnect(body)
+  if (connectAsked !== 'word') {
     if (who.uid !== link.ownerUid) return reply(403, allowed, { error: 'word' })
-    const origin = (env.SLACK_CALLBACK_ORIGIN ?? '').replace(/\/+$/, '')
-    // Without the app's two halves, or without an address Slack can send the person back to, nothing starts.
-    if (!provider || !/^https:\/\/[^\s/]+/i.test(origin)) return reply(503, allowed, { error: 'setup' })
-    const pending: SlackPending = { state: crypto.randomUUID(), by: who.uid, at: new Date(now).toISOString(), redirect: `${origin}/s/${name}/slack/callback` }
+    const origin = callbackOrigin(env)
+    // Without the app's two halves, or without a clean https origin Slack can send the person back to, nothing starts.
+    if (!provider || origin === null) return reply(503, allowed, { error: 'setup' })
+    // Pin to the caller-supplied workspace id, or to the revoked workspace being reconnected (disconnect first to switch).
+    const expectedTeamId = connectAsked.teamId ?? (slackInstalledBy(link.slack, who.uid) && link.slack?.revoked === true ? link.slack.teamId : undefined)
+    const pending: SlackPending = {
+      state: stateOf(name, crypto.randomUUID()), by: who.uid, at: new Date(now).toISOString(), redirect: `${origin}/slack/callback`,
+      ...(expectedTeamId === undefined ? {} : { expectedTeamId }),
+    }
     const outcome = await records.beginSlackConnect(name, link, pending).catch(() => null)
     if (outcome === null) return reply(503, allowed, { error: 'unknown' })
     if (outcome !== 'ok') return ownerWriteRefusal(outcome, allowed)
     return reply(200, allowed, { url: provider.authorizeUrl(pending.redirect, pending.state) })
+  }
+
+  const finished = readSlackFinish(body)
+  if (finished !== 'word') {
+    // The connect is finished from the session that started it: only the owner who is still the owner can hand the code in.
+    if (who.uid !== link.ownerUid) return reply(403, allowed, { error: 'word' })
+    if (!provider) return reply(503, allowed, { error: 'setup' })
+    // Claim the waiting state atomically before calling Slack, so concurrent or replayed finishes exchange nothing.
+    const claimedPending = await records.claimSlackPending(name, link, finished.state, who.uid, new Date(now)).catch(() => null)
+    if (claimedPending === null) return reply(503, allowed, { error: 'unknown' })
+    if (claimedPending === 'gone') return reply(404, allowed, { error: 'none' })
+    if (claimedPending === 'refused') return reply(409, allowed, { error: 'none' })
+    const dropPending = () => records.clearSlackPending(name, link, claimedPending.finishId).catch(() => {})
+    // Only now is Slack's code spent, and only with the redirect the connect named.
+    const installed = await provider.install(finished.code, claimedPending.redirect).catch(() => ({ ok: false as const, reason: 'uncertain' as const }))
+    if (!('teamId' in installed)) {
+      await dropPending()
+      return reply(installed.reason === 'uncertain' ? 503 : 400, allowed, { error: installed.reason === 'uncertain' ? 'unknown' : 'word' })
+    }
+    // When the connect named an expected workspace (explicitly or when reconnecting a revoked link), Slack must confirm that exact workspace.
+    if (claimedPending.expectedTeamId !== undefined && installed.teamId !== claimedPending.expectedTeamId) {
+      await dropPending()
+      return reply(409, allowed, { error: 'slack-team' })
+    }
+    // The workspace is the owner's own: the Slack account that approved must be the one holding the owner's address there, as a full
+    // member of that workspace. A workspace nobody of this address is in is not kept, however it was approved.
+    const approver = await provider.lookupByEmail(installed.token, person.email).catch(() => ({ ok: false as const, reason: 'failed' as const }))
+    const stood = approver.ok ? slackRecipientOf(installed.teamId, person.email, approver.user) : 'slack-unmapped'
+    if (typeof stood === 'string' || stood.id !== installed.authedUserId) {
+      await dropPending()
+      return reply(409, allowed, { error: 'slack-owner' })
+    }
+    const outcome = await records.finishSlackConnect(name, link, finished.state, claimedPending.finishId, installed, who.uid, new Date(now)).catch(() => null)
+    if (outcome === null) return reply(503, allowed, { error: 'unknown' })
+    if (outcome === 'gone') return reply(404, allowed, { error: 'none' })
+    if (outcome !== 'ok') return reply(403, allowed, { error: 'word' })
+    return reply(200, allowed, { connected: true, workspace: { id: installed.teamId, name: installed.teamName, at: new Date(now).toISOString() } })
   }
 
   const asked = readSlackNotice(body)
@@ -149,9 +200,9 @@ export async function teamSlack(request: Request, env: Env, name: string, record
     return reply(409, allowed, { error: claimed.error })
   }
 
-  // The claim is kept: from here everything that happens is settled on it, whatever Slack says.
-  const settle = (outcome: SlackSettlement) => records.settleSlackNotice(name, link, asked.version, claimed.email, outcome).catch(() => {})
-  const revoke = () => records.revokeSlack(name, link).catch(() => {})
+  // The claim is kept: from here everything that happens is settled on that exact claim, installation, workspace and generation alone.
+  const settle = (outcome: SlackSettlement) => records.settleSlackNotice(name, link, asked.version, claimed.email, claimed, outcome).catch(() => {})
+  const revoke = () => records.revokeSlack(name, link, claimed.slackId, claimed.teamId).catch(() => {})
   const wordOf = (error: string | undefined, fallback: 'slack-refused' | 'slack-scope') => error !== undefined && NO_SCOPE.has(error) ? 'slack-scope' : fallback
   // A lookup that cannot be made sent nothing, so it is only a failure; a post that cannot be made may have landed, so it is uncertain.
   const looked = await provider.lookupByEmail(claimed.token, claimed.email).catch((): { ok: false; reason: 'failed'; error?: string } => ({ ok: false, reason: 'failed' }))
@@ -167,6 +218,12 @@ export async function teamSlack(request: Request, env: Env, name: string, record
   if (typeof recipient === 'string') {
     await settle({ state: 'failed' })
     return reply(409, allowed, { error: recipient })
+  }
+  // Everything the claim stood on is read once more, right before the post: a workspace disconnected, a reader taken off, a reviewer
+  // replaced or an owner changed while Slack was finding the person stops the message here.
+  if (!(await records.recheckSlackNotice(link, person, asked, claimed).catch(() => false))) {
+    await settle({ state: 'failed' })
+    return reply(409, allowed, { error: 'slack-withdrawn' })
   }
   const sent = await provider.postDirect(claimed.token, recipient.id, reviewNoticeMessage(asked.version, reviewNoticeLink(appOf(env), name, asked.version, claimed.linkMadeAt)))
     .catch(() => ({ ok: false as const, reason: 'uncertain' as const }))

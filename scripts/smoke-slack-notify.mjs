@@ -12,15 +12,15 @@ const BEN = `ben@${DOMAIN}`
 const TOKEN = 'xoxb-smoke-token'
 const APP = 'https://app.example'
 
-/** Slack as the walk needs it: one workspace with Ben in it, and every message that was asked for. */
+/** Slack as the walk needs it: one workspace with Ana and Ben in it, and every message that was asked for. */
 const fakeSlack = () => {
   const posts = []
   return {
     posts,
     provider: {
       authorizeUrl: (redirect, state) => `https://slack.com/oauth/v2/authorize?redirect_uri=${encodeURIComponent(redirect)}&state=${state}`,
-      install: async () => ({ teamId: 'T-SMOKE', teamName: 'Acme', token: TOKEN, scopes: ['chat:write', 'users:read', 'users:read.email'] }),
-      lookupByEmail: async (_token, email) => ({ ok: true, user: { id: 'UBEN1', team_id: 'T-SMOKE', profile: { email } } }),
+      install: async () => ({ teamId: 'T-SMOKE', teamName: 'Acme', token: TOKEN, scopes: ['chat:write', 'users:read', 'users:read.email'], authedUserId: 'UANA1' }),
+      lookupByEmail: async (_token, email) => ({ ok: true, user: { id: email.startsWith('ana') ? 'UANA1' : 'UBEN1', team_id: 'T-SMOKE', profile: { email } } }),
       postDirect: async (_token, userId, text) => {
         posts.push(`${userId}:${text}`)
         return { ok: true, ts: '1' }
@@ -36,12 +36,12 @@ async function join(browser, url, service, uid, phone) {
   page.setDefaultTimeout(20_000)
   const person = { page, context, errors: [], writes: [], offline: false }
   page.on('pageerror', (error) => person.errors.push(error.message))
-  await page.route('**/test-share/**', async (route) => {
+  await context.route('**/test-share/**', async (route) => {
     const asked = route.request()
     if (person.offline) return route.abort('failed')
     const path = asked.url().split('/test-share')[1]
     const isWrite = asked.method() !== 'GET'
-    if (isWrite) person.writes.push(path)
+    if (isWrite && asked.frame().page() === page) person.writes.push(path)
     const answer = await service.request(SERVICE + path, {
       method: asked.method(), headers: { Authorization: asked.headers().authorization ?? '' }, ...(isWrite ? { body: asked.postData() } : {}),
     })
@@ -56,6 +56,12 @@ async function join(browser, url, service, uid, phone) {
   })
   await context.route(`${SERVICE}/**`, async (route) => {
     const answer = await service.request(route.request().url())
+    const location = answer.headers.get('location')
+    if (answer.status === 302 && location) {
+      // Follow the callback's app hand-off onto the local Vite server serving this smoke walk.
+      const next = `${url}${new URL(location).hash}`
+      return route.fulfill({ status: 200, contentType: 'text/html', body: `<!doctype html><meta http-equiv="refresh" content="0;url=${next.replaceAll('&', '&amp;')}"><title>Sruja</title>` })
+    }
     return route.fulfill({ status: answer.status, contentType: answer.headers.get('content-type') ?? 'application/json', body: await answer.text() })
   })
   await page.goto(`${url}?example=orders`)
@@ -106,12 +112,17 @@ async function connectAndNotify(browser, url, service, slack) {
     assert.equal(slack.posts.length, 0, 'Something was told before the sender asked')
     assert.equal(await slackBlock.getByRole('button', { name: /Notify .* in Slack/ }).count(), 0, 'A reviewer could be told with no workspace')
 
-    // The owner connects: the window opens inside the press, Slack answers, and Check again brings the workspace in.
+    // The owner connects: the window opens inside the press, Slack answers through the fixed callback into the app, and Check again brings the workspace in.
+    // Real Firebase Auth persists across same-origin popups; mirror that in the test-only sessionStorage stub for the callback window.
+    await ana.context.addInitScript(() => {
+      if (!sessionStorage.getItem('smoke-user') && location.hash.includes('slack-finish=1')) sessionStorage.setItem('smoke-user', 'ana')
+    })
     const opened = ana.context.waitForEvent('page')
     await ana.act(slackBlock.getByRole('button', { name: 'Connect Slack' }))
     const popup = await opened
-    await popup.getByText('Slack connected to Sruja').waitFor()
-    assert(!/xoxb|1\.2\.3/.test(await popup.content()), 'The token or the code reached the window Slack answered')
+    await popup.getByText('Slack is connected to this link through the workspace Acme').waitFor()
+    assert(!/xoxb|1\.2\.3/.test(await popup.content()), 'The token or the code reached the finished page')
+    assert(!/1\.2\.3|slack-finish/.test(popup.url()), 'The code or hand-off remained in the popup URL')
     await slackBlock.getByText('Finish in the Slack window').waitFor()
     await ana.act(slackBlock.getByRole('button', { name: 'Check again' }))
     await slackBlock.getByText('Connected to the Slack workspace Acme').waitFor()
@@ -159,7 +170,7 @@ async function phoneWalk(browser, url, service, slack) {
     await ana.fits('phone with Slack connected')
     // The owner can disconnect; what was sent stands, and nothing more can be.
     await ana.act(slackBlock.getByRole('button', { name: 'Disconnect Slack' }))
-    await slackBlock.getByText('Slack is disconnected from this link. Messages already sent stand; nobody more is told.').waitFor()
+    await slackBlock.getByText('Slack is disconnected from this link. Messages already sent, or already handed to Slack, stand; no new notices will be sent.').waitFor()
     await slackBlock.getByRole('button', { name: 'Connect Slack' }).waitFor()
     assert.equal(await slackBlock.getByRole('button', { name: /Notify .* in Slack/ }).count(), 0, 'A reviewer could be told with no workspace')
     assert.equal(slack.posts.length, 1)

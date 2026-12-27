@@ -831,6 +831,10 @@ describe('a team link', () => {
     async beginSlackConnect() {
       return 'gone' as const
     },
+    async claimSlackPending() {
+      return 'gone' as const
+    },
+    async clearSlackPending() {},
     async finishSlackConnect() {
       return 'gone' as const
     },
@@ -838,6 +842,9 @@ describe('a team link', () => {
       return 'gone' as const
     },
     async claimSlackNotice() {
+      return false as const
+    },
+    async recheckSlackNotice() {
       return false as const
     },
     async settleSlackNotice() {},

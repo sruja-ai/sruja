@@ -204,18 +204,29 @@ December. If that is longer than was meant, `SHARE_DAYS` is the one setting.
 - **A Slack notification carries a bot token, and a page with no sign-in (27 December, #1078).** The
   token Slack issues for a link's workspace is kept on the link's Firestore document, read only by
   the service account, as a channel's webhook address is; no answer, log or browser storage carries
-  it. The page Slack sends the person back to, `/s/<name>/slack/callback`, is known by a one-time
-  `state` the service wrote for the owner who asked, good for ten minutes and spent once, and is
-  counted by address as an anonymous put is: without the state a code is not exchanged. The app is
-  asked for three scopes alone: `chat:write`, `users:read.email`, and `users:read`, which Slack's own page
-  says must be requested at the same time as `users:read.email` and which the service never calls a method
-  of, so the install screen's *View people in a workspace* buys nothing but the address lookup; the
-  person told is found by the address the review already names, and refused unless Slack returns a full
-  member of that workspace holding exactly that address. The scopes Slack says it granted are kept with
-  the installation, and a token held back one tells nobody. Nothing in it changes who may open a link.
-  Off until a Slack app exists. [The service's notes](../../server/README.md#private-slack-notification-of-a-review) say
-  the rest; an independent access review and a maintainer's approval of the credential are required
-  before it is turned on.
+  it. The fixed callback page Slack sends the browser back to, `/slack/callback`, exchanges nothing:
+  it checks the one-time `state` the service wrote for the link's owner (good for ten minutes,
+  counted by address as an anonymous put is) and redirects the code and state to the app in the URL
+  fragment alone. The app strips the fragment immediately and completes the connect with an
+  authenticated `POST /s/<name>/slack` (`action: 'finish'`) from the owner's verified session.
+  Before exchanging the code, the service atomically claims the pending state (`finishId`) so
+  concurrent or replayed finishes exchange nothing, then confirms Slack's `authed_user.id` matches
+  the owner's verified email as a full member of that workspace (and matches `expectedTeamId` when
+  provided or when reconnecting a revoked installation). Changing link ownership deletes both
+  `slack` and `slackPending` in the same transaction, and any stale grant from a previous owner is
+  refused. Each notice revalidates the claim, installation, reviewer, decision and access in a
+  transaction immediately before posting (a tiny window remains once handed to Slack), and settles
+  or revokes only the matching claim, generation, installation and workspace. The app asks for three
+  scopes alone: `chat:write`, `users:read.email`, and `users:read`, which Slack's own page says must
+  be requested at the same time as `users:read.email` and which the service never calls a method of,
+  so the install screen's *View people in a workspace* buys nothing but the address lookup; the
+  person told is found by the address the review already names, and refused unless Slack returns a
+  full member (`U…` or `W…` id) of that exact workspace (`team_id` required) holding exactly that
+  address. The scopes Slack says it granted are kept with the installation, and a token held back
+  one tells nobody. Nothing in it changes who may open a link. Off until a Slack app exists.
+  [The service's notes](../../server/README.md#private-slack-notification-of-a-review) say the rest;
+  an independent access review and a maintainer's approval of the credential are required before it
+  is turned on.
 
 ## What could not be told from the code
 
