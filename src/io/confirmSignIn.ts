@@ -4,7 +4,7 @@
  */
 
 import type { Auth, AuthProvider, UserCredential } from 'firebase/auth'
-import { noteUnsure, ofUser } from './firebaseAuth.ts'
+import { noteUnsure } from './firebaseAuth.ts'
 import type { SignedIn, UserLite } from './firebaseAuth.ts'
 import { WAIT_ASK, askShareServiceFor } from './shareRequest.ts'
 import type { Refusal } from './shareRequest.ts'
@@ -82,11 +82,13 @@ type SignInSteps = {
   authMod: AuthModule
   /** Makes everyone who asks for a token wait until this sign-in has ended. */
   holdChanges(): void
+  /** Reads who Firebase has signed in now, without telling the listeners. */
+  readCurrentUser(): Promise<SignedIn | null>
   tellCurrentUser(hdHint?: string | null, isNewSignIn?: boolean): Promise<SignedIn | null>
 }
 
 /** Opens the provider's window and has the service confirm the account. The rules for the result are the same for both providers. */
-export async function confirmSignIn(provider: SignInProvider, { auth, authMod, holdChanges, tellCurrentUser }: SignInSteps): Promise<SignedIn | null> {
+export async function confirmSignIn(provider: SignInProvider, { auth, authMod, holdChanges, readCurrentUser, tellCurrentUser }: SignInSteps): Promise<SignedIn | null> {
   const isGithub = provider === 'github'
   const { authProvider, proofOf } = isGithub ? githubSetup(authMod) : googleSetup(authMod)
   let user: UserLite | null = null
@@ -101,7 +103,7 @@ export async function confirmSignIn(provider: SignInProvider, { auth, authMod, h
     if (proof) {
       const session = await startShareSession(await user.getIdToken(), proof)
       // The answer is about this sign-in only. It must not sign out, or leave a note on, the one that replaced it.
-      if (isThisSignIn(await ofUser(auth.currentUser, null))) {
+      if (isThisSignIn(await readCurrentUser())) {
         const isRefused = !session.ok && isGithub && session.reason === 'email'
         // Without a session the account is not confirmed. The note says so after a reload too, rather than show it as personal.
         noteUnsure(pageStorage(), user.uid, !session.ok && !isRefused)

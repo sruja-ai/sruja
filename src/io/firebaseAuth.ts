@@ -116,7 +116,7 @@ function githubAccountOf(uid: string, { githubSub, githubEmail, githubCheckedAt 
 }
 
 /** Reads who a Firebase user is from the claims of their ID token. */
-export async function ofUser(user: UserLite | null, hdHint: string | null): Promise<SignedIn | null> {
+async function ofUser(user: UserLite | null, hdHint: string | null): Promise<SignedIn | null> {
   if (!user) return null
   const claims = await user
     .getIdTokenResult()
@@ -162,19 +162,19 @@ function wire(): AuthApi {
   let heldChanges = 0
   let heldChangesRead = 0
   let newestRead: Promise<SignedIn | null> = Promise.resolve(null)
+  /** Reads who Firebase has signed in now, without telling the listeners. */
+  const readCurrentUser = async (hdHint: string | null = null, uid = auth.currentUser?.uid): Promise<SignedIn | null> => {
+    heldChangesRead = heldChanges
+    const next = await ofUser(auth.currentUser, auth.currentUser?.uid === uid ? hdHint : null)
+    // Another user or token can arrive during the read, which then describes the one before it.
+    return heldChangesRead === heldChanges ? next : readCurrentUser(hdHint, uid)
+  }
   /**
    * Reads who Firebase has signed in now and tells the listeners if that changed, or always with `isNewSignIn`. Only the
    * newest read tells, and an older one returns what that finds. `hdHint` is the Workspace the service just gave for this user.
    */
   const tellCurrentUser = (hdHint: string | null = null, isNewSignIn = false): Promise<SignedIn | null> => {
-    const uid = auth.currentUser?.uid
-    const readUser = async (): Promise<SignedIn | null> => {
-      heldChangesRead = heldChanges
-      const next = await ofUser(auth.currentUser, auth.currentUser?.uid === uid ? hdHint : null)
-      // Another user or token can arrive during the read, which then describes the one before it.
-      return heldChangesRead === heldChanges ? next : readUser()
-    }
-    const read: Promise<SignedIn | null> = readUser().then((next) => {
+    const read: Promise<SignedIn | null> = readCurrentUser(hdHint).then((next) => {
       if (read !== newestRead) return newestRead
       if (isNewSignIn || JSON.stringify(next) !== JSON.stringify(who)) tell(next)
       return next
@@ -221,7 +221,7 @@ function wire(): AuthApi {
       throw new SignInError('no-connection', provider)
     })
     signInsRunning++
-    const signingIn = confirmSignIn(provider, { auth, authMod, holdChanges, tellCurrentUser }).finally(() => {
+    const signingIn = confirmSignIn(provider, { auth, authMod, holdChanges, readCurrentUser, tellCurrentUser }).finally(() => {
       if (--signInsRunning > 0) return
       isChangeHeld = false
       if (heldChangesRead !== heldChanges) void tellCurrentUser()

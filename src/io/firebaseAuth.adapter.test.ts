@@ -463,6 +463,21 @@ describe('a GitHub sign-in', () => {
     expect(ownerOf(api.current())).toBe('one example.org')
   })
 
+  it.each(['one', 'two'])('does not sign out Google user %s who replaced a refused GitHub one while its claims were read', async (uid) => {
+    const { api, user, answer, result, replaceWith, refuse, signOut } = await waitingForSession('github')
+    const claimsRead = promiseGate()
+    const readsBefore = user.getIdTokenResult.mock.calls.length
+    user.getIdTokenResult.mockImplementationOnce(() => claimsRead.promise.then(() => ({ claims: confirmed })))
+    refuse()
+    answer.resolve()
+    await vi.waitFor(() => expect(user.getIdTokenResult).toHaveBeenCalledTimes(readsBefore + 1))
+    replaceWith(account(uid, googleClaims))
+    claimsRead.resolve()
+    expect(await result).toBeNull()
+    expect(signOut).not.toHaveBeenCalled()
+    expect(ownerOf(api.current())).toBe(`${uid} example.org`)
+  })
+
   it('gives out no token of a new sign-in before the listeners know of it', async () => {
     const { api, answer, result } = await waitingForSession('github', account('one', googleClaims))
     const given = vi.fn<(owner: string | null) => void>()
