@@ -74,7 +74,7 @@ describe('VersionReviewHandoff', () => {
   it('handles Teams share open and blocked popups with the pinned link and without implying a post was sent', () => {
     accessState.value = { status: 'ready', refusal: null, heard: { part: 'publisher', audience: 'workspace' } }
     const popup = { opener: {} as unknown }
-    const openSpy = vi.fn(() => popup)
+    const openSpy = vi.fn((_url: string): typeof popup | null => popup)
     vi.stubGlobal('window', { location: { href: 'https://app.sruja.ai/' }, open: openSpy })
 
     panel.draw()
@@ -87,7 +87,7 @@ describe('VersionReviewHandoff', () => {
     expect(popup.opener).toBeNull()
     expect(textOf(panel.draw())).toContain('Nothing is posted until you send it there.')
 
-    openSpy.mockReturnValueOnce(null as unknown as typeof popup)
+    openSpy.mockReturnValueOnce(null)
     panel.click('Share to Teams')
     expect(textOf(panel.draw())).toContain('Your browser blocked the Teams window. Your review request is still saved.')
   })
