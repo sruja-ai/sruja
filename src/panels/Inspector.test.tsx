@@ -205,6 +205,22 @@ describe('the form of what is selected', () => {
     useUi.setState({ panelOpen: true, tab: 'properties', selected: { nodes: [], edges: [] }, toasts: [] })
   })
 
+  it('distinguishes an unknown retry policy from zero and lets the author clear either count', () => {
+    const id = 'svc1->db1'
+    useUi.setState({ selected: { nodes: [], edges: [id] } })
+    const inspector = () => renderToStaticMarkup(<Inspector />)
+    for (const retries of [3, 0]) {
+      useDiagram.getState().updateConnection(id, { retries })
+      expect(inspector()).toContain('aria-label="Clear Retries"')
+      useDiagram.getState().updateConnection(id, {}, ['retries'])
+      expect(inspector()).not.toContain('aria-label="Clear Retries"')
+      expect(inspector()).toContain('Leave blank if unknown')
+      expect(useDiagram.getState().model.edges[0]!.props).not.toHaveProperty('retries')
+      useDiagram.getState().undo()
+      expect(useDiagram.getState().model.edges[0]!.props.retries).toBe(retries)
+    }
+  })
+
   it('asks about the comments of a connection once, whatever the packs put on its form', () => {
     useUi.setState({ selected: { nodes: [], edges: ['svc1->db1'] } })
 

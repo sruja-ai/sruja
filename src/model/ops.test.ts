@@ -84,14 +84,14 @@ describe('addConnection', () => {
 
     const next = addConnection(withBlocks, 'svc1', 'db1', packs)
 
-    expect(next.edges).toEqual([{ id: 'e1', from: 'svc1', to: 'db1', props: { call: 'sync', timeoutMs: null, retries: 0, circuitBreaker: false } }])
+    expect(next.edges).toEqual([{ id: 'e1', from: 'svc1', to: 'db1', props: { call: 'sync', timeoutMs: null, circuitBreaker: false } }])
     expect(addConnection(next, 'db1', 'svc1', packs).edges.map((e) => e.id)).toEqual(['e1', 'e2'])
   })
 
   it('says what the new connection does, where the packs say what usually comes after the block at its tail', () => {
     const drawn = model([node('svc', 'service'), node('q', 'queue'), node('cache', 'cache'), node('worker', 'service'), node('person', 'user'), node('phone', 'client')])
     const lineFrom = (from: string, to: string) => addConnection(drawn, from, to, packs).edges.at(-1)?.props
-    const plain = { call: 'sync', timeoutMs: null, retries: 0, circuitBreaker: false }
+    const plain = { call: 'sync', timeoutMs: null, circuitBreaker: false }
 
     // A line from a service to a queue sends, one from a queue to a service is taken, and one to a cache reads.
     expect(lineFrom('svc', 'q')).toEqual({ ...plain, call: 'async', interaction: 'sends' })

@@ -114,14 +114,14 @@ export function LinkForm({ id }: { id: string }) {
           {section.fields.map((field) => {
             const evidence = edge.evidence?.[field.key]
             // A missing count is shown empty, not as 0, so that entering 0 is an edit that records it.
-            const isUnrecorded = field.key === 'retries' && field.type === 'number' && !hasRecordedRetries(edge)
+            const retryCount = field.key === 'retries' && field.type === 'number'
             return (
               <div key={field.key} className="field-with-evidence" data-review-field={reviewField === field.key || undefined}>
                 <PropertyField
-                  field={isUnrecorded ? { ...field, nullable: true } : field}
-                  value={isUnrecorded ? null : shown(field.key)}
+                  field={retryCount ? { ...field, nullable: true } : field}
+                  value={retryCount && !hasRecordedRetries(edge) ? null : shown(field.key)}
                   onChange={(value: JsonValue) => set(field.key, value)}
-                  state={stateOf(field.key)}
+                  state={retryCount ? undefined : stateOf(field.key)}
                 />
                 {reviewField === field.key && <BackToReviewSkip />}
                 {evidence && <EvidenceLine entry={evidence} what={field.label} onConfirm={() => confirmEvidence(id, field.key)} />}
