@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isLinkMadeAt, sharedLinkIn } from './shareAddress.ts'
+import { findingIn, isLinkMadeAt, sharedLinkIn } from './shareAddress.ts'
 import { versionLinkTo } from './versionLink.ts'
 
 const ID = 'abcdefghijklmnop'
@@ -34,6 +34,57 @@ describe('exact version team links', () => {
     expect(versionLinkTo('https://app.sruja.ai/', ID, Number.MAX_SAFE_INTEGER + 1, MADE)).toBeNull()
     expect(versionLinkTo('https://app.sruja.ai/', ID, 1, '')).toBeNull()
     expect(versionLinkTo('https://app.sruja.ai/', ID, 1, 'not-a-timestamp')).toBeNull()
+  })
+
+  it('builds a link to one finding of the version that carries only the ids, and reads it back', () => {
+    const page = `https://app.sruja.ai/?token=secret#s=${ID}&k=${KEY}`
+    const link = versionLinkTo(page, ID, 2, MADE, { diagram: 'd-main', rule: 'core:noTimeout', target: 'svc 1&2' })
+    expect(link).toBe(`https://app.sruja.ai/#s=${ID}&v=2&m=${MADE_ENC}&d=d-main&r=core%3AnoTimeout&t=svc%201%262`)
+    expect(findingIn(new URL(link!).hash)).toEqual({ diagram: 'd-main', rule: 'core:noTimeout', target: 'svc 1&2' })
+    // A version of one diagram has no diagram id: nothing says one, and the one opened is the one asked about.
+    const single = versionLinkTo('https://app.sruja.ai/', ID, 1, MADE, { diagram: null, rule: 'noTimeout', target: 'db1' })
+    expect(single).toBe(`https://app.sruja.ai/#s=${ID}&v=1&m=${MADE_ENC}&r=noTimeout&t=db1`)
+    expect(findingIn(new URL(single!).hash)).toEqual({ diagram: null, rule: 'noTimeout', target: 'db1' })
+  })
+
+  it('returns null for a finding with an empty, too long or control-bearing id, and for no finding at all', () => {
+    const finding = { diagram: 'd-main', rule: 'noTimeout', target: 'db1' }
+    expect(versionLinkTo('https://app.sruja.ai/', ID, 1, MADE, { ...finding, rule: '' })).toBeNull()
+    expect(versionLinkTo('https://app.sruja.ai/', ID, 1, MADE, { ...finding, target: '' })).toBeNull()
+    expect(versionLinkTo('https://app.sruja.ai/', ID, 1, MADE, { ...finding, diagram: '' })).toBeNull()
+    expect(versionLinkTo('https://app.sruja.ai/', ID, 1, MADE, { ...finding, rule: 'x'.repeat(201) })).toBeNull()
+    expect(versionLinkTo('https://app.sruja.ai/', ID, 1, MADE, { ...finding, target: 'a\u0000b' })).toBeNull()
+    expect(versionLinkTo('https://app.sruja.ai/', ID, 1, MADE, { ...finding, rule: 'x'.repeat(200) })).not.toBeNull()
+  })
+
+  it('names no finding in an old link, a sealed link, or one that names none', () => {
+    expect(findingIn(`#s=${ID}&v=2&m=${MADE_ENC}`)).toBeNull()
+    expect(findingIn(`#s=${ID}&v=3&m=${MADE_ENC}&d=main&b=api`)).toBeNull()
+    expect(findingIn(`#s=${ID}`)).toBeNull()
+    expect(findingIn(`#s=${ID}&k=${KEY}`)).toBeNull()
+    expect(findingIn('')).toBeNull()
+  })
+
+  it('says malformed, and not another finding, where the finding part is not whole', () => {
+    for (const hash of [
+      `#s=${ID}&v=1&m=${MADE_ENC}&r=noTimeout`,
+      `#s=${ID}&v=1&m=${MADE_ENC}&t=db1`,
+      `#s=${ID}&v=1&m=${MADE_ENC}&r=&t=db1`,
+      `#s=${ID}&v=1&m=${MADE_ENC}&r=noTimeout&t=`,
+      `#s=${ID}&v=1&m=${MADE_ENC}&d=&r=noTimeout&t=db1`,
+      `#s=${ID}&v=1&m=${MADE_ENC}&r=noTimeout&r=other&t=db1`,
+      `#s=${ID}&v=1&m=${MADE_ENC}&r=noTimeout&t=db1&t=api`,
+      `#s=${ID}&v=1&m=${MADE_ENC}&d=d-main&t=db1&t=api`,
+      `#s=${ID}&v=1&m=${MADE_ENC}&d=a&d=b&r=noTimeout&t=db1`,
+      `#s=${ID}&v=1&m=${MADE_ENC}&r=noTimeout&t=${encodeURIComponent('x'.repeat(201))}`,
+      `#s=${ID}&v=1&m=${MADE_ENC}&r=${encodeURIComponent('bad\nrule')}&t=db1`,
+      // A finding of no exact version: the latest is never to be opened in its place.
+      `#s=${ID}&r=noTimeout&t=db1`,
+      `#s=${ID}&v=1&r=noTimeout&t=db1`,
+      `#s=${ID}&k=${KEY}&v=1&m=${MADE_ENC}&r=noTimeout&t=db1`,
+    ]) {
+      expect(findingIn(hash), hash).toBe('malformed')
+    }
   })
 
   it('parses valid pinned team version links as well as ordinary unversioned and sealed links', () => {

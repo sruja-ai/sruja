@@ -4,7 +4,8 @@ import { shareFetchIs, shareServiceIs } from '../io/share.ts'
 import { encryptShare } from '../io/shareCrypto.ts'
 import { followPageLinks } from '../io/startup.ts'
 import type { StorageLike } from '../io/storage.ts'
-import { model, node } from '../testing/fixtures.ts'
+import { mergeFindings, presentationKey, runRules } from '../rules/engine.ts'
+import { edge, model, node } from '../testing/fixtures.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { teamOriginOf } from './teamOrigin.ts'
@@ -231,5 +232,118 @@ describe('opening an exact version team link', () => {
     await followPageLinks({ hash: `#s=${LINK}&v=1&m=${MADE_A_ENC}`, search: '' }, takeOut)
     expect(takeOut).not.toHaveBeenCalled()
     expect(useUi.getState().toasts.map((one) => one.message).join(' ')).toContain('Sign in to open this team link')
+  })
+
+  /** A link to one finding of a version: `&r=<rule>&t=<target>` after the pin, with `&d=` naming the diagram in the file. */
+  describe('a link to one finding of an exact version', () => {
+    const ORDERS = model([{ ...node('svc1', 'service'), name: 'Orders' }, { ...node('db1', 'database'), name: 'Ledger' }], [edge('svc1', 'db1', {}, 'svc1->db1')])
+    const VERSION = {
+      version: 2,
+      systems: [],
+      diagrams: [
+        { id: 'd-main', name: 'Checkout', model: ORDERS },
+        { id: 'd-leaf', name: 'Leaf', model: model([{ ...node('leaf1', 'service'), name: 'Leaf' }, node('db2', 'database')], [edge('leaf1', 'db2', {}, 'leaf1->db2')]) },
+      ],
+    }
+    /** The card on screen asking `rule` about `target` in the open diagram, by its key. */
+    const cardAsking = (rule: string, target: string) =>
+      presentationKey(mergeFindings(runRules(useDiagram.getState().model, useDiagram.getState().packs, { includeDismissed: true })).find((card) => card.findings.some((f) => f.ruleId === rule && f.targetId === target))!)
+    const versionAt = (diagram: unknown) => jsonResponse({ diagram, version: 1, linkMadeAt: MADE_A, note: '', publishedAt: MADE_A, publishedBy: 'pub@acme.example', summary: '' })
+    const finding = (rule: string, target: string, diagram = 'd-main') => `#s=${LINK}&v=1&m=${MADE_A_ENC}&d=${diagram}&r=${rule}&t=${target}`
+
+    beforeEach(() => {
+      shareFetchIs(async (input) => (String(input).endsWith(`/s/${LINK}/versions/1`) ? versionAt(VERSION) : jsonResponse({ error: 'none' }, 404)))
+      useUi.setState({ reviewReturn: null, reviewFocus: null, reviewOpen: [], reviewScope: 'system', reviewDeploymentOpen: false, panelOpen: false, selected: { nodes: [], edges: [] } })
+    })
+
+    it('opens the version with its target selected, the review open, and the review landing on the card that asks it', async () => {
+      const takeOut = vi.fn()
+      expect(await followPageLinks({ hash: finding('core-single-instance-service', 'svc1'), search: '' }, takeOut)).toEqual({ talk: false, opened: true })
+      expect(takeOut).toHaveBeenCalledWith('', false)
+      expect(useDiagrams.getState().name).toBe('Checkout (version 1)')
+      const key = cardAsking('core-single-instance-service', 'svc1')
+      expect(useUi.getState()).toMatchObject({
+        tab: 'review',
+        panelOpen: true,
+        reviewScope: 'diagram',
+        selected: { nodes: ['svc1'], edges: [] },
+        reviewOpen: [key],
+        reviewReturn: { key, followed: { key: 'core-single-instance-service:svc1', about: 'Orders' }, order: [] },
+        reviewFocus: { target: 'svc1', keys: [key], byKeys: false },
+      })
+      expect(useUi.getState().toasts.filter((one) => one.tone !== 'success')).toEqual([])
+    })
+
+    it('selects a connection the finding is about the same way', async () => {
+      await followPageLinks({ hash: finding('core-no-timeout', 'svc1->db1'), search: '' }, vi.fn())
+      expect(useUi.getState().selected).toEqual({ nodes: [], edges: ['svc1->db1'] })
+      expect(useUi.getState().reviewReturn?.followed.about).toBe('Orders → Ledger')
+      expect(cardAsking('core-no-timeout', 'svc1->db1')).toBe(useUi.getState().reviewReturn?.key)
+    })
+
+    it('lands in the diagram the finding is in, by the id it has in the file, which is not the one the copy was given', async () => {
+      await followPageLinks({ hash: finding('core-single-instance-service', 'leaf1', 'd-leaf'), search: '' }, vi.fn())
+      expect(useDiagrams.getState().name).toBe('Leaf')
+      expect(useDiagrams.getState().id).not.toBe('d-leaf')
+      expect(useUi.getState().selected).toEqual({ nodes: ['leaf1'], edges: [] })
+      expect(useUi.getState().reviewReturn?.followed.key).toBe('core-single-instance-service:leaf1')
+    })
+
+    it('says so and selects the target where the version does not ask that question, and opens the review on nothing else', async () => {
+      await followPageLinks({ hash: finding('core-no-timeout', 'svc1'), search: '' }, vi.fn())
+      expect(useUi.getState()).toMatchObject({ tab: 'review', panelOpen: true, selected: { nodes: ['svc1'], edges: [] }, reviewReturn: null })
+      expect(useUi.getState().toasts.filter((one) => one.tone !== 'success').map((one) => one.message)).toEqual(['Version 1 does not ask that question. The block it was about is selected.'])
+    })
+
+    it('says so where neither the question nor what it was about is in the version', async () => {
+      await followPageLinks({ hash: finding('core-single-instance-service', 'gone'), search: '' }, vi.fn())
+      expect(useUi.getState()).toMatchObject({ tab: 'review', panelOpen: true, selected: { nodes: [], edges: [] }, reviewReturn: null })
+      expect(useUi.getState().toasts.filter((one) => one.tone !== 'success').map((one) => one.message)).toEqual(['Version 1 does not ask that question, and the block or connection it was about is not in it either.'])
+    })
+
+    it('lands on a question the version put aside, where its card stands', async () => {
+      shareFetchIs(async () => versionAt({ ...VERSION, diagrams: [{ ...VERSION.diagrams[0]!, model: { ...ORDERS, dismissed: ['core-single-instance-service:svc1'] } }, VERSION.diagrams[1]!] }))
+      await followPageLinks({ hash: finding('core-single-instance-service', 'svc1'), search: '' }, vi.fn())
+      expect(useUi.getState().reviewReturn?.followed.key).toBe('core-single-instance-service:svc1')
+      expect(useUi.getState().reviewReturn?.key).toBe(cardAsking('core-single-instance-service', 'svc1'))
+      expect(useUi.getState().toasts.filter((one) => one.tone !== 'success')).toEqual([])
+    })
+
+    it('opens the version and says the diagram is not in it, landing on nothing', async () => {
+      await followPageLinks({ hash: finding('core-single-instance-service', 'svc1', 'd-missing'), search: '' }, vi.fn())
+      expect(useDiagrams.getState().name).toBe('Checkout (version 1)')
+      expect(useUi.getState().reviewReturn).toBeNull()
+      expect(useUi.getState().selected).toEqual({ nodes: [], edges: [] })
+      expect(useUi.getState().toasts.filter((one) => one.tone !== 'success').map((one) => one.message)).toEqual(['That diagram is not in the version the link opened, so its question cannot be shown.'])
+    })
+
+    it('opens the version, and says so, where the finding the link names cannot be read', async () => {
+      for (const hash of [`#s=${LINK}&v=1&m=${MADE_A_ENC}&r=core-single-instance-service`, `#s=${LINK}&v=1&m=${MADE_A_ENC}&d=d-main&t=svc1&t=db1`]) {
+        useUi.setState({ toasts: [] })
+        expect(await followPageLinks({ hash, search: '' }, vi.fn())).toEqual({ talk: false, opened: true })
+        expect(useDiagrams.getState().name).toMatch(/^Checkout \(version 1\)/)
+        expect(useUi.getState().reviewReturn).toBeNull()
+        expect(useUi.getState().toasts.filter((one) => one.tone !== 'success').map((one) => one.message)).toEqual(['The link names a question that could not be read, so the version is shown without it.'])
+      }
+    })
+
+    it('lands on nothing, and says nothing of a finding, for an old link: a version alone, or one naming a diagram and a block', async () => {
+      await followPageLinks({ hash: `#s=${LINK}&v=1&m=${MADE_A_ENC}`, search: '' }, vi.fn())
+      expect(useUi.getState().reviewReturn).toBeNull()
+      expect(useUi.getState().toasts.filter((one) => one.tone !== 'success')).toEqual([])
+      await followPageLinks({ hash: `#s=${LINK}&v=1&m=${MADE_A_ENC}&d=d-leaf&b=db2`, search: '' }, vi.fn())
+      expect(useDiagrams.getState().name).toMatch(/^Leaf/)
+      expect(useUi.getState().selected).toEqual({ nodes: ['db2'], edges: [] })
+      expect(useUi.getState().reviewReturn).toBeNull()
+      expect(useUi.getState().toasts.filter((one) => one.tone !== 'success')).toEqual([])
+    })
+
+    it('lands on nothing where the version did not open', async () => {
+      shareFetchIs(async () => jsonResponse({ error: 'restricted' }, 403))
+      await followPageLinks({ hash: finding('core-single-instance-service', 'svc1'), search: '' }, vi.fn())
+      expect(useUi.getState().reviewReturn).toBeNull()
+      expect(useUi.getState().reviewFocus).toBeNull()
+      expect(useUi.getState().toasts.filter((one) => one.tone !== 'success').map((one) => one.message)).toEqual(['Ask the owner to add you as a reader of this team link.'])
+    })
   })
 })

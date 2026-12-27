@@ -17,6 +17,8 @@ import { QuestionRecords } from './QuestionRecords.tsx'
 import { PolicyControl } from './PolicyControl.tsx'
 import { accountWords } from './reviewReturn.ts'
 import { CopyAgentContext } from './CopyAgentContext.tsx'
+import { CopyFindingLink } from './CopyFindingLink.tsx'
+import type { LinkToFinding } from './useFindingLinks.ts'
 import type { ReturnAccount } from '../state/uiReview.ts'
 import './finding-details.css'
 
@@ -37,6 +39,7 @@ export function FindingCard({
   answer,
   leave,
   account,
+  linkTo,
 }: {
   /** Whether the list of what it is about is open. */
   open: boolean
@@ -68,6 +71,8 @@ export function FindingCard({
   leave: (finding: Finding) => void
   /** What is said at the head of the card of what became of the question the review left from, where the review lands on this card. */
   account?: ReturnAccount
+  /** The link to one finding of the published version the diagram came from: given for a finding the version asks, null for one it does not. Left out where the diagram came from no team link. */
+  linkTo?: LinkToFinding
 }) {
   const flow = useReactFlow()
   const model = useDiagram((state) => state.model)
@@ -82,6 +87,8 @@ export function FindingCard({
   // A question asked of several things opens to list them. One put aside starts open, so each can be brought back.
   const several = question.findings.length > 1
   const shown = putAside || open
+  // The link to this finding of the published version: a card about several things offers it on each row instead, for a link names one.
+  const link = several ? null : linkTo?.(question.findings[0]!) ?? null
   const { setDismissed, setDismissalNote, addComment, removeComment } = useDiagram.getState()
   const { toast } = useUi.getState()
   // The words being written are kept in the review's store, by the key the comment would be kept under: in a phone window
@@ -188,6 +195,7 @@ export function FindingCard({
         </button>
         {!answer && (
           <div className="finding__actions">
+            {link !== null && <CopyFindingLink link={link} label="Copy link to this finding" />}
             <CopyAgentContext
               gather={async () => {
                 const { questionAgentContext } = await import('../io/agentContext.ts')
@@ -278,7 +286,7 @@ export function FindingCard({
         </div>
       )}
       <QuestionRecords question={question} />
-      {several && shown && <QuestionTargets question={question} nameOf={nameOf} putAside={putAside} marked={marked ? markedRow : undefined} leave={leave} />}
+      {several && shown && <QuestionTargets question={question} nameOf={nameOf} putAside={putAside} marked={marked ? markedRow : undefined} leave={leave} linkTo={linkTo} />}
       {putAside && (
         <TextField
           label="Why was this put aside?"
@@ -334,7 +342,7 @@ export function AccountStatus({ account }: { account: ReturnAccount }) {
  * The things a question is about when there are several: each by name, to be chosen on the canvas,
  * and each with its own way to be put aside, or brought back.
  */
-export function QuestionTargets({ question, nameOf, putAside, marked, leave }: { question: Question; nameOf: (id: string) => string; putAside: boolean; marked?: string; leave: (finding: Finding) => void }) {
+export function QuestionTargets({ question, nameOf, putAside, marked, leave, linkTo }: { question: Question; nameOf: (id: string) => string; putAside: boolean; marked?: string; leave: (finding: Finding) => void; linkTo?: LinkToFinding }) {
   const flow = useReactFlow()
   const model = useDiagram((state) => state.model)
   const { setDismissed } = useDiagram.getState()
@@ -345,6 +353,7 @@ export function QuestionTargets({ question, nameOf, putAside, marked, leave }: {
       {question.findings.map((finding) => {
         const name = nameOf(finding.targetId)
         const key = findingKey(finding)
+        const link = linkTo?.(finding) ?? null
         return (
           <li key={finding.targetId} className={marked === finding.targetId ? 'finding__target-row is-marked' : 'finding__target-row'}>
             <button
@@ -355,6 +364,7 @@ export function QuestionTargets({ question, nameOf, putAside, marked, leave }: {
             >
               {name}
             </button>
+            {link !== null && <CopyFindingLink link={link} label={`Copy link to the question about ${name}`} compact />}
             {putAside ? (
               <button
                 type="button"

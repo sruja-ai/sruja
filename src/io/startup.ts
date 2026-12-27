@@ -21,7 +21,8 @@ import { tellLeftOut, tellOverBlockLimit } from './importExport.ts'
 import { packRefsOf } from '../packs/registry.ts'
 import { exampleLinkIn, talkAskedIn, withoutExample } from './exampleLink.ts'
 import { landAt } from './landAt.ts'
-import { linkTargetIn, sharedLinkIn } from './share.ts'
+import { linkTargetIn, sharedLinkIn, findingIn } from './share.ts'
+import { FINDING_UNREADABLE, landOnFinding } from './landFinding.ts'
 import type { SlackFinishOutcome } from './linkSlack.ts'
 import { slackFinishIn } from './slackFinishAddress.ts'
 import { withToken } from './withToken.ts'
@@ -84,13 +85,19 @@ export async function followPageLinks(address: { hash: string; search: string },
     const reply = await withToken((token) => finishSlackConnect(finish.link, finish.code, finish.state, token))
     return { talk: false, opened: false, slack: slackFinishOutcome(reply, finish) }
   }
-  if (sharedLinkIn(address.hash)) {
+  const link = sharedLinkIn(address.hash)
+  if (link) {
     const before = useDiagrams.getState().id
     await followSharedLink(address.hash, () => takeOutOfAddress(withoutExample(address.search), false))
     // Not where nothing was opened: a talk would then start on the person's own diagram.
     const opened = useDiagrams.getState().id !== before
+    // A link to one exact version may name one finding of it (`&r=`, `&t=`): the review opens at its card, and nothing else is landed on.
+    const finding = findingIn(address.hash)
+    const version = link.key === null ? link.version : undefined
+    if (opened && finding !== null && finding !== 'malformed' && version !== undefined) await landOnFinding(finding, version)
+    if (opened && finding === 'malformed') useUi.getState().toast('info', FINDING_UNREADABLE)
     // A share link may name one diagram of the file and one block on it (`&d=`, `&b=`): land there.
-    const here = linkTargetIn(address.hash)
+    const here = finding === null ? linkTargetIn(address.hash) : null
     if (opened && here) {
       await landAt(here)
       if (here.lens) visitLens(here.lens, true)

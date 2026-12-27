@@ -7,12 +7,14 @@ import { presentationKey } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
 import { severityLabel } from '../rules/severity.ts'
 import type { Finding, Severity } from '../rules/types.ts'
+import type { ChildQuestionLink } from '../io/systemReview.ts'
 import { moveApart } from '../state/overlaps.ts'
 import { useUi } from '../state/ui.ts'
 import type { ReviewFocus } from '../state/ui.ts'
 import type { ReturnAccount } from '../state/uiReview.ts'
 import { FindingCard } from './FindingCard.tsx'
 import { toggled } from './reviewWords.ts'
+import type { LinkToFinding } from './useFindingLinks.ts'
 
 type JumpAction = { label: string; ariaLabel: string; onJump: () => void }
 
@@ -77,6 +79,7 @@ export function DeploymentAssumptions({
   wordsFor,
   leaveFrom,
   blockerMark,
+  linkTo,
 }: {
   count: number
   expanded: boolean
@@ -93,6 +96,7 @@ export function DeploymentAssumptions({
   wordsFor: (key: string) => ReturnAccount | undefined
   leaveFrom: (question: Question) => (finding: Finding) => void
   blockerMark?: { key: string; targetId: string; token: number }
+  linkTo?: LinkToFinding
 }) {
   return (
     <section className="review__aside review__deployment" aria-label="Questions about running it">
@@ -130,12 +134,39 @@ export function DeploymentAssumptions({
                   revealReason={jumped ? blockerMark.token : undefined}
                   account={words}
                   leave={leaveFrom(question)}
+                  linkTo={linkTo}
                 />
               )
             })}
           </ul>
         </>
       )}
+    </section>
+  )
+}
+
+/**
+ * The children that ask something of their own, pointed at from here. These are derived, and asked by no rule: they never
+ * count towards this diagram's questions, the totals, the dismissal records or the review statistics, or the child's
+ * questions would be counted twice. Following one opens the child, the way zooming into its block does.
+ */
+export function DiagramsInside({ links, open }: { links: readonly ChildQuestionLink[]; open: (blockId: string) => void }) {
+  return (
+    <section className="review__aside" aria-label="Diagrams inside">
+      <ul className="review__list">
+        {links.map((link) => (
+          <li key={link.diagramId} className="finding is-info">
+            <button type="button" className="finding__main" aria-label={`Open ${link.name}`} onClick={() => open(link.blockId)}>
+              <span className="finding__top">
+                <span className="finding__severity">{severityLabel('info')}</span>
+              </span>
+              <span className="finding__question">
+                {link.name} has {link.count} open {link.count === 1 ? 'question' : 'questions'}.
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }

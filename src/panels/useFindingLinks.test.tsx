@@ -1,0 +1,157 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { panelReactHooks, panelTest } from '../testing/panelTest.ts'
+import { firebaseAuth, firebaseAuthIs, onSignInChange } from '../io/firebaseAuth.ts'
+import { sendTeamShare } from '../io/teamPublish.ts'
+import { fetchLinkFeedback } from '../io/teamFeedback.ts'
+import { shareFetchIs, shareServiceIs } from '../io/share.ts'
+import type { StorageLike } from '../io/storage.ts'
+import { mergeFindings, runRules } from '../rules/engine.ts'
+import type { Finding } from '../rules/types.ts'
+import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
+import { forgetOrigin } from '../state/teamLinks.ts'
+import { useDiagram } from '../state/store.ts'
+import { useUi } from '../state/ui.ts'
+import { edge, model, node } from '../testing/fixtures.ts'
+import { fakeTeamService } from '../testing/teamService.ts'
+import { FindingCard } from './FindingCard.tsx'
+import { useFindingLinks, type LinkToFinding } from './useFindingLinks.ts'
+
+/*
+ * What the review is offered for a link to one finding: the card draws the way only where the version asks that finding, and
+ * the hook that reads the version does so for the signed-in account, from the diagram's own origin.
+ */
+
+vi.mock('react/jsx-dev-runtime', { spy: true })
+vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import('@xyflow/react')>()), useReactFlow: () => ({}) }))
+vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
+
+const LINK = 'abcdefghijklmnop'
+const ORIGINAL = firebaseAuth()
+const named = (id: string, name: string) => ({ ...node(id, 'service'), name })
+const ORDERS = model([named('api', 'Orders API'), named('ledger', 'Ledger')], [edge('api', 'ledger', {}, 'call')])
+const VERSION = { version: 2, diagrams: [{ id: 'orders', name: 'Orders', model: ORDERS }] }
+let openId = ''
+let madeAt = ''
+let finding: Finding | null = null
+/** Draws one button carrying what the hook gives for `finding`, or nothing where it gives nothing. */
+function Probe() {
+  const linkTo = useFindingLinks(openId)
+  const link = finding === null ? null : linkTo(finding)
+  return link === null ? <p>nothing</p> : <button data-link={link}>link</button>
+}
+
+const panel = panelTest(() => renderToStaticMarkup(<Probe />))
+vi.mock('react', async (original) => ({
+  ...(await original<typeof import('react')>()),
+  ...panelReactHooks(() => panel.slots(), { ref: true, callback: true }),
+}))
+
+function fakeStorage(): StorageLike {
+  const entries = new Map<string, string>()
+  return { getItem: (key) => entries.get(key) ?? null, setItem: (key, value) => void entries.set(key, value), removeItem: (key) => void entries.delete(key) }
+}
+
+/** A signed-in account standing in for Firebase, which tells its listeners as `firebaseAuthIs` swaps it. */
+const auth = (uid: string | null) =>
+  ({ ...ORIGINAL, available: true, current: () => (uid === null ? null : { uid, email: null, hd: null }), idToken: async () => uid, whenChanged: (listen: (who: unknown) => void) => onSignInChange(listen as never) }) as unknown as typeof ORIGINAL
+
+beforeEach(async () => {
+  // One storage for the page and for the store: the origins are kept by the one and read by the other.
+  const storage = fakeStorage()
+  vi.stubGlobal('localStorage', storage)
+  vi.stubGlobal('document', { addEventListener: vi.fn(), removeEventListener: vi.fn(), visibilityState: 'visible' })
+  vi.stubGlobal('window', { location: { href: 'http://localhost:3000/' } })
+  useDiagrams.setState(createDiagramsState(), true)
+  useDiagramStorage(storage)
+  const service = fakeTeamService()
+  service.signUp('ana', 'acme.example')
+  firebaseAuthIs(auth('ana') as typeof ORIGINAL)
+  shareServiceIs('https://share.example')
+  shareFetchIs(service.request)
+  expect((await sendTeamShare(LINK, { title: 'Orders', days: 30, note: '', summary: '', lastSeen: null, diagram: VERSION }, 'ana')).ok).toBe(true)
+  // The service gives the link its own `linkMadeAt`, which a pinned link must carry.
+  const read = await fetchLinkFeedback(LINK, 'ana')
+  if (!read.ok) throw new Error(read.reason)
+  madeAt = read.value.linkMadeAt
+  await useDiagrams.getState().openShared({ id: LINK, key: null, version: 1, linkMadeAt: madeAt }, () => {})
+  openId = useDiagrams.getState().id
+  expect(useDiagram.getState().model.nodes).toHaveLength(2)
+
+  finding = null
+  panel.reset()
+})
+afterEach(() => {
+  panel.dispose()
+  vi.unstubAllGlobals()
+  firebaseAuthIs(ORIGINAL)
+  shareServiceIs(null)
+  shareFetchIs(fetch)
+})
+
+/** A drawing one rule asks the same thing of two databases, and a copy of a version on show. */
+async function openDrawing() {
+  await useDiagram.getState().open(model([{ ...node('svc1', 'service'), name: 'Orders' }, { ...node('db1', 'database'), name: 'Ledger' }, { ...node('db2', 'database'), name: 'Archive' }], [edge('svc1', 'db1', {}, 'svc1->db1'), edge('svc1', 'db2', {}, 'svc1->db2')]))
+  return runRules(useDiagram.getState().model, useDiagram.getState().packs)
+}
+
+it('offers the link to a finding in the review as an icon button of the actions row, and nothing where the version does not ask it', async () => {
+  const question = mergeFindings((await openDrawing()).filter((one) => one.targetId === 'db1'))[0]!
+  expect(question.findings).toHaveLength(1)
+  const linkOf: LinkToFinding = (one) => (one.targetId === 'db1' ? 'https://app.sruja.ai/#s=x' : null)
+  const html = (linkTo?: LinkToFinding) => renderToStaticMarkup(<FindingCard open={false} onToggle={() => {}} question={question} about="Ledger" nameOf={(id) => id} leave={() => undefined} linkTo={linkTo} />)
+  const offered = (markup: string) => markup.match(/<div class="finding__actions">[\s\S]*?<\/div><\/div>/)?.[0] ?? ''
+
+  expect(offered(html())).not.toContain('Copy link')
+  expect(offered(html(() => null))).not.toContain('Copy link')
+  const withLink = offered(html(linkOf))
+  expect(withLink).toContain('aria-label="Copy link to this finding"')
+  expect(withLink).toContain('class="icon-button"')
+  // The link stands first in the row, before the other icon and the two actions.
+  expect(withLink.indexOf('Copy link to this finding')).toBeLessThan(withLink.indexOf('Copy context for an agent'))
+  expect(withLink.indexOf('Copy context for an agent')).toBeLessThan(withLink.indexOf('Answer with a comment'))
+})
+
+it('offers the link on each row of a card about several things, for the rows the version asks about, and not on the card', async () => {
+  const question = mergeFindings((await openDrawing()).filter((one) => one.ruleId === 'core-db-no-backup'))[0]!
+  expect(question.findings.map((one) => one.targetId)).toEqual(['db1', 'db2'])
+  const linkOf: LinkToFinding = (one) => (one.targetId === 'db2' ? 'https://app.sruja.ai/#s=x' : null)
+  const html = renderToStaticMarkup(<FindingCard open onToggle={() => {}} question={question} about="2 blocks" nameOf={(id) => id} leave={() => undefined} linkTo={linkOf} />)
+  expect(html).not.toContain('Copy link to this finding')
+  expect(html).toContain('aria-label="Copy link to the question about db2"')
+  expect(html).not.toContain('Copy link to the question about db1')
+  // Each row keeps its own action beside the way to copy the link.
+  expect(html.indexOf('Copy link to the question about db2')).toBeLessThan(html.indexOf('Put the question about db2 aside'))
+})
+
+it('gives the link for what the version asks of the copy, and nothing for a finding the version does not ask', async () => {
+  finding = { ruleId: 'core-single-instance-service', targetId: 'api', packId: 'core', severity: 'warn', question: '', why: '' }
+  await vi.waitFor(() => expect(panel.draw()).toContain('data-link='))
+  expect(panel.draw()).toContain(`data-link="http://localhost:3000/#s=${LINK}&amp;v=1&amp;m=${encodeURIComponent(madeAt)}&amp;d=orders&amp;r=core-single-instance-service&amp;t=api"`)
+  // A finding of the copy alone, which the version does not ask, is given no link.
+  finding = { ...finding, ruleId: 'core-single-instance-service', targetId: 'reports' }
+  expect(panel.draw()).toContain('nothing')
+  // A connection the version asks about is linked by its id.
+  finding = { ...finding, ruleId: 'core-no-timeout', targetId: 'call' }
+  await vi.waitFor(() => expect(panel.draw()).toContain('t=call'))
+})
+
+it('gives nothing where nobody is signed in, the version cannot be read, or the diagram came from no team link', async () => {
+  finding = { ruleId: 'core-single-instance-service', targetId: 'api', packId: 'core', severity: 'warn', question: '', why: '' }
+  await vi.waitFor(() => expect(panel.draw()).toContain('data-link='))
+  firebaseAuthIs(auth(null) as typeof ORIGINAL)
+  await vi.waitFor(() => expect(panel.draw()).toContain('nothing'))
+  firebaseAuthIs(auth('ana') as typeof ORIGINAL)
+  await vi.waitFor(() => expect(panel.draw()).toContain('data-link='))
+  // Coming back to the page asks again, and the version is gone.
+  shareFetchIs(async () => Response.json({ error: 'none' }, { status: 404 }))
+  const wake = vi.mocked(document.addEventListener).mock.calls.findLast(([name]) => name === 'visibilitychange')![1] as () => void
+  wake()
+  await vi.waitFor(() => expect(panel.draw()).toContain('nothing'))
+  // The link is stopped here: with the origin gone, the links go too, and nothing is asked.
+  shareFetchIs(async () => Promise.reject(new Error('asked a version of no link')))
+  forgetOrigin(openId)
+  await vi.waitFor(() => expect(panel.draw()).toContain('nothing'))
+  // Nothing was said to the person beyond the opening of the copy: a card that offers no link is not a problem to tell of.
+  expect(useUi.getState().toasts.filter((one) => one.tone !== 'success')).toEqual([])
+})

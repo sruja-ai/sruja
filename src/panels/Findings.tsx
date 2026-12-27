@@ -9,7 +9,6 @@ import type { Question } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
 import type { Comment } from '../model/types.ts'
 import type { Finding } from '../rules/types.ts'
-import { severityLabel } from '../rules/severity.ts'
 import { useOverlaps } from '../state/overlaps.ts'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
@@ -20,7 +19,7 @@ import type { ReviewScope, ReviewView } from '../state/ui.ts'
 import type { ReviewSection } from '../state/uiReview.ts'
 import { emptyReview, severalOf, toggled } from './reviewWords.ts'
 import { FindingCard, AccountStatus } from './FindingCard.tsx'
-import { DeploymentAssumptions, OverlapNote, ReviewSummary } from './ReviewSections.tsx'
+import { DeploymentAssumptions, DiagramsInside, OverlapNote, ReviewSummary } from './ReviewSections.tsx'
 import { useBlockerJump, useReviewReturn } from './reviewFocus.ts'
 import { ReviewLimits } from './ReviewLimits.tsx'
 import { landingOfReturn, returnWordOf } from './reviewReturn.ts'
@@ -31,6 +30,7 @@ import { ResponsibleNames } from './ResponsibleNames.tsx'
 import { ReviewToolbar } from './ReviewToolbar.tsx'
 import { TurnedOffQuestions } from './TurnedOffQuestions.tsx'
 import { OtherRecords } from './QuestionRecords.tsx'
+import { useFindingLinks } from './useFindingLinks.ts'
 
 /** How long the cards a badge on the canvas stands for stay marked. */
 const MARK_HOLDS = 5000
@@ -95,7 +95,10 @@ export function Findings() {
   const displayedOpen = view === 'conceptual' ? conceptualOpen : open
   const groups = useMemo(() => reviewSections(groupFindings(displayedOpen, packs)), [displayedOpen, packs])
   const rememberFocus = useCardFocus(groups)
-  const reasonFor = useCardReasons(useDiagrams(state => state.id))
+  const openId = useDiagrams((state) => state.id)
+  const reasonFor = useCardReasons(openId)
+  // Where the diagram came from a team link, the link to one finding of its published version; nothing where it did not.
+  const linkTo = useFindingLinks(openId)
   const deploymentCards = useMemo(() => mergeFindings(deploymentOpen), [deploymentOpen])
   const deploymentKeys = useMemo(() => new Set(deploymentCards.map(presentationKey)), [deploymentCards])
   const openCards = useMemo(
@@ -277,6 +280,7 @@ export function Findings() {
                   revealReason={isBlockerMarked(key, 'open') ? blockerJump?.token : undefined}
                   account={words}
                   leave={leaveFrom(question)}
+                  linkTo={linkTo}
                 />
               )
             })}
@@ -302,36 +306,11 @@ export function Findings() {
           wordsFor={(key) => wordsFor(key, 'open')}
           leaveFrom={leaveFrom}
           blockerMark={blockerJump?.section === 'open' ? blockerJump : undefined}
+          linkTo={linkTo}
         />
       )}
 
-      {/* The children that ask something of their own, pointed at from here. These are derived, and
-          asked by no rule: they never count towards this diagram's questions, the totals, the
-          dismissal records or the review statistics, or the child's questions would be counted
-          twice. Following one opens the child, the way zooming into its block does. */}
-      {scope === 'diagram' && system.children.length > 0 && (
-        <section className="review__aside" aria-label="Diagrams inside">
-          <ul className="review__list">
-            {system.children.map((link) => (
-              <li key={link.diagramId} className="finding is-info">
-                <button
-                  type="button"
-                  className="finding__main"
-                  aria-label={`Open ${link.name}`}
-                  onClick={() => void useDiagrams.getState().openFrom(link.blockId)}
-                >
-                  <span className="finding__top">
-                    <span className="finding__severity">{severityLabel('info')}</span>
-                  </span>
-                  <span className="finding__question">
-                    {link.name} has {link.count} open {link.count === 1 ? 'question' : 'questions'}.
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {scope === 'diagram' && system.children.length > 0 && <DiagramsInside links={system.children} open={(blockId) => void useDiagrams.getState().openFrom(blockId)} />}
 
       {scope === 'diagram' && answered.length > 0 && (
         <section className="review__aside review__answered" aria-label="Answered" data-section="answered">
@@ -354,6 +333,7 @@ export function Findings() {
                 revealReason={isBlockerMarked(presentationKey(question), 'answered') ? blockerJump?.token : undefined}
                 account={wordsFor(presentationKey(question), 'answered')}
                 leave={leaveFrom(question)}
+                linkTo={linkTo}
               />
             ))}
           </ul>
@@ -384,6 +364,7 @@ export function Findings() {
                   revealReason={isBlockerMarked(presentationKey(question), 'aside') ? blockerJump?.token : undefined}
                   account={wordsFor(presentationKey(question), 'aside')}
                   leave={leaveFrom(question)}
+                  linkTo={linkTo}
                 />
               ))}
             </ul>
