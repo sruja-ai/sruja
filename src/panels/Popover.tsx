@@ -13,19 +13,21 @@ type PopoverProps = {
   /** The drawing on the button. */
   icon: ReactNode
   wide?: boolean
+  /** An extra class for the button and its sheet together. */
+  className?: string
   /** What the sheet says. */
   children: ReactNode
 }
 
 /** A button, and the sheet that opens under it. */
-export function Popover({ popover, label, sheetName, icon, wide = false, children }: PopoverProps) {
+export function Popover({ popover, label, sheetName, icon, wide = false, className, children }: PopoverProps) {
   return (
-    <div className={popover.open ? 'popover-anchor is-open' : 'popover-anchor'} ref={popover.root}>
+    <div className={['popover-anchor', popover.open && 'is-open', className].filter(Boolean).join(' ')} ref={popover.root}>
       <IconButton label={label} onClick={popover.toggle} hasPopup="dialog" expanded={popover.open}>
         {icon}
       </IconButton>
       {popover.open && (
-        <div className={wide ? 'popover popover--wide' : 'popover'} role="dialog" aria-label={sheetName ?? label}>
+        <div className={wide ? 'popover popover--wide' : 'popover'} role="dialog" aria-label={sheetName ?? label} tabIndex={-1}>
           <header className="popover__header">
             <h2 className="popover__title">{sheetName ?? label}</h2>
             <IconButton label="Close" onClick={popover.close}>

@@ -4,13 +4,16 @@
  */
 
 import type { Auth, AuthProvider, UserCredential } from 'firebase/auth'
-import { noteUnsure } from './firebaseAuth.ts'
-import type { SignedIn, UserLite } from './firebaseAuth.ts'
+import { noteUnsure } from './accountClaims.ts'
+import type { UserLite } from './accountClaims.ts'
+import type { SignedIn } from './firebaseAuth.ts'
 import { WAIT_ASK, askShareServiceFor } from './shareRequest.ts'
 import type { Refusal } from './shareRequest.ts'
 import { SignInError } from './signInError.ts'
 import type { SignInErrorReason, SignInProvider } from './signInError.ts'
 import { pageStorage } from './storage.ts'
+
+export { noteUnsure, ofUser } from './accountClaims.ts'
 
 export type AuthModule = typeof import('firebase/auth')
 type ProviderSetup = { authProvider: AuthProvider; proofOf: (result: UserCredential) => SignInProof | null }
