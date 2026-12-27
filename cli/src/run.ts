@@ -12,6 +12,8 @@ import { allowedRoots, projectRoot } from './mcp/paths.ts'
 import type { GrantedRoot } from './mcp/paths.ts'
 import { serveMcp } from './mcp/server.ts'
 import { hasPackagedEditor, packagedEditor } from './link/editorFiles.ts'
+import { codexExecClient } from './link/askClient.ts'
+import type { AskClient } from './link/askClient.ts'
 import { LinkHost } from './link/linkHost.ts'
 import { openInBrowser, startLinkFor } from './link/openLink.ts'
 import type { StartedLink } from './link/openLink.ts'
@@ -67,6 +69,8 @@ Usage:
   sruja mcp --project <dir> --link <file>  The same, and serve the editor on 127.0.0.1 with that one
                                      diagram file open and linked to the agent's tools;
                                      --no-open prints the address instead of opening a browser
+                                     Add --ask codex to let the page send one question at a time to
+                                     Codex (codex exec), which runs in the project, read-only
   sruja --help                      This text
 
 Exit codes for check: 0 no blocking finding, 1 an invariant is violated, 2 the check could not run.
@@ -263,11 +267,12 @@ const HOW_TO_GET_A_CODE = [
  * before anything is served, when the file is not inside the grants, is not one the editor can
  * open (a blank file is a new one), or no editor is packaged beside the command. With `open`,
  * the browser is opened on the page with its one-time code, through a file only this user may
- * read, so the code is in no process's arguments.
+ * read, so the code is in no process's arguments. With `ask`, the page can send one question at a
+ * time to that client.
  */
-async function startLink(path: string, roots: readonly GrantedRoot[], io: Io, open: boolean): Promise<StartedLink> {
+async function startLink(path: string, roots: readonly GrantedRoot[], io: Io, open: boolean, ask?: () => AskClient): Promise<StartedLink> {
   // The path is the person's, read from where they run the command; the grants hold it as the agent's tools would.
-  const link = await startLinkFor(path, { roots, registry: nodeRegistry(), editor: packagedEditor }, () => io.err(HOW_TO_GET_A_CODE))
+  const link = await startLinkFor(path, { roots, registry: nodeRegistry(), editor: packagedEditor, ...(ask === undefined ? {} : { ask }) }, () => io.err(HOW_TO_GET_A_CODE))
   io.err(`Sruja editor: ${link.server.url}`)
   if (!open) io.err('Open this address within 60 seconds. It works once.')
   else if (await openInBrowser(link)) io.err('It opens in the browser now. The address works once, for 60 seconds.')
@@ -282,38 +287,47 @@ async function startLink(path: string, roots: readonly GrantedRoot[], io: Io, op
  * directory is missing or a project's `architecture` folder is a link. With `--link`, the editor
  * is served for one file under the grants as well, and the link's tools are added. With `--project`
  * alone, the packaged command offers those tools and one that opens the editor when the person asks.
- * Only a person's save in that editor writes the file.
+ * Only a person's save in that editor writes the file. With `--ask codex`, a link this command
+ * starts also lets the page send one question at a time to Codex, which runs in the project.
  */
 async function mcp(args: readonly string[], io: Io, today: () => string): Promise<number> {
   const allow: string[] = []
   let project: string | undefined
   let linked: string | undefined
   let open = true
+  let client: string | undefined
   for (let at = 0; at < args.length; at++) {
     const arg = args[at]
     if (arg === '--no-open') {
       open = false
       continue
     }
-    if (arg !== '--allow' && arg !== '--project' && arg !== '--link') throw new InputError(`mcp: unknown option "${arg}"`)
+    if (arg !== '--allow' && arg !== '--project' && arg !== '--link' && arg !== '--ask') throw new InputError(`mcp: unknown option "${arg}"`)
     const value = args[at + 1]
-    if (value === undefined) throw new InputError(`mcp: ${arg} needs ${arg === '--link' ? 'a diagram file' : 'a directory'}`)
+    if (value === undefined) throw new InputError(`mcp: ${arg} needs ${arg === '--link' ? 'a diagram file' : arg === '--ask' ? 'a client, such as codex' : 'a directory'}`)
     if (arg === '--allow') allow.push(value)
     else if (arg === '--project') {
       if (project === undefined && value !== '') project = value
       else throw new InputError('mcp: --project names one project folder')
-    } else if (linked === undefined) linked = value
-    else throw new InputError('mcp: --link names one diagram file')
+    } else if (arg === '--link') {
+      if (linked === undefined) linked = value
+      else throw new InputError('mcp: --link names one diagram file')
+    } else if (client === undefined) client = value
+    else throw new InputError('mcp: --ask names one client')
     at++
   }
   if (project !== undefined && allow.length > 0) throw new InputError('mcp: use either --project or --allow, not both')
   if (project === undefined && allow.length === 0) throw new InputError('mcp: grant at least one directory with --allow <dir>, or a project with --project <dir>')
   if (linked === undefined && !open) throw new InputError('mcp: --no-open goes with --link')
+  // An Ask runs its client in one folder, so it needs the project: the grant that reaches only the diagrams.
+  if (client !== undefined && client !== 'codex') throw new InputError(`mcp: --ask knows codex only, not "${client}"`)
+  if (client !== undefined && project === undefined) throw new InputError('mcp: --ask goes with --project, which names the folder the client runs in')
 
   const roots = project === undefined ? await allowedRoots(allow) : [await projectRoot(project)]
-  const link = linked === undefined ? undefined : await startLink(resolve(linked), roots, io, open)
+  const ask = client === undefined || project === undefined ? undefined : (): AskClient => codexExecClient({ cwd: project })
+  const link = linked === undefined ? undefined : await startLink(resolve(linked), roots, io, open, ask)
   // Only for a project, whose grant is its diagrams folder and nothing beside it, and only where an editor is packaged to open.
-  const linkHost = project !== undefined && link === undefined && (await hasPackagedEditor()) ? new LinkHost({ roots, registry: nodeRegistry(), editor: packagedEditor }) : undefined
+  const linkHost = project !== undefined && link === undefined && (await hasPackagedEditor()) ? new LinkHost({ roots, registry: nodeRegistry(), editor: packagedEditor, ...(ask === undefined ? {} : { ask }) }) : undefined
   const input = createInterface({ input: process.stdin })
   try {
     await serveMcp({ roots, registry: nodeRegistry(), today, ...(link === undefined ? {} : { link: link.session }), ...(linkHost === undefined ? {} : { linkHost }) }, input, io.out)

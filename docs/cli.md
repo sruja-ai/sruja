@@ -597,6 +597,37 @@ The editor then opens each time the agent starts. Claude Code adds the server fo
 project only. Codex adds it everywhere, so remove it with `codex mcp remove sruja-editor` when you
 have finished.
 
+#### Ask from the canvas
+
+Add `--ask codex` and the page gets an **Ask** button in the agent bar. Select a block or
+connection, press **Ask**, read what will leave the page, type the question and press **Send**.
+The command runs Codex in its non-interactive mode, `codex exec`, once per question: in the
+project folder, in a read-only sandbox, with your Codex sign-in. The answer, and what Codex did
+on the way, shows in the dialog without leaving the canvas. A proposed change waits under the
+diagram like any suggestion, for you to review.
+
+```sh
+codex mcp add sruja-editor -- node /path/to/sruja/dist-cli/sruja.js mcp --project /path/to/project --link /path/to/project/architecture/system.json --ask codex
+```
+
+- `--ask` goes with `--project`, which names the folder Codex runs in, and knows `codex` only.
+  Without it nothing changes: there is no **Ask**, and the page sends nothing to any client.
+- Selecting or dragging sends nothing. Only **Send** does, and each **Send** is one Codex turn,
+  billed to your account. A question is never sent again on its own, and a second **Send** waits
+  for the first to finish or be stopped.
+- Codex receives your question and what you selected: the picked blocks and connections with
+  their names, types, properties and notes, the connections of a picked block, the names of the
+  blocks they join, and the decisions recorded about them. The rest of the diagram, and every
+  link out of it, stays on your machine. The dialog says this before you send, and says
+  separately what Codex may read in the project.
+- **Stop** ends the turn: the Codex process is ended. Stopping the link ends it too. What was
+  already sent cannot be taken back.
+
+The client the editor starts is the documented `codex exec` of the Codex CLI. Claude Code is not
+wired as a client yet; the command's contract with a client is provider-neutral, so a second one
+can be added. The limits and the trust boundary are in
+[security/mcp.md](security/mcp.md#ask-one-question-sent-to-a-client).
+
 Diagram text is returned labelled as untrusted data, never as instructions. The trust boundary
 is set out in [security/mcp.md](security/mcp.md): what the server may read, what it returns, and
 what it cannot protect against.
