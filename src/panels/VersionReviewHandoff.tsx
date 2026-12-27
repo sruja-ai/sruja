@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { versionLinkTo } from '../io/versionLink.ts'
 import type { LinkAccess } from '../io/linkAccess.ts'
+import type { ReviewerView } from '../io/linkReview.ts'
 import { copyText } from '../io/systemClipboard.ts'
 import { fetchLinkAccess } from '../io/teamAccess.ts'
 import { followForAccount, type Followed } from './followForAccount.ts'
 import { useFollowing } from './useFollowing.ts'
+import { VersionReviewSlack } from './VersionReviewSlack.tsx'
 import { handoffAccessState, openTeamsShare, reviewHandoffMessage } from './versionReviewHandoff.ts'
 import './version-review-handoff.css'
 
@@ -12,6 +14,8 @@ type Props = {
   share: string
   linkMadeAt: string
   version: number
+  /** The reviewers of the version, for the private Slack notice beside each one still to decide. */
+  reviewers: ReviewerView[]
 }
 
 type Notice = { tone: 'info' | 'warning'; text: string }
@@ -22,7 +26,7 @@ const COPIED_FOR_MS = 2000
  * One-time chat handoff actions for an existing version review request. Checks who can open the link before enabling
  * user-initiated sharing; makes no automatic posts and never changes link access.
  */
-export function VersionReviewHandoff({ share, linkMadeAt, version }: Props) {
+export function VersionReviewHandoff({ share, linkMadeAt, version, reviewers }: Props) {
   const pageUrl = typeof window === 'undefined' ? '' : window.location.href
   const reviewUrl = versionLinkTo(pageUrl, share, version, linkMadeAt)
   if (reviewUrl === null) {
@@ -33,10 +37,10 @@ export function VersionReviewHandoff({ share, linkMadeAt, version }: Props) {
       </section>
     )
   }
-  return <VerifiedHandoff share={share} linkMadeAt={linkMadeAt} version={version} reviewUrl={reviewUrl} />
+  return <VerifiedHandoff share={share} linkMadeAt={linkMadeAt} version={version} reviewers={reviewers} reviewUrl={reviewUrl} />
 }
 
-function VerifiedHandoff({ share, linkMadeAt, version, reviewUrl }: Props & { reviewUrl: string }) {
+function VerifiedHandoff({ share, linkMadeAt, version, reviewers, reviewUrl }: Props & { reviewUrl: string }) {
   const follow = useCallback(
     (tell: (state: Followed<LinkAccess>) => void) => followForAccount((token) => fetchLinkAccess(share, token), tell),
     [share],
@@ -59,6 +63,8 @@ function VerifiedHandoff({ share, linkMadeAt, version, reviewUrl }: Props & { re
   }, [copied])
 
   const ready = state.kind === 'ready'
+  // The Slack block stays on screen while access is checked again after a notice: its answer must not vanish with the re-check.
+  const slackShown = (state.kind === 'ready' || state.kind === 'checking') && (access.heard?.part === 'owner' || access.heard?.part === 'publisher')
   const statusText = notice?.text ?? (state.kind === 'ready' ? '' : state.message)
   const statusIsWarning = notice ? notice.tone === 'warning' : state.kind !== 'checking' && state.kind !== 'ready'
 
@@ -136,6 +142,9 @@ function VerifiedHandoff({ share, linkMadeAt, version, reviewUrl }: Props & { re
       <p className={statusIsWarning ? 'share__note is-warning' : 'share__note'} role="status">
         {statusText}
       </p>
+      {import.meta.env.VITE_SLACK_NOTIFY === '1' && slackShown && (
+        <VersionReviewSlack share={share} linkMadeAt={linkMadeAt} version={version} reviewers={reviewers} owner={access.heard?.part === 'owner'} />
+      )}
     </section>
   )
 }

@@ -1,0 +1,150 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { disconnectSlack, fetchSlackConnection, notifyReviewerInSlack, startSlackConnect } from '../io/linkSlack.ts'
+import type { SlackConnection } from '../io/linkSlack.ts'
+import type { ReviewerView } from '../io/linkReview.ts'
+import { withToken } from '../io/withToken.ts'
+import { tellSendSettled } from './discussionSends.ts'
+import { followForAccount, type Followed } from './followForAccount.ts'
+import { useFollowing } from './useFollowing.ts'
+import { openSlackWindow, slackConnectionState, slackConnectionWords, slackNoticeWords, slackNotifiedWords, slackRefusalReason } from './versionReviewSlack.ts'
+import './version-review-slack.css'
+
+type Props = {
+  share: string
+  linkMadeAt: string
+  version: number
+  reviewers: ReviewerView[]
+  /** Whether the person signed in owns the link: only the owner connects or disconnects the workspace. */
+  owner: boolean
+}
+
+type Notice = { tone: 'info' | 'warning'; text: string }
+
+const SIGNED_OUT = 'Sign in again to use Slack from this review.'
+
+/**
+ * The private Slack notification of one version review: the workspace the link is connected to, and a button beside each reviewer
+ * still to decide. Nothing is sent but on the sender's press, for a reviewer the review names, and every answer says what became
+ * of it. The copy fallback above stays whatever happens here.
+ */
+export function VersionReviewSlack({ share, linkMadeAt, version, reviewers, owner }: Props) {
+  const follow = useCallback(
+    (tell: (state: Followed<SlackConnection>) => void) => followForAccount((token) => fetchSlackConnection(share, token), tell),
+    [share],
+  )
+  const connection = useFollowing(follow, { status: 'loading', heard: null, refusal: null })
+  const [busy, setBusy] = useState<'connect' | 'disconnect' | string | null>(null)
+  const [notice, setNotice] = useState<Notice | null>(null)
+  // Offered once a connect has started in its own window, since the answer lands there and not here.
+  const [check, setCheck] = useState(false)
+  const mounted = useRef(true)
+
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+
+  const say = (tone: Notice['tone'], text: string) => {
+    if (mounted.current) setNotice({ tone, text })
+  }
+
+  const notify = async (reviewer: string) => {
+    setBusy(reviewer)
+    setNotice(null)
+    const reply = await withToken((token) => notifyReviewerInSlack(share, { linkMadeAt, version, reviewer }, token))
+    if (!mounted.current) return
+    setBusy(null)
+    if (reply === null) return say('warning', SIGNED_OUT)
+    say(reply.ok ? (reply.value.state === 'uncertain' ? 'warning' : 'info') : 'warning', reply.ok ? slackNoticeWords(reply.value, reviewer) : slackRefusalReason(reply.reason, reviewer))
+    // The review's own answer says who was told, so the sheet asks for it again.
+    tellSendSettled()
+  }
+
+  const connect = async () => {
+    setBusy('connect')
+    setNotice(null)
+    // The window opens inside the press, before the service has named the page, or the browser blocks it.
+    const popup = openSlackWindow()
+    if (popup === 'blocked') {
+      setBusy(null)
+      return say('warning', 'Your browser blocked the Slack window. Allow pop-ups for Sruja and try again. Nothing was changed.')
+    }
+    const reply = await withToken((token) => startSlackConnect(share, token))
+    if (!mounted.current) return
+    setBusy(null)
+    if (reply === null || !reply.ok) {
+      popup.close()
+      return say('warning', reply === null ? SIGNED_OUT : slackRefusalReason(reply.reason, ''))
+    }
+    if (popup.goTo(reply.value.url) === 'invalid') {
+      popup.close()
+      return say('warning', 'Could not open Slack. Nothing was changed.')
+    }
+    setCheck(true)
+    say('info', 'Finish in the Slack window. When it says this link is connected, come back and press Check again.')
+  }
+
+  const disconnect = async () => {
+    setBusy('disconnect')
+    setNotice(null)
+    const reply = await withToken((token) => disconnectSlack(share, token))
+    if (!mounted.current) return
+    setBusy(null)
+    if (reply === null) return say('warning', SIGNED_OUT)
+    say(reply.ok ? 'info' : 'warning', reply.ok ? 'Slack is disconnected from this link. Messages already sent, or already handed to Slack, stand; no new notices will be sent.' : slackRefusalReason(reply.reason, ''))
+    connection.refresh()
+    tellSendSettled()
+  }
+
+  const state = slackConnectionState(connection)
+  if (state.kind === 'hidden') return null
+  const connected = state.kind === 'ready' && state.connection.connected
+  const revoked = state.kind === 'ready' && !state.connection.connected && state.connection.revoked === true
+  const undecided = reviewers.filter((one) => one.decision === null)
+  return (
+    <div className="version-review-slack" aria-label={`Slack notification for version ${version}`}>
+      <p className="version-review-handoff__heading">Private Slack notification</p>
+      {state.kind === 'ready' && <p className="share__note">{slackConnectionWords(state.connection, owner)}</p>}
+      {state.kind === 'ready' && connected && (
+        <>
+          <ul className="version-review-slack__reviewers" aria-label={`Reviewers of version ${version} to tell`}>
+            {undecided.map((one) => (
+              <li key={one.by} className="version-review-slack__reviewer">
+                <span className="comments__author">{one.by}</span>
+                {one.canOpen === false
+                  ? <span className="discussion__place">Can no longer open this link</span>
+                  : one.notified
+                    ? <span className="discussion__place">{slackNotifiedWords(one.notified)}</span>
+                    : (
+                      <button type="button" className="button" aria-label={`Notify ${one.by} in Slack`} aria-disabled={busy !== null} onClick={() => void notify(one.by)}>
+                        {busy === one.by ? 'Sending…' : 'Notify in Slack'}
+                      </button>
+                    )}
+              </li>
+            ))}
+          </ul>
+          {undecided.length === 0 && <p className="share__note">Everyone asked has decided, so there is nobody left to tell.</p>}
+        </>
+      )}
+      <div className="discussion__buttons version-review-slack__actions">
+        {state.kind === 'ready' && !connected && owner && (
+          <button type="button" className="button" aria-disabled={busy !== null} onClick={() => void connect()}>
+            {busy === 'connect' ? 'Connecting…' : 'Connect Slack'}
+          </button>
+        )}
+        {/* Offered once a connect has started in its own window: the answer lands there, and this brings it back. */}
+        {check && (
+          <button type="button" className="button" onClick={() => { setCheck(false); setNotice(null); connection.refresh() }}>
+            Check again
+          </button>
+        )}
+        {state.kind === 'ready' && (connected || revoked) && owner && (
+          <button type="button" className="button" aria-disabled={busy !== null} onClick={() => void disconnect()}>
+            {busy === 'disconnect' ? 'Disconnecting…' : 'Disconnect Slack'}
+          </button>
+        )}
+      </div>
+      <p className={notice?.tone === 'warning' ? 'share__note is-warning' : 'share__note'} role="status">{notice?.text}</p>
+    </div>
+  )
+}
