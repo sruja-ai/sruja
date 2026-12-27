@@ -315,6 +315,40 @@ describe('team link feedback', () => {
     expect(await change({ action: 'reopen', id: crypto.randomUUID() })).toEqual(unavailable)
     expect(await threads()).toEqual([])
   })
+
+  it('refuses control and format characters in messages, tasks, verify notes and anchors while keeping tab and line breaks', async () => {
+    const { change, open, publish, threads } = await world()
+    const id = await open()
+    const badTexts = ['\u200B'.repeat(3), 'hello\u0000world', 'hello\u202Eworld']
+    for (const text of badTexts) {
+      expect(await change({ ...start, text }), JSON.stringify(text)).toEqual({ status: 400, body: { error: 'feedback-message' } })
+      expect(await change({ action: 'reply', id, text }), JSON.stringify(text)).toEqual({ status: 400, body: { error: 'feedback-message' } })
+    }
+    const task = { owner: 'Ana', due: '2027-01-31', text: 'Check backups' }
+    for (const bad of ['\u0000', '\u202E', '\u200B'.repeat(3)]) {
+      expect(await change({ action: 'follow-up', id, revision: 0, task: { ...task, owner: `Ana${bad}` } })).toEqual({ status: 400, body: { error: 'feedback-message' } })
+      expect(await change({ action: 'follow-up', id, revision: 0, task: { ...task, text: `Check${bad}` } })).toEqual({ status: 400, body: { error: 'feedback-message' } })
+      expect(await change({ action: 'verify', id, version: 1, eventCount: 0, note: `Note${bad}` })).toEqual({ status: 400, body: { error: 'feedback-message' } })
+    }
+    for (const bad of ['\u0000', '\u200B', '\u202E']) {
+      for (const anchor of [
+        { ...block, id: `a${bad}` },
+        { ...block, diagram: `d${bad}` },
+        { kind: 'link', scenario: { flow: `f${bad}` } },
+        { kind: 'link', scenario: { flow: 'f', step: `s${bad}` } },
+        { kind: 'question', diagram: null, question: `q${bad}` },
+      ]) {
+        expect(await change({ ...start, anchor }), JSON.stringify(anchor)).toEqual({ status: 400, body: { error: 'word' } })
+      }
+    }
+    const spaced = 'Line 1\tindented\r\nLine 2'
+    expect((await change({ ...start, text: spaced })).status).toBe(201)
+    expect((await change({ action: 'reply', id, text: spaced })).status).toBe(200)
+    expect((await change({ action: 'follow-up', id, revision: 0, task: { ...task, text: spaced } })).status).toBe(200)
+    expect((await publish(1)).status).toBe(200)
+    expect((await change({ action: 'verify', id, version: 2, eventCount: 1, note: spaced })).status).toBe(200)
+    expect((await threads())[0]?.messages[1]?.text).toBe(spaced)
+  })
 })
 
 describe('task history and privacy', () => {
