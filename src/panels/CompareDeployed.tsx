@@ -44,13 +44,8 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
 
   const readFile = async (file: File) => {
     const token = ++request.current
-    setDeployed(null)
-    setSource(null)
-    setFilename('')
-    setError(null)
-    setWarnings([])
+    setDeployed(null); setDeployedPacks([]); setSource(null); setFilename(''); setError(null); setWarnings([])
     if (file.size > MAX_RESOURCE_FILE_BYTES) {
-      setDeployedPacks([])
       setError(`"${file.name}" is larger than 5 MiB. Open a smaller file.`)
       return
     }
@@ -62,8 +57,6 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
     const known = [core, ...allPacks.filter((p) => p.id !== core.id)]
     const res = readDeployedFile(text, file.name, known)
     if (!res.ok) {
-      setDeployed(null)
-      setDeployedPacks([])
       setError(res.error)
       return
     }
