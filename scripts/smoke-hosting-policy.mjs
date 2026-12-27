@@ -63,7 +63,7 @@ try {
     document.body.append(inline)
     const other = document.createElement('script')
     other.src = 'https://scripts.example/other.js'
-    const refused = new Promise((done) => document.addEventListener('securitypolicyviolation', (event) => event.blockedURI.startsWith('https://scripts.example') && done(true)))
+    const refused = new Promise((done) => document.addEventListener('securitypolicyviolation', (event) => event.blockedURI === other.src && done(true)))
     document.body.append(other)
     return { inline: window.inlineScriptRan === true, otherSiteRefused: await Promise.race([refused, new Promise((done) => setTimeout(done, 3000, false))]) }
   })
