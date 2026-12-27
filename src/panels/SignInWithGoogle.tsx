@@ -50,7 +50,6 @@ export function SignInWithGoogle({ then, quiet = false }: { then?: () => void; q
     }
   }
 
-  // Spans, because the Share sheet puts this inside a label.
   return (
     <span className="share__sign-in" ref={keepDialogFocus}>
       {/* `aria-disabled`, because a `disabled` button would lose the focus while Google's window is open. */}
