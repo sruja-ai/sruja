@@ -398,6 +398,14 @@ describe('a GitHub sign-in', () => {
     expect(ownerOf(otherTab.api.current())).not.toBe(earlier)
   })
 
+  it.each([['Google', googleClaims], ['GitHub', confirmed]])('says when both providers open the account, after a %s sign-in', async (_label, claims) => {
+    const withIdentities = (identities: Record<string, string[]>) => ({ ...claims, firebase: { ...claims.firebase, identities } })
+    const one = await restored(withIdentities({ 'google.com': ['1'], email: ['ana@example.org'] }))
+    expect(one.api.current()).not.toHaveProperty('hasBothProviders')
+    const both = await restored(withIdentities({ 'google.com': ['1'], 'github.com': ['2'] }))
+    expect(both.api.current()).toMatchObject({ hasBothProviders: true })
+  })
+
   it('tells nothing for a token refresh that changes nothing', async () => {
     const { user, changed, tokenChanged, api } = await restored(googleClaims)
     tokenChanged()
