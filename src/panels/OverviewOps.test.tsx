@@ -20,7 +20,7 @@ const asked = (severity: Question['severity'], targetId: string): Question => ({
   findings: [{ ruleId: 'core-no-owner', packId: 'core', severity, targetId, question: 'Who calls this when it is slow?', why: 'Because it is not said.' }],
 })
 
-const reviewOf = (diagrams: SystemReview['diagrams'], total: number): SystemReview => ({ children: [], diagrams, total, own: new Map(), subtree: new Map() })
+const reviewOf = (diagrams: SystemReview['diagrams'], total: number): SystemReview => ({ children: [], diagrams, total, counts: { questions: total, places: total, proven: 0, unverified: 0 }, own: new Map(), subtree: new Map() })
 
 describe('the operational section of the overview', () => {
   it('says how fresh the reading is, plainly, and never "as of" a thing that is not a time', () => {
@@ -46,7 +46,7 @@ describe('the operational section of the overview', () => {
       2,
     )
     const shown = renderToStaticMarkup(<OverviewOwnership members={members} focusId="d1" />) + renderToStaticMarkup(<OverviewReview members={members} review={review} focusId="d1" />)
-    expect(shown).toContain('2 questions waiting · 2 places asked about')
+    expect(shown).toContain('2 questions waiting')
     expect(shown).toContain('High')
     expect(shown).toContain('Who calls this when it is slow?')
     expect(shown).toContain('Because it is not said.')

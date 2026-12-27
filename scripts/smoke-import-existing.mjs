@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { resumeIfLanded } from './smoke-landing.mjs'
 import { readFile } from 'node:fs/promises'
 
 /*
@@ -119,6 +120,23 @@ export async function checkImportExistingSystem(browser, url) {
     compose: { name: 'docker-compose.yml', mimeType: 'text/yaml', buffer: Buffer.from(COMPOSE) },
     notDeployed: { name: 'readme.txt', mimeType: 'text/plain', buffer: Buffer.from('Nothing to read here.') },
   }
+  await fromFirstScreen(browser, url, { width: 390, height: 844, touch: true }, async (page, { opener, dialog, sheetReady }) => {
+    const before = await kept(page)
+    await opener.tap()
+    await sheetReady()
+    await chooseWith(page, dialog.getByRole('button', { name: 'Preview a draft…' }), files.diagram, 'tap')
+    const open = dialog.getByRole('button', { name: 'Open this draft' })
+    await open.waitFor()
+    const details = await dialog.innerText()
+    assert.match(details, /Owner /)
+    assert.match(details, /Retries .*Timeout /)
+    assert.equal(await kept(page), before, 'preview changed local diagrams before confirmation')
+    await open.tap()
+    await dialog.waitFor({ state: 'hidden' })
+    await resumeIfLanded(page)
+    await page.locator('.react-flow__node').nth(6).waitFor()
+    assert.notEqual(await kept(page), before, 'confirmed draft was not saved')
+  })
   await withKeyboard(browser, url, files)
   await withTouch(browser, url, files)
   await leavingKeepsWork(browser, url, files)
@@ -275,6 +293,7 @@ async function withTouch(browser, url, files) {
       const again = dialog.getByRole('button', { name: 'Choose another file…', exact: true })
       assert(await inView(again), `${at}: the way to choose another file cannot be reached`)
       await chooseWith(page, again, files.diagram, 'tap')
+      await resumeIfLanded(page)
       await page.locator('.react-flow__node').nth(6).waitFor()
       await dialog.waitFor({ state: 'hidden' })
       assert.notEqual(await kept(page), before, `${at}: the diagram file was not kept`)
@@ -291,6 +310,7 @@ async function withTouch(browser, url, files) {
     await dialog.getByRole('button', { name: 'Show types', exact: true }).tap()
     await dialog.getByLabel('Kind of API gateway').waitFor()
     await draw.tap()
+    await resumeIfLanded(page)
     await page.locator('.react-flow__node').nth(1).waitFor()
     await dialog.waitFor({ state: 'hidden' })
   })
@@ -301,6 +321,7 @@ async function withTouch(browser, url, files) {
     await chooseWith(page, dialog.getByRole('button', { name: 'Choose deployed file…', exact: true }), files.compose, 'tap')
     await dialog.getByRole('button', { name: 'Chosen: docker-compose.yml (change…)', exact: true }).waitFor()
     await draw.tap()
+    await resumeIfLanded(page)
     await page.locator('.react-flow__node').nth(2).waitFor()
     await dialog.waitFor({ state: 'hidden' })
   })
@@ -322,9 +343,9 @@ async function withTouch(browser, url, files) {
 
 /** With a diagram of the person's own kept beside a blank system, opening the sheet on the blank one, refusing a file and leaving changes nothing. */
 async function leavingKeepsWork(browser, url, files) {
-  await fromFirstScreen(browser, url, { width: 1280, height: 800 }, async (page, { opener, dialog, button, sheetReady }) => {
-    await button('Add a block').click()
-    const search = page.getByRole('textbox', { name: 'Search for a block to add' })
+  await fromFirstScreen(browser, url, { width: 1280, height: 800 }, async (page, { opener, dialog, sheetReady }) => {
+    await page.locator('#empty-add-block').click()
+    const search = page.getByRole('combobox', { name: 'Search for a block to add' })
     await search.fill('Service')
     await search.press('Enter')
     await page.locator('.react-flow__node').waitFor()

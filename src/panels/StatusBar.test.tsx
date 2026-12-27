@@ -187,7 +187,7 @@ describe('the status line of a system', () => {
 
     const said = words(renderToStaticMarkup(<StatusBar />))
     expect(said).toContain('2 questions')
-    expect(said).toContain('9 in system')
+    expect(said).toContain('9 questions in system')
   })
 
   it('says the system count only where it is not the diagram count again', async () => {
@@ -213,7 +213,7 @@ describe('the status line of a system', () => {
     beforeEach(() => vi.stubGlobal('window', { matchMedia: (query: string) => ({ matches: query === '(max-width: 599px)' }) }))
     afterEach(() => vi.unstubAllGlobals())
 
-    it('says only what the other diagrams ask beside the labelled button', async () => {
+    it('labels the system total beside the diagram button', async () => {
       await openPayments()
       useDiagramStorage(backing)
       useUi.setState({ panelOpen: false })
@@ -221,11 +221,10 @@ describe('the status line of a system', () => {
       const html = renderToStaticMarkup(<StatusBar />)
       const said = words(html)
       expect(html).toMatch(/<button[^>]*>See 2 questions<\/button>/)
-      expect(said).toContain('7 more questions in other diagrams')
-      expect(said).not.toContain('in system')
+      expect(said).toContain('9 questions in system')
     })
 
-    it('uses the singular when the other diagrams ask one more question', async () => {
+    it('includes a single extra question in the system count', async () => {
       const ask = async (id: string, name: string, open: number, over: Partial<StoredDiagram> = {}, blocks: string[] = []): Promise<StoredDiagram> => {
         const kept = await openedTrap()
         const drawn = { ...kept, nodes: [...kept.nodes, ...blocks.map((blockId) => node(blockId, 'service'))] }
@@ -251,8 +250,7 @@ describe('the status line of a system', () => {
       const html = renderToStaticMarkup(<StatusBar />)
       const said = words(html)
       expect(html).toMatch(/<button[^>]*>See 2 questions<\/button>/)
-      expect(said).toContain('1 more question in other diagrams')
-      expect(said).not.toContain('in system')
+      expect(said).toContain('3 questions in system')
     })
 
     it('says nothing of other diagrams when they ask nothing', async () => {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'vite'
+import { resumeIfLanded } from './smoke-landing.mjs'
 import { fixture, SERVICE } from './smoke-discussion.mjs'
 
 export async function checkPersonalLinks(browser) {
@@ -27,7 +28,7 @@ export async function checkPersonalLinks(browser) {
         await route.fulfill({ status: response.status, contentType: 'application/json', body: await response.text() })
       })
       await page.goto(vite.resolvedUrls.local[0] + '?example=orders')
-      await page.locator('.react-flow__node').first().waitFor()
+      await resumeIfLanded(page)
       await page.evaluate(() => window.discussionSmoke.signIn('ana', true))
       if (phone) await act(page.getByRole('button', { name: /^More/ }).first())
       await act(button('Share'))

@@ -66,7 +66,7 @@ describe('stopping one link while the diagram has both kinds', () => {
     idToken.mockResolvedValueOnce(null)
     await stop()
     expect(request).not.toHaveBeenCalled()
-    expect(read()).toMatchObject({ link, team, doing: 'nothing', trouble: expect.stringContaining('Workspace') })
+    expect(read()).toMatchObject({ link, team, doing: 'nothing', trouble: expect.stringContaining('Sign in with Google') })
 
     request.mockResolvedValueOnce(Response.json({ error: 'word' }, { status: 403 }))
     await stop()
@@ -104,10 +104,10 @@ it('keeps a conflict recoverable across sign-out and a refused reload', async ()
   idToken.mockResolvedValue(null)
   const say = vi.fn()
   await publishTeamUpdate(update, say, storage)
-  expect(say).toHaveBeenLastCalledWith(team, expect.stringContaining('Workspace'))
+  expect(say).toHaveBeenLastCalledWith(team, expect.stringContaining('Sign in with Google'))
   const conflict = { id, team: { ...team, conflict: true } }
   await reloadLatestTeam(conflict, say, storage)
-  expect(say).toHaveBeenLastCalledWith(conflict.team, expect.stringContaining('Workspace'))
+  expect(say).toHaveBeenLastCalledWith(conflict.team, expect.stringContaining('Sign in with Google'))
   expect(request).not.toHaveBeenCalled()
   idToken.mockResolvedValue('other-workspace')
   request.mockResolvedValueOnce(Response.json({ error: 'team' }, { status: 403 }))
@@ -147,7 +147,7 @@ it('does not discard a channel or a draft URL on sign-out or refused removal', a
   idToken.mockResolvedValue(null)
   for (const action of [testChannel, removeChannel]) {
     await action(channel, say)
-    expect(say).toHaveBeenCalledExactlyOnceWith({ ...hooks, trouble: expect.stringContaining('Workspace') })
+    expect(say).toHaveBeenCalledExactlyOnceWith({ ...hooks, trouble: expect.stringContaining('Sign in with Google') })
     say.mockClear()
   }
   expect(request).not.toHaveBeenCalled()

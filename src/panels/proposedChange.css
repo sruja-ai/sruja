@@ -1,0 +1,44 @@
+.proposal {
+  display: grid;
+  gap: var(--space-10);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-m);
+  color: var(--ink-700);
+}
+
+.proposal h3,
+.proposal p,
+.proposal ol {
+  margin: 0;
+  padding: 0;
+}
+
+.proposal h3,
+.proposal strong {
+  color: var(--ink-900);
+}
+
+.proposal li {
+  display: grid;
+  gap: var(--space-6);
+  padding-block: var(--space-12);
+  border-top: 1px solid var(--line);
+}
+
+.proposal textarea {
+  height: auto;
+  resize: vertical;
+}
+
+.proposal__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.proposal button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  border-color: var(--accent);
+}

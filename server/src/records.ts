@@ -90,14 +90,15 @@ export type Watching = { id: string; watcher: Watcher; linkMadeAt?: Date }
 /** Result of a change only the owner may make: `'gone'` when the link has stopped, `'refused'` when it has another owner now. */
 export type OwnerWrite = 'ok' | 'gone' | 'refused'
 
-export type FeedbackResult = LinkFeedback | FeedbackReceipt | { error: 'feedback-target' | 'feedback-missing' | 'feedback-role' | 'threads-full' | 'replies-full' }
+export type TaskSummary = { version: number; owner: string; due: string }
+export type FeedbackResult = { tasks: (TaskSummary & { thread: string })[] } | LinkFeedback | FeedbackReceipt | { error: 'feedback-target' | 'feedback-missing' | 'feedback-role' | 'feedback-stale' | 'threads-full' | 'replies-full' }
 
 /** Result of a review read or change: the state of the link's reviews, the receipt of a change, or why it was refused. */
 export type ReviewResult = LinkReview | ReviewReceipt | { error: 'review-missing' | 'review-role' | 'review-exists' | 'reviewers' | 'reviews-full' }
 
 export type ShareStore = {
   /** `tellPeople` adds a new message to the notices of the people it is for. */
-  feedback(link: ShareRecord, person: Person, asked?: FeedbackRequest, tellPeople?: boolean): Promise<FeedbackResult | false>
+  feedback(link: ShareRecord, person: Person, asked?: FeedbackRequest | 'tasks', tellPeople?: boolean): Promise<FeedbackResult | false>
   /**
    * The newest 50 threads that wait for this account, on the links `mayOpen` lets it read. It asks once for each link, before
    * it reads any thread of that link. Entries whose link or thread has ended are deleted.

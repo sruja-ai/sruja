@@ -7,7 +7,7 @@
 
 import { compareDesigns, diffDesigns, landingBlockOf, publishedTextOf, summarizeChanges } from '../io/compare.ts'
 import { otherPacksOf } from '../packs/appRegistry.ts'
-import type { DesignComparison, Landing, PublishedEntry } from '../io/compare.ts'
+import type { Landing, PublishedEntry } from '../io/compare.ts'
 import { endTeamShare, fetchTeamHead, fetchTeamShare, fetchTeamVersion, sendTeamShare, shareRefusalReason } from '../io/share.ts'
 import type { Refusal } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
@@ -31,7 +31,10 @@ import type { ShareSheet as Sheet, TeamPublish } from './share.ts'
 /** How long the Copy button says it has copied. */
 export const COPIED_FOR = 2000
 
-/** The service can stop new personal links while existing owners still manage theirs. */
+/**
+ * Adds what the signed-in account may do to the sheet. A personal account needs a service that takes personal team links
+ * (`personalEnabled`), and a sign-in the service has confirmed since it began to: until then it is asked to sign in again.
+ */
 export function withAuth(sheet: Sheet, who: Pick<SignedIn, 'hd' | 'sessionFailed' | 'personalGoogle'> | null, available: boolean): Sheet {
   const personalTeam = !!who?.personalGoogle && !who.hd && !who.sessionFailed
   const personalUnsupported = !!who && !who.hd && !who.sessionFailed && (!personalTeam || !sheet.personalEnabled && !sheet.team)
@@ -42,7 +45,7 @@ export function withAuth(sheet: Sheet, who: Pick<SignedIn, 'hd' | 'sessionFailed
 export const asksPerson = (check: Sheet['check']): check is string => check !== 'asking' && check !== 'none' && check !== 'no-answer'
 
 /** What is said where an ask of the service wants a sign-in it did not get. */
-const SIGN_IN_FIRST = 'Sign in with a Google Workspace account to make a team link.'
+const SIGN_IN_FIRST = 'Sign in with Google to make a team link.'
 
 /** What is said where what this browser kept of its last publish cannot be read: nothing goes out blind, and the latest, fetched anew, takes its place. */
 const RECORD_UNREADABLE = 'What this browser kept of the last publish could not be read. Reload the latest, then publish again.'
@@ -126,12 +129,10 @@ export async function publishTeamUpdate(
 
     // The change is said from what went out to what stands, as the team link carries them: every
     // drawing of the link, not the first alone — a change inside a drawing beneath is a change the
-    // team is told of. The first drawing is said as it always was; the ones beneath are named, and
-    // the questions are asked of the first, as the sheet has always asked them.
+    // team is told of. Each changed diagram is evaluated under its own previous and proposed packs.
     const parsedTeam = JSON.parse(teamJson) as unknown
     const outgoing = bundleDiagramsOf(parsedTeam, what.diagramId)
     const published = record === null ? outgoing : bundleDiagramsOf(JSON.parse(record.diagramJson), what.diagramId)
-    const packs = await otherPacksOf((outgoing[0]?.model ?? emptyModel()) as Model)
     // A connection that went, or one whose ends moved, is named from the drawing it stands in first, then from the
     // one it came from: a block the later version dropped is still a name, never a raw id.
     const named = (drawing: Model) => {
@@ -140,7 +141,6 @@ export async function publishTeamUpdate(
       return (id: string) => blocks.get(id) ?? labelled.get(id) ?? ''
     }
     const publishedById = new Map(published.flatMap((one) => (typeof one.id === 'string' ? [[one.id, one] as const] : [])))
-    const nothingAsked: DesignComparison = { settled: [], unverified: [], kept: [], added: [] }
     const lines: string[] = []
     let landing: Landing | undefined
     // The record entry the first drawing stood in where no id matched it: one pair, said once.
@@ -177,7 +177,7 @@ export async function publishTeamUpdate(
       const inAfter = named(after)
       const inBase = named(before)
       const diff = diffDesigns(before, after)
-      const questions = at === 0 ? compareDesigns(before, after, packs, packs) : nothingAsked
+      const questions = compareDesigns(before, after, await otherPacksOf(before), await otherPacksOf(after))
       const saidBefore = lines.length
       for (const line of summarizeChanges(diff, questions, (id: string) => inAfter(id) || inBase(id))) lines.push(prefix + line)
       // A change the block words cannot say — a diagram checked, a level moved, a block shifted —

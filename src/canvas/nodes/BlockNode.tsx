@@ -15,7 +15,9 @@ import { iconOf, isKindOf, paletteEntry } from '../../packs/resolve.ts'
 import { useDiagram } from '../../state/store.ts'
 import { useUi } from '../../state/ui.ts'
 import { BlockIcon } from '../icons.tsx'
+import { NO_FACT, nodeFactState } from '../factState.ts'
 import { pressBadge } from '../focus.ts'
+import '../fact-states.css'
 import type { BlockFlowNode } from '../toFlow.ts'
 import { BlockOutline } from './BlockOutline.tsx'
 import { ConnectDot } from './ConnectDot.tsx'
@@ -61,6 +63,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
   const shape = data.shape ?? 'card'
   const presenting = useUi((state) => state.presenting !== null)
   const summary = useMemo(() => (node ? blockSummary(packs, node.type, node.props, node.evidence) : ''), [packs, node])
+  const fact = useMemo(() => (node ? nodeFactState(node, packs) : NO_FACT), [node, packs])
   const lines = useMemo(() => (node ? blockLines(node.name, summary, width, shape) : NO_LINES), [node, summary, width, shape])
   // An audience is not shown what is still unknown. The block keeps the height of all its words, so a talk never resizes it.
   const shownSummary = useMemo(() => (presenting && node ? blockLines(node.name, withoutUnknown(summary), width, shape).summary : lines.summary), [presenting, node, summary, width, shape, lines])
@@ -98,6 +101,13 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
     else if (!viewOnly) useUi.getState().setRenaming(id)
   }
 
+  const openEvidence = () => {
+    const ui = useUi.getState()
+    ui.select({ nodes: [id], edges: [] })
+    ui.setTab('properties')
+    if (!ui.panelOpen) ui.togglePanel()
+  }
+
   return (
     <div
       onDoubleClick={doublePress}
@@ -106,6 +116,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
         shaped && `block--shaped block--${shape}`,
         selected && 'is-selected',
         !entry && 'block--unknown',
+        !presenting && fact.assumed && 'block--assumed',
         isKindOf(packs, node.type, 'externalSystem') && 'block--external',
         node.locked && 'block--locked',
         acceptsLink && 'block--can-receive',
@@ -114,6 +125,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
         .filter(Boolean)
         .join(' ')}
       style={{ '--block': entry?.colour ?? 'var(--ink-400)' } as CSSProperties}
+      data-fact-state={presenting || fact.state === 'none' ? undefined : fact.state}
       // A line that ends in an ellipsis, because it is far too long for the block, is given whole on hover.
       title={summary || undefined}
     >
@@ -182,7 +194,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
             // The badge's own second press is the badge's: it must not open the diagram the block opens.
             event.stopPropagation()
           }}
-          className={`block__badge nodrag is-${questions.severity}`}
+          className={`block__badge nodrag is-${questions.severity}${questions.blocking ? ' is-blocking' : ''}`}
           aria-label={`${questions.count} open ${questions.count === 1 ? 'question' : 'questions'}. Show them in the review.`}
           aria-describedby={listed ? 'question-tip' : undefined}
           // Nothing said in the browser's own way, and not the block's own words either: the list beside it says it.
@@ -205,6 +217,29 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
           }}
         >
           {questions.count}
+        </button>
+      )}
+      {!presenting && fact.assumed && (
+        <span className="block__fact-assumed" aria-label="Assumed from unconfirmed evidence">
+          assumed
+        </span>
+      )}
+      {!presenting && fact.unknown && (
+        <button
+          type="button"
+          className="block__fact-unknown nodrag"
+          aria-label="Unknown evidence. Open properties to add or confirm evidence."
+          title="Unknown — add or confirm evidence in Properties"
+          onDoubleClick={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation()
+            openEvidence()
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') event.stopPropagation()
+          }}
+        >
+          ?
         </button>
       )}
       {!entry && (

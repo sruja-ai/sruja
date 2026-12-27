@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { entryOf, remember, restoreJourney } from './navHistory.ts'
+import { currentMapVisit, rememberMapVisit, entryOf, remember, restoreJourney } from './navHistory.ts'
 import { beneathOf, pictureOf } from './peek.ts'
 import type { StoredDiagram } from '../io/storage.ts'
 import { model, node, stored } from '../testing/fixtures.ts'
@@ -133,4 +133,32 @@ describe('what lies beneath a marker', () => {
     expect(svg).toContain('<rect')
     expect(pictureOf(model())).toContain('<svg')
   })
+})
+
+it('restores the diagram navigator only for a matching system and diagram and keeps it on replace', () => {
+  const state = { id: 'orders', systemId: 'checkout', trail: [], pick: null }
+  const visit = { cursor: 'ledger', scroll: 90, revision: 31 }
+  const browser = { state, replaceState: vi.fn((value: typeof state) => { browser.state = value }) }
+  vi.stubGlobal('history', browser)
+  vi.stubGlobal('location', { pathname: '/', search: '', hash: '' })
+  try {
+    rememberMapVisit('inventory', 'orders', visit)
+    expect(browser.replaceState).not.toHaveBeenCalled()
+    rememberMapVisit('checkout', 'orders', visit)
+    expect(currentMapVisit('checkout', 'orders')).toEqual(visit)
+    expect(currentMapVisit('checkout', 'ledger')).toBeUndefined()
+    remember(state, true)
+    expect(entryOf(browser.state)?.mapVisit).toEqual(visit)
+    expect(browser.replaceState).toHaveBeenCalledTimes(2)
+    expect(entryOf({ ...state, mapVisit: { ...visit, scroll: -1 } })?.mapVisit).toBeUndefined()
+    expect(entryOf({ ...state, mapVisit: { ...visit, model: 'outdated' } })?.mapVisit).toEqual(visit)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('preserves a valid lens and ignores unknown history values', () => {
+  const entry = { id: 'd', trail: [], selected: { nodes: ['api'], edges: [] }, tab: 'changes' }
+  expect(entryOf({ ...entry, lens: 'changes' })).toMatchObject({ ...entry, lens: 'changes' })
+  expect(entryOf({ ...entry, lens: 'settings' })).not.toHaveProperty('lens')
 })

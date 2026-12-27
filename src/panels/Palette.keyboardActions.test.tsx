@@ -8,20 +8,18 @@ import { useUi } from '../state/ui.ts'
 import { model, node } from '../testing/fixtures.ts'
 import { hookSlots } from '../testing/hookSlots.ts'
 import { Palette } from './Palette.tsx'
+import type { PaletteProps } from './Palette.tsx'
 
 vi.mock('react/jsx-dev-runtime', { spy: true })
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 vi.mock('@xyflow/react', async (original) => ({
   ...(await original<typeof import('@xyflow/react')>()),
-  useReactFlow: () => ({ screenToFlowPosition: () => ({ x: 800, y: 500 }) }),
-}))
-
-const viewport = { narrow: false, tight: false, noRoom: false }
-vi.mock('../state/layout.ts', async (original) => ({
-  ...(await original<typeof import('../state/layout.ts')>()),
-  useNarrowWindow: () => viewport.narrow,
-  useTightWindow: () => viewport.tight,
-  useNoRoomForPanels: () => viewport.noRoom,
+  useReactFlow: () => ({
+    screenToFlowPosition: () => ({ x: 800, y: 500 }),
+    getNode: () => ({ id: 'new', position: { x: 0, y: 0 }, measured: { width: 160, height: 60 } }),
+    getViewport: () => ({ x: 0, y: 0, zoom: 1 }),
+    setCenter: vi.fn(),
+  }),
 }))
 
 let active: ReturnType<typeof hookSlots> | undefined
@@ -29,8 +27,18 @@ vi.mock('react', async (original) => {
   const react = await original<typeof import('react')>()
   return {
     ...react,
-    useState: (initial: unknown) => active ? active.state(initial) : react.useState(initial),
-    useRef: (initial: unknown) => active ? active.slot(() => ({ current: initial })) : react.useRef(initial),
+    useState: (initial: unknown) => (active ? active.state(initial) : react.useState(initial)),
+    useRef: (initial: unknown) => (active ? active.slot(() => ({ current: initial })) : react.useRef(initial)),
+    useMemo: <T,>(fn: () => T, deps: readonly unknown[]) => {
+      if (!active) return react.useMemo(fn, deps)
+      const box = active.memo({ run: fn, value: undefined as T | undefined, done: false }, deps)
+      if (!box.done) {
+        box.value = box.run()
+        box.done = true
+      }
+      return box.value as T
+    },
+    useEffect: (effect: () => void | (() => void), deps?: readonly unknown[]) => (active ? active.effect(effect, deps) : react.useEffect(effect, deps)),
   }
 })
 
@@ -39,13 +47,16 @@ type Control = {
   type?: string
   children?: unknown
   disabled?: boolean
+  draggable?: boolean
   ref?: { current: unknown }
   onClick?: () => void
   onChange?: (event: { target: { value: string } }) => void
-  onKeyDown?: (event: { key: string; defaultPrevented: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; preventDefault: () => void }) => void
+  onKeyDown?: (event: { key: string; preventDefault: () => void; stopPropagation: () => void }) => void
+  onDragStart?: (event: { preventDefault: () => void; dataTransfer: { setData: (type: string, value: string) => void; effectAllowed: string } }) => void
+  onDragEnd?: (event: { dataTransfer: { dropEffect: string } }) => void
 }
 
-function palette() {
+function palette(props: PaletteProps = {}) {
   const hooks = hookSlots()
   const draw = () => {
     vi.mocked(jsxDEV).mockClear()
@@ -53,24 +64,23 @@ function palette() {
       hooks.reset()
       active = hooks
       try {
-        return Palette()
+        return Palette(props)
       } finally {
         active = undefined
       }
     }
-    return renderToStaticMarkup(<Panel />)
+    const html = renderToStaticMarkup(<Panel />)
+    hooks.commit()
+    return html
   }
   function control(tag: string, name?: string) {
-    const props = vi.mocked(jsxDEV).mock.calls
+    const propsFound = vi.mocked(jsxDEV).mock.calls
       .filter(([type]) => type === tag)
       .map(([, value]) => value as Control)
       .find((item) => name === undefined || item['aria-label'] === name || item.children === name)
-    if (!props) throw new Error(`Missing ${tag} ${name ?? ''}`)
-    return props
+    if (!propsFound) throw new Error(`Missing ${tag} ${name ?? ''}`)
+    return propsFound
   }
-
-  // Native buttons expose the same click action to keyboard users. Invoke that
-  // action on the emitted button, as the server harness has no browser defaults.
   function activate(name: string) {
     const button = control('button', name)
     expect(button.type).toBe('button')
@@ -79,38 +89,37 @@ function palette() {
     button.onClick()
     return draw()
   }
-
   function search(value: string) {
     const input = control('input', 'Find a block')
     if (!input.onChange) throw new Error('Missing search action')
     input.onChange({ target: { value } })
     return draw()
   }
-
-  return { draw, control, activate, search }
+  return { draw, control, activate, search, dispose: () => hooks.dispose() }
 }
 
 const source = node('api', 'service')
 const selected = { nodes: [source.id], edges: [] }
 
 beforeEach(async () => {
-  viewport.narrow = false
-  viewport.tight = false
-  viewport.noRoom = false
   useDiagram.setState(createInitialState(), true)
   await useDiagram.getState().open(model([source]))
   useDiagrams.setState({ id: 'first' })
   useUi.setState({
-    paletteOpen: true, paletteCompact: false, paletteNamesByHand: false, paletteNarrowRail: false,
-    paletteTab: 'blocks', mapByHand: false, panelOpen: false, tab: 'review',
-    selected: { nodes: [], edges: [] }, recent: [], toasts: [],
+    panelOpen: false,
+    tab: 'review',
+    selected: { nodes: [], edges: [] },
+    recent: [],
+    toasts: [],
+    dragging: null,
   })
 })
 
 afterEach(() => vi.unstubAllGlobals())
 
-it('recovers from an empty search and adds the result through its named button', () => {
-  const panel = palette()
+it('recovers from an empty search, adds the result through its named button, and closes the popover', () => {
+  const onClose = vi.fn()
+  const panel = palette({ onClose })
   panel.draw()
   const empty = panel.search('  no-such-block  ')
   expect(empty).toContain('role="status"')
@@ -125,86 +134,36 @@ it('recovers from an empty search and adds the result through its named button',
   expect(added).toBeDefined()
   expect(useUi.getState().selected.nodes).toEqual([added?.id])
   expect(useDiagram.getState().model.edges).toEqual([])
+  expect(onClose).toHaveBeenCalledOnce()
 })
 
-it('restores the filter after expanding icons and clears it when opening another diagram', () => {
+it('clears the filter when opening another diagram', () => {
   const panel = palette()
   panel.draw()
   panel.search('database')
-
-  const icons = panel.activate('Show only icons')
-  expect(icons).not.toContain('aria-label="Find a block"')
-  expect(icons).toContain('aria-label="Add Service"')
-  const names = panel.activate('Show block names')
-  expect(names).toContain('value="database"')
-  expect(names).not.toContain('aria-label="Add Service"')
+  expect(panel.draw()).toContain('value="database"')
 
   useDiagrams.setState({ id: 'second' })
-  panel.draw() // Apply render-time state changes before observing the next render.
+  panel.draw()
   const reopened = panel.draw()
   expect(reopened).toContain('aria-label="Add Service"')
-  expect(reopened).toContain('aria-label="Find a block"')
   expect(reopened).not.toContain('value="database"')
 })
 
-it.each([false, true])('can restore names and fold them again with the inspector open (compact=%s)', (compact) => {
-  const panel = palette()
-  viewport.tight = true
-  useUi.setState({ panelOpen: true, paletteCompact: compact })
-  expect(panel.draw()).not.toContain('aria-label="Find a block"')
-  expect(panel.activate('Show block names')).toContain('aria-label="Find a block"')
-  expect(panel.activate('Show only icons')).not.toContain('aria-label="Find a block"')
-
-  useUi.setState({ panelOpen: false })
-  expect(panel.draw()).toContain('aria-label="Find a block"')
-})
-
-it('offers the narrow rail and a way to dismiss the palette, then recovers search on reopening', () => {
-  const panel = palette()
-  viewport.narrow = true
-  viewport.noRoom = true
-  const focus = vi.fn()
-  const getElementById = vi.fn((_id: string) => ({ focus }))
-  vi.stubGlobal('document', { getElementById })
-  vi.stubGlobal('requestAnimationFrame', (run: () => void) => run())
+it('opens pack properties, clears the block selection, and closes the popover', () => {
+  const onClose = vi.fn()
+  const panel = palette({ onClose })
+  useUi.setState({ selected, panelOpen: false })
   panel.draw()
-  expect(panel.activate('Show only icons')).not.toContain('aria-label="Find a block"')
-  expect(panel.activate('Show block names')).toContain('aria-label="Find a block"')
-  expect(panel.activate('Hide the blocks panel')).toBe('')
-  // The button went with the panel, so the focus goes to the one on the canvas that shows it again.
-  expect(getElementById).toHaveBeenLastCalledWith('show-blocks-panel')
-  expect(focus).toHaveBeenCalledOnce()
-
-  useUi.getState().togglePalette()
-  expect(panel.draw()).toContain('aria-label="Find a block"')
-})
-
-it('can be put away from its header wherever the canvas has the button to show it, and not in a wide window', () => {
-  const panel = palette()
-  expect(panel.draw()).not.toContain('aria-label="Hide the blocks panel"')
-  viewport.noRoom = true
-  expect(panel.draw()).toContain('aria-label="Hide the blocks panel"')
-})
-
-it('switches tabs by their accessible names and keeps the Blocks search when returning', () => {
-  const panel = palette()
-  panel.draw()
-  panel.search('database')
-  expect(panel.activate('Map')).toContain('aria-label="System map"')
-  expect(panel.activate('Blocks')).toContain('value="database"')
-})
-
-it.each([false, true])('opens pack properties and clears the block selection (inspector open=%s)', (panelOpen) => {
-  const panel = palette()
-  useUi.setState({ selected, panelOpen, paletteCompact: panelOpen })
-  panel.draw()
-  panel.activate(panelOpen ? 'Packs' : 'change')
+  panel.activate('change')
 
   expect(useUi.getState()).toMatchObject({ panelOpen: true, tab: 'properties', selected: { nodes: [], edges: [] } })
+  expect(onClose).toHaveBeenCalledOnce()
 })
 
-it('offers a joined addition and selects the new block once connected', () => {
-  const panel = palette()
+it('offers a joined addition, selects the new block once connected, and closes', () => {
+  const onClose = vi.fn()
+  const panel = palette({ onClose })
   useUi.setState({ selected })
   expect(panel.draw()).toContain('aria-label="Likely next"')
   panel.activate('Add Database, joined to api')
@@ -214,6 +173,7 @@ it('offers a joined addition and selects the new block once connected', () => {
   expect(database).toBeDefined()
   expect(updated.edges).toEqual([expect.objectContaining({ from: source.id, to: database?.id })])
   expect(useUi.getState().selected.nodes).toEqual([database?.id])
+  expect(onClose).toHaveBeenCalledOnce()
 
   useDiagram.setState({ model: model([node('boundary', 'group')]) })
   useUi.setState({ selected: { nodes: ['boundary'], edges: [] } })
@@ -230,7 +190,7 @@ it.each([false, true])('scrolls the suggestion into view below the header (with 
   if (!aside.ref || !header.ref) throw new Error('Missing palette elements')
   const section = { getBoundingClientRect: () => ({ top: 260 }) }
   let visible = false
-  aside.ref.current = { scrollTop: 40, scrollTo, querySelector: () => visible ? section : null }
+  aside.ref.current = { scrollTop: 40, scrollTo, querySelector: () => (visible ? section : null) }
   header.ref.current = { getBoundingClientRect: () => ({ bottom: 100 }) }
   vi.stubGlobal('getComputedStyle', () => ({ marginBottom: withMargin ? '8px' : '' }))
 
@@ -243,8 +203,9 @@ it.each([false, true])('scrolls the suggestion into view below the header (with 
   expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: withMargin ? 192 : 200 }))
 })
 
-it('adds a whole starter as one change through its named button', () => {
-  const panel = palette()
+it('adds a whole starter as one undoable change and closes', () => {
+  const onClose = vi.fn()
+  const panel = palette({ onClose })
   useDiagram.setState({
     packs: [{
       ...core,
@@ -260,42 +221,71 @@ it('adds a whole starter as one change through its named button', () => {
   panel.activate('Add Service and storage')
   expect(useDiagram.getState().model.nodes.map((block) => block.type)).toEqual(['service', 'service', 'database'])
   expect(useUi.getState().selected.nodes).toHaveLength(2)
+  expect(onClose).toHaveBeenCalledOnce()
   useDiagram.getState().undo()
   expect(useDiagram.getState().model.nodes).toEqual([source])
 })
 
-it('switches palette tabs with unmodified arrow, Home, and End keys, ignoring Alt and prevented shortcuts', () => {
-  const focus = vi.fn()
-  vi.stubGlobal('document', { getElementById: () => ({ focus }) })
-  const panel = palette()
+it('supports Back to quick search, Close blocks, and Escape dismissal', () => {
+  const onBack = vi.fn()
+  const onClose = vi.fn()
+  const onDismiss = vi.fn()
+  const panel = palette({ onBack, onClose, onDismiss })
   panel.draw()
-  const tablist = panel.control('div', 'Left panel sections')
-  const press = (key: string, overrides: Partial<{ defaultPrevented: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }> = {}) => {
-    const preventDefault = vi.fn()
-    tablist.onKeyDown?.({ key, defaultPrevented: false, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, preventDefault, ...overrides })
-    return preventDefault
-  }
 
-  expect(press('ArrowRight', { altKey: true })).not.toHaveBeenCalled()
-  expect(useUi.getState().paletteTab).toBe('blocks')
-  expect(press('ArrowRight', { defaultPrevented: true })).not.toHaveBeenCalled()
-  expect(useUi.getState().paletteTab).toBe('blocks')
-  expect(press('ArrowRight', { ctrlKey: true })).not.toHaveBeenCalled()
-  expect(useUi.getState().paletteTab).toBe('blocks')
+  panel.activate('Back to quick search')
+  expect(onBack).toHaveBeenCalledOnce()
 
-  expect(press('ArrowRight')).toHaveBeenCalledOnce()
-  expect(useUi.getState().paletteTab).toBe('map')
-  expect(focus).toHaveBeenCalledTimes(1)
+  panel.activate('Close blocks')
+  expect(onDismiss).toHaveBeenCalledTimes(1)
 
+  const preventDefault = vi.fn()
+  const stopPropagation = vi.fn()
+  panel.control('aside').onKeyDown?.({ key: 'Escape', preventDefault, stopPropagation })
+  expect(preventDefault).toHaveBeenCalledOnce()
+  expect(stopPropagation).toHaveBeenCalledOnce()
+  expect(onDismiss).toHaveBeenCalledTimes(2)
+  expect(onClose).not.toHaveBeenCalled()
+})
+
+it('supports dragging blocks via application/reactflow, notifies host drag state, and closes only on drop', () => {
+  const onClose = vi.fn()
+  const onDragStateChange = vi.fn()
+  const panel = palette({ onClose, onDragStateChange })
   panel.draw()
-  const mapTablist = panel.control('div', 'Left panel sections')
-  const preventAltLeft = vi.fn()
-  mapTablist.onKeyDown?.({ key: 'ArrowLeft', defaultPrevented: false, altKey: true, ctrlKey: false, metaKey: false, shiftKey: false, preventDefault: preventAltLeft })
-  expect(preventAltLeft).not.toHaveBeenCalled()
-  expect(useUi.getState().paletteTab).toBe('map')
+  const item = panel.control('li')
+  expect(item.draggable).toBe(true)
 
-  const preventLeft = vi.fn()
-  mapTablist.onKeyDown?.({ key: 'ArrowLeft', defaultPrevented: false, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, preventDefault: preventLeft })
-  expect(preventLeft).toHaveBeenCalledOnce()
-  expect(useUi.getState().paletteTab).toBe('blocks')
+  const setData = vi.fn()
+  const dataTransfer = { setData, effectAllowed: '', dropEffect: 'move' }
+  item.onDragStart?.({ preventDefault: vi.fn(), dataTransfer })
+  expect(setData).toHaveBeenCalledWith('application/reactflow', 'service')
+  expect(dataTransfer.effectAllowed).toBe('move')
+  expect(useUi.getState().dragging).toBe('service')
+  expect(onDragStateChange).toHaveBeenLastCalledWith(true)
+
+  item.onDragEnd?.({ dataTransfer: { dropEffect: 'none' } })
+  expect(useUi.getState().dragging).toBeNull()
+  expect(onDragStateChange).toHaveBeenLastCalledWith(false)
+  expect(onClose).not.toHaveBeenCalled()
+
+  item.onDragStart?.({ preventDefault: vi.fn(), dataTransfer })
+  item.onDragEnd?.({ dataTransfer: { dropEffect: 'move' } })
+  expect(useUi.getState().dragging).toBeNull()
+  expect(useUi.getState().recent).toContain('service')
+  expect(onClose).toHaveBeenCalledOnce()
+})
+
+it('joins additions and disables drag when connectFrom is provided', () => {
+  const onClose = vi.fn()
+  const panel = palette({ connectFrom: source.id, onClose })
+  panel.draw()
+  expect(panel.control('li').draggable).toBe(false)
+
+  panel.activate('Add Database')
+  const updated = useDiagram.getState().model
+  const db = updated.nodes.find((block) => block.type === 'database')
+  expect(db).toBeDefined()
+  expect(updated.edges).toEqual([expect.objectContaining({ from: source.id, to: db?.id })])
+  expect(onClose).toHaveBeenCalledOnce()
 })

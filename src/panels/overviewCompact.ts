@@ -6,31 +6,9 @@ import type { ContextRelation, SystemContext } from './systemOverview.ts'
     that is more than a first glance should hold, the least-joined stand behind the same ask.
     Nothing is lost: the full, unfolded context is always one press away. */
 export function compactContextOf(context: SystemContext, cap = 12): { shown: SystemContext; hidden: number } {
-  const systemIds = new Set(context.participants.filter((one) => one.role === 'system').map((one) => one.id))
   const clients = new Set(context.participants.filter((one) => one.role === 'client').map((one) => one.id))
   const joins = new Map<string, ContextRelation[]>()
   for (const relation of context.relations) joins.set(relation.from, [...(joins.get(relation.from) ?? []), relation])
-
-  // Which people reach the system through nothing but apps, and the words of their first hop.
-  const reached = new Map<string, { systemId: string; label: string | null }>()
-  for (const one of context.participants) {
-    if (one.role !== 'person') continue
-    let at = one.id
-    let label: string | null = null
-    const seen = new Set<string>([at])
-    for (;;) {
-      const onward = (joins.get(at) ?? []).filter((relation) => !seen.has(relation.to))
-      const next = onward.find((relation) => systemIds.has(relation.to)) ?? onward.find((relation) => clients.has(relation.to))
-      if (next === undefined) break
-      label ??= next.label.trim() === '' ? null : next.label
-      seen.add(next.to)
-      at = next.to
-      if (systemIds.has(next.to)) {
-        reached.set(one.id, { systemId: at, label })
-        break
-      }
-    }
-  }
 
   // The apps are folded into the joins they carry, so the compact map holds no client boxes.
   const shown = context.participants.filter((one) => one.role !== 'client')
@@ -46,10 +24,17 @@ export function compactContextOf(context: SystemContext, cap = 12): { shown: Sys
     relations.push({ id: `c${relations.length}`, from, to, label })
   }
   for (const relation of context.relations) {
-    // A reaching person's join is drawn straight to the system, with the first hop's words.
-    const through = reached.get(relation.from)
-    if (through !== undefined && clients.has(relation.to)) {
-      add(relation.from, through.systemId, through.label ?? '')
+    // Follow each branch through folded clients to its first visible destination.
+    // A checkout can lead to a merchant server before it reaches the system.
+    if (!shownIds.has(relation.from)) continue
+    if (clients.has(relation.to)) {
+      const pending = new Set([relation.to])
+      for (const id of pending) {
+        for (const next of joins.get(id) ?? []) {
+          if (clients.has(next.to)) pending.add(next.to)
+          else if (next.to !== relation.from) add(relation.from, next.to, relation.label.trim() || next.label)
+        }
+      }
       continue
     }
     add(relation.from, relation.to, relation.label)

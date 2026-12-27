@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { resumeIfLanded } from './smoke-landing.mjs'
 
 /**
  * A policy fetch still pending when its dialog is dismissed is stopped, and the dialog reopened starts clean: no outcome
@@ -31,7 +32,7 @@ export async function checkPolicyDismiss(browser, url) {
       }
       await page.goto(url)
       await button('Try a review').click()
-      await page.locator('.react-flow__node').first().waitFor()
+      await resumeIfLanded(page)
       await open()
       const feedback = page.locator('.policy__import')
       const status = feedback.getByRole('status')

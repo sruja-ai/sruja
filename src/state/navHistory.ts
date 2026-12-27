@@ -1,4 +1,4 @@
-import { addressFor, overviewTabOf, type OverviewTab } from '../io/navLink.ts'
+import { addressFor, lensOf, lensForTab, overviewTabOf, type Lens, type OverviewTab } from '../io/navLink.ts'
 import { flowsOf, stepsOf } from '../model/flows.ts'
 import type { Model } from '../model/types.ts'
 import type { Stop } from '../io/storage.ts'
@@ -16,7 +16,34 @@ import type { Tab } from './uiTabs.ts'
 /** What a landing tells the browser's history to do: write a new entry, stand in the place of the current one, or leave the history alone. */
 export type HistoryPolicy = 'push' | 'replace' | 'none'
 
+export type MapVisit = { cursor: string; scroll: number; revision: number }
+
+function readVisit(value: unknown): MapVisit | undefined {
+  if (!value || typeof value !== 'object') return
+  const { cursor, scroll, revision } = value as Partial<MapVisit>
+  if (!cursor || typeof cursor !== 'string' || typeof scroll !== 'number' || !Number.isFinite(scroll) || scroll < 0 ||
+    typeof revision !== 'number' || !Number.isFinite(revision)) return
+  return { cursor, scroll, revision }
+}
+
+/** The browser entry can remember navigation, never a saved model or a copy of its contents. */
+export function currentMapVisit(systemId: string, id: string): MapVisit | undefined {
+  try {
+    const state = history.state
+    if (state?.id === id && state.systemId === systemId) return readVisit(state.mapVisit)
+  } catch { /* History may be unavailable in a sandboxed embed. */ }
+}
+
+export function rememberMapVisit(systemId: string, id: string, visit: MapVisit) {
+  try {
+    const state = history.state
+    if (state?.id !== id || state.systemId !== systemId) return
+    history.replaceState({ ...state, mapVisit: visit }, '')
+  } catch { /* The map still works without history. */ }
+}
+
 export type NavEntry = {
+  mapVisit?: MapVisit
   /** The diagram to show. */
   id: string
   /** The diagrams above it, outermost first. */
@@ -26,6 +53,7 @@ export type NavEntry = {
   /** The system the diagram belongs to, so the address can name where it lives. */
   systemId?: string
   overview?: OverviewTab
+  lens?: Lens
   /** The side panel tab the diagram was left on, so Back returns to it. */
   tab?: Tab
   /** The blocks and edges selected when the entry was written, including none, so Back restores it. */
@@ -104,7 +132,7 @@ export function restoreJourney(
   return true
 }
 
-const TABS: readonly Tab[] = ['review', 'properties', 'challenge', 'flows']
+const TABS: readonly Tab[] = ['changes', 'review', 'properties', 'challenge', 'flows']
 
 function tabOf(value: unknown): Tab | undefined {
   return TABS.find((tab) => tab === value)
@@ -137,13 +165,17 @@ export function remember(entry: NavEntry, replace = false): void {
     const prior = replace && entry.overview === 'home' ? history.state : null
     const expanded = prior?.overview === 'home' && prior.id === entry.id && typeof prior.expandedConcern === 'string'
       ? { expandedConcern: prior.expandedConcern } : {}
-    const state = { ...entry, ...expanded, pick: entry.pick ?? null, systemId: entry.systemId ?? null }
+    const mapVisit = replace && entry.systemId ? currentMapVisit(entry.systemId, entry.id) : undefined
+    // Preserve lens routes when a pop or a selection refreshes this same visit.
+    const lens = entry.lens ?? (replace && history.state?.id === entry.id && lensOf(history.state.lens)
+      ? lensForTab(entry.overview ?? entry.tab ?? 'properties') : undefined)
+    const state = { ...entry, ...(lens && { lens }), ...expanded, ...(mapVisit && { mapVisit }), pick: entry.pick ?? null, systemId: entry.systemId ?? null }
     // The address names where the person is, so a reload comes back to it. A landing with no system
     // to name (a save from between the changes) leaves the address as it stands.
     const at =
       entry.systemId === undefined || entry.systemId === ''
         ? undefined
-        : addressFor(location.pathname, location.search, location.hash, entry.systemId, entry.id, entry.overview)
+        : addressFor(location.pathname, location.search, location.hash, entry.systemId, entry.id, entry.overview, lens)
     if (at === undefined) {
       if (replace) history.replaceState(state, '')
       else history.pushState(state, '')
@@ -160,11 +192,14 @@ export function entryOf(state: unknown): NavEntry | null {
   const entry = state as Partial<NavEntry>
   if (typeof entry.id !== 'string' || entry.id === '' || !Array.isArray(entry.trail)) return null
   const overview = overviewTabOf(entry.overview)
+  const lens = lensOf(entry.lens)
   const tab = tabOf(entry.tab)
   const selected = selectionOf(entry.selected)
+  const mapVisit = readVisit(entry.mapVisit)
   return {
     id: entry.id,
     trail: entry.trail,
+    ...(mapVisit && { mapVisit }),
     pick: entry.pick ?? null,
     ...(tab ? { tab } : {}),
     ...(selected ? { selected } : {}),
@@ -172,6 +207,7 @@ export function entryOf(state: unknown): NavEntry | null {
     ...(typeof entry.journey === 'string' ? { journey: entry.journey } : {}),
     ...(typeof entry.journeyStep === 'string' || entry.journeyStep === null ? { journeyStep: entry.journeyStep } : {}),
     ...(overview ? { overview } : {}),
+    ...(lens ? { lens } : {}),
     ...(typeof entry.systemId === 'string' ? { systemId: entry.systemId } : {}),
   }
 }

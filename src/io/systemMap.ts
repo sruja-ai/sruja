@@ -1,11 +1,13 @@
-import { mergeFindings, questionKey, runRules } from '../rules/engine.ts'
+import { reviewCards, type ReviewCounts } from './reviewCounts.ts'
+import { runRules } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
 import type { PackManifest } from '../packs/types.ts'
 import type { StoredDiagram } from './storage.ts'
 import type { DiagramLevel } from '../model/levels.ts'
 import { isCheckedStale } from '../model/checked.ts'
-import { freshnessOf, freshnessWords } from './freshness.ts'
-import { reviewStampOf } from './reviewDelta.ts'
+import { freshnessOf, freshnessWords, type Freshness } from './freshness.ts'
+import { diagramFacetsOf, type DiagramFacets } from './mapFacets.ts'
+import { reviewBaselineOf, reviewStampOf } from './reviewDelta.ts'
 import { childrenOf, hangOfBlock } from './systems.ts'
 import type { DiagramChecked, Model } from '../model/types.ts'
 
@@ -35,6 +37,8 @@ export type MapRow = {
   stale?: boolean
   /** The freshness in words (roadmap #174): never reviewed, or reviewed by whom and what changed since. */
   freshness?: string[]
+  /** Structured tri-state facets derived from shared facts (`unknown` kept distinct from `false`). */
+  facets?: DiagramFacets
   children: MapRow[]
 }
 
@@ -46,7 +50,7 @@ export type SystemMap = {
 }
 
 /** What a map row needs of a diagram: its name, its C4 level, how many open questions it asks, and its checked status. */
-export type RowFacts = { name: string; level: DiagramLevel | undefined; questions: number; checked?: DiagramChecked; stale?: boolean; freshness?: string[] }
+export type RowFacts = { counts?: ReviewCounts; facets?: DiagramFacets; name: string; level: DiagramLevel | undefined; questions: number; checked?: DiagramChecked; stale?: boolean; freshness?: string[] }
 
 /**
  * Builds the map around the diagram on show. `facts` says what each diagram is called, its C4
@@ -139,10 +143,31 @@ function membersFrom(byId: ReadonlyMap<string, StoredDiagram>, topId: string): S
  * Open questions of a diagram: what the rules ask that has not been put aside. Cached by the
  * diagram's id and when it was saved, since every read of storage makes new model objects.
  */
-const asked = new Map<string, Question[]>()
-const LIVE_QUESTIONS = new WeakMap<Model, { ids: string; questions: Question[] }>()
+type Cards = ReturnType<typeof reviewCards>
+type CachedFreshness = Omit<Freshness, 'deployment'>
+const asked = new Map<string, Cards>()
+const LIVE_QUESTIONS = new WeakMap<Model, { key: string; questions: Cards }>()
+const savedFreshness = new Map<string, CachedFreshness>()
+const LIVE_FRESHNESS = new WeakMap<Model, { key: string; freshness: CachedFreshness }>()
 /** How many counts are kept before the oldest are given up. */
 const ASKED_LIMIT = 500
+
+function hashText(text: string): string {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return `${text.length}:${(hash >>> 0).toString(36)}`
+}
+
+function packIdsOf(packs: readonly PackManifest[]): string {
+  return JSON.stringify(packs.map(pack => [pack.id, pack.version]))
+}
+
+function reviewKeyOf(model: Model, ids: string): string {
+  return JSON.stringify([ids, model.dismissed, model.comments?.map(comment => comment.target) ?? null, model.enabledRules ?? null])
+}
 
 /**
  * What the rules ask of one diagram, with the questions put aside left out by the engine, merged
@@ -151,28 +176,72 @@ const ASKED_LIMIT = 500
  * Cached the way `openQuestionsOf` says: a live model on the object itself, a kept one by when it
  * was saved.
  */
-export function openQuestions(model: Model, packs: readonly PackManifest[], cacheKey?: string): Question[] {
+export function reviewOf(model: Model, packs: readonly PackManifest[], cacheKey?: string): Cards {
   // What the packs resolved to is part of what a count is of: the bundled ones are fetched only when
   // a diagram lists one, so a diagram read before its pack arrived was read with the pack missing.
   // A count taken then must never be served for the pack once it is here, so what the packs resolved
   // to stands in the key, for the live model as well.
-  const ids = packs.map((pack) => pack.id).join('+')
+  const key = reviewKeyOf(model, packIdsOf(packs))
   // A live model (the diagram on screen) is read on the object itself: its savedAt lags behind
   // the edits until the next autosave, so a key of id@savedAt would answer with the last save's questions.
   if (cacheKey === undefined) {
     const was = LIVE_QUESTIONS.get(model)
-    if (was !== undefined && was.ids === ids) return was.questions
-    const now = mergeFindings(runRules(model, packs))
-    LIVE_QUESTIONS.set(model, { ids, questions: now })
+    if (was !== undefined && was.key === key) return was.questions
+    const now = reviewCards(model, runRules(model, packs, { includeDismissed: true }))
+    LIVE_QUESTIONS.set(model, { key, questions: now })
     return now
   }
-  const key = `${cacheKey}@${ids}`
-  const was = asked.get(key)
+  const fullKey = `${cacheKey}@${key}`
+  const was = asked.get(fullKey)
   if (was !== undefined) return was
-  const now = mergeFindings(runRules(model, packs))
+  const now = reviewCards(model, runRules(model, packs, { includeDismissed: true }))
   if (asked.size >= ASKED_LIMIT) asked.clear()
-  asked.set(key, now)
+  asked.set(fullKey, now)
   return now
+}
+
+function cachedFreshnessOf(model: Model, packs: readonly PackManifest[], ids: string, cacheKey?: string): Freshness {
+  const baseline = reviewBaselineOf(model)
+  const key = JSON.stringify([
+    ids,
+    model.checked?.by ?? null,
+    model.checked?.at ?? null,
+    baseline?.by ?? null,
+    baseline?.at ?? null,
+    baseline ? hashText(baseline.snapshot) : null,
+    model.dismissed,
+    model.enabledRules ?? null,
+  ])
+  let base: CachedFreshness
+  if (cacheKey === undefined) {
+    const was = LIVE_FRESHNESS.get(model)
+    if (was !== undefined && was.key === key) {
+      base = was.freshness
+    } else {
+      const { deployment: _deployment, ...rest } = freshnessOf(model, packs)
+      base = rest
+      LIVE_FRESHNESS.set(model, { key, freshness: base })
+    }
+  } else {
+    const fullKey = `${cacheKey}@${key}`
+    const was = savedFreshness.get(fullKey)
+    if (was !== undefined) {
+      base = was
+    } else {
+      const { deployment: _deployment, ...rest } = freshnessOf(model, packs)
+      if (savedFreshness.size >= ASKED_LIMIT) savedFreshness.clear()
+      savedFreshness.set(fullKey, rest)
+      base = rest
+    }
+  }
+  return {
+    ...base,
+    ...(model.deployed?.last !== undefined ? { deployment: model.deployed.last } : {}),
+  }
+}
+
+export function openQuestions(model: Model, packs: readonly PackManifest[], cacheKey?: string): Question[] {
+  return reviewOf(model, packs, cacheKey).active
 }
 
 export function openQuestionsOf(model: Model, packs: readonly PackManifest[], cacheKey?: string): number {
@@ -184,28 +253,28 @@ export function openQuestionsOf(model: Model, packs: readonly PackManifest[], ca
  * every question the review counts comes from. The put-aside ones the engine has already left out.
  */
 export function askedQuestions(model: Model, packs: readonly PackManifest[], cacheKey?: string): Question[] {
-  const answered = new Set((model.comments ?? []).map((comment) => comment.target))
-  return openQuestions(model, packs, cacheKey).filter((question) => !answered.has(questionKey(question)))
+  return reviewOf(model, packs, cacheKey).open
 }
 
-/**
- * The one count of a diagram's open questions: one for each block or connection
- * asked about, the answered ones left out, the way the review tab counts. The map's badges, the
- * markers and the summaries all say this, so no two places disagree about what a number counts.
- */
 export function openCountOf(model: Model, packs: readonly PackManifest[], cacheKey?: string): number {
-  return askedQuestions(model, packs, cacheKey).reduce((sum, question) => sum + question.findings.length, 0)
+  return reviewOf(model, packs, cacheKey).counts.questions
 }
 
 /** The facts a map row shows, worked out from one diagram. */
-export function factsOf(diagram: StoredDiagram, packsOf: (model: Model) => readonly PackManifest[], live = false): RowFacts {
+export function factsOf(diagram: StoredDiagram, packsOf: (model: Model) => readonly PackManifest[], live = false, nowMs = Date.now()): RowFacts {
+  const packs = packsOf(diagram.model)
+  const cacheKey = live ? undefined : `${diagram.id}@${diagram.savedAt}`
+  const { counts } = reviewOf(diagram.model, packs, cacheKey)
   const checked = reviewStampOf(diagram.model)
+  const fresh = cachedFreshnessOf(diagram.model, packs, packIdsOf(packs), cacheKey)
+  const facets = diagramFacetsOf({ model: diagram.model, packs, counts, freshness: fresh, checked, nowMs })
   return {
     name: diagram.name,
     level: diagram.model.level,
-    questions: openCountOf(diagram.model, packsOf(diagram.model), live ? undefined : `${diagram.id}@${diagram.savedAt}`),
-    ...(checked ? { checked, stale: isCheckedStale(checked) } : {}),
-    freshness: freshnessWords(freshnessOf(diagram.model, packsOf(diagram.model))),
+    counts, questions: counts.questions,
+    facets,
+    ...(checked ? { checked, stale: isCheckedStale(checked, nowMs) } : {}),
+    freshness: freshnessWords(fresh),
   }
 }
 
@@ -220,6 +289,7 @@ function leafRow(diagram: StoredDiagram, said: RowFacts): MapRow {
     ...(said.checked ? { checked: said.checked } : {}),
     ...(said.stale ? { stale: true } : {}),
     ...(said.freshness !== undefined ? { freshness: said.freshness } : {}),
+    ...(said.facets !== undefined ? { facets: said.facets } : {}),
     children: [],
   }
 }
@@ -252,6 +322,7 @@ function branch(id: string, byId: ReadonlyMap<string, StoredDiagram>, facts: (di
     ...(said.checked ? { checked: said.checked } : {}),
     ...(said.stale ? { stale: true } : {}),
     ...(said.freshness !== undefined ? { freshness: said.freshness } : {}),
+    ...(said.facets !== undefined ? { facets: said.facets } : {}),
     children,
   }
 }

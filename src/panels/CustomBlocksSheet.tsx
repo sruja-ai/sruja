@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { KeyboardEvent } from 'react'
+import { requestRemoveBlockType } from '../canvas/remove.ts'
 import { blockShapeValue, shapeOf } from '../model/blockShapes.ts'
 import type { PaletteEntry } from '../packs/types.ts'
 import { iconOf, isKindOf, paletteEntry } from '../packs/resolve.ts'
@@ -55,11 +56,12 @@ function CustomBlocksDialog() {
   const model = useDiagram((state) => state.model)
   const packs = useDiagram((state) => state.packs)
   const defined = useDiagram((state) => state.model.blocks ?? NO_BLOCKS)
-  const { defineBlockType, redefineBlockType, removeBlockType } = useDiagram.getState()
+  const { defineBlockType, redefineBlockType } = useDiagram.getState()
   const [screen, setScreen] = useState<Screen>({ at: 'list' })
   // The type whose removal is being asked about.
   const [asking, setAsking] = useState<string | null>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
+  const [removeTrouble, setRemoveTrouble] = useState<string | null>(null)
   // The control that takes the focus once what was asked for is drawn, so the focus never falls to the page.
   const [focusOn, setFocusOn] = useState<{ id: string } | null>(null)
   const context = useMemo<DraftContext>(
@@ -85,6 +87,7 @@ function CustomBlocksDialog() {
 
   const openEditor = (draft: BlockDraft) => {
     setTrouble(null)
+    setRemoveTrouble(null)
     setScreen({ at: 'edit', draft, opened: structuredClone(draft), tried: false })
     setFocusOn({ id: fieldIdOf('label') })
   }
@@ -138,9 +141,10 @@ function CustomBlocksDialog() {
   }
 
   const askRemove = (entry: PaletteEntry) => {
+    setRemoveTrouble(null)
     // In use: a block on the canvas of this type, or of a type defined after it that extends it.
     if (!model.nodes.some((node) => node.type === entry.type || isKindOf(packs, node.type, entry.type))) {
-      removeBlockType(entry.type, 'plain')
+      requestRemoveBlockType(entry.type, 'plain')
       setFocusOn({ id: SHEET_IDS.add })
       return
     }
@@ -148,12 +152,18 @@ function CustomBlocksDialog() {
   }
 
   const removeWith = (type: string, withBlocks: 'plain' | 'blocks') => {
-    removeBlockType(type, withBlocks)
+    const refusal = requestRemoveBlockType(type, withBlocks)
+    if (refusal !== null) {
+      setRemoveTrouble(refusal)
+      return
+    }
+    setRemoveTrouble(null)
     setAsking(null)
     setFocusOn({ id: SHEET_IDS.add })
   }
 
   const keepType = () => {
+    setRemoveTrouble(null)
     setFocusOn({ id: removeIdOf(asking ?? '') })
     setAsking(null)
   }
@@ -166,6 +176,7 @@ function CustomBlocksDialog() {
           model={model}
           packs={packs}
           asking={asking}
+          removeTrouble={removeTrouble}
           onAdd={() => openEditor(freshDraft())}
           onChange={(entry) => openEditor(draftOf(entry, blockShapeValue(model.blockShapes, entry.type)))}
           onRemove={askRemove}

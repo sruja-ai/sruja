@@ -348,6 +348,7 @@ export function applyDeployedChanges(
       from,
       to,
       props: item.edge.props,
+      ...(item.edge.evidence && { evidence: item.edge.evidence }),
     })
   }
   if (addedEdges.length > 0) {

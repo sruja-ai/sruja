@@ -21,8 +21,8 @@ import type { DifferenceMark } from './comparisonMarks.ts'
  * changes.
  */
 
-/** How many open questions a block carries, and how severe the most serious of them is. */
-type Questions = { count: number; severity: Severity }
+/** How many open questions a block carries, how severe the most serious of them is, and whether any is a blocking invariant. */
+type Questions = { count: number; severity: Severity; blocking?: boolean }
 
 /** Which way a connection carries a dot for the step on show: out towards its target, or back towards its source. */
 type Going = 'call' | 'back' | 'timeout' | 'retry' | 'breaker'
@@ -64,6 +64,8 @@ export type NodeMarks = {
   down?: ReadonlySet<string>
   /** Differing from the design on comparison. */
   differing?: ReadonlyMap<string, DifferenceMark>
+  /** Directly connected to the single selected block. */
+  neighbour?: ReadonlySet<string>
 }
 
 /** How connections are marked beyond the selection. */
@@ -76,6 +78,8 @@ export type LinkMarks = {
   playing?: string | null
   /** Differing from the design on comparison. */
   differing?: ReadonlyMap<string, DifferenceMark>
+  /** Connected directly to the single selected block. */
+  neighbour?: ReadonlySet<string>
 }
 
 const DIFFERENCE_WORDS: Record<DifferenceMark, string> = { 'only-here': 'only in this design', changed: 'set differently in the other design' }
@@ -114,7 +118,7 @@ export function toFlowNodes(model: Model, selected: ReadonlySet<string>, finding
       ...(node.parent === undefined ? {} : { parentId: node.parent }),
     }
     // While a layer is highlighted or a step is on show, everything else is dimmed. What covers something else is marked, so it can be found.
-    const classNames = [marks.dimmed?.has(node.id) ? 'is-dimmed' : null, marks.overlapping?.has(node.id) ? 'is-overlapping' : null, marks.lit?.has(node.id) ? 'is-lit' : null, down ? 'is-down' : null, difference ? `is-${difference}` : null]
+    const classNames = [marks.dimmed?.has(node.id) ? 'is-dimmed' : null, marks.neighbour?.has(node.id) ? 'is-focus-neighbour' : null, marks.overlapping?.has(node.id) ? 'is-overlapping' : null, marks.lit?.has(node.id) ? 'is-lit' : null, down ? 'is-down' : null, difference ? `is-${difference}` : null]
     const shade = classNames.filter(Boolean).join(' ')
     const marked = shade ? { className: shade } : {}
     if (kind === 'block') {
@@ -162,11 +166,12 @@ export function toFlowEdges(
     const asked = questions.get(edge.id)
     const difference = marks.differing?.get(edge.id)
     const going = carries === undefined ? undefined : carries.back ? 'back' : carries.kind
-    const classNames = [dimmed ? 'is-dimmed' : null, going === undefined ? null : 'is-travelling', going === 'back' ? 'is-travelling-back' : null, difference ? `is-${difference}` : null]
+    const neighbour = marks.neighbour?.has(edge.id) === true
+    const classNames = [dimmed ? 'is-dimmed' : null, neighbour ? 'is-focus-neighbour' : null, going === undefined ? null : 'is-travelling', going === 'back' ? 'is-travelling-back' : null, difference ? `is-${difference}` : null]
     // React Flow turns this into an arrowhead at the end of the line, in the colour given. A connection carrying a dot back
     // the other way has its arrowhead at the start instead, pointing the way the dot goes.
     const arrow = { type: MarkerType.ArrowClosed, width: 16, height: 16 }
-    const colour = isSelected || carries !== undefined || difference ? 'var(--accent)' : 'var(--link-arrow)'
+    const colour = isSelected || neighbour || carries !== undefined || difference ? 'var(--accent)' : 'var(--link-arrow)'
     return {
       id: edge.id,
       type: 'flow',
@@ -199,7 +204,13 @@ function questionsByTarget(findings: readonly Finding[]): Map<string, Questions>
   const byTarget = new Map<string, Questions>()
   for (const finding of findings) {
     const seen = byTarget.get(finding.targetId)
-    byTarget.set(finding.targetId, seen ? { ...seen, count: seen.count + 1 } : { count: 1, severity: finding.severity })
+    const blocking = finding.kind === 'invariant'
+    byTarget.set(
+      finding.targetId,
+      seen
+        ? { ...seen, count: seen.count + 1, ...(seen.blocking || blocking ? { blocking: true } : {}) }
+        : { count: 1, severity: finding.severity, ...(blocking ? { blocking: true } : {}) },
+    )
   }
   return byTarget
 }

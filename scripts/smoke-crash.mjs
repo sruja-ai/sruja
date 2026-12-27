@@ -112,7 +112,13 @@ async function arrived(page, url) {
 }
 
 /** Adds one block of the named kind, by a click in the blocks panel. */
-const addBlock = (page, label) => page.locator(`.palette__button[aria-label="Add ${label}"]`).first().click()
+const addBlock = async (page, label) => {
+  await page.locator('#canvas-add-button').click()
+  const search = page.locator('#quick-add-search')
+  await search.waitFor()
+  await search.fill(label)
+  await page.locator('#quick-add-list [role="option"]').filter({ hasText: label }).first().click()
+}
 
 // The engine the run speaks, and the name of it that every line of the summary says.
 const ENGINES = { chromium, firefox, webkit }

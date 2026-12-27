@@ -52,7 +52,7 @@ export async function checkCustomBlockEditor(browser, url) {
     const button = (name) => page.getByRole('button', { name, exact: true })
     try {
       await page.goto(url)
-      await button('Add a block').waitFor()
+      await page.locator('#empty-add-block').waitFor()
       if (phone && (await button('Undo').count()) === 0) {
         await press(button('More'))
         await press(button('Edit diagram'))

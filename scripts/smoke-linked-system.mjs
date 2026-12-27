@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'vite'
+import { resumeIfLanded } from './smoke-landing.mjs'
 import { fixture, SERVICE, startService } from './smoke-discussion.mjs'
 
 const SYSTEM = 'checkoutsystem01'
@@ -62,6 +63,7 @@ export async function linkedSystemWalk(browser, url, service, checkout, stopsLin
   }
   try {
     await page.goto(`${url}?example=orders`)
+    await resumeIfLanded(page)
     await block.first().waitFor()
     await signIn('ben')
     await showBlock()

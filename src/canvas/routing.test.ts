@@ -484,3 +484,21 @@ describe('badgeReachesOf', () => {
     )
   })
 })
+
+describe('connection evidence on the canvas', () => {
+  it('reserves room for an unknown prompt even without a label, separately from review', () => {
+    const [route] = routeLinks([shape('a'), shape('b', 480)], [
+      { ...link('edge', 'a', 'b'), unknown: true, badge: true },
+    ]).values()
+    expect(route?.label).not.toBeNull()
+    expect(route!.badge!.x - (route!.label!.x + route!.label!.w)).toBeGreaterThanOrEqual(24)
+  })
+
+  it('leaves room for the word assumed on a connection without text', () => {
+    const [route] = routeLinks([shape('a'), shape('b', 480)], [
+      { ...link('edge', 'a', 'b'), assumed: true },
+    ]).values()
+    expect(route!.label!.w).toBeGreaterThanOrEqual(textWidth('assumed', WORDS.size))
+    expect(route!.lines).toEqual([''])
+  })
+})

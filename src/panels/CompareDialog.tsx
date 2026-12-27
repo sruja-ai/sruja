@@ -11,6 +11,7 @@ import type { CompareMode } from '../state/uiSheets.ts'
 import { Dialog } from './Dialog.tsx'
 import { lazyPart } from './lazyPart.ts'
 import { ComparisonResult } from './ComparisonResult.tsx'
+import { AgentProposal, DiagramProposal } from './ProposedChange.tsx'
 import { CompareDeployed } from './CompareDeployed.tsx'
 import { comparableDiagrams } from './compareChoices.ts'
 import { movedIndex, TAB_ARROWS } from './movedIndex.ts'
@@ -21,6 +22,7 @@ const COMPARE_TABS: readonly { mode: CompareMode; label: string }[] = [
   { mode: 'diagrams', label: 'Another diagram' },
   { mode: 'deployed', label: 'What is deployed' },
   { mode: 'resources', label: 'Resource inventory' },
+  { mode: 'proposal', label: 'Agent handoff' },
 ]
 
 /**
@@ -75,7 +77,9 @@ function CompareForm() {
       <div className="compare">
         <CompareTabs mode={mode} />
         <div id="compare-tab-panel" role="tabpanel" aria-labelledby={`compare-tab-${mode}`}>
-          {mode === 'resources' ? (
+          {mode === 'proposal' ? (
+            <AgentProposal key={openId} mine={mine} packs={packs} />
+          ) : mode === 'resources' ? (
             <Suspense fallback={<p className="dialog__text" role="status">Loading inventory comparison…</p>}>
               <CompareResources key={openId} mine={mine} packs={packs} diagramId={openId} />
             </Suspense>
@@ -98,6 +102,7 @@ function CompareForm() {
                 ))}
               </ul>
               {/* A pick of its own is a result of its own: brought into view from the first, and again for the next pick. */}
+              {picked && other && <DiagramProposal key={`proposal-${picked.id}`} mine={mine} other={other} packs={packs} name={picked.name} />}
               {picked && other && <ComparisonResult key={picked.id} mine={mine} other={other} packs={packs} otherName={picked.name} withDrawing onShow={showOnDiagram} />}
             </>
           )}

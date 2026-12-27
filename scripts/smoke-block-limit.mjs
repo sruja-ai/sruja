@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { resumeIfLanded } from './smoke-landing.mjs'
 
 /** The text of a diagram with `count` custom block types, whose one block uses the last of them, and one entry that is not a block type. */
 const textWith = (count) =>
@@ -45,6 +46,7 @@ async function checkWay(browser, url, { width, height, linked }) {
   page.setDefaultTimeout(10000)
   try {
     await page.goto(`${url}?example=orders`)
+    await resumeIfLanded(page)
     await page.locator('.react-flow__node').nth(6).waitFor()
     const act = (control) => (phone ? control.tap() : control.press('Enter'))
     const library = page.locator('.topbar__home, .topbar__diagram[aria-haspopup="dialog"]')

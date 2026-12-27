@@ -1,4 +1,4 @@
-import { sameValue } from '../../io/compare.ts'
+import { sameValue } from '../../io/designDiff.ts'
 import { aboutValueOf, resolveAbout, safeHref } from '../../model/about.ts'
 import { interactionOf } from '../../model/connections.ts'
 import { isConfirmed, needsConfirmation } from '../../model/evidence.ts'

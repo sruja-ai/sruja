@@ -1,0 +1,203 @@
+/* The labelled Add button on the canvas while editing, QuickAdd browse trigger, and Palette popover layout. */
+
+.canvas-add {
+  position: absolute;
+  top: var(--space-16);
+  left: var(--space-16);
+  z-index: 8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-6);
+  min-width: var(--space-40);
+  height: var(--space-40);
+  padding: 0 var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--panel);
+  color: var(--ink-700);
+  font-size: var(--text-l);
+  font-weight: var(--weight-semibold);
+  box-shadow: var(--shadow-m);
+  cursor: pointer;
+}
+
+.canvas-add:hover {
+  background: var(--panel-quiet);
+  color: var(--ink-900);
+}
+
+.canvas-add.is-open {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.canvas-add:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: var(--space-2);
+}
+
+/* Leave room for the Add button so a long flow name on the Play pill is truncated before reaching it. */
+.canvas:has(> .canvas-add) {
+  --add-button-room: calc(5 * var(--space-48));
+}
+
+.canvas:has(> .canvas-add) .canvas-play {
+  max-width: calc(100% - var(--add-button-room));
+}
+
+@media (width < 720px) {
+  .canvas:has(> .canvas-add) {
+    --add-button-room: calc(4 * var(--space-48));
+  }
+}
+
+@media (width < 900px) {
+  .app__body:has(> .inspector) .canvas:has(> .canvas-add) .canvas-play {
+    max-width: calc(100% - var(--panel-w) - var(--add-button-room));
+  }
+}
+
+@media (width < 600px) {
+  /* The inspector covers the whole canvas on a phone. */
+  .app__body:has(> .inspector) .canvas-add {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .canvas-add {
+    min-width: var(--space-44);
+    height: var(--space-44);
+  }
+}
+
+@container (height < 300px) {
+  .canvas .canvas-add {
+    top: var(--space-4);
+  }
+}
+
+/* Browse categories action inside QuickAdd */
+.quick-add__actions {
+  display: flex;
+  margin-top: var(--space-6);
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--line);
+}
+
+.quick-add__browse {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-6);
+  width: 100%;
+  min-height: var(--control-m);
+  padding: var(--space-4) var(--space-8);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel-quiet);
+  color: var(--ink-700);
+  font-size: var(--text-m);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.quick-add__browse:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+.quick-add__browse:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: var(--space-2);
+}
+
+/* Full categorized Palette displayed as a popover inside QuickAdd. */
+.quick-add--browse {
+  display: flex;
+  flex-direction: column;
+  max-height: min(560px, calc(100dvh - var(--space-16)));
+  padding: 0;
+  overflow: hidden;
+}
+
+.quick-add--browse .palette--popover {
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  border-right: 0;
+  border-radius: var(--radius-l);
+  padding-bottom: var(--space-12);
+}
+
+.quick-add--browse .palette__header {
+  padding-top: var(--space-10);
+  padding-bottom: var(--space-8);
+  margin-bottom: var(--space-8);
+  border-bottom: 1px solid var(--line);
+}
+
+.quick-add--browse .palette__bar {
+  align-items: center;
+  gap: var(--space-8);
+  padding: 0;
+}
+
+.quick-add--browse .palette__bar .panel-title {
+  flex: 1 1 auto;
+  text-align: left;
+}
+
+.palette__back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: var(--control-s);
+  padding: 0 var(--space-6);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--ink-700);
+  font-size: var(--text-s);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.palette__back:hover {
+  background: var(--panel-quiet);
+  color: var(--ink-900);
+}
+
+.palette__back:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: var(--space-2);
+}
+
+.quick-add--browse .palette__packs {
+  padding: var(--space-10) var(--space-8) 0;
+  margin-top: var(--space-10);
+  border-top: 1px solid var(--line);
+}
+
+/* Fade the QuickAdd popover while a result is dragged so blocks can be dropped anywhere beneath it. */
+.quick-add.is-dragging {
+  opacity: 0.25;
+  pointer-events: none;
+}
+
+.quick-add__list li[draggable='true'] .quick-add__option {
+  cursor: grab;
+}
+
+@media (pointer: coarse) {
+  .quick-add__browse,
+  .palette__back,
+  .quick-add--browse .palette__button {
+    min-height: var(--space-44);
+  }
+}

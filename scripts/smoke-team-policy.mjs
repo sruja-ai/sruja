@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { resumeIfLanded } from './smoke-landing.mjs'
 
 const rule = { id: 'owner', severity: 'high', appliesTo: ['database'], question: 'Who runs this store at night?', why: 'Someone has to be called.' }
 const policy = (version, question) => ({
@@ -36,7 +37,7 @@ export async function checkTeamPolicy(browser, url) {
 
     try {
       await page.goto(`${url}?example=orders`)
-      await page.locator('.react-flow__node').first().waitFor()
+      await resumeIfLanded(page)
       await openSheet()
       await applied.getByText('No policy yet.', { exact: false }).waitFor()
       await load(policy('1.0.0', rule.question))

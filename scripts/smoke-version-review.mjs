@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'vite'
+import { resumeIfLanded } from './smoke-landing.mjs'
 import { block, bundle, DOMAIN, drawing, fixture, LINK, SERVICE, startService } from './smoke-discussion.mjs'
 
 /** How long each answer about a review takes, so that what is said meanwhile is on show and can be pressed again. */
@@ -11,7 +12,8 @@ const SECOND = drawing([block('api', 'Orders API'), block('ledger', 'Ledger'), b
 async function join(browser, url, service, uid, phone) {
   const context = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true } : { viewport: { width: 1440, height: 900 } })
   const page = await context.newPage()
-  page.setDefaultTimeout(process.env.CI ? 10_000 : 5000)
+  // The walk runs inside the full suite, where the page's own rounds share the machine with the other checks.
+  page.setDefaultTimeout(20_000)
   const person = { page, context, errors: [], writes: [], offline: false }
   page.on('pageerror', (error) => person.errors.push(error.message))
   await page.route('**/test-share/**', async (route) => {
@@ -27,7 +29,7 @@ async function join(browser, url, service, uid, phone) {
     return route.fulfill({ status: answer.status, contentType: 'application/json', body: await answer.text() }).catch(() => undefined)
   })
   await page.goto(`${url}?example=orders`)
-  await page.locator('.react-flow__node').first().waitFor()
+  await resumeIfLanded(page)
   await page.evaluate((who) => { window.discussionSmoke.cameFromLink(); window.discussionSmoke.signIn(who) }, uid)
   person.dialog = page.getByRole('dialog', { name: 'Version review' })
   person.act = (control) => phone ? control.tap() : control.press('Enter')
@@ -96,9 +98,11 @@ async function twoPeople(browser, url, service) {
 
     // Ben is told by the dot, finds it in the Library, and opens that version with its review in front.
     await ben.page.reload()
+    await resumeIfLanded(ben.page)
     const library = ben.page.getByRole('button', { name: /1 version waits for your review/ })
     await library.tap()
-    await ben.page.getByRole('button', { name: 'Review version 1 of Orders' }).tap()
+    // Under a full suite the page can still be settling from the reload; the row's way in is given the time it needs.
+    await ben.page.getByRole('button', { name: 'Review version 1 of Orders' }).tap({ timeout: 15_000 })
     await ben.page.getByRole('button', { name: 'Opening version 1…' }).waitFor()
     await ben.ready()
     await ben.card(1).getByText('Waiting for you').waitFor()
@@ -168,6 +172,7 @@ async function twoPeople(browser, url, service) {
     await ben.says('this may not have been sent')
     ben.offline = false
     await ben.page.reload()
+    await resumeIfLanded(ben.page)
     await ben.page.locator('.react-flow__node').first().waitFor()
     await ben.open()
     assert.equal(await ben.dialog.getByRole('textbox').inputValue(), 'The queue is right', 'The reason was lost in a reload')
@@ -182,6 +187,7 @@ async function twoPeople(browser, url, service) {
     await ana.page.keyboard.press('Escape')
     await ana.dialog.waitFor({ state: 'detached' })
     await ana.page.reload()
+    await resumeIfLanded(ana.page)
     await ana.act(ana.page.getByRole('region', { name: 'Newer version' }).getByRole('button', { name: 'History' }))
     await ana.page.getByRole('dialog', { name: 'Version history' }).getByText(`Version 2, the latest, was approved by ${BEN}`).waitFor()
 
@@ -223,6 +229,10 @@ export async function checkVersionReview(browser) {
   const vite = await createServer({ plugins: [fixture], server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
   try {
     await vite.listen()
+    // The first page load compiles the whole app on demand; that is nobody's wait to sit in.
+    const warm = await browser.newPage()
+    await warm.goto(vite.resolvedUrls.local[0], { waitUntil: 'load' })
+    await warm.close()
     await twoPeople(browser, vite.resolvedUrls.local[0], await startService(vite))
   } finally {
     await vite.close()

@@ -1,6 +1,7 @@
 import { useDiagrams } from '../state/diagrams.ts'
 import { teamHolderOf } from '../state/teamOrigin.ts'
 import { useUi } from '../state/ui.ts'
+import { BrowserReviewStatus } from './BrowserReviewAsk.tsx'
 import { StatusBar } from './StatusBar.tsx'
 import { VersionBarFor } from './VersionBar.tsx'
 
@@ -12,9 +13,10 @@ export function AppFoot() {
   const openId = useDiagrams((state) => state.id)
   const presenting = useUi((state) => state.presenting !== null)
   const overview = useUi((state) => state.overview)
-  if (presenting) return null
+  if (presenting) return <BrowserReviewStatus />
   return (
     <div className="app__foot">
+      <BrowserReviewStatus />
       {/* Kept while moving inside a copy, so what it asked of the service stands. */}
       <VersionBarFor key={teamHolderOf(openId)?.id ?? openId} />
       {!overview && <StatusBar />}

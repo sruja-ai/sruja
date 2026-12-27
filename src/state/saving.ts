@@ -4,7 +4,7 @@ import { endTyping } from '../canvas/focusedItem.ts'
 import { downloadDiagram } from '../io/importExport.ts'
 import { storedDiagram, upsertDiagram } from '../io/diagrams.ts'
 import { guardTree } from './diagrams.ts'
-import { DEFAULT_VIEWPORT, NOT_KEPT, STORAGE_KEY, loadSaved, pageStorage, saveSaved } from '../io/storage.ts'
+import { DEFAULT_VIEWPORT, NOT_KEPT, STORAGE_KEY, TREE_NOT_KEPT, loadSaved, pageStorage, saveSaved } from '../io/storage.ts'
 import type { Prefs, Saved, StorageLike } from '../io/storage.ts'
 import type { Model } from '../model/types.ts'
 import { refreshKeptViews, useDiagrams } from './diagrams.ts'
@@ -21,8 +21,8 @@ const DELAY = 400
 /** What the last save wrote, so that saving again with nothing changed does not light the light. */
 let lastSaved: string | null = null
 
-/** The message of a save the browser could not keep, wherever it was said. */
-const isNotKept = (toast: Toast): boolean => toast.message === NOT_KEPT
+/** The message of a save that could not be kept, wherever it was said. */
+const isNotKept = (toast: Toast): boolean => toast.message === NOT_KEPT || toast.message === TREE_NOT_KEPT
 
 /**
  * Saves the open diagram, its view and the preferences, and says how it went in the status line. The other diagrams are
@@ -59,16 +59,10 @@ export function saveOpen(latest: { model: Model; viewport: Viewport | null; pref
   const base: Saved = kept ? { ...kept, open: id, prefs } : { version: 3, open: id, prefs, diagrams: [], systems: {} }
   const saved = upsertDiagram(base, current)
   // A save that would leave a tree that does not stand (a block gone that a diagram is the inside
-  // of, until the change makes deleting it ask) is not written: what is kept stays as it was, so
-  // nothing else is lost with it.
+  // of) is not written: `guardTree` already explained why and suggested Undo, so keep what is saved.
   const guarded = guardTree(saved)
   if (guarded === null) {
-    const ui = useUi.getState()
-    ui.setSaved('unsaved')
-    ui.toast('error', NOT_KEPT, {
-      action: { label: 'Download it', run: () => downloadDiagram(useDiagram.getState().model, useDiagrams.getState().name) },
-      stays: true,
-    })
+    useUi.getState().setSaved('unsaved')
     return
   }
 

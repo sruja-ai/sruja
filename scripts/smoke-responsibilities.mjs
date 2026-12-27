@@ -14,7 +14,8 @@ async function openProperties(browser, url, responsibilities, prepare) {
   const content = { version: 1, nodes: [{ id: 'a', type: 'service', name: 'Orders' }], edges: [], responsibilities }
   await page.locator('#diagram-file').setInputFiles({ name: 'named.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(content)) })
   await page.locator('.react-flow__node').filter({ hasText: 'Orders' }).waitFor()
-  await page.getByRole('tab', { name: 'Properties' }).click()
+  // Nothing is picked yet, so the first tab of the review is the diagram's own settings.
+  await page.getByRole('tab', { name: 'Diagram settings' }).click()
   return page
 }
 

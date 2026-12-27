@@ -295,6 +295,12 @@ describe('the two modes', () => {
     expect(withAuth(personal, { hd: null, personalGoogle: true, sessionFailed: true }, true).teamReady).toBe(false)
   })
 
+  it('asks a personal account signed in before the service took them to sign in again', () => {
+    const early = (personalEnabled: boolean) => words(draw({ ...withAuth({ ...standing, personalEnabled }, { hd: null }, true) }))
+    expect(early(true)).toContain('Sign in again to make team links with your personal Google account.')
+    expect(early(false)).toContain('requires a Google Workspace account')
+  })
+
   it('asks for sign-in before assuming which accounts the service supports', () => {
     const personal = draw({ canTeam: true, teamReady: false })
     expect(personal).toContain('share-mode-team')
@@ -1312,7 +1318,7 @@ describe('the channel flow', () => {
     said.length = 0
     firebaseAuthIs(asHooked({ idToken: async () => null }))
     await loadTeamHooks(TEAM_ID, hear)
-    expect(said).toEqual([{ list: [], adding: false, url: '', trouble: 'Sign in with a Google Workspace account to make a team link.' }])
+    expect(said).toEqual([{ list: [], adding: false, url: '', trouble: 'Sign in with Google to make a team link.' }])
   })
 
   it('keeps what was pasted where the add has no sign-in to stand on, and says so', async () => {
@@ -1322,7 +1328,7 @@ describe('the channel flow', () => {
 
     expect(last()?.adding).toBe(false)
     expect(last()?.url).toBe(FIELD_URL)
-    expect(last()?.trouble).toBe('Sign in with a Google Workspace account to make a team link.')
+    expect(last()?.trouble).toBe('Sign in with Google to make a team link.')
   })
 
   // The block comes up with the owner's link, wherever the link is restored or first made — before, and

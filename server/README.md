@@ -12,6 +12,32 @@ Both modes use `/s/<name>`. [The request handler](src/service.ts) routes request
 [snapshot](src/routes/share.ts) or [team](src/routes/team.ts) handlers. The browser and service share
 [protocol constants](../src/io/shareProtocol.ts). Firestore also tracks upload rates.
 
+## Configuring optional team features
+
+Set the following service environment variables to `true` only after the prerequisites below are met. The setup script accepts `true` or `false` and defaults each to `false` on every run. Pass the chosen values again on subsequent runs. The site build accepts the matching repository variables set to `1`. Leaving them unset keeps the controls hidden.
+
+| Service setting | Site setting | Prerequisites |
+| --- | --- | --- |
+| `REVIEW_WRITES` | `VITE_VERSION_REVIEW` | [Version review storage and index](#turning-reviews-on) |
+| `NOTICE_WRITES` | `VITE_DISCUSSION_NOTICES` and `VITE_TEAM_DISCUSSION` | [Notice expiry](#turning-notices-on) |
+| `DEPENDANTS` | `VITE_DEPENDANTS` | [Compatible publishers](#turning-dependants-on) |
+
+The optional teammate access scan uses `GET /s/<name>/review?view=assignments` for each owned team link. Only callers allowed to request reviews can read this list. Each outstanding assignment includes a version number and address for matching in the browser. Decisions, notes, account IDs and versions no longer in history are excluded.
+
+The optional portfolio scan pairs `GET /s/<name>?view=portfolio` with `GET /s/<name>/review?view=standing`. Both require link access. The client checks the creation timestamp and version before accepting the review. The second response includes only those two identifiers, the latest outcome, counts of reviewers, approvals and change requests, and the number of the last approved version or null. For owners and publishers with outstanding decisions it also includes `missingAccess`, the number of undecided reviewers unable to open the link. Other readers do not receive that field. A review request with no decisions is waiting. A version without a request is unrequested.
+
+## Updating an existing service
+
+After maintainer approval, update only the intended switches on the existing image. For example,
+`gcloud run services update "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --update-env-vars REVIEW_WRITES=true`
+preserves the other environment settings. Verify the prerequisites in the feature section first.
+The initial setup script deploys the latest tag and replaces the environment list. The deployment
+workflow uses commit tags, so rerunning setup can change the image and drop unrelated settings.
+
+Confirm all traffic reaches the new service before exceeding 20 readers or publishers on any link.
+Older builds can reject the larger access list and lock out even the owner. Once a link exceeds
+the old limit, fix forward with a compatible build.
+
 ## Hosted rollout status
 
 Checked 26 December 2026 against the [site build](../.github/workflows/ci.yml), repository variables
@@ -22,9 +48,8 @@ for sruja.ai. A self-hosted build can use different settings.
 | --- | --- | --- | --- |
 | Team discussion | `VITE_TEAM_DISCUSSION=1` | `FEEDBACK_WRITES=true` | Keep available. Verify the standalone build before retiring the switches. |
 | Discussion notices | `VITE_DISCUSSION_NOTICES` wired but unset | `NOTICE_WRITES=false` | Verify waiting lists with a test account before enabling notices. |
-| Version reviews | `VITE_VERSION_REVIEW` absent from CI | `REVIEW_WRITES=false` | Verify the reviewer queue and expired access with an authorized fixture. |
-| Dependants | `VITE_DEPENDANTS` absent from CI | `DEPENDANTS=false` | Check visibility across teams before recording dependencies. |
-| Personal accounts for teams | Service policy | `PERSONAL_TEAMS` unset, defaults to false | Decide hosted access separately. Keep the Workspace-only option for self-hosting. |
+| Version reviews | `VITE_VERSION_REVIEW` set by repository variable | `REVIEW_WRITES=false` | Verify the reviewer queue and expired access with an authorized fixture. |
+| Dependants | `VITE_DEPENDANTS` set by repository variable | `DEPENDANTS=false` | Check visibility across teams before recording dependencies. |
 
 [Rollout approval](https://github.com/sruja-ai/sruja/issues/852) is pending. Before changing defaults,
 measure startup budgets on Linux with all four client features compiled in. Enable and verify the service
@@ -54,9 +79,9 @@ The shared service endpoints are `GET /config` for client settings and `GET /hea
 
 ## My team
 
-By default, creating a team link requires a recent Google Workspace sign-in through Firebase.
-Set `PERSONAL_TEAMS=true` on the share service to allow personal Google accounts to create
-links. The editor reads `personalTeams: true` from `GET /config`. Sign in again after enabling it.
+Any Google account can create a team link, personal or Workspace, after a recent sign-in through Firebase.
+The editor reads `personalTeams: true` from `GET /config`, which older services do not send. An account that
+signed in before the service took personal accounts signs in again once.
 The service confirms the linked Google account at session start and requires a verified email.
 An absent Workspace claim alone never authorizes creation.
 
@@ -66,9 +91,11 @@ Updates send `named`. The owner starts alone and can add verified Google address
 Workspace accounts. First access binds each address to its account. These links cannot be
 listed, opened to a Workspace, or moved by the Workspace recovery script.
 
-Disabling the setting stops new personal links. It does not revoke existing links. Owners can
-still manage them on a compatible service. Stop them before rolling back to an older service
-that cannot open them.
+A first publish from an account that owns 50 live personal links returns 409 `links-full`. Updates, renewals and
+ownership hand-overs are not limited.
+
+Do not roll back to v0.7.3 or older while personal links exist: from reading that code, it would let any personal account
+that has the link open it. Versions 0.8 to 0.11.1 refuse personal links. Version 0.12.0 and later support them.
 
 For Workspace links, the following access rules apply. Without a token, a read returns
 404 `none`, as if the link did not exist. An invalid or expired token returns 401. A valid sign-in from a
@@ -88,10 +115,11 @@ gets 403 `restricted`. Neither answer includes details about the link.
 | `GET /s/<name>/listing` | Show the link owner whether the link is listed, with the title, purpose, team and block names the directory would show. |
 | `PUT` or `DELETE /s/<name>/listing` | List the link in the directory of its Workspace, or unlist it. Owner only. Returns 400 `full` when the Workspace lists 200 links, and counts against the same limit per person as a search. Anyone outside the Workspace gets the same answer as for a link that does not exist. |
 | `POST /s/<name>/cancel` | Settle a first publish whose answer was lost. Returns `{"made":true}` when the caller owns a link under this name, and leaves it alone. Otherwise returns `{"made":false}`, and a first publish by the caller that arrives within a day is refused. |
-| `GET /s/<name>/access` | Tell a teammate their part in the link: owner, publisher, invited, offered the ownership, or reader. Everyone with access learns whether the link is for the Workspace or named people. Only the owner gets the readers, publishers, the open offer and the last 50 changes. |
+| `GET /s/<name>/access` | Tell a teammate their part in the link: owner, publisher, invited, offered the ownership, or reader. Everyone with access learns whether the link is for the Workspace or named people. Only the owner gets the readers, publishers, the open offer and the last 150 changes. |
 | `POST /s/<name>/access` | Change who may read, publish or take ownership. See below. |
 | `GET /s/<name>/feedback` | List all threads for readers of this link. Returns `{linkMadeAt, threads}`, oldest first. |
-| `POST /s/<name>/feedback` | Start a thread (201), reply, resolve or reopen (200). Returns `{id}` for that thread. |
+| `GET /s/<name>/feedback?view=tasks` | Return `{tasks}` for authorized readers. Each open task includes only `thread`, `owner`, `due` and the original `version`. |
+| `POST /s/<name>/feedback` | Start a thread (201), reply, edit or verify a follow-up, resolve or reopen (200). Returns `{id}` for that thread. |
 | `GET /s/<name>/review` | The reviews of this link for the reader: which version is approved and by whom, every version a review was asked for, and what the reader themself may do. |
 | `POST /s/<name>/review` | Ask for the review of one published version (201), or approve it or ask for changes (200). Each is checked against the link as it is at that moment. |
 | `GET /reviews` | What waits for the caller’s decision on every link of their Workspace that they can open now, the newest request first. |
@@ -154,7 +182,7 @@ reads: one for the system, 199 for the query and one for the rate limit. The fir
 
 #### Turning dependants on
 
-Off until `DEPENDANTS` in `src/main.ts` is `true`. Until then nothing is recorded, and the route returns the same 404 `unknown` as a path that does not
+Off until the service environment has `DEPENDANTS=true`. Until then nothing is recorded, and the route returns the same 404 `unknown` as a path that does not
 exist. Turn it on in a later change, once this version, or a later one, serves all traffic. No setup or migration is needed.
 A link listed before that is recorded at its next publish, or when it is unlisted and listed again. Until then it is missing from the answer.
 
@@ -172,12 +200,15 @@ same limit per account as publisher invitations.
 | Action | Who | What it does |
 | --- | --- | --- |
 | `set-audience` with `audience` | Owner | Choose `workspace` or `named`. Both keep the reader list. |
-| `add-reader`, `remove-reader` with `email` | Owner | Add or remove one Workspace address. At most 20 readers. |
-| `invite`, `remove` with `email` | Owner | Name a colleague as a publisher, or take that away. At most 20. |
+| `add-reader`, `remove-reader` with `email` | Owner | Add or remove one Workspace address. At most 100 readers. |
+| `add-readers` with `emails` | Owner | Send up to 100 addresses in one revision-checked change. An invalid address, stale revision or too many new readers cancels the whole change. |
+| `invite`, `remove` with `email` | Owner | Name a colleague as a publisher, or take that away. At most 100. |
 | `offer` with `email`, `withdraw` | Owner | Offer the ownership to one person, or take the offer back. |
 | `accept-invitation`, `decline-invitation` | The person invited | |
 | `accept-ownership`, `decline-ownership` | The person offered it | |
 | `leave` | A publisher | |
+
+Roll out this service to every instance before growing a roster beyond 20. Earlier versions reject larger rosters.
 
 Every answer about access has a `revision`, which is another text after each change. Send
 `{"change":{"action":"set-audience","audience":"named"},"revision":"…"}` to make a change only on the access you were
@@ -194,7 +225,7 @@ watching result. Only the owner sees reader addresses and whether each has been 
 `add-reader` leaves a binding intact. To grant a reused address to someone new, remove it first.
 
 Publishing, renewing or listing a link keeps its audience. A handover makes the previous owner a
-named reader by account. If that would exceed 20 readers, make room before transferring ownership.
+named reader by account. If that would exceed 100 readers, make room before transferring ownership.
 A reader who joined with an address the previous owner has now keeps their place. The address then
 stands twice, and removing it removes both.
 A reader grant and a publisher grant are separate. Remove both to end access for someone who has both.
@@ -228,6 +259,44 @@ and server clock. Removing read rights cuts off access at once. Other readers st
 | `{"action":"start","linkMadeAt":"…","version":2,"anchor":{"kind":"link"},"text":"Why the change?"}` | A reader |
 | `{"action":"reply","id":"…","text":"For faster reads."}` | A reader |
 | `{"action":"resolve","id":"…"}` or `{"action":"reopen","id":"…"}` | The starter, owner or an accepted publisher |
+
+A thread starter, owner or accepted publisher can add a follow-up to an open thread with
+`{"action":"follow-up","id":"…","revision":0,"task":{"owner":"QA","due":"2027-03-01","text":"Check duplicate orders"}}`.
+Use the latest `followUp.revision` when editing or clearing a task. Use zero only before the first change.
+A stale revision returns 409 `none`. Refresh and reconcile before retrying. Set `task` to `null` to clear it.
+The revision continues to increase after clearing. The service trims owner and text and requires
+1–100 and 1–500 UTF-16 code units respectively. The deadline must be a calendar date in YYYY-MM-DD format.
+
+Open tasks in the full discussion include `latestVersion`. A person who may resolve can submit
+`{"action":"verify","id":"…","version":3,"eventCount":6,"note":"One receipt after retry"}`.
+Use the latest published version and the length of `events` plus `omittedEvents` (both default to zero).
+The transaction rejects a changed version, changed history or missing open task with 409.
+It records a resolve event with `verification: {version, note}`. The note must contain text and fit 500 UTF-16 code units.
+All discussion readers can see the retained result. The task list omits it. Verification leaves review decisions unchanged.
+
+The owner label grants no access and sends no email. Link readers can see the 25 latest task events
+including earlier text, changes in resolution, verified actor addresses and times. `omittedEvents` counts
+older events discarded by this limit. Clearing a task keeps these events until they age out or the thread
+is deleted. The task summary excludes resolved threads. Reopening restores a retained assignment.
+
+The service orders simultaneous thread starts per link within each running instance. Replies, task
+edits and resolutions wait only for writes to the same thread. Each request checks access again
+against the current link. Thread starts and access changes that read only the link use an atomic
+batch guarded by the link document’s update time. A conflicting update retries the access check.
+A missing receipt leaves the result uncertain, so refresh before resending. Reads of additional
+documents, including version history and eviction candidates, use a Firestore transaction. Run
+`npm test -- src/routes/feedbackExchangeFirestore.test.ts` in this directory with
+`FIRESTORE_EMULATOR_HOST` set to test a 100-reader discussion, publication and verification cycle.
+The test uses synthetic accounts with one and five independent service instances and Firestore clients.
+The five-instance case also exercises account rate limits and discussion notices behind a shared office IP.
+The emulator cannot measure deployed network latency.
+
+Each thread write also saves an `openTask` field containing the owner label, due date and original version,
+or null for a thread without an open assignment. The portfolio reads those fields and expiry and link
+identity in the same transaction that checks access. It skips version history. For a live thread saved
+before this field existed, the service reads the original thread as a fallback, in batches of up to ten.
+The next edit writes the field. No migration is needed. Field selection reduces the data transferred,
+while each thread still counts as a document read.
 
 Copy `linkMadeAt` from the list into each start. A link stopped and made again under the same id has another value, so
 a question meant for the earlier link’s readers returns 409 `none`.
@@ -281,7 +350,7 @@ Both keep the threads that exist.
 
 The setup script enables TTL on `versions.expiresAt`, `watchers.expiresAt`, `hooks.expiresAt`,
 `threads.expiresAt`, `reviews.expiresAt` and `waiting.expiresAt`. The script also creates the index on `watchers.uid` used to list watched links and
-the one on `reviews.waitingFor` used to list what waits for a reviewer. Neither feedback nor reviews need a migration. Run `server/infra/setup.sh` again for an existing project.
+the one on `reviews.waitingFor` used to list what waits for a reviewer. Neither feedback nor reviews need a migration. For an existing project, verify the TTL policies and indexes separately.
 
 ### Notices of a discussion
 
@@ -314,7 +383,7 @@ and marking a thread as read does not hold up a reply.
 
 #### Turning notices on
 
-Writing is off until `NOTICE_WRITES` in `src/main.ts` is `true`. Nothing is written for notices while a message is
+Writing is off until the service environment has `NOTICE_WRITES=true`. Nothing is written for notices while a message is
 saved. The two routes above work either way. Turn it on in a later change, once `server/infra/setup.sh` has run and the TTL on
 `waiting.expiresAt` is active. No migration is needed. Messages from before that are not told.
 
@@ -383,7 +452,7 @@ a build made with `VITE_VERSION_REVIEW=1`. Turn writing on in the service first,
 
 #### Turning reviews on
 
-Writing is off: every POST returns 503 `setup` until `REVIEW_WRITES` in `src/main.ts` is `true`. Reading works
+Writing is off: every POST returns 503 `setup` until the service environment has `REVIEW_WRITES=true`. Reading works
 either way. A service version from before reviews moves nothing under `reviews/` when it publishes, and leaves
 the documents behind when it stops a link, so turn writing on in a later change, once:
 

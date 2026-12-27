@@ -70,8 +70,8 @@
   display: grid;
   place-items: center;
   border-radius: var(--radius-pill);
-  background: var(--high);
-  color: var(--on-high);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
   font-size: var(--text-xs);
   font-weight: var(--weight-bold);
   line-height: var(--leading-none);

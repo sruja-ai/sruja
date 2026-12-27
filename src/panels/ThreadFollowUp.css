@@ -1,0 +1,16 @@
+.thread-follow-up {
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--line);
+  margin-top: var(--space-12);
+  padding-top: var(--space-10);
+}
+
+.thread-follow-up h4 { margin: 0 0 var(--space-8); }
+.thread-follow-up p { margin: var(--space-4) 0; }
+.thread-follow-up__task.is-overdue { border-inline-start: 3px solid var(--warn); padding-inline-start: var(--space-10); }
+.thread-follow-up__actions { display: flex; flex-wrap: wrap; gap: var(--space-8); margin-top: var(--space-8); }
+.thread-follow-up__form { display: grid; gap: var(--space-8); margin-top: var(--space-10); }
+.thread-follow-up__history { border-top: 1px solid var(--line); margin-top: var(--space-10); padding-top: var(--space-8); }
+.thread-follow-up__history summary { cursor: pointer; }
+.thread-follow-up__history ol { display: grid; gap: var(--space-8); margin: var(--space-8) 0 0; padding-inline-start: var(--space-20); }
+.thread-follow-up__history li { padding-inline-start: var(--space-4); }

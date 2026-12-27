@@ -1,3 +1,4 @@
+import { CapacityComparison } from './CapacityComparison.tsx'
 import { useMemo } from 'react'
 import { differenceCount, drawingDifferences } from '../io/drawingDifferences.ts'
 import type { ChangedRow, DrawingDifferences as Differences, SettingChange } from '../io/drawingDifferences.ts'
@@ -15,6 +16,7 @@ export function DrawingDifferences({ mine, other, packs, otherPacks, otherName, 
   return (
     <section className="compare__drawing" aria-label="What is drawn differently">
       <h3 className="compare__drawing-title">What is drawn differently</h3>
+      <CapacityComparison current={{ model: mine, packs }} proposed={{ model: other, packs: otherPacks }} name={otherName} />
       {differenceCount(differences) === 0 ? (
         <p className="compare__empty">Both diagrams have the same blocks and connections, with the same settings.</p>
       ) : (

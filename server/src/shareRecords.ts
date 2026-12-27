@@ -67,6 +67,21 @@ const CANCELLED_FOR = 24 * 60 * 60 * 1000
 const DIRECTORY_FIELDS = ['access', 'ownerUid', 'createdAt', 'mode', 'title', 'teamDomain', 'version', 'publishedAt', 'expiresAt', 'directoryEntry']
 
 export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()): ShareStore {
+  // Starts update the shared thread index. Other writes update one thread. Avoid competing
+  // for those locks in this instance, while the database still arbitrates across instances.
+  const feedbackWrites = new Map<string, Promise<void>>()
+  async function inOrder<T>(key: string, write: () => Promise<T>): Promise<T> {
+    const previous = feedbackWrites.get(key) ?? Promise.resolve()
+    const result = previous.then(write)
+    // A failed write belongs to its caller alone. Always release the next waiter.
+    const tail = result.then(() => {}, () => {})
+    feedbackWrites.set(key, tail)
+    try {
+      return await result
+    } finally {
+      if (feedbackWrites.get(key) === tail) feedbackWrites.delete(key)
+    }
+  }
   const at = (id: string) => db.collection(COLLECTION).doc(id)
   const cancelledAt = (id: string, uid: string) => {
     const account = btoa(String.fromCharCode(...new TextEncoder().encode(uid))).replaceAll('/', '_')
@@ -152,8 +167,14 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
   return {
     ...noticeRecords(db, clock),
     feedback(link, person, asked, tellPeople) {
-      return withReader(db, clock, link.id, link, person.uid, (tx, current, data, now) =>
-        feedbackRecords(db, link.id).feedback(tx, current, data, person, now, asked, tellPeople))
+      // Check the current link identity, expiry and reader inside each queued write.
+      const start = typeof asked === 'object' && asked.action === 'start'
+      // Firestore may have committed the first batch even if its internal retry reports a conflict.
+      const threadId = start ? crypto.randomUUID() : undefined
+      const run = () => withReader(db, clock, link.id, link, person.uid, (tx, current, data, now) =>
+        feedbackRecords(db, link.id).feedback(tx, current, data, person, now, asked, tellPeople, threadId), start ? 'start' : undefined)
+      if (!asked || asked === 'tasks') return run()
+      return inOrder(JSON.stringify([link.id, asked.action === 'start' ? null : asked.id]), run)
     },
     review(link, person, asked) {
       return withReader(db, clock, link.id, link, person.uid, (tx, current, data, now) =>
@@ -177,7 +198,9 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       return fromData(id, kept.data?.() ?? {})
     },
     async put(id, record) {
-      await at(id).set(toData(record))
+      // Missing access means Workspace-wide on legacy links. Keep named and unreadable
+      // audiences explicit, just as publishVersion does when creating a team link.
+      await at(id).set({ ...toData(record), ...(record.access === undefined ? {} : { access: JSON.stringify(record.access) }) })
     },
     async delete(id) {
       await at(id).delete()
@@ -279,15 +302,25 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       })
     },
     async changeAccess(id, link, change) {
+      let writtenRevision: string | undefined
       return db.runTransaction(async (tx) => {
         const doc = at(id)
         const kept = await tx.get(doc)
         const data = kept.data?.() ?? {}
         if (!kept.exists || !isSameLink(data, link) || !isLive(data, clock())) return 'gone'
-        const outcome = change(fromData(id, data))
-        if (outcome.ok) await tx.set(doc, { ...data, ownerUid: outcome.ownerUid, access: JSON.stringify(outcome.access) })
+        const current = fromData(id, data)
+        // A retry can observe our own commit. Return current bindings, even if a reader has since signed in.
+        if (writtenRevision && current.access?.revision === writtenRevision) {
+          return { ok: true, ownerUid: current.ownerUid, access: current.access }
+        }
+        const outcome = change(current)
+        if (outcome.ok) {
+          // Binding a reader retains the prior revision and must still recheck each account.
+          if (outcome.access.revision !== current.access?.revision) writtenRevision = outcome.access.revision
+          tx.update(doc, { ownerUid: outcome.ownerUid, access: JSON.stringify(outcome.access) })
+        }
         return outcome
-      })
+      }, 'single-read')
     },
     listedIn,
     dependantsOf: (id, domain) => readDependants(db, id, domain),

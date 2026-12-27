@@ -174,6 +174,58 @@ describe('team link review', () => {
     expect(await change(approve(2), colleague)).toEqual({ status: 200, body: { version: 2, outcome: 'approved' } })
   })
 
+  it('requires only the two assigned decisions on a restricted link with 100 readers', async () => {
+    const { call, ask, change, db, review } = await world('named')
+    const viewers = Array.from({ length: 98 }, (_, i) => person('viewer' + i))
+    const path = LINK + '/access'
+    const { revision } = (await call(owner, 'GET', path)).body
+    const emails = [reader, peer, ...viewers].map(who => who.email)
+    expect((await call(owner, 'POST', path, { revision, change: { action: 'add-readers', emails } })).status).toBe(200)
+    await ask(1, [reader.email, peer.email])
+    for (const viewer of viewers) expect((await waiting(viewer, db)).body.waiting).toEqual([])
+    expect(await review(1, viewers[0])).toMatchObject({ canDecide: false, mine: null })
+    expect(await change(approve(1), viewers[0])).toEqual(notYours)
+    expect((await change(approve(1), reader)).body.outcome).toBe('waiting')
+    expect((await change(approve(1), peer)).body.outcome).toBe('approved')
+    expect((await review()).reviewers).toHaveLength(2)
+  })
+
+  it('lists only outstanding assignments across retained versions for a manager', async () => {
+    const { call, change, publish, ask, readers, access } = await world('named')
+    await readers(reader, peer)
+    await ask()
+    await change(approve(1), reader)
+    await publish(1, next)
+    await ask(2, [peer.email])
+    await access('remove-reader', peer.email)
+    const list = (who: Who) => call(who, 'GET', REVIEW + '?view=assignments')
+    expect(await list(owner)).toEqual({ status: 200, body: { assignments: [
+      { version: 2, email: peer.email }, { version: 1, email: peer.email },
+    ] } })
+    expect((await list(reader)).status).toBe(403)
+    expect(await list(peer)).toEqual(denied)
+  })
+
+  it('shows only managers how many outstanding decisions need access restored', async () => {
+    const { call, ask, change, access, db } = await world('workspace')
+    await ask()
+    const scan = async (who: Who) => (await call(who, 'GET', REVIEW + '?view=standing')).body
+    expect((await scan(owner)).missingAccess).toBe(0)
+    await change(approve(1), reader)
+    await access('add-reader', colleague.email)
+    expect((await call(owner, 'POST', LINK + '/access', { action: 'set-audience', audience: 'named' })).status).toBe(200)
+    const standing = { linkMadeAt: MADE, version: 1, outcome: 'waiting', total: 2, approved: 1, changes: 0, lastApproved: null }
+    expect(await scan(owner)).toEqual({ ...standing, missingAccess: 1 })
+    expect(await scan(colleague)).toEqual(standing)
+    expect((await waiting(peer, db)).body.waiting).toEqual([])
+    expect(await change(approve(1), peer)).toEqual(denied)
+    await access('add-reader', peer.email)
+    expect((await scan(owner)).missingAccess).toBe(0)
+    expect((await waiting(peer, db)).body.waiting).toHaveLength(1)
+    expect((await change(approve(1), peer)).body.outcome).toBe('approved')
+    expect(await scan(owner)).not.toHaveProperty('missingAccess')
+  })
+
   it('lets only a named reviewer decide, never the person who asked or the publisher of the version', async () => {
     const { change, db, ask, state, publish, access, review, readers } = await world('named')
     await readers(reader, colleague, publisher)
@@ -640,4 +692,24 @@ describe('team link review', () => {
     expect(response.status).toBe(503)
     expect(await response.json()).toEqual({ error: 'unknown' })
   })
+})
+
+it('lists only the current review counts for an authorized portfolio scan and keeps prior approvals separate', async () => {
+  const { call, change, readers, ask, publish, access } = await world('named')
+  await readers(reader, peer)
+  const scan = (who: Who = reader) => call(who, 'GET', REVIEW + '?view=standing')
+  const empty = { linkMadeAt: MADE, version: 1, outcome: 'unrequested', total: 0, approved: 0, changes: 0, lastApproved: null }
+  expect(await scan()).toEqual({ status: 200, body: empty })
+  expect(await scan(colleague)).toEqual(denied)
+  await ask()
+  await change(approve(1), reader)
+  expect((await scan()).body).toEqual({ ...empty, outcome: 'waiting', total: 2, approved: 1 })
+  await change(changes(1, 'Private reason'), peer)
+  expect((await scan()).body).toEqual({ ...empty, outcome: 'changes', total: 2, approved: 1, changes: 1 })
+  await change(approve(1), peer)
+  expect((await scan()).body).toEqual({ ...empty, outcome: 'approved', total: 2, approved: 2, lastApproved: 1 })
+  await publish(1, next)
+  expect((await scan()).body).toEqual({ ...empty, version: 2, lastApproved: 1 })
+  await access('remove-reader', reader.email)
+  expect(await scan()).toEqual(denied)
 })

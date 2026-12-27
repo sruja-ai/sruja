@@ -148,6 +148,16 @@ describe('a Sruja diagram file chosen in the sheet', () => {
     expect(saidOverThePage()).toEqual([])
   })
 
+  it('keeps edits made during the initial file read and explains how to retry in the sheet', async () => {
+    await blankVisit()
+    const file = fileOf(JSON.stringify(model([node('web', 'service')])))
+    const opening = openDiagramFile(file)
+    page.dispatchEvent(new Event('input'))
+    expect(await opening).toMatchObject({ opened: false, refusal: { message: expect.stringContaining('Choose the file again') } })
+    expect(blocksOnScreen()).toEqual([])
+    expect(saidOverThePage()).toEqual([])
+  })
+
   it('is left to the store to refuse, with its message over the page, when something is typed while it loads', async () => {
     await blankVisit()
     const text = JSON.stringify(model([node('web', 'service')]))

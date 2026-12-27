@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { FeedbackAnchor, FeedbackThread } from '../../../src/io/linkFeedback.ts'
+import type { FeedbackAnchor, FeedbackTask, FeedbackThread } from '../../../src/io/linkFeedback.ts'
 import { VERSION_HEADER } from '../../../src/io/shareProtocol.ts'
 import { aFakeDb } from '../../test/shareDb.ts'
 import { DAY, type Who } from '../http.ts'
@@ -57,7 +57,47 @@ async function world(file: unknown = diagram, audience?: 'named') {
   return { env, db, records, post, call, threads, open, change, access, publish, advance: (days: number) => now += days * DAY }
 }
 
+/** Every key and every string value of a parsed JSON body, so a leaked account id is found wherever it sits. */
+const keysAndStrings = (value: unknown): string[] =>
+  typeof value === 'string' ? [value]
+    : Array.isArray(value) ? value.flatMap(keysAndStrings)
+    : value !== null && typeof value === 'object' ? Object.entries(value).flatMap(([key, field]) => [key, ...keysAndStrings(field)])
+    : []
+
 describe('team link feedback', () => {
+  it('stores follow-up tasks for authors and publishers, increments tombstones, and rejects stale revisions', async () => {
+    const { change, open, threads } = await world()
+    const id = await open(reader)
+    const task = { owner: '  Ana  ', due: '2027-01-31', text: '  Check backups  ' }
+    expect(await change({ action: 'follow-up', id, revision: 0, task }, reader)).toEqual({ status: 200, body: { id } })
+    expect((await threads(reader))[0]?.followUp).toMatchObject({ by: reader.email, revision: 1, task: { owner: 'Ana', due: task.due, text: 'Check backups' } })
+    expect((await threads(reader))[0]?.events).toEqual([{ by: reader.email, at: expect.any(String), action: 'follow-up', revision: 1, task: { owner: 'Ana', due: task.due, text: 'Check backups' } }])
+    expect(await change({ action: 'follow-up', id, revision: 0, task: null }, reader)).toEqual(unavailable)
+    expect(await change({ action: 'follow-up', id, revision: 1, task: null }, owner)).toEqual({ status: 200, body: { id } })
+    expect((await threads(reader))[0]?.followUp).toMatchObject({ revision: 2, task: null })
+    expect((await threads(reader))[0]?.events).toHaveLength(2)
+  })
+
+  it('rejects follow-up from a reader, for a resolved thread, and invalid task dates', async () => {
+    const { change, open, threads } = await world()
+    const id = await open(reader)
+    const task = { owner: 'Ana', due: '2027-02-28', text: 'Check backups' }
+    expect(await change({ action: 'follow-up', id, revision: 0, task }, peer)).toMatchObject({ status: 403 })
+    expect(await change({ action: 'follow-up', id, revision: 0, task: { ...task, due: '2027-02-30' } })).toMatchObject({ status: 400 })
+    await change({ action: 'resolve', id }, reader)
+    expect(await change({ action: 'follow-up', id, revision: 0, task: null }, reader)).toMatchObject({ status: 403 })
+    expect((await threads(reader))[0]?.followUp).toBeUndefined()
+  })
+
+  it('keeps only the latest 25 task events and reports omitted history', async () => {
+    const { change, open, threads } = await world()
+    const id = await open(reader)
+    for (let revision = 0; revision < 26; revision++) {
+      expect((await change({ action: 'follow-up', id, revision, task: { owner: 'Ana', due: '2027-02-28', text: `Task ${revision}` } }, reader)).status).toBe(200)
+    }
+    expect((await threads(reader))[0]).toMatchObject({ omittedEvents: 1, events: Array.from({ length: 25 }, (_, index) => ({ revision: index + 2 })) })
+  })
+
   it('keeps both concurrent replies, exact trimmed text and verified addresses without publishing', async () => {
     const { call, change, threads } = await world()
     const { body: { id } } = await change({ ...start, by: 'fake', uid: owner.uid, words: 'invented' })
@@ -81,7 +121,7 @@ describe('team link feedback', () => {
   ] as const)('returns only an error on every action for %s', async (_label, who) => {
     const { call, change, open, threads } = await world(diagram, 'named')
     const id = await open(owner)
-    for (const body of [undefined, start, { action: 'reply', id, text: 'More' }, { action: 'resolve', id }, { action: 'reopen', id }, {}]) {
+    for (const body of [undefined, start, { action: 'reply', id, text: 'More' }, { action: 'resolve', id }, { action: 'reopen', id }, { action: 'follow-up', id, revision: 0, task: null }, {}]) {
       const result = body ? await change(body, who) : await call(who)
       expect([401, 403, 404]).toContain(result.status)
       expect(result.body).toEqual({ error: expect.stringMatching(/^(word|team|none|restricted)$/) })
@@ -89,7 +129,7 @@ describe('team link feedback', () => {
     expect(await threads()).toMatchObject([{ resolved: false, messages: [{ text: start.text.trim() }] }])
   })
 
-  it.each(['read', 'start', 'reply', 'resolve', 'reopen'])('checks access again during %s and keeps earlier messages', async (action) => {
+  it.each(['read', 'start', 'reply', 'resolve', 'reopen', 'follow-up'])('checks access again during %s and keeps earlier messages', async (action) => {
     const { call, change, access, open, records, threads } = await world(diagram, 'named')
     await access('add-reader', reader.email)
     const id = await open()
@@ -100,7 +140,8 @@ describe('team link feedback', () => {
       await access('remove-reader', reader.email)
       return land(...args)
     })
-    const result = action === 'read' ? await call(reader) : await change(action === 'start' ? start : { action, id, text: 'More' })
+    const body = action === 'start' ? start : action === 'follow-up' ? { action, id, revision: 0, task: null } : { action, id, text: 'More' }
+    const result = action === 'read' ? await call(reader) : await change(body)
     expect(result).toEqual(denied)
     expect(await call(reader)).toEqual(denied)
     expect(await threads()).toEqual(before)
@@ -154,7 +195,7 @@ describe('team link feedback', () => {
     const { env, open, change, call } = await world()
     const id = await open()
     const limit = vi.fn(async () => ({ success: false }))
-    for (const body of [start, { action: 'reply', id, text: 'More' }, { action: 'resolve', id }, { action: 'reopen', id }]) {
+    for (const body of [start, { action: 'reply', id, text: 'More' }, { action: 'resolve', id }, { action: 'reopen', id }, { action: 'follow-up', id, revision: 0, task: null }]) {
       env.UPLOADS = undefined
       expect(await change(body, { ...reader, emailVerified: false })).toEqual({ status: 403, body: { error: 'word' } })
       expect((await call({ ...reader, emailVerified: false })).body.threads[0].canResolve).toBe(false)
@@ -162,7 +203,7 @@ describe('team link feedback', () => {
       expect(await change(body)).toEqual({ status: 429, body: { error: 'often' } })
     }
     expect((await call(reader)).status).toBe(200)
-    expect(limit).toHaveBeenCalledTimes(4)
+    expect(limit).toHaveBeenCalledTimes(5)
     expect(limit).toHaveBeenCalledWith({ key: 'feedback:ben' })
   })
 
@@ -243,6 +284,237 @@ describe('team link feedback', () => {
     expect(await change('{')).toEqual({ status: 400, body: { error: 'word' } })
     expect(await change({ action: 'reopen', id: crypto.randomUUID() })).toEqual(unavailable)
     expect(await threads()).toEqual([])
+  })
+})
+
+describe('task history and privacy', () => {
+  const task = (owner: string, due: string, text: string): FeedbackTask => ({ owner, due, text })
+  const taskChange = (id: string, revision: number, next: FeedbackTask | null) => ({ action: 'follow-up', id, revision, task: next })
+  const accounts = [owner, reader, peer, publisher].map(({ uid }) => uid)
+  const role = { status: 403, body: { error: 'word' } }
+
+  it('records who assigned, edited, cleared, resolved and reopened a thread, in order, and keeps it through a publish', async () => {
+    const { db, call, access, change, open, publish, threads, advance } = await world()
+    const id = await open(reader)
+    const at = (day: number) => new Date(NOW + day * DAY).toISOString()
+    const first = task('Ana', '2027-01-31', 'Check backups')
+    const second = task('Ben', '2027-02-28', 'Restore the previous export first')
+    const last = task('Cat', '2027-03-31', 'Tell the team')
+    const history = [
+      { by: owner.email, at: at(0), action: 'follow-up', revision: 1, task: first },
+      { by: reader.email, at: at(1), action: 'follow-up', revision: 2, task: second },
+      { by: owner.email, at: at(2), action: 'follow-up', revision: 3, task: null },
+      { by: owner.email, at: at(3), action: 'follow-up', revision: 4, task: last },
+      { by: owner.email, at: at(4), action: 'resolve' },
+      { by: reader.email, at: at(5), action: 'reopen' },
+      { by: publisher.email, at: at(6), action: 'resolve' },
+    ]
+    const kept = async () => (await threads())[0]!
+    const messages = [{ by: reader.email, at: at(0), text: start.text.trim() }, { by: reader.email, at: at(0), text: 'On it' }]
+    const assigned = { by: owner.email, at: at(3), revision: 4, task: last }
+
+    expect(await change(taskChange(id, 0, first), owner)).toEqual({ status: 200, body: { id } })
+    await change({ action: 'reply', id, text: 'On it' }, reader)
+    expect(await kept()).toMatchObject({ followUp: { by: owner.email, at: at(0), revision: 1, task: first }, messages })
+    // A reply is a message, not a change of the task, so it stays out of the history.
+    expect((await kept()).events).toEqual([history[0]])
+    advance(1)
+    expect(await change(taskChange(id, 1, second), reader)).toEqual({ status: 200, body: { id } })
+    advance(1)
+    expect(await change(taskChange(id, 2, null), owner)).toEqual({ status: 200, body: { id } })
+    expect(await kept()).toMatchObject({ followUp: { by: owner.email, at: at(2), revision: 3, task: null } })
+    expect((await kept()).events).toEqual(history.slice(0, 3))
+    advance(1)
+    expect(await change(taskChange(id, 3, last), owner)).toEqual({ status: 200, body: { id } })
+    advance(1)
+    expect(await change({ action: 'resolve', id }, owner)).toEqual({ status: 200, body: { id } })
+    // A request repeated for a state the thread already has changes nothing again, so a retry adds no event.
+    expect(await change({ action: 'resolve', id }, owner)).toEqual({ status: 200, body: { id } })
+    expect(await change(taskChange(id, 4, null), owner)).toEqual(role)
+    expect(await kept()).toMatchObject({ resolved: true, changed: { by: owner.email, at: at(4) }, followUp: assigned })
+    expect((await kept()).events).toEqual(history.slice(0, 5))
+    advance(1)
+    expect(await change({ action: 'reopen', id }, reader)).toEqual({ status: 200, body: { id } })
+    expect(await kept()).toMatchObject({ resolved: false, changed: { by: reader.email, at: at(5) } })
+    expect((await kept()).events).toEqual(history.slice(0, 6))
+    await access('invite', publisher.email)
+    await access('accept-invitation', undefined, publisher)
+    advance(1)
+    expect(await change({ action: 'resolve', id }, publisher)).toEqual({ status: 200, body: { id } })
+    expect(await kept()).toMatchObject({ resolved: true, changed: { by: publisher.email, at: at(6) } })
+    expect((await kept()).events).toEqual(history)
+    // A publish renews the thread and leaves what it keeps alone.
+    expect((await publish(1)).status).toBe(200)
+    expect(await call(peer)).toEqual({
+      status: 200,
+      body: {
+        linkMadeAt: at(0),
+        threads: [{
+          id, version: 1, anchor: block, words: 'Checkout', resolved: true, messages,
+          changed: { by: publisher.email, at: at(6) }, followUp: assigned, events: history,
+          canResolve: false, current: false, inHistory: true,
+        }],
+      },
+    })
+    // The stored thread keeps account ids, which give the author the right to edit. An answer carries addresses only.
+    const stored = JSON.parse(String((await db.collection('shares/' + ID + '/threads').doc(id).get()).data!()!.thread)) as { messages: { uid?: string }[] }
+    expect(stored.messages[0]?.uid).toBe(reader.uid)
+    for (const who of [owner, reader, publisher]) {
+      const { body } = await call(who)
+      expect(body.threads[0]).toMatchObject({ canResolve: true })
+      expect(body.threads[0].events).toEqual(history)
+      expect(keysAndStrings(body)).not.toContain('uid')
+      for (const account of accounts) expect(keysAndStrings(body)).not.toContain(account)
+    }
+  })
+
+  it('keeps one of two task changes made on the same revision, answers the other as stale, and takes its retry', async () => {
+    const { db, change, open, threads } = await world()
+    const id = await open(reader)
+    const at = new Date(NOW).toISOString()
+    const edits = [[reader, task('Ana', '2027-01-31', 'Check backups')], [owner, task('Ben', '2027-02-28', 'Check restores')]] as const
+    const stored = async () => String((await db.collection('shares/' + ID + '/threads').doc(id).get()).data!()!.thread)
+    const kept = async () => (await threads())[0]!
+    const event = (by: string, revision: number, next: FeedbackTask | null) => ({ by, at, action: 'follow-up', revision, task: next })
+
+    const raced = await Promise.all(edits.map(([who, next]) => change(taskChange(id, 0, next), who)))
+    expect(raced.map((one) => one.status).sort()).toEqual([200, 409])
+    expect(raced.find((one) => one.status === 409)).toEqual(unavailable)
+    const first = raced.findIndex((one) => one.status === 200)
+    const [winner, won] = edits[first]!
+    const [loser, lost] = edits[1 - first]!
+    expect(await kept()).toMatchObject({ followUp: { by: winner.email, at, revision: 1, task: won } })
+    expect((await kept()).events).toEqual([event(winner.email, 1, won)])
+    expect(await stored()).not.toContain(lost.text)
+    // Whoever was late sees the new revision and sends the change again.
+    expect(await change(taskChange(id, 1, lost), loser)).toEqual({ status: 200, body: { id } })
+    expect((await kept()).events).toEqual([event(winner.email, 1, won), event(loser.email, 2, lost)])
+    // Clearing and editing on one revision: again one lands, and the thread shows what the last event says.
+    const second = await Promise.all([change(taskChange(id, 2, null), reader), change(taskChange(id, 2, won), owner)])
+    expect(second.map((one) => one.status).sort()).toEqual([200, 409])
+    const cleared = second.findIndex((one) => one.status === 200) === 0
+    const by = (cleared ? reader : owner).email
+    expect(await kept()).toMatchObject({ followUp: { by, at, revision: 3, task: cleared ? null : won } })
+    expect((await kept()).events).toEqual([event(winner.email, 1, won), event(loser.email, 2, lost), event(by, 3, cleared ? null : won)])
+  })
+
+  it('lists only open tasks, each as its thread, owner, version and due, and nothing else', async () => {
+    const { call, change, publish } = await world()
+    const list = async (who: Who = peer): Promise<{ tasks: Record<string, unknown>[] }> => (await call(who, 'GET', FEEDBACK + '?view=tasks')).body
+    const assigned = async (version: number, next: FeedbackTask) => {
+      const { body: { id } } = await change({ ...start, version })
+      expect((await change(taskChange(id, 0, next))).status).toBe(200)
+      return id
+    }
+    expect(await list()).toEqual({ tasks: [] })
+    const kept = await assigned(1, task('Ana', '2027-03-31', 'Rotate the signing key'))
+    const cleared = await assigned(1, task('Ben', '2027-04-30', 'Rotate the signing key'))
+    await change(taskChange(cleared, 1, null))
+    const done = await assigned(1, task('Cat', '2027-05-31', 'Write the runbook'))
+    await change({ action: 'resolve', id: done })
+    const reopened = await assigned(1, task('Dan', '2027-02-28', 'Write the runbook'))
+    await change({ action: 'resolve', id: reopened })
+    await change({ action: 'reopen', id: reopened })
+    await change(start)
+    await publish(1)
+    const later = await assigned(2, task('Ana', '2027-01-31', 'Rotate the signing key'))
+    const wanted = [
+      { thread: kept, version: 1, owner: 'Ana', due: '2027-03-31' },
+      { thread: reopened, version: 1, owner: 'Dan', due: '2027-02-28' },
+      { thread: later, version: 2, owner: 'Ana', due: '2027-01-31' },
+    ]
+    const byThread = (tasks: Record<string, unknown>[]) => tasks.toSorted((a, b) => String(a.thread).localeCompare(String(b.thread)))
+    const { tasks } = await list()
+    expect(byThread(tasks)).toEqual(byThread(wanted))
+    expect(tasks.map((one) => Object.keys(one))).toEqual(wanted.map(() => ['thread', 'version', 'owner', 'due']))
+    // No task text, no history, no address, no account id and nothing else of a thread.
+    expect(Object.keys(await list())).toEqual(['tasks'])
+    expect(keysAndStrings({ tasks })).not.toContain('uid')
+    for (const account of accounts) expect(keysAndStrings({ tasks })).not.toContain(account)
+    expect(keysAndStrings({ tasks }).filter((word) => word.includes('@'))).toEqual([])
+    expect(JSON.stringify(tasks)).not.toMatch(/signing key|runbook|private words|On it/)
+    // The same list for the author and the owner, and the usual answer for the usual request.
+    for (const who of [owner, reader]) expect(await list(who)).toEqual({ tasks })
+    expect(Object.keys((await call(peer)).body).toSorted()).toEqual(['linkMadeAt', 'threads'])
+  })
+
+  it('gives a removed reader neither the task list nor a task change, before or during the request, and keeps the task', async () => {
+    const { call, change, open, access, records, threads } = await world(diagram, 'named')
+    await access('add-reader', reader.email)
+    const id = await open()
+    const next = task('Ana', '2027-02-28', 'Check backups')
+    expect((await change(taskChange(id, 0, next))).status).toBe(200)
+    const list = (who: Who = reader) => call(who, 'GET', FEEDBACK + '?view=tasks')
+    const oneTask = { status: 200, body: { tasks: [{ thread: id, version: 1, owner: 'Ana', due: '2027-02-28' }] } }
+    expect(await list()).toEqual(oneTask)
+    const before = await threads(owner)
+    // Access taken while a request was on its way is checked again before anything is read or written.
+    const land = records.feedback.bind(records)
+    const spy = vi.spyOn(records, 'feedback')
+    for (const asked of [() => change(taskChange(id, 1, null)), list]) {
+      spy.mockImplementationOnce(async (...args) => {
+        await access('remove-reader', reader.email)
+        return land(...args)
+      })
+      expect(await asked()).toEqual(denied)
+      await access('add-reader', reader.email)
+    }
+    expect(await threads(owner)).toEqual(before)
+    await access('remove-reader', reader.email)
+    // Every answer is the same refusal, so the author cannot tell from one whether the thread changed.
+    for (const asked of [() => call(reader), list, () => change(taskChange(id, 1, null)), () => change(taskChange(id, 1, next)),
+      () => change({ action: 'reply', id, text: 'More' }), () => change({ action: 'resolve', id }), () => change({ action: 'reopen', id })]) {
+      expect(await asked()).toEqual(denied)
+    }
+    expect(await list(peer)).toEqual(denied)
+    expect(await list({ ...reader, hd: 'elsewhere.org' })).toEqual({ status: 404, body: { error: 'none' } })
+    expect(await threads(owner)).toEqual(before)
+    expect(await list(owner)).toEqual(oneTask)
+  })
+
+  it('begins the history at the first task, including one kept before changes were recorded', async () => {
+    const { db, change, open, threads } = await world()
+    const bare = await open()
+    const tasked = await open()
+    const next = task('Ana', '2027-02-28', 'Check backups')
+    expect((await change(taskChange(tasked, 0, next))).status).toBe(200)
+    // A thread written by a service that kept the task but not yet its history.
+    const doc = db.collection('shares/' + ID + '/threads').doc(tasked)
+    const row = (await doc.get()).data!()!
+    const { events, ...earlier } = JSON.parse(String(row.thread)) as { events: unknown[] }
+    expect(events).toHaveLength(1)
+    await doc.set({ ...row, thread: JSON.stringify(earlier) })
+    const at = new Date(NOW).toISOString()
+    for (const id of [bare, tasked]) {
+      expect((await change({ action: 'resolve', id })).status).toBe(200)
+      expect((await change({ action: 'reopen', id })).status).toBe(200)
+    }
+    const by = reader.email
+    expect((await threads()).map((one) => one.events)).toEqual([
+      undefined,
+      [{ by, at, action: 'follow-up', revision: 1, task: next }, { by, at, action: 'resolve' }, { by, at, action: 'reopen' }],
+    ])
+  })
+
+  it('refuses a task change without a revision, with a bad one, or with a task that is empty, oversized or undated', async () => {
+    const { change, open, threads } = await world()
+    const id = await open()
+    const good = task('Ana', '2027-01-31', 'Check backups')
+    const badTasks = [
+      {}, 'x', [], { ...good, owner: ' ' }, { ...good, owner: 'x'.repeat(101) }, { ...good, text: ' ' }, { ...good, text: 'x'.repeat(501) },
+      { ...good, due: '2027-1-31' }, { ...good, due: '2027-02-30' }, { ...good, due: '2027-01-31T00:00:00Z' }, { ...good, due: 20270131 },
+    ]
+    for (const body of [
+      { action: 'follow-up', id }, { action: 'follow-up', id, task: null }, { action: 'follow-up', id, revision: -1, task: null },
+      { action: 'follow-up', id, revision: 1.5, task: null }, { action: 'follow-up', id, revision: '0', task: null }, { action: 'follow-up', id, revision: null, task: null },
+      { action: 'follow-up', id: '../other', revision: 0, task: null },
+      ...badTasks.map((next) => ({ action: 'follow-up', id, revision: 0, task: next })),
+    ]) expect((await change(body)).status).toBe(400)
+    expect(await change(taskChange(crypto.randomUUID(), 0, null))).toEqual(unavailable)
+    expect(await threads()).toMatchObject([{ resolved: false, messages: [{ text: start.text.trim() }] }])
+    expect((await threads())[0]).not.toHaveProperty('followUp')
+    // The limits themselves are fine.
+    expect((await change(taskChange(id, 0, { ...good, owner: 'x'.repeat(100), text: 'x'.repeat(500) }))).status).toBe(200)
   })
 })
 
@@ -405,7 +677,7 @@ describe('feedback lifetime and privacy', () => {
     env.FEEDBACK_WRITES = undefined
     const link = db.collection('shares').doc(ID)
     const before = (await link.get()).data?.()
-    for (const body of [start, { action: 'reply', id, text: 'More' }, { action: 'resolve', id }, { action: 'reopen', id }]) {
+    for (const body of [start, { action: 'reply', id, text: 'More' }, { action: 'resolve', id }, { action: 'reopen', id }, { action: 'follow-up', id, revision: 0, task: null }]) {
       expect(await change(body)).toEqual({ status: 503, body: { error: 'setup' } })
     }
     expect((await change(start, null)).body).toEqual({ error: 'none' })
@@ -457,4 +729,39 @@ describe('feedback lifetime and privacy', () => {
     expect((await call(owner)).status).toBe(404)
     expect((await change(start, owner)).status).toBe(404)
   })
+})
+
+it('binds verification to the published version and exact open task state, including reopen and history rotation', async () => {
+  const { change, open, threads, call, publish } = await world()
+  const id = await open()
+  const verify = { action: 'verify', id, version: 1, eventCount: 0, note: '  Retry returned one receipt  ' }
+  expect(await change(verify)).toEqual(unavailable)
+  const task = { owner: 'QA', due: '2027-01-10', text: 'Repeat payment' }
+  for (let revision = 0; revision < 26; revision++) {
+    expect((await change({ action: 'follow-up', id, revision, task })).status).toBe(200)
+  }
+  expect(await change({ ...verify, eventCount: 25 })).toEqual(unavailable)
+  verify.eventCount = 26
+  expect((await change(verify, peer)).status).toBe(403)
+  for (const invalid of [{ note: ' ' }, { note: 'x'.repeat(501) }, { version: 0 }, { eventCount: 1.5 }]) {
+    expect((await change({ ...verify, ...invalid })).status).toBe(400)
+  }
+  expect((await publish(1)).status).toBe(200)
+  expect(await change(verify)).toEqual(unavailable)
+  expect((await threads())[0]).toMatchObject({ version: 1, latestVersion: 2, resolved: false })
+  verify.version = 2
+  const results = await Promise.all([change(verify), change({ ...verify, note: 'Other result' }, owner)])
+  expect(results.map(r => r.status).sort()).toEqual([200, 409])
+  const winner = results[0]?.status === 200
+  const retained = (await threads(peer))[0]!
+  expect(retained.resolved).toBe(true)
+  expect(retained.events?.at(-1)).toEqual({
+    action: 'resolve', by: winner ? reader.email : owner.email, at: new Date(NOW).toISOString(),
+    verification: { version: 2, note: winner ? verify.note.trim() : 'Other result' },
+  })
+  expect((await call(peer, 'GET', FEEDBACK + '?view=tasks')).body).toEqual({ tasks: [] })
+  expect((await change({ action: 'reopen', id })).status).toBe(200)
+  expect(await change(verify)).toEqual(unavailable)
+  expect((await threads())[0]?.events?.at(-2)).toEqual(retained.events?.at(-1))
+  expect((await call(peer, 'GET', FEEDBACK + '?view=tasks')).body).toEqual({ tasks: [{ thread: id, version: 1, owner: task.owner, due: task.due }] })
 })

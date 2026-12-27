@@ -101,7 +101,7 @@ export function EmptyCanvas() {
             )}
             {!paletteOpen && (
               <button type="button" className="button" onClick={() => useUi.getState().togglePalette()}>
-                Show the blocks panel
+                Show diagrams
               </button>
             )}
             <h3>Sample diagrams</h3>

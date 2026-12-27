@@ -4,10 +4,13 @@ import { hookSlots } from '../testing/hookSlots.ts'
 import { jsxDEV } from 'react/jsx-dev-runtime'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { DEPLOYED_SOURCE } from '../model/evidence.ts'
 import type { Model } from '../model/types.ts'
+import { saveSaved } from '../io/storage.ts'
+import { useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
-import { edge, model, node } from '../testing/fixtures.ts'
+import { edge, model, node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
 import { CompareDeployed } from './CompareDeployed.tsx'
 
 // Capture controls as in mapInteractions.test.tsx. Carry the panel's state between server
@@ -22,6 +25,8 @@ vi.mock('react', async (original) => {
 afterEach(() => {
   vi.clearAllMocks()
   useDiagram.setState(useDiagram.getInitialState(), true)
+  useDiagrams.setState(useDiagrams.getInitialState(), true)
+  useUi.setState({ deleting: null })
 })
 
 type Control = {
@@ -29,7 +34,7 @@ type Control = {
   className?: string
   children?: ReactNode
   onClick?: () => void
-  onChange?: (event: { target: { value: string; files?: File[] } }) => void
+  onChange?: (event: { target: { value: string; files?: File[]; checked?: boolean } }) => void
   ref?: RefObject<{ click: () => void } | null>
 }
 
@@ -199,6 +204,27 @@ describe('comparing a deployed snapshot', () => {
     expect(panel.draw()).toContain('This diagram matches everything compose.yml says.')
   })
 
+  it('asks before removing a block that has a diagram inside', async () => {
+    const entries = new Map<string, string>()
+    const storage = { getItem: (key: string) => entries.get(key) ?? null, setItem: (key: string, value: string) => void entries.set(key, value), removeItem: (key: string) => void entries.delete(key) }
+    const mine = model([node('api', 'service'), node('legacy', 'database')])
+    saveSaved(savedWith([
+      stored('top', 'Shop', mine.nodes, { systemId: 's1' }),
+      stored('inside', 'Legacy, inside', [node('table', 'database')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'legacy' } }),
+    ], { systems: { s1: systemRecord('s1', 'Shop', 'top') }, open: 'top' }), storage)
+    useDiagramStorage(storage)
+    useDiagrams.getState().adopt({ id: 'top', name: 'Shop', viewport: null, listing: [] })
+    const panel = openPanel(mine)
+    panel.draw()
+    await panel.selectFile('compose.yml', apiOnly, 'Remove something only if you know it is gone.')
+
+    useUi.getState().setComparing(true, 'deployed')
+    panel.click('Remove', 'legacy (database)')
+    expect(useUi.getState().comparing).toBe(false)
+    expect(useUi.getState().deleting).toMatchObject({ kind: 'blocks', blocks: [{ id: 'legacy' }], diagrams: 1 })
+    expect(useDiagram.getState().model.nodes).toHaveLength(2)
+  })
+
   it('adds everything missing in one undo step and leaves hand-drawn work and possible renames alone', async () => {
     const checkout = { ...node('checkout', 'service'), name: 'Checkout API' }
     const before = beforeChanges()
@@ -241,6 +267,7 @@ describe('comparing a deployed snapshot', () => {
     panel.click('Use 1', 'api')
     const changed = await panel.afterEdit(1)
     expect(changed.nodes.map(({ props }) => props.instances)).toEqual([1, undefined, undefined])
+    expect(changed.nodes[0]?.evidence).toEqual({ instances: { origin: 'imported', tool: DEPLOYED_SOURCE } })
     expect(changed.nodes[2]).toEqual(mine.nodes[2])
     expect(changed.deployed?.last).toMatchObject({ unresolved: 1 })
     useDiagram.getState().undo()
@@ -296,7 +323,7 @@ describe('comparing a deployed snapshot', () => {
 
     panel.click('Rename Orders worker west')
     const renamed = await panel.afterEdit(1)
-    expect(renamed.nodes).toEqual([east, { ...west, name: 'orders-worker' }])
+    expect(renamed.nodes).toEqual([east, { ...west, name: 'orders-worker', evidence: { '': { origin: 'imported', tool: DEPLOYED_SOURCE } } }])
     expect(renamed.layout).toEqual(mine.layout)
     expect(renamed.deployed).toMatchObject({
       scope: 'compose:staging',
@@ -314,7 +341,14 @@ describe('comparing a deployed snapshot', () => {
     await panel.selectFile('compose.yml', changedCompose, 'Put aside')
     expect(panel.environment('production')).toContain('cache</strong> (cache) — put aside on purpose')
     expect(panel.environment('staging')).not.toContain('put aside on purpose')
+    expect(panel.draw()).toContain('Replace saved memory from compose:production')
 
+    // Blocked until explicitly confirmed.
+    panel.click('Put aside', 'cache (cache)')
+    expect(useDiagram.getState().history.past).toHaveLength(0)
+
+    panel.input('compare-deployed-replace-scope').change({ target: { value: '', checked: true } })
+    panel.draw()
     panel.click('Put aside', 'cache (cache)')
     expect((await panel.afterEdit(1)).deployed).toEqual({
       scope: 'compose:staging', mappings: {}, ignored: ['compose:staging:cache:cache'],
@@ -343,5 +377,34 @@ describe('comparing a deployed snapshot', () => {
     expect(imported.nodes).toEqual([expect.objectContaining({ name: 'logs', type: 's3' })])
     expect(imported.packs.map(({ id }) => id)).toEqual(['core', 'aws'])
     expect(imported.deployed?.scope).toBe('terraform')
+  })
+
+  it('resets ambiguity picks when switching environments and keeps comparison frozen with explicit re-check when stale', async () => {
+    const east = { ...node('east', 'service'), name: 'Orders worker east' }
+    const west = { ...node('west', 'service'), name: 'Orders worker west' }
+    const mine = model([east, west])
+    const panel = openPanel(mine)
+    panel.draw()
+    await panel.selectFile('compose.yml', 'services:\n  orders-worker: {}', 'This is Orders worker west')
+    panel.environment('staging')
+    panel.click('This is Orders worker west')
+    expect(panel.draw()).toContain('Rename Orders worker west')
+
+    // Changing environment clears the previous pick instead of carrying it into another scope.
+    const switched = panel.environment('production')
+    expect(switched).toContain('This is Orders worker east')
+    expect(switched).not.toContain('Rename Orders worker west')
+
+    // External edit marks the comparison stale and freezes diff against reviewBase until Re-check.
+    const edited = { ...mine, nodes: [{ ...east, name: 'Orders worker renamed externally' }, west] }
+    useDiagram.getState().commitDraft(mine, edited)
+    const staleHtml = panel.draw()
+    expect(staleHtml).toContain('The base diagram changed. Re-check to update this comparison before applying edits.')
+    expect(staleHtml).not.toContain('Orders worker renamed externally')
+
+    panel.click('Re-check')
+    const rechecked = panel.draw()
+    expect(rechecked).not.toContain('The base diagram changed.')
+    expect(rechecked).toContain('Orders worker renamed externally')
   })
 })

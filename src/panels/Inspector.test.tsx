@@ -97,6 +97,9 @@ describe('the address of a block on the documentation of its provider', () => {
     const said = renderToStaticMarkup(<Inspector />)
 
     expect(said).toContain('On the provider’s documentation')
+    expect(said).toContain('About')
+    expect(said.indexOf('About')).toBeLessThan(said.indexOf('On the provider’s documentation'))
+    expect(said.indexOf('About')).toBeLessThan(said.indexOf('Shape of this block'))
     expect(said).toContain('https://docs.aws.amazon.com/lambda/')
   })
 

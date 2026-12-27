@@ -919,38 +919,6 @@ kbd {
   content: none;
 }
 
-/* Collapsed further, on the Map tab: a 48px column of the way down, the map's own rail. Nothing in
-   the column needs the panel's scroll, and the switcher's menu opens wide past the column — so the
-   panel lets it, instead of cutting the menu to the column's width at its own edge. */
-.palette--rail {
-  width: 48px;
-  padding: 0 var(--space-8) var(--space-20);
-  overflow: visible;
-}
-
-/* The header reaches over the rail's own padding, as the compact column's does. */
-.palette--rail .palette__header {
-  margin: 0 calc(var(--space-8) * -1) var(--space-10);
-  padding: var(--space-12) var(--space-8) 0;
-}
-
-/* The tab names and the title have no room in a column this narrow: the icons say the tabs, and the button stands alone. */
-.palette--rail .palette__tabs {
-  justify-content: center;
-  margin: var(--space-10) 0 0;
-  padding: var(--space-4) 0;
-}
-
-.palette--rail .palette__bar {
-  justify-content: center;
-  padding: 0;
-}
-
-.palette--rail .palette__tab-text,
-.palette--rail .panel-title {
-  display: none;
-}
-
 .palette--compact .palette__header {
   margin: 0 calc(var(--space-6) * -1) var(--space-10);
   padding: var(--space-12) var(--space-6) 0;
@@ -1007,50 +975,6 @@ kbd {
 .palette--compact .palette__icon {
   width: var(--space-36);
   height: var(--space-36);
-}
-
-/* The rail itself: the system's initials, the way down letter by letter, and the way back to the whole map. */
-.map-rail {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-8);
-}
-
-/* Every icon of the rail is 32 of the column's 48: the letter, the map, nothing else. */
-.map-rail__step,
-.map-rail__expand {
-  width: var(--space-32);
-  height: var(--space-32);
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-s);
-  background: transparent;
-  color: var(--ink-700);
-  display: grid;
-  place-items: center;
-}
-
-.map-rail__expand svg {
-  width: var(--space-32);
-  height: var(--space-32);
-}
-
-.map-rail__step {
-  font-size: var(--text-2xl);
-  font-weight: var(--weight-semibold);
-}
-
-.map-rail__step:hover,
-.map-rail__expand:hover {
-  background: var(--panel-quiet);
-  color: var(--ink-900);
-}
-
-/* The step of the diagram on show is the page here. */
-.map-rail__step[aria-current='page'] {
-  background: var(--accent-soft);
-  color: var(--accent-strong);
 }
 
 /* A tool button for the tool in use. */
@@ -1688,17 +1612,12 @@ button.topbar__line:focus-visible {
   color: var(--ink-500);
 }
 
-.palette--compact .palette__packs,
-.palette--rail .palette__packs {
+.palette--compact .palette__packs {
   padding: 0;
   text-align: center;
 }
 
-.palette--rail .palette__packs {
-  margin-inline: calc(-1 * var(--space-8));
-}
-
-:is(.palette--compact, .palette--rail) .palette__packs .link-button {
+.palette--compact .palette__packs .link-button {
   min-height: var(--control-s);
 }
 

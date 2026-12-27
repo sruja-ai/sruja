@@ -1,3 +1,4 @@
+import { REVIEWER_LIMIT } from '../../src/io/shareProtocol.ts'
 import type { ReviewOutcome, ReviewRequest } from '../../src/io/linkReview.ts'
 import { isAddress, mayReadAddress, type Person } from './accessRules.ts'
 import type { ShareRecord } from './records.ts'
@@ -7,8 +8,6 @@ import type { ShareRecord } from './records.ts'
  * decisions on a version add up. `reviewRecords.ts` runs them inside the transaction that read the link as it is.
  */
 
-/** How many reviewers one request may name. */
-export const REVIEWER_LIMIT = 10
 /** How many decisions one reviewer can make on one version. A later one is refused: nothing decided is dropped, and nobody can use up what another reviewer needs. */
 export const DECISION_LIMIT = 10
 /** How many times the reviewers of one version can be changed. Each change is kept, so a later one is refused. */

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { resumeIfLanded } from './smoke-landing.mjs'
 import { cardOf, openExampleReview } from './smoke-review-return.mjs'
 
 /** Navigate the restored Orders example using only keys, including nested review badges. */
@@ -21,7 +22,8 @@ export async function checkCanvasFocus(browser, url) {
     const selected = async selector => {
       assert.match(await page.locator(selector).getAttribute('aria-label'), /, not selected$/)
       await press('Enter')
-      await page.locator(selector + '.selected').waitFor()
+      // Straight horizontal SVG edges have height 0 when labels and advisory badges hide at low zoom.
+      await page.locator(selector + '.selected').waitFor({ state: 'attached' })
       const label = await page.locator(selector).getAttribute('aria-label')
       assert.match(label, /, selected$/)
       assert.equal(await status.textContent(), label)
@@ -37,8 +39,12 @@ export async function checkCanvasFocus(browser, url) {
     try {
       await page.goto(url)
       await page.getByRole('button', { name: 'Try a review', exact: true }).click()
+      // The example opens as the system overview on a phone-sized screen (#932), as it does again after a reload
+      // that kept no view of its own; the walk resumes the drawing from there.
+      await resumeIfLanded(page)
       await page.locator('.react-flow__node').nth(6).waitFor()
       await page.reload()
+      await resumeIfLanded(page)
       await page.locator('.react-flow__node').nth(6).waitFor()
       await press(tab)
       if (width === 375) {
@@ -78,7 +84,14 @@ export async function checkCanvasFocus(browser, url) {
       await clear()
       await reach(second)
       await selected(second)
-      await reach('.block__badge')
+      // At 375px the example fits below 55% zoom, where advisory badges hide and node aria-labels keep the counts.
+      const lowZoom = await page.locator('.canvas[data-zoom-detail="low"]').count() > 0
+      if (lowZoom) {
+        assert.match(await page.locator(second).getAttribute('aria-label'), /open questions?/)
+        assert.equal(await page.locator('.block__badge:not(.is-blocking):visible').count(), 0)
+      } else {
+        await reach('.block__badge')
+      }
       await clear()
       await reach(second)
       await selected(second)
@@ -216,7 +229,7 @@ async function checkLayerJump(browser, url) {
         await page.locator('html[data-theme="projector"]').waitFor()
         await page.keyboard.press('Escape')
       }
-      await page.getByRole('tab', { name: 'Properties', exact: true }).click()
+      await page.getByRole('tab', { name: 'Diagram settings', exact: true }).click()
       await page.getByRole('button', { name: 'Layers', exact: true }).click()
       await page.getByRole('button', { name: 'Add a layer', exact: true }).click()
       await page.getByRole('button', { name: 'Highlight this layer: everything else is dimmed' }).click()

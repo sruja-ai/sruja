@@ -88,7 +88,7 @@ async function checkPaymentJoins(overview, press) {
   const details = overview.locator('.overview-map__details')
   for (const label of ['Take a payment', 'Payment result webhook (can arrive twice)']) {
     const line = overview.locator(`.overview-map__hit[aria-label*="${label}"]`)
-    await line.scrollIntoViewIfNeeded()
+    await line.evaluate(path => path.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }))
     const point = await line.evaluate(path => {
       const middle = path.getPointAtLength(path.getTotalLength() / 2)
       const { x, y } = middle.matrixTransform(path.getScreenCTM())
@@ -125,7 +125,7 @@ try {
 
     // The switch opens the whole page: the purpose at the head, the context, the key journeys, and
     // the other parts as tabs that say what they hold.
-    await page.getByRole('button', { name: 'Overview', exact: true }).click()
+    await page.locator('#topbar-overview').click()
     const overview = page.locator('.ovpage')
     await overview.waitFor()
     assert.equal(await page.locator('#topbar-overview').getAttribute('aria-pressed'), 'true', 'the bar says the overview is the side on show')
@@ -135,6 +135,7 @@ try {
     assert((await overview.getByText("Takes a shopper's payment from a shop's checkout and sees it through to a confirmation email.", { exact: false }).count()) > 0, 'the authored purpose stands at the head')
     assert((await page.getByRole('button', { name: 'Diagram', exact: true }).count()) > 0, 'the switch names the drawing side')
     assert((await page.getByRole('button', { name: 'Overview', exact: true }).count()) > 0, 'the switch names the overview side')
+    await overview.getByRole('button', { name: 'Show every participant' }).click()
     assert(await overview.getByRole('group', { name: /around Payments platform/ }).isVisible(), 'the context map is drawn, wide as the page')
     // The first glance is quiet: the joins say their words only when one is asked for.
     assert.equal(await overview.locator('.overview-map__words').count(), 0, 'no join words stand on the first glance')
@@ -149,7 +150,12 @@ try {
     await overview.locator('.overview-map__group').first().focus()
     assert(await overview.locator('.overview-map__join.is-quiet').count() > 0)
     const buttons = overview.locator('.overview-map__details button')
-    assert.equal(await buttons.count(), await overview.locator('.overview-map__join.is-active').count())
+    // The details hold the participant's own joins, each drawn active, and the way out to its drawing where it has one.
+    assert.equal(
+      await buttons.count(),
+      (await overview.locator('.overview-map__join.is-active').count()) + (await overview.locator('.overview-map__open').count()),
+      'the details say exactly what the map holds active, with the way out beside them',
+    )
     await buttons.first().press('Enter')
     assert.equal(await overview.locator('.overview-map__join.is-active').count(), 1)
     await page.keyboard.press('Escape')
@@ -161,6 +167,8 @@ try {
     assert.equal(await overview.locator('.overview-map__words').count(), 0, 'tapping the empty sheet unsays the words')
     const mapWords = await overview.getByRole('group', { name: /around Payments platform/ }).textContent()
     assert(mapWords.includes("Merchant's online store"), 'the intermediary stands in the authored level 1')
+    await overview.getByRole('button', { name: 'Back to summary' }).click()
+    await overview.locator('.ovpage__scroll').evaluate(el => { el.scrollTop = 0 })
     assert((await overview.getByText('Key journeys').count()) > 0, 'the key journeys stand on the first screen')
     const card = overview.getByRole('button', { name: /A tap to a confirmation email/ }).first()
     assert((await card.count()) > 0, 'a journey card is on the first screen, no fold in the way')
@@ -179,12 +187,12 @@ try {
         const rect = element.getBoundingClientRect()
         return { top: rect.top, bottom: rect.bottom, height: rect.height }
       }
-      const words = document.querySelector('.ovpage .overview-map__name')
+      const words = document.querySelector('.ovpage .context-cards__card strong')
       const style = words === null ? null : getComputedStyle(words)
       return {
         head: box('.ovpage__name'),
         tabs: box('.ovpage__tabs'),
-        map: box('.ovpage .overview-map'),
+        map: box('.ovpage .context-cards'),
         card: box('.ovpage .overview__card'),
         wordSize: style === null ? 0 : Number.parseFloat(style.fontSize),
         window: window.innerHeight,
@@ -206,7 +214,7 @@ try {
     assert.equal(afterDismiss, before, 'opening and leaving the page writes nothing to the model')
 
     // Escape puts the page away the same way, and leaves what was picked: the block picked before the page is picked after it.
-    await page.getByRole('button', { name: 'Overview', exact: true }).click()
+    await page.locator('#topbar-overview').click()
     await overview.waitFor()
     await page.keyboard.press('Escape')
     await overview.waitFor({ state: 'detached' })
@@ -266,8 +274,11 @@ try {
     // Leaving fullscreen is asked for again here, and waited on with retries: the app asks on
     // stop too, and the exit can race the request that followed the tour's own navigation.
     const startAddress = page.url()
-    await page.getByRole('button', { name: 'Take the tour' }).click()
+    assert.equal(await page.getByRole('button', { name: 'Take the tour' }).count(), 0)
+    await page.locator('#topbar-overview').click()
+    await overview.getByRole('button', { name: 'Take the tour' }).click()
     await page.getByRole('button', { name: 'Stop presenting' }).click()
+    await overview.getByRole('button', { name: /Resume diagram.*Payment service, inside/ }).click()
     await page.locator('.react-flow__node.selected[data-id="chargeApi"]').waitFor()
     for (let attempt = 0; ; attempt++) {
       await page.evaluate(() => document.exitFullscreen?.().catch(() => undefined)).catch(() => undefined)
@@ -282,7 +293,7 @@ try {
 
     // Walking down: L1 → L2 → L3 → the block, from the page, with Back following behind.
     const walk = async () => {
-      await page.getByRole('button', { name: 'Overview', exact: true }).click()
+      await page.locator('#topbar-overview').click()
       await overview.waitFor()
       await overview.getByRole('tab', { name: 'Diagrams' }).click()
     }
@@ -321,7 +332,7 @@ try {
     assert.equal(afterDismiss, before, 'the page itself wrote nothing at all')
 
     // The recorded journey card opens into the Flows tab with all of its beats.
-    await page.getByRole('button', { name: 'Overview', exact: true }).click()
+    await page.locator('#topbar-overview').click()
     await overview.waitFor()
     await overview.getByRole('button', { name: /A tap to a confirmation email/ }).first().click()
     await page.locator('.react-flow__node').first().waitFor()
@@ -335,7 +346,7 @@ try {
     // Stopping at a nested step must leave no child in the editor or the browser's trail.
     const origin = page.url()
     for (const exit of ['button', 'Escape']) {
-      await page.locator('.topbar').getByRole('button', { name: 'Present a scenario' }).click()
+      await page.locator('.canvas-play').click()
       await page.getByRole('button', { name: 'Step 9', exact: true }).click()
       await page.locator('.present__where', { hasText: 'Payment service, inside' }).waitFor()
       if (exit === 'button') await page.getByRole('button', { name: 'Stop presenting' }).click()
@@ -357,7 +368,7 @@ try {
 
     // The operational reader's way in (#208): beside each place a question asks about stands who owns it, and the place
     // opens its own diagram picked out, with the review standing at its question.
-    await page.getByRole('button', { name: 'Overview', exact: true }).click()
+    await page.locator('#topbar-overview').click()
     await overview.waitFor()
     await overview.getByRole('tab', { name: 'Review' }).click()
     const firstQuestion = overview.locator('.overview__question').first()
@@ -428,7 +439,7 @@ try {
     // Found by measurement: pressed on the page, undo and redo changed the drawing nobody could see, a paste
     // added a block to it, a letter set a box that opened the moment the page was put away, and the copy chord
     // put the canvas's picked blocks on the clipboard in place of the page's own selected words.
-    await page.getByRole('button', { name: 'Overview', exact: true }).click()
+    await page.locator('#topbar-overview').click()
     const overview = page.locator('.ovpage')
     await overview.waitFor()
     // The focus leaves the bar's button, as it does for a reader who clicks on the page's own words.
@@ -479,7 +490,7 @@ try {
     await page.locator('.react-flow__node').first().waitFor()
     await settled(page)
 
-    await page.getByRole('button', { name: 'Overview', exact: true }).click()
+    await page.locator('#topbar-overview').click()
     const overview = page.locator('.ovpage')
     await overview.waitFor()
     assert((await overview.getByText('derived from the diagrams, no level 1 drawn').count()) > 0, 'the summary says it is derived, not authored')
@@ -511,7 +522,7 @@ try {
     // joins they carry, one ask away from the whole of it.
     await overview.getByRole('tab', { name: 'Overview' }).click()
     await page.waitForTimeout(300)
-    assert((await overview.locator('#overview-panel-home .overview-map__group').count()) <= 12, 'the first glance holds a compacted context')
+    assert.deepEqual(await overview.locator('.context-cards__group h4').allTextContents(), ['Who uses it', 'This system', 'What it relies on'])
     assert((await overview.getByText(/Show every participant/).count()) > 0, 'what was folded out says how much, and asks')
 
     // Keyboard only: open the page, put it away with Escape, and the focus comes back to the switch.
@@ -527,9 +538,10 @@ try {
 
     // The dark theme draws the same page.
     await page.emulateMedia({ colorScheme: 'dark' })
-    await page.getByRole('button', { name: 'Overview', exact: true }).click()
+    await page.locator('#topbar-overview').click()
     await overview.waitFor()
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark', 'the app is in its dark theme')
+    await overview.getByRole('button', { name: 'Show every participant' }).click()
     assert(await overview.getByRole('group', { name: /around Hospital appointments/ }).isVisible(), 'the derived map is drawn in the dark')
     await context.close()
     said.push(`${LABEL}, 1440 by 900: a system with no level 1 says its summary is derived, traces both patient ways in without inventing a purpose, opens from the keyboard and gives the focus back, and draws in the dark theme.`)
@@ -543,18 +555,19 @@ try {
     page.on('pageerror', (error) => wrong.push(error.message))
     await page.goto(`${url}?example=payments-platform`, { waitUntil: 'load' })
     await page.locator('.topbar').waitFor()
-    await page.locator('.react-flow__node').first().waitFor()
-    await page.getByRole('button', { name: 'System overview', exact: true }).click()
+    // The example opens as the system overview on a phone (#932): the walk is where it is going already.
+    await page.locator('.ovpage').waitFor()
     const overview = page.locator('.ovpage')
     await overview.waitFor()
     const clipping = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     assert(clipping <= 1, `the page holds the width of the phone (over by ${clipping}px)`)
     // The map keeps its words readable: the fit has a floor, and the sheet scrolls instead.
     const wordSize = await page.evaluate(() => {
-      const words = document.querySelector('.ovpage .overview-map__name')
+      const words = document.querySelector('.ovpage .context-cards__card strong')
       return words === null ? 0 : Number.parseFloat(getComputedStyle(words).fontSize)
     })
     assert(wordSize >= 12, `the words on the map are at their own size on a phone (got ${wordSize}px)`)
+    await overview.getByRole('button', { name: 'Show every participant' }).click()
     const picker = overview.getByRole('combobox', { name: 'Show connections for a participant' })
     await picker.selectOption({ label: "Merchant's online store" })
     const connections = overview.locator('.overview-map__details button')
@@ -587,9 +600,8 @@ try {
     page.on('pageerror', (error) => wrong.push(error.message))
     await page.goto(`${url}?example=hospital-appointments`, { waitUntil: 'load' })
     await page.locator('.topbar').waitFor()
-    await page.locator('.react-flow__node').first().waitFor()
-    await settled(page)
-    await page.getByRole('button', { name: 'System overview', exact: true }).click()
+    // The example opens as the system overview on a phone (#932): the walk is where it is going already.
+    await page.locator('.ovpage').waitFor()
     const overview = page.locator('.ovpage')
     await overview.waitFor()
     assert((await overview.getByText('derived from the diagrams, no level 1 drawn').count()) > 0, 'a system with no level 1 says so at the width of a phone too')
@@ -720,9 +732,10 @@ try {
     await page.goto(`${url}?diagram=detours`, { waitUntil: 'load' })
     await page.locator('.topbar').waitFor()
     await page.locator('.react-flow__node').first().waitFor()
-    await page.getByRole('button', { name: 'Overview', exact: true }).click()
+    await page.locator('#topbar-overview').click()
     const overview = page.locator('.ovpage')
     await overview.waitFor()
+    await overview.getByRole('button', { name: 'Show every participant' }).click()
     const map = overview.getByRole('group', { name: /around Detours/ })
     await map.waitFor()
     // Shrink the drawing to a size the sheet holds all of, so every point of it can be tapped.
@@ -851,7 +864,7 @@ try {
     await page.evaluate(() => localStorage.clear())
     await page.reload({ waitUntil: 'load' })
     await page.locator('.topbar').waitFor()
-    await page.getByRole('button', { name: 'Overview', exact: true }).click()
+    await page.locator('#topbar-overview').click()
     const overview = page.locator('.ovpage')
     await overview.waitFor()
     const words = await overview.innerText()

@@ -6,7 +6,7 @@ import type { JsonValue, Model, ModelEdge, ModelNode, Props } from '../model/typ
 import { defaultsOfEdge, defaultsOfNode, fieldsOfEdge, fieldsOfNode } from '../packs/properties.ts'
 import { typeLabel } from '../packs/resolve.ts'
 import type { PackManifest, PropField } from '../packs/types.ts'
-import { sameValue } from './compare.ts'
+import { sameValue } from './designDiff.ts'
 import { hasRecordedRetries } from './lostRetryEvidence.ts'
 
 /*

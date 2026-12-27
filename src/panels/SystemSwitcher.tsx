@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react'
 import { plural } from '../model/summary.ts'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, RefObject } from 'react'
@@ -187,7 +188,7 @@ export function SystemSwitcher({
           setOpen((was) => !was)
         }}
       >
-        {shown}
+        {compact ? shown : <><span className="system-switcher__name">{shown}</span><ChevronDown size={16} aria-hidden="true" /></>}
       </button>
       {open && (
         <div className="system-switcher__menu" role="menu" aria-label="Systems" onKeyDown={onMenuKeyDown}>
@@ -228,32 +229,6 @@ export function SystemSwitcher({
               New system
             </button>
           )}
-          {/* A system that holds one diagram can join another: the move is the same choosing the
-              report offers, and it opens over the page (the systems change, phase 5B). */}
-          {singleDiagramId !== null && (
-            <button
-              type="button"
-              role="menuitem"
-              className="system-switcher__item"
-              onClick={() => openInstead(() => useUi.getState().setMovingInto({ childId: singleDiagramId }))}
-            >
-              Move into a system…
-            </button>
-          )}
-          {!nameless && (
-            <button
-              type="button"
-              role="menuitem"
-              className="system-switcher__item system-switcher__item--danger"
-              onClick={() => {
-                // The ask carries the name and the count, and wants the name typed before anything goes.
-                const diagrams = diagramsKept().filter((diagram) => diagram.systemId === current.id).length
-                openInstead(() => useUi.getState().setDeleting({ kind: 'system', systemId: current.id, name: current.name, diagrams }))
-              }}
-            >
-              Delete system
-            </button>
-          )}
           {!nameless && (asking === 'rename' ? (
             <input
               id="system-rename-name"
@@ -270,6 +245,33 @@ export function SystemSwitcher({
               Rename system
             </button>
           ))}
+          {/* A system that holds one diagram can join another: the move is the same choosing the
+              report offers, and it opens over the page (the systems change, phase 5B). */}
+          {singleDiagramId !== null && (
+            <button
+              type="button"
+              role="menuitem"
+              className="system-switcher__item"
+              onClick={() => openInstead(() => useUi.getState().setMovingInto({ childId: singleDiagramId }))}
+            >
+              Move into a system…
+            </button>
+          )}
+          {!nameless && <div role="separator" className="system-switcher__divider" />}
+          {!nameless && (
+            <button
+              type="button"
+              role="menuitem"
+              className="system-switcher__item system-switcher__item--danger"
+              onClick={() => {
+                // The ask carries the name and the count, and wants the name typed before anything goes.
+                const diagrams = diagramsKept().filter((diagram) => diagram.systemId === current.id).length
+                openInstead(() => useUi.getState().setDeleting({ kind: 'system', systemId: current.id, name: current.name, diagrams }))
+              }}
+            >
+              Delete system
+            </button>
+          )}
         </div>
       )}
     </div>

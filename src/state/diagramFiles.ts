@@ -29,7 +29,14 @@ function keptLinks(diagrams: readonly { model: Model }[]): string | undefined {
   return teams ? 'This file keeps the links from blocks to other teams’ systems, without their names.' : undefined
 }
 
-function tellProblem(ctx: DiagramsContext, problem: Problem, provider: Pick<FileProvider, 'id' | 'label'>, doing: 'open' | 'save', ref?: FileRef): void {
+/**
+ * How a linked file's save that did not go out is named, by what went wrong. A linked file is
+ * reached through the command that served this page, and its next run serves a new address: what
+ * the browser keeps here cannot be opened from there, so the person is not told it is kept.
+ */
+const UNSAVED_LINKED_FILE: Partial<Record<Problem, string>> = { denied: 'did not allow it', offline: 'could not be reached', unknown: 'could not save it' }
+
+function tellProblem(ctx: DiagramsContext, problem: Problem, provider: Pick<FileProvider, 'id' | 'label' | 'forceAllowed'>, doing: 'open' | 'save', ref?: FileRef): void {
     const { id, label } = provider
     if (problem === 'cancelled') return
     if (doing === 'open') {
@@ -61,10 +68,20 @@ function tellProblem(ctx: DiagramsContext, problem: Problem, provider: Pick<File
       return
     }
     const target = ref ? `"${ref.name}"` : 'That file'
+    const unsaved = id === 'link' ? UNSAVED_LINKED_FILE[problem] : undefined
+    if (unsaved !== undefined) {
+      useUi.getState().toast('error', `${label} ${unsaved}. Nothing was saved.`, {
+        detail: 'Unsaved work is only on this page: download a copy before you close it.',
+        action: { label: 'Download a copy', run: () => ctx.current().saveAs() },
+      })
+      return
+    }
     if (problem === 'conflict' && ref) {
+      // A place that never writes over another version, as the local link does not, has no "Save over it" to offer.
+      const overwrite = provider.forceAllowed !== false
       useUi.getState().toast('error', `"${ref.name}" was changed on ${label} after it was opened here.`, {
-        detail: 'Choose "Save to…" to keep both.',
-        action: { label: 'Save over it', run: () => void ctx.current().save(true) },
+        detail: overwrite ? 'Choose "Save to…" to keep both.' : 'Nothing was written over it. Your changes are still in this editor; choose "Save to…" to keep a copy.',
+        ...(overwrite ? { action: { label: 'Save over it', run: () => void ctx.current().save(true) } } : {}),
       })
       return
     }

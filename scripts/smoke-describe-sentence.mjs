@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { resumeIfLanded } from './smoke-landing.mjs'
 
 const SENTENCE = 'A field worker visits a village, records blood pressure on a tablet, and the clinic doctor reviews the results the next day.'
 /** Typed on the same line after the sentence, then paused over, as the second review did. */
@@ -160,7 +161,8 @@ export async function checkDescribeSentence(browser, url) {
       assert.equal(await dialog.locator('select#describe-kind-5').getAttribute('aria-label'), 'Kind of Tablet app', `${at}: the types shown are not those of the outline in the box`)
       await act(button('Draw it'))
       await dialog.waitFor({ state: 'hidden' })
-      await page.locator('.react-flow__node').first().waitFor()
+      // What was drawn opens as the system overview on a phone (#932); the walk resumes it from there.
+      await resumeIfLanded(page)
       assert.equal(await page.locator('.react-flow__node').count(), BUILT.split('\n').length, `${at}: what was drawn is not the outline that was in the box`)
       assert.deepEqual(wrong, [], `${at}: the page went wrong: ${wrong.join(' | ')}`)
     } finally {

@@ -155,3 +155,28 @@
     margin-top: var(--space-4);
   }
 }
+
+/* Fit two starting actions per row in portrait and up to four in landscape. */
+@container (height < 300px) {
+  .canvas-empty__content {
+    width: min(100%, 680px);
+    padding-block: 0;
+  }
+
+  .canvas-empty__actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 124px), 1fr));
+  }
+
+  .canvas-empty__actions .button {
+    white-space: normal;
+    padding-inline: var(--space-4);
+  }
+}
+
+/* The start screen already includes Add. Its floating shortcut can cover Try a review. */
+@media (width < 900px) and (height < 500px) {
+  .canvas:has(.canvas-empty) .canvas-add {
+    display: none;
+  }
+}

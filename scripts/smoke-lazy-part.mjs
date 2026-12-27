@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { addCanvasBlock } from './smoke-landing.mjs'
 import { mapSaved } from './perf-seed.mjs'
 
 const POLICY_EDITOR_CODE = /\/PolicyEditor-[^/]*\.js$/
@@ -13,7 +14,7 @@ async function openWithUnsavedBlock(page, url) {
   const nodes = page.locator('.react-flow__node')
   await nodes.first().waitFor()
   const before = await nodes.count()
-  await page.locator('.palette__button[aria-label="Add Database"]').first().click()
+  await addCanvasBlock(page, 'Database')
   await page.waitForFunction((wanted) => document.querySelectorAll('.react-flow__node').length === wanted, before + 1)
   return { nodes, count: before + 1 }
 }
@@ -69,7 +70,8 @@ export async function checkLazyPart(browser, url) {
       await page.route(SYSTEM_OVERVIEW_CODE, (route) => route.abort('failed'))
       const { nodes, count } = await openWithUnsavedBlock(page, url)
       await page.locator('#topbar-overview').click()
-      const message = page.locator('.app > [role="alert"]')
+      // The page's shell wraps the overview in its own body now, and the notice of a part that could not be fetched stands in it.
+      const message = page.locator('.app__body--overview > [role="alert"]')
       await message.waitFor()
       assert.equal((await message.innerText()).trim(), PART_UNAVAILABLE, 'the overview that could not be fetched did not say so')
       const box = await message.boundingBox()
@@ -80,7 +82,7 @@ export async function checkLazyPart(browser, url) {
       await page.locator('#topbar-diagram').click()
       await nodes.first().waitFor()
       assert.equal(await nodes.count(), count, 'the failed overview took the diagram and its unsaved change with it')
-      await page.locator('.palette__button[aria-label="Add Database"]').first().click()
+      await addCanvasBlock(page, 'Database')
       await page.waitForFunction((wanted) => document.querySelectorAll('.react-flow__node').length === wanted, count + 1)
       assert.deepEqual(wrong, [], `the overview failure raised an uncaught error: ${wrong.join(' | ')}`)
     } finally {
@@ -112,7 +114,7 @@ async function checkGeneralBlockNotice(browser, url) {
     await page.goto(url)
     const block = page.locator('.react-flow__node').filter({ hasText: 'General test block' })
     await block.waitFor()
-    await page.locator('.palette__button[aria-label="Add Database"]').first().click()
+    await addCanvasBlock(page, 'Database')
     await page.locator('.react-flow__node').nth(1).waitFor()
     await block.press('Enter')
     const properties = page.getByRole('tab', { name: 'Properties', exact: true })

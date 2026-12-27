@@ -254,6 +254,9 @@ export function showBlock(flow: ReactFlowInstance, id: string, duration = 250): 
   panBoxIntoView(flow, { x: bounds.x, y: bounds.y, w: bounds.width, h: bounds.height }, duration)
 }
 
+/** The smallest fit that keeps the labels readable — the floor a first fit keeps on a desk, and the line under which a phone opens the overview instead of the drawing. */
+export const READABLE_FIT = 0.6
+
 /**
  * The fit a diagram gets when it has never been seen. The labels stay readable, so the fit has a
  * floor of 0.6 under it — a big drawing is better panned than shrunk into illegibility — and the
@@ -265,7 +268,28 @@ export function firstFitOptions(presenting: boolean, phone = compactReviewWindow
   // The room is asked for as the fit runs, when the key and the small map are on the page.
   return presenting
     ? roomFor(WHOLE_VIEW)
-    : { get padding() { return withFootRoom(FIT_ROOM) }, maxZoom: 1, minZoom: phone ? 0 : 0.6 }
+    : { get padding() { return withFootRoom(FIT_ROOM) }, maxZoom: 1, minZoom: phone ? 0 : READABLE_FIT }
+}
+
+/**
+ * The zoom a whole fit of the diagram would take in the canvas as it is sized now, with the room a first fit leaves and the
+ * usual ceiling of 1 over it. Under `READABLE_FIT` it is a fit the desk floor would stop, and one a phone opens the overview
+ * rather than draw. Nothing while nothing is drawn or no canvas is on the page (as in a test).
+ */
+export function fitZoomOfWhole(flow: ReactFlowInstance): number | null {
+  const ids = flow.getNodes().map((node) => node.id)
+  const element = flowElement()
+  if (!element || ids.length === 0) return null
+  return getViewportForBounds(flow.getNodesBounds(ids), element.clientWidth, element.clientHeight, 0, 1, withFootRoom(FIT_ROOM) ?? FIT_ROOM).zoom
+}
+
+/**
+ * Brings a block named by a deep link (`&b=`) into readable view on a phone-sized screen: the whole-diagram fit of a big
+ * drawing sits far below the readable line there, so the view is fitted to the block instead, at whatever size shows it,
+ * up to the usual ceiling of 1.
+ */
+export function fitLinkedBlock(flow: ReactFlowInstance, id: string): void {
+  fitViewNow(flow, { nodes: [{ id }], padding: withFootRoom(FIT_ROOM), maxZoom: 1, minZoom: 0 })
 }
 
 /** Explicit Fit can zoom below the manual limit to show the entire diagram. */

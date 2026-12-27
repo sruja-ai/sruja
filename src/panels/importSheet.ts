@@ -1,3 +1,4 @@
+import { withInputWatched } from '../state/watchForInput.ts'
 import { importDiagram } from '../io/importExport.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { openDescribedDeployed, openDescribedMermaid, openInPlaceOfBlank } from '../state/examples.ts'
@@ -61,6 +62,10 @@ export type FileOpened = { opened: true } | { opened: false; refusal: { message:
  * file be chosen. Nothing kept changes when a file is refused.
  */
 export async function openDiagramFile(file: File, preview?: (lines: string[]) => void): Promise<FileOpened> {
+  return withInputWatched(isHeard => readDiagramFile(file, isHeard, preview))
+}
+
+async function readDiagramFile(file: File, isHeard: () => boolean, preview?: (lines: string[]) => void): Promise<FileOpened> {
   let text: string
   try {
     text = await file.text()
@@ -68,6 +73,9 @@ export async function openDiagramFile(file: File, preview?: (lines: string[]) =>
     return { opened: false, refusal: { message: `"${file.name}" could not be read in this browser.` } }
   }
   const read = await importDiagram(text)
+  if (isHeard()) {
+    return { opened: false, refusal: { message: 'You made a change while the file was loading. Choose the file again when you are ready.' } }
+  }
   if (!read.ok) {
     const reasons = read.errors.slice(0, 4).map((reason) =>
       reason.includes('.props.interaction:') ? reason + ' Choose "writes" for a database write or "call" for a service request.' : reason,

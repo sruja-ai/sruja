@@ -7,13 +7,25 @@ In **Share**, choose **My team**, then choose who can open the link.
 
 The owner can change this choice under **Who can open it** in **Link settings**. Both choices keep the reader list. Opening the link to everyone asks for confirmation because they’ll see earlier versions too. Listing a link in the Workspace directory never changes who can open it.
 
-Only the owner sees the reader list. You can name up to 20 readers. The first time someone uses their verified address to read the link, access stays with that account. A directory or watching result also counts as a read. If the address goes to someone else, remove it before adding it again. After a handover, two accounts may have the same address. Removing that address removes both as readers.
+Only the owner sees the reader list. You can name up to 100 readers. Opening the link is optional. For example, a team can give 100 people access and request approval from just two reviewers. Choose **Add multiple readers**, paste addresses separated by commas or new lines, then check the preview. Existing readers and duplicates are skipped. Invalid addresses or a stale list cancel the update. Send the link to your teammates yourself.
+
+The first time someone uses their verified address to read the link, access stays with that account. A directory or watching result can also link the account. **Account linked** does not tell you whether the person viewed the diagram or approved a version. If the address goes to someone else, remove it before adding it again. After a handover, two accounts may have the same address. Removing that address removes both as readers.
+
+## Review a teammate’s access
+
+Open **Library → My links → Review teammate access** with a Workspace account. Enter the exact email and choose **Check access**. Each scan reads the live team links you own, including unlisted ones. It excludes links other people own and anyone-with-the-link shares. Matching ignores case and surrounding spaces. The search runs in this browser.
+
+Select **Include pending version reviews** to check outstanding decisions on retained versions, even if the teammate has already lost access. This adds one request per team link you can manage. The browser keeps matching version numbers and discards the addresses returned by the service. A pending decision gives no access by itself. Use **Version review** to replace the reviewer before removing access. If assignments are unavailable, recheck them separately before signing off.
+
+Check named readers, accepted publishers, pending invitations and ownership offers separately. A reader linked to an account may still refer to an earlier holder of a reused address. A Workspace-wide link can remain readable even after an individual role is removed. An unavailable link needs another check.
+
+Choose **Review** beside a system to open its link settings. Change access there, then scan again to confirm. Closing the review, switching accounts or editing the address clears results. Cancelling stops new reads and ignores late responses.
 
 ## Publishing and ownership
 
 **Publish** shows who can open the link before you send an update. The owner sets the title and lifetime, manages access, listing and channels, and can stop the link. Channels stay saved but paused while the link is for named people. They resume on the next publish after you open the link to the Workspace.
 
-To invite a publisher or offer ownership, enter a teammate’s email in **Link settings**. If they can’t open the link yet, the same step also adds them as a reader. If it doesn’t go through, neither happens.
+You can have up to 100 publishers, including pending invitations. To invite a publisher or offer ownership, enter a teammate’s email in **Link settings**. If they can’t open the link yet, the same step also adds them as a reader. If it doesn’t go through, neither happens.
 
 Send your teammate the link. They can accept or decline in **Share** or **Link settings**. Invitations and offers expire after 30 days. An accepted publisher can publish from their copy. If another version is already out, they can open it beside their copy and choose what to bring over.
 
@@ -21,13 +33,15 @@ You can withdraw an ownership offer until your teammate answers. Once they accep
 
 ## Version review
 
-Version review is not switched on yet. When it is, a team can agree on one exact version of a link. It is optional.
+When [version review is enabled](../server/README.md#turning-reviews-on), a team can agree on one exact version of a link. You can [check approval across published systems](portfolio.md#check-published-versions) in the portfolio.
 
 1. **Ask.** The owner or a publisher opens **More**, then **Version review**, and names 1 to 10 people who can open the link. The person who asks and the person who published the version cannot review it.
 2. **Decide.** Each reviewer finds it in the **Library**, under **Waiting for your review**. They open that version, see what changed since the last approved one, and approve it or ask for changes with a reason. Sruja sends no email.
 3. **See.** Everyone who can open the link sees which version is approved, by whom and when, and whether the latest one is newer. They also see each decision and its reason.
 
 When team discussion is enabled, choose **Discuss version** in a review to open that version and ask a question. A question leaves the decision unchanged.
+
+Use **Add follow-up** in an open thread to agree on an owner, a deadline and a way to verify the change. Everyone with access to the link can see the task and its history. The owner label sends no notification. After checking a fix, the thread starter, owner or publisher can use **Verify follow-up** to record the tested version and result in **Task history**. Other readers can reply with what they tested. Verification leaves version approval unchanged. See [Track work from a discussion](portfolio.md#track-work-from-a-discussion) to review assignments across systems.
 
 A version is approved once every reviewer has approved it. A new version needs its own review. Reviewers can change their mind. Earlier decisions stay on show.
 

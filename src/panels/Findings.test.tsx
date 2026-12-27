@@ -88,12 +88,13 @@ describe('the review', () => {
     expect(html.split('<li class="finding').length - 1).toBeLessThan(10)
   })
 
-  it("counts a pack's questions as the tab does, one for each block asked about, however few cards they fill", () => {
-    const question = runRules(useDiagram.getState().model, [core, healthcare]).filter((finding) => finding.packId === healthcare.id).length
+  it("counts a pack's questions as the tab does, one for each card", () => {
+    const findings = runRules(useDiagram.getState().model, [core, healthcare]).filter((finding) => finding.packId === healthcare.id)
+    const question = mergeFindings(findings).length
     const said = words(renderToStaticMarkup(<Findings />))
 
     expect(said).toContain(`${question} questions`)
-    expect(question).toBeGreaterThan(4)
+    expect(question).toBeLessThan(findings.length)
   })
 
   it('counts connections as connections', async () => {
@@ -408,7 +409,7 @@ describe('whether a question blocks a check', () => {
 
     const html = renderToStaticMarkup(<Findings />)
 
-    expect(summaryOf(html)).toBe('1 info Show 1 CI blocker')
+    expect(summaryOf(html)).toBe('1 question 1 info Show 1 CI blocker')
     expect(cardNames(html)).toEqual([callCardName('Info', 'Ledger', 'Does not block CI · advisory')])
     expect(words(html)).toContain('Show 1 put aside')
     expect(html).toMatch(/<button[^>]*class="review__count review__blocker-jump is-high"[^>]*aria-label="Show 1 CI blocker: Orders → Payments \(put aside\)\.[^"]*"[^>]*>Show 1 CI blocker<\/button>/)
@@ -422,13 +423,13 @@ describe('whether a question blocks a check', () => {
     // With the advisory put aside too, nothing is open and one still blocks: the header says so above the empty review.
     useDiagram.getState().setDismissed(['core-timeout-budget:orders->ledger'], true)
     const none = renderToStaticMarkup(<Findings />)
-    expect(summaryOf(none)).toBe('Show 1 CI blocker')
+    expect(summaryOf(none)).toBe('0 questions Show 1 CI blocker')
     expect(words(none)).toContain('Every question about this diagram has been put aside.')
   })
 
   it('counts how many findings block beside the severity counts, as the CLI counts them', async () => {
     await openMixedKinds()
-    expect(summaryOf(renderToStaticMarkup(<Findings />))).toBe('1 consider 1 info Show 1 CI blocker')
+    expect(summaryOf(renderToStaticMarkup(<Findings />))).toBe('2 questions 1 consider 1 info Show 1 CI blocker')
 
     // With only the hasty caller, both calls outlast every caller: two proven overruns, both blocking.
     useDiagram.setState(createInitialState(), true)
@@ -443,7 +444,7 @@ describe('whether a question blocks a check', () => {
       callCardName('Consider', 'Payments', 'Blocks CI · invariant · violated'),
       callCardName('Consider', 'Ledger', 'Blocks CI · invariant · violated'),
     ])
-    expect(summaryOf(html)).toBe('2 consider Show 2 CI blockers')
+    expect(summaryOf(html)).toBe('2 questions 2 consider Show 2 CI blockers')
     expect(html).toMatch(/aria-label="Show 2 CI blockers\. First: Orders → Payments\.[^"]*"/)
   })
 
@@ -472,11 +473,11 @@ describe('whether a question blocks a check', () => {
       'Consider beta · One Blocks CI · invariant · violated Why? Show it on the canvas.',
       'Consider gamma · One Blocks CI · invariant · unverified Why? Show it on the canvas.',
     ])
-    expect(summaryOf(html)).toBe('3 consider Show 1 CI blocker 1 to confirm')
+    expect(summaryOf(html)).toBe('3 questions 3 consider Show 1 CI blocker 1 unverified · to confirm')
     // Red is kept for the rule proven broken.
     expect(html).toContain('class="review__count review__blocker-jump is-high"')
     expect(html).toContain('>Show 1 CI blocker</button>')
-    expect(html).toContain('<span class="review__count">1 to confirm</span>')
+    expect(html).toContain('<span class="review__count">1 unverified · to confirm</span>')
   })
 
   it('names the lower-severity blocking invariant when a high-severity advisory stands above it, and announces gate clear after resolution', async () => {
@@ -503,13 +504,13 @@ describe('whether a question blocks a check', () => {
 
     try {
       const html = renderToStaticMarkup(<Findings />)
-      expect(summaryOf(html)).toBe('1 high 1 consider Show 1 CI blocker')
+      expect(summaryOf(html)).toBe('2 questions 1 high 1 consider Show 1 CI blocker')
       expect(html).toContain('aria-label="Show 1 CI blocker: beta. Retries multiply across calls."')
 
       // Removing the blocking target leaves the high advisory visible and announces that nothing blocks CI.
       await useDiagram.getState().open(model([node('alpha', 'service')], [], [], [{ id: 'one', version: '1.0.0' }]))
       const after = renderToStaticMarkup(<Findings />)
-      expect(summaryOf(after)).toBe('1 high Nothing blocks CI')
+      expect(summaryOf(after)).toBe('1 question 1 high Nothing blocks CI')
       expect(words(after)).toContain('Loud question?')
     } finally {
       useUi.setState({ reviewView: 'full' })
@@ -545,7 +546,7 @@ describe('whether a question blocks a check', () => {
 
     try {
       const html = renderToStaticMarkup(<Findings />)
-      expect(summaryOf(html)).toBe('Nothing blocks CI')
+      expect(summaryOf(html)).toBe('0 questions Nothing blocks CI')
       expect(html).toContain('role="status" aria-live="polite"')
     } finally {
       useUi.setState({ reviewAccount: null })
@@ -564,7 +565,7 @@ describe('whether a question blocks a check', () => {
     }
     await askedBy(guessed, model([node('alpha', 'service'), node('beta', 'service')], [], [], [{ id: 'one', version: '1.0.0' }]))
 
-    expect(summaryOf(renderToStaticMarkup(<Findings />))).toBe('2 consider 2 to confirm')
+    expect(summaryOf(renderToStaticMarkup(<Findings />))).toBe('1 question in 2 places 1 consider 1 unverified · to confirm')
   })
 
   // Severity cannot stand in for the kind: the CLI exits 0 on a drawing whose only finding is a high advisory.
@@ -574,7 +575,7 @@ describe('whether a question blocks a check', () => {
     const html = renderToStaticMarkup(<Findings />)
 
     expect(cardNames(html)).toEqual(['High alpha · One Does not block CI · advisory Why? Show it on the canvas.'])
-    expect(summaryOf(html)).toBe('1 high Nothing blocks CI')
+    expect(summaryOf(html)).toBe('1 question 1 high Nothing blocks CI')
   })
 })
 
@@ -1117,20 +1118,20 @@ describe('conceptual review view (#226)', () => {
     const fullHtml = renderToStaticMarkup(<Findings />)
     expect(fullHtml).toContain('aria-label="Review scope"')
     expect(fullHtml).toContain('aria-label="Review view"')
-    expect(words(fullHtml)).toContain('2 high')
-    expect(words(fullHtml)).toContain('6 consider')
-    expect(words(fullHtml)).toContain('4 to confirm')
+    expect(words(fullHtml)).toContain('1 high')
+    expect(words(fullHtml)).toContain('3 consider')
+    expect(words(fullHtml)).toContain('1 unverified · to confirm')
     expect(words(fullHtml)).not.toMatch(/\d+ blocks? CI/)
     expect(fullHtml).toContain('What happens when this instance dies?')
 
     useUi.getState().setReviewView('conceptual')
     const conceptualHtml = renderToStaticMarkup(<Findings />)
     expect(conceptualHtml).toContain('role="status" aria-live="polite"')
-    expect(words(conceptualHtml)).toContain('6 consider')
-    expect(words(conceptualHtml)).toContain('2 about running it, grouped below')
-    expect(words(conceptualHtml)).toContain('4 to confirm')
+    expect(words(conceptualHtml)).toContain('3 consider')
+    expect(words(conceptualHtml)).toContain('1 about running it, grouped below')
+    expect(words(conceptualHtml)).toContain('1 unverified · to confirm')
     expect(conceptualHtml).toContain('aria-label="Questions about running it"')
-    expect(conceptualHtml).toContain('Show 2 questions about running it')
+    expect(conceptualHtml).toContain('Show 1 question about running it')
     expect(conceptualHtml).toContain('aria-expanded="false"')
     // Invariants and conceptual questions remain in the main list.
     expect(conceptualHtml).toContain('Has a person checked this value?')
@@ -1160,7 +1161,7 @@ describe('conceptual review view (#226)', () => {
     })
 
     const html = renderToStaticMarkup(<Findings />)
-    expect(html).toContain('Hide 2 questions about running it')
+    expect(html).toContain('Hide 1 question about running it')
     expect(html).toContain('aria-expanded="true"')
     expect(html).toContain('What happens when this instance dies?')
   })
@@ -1178,7 +1179,7 @@ describe('conceptual review view (#226)', () => {
     })
 
     const html = renderToStaticMarkup(<Findings />)
-    expect(html).toContain('Show 2 questions about running it')
+    expect(html).toContain('Show 1 question about running it')
     expect(html).toContain('aria-expanded="false"')
     expect(html).not.toContain('What happens when this instance dies?')
   })
@@ -1220,7 +1221,7 @@ describe('conceptual review view (#226)', () => {
     const html = renderToStaticMarkup(<Findings />)
     expect(words(html)).toContain('1 about running it, grouped below')
     expect(html).toContain('Show 1 question about running it')
-    expect(words(html)).toContain('4 to confirm')
+    expect(words(html)).toContain('1 unverified · to confirm')
   })
 
   it('explains conceptual-only empty state when only deployment assumptions remain', async () => {

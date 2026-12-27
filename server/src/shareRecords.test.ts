@@ -120,20 +120,18 @@ describe(`share records ${noted}`, () => {
     const db = new Firestore({ projectId: 'sruja-share-test' })
     const store = shareRecords(firestoreShareDb(db), () => MADE)
     const id = `race-${Date.now()}`
-    await store.publishVersion(id, aPublish(1), null, 20)
-
-    // Both transactions read, check and write from the same previousN. The first moves the link to version 2; the
-    // second, asked the same thing, reads the link inside its own transaction, finds version 2 where it stood on
-    // 1, and is told stale rather than writing a second version 2 over the first.
-    const first = await store.publishVersion(id, aPublish(2), 1, 20)
-    const second = await store.publishVersion(id, aPublish(2, { diagramJson: JSON.stringify({ name: 'racing', blocks: [] }) }), 1, 20)
-
-    expect(first).toBe('ok')
-    expect(second).toBe('stale')
-    expect((await store.get(id))?.version).toBe(2)
-    expect((await store.versions(id, LINK)).map((one) => one.n)).toEqual([1, 2])
-    await db.terminate()
-  })
+    try {
+      expect(await store.publishVersion(id, aPublish(1), null, 20)).toBe('ok')
+      const candidates = [aPublish(2), aPublish(2, { diagramJson: JSON.stringify({ name: 'racing', blocks: [] }) })]
+      const results = await Promise.all(candidates.map(candidate => store.publishVersion(id, candidate, 1, 20)))
+      expect([...results].sort()).toEqual(['ok', 'stale'])
+      const diagramJson = candidates[results.indexOf('ok')]!.diagramJson
+      expect(await store.get(id)).toMatchObject({ version: 2, diagramJson })
+      expect(await store.versions(id, LINK)).toMatchObject([{ n: 1 }, { n: 2, diagramJson }])
+    } finally {
+      await db.terminate()
+    }
+  }, 30_000)
 
   it.runIf(on)('a publish moves the versions, watchers and channels of its link to the new expiry, as Timestamps the TTL counts', async () => {
     const db = new Firestore({ projectId: 'sruja-share-test' })
@@ -801,4 +799,14 @@ describe('share records against a fake db', () => {
     expect((await store.get(id))?.landing).toEqual(landing)
     expect((await store.versions(id, LINK))[1]?.landing).toEqual(landing)
   })
+})
+
+it('preserves named and unreadable access through a direct store round trip', async () => {
+  const store = shareRecords(aFakeDb(), () => MADE)
+  for (const access of [{ audience: 'named' as const, readers: [], publishers: [], changes: [] }, null]) {
+    await store.put('restricted', { ...LINK, access })
+    const saved = (await store.get('restricted'))!
+    expect(saved.access).toEqual(access)
+    expect(await store.feedback(saved, { uid: 'other', email: 'other@example.com' }, 'tasks')).toBe(false)
+  }
 })

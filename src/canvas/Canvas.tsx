@@ -1,6 +1,6 @@
 import { Background, BackgroundVariant, Controls, MiniMap, ReactFlow, useNodesInitialized, useReactFlow } from '@xyflow/react'
 import type { Viewport } from '@xyflow/react'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import '@xyflow/react/style.css'
 import './nodes.css'
 import './tools.css'
@@ -8,10 +8,13 @@ import './present.css'
 import { EmptyCanvas } from './EmptyCanvas.tsx'
 import { useDiagrams } from '../state/diagrams.ts'
 import { cameraTime, stepPresentation } from '../state/playback.ts'
-import { followFromOpening, keepWhole, lookAtBlocks, putViewBack, showBlock, START_VIEW, ZOOM_LIMITS } from './focus.ts'
+import { fitViewNow, firstFitOptions, fitLinkedBlock, fitZoomOfWhole, followFromOpening, keepWhole, lookAtBlocks, putViewBack, showBlock, START_VIEW, ZOOM_LIMITS, READABLE_FIT } from './focus.ts'
+import { requestedDiagramOnArrival, markOverviewLanding, phoneOpensOnOverview, visitOverview } from '../state/overviewNavigation.ts'
+import { compactReviewWindow, useHighContrast } from '../state/layout.ts'
 import { focusBlock } from './focusedItem.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { FitAllPill } from './FitAllPill.tsx'
 import { FloatingConnectionLine } from './edges/FloatingConnectionLine.tsx'
 import { FlowEdge } from './edges/FlowEdge.tsx'
 import { BlockNode } from './nodes/BlockNode.tsx'
@@ -33,7 +36,7 @@ import { LinkWordsCut } from './LinkWordsCut.tsx'
 import { ComparisonBanner } from './ComparisonBanner.tsx'
 import { RecordingBanner } from './RecordingBanner.tsx'
 import { PlayButton } from './PlayButton.tsx'
-import { BlocksButton } from './BlocksButton.tsx'
+import { CanvasAdd } from './CanvasAdd.tsx'
 import { useCanvasChangeHandlers } from './useCanvasChangeHandlers.ts'
 import { useCanvasClicks } from './useCanvasClicks.ts'
 import { useCanvasDragHandlers } from './useCanvasDragHandlers.ts'
@@ -44,6 +47,7 @@ import { useKeptView } from './useKeptView.ts'
 import { usePresentationCamera } from './usePresentationCamera.ts'
 import { useShowRequest } from './useShowRequest.ts'
 import { useSelectionPrune } from './useSelectionPrune.ts'
+import { useZoomDetail } from './useZoomDetail.ts'
 import { LinkWords } from './edges/linkWords.ts'
 import { LINK_WORDS } from './routing.ts'
 import { selectionAnnouncement } from './toFlow.ts'
@@ -89,10 +93,12 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const presenting = useUi((state) => state.presenting)
   const legendShown = useUi((state) => state.legendShown)
   const miniMapShown = useUi((state) => state.miniMapShown)
+  const highContrast = useHighContrast()
   const flow = useReactFlow()
   const surface = useRef<HTMLDivElement>(null)
+  const labelOverlay = useRef<HTMLDivElement>(null)
 
-  const { nodes, edges, words, cutAround, blockColours, comparisonShown, comparison } = useDrawnDiagram()
+  const { nodes, edges, words, cutAround, blockColours, comparisonShown, comparison, blockFocused } = useDrawnDiagram()
   const announcement = useMemo(() => selectionAnnouncement(nodes, edges), [nodes, edges])
   useSelectionPrune(model)
   usePresentationCamera(flow)
@@ -103,6 +109,12 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const { initialFitOptions, fitButtonOptions } = useFitOptions(presenting)
 
   useShowRequest(flow)
+
+  // Whether a word about the floored first fit still stands over the canvas, until it is used or put away.
+  const [linkedPhone] = useState(() => !presenting && compactReviewWindow() && requestedDiagramOnArrival())
+  // The initial viewport is for measuring. Reveal the blocks after their first fit.
+  const [measuring, setMeasuring] = useState(() => !wasSaved && model.nodes.length > 0)
+  const [fitAllShown, setFitAllShown] = useState(false)
 
   // A block chosen from search or "Appears in" waits until the diagram's blocks are drawn and
   // measured before moving the view to it.
@@ -121,12 +133,44 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   }, [focusRequest, nodesInitialized, flow])
 
   // React Flow clamps the initial viewport to the manual zoom range. Restore smaller saved fits before checking visibility.
-  const opening = useRef({ flow, saved: wasSaved ? defaultViewport : null, ids: model.nodes.map((node) => node.id) })
+  // `fresh` says whether what opens has no view of its own, so it opens on a fit: asked once, at the arrival.
+  const opening = useRef({ flow, saved: wasSaved ? defaultViewport : null, fresh: !wasSaved, ids: model.nodes.map((node) => node.id) })
   useEffect(() => {
     const { flow, saved, ids } = opening.current
     if (saved && saved.zoom < ZOOM_LIMITS.min) void flow.setViewport(saved)
     followFromOpening(flow, ids, saved !== null)
   }, [])
+
+  // A drawing that opens with no view of its own is fitted whole, and the fit's zoom is measured once the blocks stand on
+  // the page. Under the readable line, the desk floor of a first fit has left part of the drawing outside: on a phone the
+  // overview says what the system is for instead, at full size, the drawing one switch away; a deep link that names one
+  // block (`&b=`) is brought to that block at a readable size; and on a desk a word over the canvas offers the whole
+  // drawing. A view the person saved is theirs, and none of this takes it from them.
+  useEffect(() => {
+    if (!nodesInitialized || !opening.current.fresh) return
+    // Measured a frame in, on the page as it settled, the way a block chosen from search is.
+    const frame = requestAnimationFrame(() => {
+      opening.current.fresh = false
+      setMeasuring(false)
+      const zoom = fitZoomOfWhole(flow)
+      if (zoom === null) return
+      if (linkedPhone && zoom >= READABLE_FIT) fitViewNow(flow, firstFitOptions(false))
+      if (zoom >= READABLE_FIT) return
+      const ui = useUi.getState()
+      if (phoneOpensOnOverview()) {
+        markOverviewLanding(useDiagrams.getState().id)
+        visitOverview('home')
+        return
+      }
+      const linked = ui.selected.nodes.length === 1 ? ui.selected.nodes[0] : undefined
+      if (compactReviewWindow() && linked !== undefined) fitLinkedBlock(flow, linked)
+      else if (ui.presenting === null && (!compactReviewWindow() || linkedPhone)) {
+        if (compactReviewWindow()) fitViewNow(flow, firstFitOptions(false, false))
+        setFitAllShown(true)
+      }
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [nodesInitialized, flow, linkedPhone])
 
   // The canvas changes size when a panel opens or closes, or the window is made wider or narrower. Where the whole diagram was on
   // show, and the view has not been moved by hand since it was fitted, it is fitted again in the canvas as it is sized now, so none
@@ -148,14 +192,9 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
     return () => observer.disconnect()
   }, [flow])
 
-  // The zoom of the canvas is told to the canvas itself, as a number the styles can divide by: what is drawn on the canvas is
-  // drawn at its zoom, and where a finger is the pointer a badge or a dot is made a finger's size on the screen whatever it is.
-  // It is told as the view moves (below) and once at the start, for a view that was saved.
-  useEffect(() => {
-    surface.current?.style.setProperty('--zoom', flow.getZoom().toFixed(4))
-  }, [flow])
+  const applyZoom = useZoomDetail(surface, labelOverlay, flow, nodes, blockFocused)
 
-  const { moving, onMoveEnd } = useKeptView(leaveWhole, onViewportChange)
+  const { moving, onMoveEnd: keepMoveEnd } = useKeptView(leaveWhole, onViewportChange)
 
   /**
    * The view as it changes, by a drag as by a zoom: remembered for the diagram, and its zoom told to the canvas
@@ -164,9 +203,17 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const onViewChange = useCallback(
     (next: Viewport) => {
       moving(next)
-      surface.current?.style.setProperty('--zoom', next.zoom.toFixed(4))
+      applyZoom(next.zoom)
     },
-    [moving],
+    [moving, applyZoom],
+  )
+
+  const onMoveEnd = useCallback(
+    (event: MouseEvent | TouchEvent | null, next: Viewport) => {
+      keepMoveEnd(event, next)
+      applyZoom(next.zoom, true)
+    },
+    [keepMoveEnd, applyZoom],
   )
 
   // When a talk ends the diagram's view is put back: whole, where it went on showing the whole diagram, and as it was left where it had
@@ -190,6 +237,9 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   return (
     <div
       ref={surface}
+      data-measuring={measuring && model.nodes.length > 0 || undefined}
+      data-high-contrast={highContrast ? 'true' : undefined}
+      data-block-focus={blockFocused ? 'true' : undefined}
       className={`canvas${overCanvas && draggingType ? ' is-dropping' : ''}${tool !== 'select' ? ` canvas--${tool}` : ''}${recording ? ' canvas--recording' : ''}${viewOnly && !presenting ? ' canvas--viewing' : ''}${presenting ? ' canvas--presenting' : ''}`}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
@@ -205,7 +255,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
           defaultViewport={defaultViewport}
-          fitView={!wasSaved && model.nodes.length > 0}
+          fitView={!wasSaved && !linkedPhone && model.nodes.length > 0}
           // A diagram arrived at through a block while presenting is shown whole, with the room the caption bar needs.
           fitViewOptions={initialFitOptions}
           minZoom={ZOOM_LIMITS.min}
@@ -272,6 +322,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       </LinkWords.Provider>
 
       <LinkWordsCut over={cutAround} words={words} />
+      <div ref={labelOverlay} className="zoom-floating-labels" aria-hidden="true" />
       {model.nodes.length === 0 && !draggingType && <EmptyCanvas />}
       <LayerBands />
       {/* The key to the diagram stays in a presentation when it is on. */}
@@ -293,10 +344,12 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       {!presenting && <QuestionTip />}
       {/* What the tool in use does next, floating over the canvas: the line under it keeps its one row. */}
       {presenting ? null : <ToolHint />}
+      {/* A first fit stopped by the readable floor says so, and offers the whole drawing. A talk shows the diagram and nothing else. */}
+      {fitAllShown && presenting === null && <FitAllPill flow={flow} onPutAway={() => setFitAllShown(false)} />}
       {/* The way into a talk is on the canvas, but not while an audience is watching or a scenario is being recorded. */}
       {!presenting && !recording && !comparison && (
         <>
-          <BlocksButton />
+          <CanvasAdd />
           <PlayButton />
         </>
       )}

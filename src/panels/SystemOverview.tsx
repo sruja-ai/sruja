@@ -1,3 +1,6 @@
+import { ChangesPanel } from './ChangesPanel.tsx'
+import type { ReactNode } from 'react'
+import { questionWords } from '../io/reviewCounts.ts'
 import { visitOverview } from '../state/overviewNavigation.ts'
 import { ArrowRight, ChevronDown, ChevronRight, Pencil } from 'lucide-react'
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
@@ -10,16 +13,16 @@ import { useSystemReview } from '../state/systemReview.ts'
 import { usePacksReady } from '../state/packsReady.ts'
 import { useUi } from '../state/ui.ts'
 import { lazyPart } from './lazyPart.ts'
+import { ContextCards } from './ContextCards.tsx'
 import { OverviewContextMap } from './OverviewContextMap.tsx'
 import { OverviewEditor } from './OverviewEditor.tsx'
 import { OverviewJourneys, OverviewKeyJourneys } from './OverviewJourneys.tsx'
 import { OverviewConcerns } from './OverviewConcerns.tsx'
 import { OverviewOwnership, OverviewReview } from './OverviewOps.tsx'
-import { questionRowsOf } from './overviewOps.ts'
-import { backToDiagram, revealSelectedTab } from './overviewTabs.ts'
+import { backToDiagram, revealSelectedTab, TABS, type TabId, walkTabs } from './overviewTabs.ts'
 import { derivedPathsOf, overviewWordsOf, recordsJourneysOf, recordedJourneysOf } from './overviewJourneys.ts'
 import type { OverviewWords } from './overviewJourneys.ts'
-import { blockRowsOf, compactContextOf, overviewDataOf, systemContextOf } from './systemOverview.ts'
+import { blockRowsOf, overviewDataOf, systemContextOf } from './systemOverview.ts'
 import type { OverviewBlockRow, OverviewDiagramRow, OverviewSystem, OverviewTarget, SystemContext } from './systemOverview.ts'
 
 const DependantSystems = import.meta.env.VITE_DEPENDANTS === '1' ? lazyPart(() => import('./DependantSystems.tsx').then((part) => ({ default: part.DependantSystems }))) : null
@@ -33,18 +36,8 @@ const DependantSystems = import.meta.env.VITE_DEPENDANTS === '1' ? lazyPart(() =
  * edits, the selection and the view exactly as they were.
  */
 
-const TABS = [
-  { id: 'home', label: 'Overview' },
-  { id: 'journeys', label: 'Journeys' },
-  { id: 'diagrams', label: 'Diagrams' },
-  { id: 'ownership', label: 'Ownership' },
-  { id: 'review', label: 'Review' },
-] as const
-
-type TabId = (typeof TABS)[number]['id']
-
 /** The one reading of the system the overview shows, shared by every part of it. */
-export function SystemOverview() {
+export function SystemOverview({ tour }: { tour?: ReactNode } = {}) {
   const openId = useDiagrams((state) => state.id)
   const openName = useDiagrams((state) => state.name)
   const model = useDiagram((state) => state.model)
@@ -76,7 +69,7 @@ export function SystemOverview() {
   // page was still loading; Escape stands for the switch back, as long as no sheet of its own is open to answer first.
   useEffect(() => {
     const isSheetOpen = () => document.querySelector('[role="dialog"], .popover') !== null
-    if (page.current && !page.current.contains(document.activeElement) && !isSheetOpen()) page.current.focus()
+    if (!document.activeElement?.closest('.diagram-sidebar') && page.current && !page.current.contains(document.activeElement) && !isSheetOpen()) page.current.focus()
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return
       if (isSheetOpen()) return
@@ -111,7 +104,6 @@ export function SystemOverview() {
   const words = overviewWordsOf(members)
   const recorded = recordsJourneysOf(members)
   const traced = recorded ? [] : derivedPathsOf(context.participants, context.relations)
-  const questions = questionRowsOf(review.diagrams, members)
   // A new system names its first diagram "<system> overview", which only repeats the heading.
   const diagramNameRepeatsHeading = openName === system.name || openName === `${system.name} overview`
 
@@ -141,6 +133,7 @@ export function SystemOverview() {
           </button>
         </header>
 
+        {tour}
         <div ref={tabRow} className="ovpage__tabs" role="tablist" aria-label="Parts of the overview" onKeyDown={(event) => walkTabs(event, tab, setTab)}>
           {TABS.map((one) => (
             <button
@@ -156,7 +149,7 @@ export function SystemOverview() {
             >
               {one.label}
               {one.id === 'journeys' && (recorded ? words.journeys.length > 0 : traced.length > 0) && <span className="ovpage__tab-count">{recorded ? words.journeys.length : traced.length}</span>}
-              {one.id === 'review' && questions.length > 0 && <span className="ovpage__tab-count">{questions.length}</span>}
+              {one.id === 'review' && review.total > 0 && <span className="ovpage__tab-count" title={questionWords(review.counts)}>{review.total}</span>}
             </button>
           ))}
         </div>
@@ -177,22 +170,13 @@ export function SystemOverview() {
           {tab === 'journeys' && <OverviewJourneys members={members} words={words} derived={traced} openPath={journeysPath} onOpen={go} />}
           {tab === 'diagrams' && <DiagramsTree system={system} members={members} onOpen={go} />}
           {tab === 'ownership' && <OverviewOwnership members={members} focusId={system.currentDiagramId} />}
+          {tab === 'changes' && <ChangesPanel />}
           {tab === 'review' && <OverviewReview members={members} review={review} focusId={system.currentDiagramId} />}
         </div>
       </div>
       {writing && <OverviewEditor words={words} all={recordedJourneysOf(members)} onClose={() => setWriting(false)} />}
     </main>
   )
-}
-
-/** Left and right walk the tabs, the way a row of tabs is walked. */
-function walkTabs(event: React.KeyboardEvent, at: TabId, go: (tab: TabId) => void): void {
-  if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
-  const at_ = TABS.findIndex((one) => one.id === at)
-  const next = event.key === 'ArrowRight' ? (at_ + 1) % TABS.length : (at_ + TABS.length - 1) % TABS.length
-  go(TABS[next]!.id)
-  document.getElementById(`overview-tab-${TABS[next]!.id}`)?.focus()
-  event.preventDefault()
 }
 
 /** Lands the reader on a diagram, or on a block inside one, and puts the page away. The opening is
@@ -227,27 +211,25 @@ function OverviewHome({
   const children = system.diagrams.slice(1)
   const containers = children.filter((row) => row.level === 'containers')
   const components = children.filter((row) => row.level === 'components' || (row.level === undefined && root?.model.level === undefined))
-  // The first glance holds a compacted context — apps folded into the joins they carry, and, when
-  // even that is crowded, the least-joined held back. One ask unfolds everything.
   const [unfolded, setUnfolded] = useState(false)
-  const compact = compactContextOf(context)
-  const seen = unfolded ? context : compact.shown
-  const held = unfolded ? 0 : context.participants.length - seen.participants.length
+  const toggle = useRef<HTMLButtonElement>(null)
 
   return (
     <div className="overview overview--home">
       {context.participants.length > 1 ? (
         <section className="overview__section overview__context" aria-labelledby="overview-context-heading">
-          <h3 className="overview__subheading" id="overview-context-heading">
-            System context
-            <span className="overview__context-from">{context.authored ? 'C4 · level 1, as drawn' : 'C4 · derived from the diagrams, no level 1 drawn'}</span>
-          </h3>
-          <OverviewContextMap context={seen} systemName={system.name} onOpen={onOpen} />
-          {held > 0 && (
-            <button type="button" className="overview__unfold" onClick={() => setUnfolded(true)}>
-              Show every participant ({held} folded out of this sketch)
+          <div className="overview__context-heading">
+            <h3 className="overview__subheading" id="overview-context-heading">
+              System context
+              <span className="overview__context-from">{context.authored ? 'C4 · level 1, as drawn' : 'C4 · derived from the diagrams, no level 1 drawn'}</span>
+            </h3>
+            <button ref={toggle} type="button" className="overview__unfold" aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)}>
+              {unfolded ? 'Back to summary' : 'Show every participant'}
             </button>
-          )}
+          </div>
+          {unfolded
+            ? <OverviewContextMap context={context} systemName={system.name} onOpen={onOpen} />
+            : <ContextCards context={context} onOpen={onOpen} expand={() => { toggle.current?.focus(); setUnfolded(true) }} />}
           {deeper.length > 0 && (
             <p className="overview__note">
               Also drawn deeper in, not on this map:{' '}

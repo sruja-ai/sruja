@@ -1,8 +1,10 @@
-import { childrenOf, hangOfBlock } from './systems.ts'
 import type { StoredDiagram } from './storage.ts'
+import type { DiagramFacet, DiagramFacets, FacetState } from './mapFacets.ts'
 import type { RowFacts } from './systemMap.ts'
 import type { DiagramLevel } from '../model/levels.ts'
-import type { DiagramChecked } from '../model/types.ts'
+import type { DiagramChecked, ModelNode } from '../model/types.ts'
+
+export type { DiagramFacet, DiagramFacets, FacetState }
 
 /*
  * The tree of one system, as the map's sidebar reads it: one row per diagram, in the order of the
@@ -21,7 +23,9 @@ export type TreeRow = {
   /** The label the parent block gave this diagram as a named view; absent when it is the inside (roadmap #199). */
   view?: string
   /** This diagram's open questions. */
+  owner?: string
   own: number
+  counts?: RowFacts['counts']
   /** own + every diagram beneath. */
   total: number
   /** When the diagram was last marked as checked, if recorded. */
@@ -30,13 +34,130 @@ export type TreeRow = {
   stale?: boolean
   /** The freshness in words (roadmap #174), as the map row read them. */
   freshness?: string[]
+  /** Structured tri-state facets forwarded from `RowFacts` (`unknown` kept distinct from `false`). */
+  facets?: DiagramFacets
   /** Labels of the blocks drawn inside, for the filter only. */
   inside: string[]
   children: TreeRow[]
 }
 
+/** Optional structured filter constraints combined with the text filter. */
+export type FilterOptions = {
+  /** Keep only rows where this facet is `true`; `unknown` and `false` do not match. */
+  facet?: DiagramFacet | null
+}
+
 /** A row as the sidebar shows it: how deep it sits, the row it hangs from, whether the filter picked it, and whether it stands folded as shown. */
 export type VisibleRow = { row: TreeRow; depth: number; parent: string | null; matched: boolean; folded: boolean }
+
+type BlockIndex = {
+  labels: Map<string, string>
+  inside: Map<string, string | undefined>
+  ownViews: Map<string, Map<string, string>>
+}
+
+type TreeIndex = {
+  childrenByParent: Map<string, StoredDiagram[]>
+  firstViewLabel: Map<string, string>
+  blocksByParent: Map<string, BlockIndex>
+}
+
+const positionOf = (parent: StoredDiagram, blockId: string): { x: number; y: number } => {
+  const place = parent.model.layout[blockId]
+  return place === undefined ? { x: Number.MAX_SAFE_INTEGER, y: Number.MAX_SAFE_INTEGER } : { x: place.x, y: place.y }
+}
+
+/** Preindexes parent-to-children links, block labels, and named views once per `systemTreeOf` call. */
+function indexTree(diagrams: readonly StoredDiagram[]): TreeIndex {
+  const byId = new Map<string, StoredDiagram>()
+  const childrenByParent = new Map<string, StoredDiagram[]>()
+  const viewed = new Set<string>()
+  const firstViewLabel = new Map<string, string>()
+
+  for (const diagram of diagrams) {
+    if (!byId.has(diagram.id)) byId.set(diagram.id, diagram)
+    if (diagram.parent !== null) {
+      const parentId = diagram.parent.diagramId
+      let children = childrenByParent.get(parentId)
+      if (children === undefined) {
+        children = []
+        childrenByParent.set(parentId, children)
+      }
+      children.push(diagram)
+    }
+    for (const node of diagram.model.nodes) {
+      const views = node.views
+      if (views === undefined) continue
+      for (const view of views) {
+        viewed.add(view.diagram)
+        if (view.label !== undefined && !firstViewLabel.has(view.diagram)) {
+          firstViewLabel.set(view.diagram, view.label)
+        }
+      }
+    }
+  }
+
+  const blocksByParent = new Map<string, BlockIndex>()
+  for (const [parentId, children] of childrenByParent) {
+    const parent = byId.get(parentId)
+    if (parent === undefined) continue
+
+    const nodes = new Map<string, ModelNode>()
+    const labels = new Map<string, string>()
+    for (const node of parent.model.nodes) {
+      if (!nodes.has(node.id)) {
+        nodes.set(node.id, node)
+        if (node.name) labels.set(node.id, node.name)
+      }
+    }
+
+    const hanging = new Map<string, StoredDiagram[]>()
+    for (const child of children) {
+      const blockId = child.parent!.blockId
+      let list = hanging.get(blockId)
+      if (list === undefined) {
+        list = []
+        hanging.set(blockId, list)
+      }
+      list.push(child)
+    }
+
+    const inside = new Map<string, string | undefined>()
+    const ownViews = new Map<string, Map<string, string>>()
+    for (const [blockId, list] of hanging) {
+      const block = nodes.get(blockId)
+      const opens = block?.opens
+      const opened = opens !== undefined ? list.find((one) => one.id === opens) : undefined
+      inside.set(blockId, (opened ?? list.find((one) => !viewed.has(one.id)))?.id)
+
+      if (block?.views !== undefined && block.views.length > 0) {
+        const viewLabels = new Map<string, string>()
+        for (const view of block.views) {
+          if (!viewLabels.has(view.diagram)) viewLabels.set(view.diagram, view.label)
+        }
+        ownViews.set(blockId, viewLabels)
+      }
+    }
+
+    children.sort((one, other) => {
+      const a = positionOf(parent, one.parent!.blockId)
+      const b = positionOf(parent, other.parent!.blockId)
+      return a.y - b.y || a.x - b.x
+    })
+
+    blocksByParent.set(parentId, { labels, inside, ownViews })
+  }
+
+  return { childrenByParent, firstViewLabel, blocksByParent }
+}
+
+/** The named-view label a child carries when it hangs beside its block rather than as its inside. */
+function viewOf(blockIndex: BlockIndex | undefined, blockId: string, childId: string, firstViewLabel: ReadonlyMap<string, string>): string | undefined {
+  if (blockIndex?.inside.get(blockId) === childId) return undefined
+  const own = blockIndex?.ownViews.get(blockId)?.get(childId)
+  if (own !== undefined) return own
+  return firstViewLabel.get(childId)
+}
 
 /**
  * The tree of one system from its root diagram: the diagrams beneath it, in the order of the blocks
@@ -48,11 +169,12 @@ export type VisibleRow = { row: TreeRow; depth: number; parent: string | null; m
 export function systemTreeOf(diagrams: readonly StoredDiagram[], rootId: string, facts: (diagram: StoredDiagram) => RowFacts): TreeRow | null {
   const root = diagrams.find((diagram) => diagram.id === rootId)
   if (root === undefined) return null
-  return grow(root, null, diagrams, facts, new Set(), undefined)
+  const index = indexTree(diagrams)
+  return grow(root, null, index, facts, new Set(), undefined)
 }
 
 /** Grows one diagram into a row, with the diagrams beneath it under it. `from` is the label it expands in its parent; null at the root. `view` is the parent block's label for it when it hangs as a named view rather than the inside. */
-function grow(diagram: StoredDiagram, from: string | null, diagrams: readonly StoredDiagram[], facts: (diagram: StoredDiagram) => RowFacts, seen: Set<string>, view: string | undefined): TreeRow {
+function grow(diagram: StoredDiagram, from: string | null, index: TreeIndex, facts: (diagram: StoredDiagram) => RowFacts, seen: Set<string>, view: string | undefined): TreeRow {
   const said = facts(diagram)
   const row: TreeRow = {
     id: diagram.id,
@@ -60,11 +182,14 @@ function grow(diagram: StoredDiagram, from: string | null, diagrams: readonly St
     level: said.level,
     from,
     ...(view !== undefined ? { view } : {}),
+    owner: diagram.model.about?.owner?.trim(),
     own: said.questions,
+    ...(said.counts && { counts: said.counts }),
     total: 0,
     ...(said.checked ? { checked: said.checked } : {}),
     ...(said.stale ? { stale: true } : {}),
     ...(said.freshness !== undefined ? { freshness: said.freshness } : {}),
+    ...(said.facets !== undefined ? { facets: said.facets } : {}),
     inside: diagram.model.nodes.map((block) => block.name),
     children: [],
   }
@@ -74,11 +199,16 @@ function grow(diagram: StoredDiagram, from: string | null, diagrams: readonly St
     return row
   }
   seen.add(diagram.id)
-  row.children = childrenOf(diagram.id, diagrams).map((child) => {
-    const blockId = child.parent!.blockId
-    const hang = hangOfBlock(diagram.id, blockId, child.id, diagrams)
-    return grow(child, labelOf(diagram, blockId), diagrams, facts, seen, hang !== undefined && hang !== 'inside' ? hang.view : undefined)
-  })
+  const children = index.childrenByParent.get(diagram.id)
+  if (children !== undefined) {
+    const blockIndex = index.blocksByParent.get(diagram.id)
+    row.children = children.map((child) => {
+      const blockId = child.parent!.blockId
+      const label = blockIndex?.labels.get(blockId) ?? blockId
+      const childView = viewOf(blockIndex, blockId, child.id, index.firstViewLabel)
+      return grow(child, label, index, facts, seen, childView)
+    })
+  }
   seen.delete(diagram.id)
   // A named view's questions count where that diagram lives, so they do not roll up through the block
   // it hangs beside: the review rolls up through containment alone (roadmap #199).
@@ -86,27 +216,35 @@ function grow(diagram: StoredDiagram, from: string | null, diagrams: readonly St
   return row
 }
 
-/** The label a child hangs from: the name of the block in its parent, or the block's id when the parent has none. */
-const labelOf = (parent: StoredDiagram, blockId: string): string => {
-  const block = parent.model.nodes.find((one) => one.id === blockId)
-  return block?.name ? block.name : blockId
-}
-
 /**
- * The ids of the rows the filter text picks, and only those: a row says the text when its name
- * does, or the block it expands does, or a block drawn inside it does, whatever the case. Text
- * that says nothing, or only spaces, picks nothing.
+ * The ids of the rows the filter picks, and only those: a row says the text when its name does,
+ * or the block it expands does, or its view label does, or a block drawn inside it does, whatever
+ * the case. When `options.facet` is given (`'blocked'` or `'changed'`), only rows whose facet is
+ * `true` match, with or without text; `'unknown'` stays distinct from `false` and does not match.
+ * Text that says nothing, or only spaces, with no facet picks nothing.
  */
-export function filterMatches(root: TreeRow, text: string): ReadonlySet<string> {
+export function filterMatches(root: TreeRow, text: string, options?: FilterOptions): ReadonlySet<string> {
   const picked = new Set<string>()
   const needle = text.trim().toLowerCase()
-  if (needle === '') return picked
+  const facet = options?.facet ?? null
+  if (needle === '' && facet === null) return picked
   const walk = (row: TreeRow): void => {
-    if (says(row, needle)) picked.add(row.id)
+    const textOk = needle === '' || says(row, needle)
+    const facetOk = facet === null || matchesFacet(row, facet)
+    if (textOk && facetOk) picked.add(row.id)
     for (const child of row.children) walk(child)
   }
   walk(root)
   return picked
+}
+
+/** Whether a row matches a structured facet filter. Unknown stays distinct from false and does not match. */
+const matchesFacet = (row: TreeRow, facet: DiagramFacet): boolean => {
+  if (row.facets !== undefined) return row.facets[facet] === true
+  if (facet === 'blocked' && row.counts !== undefined) {
+    return row.counts.proven + row.counts.unverified > 0
+  }
+  return false
 }
 
 /** Whether a row says the text somewhere in its name, its block, or the blocks drawn inside it. */
@@ -126,7 +264,15 @@ export function visibleRows(root: TreeRow, folded: ReadonlySet<string>, options?
   const current = options?.current ?? null
   const rows: VisibleRow[] = []
   // With no filter every row belongs; with one, the picked rows, the one on show, and every row on the way up to them.
-  const kept = (row: TreeRow): boolean => matches === null || row.id === current || matches.has(row.id) || row.children.some(kept)
+  // Memoize per row object so deep trees stay linear instead of re-walking subtrees.
+  const keptMemo = new Map<TreeRow, boolean>()
+  const kept = (row: TreeRow): boolean => {
+    const known = keptMemo.get(row)
+    if (known !== undefined) return known
+    const value = matches === null || row.id === current || matches.has(row.id) || row.children.some(kept)
+    keptMemo.set(row, value)
+    return value
+  }
   const walk = (row: TreeRow, depth: number, parent: string | null): void => {
     if (!kept(row)) return
     // A row folded in the held folds stands open as shown when the filter still wants one of its
@@ -214,8 +360,8 @@ export function initialsOf(name: string): string {
 }
 
 /** How far each level of the tree steps in, and the deepest level the steps go. */
-export const INDENT_PX = 8
-export const INDENT_LEVELS = 8
+export const INDENT_PX = 12
+export const INDENT_LEVELS = 4
 
 /** How far a row sits in from the edge, by its depth, held once the deepest level is reached. */
 export function indentOf(depth: number): number {

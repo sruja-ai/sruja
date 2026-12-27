@@ -1,0 +1,361 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { jsxDEV } from 'react/jsx-dev-runtime'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PackManifest } from '../packs/types.ts'
+import { core } from '../packs/core/manifest.ts'
+import { createInitialState, useDiagram } from '../state/store.ts'
+import { useUi } from '../state/ui.ts'
+import type { QuickAdd as QuickAddRequest } from '../state/ui.ts'
+import { hookSlots } from '../testing/hookSlots.ts'
+import { model, node } from '../testing/fixtures.ts'
+import { CANVAS_ADD_BUTTON_ID, canvasAddRequests } from './CanvasAdd.tsx'
+
+const slots = vi.hoisted(() => ({ current: null as ReturnType<typeof hookSlots> | null }))
+const focusMock = vi.hoisted(() => ({
+  showAdded: vi.fn(),
+}))
+
+vi.mock('react/jsx-dev-runtime', { spy: true })
+vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
+vi.mock('react', async (original) => {
+  const actual = await original<typeof import('react')>()
+  return {
+    ...actual,
+    useState: (initial: unknown) => slots.current!.state(initial),
+    useEffect: (effect: () => void | (() => void), deps?: readonly unknown[]) => slots.current!.effect(effect, deps),
+    useLayoutEffect: (effect: () => void | (() => void), deps?: readonly unknown[]) => slots.current!.effect(effect, deps),
+    useMemo: <T,>(fn: () => T, deps: readonly unknown[]) => {
+      const box = slots.current!.memo({ run: fn, value: undefined as T | undefined, done: false }, deps)
+      if (!box.done) {
+        box.value = box.run()
+        box.done = true
+      }
+      return box.value as T
+    },
+    useRef: (initial: unknown) => slots.current!.slot(() => ({ current: initial })),
+  }
+})
+vi.mock('@xyflow/react', async (original) => ({
+  ...(await original<typeof import('@xyflow/react')>()),
+  useReactFlow: () => ({
+    getNode: () => ({ id: 'new', position: { x: 0, y: 0 }, measured: { width: 160, height: 60 } }),
+    getViewport: () => ({ x: 0, y: 0, zoom: 1 }),
+    setCenter: vi.fn(),
+  }),
+}))
+vi.mock('./focus.ts', async (original) => ({
+  ...(await original<typeof import('./focus.ts')>()),
+  showAdded: focusMock.showAdded,
+}))
+
+import { QuickAdd } from './QuickAdd.tsx'
+
+const customPack: PackManifest = {
+  id: 'custom',
+  name: 'Custom blocks',
+  version: '1.0.0',
+  description: 'Custom block types for this diagram.',
+  rules: [],
+  palette: [
+    {
+      type: 'billingLedger',
+      label: 'Billing ledger',
+      category: 'Custom',
+      colour: '#4f6bed',
+      extends: 'database',
+      description: 'Append-only ledger of customer charges.',
+    },
+  ],
+}
+
+type MockElement = { tag: string; props: Record<string, unknown> }
+
+function renderQuickAdd() {
+  slots.current!.reset()
+  vi.mocked(jsxDEV).mockClear()
+  const html = renderToStaticMarkup(<QuickAdd />)
+  const calls = vi.mocked(jsxDEV).mock.calls.map(([tag, props]) => ({ tag: String(tag), props: (props ?? {}) as Record<string, unknown> }))
+  slots.current!.commit()
+  return { html, calls }
+}
+
+function findInput(calls: readonly MockElement[]) {
+  const input = calls.find((call) => call.tag === 'input' && call.props.id === 'quick-add-search')
+  if (!input) throw new Error('Missing #quick-add-search input')
+  return input.props as {
+    value: string
+    role: string
+    'aria-controls': string
+    'aria-activedescendant'?: string
+    onChange: (event: { target: { value: string } }) => void
+    onKeyDown: (event: { key: string; preventDefault: () => void }) => void
+  }
+}
+
+function findOptions(calls: readonly MockElement[]) {
+  return calls.filter((call) => call.tag === 'li' && call.props.role === 'option').map((call) => call.props as {
+    id: string
+    draggable: boolean
+    'aria-selected': boolean
+    onDragStart: (event: { preventDefault: () => void; dataTransfer: { setData: (t: string, v: string) => void; effectAllowed: string } }) => void
+    onDragEnd: (event: { dataTransfer: { dropEffect: string } }) => void
+  })
+}
+
+function findButtons(calls: readonly MockElement[]) {
+  return calls.filter((call) => call.tag === 'button').map((call) => call.props as { onClick: () => void; title?: string })
+}
+
+describe('QuickAdd', () => {
+  const addButtonFocus = vi.fn()
+  const canvasFocus = vi.fn()
+  const emptyButtonFocus = vi.fn()
+  const listeners = new Map<string, EventListener>()
+  const frames: Array<() => void> = []
+
+  beforeEach(() => {
+    slots.current = hookSlots()
+    addButtonFocus.mockClear()
+    canvasFocus.mockClear()
+    emptyButtonFocus.mockClear()
+    focusMock.showAdded.mockClear()
+    listeners.clear()
+    frames.length = 0
+
+    vi.stubGlobal('window', { innerWidth: 1280, innerHeight: 800 })
+    vi.stubGlobal('requestAnimationFrame', (cb: () => void) => {
+      frames.push(cb)
+      return frames.length
+    })
+    vi.stubGlobal('cancelAnimationFrame', vi.fn())
+    class MockNode {}
+    class MockElement extends MockNode {}
+    vi.stubGlobal('Node', MockNode)
+    vi.stubGlobal('Element', MockElement)
+    vi.stubGlobal('document', {
+      addEventListener: (type: string, handler: EventListener) => listeners.set(type, handler),
+      removeEventListener: (type: string) => listeners.delete(type),
+      getElementById: (id: string) => {
+        if (id === CANVAS_ADD_BUTTON_ID) return { focus: addButtonFocus }
+        if (id === 'empty-add-block') return { focus: emptyButtonFocus }
+        return null
+      },
+      querySelector: (selector: string) => (selector === '.app__canvas' ? { focus: canvasFocus } : null),
+    })
+
+    const initial = createInitialState()
+    useDiagram.setState({
+      ...initial,
+      model: model([node('api', 'service')]),
+      packs: [core, customPack],
+    })
+    useUi.setState({
+      quickAdd: null,
+      viewOnly: false,
+      dragging: null,
+      recent: [],
+      selected: { nodes: [], edges: [] },
+    })
+  })
+
+  afterEach(() => {
+    slots.current?.dispose()
+    vi.unstubAllGlobals()
+  })
+
+  it('shows the full catalogue including custom blocks on blank search and filters by query', () => {
+    const request: QuickAddRequest = { x: 16, y: 64, query: '', placeAt: { x: 300, y: 200 } }
+    canvasAddRequests.add(request)
+    useUi.setState({ quickAdd: request })
+
+    const first = renderQuickAdd()
+    const options = findOptions(first.calls)
+    const expectedCount = (core.palette?.filter((e) => !e.baseOnly).length ?? 0) + 1
+    expect(options).toHaveLength(expectedCount)
+    expect(first.html).toContain('Billing ledger')
+    expect(first.html).toContain('Custom')
+
+    const input = findInput(first.calls)
+    expect(input.role).toBe('combobox')
+    expect(input['aria-controls']).toBe('quick-add-list')
+    expect(input['aria-activedescendant']).toBe('quick-add-option-0')
+
+    input.onChange({ target: { value: 'ledger' } })
+    const filtered = renderQuickAdd()
+    expect(findOptions(filtered.calls)).toHaveLength(1)
+    expect(filtered.html).toContain('Billing ledger')
+  })
+
+  it('supports keyboard browsing (ArrowDown, Home, End) and Enter placement at visible canvas center', () => {
+    const request: QuickAddRequest = { x: 16, y: 64, query: '', placeAt: { x: 400, y: 300 } }
+    canvasAddRequests.add(request)
+    useUi.setState({ quickAdd: request })
+
+    let view = renderQuickAdd()
+    findInput(view.calls).onKeyDown({ key: 'End', preventDefault: vi.fn() })
+    view = renderQuickAdd()
+    const lastIndex = findOptions(view.calls).length - 1
+    expect(findInput(view.calls)['aria-activedescendant']).toBe(`quick-add-option-${lastIndex}`)
+
+    findInput(view.calls).onKeyDown({ key: 'Home', preventDefault: vi.fn() })
+    view = renderQuickAdd()
+    expect(findInput(view.calls)['aria-activedescendant']).toBe('quick-add-option-0')
+
+    findInput(view.calls).onKeyDown({ key: 'Enter', preventDefault: vi.fn() })
+    expect(useDiagram.getState().model.nodes.length).toBe(2)
+    expect(focusMock.showAdded).toHaveBeenCalledOnce()
+    expect(useUi.getState().quickAdd).toBeNull()
+    expect(useUi.getState().recent.length).toBe(1)
+    expect(canvasFocus).toHaveBeenCalledOnce()
+    expect(canvasAddRequests.has(request)).toBe(false)
+  })
+
+  it('returns focus to the Add button on Escape when opened from CanvasAdd', () => {
+    const request: QuickAddRequest = { x: 16, y: 64, query: '', placeAt: { x: 300, y: 200 } }
+    canvasAddRequests.add(request)
+    useUi.setState({ quickAdd: request })
+
+    const view = renderQuickAdd()
+    findInput(view.calls).onKeyDown({ key: 'Escape', preventDefault: vi.fn() })
+
+    expect(useUi.getState().quickAdd).toBeNull()
+    expect(addButtonFocus).toHaveBeenCalledOnce()
+    expect(canvasAddRequests.has(request)).toBe(false)
+  })
+
+  it('keeps outside-click ignoring the Add button itself while closing on other outside clicks', () => {
+    const request: QuickAddRequest = { x: 16, y: 64, query: '', placeAt: { x: 300, y: 200 } }
+    canvasAddRequests.add(request)
+    useUi.setState({ quickAdd: request })
+    renderQuickAdd()
+
+    const onPointerDown = listeners.get('pointerdown')
+    expect(onPointerDown).toBeDefined()
+
+    const addTarget = Object.assign(new globalThis.Element(), {
+      closest: (selector: string) => (selector === `#${CANVAS_ADD_BUTTON_ID}` ? {} : null),
+    })
+    onPointerDown!({ target: addTarget } as unknown as Event)
+    expect(useUi.getState().quickAdd).toBe(request)
+
+    const outsideTarget = Object.assign(new globalThis.Element(), { closest: () => null })
+    onPointerDown!({ target: outsideTarget } as unknown as Event)
+    expect(useUi.getState().quickAdd).toBeNull()
+  })
+
+  it('closes a CanvasAdd QuickAdd when viewOnly becomes true, but preserves empty-canvas QuickAdd', () => {
+    const request: QuickAddRequest = { x: 16, y: 64, query: '', placeAt: { x: 300, y: 200 } }
+    canvasAddRequests.add(request)
+    useUi.setState({ quickAdd: request, viewOnly: true })
+    renderQuickAdd()
+    expect(useUi.getState().quickAdd).toBeNull()
+
+    slots.current = hookSlots()
+    const emptyReq: QuickAddRequest = { x: 300, y: 200, query: '', placeAt: { x: 300, y: 200 }, fromEmptyCanvas: true }
+    useUi.setState({ quickAdd: emptyReq, viewOnly: true })
+    const emptyView = renderQuickAdd()
+    expect(useUi.getState().quickAdd).toBe(emptyReq)
+
+    findButtons(emptyView.calls)[0]!.onClick()
+    expect(useUi.getState().viewOnly).toBe(false)
+    expect(useDiagram.getState().model.nodes.length).toBe(2)
+  })
+
+  it('returns focus to #empty-add-block on Escape for empty-canvas QuickAdd', () => {
+    const emptyReq: QuickAddRequest = { x: 300, y: 200, query: '', placeAt: { x: 300, y: 200 }, fromEmptyCanvas: true }
+    useUi.setState({ quickAdd: emptyReq })
+    const view = renderQuickAdd()
+
+    findInput(view.calls).onKeyDown({ key: 'Escape', preventDefault: vi.fn() })
+    for (const run of frames) run()
+
+    expect(useUi.getState().quickAdd).toBeNull()
+    expect(emptyButtonFocus).toHaveBeenCalledOnce()
+    expect(addButtonFocus).not.toHaveBeenCalled()
+  })
+
+  it('supports drag from non-connected results using the palette drag protocol and keeps connected quick-add non-draggable', () => {
+    const request: QuickAddRequest = { x: 16, y: 64, query: '', placeAt: { x: 300, y: 200 } }
+    useUi.setState({ quickAdd: request })
+    let view = renderQuickAdd()
+    const option = findOptions(view.calls)[0]!
+    expect(option.draggable).toBe(true)
+
+    const setData = vi.fn()
+    const dataTransfer = { setData, effectAllowed: '', dropEffect: 'move' }
+    option.onDragStart({ preventDefault: vi.fn(), dataTransfer })
+    expect(setData).toHaveBeenCalledWith('application/reactflow', expect.any(String))
+    expect(dataTransfer.effectAllowed).toBe('move')
+    expect(useUi.getState().dragging).toBe(setData.mock.calls[0]?.[1])
+
+    for (const run of frames) run()
+    view = renderQuickAdd()
+    expect(view.html).toContain('quick-add is-dragging')
+
+    option.onDragEnd({ dataTransfer })
+    expect(useUi.getState().dragging).toBeNull()
+    expect(useUi.getState().quickAdd).toBeNull()
+
+    // Cancelled drag leaves QuickAdd open.
+    slots.current = hookSlots()
+    frames.length = 0
+    useUi.setState({ quickAdd: request, dragging: null })
+    const cancelView = renderQuickAdd()
+    const cancelOption = findOptions(cancelView.calls)[0]!
+    cancelOption.onDragStart({ preventDefault: vi.fn(), dataTransfer: { setData: vi.fn(), effectAllowed: '' } })
+    cancelOption.onDragEnd({ dataTransfer: { dropEffect: 'none' } })
+    expect(useUi.getState().dragging).toBeNull()
+    expect(useUi.getState().quickAdd).toBe(request)
+
+    // Connected quick-add keeps drag disabled so connections are not silently lost.
+    slots.current = hookSlots()
+    useUi.setState({ quickAdd: { x: 150, y: 30, query: '', connectFrom: 'api' } })
+    const connected = renderQuickAdd()
+    expect(findOptions(connected.calls)[0]?.draggable).toBe(false)
+    expect(connected.html).toContain('Joined from')
+  })
+
+  it('opens the full Palette browser from Browse categories, carries over the query, returns on Quick search, and dismisses with Escape', () => {
+    const request: QuickAddRequest = { x: 240, y: 64, query: '', placeAt: { x: 300, y: 200 } }
+    canvasAddRequests.add(request)
+    useUi.setState({ quickAdd: request })
+    vi.stubGlobal('window', { innerWidth: 320, innerHeight: 600 })
+
+    let view = renderQuickAdd()
+    findInput(view.calls).onChange({ target: { value: 'ledger' } })
+    view = renderQuickAdd()
+
+    const browseButton = view.calls.find((call) => call.tag === 'button' && call.props.id === 'quick-add-browse')
+    expect(browseButton).toBeDefined()
+    ;(browseButton!.props as { onClick: () => void }).onClick()
+
+    const browsing = renderQuickAdd()
+    expect(browsing.html).toContain('quick-add quick-add--browse')
+    expect(browsing.html).toContain('aria-label="Browse block categories"')
+    expect(browsing.html).toContain('value="ledger"')
+    expect(browsing.html).toContain('Billing ledger')
+    // Narrow viewport clamps width inside the 320px window.
+    expect(browsing.html).toContain('width:304px')
+    expect(browsing.html).toContain('left:8px')
+
+    // Back to quick search returns to the compact input.
+    const back = browsing.calls.find((call) => call.tag === 'button' && call.props['aria-label'] === 'Back to quick search')
+    expect(back).toBeDefined()
+    ;(back!.props as { onClick: () => void }).onClick()
+    const compact = renderQuickAdd()
+    expect(compact.html).toContain('id="quick-add-search"')
+
+    // Re-open browse and dismiss with Escape from inside Palette.
+    ;(compact.calls.find((call) => call.tag === 'button' && call.props.id === 'quick-add-browse')!.props as { onClick: () => void }).onClick()
+    const reopened = renderQuickAdd()
+    const aside = reopened.calls.find((call) => call.tag === 'aside')
+    ;(aside!.props as { onKeyDown: (event: { key: string; preventDefault: () => void; stopPropagation: () => void }) => void }).onKeyDown({
+      key: 'Escape',
+      preventDefault: vi.fn(),
+      stopPropagation: vi.fn(),
+    })
+    expect(useUi.getState().quickAdd).toBeNull()
+    expect(addButtonFocus).toHaveBeenCalledOnce()
+    expect(canvasAddRequests.has(request)).toBe(false)
+  })
+})

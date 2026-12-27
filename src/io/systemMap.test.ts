@@ -4,6 +4,7 @@ import { structuralSnapshot } from './reviewDelta.ts'
 import type { StoredDiagram } from './storage.ts'
 import { core } from '../packs/core/manifest.ts'
 import { edge, model, node, openedTrap, stored } from '../testing/fixtures.ts'
+import { findingKey } from '../rules/types.ts'
 import { questionKey } from '../rules/engine.ts'
 import type { Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
@@ -214,23 +215,21 @@ describe('the questions a diagram asks, as its packs arrive', () => {
 })
 
 /*
- * One count everywhere (the PR #135 review): what the map's badge says of a diagram is what the
- * review says of it — each block or connection asked about, with the answered left out — and not
- * the number of merged cards, which says less as the questions span more blocks.
+ * Count a card once even when it asks about several blocks or connections.
  */
 describe('the count the map and the review share', () => {
   /** Two caches in use with no time to live: one rule, asked of two blocks, as one question. */
   const twoCaches = () =>
     model([node('svc', 'service'), node('c1', 'cache'), node('c2', 'cache')], [edge('svc', 'c1'), edge('svc', 'c2')])
 
-  it('counts each block asked about, and not the merged cards', () => {
+  it('counts grouped cards separately from their places', () => {
     const m = twoCaches()
     const packs = [core]
     const cards = openQuestionsOf(m, packs, 'shared@1')
     // At least one of the questions is asked of several blocks, or the two counts could not differ.
     const askedAbout = openQuestions(m, packs, 'shared@1').reduce((sum, question) => sum + question.findings.length, 0)
     expect(askedAbout).toBeGreaterThan(cards)
-    expect(openCountOf(m, packs, 'shared@1')).toBe(askedAbout)
+    expect(openCountOf(m, packs, 'shared@1')).toBe(cards)
   })
 
   it('leaves an answered question out, as the review does', () => {
@@ -260,5 +259,100 @@ describe('freshness on a map row (roadmap #174)', () => {
 
     expect(row.freshness?.join(' ')).toContain('Reviewed by Asha on 2026-12-03')
     expect(row.freshness?.join(' ')).toContain('no changes since review')
+    expect(row.facets).toMatchObject({ changed: false, missingOwner: true, drift: 'unknown' })
+  })
+})
+
+describe('pack version cache invalidation and review-fresh facts', () => {
+  const versionedPack = (version: string, withBlocker: boolean): PackManifest => ({
+    id: 'versioned',
+    name: 'Versioned',
+    version,
+    description: 'Pack whose version changes whether an invariant fires.',
+    palette: [],
+    rules: withBlocker
+      ? [
+          {
+            id: 'versioned-invariant',
+            severity: 'high',
+            kind: 'invariant',
+            question: 'Does this service hold an invariant blocker?',
+            why: 'To verify version invalidation and blocker facets.',
+            evaluate: (context) => context.raise(context.nodes.filter((one) => one.type === 'service')),
+          },
+        ]
+      : [],
+  })
+
+  it('invalidates both live and saved caches when a pack version changes under the same id', () => {
+    const base = { ...model([node('svc', 'service')]), packs: [{ id: core.id, version: core.version }, { id: 'versioned' }] }
+    const savedDiagram = stored('ver-inv', 'Versioned', base.nodes, { savedAt: 1, model: base })
+
+    const savedV1 = factsOf(savedDiagram, () => [core, versionedPack('1.0.0', false)])
+    const savedV2 = factsOf(savedDiagram, () => [core, versionedPack('2.0.0', true)])
+    expect(savedV1.facets?.blocked).toBe(false)
+    expect(savedV2.facets?.blocked).toBe(true)
+    expect((savedV2.counts?.proven ?? 0) + (savedV2.counts?.unverified ?? 0)).toBeGreaterThan(0)
+
+    const liveV1 = factsOf(savedDiagram, () => [core, versionedPack('1.0.0', false)], true)
+    const liveV2 = factsOf(savedDiagram, () => [core, versionedPack('2.0.0', true)], true)
+    expect(liveV1.facets?.blocked).toBe(false)
+    expect(liveV2.facets?.blocked).toBe(true)
+  })
+
+  it('counts answered and dismissed invariants as blocked and refreshes facts after review changes', () => {
+    const base: Model = {
+      ...model([node('svc', 'service')]),
+      packs: [{ id: core.id, version: core.version }, { id: 'versioned', version: '1.0.0' }],
+    }
+    const pack = versionedPack('1.0.0', true)
+    const asked = openQuestions(base, [core, pack], 'blocker-key@1')
+    const invariant = asked.find((q) => q.kind === 'invariant')!
+    const answeredAndDismissed: Model = {
+      ...base,
+      dismissed: invariant.findings.map(findingKey),
+      comments: [{ id: 'c1', target: questionKey(invariant), author: 'Asha', at: '2026-12-20', text: 'Accepted for now.' }],
+      about: { owner: 'Platform' },
+    }
+    const now = Date.parse('2026-12-26T00:00:00.000Z')
+    const unreviewed = stored('rev-fresh', 'Reviewed', answeredAndDismissed.nodes, { savedAt: 1, model: answeredAndDismissed })
+    const first = factsOf(unreviewed, () => [core, pack], false, now)
+    expect(first.facets?.blocked).toBe(true)
+    expect(first.facets?.changed).toBe('unknown')
+    expect(first.facets?.stale).toBe('unknown')
+    expect(first.facets?.missingOwner).toBe(false)
+
+    // Same diagram id and savedAt, but a review baseline is now attached.
+    const checkedModel: Model = {
+      ...answeredAndDismissed,
+      checked: { by: 'Asha', at: '2026-12-20' },
+      reviewBaseline: { at: '2026-12-20', by: 'Asha', snapshot: structuralSnapshot(answeredAndDismissed) },
+      deployed: { scope: 'k8s:prod', mappings: {}, ignored: [], last: { at: '2026-12-20', unresolved: 0, partial: true } },
+    }
+    const reviewedNow = factsOf({ ...unreviewed, model: checkedModel }, () => [core, pack], false, now)
+    expect(reviewedNow.facets?.changed).toBe(false)
+    expect(reviewedNow.facets?.stale).toBe(false)
+    expect(reviewedNow.facets?.drift).toBe('unknown')
+
+    // Changing the baseline snapshot without bumping savedAt refreshes changed -> true.
+    const oldSnapshot = structuralSnapshot({ ...answeredAndDismissed, nodes: [node('svc', 'service'), node('extra', 'database')] })
+    const drifted = factsOf(
+      { ...unreviewed, model: { ...checkedModel, reviewBaseline: { at: '2026-12-20', by: 'Asha', snapshot: oldSnapshot } } },
+      () => [core, pack],
+      false,
+      now,
+    )
+    expect(drifted.facets?.changed).toBe(true)
+    expect(drifted.freshness?.join(' ')).not.toContain('no changes since review')
+
+    // Clearing a comment on the live model updates open counts without losing blocked facet.
+    const answeredOnly = factsOf(
+      { ...unreviewed, model: { ...base, comments: [{ id: 'c1', target: questionKey(invariant), author: 'Asha', at: '2026-12-20', text: 'Note.' }] } },
+      () => [core, pack],
+      true,
+      now,
+    )
+    expect(answeredOnly.facets?.blocked).toBe(true)
+    expect(answeredOnly.counts?.questions).toBeLessThan(factsOf({ ...unreviewed, model: base }, () => [core, pack], true, now).counts!.questions)
   })
 })

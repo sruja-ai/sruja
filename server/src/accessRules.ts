@@ -1,3 +1,4 @@
+import { PUBLISHER_LIMIT, READER_LIMIT } from '../../src/io/shareProtocol.ts'
 import type { AccessChange, AccessChangeKind, AccessRequest, AccessRequestOn, Audience, LinkAccess, LinkPart } from '../../src/io/linkAccess.ts'
 import type { AccessState, NamedPerson, ShareRecord } from './records.ts'
 
@@ -6,9 +7,7 @@ import type { AccessState, NamedPerson, ShareRecord } from './records.ts'
  * a transaction, on the link as it is at that moment.
  */
 
-const READER_LIMIT = 20
-const PUBLISHER_LIMIT = 20
-const CHANGES_KEPT = 50
+const CHANGES_KEPT = 150
 /** An invitation or offer nobody answered lapses, since a Workspace can give an address to someone else. */
 const OPEN_FOR = 30 * 24 * 60 * 60 * 1000
 
@@ -20,6 +19,8 @@ const EMAIL = /^[^\s@<>(),;]{1,64}@[^\s@<>(),;]{1,190}$/
 const emailOf = (text: string): string => text.trim().toLowerCase()
 /** Whether a text is shaped like an address this service names a person by. */
 export const isAddress = (text: string): boolean => EMAIL.test(text)
+const validReader = (email: string, self: string, link: LinkWithAccess) =>
+  EMAIL.test(email) && email !== self && (link.personalTeam === true || email.split('@')[1] === link.teamDomain)
 const NO_ACCESS: AccessState = { audience: 'workspace', readers: [], publishers: [], changes: [] }
 
 /** Gives a new Workspace link an access revision distinct from any earlier link under the same ID. */
@@ -195,6 +196,19 @@ export function changeAccess(link: LinkWithAccess, person: Person, asked: Access
     if (asked.audience === access.audience) return { ok: true, ownerUid: link.ownerUid, access }
     return changed(asked.audience === 'named' ? 'restricted' : 'opened', { audience: asked.audience })
   }
+  if (asked.action === 'add-readers') {
+    if (part !== 'owner') return refused('not-allowed')
+    if (!asked.emails.length || asked.emails.length > READER_LIMIT) return refused('bad-request')
+    const emails = [...new Set(asked.emails.map(emailOf))]
+    if (emails.some(email => !validReader(email, self, link))) return refused('bad-request')
+    const known = new Set(access.readers.map(reader => reader.email))
+    const added = emails.filter(email => !known.has(email))
+    if (access.readers.length + added.length > READER_LIMIT) return refused('readers-full')
+    if (!added.length) return { ok: true, ownerUid: link.ownerUid, access }
+    const readers = [...access.readers, ...added.map(email => ({ email, by: self, since: at }))]
+    const changes = added.reduce((log, who) => changesWith(log, { at, by: self, kind: 'named-reader', who }), access.changes)
+    return { ok: true, ownerUid: link.ownerUid, access: { ...access, readers, changes, revision: crypto.randomUUID() } }
+  }
   if (asked.action === 'add-reader' || asked.action === 'remove-reader') {
     if (part !== 'owner') return refused('not-allowed')
     const email = emailOf(asked.email)
@@ -202,7 +216,7 @@ export function changeAccess(link: LinkWithAccess, person: Person, asked: Access
     if (asked.action === 'remove-reader') {
       return known ? changed('removed-reader', { readers: access.readers.filter((one) => one.email !== email) }, email) : refused('nothing-open')
     }
-    if (!EMAIL.test(email) || email === self || (!link.personalTeam && email.split('@')[1] !== link.teamDomain)) return refused('bad-request')
+    if (!validReader(email, self, link)) return refused('bad-request')
     if (known) return { ok: true, ownerUid: link.ownerUid, access }
     if (access.readers.length >= READER_LIMIT) return refused('readers-full')
     return changed('named-reader', { readers: [...access.readers, { email, by: self, since: at }] }, email)

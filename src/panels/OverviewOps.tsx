@@ -1,3 +1,4 @@
+import { type ReviewCounts, questionWords, blockerWords } from '../io/reviewCounts.ts'
 import { Fragment, useMemo, useState } from 'react'
 import { packRegistry } from '../packs/appRegistry.ts'
 import { severityLabel } from '../rules/severity.ts'
@@ -37,9 +38,9 @@ export function OverviewReview({ members, review, focusId }: { members: readonly
   const read = useMemo(() => {
     void packsReady
     const dossier = dossierOf(members, focusId, (one) => packRegistry.activeFor(one.packs).packs, focusId)
-    return { dossier, rows: questionRowsOf(review.diagrams, members, ownerReadsOf(dossier, members)), total: review.total }
+    return { dossier, rows: questionRowsOf(review.diagrams, members, ownerReadsOf(dossier, members)) }
   }, [review, members, focusId, packsReady])
-  return <Questions dossier={read.dossier} rows={read.rows} total={read.total} members={members} />
+  return <Questions dossier={read.dossier} rows={read.rows} counts={review.counts} members={members} />
 }
 
 /** Who is responsible for each aspect, under the name of each diagram that says it. Nothing where none does. */
@@ -140,17 +141,17 @@ function OwnerReads({ reads }: { reads: readonly OwnerRead[] }) {
 }
 
 /** The waiting questions, worst first. Each target jumps to the precise diagram, target and review. */
-function Questions({ dossier, rows, total, members }: { dossier: Dossier; rows: readonly QuestionRow[]; total: number; members: readonly StoredDiagram[] }) {
+function Questions({ dossier, rows, counts, members }: { dossier: Dossier; rows: readonly QuestionRow[]; counts: ReviewCounts; members: readonly StoredDiagram[] }) {
   return (
     <div className="overview__questions">
+      {counts.proven + counts.unverified > 0 && <p className="overview__note">CI blockers · {blockerWords(counts)}</p>}
       <ResponsibleByDiagram dossier={dossier} />
       {rows.length === 0 ? (
         <p className="overview__note">No questions are waiting on this system. That says nothing about how it runs in production.</p>
       ) : (
         <>
           <p className="overview__note">
-            {rows.length} question{rows.length === 1 ? '' : 's'} waiting · {total} place{total === 1 ? '' : 's'} asked about. The two counts are different
-            things: one question may name several places.
+            {questionWords(counts)} waiting.
           </p>
           <ul className="overview__question-list">
             {rows.map((row, at) => (

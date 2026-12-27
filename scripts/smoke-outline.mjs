@@ -137,6 +137,10 @@ export async function checkOutline(browser, url) {
   assert.equal(await mobileKind.locator('option:checked').textContent(), 'Queue (guessed)')
   await mobileKind.selectOption('unclassified')
   await phone.getByRole('button', { name: 'Draw it', exact: true }).tap()
+  // The drawn system opens as the system overview on a phone (#932): what it is for at full size, the drawing one switch away.
+  await phone.locator('.ovpage').waitFor()
+  await phone.getByRole('button', { name: /Resume diagram/ }).tap()
+  await phone.locator('.ovpage').waitFor({ state: 'detached' })
   const mobileOrders = phone.locator('.react-flow__node').filter({ hasText: 'Orders API' })
   assert.match(await mobileOrders.getAttribute('aria-label'), /Instances unknown, Statefulness unknown/)
   const summary = mobileOrders.locator('.block__summary')

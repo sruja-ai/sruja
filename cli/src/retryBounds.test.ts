@@ -54,10 +54,20 @@ describe('retry amplification bounds in a diff', () => {
     const { code, json, text, paths } = await diffOf(withRetries(2, 2), withRetries(2, 3))
     expect(code).toBe(0)
     expect(json).toMatchObject({ retryBounds: [WORSE], addedInvariants: [], unverifiedInvariants: [] })
-    expect(text).toContain('worst-case calls increased from 9 to 12: Checkout → Orders → Payments')
+    expect(text).toContain('Worse · worst-case calls increased from 9 to 12: Checkout → Orders → Payments')
     const context = { roots: await allowedRoots([dir]), registry: nodeRegistry() }
     const mcp = await callTool('review_diff', { beforePath: paths[0], afterPath: paths[1] }, context)
     expect(mcp.structuredContent.retryBounds).toEqual([WORSE])
+  })
+
+  it('optionally gates on larger or unknown bounds while allowing repairs', async () => {
+    for (const [count, expected] of [[3, 1], [undefined, 1], [2, 0], [0, 0]] as const) {
+      const { paths } = await diffOf(withRetries(2, 2), withRetries(2, count))
+      const code = await runCli(['diff', '--gate-retry-growth', ...paths], {
+        out: () => {}, err: error => { throw new Error(error) },
+      })
+      expect(code).toBe(expected)
+    }
   })
 
   it('reports an increase that comes from a count higher up the path', async () => {
@@ -86,7 +96,7 @@ describe('retry amplification bounds in a diff', () => {
     const { code, json, text } = await diffOf(withRetries(2, 2), withRetries(2, undefined))
     expect(code).toBe(1)
     expect(json).toMatchObject({ retryBounds: [UNKNOWN], unverifiedInvariants: ['core-retry-amplification@e2:unverified'] })
-    expect(text).toContain('worst-case calls changed from 9 to unknown, a retry count is no longer recorded: Checkout → Orders → Payments')
+    expect(text).toContain('Can no longer verify · worst-case calls changed from 9 to unknown, a retry count is no longer recorded: Checkout → Orders → Payments')
   })
 
   it('does not present a number that reads a lost count as 0, even when the invariant remains', async () => {
@@ -155,6 +165,6 @@ describe('retry amplification bounds in a diff', () => {
     const bundle = (inner: number) => ({ diagrams: [{ name: 'Pay', model: withRetries(2, inner) }, { name: 'Same', model: withRetries(2, 2) }] })
     const { json, text } = await diffOf(bundle(2), bundle(3))
     expect(json.retryBounds).toEqual([{ diagram: 'Pay', ...WORSE }])
-    expect(text).toContain('"Pay": worst-case calls increased from 9 to 12')
+    expect(text).toContain('"Pay": Worse · worst-case calls increased from 9 to 12')
   })
 })

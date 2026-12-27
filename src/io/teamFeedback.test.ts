@@ -44,3 +44,30 @@ it('does not take an answer it cannot read, or none, for a kept message', async 
   shareFetchIs(() => Promise.reject(new TypeError('offline')))
   expect(await sendLinkFeedback(LINK, question, 'ben')).toEqual({ ok: false, reason: 'no-answer' })
 })
+
+it('reads optional event history and rejects malformed events', async () => {
+  const started = await sendLinkFeedback(LINK, question, 'ben')
+  if (!started.ok) throw new Error(started.reason)
+  const response = await fetchLinkFeedback(LINK, 'ana')
+  expect(response.ok).toBe(true)
+  shareFetchIs(async () => Response.json({ linkMadeAt: question.linkMadeAt, threads: [{ id: started.value.id, version: 1, anchor: { kind: 'link' }, words: 'question', messages: [{ by: 'B', at: '2026-12-26T00:00:00Z', text: 'question' }], resolved: false, canResolve: true, current: true, inHistory: false, events: [{ by: 'B', at: '2026-12-26T00:00:00Z', action: 'follow-up', revision: 0, task: null }] }] }))
+  expect(await fetchLinkFeedback(LINK, 'ana')).toEqual({ ok: false, reason: 'bad-answer' })
+})
+
+it('reads verified resolutions and refuses invalid verification notes, versions and actions', async () => {
+  const actor = { by: 'QA', at: question.linkMadeAt }
+  const read = (verification: unknown, action = 'resolve', latestVersion = 2) => {
+    shareFetchIs(async () => Response.json({ linkMadeAt: question.linkMadeAt, threads: [{
+      id: 't', version: 1, latestVersion, anchor: question.anchor, words: 'question', messages: [{ ...actor, text: 'Retry?' }],
+      canResolve: true, resolved: false, current: false, inHistory: true, events: [{ ...actor, action, verification }],
+    }] }))
+    return fetchLinkFeedback(LINK, 'ana')
+  }
+  const valid = { version: 2, note: 'One receipt' }
+  expect((await read(valid)).ok).toBe(true)
+  for (const value of [null, { ...valid, note: ' ' }, { ...valid, note: 'x'.repeat(501) }, { ...valid, version: 0 }]) {
+    expect((await read(value)).ok).toBe(false)
+  }
+  expect((await read(valid, 'reopen')).ok).toBe(false)
+  expect((await read(valid, 'resolve', 0)).ok).toBe(false)
+})

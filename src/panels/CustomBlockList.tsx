@@ -19,6 +19,7 @@ export function CustomBlockList({
   model,
   packs,
   asking,
+  removeTrouble,
   onAdd,
   onChange,
   onRemove,
@@ -30,6 +31,8 @@ export function CustomBlockList({
   packs: readonly PackManifest[]
   /** The type whose removal is being asked about. */
   asking: string | null
+  /** Why removing a type with its blocks was refused, when shown inside the dialog. */
+  removeTrouble?: string | null
   onAdd: () => void
   onChange: (entry: PaletteEntry) => void
   /** Asks what to do with the blocks drawn with the type. A type none is drawn with is removed at once. */
@@ -64,7 +67,7 @@ export function CustomBlockList({
                 </span>
                 {asking === entry.type && (
                   <span className="custom-blocks__ask" role="status">
-                    {plural(drawn, 'block')} on the canvas {drawn === 1 ? 'uses' : 'use'} this type.
+                    {removeTrouble ? removeTrouble : `${plural(drawn, 'block')} on the canvas ${drawn === 1 ? 'uses' : 'use'} this type.`}
                     <button type="button" className="link-button" onClick={() => onRemoveWith(entry.type, 'blocks')}>
                       Take them away with it
                     </button>

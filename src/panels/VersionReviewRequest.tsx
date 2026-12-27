@@ -65,7 +65,7 @@ function RequestForm({ share, linkMadeAt, latestVersion, place, onClose }: Props
         aria-describedby={`${id}-help ${id}-trouble`} onChange={(event) => write({ people: event.target.value })}
       />
       <p id={`${id}-help`} className="share__note">
-        Email addresses, with a space or comma between them. Each person must be able to open this link. All of them must approve. You and the person who published this version cannot be reviewers.
+        Enter 1 to 10 email addresses separated by spaces or commas. Each person must have access. Only the people you list here must approve this version. You and the person who published this version cannot be reviewers.
       </p>
       <label className="field__label" htmlFor={`${id}-note`}>Note for the reviewers (optional)</label>
       <textarea id={`${id}-note`} className="text-input text-area" rows={2} value={request.note} readOnly={sending} onChange={(event) => write({ note: event.target.value })} />

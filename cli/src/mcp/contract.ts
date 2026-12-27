@@ -39,9 +39,12 @@ function operations(target: 'block' | 'connection', fields: readonly string[]) {
   ]
 }
 
+export const operationSchemas = [...operations('block', BLOCK_FIELDS), ...operations('connection', CONNECTION_FIELDS)]
+export const operationDefs = $defs
+
 const patch = object({
   patchVersion: { const: PATCH_VERSION },
-  operations: { ...list({ oneOf: [...operations('block', BLOCK_FIELDS), ...operations('connection', CONNECTION_FIELDS)] }), maxItems: MAX_OPERATIONS },
+  operations: { ...list({ oneOf: operationSchemas }), maxItems: MAX_OPERATIONS },
 })
 
 // The texts and dates of a policy control, of evidence and of a decision.
@@ -227,16 +230,38 @@ const outputs = {
     }),
   }, [...Object.keys(review), 'applied', 'changed']),
 }
-const refusal = object({ trust, error: string, code: { enum: ERROR_CODES } })
+const repair = object({
+  operationIndex: { type: 'integer', minimum: 0, maximum: MAX_OPERATIONS - 1 },
+  pointer: { ...string, maxLength: 160, pattern: '^($|/)' },
+  expectedType: { ...id, maxLength: 64 },
+  hint: { ...id, maxLength: 200 },
+}, ['pointer', 'expectedType', 'hint'])
+const refusal = {
+  ...object({ trust, error: string, code: { enum: ERROR_CODES }, repair }, ['trust', 'error', 'code']),
+  if: { properties: { code: { const: 'input_error' } } },
+  then: { required: ['repair'] },
+  else: { not: { required: ['repair'] } },
+}
 
-function tool(name: keyof typeof inputs, description: string) {
+/** One tool as a client discovers it: its input and its output as schemas of their own, the output being the answer or a refusal. Definitions an output names are lifted to its root, where its references look for them. */
+export function toolOf(name: string, description: string, input: SchemaObject, output: SchemaObject) {
   const prefix = 'urn:sruja:mcp:v1:' + name
+  const { $defs: definitions, ...answer } = output as SchemaObject & { $defs?: SchemaObject }
   return {
     name, description,
-    inputSchema: { $schema, $id: prefix + ':input', ...inputs[name] },
-    outputSchema: { $schema, $id: prefix + ':output', type: 'object', oneOf: [outputs[name], refusal] },
+    inputSchema: { $schema, $id: prefix + ':input', ...input },
+    outputSchema: {
+      $schema, $id: prefix + ':output', ...(definitions === undefined ? {} : { $defs: definitions }), type: 'object', oneOf: [answer, refusal],
+    },
   }
 }
+
+function tool(name: keyof typeof inputs, description: string) {
+  return toolOf(name, description, inputs[name], outputs[name])
+}
+
+/** The pieces of a schema a tool described outside this file needs, so every tool of the server is written the same way. */
+export const schema = { $defs, object, list, string, strings, shortText, filledText, revision, trust, patch, repair }
 
 export const TOOLS = [
   tool('system_context', 'Read a system or diagram by ID. Choose a component for callers and dependencies or a flow for authored steps. Use links to find diagram, flow, component and connection URLs and possible downstream impact without fetching them. Continue with nextOffset as offset and the same revision. Read-only.'),

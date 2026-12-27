@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { resumeIfLanded } from './smoke-landing.mjs'
 import { readFile } from 'node:fs/promises'
 
 const type = (id, label, instances) => ({ type: id, label, colour: '#4F6BED', category: 'Acme', extends: 'service', defaults: { instances } })
@@ -44,7 +45,7 @@ export async function checkBlockLibrary(browser, url) {
 
     try {
       await page.goto(`${url}?example=orders`)
-      await page.locator('.react-flow__node').first().waitFor()
+      await resumeIfLanded(page)
       await openSheet()
 
       await picker.setInputFiles(asFile({ ...FIRST, schemaVersion: 9 }))

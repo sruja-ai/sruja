@@ -3,7 +3,7 @@ import { addTeamHook, listTeamHooks, removeTeamHook, shareRefusalReason, testTea
 import type { Refusal } from '../io/share.ts'
 import type { TeamHooks } from './share.ts'
 
-const SIGN_IN_FIRST = 'Sign in with a Google Workspace account to make a team link.'
+const SIGN_IN_FIRST = 'Sign in with Google to make a team link.'
 
 /** What is said where the address pasted for a channel is not one the service may send to: the channel's own incoming webhook url is what is wanted there. */
 const NOT_A_WEBHOOKS = 'That is not a webhooks address Sruja may send to. Use the channel\'s own incoming webhook URL.'

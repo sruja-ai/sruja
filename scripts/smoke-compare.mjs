@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { resumeIfLanded } from './smoke-landing.mjs'
 
 const PROPOSAL = 'Orders with a dead letter queue'
 
@@ -53,7 +54,8 @@ export async function checkCompare(browser, url) {
     page.setDefaultTimeout(10000)
     try {
       await page.goto(url)
-      await page.locator('.react-flow__node').first().waitFor()
+      // The prepared save may hold no view of its own, so a phone opens the overview first (#932); the walk resumes the drawing.
+      await resumeIfLanded(page)
       const drawnBefore = await page.locator('.react-flow__node').count()
       const act = (control) => (width === 390 ? control.tap() : control.press('Enter'))
       await act(page.getByRole('button', { name: 'More', exact: true }))

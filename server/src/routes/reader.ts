@@ -1,4 +1,4 @@
-import { bindReader, mayRead, needsBinding, type Person } from '../accessRules.ts'
+import { bindReader, mayRead, needsBinding, type AccessOutcome, type Person } from '../accessRules.ts'
 import type { Env } from '../service.ts'
 import { signedIn, type Who } from '../http.ts'
 import type { LinkIdentity, ShareRecord, ShareStore } from '../records.ts'
@@ -26,8 +26,52 @@ export async function mayOpen(records: ShareStore, link: ReadableLink, who: Who,
   if (who.signInProvider !== 'google.com' || !signInIsFresh(who, at)) return false
   const person = verifiedPerson(who)
   if (!needsBinding(link, person)) return mayRead(link, who.uid)
-  const result = await records.changeAccess(link.id, link, (current) => bindReader(current, person))
-  return result !== 'gone' && result.ok
+  return claim(records, link, person)
+}
+
+type Claim = { person: Person; resolve: (allowed: boolean) => void; reject: (error: unknown) => void }
+const pending = new WeakMap<ShareStore, Map<string, Claim[]>>()
+
+/** A team opening one link together would otherwise compete for the same document.
+ * Only group requests for the same store and link generation. Never cache permission. */
+function claim(records: ShareStore, link: ReadableLink, person: Person): Promise<boolean> {
+  const queues = pending.get(records) ?? new Map<string, Claim[]>()
+  pending.set(records, queues)
+  const key = JSON.stringify([link.id, link.mode, link.personalTeam, link.teamDomain, link.createdAt.getTime()])
+  return new Promise((resolve, reject) => {
+    const item = { person, resolve, reject }
+    const waiting = queues.get(key)
+    if (waiting) {
+      waiting.push(item)
+      return
+    }
+    const queue = [item]
+    queues.set(key, queue)
+    void drain(records, link, queue, () => queues.delete(key))
+  })
+}
+
+async function drain(records: ShareStore, link: ReadableLink, queue: Claim[], done: () => void) {
+  // Collect calls arriving together. Later arrivals wait for the current commit.
+  await Promise.resolve()
+  while (queue.length) {
+    const batch = queue.splice(0, 100)
+    try {
+      const result = await records.changeAccess(link.id, link, current => {
+        let outcome: AccessOutcome = { ok: false, reason: 'not-allowed' }
+        for (const { person } of batch) {
+          const next = bindReader(outcome.ok ? outcome : current, person)
+          if (next.ok) outcome = next
+        }
+        return outcome
+      })
+      // Firestore may retry the callback. Only the committed state can grant a read.
+      for (const item of batch) item.resolve(result !== 'gone' && result.ok && mayRead(result, item.person.uid))
+    } catch (error) {
+      for (const item of batch) item.reject(error)
+    }
+  }
+  done()
 }
 
 /**

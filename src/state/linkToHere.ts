@@ -1,3 +1,4 @@
+import { lensForTab } from '../io/navLink.ts'
 import { linkToHere } from '../io/share.ts'
 import { shareOf } from '../io/shareRecords.ts'
 import { currentSystemId, useDiagrams } from './diagrams.ts'
@@ -16,7 +17,9 @@ export async function copyLinkToHere(blockId?: string): Promise<void> {
   const had = shareOf(id)
   const page = window.location.href
   // sharedText publishes this local ID even when the timeline tracks a different source file.
-  const link = linkToHere(page, had ? { id: had.id, key: had.key ?? null } : null, { diagram: id, block: blockId, system: currentSystemId() ?? undefined })
+  const ui = useUi.getState()
+  const lens = ui.overview || ui.panelOpen ? lensForTab(ui.overview ? ui.overviewTab : ui.tab) : undefined
+  const link = linkToHere(page, had ? { id: had.id, key: had.key ?? null } : null, { diagram: id, block: blockId, ...(lens && { lens }), system: currentSystemId() ?? undefined })
   if (!link) {
     useUi.getState().toast('info', 'A diagram kept only in this browser has no link anyone else can open. Share it first.')
     useUi.setState({ sharing: true })

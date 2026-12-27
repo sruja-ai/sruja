@@ -83,6 +83,20 @@ describe('the questions of a badge, listed beside it', () => {
 
     expect(renderToStaticMarkup(<QuestionTip />)).toMatch(/^<div class="question-tip" role="tooltip" id="question-tip"/)
   })
+
+  it('adds is-blocking only to invariant rows while preserving severity labels', () => {
+    useDiagram.setState({
+      findings: [
+        { ruleId: 'adv', packId: 'core', severity: 'high', kind: 'advisory', targetId: 'cache', question: 'Advisory question?', why: 'Because.' },
+        { ruleId: 'inv', packId: 'core', severity: 'high', kind: 'invariant', targetId: 'cache', question: 'Blocking question?', why: 'Because.' },
+      ],
+    })
+    useUi.setState({ questionTip: { target: 'cache', anchor: { isConnected: true } as Element } })
+    const html = renderToStaticMarkup(<QuestionTip />)
+    expect(html).toContain(`class="question-tip__item is-high"`)
+    expect(html).toContain(`class="question-tip__item is-high is-blocking"`)
+    expect(html).toContain(severityLabel('high'))
+  })
 })
 
 describe('where the list stands beside its badge', () => {

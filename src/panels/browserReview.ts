@@ -17,6 +17,8 @@ const notify = () => {
 }
 
 let asked: Snapshot | null = null
+let revision: { model: Model; value: string } | undefined
+export const browserRevision = () => active ? revision : undefined
 let active: AbortController | null = null
 let stopUnloadWatch: (() => void) | null = null
 
@@ -106,15 +108,19 @@ async function startBrowserReview(api: BrowserTools, snapshot: Snapshot): Promis
   signal.addEventListener('abort', () => {
     offModel()
     offDiagram()
+    revision = undefined
     change(null)
   }, { once: true })
+  const value = crypto.randomUUID()
   change(controller)
   try {
     // Fetched here, so the page does not carry the tools until someone allows them.
     const { webReview } = await import('../io/webReview.ts')
     if (signal.aborted) return null
-    await Promise.all(webReview(snapshot.model, current).map(tool => api.registerTool(tool, { signal })))
-    return current() ? 'allowed' : null
+    await Promise.all(webReview(snapshot.model, current, value).map(tool => api.registerTool(tool, { signal })))
+    if (!current()) return null
+    revision = { model: snapshot.model, value }
+    return 'allowed'
   } catch {
     if (signal.aborted) return null
     controller.abort()

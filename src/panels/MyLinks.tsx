@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Suspense, useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
 import { endOwnedShare, endTeamShare, listMyShares, listWatching, unwatchTeam, shareRefusalReason } from '../io/share.ts'
+import { lazyPart } from './lazyPart.ts'
 import { openWatched } from './linkOpen.ts'
 import type { MyShare, Watching } from '../io/share.ts'
 import { useOwnLinks } from '../state/ownLinks.ts'
 import { useUi } from '../state/ui.ts'
+
+const AccessReview = lazyPart(() => import('./AccessReview.tsx').then(part => ({ default: part.AccessReview })))
 
 /*
  * The list of shares this person made on any device, once they sign in. Anonymous notes kept only in this browser
@@ -151,6 +154,7 @@ export function SignInWithGoogle({ then, quiet = false }: { then?: () => void; q
 /** `watchingChanges` goes up when a watch changes elsewhere, and `onWatchingChanged` runs after one was ended here. */
 export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { onOpen?: (one: MyShare) => void; watchingChanges?: number; onWatchingChanged?: () => void }) {
   const [who, setWho] = useState<SignedIn | null>(() => firebaseAuth().current())
+  const [reviewing, setReviewing] = useState(false)
   const [rows, setRows] = useState<MyShare[]>([])
   // The team links this person watches, with why the list said nothing, where it said nothing.
   const [watching, setWatching] = useState<Watching[]>([])
@@ -163,25 +167,31 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
     () =>
       firebaseAuth().whenChanged((next) => {
         setWho(next)
+        if (next?.uid !== who?.uid) {
+          setReviewing(false)
+          setSaid(null)
+        }
         // A sign-out (including one from another tab) clears the lists, which belong to the signed-out session.
-        if (next === null) {
+        if (next === null || next.uid !== who?.uid) {
           setRows([])
           setWatching([])
           setWatchSaid(null)
         }
       }),
-    [],
+    [who?.uid],
   )
 
   // Reads the links this person made and watches. The lists are cleared on sign-out, so a stale read is never shown.
   const readLinks = useCallback(async () => {
-    const token = await firebaseAuth().idToken()
     const uid = firebaseAuth().current()?.uid ?? null
+    const token = await firebaseAuth().idToken()
+    if (!uid || uid !== firebaseAuth().current()?.uid) return null
     const mine = token ? await listMyShares(token) : null
     const watched = token ? await listWatching(token) : null
     return { uid, mine, watched }
   }, [])
   const showLinks = useCallback((read: Awaited<ReturnType<typeof readLinks>>) => {
+    if (!read || read.uid !== firebaseAuth().current()?.uid) return
     setRows(read.mine?.ok ? read.mine.value : [])
     useOwnLinks.getState().keepOwnLinks(read.uid, read.mine?.ok ? read.mine.value : null)
     setWatching(read.watched?.ok ? read.watched.value : [])
@@ -201,6 +211,7 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
 
   if (!firebaseAuth().available) return null
 
+  const settings = (one: MyShare) => useUi.getState().setLinkSettings({ id: one.id, mode: one.mode, title: one.title || one.id, expiresAt: one.expiresAt })
   const stop = async (one: MyShare) => {
     const token = await firebaseAuth().idToken()
     if (!token) return
@@ -287,10 +298,18 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
         Team links are stored so signed-in teammates can open them — we can read those. Anyone-with-the-link carries
         only what the diagram itself carries.
       </p>
+      {who.hd && <>
+        <button type="button" className="button" aria-expanded={reviewing} onClick={() => setReviewing(!reviewing)}>
+          {reviewing ? 'Close access review' : 'Review teammate access'}
+        </button>
+        {reviewing && <Suspense fallback={<p role="status">Loading access review…</p>}>
+          <AccessReview key={who.uid} uid={who.uid} settings={settings} />
+        </Suspense>}
+      </>}
       {rows.length === 0 ? (
         <p className="share__note">No links yet.</p>
       ) : (
-        <LinkRows rows={rows} onOpen={onOpen} onSettings={(one) => useUi.getState().setLinkSettings({ id: one.id, mode: one.mode, title: one.title || one.id, expiresAt: one.expiresAt })} onStop={(one) => void stop(one)} />
+        <LinkRows rows={rows} onOpen={onOpen} onSettings={settings} onStop={(one) => void stop(one)} />
       )}
       {/* The links this person watches. Opening one is the last thing the sheet does: the copy that opens remembers
          how far it had come, which is what takes the dot away. */}

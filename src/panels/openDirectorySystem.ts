@@ -15,7 +15,7 @@ export const resultIdOf = (id: string): string => `directory-${id}`
  * Opens a system of the directory at the block given, or at its Overview. Someone who has a copy on this device gets
  * that one (`openKeptCopy`). Otherwise the latest published version is opened beside the person's own diagrams. When it cannot be opened, the reason is said, and the results are read again since the link may be gone.
  */
-export async function openDirectorySystem(system: DirectorySystem, block?: DirectoryBlock): Promise<void> {
+export async function openDirectorySystem(system: Pick<DirectorySystem, 'id' | 'title'>, block?: DirectoryBlock): Promise<void> {
   const back = {
     label: 'Back to results',
     run: () => {

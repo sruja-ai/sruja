@@ -209,6 +209,9 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
       // except a named view's opener, which the visit recorded and the tree cannot know: that stands.
       // The stale entry is stood in place of — never pushed again — with the address that names where
       // the tree stands.
+      const returned = saved.diagrams.find(diagram => diagram.id === entry.id)
+      const visit = returned && returned.systemId === entry.systemId ? entry.mapVisit : undefined
+      if (visit) useUi.getState().setPaletteTab('map')
       await toHistory(entry.id, wayTo(entry.id, saved.diagrams, entry.trail), entry.pick, {
         history: 'replace',
         stale,
@@ -219,6 +222,9 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
         journey: entry.journey ?? null,
         ...(entry.journeyStep !== undefined ? { journeyStep: entry.journeyStep } : {}),
       })
+      if (!stale() && visit && returned && returned.savedAt > visit.revision) {
+        useUi.getState().toast('info', 'This diagram changed since you were here.')
+      }
       return
     }
     // What the entry names has gone, perhaps with everything beneath it. The nearest survivor on

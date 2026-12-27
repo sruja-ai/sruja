@@ -208,7 +208,7 @@ describe('what a key does on the canvas', () => {
     expect(keys).toMatch(/const onPaste = \(event: ClipboardEvent\) => \{[\s\S]{0,200}?if \(inManagedSurface\(event\.target\)\) return/)
     // The keys and the paste consult the one check, not two copies of it.
     expect(keys).toMatch(
-      /function inManagedSurface\(target: EventTarget \| null\): boolean \{\s*return target instanceof Element && target\.closest\('\[role="tree"\], \[role="menu"\], \.map-rail'\) !== null/,
+      /function inManagedSurface\(target: EventTarget \| null\): boolean \{\s*return target instanceof Element && target\.closest\('\[role="tree"\], \[role="menu"\], \.diagram-sidebar'\) !== null/,
     )
     // The listener stands after the keydown handler's own consultation.
     const guard = keys!.indexOf('if (inManagedSurface(event.target)) return')
@@ -537,9 +537,9 @@ describe('the keys, pressed into the app itself', () => {
       // The seed is the way key's letter and the typed one, not the typed one twice, and the map stays where
       // it was: the hold ended with the word, so nothing fires when its timer would have.
       expect(useUi.getState().quickAdd?.query).toBe('Ma')
-      expect(useUi.getState().paletteTab).toBe('blocks')
+      expect(useUi.getState().paletteOpen).toBe(true)
       vi.advanceTimersByTime(TYPING_GAP + 1)
-      expect(useUi.getState().paletteTab).toBe('blocks')
+      expect(useUi.getState().paletteOpen).toBe(true)
     })
 
     it('a letter that follows Shift+U at once is the rest of a word too, and the level does not change', async () => {
@@ -567,7 +567,7 @@ describe('the keys, pressed into the app itself', () => {
       expect(useUi.getState().quickAdd).toBeNull()
       press('U', { shift: true, at: 2000 })
       press('n', { at: 2050, composing: true })
-      expect(useUi.getState().paletteTab).toBe('blocks')
+      expect(useUi.getState().paletteOpen).toBe(true)
     })
 
     it('any other key commits the held tool key at once', () => {
@@ -611,19 +611,19 @@ describe('the keys, pressed into the app itself', () => {
     it('any other key commits a held way key at once', () => {
       press('M', { shift: true, at: 1000 })
       press('F1')
-      expect(useUi.getState().paletteTab).toBe('map')
+      expect(useUi.getState().paletteOpen).toBe(false)
     })
 
     it('a press with the pointer commits a held way key', () => {
       press('M', { shift: true, at: 1000 })
       pointerPress()
-      expect(useUi.getState().paletteTab).toBe('map')
+      expect(useUi.getState().paletteOpen).toBe(false)
     })
 
     it('leaving the page commits a held way key', () => {
       press('M', { shift: true, at: 1000 })
       leaveThePage()
-      expect(useUi.getState().paletteTab).toBe('map')
+      expect(useUi.getState().paletteOpen).toBe(false)
     })
 
     it('a tool key pressed and repeating holds nothing', () => {
@@ -635,7 +635,7 @@ describe('the keys, pressed into the app itself', () => {
     it('a way key pressed and repeating holds nothing', () => {
       press('M', { shift: true, repeat: true, at: 1000 })
       vi.advanceTimersByTime(TYPING_GAP * 2)
-      expect(useUi.getState().paletteTab).toBe('blocks')
+      expect(useUi.getState().paletteOpen).toBe(true)
     })
   })
 
@@ -1251,13 +1251,13 @@ describe('the keys, pressed into the app itself', () => {
       }
     })
 
-    it('Shift+M shows the map, and Shift+M again goes back to the blocks', () => {
+    it('Shift+M hides the map, and Shift+M again brings it back', () => {
       press('M', { shift: true, at: 1000 })
       vi.advanceTimersByTime(TYPING_GAP + 1)
-      expect(useUi.getState().paletteTab).toBe('map')
+      expect(useUi.getState().paletteOpen).toBe(false)
       press('M', { shift: true, at: 2000 })
       vi.advanceTimersByTime(TYPING_GAP + 1)
-      expect(useUi.getState().paletteTab).toBe('blocks')
+      expect(useUi.getState().paletteOpen).toBe(true)
     })
 
     it('Shift+U goes up a level once the moment of a word has passed', async () => {

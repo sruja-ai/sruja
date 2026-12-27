@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { DecisionChanges } from './DecisionChanges.tsx'
+import { useEffect, useMemo, useState } from 'react'
 import { aboutOf, compareDesigns } from '../io/compare.ts'
 import type { Model } from '../model/types.ts'
 import { otherPacksOf, packsOfModel } from '../packs/appRegistry.ts'
@@ -70,18 +71,25 @@ export function ComparisonResult({ mine, other, packs, otherName, withDrawing = 
     }
   }, [other])
   const said = useMemo(() => compareDesigns(mine, other, packs, otherPacks), [mine, other, packs, otherPacks])
-  const at = useRef<HTMLDivElement>(null)
-  // The result is drawn below the list, out of sight once the list fills the sheet: a pick brings it into view,
-  // and the focus stays in the list, so whoever picked with the keys keeps their place in it.
-  useEffect(() => {
-    const shown = at.current
-    if (!shown) return
-    shown.scrollIntoView({ block: 'nearest' })
-  }, [])
   return (
-    <div className="compare__result" ref={at}>
+    <div className="compare__result">
       {withDrawing && <DrawingDifferences mine={mine} other={other} packs={packs} otherPacks={otherPacks} otherName={otherName} onShow={onShow && (() => onShow(otherPacks))} />}
-      <ComparisonGroup title={`Settled by ${otherName}`} questions={said.settled} names={mine} empty={said.unverified.length > 0 ? 'Nothing is settled.' : 'Nothing is settled: every question this design is asked, the other is asked too.'} />
+      {withDrawing && said.decisions && <DecisionChanges changes={said.decisions} />}
+      {withDrawing && said.policies && (
+        <section className="compare__group" aria-label="Policy changes">
+          <h3 className="compare__group-title">Policy changes</h3>
+          <ul className="compare__list">
+            {said.policies.map((line, index) => <li key={index} className="compare__difference">{line}</li>)}
+          </ul>
+        </section>
+      )}
+      {said.withdrawn && (
+        <>
+          <ComparisonGroup title="Hidden by review changes" questions={said.withdrawn} names={mine} empty="" />
+          <p className="compare__about">These questions still apply under the earlier settings. Check for removed policies, changed rules or dismissals.</p>
+        </>
+      )}
+      <ComparisonGroup title={`Settled by ${otherName}`} questions={said.settled} names={mine} empty={said.unverified.length > 0 || said.withdrawn ? 'Nothing is settled.' : 'Nothing is settled: every question this design is asked, the other is asked too.'} />
       {said.unverified.length > 0 && (
         <ComparisonGroup title={`Unverified in ${otherName}: a retry count is not recorded`} questions={said.unverified} names={mine} empty="" />
       )}

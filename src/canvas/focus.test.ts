@@ -3,7 +3,7 @@ import type { ReactFlowInstance } from '@xyflow/react'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { fitWhole, followFromOpening, inCanvas, keepWhole, putViewBack, revealTarget, shiftToShow, showBlock, showMoved, withoutZoomingIn, lookAtBlocks } from './focus.ts'
+import { fitWhole, fitLinkedBlock, fitZoomOfWhole, followFromOpening, inCanvas, keepWhole, putViewBack, revealTarget, shiftToShow, showBlock, showMoved, withoutZoomingIn, lookAtBlocks, READABLE_FIT } from './focus.ts'
 
 describe('moving the view to show a block', () => {
   // A canvas 900 by 822, and a block 200 by 64 at a given corner.
@@ -396,5 +396,64 @@ describe('showing a block chosen from search or Appears in', () => {
     showBlock(flow, 'email', 250)
 
     expect(setViewport).toHaveBeenCalledExactlyOnceWith({ x: -1180, y: 0, zoom: 2 }, { duration: 250 })
+  })
+})
+
+/*
+ * A drawing that opens with no view of its own is fitted whole. Where that fit would sit under the readable line, a phone
+ * opens the overview instead and a desk is told a word; a deep link's block is brought to a readable size. The zoom the
+ * fit would take is what those asks are decided by.
+ */
+describe('the zoom a whole fit would take', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  /** A canvas 900 by 660, with a diagram of the given size drawn on it. */
+  const drawn = (width: number, height: number) => {
+    vi.stubGlobal('document', { querySelector: (selector: string) => (selector === '.react-flow' ? { clientWidth: 900, clientHeight: 660 } : null) })
+    return { getNodes: () => [{ id: 'svc1' }], getNodesBounds: () => ({ x: 0, y: 0, width, height }) } as unknown as ReactFlowInstance
+  }
+
+  it('is none while nothing is drawn or no canvas is on the page', () => {
+    // No canvas on the page, as in a test without one.
+    vi.stubGlobal('document', { querySelector: () => null })
+    const flow = { getNodes: () => [{ id: 'svc1' }], getNodesBounds: () => ({ x: 0, y: 0, width: 1800, height: 1000 }) } as unknown as ReactFlowInstance
+    expect(fitZoomOfWhole(flow)).toBeNull()
+    // A canvas, and nothing drawn on it.
+    const empty = { getNodes: () => [], getNodesBounds: () => ({ x: 0, y: 0, width: 0, height: 0 }) } as unknown as ReactFlowInstance
+    expect(fitZoomOfWhole(empty)).toBeNull()
+  })
+
+  it('is 1 where the canvas already holds the drawing with room to spare', () => {
+    expect(fitZoomOfWhole(drawn(400, 300))).toBe(1)
+  })
+
+  it('is the fraction of the canvas a big drawing takes, under the line the desk floor stops at', () => {
+    // 740 of canvas across the drawing's 1800, with the room a fit leaves: about 41 per cent.
+    expect(fitZoomOfWhole(drawn(1800, 1000))).toBeCloseTo(740 / 1800, 5)
+    expect(fitZoomOfWhole(drawn(1800, 1000))).toBeLessThan(READABLE_FIT)
+  })
+})
+
+describe('bringing the block of a deep link into readable view on a phone', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('fits the block named, at whatever size shows it up to a readable 1', () => {
+    vi.stubGlobal('document', { querySelector: (selector: string) => (selector === '.react-flow' ? { clientWidth: 390, clientHeight: 700 } : null) })
+    const setViewport = vi.fn()
+    // The whole drawing is far bigger than the phone canvas; the block named is a small one at its edge.
+    const flow = {
+      getNodes: () => ['api', 'db'].map((id) => ({ id })),
+      getNodesBounds: (ids: string[]) => (ids.length === 1 ? { x: 1500, y: 200, width: 200, height: 64 } : { x: 0, y: 0, width: 4000, height: 2600 }),
+      setViewport,
+    } as unknown as ReactFlowInstance
+
+    fitLinkedBlock(flow, 'api')
+
+    const [{ x, y, zoom }] = setViewport.mock.calls[0]!
+    expect(x + 1500 * zoom).toBeGreaterThanOrEqual(80 - 1)
+    expect(x + 1700 * zoom).toBeLessThanOrEqual(390 - 80 + 1)
+    expect(y + 200 * zoom).toBeGreaterThanOrEqual(80 - 1)
+    expect(y + 264 * zoom).toBeLessThanOrEqual(700 - 80 + 1)
+    expect(zoom).toBeLessThanOrEqual(1)
   })
 })

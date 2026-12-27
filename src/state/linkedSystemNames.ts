@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
 import type { AuthApi } from '../io/firebaseAuth.ts'
 import { fetchTeamHead } from '../io/share.ts'
 import type { Refusal } from '../io/share.ts'
@@ -7,7 +7,6 @@ import { withToken } from '../io/withToken.ts'
 import { searchWorkspaceDirectory } from '../io/workspaceDirectory.ts'
 import type { DirectorySystem } from '../io/workspaceDirectory.ts'
 import { linkedSystemEntries } from '../model/linkedSystems.ts'
-import { ownerOf } from './directorySearch.ts'
 import { useDiagram } from './store.ts'
 
 /*

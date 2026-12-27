@@ -353,7 +353,9 @@ services:
     const said = source ?? ''
 
     expect(said).toContain('deployedRecordOf')
-    expect(said).toContain('confirmAmbiguous')
+    expect(said).toContain('useDeploymentPlan')
+    const [plan] = Object.values(import.meta.glob<string>('./../../panels/useDeploymentPlan.ts', { eager: true, query: '?raw', import: 'default' }))
+    expect(plan).toContain('confirmAmbiguous')
     expect(said).toContain('toggleIgnoredIdentity')
     expect(said).toContain('Put aside')
     expect(said).toContain('Which environment is this')

@@ -23,6 +23,7 @@
 | [build-status.md](build-status.md) | Which of the specification's stories are done, and what is not built |
 | [Diagramming UX review](diagramming-ux-review.md) | Coding agent handoff with prioritized fixes, reproduction steps and acceptance checks |
 | [accessibility-audit.md](accessibility-audit.md) | The interactive components checked against WCAG 2.2 AA, with what is fixed and what follows |
+| [portfolio.md](portfolio.md) | Review local systems and listed Workspace designs, track policy rollout and plan peak traffic |
 | [team-links.md](team-links.md) | Who can publish, how to invite teammates and how to hand over a team link |
 | [sharing-deploy.md](sharing-deploy.md) | The owner-only steps that put the share service out on Google Cloud |
 | [standalone-deploy.md](standalone-deploy.md) | Serving the editor inside a private network from the standalone bundle |

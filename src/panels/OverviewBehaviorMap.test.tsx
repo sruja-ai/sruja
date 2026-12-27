@@ -7,11 +7,10 @@ import type { ModelEdge, ModelNode } from '../model/types.ts'
 import { DEFAULT_VIEWPORT, saveSaved } from '../io/storage.ts'
 import type { Saved, StorageLike, StoredDiagram } from '../io/storage.ts'
 import { createDiagramsState, useDiagramStorage, useDiagrams } from '../state/diagrams.ts'
-import { visitOverview } from '../state/overviewNavigation.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node, savedWith, systemRecord } from '../testing/fixtures.ts'
-import { OverviewContextMap } from './OverviewContextMap.tsx'
+import { OverviewContextMap, OverviewMapDetails } from './OverviewContextMap.tsx'
 import { SystemOverview } from './SystemOverview.tsx'
 import { systemContextOf } from './systemOverview.ts'
 import type { OverviewTarget, SystemContext } from './systemOverview.ts'
@@ -39,12 +38,15 @@ type Shown = {
   className?: string
   children?: unknown
   'aria-label'?: string
+  'data-participant'?: string
   onClick?: (event: Clicked) => void
   onKeyDown?: (event: Pressed) => void
+  onMouseEnter?: (event: Clicked) => void
+  onMouseLeave?: (event: Clicked) => void
 }
 
-/** One draw, with the boxes, the joins and the named controls it attached. */
-type Drawn = { markup: string; boxes(): Shown[]; box(name: string): Shown; joins(): Shown[]; control(className: string, text: string): Shown }
+/** One draw, with the boxes, the joins, the cards and the named controls it attached. */
+type Drawn = { markup: string; boxes(): Shown[]; box(name: string): Shown; joins(): Shown[]; control(className: string, text: string): Shown; cards(): Shown[]; card(id: string): Shown }
 
 function draw(element: ReactElement): Drawn {
   const before = vi.mocked(jsxDEV).mock.calls.length
@@ -52,6 +54,7 @@ function draw(element: ReactElement): Drawn {
   const shown = vi.mocked(jsxDEV).mock.calls.slice(before).map(([tag, props]) => ({ tag, ...(props as Shown) }))
   const boxes = (): Shown[] => shown.filter((one) => one.tag === 'g' && one.role === 'button')
   const joins = (): Shown[] => shown.filter((one) => one.tag === 'path' && one.role === 'button')
+  const cards = (): Shown[] => shown.filter((one) => one.className === 'context-cards__card')
   const found = <T extends Shown>(hit: T | undefined, what: string): T => {
     if (!hit) throw new Error(`Nothing is drawn for ${what}`)
     return hit
@@ -60,7 +63,9 @@ function draw(element: ReactElement): Drawn {
     markup,
     boxes,
     joins,
+    cards,
     box: (name) => found(boxes().find((one) => one['aria-label']?.startsWith(`${name}, `)), `the box ${name}`),
+    card: (id) => found(cards().find((one) => one['data-participant'] === id), `the card ${id}`),
     control: (className, text) => found(shown.find((one) => one.className === className && one.children === text), `${className} ${text}`),
   }
 }
@@ -71,9 +76,6 @@ function pressed(on: (event: Pressed) => void, key: string): boolean {
   on({ key, preventDefault: () => void (taken = true) })
   return taken
 }
-
-/** Where a target lands, as one word. */
-const keyOf = (target: OverviewTarget): string => `${target.diagramId}:${target.blockId ?? ''}`
 
 /** A block that says its own name, the way a drawn one does. */
 const named = (id: string, type: string, name = id) => ({ ...node(id, type), name })
@@ -118,54 +120,102 @@ describe('the boxes of the context drawing', () => {
     packs,
   )
   const map = (onOpen?: (target: OverviewTarget) => void) => <OverviewContextMap context={context} systemName="Payments platform" onOpen={onOpen} />
+  const namedOne = (name: string) => context.participants.find((one) => one.name === name)!
+  // The messaging drawing, where nine joins crowd four participants: three one way, two another.
+  const messaging = systemContextOf(
+    [
+      levelled(
+        kept(
+          'msg',
+          'Messaging',
+          [named('sender', 'user', 'Sender'), named('platform', 'softwareSystem', 'Messaging'), named('carrier', 'externalSystem', 'Carrier'), named('handset', 'externalSystem', 'Handset')],
+          [
+            edge('sender', 'platform', { interaction: 'writes' }, 'j1'),
+            edge('platform', 'carrier', { interaction: 'sends' }, 'j2'),
+            edge('platform', 'carrier', { interaction: 'queues' }, 'j3'),
+            edge('platform', 'carrier', { interaction: 'retries' }, 'j4'),
+            edge('carrier', 'handset', { interaction: 'delivers' }, 'j5'),
+            edge('carrier', 'handset', { interaction: 'reports' }, 'j6'),
+            edge('handset', 'carrier', { interaction: 'acknowledges' }, 'j7'),
+            edge('carrier', 'platform', { interaction: 'answers' }, 'j8'),
+            edge('handset', 'platform', { interaction: 'reads' }, 'j9'),
+          ],
+        ),
+        'system-context',
+      ),
+    ],
+    packs,
+  )
 
-  it('opens, from a click on a box, the drawing its participant is named in', () => {
+  it('chooses a box on click, and leaves the page standing: the opening waits for its own control', () => {
     const opened: OverviewTarget[] = []
     const page = draw(map((target) => void opened.push(target)))
     expect(page.boxes()).toHaveLength(context.participants.length)
     for (const box of page.boxes()) box.onClick!({})
-    expect(opened.map(keyOf).toSorted()).toEqual(context.participants.flatMap((one) => (one.target ? [keyOf(one.target)] : [])).toSorted())
+    expect(opened).toEqual([])
   })
 
-  it('is a way in and not a fold: a second click on the same box opens the same drawing again', () => {
+  it('answers a second click on the same box by choosing it again, still without leaving', () => {
     const opened: OverviewTarget[] = []
     const page = draw(map((target) => void opened.push(target)))
     page.box('Merchant store').onClick!({})
     page.box('Merchant store').onClick!({})
-    expect(opened).toEqual([
-      { diagramId: 'top', blockId: 'store' },
-      { diagramId: 'top', blockId: 'store' },
-    ])
+    expect(opened).toEqual([])
   })
 
-  it('opens the whole drawing for the box that stands for the system, and the block where the system is one drawn', () => {
-    // No level 1 is drawn here, so one box stands for the whole shop and opens its drawing whole.
-    const shop = kept('shop', 'Shop', [named('visitor', 'user', 'Visitor'), named('web', 'service', 'Web'), named('bank', 'externalSystem', 'Bank')], [edge('visitor', 'web', {}, 'e1'), edge('web', 'bank', {}, 'e2')])
+  it('previews with the pointer through its own handler, opening nothing on the way', () => {
     const opened: OverviewTarget[] = []
-    draw(<OverviewContextMap context={systemContextOf([shop], packs)} systemName="Shop" onOpen={(target) => void opened.push(target)} />).box('Shop').onClick!({})
+    const page = draw(map((target) => void opened.push(target)))
+    const box = page.box('Card network')
+    expect(typeof box.onMouseEnter).toBe('function')
+    box.onMouseEnter!({})
+    expect(opened).toEqual([])
+    const line = page.joins()[0]!
+    expect(typeof line.onMouseEnter).toBe('function')
+    line.onMouseEnter!({})
+    expect(opened).toEqual([])
+  })
+
+  it('opens, from its explicit control, exactly the drawing the participant is named in', () => {
+    const opened: OverviewTarget[] = []
+    const details = (one: SystemContext['participants'][number]) => draw(
+      <OverviewMapDetails participant={one} joinsOf={[]} describeOf={() => ''} describeBundleOf={() => ''} onOpen={(target) => void opened.push(target)} />,
+    )
+    // No level 1 is drawn here, so one box stands for the whole shop and opens its drawing whole.
+    const shop = systemContextOf([kept('shop', 'Shop', [named('visitor', 'user', 'Visitor'), named('web', 'service', 'Web')], [edge('visitor', 'web', {}, 'e1')])], packs)
+    details(shop.participants.find((one) => one.role === 'system')!).control('overview-map__open', 'Open in diagram').onClick!({})
     expect(opened).toEqual([{ diagramId: 'shop' }])
-    // Where a level 1 is drawn, the system is a block of it as any other participant is.
-    draw(map((target) => void opened.push(target))).box('Payments platform').onClick!({})
+    // Where a level 1 is drawn, the system opens at its block, as any participant does.
+    details(namedOne('Payments platform')).control('overview-map__open', 'Open in diagram').onClick!({})
     expect(opened.at(-1)).toEqual({ diagramId: 'top', blockId: 'platform' })
   })
 
-  it('opens a focused box on Enter and on Space as a click does, and leaves every other key to the page', () => {
+  it('opens the drawing again from its control each time it is asked', () => {
+    const opened: OverviewTarget[] = []
+    const page = draw(<OverviewMapDetails participant={namedOne('Merchant store')} joinsOf={[]} describeOf={() => ''} describeBundleOf={() => ''} onOpen={(target) => void opened.push(target)} />)
+    const open = page.control('overview-map__open', 'Open in diagram')
+    open.onClick!({})
+    open.onClick!({})
+    expect(opened).toEqual([
+      { diagramId: 'top', blockId: 'store' },
+      { diagramId: 'top', blockId: 'store' },
+    ])
+  })
+
+  it('chooses a focused box on Enter and on Space as a click does, and leaves every other key to the page', () => {
     const opened: OverviewTarget[] = []
     const page = draw(map((target) => void opened.push(target)))
     for (const key of ['Enter', ' ']) expect(pressed((event) => page.box('Card network').onKeyDown!(event), key)).toBe(true)
-    expect(opened).toEqual([
-      { diagramId: 'top', blockId: 'network' },
-      { diagramId: 'top', blockId: 'network' },
-    ])
+    expect(opened).toEqual([])
     for (const key of ['Escape', 'ArrowRight', 'ArrowDown', 'Tab']) expect(pressed((event) => page.box('Card network').onKeyDown!(event), key)).toBe(false)
-    expect(opened).toHaveLength(2)
+    expect(opened).toEqual([])
   })
 
-  it('says a box opens its drawing only where a way in is given, and opens nothing where none is', () => {
+  it('says a box shows its connections here, by the same words whoever is to open it', () => {
     const withAWayIn = draw(map(() => undefined))
-    expect(withAWayIn.boxes().map((one) => one['aria-label']?.endsWith('. Open it'))).toEqual(context.participants.map(() => true))
+    expect(withAWayIn.boxes().map((one) => one['aria-label']?.endsWith('. Activate to show its connections.'))).toEqual(context.participants.map(() => true))
     const without = draw(map())
-    expect(without.boxes().map((one) => one['aria-label'])).toEqual(withAWayIn.boxes().map((one) => one['aria-label']?.slice(0, -'. Open it'.length)))
+    expect(without.boxes().map((one) => one['aria-label'])).toEqual(withAWayIn.boxes().map((one) => one['aria-label']))
     expect(() => {
       for (const box of without.boxes()) box.onClick!({})
       for (const box of without.boxes()) box.onKeyDown!({ key: 'Enter', preventDefault: () => undefined })
@@ -179,6 +229,45 @@ describe('the boxes of the context drawing', () => {
     for (const key of ['Enter', ' ']) expect(pressed((event) => page.joins()[0]!.onKeyDown!(event), key)).toBe(true)
     expect(pressed((event) => page.joins()[0]!.onKeyDown!(event), 'Escape')).toBe(false)
     expect(opened).toEqual([])
+  })
+
+  it('draws the crowded messaging map as one line per direction, and answers the keyboard on a bundled line', () => {
+    const opened: OverviewTarget[] = []
+    const page = draw(<OverviewContextMap context={messaging} systemName="Messaging" onOpen={(target) => void opened.push(target)} />)
+    expect(page.boxes()).toHaveLength(messaging.participants.length)
+    // Nine joins, three of which crowd one direction and two another: six lines are drawn.
+    expect(page.joins()).toHaveLength(6)
+    const bundled = page.joins().find((one) => one['aria-label'] === 'From Messaging to Carrier, 3 joins')!
+    for (const key of ['Enter', ' ']) expect(pressed((event) => bundled.onKeyDown!(event), key)).toBe(true)
+    bundled.onClick!({})
+    expect(opened).toEqual([])
+    expect(pressed((event) => bundled.onKeyDown!(event), 'Escape')).toBe(false)
+  })
+
+  it('answers a tap on one join of an opened list with that join, and the fold with its toggle', () => {
+    let asked: string | null = null
+    let folded = 0
+    const bundle = { id: 'sends', from: 'platform', to: 'carrier', joins: [
+      { id: 'sends', from: 'platform', to: 'carrier', label: 'sends' },
+      { id: 'queues', from: 'platform', to: 'carrier', label: 'queues' },
+      { id: 'retries', from: 'platform', to: 'carrier', label: 'retries' },
+    ] }
+    const page = draw(
+      <OverviewMapDetails
+        bundle={bundle}
+        joinsOf={[]}
+        describeOf={(one) => one.label}
+        describeBundleOf={() => 'From Messaging to Carrier, 3 joins'}
+        open
+        onChooseJoin={(id) => void (asked = id)}
+        onToggle={() => void folded++}
+      />,
+    )
+    page.control('overview-map__join-word', 'queues').onClick!({})
+    expect(asked).toBe('queues')
+    page.control('overview-map__fold', 'Hide the joins').onClick!({})
+    expect(folded).toBe(1)
+    expect(asked).toBe('queues')
   })
 })
 
@@ -219,17 +308,16 @@ describe('the context drawing standing in the page', () => {
     useUi.setState({ overview: false, viewOnly: false, overviewTab: 'home', selected: { nodes: [], edges: [] } })
   })
 
-  it('lands on the drawing a box is named in with that block picked, and again from the page once it is reopened', async () => {
+  it('stands the overview on compact cards, whose tap only shows its details here, and never leaves the page', async () => {
     openOn('pay-components')
-    draw(<SystemOverview />).box('Shopper').onClick!({})
-    await until(() => !useUi.getState().overview, 'left the page for the context')
-    expect(useDiagrams.getState()).toMatchObject({ id: 'pay-top', name: 'Payments platform' })
-    expect(useUi.getState().selected.nodes).toEqual(['shopper'])
-    visitOverview('home')
-    draw(<SystemOverview />).box('Card network').onClick!({})
-    await until(() => !useUi.getState().overview, 'left the page for the network')
-    expect(useDiagrams.getState().id).toBe('pay-top')
-    expect(useUi.getState().selected.nodes).toEqual(['network'])
+    const page = draw(<SystemOverview />)
+    // The drawing stands behind the summary until it is asked for.
+    expect(page.markup).not.toContain('overview-map__svg')
+    expect(page.markup).toContain('Show every participant')
+    page.card('pay-top:shopper').onClick!({})
+    await new Promise((resolve) => setTimeout(resolve, 40))
+    expect(useUi.getState()).toMatchObject({ overview: true, overviewTab: 'home' })
+    expect(useDiagrams.getState().id).toBe('pay-components')
   })
 
   it('opens the deeper drawing where a participant the context leaves out is drawn, with it picked', async () => {
@@ -242,12 +330,12 @@ describe('the context drawing standing in the page', () => {
     expect(useUi.getState().selected.nodes).toEqual(['psp'])
   })
 
-  it('leaves the page standing when the drawing a box is named in is no longer kept', async () => {
+  it('leaves the page standing when the drawing a participant is named in is no longer kept', async () => {
     openOn('pay-components')
-    const box = draw(<SystemOverview />).box('Shopper')
+    const page = draw(<SystemOverview />)
     // Another tab of the browser took the drawing away after the page was drawn.
     saveSaved({ ...saved, diagrams: saved.diagrams.filter((one) => one.id !== 'pay-top') }, storage)
-    box.onClick!({})
+    page.card('pay-top:shopper').onClick!({})
     await new Promise((resolve) => setTimeout(resolve, 40))
     expect(useUi.getState()).toMatchObject({ overview: true, overviewTab: 'home', selected: { nodes: [], edges: [] } })
     expect(useDiagrams.getState().id).toBe('pay-components')

@@ -231,6 +231,10 @@ describe('the move into a system, offered in the menu', () => {
 
     const withOne = renderToStaticMarkup(<SystemSwitcher initiallyOpen />)
     expect(words(withOne)).toContain('Move into a system…')
+    expect(withOne).toContain('lucide-chevron-down')
+    const positions = ['New system', 'Rename system', 'Move into a system…', 'role="separator"', 'Delete system'].map(label => withOne.indexOf(label))
+    expect(Math.min(...positions)).toBeGreaterThan(0)
+    expect(positions).toEqual([...positions].sort((a, b) => a - b))
 
     // The same menu, from the Payments system with two diagrams of its own: no offer to move.
     seed(savedWith(diagrams, { open: 'pay-root', systems: { 'sys-pay': pay, 'sys-chat': chat } }))

@@ -26,7 +26,8 @@ async function openFromLibrary(page, name) {
 
 async function chooseInLibrary(page, diagram, action) {
   await page.locator('.topbar__home').click()
-  await page.getByRole('button', { name: `Actions for ${diagram}`, exact: true }).first().click()
+  // The diagrams sidebar holds rows of the same names; the ask goes to the Library's own row.
+  await page.getByRole('dialog', { name: 'Library' }).getByRole('button', { name: `Actions for ${diagram}`, exact: true }).click()
   await page.getByRole('menuitem', { name: action, exact: true }).click()
 }
 
@@ -117,7 +118,7 @@ export async function checkUndoAcrossTabs(browser, open) {
       await zoomIn.make(page)
       await settle(page)
       await page.locator('.topbar__home').click()
-      await page.getByRole('button', { name: 'Actions for Orders', exact: true }).first().click()
+      await page.getByRole('dialog', { name: 'Library' }).getByRole('button', { name: 'Actions for Orders', exact: true }).click()
       await page.getByRole('menuitem', { name: 'Duplicate system', exact: true }).click()
       await page.waitForFunction(() => JSON.parse(localStorage.getItem('sruja')).diagrams.length === 6)
       await page.keyboard.press('Escape')

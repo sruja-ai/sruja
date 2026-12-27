@@ -136,23 +136,25 @@ export function packsOfEachSide(before: BaselineModel, after: Model, packs: read
 }
 
 /** Returns a line for each policy applied, removed or changed between two drawings. */
-export function policyChanges(before: BaselineModel, after: Model): string[] {
+export function policyChanges(before: BaselineModel, after: Model, reverse = false): string[] {
   const now = sorted(after)
   if (isText(before.keptPolicies)) {
     return before.keptPolicies === contentChecksum(now) ? [] : ['the policies changed, and the review had no room to keep which ones it was made with']
   }
   const label = ({ name, version }: PolicyRecord) => `policy ${name} ${version}`
   const then = before.keptPolicies ?? sorted(before).map((policy) => ({ ...recordOf(policy), ...checksOf(policy) }))
-  const old = new Map(then.map((record) => [record.id, record]))
-  const has = new Set(now.map((policy) => policy.id))
+  const full = now.map(recordOf)
+  const [from, to] = reverse ? [full, then] : [then, full]
+  const old = new Map(from.map((record) => [record.id, record]))
+  const has = new Set(to.map((record) => record.id))
   const uncompared = (record: PolicyRecord) => (record.rules === undefined ? ', and its earlier questions were too long to keep' : '')
   return [
-    ...now.map(recordOf).flatMap((record) => {
+    ...to.flatMap((record) => {
       const was = old.get(record.id)
       if (was === undefined) return [`${label(record)} applied`]
       if (was.checksum === record.checksum) return []
-      return [(was.version === record.version ? `${label(record)} changed under the same version` : `${label(record)} applied in place of version ${was.version}`) + uncompared(was)]
+      return [(was.version === record.version ? `${label(record)} changed under the same version` : `${label(record)} applied in place of version ${was.version}`) + (reverse ? uncompared(record) : uncompared(was))]
     }),
-    ...then.filter((record) => !has.has(record.id)).map((record) => `${label(record)} removed${uncompared(record)}`),
+    ...from.filter((record) => !has.has(record.id)).map((record) => `${label(record)} removed${reverse ? '' : uncompared(record)}`),
   ]
 }

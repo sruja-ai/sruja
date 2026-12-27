@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'vite'
+import { resumeIfLanded } from './smoke-landing.mjs'
 import { block, bundle, DOMAIN, drawing, fixture, LINK, SERVICE } from './smoke-discussion.mjs'
 
 /** Two publishers in the same workspace and a third whose dependency must stay invisible. */
@@ -35,7 +36,7 @@ export async function checkDependants(browser) {
           await route.fulfill({ status: response.status, contentType: 'application/json', body })
         })
         await page.goto(vite.resolvedUrls.local[0] + '?example=orders')
-        await page.locator('.react-flow__node').first().waitFor()
+        await resumeIfLanded(page)
         await page.evaluate(() => { window.discussionSmoke.cameFromLink(); window.discussionSmoke.signIn('ana') })
         const start = Date.now()
         await act(page.getByRole('button', { name: /^(System overview|Overview)$/ }).first())

@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
 import type { AuthApi, SignedIn } from '../io/firebaseAuth.ts'
 import type { Refusal } from '../io/share.ts'
 import { withToken } from '../io/withToken.ts'
@@ -36,9 +36,6 @@ export type DirectorySearchState = {
 }
 
 const EMPTY = { query: { words: '', team: '' }, found: null, foundFor: null, isSearching: false, refusal: null, returnToId: null }
-
-/** Names a sign-in by its account and its Workspace. */
-export const ownerOf = (who: SignedIn | null): string | null => (who === null ? null : `${who.uid} ${who.hd}`)
 
 /** Goes up with every request and every change of sign-in, so that a late answer is dropped. */
 let latest = 0

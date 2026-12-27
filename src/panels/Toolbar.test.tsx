@@ -74,7 +74,7 @@ describe('the top bar', () => {
     const bar = barButtons(renderToStaticMarkup(<Toolbar />))
 
     expect(bar.length).toBeLessThanOrEqual(7)
-    expect(bar).toEqual(['Sruja — Library', 'Undo', 'Redo', 'Present a scenario', 'Review panel', 'More'])
+    expect(bar).toEqual(['Hide diagrams', 'Sruja — Library', 'Undo', 'Redo', 'Review panel', 'More'])
   })
 
   it('names the two sides of the drawing and the overview, and marks the one on show', () => {
@@ -141,7 +141,7 @@ describe('the top bar', () => {
   it('has no Present button when there is nothing to play', async () => {
     await useDiagram.getState().open(model())
 
-    expect(barButtons(renderToStaticMarkup(<Toolbar />))).toEqual(['Sruja — Library', 'Undo', 'Redo', 'Review panel', 'More'])
+    expect(barButtons(renderToStaticMarkup(<Toolbar />))).toEqual(['Hide diagrams', 'Sruja — Library', 'Undo', 'Redo', 'Review panel', 'More'])
   })
 
   // The panel can start put away, in a window too narrow for both beside the canvas, so its button is the way to it.
@@ -177,7 +177,7 @@ describe('the top bar', () => {
     const bar = barButtons(renderToStaticMarkup(<Toolbar />))
 
     expect(bar.indexOf('Share')).toBe(bar.indexOf('Redo') + 1)
-    expect(bar.indexOf('Share')).toBe(bar.indexOf('Present a scenario') - 1)
+    expect(bar.indexOf('Share')).toBe(bar.indexOf('Review panel') - 1)
   })
 
   // The bar says Publish only to the one whose link it is: this browser published it, and a Workspace
@@ -227,7 +227,7 @@ describe('the top bar', () => {
     const html = renderToStaticMarkup(<Toolbar />)
     const bar = barButtons(html)
 
-    expect(bar).toEqual(['Sruja — Library', 'Present a scenario', 'Review panel', 'Edit diagram', 'More'])
+    expect(bar).toEqual(['Hide diagrams', 'Sruja — Library', 'Review panel', 'Edit diagram', 'More'])
   })
 
   it('keeps a phone bar to the overview, the review and More, and leaves the looking-or-drawing switch to the sheet', () => {
@@ -236,7 +236,7 @@ describe('the top bar', () => {
       useUi.setState({ viewOnly: true })
       const html = renderToStaticMarkup(<Toolbar />)
       // The overview is a button named in words now, not a telescope to decode; Review and More stay icons.
-      expect(barButtons(html)).toEqual(['Library — Orders system example', 'System overview', 'Review panel', 'More'])
+      expect(barButtons(html)).toEqual(['Hide diagrams', 'Library — Orders system example', 'System overview', 'Review panel', 'More'])
       expect(html).toContain('class="topbar__overview"')
       expect(html).toContain('<span>Overview</span>')
       expect(html).not.toContain('topbar__second')
@@ -249,7 +249,7 @@ describe('the top bar', () => {
       // Drawing in, the first row stays as it is, and a second adds the way here, where the diagram is kept, Undo and Redo.
       useUi.setState({ viewOnly: false })
       const [first, second] = renderToStaticMarkup(<Toolbar />).split('<div class="topbar__second">')
-      expect(barButtons(first!)).toEqual(['Library — Orders system example', 'System overview', 'Review panel', 'More'])
+      expect(barButtons(first!)).toEqual(['Hide diagrams', 'Library — Orders system example', 'System overview', 'Review panel', 'More'])
       expect(second).toContain('aria-label="The way here"')
       expect(second).toContain('>Browser only</span>')
       expect(barButtons(second!)).toEqual(expect.arrayContaining(['Undo', 'Redo']))
@@ -467,7 +467,7 @@ describe('the link to here under the name', () => {
     useUi.setState({ unseenWatched: 0 })
   })
 
-  const nameArea = (html: string) => html.match(/<div class="topbar__named">[\s\S]*?<\/div><\/div><div class="topbar__actions">/)?.[0] ?? ''
+  const nameArea = (html: string) => html.match(/<div class="topbar__named">[\s\S]*?<\/div><\/div><div class="lens-switch"/)?.[0] ?? ''
 
   it('stands under the name, and offers the link to here', async () => {
     const entries = new Map<string, string>()
@@ -567,18 +567,18 @@ describe('the link to here under the name', () => {
       // the live model holds (the autosave has not run) is still a change not published.
       const queued = model([node('svc1', 'service'), node('db1', 'database'), node('queue1', 'queue')], [edge('svc1', 'db1')])
       useDiagram.setState({ model: queued })
-      expect(said()).toContain('Team link · version 4 · 1 change not published')
+      expect(said()).toContain('Local draft · 1 change from Team v4')
 
       // A technology edited on a block whose id kept is a change too, though nothing was added.
       const postgres = model([{ ...node('svc1', 'service'), props: { technology: 'Postgres' } }, node('db1', 'database')], [edge('svc1', 'db1')])
       useDiagram.setState({ model: postgres })
-      expect(said()).toContain('Team link · version 4 · 1 change not published')
+      expect(said()).toContain('Local draft · 1 change from Team v4')
 
       // The drawing's own words are part of it: a comment written beside it went nowhere until a
       // publish, and the count says so however little the drawing itself moved.
       const commented = { ...postgres, comments: [{ id: 'cm1', target: 'svc1', author: 'Ana', at: '2026-12-17T10:00:00.000Z', text: 'Two replicas now.' }] }
       useDiagram.setState({ model: commented })
-      expect(said()).toContain('Team link · version 4 · 2 changes not published')
+      expect(said()).toContain('Local draft · 2 changes from Team v4')
 
       // What the publish takes along goes with the drawing whole: a diagram checked, a question put
       // aside, a level moved — none of it moves the blocks, and none of it reads as gone out. The
@@ -586,17 +586,17 @@ describe('the link to here under the name', () => {
       // never says "the latest" over them. Each stands alone on the drawing as it went out.
       const checked = { ...base, checked: { by: 'Ana', at: '2026-12-17T11:00:00.000Z' } }
       useDiagram.setState({ model: checked })
-      expect(said()).toContain('Team link · version 4 · unpublished changes')
+      expect(said()).toContain('Local draft · Unpublished changes from Team v4')
       expect(said()).not.toContain('the latest')
 
       const dismissed = { ...base, dismissed: ['core-db-no-replica:db1'] }
       useDiagram.setState({ model: dismissed })
-      expect(said()).toContain('Team link · version 4 · unpublished changes')
+      expect(said()).toContain('Local draft · Unpublished changes from Team v4')
       expect(said()).not.toContain('the latest')
 
       const levelled = { ...base, level: 'containers' as const }
       useDiagram.setState({ model: levelled })
-      expect(said()).toContain('Team link · version 4 · unpublished changes')
+      expect(said()).toContain('Local draft · Unpublished changes from Team v4')
       expect(said()).not.toContain('the latest')
 
       // A drawing kept here that never went out is unpublished too: a child beneath this diagram,
@@ -616,7 +616,7 @@ describe('the link to here under the name', () => {
         },
         storage,
       )
-      expect(said()).toContain('Team link · version 4 · unpublished changes')
+      expect(said()).toContain('Local draft · Unpublished changes from Team v4')
       expect(said()).not.toContain('the latest')
     } finally {
       vi.unstubAllGlobals()
@@ -765,7 +765,7 @@ describe('the link to here under the name', () => {
       // count says what has not gone out, and "the latest" is never said over it.
       useDiagram.getState().removeElements(['svc1', 'db1'], ['svc1->db1'])
       expect(useDiagram.getState().model.nodes).toHaveLength(0)
-      expect(said()).toContain('Team link · version 4 · 3 changes not published')
+      expect(said()).toContain('Local draft · 3 changes from Team v4')
       expect(said()).not.toContain('the latest')
 
       // The deletion taken back, the drawing is what went out again.
@@ -785,7 +785,7 @@ describe('the link to here under the name', () => {
       save()
       await reload()
       expect(useDiagram.getState().model.nodes).toHaveLength(0)
-      expect(said()).toContain('Team link · version 4 · 3 changes not published')
+      expect(said()).toContain('Local draft · 3 changes from Team v4')
       expect(said()).not.toContain('the latest')
 
       // A canvas that holds nothing before any diagram has been put on it is a page still bringing
@@ -793,7 +793,7 @@ describe('the link to here under the name', () => {
       // emptied drawing the last save carried, so that is what the count reads.
       useDiagram.setState(createInitialState(), true)
       expect(useDiagram.getState().putOnScreen).toBe(false)
-      expect(said()).toContain('Team link · version 4 · 3 changes not published')
+      expect(said()).toContain('Local draft · 3 changes from Team v4')
       expect(said()).not.toContain('the latest')
     } finally {
       vi.unstubAllGlobals()
@@ -933,7 +933,7 @@ describe('the link to here under the name', () => {
 
       // The overview on screen agrees with the link; the child beneath it does not — a queue came,
       // and the connection to it. "The latest" would be a lie said over changes the team has not got.
-      expect(said()).toContain('Team link · version 4 · 2 changes not published')
+      expect(said()).toContain('Local draft · 2 changes from Team v4')
     } finally {
       vi.unstubAllGlobals()
     }

@@ -31,6 +31,7 @@ import { useWhereItLives } from './whereItLives.ts'
  * diagram's Properties: none of them are copied here.
  */
 
+const PortfolioSheet = lazyPart(() => import('./PortfolioSheet.tsx').then(part => ({ default: part.PortfolioSheet })))
 const ProjectBrowser = lazyPart(() => import('./ProjectBrowser.tsx').then(part => ({ default: part.ProjectBrowser })))
 
 const NeedsAttentionCount = lazy<(props: { onSummary: (summary: string) => void }) => React.ReactNode>(() => import('./NeedsAttention.tsx').then((part) => ({ default: part.NeedsAttentionCount }), () => ({ default: () => null })))
@@ -54,6 +55,8 @@ const openerOf = (focused: HTMLElement | null): HTMLElement | null =>
 function LibrarySheet() {
   const close = () => useUi.getState().setLibrary(false)
   const [summary, setSummary] = useState('')
+  const [portfolio, setPortfolio] = useState(false)
+  const direct = useUi(state => state.allSystems)
   const [browse, setBrowse] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const linkedFile = useDiagrams((state) => state.file)
@@ -79,6 +82,18 @@ function LibrarySheet() {
     close()
   }
 
+  if (portfolio || direct) {
+    const back = () => {
+      if (direct) return close()
+      setPortfolio(false)
+      requestAnimationFrame(() => document.getElementById('library-portfolio')?.focus())
+    }
+    return (
+      <Suspense fallback={<Dialog title="All systems" onClose={back}>Loading…</Dialog>}>
+        <PortfolioSheet onClose={back} renderUnavailable={notice => <Dialog title="All systems" onClose={back}>{notice}</Dialog>} />
+      </Suspense>
+    )
+  }
   if (browse) {
     return (
       <Dialog title="Local project" wide onClose={close} opener={openerOf}>
@@ -116,9 +131,12 @@ function LibrarySheet() {
         {teamLinksOn && WaitingReviews && <Suspense fallback={null}><WaitingReviews /></Suspense>}
 
         {summary && <p role="status" className="dialog__text">{summary}</p>}
-        <button id="library-needs-attention" type="button" className="button" onClick={() => useUi.getState().setNeedsAttention(true)}>
-          Needs attention<Suspense fallback={null}><NeedsAttentionCount onSummary={setSummary} /></Suspense>
-        </button>
+        <div className="library__opens">
+          <button id="library-portfolio" type="button" className="library__action button" onClick={() => setPortfolio(true)}>System portfolio</button>
+          <button id="library-needs-attention" type="button" className="library__action button" onClick={() => useUi.getState().setNeedsAttention(true)}>
+            Needs attention<Suspense fallback={null}><NeedsAttentionCount onSummary={setSummary} /></Suspense>
+          </button>
+        </div>
 
         <OnThisDevice onDone={close} />
 
@@ -225,6 +243,7 @@ function NewActions({ create }: { create: (name?: string, samePacks?: boolean) =
 
 /** The diagrams kept in this browser: the open one first, then the recent order, then the rest. */
 function OnThisDevice({ onDone }: { onDone: () => void }) {
+  const [search, setSearch] = useState('')
   const listing = useDiagrams((state) => state.listing)
   const openId = useDiagrams((state) => state.id)
   const viewOnly = useUi((state) => state.viewOnly)
@@ -276,9 +295,28 @@ function OnThisDevice({ onDone }: { onDone: () => void }) {
   const seen = new Set(placed.map(({ row }) => row.id))
   for (const row of rows) if (!seen.has(row.id)) placed.push({ row, depth: 0 })
 
+  const term = search.trim().toLowerCase()
+  const visible = term ? placed.filter(({ row }) =>
+    row.name.toLowerCase().includes(term) || contextOf.get(row.id)?.toLowerCase().includes(term)) : placed
+
   return (
     <section className="library__section">
       <h3 className="help__heading">On this device</h3>
+      {rows.length > 0 && (
+        <input id="library-search" type="search" className="text-input" aria-label="Search diagrams on this device"
+          placeholder="Search diagrams or systems" value={search}
+          onChange={event => setSearch(event.target.value)}
+          onKeyDown={event => {
+            if (event.key === 'Escape' && search) {
+              event.preventDefault()
+              event.stopPropagation()
+              setSearch('')
+            }
+          }} />
+      )}
+      {term && <p role="status" className="share__note">{visible.length
+        ? visible.length + (visible.length === 1 ? ' diagram found' : ' diagrams found')
+        : 'No diagrams found on this device.'}</p>}
       {(phone || viewOnly) && <p className="library__where">{said.words}</p>}
       {phone && (
         <>
@@ -298,8 +336,8 @@ function OnThisDevice({ onDone }: { onDone: () => void }) {
         <p className="share__note">No diagrams kept here yet. New, or an example below, begins one.</p>
       ) : (
         <ul className="library__diagrams">
-          {placed.map(({ row, depth }) => (
-            <DiagramRow key={row.id} row={row} current={row.id === openId} context={contextOf.get(row.id)} depth={depth} onDone={onDone} />
+          {visible.map(({ row, depth }) => (
+            <DiagramRow key={row.id} row={row} current={row.id === openId} context={contextOf.get(row.id)} depth={term ? 0 : depth} onDone={onDone} />
           ))}
         </ul>
       )}

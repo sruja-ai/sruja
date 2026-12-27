@@ -13,10 +13,10 @@ export type ReaderChange<T> = (tx: ShareTransaction, current: ShareRecord, data:
  * again under the same id, or have been closed to them since the request was let in. Returns false, and writes nothing,
  * where they may not.
  */
-export function withReader<T>(db: ShareDb, clock: () => Date, id: string, link: LinkIdentity, uid: string, change: ReaderChange<T>, fields?: 'summary'): Promise<T | false> {
+export function withReader<T>(db: ShareDb, clock: () => Date, id: string, link: LinkIdentity, uid: string, change: ReaderChange<T>, mode?: 'summary' | 'start'): Promise<T | false> {
   return db.runTransaction(async (tx) => {
     const doc = db.collection('shares').doc(id)
-    const data = fields === 'summary'
+    const data = mode === 'summary'
       ? (await tx.getAll(doc, { fieldMask: [...SUMMARY_FIELDS, 'version'] }))[0]!.data()
       : (await tx.get(doc)).data?.()
     const now = clock()
@@ -24,5 +24,5 @@ export function withReader<T>(db: ShareDb, clock: () => Date, id: string, link: 
     const current = fromData(id, data)
     if (!mayRead(current, uid)) return false
     return change(tx, current, data, now)
-  })
+  }, mode === 'start' ? 'single-read' : undefined)
 }

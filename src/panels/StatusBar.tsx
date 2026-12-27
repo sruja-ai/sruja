@@ -1,3 +1,5 @@
+import { useDiagramCounts } from '../state/systemReview.ts'
+import { questionWords, blockerWords } from '../io/reviewCounts.ts'
 import { ExternalLink, Star } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
 import type { MouseEvent, ReactNode } from 'react'
@@ -31,13 +33,14 @@ const showsReview = (state: Pick<UiState, 'panelOpen' | 'tab'>): boolean => stat
 export function StatusBar() {
   const model = useDiagram((state) => state.model)
   const packs = useDiagram((state) => state.packs)
-  const questions = useDiagram((state) => state.findings.length)
+  const counts = useDiagramCounts()
+  const { questions } = counts
   // What the whole system asks, read from the same walk the review reads: a diagram's rules are
   // asked once, wherever the count is looked at. Said beside the diagram's own only where it is
   // not the same number again.
   const system = useSystemReview(true)
   const inSystem = system.diagrams.length > 0 && system.total !== questions ? system.total : null
-  const inOtherDiagrams = inSystem !== null && inSystem > questions ? inSystem - questions : null
+  const systemWords = inSystem === null ? null : questionWords(system.counts) + ' in system'
   const selected = useUi((state) => state.selected.nodes.length + state.selected.edges.length)
   const overlaps = useOverlaps()
   const overlapped = useMemo(() => overlappingIds(overlaps), [overlaps])
@@ -65,6 +68,7 @@ export function StatusBar() {
     const byKeys = event.detail === 0
     const ui = useUi.getState()
     const showing = showsReview(ui)
+    ui.setReviewScope('diagram')
     ui.showReview()
     // Where the review is on show already, nothing opens for the effect above to see, so the focus is taken now. Nothing
     // is left waiting: it would take the focus at the next opening by hand.
@@ -75,7 +79,7 @@ export function StatusBar() {
     focusReview.current = byKeys
   }
 
-  const said = count(questions, 'question')
+  const said = questionWords(counts)
   // The review covers the diagram on a phone, so the way to it says what a press does instead of only counting.
   const labelled = compactReview && questions > 0 && !reviewShowing
   const toQuestions = (
@@ -83,7 +87,7 @@ export function StatusBar() {
       type="button"
       id="review-trigger"
       className={labelled ? 'button' : questions > 0 ? 'statusbar__count statusbar__questions' : 'statusbar__count'}
-      title="The questions the review asks. Click to see them."
+      title={counts.proven + counts.unverified ? said + " · CI blockers · " + blockerWords(counts) : "The questions the review asks. Click to see them."}
       onClick={toReview}
     >
       {labelled ? `See ${said}` : said}
@@ -97,10 +101,10 @@ export function StatusBar() {
           <span className="statusbar__totals">
             {count(tally.blocks, 'block')}
             {tally.notes > 0 && ` · ${count(tally.notes, 'note')}`} · {count(model.edges.length, 'connection')}
-            {labelled && inOtherDiagrams !== null && (
-              <span className="statusbar__system" title="Open questions in other diagrams of this system.">
+            {labelled && systemWords && (
+              <span className="statusbar__system" title="Whole system, including this diagram.">
                 {' · '}
-                {count(inOtherDiagrams, 'more question')} in other diagrams
+                {systemWords}
               </span>
             )}
           </span>
@@ -110,7 +114,7 @@ export function StatusBar() {
           {!labelled && inSystem !== null && (
             <span className="statusbar__system" title="What the whole system asks, every diagram of it together.">
               {' · '}
-              {inSystem} in system
+              {systemWords}
             </span>
           )}
         </span>

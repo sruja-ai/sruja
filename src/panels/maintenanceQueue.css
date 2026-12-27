@@ -1,0 +1,131 @@
+/* The styles of the maintenance queue beside what overview.css and the form styles already say:
+   one compact list, filters that wrap, and reason presses that stay readable at every width. */
+
+.queue {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.queue summary {
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  padding-block: var(--space-8);
+}
+
+.queue__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
+
+.queue__filter {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel-quiet);
+  padding: var(--space-4) var(--space-6);
+  font-size: var(--text-xs);
+  color: var(--ink-700);
+  cursor: pointer;
+}
+
+.queue__filter[aria-pressed='false'] {
+  text-decoration: line-through;
+  background: transparent;
+}
+
+.queue__lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.queue__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-6) var(--space-12);
+  padding: var(--space-6) 0;
+  border-top: 1px solid var(--line);
+}
+
+.queue__what {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-6) var(--space-12);
+  min-width: 0;
+}
+
+.queue__drawing {
+  color: var(--ink-900);
+  font-size: var(--text-s);
+  font-weight: var(--weight-medium);
+}
+
+.queue__system,
+.queue__counts {
+  color: var(--ink-500);
+  font-size: var(--text-xs);
+}
+
+.queue__reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
+
+.queue__reason {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-s);
+  background: var(--panel);
+  padding: var(--space-4) var(--space-6);
+  font-size: var(--text-xs);
+  color: var(--accent);
+  cursor: pointer;
+  text-align: left;
+}
+
+.queue__reason:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.queue__partial,
+.queue__empty {
+  margin: 0;
+  color: var(--ink-500);
+  font-size: var(--text-s);
+}
+
+.queue__partial {
+  color: var(--ink-700);
+}
+
+.queue__more {
+  align-self: flex-start;
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  cursor: pointer;
+  font-size: var(--text-s);
+}
+
+/* On a phone the what and the reasons stack, and the reasons wrap under the name. */
+@media (width < 720px) {
+  .queue__reason,
+  .queue__more,
+  .queue__filter {
+    min-height: var(--space-44);
+  }
+
+  .queue__line {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

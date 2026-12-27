@@ -10,10 +10,15 @@ export const cardOf = (page, question, about) =>
     .filter({ has: page.locator('.finding__question', { hasText: question }) })
     .filter({ has: page.locator('.finding__target', { hasText: about }) })
 
-/** Opens the order example with its review on show. A phone shows the diagram first, and its button leads to the questions. */
+/** Opens the order example with its review on show. A phone opens the example as its system overview (#932), resumes the drawing, and its button leads to the questions. */
 export async function openExampleReview(page, activate) {
   await activate(page.getByRole('button', { name: 'Try a review', exact: true }))
-  if (page.viewportSize().width < 600) await activate(page.getByRole('button', { name: 'See 9 questions', exact: true }))
+  if (page.viewportSize().width < 600) {
+    await page.locator('.ovpage').waitFor()
+    await activate(page.getByRole('button', { name: /Resume diagram/ }))
+    await page.locator('.ovpage').waitFor({ state: 'detached' })
+    await activate(page.getByRole('button', { name: 'See 9 questions', exact: true }))
+  }
 }
 
 /** The markup of a status in the review: what is said of the question the review left from. */

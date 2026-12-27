@@ -54,7 +54,12 @@ function Discussion({ share, origin, title, threadId }: { share: string; origin?
   const resolved = feedback?.threads.filter((thread) => thread.resolved) ?? []
   // Someone else can resolve a thread while this person writes a reply to it. It stays here until they send or cancel it.
   const openOrDrafted = feedback?.threads.filter((thread) => !thread.resolved || discussionDraft(replyPlace(share, thread.id)) !== '') ?? []
-  const threads = shown === 'open' ? openOrDrafted : resolved
+  const [search, setSearch] = useState('')
+  const words = search.trim().toLowerCase()
+  const visible = shown === 'open' ? openOrDrafted : resolved
+
+  const threads = visible.filter(t => !words || [t.words, t.followUp?.task?.owner ?? '', t.followUp?.task?.text ?? '',
+    ...t.messages.flatMap(m => [m.by, m.text])].some(value => value.toLowerCase().includes(words)))
 
   // The list to begin with is chosen once. The thread can be resolved while it is on show, and must not take the list with it.
   if (feedback && chosen === null) setChosen(shown)
@@ -101,6 +106,7 @@ function Discussion({ share, origin, title, threadId }: { share: string; origin?
       <p className="share__note">
         Questions and answers between the people who can open this team link. They stay with the link, not in the diagram, and do not count as review answers or approval.
       </p>
+      {feedback && <input className="text-input" name="discussion-search" type="search" aria-label="Search threads" placeholder="Search topic, author, owner or task" value={search} onChange={event => setSearch(event.target.value)} />}
       <div ref={filters} className="discussion__bar">
         {feedback && (
           <Segmented
@@ -124,7 +130,7 @@ function Discussion({ share, origin, title, threadId }: { share: string; origin?
       <p className="visually-hidden" role="status">{moved}</p>
       {feedback && threadId !== undefined && !asked && <p className="share__note" role="status">The thread you chose is no longer in this discussion.</p>}
       {feedback && origin && <DiscussionAsk key={`ask ${uid}`} origin={origin} linkMadeAt={feedback.linkMadeAt} onSent={() => setChosen('open')} />}
-      {feedback && <Threads key={uid} share={share} onAnswer={refresh} onMoved={onMoved} onOpenPlace={onOpenPlace} openingId={opening?.id ?? null} onLateReplyClosed={onLateReplyClosed} threads={threads} askedId={threadId} landOn={landOn} nothing={shown === 'open' ? 'No open threads.' : 'Nothing is resolved yet.'} />}
+      {feedback && <Threads key={uid} share={share} onAnswer={refresh} onMoved={onMoved} onOpenPlace={onOpenPlace} openingId={opening?.id ?? null} onLateReplyClosed={onLateReplyClosed} threads={threads} askedId={threadId} landOn={landOn} nothing={words ? 'No matching threads.' : shown === 'open' ? 'No open threads.' : 'Nothing is resolved yet.'} />}
     </div>
   )
 }

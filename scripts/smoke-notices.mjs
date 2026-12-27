@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'vite'
+import { resumeIfLanded } from './smoke-landing.mjs'
 import { fixture, LINK, SERVICE, startService } from './smoke-discussion.mjs'
 
 const SWITCHES = ['VITE_TEAM_DISCUSSION', 'VITE_DISCUSSION_NOTICES']
@@ -27,10 +28,11 @@ async function join(browser, url, service, uid, phone) {
   person.reload = async () => {
     const heard = page.waitForResponse((response) => response.url().endsWith('/me/notices'))
     await page.goto(`${url}?example=orders`)
-    await page.locator('.react-flow__node').first().waitFor()
+    await resumeIfLanded(page)
     await heard
   }
   await page.goto(`${url}?example=orders`)
+  await resumeIfLanded(page)
   await page.evaluate((who) => window.discussionSmoke.signIn(who), uid)
   return person
 }

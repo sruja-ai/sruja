@@ -1,6 +1,6 @@
 import type { WaitingReview } from '../io/linkReview.ts'
 import type { Model } from '../model/types.ts'
-import { useDiagrams } from '../state/diagrams.ts'
+import { localIdOf, useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import type { UiState } from '../state/ui.ts'
@@ -18,19 +18,29 @@ const isOnShow = (share: string, version: number): boolean =>
  * Closing the sheet first cancels the opening. The sheet is closed in the end also where the version was refused, since
  * it would cover the message that says why. Returns whether the version is on show.
  */
-async function openFromSheet(share: string, version: number, isOpen: (ui: UiState) => boolean, close: (ui: UiState) => void): Promise<boolean> {
+async function openFromSheet(share: string, version: number, isOpen: (ui: UiState) => boolean, close: (ui: UiState) => void, current = () => true, diagram?: string): Promise<boolean> {
   let isWanted = true
   const stopWatching = useUi.subscribe((ui) => { if (!isOpen(ui)) isWanted = false })
   try {
-    const id = await openVersionAt(share, version, undefined, { isWanted: () => isWanted })
+    const previous = new Set(useDiagrams.getState().listing.map(item => item.id))
+    const wanted = () => isWanted && current()
+    const land = diagram === undefined ? undefined : async () => {
+      if (!diagram || !wanted()) return
+      const target = localIdOf(diagram)
+      const state = useDiagrams.getState()
+      if (previous.has(target) || !state.listing.some(item => item.id === target)) throw new Error('Missing diagram')
+      if (state.id !== target) await state.open(target, { history: 'replace' })
+      if (useDiagrams.getState().id !== target) throw new Error('Could not open diagram')
+    }
+    const id = await openVersionAt(share, version, undefined, { isWanted: wanted, ...(land && { land }) })
     if (id !== null) openedCopy = { share, version, id, model: useDiagram.getState().model }
     return id !== null
   } catch {
-    if (isWanted) useUi.getState().toast('error', 'Could not open that published version. Try again later.')
+    if (isWanted && current()) useUi.getState().toast('error', 'Could not open that published version. Try again later.')
     return false
   } finally {
     stopWatching()
-    if (isWanted) close(useUi.getState())
+    if (isWanted && current()) close(useUi.getState())
   }
 }
 
@@ -46,8 +56,13 @@ export async function openReviewedVersion(share: string, version: number, action
   if (action === 'decide') useUi.getState().toast('info', `This is version ${version}. When you are ready, choose More, then Version review, to decide.`)
 }
 
+/** Open the version a portfolio row describes, even when the local working copy has diverged. */
+export function openScannedVersion(id: string, version: number, current: () => boolean, diagram?: string) {
+  return openFromSheet(id, version, (ui) => ui.library, (ui) => ui.setLibrary(false), current, diagram)
+}
+
 /** Opens a version that waits for this person, from the Library, with its review in front of it. */
-export async function openWaitingReview({ id, version }: WaitingReview): Promise<void> {
-  const isShown = await openFromSheet(id, version, (ui) => ui.library, (ui) => ui.setLibrary(false))
+export async function openWaitingReview({ id, version }: Pick<WaitingReview, 'id' | 'version'>, current = () => true): Promise<void> {
+  const isShown = await openScannedVersion(id, version, current)
   if (isShown) useUi.getState().setVersionReview(true)
 }

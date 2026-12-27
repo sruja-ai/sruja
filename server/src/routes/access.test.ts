@@ -357,12 +357,12 @@ describe('who can ask about access', () => {
     expect((await call({ ...ben, signInProvider: 'password' }, 'GET', '/access')).status).toBe(401)
   })
 
-  it('refuses what is not a change it knows, more than twenty publishers, and too many requests', async () => {
+  it('refuses what is not a change it knows, more than 100 publishers, and too many requests', async () => {
     const { call, ask } = await world()
     for (const asked of [{}, [], { action: 'own' }, { action: 'invite' }, { action: 'invite', email: 4 }, { action: 'invite', email: 'ben' }, { action: 'invite', email: 'a@b c' }, { action: 'invite', email: ana.email }, { action: 'offer', email: ana.email }, { action: 'invite', email: `${'a'.repeat(2_000)}@acme.example` }]) {
       expect((await call(ana, 'POST', '/access', asked)).status, JSON.stringify(asked).slice(0, 60)).toBe(400)
     }
-    for (let n = 0; n < 20; n += 1) expect((await ask(ana, { action: 'invite', email: `p${n}@acme.example` })).status).toBe(200)
+    for (let n = 0; n < 100; n += 1) expect((await ask(ana, { action: 'invite', email: `p${n}@acme.example` })).status).toBe(200)
     expect(await ask(ana, { action: 'invite', email: 'one-more@acme.example' })).toEqual({ status: 400, body: { error: 'full' } })
     const limit = vi.fn().mockResolvedValue({ success: false })
     expect((await call(ana, 'POST', '/access', { action: 'withdraw' }, {}, { UPLOADS: { limit } })).status).toBe(429)
@@ -420,13 +420,13 @@ describe('who can ask about access', () => {
     expect((await access(ana)).owned).toEqual({ publishers: [], changes: [], audience: 'workspace', readers: [] })
   })
 
-  it('keeps the last fifty changes', async () => {
+  it('keeps the last 150 changes', async () => {
     const { ask, access } = await world()
-    for (let n = 0; n < 30; n += 1) {
+    for (let n = 0; n < 80; n += 1) {
       await ask(ana, { action: 'offer', email: `p${n}@acme.example` })
       await ask(ana, { action: 'withdraw' })
     }
-    expect((await access(ana)).owned.changes).toHaveLength(50)
+    expect((await access(ana)).owned.changes).toHaveLength(150)
   })
 })
 
@@ -573,7 +573,7 @@ describe('a change on the access a person was shown', () => {
     expect(sent.body.owned.readers).toEqual([{ email: ben.email, bound: false }])
     expect(sent.body.owned.changes.map((one: { kind: string }) => one.kind).slice(0, 2)).toEqual([action === 'invite' ? 'invited' : 'offered', 'named-reader'])
     expect(await access(ben)).toMatchObject(action === 'invite' ? { part: 'invited' } : { offeredBy: ana.email })
-    for (let n = 0; n < 19; n += 1) await ask(ana, { action: 'add-reader', email: `p${n}@acme.example` })
+    for (let n = 0; n < 99; n += 1) await ask(ana, { action: 'add-reader', email: `p${n}@acme.example` })
     expect(await askOn(ana, await revision(ana), { action, email: cat.email! })).toEqual({ status: 400, body: { error: 'readers-full' } })
     expect(JSON.stringify((await access(ana)).owned)).not.toContain(cat.email)
   })

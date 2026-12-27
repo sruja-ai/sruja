@@ -1,3 +1,4 @@
+import { reviewCounts, questionWords } from '../io/reviewCounts.ts'
 import { Info } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
 import { overlappingIds, separateOverlaps } from '../model/overlaps.ts'
@@ -65,15 +66,17 @@ export function Findings() {
     const answeredKeys = new Set((model.comments ?? []).map((comment) => comment.target))
     const included = runRules(model, packs, { includeDismissed: true })
     const cardOf = new Map<string, string>()
-    for (const question of mergeFindings(included)) {
+    const all = mergeFindings(included)
+    const counts = reviewCounts(all)
+    for (const question of all) {
       const key = questionKey(question)
       for (const finding of question.findings) cardOf.set(findingKey(finding), key)
     }
     return {
       putAside: included.filter((finding) => dismissed.has(findingKey(finding))),
       answered: included.filter((finding) => !dismissed.has(findingKey(finding)) && answeredKeys.has(cardOf.get(findingKey(finding)) ?? '')),
-      broken: included.filter((finding) => finding.kind === 'invariant' && finding.outcome !== 'unverified').length,
-      toConfirm: included.filter((finding) => finding.kind === 'invariant' && finding.outcome === 'unverified').length,
+      broken: counts.proven,
+      toConfirm: counts.unverified,
     }
   }, [model, packs])
   // An empty canvas with nothing recorded has nothing to filter. The scope stays while another diagram of the system asks something.
@@ -210,8 +213,9 @@ export function Findings() {
             still blocks on it, which the list below no longer says. */}
         {scope === 'diagram' && showSummary && (
           <ReviewSummary
+            summary={questionWords(reviewCounts(openCards))}
             findings={displayedOpen}
-            deploymentCount={view === 'conceptual' ? deploymentOpen.length : 0}
+            deploymentCount={view === 'conceptual' ? deploymentCards.length : 0}
             broken={broken}
             toConfirm={toConfirm}
             blockerAction={blockerAction}
@@ -227,8 +231,8 @@ export function Findings() {
 
       {scope === 'diagram' && open.length === 0 && <EmptyReview text={emptyReview(model, putAside.length)} />}
 
-      {scope === 'diagram' && view === 'conceptual' && conceptualOpen.length === 0 && deploymentOpen.length > 0 && (
-        <EmptyReview text={`No design questions right now. ${deploymentOpen.length} about running it ${deploymentOpen.length === 1 ? 'is' : 'are'} grouped below.`} />
+      {scope === 'diagram' && view === 'conceptual' && conceptualOpen.length === 0 && deploymentCards.length > 0 && (
+        <EmptyReview text={`No design questions right now. ${deploymentCards.length} about running it ${deploymentCards.length === 1 ? 'is' : 'are'} grouped below.`} />
       )}
 
       {scope === 'system' && <WholeSystem system={system} focus={focus} />}
@@ -276,9 +280,9 @@ export function Findings() {
       ))}
 
       {scope === 'diagram' && <><TurnedOffQuestions /><OtherRecords /></>}
-      {scope === 'diagram' && view === 'conceptual' && deploymentOpen.length > 0 && (
+      {scope === 'diagram' && view === 'conceptual' && deploymentCards.length > 0 && (
         <DeploymentAssumptions
-          count={deploymentOpen.length}
+          count={deploymentCards.length}
           expanded={deploymentShown}
           cards={deploymentCards}
           model={model}
@@ -354,7 +358,7 @@ export function Findings() {
       {scope === 'diagram' && putAside.length > 0 && (
         <section className="review__aside" data-section="aside">
           <button type="button" className="link-button" aria-expanded={asideShown} onClick={toggleAside}>
-            {asideShown ? 'Hide' : 'Show'} {putAside.length} put aside
+            {asideShown ? 'Hide' : 'Show'} {asideCards.length} put aside
           </button>
           {asideShown && (
             <ul className="review__list">

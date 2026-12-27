@@ -71,6 +71,13 @@ describe('the link of a share', () => {
     expect(linkTo(`https://sruja.ai/?system=s1&diagram=d1`, { id: ID, key: null })).toBe(`https://sruja.ai/#s=${ID}`)
   })
 
+  it.each(['about', 'questions', 'changes'] as const)('shares %s only with the target in the fragment', lens => {
+    const link = linkToHere('https://sruja.ai/?system=mine&diagram=local&lens=changes&overview=review', { id: ID, key: KEY }, { diagram: 'f1', block: 'b1', lens })!
+    expect(new URL(link).search).toBe('')
+    expect(linkTargetIn(new URL(link).hash)).toEqual({ diagram: 'f1', block: 'b1', lens })
+    expect(linkTargetIn('#d=f1&lens=unknown')).toEqual({ diagram: 'f1' })
+  })
+
   it('names the system the diagram belongs to, when it is given', () => {
     const link = linkToHere('https://sruja.ai/', { id: ID, key: KEY }, { diagram: 'f1', block: 'b1', system: 's1' })
     expect(link).toBe(`https://sruja.ai/#s=${ID}&k=${KEY}&sys=s1&d=f1&b=b1`)

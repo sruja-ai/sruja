@@ -133,7 +133,7 @@ describe('the actions of a question card', () => {
     putAside = false
     const several = panel.draw()
     expect(buttonSaying(several, 'Answer')).toContain('aria-label="Answer these with a comment"')
-    expect(buttonSaying(several, 'Put aside')).toContain(`aria-label="Put these ${question.findings.length} questions aside"`)
+    expect(buttonSaying(several, 'Put aside')).toContain(`aria-label="Put this question aside in ${question.findings.length} places"`)
 
     putAside = true
     const aside = panel.draw()

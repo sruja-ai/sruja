@@ -4,6 +4,7 @@ import type { Move, Size } from '../model/ops.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import type { DiagramFlowNode, LinkFlowEdge } from './toFlow.ts'
+import { requestRemoval } from './remove.ts'
 
 /** The changes of the canvas library, handed over to the diagram store: what moved, was resized, was picked or is gone. */
 export function useCanvasChangeHandlers() {
@@ -38,7 +39,7 @@ export function useCanvasChangeHandlers() {
 
     if (moves.length > 0) diagram.gestureMove(moves)
     for (const { id, size } of resizes) diagram.gestureResize(id, size)
-    if (removals.length > 0) diagram.removeElements(removals, [])
+    if (removals.length > 0) requestRemoval(removals, [])
     // A move that is not part of a drag or a resize (a nudge with the arrow keys) is one step on its own.
     if (moveEnded && !wasGesturing) diagram.endGesture()
   }, [])

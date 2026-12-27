@@ -466,6 +466,22 @@ describe('the diagram store', () => {
     now().endGesture()
   })
 
+  it('settles several block heights in one store update and skips removed blocks', () => {
+    now().addBlock('service', { x: 0, y: 0 })
+    now().addBlock('database', { x: 320, y: 0 })
+    const updates: number[] = []
+    const unsubscribe = useDiagram.subscribe(() => updates.push(1))
+    try {
+      now().settleBlocks(new Map([['svc1', 96], ['db1', 104], ['missing', 80]]))
+    } finally {
+      unsubscribe()
+    }
+    expect(updates).toHaveLength(1)
+    expect(now().model.layout.svc1?.h).toBe(96)
+    expect(now().model.layout.db1?.h).toBe(104)
+    expect(now().model.layout.missing).toBeUndefined()
+  })
+
   it('records a resize as one step', () => {
     now().addBlock('service', { x: 0, y: 0 })
 

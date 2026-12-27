@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { diagramLabel } from './diagramSidebarState.ts'
 import { MapTreeRow } from './MapTreeRow.tsx'
 
 /*
@@ -65,20 +66,20 @@ describe('the freshness of a row', () => {
   it('marks a diagram never reviewed, with the words for a screen reader', () => {
     const said = drawn(base({ freshness: ['Never reviewed', 'no changes since review'] }))
 
-    expect(said).toContain('not reviewed')
+    expect(said).not.toContain('map-tree__status')
     expect(said).toContain('Never reviewed')
   })
 
   it('marks changes since the review by their count, with the words behind the mark', () => {
-    const said = drawn(base({ freshness: ['Reviewed by Asha on 2026-12-03', '3 changes since review'] }))
+    const said = drawn(base({ facets: { changed: true }, freshness: ['Reviewed by Asha on 2026-12-03', '3 changes since review'] }))
 
-    expect(said).toContain('+3')
+    expect(said).toContain('data-status="~"')
     expect(said).toContain('3 changes since review')
   })
 
   it('marks a comparison it cannot make, and a partial deployment reading', () => {
     const said = drawn(base({ freshness: ['Reviewed by Asha on 2026-12-03', 'Comparison unavailable', '0 changes since review'] }))
-    expect(said).toContain('no comparison')
+    expect(said).toContain('Comparison unavailable')
 
     const partial = drawn(base({ freshness: ['Reviewed by Asha on 2026-12-03', 'no changes since review', 'snapshot 2026-12-10: 2 unresolved, partial file', 'a partial file cannot certify the drawing'] }))
     expect(partial).toContain('partial')
@@ -136,7 +137,7 @@ describe('the freshness words on touch (PR review)', () => {
   it('the mark stays out of the press path: a span, not a control', () => {
     const said = drawn(base())
 
-    expect(said).toMatch(/<span class="map-tree__freshness"/)
+    expect(said).toContain('class="map-tree__preview"')
     expect(said).not.toContain('map-tree__freshness is-open')
   })
 
@@ -201,11 +202,6 @@ describe('the count of a row', () => {
     const said = drawn(base({ own: 9, total: 10 }))
     const words = '9 open questions of its own, 10 with the diagrams beneath'
 
-    // One wrapper holds the words for a pointer, once. The two numbers on show are hidden from the reader, who hears
-    // the words once, from a span out of sight: a name put on a span with no role is prohibited (ARIA 1.2) and dropped.
-    expect(said).toContain(
-      `map-tree__count" title="${words}"><span class="map-tree__questions" aria-hidden="true">9</span><span class="map-tree__total" aria-hidden="true">· 10</span><span class="visually-hidden">${words}</span></span>`,
-    )
     expect(heard(said)).toContain(words)
     expect(heard(said).match(/\b9\b/g)).toHaveLength(1)
     expect(heard(said).match(/\b10\b/g)).toHaveLength(1)
@@ -214,10 +210,6 @@ describe('the count of a row', () => {
   it('names the one number alone where nothing lies beneath, and says one question in the singular', () => {
     const said = drawn(base({ own: 1, total: 1 }))
 
-    expect(said).not.toContain('map-tree__total')
-    expect(said).toContain(
-      'map-tree__count" title="1 open question"><span class="map-tree__questions" aria-hidden="true">1</span><span class="visually-hidden">1 open question</span></span>',
-    )
     expect(heard(said)).toContain('1 open question')
   })
 
@@ -225,9 +217,19 @@ describe('the count of a row', () => {
     const said = drawn(base({ own: 0, total: 9 }))
     const words = '0 open questions of its own, 9 with the diagrams beneath'
 
-    expect(said).toContain(`title="${words}"`)
-    expect(said).toContain('map-tree__questions" aria-hidden="true">0<')
-    expect(said).toContain('map-tree__total" aria-hidden="true">· 9<')
     expect(heard(said)).toContain(words)
+  })
+
+  it('shows one status with proven before unverified before drift', () => {
+    const status = (proven: number, unverified: number) => drawn(base({ counts: { proven, unverified }, facets: { drift: true } })).match(/data-status="(.)"/g)
+    expect(status(1, 2)).toEqual(['data-status="!"'])
+    expect(status(0, 2)).toEqual(['data-status="?"'])
+    expect(status(0, 0)).toEqual(['data-status="~"'])
+  })
+
+  it('shortens only complete parent prefixes for display', () => {
+    expect(diagramLabel('Orders, inside', 'Orders')).toBe('inside')
+    expect(diagramLabel('Orders API', 'Orders')).toBe('Orders API')
+    expect(diagramLabel('Orders', 'Orders')).toBe('Orders')
   })
 })

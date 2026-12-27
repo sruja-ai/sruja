@@ -42,6 +42,25 @@ function readAnchor(value: unknown): FeedbackAnchor | null {
 export function readFeedback(value: unknown): FeedbackRequest | 'feedback-message' | 'word' {
   if (!isRecord(value)) return 'word'
   const { action, version, id, linkMadeAt } = value
+  if (action === 'verify') {
+    const { eventCount, note } = value
+    if (!isThreadId(id) || typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1 ||
+      typeof eventCount !== 'number' || !Number.isSafeInteger(eventCount) || eventCount < 0) return 'word'
+    if (typeof note !== 'string' || !note.trim() || note.length > 500) return 'feedback-message'
+    return { action, id, version, eventCount, note: note.trim() }
+  }
+  if (action === 'follow-up') {
+    if (!isThreadId(id) || typeof value.revision !== 'number' || !Number.isSafeInteger(value.revision) || value.revision < 0) return 'word'
+    if (value.task === null) return { action, id, revision: value.revision, task: null }
+    if (!isRecord(value.task)) return 'feedback-message'
+    const owner = typeof value.task.owner === 'string' ? value.task.owner.trim() : ''
+    const text = typeof value.task.text === 'string' ? value.task.text.trim() : ''
+    const due = value.task.due
+    if (!owner || owner.length > 100 || !text || text.length > 500 || typeof due !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(due)) return 'feedback-message'
+    const date = new Date(`${due}T00:00:00.000Z`)
+    if (!Number.isFinite(date.valueOf()) || date.toISOString().slice(0, 10) !== due) return 'feedback-message'
+    return { action, id, revision: value.revision, task: { owner, due, text } }
+  }
   if (action === 'resolve' || action === 'reopen') return isThreadId(id) ? { action, id } : 'word'
   if (action !== 'start' && action !== 'reply') return 'word'
   const text = typeof value.text === 'string' ? value.text.trim() : ''

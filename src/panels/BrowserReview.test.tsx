@@ -21,7 +21,7 @@ vi.mock('./lazyPart.ts', async () => {
 })
 
 import { BrowserReview } from './BrowserReview.tsx'
-import { BrowserReviewAsk } from './BrowserReviewAsk.tsx'
+import { BrowserReviewAsk, BrowserReviewStatus } from './BrowserReviewAsk.tsx'
 
 type Control = {
   type?: string
@@ -126,6 +126,17 @@ describe('the ask before browser agents may read the diagram', () => {
     askBrowserReview()
 
     expect(draw(<BrowserReviewAsk />)).toContain('role="dialog"')
+  })
+
+  it('keeps a visible stop control for the lifetime of a grant', async () => {
+    expect(draw(<BrowserReviewStatus />)).toBe('')
+    askBrowserReview()
+    expect(draw(<BrowserReviewStatus />)).toBe('')
+    await allowBrowserReview()
+    draw(<BrowserReviewStatus />)
+    button('Agent can read this · Stop').onClick!()
+    expect(browserReviewActive()).toBe(false)
+    expect(draw(<BrowserReviewStatus />)).toBe('')
   })
 
   it('shares the diagram only after Allow, as read-only tools, and the row then says Stop', async () => {

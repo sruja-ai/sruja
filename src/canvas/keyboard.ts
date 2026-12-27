@@ -14,7 +14,7 @@ import { focusMapFilter } from '../panels/mapFilter.ts'
 import { deferToFocusedItem, focusBlock, keepItemFocus } from './focusedItem.ts'
 import { chooseTool, connectClick } from './connectTool.ts'
 import { openContextMenuAtSelection } from './openMenu.ts'
-import { requestRemoval } from './remove.ts'
+import { requestRemoval, requestUngroup } from './remove.ts'
 import { pasteBlocks, showPasted } from './pasteBlocks.ts'
 import { stepBackAny, stepForwardAny } from '../state/structural.ts'
 import { TYPING_GAP, TOOL_KEYS, WAY_KEYS, arrowsAreFor, keyWhileHeld, shiftCountsFor } from './toolKeys.ts'
@@ -59,7 +59,7 @@ function commitHeldWay(): void {
   const { way } = heldWay
   heldWay = null
   if (way === 'up') void useDiagrams.getState().up()
-  else useUi.getState().setPaletteTab(useUi.getState().paletteTab === 'map' ? 'blocks' : 'map')
+  else useUi.getState().togglePalette()
 }
 
 /** Commits whichever key is held, a tool key or a way key. At most one is: each hold commits the one before it. */
@@ -361,7 +361,7 @@ function onCommandKey(event: KeyboardEvent, key: string, flow: ReactFlowInstance
     showPasted(flow, result.nodeIds, result.edgeIds)
   } else if (key === 'g' && !viewOnly) {
     event.preventDefault()
-    if (event.shiftKey) useDiagram.getState().ungroup(selected.nodes)
+    if (event.shiftKey) requestUngroup(selected.nodes)
     else useDiagram.getState().group(selected.nodes)
   } else if (key === 'a') {
     event.preventDefault()
@@ -477,7 +477,7 @@ function isTyping(target: EventTarget | null): boolean {
 
 /** Whether the key or the paste landed on a surface that manages its own keys — the map's tree, a menu, the map's rail. The canvas reads nothing there. */
 function inManagedSurface(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest('[role="tree"], [role="menu"], .map-rail') !== null
+  return target instanceof Element && target.closest('[role="tree"], [role="menu"], .diagram-sidebar') !== null
 }
 
 /** Whether the key was pressed on a button-like control, which handles Enter and Space itself. */

@@ -74,7 +74,7 @@ function fakePage(mode = 'instant') {
     },
     evaluate: async (read, arg) => read(arg),
     locator: (selector) => ({
-      first: () => ({ boundingBox: async () => ({ x: 100, y: 200, width: 200, height: 60 }) }),
+      first: () => ({ waitFor: async () => { if (!state.ready) throw new Error('no example is on the canvas') }, boundingBox: async () => ({ x: 100, y: 200, width: 200, height: 60 }) }),
       nth: () => ({ waitFor: async () => { if (!state.ready) throw new Error('no example is on the canvas') } }),
       waitFor: async (wait) => {
         const gone = wait?.state === 'detached'
@@ -82,7 +82,8 @@ function fakePage(mode = 'instant') {
       },
       isVisible: async () => selector === '.present' && state.present,
       click: async () => { if (selector === '.canvas-play') open() },
-      count: async () => 1,
+      // The landing asks whether the overview stands: this page came up on the drawing, as the walk goes on to say.
+      count: async () => (selector.includes('.ovpage') ? 0 : 1),
       getAttribute: async (name) => (name === 'aria-label' ? 'the end of the talk' : null),
       innerText: async () => count(),
       boundingBox: async () => ({ x: 0, y: 10, width: 1440, height: 60 }),
@@ -218,7 +219,11 @@ function shortCanvasPage(refits = true) {
       wheel: async (dx, dy) => { state.log.push(`wheel ${dx},${dy}`); state.clear = false; state.zoomed = true; state.dirty = true },
     },
     evaluate: async (read, arg) => read(arg),
+    waitForTimeout: async () => {},
     locator: (selector) => ({
+      first: () => ({ waitFor: async () => { if (!state.ready) throw new Error('no diagram is on the canvas') } }),
+      // The landing asks whether the overview stands: this page came up on the drawing, so it never does.
+      count: async () => 0,
       waitFor: async (wait) => {
         if (selector === '.react-flow__node[data-id="db"]') { if (!state.ready) throw new Error('no diagram is on the canvas'); return }
         if (selector === '.present' && (wait?.state === 'detached' ? state.present : !state.present)) throw new Error('not in the waited state')

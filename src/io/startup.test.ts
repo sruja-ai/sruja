@@ -630,6 +630,18 @@ describe('the links a page was reached by', () => {
     expect(taken).toHaveBeenCalledWith('?utm_source=mail', false)
   })
 
+  it('restores the requested lens after resolving a shared block to its local diagram', async () => {
+    useDiagrams.getState().adopt({ id: 'd1', name: 'Mine', viewport: null, listing: [] })
+    vi.spyOn(useDiagrams.getState(), 'openShared').mockImplementation(async (_link, clear) => {
+      await useDiagrams.getState().openBundle([{ id: 'source', name: 'Shared', model: model([node('api', 'service')]) }])
+      clear([])
+    })
+    const hash = '#s=abcdefghijklmnop&d=source&b=api&lens=changes'
+    await followPageLinks({ hash, search: '' }, taken)
+    expect(useUi.getState()).toMatchObject({ tab: 'changes', panelOpen: true, selected: { nodes: ['api'] } })
+    expect(taken).toHaveBeenCalledWith('', false)
+  })
+
   it('start no talk where the shared diagram did not open', async () => {
     useDiagrams.getState().adopt({ id: 'd1', name: 'Mine', viewport: null, listing: [] })
     vi.spyOn(useDiagrams.getState(), 'openShared').mockResolvedValue(undefined)

@@ -184,8 +184,8 @@ async function importBackups(page, url, backups) {
 }
 
 async function createNamedBlock(page, kind, label) {
-  await page.getByRole('button', { name: 'Add a block', exact: true }).press('Enter')
-  await page.getByRole('textbox', { name: 'Search for a block to add' }).fill(kind)
+  await page.locator('#empty-add-block').press('Enter')
+  await page.getByRole('combobox', { name: 'Search for a block to add' }).fill(kind)
   await page.keyboard.press('Enter')
   const node = page.locator('.react-flow__node').first()
   await node.waitFor()

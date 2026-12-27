@@ -1,48 +1,24 @@
+import { openProperties, showOnCanvas } from './findingActions.ts'
 import { BookOpen, ChevronDown, ChevronRight, Lightbulb, MessageCircleQuestionMark, RotateCcw, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useReactFlow } from '@xyflow/react'
-import type { ReactFlowInstance } from '@xyflow/react'
-import { revealTarget } from '../canvas/focus.ts'
-import type { Comment, Model } from '../model/types.ts'
+import type { Comment } from '../model/types.ts'
 import type { TargetInputs } from '../packs/core/deployment.ts'
 import { presentationKey, questionKey } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
 import { findingKey, type Finding } from '../rules/types.ts'
 import { blockingLabel, severityLabel } from '../rules/severity.ts'
-import { compactReviewWindow } from '../state/layout.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { CommentTime } from './CommentTime.tsx'
 import { TextAreaField, TextField } from './fields.tsx'
 import { FindingInputsList } from './FindingInputsList.tsx'
 import { QuestionRecords } from './QuestionRecords.tsx'
-import { openFindingProperties } from './reviewFocus.ts'
 import { PolicyControl } from './PolicyControl.tsx'
 import { accountWords } from './reviewReturn.ts'
+import { CopyAgentContext } from './CopyAgentContext.tsx'
 import type { ReturnAccount } from '../state/uiReview.ts'
 import './finding-details.css'
-
-/**
- * Shows what a question is about on the canvas, picked out as a press on the canvas picks it. In a phone window the review
- * covers the whole canvas, so a press with a pointer puts the review away first, and the bar's Review panel brings it back.
- * The keys keep it: the card they pressed is in the review, and would go with it, the focus with that.
- */
-function showOnCanvas(targetId: string, pressedByPointer: boolean, flow: ReactFlowInstance, model: Model, leaving?: () => void): void {
-  const ui = useUi.getState()
-  if (pressedByPointer && compactReviewWindow() && ui.panelOpen) {
-    ui.togglePanel()
-    leaving?.()
-  }
-  revealTarget(targetId, flow, model, { fromReview: true })
-}
-
-/** Opens the way to the properties of what the way is for. Where nothing is picked out on the canvas, the properties would
-    open with nothing to show, so the way picks its own out first; the tab is kept, since the way goes on to set it. */
-function openProperties(about: Finding, model: Model): void {
-  const edge = model.edges.some((one) => one.id === about.targetId)
-  useUi.getState().select(edge ? { edges: [about.targetId] } : { nodes: [about.targetId] }, { keepTab: true })
-  openFindingProperties(about)
-}
 
 export function FindingCard({
   open,
@@ -93,6 +69,7 @@ export function FindingCard({
 }) {
   const flow = useReactFlow()
   const model = useDiagram((state) => state.model)
+  const packs = useDiagram((state) => state.packs)
   const label = blockingLabel(question)
   const quiet = quietAdvisory && question.kind !== 'invariant'
   // Why it was put aside: one reason per question, kept with the diagram and said in the design notes.
@@ -158,7 +135,7 @@ export function FindingCard({
   // Putting the whole question aside is one step, so one undo brings the whole of it back.
   const putAsideAll = () => {
     setDismissed(keys, true)
-    toast('info', several ? `${question.findings.length} questions put aside.` : 'Question put aside.', {
+    toast('info', several ? `Question put aside in ${question.findings.length} places.` : 'Question put aside.', {
       action: { label: 'Undo', run: () => setDismissed(keys, false) },
     })
   }
@@ -205,6 +182,12 @@ export function FindingCard({
         </button>
         {!answer && (
           <div className="finding__actions">
+            <CopyAgentContext
+              gather={async () => {
+                const { questionAgentContext } = await import('../io/agentContext.ts')
+                return questionAgentContext(model, packs, question)
+              }}
+            />
             {putAside ? (
               <button
                 type="button"
@@ -236,7 +219,7 @@ export function FindingCard({
                 <button
                   type="button"
                   className="finding__action"
-                  aria-label={several ? `Put these ${question.findings.length} questions aside` : 'Put this question aside'}
+                  aria-label={several ? `Put this question aside in ${question.findings.length} places` : 'Put this question aside'}
                   title={several ? 'Put aside, for every block' : 'Put aside'}
                   onClick={putAsideAll}
                 >

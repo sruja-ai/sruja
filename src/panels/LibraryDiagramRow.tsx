@@ -2,7 +2,6 @@ import { Check, Copy, Ellipsis, Pencil, Trash } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { DiagramSummary } from '../io/storage.ts'
 import { focusStays, selectOnOpen } from '../canvas/focusedItem.ts'
-import { indentOf } from '../io/mapTree.ts'
 import { diagramsKept, useDiagrams } from '../state/diagrams.ts'
 import { IconButton } from './IconButton.tsx'
 import { usePopover } from './popover.ts'
@@ -55,7 +54,7 @@ export function DiagramRow({ row, current, context, depth, onDone }: { row: Diag
   // A child of a kept parent stands set in under it, a step for each level, as the map's tree does;
   // the class says so for the sheets, the indent carries it where the eye is.
   const rowClass = ['library__row', depth > 0 && 'is-nested', current && 'is-current'].filter(Boolean).join(' ')
-  const indent = depth > 0 ? { paddingInlineStart: indentOf(depth) } : undefined
+  const indent = depth > 0 ? { paddingInlineStart: Math.min(depth, 8) * 8 } : undefined
 
   if (renaming) {
     return (

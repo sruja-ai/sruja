@@ -114,3 +114,8 @@ export function forgetContentSeqs(): void {
   redoSeqs.clear()
   lastTouch.clear()
 }
+
+/** A structural step opened a new history branch, so nothing previously undone can be redone. */
+export function forgetRedoSeqs(): void {
+  redoSeqs.clear()
+}

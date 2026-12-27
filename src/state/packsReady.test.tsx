@@ -52,7 +52,7 @@ const countIn = (html: string, id: string): number => {
   if (at === -1) return -1
   const next = html.indexOf('data-id="', at + 1)
   const row = html.slice(html.lastIndexOf('<li', at), next === -1 ? html.length : html.lastIndexOf('<li', next))
-  return Number((/map-tree__questions"[^>]*>(\d+)</.exec(row) ?? ['0', '-1'])[1])
+  return Number((/(\d+) open question/.exec(row) ?? ['0', '-1'])[1])
 }
 
 describe('listsBundledPacks', () => {
@@ -83,7 +83,6 @@ describe('the counts after the packs arrive', () => {
   it('wires every counting surface to the one signal for the packs being here', () => {
     const marker = Object.values(import.meta.glob<string>('../canvas/nodes/OpensMarker.tsx', { eager: true, query: '?raw', import: 'default' }))[0]
     const map = Object.values(import.meta.glob<string>('../panels/MapPanel.tsx', { eager: true, query: '?raw', import: 'default' }))[0]
-    const rail = Object.values(import.meta.glob<string>('../panels/MapRail.tsx', { eager: true, query: '?raw', import: 'default' }))[0]
     const switcher = Object.values(import.meta.glob<string>('../panels/SystemSwitcher.tsx', { eager: true, query: '?raw', import: 'default' }))[0]
 
     // The marker's count is worked out once per marker: the packs being there is part of its once.
@@ -91,9 +90,8 @@ describe('the counts after the packs arrive', () => {
     expect(marker).toMatch(/\[child, packsReady\]/)
     // What the marker's tooltip says of what lies beneath is the same kind of once.
     expect(marker).toMatch(/const packsReady = usePacksReady\(\)[\s\S]{0,600}\[opens, standIn, kept, packsReady\]/)
-    // The map's tree and the rail and the switcher say their counts again on the same signal.
+    // The map's tree and the switcher say their counts again on the same signal.
     expect(map).toMatch(/usePacksReady\(\)/)
-    expect(rail).toMatch(/usePacksReady\(\)/)
     expect(switcher).toMatch(/usePacksReady\(\)/)
     // And the review rides the same signal, not one of its own.
     expect(Object.values(import.meta.glob<string>('./systemReview.ts', { eager: true, query: '?raw', import: 'default' }))[0]).toMatch(/usePacksReady\(\)/)

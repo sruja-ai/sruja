@@ -1,3 +1,4 @@
+import { draftStructureProblem } from './draftStructure.ts'
 import { planBlockTypeChange } from '../model/changeBlockType.ts'
 import { create } from 'zustand'
 import type { JsonValue, Model, Props } from '../model/types.ts'
@@ -119,6 +120,8 @@ export type DiagramState = BlocksSlice &
     setPackActive: (id: string, on: boolean) => Promise<PackChange>
     /** Swaps in another diagram, for example one that was uploaded. The old one stays undoable. */
     replace: (model: Model) => Promise<void>
+    /** Only the snapshot reviewed can be changed, even if the diagram changed during validation. */
+    commitDraft: (base: Model, next: Model) => boolean
     /** Ensures packs listed by `model` are loaded before replacing the open diagram. */
     prepare: (model: Model) => Promise<void>
     /** Replaces the open diagram synchronously once its packs are ready. */
@@ -134,11 +137,8 @@ export type DiagramState = BlocksSlice &
     orderBlocks: (ids: readonly string[], where: Order) => void
     /** Locks or unlocks blocks, so they are not moved by accident. */
     setLocked: (ids: readonly string[], locked: boolean) => void
-    /**
-     * Makes a block exactly tall enough for its words. It is not a step of its own in the history:
-     * the room the words need is part of the change that made them need it.
-     */
-    settleBlock: (id: string, height: number) => void
+    /** Makes blocks tall enough for their words in one update, skipping removed ids. */
+    settleBlocks: (heights: ReadonlyMap<string, number>) => void
   }
 
 /**
@@ -322,6 +322,16 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
       commit(next)
       return { ok: true }
     },
+    commitDraft: (base, next) => {
+      if (useDiagram.getState().model !== base || useUi.getState().viewOnly || useUi.getState().staleTab) return false
+      const issue = draftStructureProblem(base, next)
+      if (issue) {
+        useUi.getState().toast('error', issue)
+        return false
+      }
+      commit(next)
+      return true
+    },
     replace: async (model) => {
       await listed(model)
       commit(model)
@@ -355,11 +365,12 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     },
     ungroup: (ids) => change((model) => ungroup(model, ids)),
     separate: () => change((model) => separateOverlaps(model)),
-    settleBlock: (id, height) => {
-      const { model } = useDiagram.getState()
-      if (model.nodes.some((node) => node.id === id) && model.layout[id]?.h !== height) {
-        useDiagram.setState({ model: resizeBlock(model, id, { w: storedOf(model, id).w, h: height }) })
+    settleBlocks: (heights) => {
+      let next = useDiagram.getState().model
+      for (const [id, height] of heights) {
+        if (next.nodes.some((n) => n.id === id) && next.layout[id]?.h !== height) next = resizeBlock(next, id, { w: storedOf(next, id).w, h: height })
       }
+      if (next !== useDiagram.getState().model) useDiagram.setState({ model: next })
     },
   }
 }

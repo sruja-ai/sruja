@@ -1,11 +1,13 @@
 import { parseIsoDate } from '../model/isoDate.ts'
 import { safeHref } from '../model/about.ts'
 import type { Decision, Model } from '../model/types.ts'
-import { changedKeysOfBlock, diffDesigns, endsMoved } from './compare.ts'
-import type { DesignDiff, Landing } from './compare.ts'
+import { changedKeysOfBlock, diffDesigns, endsMoved } from './designDiff.ts'
+import type { DesignDiff, Landing } from './designDiff.ts'
 import type { ImportResult } from './parseDrawing.ts'
 import { comparisonUnavailableOf, readSnapshot, reviewBaselineOf } from './reviewDelta.ts'
 import type { TeamVersionInfo } from './share.ts'
+import { policyChanges } from './policyBaseline.ts'
+import { decisionHistory, type DecisionChange } from './decisionHistory.ts'
 
 /** Where a milestone in the architecture timeline came from. */
 export type TimelineSource = 'current' | 'review-baseline' | 'team-version'
@@ -68,6 +70,8 @@ export type TimelineDiffResult = {
   }
   summaryText: string
   decisions: TimelineDecisionLink[]
+  decisionChanges: DecisionChange[] | null
+  policyChanges: string[]
 }
 
 export { parseIsoDate as parseTimelineDate } from '../model/isoDate.ts'
@@ -222,6 +226,7 @@ export function diffTimelineRevisions(
   after: Model,
   currentModel: Model,
   recordedDecisions: readonly Decision[] = collectTimelineDecisions(before, after, currentModel),
+  baseline: 'before' | 'after' | null = null,
 ): TimelineDiffResult {
   const diff = diffDesigns(before, after)
   const beforeNames = new Map(before.nodes.map((node) => [node.id, node.name]))
@@ -314,5 +319,7 @@ export function diffTimelineRevisions(
       }
     })
 
-  return { diff, items, counts, summaryText, decisions }
+  const decisionChanges = baseline === null ? decisionHistory(before, after) : null
+  const policies = baseline === 'after' ? policyChanges(after, before, true) : policyChanges(before, after)
+  return { diff, items, counts, summaryText, decisions, decisionChanges, policyChanges: policies }
 }

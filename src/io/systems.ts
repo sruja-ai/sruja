@@ -237,6 +237,20 @@ export function hangingWithBlocks(diagramId: string, blockIds: readonly string[]
   return [...going]
 }
 
+/** The blocks among `blockIds` that have an inner diagram or named view hanging from them in `diagramId`.
+    Shared by every action that removes blocks (delete, cut, ungroup, move, custom block removal, redo). */
+export function blocksWithInsides(diagramId: string, blockIds: readonly string[], diagrams: readonly StoredDiagram[]): string[] {
+  if (diagramId === '' || blockIds.length === 0) return []
+  const seen = new Set<string>()
+  const withInside: string[] = []
+  for (const blockId of blockIds) {
+    if (seen.has(blockId)) continue
+    seen.add(blockId)
+    if (childrenOfBlock(diagramId, blockId, diagrams).length > 0) withInside.push(blockId)
+  }
+  return withInside
+}
+
 /** The way from the root to a diagram, root first. A diagram that is not kept has no way. */
 export function pathOf(diagramId: string, diagrams: readonly StoredDiagram[]): StoredDiagram[] {
   const byId = new Map(diagrams.map((diagram) => [diagram.id, diagram]))

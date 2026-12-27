@@ -1,0 +1,111 @@
+import { readdirSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+import { createServer } from 'vite'
+
+const vite = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false } })
+let browser
+try {
+  await vite.listen()
+  browser = await chromium.launch()
+  async function example(width, id) {
+    const page = await browser.newPage({ viewport: { width, height: width === 390 ? 844 : 900 }, hasTouch: width === 390, reducedMotion: 'reduce' })
+    page.setDefaultTimeout(6000)
+    await page.goto(vite.resolvedUrls.local[0] + '?example=' + id)
+    return page
+  }
+  const zoom = page => page.locator('.react-flow__viewport').evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a)
+  for (const [width, id] of [[390, 'payments-platform&d=pay-top'], [390, 'payments-platform&d=pay-top&b=platform'], [1440, 'hospital-appointments']]) {
+    const page = await example(width, id)
+    if (id.includes('&b=')) {
+      await page.locator('.react-flow__node.selected').first().waitFor()
+      await page.waitForFunction(() => new DOMMatrix(getComputedStyle(document.querySelector('.react-flow__viewport')).transform).a >= 0.6)
+    } else {
+      await page.locator('.canvas-fitall__fit').waitFor()
+      await page.waitForFunction(() => new DOMMatrix(getComputedStyle(document.querySelector('.react-flow__viewport')).transform).a === 0.6)
+      await page.locator('.canvas-fitall__fit').click()
+      await page.waitForFunction(() => new DOMMatrix(getComputedStyle(document.querySelector('.react-flow__viewport')).transform).a < 0.4)
+    }
+    console.log(width, id, 'zoom', await zoom(page))
+    await page.close()
+  }
+  const featured = ['payments-platform', 'payments-api', 'messaging', 'hospital-appointments', 'video-meeting']
+  for (const width of [1440, 390]) {
+    const examples = width === 390 ? featured : readdirSync('examples').filter(name => name.endsWith('.json')).map(name => name.slice(0, -5))
+    for (const id of examples) {
+      const page = await example(width, id)
+      if (width === 1440) await page.locator('#topbar-overview').click()
+      const cards = page.locator('.context-cards')
+      await cards.waitFor()
+      assert.equal(await cards.locator('h4').count(), 3)
+      assert.equal(await page.locator('.overview-map').count(), 0)
+      assert.equal(await page.locator('.ovpage__scroll').evaluate(el => el.scrollWidth <= el.clientWidth), true)
+      assert.ok(await cards.locator('strong').evaluateAll(nodes => nodes.every(node => node.scrollWidth <= node.clientWidth)))
+      const columns = await cards.locator('h4').evaluateAll(nodes => new Set(nodes.map(node => node.getBoundingClientRect().left)).size)
+      assert.equal(columns, width === 390 ? 1 : 3)
+      if (process.env.CARD_SCREENSHOTS && featured.includes(id)) await page.screenshot({ path: process.env.CARD_SCREENSHOTS + '/' + id + '-' + width + '.png' })
+      if (id === 'payments-api' && width === 1440) {
+        await cards.locator('path').first().waitFor({ state: 'attached' })
+        assert.ok(await cards.locator('path').count() >= 2)
+      }
+      const first = cards.locator('.context-cards__card').first()
+      if (width === 390) await first.tap()
+      else await first.press('Enter')
+      const details = page.locator('.context-cards__details')
+      await details.waitFor()
+      if (width === 390) await page.getByRole('dialog').waitFor()
+      await page.keyboard.press('Escape')
+      await details.waitFor({ state: 'hidden' })
+      await cards.waitFor()
+      console.log(width, id, 'inspected', await cards.locator('.context-cards__card').count())
+      if (featured.includes(id)) {
+        if (width === 390) await first.tap()
+        else await first.press('Enter')
+        const open = details.getByRole('button', { name: 'Open in diagram' })
+        if (width === 390) await open.tap()
+        else await open.press('Enter')
+        await page.locator('.ovpage').waitFor({ state: 'hidden' })
+        await page.locator('.react-flow__node.selected').first().waitFor()
+      }
+      await page.close()
+    }
+  }
+  for (const width of [1440, 390]) {
+    for (const id of featured) {
+      const page = await example(width, id)
+      if (width === 1440) await page.locator('#topbar-overview').click()
+      const activate = el => width === 390 ? el.tap() : el.click()
+      await activate(page.getByRole('button', { name: 'Show every participant' }))
+      const box = page.locator('.overview-map__group').first()
+      await box.waitFor()
+      await activate(page.getByRole('button', { name: 'Fit the context to its sheet' }))
+      const fits = await page.locator('.overview-map__scroll').evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1)
+      assert.ok(fits, id + ' context fit at ' + width)
+      if (id === 'messaging') {
+        for (const count of [7, 2]) {
+          const bundle = page.locator('.overview-map__hit[aria-label$="' + count + ' joins"]')
+          await bundle.press('Enter')
+          const choices = page.locator('.overview-map__join-word')
+          assert.equal(await choices.count(), count)
+          await choices.last().press('Enter')
+          assert.equal(await choices.last().getAttribute('aria-pressed'), 'true')
+          await page.keyboard.press('Escape')
+        }
+      }
+      await activate(box)
+      if (width === 1440) {
+        await page.locator('.overview-map__group').nth(1).hover()
+        await page.mouse.move(0, 0)
+      }
+      assert.equal(await box.getAttribute('aria-pressed'), 'true')
+      await activate(page.locator('.overview-map__open'))
+      await page.locator('.ovpage').waitFor({ state: 'hidden' })
+      await page.locator('.react-flow__node').first().waitFor()
+      console.log(width, id, 'fit, select and open')
+      await page.close()
+    }
+  }
+} finally {
+  await browser?.close()
+  await vite.close()
+}
