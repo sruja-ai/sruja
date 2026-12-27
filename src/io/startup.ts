@@ -22,7 +22,7 @@ import { packRefsOf } from '../packs/registry.ts'
 import { exampleLinkIn, talkAskedIn, withoutExample } from './exampleLink.ts'
 import { landAt } from './landAt.ts'
 import { linkTargetIn, sharedLinkIn } from './share.ts'
-import type { SlackFinishOutcome } from './linkSlack.ts'
+import type { Followed } from './followedLinks.ts'
 import { slackFinishIn } from './slackFinishAddress.ts'
 import { withToken } from './withToken.ts'
 import { markTipsShown, tipsPutAway, tipsStillOpen } from './tips.ts'
@@ -53,16 +53,6 @@ export async function followSharedLink(hash: string, clear: (fileIds: readonly s
   return true
 }
 
-/** What came of the links a page was reached by. */
-export type Followed = {
-  /** Whether a talk is to start once the diagram is on screen. */
-  talk: boolean
-  /** Whether a link opened a diagram: then nothing of a first visit is to stand in its place. */
-  opened: boolean
-  /** What came of the Slack connect a window Slack sent back finished, where the address carried one. */
-  slack?: SlackFinishOutcome
-}
-
 /**
  * Follows the links a page was reached by, before anything is shown. A link to a shared diagram comes first, since its
  * diagram is what the person came for; then a link to an example (`?example=<id>`). Each is taken out of the address by
@@ -84,6 +74,12 @@ export async function followPageLinks(address: { hash: string; search: string },
     const { finishSlackConnect, slackFinishOutcome } = slack
     const reply = await withToken((token) => finishSlackConnect(finish.link, finish.code, finish.state, token))
     return { talk: false, opened: false, slack: slackFinishOutcome(reply, finish) }
+  }
+  if (import.meta.env.VITE_TEAMS_NOTIFY === '1') {
+    const clear = () => takeOutOfAddress(address.search, false)
+    // Where this part of the app does not load, the page still opens, and the address is kept so a reload tries again.
+    const teams = await import('./teamsFinishAddress.ts').then(({ followTeamsFinish }) => followTeamsFinish(address.hash, clear)).catch(() => null)
+    if (teams) return { talk: false, opened: false, teams }
   }
   const link = sharedLinkIn(address.hash)
   if (link) {

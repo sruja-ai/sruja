@@ -849,6 +849,26 @@ describe('a team link', () => {
     },
     async settleSlackNotice() {},
     async revokeSlack() {},
+    async pendingTeamsCallback() { return null },
+    async beginTeamsConnect() { return 'gone' as const },
+    async claimTeamsPending() { return 'gone' as const },
+    async clearTeamsPending() {},
+    async finishTeamsConnect() { return 'gone' as const },
+    async disconnectTeams() { return 'gone' as const },
+    async beginTeamsBind() { return 'gone' as const },
+    async claimTeamsBindPending() { return 'gone' as const },
+    async clearTeamsBindPending() {},
+    async finishTeamsBind() { return 'refused' as const },
+    async clearTeamsBinding() { return 'gone' as const },
+    async teamsBindingFor() { return null },
+    async teamsNotifyContext() { return false as const },
+    teamsDeliveryDeps() {
+      return {
+        claimStore: { claim: async () => ({ ok: false as const, reason: 'review-not-live' as const }), settle: async () => ({ ok: false as const, reason: 'not-found' as const }) },
+        preSendGuard: { verifyStillAuthorized: async () => ({ ok: false as const, reason: 'authorization-revoked' as const }) },
+        lifecycle: { markRevoked: async () => {} },
+      }
+    },
   }
   // What the channels were told: one row per post, in the order they were asked for. Cleared at the start of a test
   // that reads it, since ids are one test's alone but this list is the block's.

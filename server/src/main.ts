@@ -14,6 +14,8 @@ import { shareRecords } from './shareRecords.ts'
 import { sessionDeps } from './firebaseSession.ts'
 import { chatPoster } from './notify.ts'
 import { slackProvider } from './slackProvider.ts'
+import { brevoMailer } from './mailer.ts'
+import { signInNotice } from './signInNotice.ts'
 
 /*
  * The share service on Cloud Run: one process, one bucket, and the Firestore count that keeps one address to twenty
@@ -47,7 +49,9 @@ const GITHUB_SIGN_IN = process.env.GITHUB_SIGN_IN === 'true'
 
 // Firebase's Google provider client id: the audience of the Google ID token the session takes. Not the Drive client.
 const googleClientId = process.env.GOOGLE_CLIENT_ID ?? ''
-const session = googleClientId ? sessionDeps(googleClientId, GITHUB_SIGN_IN, process.env.GITHUB_CLIENT_ID) : null
+// Both or none: with one missing, no email is sent. See the README.
+const mailer = brevoMailer({ apiKey: process.env.BREVO_API_KEY ?? '', from: process.env.MAIL_FROM ?? '' })
+const session = googleClientId ? { ...sessionDeps(googleClientId, GITHUB_SIGN_IN, process.env.GITHUB_CLIENT_ID), ...(mailer ? { noticeSignInAdded: signInNotice(mailer) } : {}) } : null
 
 // The Slack app the service installs into a Workspace. Both halves or none: with one, nothing is connected or sent, and the
 // routes say `setup` rather than half-do it. The secret stays in this environment and goes to Slack alone.
@@ -84,6 +88,10 @@ const env: Omit<Env, 'clientAddress'> = {
   SLACK_NOTIFY: process.env.SLACK_NOTIFY === 'true',
   SLACK,
   SLACK_CALLBACK_ORIGIN: process.env.SLACK_CALLBACK_ORIGIN ?? '',
+  // Off by default and unprovisioned until maintainer approves Entra app, Azure Bot, and secret storage. See docs/teams-review-notifications.md.
+  TEAMS_NOTIFY: process.env.TEAMS_NOTIFY === 'true',
+  TEAMS: undefined,
+  TEAMS_CALLBACK_ORIGIN: process.env.TEAMS_CALLBACK_ORIGIN ?? '',
 }
 
 const server = createServer((req, res) => {

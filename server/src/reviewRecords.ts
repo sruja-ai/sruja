@@ -1,3 +1,4 @@
+import { reviewerBindings } from './teamsReviewer.ts'
 import type { ReviewRequest } from '../../src/io/linkReview.ts'
 import { mayPublish, type Person } from './accessRules.ts'
 import type { ReviewResult, ShareRecord } from './records.ts'
@@ -42,7 +43,8 @@ export function reviewRecords(db: ShareDb, id: string) {
       // Only the history's metadata is asked for. The link read in this transaction stands against a concurrent publish.
       const history = await versions.select('n', 'linkMadeAt', 'publishedAt').where('n', '<=', link.version ?? 1).get()
       const kept = new Set(history.docs.map((doc) => doc.data()).filter((row) => belongsTo(link, row.linkMadeAt, row.publishedAt)).map((row) => Number(row.n)))
-      const views = rows.map((data) => reviewView(JSON.parse(String(data.review)) as StoredReview, link, person, now, kept)).sort((a, b) => b.version - a.version)
+      const bindings = link.teams && mayPublish(link, person.uid, now) ? await reviewerBindings(db, tx, link, now) : undefined
+      const views = rows.map((data) => reviewView(JSON.parse(String(data.review)) as StoredReview, link, person, now, kept, bindings)).sort((a, b) => b.version - a.version)
       return {
         linkMadeAt,
         version: link.version ?? 1,
