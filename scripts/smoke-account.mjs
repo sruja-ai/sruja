@@ -62,10 +62,13 @@ export async function checkAccountMenu(browser) {
           await account.getByRole('button', { name: row, exact: true }).press('Enter')
           const title = sheet('Library').getByRole('heading', { name: heading, exact: true })
           await waitForFocus(title, `the ${heading} heading`)
-          assert(await title.evaluate((element) => {
+          // The Library focuses the heading first, and scrolls to it once its lists have been measured.
+          const inView = () => title.evaluate((element) => {
             const { top, bottom } = element.getBoundingClientRect()
             return top >= 0 && bottom <= innerHeight
-          }), `${width}: the ${heading} heading is out of view`)
+          })
+          for (let tries = 0; tries < 40 && !(await inView()); tries++) await page.waitForTimeout(50)
+          assert(await inView(), `${width}: the ${heading} heading is out of view`)
           await page.keyboard.press('Escape')
           await sheet('Library').waitFor({ state: 'detached' })
           await waitForFocus(opener(name), 'the account button after the Library')
