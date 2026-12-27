@@ -51,6 +51,21 @@ describe('faultText', () => {
     const hostile = new Proxy({}, { get() { throw new Error('no') } })
     expect(faultText(hostile)).toBe('unknown fault')
   })
+
+  // Pinned: a fault without a usable prototype still gives its code and message, which its string conversion would lose.
+  it('gives the code and message of a fault with a null prototype', () => {
+    const bare = Object.assign(Object.create(null), { code: 7, message: 'Permission denied' })
+    expect(faultText(bare)).toBe('7 Permission denied')
+  })
+
+  it('gives the code and message even when the string conversion of the fault throws', () => {
+    const bare = { code: 7, message: 'Permission denied', toString() { throw new Error('no') } }
+    expect(faultText(bare)).toBe('7 Permission denied')
+  })
+
+  it('gives unknown fault when the code and message of a fault are empty', () => {
+    expect(faultText({ code: '', message: '' })).toBe('unknown fault')
+  })
 })
 
 describe('when the upload limiter cannot be asked', () => {
