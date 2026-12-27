@@ -109,4 +109,15 @@ describe('startHere', () => {
     expect(result[1]).toBe(c4)
     expect(result[2]).toBe(c2)
   })
+
+  it('leaves out values waiting for confirmation, so an imported diagram starts with design questions', () => {
+    const confirm = card({ packId: 'core', ruleId: 'core-unconfirmed-evidence', severity: 'warn', kind: 'invariant', outcome: 'unverified' })
+    const high = card({ packId: 'core', ruleId: 'one-instance', severity: 'high' })
+    const warn = card({ packId: 'core', ruleId: 'no-timeout', severity: 'warn' })
+    const info = card({ packId: 'core', ruleId: 'no-cache', severity: 'info' })
+
+    expect(startHere([confirm, info, warn, high])).toEqual([high, warn, info])
+    expect(startHere([confirm, confirm, confirm, high])).toEqual([high])
+    expect(startHere([confirm, confirm, confirm, confirm])).toEqual([])
+  })
 })

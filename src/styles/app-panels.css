@@ -331,6 +331,11 @@
   overflow: hidden;
 }
 
+/* It takes the focus only so that the next Tab goes to its first control. */
+.popover:focus {
+  outline: none;
+}
+
 .popover__scroll {
   --scroll-cue-surface: var(--raised);
   display: flex;

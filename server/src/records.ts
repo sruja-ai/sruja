@@ -9,6 +9,11 @@ import type { FeedbackReceipt, FeedbackRequest, LinkFeedback } from '../../src/i
 import type { Notice, NoticesRead } from '../../src/io/linkNotices.ts'
 import type { LinkReview, ReviewReceipt, ReviewRequest } from '../../src/io/linkReview.ts'
 import type { AccessOutcome, Person } from './accessRules.ts'
+import type { SlackInstall } from './slackProvider.ts'
+import type { SlackInstallation, SlackNoticeRequest, SlackPending } from './slackRules.ts'
+import type { StoredTeamsBinding, TeamsPendingBind, TeamsPendingConnect } from './teamsReviewAuth.ts'
+import type { TeamsInstallationLifecycle, TeamsNoticeClaimStore, TeamsPreSendGuard } from './teamsReviewDelivery.ts'
+import type { TeamsInstallation } from './teamsReviewRules.ts'
 
 export type ShareMode = 'link' | 'team'
 
@@ -53,6 +58,14 @@ export type ShareRecord = {
   listedDomain?: string
   /** Missing on older links. A null value means the stored access cannot be read and grants nothing. */
   access?: AccessState | null
+  /** The link's Slack installation, one JSON string like `access`. Missing where none was connected; null where it cannot be read, which tells nobody. */
+  slack?: SlackInstallation | null
+  /** The link's single-tenant Teams bot installation, one JSON string like `slack`. Missing where none was connected; null where unreadable. */
+  teams?: TeamsInstallation | null
+  /** Monotonic ownership-transfer counter used to invalidate prior Teams installations. Defaults to 0. */
+  ownershipEpoch?: number
+  /** Monotonic Teams installation sequence counter ensuring reinstalls strictly advance `installationGeneration`. */
+  teamsInstallSeq?: number
   createdAt: Date
   updatedAt: Date
   expiresAt: Date
@@ -95,6 +108,15 @@ export type FeedbackResult = { tasks: (TaskSummary & { thread: string })[] } | L
 
 /** Result of a review read or change: the state of the link's reviews, the receipt of a change, or why it was refused. */
 export type ReviewResult = LinkReview | ReviewReceipt | { error: 'review-missing' | 'review-role' | 'review-exists' | 'reviewers' | 'reviews-full' }
+
+/** A notice to one reviewer that was claimed for sending: the token to send with, and everything the claim is keyed by. */
+export type SlackClaim = { claimId: string; slackId: string; token: string; teamId: string; email: string; generation: number; linkMadeAt: string; version: number }
+/** Why nothing is sent. `slack-duplicate` says what became of the earlier notice to this assignment, which is not sent again. */
+export type SlackRefusal =
+  | { error: 'review-role' | 'review-missing' | 'slack-none' | 'slack-scope' | 'reviewer-gone' | 'reviewer-decided' | 'reviewer-shut-out' }
+  | { error: 'slack-duplicate'; state: 'sent' | 'uncertain' | 'sending'; at: string }
+/** How a claimed notice ended, as the review document keeps it. */
+export type SlackSettlement = { state: 'sent' | 'failed' | 'uncertain' | 'revoked'; ts?: string }
 
 export type ShareStore = {
   /** `tellPeople` adds a new message to the notices of the people it is for. */
@@ -172,4 +194,65 @@ export type ShareStore = {
   putHook(id: string, link: LinkIdentity, hook: Hook): Promise<OwnerWrite | 'restricted'>
   /** Takes one chat channel away, if the link still has this owner. Returns `'ok'` too where it was already gone. */
   deleteHook(id: string, link: LinkIdentity, n: number): Promise<OwnerWrite>
+  /** Whether a connect is waiting on this link with this state, started by its owner within the last ten minutes. */
+  pendingSlackConnect(id: string, state: string, now: Date): Promise<{ by: string; redirect: string } | null>
+  /** Remembers the one-time state of a connect on the link, bound to this owner. Owner only. */
+  beginSlackConnect(id: string, link: LinkIdentity, pending: SlackPending): Promise<OwnerWrite>
+  /**
+   * Atomically claims a waiting connect before Slack's code is spent, so concurrent or replayed finishes exchange nothing.
+   * Returns `'gone'` where the link stopped or changed, `'refused'` where the state is wrong, already claimed, or run out.
+   */
+  claimSlackPending(id: string, link: LinkIdentity, state: string, by: string, now: Date): Promise<{ redirect: string; finishId: string; expectedTeamId?: string } | 'gone' | 'refused'>
+  /** Clears a claimed connect only where its `finishId` still stands, so a refused finish spends the state without disturbing a newer connect. */
+  clearSlackPending(id: string, link: LinkIdentity, finishId: string): Promise<void>
+  /**
+   * Writes the installation of a connect the owner has finished, where the claimed state is still waiting on this link, installed by the
+   * owner who asked and who still owns it. `'refused'` where it is another, or has run out.
+   */
+  finishSlackConnect(id: string, link: LinkIdentity, state: string, finishId: string, installation: SlackInstall, by: string, now: Date): Promise<OwnerWrite | 'refused'>
+  /** Forgets the installation and any connect waiting. Owner only. */
+  clearSlack(id: string, link: LinkIdentity): Promise<OwnerWrite>
+  /**
+   * Claims the right to tell one reviewer of one version in Slack, on the link as it is in the transaction, or says why not. The claim is
+   * kept before anything is sent, so a retry never posts twice for one assignment. Returns false where the caller may no longer open the link.
+   */
+  claimSlackNotice(link: ShareRecord, sender: Person, asked: SlackNoticeRequest): Promise<SlackClaim | SlackRefusal | false>
+  /**
+   * Whether the claim is still the one waiting and everything it was granted on still stands, read again in a transaction: the link, its
+   * owner, the installation, the review, the reviewer's place, decision and access, and the sender's right to publish. Asked
+   * immediately before a message is posted, since a lookup in Slack can take a moment and the link can change meanwhile.
+   */
+  recheckSlackNotice(link: ShareRecord, sender: Person, asked: SlackNoticeRequest, claim: SlackClaim): Promise<boolean>
+  /** Records how a claimed notice ended, only where that exact claim, installation, workspace and assignment generation are still waiting. */
+  settleSlackNotice(id: string, link: Pick<LinkIdentity, 'createdAt'>, version: number, email: string, claim: Pick<SlackClaim, 'claimId' | 'slackId' | 'teamId' | 'generation'>, outcome: SlackSettlement): Promise<void>
+  /** Marks the installation the claim was made under as no longer working, as Slack said, and no later one. */
+  revokeSlack(id: string, link: LinkIdentity, slackId: string, teamId: string): Promise<void>
+  /** Whether a Teams connect or self-bind state is waiting on this link within its 10-minute window. */
+  pendingTeamsCallback(id: string, state: string, purpose: 'connect' | 'bind', now: Date): Promise<{ by: string; redirect: string } | null>
+  /** Remembers the one-time PKCE connect state on the link, bound to the current owner. */
+  beginTeamsConnect(id: string, link: LinkIdentity, pending: TeamsPendingConnect): Promise<OwnerWrite>
+  /** Atomically claims a waiting Teams connect before exchanging the OAuth code. */
+  claimTeamsPending(id: string, link: LinkIdentity, state: string, by: string, now: Date): Promise<{ redirect: string; finishId: string; tenantId: string; nonce: string; codeVerifier: string; expectedTenantId?: string } | 'gone' | 'refused'>
+  /** Clears a claimed Teams connect only where its `finishId` still stands. */
+  clearTeamsPending(id: string, link: LinkIdentity, finishId: string): Promise<void>
+  /** Completes a Teams connect, bumping `teamsInstallSeq` and binding the owner's verified Entra OID. */
+  finishTeamsConnect(id: string, link: LinkIdentity, state: string, finishId: string, install: { tenantId: string; botAppId: string; botId: string; serviceUrl: string; ownerEmail: string; ownerEntraObjectId: string; teamsUserId?: string }, by: string, now: Date): Promise<OwnerWrite | 'refused' | { installation: TeamsInstallation }>
+  /** Disconnects Teams, clears pending handshakes and bindings, and preserves `teamsInstallSeq`. Owner only. */
+  disconnectTeams(id: string, link: LinkIdentity): Promise<OwnerWrite>
+  /** Starts a reader self-binding handshake pinned to the active installation generation and tenant. */
+  beginTeamsBind(link: ShareRecord, person: Person, pending: TeamsPendingBind): Promise<'ok' | 'gone' | 'refused' | 'inactive'>
+  /** Atomically claims a waiting self-binding handshake before exchanging the OAuth code. */
+  claimTeamsBindPending(link: ShareRecord, person: Person, state: string, now: Date): Promise<{ redirect: string; finishId: string; tenantId: string; nonce: string; codeVerifier: string; installationId: string; installationGeneration: number } | 'gone' | 'refused'>
+  /** Clears a claimed self-binding handshake only where its `finishId` still stands. */
+  clearTeamsBindPending(id: string, link: LinkIdentity, uid: string, finishId: string): Promise<void>
+  /** Persists a verified per-link Entra OID binding for the signed-in reader. */
+  finishTeamsBind(link: ShareRecord, person: Person, state: string, finishId: string, verified: { tenantId: string; entraObjectId: string; teamsUserId?: string }, now: Date): Promise<'ok' | 'refused'>
+  /** Removes one user's Teams binding (self or owner). */
+  clearTeamsBinding(id: string, link: LinkIdentity, callerUid: string, targetUid: string): Promise<'ok' | 'gone' | 'refused'>
+  /** Reads a verified binding matching the link's active installation generation and tenant. */
+  teamsBindingFor(link: ShareRecord, uid: string): Promise<StoredTeamsBinding | null>
+  /** Reads the initial Teams notification context before directory lookup. */
+  teamsNotifyContext(link: ShareRecord, sender: Person, asked: { linkMadeAt: string; version: number; reviewer: string }): Promise<{ installation: TeamsInstallation; ownershipEpoch: number; recipientUid: string; binding: StoredTeamsBinding; assignmentGeneration: number } | { error: string } | false>
+  /** Builds transactional claim store, mandatory pre-send guard, and generation-scoped revocation lifecycle. */
+  teamsDeliveryDeps(link: LinkIdentity, asked: { linkMadeAt: string; version: number; reviewer: string }): { claimStore: TeamsNoticeClaimStore; preSendGuard: TeamsPreSendGuard; lifecycle: TeamsInstallationLifecycle }
 }

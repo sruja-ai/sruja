@@ -8,6 +8,7 @@ import { factsOf } from '../../io/systemMap.ts'
 import { usePacksReady } from '../../state/packsReady.ts'
 import { useDiagram } from '../../state/store.ts'
 import { childOfBlock } from '../../io/systems.ts'
+import { showMarks } from '../../state/reviewMarks.ts'
 import { useUi } from '../../state/ui.ts'
 import { OpensIcon } from '../icons.tsx'
 import { MARK_SIZE, markAsideOf, markScaleWithin } from '../markSize.ts'
@@ -99,10 +100,11 @@ export function OpensMarker({ id, corner = false, reaches }: { id: string; corne
   // total of everything beneath it, and not a number when there is nothing to count. Read from the
   // one diagram, under the packs it is drawn with, and cached there.
   const child = useMemo(() => (opens === undefined || standIn ? undefined : kept.find((one) => one.id === opens)), [opens, standIn, kept])
+  const marked = useUi(showMarks)
   const count = useMemo(() => {
     void packsReady
-    return child === undefined ? 0 : factsOf(child, packsOf).questions
-  }, [child, packsReady])
+    return !marked || child === undefined ? 0 : factsOf(child, packsOf).questions
+  }, [child, packsReady, marked])
 
   if (opens === undefined && views.length === 0) return null
 
@@ -118,7 +120,7 @@ export function OpensMarker({ id, corner = false, reaches }: { id: string; corne
   const still = away !== null && !trail.some((stop) => stop.diagram === opens)
   const levels =
     beneath && beneath.levels > 0 ? `${beneath.levels} ${beneath.levels === 1 ? 'level' : 'levels'} beneath` : null
-  const questions = beneath && beneath.questions > 0 ? `${beneath.questions} open` : null
+  const questions = marked && beneath && beneath.questions > 0 ? `${beneath.questions} open` : null
   const aboveWords = above > 0 ? `${above} ${above === 1 ? 'level' : 'levels'} above` : null
   // The mark's own scale: the counter-scale the zoom asks for, kept within the block it hangs on.
   const shown = count > 99 ? '99+' : String(count)

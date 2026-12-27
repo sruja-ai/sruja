@@ -1,5 +1,6 @@
 import { PUBLISHER_LIMIT } from '../io/shareProtocol.ts'
 import type { LinkAccess, LinkAccessChange } from '../io/linkAccess.ts'
+import { isGithubSignInOn } from '../io/githubSignIn.ts'
 import { shareRefusalReason } from '../io/shareRequest.ts'
 import type { Reply } from '../io/shareRequest.ts'
 import { changeLinkAccess, fetchLinkAccess, fetchRenewalAccess } from '../io/teamAccess.ts'
@@ -36,8 +37,8 @@ function accessTrouble({ reason, status }: Refused, asked?: LinkAccessChange): P
   if (reason === 'changed') return { trouble: ACCESS_CHANGED, retryable: false }
   if (reason === 'readers-full') return { trouble: shareRefusalReason(reason, 'open'), retryable: false }
   if (status === 409 && asked?.action === 'remove-reader') return { trouble: 'That reader is no longer on the list.', retryable: true }
-  if (status === 400 && asked?.action === 'add-reader') return { trouble: 'Use a teammate’s verified Google email, different from your own.', retryable: false }
-  if (status === 400 && asked?.action === 'add-readers') return { trouble: 'No readers were added. Check each teammate’s Google email and exclude your own.', retryable: false }
+  if (status === 400 && asked?.action === 'add-reader') return { trouble: isGithubSignInOn() ? 'Use the verified address your teammate signs in with, different from your own.' : 'Use a teammate’s verified Google email, different from your own.', retryable: false }
+  if (status === 400 && asked?.action === 'add-readers') return { trouble: isGithubSignInOn() ? 'No readers were added. Check the address each teammate signs in with and exclude your own.' : 'No readers were added. Check each teammate’s Google email and exclude your own.', retryable: false }
   if (status === 404 && !asked) return { trouble: null, retryable: false }
   if (status === 404) return { trouble: 'This link has stopped working.', retryable: true }
   if (status === 409) return { trouble: 'That invitation or offer is no longer open.', retryable: true }

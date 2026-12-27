@@ -5,7 +5,7 @@ import type { Model } from '../model/types.ts'
 import { packRegistry } from '../packs/appRegistry.ts'
 import { besidesCore } from '../packs/registry.ts'
 import type { LeftOut, Registry } from '../packs/registry.ts'
-import { keptSave, useDiagrams } from '../state/diagrams.ts'
+import { keptSave, localIdOf, useDiagrams } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { tellPackLeftOut } from '../state/packRetry.ts'
 import { tellOverlapping } from '../state/overlaps.ts'
@@ -22,6 +22,9 @@ import { packRefsOf } from '../packs/registry.ts'
 import { exampleLinkIn, talkAskedIn, withoutExample } from './exampleLink.ts'
 import { landAt } from './landAt.ts'
 import { linkTargetIn, sharedLinkIn } from './share.ts'
+import type { Followed } from './followedLinks.ts'
+import { slackFinishIn } from './slackFinishAddress.ts'
+import { withToken } from './withToken.ts'
 import { markTipsShown, tipsPutAway, tipsStillOpen } from './tips.ts'
 import { openExampleLink } from '../state/examples.ts'
 import { blockCount, loadSaved, pageStorage, parseSaved, saveSaved } from './storage.ts'
@@ -38,23 +41,16 @@ const NEW_TRIES = 3
 export type Startup = Start & { prefs: Prefs; unavailableDiagramIds?: readonly string[] }
 
 /**
- * Opens the diagram that a shared link in the page's address names, and then calls `clear`, which takes the link out of
- * the address: a reload finds the diagram among those kept in this browser, and the key is left in no history. Says
- * whether a link was there. One that opens nothing is said of by the opening, and stays in the address to be tried again.
+ * Opens the diagram that a shared link in the page's address names, and then calls `clear` with the ids its diagrams have in
+ * the file, which takes the link out of the address: a reload finds the diagram among those kept in this browser, and the
+ * key is left in no history. Says whether a link was there. One that opens nothing is said of by the opening, and stays in
+ * the address to be tried again.
  */
-export async function followSharedLink(hash: string, clear: () => void): Promise<boolean> {
+export async function followSharedLink(hash: string, clear: (fileIds: readonly string[]) => void): Promise<boolean> {
   const link = sharedLinkIn(hash)
   if (!link) return false
   await useDiagrams.getState().openShared(link, clear)
   return true
-}
-
-/** What came of the links a page was reached by. */
-export type Followed = {
-  /** Whether a talk is to start once the diagram is on screen. */
-  talk: boolean
-  /** Whether a link opened a diagram: then nothing of a first visit is to stand in its place. */
-  opened: boolean
 }
 
 /**
@@ -68,17 +64,46 @@ export type Followed = {
 export async function followPageLinks(address: { hash: string; search: string }, takeOutOfAddress: (search: string, keepHash: boolean) => void, unavailableDiagramIds: readonly string[] = []): Promise<Followed> {
   // Read before anything changes the address.
   const talk = talkAskedIn(address.search)
-  if (sharedLinkIn(address.hash)) {
+  // A window Slack sent back finishes a connect from this session, as the owner who started it: the code and the state come out of
+  // the address at once, so they stay in no history and a reload finishes nothing twice.
+  const finish = slackFinishIn(address.hash)
+  if (finish) {
+    takeOutOfAddress(address.search, false)
+    const slack = await import('./linkSlack.ts').catch(() => null)
+    if (!slack) return { talk: false, opened: false, slack: { kind: 'refused', reason: 'no-answer' } }
+    const { finishSlackConnect, slackFinishOutcome } = slack
+    const reply = await withToken((token) => finishSlackConnect(finish.link, finish.code, finish.state, token))
+    return { talk: false, opened: false, slack: slackFinishOutcome(reply, finish) }
+  }
+  if (import.meta.env.VITE_TEAMS_NOTIFY === '1') {
+    const clear = () => takeOutOfAddress(address.search, false)
+    // Where this part of the app does not load, the page still opens, and the address is kept so a reload tries again.
+    const teams = await import('./teamsFinishAddress.ts').then(({ followTeamsFinish }) => followTeamsFinish(address.hash, clear)).catch(() => null)
+    if (teams) return { talk: false, opened: false, teams }
+  }
+  const link = sharedLinkIn(address.hash)
+  if (link) {
     const before = useDiagrams.getState().id
-    await followSharedLink(address.hash, () => takeOutOfAddress(withoutExample(address.search), false))
-    // Not where nothing was opened: a talk would then start on the person's own diagram.
-    const opened = useDiagrams.getState().id !== before
-    // A share link may name one diagram of the file and one block on it (`&d=`, `&b=`): land there.
-    const here = linkTargetIn(address.hash)
-    if (opened && here) {
-      await landAt(here)
-      if (here.lens) visitLens(here.lens, true)
+    const hash = address.hash
+    const fields = new URLSearchParams(hash.replace(/^#/, ''))
+    const hasFinding = fields.has('r') || fields.has('t')
+    const version = link.key === null ? link.version : undefined
+    let landed: Promise<void> | null = null
+    const openedWith = (fileIds: readonly string[]) => {
+      takeOutOfAddress(withoutExample(address.search), false)
+      if (!hasFinding) return
+      // Resolve the imported ids before another opening can replace the file-to-local mapping.
+      const imported = fileIds.map(localIdOf)
+      landed = import('./landFinding.ts')
+        .then(({ landFromLink }) => landFromLink(hash, version, imported))
+        .catch(() => useUi.getState().toast('info', 'The linked question could not be shown. Try opening the link again.'))
     }
+    await followSharedLink(address.hash, openedWith)
+    const opened = useDiagrams.getState().id !== before
+    const here = hasFinding ? null : linkTargetIn(hash)
+    if (opened && here) await landAt(here)
+    if (opened && here?.lens) visitLens(here.lens, true)
+    await landed
     return { talk: talk && opened, opened }
   }
   // The address's own way here: the system and diagram it names, when it does. What it names is
@@ -297,8 +322,7 @@ async function openSaved(pick: StoredDiagram, saved: Saved, registry: Registry):
     // The steps kept with the tab for this diagram come back with it, so a reload takes nothing back.
     await useDiagram.getState().open(checked.model, keptUndo(pick.id, pick.model, checked.model))
     const tell = () => {
-      // A challenge opens on its goals; any other diagram on the review.
-      useUi.getState().setTab(checked.model.challenge ? 'challenge' : 'review')
+      useUi.getState().setDefaultTab(Boolean(checked.model.challenge))
       for (const leftOut of checked.leftOut) tellPackLeftOut(leftOut)
       tellLeftOut(pick.name, checked.warnings)
       tellOverBlockLimit(pick.name, checked.model)

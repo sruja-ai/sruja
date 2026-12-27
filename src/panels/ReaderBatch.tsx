@@ -4,8 +4,10 @@ import { useId, useState } from 'react'
 import type { LinkAccessChange } from '../io/linkAccess.ts'
 import { previewReaders } from './readerPreview.ts'
 
-export function ReaderBatch({ readers, busy, change, personal }: {
+export function ReaderBatch({ readers, busy, change, personal, hasGithub = false }: {
   personal?: boolean
+  /** Whether readers can also sign in with GitHub. */
+  hasGithub?: boolean
   readers: readonly { email: string }[]
   busy: boolean
   change: (asked: LinkAccessChange) => void
@@ -25,11 +27,11 @@ export function ReaderBatch({ readers, busy, change, personal }: {
       <summary>Add multiple readers</summary>
       <div className="link-access__group">
         <label className="field" htmlFor={id}>
-          <span className="field__label">{personal ? 'Google account emails' : 'Workspace emails'}</span>
+          <span className="field__label">{personal ? hasGithub ? 'Email addresses the readers sign in with' : 'Google account emails' : 'Workspace emails'}</span>
           <textarea className="text-input" rows={4} id={id} maxLength={32_000} value={text} readOnly={busy}
             placeholder="One address per line or separated by commas" onChange={event => { setSubmitted(false); setText(event.target.value) }} />
         </label>
-        <p className="share__note">{personal ? 'Use verified Google account addresses.' : 'Use teammates’ addresses in your Workspace.'} Omit your own. Adding readers allows access to earlier versions and sends no email.</p>
+        <p className="share__note">{personal ? hasGithub ? 'Use the verified address each person signs in with, on Google or GitHub.' : 'Use verified Google account addresses.' : 'Use teammates’ addresses in your Workspace.'} Omit your own. Adding readers allows access to earlier versions and sends no email.</p>
         <p className="share__note" role="status">
           {invalid.length ? 'Check these addresses · ' + invalid.join(', ') :
             overflow ? 'Only ' + Math.max(0, READER_LIMIT - readers.length) + ' spaces left. Remove some addresses.' :

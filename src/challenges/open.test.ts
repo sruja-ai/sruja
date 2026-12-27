@@ -49,11 +49,11 @@ describe('opening a challenge', () => {
     expect(useDiagram.getState().model).toEqual(before)
   })
 
-  it('leaves an example on the Review tab', async () => {
+  it('leaves review closed for a regular example', async () => {
     useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
 
     await openExample(examplesFor([core])[0]!)
 
-    expect(useUi.getState().tab).toBe('review')
+    expect(useUi.getState()).toMatchObject({ tab: 'properties', reviewMarks: false })
   })
 })

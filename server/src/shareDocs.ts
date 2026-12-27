@@ -2,6 +2,8 @@ import { TITLE_LIMIT, directoryEntryOf, directoryText } from '../../src/io/direc
 import { readAccess } from './accessRules.ts'
 import { dependencyFields } from './dependencies.ts'
 import type { Hook, Landing, LinkIdentity, ListedShare, ShareRecord, ShareSummary, TeamPublish, TeamVersion, Watcher } from './records.ts'
+import { readSlack } from './slackRules.ts'
+import { readTeamsInstallation } from './teamsReviewAuth.ts'
 
 /* Converts records to and from the data of their Firestore docs. `shareRecords.ts` reads and writes the docs. */
 
@@ -105,6 +107,10 @@ export function fromData(id: string, data: Record<string, unknown>): ShareRecord
     ...(data.publishedAt !== undefined ? { publishedAt: when(data.publishedAt) } : {}),
     ...(typeof data.listedDomain === 'string' ? { listedDomain: data.listedDomain } : {}),
     ...(data.access === undefined ? {} : { access: typeof data.access === 'string' ? readAccess(readJson(data.access)) : null }),
+    ...(data.slack === undefined ? {} : { slack: typeof data.slack === 'string' ? readSlack(readJson(data.slack)) : null }),
+    ...(data.teams === undefined ? {} : { teams: typeof data.teams === 'string' ? readTeamsInstallation(readJson(data.teams)) : null }),
+    ...(typeof data.ownershipEpoch === 'number' ? { ownershipEpoch: data.ownershipEpoch } : {}),
+    ...(typeof data.teamsInstallSeq === 'number' ? { teamsInstallSeq: data.teamsInstallSeq } : {}),
     createdAt: when(data.createdAt),
     updatedAt: when(data.updatedAt),
     expiresAt: when(data.expiresAt),

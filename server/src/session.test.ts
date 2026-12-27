@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { startSession } from './session.ts'
 import type { SessionDeps } from './session.ts'
 
@@ -43,6 +43,20 @@ describe('POST /me/session', () => {
 
     expect(back).toEqual({ ok: true, value: { uid: 'user-1', hd: null } })
     expect(deps.claims.get('user-1')).toEqual({ personalGoogle: true, personalGoogleSub: 'google-sub-1' })
+  })
+
+  it('tells the owner when Google opens an account that GitHub opened before, once', async () => {
+    const noticeSignInAdded = vi.fn(async () => {})
+    const claimed = (customClaims: Record<string, unknown>, emailVerified = true) =>
+      fakeDeps({ noticeSignInAdded, findUser: async () => ({ email: 'ana@mail.example', emailVerified, providerData: [{ providerId: 'google.com', uid: 'google-sub-1' }], customClaims }) })
+    const github = { githubSub: '42', githubEmail: 'old@mail.example' }
+
+    for (const known of [{}, { ...github, hdSub: 'google-sub-1' }, { ...github, personalGoogleSub: 'google-sub-1' }]) await ask(FIREBASE_TOKEN, GOOGLE_TOKEN, claimed(known))
+    await ask(FIREBASE_TOKEN, GOOGLE_TOKEN, claimed(github, false))
+    expect(noticeSignInAdded).not.toHaveBeenCalled()
+
+    expect((await ask(FIREBASE_TOKEN, GOOGLE_TOKEN, claimed(github))).ok).toBe(true)
+    expect(noticeSignInAdded).toHaveBeenCalledExactlyOnceWith('ana@mail.example', 'Google')
   })
 
   it('refuses without a Firebase bearer or a Google token', async () => {

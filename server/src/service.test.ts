@@ -824,6 +824,51 @@ describe('a team link', () => {
       hookDocs.set(key, apply({ ...kept }) as Hook)
       return true
     },
+    // No Slack here: every ask is refused the way a link without one is.
+    async pendingSlackConnect() {
+      return null
+    },
+    async beginSlackConnect() {
+      return 'gone' as const
+    },
+    async claimSlackPending() {
+      return 'gone' as const
+    },
+    async clearSlackPending() {},
+    async finishSlackConnect() {
+      return 'gone' as const
+    },
+    async clearSlack() {
+      return 'gone' as const
+    },
+    async claimSlackNotice() {
+      return false as const
+    },
+    async recheckSlackNotice() {
+      return false as const
+    },
+    async settleSlackNotice() {},
+    async revokeSlack() {},
+    async pendingTeamsCallback() { return null },
+    async beginTeamsConnect() { return 'gone' as const },
+    async claimTeamsPending() { return 'gone' as const },
+    async clearTeamsPending() {},
+    async finishTeamsConnect() { return 'gone' as const },
+    async disconnectTeams() { return 'gone' as const },
+    async beginTeamsBind() { return 'gone' as const },
+    async claimTeamsBindPending() { return 'gone' as const },
+    async clearTeamsBindPending() {},
+    async finishTeamsBind() { return 'refused' as const },
+    async clearTeamsBinding() { return 'gone' as const },
+    async teamsBindingFor() { return null },
+    async teamsNotifyContext() { return false as const },
+    teamsDeliveryDeps() {
+      return {
+        claimStore: { claim: async () => ({ ok: false as const, reason: 'review-not-live' as const }), settle: async () => ({ ok: false as const, reason: 'not-found' as const }) },
+        preSendGuard: { verifyStillAuthorized: async () => ({ ok: false as const, reason: 'authorization-revoked' as const }) },
+        lifecycle: { markRevoked: async () => {} },
+      }
+    },
   }
   // What the channels were told: one row per post, in the order they were asked for. Cleared at the start of a test
   // that reads it, since ids are one test's alone but this list is the block's.
@@ -1238,6 +1283,7 @@ describe('a team link', () => {
     expect(await back.json()).toEqual({
       diagram: { name: 'first' },
       version: 1,
+      linkMadeAt: new Date(made).toISOString(),
       note: '',
       publishedAt: new Date(made).toISOString(),
       publishedBy: 'maker@example.com',
@@ -1252,6 +1298,31 @@ describe('a team link', () => {
     const zero = await teamPut(null, as(), 'GET', `${id}/versions/0`)
     expect(zero.status).toBe(404)
     expect(await zero.json()).toEqual({ error: 'none' })
+  })
+
+  it('one version reports the current link identity after a stopped id is reused', async () => {
+    const id = 'teamreuse0000001'
+    const firstMade = made
+    await teamPut({ title: 'First', diagram: { name: 'first' } }, as(), 'PUT', id)
+    const firstVersion = await (await teamPut(null, as(), 'GET', `${id}/versions/1`)).json()
+    expect(firstVersion.linkMadeAt).toBe(new Date(firstMade).toISOString())
+
+    await teamPut(null, as(), 'DELETE', id)
+    const secondMade = firstMade + 60_000
+    const headers = { Authorization: 'Bearer firebase', 'Content-Type': 'application/json' }
+    const recreate = await answer(
+      new Request(`https://share.example/s/${id}`, { method: 'PUT', headers, body: JSON.stringify({ title: 'Second', diagram: { name: 'second' } }) }),
+      as(),
+      () => secondMade,
+    )
+    expect(recreate.status).toBe(201)
+
+    const secondVersion = await (
+      await answer(new Request(`https://share.example/s/${id}/versions/1`, { headers: { Authorization: 'Bearer firebase' } }), as(), () => secondMade)
+    ).json()
+    expect(secondVersion.linkMadeAt).toBe(new Date(secondMade).toISOString())
+    expect(secondVersion.linkMadeAt).not.toBe(firstVersion.linkMadeAt)
+    expect(secondVersion.diagram).toEqual({ name: 'second' })
   })
 
   it('every new path refuses an expired link', async () => {

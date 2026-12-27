@@ -3,6 +3,9 @@ import { readDependants } from './dependants.ts'
 import { feedbackRecords } from './feedbackRecords.ts'
 import { noticeRecords } from './noticeRecords.ts'
 import { reviewRecords } from './reviewRecords.ts'
+import { slackRecords } from './slackRecords.ts'
+import { changeShareAccess } from './changeShareAccess.ts'
+import { teamsReviewRecords } from './teamsReviewRecords.ts'
 import { isAudienceShown, mayPublish, mayRead, workspaceWide } from './accessRules.ts'
 import { keptUnder, keptVersions, renewKept } from './underLink.ts'
 import type { ShareDb, ShareTransaction } from './shareDb.ts'
@@ -38,8 +41,8 @@ import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, is
  * made from the diagram on that doc in the transaction that writes it, so it cannot fall behind, a write that does not
  * go through changes neither, and nothing is left to clean up when the link goes. It is one JSON string, like the diagram.
  * With it go `dependsOn` and `dependsOnTeam`, where they are recorded (`dependencies.ts`).
- * The audience, readers, publishers, and the open offer of the ownership, are one JSON string in `access` on the link doc. A publish
- * keeps it as it stands.
+ * Publishing preserves `access` (audience, readers, publishers and ownership offer), Slack and Teams connections.
+ * Ownership transfer clears both providers’ grants and pending connections. Notification claims live on the review document.
  *
  * `directories/{workspace}` holds only when its listings last changed. Every transaction that adds or keeps a listing
  * reads and writes it, so two at the same time conflict and the second counts again.
@@ -166,6 +169,8 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
     })
   return {
     ...noticeRecords(db, clock),
+    ...slackRecords(db, clock),
+    ...teamsReviewRecords(db, clock),
     feedback(link, person, asked, tellPeople) {
       // Check the current link identity, expiry and reader inside each queued write.
       const start = typeof asked === 'object' && asked.action === 'start'
@@ -255,10 +260,22 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         const isListed = wasListed && isLive(before, now)
         if (baseline !== undefined) await tx.set(versionsAt(id).doc(String(baseline.n)), madeFor(record, toVersionData(baseline)))
         const access = current ? before.access : JSON.stringify(record.access)
+        // Keep installations and pending connections from the transaction snapshot.
+        const { slack, slackPending, teams, teamsPending, teamsInstallSeq, ownershipEpoch } = before
         const renewed = feedback.renew(tx, threads, current, now, record.expiresAt)
         // Only now, after every refusal: a publish that is not made moves nothing.
         if (toMove) renewKept(tx, toMove, now, record.expiresAt, db.deleteField)
-        const data = { ...toData(record), ...renewed.fields, ...(access === undefined ? {} : { access }) }
+        const data = {
+          ...toData(record),
+          ...renewed.fields,
+          ...(access === undefined ? {} : { access }),
+          ...(slack === undefined ? {} : { slack }),
+          ...(slackPending === undefined ? {} : { slackPending }),
+          ...(teams === undefined ? {} : { teams }),
+          ...(teamsPending === undefined ? {} : { teamsPending }),
+          ...(teamsInstallSeq === undefined ? {} : { teamsInstallSeq }),
+          ...(ownershipEpoch === undefined ? {} : { ownershipEpoch }),
+        }
         await tx.set(doc, isListed ? withListing(data, recordDependencies) : data)
         await tx.set(versionsAt(id).doc(String(record.version)), madeFor(record, { ...toVersionData(versionDataOf(record)), publisherUid: record.publisherUid }))
         // Exactly one id can sit below the keep line after one publish: the one its count just crossed. Doc ids are
@@ -301,27 +318,7 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         if (data.listedDomain !== undefined) await tx.set(at(id), withoutListing(data))
       })
     },
-    async changeAccess(id, link, change) {
-      let writtenRevision: string | undefined
-      return db.runTransaction(async (tx) => {
-        const doc = at(id)
-        const kept = await tx.get(doc)
-        const data = kept.data?.() ?? {}
-        if (!kept.exists || !isSameLink(data, link) || !isLive(data, clock())) return 'gone'
-        const current = fromData(id, data)
-        // A retry can observe our own commit. Return current bindings, even if a reader has since signed in.
-        if (writtenRevision && current.access?.revision === writtenRevision) {
-          return { ok: true, ownerUid: current.ownerUid, access: current.access }
-        }
-        const outcome = change(current)
-        if (outcome.ok) {
-          // Binding a reader retains the prior revision and must still recheck each account.
-          if (outcome.access.revision !== current.access?.revision) writtenRevision = outcome.access.revision
-          tx.update(doc, { ownerUid: outcome.ownerUid, access: JSON.stringify(outcome.access) })
-        }
-        return outcome
-      }, 'single-read')
-    },
+    changeAccess: changeShareAccess(db, clock, clear),
     listedIn,
     dependantsOf: (id, domain) => readDependants(db, id, domain),
     async deleteTeam(id, link) {
@@ -334,6 +331,8 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       await clear(link, `${COLLECTION}/${id}/watchers`, 'since')
       await clear(link, `${COLLECTION}/${id}/hooks`, 'createdAt')
       await clear(link, `${COLLECTION}/${id}/reviews`, 'askedAt')
+      await clear(link, `${COLLECTION}/${id}/teamsBindings`, 'boundAt')
+      await clear(link, `${COLLECTION}/${id}/teamsBindPending`, 'at')
       return 'ok'
     },
     async watchers(id) {

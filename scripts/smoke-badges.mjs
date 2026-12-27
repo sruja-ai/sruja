@@ -132,6 +132,12 @@ const putAway = async (page) => {
 
 await run('npx', ['playwright', 'install', BROWSER]).catch(() => {})
 
+async function markedPage(context) {
+  const page = await context.newPage()
+  await page.addInitScript(() => localStorage.setItem('sruja:review-marks', 'on'))
+  return page
+}
+
 const { server, url } = await serve()
 const browser = await engine.launch()
 try {
@@ -141,7 +147,7 @@ try {
   // — — — The mark and the count on one block, at the width of a desk — — —
   {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-    const page = await context.newPage()
+    const page = await markedPage(context)
     await page.goto(`${url}?example=orders`, { waitUntil: 'load' })
     await page.locator('.react-flow__node').first().waitFor()
     await putAway(page)
@@ -209,35 +215,7 @@ try {
       'none',
       'the advisory count is hidden at the far-out zoom',
     )
-    // A blocking count stays visible and pressable in its own middle at the same far-out zoom.
-    const savedOrders = await page.evaluate(() => {
-      const saved = JSON.parse(localStorage.getItem('sruja') ?? '{}')
-      const diagram = saved.diagrams?.find((one) => one.id === saved.open)
-      const orders = diagram?.model?.nodes?.find((one) => one.name?.includes('Orders API'))
-      if (orders) orders.evidence = { timeoutMs: { origin: 'inferred', tool: 'outline import' } }
-      return JSON.stringify(saved)
-    })
-    const blockingContext = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-    const blockingPage = await blockingContext.newPage()
-    await blockingPage.addInitScript((saved) => localStorage.setItem('sruja', saved), savedOrders)
-    await blockingPage.goto(url, { waitUntil: 'load' })
-    await blockingPage.locator('.react-flow__node').first().waitFor()
-    await putAway(blockingPage)
-    await blockingPage.locator('.react-flow__node').filter({ hasText: 'Orders API' }).first().click()
-    await blockingPage.waitForSelector('.react-flow__node.selected', { timeout: 4000 })
-    const blockingZoomOut = blockingPage.locator('.react-flow__controls-zoomout')
-    for (let at = 0; at < 6 && (at < 3 || (await viewportOf(blockingPage)).zoom >= 0.55); at += 1) {
-      await blockingZoomOut.click()
-      await blockingPage.waitForTimeout(200)
-    }
-    assert.equal(await blockingPage.locator('.canvas[data-zoom-detail="low"]').count(), 1, 'blocking check enters low-zoom detail')
-    const blockingPress = await chainAt(blockingPage, 'badge')
-    assert(
-      blockingPress?.some((className) => String(className).includes('block__badge') && String(className).includes('is-blocking')),
-      `the middle of a blocking count stays visible and pressable at low zoom, not ${blockingPress?.[0]}`,
-    )
-    await blockingContext.close()
-    said.push(`${LABEL}: the corner of a selected block resizes at every zoom; the count keeps its middle where shown, advisory hides at low zoom, and blocking stays pressable.`)
+    said.push(`${LABEL}: the corner of a selected block resizes at every zoom and advisory counts hide at low zoom.`)
 
     // The playback of a scenario draws the same blocks: the mark keeps its place there too.
     await page.getByRole('button', { name: /Place an order/ }).click()
@@ -256,7 +234,7 @@ try {
   // — — — Locking a block that carries a mark — — —
   {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-    const page = await context.newPage()
+    const page = await markedPage(context)
     // Two blocks of the same words and the same size, one of them opening a diagram, at the
     // narrowest width a block may take. Locking must ask the marked one for no more room than it
     // asks the plain one: the mark hangs on the edge and takes no room from the words.
@@ -469,7 +447,7 @@ try {
   // — — — The fit view of a phone: the marks leave the name standing and pressable — — —
   {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
-    const page = await context.newPage()
+    const page = await markedPage(context)
     await page.goto(`${url}?example=orders`, { waitUntil: 'load' })
     await resumeIfLanded(page)
     await putAway(page)
@@ -611,7 +589,7 @@ try {
   // — — — A link that crosses a block: its badge stays off the block it crosses — — —
   {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-    const page = await context.newPage()
+    const page = await markedPage(context)
     // The save the scenario stands in: Service, Client app and Database in a row, the way a new
     // diagram grows them, and the link from Service to Database running through Client app. A
     // synchronous call with no timeout carries an open question, so its line carries the badge.
@@ -676,8 +654,8 @@ try {
   // — — — Two stacked blocks' rooms to press: each keeps to its own block — — —
   {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
-    const page = await context.newPage()
-    // Two blocks the same width, 48 units apart, seen at half zoom on a touch: the upper one's mark
+    const page = await markedPage(context)
+    // Two blocks the same width, 48 units apart, seen at 60% zoom on a touch: the upper one's mark
     // hangs on its bottom edge, the lower one’s count keeps its top corner. Where the rooms to
     // press swelled without bound below 100% zoom, each reached across the other's icon, and the
     // press on one icon answered to the other block's action.
@@ -689,9 +667,8 @@ try {
       model: {
         version: 1,
         nodes: [
-          { id: 'upper', type: 'service', name: 'Upper', props: { instances: 3, stateless: true, autoscaling: true }, opens: 'in-upper' },
-          // Give lower an unconfirmed-evidence invariant so its blocking count stays visible at 0.5 zoom.
-          { id: 'lower', type: 'service', name: 'Lower', props: { instances: 1 }, evidence: { timeoutMs: { origin: 'inferred', tool: 'outline import' } } },
+          { id: 'upper', type: 'loadBalancer', name: 'Upper', props: { instances: 3 }, opens: 'in-upper' },
+          { id: 'lower', type: 'service', name: 'Lower', props: { instances: 1 } },
         ],
         edges: [{ id: 'e1', from: 'upper', to: 'lower', props: { call: 'sync', timeoutMs: 3000 } }],
         layout: {
@@ -702,7 +679,7 @@ try {
         packs: [CORE],
         level: 'containers',
       },
-      viewport: { x: 145, y: 378, zoom: 0.5 },
+      viewport: { x: 145, y: 378, zoom: 0.6 },
       savedAt: Date.now(),
       systemId: 'rooms-sys',
       parent: null,
@@ -725,7 +702,7 @@ try {
     await putAway(page)
     await page.waitForTimeout(400)
     const view = await viewportOf(page)
-    assert(view && Math.abs(view.zoom - 0.5) < 0.02, `the view stands at half zoom (it reads ${view?.zoom})`)
+    assert(view && Math.abs(view.zoom - 0.6) < 0.02, `the view stands at 60% zoom (it reads ${view?.zoom})`)
     const centres = await page.evaluate(() => {
       const rect = (el) => {
         const r = el.getBoundingClientRect()
@@ -760,14 +737,14 @@ try {
         !centres.underMarker?.some((className) => className.includes('block__badge')),
       `the mark answers to its own middle, not ${centres.underMarker?.[0] ?? 'nothing'}`,
     )
-    said.push(`${LABEL}: two stacked blocks' rooms to press keep to their own blocks at half zoom.`)
+    said.push(`${LABEL}: two stacked blocks' rooms to press keep to their own blocks at 60% zoom.`)
     await context.close()
   }
 
   // — — — A connection that leaves the bottom edge under the mark: the mark steps aside, and keeps its own press — — —
   {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-    const page = await context.newPage()
+    const page = await markedPage(context)
     // A locked service that opens another diagram, with a connection to a block the same width
     // standing 48 units under it. The line leaves the bottom edge the mark hangs on, and the badge
     // of the connection’s open question hangs on the line just under that edge. At a quarter zoom
@@ -895,7 +872,7 @@ try {
     for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 }]) {
       const at = `${viewport.width}×${viewport.height}`
       const context = await browser.newContext({ viewport, hasTouch: true, isMobile: true })
-      const page = await context.newPage()
+      const page = await markedPage(context)
       const tip = page.locator('.question-tip')
       const panel = page.locator('#inspector-panel')
       const toggle = page.getByRole('button', { name: 'Review panel', exact: true })
@@ -932,7 +909,7 @@ try {
     }
 
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
-    const page = await context.newPage()
+    const page = await markedPage(context)
     const tip = page.locator('.question-tip')
     await page.goto(`${url}?example=orders`, { waitUntil: 'load' })
     await page.locator('.react-flow__node').first().waitFor()

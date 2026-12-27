@@ -156,7 +156,10 @@ describe('the mark as it is drawn', () => {
     const inside = { ...stored('inside', 'Inside', [], { systemId: 's1', parent: { diagramId: 'top', blockId: 'lb' } }), model: model([node('lb2', 'loadBalancer'), node('svc', 'service')], [edge('lb2', 'svc', { timeoutMs: 200 })]) }
     await openSystem(storage, [top, inside], 'top')
 
+    expect(draw('lb')).not.toContain('opens-marker__counts')
+    useUi.getState().showReview()
     const html = draw('lb')
+    useUi.getState().hideReview()
 
     expect(html).toContain('aria-label="Open &quot;Inside&quot;, 1 open question"')
     expect(html).not.toContain('1 open questions')

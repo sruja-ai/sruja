@@ -167,7 +167,7 @@ export function remember(entry: NavEntry, replace = false): void {
       ? { expandedConcern: prior.expandedConcern } : {}
     const mapVisit = replace && entry.systemId ? currentMapVisit(entry.systemId, entry.id) : undefined
     // Preserve lens routes when a pop or a selection refreshes this same visit.
-    const lens = entry.lens ?? (replace && history.state?.id === entry.id && lensOf(history.state.lens)
+    const lens = entry.lens ?? (replace && (entry.overview || entry.panelOpen !== false) && history.state?.id === entry.id && lensOf(history.state.lens)
       ? lensForTab(entry.overview ?? entry.tab ?? 'properties') : undefined)
     const state = { ...entry, ...(lens && { lens }), ...expanded, ...(mapVisit && { mapVisit }), pick: entry.pick ?? null, systemId: entry.systemId ?? null }
     // The address names where the person is, so a reload comes back to it. A landing with no system

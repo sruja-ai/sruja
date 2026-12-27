@@ -8,7 +8,7 @@ import type { TeamPublish } from './share.ts'
 import { publishTeamUpdate, reloadLatestTeam } from './shareFlows.ts'
 
 const { idToken } = vi.hoisted(() => ({ idToken: vi.fn<() => Promise<string | null>>() }))
-vi.mock('../io/firebaseAuth.ts', () => ({ firebaseAuth: () => ({ idToken, current: () => ({ uid: 'owner' }) }) }))
+vi.mock('../io/firebaseAuth.ts', async (original) => ({ ...(await original<typeof import('../io/firebaseAuth.ts')>()), firebaseAuth: () => ({ idToken, current: () => ({ uid: 'owner' }) }) }))
 
 const id = 'abcdefghijklmnop'
 const diagramId = 'orders'
@@ -99,12 +99,12 @@ describe('recovering from a team version conflict', () => {
 
   it('opens the latest version alongside the local drawing and clears the conflict', async () => {
     setTeamLinkRecord(id, recordAt(2, JSON.stringify(atTwo)), storage)
-    request.mockResolvedValueOnce(Response.json({ version: 4, expiresAt: later, title: 'Orders', diagram: withCache }))
+    request.mockResolvedValueOnce(Response.json({ version: 4, linkMadeAt: publishedAt, expiresAt: later, title: 'Orders', diagram: withCache }))
     const openTeamVersion = vi.spyOn(useDiagrams.getState(), 'openTeamVersion').mockResolvedValue(true)
     const say = vi.fn()
     const conflicted: TeamPublish = { ...team, conflict: true }
     await reloadLatestTeam({ id, team: conflicted }, say, storage)
-    expect(openTeamVersion).toHaveBeenCalledExactlyOnceWith(id, 4, JSON.stringify(withCache), expect.any(Function))
+    expect(openTeamVersion).toHaveBeenCalledExactlyOnceWith(id, 4, JSON.stringify(withCache), expect.any(Function), true, publishedAt)
     expect(say).toHaveBeenCalledExactlyOnceWith({ ...conflicted, until: later, version: 4, conflict: false, summary: null }, expect.stringContaining('beside this one'))
     expect(teamLinkRecordOf(id, storage)).toMatchObject({
       version: 4, note: 'Review queue', title: 'Orders', days: 90, diagramJson: JSON.stringify(withCache), publishedAt,

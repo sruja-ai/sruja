@@ -2,7 +2,8 @@ import { isRecord } from '../model/guards.ts'
 import { sharePath } from './shareProtocol.ts'
 import { askShareServiceFor, WAIT_ASK } from './shareRequest.ts'
 import { accessReview } from './accessReview.ts'
-import { listMyShares, type MyShare } from './share.ts'
+import { listMyShares } from './ownedShares.ts'
+import type { MyShare } from './share.ts'
 import { fetchLinkAccess } from './teamAccess.ts'
 
 export type ReviewedLink = { link: MyShare; roles: ReturnType<typeof accessReview>; versions?: number[] | null }

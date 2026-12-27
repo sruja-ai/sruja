@@ -385,3 +385,13 @@ it('keeps notices through a new version, with the title the link has now', async
   expect((await call(owner, 'PUT', `/s/${SHOP}`, { title: 'Shop two', diagram, days: 90 }, { [VERSION_HEADER]: '1' })).status).toBe(200)
   expect(await notices(owner)).toMatchObject([{ thread, title: 'Shop two' }])
 })
+
+it('does not let a GitHub sign-in of the same user clear a notice of a Workspace link', async () => {
+  const { ask, kept, markRead } = await world()
+  const id = await ask(asker)
+  const throughGithub: Who = { ...owner, hd: undefined, signInProvider: 'github.com', personalGithub: true }
+  expect((await markRead(throughGithub, { id, messages: 1 })).status).toBe(200)
+  expect(await kept(owner)).toHaveLength(1)
+  await markRead(owner, { id, messages: 1 })
+  expect(await kept(owner)).toHaveLength(0)
+})

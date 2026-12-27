@@ -54,6 +54,7 @@ export type LinkFlowEdge = Edge<{
 
 /** How blocks are marked beyond the selection. Each set names blocks by id. */
 export type NodeMarks = {
+  statedOnly?: boolean
   /** Outside the highlighted layer, or not part of the step on show. */
   dimmed?: ReadonlySet<string>
   /** Sitting on top of something else. */
@@ -97,7 +98,7 @@ export function toFlowNodes(model: Model, selected: ReadonlySet<string>, finding
     const difference = marks.differing?.get(node.id)
     const isSelected = selected.has(node.id)
     const kind = kindOf(node)
-    const summary = isKindOf(packs, node.type, 'service') ? blockSummary(packs, node.type, node.props, node.evidence) : ''
+    const summary = isKindOf(packs, node.type, 'service') ? blockSummary(packs, node.type, node.props, node.evidence, marks.statedOnly ? 'stated' : 'full') : ''
     const common = {
       id: node.id,
       position: { x, y },

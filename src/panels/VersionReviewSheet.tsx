@@ -1,13 +1,13 @@
 import { RefreshCw } from 'lucide-react'
 import { useState } from 'react'
-import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
 import { shareRefusalReason } from '../io/shareRequest.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { teamOriginOf } from '../state/teamOrigin.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { keepDialogFocus } from './keepDialogFocus.ts'
-import { SignInWithGoogle } from './MyLinks.tsx'
+import { SignInButtons } from './SignInButtons.tsx'
 import { useLinkReview } from './useLinkReview.ts'
 import { VersionReviewCard } from './VersionReviewCard.tsx'
 import { openReviewedVersion, type ReviewAction } from './versionReviewOpen.ts'
@@ -35,11 +35,11 @@ function LinkReviews({ share }: { share: string }) {
     return (
       <div className="discussion">
         <p className="dialog__text">Sign in to see which version of this link is approved.</p>
-        <SignInWithGoogle then={refresh} />
+        <SignInButtons then={refresh} />
       </div>
     )
   }
-  const uid = firebaseAuth().current()?.uid
+  const owner = ownerOf(firebaseAuth().current())
   const isAsked = heard?.reviews.some((one) => one.version === heard.version) === true
   const onOpen = (version: number, action: ReviewAction) => {
     if (openingVersion !== null) return
@@ -63,12 +63,12 @@ function LinkReviews({ share }: { share: string }) {
       <p className={refusal === null ? 'share__note' : 'share__note is-warning'} role="status">
         {status === 'loading' ? 'Reading the reviews…' : refusal === null ? '' : shareRefusalReason(refusal, 'open')}
       </p>
-      {refusal === 'word' && <div ref={keepDialogFocus}><SignInWithGoogle then={refresh} /></div>}
+      {refusal === 'word' && <SignInButtons then={refresh} />}
       <p className="visually-hidden" role="status">{openingVersion === null ? '' : `Opening version ${openingVersion}…`}</p>
-      {heard?.canRequest && !isAsked && <VersionReviewRequest key={`${uid} ${heard.linkMadeAt}`} share={share} linkMadeAt={heard.linkMadeAt} latestVersion={heard.version} />}
+      {heard?.canRequest && !isAsked && <VersionReviewRequest key={`${owner} ${heard.linkMadeAt}`} share={share} linkMadeAt={heard.linkMadeAt} latestVersion={heard.version} />}
       {heard && heard.reviews.length === 0 && !heard.canRequest && <p className="dialog__text">Nobody has asked for a review of a version yet. The owner and the publishers of this link can.</p>}
       {heard && heard.reviews.length > 0 && (
-        <ul key={uid} className="discussion__threads">
+        <ul key={owner} className="discussion__threads">
           {heard.reviews.map((review) => (
             <VersionReviewCard key={`${heard.linkMadeAt} ${review.version}`} share={share} state={heard} review={review} openingVersion={openingVersion} onOpen={onOpen} />
           ))}

@@ -368,6 +368,11 @@ describe('opening and saving diagrams through a file provider', () => {
     expect(await now().save()).toBe(false)
     expect(useUi.getState().toasts.at(-1)?.message).toBe('this computer could not be reached. The diagram is still kept in this browser.')
 
+    local.saveMock.mockResolvedValueOnce({ ok: false, problem: 'unloaded' })
+    useUi.getState().clearToasts()
+    expect(await now().save()).toBe(false)
+    expect(useUi.getState().toasts.at(-1)?.message).toContain('Reload the page and try again.')
+
     local.saveMock.mockResolvedValueOnce({ ok: false, problem: 'cancelled' })
     useUi.getState().clearToasts()
     expect(await now().save()).toBe(false)

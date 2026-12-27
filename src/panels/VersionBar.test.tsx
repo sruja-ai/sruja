@@ -157,6 +157,7 @@ describe('the once-a-minute gate of the head check', () => {
 describe('opening a version beside this one at its landing', () => {
   const auth: AuthApi = {
     available: true,
+    signInWithGithub: async () => null,
     async signInWithGoogle() {
       return null
     },
