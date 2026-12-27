@@ -194,4 +194,26 @@ describe('VersionReviewSlack', () => {
     expect(connectionState.refresh).toHaveBeenCalledOnce()
     expect(io.tellSendSettled).toHaveBeenCalledOnce()
   })
+
+  it('offers Disconnect Slack to the owner when revoked so they can switch workspaces, and hides it from non-owners', async () => {
+    ready({ connected: false, revoked: true })
+    const html = textOf(panel.draw())
+    expect(html).toContain('disconnect it to choose another workspace')
+    expect(panel.button('Connect Slack')).toBeDefined()
+    expect(panel.button('Disconnect Slack')).toBeDefined()
+    expect(() => panel.button(`Notify ${BEN} in Slack`)).toThrow()
+
+    const publisher = panelTest(() => renderToStaticMarkup(<VersionReviewSlack share={SHARE} linkMadeAt={MADE} version={2} reviewers={reviewers} owner={false} />), {
+      nameOf: (props) => renderToStaticMarkup(<>{props.children}</>).split(/<[^>]+>/).join('').trim(),
+    })
+    publisher.reset()
+    expect(textOf(publisher.draw())).not.toContain('Disconnect Slack')
+
+    io.disconnectSlack.mockResolvedValue({ ok: true, value: undefined })
+    panel.draw()
+    panel.click('Disconnect Slack')
+    expect(io.disconnectSlack).toHaveBeenCalledWith(SHARE, 'token')
+    await settled()
+    expect(connectionState.refresh).toHaveBeenCalledOnce()
+  })
 })

@@ -99,6 +99,7 @@ export function VersionReviewSlack({ share, linkMadeAt, version, reviewers, owne
   const state = slackConnectionState(connection)
   if (state.kind === 'hidden') return null
   const connected = state.kind === 'ready' && state.connection.connected
+  const revoked = state.kind === 'ready' && !state.connection.connected && state.connection.revoked === true
   const undecided = reviewers.filter((one) => one.decision === null)
   return (
     <div className="version-review-slack" aria-label={`Slack notification for version ${version}`}>
@@ -137,7 +138,7 @@ export function VersionReviewSlack({ share, linkMadeAt, version, reviewers, owne
             Check again
           </button>
         )}
-        {state.kind === 'ready' && connected && owner && (
+        {state.kind === 'ready' && (connected || revoked) && owner && (
           <button type="button" className="button" aria-disabled={busy !== null} onClick={() => void disconnect()}>
             {busy === 'disconnect' ? 'Disconnecting…' : 'Disconnect Slack'}
           </button>

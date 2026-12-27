@@ -171,13 +171,43 @@ async function phoneWalk(browser, url, service, slack) {
     // The owner can disconnect; what was sent stands, and nothing more can be.
     await ana.act(slackBlock.getByRole('button', { name: 'Disconnect Slack' }))
     await slackBlock.getByText('Slack is disconnected from this link. Messages already sent, or already handed to Slack, stand; no new notices will be sent.').waitFor()
-    await slackBlock.getByRole('button', { name: 'Connect Slack' }).waitFor()
+    await slackBlock.getByRole('button', { name: 'Connect Slack', exact: true }).waitFor()
     assert.equal(await slackBlock.getByRole('button', { name: /Notify .* in Slack/ }).count(), 0, 'A reviewer could be told with no workspace')
     assert.equal(slack.posts.length, 1)
     assert.deepEqual(ana.errors, [])
   } catch (error) {
     if (process.env.SMOKE_SHOTS) await ana.page.screenshot({ path: `${process.env.SMOKE_SHOTS}/failed-slack-phone.png` })
     throw error
+  } finally {
+    await ana.context.close()
+  }
+}
+
+async function revokedDisconnectWalk(browser, url, service) {
+  const ana = await join(browser, url, service, 'ana', false)
+  try {
+    let showRevoked = true
+    await ana.page.route(`**/test-share/s/${LINK}/slack`, async (route) => {
+      if (route.request().method() === 'GET' && showRevoked) {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ connected: false, revoked: true, workspace: { id: 'T-SMOKE', name: 'Acme', at: '2026-12-24T00:00:00.000Z' } }),
+        })
+      }
+      if (route.request().method() === 'DELETE') showRevoked = false
+      return route.fallback()
+    })
+    await ana.open()
+    const slackBlock = ana.card(1).getByLabel('Slack notification for version 1')
+    await slackBlock.getByText('disconnect it to choose another workspace').waitFor()
+    await slackBlock.getByRole('button', { name: 'Connect Slack', exact: true }).waitFor()
+    assert.equal(await slackBlock.getByRole('button', { name: /Notify .* in Slack/ }).count(), 0, 'A reviewer could be told while revoked')
+    await ana.act(slackBlock.getByRole('button', { name: 'Disconnect Slack' }))
+    await slackBlock.getByText('Slack is disconnected from this link. Messages already sent, or already handed to Slack, stand; no new notices will be sent.').waitFor()
+    await slackBlock.getByText('Connect this link to your Slack workspace').waitFor()
+    assert.equal(await slackBlock.getByRole('button', { name: 'Disconnect Slack' }).count(), 0, 'Disconnect stayed visible after clearing revoked link')
+    assert.deepEqual(ana.errors, [])
   } finally {
     await ana.context.close()
   }
@@ -198,6 +228,7 @@ export async function checkSlackNotify(browser) {
     const service = await startService(vite, FIRST, { SLACK_NOTIFY: true, SLACK: slack.provider, SLACK_CALLBACK_ORIGIN: SERVICE, APP_ORIGIN: APP })
     await connectAndNotify(browser, vite.resolvedUrls.local[0], service, slack)
     await phoneWalk(browser, vite.resolvedUrls.local[0], service, slack)
+    await revokedDisconnectWalk(browser, vite.resolvedUrls.local[0], service)
   } finally {
     await vite.close()
     if (before.review === undefined) delete process.env.VITE_VERSION_REVIEW

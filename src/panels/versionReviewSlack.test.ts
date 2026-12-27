@@ -48,6 +48,7 @@ describe('the Slack notification block helpers', () => {
     expect(slackConnectionWords({ connected: false }, true)).toContain('Connect this link to your Slack workspace')
     expect(slackConnectionWords({ connected: false }, false)).toContain('The owner can connect Slack')
     expect(slackConnectionWords({ connected: false, revoked: true }, true)).toContain('Connect it again')
+    expect(slackConnectionWords({ connected: false, revoked: true }, true)).toContain('disconnect it to choose another workspace')
     expect(slackConnectionWords({ connected: false, revoked: true }, false)).toContain('The owner can connect it again')
   })
 
@@ -94,6 +95,10 @@ describe('the Slack notification block helpers', () => {
     expect(slackFinishWords({ kind: 'signed-out', handoff })).toContain('Sign in to Sruja as the owner')
     expect(slackFinishWords({ kind: 'refused', reason: 'slack-owner' })).toContain('not the one with the address')
     expect(slackFinishWords({ kind: 'refused', reason: 'slack-team' })).toContain('different workspace than expected')
+    expect(slackFinishWords({ kind: 'refused', reason: 'slack-scope' })).toContain('not given every permission')
+    expect(slackFinishWords({ kind: 'refused', reason: 'slack-limited' })).toContain('wait a moment')
+    expect(slackFinishWords({ kind: 'refused', reason: 'slack-refused' })).toContain('did not accept the connection request')
+    expect(slackFinishWords({ kind: 'refused', reason: 'unknown' })).toContain('Could not confirm the Slack connection right now')
     expect(slackFinishWords({ kind: 'refused', reason: 'word' })).toContain('not opened from the account that owns this link')
     expect(slackFinishWords({ kind: 'refused', reason: 'none' })).toContain('already finished or has run out')
   })

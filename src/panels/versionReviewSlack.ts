@@ -75,7 +75,7 @@ export function slackConnectionWords(connection: SlackConnection, owner: boolean
   }
   if (connection.revoked) {
     return owner
-      ? 'Slack no longer accepts this link’s app. Connect it again to send notifications; until then, copy the message instead.'
+      ? 'Slack no longer accepts this link’s app. Connect it again to send notifications, or disconnect it to choose another workspace; until then, copy the message instead.'
       : 'Slack was disconnected from this link. The owner can connect it again; copy the message instead.'
   }
   return owner
@@ -116,6 +116,14 @@ export function slackFinishWords(outcome: SlackFinishOutcome): string {
       return 'The Slack account that approved is not the one with the address you sign in to Sruja with, so the workspace was not connected. Approve as yourself in Slack, or make sure you are signed in to Sruja with the same email address.'
     case 'slack-team':
       return 'Slack approved a different workspace than expected, so nothing was connected. Go back to Sruja and connect the intended workspace, or disconnect the earlier one first.'
+    case 'slack-scope':
+      return 'The Slack app was not given every permission Sruja needs to confirm your account, so the workspace was not connected. Go back to Sruja and connect again with every requested permission.'
+    case 'slack-limited':
+      return 'Slack asked Sruja to wait a moment, so the workspace was not connected. Go back to Sruja and try connecting again in a minute.'
+    case 'slack-refused':
+      return 'Slack did not accept the connection request or its code expired, so the workspace was not connected. Go back to Sruja and connect again.'
+    case 'unknown':
+      return 'Could not confirm the Slack connection right now, so the workspace was not connected. Go back to Sruja and try connecting again.'
     default:
       return shareRefusalReason(outcome.reason, 'link')
   }

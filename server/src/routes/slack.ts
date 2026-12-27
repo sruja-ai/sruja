@@ -164,7 +164,9 @@ export async function teamSlack(request: Request, env: Env, name: string, record
     const installed = await provider.install(finished.code, claimedPending.redirect).catch(() => ({ ok: false as const, reason: 'uncertain' as const }))
     if (!('teamId' in installed)) {
       await dropPending()
-      return reply(installed.reason === 'uncertain' ? 503 : 400, allowed, { error: installed.reason === 'uncertain' ? 'unknown' : 'word' })
+      return installed.reason === 'uncertain'
+        ? reply(503, allowed, { error: 'unknown' })
+        : reply(400, allowed, { error: 'slack-refused' })
     }
     // When the connect named an expected workspace (explicitly or when reconnecting a revoked link), Slack must confirm that exact workspace.
     if (claimedPending.expectedTeamId !== undefined && installed.teamId !== claimedPending.expectedTeamId) {
@@ -173,8 +175,15 @@ export async function teamSlack(request: Request, env: Env, name: string, record
     }
     // The workspace is the owner's own: the Slack account that approved must be the one holding the owner's address there, as a full
     // member of that workspace. A workspace nobody of this address is in is not kept, however it was approved.
-    const approver = await provider.lookupByEmail(installed.token, person.email).catch(() => ({ ok: false as const, reason: 'failed' as const }))
-    const stood = approver.ok ? slackRecipientOf(installed.teamId, person.email, approver.user) : 'slack-unmapped'
+    const approver = await provider.lookupByEmail(installed.token, person.email).catch((): { ok: false; reason: 'failed'; error?: string } => ({ ok: false, reason: 'failed' }))
+    if (!approver.ok) {
+      await dropPending()
+      if (approver.reason === 'limited') return reply(429, allowed, { error: 'slack-limited' })
+      if (approver.reason === 'unmapped') return reply(409, allowed, { error: 'slack-owner' })
+      if (approver.error !== undefined && NO_SCOPE.has(approver.error)) return reply(409, allowed, { error: 'slack-scope' })
+      return reply(503, allowed, { error: 'unknown' })
+    }
+    const stood = slackRecipientOf(installed.teamId, person.email, approver.user)
     if (typeof stood === 'string' || stood.id !== installed.authedUserId) {
       await dropPending()
       return reply(409, allowed, { error: 'slack-owner' })

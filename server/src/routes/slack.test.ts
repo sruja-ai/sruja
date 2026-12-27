@@ -264,14 +264,38 @@ describe('connecting a team link to Slack', () => {
     await refuse(() => { people.delete(owner.email) }, 'b')
     await refuse(() => { people.set(owner.email, { ...member('UANA0001', owner.email), is_restricted: true }) }, 'c')
     await refuse(() => { people.set(owner.email, { ...member('UANA0001', owner.email), team_id: 'T-OTHER' }) }, 'd')
-    // A code Slack refuses, or one that names no approver, connects nothing and spends the waiting state.
+    // A code Slack refuses, or one that names no approver, connects nothing, says Slack refused it, and spends the waiting state.
     slack.behaviour.install = 'invalid'
     const refused = await start()
     expect((await answered('1.2.3', refused.state)).status).toBe(302)
-    expect(await finish(refused.state)).toMatchObject({ status: 400, body: { error: 'word' } })
+    expect(await finish(refused.state)).toMatchObject({ status: 400, body: { error: 'slack-refused' } })
     expect(await stored()).toBeUndefined()
     slack.behaviour.install = 'ok'
     expect(await finish(refused.state, owner, 'retry')).toMatchObject({ status: 409, body: { error: 'none' } })
+    expect(slack.sent()).toEqual([])
+  })
+
+  it('reports rate limits, missing scopes, and outages accurately during finish without storing a token or leaking provider data', async () => {
+    const { start, answered, finish, slack, stored } = await world('named')
+    const cases = [
+      ['limited', 429, 'slack-limited'],
+      ['failed', 409, 'slack-scope'],
+      ['throw', 503, 'unknown'],
+      ['revoked', 503, 'unknown'],
+      ['unmapped', 409, 'slack-owner'],
+    ] as const
+    for (const [lookup, status, error] of cases) {
+      slack.behaviour.lookup = lookup
+      const { state } = await start()
+      expect((await answered('code-' + lookup, state)).status).toBe(302)
+      const result = await finish(state, owner, 'code-' + lookup)
+      expect(result, lookup).toMatchObject({ status, body: { error } })
+      expect(result.text, lookup).not.toMatch(/xoxb|missing_scope|socket hang up/)
+      expect(await stored(), lookup).toBeUndefined()
+      // Refused finishes still spend the pending state so replay is refused.
+      expect(await finish(state, owner, 'retry-' + lookup), lookup).toMatchObject({ status: 409, body: { error: 'none' } })
+    }
+    slack.behaviour.lookup = 'ok'
     expect(slack.sent()).toEqual([])
   })
 

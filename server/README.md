@@ -496,8 +496,10 @@ presence. Sruja never calls a method of it: the service speaks to Slack in three
 `users.lookupByEmail` and `chat.postMessage`, and the tests pin those addresses. A workspace admin who reads the install
 screen will see *View people in a workspace* beside the two permissions the feature needs; that is the cost of the address
 lookup, and the owner should know it before connecting. The list of scopes is written as Slack's guidance writes it,
-comma-separated, and the scopes Slack says it granted are kept with the installation; a token held back one of the three
-is connected but tells nobody (`slack-scope`) until the owner connects again.
+comma-separated, and the scopes Slack says it granted are kept with the installation. An install missing
+`users:read.email` or `users:read` fails the owner lookup at finish and is refused (`slack-scope`) without storing a
+token; a token granted those two without `chat:write` is connected but tells nobody (`slack-scope`) until the owner
+connects again.
 
 Add the service's single fixed callback URL, `<service origin>/slack/callback`, under *Redirect URLs*. One entry covers
 every link because the link id travels inside the one-time `state`, and `SLACK_CALLBACK_ORIGIN` must be a clean `https://`
