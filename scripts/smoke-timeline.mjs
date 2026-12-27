@@ -3,7 +3,7 @@ import { createReadStream } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { extname, join, resolve } from 'node:path'
-import { chromium } from 'playwright'
+import { chromium, firefox, webkit } from 'playwright'
 
 const OUTLINE = 'Client app\n  Orders API'
 const DIST = resolve(process.env.SMOKE_DIST ?? 'dist')
@@ -50,7 +50,7 @@ async function serveDist() {
   return { server, url: `http://127.0.0.1:${address.port}` }
 }
 
-/** Verifies empty state, keyboard opening/closing, and phone/desktop layout for Architecture timeline (#281). */
+/** Verifies empty state, keyboard opening/closing, and phone/desktop layout for Version history (#281). */
 export async function checkTimeline(browser, url) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' })
   page.setDefaultTimeout(5000)
@@ -65,15 +65,16 @@ export async function checkTimeline(browser, url) {
   await button('Draw it').press('Enter')
 
   const activeLabel = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
-  const dialog = page.getByRole('dialog', { name: 'Architecture timeline' })
+  const dialog = page.getByRole('dialog', { name: 'Version history' })
 
   // 1. Cold load via pointer click on the More row: Escape restores focus to More.
   await button('More').click()
-  await page.getByText('Architecture timeline', { exact: true }).click()
+  await page.getByText('Version history', { exact: true }).click()
   await dialog.waitFor()
+  await dialog.getByText("Current working copy", { exact: true }).waitFor()
   const text = await dialog.innerText()
   assert.match(text, /Current working copy/)
-  assert.match(text, /Team version history is unavailable/)
+  assert.match(text, /This browser keeps named versions/)
   assert.match(text, /No earlier revisions are recorded yet/)
 
   await page.keyboard.press('Escape')
@@ -82,7 +83,7 @@ export async function checkTimeline(browser, url) {
 
   // 2. Warm open via pointer click: Escape restores focus to More.
   await button('More').click()
-  await page.getByText('Architecture timeline', { exact: true }).click()
+  await page.getByText('Version history', { exact: true }).click()
   await dialog.waitFor()
   await page.keyboard.press('Escape')
   assert.equal(await dialog.count(), 0)
@@ -91,7 +92,7 @@ export async function checkTimeline(browser, url) {
   // 3. Warm open via keyboard Enter: Escape restores focus to More.
   await button('More').focus()
   await page.keyboard.press('Enter')
-  const timelineBtn = page.getByRole('button', { name: /Architecture timeline/ })
+  const timelineBtn = page.getByRole('button', { name: /Version history/ })
   await timelineBtn.focus()
   await page.keyboard.press('Enter')
   await dialog.waitFor()
@@ -102,7 +103,7 @@ export async function checkTimeline(browser, url) {
   // Phone viewport check: dialog fits with no horizontal overflow.
   await page.setViewportSize({ width: 390, height: 844 })
   await button('More').click()
-  await page.getByText('Architecture timeline', { exact: true }).click()
+  await page.getByText('Version history', { exact: true }).click()
   await dialog.waitFor()
   const overflow = await dialog.evaluate((el) => {
     const body = el.querySelector('.dialog__body') ?? el
@@ -117,12 +118,93 @@ export async function checkTimeline(browser, url) {
   await page.keyboard.press('Enter')
   assert.equal(await dialog.count(), 0)
 
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const openHistory = async () => {
+    await button('More').click()
+    await page.getByText('Version history', { exact: true }).click()
+    await dialog.waitFor()
+  }
+  const block = page.locator('.react-flow__node').first()
+  const id = await block.getAttribute('data-id')
+  const rename = async name => {
+    await block.click({ position: { x: 30, y: 12 } })
+    await block.focus()
+    await page.keyboard.press('F2')
+    await page.locator('#rename-' + id).fill(name)
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(value => localStorage.getItem('sruja').includes(value), name)
+  }
+  await rename('Original client')
+  await openHistory()
+  await dialog.getByText('Automatic save', { exact: true }).first().waitFor()
+  const field = dialog.getByLabel('Version name')
+  await field.fill('Before rollout')
+  await button('Save version').click()
+  await button('Compare from Before rollout').waitFor()
+  await page.keyboard.press('Escape')
+  await rename('Updated client')
+  await page.reload()
+  await block.waitFor()
+  await openHistory()
+  await button('Compare from Before rollout').click()
+  await dialog.getByText('Original client → Updated client').waitFor()
+  await page.screenshot({ path: '/tmp/version-history-desktop.png' })
+  await button('Restore this version').click()
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await button('Restore this version').click()
+  // Denying the backup must leave the live draft alone and allow a retry.
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (...args) {
+      if (this.transaction.db.name !== 'sruja-local-versions') return put.apply(this, args)
+      IDBObjectStore.prototype.put = put
+      this.transaction.abort()
+    }
+  })
+  await button('Confirm restore').click()
+  await dialog.getByText(/Could not save a backup/).waitFor()
+  assert.match(await block.innerText(), /Updated client/)
+  await button('Confirm restore').click()
+  await dialog.waitFor({ state: 'hidden' })
+  await block.getByText('Original client', { exact: true }).first().waitFor()
+  await openHistory()
+  await button('Compare from Before restore').waitFor()
+  await page.keyboard.press('Escape')
+  await button('Undo').click()
+  await block.getByText('Updated client', { exact: true }).first().waitFor()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await button('More').click()
+  await page.getByText('Edit diagram', { exact: true }).click()
+  await openHistory()
+  await field.fill('Phone version')
+  await button('Save version').click()
+  await button('Compare from Phone version').waitFor()
+  await button('Compare from Before rollout').click()
+  await button('Restore this version').click()
+  assert.equal(await dialog.locator('.dialog__body').evaluate(el => el.scrollWidth - el.clientWidth), 0)
+  await page.screenshot({ path: '/tmp/version-history-phone.png' })
+  await button('Confirm restore').click()
+  await dialog.waitFor({ state: 'hidden' })
+  await block.getByText('Original client', { exact: true }).first().waitFor()
+  // Removing and undoing the system must recover its named history as well as the drawing.
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const diagramId = await page.evaluate(() => JSON.parse(localStorage.getItem('sruja')).open)
+  await page.locator('.palette .system-switcher__trigger').click()
+  await page.getByRole('menuitem', { name: 'Delete system' }).click()
+  await page.locator('#delete-system-name').fill('Described system')
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete system' }).click()
+  await page.waitForFunction(id => !JSON.parse(localStorage.getItem('sruja')).diagrams.some(d => d.id === id), diagramId)
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
+  await page.waitForFunction(id => JSON.parse(localStorage.getItem('sruja')).open === id, diagramId)
+  await openHistory()
+  await button('Compare from Phone version').waitFor()
   await page.close()
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const { server, url } = await serveDist()
-  const browser = await chromium.launch()
+  const engine = { chromium, firefox, webkit }[process.env.SMOKE_BROWSER ?? 'chromium']
+  const browser = await engine.launch()
   try {
     await checkTimeline(browser, url)
     console.log('smoke-timeline: passed')

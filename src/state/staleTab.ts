@@ -1,3 +1,4 @@
+import { trackVersions } from '../io/localVersions.ts'
 import { parseSaved, watchSaved } from '../io/storage.ts'
 import type { Saved, StoredDiagram } from '../io/storage.ts'
 import { stableText } from '../model/stableText.ts'
@@ -39,7 +40,10 @@ export function noteLoaded(saved: Saved | null): void {
  * diagrams that are not open here, so what they changed is noted first: the new baseline no longer shows it.
  */
 export function noteAuthored(saved: Saved, written: string | null = null, replaced: string | null = null): void {
-  if (replaced !== null && replaced !== lastWritten) noteChangedElsewhere(parseSaved(replaced).saved)
+  const foreign = replaced !== null && replaced !== lastWritten
+  const previous = foreign ? parseSaved(replaced).saved ?? null : baseline
+  if (foreign) noteChangedElsewhere(previous ?? undefined)
+  if (replaced !== null) trackVersions(previous, saved)
   lastWritten = written
   baseline = saved
 }

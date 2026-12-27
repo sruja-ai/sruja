@@ -21,7 +21,7 @@ describe('what the More sheet offers', () => {
       'Describe a system',
       'Tidy diagram',
       'Compare designs',
-      'Architecture timeline',
+      'Version history',
       'Compare with what is deployed…',
       'System dossier',
       'Import from Backstage…',
@@ -46,7 +46,7 @@ describe('what the More sheet offers', () => {
 
     expect(sections.map((section) => section.title)).toEqual(['File', 'Tools', 'Advanced tools', 'Learn', 'View', undefined])
     expect(labels([sections[0]!])).toEqual(['Download', 'Save to Google Drive…', 'Export'])
-    expect(labels([sections[1]!])).toEqual(['Describe a system', 'Tidy diagram', 'Compare designs', 'Architecture timeline'])
+    expect(labels([sections[1]!])).toEqual(['Describe a system', 'Tidy diagram', 'Compare designs', 'Version history'])
     expect(labels([sections[2]!])).toEqual(['Compare with what is deployed…', 'System dossier', 'Import from Backstage…', 'Check against a policy', 'Custom blocks'])
     expect(labels([sections[3]!])).toEqual(['Challenges', 'Walkthrough', 'Help and shortcuts'])
     expect(sections.filter((section) => section.fold).map((section) => section.key)).toEqual(['advanced', 'view'])

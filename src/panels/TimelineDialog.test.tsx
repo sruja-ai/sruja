@@ -73,11 +73,11 @@ describe('TimelineDialog (#281)', () => {
 
     const html = renderToStaticMarkup(<TimelineDialog />)
     const text = words(html)
-    expect(text).toContain('Architecture timeline')
+    expect(text).toContain('Version history')
     expect(text).toContain('Current working copy')
     expect(text).toContain('Current copy')
     expect(text).toContain('This diagram')
-    expect(text).toContain('Team version history is unavailable')
+    expect(text).toContain('This browser keeps named versions')
     expect(text).toContain('No earlier revisions are recorded yet.')
   })
 
@@ -125,7 +125,7 @@ describe('TimelineDialog (#281)', () => {
 
     const html = renderToStaticMarkup(<TimelineDialog />)
     const text = words(html)
-    expect(text).toContain('Milestones (2)')
+    expect(text).toContain('Versions (2)')
     expect(text).toContain('Last reviewed baseline')
     expect(text).toContain('Review baseline')
     expect(text).toContain('by Asha')
