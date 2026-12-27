@@ -16,23 +16,6 @@ export class SignInError extends Error {
   }
 }
 
-// `cancelled-popup-request` is an earlier window replaced by a newer one.
-const CLOSED_CODES = ['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/user-cancelled']
-
-/** Reads an error thrown by Firebase's popup sign-in. Returns 'closed' when the person ended it. */
-export function signInErrorReason(error: unknown): SignInErrorReason | 'closed' {
-  const { code, customData } = (error ?? {}) as { code?: unknown; customData?: { type?: unknown } }
-  if (typeof code !== 'string') return 'unknown'
-  if (CLOSED_CODES.includes(code)) return 'closed'
-  // Firebase keeps one account per address and has not linked the two. Sruja never links them by itself.
-  if (code === 'auth/account-exists-with-different-credential') return 'use-google'
-  if (code === 'auth/popup-blocked') return 'popup-blocked'
-  if (code.startsWith('auth/network-request')) return 'no-connection'
-  // Firebase reports a Google script that did not load as an internal error that carries the script's error event.
-  if (code === 'auth/internal-error' && customData?.type === 'error') return 'no-connection'
-  return 'unknown'
-}
-
 /** The message for an error thrown by a sign-in, with what to do next. */
 export function signInErrorMessage(error: unknown): string {
   const { reason, provider } = error instanceof SignInError ? error : { reason: 'unknown', provider: 'google' }

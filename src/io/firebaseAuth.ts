@@ -7,10 +7,8 @@
  * does not look like a personal account. GitHub has the same order with its access token, and never has a Workspace.
  */
 
-import type { Auth, AuthProvider, UserCredential } from 'firebase/auth'
-import { startShareSession } from './share.ts'
-import type { SignInProof } from './share.ts'
-import { SignInError, signInErrorReason } from './signInError.ts'
+import type { Auth } from 'firebase/auth'
+import { SignInError } from './signInError.ts'
 import type { SignInProvider } from './signInError.ts'
 import { pageStorage } from './storage.ts'
 import type { StorageLike } from './storage.ts'
@@ -80,7 +78,7 @@ export function firebaseAuthIs(replacement: AuthApi): void {
   tell(replacement.current())
 }
 
-type UserLite = {
+export type UserLite = {
   uid: string
   email: string | null
   getIdToken(force?: boolean): Promise<string>
@@ -117,7 +115,8 @@ function githubAccountOf(uid: string, { githubSub, githubEmail, githubCheckedAt 
   return { uid, email, hd: null, provider: 'github', ...(isConfirmed ? { personalGithub: true } : { sessionFailed: true }) }
 }
 
-async function ofUser(user: UserLite | null, hdHint: string | null): Promise<SignedIn | null> {
+/** Reads who a Firebase user is from the claims of their ID token. */
+export async function ofUser(user: UserLite | null, hdHint: string | null): Promise<SignedIn | null> {
   if (!user) return null
   const claims = await user
     .getIdTokenResult()
@@ -130,32 +129,6 @@ async function ofUser(user: UserLite | null, hdHint: string | null): Promise<Sig
   // The claims say nothing of a Workspace: a personal account — unless this person's last sign-in left its confirm unfinished.
   if (hd !== null) return { uid: user.uid, email: user.email, hd }
   return { uid: user.uid, email: user.email, hd, ...(leftUnsure(pageStorage(), user.uid) ? { sessionFailed: true } : claims.personalGoogle === true ? { personalGoogle: true } : {}) }
-}
-
-type AuthModule = typeof import('firebase/auth')
-type ProviderSetup = { authProvider: AuthProvider; proofOf: (result: UserCredential) => SignInProof | null }
-
-function googleSetup({ GoogleAuthProvider }: AuthModule): ProviderSetup {
-  return {
-    authProvider: new GoogleAuthProvider(),
-    proofOf: (result) => {
-      const googleIdToken = GoogleAuthProvider.credentialFromResult(result)?.idToken
-      return googleIdToken ? { googleIdToken } : null
-    },
-  }
-}
-
-/** The access token goes to the share service once and is never stored. */
-function githubSetup({ GithubAuthProvider }: AuthModule): ProviderSetup {
-  const authProvider = new GithubAuthProvider()
-  authProvider.addScope('user:email')
-  return {
-    authProvider,
-    proofOf: (result) => {
-      const githubAccessToken = GithubAuthProvider.credentialFromResult(result)?.accessToken
-      return githubAccessToken ? { githubAccessToken } : null
-    },
-  }
 }
 
 function wire(): AuthApi {
@@ -211,7 +184,7 @@ function wire(): AuthApi {
   }
 
   const load = async () => {
-    const [{ initializeApp, getApps, getApp }, authMod] = await Promise.all([import('firebase/app'), import('firebase/auth')])
+    const [{ initializeApp, getApps, getApp }, authMod, { confirmSignIn }] = await Promise.all([import('firebase/app'), import('firebase/auth'), import('./confirmSignIn.ts')])
     const app = getApps().length ? getApp() : initializeApp(config)
     auth = authMod.getAuth(app)
     // `onAuthStateChanged` reports only another uid. Another tab can sign the same uid in with the other provider. This one also runs on each hourly refresh.
@@ -226,7 +199,7 @@ function wire(): AuthApi {
     // A saved session comes back on its own in the background. Wait for it, or a reload looks signed out.
     await auth.authStateReady()
     await tellCurrentUser()
-    return authMod
+    return { authMod, confirmSignIn }
   }
   let loaded: ReturnType<typeof load> | null = null
   const start = () => {
@@ -238,56 +211,16 @@ function wire(): AuthApi {
     return loaded
   }
 
-  /** Opens the provider's window and has the service confirm the account. The rules for the result are the same for both providers. */
-  const confirmSignIn = async (provider: SignInProvider, authMod: AuthModule): Promise<SignedIn | null> => {
-    const isGithub = provider === 'github'
-    const { authProvider, proofOf } = isGithub ? githubSetup(authMod) : googleSetup(authMod)
-    let user: UserLite | null = null
-    /** False once a sign-out or another sign-in, here or in another tab, has replaced this one. */
-    const isThisSignIn = (now: SignedIn | null): boolean => now?.uid === user?.uid && (now?.provider === 'unknown' || (now?.provider === 'github') === isGithub)
-    try {
-      const result = await authMod.signInWithPopup(auth, authProvider)
-      isChangeHeld = true
-      user = result.user
-      const proof = proofOf(result)
-      let hd: string | null = null
-      if (proof) {
-        const session = await startShareSession(await user.getIdToken(), proof)
-        // The answer is about this sign-in only. It must not sign out, or leave a note on, the one that replaced it.
-        if (isThisSignIn(await ofUser(auth.currentUser, null))) {
-          const isRefused = !session.ok && isGithub && session.reason === 'email'
-          // Without a session the account is not confirmed. The note says so after a reload too, rather than show it as personal.
-          noteUnsure(pageStorage(), user.uid, !session.ok && !isRefused)
-          if (isRefused) {
-            // The service gives this account no access, so it must not look signed in.
-            await authMod.signOut(auth)
-            await tellCurrentUser()
-            throw new SignInError('unverified-email', provider)
-          }
-          if (session.ok) {
-            hd = session.value.hd
-            await user.getIdToken(true)
-          }
-        }
-      }
-      const now = await tellCurrentUser(auth.currentUser?.uid === user.uid ? hd : null, true)
-      return isThisSignIn(now) ? now : null
-    } catch (error) {
-      if (error instanceof SignInError) throw error
-      // The listener was held back, so tell who is signed in now.
-      const now = await tellCurrentUser()
-      const reason = signInErrorReason(error)
-      if (reason === 'closed' || (user && !isThisSignIn(now))) return null
-      throw new SignInError(reason === 'use-google' && !isGithub ? 'unknown' : reason, provider)
-    }
+  const holdChanges = (): void => {
+    isChangeHeld = true
   }
 
   const signIn = async (provider: SignInProvider): Promise<SignedIn | null> => {
-    const authMod = await start().catch(() => {
+    const { authMod, confirmSignIn } = await start().catch(() => {
       throw new SignInError('no-connection', provider)
     })
     signInsRunning++
-    const signingIn = confirmSignIn(provider, authMod).finally(() => {
+    const signingIn = confirmSignIn(provider, { auth, authMod, holdChanges, tellCurrentUser }).finally(() => {
       if (--signInsRunning > 0) return
       isChangeHeld = false
       if (heldChangesRead !== heldChanges) void tellCurrentUser()
@@ -301,7 +234,7 @@ function wire(): AuthApi {
     signInWithGoogle: () => signIn('google'),
     signInWithGithub: () => signIn('github'),
     async signOut() {
-      const authMod = await start()
+      const { authMod } = await start()
       await authMod.signOut(auth)
       // Signing out ends the doubt with it: the next sign-in is asked of its own.
       noteUnsure(pageStorage(), who?.uid ?? '', false)

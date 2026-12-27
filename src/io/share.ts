@@ -3,7 +3,7 @@ import type { Audience } from './linkAccess.ts'
 import type { Landing } from './compare.ts'
 import { EDIT_HEADER, PROOF_HEADER, VERSION_HEADER, sharePath } from './shareProtocol.ts'
 import { WAIT_ASK, WAIT_READ, WAIT_SEND, askShareServiceFor, readRefusal } from './shareRequest.ts'
-import type { Refusal, Reply } from './shareRequest.ts'
+import type { Reply } from './shareRequest.ts'
 
 export { shareFetchIs, shareRefusalReason, shareServiceIs, sharingOn } from './shareRequest.ts'
 export type { Refusal, Reply } from './shareRequest.ts'
@@ -301,28 +301,6 @@ export async function testTeamHook(id: string, n: number, idToken: string): Prom
   const said = (await response.json().catch(() => null)) as { sent?: unknown } | null
   return said?.sent === true ? { ok: true, value: undefined } : { ok: false, reason: 'bad-answer' }
 }
-
-/** What the sign-in window returned, which the service checks once with Google or GitHub. */
-export type SignInProof = { googleIdToken: string } | { githubAccessToken: string }
-
-/**
- * Has the service confirm the account behind a sign-in and write its claims. The app must refresh its ID token after
- * this. Refused with `email` when a GitHub account has no verified primary address.
- */
-export async function startShareSession(idToken: string, proof: SignInProof): Promise<{ ok: true; value: { uid: string; hd: string | null } } | { ok: false; reason: Refusal | 'email' }> {
-  const response = await askShareServiceFor('/me/session', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(proof),
-  }, WAIT_ASK)
-  if (typeof response === 'string') return { ok: false, reason: response }
-  // The request's own limit ends with the headers. A body that never arrives must not hold the sign-in open.
-  const bodyTimeout = new Promise<null>((resolve) => setTimeout(resolve, WAIT_ASK, null))
-  const body = (await Promise.race([response.json().catch(() => null), bodyTimeout])) as { uid?: string; hd?: string | null; error?: Refusal | 'email' } | null
-  if (!response.ok || !body?.uid) return { ok: false, reason: body?.error ?? 'bad-answer' }
-  return { ok: true, value: { uid: body.uid, hd: body.hd ?? null } }
-}
-
 
 export type MyShare = { id: string; title: string; mode: 'link' | 'team'; expiresAt: string; updatedAt: string }
 
