@@ -273,13 +273,18 @@ jobs:
           npm ci --prefer-offline --no-audit --no-fund
           npx --yes firebase-tools@15.40.0 emulators:exec --only firestore 'npm test'
 
-  # Runs after the merge, not on pull requests, where it was most of the wait. Publish and release
-  # need it, so a failure here keeps the site as it was. GitHub counts the skipped job as passed.
-  chromium:
+  # Runs after the merge, not on pull requests, where it was most of the wait. The groups run at the
+  # same time, because one after another they took 17 minutes. scripts/smoke-groups.mjs says what is
+  # in each, and `separate` holds the walks that have a script or a build of their own.
+  browser-walks:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    # apt-get for Playwright's system packages took 9 to 11 minutes on slow mirrors (#565), and the
-    # browser checks take 8 to 10 minutes. A job that runs out of time holds back the publish.
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [policies-and-sharing, startup-and-systems, review-and-canvas, sheets-and-drafts, separate]
+    # apt-get for Playwright's system packages took 9 to 11 minutes on slow mirrors (#565), and each
+    # group takes 3 to 6 minutes. A job that runs out of time holds back the publish.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -304,38 +309,64 @@ jobs:
           fi
       # The check job already verifies TypeScript. Build here with smoke defaults.
       - run: npx vite build
-      - run: npm run smoke:chromium
+      - if: matrix.group != 'separate'
+        env:
+          SMOKE_GROUP: ${{ matrix.group }}
+        run: npm run smoke:chromium
       # The security policy of the live app, on a page opened again with a saved diagram.
-      - run: node scripts/smoke-hosting-policy.mjs
-      - run: node scripts/smoke-diagrams.mjs
-      - run: node scripts/smoke-lenses.mjs
-      - run: node scripts/smoke-proposals.mjs
-      - run: node scripts/smoke-all-systems.mjs
-      - run: node scripts/smoke-review-counts.mjs
-      - run: node scripts/smoke-overview-landing.mjs
-      - run: VITE_TEAM_DISCUSSION=1 VITE_VERSION_REVIEW=1 node scripts/smoke-portfolio.mjs
+      - if: matrix.group == 'separate'
+        run: node scripts/smoke-hosting-policy.mjs
+      - if: matrix.group == 'separate'
+        run: node scripts/smoke-diagrams.mjs
+      - if: matrix.group == 'separate'
+        run: node scripts/smoke-lenses.mjs
+      - if: matrix.group == 'separate'
+        run: node scripts/smoke-proposals.mjs
+      - if: matrix.group == 'separate'
+        run: node scripts/smoke-all-systems.mjs
+      - if: matrix.group == 'separate'
+        run: node scripts/smoke-review-counts.mjs
+      - if: matrix.group == 'separate'
+        run: node scripts/smoke-overview-landing.mjs
+      - if: matrix.group == 'separate'
+        run: VITE_TEAM_DISCUSSION=1 VITE_VERSION_REVIEW=1 node scripts/smoke-portfolio.mjs
       # The race of two tabs on one diagram (the change, cross-tab): the tab that fell behind keeps
       # its version, is refused, and writes nothing on the way out.
-      - run: npm run smoke:crosstab
+      - if: matrix.group == 'separate'
+        run: npm run smoke:crosstab
       # A page that goes wrong while it is drawn (the change, crash): the net under it offers the
       # drawing as it stands on screen before the reload, and what was kept stands. It builds its
       # own build for it (dist-crash, with the walk's ask in it).
-      - run: npm run smoke:crash
+      - if: matrix.group == 'separate'
+        run: npm run smoke:crash
       # The keys' travel inside a dialog (the change, keyboard): round what the keys can reach, both
       # ways, with the disabled and the hidden no stop at all, and the focus given back to what
       # opened the card. It builds its own build for it (dist-dialog, with the walk's dialog in it).
-      - run: npm run smoke:dialog
+      - if: matrix.group == 'separate'
+        run: npm run smoke:dialog
       # The marks and badges of a block (the change, #371): the mark of a diagram a block opens
       # hangs on its bottom edge, clear of the count of questions at the top corner, in the drawing
       # as in a scenario's playback; at the fit view of a phone it is drawn within its block and
       # its room to press — and the count's — leaves the name standing and pressable; and the view
       # survives a reload.
-      - run: npm run smoke:badges
+      - if: matrix.group == 'separate'
+        run: npm run smoke:badges
       # The timed checks of spec 19 (N.2b): the move between levels and the peek card, held to their
       # margins on a development build (minify off) at 300 blocks. It builds into dist-perf, its own.
       # The rendering margin cannot hold on a shared runner (no GPU); CI records the numbers, the
       # gate itself is `npm run smoke:perf` on a development machine.
-      - run: SMOKE_PERF_REPORT=1 npm run smoke:perf
+      - if: matrix.group == 'separate'
+        run: SMOKE_PERF_REPORT=1 npm run smoke:perf
+
+  # Publish, release and the merge rules need this name. It passes only when every group did, so a
+  # failure keeps the site as it was. GitHub counts the skipped job of a pull request as passed.
+  chromium:
+    needs: browser-walks
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "Every group of browser walks passed."
 
   # Puts the checked app and the home page (site/) on Firebase Hosting, at the sites firebase.json names.
   # Google trusts this workflow only for a push to main in the app-hosting environment (docs/app-hosting.md).

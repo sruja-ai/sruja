@@ -237,9 +237,10 @@ test('a failed or timed-out scope cannot skip verification even if it emitted a 
 })
 
 test('full verification preserves smoke tests, emulator tests and main dependencies', () => {
-  assert.ok(job('chromium').startsWith("    if: github.event_name != 'pull_request'\n"))
-  assert.match(job('chromium'), /run: npm run smoke:chromium\n/)
-  assert.match(job('chromium'), /run: SMOKE_PERF_REPORT=1 npm run smoke:perf/)
+  assert.ok(job('chromium').startsWith("    needs: browser-walks\n    if: github.event_name != 'pull_request'\n"))
+  assert.ok(job('browser-walks').startsWith("    if: github.event_name != 'pull_request'\n"))
+  assert.match(job('browser-walks'), /run: npm run smoke:chromium\n/)
+  assert.match(job('browser-walks'), /run: SMOKE_PERF_REPORT=1 npm run smoke:perf/)
   assert.match(job('server'), /emulators:exec/)
   assert.ok(job('release').startsWith("    needs: [check, server, chromium]\n    if: github.event_name == 'push' && github.ref == 'refs/heads/main'"))
   assert.ok(job('publish-sites').startsWith("    needs: [check, server, chromium]\n" +
