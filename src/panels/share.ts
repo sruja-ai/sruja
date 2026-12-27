@@ -45,6 +45,7 @@ export type ShareSheet = {
   personalTeam?: boolean
   mode: 'link' | 'team'
   teamAudience?: Audience
+  readerEmails?: string
   teamTitle?: string
   teamDays?: 30 | 90 | 365
   /** The team link this sheet is its own of (the owner's), with what a publish of the next version is doing. */
@@ -85,6 +86,7 @@ export type ShareActions = {
   make: () => void
   makeTeam: (input: { title: string; days: 30 | 90 | 365 }) => void
   setMode: (mode: 'link' | 'team') => void
+  setReaderEmails: (emails: string) => void
   setTeamAudience: (choice: Audience) => void
   setTeamTitle: (title: string) => void
   setTeamDays: (days: 30 | 90 | 365) => void

@@ -13,7 +13,9 @@ import { SignInButtons } from './SignInButtons.tsx'
 import { EvidenceOption } from './EvidenceOption.tsx'
 import { ExternalLinksOmitted } from './ExternalLinksOmitted.tsx'
 import { LinkedSystemsShared } from './LinkedSystemsShared.tsx'
+import { previewReaders } from './readerPreview.ts'
 import { SharedNames } from './SharedNames.tsx'
+import './share-people.css'
 
 /**
  * The sheet that asks one thing: who is a new link for? Anyone with the link gets an encrypted copy
@@ -52,6 +54,9 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
   const canUpdate = !nothingToMake && link !== null && !upToDate
   const waitReason = makeLinkWaitReason(sheet)
   const disabledReasonId = waitReason !== null ? 'share-wait-reason' : sheet.mode === 'team' && teamNote !== null ? 'share-team-note' : undefined
+  const memberText = sheet.readerEmails ?? ''
+  const memberPreview = sheet.teamAudience === 'named' && memberText.trim() ? previewReaders(memberText, []) : null
+  const personalGithub = sheet.personalTeam && isGithubSignInOn()
 
   return (
     <Dialog title={denied ? 'Share a copy' : `Share “${name}”`} onClose={actions.close} opener={opener}>
@@ -99,20 +104,46 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
         )}
         {!nothingToMake && sheet.canTeam && choose && sheet.mode === 'team' && (
           <div className="share__team">
-            <div className="field" role="radiogroup" aria-labelledby="share-access-label">
+            <div className="field share__full" role="radiogroup" aria-labelledby="share-access-label">
               <span id="share-access-label" className="field__label">Who can open it</span>
-              {!sheet.personalTeam && <label className="share__option">
-                <input type="radio" name="share-access" value="workspace" disabled={busy}
-                  checked={sheet.teamAudience !== 'named'} onChange={() => actions.setTeamAudience('workspace')} />
-                Everyone in my Workspace
-              </label>}
-              <label className="share__option">
-                <input type="radio" name="share-access" value="named" disabled={busy}
-                  checked={sheet.teamAudience === 'named'} onChange={() => actions.setTeamAudience('named')} />
-                Only people I name
-              </label>
+              <div className="share__access-options">
+                {!sheet.personalTeam && (
+                  <div className="share__access-choice">
+                    <label className="share__option">
+                      <input type="radio" name="share-access" value="workspace" disabled={busy}
+                        checked={sheet.teamAudience !== 'named'} onChange={() => actions.setTeamAudience('workspace')} />
+                      Everyone in my Workspace
+                    </label>
+                    <p className="share__note share__option-note">Anyone signed in to your Workspace can open this link.</p>
+                  </div>
+                )}
+                <div className="share__access-choice">
+                  <label className="share__option">
+                    <input type="radio" name="share-access" value="named" disabled={busy}
+                      checked={sheet.teamAudience === 'named'} onChange={() => actions.setTeamAudience('named')} />
+                    Only people I name
+                  </label>
+                  <p className="share__note share__option-note">Starts with you alone. Add people by email, then confirm who gets access.</p>
+                </div>
+              </div>
             </div>
-            {sheet.teamAudience === 'named' && <p className="share__note" role="status">Only you can open it at first. Add readers in Link settings after you make the link.</p>}
+            {sheet.teamAudience === 'named' ? (
+              <div className="field share__full">
+                <label className="field__label" htmlFor="share-members">Add members by email (optional)</label>
+                <textarea id="share-members" className="text-input share__members" rows={2} maxLength={32_000} disabled={busy}
+                  placeholder={sheet.personalTeam ? personalGithub ? 'Sign-in emails, separated by commas' : 'Google account emails, separated by commas' : 'Workspace emails, separated by commas'}
+                  value={memberText} onChange={(event) => actions.setReaderEmails(event.target.value)} />
+                <p className="share__note" role="status">
+                  {memberPreview?.invalid.length
+                    ? `Check these addresses · ${memberPreview.invalid.join(', ')}. The link still starts with you alone.`
+                    : memberPreview && memberPreview.emails.length > 0
+                      ? `${memberPreview.emails.length} ${memberPreview.emails.length === 1 ? 'address' : 'addresses'} ready to confirm after you make the link${memberPreview.skipped > 0 ? ` · ${memberPreview.skipped} repeated` : ''}. No email is sent.`
+                      : 'Only you can open it at first. Make the link, then confirm who to add as readers. No email is sent — send them the link yourself.'}
+                </p>
+              </div>
+            ) : (
+              <p className="share__note share__full">To add individual members by email, choose “Only people I name”.</p>
+            )}
             <label className="field">
               <span className="field__label">Title</span>
               <input
@@ -136,7 +167,7 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
                 <option value={365}>365 days</option>
               </select>
             </label>
-            <p className="share__note">Team links last 90 days by default.{!sheet.personalTeam && ' Your team is the Workspace you signed in to.'}</p>
+            <p className="share__note share__full">Team links last 90 days by default.{!sheet.personalTeam && ' Your team is the Workspace you signed in to.'}</p>
           </div>
         )}
         {/* The team link, once made here or already this diagram's own: it is copied from here, and the
@@ -253,7 +284,7 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
                   Download the file
                 </button>
               )}
-              {link !== null && (
+              {(link !== null || (teamLink !== null && !nothingToMake && sheet.canTeam)) && (
                 <button type="button" className="button" onClick={actions.copy}>
                   {sheet.copying === 'copied' ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
                   {sheet.copying === 'copied' ? 'Copied' : 'Copy link'}

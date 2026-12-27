@@ -27,7 +27,7 @@ import { worksUntil } from './share.ts'
  * is read from the markup; what it does when pressed is asked of the store, and is tried out there.
  */
 
-const actions = { make: () => undefined, makeTeam: () => undefined, setMode: () => undefined, setTeamAudience: () => undefined, setTeamTitle: () => undefined, setTeamDays: () => undefined, setTeamNote: () => undefined, publishTeam: () => undefined, reloadLatest: () => undefined, toggleCopyWatch: () => undefined, setHookUrl: () => undefined, addHook: () => undefined, removeHook: () => undefined, testHook: () => undefined, copy: () => undefined, setIncludeEvidence: () => undefined, askToStop: () => undefined, keep: () => undefined, stop: () => undefined, download: () => undefined, linkSettings: () => undefined, shareCopy: () => undefined, close: () => undefined }
+const actions = { make: () => undefined, makeTeam: () => undefined, setMode: () => undefined, setReaderEmails: () => undefined, setTeamAudience: () => undefined, setTeamTitle: () => undefined, setTeamDays: () => undefined, setTeamNote: () => undefined, publishTeam: () => undefined, reloadLatest: () => undefined, toggleCopyWatch: () => undefined, setHookUrl: () => undefined, addHook: () => undefined, removeHook: () => undefined, testHook: () => undefined, copy: () => undefined, setIncludeEvidence: () => undefined, askToStop: () => undefined, keep: () => undefined, stop: () => undefined, download: () => undefined, linkSettings: () => undefined, shareCopy: () => undefined, close: () => undefined }
 const LINK = 'https://sruja-ai.github.io/#s=abcdefghijklmnop&k=kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk'
 const UNTIL = '2027-12-12T09:30:00.000Z'
 const NOW = Date.UTC(2026, 11, 12, 9)
@@ -448,10 +448,20 @@ describe('the owner\u2019s publish of the next version', () => {
   })
 
   it('offers a Workspace default and explains the first restricted version', () => {
-    expect(draw({ mode: 'team' })).toMatch(/name="share-access"[^>]*checked=""[^>]*>Everyone in my Workspace/)
+    const workspace = draw({ mode: 'team' })
+    expect(workspace).toMatch(/name="share-access"[^>]*checked=""[^>]*>Everyone in my Workspace/)
+    expect(workspace).toContain('Anyone signed in to your Workspace can open this link.')
+    expect(workspace).toContain('Starts with you alone.')
+    expect(workspace).not.toContain('id="share-members"')
     const restricted = draw({ mode: 'team', teamAudience: 'named' })
     expect(restricted).toMatch(/name="share-access"[^>]*checked=""[^>]*>Only people I name/)
     expect(restricted).toContain('Only you can open it at first')
+    expect(restricted).toContain('Add members by email')
+    expect(restricted).toContain('No email is sent')
+    const invalidDraft = draw({ mode: 'team', teamAudience: 'named', readerEmails: 'not-an-email, ben@acme.example' })
+    expect(invalidDraft).toContain('Check these addresses · not-an-email')
+    const validDraft = draw({ mode: 'team', teamAudience: 'named', readerEmails: 'ben@acme.example, ben@acme.example' })
+    expect(validDraft).toContain('1 address ready to confirm after you make the link · 1 repeated')
   })
 
   it('shows who can open a link before publishing and hides the title after access is lost', () => {
@@ -512,6 +522,9 @@ describe('the owner\u2019s publish of the next version', () => {
     expect(inTeamMode({ team: { ...TEAM_LINK, publishing: true } })).toMatch(/<button[^>]*aria-disabled="true"[^>]*>Publishing…/)
     expect(renderToStaticMarkup(<ShareSheet sheet={{ ...standing, canTeam: true, teamReady: true, mode: 'team', team: TEAM_LINK, madeTeamHere: true }} actions={actions} />)).toContain(
       `value="${TEAM_URL}"`,
+    )
+    expect(renderToStaticMarkup(<ShareSheet sheet={{ ...standing, canTeam: true, teamReady: true, mode: 'team', team: TEAM_LINK, madeTeamHere: true }} actions={actions} />)).toContain(
+      'Copy link',
     )
   })
 })

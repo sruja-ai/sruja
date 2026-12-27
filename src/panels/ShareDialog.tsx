@@ -199,10 +199,11 @@ function ShareForm() {
   const stop = () =>
     stopActiveShare({ mode, diagramId: diagram.current, teamId }, setSheet, () => {
       setTeamId(null)
+      setSheet((current) => ({ ...current, readerEmails: undefined }))
     })
 
   const copy = async () => {
-    const url = activeUrlOf({ mode, link: sheet.link, team: sheet.team })
+    const url = activeUrlOf({ mode, link: sheet.link, team: sheet.team }) ?? (sheet.link === null ? sheet.team?.url ?? null : null)
     if (!url) return
     const ok = await copyText(url)
     setSheet((sheet) => ({ ...sheet, copying: ok ? 'copied' : 'refused' }))
@@ -305,6 +306,7 @@ function ShareForm() {
       setMode(next)
       setSheet((current) => ({ ...current, mode: next, stopping: false, copying: 'idle', trouble: null }))
     },
+    setReaderEmails: (readerEmails) => setSheet((current) => ({ ...current, readerEmails })),
     setTeamAudience: (teamAudience) => setSheet((current) => ({ ...current, teamAudience })),
     setTeamTitle: (title) => setTeamTitle(title),
     setTeamDays: (days) => setTeamDays(days),
@@ -349,7 +351,7 @@ function ShareForm() {
     },
     shareCopy: () => {
       // The sheet that asks who a link is for cannot ask while the owner's link stands on it.
-      setSheet((current) => ({ ...current, team: undefined, madeTeamHere: undefined }))
+      setSheet((current) => ({ ...current, team: undefined, madeTeamHere: undefined, readerEmails: undefined }))
       previousShare.current = originOf(diagram.current)?.share ?? null
       // The link's own title may be one this person can no longer see. A new link is named after the diagram.
       setTeamTitle(useDiagrams.getState().name)
@@ -392,7 +394,7 @@ function ShareForm() {
   const id = sheet.copy?.share ?? (sheet.team ? teamId : null)
   return id ? (
     <Suspense fallback={renderSheet()}>
-      <ShareLinkAccess id={id} prepareOnRead={!publishing} onManage={actions.linkSettings} renderUnavailable={(notice) => renderSheet(undefined, notice)}>
+      <ShareLinkAccess id={id} readerEmails={sheet.madeTeamHere && sheet.teamAudience === 'named' ? sheet.readerEmails : undefined} prepareOnRead={!publishing} onManage={actions.linkSettings} renderUnavailable={(notice) => renderSheet(undefined, notice)}>
         {renderSheet}
       </ShareLinkAccess>
     </Suspense>
