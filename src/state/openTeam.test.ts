@@ -3,7 +3,7 @@ import { firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { AuthApi } from '../io/firebaseAuth.ts'
 import { shareFetchIs, shareServiceIs } from '../io/share.ts'
 import { githubSignInIs } from '../io/githubSignIn.ts'
-import { SignInError } from '../io/signInError.ts'
+import { signInErrorFor } from '../io/signInErrorFor.ts'
 import { useDiagrams } from './diagrams.ts'
 import type { Toast } from './uiToasts.ts'
 import { useUi } from './ui.ts'
@@ -119,7 +119,7 @@ describe('a team link at startup', () => {
   })
 
   it('explains a sign-in that did not finish and keeps offering it, also after the window is closed', async () => {
-    const signIn = vi.fn<AuthApi['signInWithGoogle']>().mockRejectedValueOnce(new SignInError('popup-blocked', 'google')).mockResolvedValueOnce(null)
+    const signIn = vi.fn<AuthApi['signInWithGoogle']>().mockRejectedValueOnce(signInErrorFor('popup-blocked', 'google')).mockResolvedValueOnce(null)
     firebaseAuthIs(auth({ current: () => null, idToken: async () => null, signInWithGoogle: signIn }))
     // The toast is dismissed by its button, as in the app.
     const pressSignIn = () => {

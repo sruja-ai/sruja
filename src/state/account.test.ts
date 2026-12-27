@@ -163,6 +163,6 @@ it('does not note a GitHub sign-in that the service refused', async () => {
   const { api } = await visit(null, byGithub)
   await settle()
   vi.stubGlobal('fetch', async () => Response.json({ error: 'email' }, { status: 403 }))
-  await expect(api.signInWithGithub()).rejects.toThrow('unverified-email')
+  await expect(api.signInWithGithub()).rejects.toMatchObject({ reason: 'unverified-email' })
   expect(entries.get(NOTE)).toBe('0')
 })

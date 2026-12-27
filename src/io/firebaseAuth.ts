@@ -8,7 +8,7 @@
  */
 
 import type { Auth } from 'firebase/auth'
-import { SignInError } from './signInError.ts'
+import { noConnectionError } from './signInError.ts'
 import type { SignInProvider } from './signInError.ts'
 import { noteSignIn } from './signInNote.ts'
 import { pageStorage } from './storage.ts'
@@ -179,7 +179,7 @@ function wire(): AuthApi {
 
   const signIn = async (provider: SignInProvider): Promise<SignedIn | null> => {
     const { authMod, confirmSignIn } = await start().catch(() => {
-      throw new SignInError('no-connection', provider)
+      throw noConnectionError(provider)
     })
     signInsRunning++
     const signingIn = confirmSignIn(provider, { auth, authMod, holdChanges, readCurrentUser, tellCurrentUser }).finally(() => {
@@ -196,7 +196,8 @@ function wire(): AuthApi {
     signInWithGoogle: () => signIn('google'),
     signInWithGithub: () => signIn('github'),
     async signOut() {
-      const { authMod, noteUnsure } = await start()
+      const { authMod, forgetGithubToConnect, noteUnsure } = await start()
+      forgetGithubToConnect()
       await authMod.signOut(auth)
       // Signing out ends the doubt with it: the next sign-in is asked of its own.
       noteUnsure(pageStorage(), who?.uid ?? '', false)
