@@ -267,13 +267,18 @@
       <h3>How long team links are kept</h3>
       <p>
         The owner chooses 30, 90 or 365 days. Each new version starts that time again. When it runs out, nobody can open
-        the link, and what is stored with it is deleted automatically. That can take a day or more.
+        the link, and what is stored with it is deleted automatically. That can take a day or more, and up to seven more days
+        in backups.
       </p>
       <p>
         The owner can stop a link at any time. This deletes the diagram, versions, discussions, reviews, watchers and
         chat channels from the service's database. It does not delete:
       </p>
       <ul>
+        <li>
+          copies in the daily backups of that database, which are kept for seven days and used only to recover from a
+          mistake or a fault;
+        </li>
         <li>copies that people opened or downloaded, and messages already sent to a chat channel;</li>
         <li>your sign-in account;</li>
         <li>
