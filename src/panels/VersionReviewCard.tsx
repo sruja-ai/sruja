@@ -3,6 +3,7 @@ import { CommentTime } from './CommentTime.tsx'
 import { VersionChanges } from './VersionChanges.tsx'
 import { VersionReviewDecision } from './VersionReviewDecision.tsx'
 import { VersionReviewHandoff } from './VersionReviewHandoff.tsx'
+import { VersionReviewTeams } from './VersionReviewTeams.tsx'
 import { VersionReviewReplace } from './VersionReviewReplace.tsx'
 import type { ReviewAction } from './versionReviewOpen.ts'
 import { approvedBefore, outcomeWords } from './versionReviewWords.ts'
@@ -66,6 +67,9 @@ export function VersionReviewCard({ share, state, review, openingVersion, onOpen
         </div>
       )}
       {inHistory && state.canRequest && <VersionReviewHandoff share={share} linkMadeAt={state.linkMadeAt} version={version} reviewers={reviewers} />}
+      {import.meta.env.VITE_TEAMS_NOTIFY === '1' && inHistory && !state.canRequest && (
+        <VersionReviewTeams share={share} linkMadeAt={state.linkMadeAt} version={version} reviewers={reviewers} owner={false} canNotify={false} />
+      )}
       {inHistory && since?.inHistory && <VersionChanges share={share} from={since.version} to={version} />}
       {inHistory && since !== null && !since.inHistory && <p className="share__note">Version {since.version} was approved before this one. It is no longer kept, so the changes since cannot be shown.</p>}
       {since === null && isToDecide && <p className="share__note">No version was approved before this one, so there is nothing to compare it with. Open it to see all of it.</p>}

@@ -30,6 +30,7 @@ export function reviewData(review: Review, records?: PolicyRecordsData): Record<
   return {
     file: review.file.path,
     ...(review.name === undefined ? {} : { name: review.name }),
+    ...(review.diagramId === undefined ? {} : { diagram: review.diagramId }),
     revision: review.file.revision,
     packs: packsData(review.packs),
     ...packWarningsData(review),
