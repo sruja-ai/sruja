@@ -1,105 +1,105 @@
 # Private Microsoft Teams Review Notifications (#1079)
 
-> **Status:** Independent delivery adapter, validation rules, and mocked tests only.
-> Issue [#1079](https://github.com/sruja-ai/sruja/issues/1079) is **not** complete or enabled: no shared records, routes, credentials, UI controls, Teams app package, or live provider calls exist in this change.
+> **Status:** Local implementation complete behind default-off feature flags (`TEAMS_NOTIFY=false`, `VITE_TEAMS_NOTIFY` unset).
+> No tenant provisioning, live Azure Bot, real credentials, external messages, or deployment exist in this change. `server/src/main.ts` leaves `TEAMS: undefined` until a maintainer provisions credentials and completes independent review.
 
-## Scope
+## Architecture & Module Map
 
-This slice adds only Teams-specific modules under `server/src/`:
-
-- [`server/src/teamsReviewCard.ts`](../server/src/teamsReviewCard.ts) — exact version link builder (`#s=<id>&v=<n>&m=<linkMadeAt>`), canonical `linkMadeAt` check, minimal Adaptive Card v1.5 builder, and diagnostic redaction.
-- [`server/src/teamsReviewRules.ts`](../server/src/teamsReviewRules.ts) — pure validation, trusted Bot Connector host allowlist, installer-to-owner and ownership-epoch verification, and verified identity-binding and recipient checks.
-- [`server/src/teamsReviewTransport.ts`](../server/src/teamsReviewTransport.ts) — injectable HTTP transport implementing the single-tenant Azure Bot Connector REST API v3 and Microsoft Graph user-verification call with `redirect: 'manual'`, timeouts, `Retry-After` parsing, safe error-code extraction, and strict uncertain-send classification.
-- [`server/src/teamsReviewDelivery.ts`](../server/src/teamsReviewDelivery.ts) — fail-closed orchestrator enforcing post-lookup transactional claim/re-authorization, optional pre-send guard, single-shot card delivery, generation-scoped settlement, revocation callbacks, no channel fallback, and no automatic email.
-- [`server/src/teamsReviewRules.test.ts`](../server/src/teamsReviewRules.test.ts), [`server/src/teamsReviewTransport.test.ts`](../server/src/teamsReviewTransport.test.ts), and [`server/src/teamsReviewDelivery.test.ts`](../server/src/teamsReviewDelivery.test.ts) — mocked unit tests using synthetic fixtures only.
+- **Server rules, card, transport, and orchestrator:**
+  - [`server/src/teamsReviewCard.ts`](../server/src/teamsReviewCard.ts) — canonical `linkMadeAt` check, exact HTTPS `#s=<id>&v=<n>&m=<linkMadeAt>` link builder, minimal Adaptive Card v1.5 builder (`80 KB` ceiling, neutral copy, no verdict words), diagnostic redaction.
+  - [`server/src/teamsReviewRules.ts`](../server/src/teamsReviewRules.ts) — trusted Bot Connector host allowlist, single-tenant installation verification, installer-to-owner and `ownershipEpoch` checks, verified `(srujaUid, tenantId, entraObjectId)` binding, fail-closed recipient checks (refuses email/display-name-only, guests, `#EXT#`, missing `userType`, disabled, bots, tenant mismatch, and optional `expectedEmail` mismatch).
+  - [`server/src/teamsReviewTransport.ts`](../server/src/teamsReviewTransport.ts) — injectable `TeamsFetch` transport for single-tenant Entra OAuth2 token acquisition (`https://api.botframework.com/.default`), Graph `$select=id,userType,userPrincipalName,mail,accountEnabled` lookup by immutable `entraObjectId`, Bot Connector v3 `isGroup: false` personal conversations and card delivery, `redirect: 'manual'`, timeouts, `Retry-After` parsing, safe error-code extraction, and uncertain-send classification.
+  - [`server/src/teamsReviewDelivery.ts`](../server/src/teamsReviewDelivery.ts) — fail-closed orchestrator with mandatory `preSendGuard` checked before lookup/claim and immediately before `sendPersonalCard`, generation-scoped settlement (`stale-claim` surfaced), generation-scoped revocation, no blind retry on uncertain sends, no channel fallback, and no automatic email.
+- **Shared persistence, routes, and flags:**
+  - [`server/src/teamsReviewAuth.ts`](../server/src/teamsReviewAuth.ts) — PKCE/nonce state codecs (`connect` and `bind`), request parsers, `StoredTeamsBinding`, `TeamsNoticeRecord`, `teamsNoticeHistoryKey` (omits `senderUid`), `TeamsServiceProvider` contract.
+  - [`server/src/teamsReviewClaims.ts`](../server/src/teamsReviewClaims.ts) — Firestore-transactional `claimStore`, mandatory `preSendGuard` (re-verifies original `senderUid`, owner/`ownershipEpoch`, active installation generation, recipient binding, exact `assignmentGeneration`, access, and matching `serviceUrl`), and generation-scoped `lifecycle.markRevoked`.
+  - [`server/src/teamsReviewRecords.ts`](../server/src/teamsReviewRecords.ts) — Firestore persistence for `teams`, `teamsPending`, `teamsInstallSeq`, `shares/{id}/teamsBindings/{uid}`, `shares/{id}/teamsBindPending/{uid}`, and disconnect cleanup.
+  - [`server/src/routes/teams.ts`](../server/src/routes/teams.ts) — `GET /teams/callback` (unauthenticated fragment handoff, rate-limited, never exchanges codes on GET) and `GET`/`POST`/`DELETE /s/{id}/teams` (`connect`, `finish`, `bind-start`, `bind-finish`, `unbind`, `notify`, disconnect).
+  - Shared wiring in `server/src/records.ts`, `server/src/shareDocs.ts`, `server/src/shareRecords.ts` (preserves Teams fields across publish), `server/src/changeShareAccess.ts` (atomically deletes `teams`/`teamsPending` and increments `ownershipEpoch` on ownership transfer; clears binding subcollections on delete/transfer), `server/src/reviewDocs.ts` (exposes separate `teamsNotified` to publishers), `server/src/service.ts`, and `server/src/main.ts`.
+  - Slack (`slack`, `slackPending`, `notified`, `notifiedByWorkspace`, `VITE_SLACK_NOTIFY`) and manual copy/share handoff remain completely independent.
+- **Client UI (default-off behind `VITE_TEAMS_NOTIFY=1`, lazy-loaded to preserve startup bundle budget):**
+  - [`src/io/teamsFinishAddress.ts`](../src/io/teamsFinishAddress.ts) and [`src/io/linkTeams.ts`](../src/io/linkTeams.ts) — fragment parser and typed API client restricting authorize URLs to `https://login.microsoftonline.com`.
+  - [`src/panels/versionReviewTeams.ts`](../src/panels/versionReviewTeams.ts), [`src/panels/version-review-teams.css`](../src/panels/version-review-teams.css), [`src/panels/VersionReviewTeams.tsx`](../src/panels/VersionReviewTeams.tsx), and [`src/panels/TeamsFinishNotice.tsx`](../src/panels/TeamsFinishNotice.tsx) — explicit owner connect/reconnect/disconnect, reader self-binding/unbinding, single-recipient notify, uncertain/refusal feedback, and token-based styling.
+  - Guarded hooks in `src/io/startup.ts`, `src/App.tsx`, and `src/panels/VersionReviewHandoff.tsx`.
 
 ## Verified Microsoft Platform Approach
 
 Verified against official Microsoft Learn documentation on 2026-12-27:
 
 1. **Selected approach: single-tenant Azure Bot Framework proactive 1:1 messaging (Bot Connector REST API v3).**
-   - Token endpoint: `POST https://login.microsoftonline.com/{tenantId}/oauth2/v2.0/token` with `grant_type=client_credentials` and `scope=https://api.botframework.com/.default`.
-   - Personal 1:1 thread: `POST {serviceUrl}/v3/conversations` with `isGroup: false` and `channelData.tenant.id = {tenantId}`.
-   - Delivery: `POST {serviceUrl}/v3/conversations/{conversationId}/activities` with an Adaptive Card attachment (`application/vnd.microsoft.card.adaptive`, schema `1.5`, single `Action.OpenUrl`).
-   - Prerequisite: the target user must have the Teams app installed in their personal scope (or in a team they belong to); otherwise Teams returns HTTP `403` / `BotNotInConversationRoster` or `404` / `ConversationNotFound`.
-2. **Why multi-tenant Azure Bot creation is not used.**
-   - Microsoft deprecated creating new multi-tenant Azure Bot registrations on **July 31, 2025**. New deployments must use **Single-Tenant** or **User-Assigned Managed Identity**. Cross-tenant distribution requires publishing via Microsoft AppSource or tenant-managed app packages (`.zip`).
-3. **Why Microsoft Graph `ChatMessage.Send` is not used.**
-   - In Microsoft Graph, `ChatMessage.Send` is a **delegated** permission requiring a signed-in user. Application-only messaging permissions (`Teamwork.Migrate.All`) are restricted to data migration import workflows, not proactive notifications.
-4. **Alternative worth considering later: Graph RSC Activity Feed (`TeamsActivity.Send.User`).**
-   - Resource-Specific Consent (RSC) permission `TeamsActivity.Send.User` sends an Activity Feed notification rather than a 1:1 chat message card, scoped to users who installed the app without tenant-wide Graph chat scopes. It is not implemented here because #1079 specifies a private 1:1 card notification; revisit only if product prefers Activity Feed pings over direct chat cards.
-5. **Operational platform constraints encoded in this adapter.**
-   - **Trusted `serviceUrl` allowlist:** Only HTTPS default-port URLs on `smba.trafficmanager.net`, `smba.infra.gcc.teams.microsoft.com`, or `smba.infra.dod.teams.microsoft.com` with no credentials, query, or fragment are accepted.
-   - **Adaptive Card size cap:** Microsoft documents ~100 KB total message size (HTTP `413` `MessageSizeTooBig`) and recommends keeping payloads under **80 KB**. `buildTeamsReviewCard` enforces `80 * 1024` bytes.
-   - **Throttling (`429`):** Honors `Retry-After` (delta-seconds or HTTP-date, clamped to 1 hour) and surfaces `retryable: true` without blind internal retry loops.
-   - **Graph `$select` requirement:** `GET /v1.0/users/{id}` does not return `userType` or `accountEnabled` by default; `lookupUser` explicitly requests `$select=id,userType,userPrincipalName,mail,accountEnabled`.
+   - Token endpoint: `POST https://login.microsoftonline.com/{tenantId}/oauth2/v2.0/token` (`grant_type=client_credentials`, `scope=https://api.botframework.com/.default`).
+   - Personal 1:1 conversation: `POST {serviceUrl}/v3/conversations` (`isGroup: false`, `channelData.tenant.id = {tenantId}`).
+   - Activity POST: `POST {serviceUrl}/v3/conversations/{conversationId}/activities` with Adaptive Card v1.5 (`application/vnd.microsoft.card.adaptive`, single `Action.OpenUrl`, capped at `80 * 1024` bytes beneath the ~100 KB / `413 MessageSizeTooBig` limit).
+   - Prerequisite: the target user must have the Sruja Teams app installed in personal scope (or in a team they belong to); otherwise Teams returns `403 BotNotInConversationRoster` or `404 ConversationNotFound`.
+2. **Multi-tenant bot creation is deprecated:** Microsoft deprecated new multi-tenant Azure Bot registrations on **July 31, 2025**. Use **Single-Tenant** or **User-Assigned Managed Identity**. Cross-tenant distribution requires AppSource or tenant-managed app packages (`.zip`).
+3. **Graph `ChatMessage.Send` is not used:** `ChatMessage.Send` is delegated-only (requires signed-in user). `Teamwork.Migrate.All` is restricted to data migration import workflows.
+4. **Alternative for future consideration:** Graph RSC `TeamsActivity.Send.User` delivers Activity Feed pings rather than private 1:1 chat cards.
+5. **Graph `$select` requirement:** `GET /v1.0/users/{id}` omits `userType` and `accountEnabled` by default; `lookupUser` explicitly requests `$select=id,userType,userPrincipalName,mail,accountEnabled`.
 
-## Installation, Consent, and Least Permissions
+## Personal-Scope Teams App Manifest Template
 
-Nothing in this slice provisions an Azure Bot or requests credentials. When a maintainer authorizes live setup:
+Do **not** deploy until a maintainer approves real tenant setup and credentials. Replace placeholders with the provisioned Entra app ID and HTTPS Sruja origin:
 
-1. Create a **single-tenant** Microsoft Entra ID app registration (*Accounts in this organizational directory only*) and a matching Azure Bot resource (prefer **User-Assigned Managed Identity** when hosted on Azure; otherwise store client credentials in Secret Manager with rotation).
-2. Package and deploy a Teams app manifest (`manifest.json` with `personal` bot scope only — no `team` or `groupChat` scope needed for private review notices).
-3. **Least permissions:**
-   - **Bot Framework:** Client credentials token scoped strictly to `https://api.botframework.com/.default`. No channel posting, no roster enumeration, no Mail permissions.
-   - **Recipient verification:** Preferred path is capturing a verified **Entra OIDC / Teams SSO** binding during personal app installation so Sruja does not need tenant-wide directory reads. When live Graph re-verification is enabled, `User.Read.All` (application permission, admin-consented) is the least permission that returns both `userType` and `accountEnabled` on `GET /v1.0/users/{entraObjectId}`. Never grant `Chat.ReadWrite.All`, `ChatMessage.Send`, `Teamwork.Migrate.All`, or `Mail.Send`.
-4. **No broad fallback:** Incoming webhooks, team channels, group chats, and automatic emails are explicitly forbidden for private review notifications.
+```json
+{
+  "$schema": "https://developer.microsoft.com/en-us/json-schemas/teams/v1.17/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.17",
+  "version": "1.0.0",
+  "id": "<BOT_APP_CLIENT_ID>",
+  "developer": {
+    "name": "Sruja",
+    "websiteUrl": "https://sruja.ai",
+    "privacyUrl": "https://sruja.ai/privacy",
+    "termsOfUseUrl": "https://sruja.ai/terms"
+  },
+  "name": { "short": "Sruja Review", "full": "Sruja Architecture Review Notifications" },
+  "description": {
+    "short": "Private version-review notifications from Sruja.",
+    "full": "Delivers private 1:1 Adaptive Cards with a link to an assigned Sruja version review. No channel posts, no diagram bodies, and no automatic email."
+  },
+  "icons": { "outline": "outline.png", "color": "color.png" },
+  "accentColor": "#2563EB",
+  "bots": [
+    {
+      "botId": "<BOT_APP_CLIENT_ID>",
+      "scopes": ["personal"],
+      "supportsFiles": false,
+      "isNotificationOnly": true
+    }
+  ],
+  "permissions": [],
+  "validDomains": ["app.sruja.ai"]
+}
+```
 
-## Identity Binding Contract
+## Least Permissions, Consent, Disconnect, and Revocation
 
-Private Teams notifications require a **trusted, verified binding** from the assigned Sruja account (`srujaUid`) to an Entra ID user in the installation's single tenant:
+- **Bot Framework:** Client credentials token scoped strictly to `https://api.botframework.com/.default` (prefer **User-Assigned Managed Identity** on Azure; otherwise store secrets in Secret Manager).
+- **Entra OIDC / PKCE binding:** `connect` and `bind` flows use `response_type=code`, PKCE (`S256`), and server-stored `nonce`. Redirect URI: `{TEAMS_CALLBACK_ORIGIN}/teams/callback`.
+- **Recipient directory check:** Requires `User.Read.All` (application permission, admin-consented) only when live Graph re-verification is enabled, to verify `userType === 'Member'`, `accountEnabled === true`, and non-`#EXT#` UPN. Never grant `Chat.ReadWrite.All`, `ChatMessage.Send`, `Teamwork.Migrate.All`, or `Mail.Send`.
+- **Disconnect:** `DELETE /s/{id}/teams` (owner only) atomically deletes `teams` and `teamsPending`, preserves `teamsInstallSeq` (so reinstalls strictly advance `installationGeneration`), and deletes `teamsBindings` and `teamsBindPending`.
+- **Ownership transfer:** `changeShareAccess.ts` atomically deletes `teams`/`teamsPending` and increments `ownershipEpoch`, invalidating any prior installation immediately, and clears `teamsBindings`/`teamsBindPending`.
+- **Provider revocation:** `401` / non-roster `403` / `invalid_client` triggers `lifecycle.markRevoked` guarded by exact `(installationId, installationGeneration)`.
+- **Tenant-side revocation:** Admins can revoke the enterprise app, remove the Teams app installation, or rotate/delete credentials in Microsoft Entra ID / Teams Admin Center.
 
-- Required provenance: `verified: true` and `verificationSource` in `{'oidc-signed-binding', 'teams-sso-verified'}`.
-- Primary key: `(srujaUid, tenantId, entraObjectId)` where `entraObjectId` is the immutable Entra `oid` GUID.
-- **Never email or display name alone:** `lookupUser` queries by `entraObjectId` only. Matching email or display name with a missing or mismatched `oid` is refused.
-- Optional `expectedEmail` is a secondary defense-in-depth assertion only; if supplied and `directoryUser.mail` disagrees, delivery fails closed (`teams-email-mismatch`).
-- Refused accounts:
-  - Missing, unverified, or revoked binding (`teams-unmapped`, `teams-binding-unverified`, `teams-binding-revoked`).
-  - Missing or mismatched tenant (`teams-tenant-mismatch`) — including when the Graph token's verified `tid` differs from the installation tenant.
-  - Guests (`userType !== 'Member'`), missing `userType`, or `#EXT#` UPNs (`teams-guest`).
-  - Disabled accounts (`accountEnabled !== true`) (`teams-disabled`).
-  - Bots (`isBot === true`) (`teams-bot`).
+## Environment Flags (Default Off)
 
-## Security, Ownership, and Retry Invariants
+| Variable | Side | Default | Purpose |
+| --- | --- | --- | --- |
+| `TEAMS_NOTIFY` | Server | `false` | Enables `/teams/callback` and `/s/<name>/teams`. Returns `404` when `false`. |
+| `TEAMS_CALLBACK_ORIGIN` | Server | `""` | Clean HTTPS origin for `/teams/callback`. Without it, connect/bind return `503 setup`. |
+| `VITE_TEAMS_NOTIFY` | Client | unset | Renders `VersionReviewTeams` and enables lazy `#teams-finish=1` / `#teams-bind-finish=1` handling when `'1'`. |
 
-1. **Trusted installer-to-owner binding:** Every installation must record `installedByUid === ownerUid`, an active `installerBinding` with `verified: true`, trusted provenance (`'owner-session-and-entra-oid'` or `'admin-verified-binding'`), matching `tenantId`, and a valid Entra `oid`. Missing or mismatched installer bindings fail closed.
-2. **Invalidation on ownership transfer:** Every installation snapshots `ownershipEpoch` and `ownerUid`. If the link's current `ownerUid` or `ownershipEpoch` diverges, delivery fails closed (`ownership-changed`) with no claim and no send.
-3. **Final authorization and claim AFTER lookup, BEFORE send:** Recipient lookup is an untrusted network round-trip. `deliverTeamsReviewNotice` calls `claimStore.claim(...)` **after** `lookupUser` and `verifyTeamsRecipient` succeed, and **before** token acquisition, conversation creation, or posting. The claim implementation must atomically re-verify sender authorization, `linkMadeAt`, ownership, active installation generation, live review, kept version, reviewer assignment generation, undecided status, link access, and deduplication state.
-4. **Mandatory pre-send guard:** `preSendGuard.verifyStillAuthorized({ claimId, key, senderUid, recipientBinding, serviceUrl })` is **required** in `TeamsDeliveryDeps` and fails closed at runtime if missing, malformed, throwing, or returning anything other than `{ ok: true }`. It runs immediately before `sendPersonalCard` (after token fetch and conversation creation) to re-verify original sender eligibility (from `senderUid` / `key.senderUid`), active installation and generation, current owner and `ownershipEpoch`, recipient binding, exact `assignmentGeneration`, and access. When it refuses or throws before the POST, no message is sent and the pending claim is safely settled as `'failed'` (or `'revoked'` with generation-scoped `lifecycle.markRevoked` when `reason === 'installation-revoked'`). If `claimStore.settle` itself fails during cleanup, `settled: 'failed'` is returned explicitly.
-5. **Generation-scoped settlement:** `claimStore.settle(...)` carries `claimId`, `installationId`, `installationGeneration`, `assignmentGeneration`, `linkMadeAt`, `version`, `tenantId`, `senderUid`, and `recipientUid`. Deduplication keys strictly on `(shareId, linkMadeAt, version, tenantId, installationId, installationGeneration, recipientUid, assignmentGeneration)` — never `senderUid`. If a newer installation or assignment superseded the claim in flight, the store returns `{ ok: false, reason: 'stale-claim' }` and the adapter surfaces it without overwriting the newer generation.
-6. **No blind retry on uncertain sends:** Network failures, timeouts, HTTP `5xx`, unreadable `2xx` bodies, and `2xx` responses missing an activity `id` are classified as `'uncertain'` (`retryable: false`) and settled to block future retries.
-7. **Minimal card content:** The card carries only the version number and the exact validated HTTPS `#s=<id>&v=<n>&m=<linkMadeAt>` link. No diagram data, title, review note, email address, display name, or verdict words (`compliant`, `passes`, `fails`) are included.
-8. **Redaction:** Raw provider response bodies are discarded immediately after extracting a bounded safe error code. `redactTeamsDiagnostics` strips tokens, secrets, headers, emails, display names, notes, and `#s=` links from any diagnostic metadata.
+## Security & Operational Limitations Before Enabling Live
 
-## Disconnect and Revocation
+1. **Concrete `TeamsServiceProvider` not yet wired in `server/src/main.ts`:** `TEAMS` is intentionally `undefined` pending maintainer approval for Entra app registration, Azure Bot creation, Secret Manager / Managed Identity credentials, and concrete `TeamsAuthProvider` ID-token signature validation against tenant JWKS.
+2. **Firestore TTL / index setup:** Add TTL policy on `teamsBindings.expiresAt` and `teamsBindPending.expiresAt` before enabling in production (already deleted eagerly on disconnect, ownership transfer, and `deleteTeam`).
+3. **AppSource / multi-tenant distribution:** Because new multi-tenant Azure Bot registrations were deprecated July 31, 2025, supporting arbitrary external customer tenants requires either per-tenant app registrations or an AppSource-published Teams app package backed by single-tenant/managed-identity infrastructure.
+4. **Independent review required:** All authorization, ownership transfer, Firestore transaction, callback, and popup changes require independent review before merging or enabling live flags.
+5. **Rebase note:** This branch sits on local integration base `b8d1affc`; `main` later moved `slackFinishIn` and `versionLinkTo` into separate modules (`f1c76fba`). Our new Teams modules already match that split pattern (`src/io/teamsFinishAddress.ts`, `src/io/linkTeams.ts`).
 
-- **User/owner disconnect:** Shared wiring must transition the installation record to `state: 'disconnected'` (with `disconnectedAt`), increment `installationGeneration` on any future reinstall, and revoke any cached `conversationId` or personal binding as appropriate.
-- **Ownership transfer:** Shared wiring must atomically bump `ownershipEpoch` and mark any prior `TeamsInstallation` inactive/revoked so a former owner's tenant binding cannot keep receiving notifications.
-- **Provider revocation (`401` / non-roster `403` / `invalid_client`):** The adapter invokes `lifecycle.markRevoked({ shareId, installationId, installationGeneration, errorCode, at })` tied strictly to the exact installation generation so a late error from an old generation never revokes a newer reinstall.
-- **Tenant-side revocation:** Tenant admins can revoke the enterprise app, remove its Teams app installation, or rotate/delete its client secret in Microsoft Entra ID / Teams Admin Center.
+## Tests
 
-## Exact Remaining Shared Wiring
-
-The following shared work is intentionally **outside** this change and required before #1079 can ship:
-
-1. **Prerequisites from other issues/branches:**
-   - Merge #1077's exact version link contract (`linkMadeAt` pin on `GET /s/<name>/versions/<n>` and `src/io/shareAddress.ts`).
-   - Complete independent review of #1078 and finalize shared review-notification status/claim conventions.
-2. **Firestore records, transactions, and rules (`server/src/`):**
-   - Persist `TeamsInstallation` (with `installationGeneration`, `installerBinding`, `ownershipEpoch`, and disconnect/revocation state).
-   - Persist verified `TeamsAccountBinding` (bound via OIDC/Teams SSO callback; never populated from email strings).
-   - Implement Firestore-backed `TeamsNoticeClaimStore` executing the atomic post-lookup transaction (verifying sender authorization, ownership, `linkMadeAt`, version history, review liveness, assignment generation, link access, and deduplication).
-   - Implement `TeamsInstallationLifecycle.markRevoked` guarded by exact `installationGeneration`.
-   - Implement mandatory `TeamsPreSendGuard` re-verifying original sender eligibility, current installation/owner/epoch, recipient binding, assignment generation, and access immediately before the outbound activity POST.
-   - Update ownership-transfer logic to atomically bump `ownershipEpoch` and revoke the prior link's Teams installation.
-   - Add Firestore emulator tests covering concurrent senders, ownership transfer during lookup/send, installation rotation, and stale settlement.
-3. **Authentication, secrets, and HTTP routes:**
-   - Feature flag `TEAMS_NOTIFY` (default `false`), returning 404/503 when disabled or partially configured.
-   - Owner-bound OAuth/SSO installation flow with one-time state (matching Sruja's CSRF/state binding guarantees) and verified installer-to-owner Entra `oid` binding.
-   - Secret Manager integration (or Azure Managed Identity federation) for bot credentials and Graph token provider.
-   - Rate-limiting and origin checks on Teams connect/disconnect/notify endpoints.
-4. **Teams app package and Azure provisioning (requires maintainer approval):**
-   - Register single-tenant Entra app + Azure Bot + personal-scope `manifest.json` `.zip`.
-   - Obtain maintainer approval before creating real credentials, deploying, or enabling `TEAMS_NOTIFY=true`.
-5. **UI controls:**
-   - Minimal connect/disconnect/bind/notify controls behind a client flag (e.g., `VITE_TEAMS_NOTIFY`), showing exact sent/uncertain/throttled/revoked/not-installed states without adding automatic email or channel fallback.
+- Unit tests: `server/src/teamsReviewRules.test.ts`, `server/src/teamsReviewTransport.test.ts`, `server/src/teamsReviewDelivery.test.ts`, `src/io/linkTeams.test.ts`, `src/panels/VersionReviewTeams.test.tsx`.
+- Firestore emulator integration test: `server/src/routes/teamsFirestore.test.ts` (connect, self-bind, 5 concurrent senders, uncertain dedup, publish preservation, disconnect + reinstall generation bump, mid-flight revocation during conversation creation, ownership transfer invalidation, cleanup on delete).
+- Playwright Chromium browser test (desktop `1440×900` + phone `390×844`): `VITE_VERSION_REVIEW=1 VITE_TEAMS_NOTIFY=1 node scripts/smoke-teams-notify.mjs`.

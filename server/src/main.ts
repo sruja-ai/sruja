@@ -84,6 +84,10 @@ const env: Omit<Env, 'clientAddress'> = {
   SLACK_NOTIFY: process.env.SLACK_NOTIFY === 'true',
   SLACK,
   SLACK_CALLBACK_ORIGIN: process.env.SLACK_CALLBACK_ORIGIN ?? '',
+  // Off by default and unprovisioned until maintainer approves Entra app, Azure Bot, and secret storage. See docs/teams-review-notifications.md.
+  TEAMS_NOTIFY: process.env.TEAMS_NOTIFY === 'true',
+  TEAMS: undefined,
+  TEAMS_CALLBACK_ORIGIN: process.env.TEAMS_CALLBACK_ORIGIN ?? '',
 }
 
 const server = createServer((req, res) => {

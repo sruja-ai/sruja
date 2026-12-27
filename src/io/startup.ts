@@ -24,6 +24,7 @@ import { landAt } from './landAt.ts'
 import { linkTargetIn, sharedLinkIn } from './share.ts'
 import type { SlackFinishOutcome } from './linkSlack.ts'
 import { slackFinishIn } from './slackFinishAddress.ts'
+import type { TeamsFinishOutcome } from './linkTeams.ts'
 import { withToken } from './withToken.ts'
 import { markTipsShown, tipsPutAway, tipsStillOpen } from './tips.ts'
 import { openExampleLink } from '../state/examples.ts'
@@ -60,6 +61,8 @@ export type Followed = {
   opened: boolean
   /** What came of the Slack connect a window Slack sent back finished, where the address carried one. */
   slack?: SlackFinishOutcome
+  /** What came of the Microsoft Teams connect or account-binding callback, when `VITE_TEAMS_NOTIFY=1`. */
+  teams?: TeamsFinishOutcome
 }
 
 /**
@@ -83,6 +86,16 @@ export async function followPageLinks(address: { hash: string; search: string },
     const { finishSlackConnect, slackFinishOutcome } = slack
     const reply = await withToken((token) => finishSlackConnect(finish.link, finish.code, finish.state, token))
     return { talk: false, opened: false, slack: slackFinishOutcome(reply, finish) }
+  }
+  if (import.meta.env.VITE_TEAMS_NOTIFY === '1') {
+    const { teamsFinishIn } = await import('./teamsFinishAddress.ts')
+    const teamsFinish = teamsFinishIn(address.hash)
+    if (teamsFinish) {
+      takeOutOfAddress(address.search, false)
+      const teams = await import('./linkTeams.ts').catch(() => null)
+      if (!teams) return { talk: false, opened: false, teams: { kind: 'refused', purpose: teamsFinish.purpose, reason: 'no-answer' } }
+      return { talk: false, opened: false, teams: await teams.completeTeamsHandoff(teamsFinish) }
+    }
   }
   if (sharedLinkIn(address.hash)) {
     const before = useDiagrams.getState().id

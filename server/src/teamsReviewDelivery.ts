@@ -12,22 +12,8 @@ import {
 } from './teamsReviewRules.ts'
 import type { TeamsTransport } from './teamsReviewTransport.ts'
 
-/*
- * Orchestrates private 1:1 Microsoft Teams delivery for one assigned version review.
- *
- * Enforced sequence (no channel fallback, no automatic email, no blind retry on uncertain sends):
- * 1. Require a usable `preSendGuard` before doing any lookup, claim, or network work.
- * 2. Validate installation (active, trusted serviceUrl, verified installer-to-owner binding, ownership epoch).
- * 3. Validate initial request snapshot, exact HTTPS `#s=<id>&v=<n>&m=<linkMadeAt>` link, and minimal card.
- * 4. Validate trusted Sruja-account-to-Entra binding (never email or display name alone).
- * 5. Look up directory user by immutable Entra object ID and verify tenant, member status, enabled, non-bot.
- * 6. Atomically re-authorize and claim AFTER lookup and BEFORE any send via the injected claim store.
- * 7. Acquire single-tenant Bot Framework token and open/reuse the 1:1 personal conversation.
- * 8. Run the mandatory `preSendGuard` immediately before posting (catches mid-flight revocation, transfer,
- *    sender ineligibility, binding revocation, assignment replacement, or lost access).
- * 9. Post the minimal Adaptive Card once.
- * 10. Settle the claim tied strictly to the exact installation and assignment generations.
- */
+// Verify the recipient before claiming. Recheck access after opening the personal conversation.
+// Settle only the original assignment and installation. Never retry an uncertain send automatically.
 
 /**
  * Claim context identifying one review notification attempt.

@@ -4,6 +4,7 @@ import type { ShareRecord } from './records.ts'
 import { DECISION_LIMIT, outcomeOf } from './reviewRules.ts'
 import { belongsTo, madeFor, when } from './shareDocs.ts'
 import { generationOf, noticeEntryFor, slackInstalledBy } from './slackRules.ts'
+import { teamsGenerationOf, teamsInstallationActiveFor, teamsNoticeHistoryKey, type TeamsNoticeRecord } from './teamsReviewAuth.ts'
 
 /* The document of one review, and what a reader is told of it. `reviewRecords.ts` reads and writes the documents. */
 
@@ -39,6 +40,8 @@ export type StoredReview = {
   notified?: Record<string, SlackNoticeRecord>
   /** Missing until a reviewer is told in Slack. Keyed by workspace, generation and address so reconnecting to an earlier workspace keeps its dedupe record. */
   notifiedByWorkspace?: Record<string, SlackNoticeRecord>
+  /** Missing until a reviewer is told in Teams. Keyed by tenant, installation, installationGeneration, assignmentGeneration and recipientUid. */
+  teamsNotifiedByKey?: Record<string, TeamsNoticeRecord>
 }
 
 /** A short digest of a version's diagram. Uses the digest every runtime has, so this file stays out of the server's imports. */
@@ -99,6 +102,11 @@ const notifiedView = (entry: SlackNoticeRecord | undefined): ReviewView['reviewe
   entry === undefined || entry.state === 'failed' || entry.state === 'revoked' ? undefined
     : { state: entry.state === 'pending' ? 'sending' : entry.state, at: entry.at }
 
+const teamsNotifiedView = (entry: TeamsNoticeRecord | undefined): ReviewView['reviewers'][number]['teamsNotified'] | undefined =>
+  entry === undefined || entry.state === 'failed' || entry.state === 'limited' || entry.state === 'revoked' || entry.state === 'not-installed'
+    ? undefined
+    : { state: entry.state === 'pending' ? 'sending' : entry.state, at: entry.at }
+
 /**
  * What a reader is told of one review: who asked, who was asked and what each decided, and what the caller themself may do.
  * `kept` is the set of version numbers that can still be opened. Only the people who may ask for a review are told that a
@@ -107,15 +115,29 @@ const notifiedView = (entry: SlackNoticeRecord | undefined): ReviewView['reviewe
 export function reviewView(review: StoredReview, link: ShareRecord, person: Person, now: Date, kept: ReadonlySet<number>): ReviewView {
   const mayAsk = person.email !== '' && mayPublish(link, person.uid, now)
   const activeTeam = slackInstalledBy(link.slack, link.ownerUid) && !link.slack!.revoked ? link.slack!.teamId : undefined
+  const activeTeams = teamsInstallationActiveFor(link.teams, link.ownerUid, link.ownershipEpoch ?? 0) ? link.teams : undefined
   const reviewers = review.reviewers.map((one) => {
     const decision = decidedBy(review, one)
     const entry = activeTeam === undefined ? review.notified?.[one.email] : noticeEntryFor(review, activeTeam, one.email, generationOf(review, one.email))
     const notified = mayAsk ? notifiedView(entry) : undefined
+    const boundUid = one.uid ?? [...(link.access?.readers ?? []), ...(link.access?.publishers ?? [])]
+      .find((member) => member.uid !== undefined && member.email.trim().toLowerCase() === one.email.trim().toLowerCase())?.uid
+    const teamsEntry = activeTeams && boundUid
+      ? review.teamsNotifiedByKey?.[teamsNoticeHistoryKey({
+          tenantId: activeTeams.tenantId,
+          installationId: activeTeams.installationId,
+          installationGeneration: activeTeams.installationGeneration,
+          assignmentGeneration: teamsGenerationOf(review, one.email),
+          recipientUid: boundUid,
+        })]
+      : undefined
+    const teamsNotified = mayAsk ? teamsNotifiedView(teamsEntry) : undefined
     return {
       by: one.email,
       // A reviewer who lost access stays on the review, and is shown as unable to decide.
       ...(mayAsk ? { canOpen: one.uid === undefined ? mayReadAddress(link, one.email) : mayRead(link, one.uid) } : {}),
       ...(notified === undefined ? {} : { notified }),
+      ...(teamsNotified === undefined ? {} : { teamsNotified }),
       decision: decision ? visible(decision) : null,
     }
   })
