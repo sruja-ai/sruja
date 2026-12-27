@@ -319,8 +319,8 @@ describe('the two modes', () => {
 
   it.each<[string, Parameters<typeof withAuth>[1], Partial<Sheet>, string]>([
     ['nobody signed in', null, {}, 'Sign in with Google to make team links.'],
-    ['a sign-in with no account check', { hd: null }, {}, 'You are signed in, but we have not checked this account for team links yet. Sign in again to check it.'],
-    ['a sign-in with no account check, before the service answers', { hd: null }, { check: 'asking', personalEnabled: undefined }, 'You are signed in, but we have not checked this account for team links yet. Sign in again to check it.'],
+    ['a sign-in with no account check', { hd: null }, {}, 'You are signed in, but we cannot tell yet whether this account can make team links. Sign in again to check it.'],
+    ['a sign-in with no account check, before the service answers', { hd: null }, { check: 'asking', personalEnabled: undefined }, 'You are signed in, but we cannot tell yet whether this account can make team links. Sign in again to check it.'],
     ['a check that did not finish', { hd: null, sessionFailed: true }, {}, 'You are signed in, but we could not finish checking your account. Sign in again to make team links.'],
     ['a service without personal team links', { hd: null, personalGoogle: true }, { personalEnabled: false }, 'This service requires a Google Workspace account for new team links.'],
   ])('says why My team is off for %s, with the sign-in outside the label', (_name, who, service, note) => {

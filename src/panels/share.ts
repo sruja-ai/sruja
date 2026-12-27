@@ -8,7 +8,7 @@ import type { TeamHook } from '../io/share.ts'
 
 /**
  * Why this person cannot make a team link yet. `account-unchecked`: signed in, but the sign-in carries no result of the
- * service's account check, because it is older than personal team links or the check never ran. `check-unfinished`: the
+ * service's account check, because it is older than personal team links, the check never ran, or it could not be read. `check-unfinished`: the
  * check was tried at the last sign-in and did not complete. `service-not-asked`: the service has not said what it allows.
  */
 export type TeamLinkBlocker = 'signed-out' | 'account-unchecked' | 'check-unfinished' | 'workspace-required' | 'service-not-asked'
@@ -143,7 +143,7 @@ export const NOTHING_ASKED: ShareSheet = {
 
 const TEAM_BLOCKER_NOTES: Record<TeamLinkBlocker, string | null> = {
   'signed-out': 'Sign in with Google to make team links.',
-  'account-unchecked': 'You are signed in, but we have not checked this account for team links yet. Sign in again to check it.',
+  'account-unchecked': 'You are signed in, but we cannot tell yet whether this account can make team links. Sign in again to check it.',
   'check-unfinished': 'You are signed in, but we could not finish checking your account. Sign in again to make team links.',
   'workspace-required': 'This service requires a Google Workspace account for new team links.',
   // The answer takes a moment, and may be that nothing more is needed.
