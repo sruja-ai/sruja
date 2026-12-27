@@ -70,6 +70,19 @@ describe('changes while a card is on its way', () => {
     expect(w.posts).toEqual([])
   })
 
+  it('refuses teams-unmapped when Entra stops mapping the reviewer during conversation setup, and sends once restored', async () => {
+    const w = await readyToNotify()
+    const lookup = w.transport.lookupUser
+    whileSending(w, async () => {
+      w.transport.lookupUser = async () => ({ ok: false, reason: 'unmapped' })
+    })
+    expect(await w.notify('ben')).toEqual(refused(409, 'teams-unmapped'))
+    expect(w.posts).toEqual([])
+    w.transport.lookupUser = lookup
+    expect(await w.notify('ben')).toEqual({ status: 200, body: { state: 'sent' } })
+    expect(w.posts).toHaveLength(1)
+  })
+
   it('refuses a card if Entra disables the reviewer during conversation creation', async () => {
     const w = await readyToNotify()
     const lookup = w.transport.lookupUser

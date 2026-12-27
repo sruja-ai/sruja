@@ -359,8 +359,17 @@ export async function deliverTeamsReviewNotice(
     // Conversation creation can take time. Refresh directory eligibility before the final Sruja guard.
     const freshLookup = await deps.transport.lookupUser(installation.tenantId, checkedBinding.binding.entraObjectId)
     if (!freshLookup.ok) {
-      const reason = freshLookup.reason === 'unmapped' ? 'not-installed' : freshLookup.reason
-      return finishClaimFailure(deps, context, { ...freshLookup, reason })
+      if (freshLookup.reason === 'unmapped') {
+        // An unmapped recheck is the same refusal as the first lookup: settle as failed, never as not-installed.
+        const settled = await settleClaim(deps.claimStore, claimed.claimId, claimKey, 'failed', nowIso(), { errorCode: 'teams-unmapped' })
+        return { ok: false, status: 'refused', sent: false, retryable: false, reason: 'teams-unmapped', claimId: claimed.claimId, settled }
+      }
+      const { reason, retryAfterMs, errorCode } = freshLookup
+      return finishClaimFailure(deps, context, {
+        reason,
+        ...(retryAfterMs === undefined ? {} : { retryAfterMs }),
+        ...(errorCode === undefined ? {} : { errorCode }),
+      })
     }
     const freshRecipient = verifyRecipient(freshLookup.user)
     if (!freshRecipient.ok || (freshRecipient.teamsUserId ?? freshRecipient.entraObjectId) !== recipientId) {
