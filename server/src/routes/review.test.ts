@@ -462,6 +462,20 @@ describe('team link review', () => {
     expect(await change(approve(1), reader)).toEqual({ status: 200, body: { version: 1, outcome: 'waiting' } })
   })
 
+  it('refuses control and format characters in review reasons and notes while keeping tab and line breaks', async () => {
+    const { change, readers } = await world('named')
+    await readers(reader, peer)
+    const badTexts = ['\u200B'.repeat(3), 'hello\u0000world', 'hello\u202Eworld']
+    for (const bad of badTexts) {
+      expect(await change(changes(1, bad)), JSON.stringify(bad)).toEqual({ status: 400, body: { error: 'feedback-message' } })
+      expect(await change({ ...approve(1), reason: bad }), JSON.stringify(bad)).toEqual({ status: 400, body: { error: 'feedback-message' } })
+      expect(await change({ ...request(1), note: bad }), JSON.stringify(bad)).toEqual({ status: 400, body: { error: 'feedback-message' } })
+    }
+    const spaced = 'Line 1\tindented\r\nLine 2'
+    expect((await change({ ...request(1), note: spaced })).status).toBe(201)
+    expect((await change(changes(1, spaced), reader)).status).toBe(200)
+  })
+
   it('writes nothing until reviews are turned on, and what was decided still reads', async () => {
     const { env, db, call, change, ask, publish, review, readers } = await world('named')
     await readers(reader, peer)

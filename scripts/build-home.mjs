@@ -16,6 +16,7 @@ const SHARED_FILES = [
   'favicon.svg',
   'og-image.png',
   'privacy.html',
+  'slack',
   'terms.html',
 ]
 
