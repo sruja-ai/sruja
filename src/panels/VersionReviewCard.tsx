@@ -65,7 +65,7 @@ export function VersionReviewCard({ share, state, review, openingVersion, onOpen
           )}
         </div>
       )}
-      {inHistory && state.canRequest && <VersionReviewHandoff share={share} linkMadeAt={state.linkMadeAt} version={version} />}
+      {inHistory && state.canRequest && <VersionReviewHandoff share={share} linkMadeAt={state.linkMadeAt} version={version} reviewers={reviewers} />}
       {inHistory && since?.inHistory && <VersionChanges share={share} from={since.version} to={version} />}
       {inHistory && since !== null && !since.inHistory && <p className="share__note">Version {since.version} was approved before this one. It is no longer kept, so the changes since cannot be shown.</p>}
       {since === null && isToDecide && <p className="share__note">No version was approved before this one, so there is nothing to compare it with. Open it to see all of it.</p>}

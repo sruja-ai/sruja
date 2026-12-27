@@ -20,7 +20,7 @@ import { VersionReviewHandoff } from './VersionReviewHandoff.tsx'
 const SHARE = 'abcdefghijklmnop'
 const MADE = '2026-12-20T10:00:00.000Z'
 const EXPECTED_URL = `https://app.sruja.ai/#s=${SHARE}&v=2&m=${encodeURIComponent(MADE)}`
-const panel = panelTest(() => renderToStaticMarkup(<VersionReviewHandoff share={SHARE} linkMadeAt={MADE} version={2} />), {
+const panel = panelTest(() => renderToStaticMarkup(<VersionReviewHandoff share={SHARE} linkMadeAt={MADE} version={2} reviewers={[]} />), {
   nameOf: (props) => renderToStaticMarkup(<>{props.children}</>).split(/<[^>]+>/).join('').trim(),
 })
 const textOf = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
@@ -94,7 +94,7 @@ describe('VersionReviewHandoff', () => {
 
   it('hides sharing actions when linkMadeAt is invalid', () => {
     accessState.value = { status: 'ready', refusal: null, heard: { part: 'publisher', audience: 'workspace' } }
-    const html = textOf(renderToStaticMarkup(<VersionReviewHandoff share={SHARE} linkMadeAt="invalid" version={2} />))
+    const html = textOf(renderToStaticMarkup(<VersionReviewHandoff share={SHARE} linkMadeAt="invalid" version={2} reviewers={[]} />))
     expect(html).toContain('Could not build a verified link to version 2')
     expect(html).not.toContain('Share to Teams')
   })
