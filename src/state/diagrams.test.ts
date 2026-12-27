@@ -1325,7 +1325,7 @@ describe('the tab that is open after another diagram goes on screen', () => {
   }
 
   beforeEach(async () => {
-    useUi.setState({ toasts: [], stepId: null, recording: false })
+    useUi.setState({ toasts: [], stepId: null, recording: false, reviewMarks: true })
     await now().create('First')
     await now().create('Second')
     useUi.getState().setTab('flows')

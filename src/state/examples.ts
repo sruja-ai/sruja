@@ -123,7 +123,7 @@ export function openInPlaceOfBlank(): boolean {
  * Opens an example. A blank system that was never named has nothing in it to keep, so the
  * example takes its place and names it. Any other diagram is left as it is, and the example
  * opens as a new diagram beside it, with the packs it was drawn with switched on for it alone.
- * One from a challenge opens on its Challenge tab; any other opens on the review.
+ * One from a challenge opens on its Challenge tab; other examples respect the review switch.
  * Once `isHeard` returns true it is refused, since text still in a field would be lost, and a toast says so.
  */
 export async function openExample(sample: Pick<Sample, 'name' | 'model'> & { id?: string; others?: readonly ExampleBundleEntry[] }, isHeard: () => boolean = () => false): Promise<'in place' | 'new' | 'refused'> {
@@ -140,13 +140,13 @@ export async function openExample(sample: Pick<Sample, 'name' | 'model'> & { id?
       { ...(inPlace ? { replaceId: diagrams.id } : {}), stale: isHeard },
     )
     if (!ok) return refuse()
-    useUi.getState().setTab(sample.model.challenge ? 'challenge' : 'review')
+    useUi.getState().setDefaultTab(Boolean(sample.model.challenge))
     if (!inPlace) useUi.getState().toast('success', `Opened "${sample.name}" as a new diagram.`, { dismissOnInspect: true })
     return inPlace ? 'in place' : 'new'
   }
 
   if (!(await diagrams.importModel(sample.model, sample.name, isHeard))) return refuse()
-  useUi.getState().setTab(sample.model.challenge ? 'challenge' : 'review')
+  useUi.getState().setDefaultTab(Boolean(sample.model.challenge))
   useUi.getState().toast('success', `Opened "${sample.name}" as a new diagram.`, { dismissOnInspect: true })
   return 'new'
 }

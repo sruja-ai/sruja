@@ -129,6 +129,7 @@ async function publisherAndReader(browser, url, service, made) {
   try {
     // The copy of version 1 is open, and its review offers a link for each finding the version asks: on the card about one
     // thing, and on each row of the cards about two.
+    await ana.page.locator('#review-trigger').click()
     await ana.copyLinks().first().waitFor()
     assert.equal(await ana.copyLinks().count(), 1, 'the card about one thing is not offered one link')
     // The cards about two list their rows only once opened, and offer the link on each row then.
@@ -190,6 +191,7 @@ async function publisherAndReader(browser, url, service, made) {
     assert.equal(landed.question, DIES)
     assert(landed.onMain, 'the focus is not on the card itself')
     assert.deepEqual(landed.marked, [API], 'another card is marked, or none is')
+    assert.equal(await ben.page.locator('.lens-switch').getByRole('button', { name: 'Questions' }).getAttribute('aria-pressed'), 'true')
     assert(landed.panel, 'the review is not on show')
     await ben.page.locator('.react-flow__node.selected').filter({ hasText: API }).waitFor()
     assert.equal(await ben.page.evaluate(() => window.copied.length), 0, 'the reader copied something')
