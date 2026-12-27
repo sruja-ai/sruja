@@ -1,7 +1,7 @@
 import { PERSONAL_LINK_LIMIT, VERSION_HEADER, SHARE_MAX_BYTES } from '../../../src/io/shareProtocol.ts'
 import type { Audience } from '../../../src/io/linkAccess.ts'
-import { DAY, counted, isPersonalAccount, readToLimit, reply, type Allowed, type Who } from '../http.ts'
-import { hookHostOk, hookMessage, hostOf, landingOf, noticeLink } from '../words.ts'
+import { DAY, counted, isPersonalAccount, readToLimit, reply, withinReadBudget, type Allowed, type Who } from '../http.ts'
+import { hookMessage, landingOf, noticeLink } from '../words.ts'
 import type { Landing, LinkIdentity, OwnerWrite, ShareRecord, TeamPublish } from '../records.ts'
 import type { Env } from '../service.ts'
 import { changeAccess, initialWorkspaceAccess, mayPublish, workspaceWide } from '../accessRules.ts'
@@ -9,14 +9,12 @@ import { matchesTeam, mayOpen, signInForTeam, signInIsFresh, verifiedPerson } fr
 import { belongsTo } from '../shareDocs.ts'
 
 /*
- * The team routes: the head, the version history, one version, watching, the chat channels, the open link and the
- * publish behind one team link. Every route admits a caller the same way before its own work.
+ * The team routes: the head, the version history, one version, watching, the open link and the publish behind one
+ * team link. The chat channels are in `hooks.ts`. Every route admits a caller the same way before its own work, and
+ * every read is counted against the account's read budget once the caller is in.
  */
 
 const isAudience = (value: unknown): value is Audience => value === 'workspace' || value === 'named'
-
-/** How many chat channels one team link may be told on. */
-const HOOK_LIMIT = 3
 
 export { signInForTeam } from './reader.ts'
 
@@ -69,6 +67,7 @@ export const ownerWriteRefusal = (outcome: Exclude<OwnerWrite, 'ok'>, allowed: A
 export async function teamHead(request: Request, env: Env, record: ShareRecord | null, gone: boolean, allowed: Allowed, now: () => number): Promise<Response> {
   const access = await admitTeammate(request, env, record, gone, now(), allowed)
   if (access instanceof Response) return access
+  if (!(await withinReadBudget(env, access.who.uid))) return reply(429, allowed, { error: 'often' })
   return reply(200, allowed, {
     version: access.record.version ?? 1,
     publishedAt: access.record.publishedAt?.toISOString() ?? '',
@@ -81,6 +80,7 @@ export async function teamHead(request: Request, env: Env, record: ShareRecord |
 export async function teamVersions(request: Request, env: Env, name: string, record: ShareRecord | null, gone: boolean, allowed: Allowed, now: () => number): Promise<Response> {
   const access = await admitTeammate(request, env, record, gone, now(), allowed)
   if (access instanceof Response) return access
+  if (!(await withinReadBudget(env, access.who.uid))) return reply(429, allowed, { error: 'often' })
   // A publish after this snapshot could have followed a revocation.
   const history = (await env.RECORDS!.versions(name, access.record)).filter((one) => one.n <= (access.record.version ?? 1))
   return reply(200, allowed, {
@@ -99,6 +99,7 @@ export async function teamVersions(request: Request, env: Env, name: string, rec
 export async function teamOneVersion(request: Request, env: Env, name: string, old: number, record: ShareRecord | null, gone: boolean, allowed: Allowed, now: () => number): Promise<Response> {
   const access = await admitTeammate(request, env, record, gone, now(), allowed)
   if (access instanceof Response) return access
+  if (!(await withinReadBudget(env, access.who.uid))) return reply(429, allowed, { error: 'often' })
   if (old > (access.record.version ?? 1)) return reply(404, allowed, { error: 'none' })
   const published = (await env.RECORDS!.versions(name, access.record)).find((version) => version.n === old)
   if (!published) return reply(404, allowed, { error: 'none' })
@@ -125,6 +126,8 @@ export async function teamWatch(request: Request, env: Env, name: string, record
   const access = await admitTeammate(request, env, record, gone, now(), allowed)
   if (access instanceof Response) return access
   const { who } = access
+  // Both count as a read: the transaction a watch opens is the one a publisher's own contends with.
+  if (!(await withinReadBudget(env, who.uid))) return reply(429, allowed, { error: 'often' })
   if (request.method === 'PUT') {
     // A watcher starts out having seen the version there is now, and their doc carries the expiry the link has
     // at this moment, so it goes when the link goes; watching again picks up the link's newer life.
@@ -135,74 +138,11 @@ export async function teamWatch(request: Request, env: Env, name: string, record
   return stopped ? reply(204, allowed) : reply(403, allowed, { error: 'restricted' })
 }
 
-// Only the owner can manage channels. A restricted link may still have old channels to inspect or delete.
-export async function teamHooks(request: Request, env: Env, name: string, record: ShareRecord | null, gone: boolean, allowed: Allowed, now: () => number, sub: string | undefined, hookN: number | null): Promise<Response | null> {
-  const access = await admitTeammate(request, env, record, gone, now(), allowed)
-  if (access instanceof Response) return access
-  const { record: link, who } = access
-  if (who.uid !== link.ownerUid) return reply(403, allowed, { error: 'word' })
-  const records = env.RECORDS!
-
-  if ((request.method === 'PUT' || request.method === 'POST') && !workspaceWide(link)) return reply(403, allowed, { error: 'private-channel' })
-  if (sub === 'hooks' && request.method === 'PUT') {
-    // A webhook url is a line or two; anything longer is not one.
-    const body = await readToLimit(request, 2048)
-    if (!body.ok) return reply(400, allowed, { error: 'word' })
-    let url = ''
-    try {
-      url = String((JSON.parse(new TextDecoder().decode(body.bytes)) as { url?: unknown }).url ?? '')
-    } catch {
-      return reply(400, allowed, { error: 'word' })
-    }
-    // The host is checked before anything is kept or asked of it: a channel is one that was named, or it is not.
-    if (!hookHostOk(url)) return reply(400, allowed, { error: 'word' })
-    const told = await records.hooks(name, link)
-    if (told.length >= HOOK_LIMIT) return reply(400, allowed, { error: 'hooks' })
-    const n = told.reduce((top, one) => Math.max(top, one.n), 0) + 1
-    // The channel doc carries the expiry the link has at this moment, so a stopped link leaves no channel behind
-    // for the TTL policy to trip over later.
-    const outcome = await records.putHook(name, link, { n, url, failures: 0, disabled: false, createdAt: new Date(now()), expiresAt: link.expiresAt })
-    if (outcome === 'restricted') return reply(403, allowed, { error: 'private-channel' })
-    if (outcome !== 'ok') return ownerWriteRefusal(outcome, allowed)
-    return reply(201, allowed, { n, host: hostOf(url), last4: url.slice(-4) })
-  }
-
-  if (sub === 'hooks' && request.method === 'GET') {
-    const kept = await records.hooks(name, link)
-    return reply(200, allowed, {
-      hooks: kept.map((one) => ({ n: one.n, host: hostOf(one.url), last4: one.url.slice(-4), failures: one.failures, disabled: one.disabled })),
-    })
-  }
-
-  if (hookN !== null && request.method === 'DELETE') {
-    const kept = (await records.hooks(name, link)).find((one) => one.n === hookN)
-    // A number that was never kept is a channel that is not there, like the link itself.
-    if (!kept) return reply(404, allowed, { error: 'none' })
-    const outcome = await records.deleteHook(name, link, hookN)
-    return outcome === 'ok' ? reply(204, allowed) : ownerWriteRefusal(outcome, allowed)
-  }
-
-  if (hookN !== null && request.method === 'POST') {
-    // Like every other write, the test counts against how often one person may act.
-    if (env.UPLOADS && !(await env.UPLOADS.limit({ key: `hook-test:${who.uid}` })).success) return reply(429, allowed, { error: 'often' })
-    const kept = (await records.hooks(name, link)).find((one) => one.n === hookN)
-    if (!kept) return reply(404, allowed, { error: 'none' })
-    const current = await records.get(name)
-    if (!current || current.ownerUid !== who.uid || current.createdAt.getTime() !== link.createdAt.getTime()) return reply(403, allowed, { error: 'word' })
-    if (!workspaceWide(current)) return reply(403, allowed, { error: 'private-channel' })
-    const told = env.NOTIFY
-      ? await env.NOTIFY.post(kept.url, `Test from Sruja. Updates to ${link.title} will be told here.`).catch(() => false)
-      : false
-    return told ? reply(200, allowed, { sent: true }) : reply(502, allowed, { error: 'hook' })
-  }
-
-  return null
-}
-
 // Return the diagram only after checking current access and updating the watch.
 export async function teamOpen(request: Request, env: Env, name: string, record: ShareRecord | null, gone: boolean, allowed: Allowed, now: () => number): Promise<Response> {
   const access = await admitTeammate(request, env, record, gone, now(), allowed)
   if (access instanceof Response) return access
+  if (!(await withinReadBudget(env, access.who.uid))) return reply(429, allowed, { error: 'often' })
   let diagram: unknown = null
   try {
     diagram = JSON.parse(access.record.diagramJson ?? 'null')

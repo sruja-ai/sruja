@@ -1,5 +1,5 @@
 import { SHARE_MAX_BYTES } from '../../../src/io/shareProtocol.ts'
-import { counted as countedAddress, daysIn, isAcceptedSignIn, readToLimit, reply, type Allowed, type Who } from '../http.ts'
+import { counted as countedAddress, daysIn, isAcceptedSignIn, readToLimit, reply, withinReadBudget, type Allowed, type Who } from '../http.ts'
 import type { Landing, ShareStore } from '../records.ts'
 import { mayOpen } from './reader.ts'
 import { belongsTo } from '../shareDocs.ts'
@@ -141,6 +141,11 @@ export async function meWatching(request: Request, res: MeRes, env: MeEnv, sessi
   const who = await bearer()
   if (!who) {
     reply(401, { error: 'word' })
+    return
+  }
+  // The list reads a document for every link watched, so it is counted before any of them is read.
+  if (!(await withinReadBudget(env, who.uid))) {
+    reply(429, { error: 'often' })
     return
   }
   // The expired and the gone are left out in the list itself, which sorts newest publish first.

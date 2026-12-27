@@ -100,6 +100,20 @@ export function counted(from: string): string {
 }
 
 /**
+ * How many counted reads one account may make a minute, under the key `read:<uid>`: the team head, the history and
+ * one version, opening a link, the access answer, watching and the watching list, and the `standing`, `assignments`
+ * and `tasks` projections. The write routes stop at twenty. This is fifteen times that, sized from what the editor
+ * asks: a portfolio scan reads one document per listed link, so a full directory of two hundred fits with room to
+ * spare, and the heaviest scan, with tasks and reviews, reads three per link and fits a hundred exactly. A page
+ * asking its link's head once a minute spends a three-hundredth of it. (#1002)
+ */
+export const READ_LIMIT = 300
+
+/** Counts a read against the account's read budget. Returns whether it may go on; where nothing is bound, nothing is counted. */
+export const withinReadBudget = async (env: Pick<Env, 'UPLOADS'>, uid: string): Promise<boolean> =>
+  env.UPLOADS === undefined || (await env.UPLOADS.limit({ key: `read:${uid}`, max: READ_LIMIT })).success
+
+/**
  * Asks Cloudflare's Turnstile whether the proof was made by a person in a browser. No proof, no answer, or an answer
  * that will not read, is no proof.
  */

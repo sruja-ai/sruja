@@ -64,6 +64,28 @@ describe(`upload limiter ${noted}`, () => {
     await db.terminate()
   })
 
+  it.runIf(on)('stops a key with a named ceiling at that ceiling, while a key without one stops at twenty', async () => {
+    const db = new Firestore({ projectId: 'sruja-share-test' })
+    const limiter = firestoreLimiter(db, () => Date.UTC(2026, 11, 12, 9, 30), KEY)
+    const reads = `test-read-budget-${Date.now()}`
+    const writes = `test-write-budget-${Date.now()}`
+    const ceiling = 5 * LIMIT
+
+    for (let at = 0; at < LIMIT; at++) await limiter.limit({ key: reads, max: ceiling })
+    // Twenty reads in, the key with a ceiling has room; a key without one is full at the same count.
+    expect((await limiter.limit({ key: reads, max: ceiling })).success).toBe(true)
+    for (let at = 0; at < LIMIT; at++) await limiter.limit({ key: writes })
+    expect((await limiter.limit({ key: writes })).success).toBe(false)
+    expect((await limiter.limit({ key: writes, max: ceiling })).success).toBe(true)
+
+    // Fill the rest of the ceiling, from the twenty-one the count stands at.
+    for (let at = LIMIT + 1; at < ceiling; at++) await limiter.limit({ key: reads, max: ceiling })
+    expect((await limiter.limit({ key: reads, max: ceiling })).success).toBe(false)
+    // The ceiling is read from each call, never kept: the same key asked without one is past twenty already.
+    expect((await limiter.limit({ key: reads })).success).toBe(false)
+    await db.terminate()
+  })
+
   it.runIf(on)('keeps the expiry as a Timestamp, so the TTL policy can take the count away', async () => {
     const db = new Firestore({ projectId: 'sruja-share-test' })
     const limiter = firestoreLimiter(db, () => Date.UTC(2026, 11, 12, 9, 30), KEY)

@@ -10,24 +10,28 @@ import { faultText } from './http.ts'
  * A plain hash of an IPv4 address can be tried out at four billion guesses, so this is an HMAC with a key that never
  * leaves the service. If Firestore cannot be asked, the share is allowed: Turnstile still guards writes, and a limiter
  * outage must not stop sharing.
+ *
+ * A caller with its own key may name a higher ceiling for it (`max`), the way the team read routes do; a key without
+ * one stops at `LIMIT`.
  */
 
 export const LIMIT = 20
 const MINUTE = 60 * 1000
 const COLLECTION = 'uploadCounts'
 
-export type Limiter = { limit(options: { key: string }): Promise<{ success: boolean }> }
+export type Limiter = { limit(options: { key: string; max?: number }): Promise<{ success: boolean }> }
 
 export function firestoreLimiter(db: Firestore, now: () => number = Date.now, hashKey?: string): Limiter {
   return {
-    async limit({ key }) {
+    async limit({ key, max }) {
       try {
+        const ceiling = max ?? LIMIT
         const minute = Math.floor(now() / MINUTE)
         const document = db.collection(COLLECTION).doc(`${stamp(key, hashKey)}-${minute}`)
         return await db.runTransaction(async (transaction) => {
           const kept = await transaction.get(document)
           const count = Number(kept.data()?.count ?? 0)
-          if (count >= LIMIT) return { success: false }
+          if (count >= ceiling) return { success: false }
           transaction.set(document, {
             count: count + 1,
             // A Date is stored as a Timestamp, which is what the TTL policy counts from.

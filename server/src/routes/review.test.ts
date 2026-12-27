@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ReviewView } from '../../../src/io/linkReview.ts'
 import { VERSION_HEADER } from '../../../src/io/shareProtocol.ts'
 import { aFakeDb } from '../../test/shareDb.ts'
-import { DAY, type Who } from '../http.ts'
+import { DAY, READ_LIMIT, type Who } from '../http.ts'
 import { answer, type Env } from '../service.ts'
 import { shareRecords } from '../shareRecords.ts'
 
@@ -542,22 +542,29 @@ describe('team link review', () => {
     expect(limit).toHaveBeenCalledWith({ key: 'review-read:ana' })
   })
 
-  it('answers the standing projection without counting a read', async () => {
+  it('answers the standing projection within the read budget, and refuses with 429 once it is spent', async () => {
     const { env, call } = await world('named')
-    const limit = vi.fn(async () => ({ success: false }))
+    const limit = vi.fn(async () => ({ success: true }))
     env.UPLOADS = { limit }
     expect(await call(owner, 'GET', REVIEW + '?view=standing')).toEqual({
       status: 200, body: { linkMadeAt: MADE, version: 1, outcome: 'unrequested', total: 0, approved: 0, changes: 0, lastApproved: null },
     })
-    expect(limit).not.toHaveBeenCalled()
+    expect(limit).toHaveBeenCalledOnce()
+    // The projections take the account's wider read budget (#1002), not the twenty-a-minute one of the full list.
+    expect(limit).toHaveBeenCalledWith({ key: 'read:ana', max: READ_LIMIT })
+    limit.mockResolvedValueOnce({ success: false })
+    expect(await call(owner, 'GET', REVIEW + '?view=standing')).toEqual({ status: 429, body: { error: 'often' } })
   })
 
-  it('answers the assignments projection without counting a read', async () => {
+  it('answers the assignments projection within the read budget, and refuses with 429 once it is spent', async () => {
     const { env, call } = await world('named')
-    const limit = vi.fn(async () => ({ success: false }))
+    const limit = vi.fn(async () => ({ success: true }))
     env.UPLOADS = { limit }
     expect(await call(owner, 'GET', REVIEW + '?view=assignments')).toEqual({ status: 200, body: { assignments: [] } })
-    expect(limit).not.toHaveBeenCalled()
+    expect(limit).toHaveBeenCalledOnce()
+    expect(limit).toHaveBeenCalledWith({ key: 'read:ana', max: READ_LIMIT })
+    limit.mockResolvedValueOnce({ success: false })
+    expect(await call(owner, 'GET', REVIEW + '?view=assignments')).toEqual({ status: 429, body: { error: 'often' } })
   })
 
   it('counts an unknown view as a full read', async () => {

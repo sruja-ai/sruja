@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { FeedbackAnchor, FeedbackTask, FeedbackThread } from '../../../src/io/linkFeedback.ts'
 import { VERSION_HEADER } from '../../../src/io/shareProtocol.ts'
 import { aFakeDb } from '../../test/shareDb.ts'
-import { DAY, type Who } from '../http.ts'
+import { DAY, READ_LIMIT, type Who } from '../http.ts'
 import { answer, type Env } from '../service.ts'
 import { shareRecords } from '../shareRecords.ts'
 
@@ -218,13 +218,17 @@ describe('team link feedback', () => {
     expect(limit).toHaveBeenCalledWith({ key: 'feedback-read:ben' })
   })
 
-  it('answers the task projection without counting a read', async () => {
+  it('answers the task projection within the read budget, and refuses with 429 once it is spent', async () => {
     const { env, open, call } = await world()
     await open()
-    const limit = vi.fn(async () => ({ success: false }))
+    const limit = vi.fn(async () => ({ success: true }))
     env.UPLOADS = { limit }
     expect(await call(reader, 'GET', FEEDBACK + '?view=tasks')).toEqual({ status: 200, body: { tasks: [] } })
-    expect(limit).not.toHaveBeenCalled()
+    expect(limit).toHaveBeenCalledOnce()
+    // The projection takes the account's wider read budget (#1002), not the twenty-a-minute one of the full list.
+    expect(limit).toHaveBeenCalledWith({ key: 'read:ben', max: READ_LIMIT })
+    limit.mockResolvedValueOnce({ success: false })
+    expect(await call(reader, 'GET', FEEDBACK + '?view=tasks')).toEqual({ status: 429, body: { error: 'often' } })
   })
 
   it('counts an unknown view as a full read', async () => {

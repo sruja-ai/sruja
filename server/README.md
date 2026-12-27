@@ -153,6 +153,18 @@ For Workspace links, the following access rules apply. Without a token, a read r
 different Workspace returns 403 `team` on a direct read. A colleague outside the named audience
 gets 403 `restricted`. Neither answer includes details about the link.
 
+#### Reads are counted
+
+Opening a team link, its head, its history, one version, the access answer (including the renewal answer of a stopped
+link), starting or stopping a watch, the watching list, and the `tasks`, `standing` and `assignments` projections each
+count against 300 reads per account per minute, under the key `read:<uid>` of the same limiter the writes use. The
+count is taken after the caller is admitted and before any further document is read, so a refusal (401, 403 or 404)
+is never hidden behind a 429, and a refused watch never opens the transaction a publisher's own would contend with.
+A page asks its link's head at most once a minute, a portfolio scan reads one document per listed link (three with
+tasks and reviews), and an access scan reads one per link owned (two with review assignments), so a full directory
+of 200 links scans within the budget; the heaviest scan fits 100 links. Past the budget the answer is 429 `often`.
+`GET /me/shares`, `GET /s/<name>/hooks` and `GET /s/<name>/listing` are not counted. (#1002)
+
 | Request | Result |
 | --- | --- |
 | `PUT /s/<name>` | On creation, set `audience` to `named` to start with the owner alone. The default is `workspace`. For updates, send the current version in `If-Match`. A mismatch returns 409 `version`. An update sends as `audience` the one its publisher was shown. If the link is for other people by then, it returns 409 `audience` and publishes nothing. An update that sends none is refused the same way once a link has been opened up from named people to the Workspace. An update to a link that has stopped returns 404 `none` and does not make it again. |
@@ -305,7 +317,7 @@ offer is no longer open.
 
 ### Feedback on a version
 
-Readers with a verified address can write. Each POST counts against 20 changes per account per minute. Each full `GET` of the threads or of the reviews counts against 20 reads per account per minute, separately from the writes; the `?view=` projections the portfolio and access scans use are not counted.
+Readers with a verified address can write. Each POST counts against 20 changes per account per minute. Each full `GET` of the threads or of the reviews counts against 20 reads per account per minute, separately from the writes. The `?view=` projections the portfolio and access scans use (`tasks`, `standing`, `assignments`) count against the account's read budget instead, described under [Reads are counted](#reads-are-counted).
 The service checks read rights again in the transaction. It takes the author and time from the sign-in
 and server clock. Removing read rights cuts off access at once. Other readers still see earlier messages.
 
@@ -623,6 +635,7 @@ walk stand a fake in for Slack.
 | What is put is not shaped as a sealed diagram: it does not start as one, or is too short to hold one. | 400, and keeps nothing. |
 | A browser on a page that was not named in `ALLOWED_ORIGINS` writes to it. | 403. |
 | More than 20 shares are made from one address in a minute. A stretch of the newer addresses counts as one, since one connection is given a whole stretch. | 429. |
+| More than 300 team reads are made from one account in a minute: opens, the head, history, versions, access, watching, the watching list and the scan projections. | 429. |
 | The proof of a person is missing or does not hold, where a check is set up. | 403. |
 | Only half of a check is set up. | 503, rather than keep with no check. |
 | No check is set up, and a page that is not on this machine is allowed to write to it. | 503, the same. Without a check it keeps only for this machine. |
