@@ -174,16 +174,17 @@ export async function checkTouchConnect(browser, url) {
 
 /** One finger on empty canvas still moves the view, and two still zoom it. */
 async function checkPanAndPinch(page, touch, drag, centre) {
+  // On a phone the fitted diagram can fall below the focus threshold, putting Show all over the drag.
+  const focus = page.locator('.canvas-block-focus')
+  if (await focus.isVisible()) {
+    await focus.getByRole('button', { name: 'Show all', exact: true }).tap()
+    await focus.waitFor({ state: 'detached' })
+  }
+  assert(await page.evaluate(() => document.elementFromPoint(200, 640)?.matches('.react-flow__pane')), 'the pan must start on empty canvas')
   const [before] = await centre('p1')
-  const start = await page.evaluate(() => ({
-    target: document.elementFromPoint(200, 640)?.closest('[class]')?.getAttribute('class'),
-    view: document.querySelector('.react-flow__viewport').style.transform,
-    focus: document.querySelector('.canvas-block-focus')?.getBoundingClientRect().toJSON(),
-  }))
   await drag([200, 640], [240, 640])
   await page.waitForTimeout(300)
-  const [after] = await centre('p1')
-  assert(after > before + 20, `one finger did not move the view: ${JSON.stringify({ start, before, after })}`)
+  assert((await centre('p1'))[0] > before + 20, 'one finger did not move the view')
 
   const width = async () => (await page.locator('.react-flow__node[data-id="p1"]').boundingBox()).width
   const drawn = await width()
