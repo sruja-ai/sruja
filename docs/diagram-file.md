@@ -1,7 +1,10 @@
 # The diagram file
 
 A diagram is one JSON file. It is kept in the browser as you work, downloadable, and uploadable
-again unchanged. This is its shape, key by key.
+again unchanged up to 5 MiB (5,242,880 bytes). Older files above this limit no longer open
+in the editor. Keep the original and reduce or split a copy before opening it.
+
+This is its shape, key by key.
 
 ```json
 {

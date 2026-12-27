@@ -99,7 +99,8 @@
 
       <p>
         Sruja (<a href="https://sruja.ai">sruja.ai</a>) is a browser-only architecture diagram editor. There are no
-        Sruja accounts, no ads, and no analytics or tracking scripts.
+        Sruja accounts, no ads, and no analytics or tracking scripts. If the app
+        breaks, the hosted site sends a short <a href="#error-reports">error report</a>.
       </p>
 
       <h2>What stays in your browser</h2>
@@ -154,9 +155,22 @@
         If you explicitly create a share link, your browser encrypts the diagram with AES-GCM before sending the sealed
         bytes to the share service. The decryption key stays in the link's <code>#</code> fragment, which browsers do
         not send to servers, so the share service cannot read your diagram. Creating a share also loads Cloudflare
-        Turnstile (an anti-bot check that inspects browser signals), and because the share service runs on Cloudflare,
-        Cloudflare sees the sender's IP address for delivery and rate limiting. You can delete a share at any time from
-        the Share dialog; shares expire automatically after 365 days.
+        Turnstile (an anti-bot check that inspects browser signals), and Cloudflare sees your IP address when it does.
+        The share service runs on Google Cloud and uses the sender's IP address for delivery and rate limiting. You
+        can delete a share at any time from the Share dialog; shares expire automatically after 365 days.
+      </p>
+
+      <h2 id="error-reports">Error reports</h2>
+      <p>
+        When the app breaks on sruja.ai or app.sruja.ai, your browser sends a report to Sentry, an error-monitoring
+        service that stores it in the United States. The report holds a fixed code for what went wrong, the type of
+        error, the app version, the site, the time and, when the browser provides them, the places in Sruja's own code
+        where it happened. As with any request, Sentry also receives your IP address and your browser's version. We
+        have set it to store neither the address nor a location worked out from it.
+      </p>
+      <p>
+        Reports never include your diagrams, their names, the error's message, the page address, share links or who you
+        are. Copies of Sruja that you run yourself send no reports.
       </p>
 
       <h2>Contact and source code</h2>
@@ -167,7 +181,7 @@
       </p>
 
       <footer>
-        <p>Last updated: 14 December 2026 · <a href="/terms.html">Terms of service</a> · <a href="/">Back to Sruja</a></p>
+        <p>Last updated: 27 December 2026 · <a href="/terms.html">Terms of service</a> · <a href="/">Back to Sruja</a></p>
       </footer>
     </main>
   </body>

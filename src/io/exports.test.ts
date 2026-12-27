@@ -4,6 +4,7 @@ import { defineBlockType } from '../model/ops.ts'
 import { legendOf } from '../model/legend.ts'
 import { parseModel } from '../model/validate.ts'
 import { core } from '../packs/core/manifest.ts'
+import { packsOfModel } from '../packs/appRegistry.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { LINE_MEANING, OPENS_MEANING } from '../model/legend.ts'
 import { textWidth } from '../model/text.ts'
@@ -566,4 +567,35 @@ it('exports a card override beside a cylinder of the same kind and restores the 
   expect(reset.nodes[0]).not.toHaveProperty('outline')
   expect(exported(reset).match(/<path class="block"/g)).toHaveLength(2)
   expect(legendOf(reset, packs).blocks.map(item => item.shape)).toEqual(['cylinder'])
+})
+
+describe('the colour of a block type in the picture', () => {
+  /** A picture of a drawing whose one block is of a type the drawing itself defines, opened as a file is, and drawn with the packs it runs on. */
+  const pictureOf = async (entry: { type: string; label: string; colour: string; category: string; extends: string }) => {
+    const base = defineBlockType(model([node('one', entry.type)]), entry, 'cylinder').model
+    const parsed = await parseModel(JSON.parse(JSON.stringify(base)), packs)
+    if (!parsed.ok) throw new Error(parsed.errors.join())
+    return svgOf(parsed.model, packsOfModel(parsed.model), { look: 'light', scale: 1, legend: true }, colours)
+  }
+
+  it('draws a block of a type whose colour is not a colour in the fallback colour, so a file cannot write markup into the picture', async () => {
+    const svg = await pictureOf({ type: 'ledger', label: 'Ledger', colour: 'red" onload="1', category: 'Data', extends: 'database' })
+
+    expect(svg).not.toContain('onload')
+    expect(svg).toContain('class="legend-title"')
+    expect(svg).toContain(`fill="${colours.link}" fill-opacity="0.13"`)
+  })
+
+  it('draws a block of a type whose colour is six hex digits in that colour, as it is written', async () => {
+    const svg = await pictureOf({ type: 'ledger', label: 'Ledger', colour: '#a1B2c3', category: 'Data', extends: 'database' })
+
+    expect(svg).toContain('fill="#a1B2c3" fill-opacity="0.13"')
+  })
+
+  it('draws a block of a type whose colour is six hex digits and then an attribute in the fallback colour, so a colour is taken whole or not at all', async () => {
+    const svg = await pictureOf({ type: 'ledger', label: 'Ledger', colour: '#a1b2c3" onload="1', category: 'Data', extends: 'database' })
+
+    expect(svg).not.toContain('onload')
+    expect(svg).toContain(`fill="${colours.link}" fill-opacity="0.13"`)
+  })
 })
