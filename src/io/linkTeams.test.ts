@@ -82,3 +82,25 @@ describe('linkTeams API client', () => {
     expect(await fetchTeamsConnection(ID, 'tok')).toEqual({ ok: true, value: { connected: true, myBinding: { bound: false } } })
   })
 })
+
+describe('refusal reasons', () => {
+  const refuseWith = (error: string) => {
+    shareServiceIs('https://share.example')
+    shareFetchIs(async () => new Response(JSON.stringify({ error }), { status: 409 }))
+  }
+
+  it('reads the Teams codes for every kind of request, and still reads the shared ones', async () => {
+    refuseWith('teams-unmapped')
+    const refused = { ok: false, reason: 'teams-unmapped', status: 409 }
+    expect(await notifyReviewerInTeams(ID, { linkMadeAt: LINK_MADE_AT, version: 1, reviewer: 'ben@example.org' }, 'token')).toEqual(refused)
+    expect(await disconnectTeams(ID, 'token')).toEqual(refused)
+    expect(await unbindTeamsAccount(ID, 'token')).toEqual(refused)
+    refuseWith('reviewer-decided')
+    expect(await disconnectTeams(ID, 'token')).toMatchObject({ reason: 'reviewer-decided' })
+  })
+
+  it('does not trust a code it does not know', async () => {
+    refuseWith('made-up')
+    expect(await disconnectTeams(ID, 'token')).toMatchObject({ reason: 'bad-answer' })
+  })
+})

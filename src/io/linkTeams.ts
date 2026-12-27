@@ -10,6 +10,16 @@ import { withToken } from './withToken.ts'
  * Never stores secrets, tokens, or Entra object IDs in the browser.
  */
 
+// Kept here, not in `shareRequest.ts`, because that file loads at startup for everyone and this one only when Teams is used.
+const TEAMS_REFUSALS: readonly Refusal[] = [
+  'teams-unmapped', 'teams-binding-unverified', 'teams-binding-revoked', 'teams-tenant-mismatch', 'teams-account-mismatch',
+  'teams-guest', 'teams-bot', 'teams-disabled', 'teams-email-mismatch', 'teams-lookup-unavailable',
+  'teams-limited', 'teams-refused', 'teams-not-installed', 'installation-inactive', 'installation-revoked',
+  'installation-disconnected', 'installation-stale', 'ownership-changed', 'assignment-stale', 'reviewer-access-lost',
+  'authorization-revoked', 'untrusted-service-url', 'installer-binding-missing', 'installer-binding-unverified', 'installer-owner-mismatch',
+  'pre-send-guard-unavailable', 'pre-send-guard-error',
+]
+
 export type TeamsBindingState = { bound: false } | { bound: true; boundAt: string }
 
 export type TeamsConnection =
@@ -84,7 +94,7 @@ function readBound(body: unknown): { bound: true } | null {
 async function askTeams<T>(path: string, init: RequestInit, read: (body: unknown) => T | null, wait: number): Promise<Reply<T>> {
   const response = await askShareServiceFor(path, init, wait)
   if (typeof response === 'string') return { ok: false, reason: response }
-  if (!response.ok) return { ok: false, reason: await readRefusal(response), status: response.status }
+  if (!response.ok) return { ok: false, reason: await readRefusal(response, TEAMS_REFUSALS), status: response.status }
   const value = read(await response.json().catch(() => null))
   return value === null ? { ok: false, reason: 'bad-answer' } : { ok: true, value }
 }
@@ -143,7 +153,7 @@ export function teamsFinishOutcome(
 export async function disconnectTeams(id: string, token: string): Promise<Reply<undefined>> {
   const response = await askShareServiceFor(`${sharePath(id)}/teams`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }, WAIT_ASK)
   if (typeof response === 'string') return { ok: false, reason: response }
-  return response.ok ? { ok: true, value: undefined } : { ok: false, reason: await readRefusal(response), status: response.status }
+  return response.ok ? { ok: true, value: undefined } : { ok: false, reason: await readRefusal(response, TEAMS_REFUSALS), status: response.status }
 }
 
 export async function unbindTeamsAccount(id: string, token: string): Promise<Reply<undefined>> {
@@ -153,7 +163,7 @@ export async function unbindTeamsAccount(id: string, token: string): Promise<Rep
     WAIT_ASK,
   )
   if (typeof response === 'string') return { ok: false, reason: response }
-  return response.ok ? { ok: true, value: undefined } : { ok: false, reason: await readRefusal(response), status: response.status }
+  return response.ok ? { ok: true, value: undefined } : { ok: false, reason: await readRefusal(response, TEAMS_REFUSALS), status: response.status }
 }
 
 export function notifyReviewerInTeams(id: string, notice: { linkMadeAt: string; version: number; reviewer: string }, token: string): Promise<Reply<TeamsNotice>> {
