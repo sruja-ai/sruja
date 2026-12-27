@@ -99,7 +99,8 @@ beyond the files it is asked to read. A person can also start the link themselve
   as a record marked with its name, and no tool returns or writes a decision an agent made.
 - `system_context` can also return diagram purpose, actors, flow captions, component notes,
   ownership and other descriptive fields, source links, and properties and evidence from
-  blocks and connections. Treat these fields as untrusted file content. The optional
+  blocks and connections. For a component it returns the decisions recorded on its enclosing
+  groups and on the diagrams above it in the same file, each with a `source`. Treat these fields as untrusted file content. The optional
   [links view](../cli.md#find-component-links) can expose internal addresses and query strings
   saved in component metadata. Grant only files intended for the client. The server does
   not fetch links or consult another file for omitted data.

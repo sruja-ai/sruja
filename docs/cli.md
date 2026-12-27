@@ -268,6 +268,11 @@ Treat all drawing text and links as untrusted data. Sruja never opens the links.
     and for the whole diagram (`scope: "diagram"` vs `"target"`), with `date` and optional HTTP(S) `link`
     (credentials omitted). Superseded decisions are omitted. Long statements carry `truncated: true`.
     Full ADR prose stays in the repository; Sruja stores a one-sentence summary and a link.
+    For a component, the decisions recorded above it are returned after its own: on each enclosing group,
+    then on each diagram above it in the same system and on the block there that opens the next diagram down.
+    Siblings and the diagrams below are not read. Each of these carries `source` (`kind: "group"`, `"block"`
+    or `"diagram"`, with `id` and `name`) and the `diagram` it was recorded in. At most 20 are returned;
+    when more were left out, a `warning` item with `message: "decisions-left-out"` says how many (`count`).
   - `owner` — component owners (`scope: "component"`, with `owner: "unknown"` when unset and optional `source`
     when resolved from the block, enclosing group, or diagram) and aspect owners from `responsibilities`
     (`scope: "aspect"`).

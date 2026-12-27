@@ -7,6 +7,10 @@ import type { PackManifest } from '../packs/types.ts'
 import { typeLabel } from '../packs/resolve.ts'
 import { runRules, type Question } from '../rules/engine.ts'
 import type { Finding } from '../rules/types.ts'
+import type { StoredDiagram } from './storage.ts'
+
+/** Where a decision that reaches a block from above was recorded: an enclosing group, the block in a parent diagram that opens the next one down, or that diagram itself. */
+export type DecisionSource = { kind: 'group' | 'block' | 'diagram'; id: string; name: string }
 
 /** An accepted architecture decision as structured context for an agent. Superseded decisions are omitted. */
 export type AcceptedDecisionRecord = {
@@ -16,6 +20,8 @@ export type AcceptedDecisionRecord = {
   statement: string
   date?: string
   link?: string
+  /** Set only for a decision that reaches the requested block from above: where it was recorded. */
+  source?: DecisionSource
 }
 
 /** An inferred or generated fact that a person has not confirmed yet, without its value. */
@@ -30,9 +36,9 @@ export type UnconfirmedFact = {
 export function acceptedDecisionsFor(
   model: Model,
   targets: readonly string[],
-  options: { all?: boolean; includeDiagram?: boolean; safeLink?: (url: string) => boolean } = {},
+  options: { all?: boolean; includeDiagram?: boolean; safeLink?: (url: string) => boolean; source?: DecisionSource } = {},
 ): AcceptedDecisionRecord[] {
-  const { all = false, includeDiagram = true, safeLink = (url: string) => safeHref(url) !== null } = options
+  const { all = false, includeDiagram = true, safeLink = (url: string) => safeHref(url) !== null, source } = options
   const targetSet = new Set(targets)
   const out: AcceptedDecisionRecord[] = []
   for (const decision of model.decisions ?? []) {
@@ -48,7 +54,72 @@ export function acceptedDecisionsFor(
     }
     if (decision.date !== undefined) record.date = decision.date
     if (decision.link !== undefined && safeLink(decision.link)) record.link = decision.link
+    if (source !== undefined) record.source = source
     out.push(record)
+  }
+  return out
+}
+
+/** The groups that enclose a block, nearest first: the chain its owner is inherited along. A chain that loops stops where it started. */
+export function enclosingGroupIds(nodes: readonly ModelNode[], blockId: string): string[] {
+  const byId = new Map(nodes.map((node) => [node.id, node]))
+  const out: string[] = []
+  const seen = new Set<string>([blockId])
+  for (let at = byId.get(blockId)?.parent; at !== undefined && !seen.has(at); at = byId.get(at)?.parent) {
+    seen.add(at)
+    out.push(at)
+  }
+  return out
+}
+
+/** A diagram above the one a block is in, with the block in it that opens the next one down. */
+export type DiagramAbove = { id: string; name: string; systemId: string; model: Model; opener: string }
+
+/** The diagrams above `home`, nearest first. Only those in its own system are read; a parent that is not kept ends the way, and a loop among parents stops where it started. */
+export function diagramsAbove(
+  home: Pick<StoredDiagram, 'id' | 'systemId' | 'parent'>,
+  diagrams: readonly Pick<StoredDiagram, 'id' | 'name' | 'systemId' | 'parent' | 'model'>[],
+): DiagramAbove[] {
+  const byId = new Map(diagrams.map((diagram) => [diagram.id, diagram]))
+  const out: DiagramAbove[] = []
+  const seen = new Set<string>([home.id])
+  let at = home
+  while (at.parent !== null) {
+    const up = byId.get(at.parent.diagramId)
+    if (up === undefined || seen.has(up.id) || up.systemId !== home.systemId) break
+    seen.add(up.id)
+    out.push({ id: up.id, name: up.name, systemId: up.systemId, model: up.model, opener: at.parent.blockId })
+    at = up
+  }
+  return out
+}
+
+/** A decision that reaches a block from above. One recorded in a diagram above says which; one recorded on an enclosing group is in the diagram the block is in. */
+export type InheritedDecision = { decision: AcceptedDecisionRecord; recordedIn?: Pick<DiagramAbove, 'id' | 'name' | 'systemId'> }
+
+/** The accepted decisions that reach `blockId` from above, nearest first: those recorded on each enclosing group, then for each diagram above those on the block that opens the next one down and on the diagram itself. Siblings and the diagrams below are not consulted. Superseded decisions are omitted. */
+export function inheritedDecisionsFor(
+  model: Model,
+  blockId: string,
+  above: readonly DiagramAbove[],
+  options: { safeLink?: (url: string) => boolean } = {},
+): InheritedDecision[] {
+  const nameOf = nameIn(model)
+  const out: InheritedDecision[] = []
+  for (const group of enclosingGroupIds(model.nodes, blockId)) {
+    const source: DecisionSource = { kind: 'group', id: group, name: nameOf(group) }
+    for (const decision of acceptedDecisionsFor(model, [group], { includeDiagram: false, source, ...options })) out.push({ decision })
+  }
+  for (const diagram of above) {
+    const recordedIn = { id: diagram.id, name: diagram.name, systemId: diagram.systemId }
+    const nameInDiagram = nameIn(diagram.model)
+    for (const decision of acceptedDecisionsFor(diagram.model, [diagram.opener], { includeDiagram: true, ...options })) {
+      const whole = decision.scope === 'diagram'
+      const source: DecisionSource = whole
+        ? { kind: 'diagram', id: diagram.id, name: diagram.name }
+        : { kind: 'block', id: diagram.opener, name: nameInDiagram(diagram.opener) }
+      out.push({ decision: { ...decision, source }, recordedIn })
+    }
   }
   return out
 }
@@ -119,12 +190,23 @@ function unknownsOf(target: ModelNode | ModelEdge, targetKind: 'block' | 'connec
   return facts.length
 }
 
-/** The accepted decisions recorded about any of the targets, in the order the drawing keeps them. */
-function decisionsOf(model: Model, targets: readonly string[]): { lines: string[]; more: number } {
-  const decisions = acceptedDecisionsFor(model, targets, { includeDiagram: false })
-  const lines = decisions.slice(0, DECISION_LIMIT).map((decision) =>
-    decision.date === undefined ? decision.statement : `${decision.statement} (${decision.date})`)
-  return { lines, more: Math.max(0, decisions.length - DECISION_LIMIT) }
+/** The words that say where a decision from above was recorded. Nothing for a decision about the block itself. */
+function whereRecorded(source: DecisionSource | undefined, recordedIn: InheritedDecision['recordedIn']): string {
+  if (source === undefined) return ''
+  if (source.kind === 'group') return `Recorded on the enclosing group "${source.name}": `
+  if (source.kind === 'diagram') return `Recorded on the parent diagram "${source.name}": `
+  return `Recorded on block "${source.name}"${recordedIn === undefined ? '' : ` in the parent diagram "${recordedIn.name}"`}: `
+}
+
+/** The accepted decisions about any of the targets — the block's own first, then those that reach it from above,
+    each saying where it was recorded — in the order the drawing keeps them. */
+function decisionsOf(model: Model, targets: readonly string[], inherited: readonly InheritedDecision[] = []): { lines: string[]; more: number } {
+  const all: InheritedDecision[] = [...acceptedDecisionsFor(model, targets, { includeDiagram: false }).map((decision) => ({ decision })), ...inherited]
+  const lines = all.slice(0, DECISION_LIMIT).map(({ decision, recordedIn }) => {
+    const said = decision.date === undefined ? decision.statement : `${decision.statement} (${decision.date})`
+    return `${whereRecorded(decision.source, recordedIn)}${said}`
+  })
+  return { lines, more: Math.max(0, all.length - DECISION_LIMIT) }
 }
 
 /** The joins at either end of the block, in the order the drawing records them. */
@@ -145,9 +227,10 @@ function section(lines: string[], heading: string, entries: readonly string[]): 
 }
 
 /** The context for an agent about one block: its owner, the joins at either end, the rules that
-    apply to it, the decisions recorded about it and what stands on a guess. Null when the drawing
-    holds no such block. */
-export function blockAgentContext(model: Model, packs: readonly PackManifest[], id: string): string | null {
+    apply to it, the decisions recorded about it and above it, and what stands on a guess. The ones
+    from above — on an enclosing group, or on a parent diagram and the block in it that opens this
+    one — say where each was recorded. Null when the drawing holds no such block. */
+export function blockAgentContext(model: Model, packs: readonly PackManifest[], id: string, above: readonly DiagramAbove[] = []): string | null {
   const node = model.nodes.find((one) => one.id === id)
   if (!node) return null
   const nameOf = nameIn(model)
@@ -158,7 +241,7 @@ export function blockAgentContext(model: Model, packs: readonly PackManifest[], 
   const findings = runRules(model, packs, { includeDismissed: true }).filter((one) => one.targetId === id)
   section(lines, 'Rules that apply', findings.slice(0, RULE_LIMIT).map(ruleWords))
   if (findings.length > RULE_LIMIT) lines.push(`- …and ${findings.length - RULE_LIMIT} more rules.`)
-  const decided = decisionsOf(model, [id])
+  const decided = decisionsOf(model, [id], inheritedDecisionsFor(model, id, above))
   section(lines, 'Decisions about it', decided.lines)
   if (decided.more > 0) lines.push(`- …and ${decided.more} more decisions.`)
   const unknown: string[] = []

@@ -56,7 +56,7 @@ If you need a packaged `sruja` binary locally, run `npm run build:cli` and invok
 
 Current Sruja MCP servers advertise:
 
-- `system_context` — read a system, diagram, component, flow, or explicit links by exact ID, including accepted architecture decisions (date and optional link; superseded omitted), component and aspect owners (or `unknown`), and unconfirmed facts.
+- `system_context` — read a system, diagram, component, flow, or explicit links by exact ID, including accepted architecture decisions (date and optional link; superseded omitted), for a component also those recorded on its enclosing groups and on the diagrams above it in the same system, each with a `source` saying where, component and aspect owners (or `unknown`), and unconfirmed facts.
 - `review_open` — review a diagram file and return `revision`, `packs`, `questions`, and `blocking`.
 - `review_questions` — return `questions` without `blocking`.
 - `review_diff` — compare two saved diagram files.

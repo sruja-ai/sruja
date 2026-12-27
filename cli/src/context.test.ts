@@ -416,4 +416,80 @@ describe('read-only system context', () => {
     expect(second.items.some((i: { kind: string; id?: string }) => i.kind === 'decision' && i.id === 'd59')).toBe(true)
     expect(second.items).toContainEqual({ kind: 'owner', diagram: 'root', system: 'root', scope: 'component', id: 'svc', name: 'Service', owner: 'unknown' })
   })
+
+  it('returns the decisions recorded on enclosing groups and on the diagrams above, each saying where it was recorded', async () => {
+    const path = join(dir, 'inherited.json')
+    const decision = (id: string, target: string, statement: string, status = 'accepted') => ({ id, target, status, statement, date: '2026-05-01' })
+    const service = (id: string, name: string, extra: Record<string, unknown> = {}) => ({ id, type: 'service', name, props: {}, ...extra })
+    const diagram = (id: string, name: string, nodes: unknown[], decisions: unknown[], parent: unknown = null, edges: unknown[] = []) =>
+      ({ id, name, systemId: 'sys', parent, model: { version: 1, nodes, edges, decisions } })
+    await writeFile(path, JSON.stringify({
+      version: 2, systems: [{ id: 'sys', name: 'Payments', rootDiagramId: 'top' }],
+      diagrams: [
+        diagram('top', 'Overview', [service('checkout', 'Checkout', { opens: 'mid' }), service('other', 'Other')], [
+          decision('d-open', 'checkout', 'Queue the fulfilment.'), decision('d-top', 'diagram', 'One write path per region.'), decision('d-other', 'other', 'Sibling block.'),
+        ]),
+        diagram('mid', 'Platform', [service('inner', 'Inner', { opens: 'leaf' })], [
+          decision('d-mid-open', 'inner', 'Retry twice.'), decision('d-mid', 'diagram', 'Mid-level rule.'),
+        ], { diagramId: 'top', blockId: 'checkout' }),
+        diagram('leaf', 'Inside', [
+          { id: 'g', type: 'group', name: 'Payments', props: {}, about: { owner: 'EU team' } },
+          service('svc', 'Leaf service', { parent: 'g' }),
+          { id: 'sib', type: 'group', name: 'Sibling group', props: {} },
+          service('free', 'Free block'),
+        ], [
+          decision('d-leaf', 'diagram', 'Leaf diagram decision.'), decision('d-own', 'svc', 'Leaf own decision.'),
+          decision('d-group', 'g', 'Never send data outside the EU.'), decision('d-sib', 'sib', 'Sibling group.'),
+          decision('d-old', 'g', 'Send data anywhere.', 'superseded'),
+        ], { diagramId: 'mid', blockId: 'inner' }, [{ id: 'e1', from: 'svc', to: 'free', props: {} }]),
+      ],
+    }))
+    const args = { system: 'sys', diagram: 'leaf', component: 'svc' }
+    const result = await read(path, args)
+    const said = (id: string, diagram: string, target: string, scope: string, statement: string, source?: Record<string, unknown>) =>
+      ({ kind: 'decision', diagram, system: 'sys', id, target, scope, statement, date: '2026-05-01', ...(source ? { source } : {}) })
+    // Its own first, as before; then the enclosing group, then each diagram above with the block that opens the next one down.
+    expect(result.items.filter((i: { kind: string }) => i.kind === 'decision')).toEqual([
+      said('d-leaf', 'leaf', 'diagram', 'diagram', 'Leaf diagram decision.'),
+      said('d-own', 'leaf', 'svc', 'target', 'Leaf own decision.'),
+      said('d-group', 'leaf', 'g', 'target', 'Never send data outside the EU.', { kind: 'group', id: 'g', name: 'Payments' }),
+      said('d-mid-open', 'mid', 'inner', 'target', 'Retry twice.', { kind: 'block', id: 'inner', name: 'Inner' }),
+      said('d-mid', 'mid', 'diagram', 'diagram', 'Mid-level rule.', { kind: 'diagram', id: 'mid', name: 'Platform' }),
+      said('d-open', 'top', 'checkout', 'target', 'Queue the fulfilment.', { kind: 'block', id: 'checkout', name: 'Checkout' }),
+      said('d-top', 'top', 'diagram', 'diagram', 'One write path per region.', { kind: 'diagram', id: 'top', name: 'Overview' }),
+    ])
+    // A sibling group, another block of a parent diagram and a superseded decision are not above it.
+    expect(JSON.stringify(result)).not.toMatch(/Sibling|Send data anywhere\./)
+    const out: string[] = []
+    const io = { out: (s: string) => out.push(s), err: (s: string) => { throw Error(s) } }
+    expect(await runCli(['context', '--json', '--system', 'sys', '--diagram', 'leaf', '--component', 'svc', path], io)).toBe(0)
+    expect(JSON.parse(out.join(''))).toEqual(result)
+    // A block outside the groups inherits none of their decisions, and the rest is as before.
+    const beside = await read(path, { ...args, component: 'free' })
+    expect(beside.items.filter((i: { kind: string }) => i.kind === 'decision').map((i: { id: string }) => i.id)).toEqual(['d-leaf', 'd-mid-open', 'd-mid', 'd-open', 'd-top'])
+    expect(beside.items).toContainEqual({ kind: 'owner', diagram: 'leaf', system: 'sys', scope: 'component', id: 'free', name: 'Free block', owner: 'unknown' })
+    // The overview still returns every accepted decision of the file once, unmarked.
+    const overview = await read(path, { system: 'sys' })
+    const all = overview.items.filter((i: { kind: string }) => i.kind === 'decision')
+    expect(all).toHaveLength(9)
+    expect(all.every((i: { source?: unknown }) => i.source === undefined)).toBe(true)
+  })
+
+  it('bounds the decisions from above and says how many it left out', async () => {
+    const path = join(dir, 'many-above.json')
+    const decisions = Array.from({ length: 25 }, (_, i) => ({ id: `d${i}`, target: 'diagram', status: 'accepted', statement: `Above ${i}.` }))
+    const service = (id: string, name: string) => ({ id, type: 'service', name, props: {} })
+    await writeFile(path, JSON.stringify({
+      version: 2, systems: [{ id: 'sys', name: 'Payments', rootDiagramId: 'top' }],
+      diagrams: [
+        { id: 'top', name: 'Top', systemId: 'sys', parent: null, model: { version: 1, nodes: [service('svc', 'Opener')], edges: [], decisions } },
+        { id: 'leaf', name: 'Leaf', systemId: 'sys', parent: { diagramId: 'top', blockId: 'svc' }, model: { version: 1, nodes: [service('svc', 'Leaf service')], edges: [] } },
+      ],
+    }))
+    const result = await read(path, { diagram: 'leaf', component: 'svc' })
+    const fromAbove = result.items.filter((i: { kind: string; source?: unknown }) => i.kind === 'decision' && i.source !== undefined)
+    expect(fromAbove.map((i: { id: string }) => i.id)).toEqual(Array.from({ length: 20 }, (_, i) => `d${i}`))
+    expect(result.items).toContainEqual({ kind: 'warning', diagram: 'leaf', message: 'decisions-left-out', count: 5 })
+    expect(result.items).toContainEqual(expect.objectContaining({ kind: 'owner', scope: 'component', id: 'svc', owner: 'unknown' }))
+  })
 })

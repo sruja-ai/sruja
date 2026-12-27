@@ -69,9 +69,14 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
           <CopyAgentContext
             gather={async () => {
               const state = useDiagram.getState()
-              const { blockAgentContext } = await import('../io/agentContext.ts')
+              const diagrams = useDiagrams.getState()
+              const { blockAgentContext, diagramsAbove } = await import('../io/agentContext.ts')
+              const { keptSave } = await import('../state/diagrams.ts')
               if (state.model !== useDiagram.getState().model) return null
-              return blockAgentContext(state.model, state.packs, id)
+              // The decisions recorded on the diagrams above are read from what this browser keeps, with what is on screen in place of the open diagram's last save.
+              const kept = diagramsWithLive(diagrams.id, state.model, keptSave().diagrams)
+              const home = kept.find((diagram) => diagram.id === diagrams.id)
+              return blockAgentContext(state.model, state.packs, id, home ? diagramsAbove(home, kept) : [])
             }}
           />
           <IconButton
