@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { isLinkMadeAt, sharedLinkIn, versionLinkTo } from './shareAddress.ts'
+import { isLinkMadeAt, sharedLinkIn } from './shareAddress.ts'
+import { versionLinkTo } from './versionLink.ts'
 
 const ID = 'abcdefghijklmnop'
 const KEY = 'k'.repeat(43)
