@@ -1,3 +1,4 @@
+import { MAX_RESOURCE_FILE_BYTES } from '../io/fileSize.ts'
 import { parsePolicy } from '../io/policy.ts'
 import { stableText } from '../model/stableText.ts'
 import { controlProblems } from '../rules/policyControl.ts'
@@ -8,6 +9,52 @@ import { useUi } from '../state/ui.ts'
 export const standard = standardPolicies()
 
 type ImportResult = { ok: boolean; said: string }
+type ResponseRead = { ok: true; text: string } | { ok: false; reason: 'large' | 'read' }
+
+const TOO_LARGE = 'is larger than 5 MiB. Open a smaller file.'
+
+/** Reads a response body while enforcing MAX_RESOURCE_FILE_BYTES before decoding or buffering the rest. */
+async function readBoundedResponse(response: Response, signal: AbortSignal): Promise<ResponseRead | null> {
+  const lengthHeader = response.headers.get('content-length')
+  const declaredLength = lengthHeader === null ? NaN : Number(lengthHeader)
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_RESOURCE_FILE_BYTES) {
+    // A stream that already errored rejects cancel; the size refusal still applies.
+    await response.body?.cancel().catch(() => undefined)
+    return signal.aborted ? null : { ok: false, reason: 'large' }
+  }
+  const reader = response.body?.getReader()
+  if (!reader) return { ok: true, text: '' }
+  const onAbort = () => {
+    void reader.cancel().catch(() => undefined)
+  }
+  signal.addEventListener('abort', onAbort, { once: true })
+  try {
+    const decoder = new TextDecoder()
+    let bytes = 0
+    let text = ''
+    while (true) {
+      if (signal.aborted) {
+        await reader.cancel().catch(() => undefined)
+        return null
+      }
+      const chunk = await reader.read()
+      if (signal.aborted) return null
+      if (chunk.done) break
+      bytes += chunk.value.byteLength
+      if (bytes > MAX_RESOURCE_FILE_BYTES) {
+        await reader.cancel().catch(() => undefined)
+        return signal.aborted ? null : { ok: false, reason: 'large' }
+      }
+      text += decoder.decode(chunk.value, { stream: true })
+    }
+    return { ok: true, text: text + decoder.decode() }
+  } catch {
+    return signal.aborted ? null : { ok: false, reason: 'read' }
+  } finally {
+    signal.removeEventListener('abort', onAbort)
+    reader.releaseLock()
+  }
+}
 
 /**
  * Reads a policy and admits it against the session state at the time the read completes. `signal` ends when the
@@ -16,7 +63,7 @@ type ImportResult = { ok: boolean; said: string }
 export async function importPolicy(input: File | string, signal: AbortSignal): Promise<ImportResult | null> {
   const isUrl = typeof input === 'string'
   const source = isUrl ? `URL: ${input}` : `File: ${input.name}`
-  let readable: File | Response
+  let text: string
   if (isUrl) {
     let response: Response
     try {
@@ -30,20 +77,27 @@ export async function importPolicy(input: File | string, signal: AbortSignal): P
     if (!response.ok) {
       return { ok: false, said: `${source} returned HTTP ${response.status}. Try again later or use another address.` }
     }
-    readable = response
+    const read = await readBoundedResponse(response, signal)
+    if (read === null) return null
+    if (!read.ok) {
+      return {
+        ok: false,
+        said: read.reason === 'large'
+          ? `${source} ${TOO_LARGE}`
+          : `${source} — The response could not be read. Try fetching it again.`,
+      }
+    }
+    text = read.text
   } else {
-    readable = input
-  }
-
-  let text: string
-  try {
-    text = await readable.text()
-  } catch {
-    if (signal.aborted) return null
-    const message = isUrl
-      ? '— The response could not be read. Try fetching it again.'
-      : 'could not be read. Select the file again or choose another copy.'
-    return { ok: false, said: `${source} ${message}` }
+    if (input.size > MAX_RESOURCE_FILE_BYTES) {
+      return { ok: false, said: `${source} ${TOO_LARGE}` }
+    }
+    try {
+      text = await input.text()
+    } catch {
+      if (signal.aborted) return null
+      return { ok: false, said: `${source} could not be read. Select the file again or choose another copy.` }
+    }
   }
   if (signal.aborted) return null
 
