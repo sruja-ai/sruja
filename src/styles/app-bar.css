@@ -771,6 +771,13 @@
   }
 }
 
+/* Below 980px the switch has a row of its own, with room for the count. */
+@media (width < 980px) {
+  .lens-switch__count {
+    display: inline;
+  }
+}
+
 /* Inside a diagram the names above take the room the level had. The Diagrams list and the overview show the level. */
 @media not (width < 980px) {
   .topbar .topbar__trail:has(.system-switcher) ~ .topbar__named .topbar__level {
