@@ -15,7 +15,7 @@ import { teamOriginOf } from '../state/teamOrigin.ts'
 import { dependantRefusalWords } from './dependantWords.ts'
 import { followForAccount } from './followForAccount.ts'
 import type { Followed } from './followForAccount.ts'
-import { SignInWithGoogle } from './MyLinks.tsx'
+import { SignInWithGoogle } from './SignInWithGoogle.tsx'
 import { useFollowing } from './useFollowing.ts'
 import './workspace-directory.css'
 

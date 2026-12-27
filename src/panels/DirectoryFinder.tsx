@@ -6,7 +6,7 @@ import { plural } from '../model/summary.ts'
 import type { DirectorySystem } from '../io/workspaceDirectory.ts'
 import { useDirectorySearch } from '../state/directorySearch.ts'
 import { keepDialogFocus } from './keepDialogFocus.ts'
-import { SignInWithGoogle } from './MyLinks.tsx'
+import { SignInWithGoogle } from './SignInWithGoogle.tsx'
 import { resultIdOf } from './openDirectorySystem.ts'
 import './workspace-directory.css'
 

@@ -6,6 +6,7 @@ import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { label, panelTest, type Control } from '../testing/panelTest.ts'
+import { SignInError } from '../io/signInError.ts'
 import { useUi } from '../state/ui.ts'
 import { MyLinks } from './MyLinks.tsx'
 
@@ -46,6 +47,7 @@ let refusal: string | null
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 const token = vi.fn<() => Promise<string | null>>()
 const signIn = vi.fn<() => Promise<SignedIn | null>>()
+const signOut = vi.fn<() => Promise<void>>()
 
 function changeAccount(next: SignedIn | null) {
   who = next
@@ -79,9 +81,10 @@ beforeEach(() => {
     changeAccount(account)
     return account
   })
+  signOut.mockReset().mockImplementation(async () => changeAccount(null))
   firebaseAuthIs({
     ...originalAuth, available: true, current: () => who, idToken: token, signInWithGoogle: signIn,
-    signOut: async () => changeAccount(null),
+    signOut,
     whenChanged: (heard) => {
       notify = heard
       return () => {}
@@ -205,4 +208,43 @@ it('keeps owned links usable when Watching is unavailable and opens a watched ro
   expect(useUi.getState().library).toBe(false)
   expect(useUi.getState().sharing).toBe(false)
   expect(open).toHaveBeenCalledWith({ id: watched.id, key: null }, expect.any(Function))
+})
+
+it('says when a sign-out does not go through, keeps the links, and clears them on the next try', async () => {
+  let refuse!: (error: Error) => void
+  signOut.mockReturnValueOnce(new Promise((_, reject) => { refuse = reject }))
+  draw()
+  await vi.waitFor(() => expect(draw()).toContain('Team orders'))
+
+  expect(click('Sign out')).toContain('Signing out…')
+  button('Signing out…').onClick()
+  expect(signOut).toHaveBeenCalledOnce()
+  refuse(new Error('storage'))
+  await vi.waitFor(() => expect(draw()).toMatch(/role="alert"[^>]*>Could not sign you out/))
+  expect(draw()).toContain('Team orders')
+
+  click('Sign out')
+  await vi.waitFor(() => expect(draw()).toContain('Sign in to see the links'))
+  expect(draw()).not.toContain('Team orders')
+  expect(draw()).not.toContain('Could not sign you out')
+})
+
+it('explains a blocked window when the Workspace is tried again', async () => {
+  who = { ...account, hd: null, sessionFailed: true }
+  signIn.mockRejectedValueOnce(new SignInError('popup-blocked'))
+  draw()
+  click('Try again')
+  await vi.waitFor(() => expect(draw()).toMatch(/role="alert"[^>]*>Your browser blocked/))
+  expect(button('Try again').disabled).toBe(false)
+})
+
+it('does not report a sign-in error when the sign-in worked and only the links could not be read', async () => {
+  who = { ...account, hd: null, sessionFailed: true }
+  draw()
+  await settle()
+  signIn.mockResolvedValueOnce(who)
+  token.mockRejectedValueOnce(new Error('offline'))
+  click('Try again')
+  await vi.waitFor(() => expect(draw()).toContain('We tried again, and the Workspace still could not be confirmed.'))
+  expect(draw()).not.toContain('Could not sign you in')
 })
