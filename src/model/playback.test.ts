@@ -336,7 +336,7 @@ describe('stepHoldMs', () => {
     expect(hold('The stock service never answers the reserve call after eight seconds the timeout trips and the saga starts to compensate')).toBe(6000)
   })
 
-  it('holds a step with a dot for one pass of the dot', () => {
+  it("holds a step with a dot for the dot's one run", () => {
     expect(hold('Ledger records it.', [{ edge: 'e1', back: false, kind: 'call' }])).toBe(1600)
   })
 

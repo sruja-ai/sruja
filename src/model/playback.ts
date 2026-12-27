@@ -33,7 +33,7 @@ const TRAVELS = new Set<StepType>(['message', 'response', 'timeout', 'retry', 'f
 export type Travel = { edge: string; back: boolean; kind: 'call' | 'timeout' | 'retry' | 'breaker' }
 
 /**
- * The dot's one pass along a connection. The canvas draws it and the talk's timing reads it, so the
+ * The dot's one run along a connection. The canvas draws it and the talk's timing reads it, so the
  * two cannot drift apart.
  */
 export const TRAVEL_MS = 1600
@@ -49,7 +49,7 @@ export const MAX_STEP_HOLD_MS = 6000
 
 /**
  * How long a step stays on screen while the talk plays by itself: the longer of its caption read at
- * `READ_WORDS_PER_SECOND` and the dot's pass when a dot travels, within the floor and the cap.
+ * `READ_WORDS_PER_SECOND` and the dot's run when a dot travels, within the floor and the cap.
  */
 export function stepHoldMs(frame: Pick<Frame, 'caption' | 'travelling'>): number {
   const words = frame.caption.split(/\s+/).filter(Boolean).length
