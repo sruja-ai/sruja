@@ -18,6 +18,7 @@ import { openWatched } from './linkOpen.ts'
 
 const as = (over: Partial<AuthApi> = {}): AuthApi => ({
   available: true,
+  signInWithGithub: async () => null,
   async signInWithGoogle() {
     return null
   },

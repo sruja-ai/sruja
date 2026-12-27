@@ -7,7 +7,7 @@ import { teamOriginOf } from '../state/teamOrigin.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { keepDialogFocus } from './keepDialogFocus.ts'
-import { SignInWithGoogle } from './SignInWithGoogle.tsx'
+import { SignInButtons } from './SignInButtons.tsx'
 import { useLinkReview } from './useLinkReview.ts'
 import { VersionReviewCard } from './VersionReviewCard.tsx'
 import { openReviewedVersion, type ReviewAction } from './versionReviewOpen.ts'
@@ -35,7 +35,7 @@ function LinkReviews({ share }: { share: string }) {
     return (
       <div className="discussion">
         <p className="dialog__text">Sign in to see which version of this link is approved.</p>
-        <SignInWithGoogle then={refresh} />
+        <SignInButtons then={refresh} />
       </div>
     )
   }
@@ -63,7 +63,7 @@ function LinkReviews({ share }: { share: string }) {
       <p className={refusal === null ? 'share__note' : 'share__note is-warning'} role="status">
         {status === 'loading' ? 'Reading the reviews…' : refusal === null ? '' : shareRefusalReason(refusal, 'open')}
       </p>
-      {refusal === 'word' && <SignInWithGoogle then={refresh} />}
+      {refusal === 'word' && <SignInButtons then={refresh} />}
       <p className="visually-hidden" role="status">{openingVersion === null ? '' : `Opening version ${openingVersion}…`}</p>
       {heard?.canRequest && !isAsked && <VersionReviewRequest key={`${uid} ${heard.linkMadeAt}`} share={share} linkMadeAt={heard.linkMadeAt} latestVersion={heard.version} />}
       {heard && heard.reviews.length === 0 && !heard.canRequest && <p className="dialog__text">Nobody has asked for a review of a version yet. The owner and the publishers of this link can.</p>}

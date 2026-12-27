@@ -2,6 +2,7 @@ import { Check, ChevronDown, ChevronUp, Copy } from 'lucide-react'
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { fetchTeamShare, linkTo, shareRefusalReason, endOwnedShare, endTeamShare } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { isGithubSignInOn } from '../io/githubSignIn.ts'
 import { copyText } from '../io/systemClipboard.ts'
 import { forgetShareOfShare } from '../io/shareRecords.ts'
 import { forgetOrigin, forgetTeamLinkRecord, originOf, ownedRecordOf } from '../state/teamLinks.ts'
@@ -245,7 +246,7 @@ export function LinkSettingsBody({ row, onClose, access, controls }: {
     const token = await firebaseAuth().idToken()
     if (!token) {
       setEnding(false)
-      setTrouble(ownOrigin ? 'Sign in with Google to stop a team link.' : 'Sign in to stop this link.')
+      setTrouble(ownOrigin && !isGithubSignInOn() ? 'Sign in with Google to stop a team link.' : 'Sign in to stop this link.')
       return
     }
     const ended = isTeam ? await endTeamShare(row.id, token) : await endOwnedShare(row.id, token)

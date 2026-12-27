@@ -3,6 +3,7 @@
  * (more.ts), it is plain data: the sheet only has to draw it, and the part that asks the service keeps it up to date.
  */
 
+import { isGithubSignInOn } from '../io/githubSignIn.ts'
 import type { Audience } from '../io/linkAccess.ts'
 import type { TeamHook } from '../io/share.ts'
 
@@ -152,7 +153,9 @@ const TEAM_BLOCKER_NOTES: Record<TeamLinkBlocker, string | null> = {
 
 /** Returns why My team cannot be chosen and what to do about it, or null when it can be or there is nothing to do but wait. */
 export function teamBlockerNote(sheet: Pick<ShareSheet, 'teamReady' | 'teamBlocker'>): string | null {
-  return sheet.teamReady ? null : TEAM_BLOCKER_NOTES[sheet.teamBlocker ?? 'signed-out']
+  if (sheet.teamReady) return null
+  const blocker = sheet.teamBlocker ?? 'signed-out'
+  return blocker === 'signed-out' && isGithubSignInOn() ? 'Sign in to make team links.' : TEAM_BLOCKER_NOTES[blocker]
 }
 
 /** Returns why the button that makes or updates a link is disabled, or null when it is enabled, already sending, or explained by `teamBlockerNote`. */

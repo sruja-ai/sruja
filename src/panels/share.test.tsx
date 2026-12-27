@@ -36,6 +36,7 @@ const standing: Sheet = { check: 'none', link: null, tooLarge: false, doing: 'no
 
 const signedOutAuth = (): AuthApi => ({
   available: false,
+  signInWithGithub: async () => null,
   async signInWithGoogle() {
     return null
   },
@@ -701,6 +702,7 @@ describe('the publish flow', () => {
 
   const asInApp = (over: Partial<AuthApi> = {}): AuthApi => ({
     available: true,
+    signInWithGithub: async () => null,
     async signInWithGoogle() {
       return null
     },
@@ -1257,6 +1259,7 @@ describe('the channel flow', () => {
 
   const asHooked = (over: Partial<AuthApi> = {}): AuthApi => ({
     available: true,
+    signInWithGithub: async () => null,
     async signInWithGoogle() {
       return null
     },

@@ -1,6 +1,7 @@
 import { linkedDiagrams, rebasedBundle, systemsCovering } from '../io/diagrams.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
+import { GITHUB_EMAIL_NOTE, askGithubSignIn, isGithubSignInOn } from '../io/githubSignIn.ts'
 import { signInErrorMessage } from '../io/signInError.ts'
 import { downloadDiagrams, importDiagram } from '../io/importExport.ts'
 import type { ImportResult } from '../io/importExport.ts'
@@ -74,26 +75,50 @@ const diagramIdsIn = (result: Extract<ImportResult, { ok: true }>): string[] =>
   [result.id, ...result.others.map((one) => one.id)].filter((id) => id !== undefined)
 
 const SIGN_IN_TO_OPEN_MSG = 'Sign in to open this team link.'
+const WORKSPACE_NEEDS_GOOGLE_MSG = 'This team link is for a Google Workspace, which a GitHub account cannot open. Sign in with Google instead.'
+
+type SignInAsk = {
+  openLink: (isHeard: () => boolean) => Promise<void>
+  /** Set once the link is known to be a Workspace link, which a GitHub account cannot open. */
+  googleOnly?: true
+}
 
 /**
- * Shows a toast with a sign-in button, then runs `openLink` once someone is signed in. Pressing the button dismisses the
+ * Shows a toast that offers the sign-ins, then runs `openLink` once someone is signed in. Pressing a button dismisses the
  * toast, so a sign-in that did not finish shows it again. Otherwise the link could only be tried again by a reload.
  */
-function askToSignIn(message: string, openLink: (isHeard: () => boolean) => Promise<void>): void {
-  const signInAndOpen = async (isHeard: () => boolean) => {
-    let who: SignedIn | null
-    try {
-      who = await firebaseAuth().signInWithGoogle()
-    } catch (error) {
-      askToSignIn(signInErrorMessage(error), openLink)
-      return
-    }
-    if (who) await openLink(isHeard)
-    else askToSignIn(SIGN_IN_TO_OPEN_MSG, openLink)
+function askToSignIn(ask: SignInAsk, trouble?: string): void {
+  const signInWith = (signIn: () => Promise<SignedIn | null>) => () =>
+    void withInputWatched(async (isHeard) => {
+      let who: SignedIn | null
+      try {
+        who = await signIn()
+      } catch (error) {
+        askToSignIn(ask, signInErrorMessage(error))
+        return
+      }
+      if (who) await ask.openLink(isHeard)
+      else askToSignIn(ask)
+    })
+  const { toast } = useUi.getState()
+  const message = trouble ?? (ask.googleOnly ? WORKSPACE_NEEDS_GOOGLE_MSG : SIGN_IN_TO_OPEN_MSG)
+  const withGoogle = signInWith(() => firebaseAuth().signInWithGoogle())
+  if (!ask.googleOnly && isGithubSignInOn()) {
+    toast('error', `${message} ${GITHUB_EMAIL_NOTE}`, {
+      stays: true,
+      action: { label: 'Sign in with Google', run: withGoogle },
+      otherAction: { label: 'Sign in with GitHub', run: signInWith(() => firebaseAuth().signInWithGithub()) },
+    })
+    return
   }
-  useUi.getState().toast('error', message, {
-    stays: true,
-    action: { label: 'Sign in', run: () => void withInputWatched(signInAndOpen) },
+  toast('error', message, { stays: true, action: { label: ask.googleOnly ? 'Sign in with Google' : 'Sign in', run: withGoogle } })
+  if (ask.googleOnly) return
+  // The service may still have to say whether it accepts GitHub. The toast does not wait for that.
+  void askGithubSignIn().then((isOn) => {
+    const shown = useUi.getState().toasts.find((one) => one.action?.run === withGoogle)
+    if (!isOn || !shown) return
+    useUi.getState().dismissToast(shown.id)
+    askToSignIn(ask, trouble)
   })
 }
 
@@ -117,13 +142,18 @@ async function openSharedLink(ctx: DiagramsContext, link: SharedLink | { id: str
     const uid = auth.current()?.uid
     const current = () => uid === auth.current()?.uid
     if (before && before !== uid) return
+    const openLink = (isHeard: () => boolean) => openSharedLink(ctx, link, clear, isHeard)
     if (!token) {
       // The link stays in the address: sign in, then the same open is tried again.
-      askToSignIn(SIGN_IN_TO_OPEN_MSG, (isHeard) => openSharedLink(ctx, link, clear, isHeard))
+      askToSignIn({ openLink })
       return
     }
     const fetched = await fetchTeamShare(link.id, token)
     if (!current()) return
+    if (!fetched.ok && fetched.reason === 'team' && auth.current()?.provider === 'github') {
+      askToSignIn({ openLink, googleOnly: true })
+      return
+    }
     if (!fetched.ok) {
       useUi.getState().toast(
         'error',

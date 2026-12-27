@@ -7,7 +7,7 @@ import { keepDialogFocus } from './keepDialogFocus.ts'
 import { lazyPart } from './lazyPart.ts'
 import { openWatched } from './linkOpen.ts'
 import { scrollMessageIntoView } from './scrollMessageIntoView.ts'
-import { SignInWithGoogle } from './SignInWithGoogle.tsx'
+import { SignInButtons } from './SignInButtons.tsx'
 import type { MyShare, Watching } from '../io/share.ts'
 import { useOwnLinks } from '../state/ownLinks.ts'
 import { useUi } from '../state/ui.ts'
@@ -204,9 +204,10 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
     setTrying(true)
     setAccountTrouble(null)
     try {
-      const after = await firebaseAuth().signInWithGoogle()
+      const isGithub = who?.provider === 'github'
+      const after = isGithub ? await firebaseAuth().signInWithGithub() : await firebaseAuth().signInWithGoogle()
       showLinks(await readLinks())
-      setSaid(after?.sessionFailed ? 'We tried again, and the Workspace still could not be confirmed. You can try once more.' : null)
+      setSaid(after?.sessionFailed ? `We tried again, and the ${isGithub ? 'GitHub account' : 'Workspace'} still could not be confirmed. You can try once more.` : null)
     } catch (error) {
       setAccountTrouble(signInErrorMessage(error))
     } finally {
@@ -234,7 +235,9 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
     return (
       <div className="share__mine" data-testid="my-links-signed-out">
         <p className="dialog__text">Sign in to see the links you made on any device.</p>
-        <SignInWithGoogle />
+        <SignInButtons />
+        {/* A GitHub account refused during Try again is signed out, so the reason has to show here too. */}
+        {accountTrouble !== null && <p className="share__note is-warning" role="alert" ref={scrollMessageIntoView}>{accountTrouble}</p>}
       </div>
     )
   }
@@ -242,7 +245,7 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
   return (
     <div className="share__mine" data-testid="my-links">
       <div className="share__account" ref={keepDialogFocus}>
-        <span className="share__account-name">Signed in as {who.email ?? who.uid}</span>
+        <span className="share__account-name">{who.provider === 'github' ? `Signed in with GitHub${who.email ? ` as ${who.email}` : ''}` : `Signed in as ${who.email ?? who.uid}`}</span>
         {who.hd && <span className="share__badge share__badge--team">Workspace {who.hd}</span>}
         <button type="button" className="text-button" aria-disabled={signingOut} onClick={() => void signOut()}>
           {signingOut ? 'Signing out…' : 'Sign out'}
@@ -252,7 +255,7 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
       {/* Where the claims still know the Workspace, team links work with it: no doubt is said. */}
       {who.sessionFailed && !who.hd && (
         <p className="share__note is-warning" role="status">
-          We signed you in, but could not confirm your Workspace just now, so team links stay off.{' '}
+          {who.provider === 'github' ? 'We signed you in, but could not confirm your GitHub account just now, so team links stay off.' : 'We signed you in, but could not confirm your Workspace just now, so team links stay off.'}{' '}
           <button type="button" className="text-button" disabled={trying} onClick={() => void tryAgain()}>
             {trying ? 'Trying…' : 'Try again'}
           </button>

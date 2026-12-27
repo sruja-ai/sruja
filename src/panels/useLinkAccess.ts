@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { canUseTeamLinks, firebaseAuth } from '../io/firebaseAuth.ts'
 import type { LinkAccess, LinkAccessChange } from '../io/linkAccess.ts'
 import { forgetTeamLinkRecord } from '../state/teamLinks.ts'
 import { useDiagrams } from '../state/diagrams.ts'
@@ -36,7 +36,7 @@ const EMPTY = { access: null, busy: false, trouble: null, retryable: false }
 export function useLinkAccess(id: string | null, prepareOnRead = true, beforeAccountChange?: () => void): LinkAccessState {
   const auth = firebaseAuth()
   const account = auth.current()
-  const uid = account?.hd || account?.personalGoogle ? account.uid : null
+  const uid = canUseTeamLinks(account) ? account.uid : null
   const [state, setState] = useState<AccessState | null>(null)
   const run = useRef<(asked?: LinkAccessChange, shown?: LinkAccess | null, reason?: Parameters<LinkAccessState['retry']>[0]) => void>(() => {})
 
@@ -114,7 +114,7 @@ export function useLinkAccess(id: string | null, prepareOnRead = true, beforeAcc
     const follow = () => {
       if (!live) return
       const who = auth.current()
-      const next = who?.hd || who?.personalGoogle ? who.uid : null
+      const next = canUseTeamLinks(who) ? who.uid : null
       if (next === person) return
       if (person) beforeAccountChange?.()
       person = next

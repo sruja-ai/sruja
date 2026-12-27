@@ -1,6 +1,7 @@
 import { cancelTeamShare } from '../io/cancelTeamShare.ts'
 import type { Audience } from '../io/linkAccess.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { signInForTeamLinksMessage } from '../io/githubSignIn.ts'
 import { fetchTeamShare, newShareId, sendTeamShare, shareRefusalReason } from '../io/share.ts'
 import { pageStorage } from '../io/storage.ts'
 import type { StorageLike } from '../io/storage.ts'
@@ -62,7 +63,7 @@ function createTeamLink(what: NewLink, uid: string | undefined, storage: Storage
       return { ok: false, trouble: 'Your sign-in could not be checked, so no link was made. Check the connection, then try again.' }
     }
     if (!isCurrent()) return ACCOUNT_CHANGED
-    if (!token) return { ok: false, trouble: 'Sign in with Google to make a team link.' }
+    if (!token) return { ok: false, trouble: signInForTeamLinksMessage() }
 
     const inDoubt = await settleLostLinks(uid ?? '', token, storage)
     if (!isCurrent()) return ACCOUNT_CHANGED

@@ -71,7 +71,7 @@ beforeEach(async () => {
   })
   signedIn = null
   firebaseAuthIs({
-    available: true, current: () => signedIn, idToken: async () => signedIn?.uid ?? null, signInWithGoogle: async () => null, signOut: async () => {},
+    available: true, current: () => signedIn, idToken: async () => signedIn?.uid ?? null, signInWithGithub: async () => null, signInWithGoogle: async () => null, signOut: async () => {},
     whenChanged: (listen) => { listeners.add(listen); listen(signedIn); return () => listeners.delete(listen) },
   })
   signIn('ana')

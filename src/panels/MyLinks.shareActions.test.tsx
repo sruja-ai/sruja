@@ -6,6 +6,7 @@ import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { label, panelTest, type Control } from '../testing/panelTest.ts'
+import { githubSignInIs } from '../io/githubSignIn.ts'
 import { SignInError } from '../io/signInError.ts'
 import { useUi } from '../state/ui.ts'
 import { MyLinks } from './MyLinks.tsx'
@@ -47,6 +48,7 @@ let refusal: string | null
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 const token = vi.fn<() => Promise<string | null>>()
 const signIn = vi.fn<() => Promise<SignedIn | null>>()
+const signInGithub = vi.fn<() => Promise<SignedIn | null>>()
 const signOut = vi.fn<() => Promise<void>>()
 
 function changeAccount(next: SignedIn | null) {
@@ -70,6 +72,7 @@ const request = vi.fn<typeof fetch>(async (url, init) => {
 })
 
 beforeEach(() => {
+  githubSignInIs(false)
   panel.reset()
   who = account
   shares = [team, anyone]
@@ -83,7 +86,7 @@ beforeEach(() => {
   })
   signOut.mockReset().mockImplementation(async () => changeAccount(null))
   firebaseAuthIs({
-    ...originalAuth, available: true, current: () => who, idToken: token, signInWithGoogle: signIn,
+    ...originalAuth, available: true, current: () => who, idToken: token, signInWithGoogle: signIn, signInWithGithub: signInGithub,
     signOut,
     whenChanged: (heard) => {
       notify = heard
@@ -96,6 +99,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  githubSignInIs(null)
   panel.dispose()
   vi.restoreAllMocks()
   firebaseAuthIs(originalAuth)
@@ -231,9 +235,40 @@ it('says when a sign-out does not go through, keeps the links, and clears them o
 
 it('explains a blocked window when the Workspace is tried again', async () => {
   who = { ...account, hd: null, sessionFailed: true }
-  signIn.mockRejectedValueOnce(new SignInError('popup-blocked'))
+  signIn.mockRejectedValueOnce(new SignInError('popup-blocked', 'google'))
   draw()
   click('Try again')
   await vi.waitFor(() => expect(draw()).toMatch(/role="alert"[^>]*>Your browser blocked/))
   expect(button('Try again').disabled).toBe(false)
+})
+
+it('names a GitHub account, and tries that one again', async () => {
+  const github = { uid: 'owner', email: null, hd: null, provider: 'github', sessionFailed: true } as const
+  who = github
+  signInGithub.mockImplementation(async () => {
+    changeAccount({ ...github, email: 'ana@mail.example', sessionFailed: undefined, personalGithub: true })
+    return who
+  })
+  const html = draw()
+  expect(html).toContain('Signed in with GitHub<')
+  expect(html).toContain('could not confirm your GitHub account')
+  click('Try again')
+  await vi.waitFor(() => expect(draw()).toContain('Signed in with GitHub as ana@mail.example'))
+  expect(draw()).not.toContain('could not confirm')
+  expect(signIn).not.toHaveBeenCalled()
+})
+
+it('keeps the reason on show when a GitHub account is signed out during Try again', async () => {
+  who = { uid: 'owner', email: null, hd: null, provider: 'github', sessionFailed: true }
+  signInGithub.mockImplementation(async () => {
+    changeAccount(null)
+    throw new SignInError('unverified-email', 'github')
+  })
+  draw()
+  click('Try again')
+  await vi.waitFor(() => {
+    const html = draw()
+    expect(html).toContain('Sign in to see the links')
+    expect(html).toMatch(/role="alert"[^>]*>GitHub has not verified/)
+  })
 })

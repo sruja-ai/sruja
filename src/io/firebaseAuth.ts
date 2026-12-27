@@ -1,14 +1,17 @@
 /*
- * Firebase Auth (Google provider) for sharing. Loaded the first time someone signs in or opens a team link, so every
+ * Firebase Auth (Google and GitHub) for sharing. Loaded the first time someone signs in or opens a team link, so every
  * visitor does not download Firebase. This is not the Google Drive sign-in (`files/googleAuth.ts`).
  *
  * Sign-in order: the popup, Google's ID token from `credentialFromResult`, `POST /me/session`, then `getIdToken(true)`
  * so the new `hd` claim is in the token this app sends. `hd` is read back from the ID token on every load, so a reload
- * does not look like a personal account.
+ * does not look like a personal account. GitHub has the same order with its access token, and never has a Workspace.
  */
 
+import type { AuthProvider, UserCredential } from 'firebase/auth'
 import { startShareSession } from './share.ts'
+import type { SignInProof } from './share.ts'
 import { SignInError, signInErrorReason } from './signInError.ts'
+import type { SignInProvider } from './signInError.ts'
 import { pageStorage } from './storage.ts'
 import type { StorageLike } from './storage.ts'
 
@@ -20,15 +23,27 @@ export type SignedIn = {
   /** Set when the confirm of the Workspace (`POST /me/session`) did not go through at sign-in: the account may still be a Workspace one, and the sheets say so rather than treat it as personal. */
   sessionFailed?: true
   personalGoogle?: true
+  /** Set for a GitHub sign-in. Without it the sign-in is Google's. */
+  provider?: 'github'
+  /** Set when the service has confirmed the GitHub account and its address. */
+  personalGithub?: true
 }
 
-/** Names a sign-in by its account and its Workspace. */
-export const ownerOf = (who: SignedIn | null): string | null => (who === null ? null : `${who.uid} ${who.hd}`)
+/** Names a sign-in by its account, its Workspace and its provider. One account can have both providers, with different access. */
+export const ownerOf = (who: SignedIn | null): string | null => (who === null ? null : `${who.uid} ${who.hd}${who.provider === 'github' ? ' github' : ''}`)
+
+/** Whether the service has confirmed this as a personal account, which can use links for named people only. */
+export const isPersonalAccount = (who: Pick<SignedIn, 'personalGoogle' | 'personalGithub'>): boolean => who.personalGoogle === true || who.personalGithub === true
+
+/** Whether this account can use team links of any kind. */
+export const canUseTeamLinks = (who: SignedIn | null): who is SignedIn => who !== null && (Boolean(who.hd) || isPersonalAccount(who))
 
 export type AuthApi = {
   available: boolean
   /** Returns null when the person closed the window. Throws a `SignInError` when the sign-in did not finish for another reason. */
   signInWithGoogle(): Promise<SignedIn | null>
+  /** The same as `signInWithGoogle`. An account without a verified primary address is signed out again and throws. */
+  signInWithGithub(): Promise<SignedIn | null>
   /** Throws when the sign-out did not go through. */
   signOut(): Promise<void>
   current(): SignedIn | null
@@ -51,9 +66,15 @@ export function firebaseAuth(): AuthApi {
   return api ?? wire()
 }
 
-function tell(next: SignedIn | null): void {
+function announce(next: SignedIn | null): void {
   who = next
   for (const listen of heard) listen(next)
+}
+
+function tell(next: SignedIn | null): void {
+  // Listeners compare accounts by uid. The same uid with another provider has other access, so it is announced as a new account.
+  if (who !== null && next !== null && who.uid === next.uid && who.provider !== next.provider) announce(null)
+  announce(next)
 }
 
 /** Replaces the implementation (tests). */
@@ -92,16 +113,50 @@ export function noteUnsure(storage: StorageLike = pageStorage(), uid: string, un
   }
 }
 
+/** Reads a GitHub sign-in. Google's claims can remain on the same user and are ignored. Only the address the service confirmed is used. */
+function githubAccountOf(uid: string, { githubSub, githubEmail, githubCheckedAt }: Record<string, unknown>): SignedIn {
+  const email = typeof githubEmail === 'string' && githubEmail !== '' ? githubEmail : null
+  const isConfirmed = email !== null && typeof githubSub === 'string' && githubSub !== '' && typeof githubCheckedAt === 'number' && !leftUnsure(pageStorage(), uid)
+  return { uid, email, hd: null, provider: 'github', ...(isConfirmed ? { personalGithub: true } : { sessionFailed: true }) }
+}
+
 async function ofUser(user: UserLite | null, hdHint?: string | null): Promise<SignedIn | null> {
   if (!user) return null
   const claims = await user
     .getIdTokenResult()
     .then((result) => result.claims)
     .catch(() => null)
+  if (claims && (claims.firebase as { sign_in_provider?: unknown } | undefined)?.sign_in_provider === 'github.com') return githubAccountOf(user.uid, claims)
   const hd = (claims && hdOf(claims)) ?? hdHint ?? null
   // The claims say nothing of a Workspace: a personal account — unless this person's last sign-in left its confirm unfinished.
   if (hd !== null) return { uid: user.uid, email: user.email, hd }
   return { uid: user.uid, email: user.email, hd, ...(leftUnsure(pageStorage(), user.uid) ? { sessionFailed: true } : claims?.personalGoogle === true ? { personalGoogle: true } : {}) }
+}
+
+type AuthModule = typeof import('firebase/auth')
+type ProviderSetup = { authProvider: AuthProvider; proofOf: (result: UserCredential) => SignInProof | null }
+
+function googleSetup({ GoogleAuthProvider }: AuthModule): ProviderSetup {
+  return {
+    authProvider: new GoogleAuthProvider(),
+    proofOf: (result) => {
+      const googleIdToken = GoogleAuthProvider.credentialFromResult(result)?.idToken
+      return googleIdToken ? { googleIdToken } : null
+    },
+  }
+}
+
+/** The access token goes to the share service once and is never stored. */
+function githubSetup({ GithubAuthProvider }: AuthModule): ProviderSetup {
+  const authProvider = new GithubAuthProvider()
+  authProvider.addScope('user:email')
+  return {
+    authProvider,
+    proofOf: (result) => {
+      const githubAccessToken = GithubAuthProvider.credentialFromResult(result)?.accessToken
+      return githubAccessToken ? { githubAccessToken } : null
+    },
+  }
 }
 
 function wire(): AuthApi {
@@ -110,6 +165,9 @@ function wire(): AuthApi {
     api = {
       available: false,
       async signInWithGoogle() {
+        return null
+      },
+      async signInWithGithub() {
         return null
       },
       async signOut() {},
@@ -122,11 +180,14 @@ function wire(): AuthApi {
     return api
   }
 
+  let isCheckingGithub = false
   const load = async () => {
     const [{ initializeApp, getApps, getApp }, authMod] = await Promise.all([import('firebase/app'), import('firebase/auth')])
     const app = getApps().length ? getApp() : initializeApp(config)
     const auth = authMod.getAuth(app)
     auth.onAuthStateChanged((user) => {
+      // A GitHub account can still be refused for its address. Shown as signed in before that, the button and its reason would go.
+      if (isCheckingGithub) return
       void ofUser(user as unknown as UserLite | null).then(tell)
     })
     // A saved session comes back on its own in the background. Wait for it, or a reload looks signed out.
@@ -145,42 +206,59 @@ function wire(): AuthApi {
     return loaded
   }
 
+  /** Signs in and has the service confirm the account. The rules for the result are the same for both providers. */
+  const signIn = async (provider: SignInProvider): Promise<SignedIn | null> => {
+    const { auth, authMod } = await start().catch(() => {
+      throw new SignInError('no-connection', provider)
+    })
+    const isGithub = provider === 'github'
+    const { authProvider, proofOf } = isGithub ? githubSetup(authMod) : googleSetup(authMod)
+    let firebaseUser: UserLite | null = null
+    try {
+      isCheckingGithub = isGithub
+      const result = await authMod.signInWithPopup(auth, authProvider)
+      firebaseUser = result.user as unknown as UserLite
+      const proof = proofOf(result)
+      let hd: string | null = null
+      if (proof) {
+        const token = await firebaseUser.getIdToken()
+        const session = await startShareSession(token, proof)
+        if (session.ok) {
+          // Confirmed: the doubt of a sign-in before this one is taken away.
+          noteUnsure(pageStorage(), firebaseUser.uid, false)
+          hd = session.value.hd
+          await firebaseUser.getIdToken(true)
+        } else if (isGithub && session.reason === 'email') {
+          // The service gives this account no access, so it must not look signed in.
+          await authMod.signOut(auth)
+          noteUnsure(pageStorage(), firebaseUser.uid, false)
+          if (who !== null) tell(null)
+          throw new SignInError('unverified-email', provider)
+        } else {
+          // Without a session the Workspace is not confirmed: the note is left under this person's id, so a
+          // reload — and every later word of the sign-in — says so rather than treat them as personal.
+          noteUnsure(pageStorage(), firebaseUser.uid, true)
+        }
+      }
+      const fresh = await ofUser(firebaseUser, hd)
+      tell(fresh)
+      return fresh
+    } catch (error) {
+      if (error instanceof SignInError) throw error
+      // The listener was held back, so tell who is signed in now.
+      if (isGithub && firebaseUser) tell(await ofUser(auth.currentUser as unknown as UserLite | null))
+      const reason = signInErrorReason(error)
+      if (reason === 'closed') return null
+      throw new SignInError(reason === 'use-google' && !isGithub ? 'unknown' : reason, provider)
+    } finally {
+      isCheckingGithub = false
+    }
+  }
+
   api = {
     available: true,
-    async signInWithGoogle() {
-      const { auth, authMod } = await start().catch(() => {
-        throw new SignInError('no-connection')
-      })
-      const provider = new authMod.GoogleAuthProvider()
-      let googleIdToken: string | null = null
-      try {
-        const result = await authMod.signInWithPopup(auth, provider)
-        googleIdToken = authMod.GoogleAuthProvider.credentialFromResult(result)?.idToken ?? null
-        const firebaseUser = result.user as unknown as UserLite
-        let hd: string | null = null
-        if (googleIdToken) {
-          const token = await firebaseUser.getIdToken()
-          const session = await startShareSession(token, googleIdToken)
-          if (session.ok) {
-            // Confirmed: the doubt of a sign-in before this one is taken away.
-            noteUnsure(pageStorage(), firebaseUser.uid, false)
-            hd = session.value.hd
-            await firebaseUser.getIdToken(true)
-          } else {
-            // Without a session the Workspace is not confirmed: the note is left under this person's id, so a
-            // reload — and every later word of the sign-in — says so rather than treat them as personal.
-            noteUnsure(pageStorage(), firebaseUser.uid, true)
-          }
-        }
-        const fresh = await ofUser(firebaseUser, hd)
-        tell(fresh)
-        return fresh
-      } catch (error) {
-        const reason = signInErrorReason(error)
-        if (reason === 'closed') return null
-        throw new SignInError(reason)
-      }
-    },
+    signInWithGoogle: () => signIn('google'),
+    signInWithGithub: () => signIn('github'),
     async signOut() {
       const { auth, authMod } = await start()
       await authMod.signOut(auth)

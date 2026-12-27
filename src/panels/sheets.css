@@ -473,6 +473,15 @@
   color: #e3e3e3;
 }
 
+/* GitHub's logo rules allow its mark in black or white only. */
+.share__github-mark {
+  fill: #000;
+}
+
+[data-theme='dark'] .is-quiet .share__github-mark {
+  fill: #fff;
+}
+
 /* The account of whoever is in: the address, the Workspace it belongs to, and the way out, on one line. */
 .share__account {
   display: flex;

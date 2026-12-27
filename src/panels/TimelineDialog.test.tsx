@@ -42,6 +42,7 @@ const stubAuth = (
   available: true,
   current: () => user,
   idToken,
+  signInWithGithub: async () => null,
   signInWithGoogle: async () => null,
   signOut: async () => {},
   whenChanged: () => () => {},

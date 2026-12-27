@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { leftUnsure, noteUnsure } from './firebaseAuth.ts'
+import { canUseTeamLinks, leftUnsure, noteUnsure, ownerOf } from './firebaseAuth.ts'
 import type { StorageLike } from './storage.ts'
 
 /*
@@ -57,4 +57,11 @@ describe('the note of a sign-in left unconfirmed', () => {
     expect(auth).toMatch(/noteUnsure\(pageStorage\(\), who\?\.uid \?\? '', false\)/)
     expect(auth).toMatch(/leftUnsure\(pageStorage\(\), user\.uid\)/)
   })
+})
+
+it('names Google and GitHub sign-ins of one account differently, and counts both as able to use team links', () => {
+  const google = { uid: 'one', email: null, hd: null, personalGoogle: true } as const
+  const github = { uid: 'one', email: null, hd: null, provider: 'github', personalGithub: true } as const
+  expect(ownerOf(github)).not.toBe(ownerOf(google))
+  expect([google, github, null, { uid: 'one', email: null, hd: null, provider: 'github', sessionFailed: true } as const].map(canUseTeamLinks)).toEqual([true, true, false, false])
 })

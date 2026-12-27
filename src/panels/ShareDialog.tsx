@@ -1,5 +1,6 @@
 import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Audience } from '../io/linkAccess.ts'
+import { githubSignInIs } from '../io/githubSignIn.ts'
 import { askShareService, linkTo, listWatching, watchTeam, unwatchTeam, shareRefusalReason } from '../io/share.ts'
 import { withToken } from '../io/withToken.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
@@ -97,6 +98,7 @@ function ShareForm() {
         setSheet((sheet) => ({ ...sheet, check: 'no-answer', trouble: shareRefusalReason(asked.reason, 'link') }))
         return
       }
+      githubSignInIs(asked.value.githubSignIn === true)
       const had = shareOf(diagram.current)
       const holds = had && publicLinkCopyOf(had)
       // Share opens as the link was last sent. Publish goes to other people, so it never takes this choice from the link.
