@@ -1,3 +1,4 @@
+import { MAX_RESOURCE_FILE_BYTES } from './fileSize.ts'
 import type { Model } from '../model/types.ts'
 import { packRegistry } from '../packs/appRegistry.ts'
 import type { Registry } from '../packs/registry.ts'
@@ -72,9 +73,22 @@ export function downloadBlob(blob: Blob, filename: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-/** Offers the diagram as a pretty-printed .json file. */
+function recoveryFilename(name?: string): string {
+  return `${fileStem(name)}-recovery.json`
+}
+
+/** Keep the exact bytes the user tried to save until they dismiss the recovery dialog. */
+export function diagramFile(text: string, name?: string): Blob | null {
+  const blob = new Blob([text], { type: 'application/json' })
+  if (blob.size <= MAX_RESOURCE_FILE_BYTES) return blob
+  useUi.setState({ recoveryCopy: { blob, filename: recoveryFilename(name) } })
+  return null
+}
+
+/** Emergency download when the editor crashes or the browser cannot save. The dialog may be unavailable. */
 export function downloadDiagram(model: Model, name?: string): void {
-  downloadBlob(new Blob([`${JSON.stringify(model, null, 2)}\n`], { type: 'application/json' }), diagramFilename(name))
+  const blob = new Blob([JSON.stringify(model, null, 2), '\n'], { type: 'application/json' })
+  downloadBlob(blob, blob.size > MAX_RESOURCE_FILE_BYTES ? recoveryFilename(name) : diagramFilename(name))
 }
 
 /**
@@ -99,6 +113,9 @@ export function bundleText(stored: readonly StoredDiagram[], systems: readonly S
 }
 
 /** Offers the diagram, with every diagram its blocks open, as a .json file. */
-export function downloadDiagrams(diagrams: readonly StoredDiagram[], name?: string, systems: readonly SystemRecord[] = []): void {
-  downloadBlob(new Blob([bundleText(diagrams, systems)], { type: 'application/json' }), diagramFilename(name))
+export function downloadDiagrams(diagrams: readonly StoredDiagram[], name?: string, systems: readonly SystemRecord[] = []): boolean {
+  const blob = diagramFile(bundleText(diagrams, systems), name)
+  if (!blob) return false
+  downloadBlob(blob, diagramFilename(name))
+  return true
 }

@@ -109,7 +109,7 @@ describe('what is saved and what leaves the app', () => {
 
   it('says so when a file keeps the link, and offers a copy without it', () => {
     const files: string[] = []
-    vi.stubGlobal('Blob', class { constructor(parts: string[]) { files.push(parts.join('')) } })
+    vi.stubGlobal('Blob', class extends Blob { constructor(parts: string[]) { super(parts); files.push(parts.join('')) } })
     vi.stubGlobal('document', { createElement: () => ({ click: () => undefined, remove: () => undefined }), body: { append: () => undefined } })
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x')
     useDiagrams.getState().saveAs()
