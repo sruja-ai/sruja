@@ -1,7 +1,0 @@
-# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
-# Reviews are requested by hand, for risky changes only (CLAUDE.md).
-reviews:
-  auto_review:
-    enabled: false
-    auto_incremental_review: false
-    description_keyword: ""
