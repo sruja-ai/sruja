@@ -61,7 +61,25 @@ it('keeps saved channels visible while named access pauses adding and testing', 
   const hooks = { adding: false, trouble: null, url: '', list: [{ host: 'hooks.slack.com', n: 1, last4: 'abcd', disabled: false, failures: 0 }] }
   const html = renderToStaticMarkup(<HooksBlock paused hooks={hooks} onUrl={vi.fn()} onAdd={vi.fn()} onTest={vi.fn()} onRemove={vi.fn()} />)
   expect(html).toContain('Channels are paused')
+  expect(html).toContain('publish announcements only, not personal review requests')
+  expect(html).toContain('grant no diagram access')
   expect(html).toContain('hooks.slack.com')
   expect(html).toContain('Remove')
-  expect(html).not.toMatch(/Incoming webhook|Send a test/)
+  expect(html).not.toMatch(/Incoming webhook|Send a test|Setup and what gets sent/)
+})
+
+it('names Slack, Teams Workflows, Google Chat and Logic Apps with announcement-only guidance', () => {
+  const hooks = { adding: false, trouble: null, url: '', list: [{ host: 'hooks.slack.com', n: 1, last4: 'abcd', disabled: false, failures: 0 }] }
+  const html = renderToStaticMarkup(<HooksBlock hooks={hooks} onUrl={vi.fn()} onAdd={vi.fn()} onTest={vi.fn()} onRemove={vi.fn()} />)
+  expect(html).toContain('Slack')
+  expect(html).toContain('Microsoft Teams Workflows')
+  expect(html).toContain('Google Chat')
+  expect(html).toContain('Azure Logic Apps')
+  expect(html).toContain('Announcements are not personal review requests and grant no diagram access.')
+  expect(html).toContain('aria-describedby="settings-hook-help"')
+  expect(html).toContain('type="url"')
+  expect(html).toContain('autoComplete="off"')
+  expect(html).toContain('aria-expanded="false"')
+  expect(html).toContain('aria-controls="settings-hook-guide"')
+  expect(html).toContain('Setup and what gets sent')
 })

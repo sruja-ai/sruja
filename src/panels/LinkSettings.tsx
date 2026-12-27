@@ -1,4 +1,4 @@
-import { Check, Copy } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp, Copy } from 'lucide-react'
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { fetchTeamShare, linkTo, shareRefusalReason, endOwnedShare, endTeamShare } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
@@ -37,6 +37,9 @@ export type LinkSettingsRow = {
 const COPIED_FOR = 2000
 const LinkAccess = lazyPart(() => import('./LinkAccessControl.tsx').then((module) => ({ default: module.LinkAccess })))
 
+const HOOK_HELP_ID = 'settings-hook-help'
+const HOOK_GUIDE_ID = 'settings-hook-guide'
+
 /** The channels a publish is told on (W.4). The owner sets them, on their own link only; the url of
    a channel is a secret the service keeps, so a channel is named by its host and last four alone. */
 export function HooksBlock({
@@ -55,24 +58,57 @@ export function HooksBlock({
   onRemove: (n: number) => void
 }) {
   const group = useRef<HTMLDivElement>(null)
+  const [guideOpen, setGuideOpen] = useState(false)
   return (
-    <div className="share__hooks" ref={group} tabIndex={-1}>
+    <div className="share__hooks share__mine" ref={group} tabIndex={-1}>
       <p className="share__note">
         <strong>Tell a channel</strong>
       </p>
-      {paused ? <p className="share__note">Channels are paused while this link is for named people.</p> : (
+      {paused ? (
         <>
+          <p className="share__note">Channels are paused while this link is for named people.</p>
+          <p className="share__note">
+            Channels post publish announcements only, not personal review requests, and grant no diagram access.
+          </p>
+        </>
+      ) : (
+        <>
+          <p className="share__note" id={HOOK_HELP_ID}>
+            Post publish updates to Slack, Microsoft Teams Workflows, Google Chat, or Azure Logic Apps (up to 3
+            channels). Announcements are not personal review requests and grant no diagram access.
+          </p>
           <label className="field">
             <span className="field__label">Incoming webhook URL</span>
-            <input id="settings-hook-url" className="text-input" value={hooks.url} onChange={(event) => onUrl(event.target.value)} />
+            <input
+              id="settings-hook-url" className="text-input" type="url" autoComplete="off" spellCheck={false}
+              aria-describedby={HOOK_HELP_ID} placeholder="https://hooks.slack.com/services/…"
+              value={hooks.url} onChange={(event) => onUrl(event.target.value)}
+            />
           </label>
-          <button type="button" className="button" disabled={hooks.adding === true} onClick={onAdd}>
-            {hooks.adding === true ? 'Adding…' : 'Add'}
-          </button>
+          <div className="share__row">
+            <button type="button" className="button" disabled={hooks.adding === true} onClick={onAdd}>
+              {hooks.adding === true ? 'Adding…' : 'Add'}
+            </button>
+            <button type="button" className="button" aria-expanded={guideOpen} aria-controls={HOOK_GUIDE_ID} onClick={() => setGuideOpen((open) => !open)}>
+              {guideOpen ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+              Setup and what gets sent
+            </button>
+          </div>
+          {guideOpen && (
+            <ul id={HOOK_GUIDE_ID} className="share__list share__note">
+              <li><strong>Slack:</strong> Create an incoming webhook for the channel and paste its <code>hooks.slack.com</code> URL.</li>
+              <li><strong>Microsoft Teams Workflows:</strong> Add a workflow that posts webhook requests to a channel and paste its <code>.logic.azure.com</code> URL (legacy <code>.webhook.office.com</code> URLs also work).</li>
+              <li><strong>Google Chat:</strong> Add a webhook to the space and paste its <code>chat.googleapis.com</code> URL.</li>
+              <li><strong>Azure Logic Apps:</strong> Paste the HTTP trigger URL under <code>.logic.azure.com</code>.</li>
+              <li>Only <code>https://</code> URLs on the default port are accepted. Full URLs stay on the server; only the host and last four characters appear here.</li>
+              <li><strong>Publish updates:</strong> After a new version is saved (not the first publish), Sruja sends JSON <code>{'{ "text": "..." }'}</code> with the title, version, publisher email, optional note, up to 20 change-summary lines (plus a count of remaining lines), and a link to open where it changed. The diagram body is not sent.</li>
+              <li><strong>Delivery and tests:</strong> <strong>Send a test</strong> posts <code>Test from Sruja. Updates to {'<title>'} will be told here.</code> right away. Posts time out after 5 seconds, accept any 2xx response, and do not follow redirects. Three missed publish updates in a row turn a channel off; remove and re-add it to turn it back on.</li>
+            </ul>
+          )}
         </>
       )}
       {hooks.list.map((hook, index) => (
-        <div key={hook.n} className="share__hook">
+        <div key={hook.n} className="share__hook share__row">
           <span className="share__hook-name">
             {hook.host} ····{hook.last4}
           </span>
