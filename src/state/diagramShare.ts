@@ -1,5 +1,5 @@
 import { linkedDiagrams, rebasedBundle, systemsCovering } from '../io/diagrams.ts'
-import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
 import { GITHUB_EMAIL_NOTE, askGithubSignIn, isGithubSignInOn } from '../io/githubSignIn.ts'
 import { signInErrorMessage } from '../io/signInError.ts'
@@ -136,12 +136,12 @@ async function openSharedLink(ctx: DiagramsContext, link: SharedLink | { id: str
       return
     }
     const auth = firebaseAuth()
-    const before = auth.current()?.uid
+    const before = ownerOf(auth.current())
     const token = await auth.idToken()
     // The first token request can restore a saved session.
-    const uid = auth.current()?.uid
-    const current = () => uid === auth.current()?.uid
-    if (before && before !== uid) return
+    const owner = ownerOf(auth.current())
+    const current = () => owner === ownerOf(auth.current())
+    if (before && before !== owner) return
     const openLink = (isHeard: () => boolean) => openSharedLink(ctx, link, clear, isHeard)
     if (!token) {
       // The link stays in the address: sign in, then the same open is tried again.
@@ -287,8 +287,8 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
 
     openTeamVersion: async (share, n, text, isWanted, keepsSheet = isWanted !== undefined) => {
       // What one account may open is not saved or shown once another is signed in, nor once the sheet that asked has closed.
-      const uid = firebaseAuth().current()?.uid
-      const isStale = () => uid !== firebaseAuth().current()?.uid || isWanted?.() === false
+      const owner = ownerOf(firebaseAuth().current())
+      const isStale = () => owner !== ownerOf(firebaseAuth().current()) || isWanted?.() === false
       const result = await importDiagram(text, undefined, { keepExtraBlockTypes: true })
       if (isStale()) return false
       if (!result.ok) {

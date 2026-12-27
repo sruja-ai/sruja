@@ -1,4 +1,4 @@
-import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
 import type { FeedbackReceipt, FeedbackRequest } from '../io/linkFeedback.ts'
 import type { ReviewReceipt, ReviewRequest } from '../io/linkReview.ts'
 import type { Refusal, Reply } from '../io/shareRequest.ts'
@@ -72,6 +72,6 @@ export const sendReviewChange = (share: string, change: ReviewRequest): Promise<
   sendAsNow<ReviewReceipt>((token) => sendLinkReview(share, change, token))
 
 function sendAsNow<T>(send: (token: string) => Promise<Reply<T>>): Promise<Reply<T> | null> {
-  const uid = firebaseAuth().current()?.uid
-  return withToken<T>(async (token) => (firebaseAuth().current()?.uid === uid ? await send(token) : null))
+  const owner = ownerOf(firebaseAuth().current())
+  return withToken<T>(async (token) => (ownerOf(firebaseAuth().current()) === owner ? await send(token) : null))
 }

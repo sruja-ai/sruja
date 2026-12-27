@@ -1,7 +1,7 @@
 import { RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ComponentProps } from 'react'
-import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
 import type { FeedbackThread } from '../io/linkFeedback.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import type { Origin } from '../state/teamLinks.ts'
@@ -99,7 +99,7 @@ function Discussion({ share, origin, title, threadId }: { share: string; origin?
   }
   const onMoved = (isResolved: boolean) => threadLeft(isResolved ? 'Thread resolved. It is now under Resolved.' : 'Thread reopened. It is now under Open.')
   const onLateReplyClosed = (wasSent: boolean) => threadLeft(wasSent ? 'Reply sent. The thread is under Resolved.' : 'Reply cancelled. The thread is under Resolved.')
-  const uid = firebaseAuth().current()?.uid
+  const owner = ownerOf(firebaseAuth().current())
   return (
     <div className="discussion">
       {title !== undefined && <p className="dialog__text">About the team link <strong>{title}</strong>.</p>}
@@ -129,8 +129,8 @@ function Discussion({ share, origin, title, threadId }: { share: string; origin?
       {needsSignIn && <SignInButtons then={refresh} />}
       <p className="visually-hidden" role="status">{moved}</p>
       {feedback && threadId !== undefined && !asked && <p className="share__note" role="status">The thread you chose is no longer in this discussion.</p>}
-      {feedback && origin && <DiscussionAsk key={`ask ${uid}`} origin={origin} linkMadeAt={feedback.linkMadeAt} onSent={() => setChosen('open')} />}
-      {feedback && <Threads key={uid} share={share} onAnswer={refresh} onMoved={onMoved} onOpenPlace={onOpenPlace} openingId={opening?.id ?? null} onLateReplyClosed={onLateReplyClosed} threads={threads} askedId={threadId} landOn={landOn} nothing={words ? 'No matching threads.' : shown === 'open' ? 'No open threads.' : 'Nothing is resolved yet.'} />}
+      {feedback && origin && <DiscussionAsk key={`ask ${owner}`} origin={origin} linkMadeAt={feedback.linkMadeAt} onSent={() => setChosen('open')} />}
+      {feedback && <Threads key={owner} share={share} onAnswer={refresh} onMoved={onMoved} onOpenPlace={onOpenPlace} openingId={opening?.id ?? null} onLateReplyClosed={onLateReplyClosed} threads={threads} askedId={threadId} landOn={landOn} nothing={words ? 'No matching threads.' : shown === 'open' ? 'No open threads.' : 'Nothing is resolved yet.'} />}
     </div>
   )
 }

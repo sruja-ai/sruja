@@ -6,8 +6,10 @@ import { SignInError } from '../io/signInError.ts'
 import { panelTest } from '../testing/panelTest.ts'
 import { promiseGate } from '../testing/promiseGate.ts'
 import { SignInButtons } from './SignInButtons.tsx'
+import { clearSignInRefusal } from './signInRefusal.ts'
 
 vi.mock('react/jsx-dev-runtime', { spy: true })
+vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
   ...(await import('../testing/panelTest.ts')).panelReactHooks(() => panel.slots()),
@@ -35,6 +37,7 @@ afterEach(() => {
   panel.dispose()
   firebaseAuthIs(originalAuth)
   githubSignInIs(null)
+  clearSignInRefusal()
 })
 
 it('says it is signing in, ignores a second press, and continues once signed in', async () => {
@@ -119,4 +122,23 @@ it.each([
   draw()
   click(GITHUB_NAME)
   await vi.waitFor(() => expect(draw()).toMatch(new RegExp(`role="alert"[^>]*>[^<]*${words}`)))
+})
+
+it('still says why a refused GitHub account was signed out when another sheet has replaced the buttons', async () => {
+  githubSignInIs(true)
+  let tell: (who: SignedIn | null) => void = () => {}
+  firebaseAuthIs({ ...firebaseAuth(), whenChanged: (heard) => { tell = heard; heard(null); return () => {} } })
+  const refused = promiseGate()
+  signInGithub.mockImplementation(() => refused.promise.then(() => { throw new SignInError('unverified-email', 'github') }))
+  draw()
+  click(GITHUB_NAME)
+  // The sign-out takes these buttons away before the reason is known.
+  panel.dispose()
+  panel.reset()
+  expect(draw()).not.toContain('role="alert"')
+  refused.resolve()
+  await vi.waitFor(() => expect(draw()).toMatch(/role="alert"[^>]*>GitHub has not verified your primary email address/))
+  expect(renderToStaticMarkup(<SignInButtons googleOnly />)).not.toContain('role="alert"')
+  tell(person)
+  expect(draw()).not.toContain('role="alert"')
 })

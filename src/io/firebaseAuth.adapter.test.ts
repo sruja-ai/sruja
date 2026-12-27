@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { promiseGate } from '../testing/promiseGate.ts'
+import { ownerOf } from './firebaseAuth.ts'
 import type { SignedIn } from './firebaseAuth.ts'
 
 function account(uid = 'one', claims: Record<string, unknown> = {}) {
@@ -51,7 +53,7 @@ async function visit(user = account(), restored: User | null = null) {
       if (!ready) auth.currentUser = restored
       ready = true
     },
-    onAuthStateChanged: vi.fn<(notify: (next: User | null) => void) => void>(),
+    onIdTokenChanged: vi.fn<(notify: (next: User | null) => void) => void>(),
   }
   const popup = vi.fn(async () => {
     auth.currentUser = user
@@ -141,12 +143,12 @@ it('waits for restoration, shares initialization and stops notifying an unsubscr
   expect(await Promise.all([api.idToken(), api.idToken(true)])).toEqual(['firebase-id', 'refreshed'])
   expect(getApp).toHaveBeenCalledOnce()
   expect(initializeApp).not.toHaveBeenCalled()
-  expect(auth.onAuthStateChanged).toHaveBeenCalledOnce()
+  expect(auth.onIdTokenChanged).toHaveBeenCalledOnce()
   expect(changed).toHaveBeenLastCalledWith({ uid: user.uid, email: user.email, hd: 'example.org' })
   stop()
   changed.mockClear()
   auth.currentUser = null
-  auth.onAuthStateChanged.mock.calls[0]![0](null)
+  auth.onIdTokenChanged.mock.calls[0]![0](null)
   await vi.waitFor(() => expect(api.current()).toBeNull())
   expect(await api.idToken()).toBeNull()
   expect(changed).not.toHaveBeenCalled()
@@ -286,7 +288,7 @@ describe('a GitHub sign-in', () => {
     api.whenChanged(changed)
     popup.mockImplementationOnce(async () => {
       auth.currentUser = user
-      auth.onAuthStateChanged.mock.calls[0]![0](user)
+      auth.onIdTokenChanged.mock.calls[0]![0](user)
       return { user }
     })
     await expect(api.signInWithGithub()).rejects.toMatchObject({ reason: 'unverified-email', provider: 'github' })
@@ -319,18 +321,93 @@ describe('a GitHub sign-in', () => {
     expect(api.current()).toMatchObject({ uid: 'one', provider: 'github', sessionFailed: true })
   })
 
-  it('announces the same uid with another provider as a new account', async () => {
-    const claims: Record<string, unknown> = { ...confirmed }
+  const googleClaims = { firebase: { sign_in_provider: 'google.com' }, hd: 'example.org' }
+  const providerOf = (told: SignedIn | null) => told && (told.provider ?? 'google')
+
+  /** Restores a session with `claims`, and returns the calls a listener gets after that. */
+  async function restored(claims: Record<string, unknown>) {
     const user = account('one', claims)
-    request.mockImplementation(async () => Response.json({ uid: 'one', hd: null }))
-    const { api } = await visit(user, user)
-    await api.idToken()
+    const visited = await visit(user, user)
+    await visited.api.idToken()
     const changed = vi.fn<(who: SignedIn | null) => void>()
-    api.whenChanged(changed)
-    await vi.waitFor(() => expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({ provider: 'github' })))
+    visited.api.whenChanged(changed)
+    await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(2))
     changed.mockClear()
-    Object.assign(claims, { firebase: { sign_in_provider: 'google.com' }, personalGoogle: true })
-    await api.signInWithGoogle()
-    expect(changed.mock.calls.map(([who]) => who && (who.provider ?? 'google'))).toEqual([null, 'google'])
+    const tokenChanged = () => visited.auth.onIdTokenChanged.mock.calls[0]![0](user)
+    return { ...visited, user, changed, tokenChanged }
+  }
+
+  it.each([
+    ['Google to GitHub', googleClaims, confirmed, 'github'],
+    ['GitHub to Google', confirmed, googleClaims, 'google'],
+  ] as const)('tells once of the same uid going from %s, here and in another tab', async (_label, before, after, provider) => {
+    request.mockImplementation(async () => Response.json({ uid: 'one', hd: provider === 'google' ? 'example.org' : null }))
+    const here = await restored(before)
+    here.user.getIdTokenResult.mockResolvedValue({ claims: after })
+    await (provider === 'github' ? here.api.signInWithGithub() : here.api.signInWithGoogle())
+    expect(here.changed.mock.calls.map(([told]) => providerOf(told))).toEqual([provider])
+
+    const otherTab = await restored(before)
+    const earlier = ownerOf(otherTab.api.current())
+    otherTab.user.getIdTokenResult.mockResolvedValue({ claims: after })
+    otherTab.tokenChanged()
+    await vi.waitFor(() => expect(otherTab.changed).toHaveBeenCalledOnce())
+    expect(providerOf(otherTab.api.current())).toBe(provider)
+    expect(ownerOf(otherTab.api.current())).not.toBe(earlier)
   })
+
+  it('tells nothing for a token refresh that changes nothing, or whose claims cannot be read', async () => {
+    const { user, changed, tokenChanged, api } = await restored(googleClaims)
+    tokenChanged()
+    user.getIdTokenResult.mockRejectedValueOnce(new Error('claims unavailable'))
+    tokenChanged()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(user.getIdTokenResult.mock.calls.length).toBeGreaterThan(2)
+    expect(changed).not.toHaveBeenCalled()
+    expect(api.current()).toMatchObject({ hd: 'example.org' })
+  })
+
+  it('drops claims that are read more slowly than newer ones', async () => {
+    const { user, tokenChanged, api } = await restored(confirmed)
+    const slow = promiseGate()
+    user.getIdTokenResult.mockImplementationOnce(() => slow.promise.then(() => ({ claims: confirmed })))
+    tokenChanged()
+    user.getIdTokenResult.mockResolvedValue({ claims: googleClaims })
+    tokenChanged()
+    await vi.waitFor(() => expect(providerOf(api.current())).toBe('google'))
+    slow.resolve()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(providerOf(api.current())).toBe('google')
+  })
+})
+
+it('tells of a Google sign-in once, with its Workspace', async () => {
+  const user = account('one', { hd: 'example.org' })
+  const { api, auth, popup } = await visit(user)
+  await api.idToken()
+  const changed = vi.fn<(who: SignedIn | null) => void>()
+  api.whenChanged(changed)
+  await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(2))
+  changed.mockClear()
+  popup.mockImplementationOnce(async () => {
+    auth.currentUser = user
+    auth.onIdTokenChanged.mock.calls[0]![0](user)
+    return { user }
+  })
+  request.mockResolvedValue(Response.json({ uid: 'one', hd: 'example.org' }))
+  await api.signInWithGoogle()
+  expect(changed.mock.calls).toEqual([[{ uid: 'one', email: user.email, hd: 'example.org' }]])
+})
+
+it('tells of a sign-out in another tab that came while the window was open', async () => {
+  const user = account('one', { hd: 'example.org' })
+  const { api, auth, popup } = await visit(user, user)
+  await api.idToken()
+  popup.mockImplementationOnce(async () => {
+    auth.currentUser = null
+    auth.onIdTokenChanged.mock.calls[0]![0](null)
+    throw { code: 'auth/popup-closed-by-user' }
+  })
+  expect(await api.signInWithGoogle()).toBeNull()
+  expect(api.current()).toBeNull()
 })

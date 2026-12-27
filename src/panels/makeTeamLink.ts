@@ -1,6 +1,6 @@
 import { cancelTeamShare } from '../io/cancelTeamShare.ts'
 import type { Audience } from '../io/linkAccess.ts'
-import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
 import { signInForTeamLinksMessage } from '../io/githubSignIn.ts'
 import { fetchTeamShare, newShareId, sendTeamShare, shareRefusalReason } from '../io/share.ts'
 import { pageStorage } from '../io/storage.ts'
@@ -54,7 +54,8 @@ export async function makeTeamLink(what: NewLink, storage: StorageLike = pageSto
 
 function createTeamLink(what: NewLink, uid: string | undefined, storage: StorageLike): Promise<MadeLink> {
   return whileSharing(what.diagramId, async () => {
-    const isCurrent = () => firebaseAuth().current()?.uid === uid
+    const owner = ownerOf(firebaseAuth().current())
+    const isCurrent = () => ownerOf(firebaseAuth().current()) === owner
     let token: string | null
     try {
       token = await firebaseAuth().idToken(true)

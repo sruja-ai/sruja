@@ -7,7 +7,7 @@ import type { ShareSheet, TeamPublish } from './share.ts'
 import { madeTeamSheet, publishTeamUpdate, reloadLatestTeam, removeChannel, stopActiveShare, testChannel } from './shareFlows.ts'
 
 const { idToken } = vi.hoisted(() => ({ idToken: vi.fn<() => Promise<string | null>>() }))
-vi.mock('../io/firebaseAuth.ts', () => ({ firebaseAuth: () => ({ idToken, current: () => ({ uid: 'owner' }) }) }))
+vi.mock('../io/firebaseAuth.ts', async (original) => ({ ...(await original<typeof import('../io/firebaseAuth.ts')>()), firebaseAuth: () => ({ idToken, current: () => ({ uid: 'owner' }) }) }))
 
 const id = 'abcdefghijklmnop'
 const diagramId = 'orders'

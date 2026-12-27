@@ -5,6 +5,7 @@ import { signInErrorMessage } from '../io/signInError.ts'
 import type { SignInProvider } from '../io/signInError.ts'
 import { keepDialogFocus } from './keepDialogFocus.ts'
 import { scrollMessageIntoView } from './scrollMessageIntoView.ts'
+import { clearSignInRefusal, keepSignInRefusal, useSignInRefusal } from './signInRefusal.ts'
 import { useGithubSignIn } from './useGithubSignIn.ts'
 
 /** Google's mark, in its four colours, as its sign-in branding asks. Nothing in the app reads it; it is a picture. */
@@ -49,6 +50,8 @@ function GithubMark() {
 export function SignInButtons({ then, quiet = false, googleOnly = false }: { then?: () => void; quiet?: boolean; googleOnly?: boolean }) {
   const [pending, setPending] = useState<SignInProvider | null>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
+  const refusal = useSignInRefusal((state) => state.message)
+  const message = trouble ?? (googleOnly ? null : refusal)
   const hasGithub = useGithubSignIn(!googleOnly)
   const className = quiet ? 'share__google is-quiet' : 'share__google'
 
@@ -56,11 +59,12 @@ export function SignInButtons({ then, quiet = false, googleOnly = false }: { the
     if (pending !== null) return
     setPending(provider)
     setTrouble(null)
+    clearSignInRefusal()
     try {
       const who = provider === 'github' ? await firebaseAuth().signInWithGithub() : await firebaseAuth().signInWithGoogle()
       if (who) then?.()
     } catch (error) {
-      setTrouble(signInErrorMessage(error))
+      if (!keepSignInRefusal(error)) setTrouble(signInErrorMessage(error))
     } finally {
       setPending(null)
     }
@@ -82,7 +86,7 @@ export function SignInButtons({ then, quiet = false, googleOnly = false }: { the
           <span className="share__note">{GITHUB_EMAIL_NOTE}</span>
         </>
       )}
-      {trouble !== null && <span className="share__note is-warning" role="alert" ref={scrollMessageIntoView}>{trouble}</span>}
+      {message !== null && <span className="share__note is-warning" role="alert" ref={scrollMessageIntoView}>{message}</span>}
     </span>
   )
 }

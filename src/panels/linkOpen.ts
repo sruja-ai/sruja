@@ -4,7 +4,7 @@
  */
 
 import type { Landing } from '../io/compare.ts'
-import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
 import { fetchTeamVersion, shareRefusalReason } from '../io/share.ts'
 import type { Watching } from '../io/share.ts'
 import { landAt } from '../io/landAt.ts'
@@ -46,15 +46,15 @@ export async function openVersionAt(share: string, n: number, fallbackLanding?: 
 
 async function fetchAndOpenVersion(share: string, n: number, fallbackLanding: Landing | undefined, { land, isWanted, keepsSheet }: { land?: () => Promise<void>; isWanted: () => boolean; keepsSheet: boolean }): Promise<string | null> {
   // What one account may open is not shown once another is signed in, even while the first one's token is on its way.
-  const uid = firebaseAuth().current()?.uid
+  const owner = ownerOf(firebaseAuth().current())
   const token = await firebaseAuth().idToken()
-  if (uid !== firebaseAuth().current()?.uid || !isWanted()) return null
+  if (owner !== ownerOf(firebaseAuth().current()) || !isWanted()) return null
   if (!token) {
     useUi.getState().toast('error', 'Sign in to open a version of this team link.')
     return null
   }
   const fetched = await fetchTeamVersion(share, n, token)
-  if (uid !== firebaseAuth().current()?.uid || !isWanted()) return null
+  if (owner !== ownerOf(firebaseAuth().current()) || !isWanted()) return null
   if (!fetched.ok) {
     useUi.getState().toast('error', shareRefusalReason(fetched.reason, 'open'))
     return null

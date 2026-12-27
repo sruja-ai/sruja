@@ -1,6 +1,6 @@
 import { RefreshCw } from 'lucide-react'
 import { useState } from 'react'
-import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
 import { shareRefusalReason } from '../io/shareRequest.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { teamOriginOf } from '../state/teamOrigin.ts'
@@ -39,7 +39,7 @@ function LinkReviews({ share }: { share: string }) {
       </div>
     )
   }
-  const uid = firebaseAuth().current()?.uid
+  const owner = ownerOf(firebaseAuth().current())
   const isAsked = heard?.reviews.some((one) => one.version === heard.version) === true
   const onOpen = (version: number, action: ReviewAction) => {
     if (openingVersion !== null) return
@@ -65,10 +65,10 @@ function LinkReviews({ share }: { share: string }) {
       </p>
       {refusal === 'word' && <SignInButtons then={refresh} />}
       <p className="visually-hidden" role="status">{openingVersion === null ? '' : `Opening version ${openingVersion}…`}</p>
-      {heard?.canRequest && !isAsked && <VersionReviewRequest key={`${uid} ${heard.linkMadeAt}`} share={share} linkMadeAt={heard.linkMadeAt} latestVersion={heard.version} />}
+      {heard?.canRequest && !isAsked && <VersionReviewRequest key={`${owner} ${heard.linkMadeAt}`} share={share} linkMadeAt={heard.linkMadeAt} latestVersion={heard.version} />}
       {heard && heard.reviews.length === 0 && !heard.canRequest && <p className="dialog__text">Nobody has asked for a review of a version yet. The owner and the publishers of this link can.</p>}
       {heard && heard.reviews.length > 0 && (
-        <ul key={uid} className="discussion__threads">
+        <ul key={owner} className="discussion__threads">
           {heard.reviews.map((review) => (
             <VersionReviewCard key={`${heard.linkMadeAt} ${review.version}`} share={share} state={heard} review={review} openingVersion={openingVersion} onOpen={onOpen} />
           ))}

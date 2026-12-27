@@ -10,7 +10,7 @@ import { otherPacksOf } from '../packs/appRegistry.ts'
 import type { Landing, PublishedEntry } from '../io/compare.ts'
 import { endTeamShare, fetchTeamHead, fetchTeamShare, fetchTeamVersion, sendTeamShare, shareRefusalReason } from '../io/share.ts'
 import type { Refusal } from '../io/share.ts'
-import { firebaseAuth, isPersonalAccount } from '../io/firebaseAuth.ts'
+import { firebaseAuth, ownerOf, isPersonalAccount } from '../io/firebaseAuth.ts'
 import { signInForTeamLinksMessage } from '../io/githubSignIn.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
 import type { Audience } from '../io/linkAccess.ts'
@@ -94,7 +94,8 @@ export async function publishTeamUpdate(
   say({ ...what.team, publishing: true, conflict: false, summary: null })
   const uid = firebaseAuth().current()?.uid
   // The publish goes on for the diagram it was started for, whatever is opened meanwhile. Another account ends it.
-  const isSameAccount = () => uid === firebaseAuth().current()?.uid
+  const owner = ownerOf(firebaseAuth().current())
+  const isSameAccount = () => owner === ownerOf(firebaseAuth().current())
   const diagram = useDiagrams.getState().id
   const current = () => isSameAccount() && diagram === useDiagrams.getState().id
   try {
@@ -304,7 +305,8 @@ export async function reloadLatestTeam(
   const isWanted = what.isWanted ?? (() => true)
   const uid = firebaseAuth().current()?.uid
   const diagram = useDiagrams.getState().id
-  const current = () => uid === firebaseAuth().current()?.uid && diagram === useDiagrams.getState().id
+  const owner = ownerOf(firebaseAuth().current())
+  const current = () => owner === ownerOf(firebaseAuth().current()) && diagram === useDiagrams.getState().id
   const token = await firebaseAuth().idToken()
   if (!current()) return
   if (!token) {
@@ -323,7 +325,7 @@ export async function reloadLatestTeam(
   // A reply that does not say its version is not opened: a guess could let the next publish replace a newer one.
   const { version } = fetched.value
   const opened = version !== undefined && (await useDiagrams.getState().openTeamVersion(what.id, version, JSON.stringify(fetched.value.diagram), isWanted))
-  if (uid !== firebaseAuth().current()?.uid) return
+  if (owner !== ownerOf(firebaseAuth().current())) return
   if (!opened) {
     // The next publish stands on the latest only once the person has it in front of them, so the conflict stays.
     if (isWanted()) say({ ...what.team }, LATEST_NOT_OPENED)

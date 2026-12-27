@@ -16,7 +16,7 @@ import { carryOut } from './more.ts'
 import { loadTeamVersionList, loadTeamVersionSnapshots, openTeamRevision, returnFromTimeline, selectTimelineEndpoint } from './timelineActions.ts'
 
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
-vi.mock('../io/firebaseAuth.ts', () => ({ firebaseAuth: vi.fn() }))
+vi.mock('../io/firebaseAuth.ts', async (original) => ({ ...(await original<typeof import('../io/firebaseAuth.ts')>()), firebaseAuth: vi.fn() }))
 vi.mock('../io/share.ts', async (original) => ({
   ...(await original<typeof import('../io/share.ts')>()),
   fetchTeamVersions: vi.fn(),

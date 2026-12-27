@@ -10,6 +10,7 @@ import { githubSignInIs } from '../io/githubSignIn.ts'
 import { SignInError } from '../io/signInError.ts'
 import { useUi } from '../state/ui.ts'
 import { MyLinks } from './MyLinks.tsx'
+import { clearSignInRefusal } from './signInRefusal.ts'
 
 vi.mock('react/jsx-dev-runtime', { spy: true })
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
@@ -41,7 +42,7 @@ const watched: Watching = {
   id: 'cbcdefghijklmnop', title: '', latestVersion: 3, lastSeenVersion: 2, publishedAt: date, summary: '',
 }
 let who: SignedIn | null
-let notify: (next: SignedIn | null) => void
+const listeners = new Set<(next: SignedIn | null) => void>()
 let shares: MyShare[]
 let watching: Watching[]
 let refusal: string | null
@@ -53,7 +54,7 @@ const signOut = vi.fn<() => Promise<void>>()
 
 function changeAccount(next: SignedIn | null) {
   who = next
-  notify(next)
+  for (const listen of [...listeners]) listen(next)
 }
 
 const request = vi.fn<typeof fetch>(async (url, init) => {
@@ -89,8 +90,8 @@ beforeEach(() => {
     ...originalAuth, available: true, current: () => who, idToken: token, signInWithGoogle: signIn, signInWithGithub: signInGithub,
     signOut,
     whenChanged: (heard) => {
-      notify = heard
-      return () => {}
+      listeners.add(heard)
+      return () => { listeners.delete(heard) }
     },
   })
   shareServiceIs('https://share.example')
@@ -100,6 +101,8 @@ beforeEach(() => {
 
 afterEach(() => {
   githubSignInIs(null)
+  clearSignInRefusal()
+  listeners.clear()
   panel.dispose()
   vi.restoreAllMocks()
   firebaseAuthIs(originalAuth)
@@ -282,4 +285,36 @@ it('does not report a sign-in error when the sign-in worked and only the links c
   click('Try again')
   await vi.waitFor(() => expect(draw()).toContain('We tried again, and the Workspace still could not be confirmed.'))
   expect(draw()).not.toContain('Could not sign you in')
+})
+
+const github: SignedIn = { ...account, hd: null, provider: 'github', personalGithub: true }
+
+it.each([['Google to GitHub', account, github], ['GitHub to Google', github, account]])('does not bring the lists back when a refresh after an unwatch ends after a switch from %s', async (_label, before, after) => {
+  who = before
+  watching = [watched, { ...watched, id: 'dbcdefghijklmnop' }]
+  draw()
+  await vi.waitFor(() => expect(draw()).toContain('Team orders'))
+  const row = request.getMockImplementation()!
+  let answer: () => void = () => {}
+  request.mockImplementation(async (url, init) => {
+    const response = await row(url, init)
+    // Only the refresh of the first sign-in waits.
+    if (String(url).endsWith('/me/shares') && who === before) await new Promise<void>((resolve) => { answer = resolve })
+    return response
+  })
+  try {
+    rowButton(watched.id, 'Stop').onClick()
+    await vi.waitFor(() => expect(request.mock.calls.filter(([url]) => String(url).endsWith('/me/shares'))).toHaveLength(2))
+    shares = []
+    watching = []
+    changeAccount(after)
+    draw()
+    await settle()
+    answer()
+    await settle()
+    expect(draw()).toContain('No links yet')
+    expect(draw()).not.toContain('dbcdefghijklmnop')
+  } finally {
+    request.mockImplementation(row)
+  }
 })

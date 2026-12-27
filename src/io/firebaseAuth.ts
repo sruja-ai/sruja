@@ -29,7 +29,10 @@ export type SignedIn = {
   personalGithub?: true
 }
 
-/** Names a sign-in by its account, its Workspace and its provider. One account can have both providers, with different access. */
+/**
+ * Names a sign-in by its account, its Workspace and its provider. Compare this, not `uid`, to know whether an answer still
+ * belongs to who is signed in: one account can have both providers, with different access. Compare `uid` for who owns something.
+ */
 export const ownerOf = (who: SignedIn | null): string | null => (who === null ? null : `${who.uid} ${who.hd}${who.provider === 'github' ? ' github' : ''}`)
 
 /** Whether the service has confirmed this as a personal account, which can use links for named people only. */
@@ -66,15 +69,9 @@ export function firebaseAuth(): AuthApi {
   return api ?? wire()
 }
 
-function announce(next: SignedIn | null): void {
+function tell(next: SignedIn | null): void {
   who = next
   for (const listen of heard) listen(next)
-}
-
-function tell(next: SignedIn | null): void {
-  // Listeners compare accounts by uid. The same uid with another provider has other access, so it is announced as a new account.
-  if (who !== null && next !== null && who.uid === next.uid && who.provider !== next.provider) announce(null)
-  announce(next)
 }
 
 /** Replaces the implementation (tests). */
@@ -126,6 +123,8 @@ async function ofUser(user: UserLite | null, hdHint?: string | null): Promise<Si
     .getIdTokenResult()
     .then((result) => result.claims)
     .catch(() => null)
+  // Claims that could not be read say nothing new about the person already signed in.
+  if (!claims && hdHint === undefined && who?.uid === user.uid) return who
   if (claims && (claims.firebase as { sign_in_provider?: unknown } | undefined)?.sign_in_provider === 'github.com') return githubAccountOf(user.uid, claims)
   const hd = (claims && hdOf(claims)) ?? hdHint ?? null
   // The claims say nothing of a Workspace: a personal account — unless this person's last sign-in left its confirm unfinished.
@@ -180,20 +179,32 @@ function wire(): AuthApi {
     return api
   }
 
-  let isCheckingGithub = false
+  let signInsRunning = 0
+  let startedReads = 0
+  let newestTold = 0
+  /** Reads who a Firebase user is and tells the listeners if that changed, or always with `isNewSignIn`. A read older than the last one told is dropped. */
+  const tellUser = async (user: unknown, hdHint?: string | null, isNewSignIn = false): Promise<SignedIn | null> => {
+    const read = ++startedReads
+    const next = await ofUser(user as UserLite | null, hdHint)
+    if (read > newestTold) {
+      newestTold = read
+      if (isNewSignIn || JSON.stringify(next) !== JSON.stringify(who)) tell(next)
+    }
+    return next
+  }
+
   const load = async () => {
     const [{ initializeApp, getApps, getApp }, authMod] = await Promise.all([import('firebase/app'), import('firebase/auth')])
     const app = getApps().length ? getApp() : initializeApp(config)
     const auth = authMod.getAuth(app)
-    auth.onAuthStateChanged((user) => {
-      // A GitHub account can still be refused for its address. Shown as signed in before that, the button and its reason would go.
-      if (isCheckingGithub) return
-      void ofUser(user as unknown as UserLite | null).then(tell)
+    // `onAuthStateChanged` reports only another uid. Another tab can sign the same uid in with the other provider. This one also runs on each hourly refresh.
+    auth.onIdTokenChanged((user) => {
+      // A sign-in here is told once, when the service has answered. Until then its Workspace is unknown, and a GitHub account can still be refused.
+      if (signInsRunning === 0) void tellUser(user)
     })
     // A saved session comes back on its own in the background. Wait for it, or a reload looks signed out.
     await (auth.authStateReady as (() => Promise<void>) | undefined)?.()
-    const restored = await ofUser((auth.currentUser as unknown as UserLite | null) ?? null)
-    tell(restored)
+    await tellUser(auth.currentUser)
     return { auth, authMod }
   }
   let loaded: ReturnType<typeof load> | null = null
@@ -215,7 +226,7 @@ function wire(): AuthApi {
     const { authProvider, proofOf } = isGithub ? githubSetup(authMod) : googleSetup(authMod)
     let firebaseUser: UserLite | null = null
     try {
-      isCheckingGithub = isGithub
+      signInsRunning++
       const result = await authMod.signInWithPopup(auth, authProvider)
       firebaseUser = result.user as unknown as UserLite
       const proof = proofOf(result)
@@ -232,7 +243,7 @@ function wire(): AuthApi {
           // The service gives this account no access, so it must not look signed in.
           await authMod.signOut(auth)
           noteUnsure(pageStorage(), firebaseUser.uid, false)
-          if (who !== null) tell(null)
+          await tellUser(null)
           throw new SignInError('unverified-email', provider)
         } else {
           // Without a session the Workspace is not confirmed: the note is left under this person's id, so a
@@ -240,18 +251,16 @@ function wire(): AuthApi {
           noteUnsure(pageStorage(), firebaseUser.uid, true)
         }
       }
-      const fresh = await ofUser(firebaseUser, hd)
-      tell(fresh)
-      return fresh
+      return await tellUser(firebaseUser, hd, true)
     } catch (error) {
       if (error instanceof SignInError) throw error
       // The listener was held back, so tell who is signed in now.
-      if (isGithub && firebaseUser) tell(await ofUser(auth.currentUser as unknown as UserLite | null))
+      await tellUser(auth.currentUser)
       const reason = signInErrorReason(error)
       if (reason === 'closed') return null
       throw new SignInError(reason === 'use-google' && !isGithub ? 'unknown' : reason, provider)
     } finally {
-      isCheckingGithub = false
+      signInsRunning--
     }
   }
 
@@ -264,7 +273,7 @@ function wire(): AuthApi {
       await authMod.signOut(auth)
       // Signing out ends the doubt with it: the next sign-in is asked of its own.
       noteUnsure(pageStorage(), who?.uid ?? '', false)
-      tell(null)
+      await tellUser(null)
     },
     current: () => who,
     async idToken(force = false) {
