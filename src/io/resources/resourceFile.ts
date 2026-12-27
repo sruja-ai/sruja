@@ -3,7 +3,7 @@ import type { JsonValue } from '../../model/types.ts'
 
 export type ResourceFileResult<T> = { ok: true; value: T } | { ok: false; errors: string[] }
 
-export const MAX_RESOURCE_FILE_BYTES = 5 * 1024 * 1024
+export { MAX_RESOURCE_FILE_BYTES } from '../fileSize.ts'
 export const MAX_ATTRIBUTE_NAME = 128
 export const MAX_VALUE_TEXT = 4096
 const MAX_VALUE_DEPTH = 12
