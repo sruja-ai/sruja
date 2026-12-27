@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
 import { listWatching, sharingOn } from '../io/share.ts'
+import { followAccount, signedInAs } from '../state/account.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
 import { unseenCount } from './more.ts'
@@ -18,7 +19,7 @@ export function useUnseenWatched(): void {
   const [owner, setOwner] = useState(() => ownerOf(firebaseAuth().current()))
 
   useEffect(() => {
-    if (sharingOn()) return firebaseAuth().whenChanged((who) => setOwner(ownerOf(who)))
+    if (sharingOn()) return followAccount((account) => setOwner(ownerOf(signedInAs(account))))
   }, [])
   // The count belongs to one sign-in, so it goes when that sign-in does.
   useEffect(() => () => {

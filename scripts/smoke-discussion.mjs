@@ -29,11 +29,17 @@ export const fixture = {
         user = uid === null ? null : personal ? { uid, hd: null, personalGoogle: true, email: uid + '@mail.example' } : { uid, hd: '${DOMAIN}', email: uid + '@${DOMAIN}' }
         sessionStorage.setItem('smoke-user', uid ?? '')
         for (const heard of [...listeners]) heard(user)
+        // Also tells the parts that wait for a sign-in without loading Firebase.
+        firebaseAuthIs(auth)
       }
-      firebaseAuthIs({
+      const auth = {
         available: true, current: () => user, idToken: async () => user?.uid ?? null,
         whenChanged: (heard) => { listeners.add(heard); heard(user); return () => listeners.delete(heard) },
-      })
+        signOut: async () => {
+          if (window.discussionSmoke.refuseSignOut) throw new Error('offline')
+          signIn(null)
+        },
+      }
       signIn(sessionStorage.getItem('smoke-user') || null)
       shareServiceIs(location.origin + '/test-share')
       window.discussionSmoke = {

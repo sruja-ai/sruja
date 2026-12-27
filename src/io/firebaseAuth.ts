@@ -10,8 +10,8 @@
 import type { Auth } from 'firebase/auth'
 import { SignInError } from './signInError.ts'
 import type { SignInProvider } from './signInError.ts'
+import { noteSignIn } from './signInNote.ts'
 import { pageStorage } from './storage.ts'
-import type { StorageLike } from './storage.ts'
 
 export type SignedIn = {
   uid: string
@@ -69,66 +69,20 @@ export function firebaseAuth(): AuthApi {
 
 function tell(next: SignedIn | null): void {
   who = next
+  noteSignIn(next !== null)
   for (const listen of heard) listen(next)
+}
+
+/** Calls `listen` on later changes, like `whenChanged`, without loading Firebase. Returns a function that stops it. */
+export function onSignInChange(listen: (who: SignedIn | null) => void): () => void {
+  heard.add(listen)
+  return () => void heard.delete(listen)
 }
 
 /** Replaces the implementation (tests). */
 export function firebaseAuthIs(replacement: AuthApi): void {
   api = replacement
   tell(replacement.current())
-}
-
-export type UserLite = {
-  uid: string
-  email: string | null
-  getIdToken(force?: boolean): Promise<string>
-  getIdTokenResult(): Promise<{ claims: Record<string, unknown> }>
-}
-
-function hdOf(claims: Record<string, unknown>): string | null {
-  const hd = claims.hd
-  return typeof hd === 'string' && hd !== '' ? hd : null
-}
-
-/** Where the note of a sign-in left unconfirmed is kept, so a reload does not make a doubtful account look personal. */
-const UNSURE = 'sruja:auth:unsure'
-
-/** Whether the last sign-in left this person's Workspace unconfirmed. Kept where the browser keeps its notes, under this person's id: claims that say nothing of a Workspace are not, by themselves, a personal account — and a note is nobody's but its own. */
-export function leftUnsure(storage: StorageLike = pageStorage(), uid: string): boolean {
-  return storage.getItem(UNSURE) === uid
-}
-
-/** Writes the note of a sign-in whose confirm did not go through, or takes it away when the Workspace is confirmed or the person signs out. A browser that keeps no notes still tells the truth for this visit. */
-export function noteUnsure(storage: StorageLike = pageStorage(), uid: string, unsure: boolean): void {
-  try {
-    if (unsure) storage.setItem(UNSURE, uid)
-    else storage.removeItem(UNSURE)
-  } catch {
-    // The note is not worth a broken page.
-  }
-}
-
-/** Reads a GitHub sign-in. Google's claims can remain on the same user and are ignored. Only the address the service confirmed is used. */
-function githubAccountOf(uid: string, { githubSub, githubEmail, githubCheckedAt }: Record<string, unknown>): SignedIn {
-  const email = typeof githubEmail === 'string' && githubEmail !== '' ? githubEmail : null
-  const isConfirmed = email !== null && typeof githubSub === 'string' && githubSub !== '' && typeof githubCheckedAt === 'number' && !leftUnsure(pageStorage(), uid)
-  return { uid, email, hd: null, provider: 'github', ...(isConfirmed ? { personalGithub: true } : { sessionFailed: true }) }
-}
-
-/** Reads who a Firebase user is from the claims of their ID token. */
-async function ofUser(user: UserLite | null, hdHint: string | null): Promise<SignedIn | null> {
-  if (!user) return null
-  const claims = await user
-    .getIdTokenResult()
-    .then((result) => result.claims)
-    .catch(() => null)
-  // The same uid can have changed provider, so nothing that depends on it is kept.
-  if (!claims) return { uid: user.uid, email: user.email, hd: null, provider: 'unknown', sessionFailed: true }
-  if ((claims.firebase as { sign_in_provider?: unknown } | undefined)?.sign_in_provider === 'github.com') return githubAccountOf(user.uid, claims)
-  const hd = hdOf(claims) ?? hdHint
-  // The claims say nothing of a Workspace: a personal account — unless this person's last sign-in left its confirm unfinished.
-  if (hd !== null) return { uid: user.uid, email: user.email, hd }
-  return { uid: user.uid, email: user.email, hd, ...(leftUnsure(pageStorage(), user.uid) ? { sessionFailed: true } : claims.personalGoogle === true ? { personalGoogle: true } : {}) }
 }
 
 function wire(): AuthApi {
@@ -153,6 +107,8 @@ function wire(): AuthApi {
   }
 
   let auth: Auth
+  /** Set with `auth`, when Firebase has loaded. */
+  let ofUser: typeof import('./accountClaims.ts').ofUser
   let signInsRunning = 0
   /** Settles when the sign-ins that are running have ended. */
   let signInsEnded: Promise<unknown> = Promise.resolve()
@@ -176,6 +132,8 @@ function wire(): AuthApi {
   const tellCurrentUser = (hdHint: string | null = null, isNewSignIn = false): Promise<SignedIn | null> => {
     const read: Promise<SignedIn | null> = readCurrentUser(hdHint).then((next) => {
       if (read !== newestRead) return newestRead
+      // Also when nothing changed: the note can still say that someone is signed in after their session is gone.
+      noteSignIn(next !== null)
       if (isNewSignIn || JSON.stringify(next) !== JSON.stringify(who)) tell(next)
       return next
     })
@@ -185,9 +143,10 @@ function wire(): AuthApi {
 
   const load = async () => {
     // The sign-in code comes with Firebase, not on the press: a browser can block a popup that opens long after it.
-    const [{ initializeApp, getApps, getApp }, authMod, { confirmSignIn }] = await Promise.all([import('firebase/app'), import('firebase/auth'), import('./confirmSignIn.ts')])
+    const [{ initializeApp, getApps, getApp }, authMod, signInMod] = await Promise.all([import('firebase/app'), import('firebase/auth'), import('./confirmSignIn.ts')])
     const app = getApps().length ? getApp() : initializeApp(config)
     auth = authMod.getAuth(app)
+    ofUser = signInMod.ofUser
     // `onAuthStateChanged` reports only another uid. Another tab can sign the same uid in with the other provider. This one also runs on each hourly refresh.
     auth.onIdTokenChanged((user) => {
       // A sign-in here is told once, when the service has answered. Until then its Workspace is unknown, and a GitHub account can still be refused.
@@ -200,7 +159,7 @@ function wire(): AuthApi {
     // A saved session comes back on its own in the background. Wait for it, or a reload looks signed out.
     await auth.authStateReady()
     await tellCurrentUser()
-    return { authMod, confirmSignIn }
+    return { authMod, ...signInMod }
   }
   let loaded: ReturnType<typeof load> | null = null
   const start = () => {
@@ -214,6 +173,8 @@ function wire(): AuthApi {
 
   const holdChanges = (): void => {
     isChangeHeld = true
+    // Firebase has saved the session already, so a reload before the service answers must find it.
+    noteSignIn(true)
   }
 
   const signIn = async (provider: SignInProvider): Promise<SignedIn | null> => {
@@ -235,7 +196,7 @@ function wire(): AuthApi {
     signInWithGoogle: () => signIn('google'),
     signInWithGithub: () => signIn('github'),
     async signOut() {
-      const { authMod } = await start()
+      const { authMod, noteUnsure } = await start()
       await authMod.signOut(auth)
       // Signing out ends the doubt with it: the next sign-in is asked of its own.
       noteUnsure(pageStorage(), who?.uid ?? '', false)

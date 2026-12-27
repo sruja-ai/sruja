@@ -9,6 +9,7 @@ import { openWatched } from './linkOpen.ts'
 import { scrollMessageIntoView } from './scrollMessageIntoView.ts'
 import { SignInButtons } from './SignInButtons.tsx'
 import { keepSignInRefusal } from './signInRefusal.ts'
+import { useSignOut } from './useSignOut.ts'
 import type { MyShare, Watching } from '../io/share.ts'
 import { useOwnLinks } from '../state/ownLinks.ts'
 import { useUi } from '../state/ui.ts'
@@ -123,9 +124,9 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
   const [said, setSaid] = useState<string | null>(null)
   // Whether a try of the sign-in stands: while it does, the press is held, so two tries are not asked of the popup at once.
   const [trying, setTrying] = useState(false)
-  const [signingOut, setSigningOut] = useState(false)
   // Why the last sign-out or repeated sign-in did not go through.
   const [accountTrouble, setAccountTrouble] = useState<string | null>(null)
+  const { signingOut, signOut } = useSignOut(setAccountTrouble)
 
   const owner = ownerOf(who)
   useEffect(
@@ -217,22 +218,6 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
     }
   }
 
-  const signOut = async () => {
-    if (signingOut) return
-    setSigningOut(true)
-    setAccountTrouble(null)
-    try {
-      await firebaseAuth().signOut()
-      setRows([])
-      setWatching([])
-      setWatchSaid(null)
-    } catch {
-      setAccountTrouble('Could not sign you out. You are still signed in on this browser. Try again.')
-    } finally {
-      setSigningOut(false)
-    }
-  }
-
   if (!who) {
     return (
       <div className="share__mine" data-testid="my-links-signed-out">
@@ -282,7 +267,7 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
       )}
       {/* The links this person watches. Opening one is the last thing the sheet does: the copy that opens remembers
          how far it had come, which is what takes the dot away. */}
-      <h3 className="help__heading">Watching</h3>
+      <h3 className="help__heading" id="library-watching" tabIndex={-1}>Watching</h3>
       <WatchingList
         rows={watching}
         said={watchSaid}
