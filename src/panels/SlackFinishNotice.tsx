@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { finishSlackConnect, slackFinishOutcome, type SlackFinishHandoff, type SlackFinishOutcome } from '../io/linkSlack.ts'
 import { withToken } from '../io/withToken.ts'
 import { Dialog } from './Dialog.tsx'
-import { SignInWithGoogle } from './MyLinks.tsx'
+import { SignInButtons } from './SignInButtons.tsx'
 import { slackFinishWords } from './versionReviewSlack.ts'
 
 type Props = {
@@ -33,7 +33,7 @@ export function SlackFinishNotice({ outcome, onOutcome, onClose }: Props) {
   return (
     <Dialog title="Connect Slack to Sruja" onClose={onClose}>
       <p className="dialog__text" role="status">{finishing ? 'Finishing Slack connection…' : slackFinishWords(outcome)}</p>
-      {outcome.kind === 'signed-out' && !finishing && <SignInWithGoogle then={() => void finishAgain(outcome.handoff)} />}
+      {outcome.kind === 'signed-out' && !finishing && <SignInButtons googleOnly then={() => void finishAgain(outcome.handoff)} />}
       <div className="dialog__actions">
         <button type="button" className="button" onClick={onClose}>Close window</button>
       </div>
