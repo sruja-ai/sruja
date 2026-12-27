@@ -12,17 +12,17 @@ export const isThreadId = (id: unknown): id is string =>
   typeof id === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(id)
 
 /*
- * Characters that are not text a person wrote to be read: a control character, half of a surrogate pair, a bidi
- * embedding, override or isolate that shows the text around it in another order, or a zero-width space. The other
- * format characters stay, because joined emoji, Persian, Sinhala and pasted text are written with them.
+ * Characters that are not text a person wrote to be read: a control character, half of a surrogate pair, or a bidi
+ * embedding, override or isolate that shows the text around it in another order. The format characters stay,
+ * because joined emoji, Persian, Sinhala, Khmer and pasted text are written with them.
  */
-const UNSAFE_CHARACTER = /[\p{Cc}\p{Cs}\u200B\u202A-\u202E\u2066-\u2069\uFEFF]/u
+const UNSAFE_CHARACTER = /[\p{Cc}\p{Cs}\u202A-\u202E\u2066-\u2069]/u
 
 /** False when `text` holds a character that is not readable text. Tab, line break and carriage return are allowed. */
 export const cleanText = (text: string): boolean => !UNSAFE_CHARACTER.test(text.replace(/[\t\n\r]/g, ''))
 
-/** False when nothing of `text` can be seen: it holds only spaces and format characters, so it is blank. */
-export const hasVisibleCharacter = (text: string): boolean => /[^\s\p{Cf}]/u.test(text)
+/** False when nothing of `text` can be seen: it holds only spaces, format characters and the characters Unicode says to ignore when displaying. */
+export const hasVisibleCharacter = (text: string): boolean => /[^\s\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/u.test(text)
 
 type Fields = Record<string, unknown>
 const isRecord = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value)
