@@ -112,7 +112,7 @@
           <strong>Anyone with the link</strong> shares are encrypted in your browser. The share service cannot read them.
         </li>
         <li>
-          <strong>My team</strong> links need a Google sign-in. The share service stores these diagrams in a form it can
+          <strong>My team</strong> links need a Google or GitHub sign-in. The share service stores these diagrams in a form it can
           read, with the email addresses of the people who work on them.
         </li>
         <li>The site counts pages and features through a cookieless service that sets no cookies and learns nothing that names you (<a href="#usage-measurement">Usage measurement</a>).</li>
@@ -186,15 +186,21 @@
 
       <h2 id="signing-in">Signing in to share (optional)</h2>
       <p>
-        Team links use a Google sign-in through Firebase Authentication, a Google service. It is separate from Google
+        Team links use a Google or GitHub sign-in through Firebase Authentication, a Google service. It is separate from Google
         Drive: the Google Drive section above describes Drive only, and signing in here gives Sruja no access to your
         Drive.
       </p>
       <ul>
         <li>
-          <strong>What is kept:</strong> Firebase keeps an account for you with your Google account ID, email address, and
+          <strong>Signing in with Google:</strong> Firebase keeps an account for you with your Google account ID, email address, and
           the name and picture on your Google profile. The share service adds your Google Workspace domain, or a note that
           the account is a personal one.
+        </li>
+        <li>
+          <strong>Signing in with GitHub:</strong> Sruja asks GitHub for your account ID and your main verified email
+          address, even if that address is private. Firebase keeps an account for you with your GitHub account ID, email
+          address, name and picture. Sruja uses GitHub's access once, to check your address, and does not store it. It
+          cannot see your repositories.
         </li>
         <li>
           <strong>In your browser:</strong> you stay signed in on this browser until you sign out, though team links ask you to
@@ -207,7 +213,7 @@
         </li>
         <li>
           <strong>Deleting your account:</strong> Sruja has no button for this yet. Signing out, or removing Sruja in your
-          Google Account, does not delete the account Firebase keeps or the links you made.
+          Google or GitHub account, does not delete the account Firebase keeps or the links you made.
         </li>
       </ul>
 
@@ -219,7 +225,7 @@
       <ul>
         <li>
           <strong>Who can open one:</strong> either anyone who signs in from your Google Workspace and has the link or finds
-          it in the directory, or only the people you name. Links made with a personal Google account are always for named people.
+          it in the directory, or only the people you name. Links made with a personal Google account or a GitHub account are always for named people.
         </li>
         <li>
           <strong>What is stored:</strong> the diagram, its title, up to 20 recent versions with their notes, and who
