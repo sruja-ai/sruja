@@ -47,4 +47,9 @@ describe('the share strip matches the diagram the product keeps', () => {
     expect(strip()).toContain('<button id="share-replay" type="button" hidden')
     expect(strip()).not.toContain('<script')
   })
+
+  it('stays still when motion is reduced', async () => {
+    const css = (await import('./home.css?raw')).default
+    expect(css).toMatch(/prefers-reduced-motion[\s\S]*\.share-wire--now[\s\S]*animation:\s*none/)
+  })
 })
