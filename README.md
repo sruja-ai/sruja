@@ -16,7 +16,7 @@
 
 **Draw your system, spot design risks, and review changes with your team.**
 
-[Try Sruja in your browser](https://sruja.ai) · [Getting started](#getting-started) · [CLI and MCP](docs/cli.md) · [Review skill](docs/cli.md#install-the-optional-review-skill) · [Documentation](docs/README.md) · [Slack](https://join.slack.com/t/srujaai/shared_invite/zt-4mfeauzg0-Ylfjz5n3294G~iMSSSl4ZQ)
+[Try Sruja in your browser](https://sruja.ai) · [Getting started](#getting-started) · [CLI and MCP](docs/cli.md) · [Review skill](docs/cli.md#install-the-optional-review-skill) · [Documentation](docs/README.md) · [Slack](#contributing)
 
 ![Sruja highlights the Orders to Payments connection. Changing Retries from 2 to 0 clears the stacked retries question.](docs/images/review-demo.gif)
 
