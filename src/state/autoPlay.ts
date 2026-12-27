@@ -1,5 +1,8 @@
+import { useEffect } from 'react'
 import { flowsOf, stepsOf } from '../model/flows.ts'
-import { goToStep } from './playback.ts'
+import { stepHoldMs } from '../model/playback.ts'
+import { cameraTime, goToStep, stageWhileAway, stepPresentation } from './playback.ts'
+import type { Stage } from './playback.ts'
 import { useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
 
@@ -27,4 +30,39 @@ export function toggleAutoPlay(): void {
   const flow = flowsOf(useDiagram.getState().model).find((own) => own.id === presenting.flowId)
   const steps = presenting.away ? presenting.away.steps : flow ? stepsOf(useDiagram.getState().model, flow) : null
   if (steps && presenting.index >= steps.length) void goToStep(0, { keepPlaying: true })
+}
+
+/** The camera's longest move to a step, as usePresentationCamera asks for it: a step's hold starts once the view has landed on it. */
+export const STEP_CAMERA_MS = 450
+
+/**
+ * Moves the talk on by itself while it plays: one timer per step on show, for the camera's move and the step's
+ * hold. Paused, with no talk on, or past the last step, nothing is armed. A hidden tab pauses the talk, which then
+ * stays paused until the reader plays it again.
+ */
+export function useAutoPlay(stage: Stage | null): void {
+  const presenting = useUi((state) => state.presenting)
+  const playing = presenting?.playing === true
+  // In a diagram the talk went into, the step is read as the bar reads it: over the whole of that diagram.
+  const shown = stage ?? (presenting?.away ? stageWhileAway(presenting) : null)
+
+  useEffect(() => {
+    if (!playing) return
+    const hidden = () => {
+      if (document.visibilityState === 'hidden') setAutoPlaying(false)
+    }
+    document.addEventListener('visibilitychange', hidden)
+    return () => document.removeEventListener('visibilitychange', hidden)
+  }, [playing])
+
+  useEffect(() => {
+    if (!playing || !shown) return
+    // Past the last step the whole diagram is shown, and the talk stops there.
+    if (shown.frame.step === undefined) return setAutoPlaying(false)
+    const timer = setTimeout(() => {
+      // The reader may have paused between the timer being armed and the view catching up.
+      if (useUi.getState().presenting?.playing) void stepPresentation('next', { keepPlaying: true })
+    }, cameraTime(STEP_CAMERA_MS) + stepHoldMs(shown.frame))
+    return () => clearTimeout(timer)
+  }, [playing, shown])
 }
