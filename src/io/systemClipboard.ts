@@ -131,6 +131,7 @@ function asEvidence(value: unknown): EvidenceRecord | undefined {
     const origin = EVIDENCE_ORIGINS.find((known) => known === raw.origin)
     if (!origin) continue
     const entry: Evidence = { origin }
+    if (raw.certainty === 'unknown' || raw.certainty === 'assumed' || raw.certainty === 'verified') entry.certainty = raw.certainty
     for (const field of ['actor', 'tool', 'at', 'confirmedBy', 'confirmedAt'] as const) {
       const text = raw[field]
       if (isText(text) && text !== '') entry[field] = text

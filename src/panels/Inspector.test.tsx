@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_VIEWPORT, saveSaved } from '../io/storage.ts'
+import { parse } from '../model/diagramReader.ts'
+import { sharedModel } from '../model/sharedModel.ts'
+import { DEFAULT_VIEWPORT, loadSaved, saveSaved } from '../io/storage.ts'
 import type { StorageLike } from '../io/storage.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
@@ -203,6 +205,47 @@ describe('the form of what is selected', () => {
     useDiagram.setState(createInitialState(), true)
     useDiagram.setState({ model: drawing() })
     useUi.setState({ panelOpen: true, tab: 'properties', selected: { nodes: [], edges: [] }, toasts: [] })
+  })
+
+  it('keeps the retry question, assumption and verification through undo, save and JSON import', async () => {
+    const id = 'svc1->db1'
+    useUi.setState({ selected: { nodes: [], edges: [id] } })
+    const { recordRetries, updateConnection, undo } = useDiagram.getState()
+    const current = () => useDiagram.getState().model
+    const evidence = () => current().edges[0]!.evidence?.retries
+    const at = '2026-01-01T00:00:00Z'
+    const by = 'Sam'
+    recordRetries(id, { state: 'unknown', note: 'Does the provider retry?', at, by })
+    expect(current().edges[0]!.props.retries).toBeUndefined()
+    updateConnection(id, { retries: 3 })
+    recordRetries(id, { state: 'assumed', count: 3, note: 'Check the contract', at, by })
+    expect(coreFindings(current())).toContainEqual(expect.objectContaining({ targetId: id, outcome: 'unverified', propertyKey: 'retries' }))
+    const redacted = sharedModel(current(), false)
+    expect(JSON.stringify(redacted)).not.toContain('Check the contract')
+    expect(redacted.edges[0]!.evidence?.retries).toEqual({ origin: 'human', certainty: 'assumed' })
+    updateConnection(id, { retries: 0 })
+    recordRetries(id, { state: 'verified', count: 0, source: 'Contract section 2', at, by })
+    expect(evidence()?.confirmedBy).toBe(by)
+    expect(coreFindings(current())).not.toContainEqual(expect.objectContaining({ targetId: id, propertyKey: 'retries' }))
+    const kept = fakeStorage()
+    expect(saveSaved(savedWith([stored('d', 'Order', current().nodes, { model: current() })]), kept)).toBe(true)
+    const reopened = loadSaved(kept).saved!.diagrams[0]!.model
+    const parsed = await parse(JSON.parse(JSON.stringify(reopened)), [core])
+    expect(parsed.ok && parsed.model.edges[0]!.evidence?.retries).toEqual(evidence())
+    expect(renderToStaticMarkup(<Inspector />)).toContain('Contract section 2')
+    updateConnection(id, { retries: 1 })
+    expect(evidence()?.confirmedBy).toBeUndefined()
+    expect(evidence()?.certainty).toBe('assumed')
+    undo()
+    expect(evidence()?.certainty).toBe('verified')
+    recordRetries(id, { state: 'assumed', count: 0, note: 'Recheck', at, by })
+    expect(evidence()?.confirmedBy).toBeUndefined()
+    updateConnection(id, {}, ['retries'])
+    expect(evidence()?.certainty).toBe('unknown')
+    expect(evidence()?.retryHistory?.map(row => row.count)).toEqual([undefined, 3, 0, 0])
+    reopened.edges[0]!.props.retries = 2
+    const changed = await parse(reopened, [core])
+    expect(changed.ok && changed.model.edges[0]!.evidence?.retries?.certainty).toBe('assumed')
   })
 
   it('distinguishes an unknown retry policy from zero and lets the author clear either count', () => {

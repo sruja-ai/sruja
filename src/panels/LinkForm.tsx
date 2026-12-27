@@ -15,6 +15,7 @@ import { BackToReviewSkip, ReviewReturn } from './ReviewNavigation.tsx'
 import { useUi } from '../state/ui.ts'
 import { useDiagram } from '../state/store.ts'
 import { FormSection, PropertyField } from './fields.tsx'
+import { RetryReview } from './RetryReview.tsx'
 import { EvidenceLine } from './EvidenceLine.tsx'
 import { DecisionsSection } from './DecisionsSection.tsx'
 import { ExternalLinksSection } from './ExternalLinksSection.tsx'
@@ -124,7 +125,8 @@ export function LinkForm({ id }: { id: string }) {
                   state={retryCount ? undefined : stateOf(field.key)}
                 />
                 {reviewField === field.key && <BackToReviewSkip />}
-                {evidence && <EvidenceLine entry={evidence} what={field.label} onConfirm={() => confirmEvidence(id, field.key)} />}
+                {retryCount && <RetryReview key={id} edge={edge} />}
+                {evidence && !evidence.certainty && <EvidenceLine entry={evidence} what={field.label} onConfirm={() => confirmEvidence(id, field.key)} />}
               </div>
             )
           })}

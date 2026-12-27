@@ -17,6 +17,8 @@ export type EvidenceOrigin = 'human' | 'imported' | 'inferred' | 'generated'
  * an inferred value leaves it inferred.
  */
 export type Evidence = {
+  certainty?: 'unknown' | 'assumed' | 'verified'
+  retryHistory?: RetryRecord[]
   origin: EvidenceOrigin
   /** The person or agent that supplied the value. */
   actor?: string
@@ -34,6 +36,15 @@ export type Evidence = {
    * baseline keeps what the rules need, not who did it.
    */
   confirmed?: boolean
+}
+
+export type RetryRecord = {
+  state: 'unknown' | 'assumed' | 'verified'
+  count?: number
+  note?: string
+  source?: string
+  at: string
+  by: string
 }
 
 /** Evidence by property key, or under '' for the block or connection itself. */

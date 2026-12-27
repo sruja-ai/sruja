@@ -8,6 +8,9 @@ import type { Rule } from '../../../rules/types.ts'
  * dismissal. The origin stays, so a shared copy that keeps only the origin asks the same question.
  */
 function whyOf(key: string, evidence: Evidence): string {
+  if (evidence.certainty) return evidence.certainty === 'unknown'
+    ? 'The retry count is unknown. Check whether the caller retries.'
+    : 'The retry count is a working assumption. Check it against the caller’s retry policy.'
   const made = evidence.origin === 'generated' ? 'generated' : 'inferred'
   // The '' key is the block or connection itself, not one of its properties, so it has no name to quote.
   const what = key === '' ? 'The block or connection' : key

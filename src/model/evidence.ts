@@ -1,3 +1,4 @@
+import { checkedRetries } from './retryReview.ts'
 import { isRecord } from './guards.ts'
 import type { Evidence, EvidenceRecord, JsonValue, Model } from './types.ts'
 
@@ -11,12 +12,13 @@ export function isPartialSource(tool: string | undefined): boolean {
 }
 
 export function isConfirmed(evidence: Evidence | undefined): boolean {
+  if (evidence?.certainty === 'unknown' || evidence?.certainty === 'assumed') return false
   return evidence?.confirmedBy !== undefined || evidence?.confirmed === true
 }
 
 /** Whether an inferred or generated value still needs a person to check it. */
 export function needsConfirmation(evidence: Evidence): boolean {
-  return (evidence.origin === 'inferred' || evidence.origin === 'generated') && !isConfirmed(evidence)
+  return (evidence.certainty !== undefined || evidence.origin === 'inferred' || evidence.origin === 'generated') && !isConfirmed(evidence)
 }
 
 /**
@@ -29,6 +31,11 @@ export function evidenceAfterChange(evidence: EvidenceRecord | undefined, change
   if (evidence === undefined) return undefined
   const next: EvidenceRecord = {}
   for (const [key, entry] of Object.entries(evidence)) {
+    if (key === 'retries' && entry.certainty && (changed.includes(key) || removed.includes(key))) {
+      next[key] = { origin: 'human', certainty: removed.includes(key) ? 'unknown' : 'assumed',
+        ...(entry.retryHistory && { retryHistory: entry.retryHistory }) }
+      continue
+    }
     if (removed.includes(key)) continue
     if (!changed.includes(key) || !isConfirmed(entry)) {
       next[key] = entry
@@ -86,6 +93,7 @@ function normalizedBaseline(baseline: NonNullable<Model['reviewBaseline']>): Non
 export function withNormalizedEvidenceKeys(model: Model): Model {
   return {
     ...model,
+    edges: model.edges.map(checkedRetries),
     ...(model.comments === undefined ? {} : { comments: model.comments.map((comment) => ({ ...comment, target: normalizedEvidenceQuestionKey(comment.target) })) }),
     ...(model.dismissalNotes === undefined ? {} : { dismissalNotes: notesByStableKey(model.dismissalNotes) }),
     ...(model.reviewBaseline === undefined ? {} : { reviewBaseline: normalizedBaseline(model.reviewBaseline) }),
@@ -110,7 +118,7 @@ export function confirmEvidence(model: Model, targetId: string, key: string, by:
   })
   const edges = model.edges.map((edge) => {
     const entry = edge.evidence?.[key]
-    if (edge.id !== targetId || entry === undefined) return edge
+    if (edge.id !== targetId || entry === undefined || entry.certainty) return edge
     confirmed = true
     return { ...edge, evidence: { ...edge.evidence, [key]: confirm(entry) } }
   })

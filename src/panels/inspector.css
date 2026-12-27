@@ -1887,3 +1887,28 @@ select.text-input {
     gap: var(--space-2) var(--space-8);
   }
 }
+
+.retry-review {
+  font-size: var(--text-s);
+  color: var(--ink-700);
+  overflow-wrap: anywhere;
+}
+
+.retry-review summary {
+  cursor: pointer;
+  padding-block: var(--space-4);
+  font-weight: var(--weight-semibold);
+}
+
+.retry-review .field,
+.retry-review li {
+  margin-block: var(--space-8);
+}
+
+.retry-review .button {
+  margin: 0 var(--space-4) var(--space-4) 0;
+}
+
+.retry-review ol {
+  padding-inline-start: var(--space-16);
+}
