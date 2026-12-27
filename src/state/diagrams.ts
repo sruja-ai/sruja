@@ -10,6 +10,7 @@ import { fileOf, forgetFile } from '../io/files/links.ts'
 import { forgetFileWrite } from './fileWrites.ts'
 import { providerOf } from '../io/files/providers.ts'
 import type { FileRef, ProviderId, SaveAsOptions } from '../io/files/types.ts'
+import { MAX_RESOURCE_FILE_BYTES } from '../io/fileSize.ts'
 import type { SharedLink } from '../io/share.ts'
 import type { Refusal } from '../io/share.ts'
 import { forgetShare } from '../io/shareRecords.ts'
@@ -245,7 +246,7 @@ export type DiagramsState = Start & {
   /** Reads a .json file as a diagram, or as several when blocks in one open another. Says whether they could be opened. */
   importFile: (file: File) => Promise<boolean>
   /** Offers the open diagram as a file to download, with every diagram its blocks open. */
-  saveAs: () => void
+  saveAs: () => boolean
   /** Shows the provider's chooser and opens what was chosen as new diagrams, as a file is opened. Says whether one was opened. */
   openRemote: (provider: ProviderId) => Promise<boolean>
   /** Writes the open diagram, with every diagram its blocks open, to a new file there, and links it. */
@@ -1082,6 +1083,11 @@ export function createDiagramsState(): DiagramsState {
     ...fileActions(ctx),
 
     importFile: (file) => withInputWatched(async (isHeard) => {
+      // Refused before its text is read, on the same bound the folder import uses.
+      if (file.size > MAX_RESOURCE_FILE_BYTES) {
+        useUi.getState().toast('error', `"${file.name}" is larger than 5 MiB.`, { detail: 'Open a smaller diagram.' })
+        return false
+      }
       let text: string
       try {
         text = await file.text()

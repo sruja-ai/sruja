@@ -41,6 +41,8 @@ When [version review is enabled](../server/README.md#turning-reviews-on), a team
 
 When team discussion is enabled, choose **Discuss version** in a review to open that version and ask a question. A question leaves the decision unchanged.
 
+To discuss a journey, open its diagram and choose **Team discussion** → **Ask a question** → **A scenario or step**. Choose a published scenario and either **Whole scenario** or the step you tested. For example, QA can ask whether retrying a payment creates a second receipt. A designer or engineer can choose **Show in version** to see that same step in Flows, even after a later version changes the journey. Once the version leaves history, the thread retains the scenario name and step number.
+
 Use **Add follow-up** in an open thread to agree on an owner, a deadline and a way to verify the change. Everyone with access to the link can see the task and its history. The owner label sends no notification. After checking a fix, the thread starter, owner or publisher can use **Verify follow-up** to record the tested version and result in **Task history**. Other readers can reply with what they tested. Verification leaves version approval unchanged. See [Track work from a discussion](portfolio.md#track-work-from-a-discussion) to review assignments across systems.
 
 A version is approved once every reviewer has approved it. A new version needs its own review. Reviewers can change their mind. Earlier decisions stay on show.

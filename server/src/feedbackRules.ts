@@ -1,4 +1,4 @@
-import type { FeedbackAnchor, FeedbackRequest, FeedbackTarget } from '../../src/io/linkFeedback.ts'
+import type { FeedbackAnchor, FeedbackRequest, FeedbackTarget, ScenarioTarget } from '../../src/io/linkFeedback.ts'
 
 export const THREAD_LIMIT = 100
 export const REPLY_LIMIT = 20
@@ -11,10 +11,12 @@ const QUESTION_LIMIT = 2048
 export const isThreadId = (id: unknown): id is string =>
   typeof id === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(id)
 
+export const cleanText = (text: string): boolean => !/[\p{C}]/u.test(text.replace(/[\t\n\r]/g, ''))
+
 type Fields = Record<string, unknown>
 const isRecord = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value)
 const validId = (value: unknown, limit = ID_LIMIT): value is string =>
-  typeof value === 'string' && value.length <= 2 * limit && value.trim() !== '' && Array.from(value).length <= limit
+  typeof value === 'string' && value.length <= 2 * limit && value.trim() !== '' && cleanText(value) && Array.from(value).length <= limit
 
 function readTarget(value: Fields): FeedbackTarget | null {
   const { kind, id } = value
@@ -25,8 +27,17 @@ function readAnchor(value: unknown): FeedbackAnchor | null {
   if (!isRecord(value)) return null
   const { kind, diagram, question, about } = value
   const size = Object.keys(value).length
-  if (kind === 'link') return size === 1 ? { kind } : null
-  if (kind === 'diagram') return size === 2 && validId(diagram) ? { kind, diagram } : null
+  if (kind === 'link' || kind === 'diagram') {
+    const place = kind === 'link' ? { kind } as const : validId(diagram) ? { kind, diagram } as const : null
+    if (!place) return null
+    const count = kind === 'link' ? 1 : 2
+    if (size === count && value.scenario === undefined) return place
+    if (size !== count + 1 || !isRecord(value.scenario)) return null
+    const { flow, step } = value.scenario
+    if (!validId(flow) || Object.keys(value.scenario).length !== (step === undefined ? 1 : 2)) return null
+    if (step === undefined) return { ...place, scenario: { flow } }
+    return validId(step) ? { ...place, scenario: { flow, step } } : null
+  }
   if (diagram !== null && !validId(diagram)) return null
   if (kind !== 'question') {
     const target = readTarget(value)
@@ -46,15 +57,15 @@ export function readFeedback(value: unknown): FeedbackRequest | 'feedback-messag
     const { eventCount, note } = value
     if (!isThreadId(id) || typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1 ||
       typeof eventCount !== 'number' || !Number.isSafeInteger(eventCount) || eventCount < 0) return 'word'
-    if (typeof note !== 'string' || !note.trim() || note.length > 500) return 'feedback-message'
+    if (typeof note !== 'string' || !note.trim() || !cleanText(note) || note.length > 500) return 'feedback-message'
     return { action, id, version, eventCount, note: note.trim() }
   }
   if (action === 'follow-up') {
     if (!isThreadId(id) || typeof value.revision !== 'number' || !Number.isSafeInteger(value.revision) || value.revision < 0) return 'word'
     if (value.task === null) return { action, id, revision: value.revision, task: null }
     if (!isRecord(value.task)) return 'feedback-message'
-    const owner = typeof value.task.owner === 'string' ? value.task.owner.trim() : ''
-    const text = typeof value.task.text === 'string' ? value.task.text.trim() : ''
+    const owner = typeof value.task.owner === 'string' && cleanText(value.task.owner) ? value.task.owner.trim() : ''
+    const text = typeof value.task.text === 'string' && cleanText(value.task.text) ? value.task.text.trim() : ''
     const due = value.task.due
     if (!owner || owner.length > 100 || !text || text.length > 500 || typeof due !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(due)) return 'feedback-message'
     const date = new Date(`${due}T00:00:00.000Z`)
@@ -63,7 +74,7 @@ export function readFeedback(value: unknown): FeedbackRequest | 'feedback-messag
   }
   if (action === 'resolve' || action === 'reopen') return isThreadId(id) ? { action, id } : 'word'
   if (action !== 'start' && action !== 'reply') return 'word'
-  const text = typeof value.text === 'string' ? value.text.trim() : ''
+  const text = typeof value.text === 'string' && cleanText(value.text) ? value.text.trim() : ''
   if (!text || Array.from(text).length > MESSAGE_LIMIT) return 'feedback-message'
   if (action === 'reply') return isThreadId(id) ? { action, id, text } : 'word'
   const anchor = readAnchor(value.anchor)
@@ -87,9 +98,56 @@ function blockName(model: Fields, id: unknown): string | null {
   return validId(id) ? words(unique(model.nodes, id)?.name) : null
 }
 
+// The diagram reader drops repeated step ids across scenarios, including parallel actions.
+// A repeated id could change the selected step or its displayed position.
+function distinctSteps(flows: unknown): boolean {
+  if (!Array.isArray(flows)) return false
+  const seen = new Set<string>()
+  const pending: unknown[] = flows.filter(isRecord).map((one) => one.steps)
+  while (pending.length) {
+    const steps = pending.pop()
+    if (!Array.isArray(steps)) continue
+    for (const step of steps) {
+      if (!isRecord(step) || typeof step.id !== 'string') continue
+      if (seen.has(step.id)) return false
+      seen.add(step.id)
+      if (Array.isArray(step.parallel)) pending.push(step.parallel)
+    }
+  }
+  return true
+}
+
+// Match stepsOf on the published JSON. Parallel actions share their containing step.
+function scenarioWords(model: Fields, target: ScenarioTarget): string | null {
+  const flow = unique(model.flows, target.flow)
+  const name = words(flow?.name)
+  if (!flow || !name || !Array.isArray(flow.steps)) return null
+  if (target.step === undefined) return name
+  if (!distinctSteps(model.flows)) return null
+  let steps: unknown[] = flow.steps
+  if (flow.base !== undefined) {
+    const base = validId(flow.base) && unique(model.flows, flow.base)
+    if (!base || !Array.isArray(base.steps)) return null
+    let end = base.steps.length
+    if (flow.branchAfter !== undefined) {
+      const branch = validId(flow.branchAfter) && unique(base.steps, flow.branchAfter)
+      if (!branch) return null
+      end = base.steps.indexOf(branch) + 1
+    }
+    steps = [...base.steps.slice(0, end), ...steps]
+  }
+  for (const step of steps) {
+    if (!isRecord(step) || !validId(step.id) ||
+        typeof step.caption !== 'string' || typeof step.type !== 'string') return null
+  }
+  const step = unique(steps, target.step)
+  return step ? words(`Step ${steps.indexOf(step) + 1} · ${name}`) : null
+}
+
 /** Copies only words found in the named version. Diagram ids are mandatory in bundles and absent in a single model. */
 export function targetWords(json: string, anchor: FeedbackAnchor): string | null {
-  if (anchor.kind === 'link') return 'Whole link'
+  if (anchor.kind === 'link' && !anchor.scenario) return 'Whole link'
+  const diagram = anchor.kind === 'link' ? null : anchor.diagram
   let file: unknown
   try {
     file = JSON.parse(json)
@@ -97,10 +155,10 @@ export function targetWords(json: string, anchor: FeedbackAnchor): string | null
     return null
   }
   if (!isRecord(file) || (file.diagrams !== undefined && file.nodes !== undefined)) return null
-  const entry = anchor.diagram === null ? undefined : unique(file.diagrams, anchor.diagram)
-  const model = file.diagrams === undefined && anchor.diagram === null ? file : entry?.model
+  const entry = diagram === null ? undefined : unique(file.diagrams, diagram)
+  const model = file.diagrams === undefined && diagram === null ? file : entry?.model
   if (!isRecord(model) || !Array.isArray(model.nodes)) return null
-  if (anchor.kind === 'diagram') return words(entry?.name)
+  if (anchor.kind === 'link' || anchor.kind === 'diagram') return anchor.scenario ? scenarioWords(model, anchor.scenario) : words(entry?.name)
   // A question key is opaque here. Only the page knows the rules that generated it.
   const target = anchor.kind === 'question' ? anchor.about : anchor
   if (!target) return entry ? words(entry.name) : 'Whole diagram'

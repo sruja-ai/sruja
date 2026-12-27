@@ -462,6 +462,20 @@ describe('team link review', () => {
     expect(await change(approve(1), reader)).toEqual({ status: 200, body: { version: 1, outcome: 'waiting' } })
   })
 
+  it('refuses control and format characters in review reasons and notes while keeping tab and line breaks', async () => {
+    const { change, readers } = await world('named')
+    await readers(reader, peer)
+    const badTexts = ['\u200B'.repeat(3), 'hello\u0000world', 'hello\u202Eworld']
+    for (const bad of badTexts) {
+      expect(await change(changes(1, bad)), JSON.stringify(bad)).toEqual({ status: 400, body: { error: 'feedback-message' } })
+      expect(await change({ ...approve(1), reason: bad }), JSON.stringify(bad)).toEqual({ status: 400, body: { error: 'feedback-message' } })
+      expect(await change({ ...request(1), note: bad }), JSON.stringify(bad)).toEqual({ status: 400, body: { error: 'feedback-message' } })
+    }
+    const spaced = 'Line 1\tindented\r\nLine 2'
+    expect((await change({ ...request(1), note: spaced })).status).toBe(201)
+    expect((await change(changes(1, spaced), reader)).status).toBe(200)
+  })
+
   it('writes nothing until reviews are turned on, and what was decided still reads', async () => {
     const { env, db, call, change, ask, publish, review, readers } = await world('named')
     await readers(reader, peer)
@@ -497,6 +511,42 @@ describe('team link review', () => {
     expect((await call(unsure)).status).toBe(200)
     expect((await state(unsure)).reviews[0]).toMatchObject({ canDecide: false, mine: null })
     expect((await state({ ...owner, emailVerified: false })).canRequest).toBe(false)
+  })
+
+  it('counts every read from the same account limit too', async () => {
+    const { env, call } = await world('named')
+    const limit = vi.fn(async () => ({ success: false }))
+    env.UPLOADS = { limit }
+    expect(await call(owner)).toEqual({ status: 429, body: { error: 'often' } })
+    expect(limit).toHaveBeenCalledOnce()
+    expect(limit).toHaveBeenCalledWith({ key: 'review-read:ana' })
+  })
+
+  it('answers the standing projection without counting a read', async () => {
+    const { env, call } = await world('named')
+    const limit = vi.fn(async () => ({ success: false }))
+    env.UPLOADS = { limit }
+    expect(await call(owner, 'GET', REVIEW + '?view=standing')).toEqual({
+      status: 200, body: { linkMadeAt: MADE, version: 1, outcome: 'unrequested', total: 0, approved: 0, changes: 0, lastApproved: null },
+    })
+    expect(limit).not.toHaveBeenCalled()
+  })
+
+  it('answers the assignments projection without counting a read', async () => {
+    const { env, call } = await world('named')
+    const limit = vi.fn(async () => ({ success: false }))
+    env.UPLOADS = { limit }
+    expect(await call(owner, 'GET', REVIEW + '?view=assignments')).toEqual({ status: 200, body: { assignments: [] } })
+    expect(limit).not.toHaveBeenCalled()
+  })
+
+  it('counts an unknown view as a full read', async () => {
+    const { env, call } = await world('named')
+    const limit = vi.fn(async () => ({ success: false }))
+    env.UPLOADS = { limit }
+    expect(await call(owner, 'GET', REVIEW + '?view=other')).toEqual({ status: 429, body: { error: 'often' } })
+    expect(limit).toHaveBeenCalledOnce()
+    expect(limit).toHaveBeenCalledWith({ key: 'review-read:ana' })
   })
 
   it('keeps reviews through listing, unlisting, a publish by someone else and a handover', async () => {

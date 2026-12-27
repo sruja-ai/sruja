@@ -86,8 +86,8 @@ describe('one audience across team routes', () => {
     }
     const watched = await call(who, 'GET', '/me/watching')
     if (allowed) expect(watched.body).toMatchObject({ watching: [{ title: 'Checkout', latestVersion: 2 }] })
-    else expect(watched.body).toEqual(who ? { watching: [] } : { error: 'word' })
-    expect((await call(who, 'GET', '/me/shares')).body).toEqual(who ? { shares: [] } : { error: 'word' })
+    else expect(watched.body).toEqual(who?.signInProvider === 'google.com' ? { watching: [] } : { error: 'word' })
+    expect((await call(who, 'GET', '/me/shares')).body).toEqual(who?.signInProvider === 'google.com' ? { shares: [] } : { error: 'word' })
     for (const path of ['/directory', '/directory?q=Secret', '/directory?team=Payments+team', '/directory?cursor=%5B%22a%22,%22a%22%5D']) {
       const found = await call(who, 'GET', path)
       if (allowed) expect(found.body).toMatchObject({ systems: [{ title: 'Checkout', purpose: 'Takes payments' }], total: 1, teams: ['Payments team'] })

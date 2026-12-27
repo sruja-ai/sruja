@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { showFocusedControl } from './scrollCue.ts'
+import { horizontalScrollEdgesOf, showFocusedControl } from './scrollCue.ts'
 
 class FakeElement {
   readonly focusVisible: boolean
@@ -22,5 +22,14 @@ describe('a control focused in a list with faded edges', () => {
     showFocusedControl({ target: control as unknown as Element })
     expect(control.scrollIntoView).toHaveBeenCalledTimes(times)
     if (times > 0) expect(control.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
+  })
+})
+
+describe('horizontal scroll edge detection', () => {
+  it('reports overflow on neither, right, both, or left edges', () => {
+    expect(horizontalScrollEdgesOf({ scrollLeft: 0, clientWidth: 600, scrollWidth: 600 })).toEqual({ left: false, right: false })
+    expect(horizontalScrollEdgesOf({ scrollLeft: 0, clientWidth: 358, scrollWidth: 576 })).toEqual({ left: false, right: true })
+    expect(horizontalScrollEdgesOf({ scrollLeft: 80, clientWidth: 358, scrollWidth: 576 })).toEqual({ left: true, right: true })
+    expect(horizontalScrollEdgesOf({ scrollLeft: 218, clientWidth: 358, scrollWidth: 576 })).toEqual({ left: true, right: false })
   })
 })

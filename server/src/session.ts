@@ -1,3 +1,5 @@
+import type { Who } from './http.ts'
+
 /*
  * `POST /me/session`: the app has just signed in to Firebase with Google, and still holds Google's ID token from that
  * popup. It hands both in so the service can copy the Google `hd` (Workspace domain) onto **this** Firebase user as a
@@ -19,7 +21,7 @@ export type SessionReply = { ok: true; value: SessionOk } | { ok: false; error: 
 /** What the session needs of Firebase and of Google, so a test can stand in for both. */
 export type SessionDeps = {
   /** Who the Firebase ID token is for, or nothing when it does not verify. */
-  verifyFirebase(bearer: string): Promise<{ uid: string; email?: string } | null>
+  verifyFirebase(bearer: string): Promise<Who | null>
   /** What Google's ID token says, checked against the Firebase Google provider's client id. */
   verifyGoogle(googleIdToken: string): Promise<{ sub: string; hd?: string } | null>
   /** The Firebase user, or nothing when there is none. Never created here. */

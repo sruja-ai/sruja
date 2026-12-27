@@ -23,7 +23,12 @@ export async function teamFeedback(request: Request, env: Env, record: ShareReco
     if (!env.FEEDBACK_WRITES) return reply(503, allowed, { error: 'setup' })
     if (env.UPLOADS && !(await env.UPLOADS.limit({ key: `feedback:${person.uid}` })).success) return reply(429, allowed, { error: 'often' })
     if (!person.email) return reply(403, allowed, { error: 'word' })
-  } else if (request.method !== 'GET') return reply(404, allowed, { error: 'unknown' })
+  } else if (request.method === 'GET') {
+    // The full list costs a link read and up to a hundred thread reads, so it is counted like a write. The tasks
+    // projection is not counted: the portfolio scan calls it once per link. A direct caller can reach it
+    // without a count; giving the projections a budget of their own is #1002.
+    if (new URL(request.url).searchParams.get('view') !== 'tasks' && env.UPLOADS && !(await env.UPLOADS.limit({ key: `feedback-read:${person.uid}` })).success) return reply(429, allowed, { error: 'often' })
+  } else return reply(404, allowed, { error: 'unknown' })
 
   const asked = request.method === 'POST' ? await readChange(request) : undefined
   if (typeof asked === 'string') return reply(400, allowed, { error: asked })

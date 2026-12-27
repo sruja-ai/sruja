@@ -10,6 +10,8 @@
  */
 
 import { useMemo } from 'react'
+import type { Translate } from '../i18n/catalog.ts'
+import { useT } from '../i18n/useT.ts'
 import { providerOf } from '../io/files/providers.ts'
 import { shareOf } from '../io/shareRecords.ts'
 import { publishBundleOf, useDiagrams } from '../state/diagrams.ts'
@@ -49,28 +51,26 @@ export type WhereItLivesTold = {
   changes?: number | 'changed'
 }
 
-/** The click each action stands for. */
-const TITLES: Record<WhereItLivesAct, string> = {
-  library: 'Open the Library',
+/** The click each still-English action stands for; the local-only lines carry their own translated titles. */
+const TITLES = {
   save: 'Save now (Ctrl/Cmd+S)',
-  download: 'Download a copy',
   share: 'Open Share',
   latest: 'Open the newer version beside this one',
 }
 
 /** Says where the diagram lives, and what a click on the line does about it. */
-export function whereItLives(told: WhereItLivesTold): WhereItLives {
+export function whereItLives(told: WhereItLivesTold, t: Translate): WhereItLives {
   // A save that did not go out is said first: nothing else matters until it is kept somewhere.
-  if (told.saved === 'unsaved') return { words: 'Not saved — download a copy', title: TITLES.download, act: 'download' }
+  if (told.saved === 'unsaved') return { words: t('whereItLives.notSaved'), title: t('whereItLives.download'), act: 'download' }
 
-  const place = placeOf(told)
+  const place = placeOf(told, t)
   // While the save is going out, the words say so; the click stays the place's own.
-  if (told.saved === 'saving') return { words: 'Saving…', title: place.title, act: place.act }
+  if (told.saved === 'saving') return { words: t('whereItLives.saving'), title: place.title, act: place.act }
   return place
 }
 
 /** Where the diagram lives, a save aside. */
-function placeOf(told: WhereItLivesTold): WhereItLives {
+function placeOf(told: WhereItLivesTold, t: Translate): WhereItLives {
   // A file is "Saved to" only where a write confirmed it: a browser autosave keeps the diagram here,
   // and says nothing of the file. What is not confirmed is said as what it is — a link, with the way
   // to true the file up beside it.
@@ -93,7 +93,7 @@ function placeOf(told: WhereItLivesTold): WhereItLives {
 
   if (told.origin !== null) return teamOf(told)
   if (link !== null) return { words: link, title: TITLES.share, act: 'share' }
-  return { words: 'Only in this browser', compact: 'Browser only', title: TITLES.library, act: 'library' }
+  return { words: t('whereItLives.onlyHere'), compact: t('whereItLives.browserOnly'), title: t('whereItLives.openLibrary'), act: 'library' }
 }
 
 /** What the team link says: its version, and how far the changes have gone out. */
@@ -144,6 +144,7 @@ function teamOf(told: WhereItLivesTold): WhereItLives {
  * the newest version. The Library reads the sentence too, where the bar hides its line.
  */
 export function useWhereItLives() {
+  const t = useT()
   const saved = useUi((state) => state.saved)
   const linkedFile = useDiagrams((state) => state.file)
   const model = useDiagram((state) => state.model)
@@ -214,7 +215,7 @@ export function useWhereItLives() {
       written: fileWriteCurrent(openId, model),
     }
   }, [linkedFile, openId, model, sheetOpen, publishing, settingsFor])
-  const said = whereItLives({ saved, file, share: changed, origin, head, changes })
+  const said = whereItLives({ saved, file, share: changed, origin, head, changes }, t)
 
   return { said, label, origin, head }
 }

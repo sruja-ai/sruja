@@ -8,7 +8,7 @@ The plan is [E.3 of the evaluation's specification](../spec/08-evaluation.md). W
 two systems from a one-line brief, this asks for one system of the engineer's own, in thirty
 minutes. What they need decides the order of what is built next.
 
-A drawing stays in the tester's browser unless they send it out. Sharing is live on https://sruja.ai:
+A drawing stays in the tester's browser unless they send it out. Sharing is live on https://app.sruja.ai:
 **Share**, **Publish** and **Save to Google Drive…** each send a copy. An anonymous link is encrypted,
 but anyone with the full link can open it. The share service can read a team link. The tasks below
 need none of these. Ask testers not to share during a session, and never to draw patient data,
@@ -18,13 +18,13 @@ secrets or anything else confidential.
 
 - **The owner** finds the engineers, is there for each session, keeps the sheets, and does not
   teach: the owner built the app, with agents, and is not a neutral judge of it.
-- **The engineers** draw, one system each, and fill in the form.
+- **The engineers** draw or import one system each and fill in the form.
 - **The agent**, working for the owner, prepares the material, this page among it, and summarises
   the sheets when they arrive.
 
 ## Before a session
 
-1. Send the invitation below, with a link to this page, a few days ahead. Ask for five to ten
+1. Send only the invitation below a few days ahead. Keep the timed script private. Ask for five to ten
    engineers in all. Ask each for a system they may draw: one that is public, or old, or with its
    names changed.
 2. Ask for a laptop or a desktop computer with Chrome or Edge, and the window as large as it goes.
@@ -43,20 +43,30 @@ secrets or anything else confidential.
 > I want to know what is hard to use and what it gets wrong. You would draw a system you know well,
 > and read what it asks about it. What you draw stays in your browser unless you choose to share it
 > or save it to Google Drive, and nothing here asks you to. Please choose a system you may draw, or
-> change its names, and leave out anything confidential.
+> change its names, and leave out anything confidential. You can bring a small, sanitized Mermaid
+> flowchart or draw from scratch. Please wait until our session to open Sruja.
 
 ## The task
 
-Read this to the engineer, or leave it in front of them. The times are for whoever keeps them.
+Read or show the engineer only the quoted prompts, one step at a time. Keep the headings,
+timing instructions and observation notes private.
 
-**1. Draw your system. 15 minutes.**
+**1. Find a risk in your own system. 5 minutes.**
 
-> A design review of a system you work on is next week. Open https://sruja.ai and draw the picture
-> you would put on the wall. Ten to twenty blocks is plenty. Say what you are looking for before you
-> look for it. If you have looked for more than two minutes, say "I would ask for help here" and go
-> on: that is written down, and it is one of the most useful things to come out of the session.
+> Open https://app.sruja.ai. Draw a small part of your system or import your own flowchart.
+> Find a question the app raises that matters to you. Point to what it concerns and explain
+> why it matters. If nothing seems useful, tell me.
 
-**2. Walk someone through one request. 7 minutes.**
+Start timing when they open Sruja. Give no hints and do not announce the two-minute mark.
+Keep timing past it until the first useful explanation, even if it comes later in the session.
+A sample diagram or a warning read aloud without an explanation does not count.
+
+**2. Expand the drawing. 8 minutes.**
+
+> A design review of the system is next week. Build up the picture you would put on the wall.
+> Ten to twenty blocks is plenty. Say what you are looking for before you look for it.
+
+**3. Walk someone through one request. 7 minutes.**
 
 > Show the picture to the review the way you would stand at the wall: one request or one job, from
 > where it starts to where it ends, one step at a time.
@@ -64,12 +74,12 @@ Read this to the engineer, or leave it in front of them. The times are for whoev
 The name of the feature is not said: whether "Flows", "Record a scenario" and the play button are
 found is part of what is being found out.
 
-**3. Read the review. 8 minutes.**
+**4. Read the review. 8 minutes.**
 
 > Read every question the app asks about your drawing. For each one, decide whether a reviewer at
 > your review would ask it. Mark it in the form as you go, in its own words.
 
-**4. Hand over the counts. 2 minutes.**
+**5. Hand over the counts. 2 minutes.**
 
 > At the foot of **Review**, open **What the review has asked, counted**. Press **Download the counts
 > as a JSON file**, and send the file to me however you send files. The counts were made in your browser
@@ -90,13 +100,19 @@ For the engineer to fill in. A line or two for each is enough.
    could not take.
 8. **Where did you get stuck?** What you were looking for, where you looked, and what you expected.
 9. **The walk-through.** Did it say what you wanted to say? What was missing?
-10. **Would you show this to your team? What would you change first?**
+10. **Did the review give you a useful insight?** Yes or no. If yes, what did you learn?
+11. **Would you show this to your team? What would you change first?**
 
 ## The observation sheet
 
 For whoever is there. Jot the time beside each line.
 
-- The browser, and the size of the window.
+- The browser, window size, opening time and whether they drew or imported.
+- Seconds from opening to the first finding they explained on their own system. Record whether
+  it took at most 120 seconds. Mark an observed session with no explanation as a miss. Mark
+  missing timing data as unknown.
+- Did they reach the review and assess its questions without help by the end of step 4?
+  Record yes or no separately from whether they found anything useful (form question 10).
 - The time of the first block, and of a drawing worth showing.
 - Each time they looked for something: what, where they looked, what they expected, how long, and
   whether they asked for help.
@@ -119,24 +135,35 @@ or only read. Two things to know when reading them:
   questions as settled by a change. What was put aside against what was asked is not touched by
   that, which is why the noise share is read from those two.
 
+## One week later
+
+At the end of the session, ask permission for one follow-up. After seven full days the owner
+asks consenting testers, "Did you use Sruja again in the seven days after our session?"
+Record yes, no or unknown. Exclude pending follow-ups, declined contact and missing answers
+from the return rate and report their counts separately.
+
 ## After the sessions
 
-- Give the sheets to the agent as text. They are not put in this repository as they are: what a
+- For the [first review targets](../../CLAUDE.md#what-to-validate-next), report counts and
+  denominators for explanations within two minutes, unaided reviews, useful insights and
+  seven-day returns. List unknowns separately. Keep individual timings and answers private.
+
+- Remove identifying details before giving notes to the agent. They are not put in this repository as they are: what a
   tester drew of a company's system is not public. The summary is, with anything a tester would not
   want public left out.
-- The summary goes into [the evaluation](SUMMARY.md): for each question, how many called it noise;
+- Only anonymized totals and themes go into [the evaluation](SUMMARY.md): for each question, how many called it noise;
   the stumbles in order of how many met them; what could not be drawn; and what was wanted and was
   not there.
 - A question marked noise by two or more testers is a candidate for a change, as in the evaluation.
   The change is measured against the twenty drawings before it is made.
-- The counts in the testers' files go beside their rows: what was asked, what was put aside, what a
+- In private notes, put the counts beside each tester’s row: what was asked, what was put aside, what a
   change settled. The share put aside is what the app is measured on; the form's own five questions
   of noise say what to read first.
 - What is built next is put in order again by what the testers needed.
 
 ## When the sheets are in
 
-One row for each tester, filled in from the sheets.
+Copy this table into private notes. Fill in one row per tester there.
 
 | Tester | Role | Blocks | Minutes to show | Questions read | Useful | Noise | Stuck on | Could not draw | Would show the team |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
