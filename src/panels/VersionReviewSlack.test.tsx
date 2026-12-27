@@ -4,6 +4,7 @@ import type { SlackConnection, SlackNotice } from '../io/linkSlack.ts'
 import type { ReviewerView } from '../io/linkReview.ts'
 import type { Refusal } from '../io/shareRequest.ts'
 import { panelReactHooks, panelTest } from '../testing/panelTest.ts'
+import { promiseGate } from '../testing/promiseGate.ts'
 import type { Followed } from './followForAccount.ts'
 
 const connectionState = vi.hoisted((): { value: Followed<SlackConnection>; refresh: ReturnType<typeof vi.fn> } => ({
@@ -19,7 +20,7 @@ const io = vi.hoisted(() => ({
 }))
 
 vi.mock('react/jsx-dev-runtime', { spy: true })
-vi.mock('react', async (original) => ({ ...(await original<typeof import('react')>()), ...panelReactHooks(() => panel.slots()) }))
+vi.mock('react', async (original) => ({ ...(await original<typeof import('react')>()), ...panelReactHooks(() => panel.slots(), { ref: true }) }))
 vi.mock('./useFollowing.ts', () => ({ useFollowing: () => ({ ...connectionState.value, refresh: connectionState.refresh }) }))
 vi.mock('../io/linkSlack.ts', () => io)
 vi.mock('../io/withToken.ts', () => ({ withToken: io.withToken }))
@@ -93,6 +94,43 @@ describe('VersionReviewSlack', () => {
     expect(() => panel.button('Check again')).toThrow()
   })
 
+  it('opens one window and starts one connect while a connect is under way, and takes no disconnect then', async () => {
+    ready({ connected: false, revoked: true })
+    const page = promiseGate()
+    io.startSlackConnect.mockImplementation(() => page.promise.then(() => ({ ok: true, value: { url: 'https://slack.com/oauth/v2/authorize?state=s1' } })))
+    panel.draw()
+    const html = panel.click('Connect Slack')
+    expect(html).toContain('Connecting…')
+    const open = vi.mocked(window.open)
+    expect(open).toHaveBeenCalledOnce()
+    // `aria-disabled` and not `disabled`, so the focus stays: the press still arrives, and is turned away here.
+    panel.click('Connecting…')
+    expect(open).toHaveBeenCalledOnce()
+    expect(io.startSlackConnect).toHaveBeenCalledOnce()
+    panel.click('Disconnect Slack')
+    expect(io.disconnectSlack).not.toHaveBeenCalled()
+    page.resolve()
+    await settled()
+    expect(textOf(panel.draw())).toContain('Finish in the Slack window')
+  })
+
+  it('closes the window it opened when the card is taken away before the service names its page', async () => {
+    ready({ connected: false })
+    const popup = { opener: {}, location: 'about:blank', close: vi.fn() }
+    vi.stubGlobal('window', { location: { href: 'https://app.sruja.ai/' }, open: vi.fn(() => popup) })
+    const page = promiseGate()
+    io.startSlackConnect.mockImplementation(() => page.promise.then(() => ({ ok: true, value: { url: 'https://slack.com/oauth/v2/authorize?state=s1' } })))
+    panel.draw()
+    panel.click('Connect Slack')
+    expect(popup.close).not.toHaveBeenCalled()
+    // The card goes before the answer comes, as when the sheet closes or the account changes.
+    panel.dispose()
+    page.resolve()
+    await settled()
+    expect(popup.close).toHaveBeenCalledOnce()
+    expect(popup.location).toBe('about:blank')
+  })
+
   it('closes the window and says so when the service has no page, or the browser blocked the window', async () => {
     ready({ connected: false })
     io.startSlackConnect.mockResolvedValue({ ok: false, reason: 'setup' as Refusal })
@@ -157,6 +195,30 @@ describe('VersionReviewSlack', () => {
     expect(panel.draw()).toContain('share__note is-warning')
   })
 
+  it('sends no second notice and takes no disconnect while a notice is on its way, and goes on once it has settled', async () => {
+    ready(connected)
+    io.disconnectSlack.mockResolvedValue({ ok: true, value: undefined })
+    const sent = promiseGate()
+    io.notifyReviewerInSlack.mockImplementation(() => sent.promise.then(() => ({ ok: true, value: { state: 'sent' } })))
+    panel.draw()
+    const html = panel.click(`Notify ${BEN} in Slack`)
+    expect(html).toContain('Sending…')
+    expect(html).toContain('aria-disabled="true"')
+    // `aria-disabled` and not `disabled`, so the focus stays: the press still arrives, and is turned away here.
+    panel.click(`Notify ${BEN} in Slack`)
+    expect(io.notifyReviewerInSlack).toHaveBeenCalledOnce()
+    panel.click('Disconnect Slack')
+    expect(io.disconnectSlack).not.toHaveBeenCalled()
+    sent.resolve()
+    await settled()
+    expect(textOf(panel.draw())).toContain(`Told ${BEN} in Slack`)
+    // Nothing is pending now, so the disconnect is taken.
+    panel.click('Disconnect Slack')
+    expect(io.disconnectSlack).toHaveBeenCalledOnce()
+    await settled()
+    expect(connectionState.refresh).toHaveBeenCalledOnce()
+  })
+
   it('says to sign in again when nobody is signed in, and never sends then', async () => {
     ready(connected)
     io.withToken.mockResolvedValue(null)
@@ -178,6 +240,9 @@ describe('VersionReviewSlack', () => {
     const html = textOf(publisher.draw())
     expect(html).not.toContain('Disconnect Slack')
     expect(publisher.button(`Notify ${BEN} in Slack`)).toBeDefined()
+    // Nothing is offered or said, and both stay on the page empty for a screen reader: the sheet takes them out of the flow while they are.
+    expect(publisher.draw()).toContain('version-review-slack__actions"></div>')
+    expect(publisher.draw()).toContain('role="status"></p>')
     const decided = panelTest(() => renderToStaticMarkup(<VersionReviewSlack share={SHARE} linkMadeAt={MADE} version={2} reviewers={[]} owner />))
     decided.reset()
     expect(textOf(decided.draw())).toContain('Everyone asked has decided, so there is nobody left to tell')
