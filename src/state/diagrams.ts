@@ -10,6 +10,7 @@ import { fileOf, forgetFile } from '../io/files/links.ts'
 import { forgetFileWrite } from './fileWrites.ts'
 import { providerOf } from '../io/files/providers.ts'
 import type { FileRef, ProviderId, SaveAsOptions } from '../io/files/types.ts'
+import { MAX_RESOURCE_FILE_BYTES } from '../io/resources/resourceFile.ts'
 import type { SharedLink } from '../io/share.ts'
 import type { Refusal } from '../io/share.ts'
 import { forgetShare } from '../io/shareRecords.ts'
@@ -1082,6 +1083,11 @@ export function createDiagramsState(): DiagramsState {
     ...fileActions(ctx),
 
     importFile: (file) => withInputWatched(async (isHeard) => {
+      // Refused before its text is read, on the same bound the folder import uses.
+      if (file.size > MAX_RESOURCE_FILE_BYTES) {
+        useUi.getState().toast('error', `"${file.name}" is larger than 5 MiB.`, { detail: 'Open a smaller diagram.' })
+        return false
+      }
       let text: string
       try {
         text = await file.text()

@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { MAX_RESOURCE_FILE_BYTES } from '../resources/resourceFile.ts'
 import { localFileProvider } from './localFile.ts'
 import type { FileHandle, Pickers } from './localFile.ts'
 
@@ -131,6 +132,25 @@ describe('the local file provider', () => {
     const again = await provider.save(written.ref, '{"version":2}')
     expect(again.ok).toBe(true)
     expect(fake.text()).toBe('{"version":2}')
+  })
+
+  it('returns large without reading when the chosen file is over 5 MiB', async () => {
+    const big = new File([new Uint8Array(MAX_RESOURCE_FILE_BYTES + 1)], 'big.json', { type: 'application/json' })
+    const read = vi.spyOn(big, 'text')
+    const handle: FileHandle = {
+      name: 'big.json',
+      getFile: async () => big,
+      createWritable: async () => {
+        throw new Error('not used')
+      },
+    }
+    const provider = localFileProvider({
+      showOpenFilePicker: async () => [handle],
+      showSaveFilePicker: async () => handle,
+    })
+
+    expect(await provider.open()).toEqual({ ok: false, problem: 'large' })
+    expect(read).not.toHaveBeenCalled()
   })
 
   it('maps AbortError to cancelled, NotAllowedError to denied, and other errors to unknown', async () => {

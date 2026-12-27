@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { MAX_RESOURCE_FILE_BYTES } from '../resources/resourceFile.ts'
 import { createDriveFile, createDriveFolder, readDriveFile, updateDriveFile } from './googleDrive.ts'
 import type { DriveApi } from './googleDrive.ts'
 import type { FileRef } from './types.ts'
@@ -164,6 +165,28 @@ describe('Google Drive reads and writes', () => {
     expect(
       await updateDriveFile(trashedUpdate.api, { provider: 'drive', id: 'file-1', name: 'orders.json', version: '2' }, '{}'),
     ).toEqual({ ok: false, problem: 'gone' })
+  })
+
+  it('returns large and cancels the body without reading when content-length is over 5 MiB', async () => {
+    const huge = new Response('unused', { status: 200, headers: { 'Content-Length': String(MAX_RESOURCE_FILE_BYTES + 1) } })
+    const cancel = vi.spyOn(huge.body!, 'cancel')
+    const { api } = fakeApi([
+      json({ id: 'file-1', name: 'orders.json', version: '7', trashed: false }),
+      huge,
+    ])
+
+    expect(await readDriveFile(api, 'file-1')).toEqual({ ok: false, problem: 'large' })
+    expect(cancel).toHaveBeenCalledOnce()
+  })
+
+  it('returns large after reading when a response without content-length carries over 5 MiB', async () => {
+    const huge = new Response('x'.repeat(MAX_RESOURCE_FILE_BYTES + 1), { status: 200 })
+    const { api } = fakeApi([
+      json({ id: 'file-1', name: 'orders.json', version: '7', trashed: false }),
+      huge,
+    ])
+
+    expect(await readDriveFile(api, 'file-1')).toEqual({ ok: false, problem: 'large' })
   })
 
   it('returns offline when fetch throws TypeError', async () => {

@@ -1,3 +1,4 @@
+import { MAX_RESOURCE_FILE_BYTES } from '../resources/resourceFile.ts'
 import { isRecord, isText } from '../../model/guards.ts'
 import type { FileRef, Opened, Problem, Written } from './types.ts'
 
@@ -28,8 +29,18 @@ export async function readDriveFile(api: DriveApi, id: string): Promise<Opened> 
 
   const content = await call(api, `${DRIVE_FILES}/${encodeURIComponent(id)}?supportsAllDrives=true&alt=media`)
   if (!content.ok) return content
+  // A missing or unparseable length reads as 0/NaN, which are both under the bound; a real one over the bound
+  // is cancelled before its body is downloaded.
+  const length = Number(content.response.headers.get('content-length'))
+  if (length > MAX_RESOURCE_FILE_BYTES) {
+    // A stream that already errored rejects the cancel; the answer stays "large" either way.
+    await content.response.body?.cancel().catch(() => undefined)
+    return { ok: false, problem: 'large' }
+  }
   try {
     const text = await content.response.text()
+    // A response may come without a length, so the size is checked again once it is read.
+    if (new Blob([text]).size > MAX_RESOURCE_FILE_BYTES) return { ok: false, problem: 'large' }
     return { ok: true, ref: toRef(meta.value), text }
   } catch {
     return { ok: false, problem: 'unknown' }

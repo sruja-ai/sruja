@@ -1,3 +1,4 @@
+import { MAX_RESOURCE_FILE_BYTES } from '../resources/resourceFile.ts'
 import type { FileProvider, FileRef, Opened, Problem, Written } from './types.ts'
 
 /*
@@ -39,6 +40,8 @@ export function localFileProvider(pickers: Pickers = globalThis as unknown as Pi
         const [handle] = chosen
         if (!handle) return { ok: false, problem: 'cancelled' }
         const file = await handle.getFile()
+        // Refused before its text is read, so an oversized file is never held in memory.
+        if (file.size > MAX_RESOURCE_FILE_BYTES) return { ok: false, problem: 'large' }
         const text = await file.text()
         const id = randomId()
         handles.set(id, handle)

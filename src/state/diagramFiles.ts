@@ -56,6 +56,11 @@ function tellProblem(ctx: DiagramsContext, problem: Problem, provider: Pick<File
         useUi.getState().toast('error', 'That is a folder, not a diagram file. Open a .json diagram file instead. Nothing was opened.')
         return
       }
+      // An open carries no file name, so the file is not named here.
+      if (problem === 'large') {
+        useUi.getState().toast('error', 'That file is larger than 5 MiB. Nothing was opened.')
+        return
+      }
       if (problem === 'forbidden') {
         const message =
           id === 'drive'
