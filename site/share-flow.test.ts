@@ -30,6 +30,17 @@ describe('the share strip matches the diagram the product keeps', () => {
     expect(strip()).toContain('id="share-app"')
   })
 
+  it('binds the picture blocks to the diagram names, and the key to the browser block', () => {
+    const stripHtml = strip()
+    for (const [id, nodeId] of [['share-you', 'person'], ['share-app', 'app'], ['share-service', 'server'], ['share-files', 'files']]) {
+      const name = node(nodeId)?.name
+      expect(stripHtml, `${id} carries the diagram block name ${name}`).toContain(`<b>${name}</b>`)
+    }
+    const key = stripHtml.indexOf('id="share-key"')
+    expect(key).toBeGreaterThan(stripHtml.indexOf('id="share-app"'))
+    expect(key).toBeLessThan(stripHtml.indexOf('id="share-service"'))
+  })
+
   it('keeps the key claim scoped, as the Share service note does', () => {
     const note: string = node('server')?.notes ?? ''
     expect(note).toContain('It can read team versions')
@@ -51,5 +62,11 @@ describe('the share strip matches the diagram the product keeps', () => {
   it('stays still when motion is reduced', async () => {
     const css = (await import('./home.css?raw')).default
     expect(css).toMatch(/prefers-reduced-motion[\s\S]*\.share-wire--now[\s\S]*animation:\s*none/)
+  })
+
+  it('pulses only finitely, so motion stops beside the text', async () => {
+    const css = (await import('./home.css?raw')).default
+    expect(css).toMatch(/animation:\s*share-pulse\s+900ms ease-in-out 2\b/)
+    expect(css.match(/share-pulse[^}]*infinite/)).toBeNull()
   })
 })

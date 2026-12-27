@@ -30,7 +30,10 @@ if (shareFlow && shareReplay && shareKey && shareSteps.length === 4 && shareWire
   const render = () => {
     shareSteps.forEach((step, index) => {
       step.classList.toggle('share-step--now', index < shown)
-      if (index < 3) shareWires[index].classList.toggle('share-wire--now', index < shown)
+    })
+    shareWires.forEach((wire, index) => {
+      wire.classList.toggle('share-wire--now', index < shown)
+      wire.classList.toggle('share-wire--fresh', index === shown - 1)
     })
     shareKey.classList.toggle('share-key--here', shown === 4)
     shareReplay.textContent = shown === 0 ? 'Play the share flow' : shown === 4 ? 'Replay the share flow' : 'Next step'
