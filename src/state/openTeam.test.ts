@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { AuthApi } from '../io/firebaseAuth.ts'
 import { shareFetchIs, shareServiceIs } from '../io/share.ts'
+import { SignInError } from '../io/signInError.ts'
 import { useDiagrams } from './diagrams.ts'
 import type { Toast } from './uiToasts.ts'
 import { useUi } from './ui.ts'
@@ -111,6 +112,25 @@ describe('a team link at startup', () => {
     first!.action!.run()
     await new Promise((resolve) => setTimeout(resolve, 10))
     expect(signedIn).toBe(true)
+  })
+
+  it('explains a sign-in that did not finish and keeps offering it, also after the window is closed', async () => {
+    const signIn = vi.fn<AuthApi['signInWithGoogle']>().mockRejectedValueOnce(new SignInError('popup-blocked')).mockResolvedValueOnce(null)
+    firebaseAuthIs(auth({ current: () => null, idToken: async () => null, signInWithGoogle: signIn }))
+    // The toast is dismissed by its button, as in the app.
+    const pressSignIn = () => {
+      const [toast] = useUi.getState().toasts
+      useUi.setState({ toasts: [] })
+      toast!.action!.run()
+    }
+    const messages = () => useUi.getState().toasts.map((toast) => toast.message)
+
+    await useDiagrams.getState().openShared({ id: 'abcdefghijklmnop', key: null }, () => {})
+    pressSignIn()
+    await vi.waitFor(() => expect(messages()).toEqual([expect.stringContaining('Your browser blocked')]))
+    pressSignIn()
+    await vi.waitFor(() => expect(messages()).toEqual(['Sign in to open this team link.']))
+    expect(signIn).toHaveBeenCalledTimes(2)
   })
 
   it('says a standalone build has no sign-in to give a team link, with no dead action', async () => {
