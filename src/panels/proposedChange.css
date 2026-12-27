@@ -73,3 +73,9 @@
   margin: 0;
   padding-left: var(--space-16);
 }
+
+.proposal .proposal__effects li {
+  display: list-item;
+  padding: 0;
+  border: 0;
+}
