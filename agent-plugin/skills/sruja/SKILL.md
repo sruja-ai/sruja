@@ -84,7 +84,8 @@ and the settings that name timeouts, replicas and endpoints. Write
 
 ## 3. Record where each fact came from
 
-A block or a connection can carry `evidence`, by property key. Its fields:
+A block or a connection can carry `evidence`, by property key (use `""` for the
+whole block or connection itself). Its fields:
 
 | Field | Says |
 | --- | --- |
@@ -215,3 +216,61 @@ A small, complete `architecture/system.json`:
 
 The timeout of `save-order` was not found, so it is left out and the review asks
 about it.
+
+### Diagram inside a block and whole-block source
+
+To open another diagram from a block, wrap the diagrams in `diagrams`, give each
+a unique `id` and `name`, and set `opens` on the block. Use `""` under `evidence`
+to record where the block itself came from:
+
+```json
+{
+  "documentId": "shop",
+  "diagrams": [
+    {
+      "id": "overview",
+      "name": "Overview",
+      "model": {
+        "version": 1,
+        "nodes": [
+          { "id": "shopper", "type": "user", "name": "Shopper", "props": {} },
+          {
+            "id": "store", "type": "service", "name": "Store API", "props": {}, "opens": "store-inside",
+            "evidence": { "": { "origin": "inferred", "actor": "Claude Code", "tool": "src/server.ts:12", "at": "2026-12-26T09:00:00Z" } }
+          }
+        ],
+        "edges": [
+          { "id": "browse", "from": "shopper", "to": "store", "props": { "call": "sync", "interaction": "uses" } }
+        ],
+        "layout": {
+          "shopper": { "x": 40, "y": 180, "w": 200, "h": 64 },
+          "store": { "x": 320, "y": 180, "w": 200, "h": 64 }
+        },
+        "dismissed": [],
+        "packs": [{ "id": "core", "version": "1.0.0" }]
+      }
+    },
+    {
+      "id": "store-inside",
+      "name": "Store API · inside",
+      "model": {
+        "version": 1,
+        "level": "components",
+        "nodes": [
+          { "id": "routes", "type": "interface", "name": "HTTP routes", "props": {} },
+          { "id": "orders", "type": "component", "name": "Orders", "props": {} }
+        ],
+        "edges": [
+          { "id": "dispatch", "from": "routes", "to": "orders", "props": { "call": "sync", "interaction": "call" } }
+        ],
+        "layout": {
+          "routes": { "x": 40, "y": 180, "w": 200, "h": 64 },
+          "orders": { "x": 320, "y": 180, "w": 200, "h": 64 }
+        },
+        "dismissed": [],
+        "packs": [{ "id": "core", "version": "1.0.0" }, { "id": "component-design", "version": "0.1.0" }]
+      }
+    }
+  ]
+}
+```
