@@ -1,8 +1,9 @@
-import { ChevronLeft, ChevronRight, CornerUpLeft, Crosshair, Expand, Maximize, RotateCcw, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, CornerUpLeft, Crosshair, Expand, Maximize, Pause, Play, RotateCcw, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useReactFlow } from '@xyflow/react'
 import { flowsOf, stepsOf } from '../model/flows.ts'
 import { stepContextOf } from '../io/stepContext.ts'
+import { toggleAutoPlay, useAutoPlay } from '../state/autoPlay.ts'
 import { cameraTime, fillScreen, goToStep, leaveDiagram, presentFlow, stageWhileAway, stepPresentation, stopPresenting, useStage } from '../state/playback.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { roomFor, WHOLE_VIEW } from '../canvas/focus.ts'
@@ -37,10 +38,13 @@ export function PresentBar() {
   const count = stage ? stepsOf(model, stage.flow).length : 0
   const index = stage?.index ?? 0
   const frame = stage?.frame
+  // While the talk plays, a timer moves it on; any step taken by hand pauses it.
+  useAutoPlay(stage)
+  const playing = presenting?.playing === true
   const captionRef = useRef<HTMLDivElement>(null)
   const barRef = useRef<HTMLElement>(null)
   // The control that started the talk leaves the page with the rest of the editor. The bar takes the focus as a whole, not one
-  // of its buttons, so Space and Enter still go to the next step.
+  // of its buttons, so Space plays or pauses and Enter still goes to the next step.
   const talk = presenting?.generation
   useEffect(() => {
     if (talk !== undefined) barRef.current?.focus({ preventScroll: true })
@@ -113,7 +117,7 @@ export function PresentBar() {
             )}
           </label>
         )}
-        <span className="present__keys">Space: next · ← back · {presenting?.origin?.tab === 'flows' ? 'Esc to return to Flows' : 'Esc to return'}</span>
+        <span className="present__keys">Space: play or pause · ← → step · {presenting?.origin?.tab === 'flows' ? 'Esc to return to Flows' : 'Esc to return'}</span>
         <span className="present__tools">
           <IconButton
             label={follow ? 'The view follows each step. Click to keep it still.' : 'The view stays still. Click to have it follow each step.'}
@@ -169,6 +173,17 @@ export function PresentBar() {
         )}
       </div>
 
+      {/* Every caption of the scenario in its order, for a reader who wants the whole of it as text. */}
+      {stage && (
+        <ol className="present__transcript visually-hidden" aria-label="Transcript">
+          {stepsOf(model, stage.flow).map((own, at) => (
+            <li key={own.id} aria-current={at === index ? 'step' : undefined}>
+              {[own, ...(own.parallel ?? [])].map((part) => part.caption).join(' ') || 'No caption written yet for this step.'}
+            </li>
+          ))}
+        </ol>
+      )}
+
       <div className="present__row">
         {wandered && (
           <button type="button" className="button present__return" onClick={() => void leaveDiagram()}>
@@ -197,6 +212,10 @@ export function PresentBar() {
         <span className="present__count">
           {index >= count ? count : index + 1} / {count}
         </span>
+        <button type="button" className="button" aria-pressed={playing} onClick={() => toggleAutoPlay()}>
+          {playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
+          {playing ? 'Pause' : 'Play'}
+        </button>
         <button type="button" className="button button--primary" onClick={() => void (ended ? goToStep(0) : stepPresentation('next'))}>
           {ended ? 'Start again' : 'Next'}
           {ended ? <RotateCcw size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}

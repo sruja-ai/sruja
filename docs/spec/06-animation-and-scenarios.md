@@ -197,3 +197,13 @@ still missing:
   says the count or the hit and miss, which a step has no place to say yet; the slow call rides
   the timeout motion until a step kind of its own is agreed. They come back when the file has a
   place for them.
+
+**Play and Pause, built on 27 December 2026.** The talk can now advance by itself. Space, or **Play**
+on the bar, starts it; **Pause**, a hidden tab, or any step taken by hand stops it; at the end of the
+flow it stops, and Play then starts it again from the first step. How long a step stays is the longer
+of its caption read at 2.5 words a second and the dot's one run along its connection (1.6 s), within
+0.8 s and 6 s: the examples' captions run to a median of ten words, so a shorter cap would have cut
+most of them short. Nothing waits for an animation to end, so notes and reduced motion advance the
+same way, and nothing in the file changed. The captions of the scenario are also exposed as a
+transcript. This settles the open question below for the first of the two exports: the talk plays in
+the app before any file is made from it.

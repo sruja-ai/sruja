@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { clipboardText, clipboardToPaste } from '../io/systemClipboard.ts'
 import type { Clipboard } from '../model/clipboard.ts'
 import { fitWhole, withFootRoom, FIT_ROOM, ZOOM_LIMITS } from './focus.ts'
+import { toggleAutoPlay } from '../state/autoPlay.ts'
 import { openSelected, peekSelected, present, stepPresentation, stopPresenting } from '../state/playback.ts'
 import { useDiagrams, diagramsKept } from '../state/diagrams.ts'
 import { childOfBlock } from '../io/systems.ts'
@@ -304,6 +305,9 @@ function onPresentKey(event: KeyboardEvent): void {
       void stepPresentation('back')
       break
     case ' ':
+      event.preventDefault()
+      toggleAutoPlay()
+      break
     case 'Enter':
       event.preventDefault()
       void stepPresentation('next')
