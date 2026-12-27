@@ -266,8 +266,9 @@ export function createLowZoomController(
 ) {
   let detail: 'full' | 'low' = 'full'
   let bucket = -1
-  let hoveredId: string | null = null
-  let keyFocusId: string | null = null
+  let hoveredId: string | null = blockIdFromTarget(surface.querySelector('.react-flow__node[data-id]:hover'))
+  const active = document.activeElement
+  let keyFocusId: string | null = active && surface.contains(active) ? blockIdFromTarget(active) : null
 
   const connectionCounts = () => {
     const counts = new Map<string, number>()
