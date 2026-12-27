@@ -24,9 +24,11 @@ Sruja has no outside users yet. Ship useful features, look at them in the browse
 2. **Build** it on a branch from main. One PR per feature or fix, whatever its size. Add tests for
    logic that would be hard to notice breaking.
 3. **Try it** in a real browser, at desktop and phone width.
-4. **Merge** when required CI is green. No approval is needed.
+4. **Merge** when required CI is green and any review or maintainer hold is cleared.
 5. **Check main.** Browser tests run after the merge, and sruja.ai is only updated when they pass.
    If main is red, fix it or revert before merging anything else.
+
+Read [who to ask for a second opinion or review](AGENTS.md#who-to-ask) before assigning work.
 
 **Review only risky changes:** who can open or change something, saved data, deletion and deployment.
 One reviewer who did not write the change looks once. Fix serious findings, note the rest and merge.
@@ -41,8 +43,7 @@ This repository is public. Keep company systems, people's names, private diagram
 feedback out of code, issues, PRs and commits.
 
 When several agents work at once, one coordinator hands out the work. Use up to three workers, each
-in its own worktree on different files, with at least two on features. Issues and PRs are the only
-tracker. [Testing tips](docs/testing-tips.md) lists the browser and CI problems already met.
+in its own worktree on different files, with at least two on features. Use Orca to coordinate live work and keep durable decisions on issues and PRs. [Testing tips](docs/testing-tips.md) lists the browser and CI problems already met.
 
 ## Code style
 
