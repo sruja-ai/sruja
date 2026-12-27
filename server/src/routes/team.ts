@@ -52,8 +52,7 @@ export async function admitWithoutTelling(request: Request, env: Env, record: Sh
 
 /** Like `admitTeammate`, but requires the caller to be the link's owner. */
 export async function admitOwner(request: Request, env: Env, record: ShareRecord | null, expired: boolean, at: number, allowed: Allowed): Promise<TeamAccess> {
-  if (!record) return reply(404, allowed, { error: 'none' })
-  if (expired) return reply(404, allowed, { error: 'none' })
+  if (!record || expired) return reply(404, allowed, { error: 'none' })
   const who = await signInForTeam(request, env, at)
   if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
   if (who.uid !== record.ownerUid) return reply(403, allowed, { error: 'word' })
