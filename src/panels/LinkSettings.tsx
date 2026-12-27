@@ -3,7 +3,6 @@ import { Check, ChevronDown, ChevronUp, Copy } from 'lucide-react'
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { fetchTeamShare, linkTo, shareRefusalReason } from '../io/share.ts'
 import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
-import { isGithubSignInOn } from '../io/githubSignIn.ts'
 import { copyText } from '../io/systemClipboard.ts'
 import { forgetShareOfShare } from '../io/shareRecords.ts'
 import { forgetOrigin, forgetTeamLinkRecord, originOf, ownedRecordOf } from '../state/teamLinks.ts'
@@ -126,7 +125,7 @@ export function HooksBlock({
           }}>
             Remove
           </button>
-          {hook.disabled && <p className="share__note is-warning">A hook that misses three times in a row is switched off.</p>}
+          {hook.disabled && <p className="share__note is-warning">Turned off after three missed updates. Remove and add a working URL again to turn it back on.</p>}
         </div>
       ))}
       {hooks.trouble != null && (
@@ -244,10 +243,19 @@ export function LinkSettingsBody({ row, onClose, access, controls }: {
     setTrouble(null)
     const diagramId = useDiagrams.getState().id
     const ownOrigin = isTeam && originOf(diagramId)?.share === row.id
-    const token = await firebaseAuth().idToken()
+    // A check of the sign-in that throws must not leave the sheet saying Stopping… for good: say what
+    // happened instead, and let another press try.
+    let token: string | null
+    try {
+      token = await firebaseAuth().idToken()
+    } catch {
+      setEnding(false)
+      setTrouble('Your sign-in could not be checked, so this link was not stopped. Check the connection, then try again.')
+      return
+    }
     if (!token) {
       setEnding(false)
-      setTrouble(ownOrigin && !isGithubSignInOn() ? 'Sign in with Google to stop a team link.' : 'Sign in to stop this link.')
+      setTrouble(ownOrigin ? 'Sign in to stop this team link.' : 'Sign in to stop this link.')
       return
     }
     const ended = isTeam ? await endTeamShare(row.id, token) : await endOwnedShare(row.id, token)
