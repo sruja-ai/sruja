@@ -1,0 +1,74 @@
+# Attaches the CLI package and its signed build provenance to a release. The release job in ci.yml
+# starts this on the new tag, so the package and the commit named in its provenance match the tag.
+# If a run fails, start it again from the Actions tab with the release tag selected.
+name: Release CLI
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-cli-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Installed dependencies run here, without permission to sign or to change a release.
+  build:
+    if: startsWith(github.ref, 'refs/tags/sruja-v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          # A release build does not read a cache that other runs can write.
+          package-manager-cache: false
+      - run: npm ci --no-audit --no-fund
+      - name: Build the package
+        run: |
+          npm run build:cli
+          mkdir release
+          npm pack ./dist-cli --pack-destination release
+          test -f "release/sruja-cli-${GITHUB_REF_NAME#sruja-v}.tgz"
+      - name: Try the package from a clean install
+        run: |
+          sandbox=$(mktemp -d)
+          npm install --prefix "$sandbox" --ignore-scripts --no-audit --no-fund ./release/*.tgz
+          "$sandbox/node_modules/.bin/sruja" check examples/code-hosting-ci.json
+          python3 scripts/mcp-example.py "$sandbox/node_modules/.bin/sruja"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli-package
+          path: release/*.tgz
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # Attach files to the release.
+      id-token: write # Sign the provenance as this workflow.
+      attestations: write # Store the provenance on GitHub.
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli-package
+          path: release
+      - id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release/*.tgz
+      - name: Attach the package and its provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          package=$(ls release/*.tgz)
+          cp "$BUNDLE" "$package.intoto.jsonl"
+          gh release upload "$GITHUB_REF_NAME" "$package" "$package.intoto.jsonl" --repo "$GITHUB_REPOSITORY"
