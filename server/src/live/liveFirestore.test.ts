@@ -2,7 +2,7 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { Firestore } from '@google-cloud/firestore'
 import { expect, it } from 'vitest'
-import { LIVE_CLOSE } from '../../../src/io/liveSession.ts'
+import { LIVE_CLOSE, LIVE_LIMITS } from '../../../src/io/liveSession.ts'
 import { DAY } from '../http.ts'
 import { firestoreLiveDb } from '../firestoreLiveDb.ts'
 import { firestoreShareDb } from '../firestoreShareDb.ts'
@@ -299,6 +299,51 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('keeps sessions in a database of t
     expect(await owner.next('ended')).toEqual({ type: 'ended', reason: 'owner' })
     expect(await reader.next('ended')).toEqual({ type: 'ended', reason: 'owner' })
     expect((await world.db.collection(LIVE_COLLECTION).doc(`${world.id}:base`).get()).exists).toBe(false)
+  } finally {
+    await world.close()
+  }
+}, 60_000)
+
+it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('a frame after the lease ran out ends the session in its own transaction, snapshot removed, and the owner starts again at once', async () => {
+  const world = await twoInstances()
+  const id = world.id
+  try {
+    expect((await world.call('ana', 'PUT', '', { title: 'Shop', diagram: DIAGRAM, days: 30, audience: 'named' })).status).toBe(201)
+    expect((await world.call('ana', 'POST', '/access', { action: 'add-reader', email: 'ben@example.org' })).status).toBe(200)
+    const { owner, reader } = await underWay(world, 1)
+    // No heartbeat renewed the lease while the clock moved past it.
+    world.wait(LIVE_LIMITS.leaseSeconds * 1000 + 1)
+    owner.send({ type: 'frame', n: 3, changes: [{ op: 'move', layout: { a: { x: 3, y: 3, w: 200, h: 64 } } }] })
+    expect(await owner.next('ended', WAIT)).toEqual({ type: 'ended', reason: 'lease' })
+    expect(await reader.next('ended', WAIT)).toEqual({ type: 'ended', reason: 'lease' })
+    const session = (await world.db.collection(LIVE_COLLECTION).doc(id).get()).data()
+    expect(session).toMatchObject({ end: 'lease', n: 2, recentJson: '[]' })
+    expect((await world.db.collection(LIVE_COLLECTION).doc(`${id}:base`).get()).exists).toBe(false)
+    // The lease of the ended session holds nothing against the owner.
+    const next = world.connect('ana', 1)
+    await next.opened
+    next.start(world.linkMadeAt)
+    expect((await next.next('started', WAIT)).type).toBe('started')
+    expect((await world.db.collection(LIVE_COLLECTION).doc(id).get()).data()).toMatchObject({ ownerUid: 'ana', n: 0 })
+  } finally {
+    await world.close()
+  }
+}, 60_000)
+
+it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('shutting down the instance that holds only readers leaves the session running on the writer’s instance', async () => {
+  const world = await twoInstances()
+  try {
+    expect((await world.call('ana', 'PUT', '', { title: 'Shop', diagram: DIAGRAM, days: 30, audience: 'named' })).status).toBe(201)
+    expect((await world.call('ana', 'POST', '/access', { action: 'add-reader', email: 'ben@example.org' })).status).toBe(200)
+    const { owner, reader } = await underWay(world, 1)
+    await world.hubs[1]!.close()
+    expect(await reader.next('ended', WAIT)).toEqual({ type: 'ended', reason: 'shutdown' })
+    expect((await reader.closed).code).toBe(1001)
+    expect((await world.db.collection(LIVE_COLLECTION).doc(world.id).get()).data()).not.toHaveProperty('end')
+    expect((await world.db.collection(LIVE_COLLECTION).doc(`${world.id}:base`).get()).exists).toBe(true)
+    owner.send({ type: 'frame', n: 3, changes: [{ op: 'move', layout: { a: { x: 3, y: 3, w: 200, h: 64 } } }] })
+    expect(await owner.next('ack', WAIT)).toEqual({ type: 'ack', n: 3 })
+    expect((await world.db.collection(LIVE_COLLECTION).doc(world.id).get()).data()).toMatchObject({ n: 3 })
   } finally {
     await world.close()
   }

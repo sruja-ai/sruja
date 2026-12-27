@@ -9,14 +9,20 @@ import type { ShareDoc, ShareProjection } from '../src/shareDb.ts'
 
   /** The fake also watches documents the way Firestore does, for the live sessions, with handles a test uses to stand for an instance that skipped a delivery, a watch that failed for good, a write that failed, and a read in flight. */
 export type FakeDb = LiveDb & {
-  /** A whole path here is not delivered to its watchers until `release` names it. */
+  /**
+   * A whole path here is not delivered to its watchers until `release` names it; a path followed by `#n` holds only
+   * its n-th subscription, as one service instance's listener among several on the same document.
+   */
   held: Set<string>
   /** How many times each path has been delivered to a watcher. */
   deliveries: Map<string, number>
   /** Delivers a held path as it is now, the way Firestore catches up. */
   release(path: string): void
-  /** Ends every watch of a document for good, as Firestore does when a listen has failed: each is told once, and delivered nothing more. */
-  failWatch(collection: string, id: string, error?: unknown): void
+  /**
+   * Ends watch(es) of a document for good, as Firestore does when a listen has failed: each is told once, and delivered
+   * nothing more. With an index, only the n-th subscription, one instance's listener; without, every one of them.
+   */
+  failWatch(collection: string, id: string, index?: number, error?: unknown): void
   /** Makes the next transaction fail, as a backend that cannot be reached for a moment. */
   failNextWrite(): void
   /**
@@ -46,23 +52,29 @@ class FakeSnapshot {
 }
 type FakeProjection = ShareProjection & { path: string; fields: string[] }
 type ReadResult = Awaited<ReturnType<ShareDoc['get'] | ShareProjection['get']>>
-type Watcher = { tell: ((data: Record<string, unknown> | null) => void)[]; lost: ((error: unknown) => void)[] }
+/** One listener on a document, as a service instance holds it. */
+type Watch = { tell: (data: Record<string, unknown> | null) => void; lost: (error: unknown) => void }
 
 /** A fake db. `txGot` — when given — collects the whole path of every doc a transaction read through `tx.get`. */
 export function aFakeDb(txGot?: string[]): FakeDb {
   const docs = new Map<string, Record<string, unknown>>()
   const deleteField = Symbol('delete field')
-  const watchers = new Map<string, Watcher>()
+  const watchers = new Map<string, Watch[]>()
   const held = new Set<string>()
   const deliveries = new Map<string, number>()
-  /** Tells the watchers of a path, a moment later as Firestore does, what it holds now: the whole document, since a Firestore listener cannot ask for less. A held path is not told. */
+  /** Tells the watchers of a path, a moment later as Firestore does, what it holds now: the whole document, since a Firestore listener cannot ask for less. A held path, or a held subscription, is not told. */
   const deliver = (key: string) => {
     queueMicrotask(() => {
       const watcher = watchers.get(key)
-      if (!watcher || held.has(key)) return
-      deliveries.set(key, (deliveries.get(key) ?? 0) + 1)
+      if (!watcher) return
       const data = docs.get(key)
-      for (const tell of watcher.tell) tell(data === undefined ? null : { ...data })
+      let told = 0
+      watcher.forEach((one, index) => {
+        if (held.has(key) || held.has(`${key}#${index}`)) return
+        one.tell(data === undefined ? null : { ...data })
+        told++
+      })
+      if (told) deliveries.set(key, (deliveries.get(key) ?? 0) + 1)
     })
   }
   const notify = (key: string) => deliver(key)
@@ -70,11 +82,21 @@ export function aFakeDb(txGot?: string[]): FakeDb {
     held.delete(key)
     deliver(key)
   }
-  const failWatch = (collection: string, id: string, error: unknown = new Error('watch lost')) => {
-    const watcher = watchers.get(`${collection}/${id}`)
+  const failWatch = (collection: string, id: string, index?: number, error: unknown = new Error('watch lost')) => {
+    const key = `${collection}/${id}`
+    const watcher = watchers.get(key)
     if (!watcher) return
-    watchers.delete(`${collection}/${id}`)
-    for (const lost of watcher.lost) lost(error)
+    // One listener that has failed is gone for that instance; the others on the document go on.
+    if (index !== undefined) {
+      const one = watcher[index]
+      if (!one) return
+      watcher.splice(index, 1)
+      one.lost(error)
+      if (watcher.length === 0) watchers.delete(key)
+      return
+    }
+    watchers.delete(key)
+    for (const one of watcher) one.lost(error)
   }
   let failNextWrite = false
   /** The read in flight: of one path, outside any transaction, begun while it is held, answering only when released and with what it had read at the time. */
@@ -183,16 +205,16 @@ export function aFakeDb(txGot?: string[]): FakeDb {
     holdCommitsOf,
     watch(collection, id, onData, onLost) {
       const key = `${collection}/${id}`
-      const watcher = watchers.get(key) ?? { tell: [], lost: [] }
+      const watcher = watchers.get(key) ?? []
       watchers.set(key, watcher)
-      watcher.tell.push(onData)
-      watcher.lost.push(onLost)
+      const one: Watch = { tell: onData, lost: onLost }
+      watcher.push(one)
       // The state as it is now, a moment later, as Firestore's first delivery: held like any other where the test holds it.
       deliver(key)
       return () => {
-        watcher.tell = watcher.tell.filter((one) => one !== onData)
-        watcher.lost = watcher.lost.filter((one) => one !== onLost)
-        if (watcher.tell.length === 0 && watchers.get(key) === watcher) watchers.delete(key)
+        const at = watcher.indexOf(one)
+        if (at !== -1) watcher.splice(at, 1)
+        if (watcher.length === 0 && watchers.get(key) === watcher) watchers.delete(key)
       }
     },
     collection(name: string) {

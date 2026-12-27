@@ -1,0 +1,67 @@
+import { LIVE_CLOSE, LIVE_LIMITS, type LiveEnd, type LiveServerMessage } from '../../../src/io/liveSession.ts'
+import { faultText } from '../http.ts'
+import { LEASE_MS, type LiveDeps, type Peer, type Room } from './liveAdmit.ts'
+import { renewLease } from './liveRecords.ts'
+
+/*
+ * What time ends, checked every few seconds on every instance: a link's own expiry, a session's minutes, a lease that
+ * has run out, a lease soon to, and a sign-in that ran out and was not renewed. Nothing here decides who may be where:
+ * it ends what has run its course and asks for what should be renewed.
+ */
+
+const MINUTE = 60_000
+const fault = (error: unknown) => console.error('live session fault', faultText(error))
+
+/** What the sweep needs of the sessions: the rooms, the clock's word through them, and the hub's own endings. */
+export type Sweeping = {
+  deps: LiveDeps
+  now: () => number
+  date: () => Date
+  rooms: Map<string, Room>
+  say(peer: Peer, message: LiveServerMessage): void
+  drop(peer: Peer, code: number, reason?: LiveEnd): void
+  closeRoom(room: Room): void
+  finish(room: Room, reason: LiveEnd, writerKey?: string, writeEnd?: boolean): Promise<void>
+  /** Ends a session whose lease has run out where it has run out still; false where it was renewed meanwhile. */
+  expireLease(room: Room): Promise<boolean>
+}
+
+/** Checks every room this instance holds against the time, and ends or renews what the time says. */
+export async function sweepRooms(hub: Sweeping): Promise<void> {
+  const { deps, now, date, rooms, say, drop, closeRoom, finish, expireLease } = hub
+  const at = now()
+  for (const room of [...rooms.values()]) {
+    if (!room.peers.size) {
+      closeRoom(room)
+      continue
+    }
+    // The link's own time ended: the sweep says so where the timer could not wait that long.
+    if (room.link && room.link.expiresAt.getTime() <= at && room.session && room.session.end === undefined) {
+      await finish(room, 'expired')
+      continue
+    }
+    const session = room.session
+    if (session && session.end === undefined) {
+      if (at - session.startedAt.getTime() >= LIVE_LIMITS.minutes * MINUTE) {
+        await finish(room, 'limit')
+        continue
+      }
+      // A lease that has run out is ended where it has run out still, by whichever instance notices: a renewal
+      // that landed meanwhile keeps the session, and this instance goes on to hear of it.
+      if (session.expiresAt.getTime() <= at && (await expireLease(room))) continue
+      const writer = [...room.peers].find((peer) => peer.role === 'writer')
+      if (writer && session.expiresAt.getTime() - at < LEASE_MS / 2) await renewLease(deps.db, room.id, writer.writer!, date(), LEASE_MS).catch(fault)
+    }
+    for (const peer of [...room.peers]) {
+      if (peer.tokenExp !== undefined && peer.who) {
+        if (peer.tokenExp <= at && peer.renewAt === undefined) {
+          peer.renewAt = at
+          say(peer, { type: 'renew' })
+        } else if (peer.renewAt !== undefined && at - peer.renewAt >= LIVE_LIMITS.renewSeconds * 1000) {
+          drop(peer, LIVE_CLOSE.unauthorized)
+        }
+      }
+      if (room.peers.has(peer) && peer.transport.pending() > LIVE_LIMITS.bufferBytes) drop(peer, LIVE_CLOSE.refused)
+    }
+  }
+}

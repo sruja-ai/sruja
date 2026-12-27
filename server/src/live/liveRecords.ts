@@ -147,18 +147,29 @@ function parseJson(text: string): unknown {
   }
 }
 
-/** What ends a session: the ring and the snapshot are left behind, and the documents go a day later. */
+/** What ends a session: the ring is cleared here and the snapshot is removed by the same transaction; the document goes a day later. */
 const endFields = (end: LiveEnd, now: Date): Record<string, unknown> => ({ end, endedAt: now, expiresAt: new Date(now.getTime() + DAY), wantBase: false, recentJson: '[]' })
 
-/** Keeps one frame for the writer that holds the session, or `'gone'` where it no longer does, or `'limit'` where this frame found the session past its limits and ended it. */
-export function writeFrame(db: LiveDb, linkId: string, writer: string, frame: KeptFrame, now: Date, leaseMs: number): Promise<'ok' | 'gone' | 'limit'> {
+/**
+ * Keeps one frame for the writer that holds the session, or `'gone'` where it no longer does, `'lease'` where its lease
+ * has run out and this frame ended it, or `'limit'` where this frame found the session past its limits and ended it.
+ * A frame never brings back a lease that has run out: the writer's instance stopped keeping it, and the session is ended
+ * here and now, as any instance would end it, with the snapshot removed in the same transaction.
+ */
+export function writeFrame(db: LiveDb, linkId: string, writer: string, frame: KeptFrame, now: Date, leaseMs: number): Promise<'ok' | 'gone' | 'lease' | 'limit'> {
   return db.runTransaction(async (tx) => {
     const doc = sessionDoc(db, linkId)
     const current = sessionOf((await tx.get(doc)).data?.())
     if (!current || current.writer !== writer || current.end !== undefined) return 'gone'
+    if (!isRunning(current, now)) {
+      await tx.update(doc, endFields('lease', now))
+      await tx.delete(baseDoc(db, linkId))
+      return 'lease'
+    }
     const count = current.count + 1
     if (count > LIVE_LIMITS.frames || now.getTime() - current.startedAt.getTime() >= LIVE_LIMITS.minutes * 60_000) {
       await tx.update(doc, endFields('limit', now))
+      await tx.delete(baseDoc(db, linkId))
       return 'limit'
     }
     const expiresAt = new Date(now.getTime() + leaseMs)
@@ -193,12 +204,15 @@ export function endSession(db: LiveDb, linkId: string, which: { writer?: string;
   }, 'single-read')
 }
 
-/** Moves the lease forward, only where the session is still the one this writer holds. */
+/**
+ * Moves the lease forward, only where the session is still the one this writer holds and its lease has not run out: a
+ * renewal after that would bring back a session every other instance is right to end.
+ */
 export function renewLease(db: LiveDb, linkId: string, writer: string, now: Date, leaseMs: number): Promise<boolean> {
   return db.runTransaction(async (tx) => {
     const doc = sessionDoc(db, linkId)
     const current = sessionOf((await tx.get(doc)).data?.())
-    if (!current || current.writer !== writer || current.end !== undefined) return false
+    if (!current || current.writer !== writer || !isRunning(current, now)) return false
     await tx.update(doc, { expiresAt: new Date(now.getTime() + leaseMs) })
     return true
   }, 'single-read')

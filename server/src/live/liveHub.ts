@@ -7,7 +7,8 @@ import { fromData, isLive, isSameLink } from '../shareDocs.ts'
 import { catchUp, mayStay } from './liveCatchUp.ts'
 import { LEASE_MS, NO_TRANSPORT, TIMING, admitJoin, admitStart, renew, type Admitting, type LiveCounts, type LiveDeps, type LiveTiming, type Peer, type Room } from './liveAdmit.ts'
 import { checkFrame, parseMessage, type KeptFrame } from './liveRules.ts'
-import { LIVE_COLLECTION, endSession, isRunning, readSession, renewLease, sessionOf, writeFrame, type LiveSession } from './liveRecords.ts'
+import { LIVE_COLLECTION, endSession, isRunning, readSession, sessionOf, writeFrame, type LiveSession } from './liveRecords.ts'
+import { sweepRooms } from './liveSweep.ts'
 import { refuseUpgrade, upgradeWebSocket } from './ws.ts'
 
 /*
@@ -28,7 +29,6 @@ export type { LiveCounts, LiveDeps, LiveTiming } from './liveAdmit.ts'
 
 const SOCKET_LIMIT = 500
 const PATH = /^\/s\/([A-Za-z0-9_-]{16})\/live$/
-const MINUTE = 60_000
 const fault = (error: unknown) => console.error('live session fault', faultText(error))
 
 export type LiveSessions = {
@@ -81,11 +81,16 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
     if (rooms.get(room.id) === room) rooms.delete(room.id)
   }
 
-  /** A watch of the room has failed for good: nothing it would have said can be relied on any more. */
+  /**
+   * A watch of the room has failed for good: nothing it would have said can be relied on any more. An instance that
+   * holds the writer ends its session. One that holds only readers ends nothing: the session is another instance's to
+   * write, and this instance's watch failing is no word against it. Its readers only lose this instance.
+   */
   const lost = (room: Room, what: string) => (error: unknown) => {
     console.error(`live watch of the ${what} lost`, faultText(error))
     if (!room.peers.size) return closeRoom(room)
-    endNow(room, 'fault')
+    const writer = [...room.peers].find((peer) => peer.role === 'writer' && peer.writer !== undefined)
+    endNow(room, 'fault', writer?.writer, writer !== undefined)
   }
 
   const roomFor = (id: string): Room => {
@@ -106,22 +111,25 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
   /**
    * Ends the session for every socket in the room, and writes the end where it is still running. Whoever gets there
    * first ends it. The session is named by the writer's key where one is given or held in the room, which needs no
-   * session the watch has told the room of; otherwise by the id of the session the watch did tell of.
+   * session the watch has told the room of; otherwise by the id of the session the watch did tell of. With `writeEnd`
+   * false nothing is written: where the end is already in the store, made under its own condition, or where this
+   * instance's trouble is no word against a session another instance writes.
    */
-  const finish = async (room: Room, reason: LiveEnd, writerKey?: string): Promise<void> => {
+  const finish = async (room: Room, reason: LiveEnd, writerKey?: string, writeEnd = true): Promise<void> => {
     const heldKey = writerKey ?? [...room.peers].find((peer) => peer.role === 'writer' && peer.writer !== undefined)?.writer
     if (room.finishing) {
       // The room has been ended by another path. A writer's key named now may belong to a session that path could not
       // see, made after it began: that session is ended here, and an end already written is left as it is.
-      if (writerKey !== undefined) await endSession(deps.db, room.id, { writer: writerKey }, reason, date()).catch(fault)
+      if (writeEnd && writerKey !== undefined) await endSession(deps.db, room.id, { writer: writerKey }, reason, date()).catch(fault)
       return
     }
     room.finishing = reason
     counts.ended++
     const session = room.session
-    const key = heldKey
-    if (key !== undefined) await endSession(deps.db, room.id, { writer: key }, reason, date()).catch(fault)
-    else if (session && session.end === undefined) await endSession(deps.db, room.id, { id: session.id }, reason, date()).catch(fault)
+    if (writeEnd) {
+      if (heldKey !== undefined) await endSession(deps.db, room.id, { writer: heldKey }, reason, date()).catch(fault)
+      else if (session && session.end === undefined) await endSession(deps.db, room.id, { id: session.id }, reason, date()).catch(fault)
+    }
     for (const peer of [...room.peers]) {
       room.peers.delete(peer)
       clearTimeout(peer.authTimer)
@@ -132,8 +140,22 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
   }
 
   /** Ends the room from a path that cannot await it. */
-  const endNow = (room: Room, reason: LiveEnd, writerKey?: string): void => {
-    finish(room, reason, writerKey).catch(fault)
+  const endNow = (room: Room, reason: LiveEnd, writerKey?: string, writeEnd = true): void => {
+    finish(room, reason, writerKey, writeEnd).catch(fault)
+  }
+
+  /**
+   * Ends a session whose lease has run out, only where it has run out still. The end is written under that condition,
+   * in the store, so a renewal that landed meanwhile is not undone on the word of what this instance last heard; where
+   * it has been renewed, nothing is ended and this instance waits to hear that.
+   */
+  const expireLease = async (room: Room): Promise<boolean> => {
+    const ended = await endSession(deps.db, room.id, { leaseOut: true }, 'lease', date()).catch((error: unknown) => {
+      fault(error)
+      return false
+    })
+    if (ended) await finish(room, 'lease', undefined, false)
+    return ended
   }
 
   /**
@@ -187,9 +209,8 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
     if (!bound) return
     if (session.end !== undefined) return finish(room, session.end)
     if (session.expiresAt.getTime() <= now()) {
-      // The writer's instance stopped renewing the lease, as a crash leaves it.
-      await endSession(deps.db, room.id, { leaseOut: true }, 'lease', date()).catch(fault)
-      return finish(room, 'lease')
+      // The writer's instance stopped renewing the lease, as a crash leaves it, or has renewed it since this was heard.
+      return void (await expireLease(room))
     }
     if (room.base && room.base.n !== session.baseN) room.base = undefined
     const writer = [...room.peers].find((peer) => peer.role === 'writer')
@@ -231,7 +252,8 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
           counts.frames++
           say(peer, { type: 'ack', n: kept.n })
         } else if (written === 'gone') drop(peer, LIVE_CLOSE.forbidden)
-        else await finish(peer.room, 'limit')
+        // Both ends were written by the frame's own transaction, under its own condition: the room is only told.
+        else await finish(peer.room, written, undefined, false)
       })
       .catch(fault)
   }
@@ -323,45 +345,14 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
     }
   }
 
-  async function sweep(): Promise<void> {
-    if (closed) return
-    const at = now()
-    for (const room of [...rooms.values()]) {
-      if (!room.peers.size) {
-        closeRoom(room)
-        continue
-      }
-      // The link's own time ended: the sweep says so where the timer could not wait that long.
-      if (room.link && room.link.expiresAt.getTime() <= at && room.session && room.session.end === undefined) {
-        await finish(room, 'expired')
-        continue
-      }
-      const session = room.session
-      if (session && session.end === undefined) {
-        if (at - session.startedAt.getTime() >= LIVE_LIMITS.minutes * MINUTE) {
-          await finish(room, 'limit')
-          continue
-        }
-        const writer = [...room.peers].find((peer) => peer.role === 'writer')
-        if (writer) {
-          if (session.expiresAt.getTime() - at < LEASE_MS / 2) await renewLease(deps.db, room.id, writer.writer!, date(), LEASE_MS).catch(fault)
-        } else if (session.expiresAt.getTime() <= at) {
-          await finish(room, 'lease')
-          continue
-        }
-      }
-      for (const peer of [...room.peers]) {
-        if (peer.tokenExp !== undefined && peer.who) {
-          if (peer.tokenExp <= at && peer.renewAt === undefined) {
-            peer.renewAt = at
-            say(peer, { type: 'renew' })
-          } else if (peer.renewAt !== undefined && at - peer.renewAt >= LIVE_LIMITS.renewSeconds * 1000) {
-            drop(peer, LIVE_CLOSE.unauthorized)
-          }
-        }
-        if (room.peers.has(peer) && peer.transport.pending() > LIVE_LIMITS.bufferBytes) drop(peer, LIVE_CLOSE.refused)
-      }
-    }
+  /** The sweep under way, if any, so that stopping waits for it rather than pull the store from under it. */
+  let sweeping: Promise<void> | undefined
+  const sweep = (): Promise<void> => {
+    const run: Promise<void> = sweepRooms({ deps, now, date, rooms, say, drop, closeRoom, finish, expireLease }).finally(() => {
+      if (sweeping === run) sweeping = undefined
+    })
+    sweeping = run
+    return run
   }
 
   return {
@@ -370,8 +361,15 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
     async close() {
       closed = true
       clearInterval(interval)
+      // A sweep already under way finishes against a store that is still there.
+      if (sweeping) await sweeping.catch(() => {})
       for (const room of [...rooms.values()]) {
-        if (room.session && room.session.end === undefined) await endSession(deps.db, room.id, { id: room.session.id }, 'shutdown', date()).catch(fault)
+        // Marked first, so that the watch's echo of the end written below starts nothing that would outlive this stop.
+        room.finishing = 'shutdown'
+        // Only a session this instance writes is ended by its stopping. Readers alone are told and let go: the session
+        // they were reading is another instance's, and goes on there.
+        const writer = [...room.peers].find((peer) => peer.role === 'writer' && peer.writer !== undefined)
+        if (writer) await endSession(deps.db, room.id, { writer: writer.writer }, 'shutdown', date()).catch(fault)
         for (const peer of [...room.peers]) {
           room.peers.delete(peer)
           say(peer, { type: 'ended', reason: 'shutdown' })

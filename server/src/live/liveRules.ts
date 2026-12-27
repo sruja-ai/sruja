@@ -14,7 +14,8 @@ export type KeptFrame = { ok: true; n: number; snapshot?: string; changes?: Live
 export type FrameCheck = KeptFrame | { ok: false; reason: LiveRefusal; n?: number; kept?: number }
 
 const isFields = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
-const isText = (value: unknown, max: number): value is string => typeof value === 'string' && value !== '' && value.length <= max
+/** A non-empty text within `max` bytes as it travels: a character of several bytes counts for all of them. */
+const isText = (value: unknown, max: number): value is string => typeof value === 'string' && value !== '' && utf8Bytes(value) <= max
 /** A Firebase ID token is under two kilobytes; a link's time and a session's id are far shorter. */
 const TOKEN_MAX = 4096
 const WORD_MAX = 64

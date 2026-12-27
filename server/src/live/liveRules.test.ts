@@ -22,6 +22,8 @@ describe('reading a message', () => {
       JSON.stringify({ type: 'start', token: 1, linkMadeAt: 'x' }),
       JSON.stringify({ type: 'start', token: '', linkMadeAt: 'x' }),
       JSON.stringify({ type: 'start', token: 'x'.repeat(5000), linkMadeAt: 'x' }),
+      // Three thousand characters of two bytes each: within the bound by count, past it by bytes.
+      JSON.stringify({ type: 'start', token: 'é'.repeat(3000), linkMadeAt: 'x' }),
       JSON.stringify({ type: 'join', token: 't', linkMadeAt: 'x', session: 3 }),
       JSON.stringify({ type: 'frame', n: '1' }),
       JSON.stringify({ type: 'frame' }),

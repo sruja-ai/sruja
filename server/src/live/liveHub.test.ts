@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { LIVE_CLOSE, type LiveRefusal } from '../../../src/io/liveSession.ts'
+import { LIVE_CLOSE, LIVE_LIMITS, type LiveRefusal } from '../../../src/io/liveSession.ts'
 import { DIAGRAM, ORIGIN, SNAPSHOT, liveWorld, rawConnect, rawUpgrade, settle, waitFor, type LiveWorld } from '../../test/liveWorld.ts'
 
 /*
@@ -348,11 +348,19 @@ describe('the life of a session', () => {
   })
 
   it('asks for a fresh sign-in when the token runs out, and closes a socket that does not answer', async () => {
+    // The writer's instance keeps renewing the lease as the clock moves, a heartbeat at a time.
+    const advance = async (ms: number) => {
+      while (ms > 0) {
+        const by = Math.min(LIVE_LIMITS.heartbeatSeconds * 1000, ms)
+        world.wait(by)
+        ms -= by
+        await world.sweep()
+      }
+    }
     // A sign-in that was made fifty minutes ago runs out ten minutes into the session.
     world.signUp('ben', { tokenExp: world.now() / 1000 + 600 })
     const { owner, reader } = await ownerAndReader(world)
-    world.wait(601_000)
-    await world.sweep()
+    await advance(601_000)
     expect(await reader.next('renew')).toEqual({ type: 'renew' })
     world.people.get('ben')!.tokenExp = world.now() / 1000 + 600
     reader.send({ type: 'renew', token: 'ben' })
@@ -363,16 +371,15 @@ describe('the life of a session', () => {
     await silent.opened
     silent.join(world.madeAt)
     await silent.next('joined')
-    world.wait(601_000)
-    await world.sweep()
+    await advance(601_000)
     expect(await silent.next('renew')).toEqual({ type: 'renew' })
     expect(await reader.next('renew')).toEqual({ type: 'renew' })
     world.people.get('ben')!.tokenExp = world.now() / 1000 + 600
+    const verified = world.verified.length
     reader.send({ type: 'renew', token: 'ben' })
-    // The renew goes over a real socket: give it a moment to be read before the clock moves on.
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    world.wait(60_000)
-    await world.sweep()
+    // The renew goes over a real socket: the clock moves on only once the service has verified the fresh sign-in.
+    await waitFor(() => world.verified.length > verified)
+    await advance(60_000)
     expect((await silent.closed).code).toBe(LIVE_CLOSE.unauthorized)
     owner.send({ type: 'frame', n: 3, changes: [] })
     expect((await reader.next('changes')).n).toBe(3)
@@ -603,6 +610,7 @@ describe('what the review found', () => {
     expect((await reader.closed).code).toBe(LIVE_CLOSE.ended)
     expect((await owner.closed).code).toBe(LIVE_CLOSE.ended)
     expect(await sessionDoc()).toMatchObject({ end: 'fault' })
+    expect((await world.db.collection('liveSessions').doc(`${world.id}:base`).get()).exists).toBe(false)
     expect(world.hubs[0]!.size()).toBe(0)
 
     const again = await ownerWithSnapshot()
@@ -829,5 +837,100 @@ describe('what the recheck found', () => {
     expect(world.hubs[0]!.size()).toBe(0)
     const next = await start('ana')
     expect((await next.next('started')).type).toBe('started')
+  })
+})
+
+describe('what the preserved fixes add', () => {
+  let world: LiveWorld
+  afterEach(async () => {
+    await world?.close()
+  })
+  const sessionKey = (id: string) => `liveSessions/${id}`
+  const stored = async (where: LiveWorld) => (await where.db.collection('liveSessions').doc(where.id).get()).data?.()
+  const startedWithSnapshot = async (where: LiveWorld, instance = 0) => {
+    const owner = where.connect('ana', instance)
+    await owner.opened
+    owner.start(where.madeAt)
+    await owner.next('started')
+    owner.send({ type: 'frame', n: 1, snapshot: SNAPSHOT })
+    await owner.next('ack')
+    return owner
+  }
+  const joinedReader = async (where: LiveWorld, instance = 1) => {
+    const reader = where.connect('ben', instance)
+    await reader.opened
+    reader.join(where.madeAt)
+    await reader.next('joined')
+    await reader.next('snapshot')
+    return reader
+  }
+
+  it('shutting down an instance that holds only readers leaves the session running on the writer’s instance', async () => {
+    world = await liveWorld('named', { instances: 2 })
+    const owner = await startedWithSnapshot(world, 0)
+    const reader = await joinedReader(world, 1)
+    await world.hubs[1]!.close()
+    expect(await reader.next('ended')).toEqual({ type: 'ended', reason: 'shutdown' })
+    expect((await reader.closed).code).toBe(1001)
+    expect(await stored(world)).not.toHaveProperty('end')
+    owner.send({ type: 'frame', n: 2, changes: [{ op: 'move', layout: { a: { x: 2, y: 2, w: 200, h: 64 } } }] })
+    expect(await owner.next('ack')).toEqual({ type: 'ack', n: 2 })
+    expect(await stored(world)).toMatchObject({ n: 2 })
+  })
+
+  it('closes its readers, and ends nothing, when a watch fails on an instance that holds only readers', async () => {
+    world = await liveWorld('named', { instances: 2 })
+    const owner = await startedWithSnapshot(world, 0)
+    const reader = await joinedReader(world, 1)
+    // The second listener on the link is the reader instance's: it fails for good, and only it.
+    world.linkDb.failWatch('shares', world.id, 1)
+    expect(await reader.next('ended')).toEqual({ type: 'ended', reason: 'fault' })
+    expect((await reader.closed).code).toBe(LIVE_CLOSE.ended)
+    expect(await stored(world)).not.toHaveProperty('end')
+    expect(world.hubs[0]!.size()).toBe(1)
+    owner.send({ type: 'frame', n: 2, changes: [{ op: 'move', layout: { a: { x: 2, y: 2, w: 200, h: 64 } } }] })
+    expect(await owner.next('ack')).toEqual({ type: 'ack', n: 2 })
+    expect(await stored(world)).toMatchObject({ n: 2 })
+    // The session's watch failing there ends nothing either.
+    const again = await joinedReader(world, 1)
+    world.db.failWatch('liveSessions', world.id, 1)
+    expect(await again.next('ended')).toEqual({ type: 'ended', reason: 'fault' })
+    expect(await stored(world)).not.toHaveProperty('end')
+  })
+
+  it('ends the session when a frame arrives after its lease ran out, instead of bringing it back, and the owner starts again at once', async () => {
+    world = await liveWorld('named')
+    const owner = await startedWithSnapshot(world, 0)
+    // No heartbeat renewed the lease while the clock moved past it.
+    world.wait(LIVE_LIMITS.leaseSeconds * 1000 + 1)
+    owner.send({ type: 'frame', n: 2, changes: [{ op: 'move', layout: { a: { x: 2, y: 2, w: 200, h: 64 } } }] })
+    expect(await owner.next('ended')).toEqual({ type: 'ended', reason: 'lease' })
+    expect((await owner.closed).code).toBe(LIVE_CLOSE.ended)
+    expect(await stored(world)).toMatchObject({ end: 'lease', n: 1, recentJson: '[]' })
+    expect((await world.db.collection('liveSessions').doc(`${world.id}:base`).get()).exists).toBe(false)
+    const next = await startedWithSnapshot(world, 0)
+    expect(next.messages).toEqual([])
+  })
+
+  it('does not end, from an instance that holds only readers, a session the writer renewed meanwhile', async () => {
+    world = await liveWorld('named', { instances: 2 })
+    const owner = await startedWithSnapshot(world, 0)
+    const reader = await joinedReader(world, 1)
+    // The reader's instance stops hearing of the session, as a slow watch would.
+    world.db.held.add(`${sessionKey(world.id)}#1`)
+    world.wait(50_000)
+    await world.hubs[0]!.sweep()
+    const renewed = await stored(world)
+    expect((renewed!.expiresAt as Date).getTime()).toBe(world.now() + LIVE_LIMITS.leaseSeconds * 1000)
+    expect(renewed).not.toHaveProperty('end')
+    // What the reader's instance last heard is a lease about to run out. Time passes it there, not in the store.
+    world.wait(45_000)
+    await world.hubs[1]!.sweep()
+    expect(await stored(world)).toEqual(renewed)
+    expect(world.hubs[1]!.size()).toBe(1)
+    world.db.release(`${sessionKey(world.id)}#1`)
+    owner.send({ type: 'frame', n: 2, changes: [{ op: 'move', layout: { a: { x: 2, y: 2, w: 200, h: 64 } } }] })
+    expect(await owner.next('ack')).toEqual({ type: 'ack', n: 2 })
+    expect((await reader.next('changes')).n).toBe(2)
   })
 })

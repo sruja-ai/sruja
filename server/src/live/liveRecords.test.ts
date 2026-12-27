@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { LIVE_LIMITS, type LiveChange } from '../../../src/io/liveSession.ts'
+import { SHARE_MAX_BYTES } from '../../../src/io/shareProtocol.ts'
 import { aFakeDb } from '../../test/shareDb.ts'
 import { LIVE_COLLECTION, askForSnapshot, endSession, readBase, readSession, renewLease, sessionOf, startSession, writeFrame } from './liveRecords.ts'
 
@@ -61,7 +62,7 @@ describe('the session documents', () => {
   })
 
   it('keeps a snapshot as the base of its own document and the last ring of changes after it, and ends a session past its limits', async () => {
-    const { start, frame, stored, base, wait, db } = await world()
+    const { start, frame, stored, base, wait, db, now } = await world()
     await start('writer-1')
     expect(await frame('writer-1', snapshot(1))).toBe('ok')
     for (let n = 2; n <= 20; n++) expect(await frame('writer-1', changes(n))).toBe('ok')
@@ -78,10 +79,13 @@ describe('the session documents', () => {
     expect(await frame('writer-1', snapshot(21))).toBe('ok')
     expect(await stored()).toMatchObject({ n: 21, baseN: 21, count: 21, recentJson: '[]' })
     expect(await base()).toMatchObject({ n: 21, baseJson: '{"version":1,"n":21}' })
-    // Past its minutes, the next frame ends the session instead of being kept.
+    // Past its minutes, the next frame ends the session instead of being kept, and leaves no snapshot behind. The lease
+    // is moved forward first, as a writer's instance keeps it: an ended lease is a session ended for another reason.
     wait(LIVE_LIMITS.minutes * 60_000)
+    await db.collection(LIVE_COLLECTION).doc(LINK).set({ ...(await stored()), expiresAt: new Date(now().getTime() + lease) })
     expect(await frame('writer-1', changes(22))).toBe('limit')
     expect(await stored()).toMatchObject({ end: 'limit', endedAt: new Date(START + LIVE_LIMITS.minutes * 60_000), n: 21, recentJson: '[]' })
+    expect(await base()).toBeUndefined()
   })
 
   it('keeps the ring within a bound of bytes as well as of frames, so the watched document stays small', async () => {
@@ -105,14 +109,47 @@ describe('the session documents', () => {
     expect(Buffer.byteLength((await stored())!.recentJson as string, 'utf8')).toBeLessThanOrEqual(LIVE_LIMITS.ringBytes)
   })
 
-  it('ends a session at its limit of frames', async () => {
-    const { start, frame, stored, db } = await world()
+  it('ends a session at its limit of frames, leaving no snapshot behind', async () => {
+    const { start, frame, stored, base, db } = await world()
     await start('writer-1')
     await frame('writer-1', snapshot(1))
     // The count is written on the document, so the limit is reached without sending every frame.
     await db.collection(LIVE_COLLECTION).doc(LINK).set({ ...(await stored()), count: LIVE_LIMITS.frames })
     expect(await frame('writer-1', changes(2))).toBe('limit')
     expect(await stored()).toMatchObject({ end: 'limit', n: 1 })
+    expect(await base()).toBeUndefined()
+  })
+
+  it('does not revive a session whose lease ran out', async () => {
+    const { db, start, frame, stored, base, wait, now } = await world()
+    const session = (await start('writer-1')) as { id: string }
+    await frame('writer-1', snapshot(1))
+    wait(lease + 1)
+    // Neither a renewal nor a frame brings back a lease that has run out: the writer's instance stopped keeping it.
+    const before = await stored()
+    expect(await renewLease(db, LINK, 'writer-1', now(), lease)).toBe(false)
+    expect(await stored()).toEqual(before)
+    expect(await frame('writer-1', changes(2))).toBe('lease')
+    expect(await stored()).toMatchObject({ id: session.id, end: 'lease', endedAt: now(), n: 1, recentJson: '[]' })
+    expect(await base()).toBeUndefined()
+    expect(await renewLease(db, LINK, 'writer-1', now(), lease)).toBe(false)
+    expect(await frame('writer-1', changes(2))).toBe('gone')
+  })
+
+  it('keeps the largest snapshot and the largest ring of changes under Firestore’s one-megabyte document limit', async () => {
+    const { start, frame, stored, base } = await world()
+    await start('writer-1')
+    // A character of three bytes: the largest snapshot the service accepts, in bytes.
+    const snapshotJson = JSON.stringify({ nodes: [{ id: 'a', name: '你'.repeat(Math.floor((SHARE_MAX_BYTES - 100) / 3)) }] })
+    expect(Buffer.byteLength(snapshotJson, 'utf8')).toBeLessThanOrEqual(SHARE_MAX_BYTES)
+    expect(await frame('writer-1', { ok: true, n: 1, snapshot: snapshotJson })).toBe('ok')
+    expect(Buffer.byteLength(JSON.stringify(await base()), 'utf8')).toBeLessThan(1024 * 1024)
+    // And the largest changes, as many as the ring keeps: the session document stays small under its own bound.
+    const biggest = [{ op: 'edit', node: { id: 'a', name: '你'.repeat(Math.floor((LIVE_LIMITS.changesBytes - 100) / 3)) } }] as LiveChange[]
+    expect(Buffer.byteLength(JSON.stringify(biggest), 'utf8')).toBeLessThanOrEqual(LIVE_LIMITS.changesBytes)
+    for (let n = 2; n <= LIVE_LIMITS.ring + 1; n++) expect(await frame('writer-1', { ok: true, n, changes: biggest })).toBe('ok')
+    expect(Buffer.byteLength(JSON.stringify(await stored()), 'utf8')).toBeLessThan(1024 * 1024)
+    expect(Buffer.byteLength((await stored())!.recentJson as string, 'utf8')).toBeLessThanOrEqual(LIVE_LIMITS.ringBytes)
   })
 
   it('ends only for the writer, or for a lease that ran out, and leaves no diagram behind', async () => {

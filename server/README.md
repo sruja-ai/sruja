@@ -633,12 +633,20 @@ skipped a delivery, is brought up to date by the kept changes; where they no lon
 (`{"type":"snapshot-please","after":k}`).
 
 A watch that fails for good delivers nothing more, and what it last said is worth nothing after that. So an instance
-whose watch of a link or a session is lost ends the rooms that watched it (`fault`), writing the end where it can,
-rather than go on delivering to people it can no longer vouch for.
+whose watch of a link or a session is lost ends the rooms that watched it, telling every socket `fault`, rather than go
+on delivering to people it can no longer vouch for. What it writes is another matter. An instance that holds the writer
+ends its session, and writes the end. An instance that holds only readers writes nothing: the session is another
+instance's to write, and this instance's trouble is no word against it. Its readers are told and let go, and the session
+goes on where it is written. The same holds for an instance stopping: the sessions it writes end with it (`shutdown`),
+and the readers it holds are let go, while the session they were reading goes on.
 
-**Lease.** The writer's instance moves `expiresAt` forward every thirty seconds, and with every frame. After ninety
-seconds without that, as a crashed instance leaves it, the next instance to notice ends the session (`lease`) and the
-owner may start another. A session ends by its minutes or frames at `limit`.
+**Lease.** The writer's instance moves `expiresAt` forward every thirty seconds, and with every frame. A lease that has
+run out is not brought back: neither a renewal nor a frame after it revives the session, and a frame after it ends the
+session (`lease`) in the frame's own transaction, which removes the snapshot too. Whichever instance notices a lease
+that has run out ends the session, under the condition, written in the store, that it has run out still: a renewal that
+landed meanwhile is not undone on the word of what that instance last heard, and the owner may start another session
+only once the lease has truly gone. A session ends by its minutes or frames at `limit`, the snapshot removed in the same
+transaction as the end.
 
 **Cost.** A join is one token check, two reads in one round trip (the session and its snapshot), two more of the link
 to ask again who may open it, and the two watches per link per instance. A frame is one transaction on the writer's

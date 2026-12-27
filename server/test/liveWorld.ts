@@ -154,7 +154,10 @@ export async function liveWorld(audience: 'named' | 'workspace' = 'named', { ins
       },
     }
   }
+  /** Every token the service has been asked to verify, so a test can wait for a sign-in to be read. */
+  const verified: string[] = []
   const verifyFirebase = async (token: string): Promise<Who | null> => {
+    verified.push(token)
     const who = people.get(token)
     if (signInGate) {
       signInGate.asked++
@@ -209,7 +212,7 @@ export async function liveWorld(audience: 'named' | 'workspace' = 'named', { ins
     await Promise.all(hubs.map((hub) => hub.close()))
     await Promise.all(servers.map((server) => new Promise<void>((resolve) => server.close(() => resolve()))))
   }
-  return { id, db, linkDb, records, env, hubs, servers, people, signUp, holdSignIns, call, config, access, publish, addReader, madeAt, connect, port, sweep, close, wait: (ms: number) => { at += ms }, now: () => at }
+  return { id, db, linkDb, records, env, hubs, servers, people, verified, signUp, holdSignIns, call, config, access, publish, addReader, madeAt, connect, port, sweep, close, wait: (ms: number) => { at += ms }, now: () => at }
 }
 
 export type LiveWorld = Awaited<ReturnType<typeof liveWorld>>
