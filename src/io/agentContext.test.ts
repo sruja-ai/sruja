@@ -6,7 +6,15 @@ import type { Policy } from '../rules/policyFormat.ts'
 import type { Question } from '../rules/engine.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import type { Model } from '../model/types.ts'
-import { blockAgentContext, flowAgentContext, questionAgentContext } from './agentContext.ts'
+import {
+  acceptedDecisionsFor,
+  aspectOwnersOf,
+  blockAgentContext,
+  flowAgentContext,
+  ownerOfBlock,
+  questionAgentContext,
+  unconfirmedFactsOf,
+} from './agentContext.ts'
 
 const policy: Policy = {
   schemaVersion: 1, id: 'risk', name: 'Backups', version: '1', maintainer: 'Risk', description: '',
@@ -184,4 +192,49 @@ it('bounds free text, labels untrusted input and omits links even in decision te
   expect(text).not.toContain('private?q')
   expect(text.length).toBeLessThanOrEqual(6000)
   expect(text.split('\n').every(line => line.length <= 240)).toBe(true)
+})
+
+describe('shared structured context readers', () => {
+  it('filters accepted decisions for targets and whole diagram, omits superseded and unsafe links', () => {
+    const decided: Model = {
+      ...withPolicy,
+      decisions: [
+        { id: 'd1', target: 'api', status: 'accepted', statement: 'Use idempotency keys.', date: '2026-01-15', link: 'https://adr.example/001' },
+        { id: 'd2', target: 'api', status: 'superseded', statement: 'Post straight to the bank.', date: '2025-11-01', link: 'https://adr.example/000' },
+        { id: 'd3', target: 'diagram', status: 'accepted', statement: 'Keep one ledger per region.', date: '2026-02-01', link: 'javascript:alert(1)' },
+        { id: 'd4', target: 'ledger', status: 'accepted', statement: 'Keep seven years.' },
+      ],
+    }
+    expect(acceptedDecisionsFor(decided, ['api'])).toEqual([
+      { id: 'd1', target: 'api', scope: 'target', statement: 'Use idempotency keys.', date: '2026-01-15', link: 'https://adr.example/001' },
+      { id: 'd3', target: 'diagram', scope: 'diagram', statement: 'Keep one ledger per region.', date: '2026-02-01' },
+    ])
+    expect(acceptedDecisionsFor(decided, ['api'], { includeDiagram: false }).map(d => d.id)).toEqual(['d1'])
+    expect(acceptedDecisionsFor(decided, [], { all: true }).map(d => d.id)).toEqual(['d1', 'd3', 'd4'])
+    const withCreds: Model = {
+      ...withPolicy,
+      decisions: [{ id: 'd5', target: 'api', status: 'accepted', statement: 'Private link.', link: 'https://user:pass@adr.example/005' }],
+    }
+    expect(acceptedDecisionsFor(withCreds, ['api'], { safeLink: (url) => !url.includes('@') })).toEqual([
+      { id: 'd5', target: 'api', scope: 'target', statement: 'Private link.' },
+    ])
+  })
+
+  it('resolves component owners, aspect owners, and unconfirmed facts without exposing values', () => {
+    const withAspects: Model = {
+      ...withPolicy,
+      responsibilities: [
+        { aspect: 'security', responsible: 'Platform team' },
+        { aspect: '', responsible: 'Ignored' },
+      ],
+    }
+    expect(ownerOfBlock(withAspects, 'api')).toEqual({ value: 'Payments team', source: { kind: 'block' } })
+    expect(ownerOfBlock(withAspects, 'inside')).toEqual({ value: 'Payments team', source: { kind: 'group', id: 'group', name: 'Payments' } })
+    expect(ownerOfBlock(withAspects, 'web')).toBeUndefined()
+    expect(aspectOwnersOf(withAspects)).toEqual([{ aspect: 'security', responsible: 'Platform team' }])
+    expect(unconfirmedFactsOf(withAspects.nodes.find(n => n.id === 'api')!, 'block')).toEqual([
+      { target: 'api', targetKind: 'block', property: 'instances', origin: 'inferred' },
+    ])
+    expect(unconfirmedFactsOf(withAspects.nodes.find(n => n.id === 'ledger')!, 'block')).toEqual([])
+  })
 })

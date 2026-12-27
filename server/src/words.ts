@@ -22,13 +22,16 @@ export function same(one: string, another: string): boolean {
 export const HOOK_HOSTS = ['chat.googleapis.com', 'hooks.slack.com']
 export const HOOK_SUFFIXES = ['.webhook.office.com', '.logic.azure.com']
 
-/** Whether a webhook url is one the service will ever post to: it must parse as https, and its host must be named or sit under a named suffix. */
+/** Whether a webhook url is one the service will ever post to: it must parse as https, name no port, and its host must be named or sit under a named suffix. */
 export function hookHostOk(url: string): boolean {
   try {
     const asked = new URL(url)
     // A channel is spoken to over https alone: an allowed host over plain http would send the webhook's secret
     // path, and whatever the publish says beside it, in the clear.
     if (asked.protocol !== 'https:') return false
+    // The default port alone: URL parsing leaves `port` empty for it, so anything else is a connection the service
+    // should not open on a host it trusts.
+    if (asked.port !== '') return false
     const host = asked.hostname
     return HOOK_HOSTS.some((one) => host === one) || HOOK_SUFFIXES.some((one) => host.endsWith(one))
   } catch {

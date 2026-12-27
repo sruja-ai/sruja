@@ -1,6 +1,7 @@
 import { jsxDEV } from 'react/jsx-dev-runtime'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MAX_RESOURCE_FILE_BYTES } from '../io/resources/resourceFile.ts'
 import { outlineKinds } from '../model/fromOutline.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
@@ -594,5 +595,52 @@ describe('outline connections', () => {
     expect(html).toContain('value="reads" selected=""')
     expect(html).toContain('value="unspecified" selected=""')
     expect(html).not.toContain('value="sends" selected=""')
+  })
+})
+
+describe('the deployed file size bound in DescribeSheet', () => {
+  type FileInput = { id?: string; onChange?: (event: { target: { value: string; files?: File[] } }) => void }
+
+  beforeEach(() => {
+    vi.stubGlobal('document', Object.assign(new EventTarget(), { getElementById: vi.fn(() => null), querySelector: vi.fn(() => null) }))
+    useDiagram.setState(createInitialState(), true)
+    useDiagram.setState({ model: model([]) })
+    useUi.setState({ describing: true, toasts: [] })
+  })
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('refuses a deployed file over 5 MiB before calling text() and stays usable for a smaller file', async () => {
+    const view = sheet()
+    view.press('From deployed file')
+    const choose = (file: File) => {
+      const input = vi.mocked(jsxDEV).mock.calls
+        .flatMap(([type, props]) => (type === 'input' ? [props as FileInput] : []))
+        .find((props) => props.id === 'describe-deployed-file')
+      if (!input?.onChange) throw new Error('Missing input describe-deployed-file')
+      const target = { value: file.name, files: [file] }
+      input.onChange({ target })
+      expect(target.value).toBe('')
+    }
+
+    const huge = new File([new Uint8Array(MAX_RESOURCE_FILE_BYTES + 1)], 'huge-compose.yml')
+    const read = vi.spyOn(huge, 'text')
+    choose(huge)
+
+    await vi.waitFor(() => {
+      const html = view.draw()
+      expect(html).toContain('role="status"')
+      expect(html).toContain('&quot;huge-compose.yml&quot; is larger than 5 MiB.')
+      expect(html).toContain('Open a smaller file.')
+    }, { interval: 5 })
+    expect(read).not.toHaveBeenCalled()
+    expect(useUi.getState().describing).toBe(true)
+
+    choose(new File(['services:\n  web:\n    image: nginx\n'], 'web.yml'))
+    await vi.waitFor(() => {
+      const html = view.draw()
+      expect(html).toContain('Chosen: web.yml (change…)')
+      expect(html).not.toContain('is larger than 5 MiB.')
+    }, { interval: 5 })
   })
 })

@@ -1,3 +1,10 @@
+import {
+  acceptedDecisionsFor,
+  aspectOwnersOf,
+  ownerOfBlock,
+  unconfirmedFactsOf,
+  type AcceptedDecisionRecord,
+} from '../../src/io/agentContext.ts'
 import { resolveOpens } from '../../src/io/migrate.ts'
 import { parseDrawingValue } from '../../src/io/parseDrawing.ts'
 import { DEFAULT_VIEWPORT, type StoredDiagram } from '../../src/io/storage.ts'
@@ -7,11 +14,11 @@ import { plainAboutOf, resolvedAboutOf } from '../../src/model/about.ts'
 import { flowsOf, stepsOf } from '../../src/model/flows.ts'
 import { isRecord } from '../../src/model/guards.ts'
 import { standInRef } from '../../src/model/standIn.ts'
-import type { Model, ModelNode, Step } from '../../src/model/types.ts'
+import type { Model, ModelEdge, ModelNode, Step } from '../../src/model/types.ts'
 import { blockRowsOf, systemContextOf } from '../../src/panels/systemOverview.ts'
 import { describeLeftOut, packsFor, type Registry } from '../../src/packs/registry.ts'
 import { contextLinks, flowParticipants } from './contextLinks.ts'
-import type { ContextArgs } from './contextArgs.ts'
+import { webLink, type ContextArgs } from './contextArgs.ts'
 import { drawingValue } from './drawingValue.ts'
 import { TRUST } from './mcp/contract.ts'
 import { InputError, readSourceFile, textOf } from './readInput.ts'
@@ -19,6 +26,46 @@ import { InputError, readSourceFile, textOf } from './readInput.ts'
 export class StaleContext extends InputError {}
 const PAGE_BYTES = 64 * 1024
 const PAGE_ITEMS = 50
+const MAX_DECISION_STATEMENT = 2048
+
+function decisionItem(diagram: string, system: string, decision: AcceptedDecisionRecord) {
+  const truncated = decision.statement.length > MAX_DECISION_STATEMENT
+  const statement = truncated ? decision.statement.slice(0, MAX_DECISION_STATEMENT).replace(/[\uD800-\uDBFF]$/, '') : decision.statement
+  return {
+    kind: 'decision', diagram, system, id: decision.id, target: decision.target, scope: decision.scope, statement,
+    ...(decision.date !== undefined ? { date: decision.date } : {}),
+    ...(decision.link !== undefined ? { link: decision.link } : {}),
+    ...(truncated ? { truncated: true } : {}),
+  }
+}
+
+function componentOwnerItem(drawing: StoredDiagram, node: ModelNode) {
+  const resolved = ownerOfBlock(drawing.model, node.id)
+  return {
+    kind: 'owner', diagram: drawing.id, system: drawing.systemId, scope: 'component', id: node.id, name: node.name,
+    owner: resolved?.value ?? 'unknown',
+    ...(resolved ? { source: resolved.source } : {}),
+  }
+}
+
+function* aspectOwnerItems(drawing: StoredDiagram) {
+  for (const { aspect, responsible } of aspectOwnersOf(drawing.model)) {
+    yield { kind: 'owner', diagram: drawing.id, system: drawing.systemId, scope: 'aspect', aspect, owner: responsible }
+  }
+}
+
+function* unconfirmedItems(drawing: StoredDiagram, nodes: readonly ModelNode[], edges: readonly ModelEdge[]) {
+  for (const node of nodes) {
+    for (const fact of unconfirmedFactsOf(node, 'block')) {
+      yield { kind: 'unconfirmed', diagram: drawing.id, system: drawing.systemId, ...fact }
+    }
+  }
+  for (const edge of edges) {
+    for (const fact of unconfirmedFactsOf(edge, 'connection')) {
+      yield { kind: 'unconfirmed', diagram: drawing.id, system: drawing.systemId, ...fact }
+    }
+  }
+}
 
 function component(diagram: string, model: Model, node: ModelNode, detail = false) {
   const resolved = resolvedAboutOf(model, node.id)
@@ -31,28 +78,60 @@ function component(diagram: string, model: Model, node: ModelNode, detail = fals
 }
 
 function* neighbors(drawing: StoredDiagram, node: ModelNode) {
-  const { model, id: diagram } = drawing
+  const { model, id: diagram, systemId: system } = drawing
   yield { ...component(diagram, model, node, true), notes: node.notes, constraints: isRecord(node.props) ? node.props : {}, evidence: node.evidence }
+  const incident: ModelEdge[] = []
   for (const edge of model.edges) {
     if (edge.from !== node.id && edge.to !== node.id) continue
+    incident.push(edge)
     const { id, from, to, label, props, evidence } = edge
     yield {
       kind: from === to ? 'self-loop' : from === node.id ? 'dependency' : 'caller',
       diagram, id, from, to, label, call: props.call ?? null, constraints: props, evidence,
     }
   }
+  const targets = [node.id, ...incident.map(edge => edge.id)]
+  for (const decision of acceptedDecisionsFor(model, targets, { includeDiagram: true, safeLink: webLink })) {
+    yield decisionItem(diagram, system, decision)
+  }
+  yield componentOwnerItem(drawing, node)
+  yield* aspectOwnerItems(drawing)
+  yield* unconfirmedItems(drawing, [node], incident)
 }
 
 function* journey(home: StoredDiagram, id: string, drawings: StoredDiagram[]) {
   const flow = flowsOf(home.model).find(item => item.id === id)!
+  const byId = new Map(drawings.map(d => [d.id, d]))
   const edges = new Map(drawings.map(d => [d.id, new Map(d.model.edges.map(edge => [edge.id, edge]))]))
+  const touched = new Map<string, { blocks: Set<string>; edges: Set<string> }>([[home.id, { blocks: new Set(), edges: new Set() }]])
   function record(step: Step): Record<string, unknown> {
     const diagram = step.diagram ?? home.id
+    const scope = touched.get(diagram) ?? { blocks: new Set<string>(), edges: new Set<string>() }
+    touched.set(diagram, scope)
+    for (const blockId of [...(step.nodes ?? []), ...(step.failedNodes ?? [])]) scope.blocks.add(blockId)
     const edge = step.edge === undefined ? undefined : edges.get(diagram)?.get(step.edge)
+    if (edge) {
+      scope.edges.add(edge.id)
+      scope.blocks.add(edge.from)
+      scope.blocks.add(edge.to)
+    }
     return { ...step, kind: 'step', diagram, from: edge?.from, to: edge?.to, parallel: step.parallel?.map(record) }
   }
   for (const step of stepsOf(home.model, flow)) {
     yield record(step)
+  }
+  for (const [diagramId, scope] of touched) {
+    const drawing = byId.get(diagramId)
+    if (!drawing) continue
+    const nodes = drawing.model.nodes.filter(node => scope.blocks.has(node.id))
+    const usedEdges = drawing.model.edges.filter(edge => scope.edges.has(edge.id))
+    const targets = [...nodes.map(node => node.id), ...usedEdges.map(edge => edge.id)]
+    for (const decision of acceptedDecisionsFor(drawing.model, targets, { includeDiagram: true, safeLink: webLink })) {
+      yield decisionItem(drawing.id, drawing.systemId, decision)
+    }
+    for (const node of nodes) yield componentOwnerItem(drawing, node)
+    yield* aspectOwnerItems(drawing)
+    yield* unconfirmedItems(drawing, nodes, usedEdges)
   }
 }
 
@@ -82,6 +161,17 @@ function* overview(drawings: StoredDiagram[], registry: Registry) {
     for (const row of blockRowsOf(model, packs(model))) {
       yield { ...component(id, model, nodes.get(row.id)!), entryPoint: outgoing.has(row.id) && !incoming.has(row.id) }
     }
+  }
+  for (const drawing of drawings) {
+    for (const decision of acceptedDecisionsFor(drawing.model, [], { all: true, safeLink: webLink })) {
+      yield decisionItem(drawing.id, drawing.systemId, decision)
+    }
+    const nodes = new Map(drawing.model.nodes.map(node => [node.id, node]))
+    for (const row of blockRowsOf(drawing.model, packs(drawing.model))) {
+      yield componentOwnerItem(drawing, nodes.get(row.id)!)
+    }
+    yield* aspectOwnerItems(drawing)
+    yield* unconfirmedItems(drawing, drawing.model.nodes, drawing.model.edges)
   }
 }
 
