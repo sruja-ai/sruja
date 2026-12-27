@@ -147,11 +147,39 @@
       </section>
 
       <section class="close">
-        <h2>Start with a system you know</h2>
-        <p>Your drawing stays in your browser until you choose to share it or save it elsewhere.</p>
-        <div class="actions">
-          <a class="button" href="https://app.sruja.ai/">Open Sruja</a>
-          <a class="button button--quiet" href="https://github.com/sruja-ai/sruja">View on GitHub</a>
+        <div class="close__words">
+          <h2>Start with a system you know</h2>
+          <p>Your drawing stays in your browser until you choose to share it or save it elsewhere.</p>
+          <div class="actions">
+            <a class="button" href="https://app.sruja.ai/">Open Sruja</a>
+            <a class="button button--quiet" href="https://github.com/sruja-ai/sruja">View on GitHub</a>
+          </div>
+        </div>
+
+        <div class="share-flow" id="share-flow">
+          <p class="share-flow__title">What happens when you share with “Anyone with the link”</p>
+          <div class="share-flow__picture" aria-hidden="true">
+            <div class="share-boundary" id="share-boundary">
+              <span class="share-boundary__label">Your browser</span>
+              <div class="share-block" id="share-you"><b>You</b></div>
+              <div class="share-wire" data-edge="draw"><span>draws</span></div>
+              <div class="share-block" id="share-app"><b>Web app</b><span class="share-key" id="share-key"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 10a4 4 0 1 0-4 4c1 0 2-.4 2.7-1L21 21M18 18l2-2M15 15l2-2"/></svg>key stays here</span></div>
+            </div>
+            <div class="share-wire share-wire--cross" data-edge="upload"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3M5 10h14v10H5z"/></svg>encrypted copy</span></div>
+            <div class="share-block" id="share-service"><b>Share service</b></div>
+            <div class="share-wire" data-edge="store"><span>saves</span></div>
+            <div class="share-block" id="share-files"><b>Shared copies</b></div>
+          </div>
+          <ol class="share-flow__steps" id="share-steps">
+            <li data-edge="draw">Choose Anyone with the link to share a snapshot.</li>
+            <li data-edge="upload">The browser encrypts the diagram and sends the encrypted copy.</li>
+            <li data-edge="store">The service saves that copy in Cloud Storage.</li>
+            <li data-node="app">The browser makes a link containing the key. Anyone with the full link can open the copy.</li>
+          </ol>
+          <p class="share-flow__claim">For these links, the service never gets the key.</p>
+          <p class="share-flow__claim share-flow__claim--team">Team links are different: the service can read those diagrams.</p>
+          <button id="share-replay" type="button" hidden>Play the share flow</button>
+          <a class="textlink" href="https://app.sruja.ai/?example=sruja&amp;present=1">Go through the full diagram in Sruja</a>
         </div>
       </section>
     </main>
