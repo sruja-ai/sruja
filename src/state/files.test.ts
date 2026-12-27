@@ -703,6 +703,16 @@ describe('opening and saving diagrams through a file provider', () => {
     )
   })
 
+  it('tells the size bound when an open is refused for a file larger than 5 MiB', async () => {
+    await now().importModel(model([node('svc1', 'service')]), 'Orders')
+    local.openMock.mockResolvedValueOnce({ ok: false, problem: 'large' })
+
+    useUi.getState().clearToasts()
+    expect(await now().openRemote('local')).toBe(false)
+
+    expect(useUi.getState().toasts.at(-1)?.message).toBe('That file is larger than 5 MiB. Nothing was opened.')
+  })
+
   it('does not link an incoming remote file to the current diagram when persistence is refused', async () => {
     await now().importModel(model([node('orig1', 'service')]), 'Original')
     const originalId = now().id

@@ -11,6 +11,7 @@ import { shareFetchIs, shareServiceIs } from '../io/share.ts'
 import { originOf } from './teamLinks.ts'
 import type { Origin } from './teamLinks.ts'
 import { edge, model, node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
+import { MAX_RESOURCE_FILE_BYTES } from '../io/resources/resourceFile.ts'
 import { childOfBlock, descendantIds, treeProblems } from '../io/systems.ts'
 import { guardTree } from './diagrams.ts'
 import { useUi } from './ui.ts'
@@ -201,6 +202,25 @@ describe('the diagrams kept in this browser', () => {
 
     expect(now().name).toBe('Orders')
     expect(now().listing).toHaveLength(1)
+  })
+
+  it('refuses a file over 5 MiB before reading it, and leaves the open diagram alone', async () => {
+    await now().importModel(model([node('svc1', 'service')]), 'Orders')
+    const before = [savedNow(), useDiagram.getState().model, useDiagram.getState().history]
+    const big = {
+      name: 'huge.json',
+      size: MAX_RESOURCE_FILE_BYTES + 1,
+      text: async () => {
+        throw new Error('an oversized file must be refused before its text is read')
+      },
+    } as unknown as File
+
+    useUi.getState().clearToasts()
+    expect(await now().importFile(big)).toBe(false)
+
+    expect([savedNow(), useDiagram.getState().model, useDiagram.getState().history]).toEqual(before)
+    expect(useUi.getState().toasts.at(-1)?.message).toBe('"huge.json" is larger than 5 MiB.')
+    expect(useUi.getState().toasts.at(-1)?.detail).toBe('Open a smaller diagram.')
   })
 
   it('refuses a file with more than twenty block types without touching anything, and opens a corrected copy', async () => {
