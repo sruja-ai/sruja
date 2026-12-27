@@ -1,4 +1,5 @@
-import { isLinkMadeAt, isLinkId, type FindingAddress } from './shareAddress.ts'
+import { isLinkMadeAt } from './shareAddress.ts'
+import { isLinkId, type FindingAddress } from './findingAddress.ts'
 import { SHARE_ID } from './shareProtocol.ts'
 
 /**

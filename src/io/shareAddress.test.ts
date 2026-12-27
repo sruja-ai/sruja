@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { findingIn, isLinkId, isLinkMadeAt, sharedLinkIn } from './shareAddress.ts'
+import { findingIn, isLinkId } from './findingAddress.ts'
+import { isLinkMadeAt, sharedLinkIn } from './shareAddress.ts'
 import { versionLinkTo } from './versionLink.ts'
 
 const ID = 'abcdefghijklmnop'

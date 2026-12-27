@@ -4,9 +4,17 @@ import { findingKey } from '../rules/types.ts'
 import { fileIdOf, useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
-import type { FindingAddress } from './shareAddress.ts'
+import { findingIn, FINDING_UNREADABLE, type FindingAddress } from './findingAddress.ts'
 
-// Apart from startup.ts, so that startup imports nothing of the rules for it.
+// Load the parser and rules only after a link with finding fields opens.
+export async function landFromLink(hash: string, version: number | undefined, imported: readonly string[]): Promise<void> {
+  const finding = findingIn(hash)
+  if (!finding || finding === 'malformed' || version === undefined) {
+    useUi.getState().toast('info', FINDING_UNREADABLE)
+    return
+  }
+  await landOnFinding(finding, version, imported)
+}
 
 const NOT_IN_VERSION = 'That diagram is not in the version the link opened, so its question cannot be shown.'
 
