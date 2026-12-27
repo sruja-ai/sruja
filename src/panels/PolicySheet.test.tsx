@@ -8,6 +8,7 @@ import { edge, model, node } from '../testing/fixtures.ts'
 // The sheet is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
+import { MAX_RESOURCE_FILE_BYTES } from '../io/fileSize.ts'
 import { PolicySheet } from './PolicySheet.tsx'
 import { importPolicy, standard } from './policyImport.ts'
 import { policyAsideKey } from './policyStanding.ts'
@@ -213,11 +214,9 @@ describe('the sheet that checks a drawing against a policy', () => {
   it.each([
     ['fetch rejection', () => Promise.reject(new TypeError('Network error')), 'could not be fetched. Check the address and your connection, then try again.'],
     ['HTTP 503', async () => new Response('<html>Unavailable</html>', { status: 503 }), 'returned HTTP 503. Try again later or use another address.'],
-    ['response read rejection', async () => {
-      const response = new Response()
-      vi.spyOn(response, 'text').mockRejectedValueOnce(new Error('Interrupted download'))
-      return response
-    }, '— The response could not be read. Try fetching it again.'],
+    ['response read rejection', async () => new Response(new ReadableStream<Uint8Array>({
+      pull(controller) { controller.error(new Error('Interrupted download')) },
+    })), '— The response could not be read. Try fetching it again.'],
     ['malformed JSON', async () => new Response('{'), 'contains malformed JSON. Check that the address serves valid JSON, then try again.'],
   ] as const)('preserves the session and allows retry after %s during URL import', async (_reason, firstFetch, message) => {
     await importPolicy(file(policy), openDialog)
@@ -366,19 +365,25 @@ describe('the sheet that checks a drawing against a policy', () => {
   })
 
   it('says nothing when the body of a dismissed dialog\u2019s URL read cannot be read', async () => {
-    let respond!: (response: Response) => void
+    let respond!: () => void
     let read!: () => void
     vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => {
-      respond = (response) => {
-        vi.spyOn(response, 'text').mockImplementationOnce(() => new Promise<string>((_resolve, reject) => { read = () => reject(new TypeError('The response could not be read')) }))
-        resolve(response)
+      respond = () => {
+        const stream = new ReadableStream<Uint8Array>({
+          pull() {
+            return new Promise<void>((_done, reject) => {
+              read = () => reject(new TypeError('The response could not be read'))
+            })
+          },
+        })
+        resolve(new Response(stream))
       }
     })))
     const before = useUi.getState()
     const dialog = new AbortController()
 
     const loading = importPolicy(url, dialog.signal)
-    respond(Response.json(policy))
+    respond()
     await new Promise<void>((done) => setTimeout(done, 0))
     dialog.abort()
     read()
@@ -466,5 +471,58 @@ describe('the sheet that checks a drawing against a policy', () => {
 
   it('says nothing of where a check comes from where the policy does not', async () => {
     expect(await drawn([node('db1', 'database')])).not.toContain('Where this comes from')
+  })
+
+  it('refuses a policy file larger than 5 MiB before calling text()', async () => {
+    const oversized = new File([new Uint8Array(MAX_RESOURCE_FILE_BYTES + 1)], 'huge.json', { type: 'application/json' })
+    const readText = vi.spyOn(oversized, 'text')
+    const before = useUi.getState()
+
+    expect(await importPolicy(oversized, openDialog)).toEqual({
+      ok: false,
+      said: 'File: huge.json is larger than 5 MiB. Open a smaller file.',
+    })
+    expect(readText).not.toHaveBeenCalled()
+    expect(useUi.getState()).toBe(before)
+  })
+
+  it('refuses a policy URL with Content-Length over 5 MiB before reading the body', async () => {
+    const response = new Response('unused', { headers: { 'Content-Length': String(MAX_RESOURCE_FILE_BYTES + 1) } })
+    const cancel = vi.spyOn(response.body!, 'cancel')
+    const readText = vi.spyOn(response, 'text')
+    vi.stubGlobal('fetch', vi.fn(async () => response))
+    const before = useUi.getState()
+
+    expect(await importPolicy(url, openDialog)).toEqual({
+      ok: false,
+      said: `URL: ${url} is larger than 5 MiB. Open a smaller file.`,
+    })
+    expect(cancel).toHaveBeenCalledOnce()
+    expect(readText).not.toHaveBeenCalled()
+    expect(useUi.getState()).toBe(before)
+  })
+
+  it.each([null, '12'])('refuses a streamed policy URL over 5 MiB with Content-Length %s and stops reading the stream', async (length) => {
+    const chunks = [new Uint8Array(MAX_RESOURCE_FILE_BYTES), new Uint8Array(1), new Uint8Array(16)]
+    let cancelled = false
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        const chunk = chunks.shift()
+        if (chunk) controller.enqueue(chunk)
+        else controller.close()
+      },
+      cancel() { cancelled = true },
+    }, { highWaterMark: 0 })
+    const response = new Response(stream, { headers: length ? { 'Content-Length': length } : {} })
+    vi.stubGlobal('fetch', vi.fn(async () => response))
+    const before = useUi.getState()
+
+    expect(await importPolicy(url, openDialog)).toEqual({
+      ok: false,
+      said: `URL: ${url} is larger than 5 MiB. Open a smaller file.`,
+    })
+    expect(cancelled).toBe(true)
+    expect(chunks).toHaveLength(1)
+    expect(useUi.getState()).toBe(before)
   })
 })
