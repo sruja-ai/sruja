@@ -146,7 +146,8 @@ gcloud firestore fields ttls update expiresAt \
 for group in teamsBindings teamsBindPending; do
   gcloud firestore fields ttls update expiresAt \
     --collection-group="${group}" \
-    --enable-ttl --project="${PROJECT_ID}" --async
+    --enable-ttl --project="${PROJECT_ID}" --async || \
+    printf 'Warning: Verify the TTL on %s.expiresAt before enabling Teams notifications.\n' "${group}" >&2
 done
 # Each discussion that waits for a person goes 90 days after its last message. They live under notices/<account>, hence the
 # collection group. The list is asked for by this field too, with the index Firestore makes by itself: do not exempt it.
