@@ -1,15 +1,24 @@
+import { noReserve, reserveLabel, type CapacityReserve } from '../io/capacityReserve.ts'
 import { useMemo, useState } from 'react'
 import type { CapacityService, Portfolio, PortfolioRow } from '../io/portfolio.ts'
 import { trafficScenarios } from '../io/trafficScenarios.ts'
 
-export function TrafficPlanning({ shown, factor, limit, select }: {
-  shown: PortfolioRow[]; factor: number; limit: number; select: (factor: number) => void
+export function TrafficPlanning({ shown, factor, limit, select, reserve = noReserve }: {
+  shown: PortfolioRow[]; factor: number; limit: number; select: (factor: number) => void; reserve?: CapacityReserve
 }) {
-  const scenarios = trafficScenarios(shown.map(row => row.system), limit)
+  const systems = shown.map(row => row.system)
+  const scenarios = trafficScenarios(systems, limit, undefined, reserve)
+  const selected = scenarios.find(row => row.factor === factor)
+  const baseline = reserve.headroomPercent || reserve.unavailablePerService ? trafficScenarios(systems, limit, [factor])[0] : null
   if (!shown.length) return <p className="share__note">No systems match the filters.</p>
   if (!scenarios.some(row => row.known || row.unknown)) return <p className="share__note">No recorded services in these systems.</p>
   return (
     <div className="traffic-plan">
+      {baseline && selected && <p role="status">
+        {reserveLabel(reserve)}. At {factor}× peak, {baseline.extra != null && selected.extra != null && baseline.known === selected.known
+          ? `known loads need ${selected.extra} additional ${selected.extra === 1 ? 'instance' : 'instances'} with reserve and ${baseline.extra} without.`
+          : 'there is no comparable total for these loads.'}
+      </p>}
       <table>
         <caption>Traffic scenarios for the shown systems</caption>
         <thead>

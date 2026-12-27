@@ -1,4 +1,6 @@
+import { X } from 'lucide-react'
 import { Suspense } from 'react'
+import { focusNextFrame } from './focusNextFrame.ts'
 import { lazyPart } from './lazyPart.ts'
 import { useDiagramCounts } from '../state/systemReview.ts'
 import { isNote } from '../model/notes.ts'
@@ -24,8 +26,25 @@ export function Inspector({ insideMenuShown = false }: { insideMenuShown?: boole
   const openQuestions = useDiagramCounts().questions
   const progress = useChallengeProgress()
 
+  const closePanel = () => {
+    useUi.getState().togglePanel()
+    focusNextFrame(() => document.getElementById('review-trigger') ?? document.querySelector<HTMLElement>('button[aria-label="Review panel"]'))
+  }
+  const closeButton = (
+    <button type="button" className="icon-button inspector__close" aria-label="Close review panel" title="Close" onClick={closePanel}>
+      <X size={16} aria-hidden="true" />
+    </button>
+  )
+
   if (!open) return null
-  if (tab === 'changes') return <aside className="inspector" aria-label="Details"><div className="inspector__body quiet-scroll"><Suspense fallback="Opening changes…"><ChangesPanel /></Suspense></div></aside>
+  if (tab === 'changes') {
+    return (
+      <aside className="inspector" aria-label="Details">
+        <div className="inspector__head inspector__head--close-only">{closeButton}</div>
+        <div className="inspector__body quiet-scroll"><Suspense fallback="Opening changes…"><ChangesPanel /></Suspense></div>
+      </aside>
+    )
+  }
 
   // A Challenge tab that is not drawn cannot be the one the panel is labelled by or shows as open: the review stands in for it.
   const shown = tab === 'challenge' && !progress ? 'review' : tab
@@ -56,23 +75,26 @@ export function Inspector({ insideMenuShown = false }: { insideMenuShown?: boole
 
   return (
     <aside className="inspector" aria-label="Details">
-      <div className="tabs quiet-scroll" role="tablist" aria-label="Details sections" onKeyDown={onKeyDown}>
-        {tabs.map((item) => (
-          <button
-            key={item.id}
-            id={`tab-${item.id}`}
-            type="button"
-            role="tab"
-            aria-selected={shown === item.id}
-            aria-controls="inspector-panel"
-            tabIndex={shown === item.id ? 0 : -1}
-            className={shown === item.id ? 'tab is-active' : 'tab'}
-            onClick={() => useUi.getState().setTab(item.id)}
-          >
-            {item.label}
-            {item.badge !== undefined && item.badge > 0 && <span className="tab__badge">{item.badge}</span>}
-          </button>
-        ))}
+      <div className="inspector__head">
+        <div className="tabs quiet-scroll" role="tablist" aria-label="Details sections" onKeyDown={onKeyDown}>
+          {tabs.map((item) => (
+            <button
+              key={item.id}
+              id={`tab-${item.id}`}
+              type="button"
+              role="tab"
+              aria-selected={shown === item.id}
+              aria-controls="inspector-panel"
+              tabIndex={shown === item.id ? 0 : -1}
+              className={shown === item.id ? 'tab is-active' : 'tab'}
+              onClick={() => useUi.getState().setTab(item.id)}
+            >
+              {item.label}
+              {item.badge !== undefined && item.badge > 0 && <span className="tab__badge">{item.badge}</span>}
+            </button>
+          ))}
+        </div>
+        {closeButton}
       </div>
       <div id="inspector-panel" className="inspector__body quiet-scroll" role="tabpanel" aria-labelledby={`tab-${shown}`}>
         {shown === 'challenge' ? (

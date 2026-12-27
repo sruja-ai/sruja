@@ -79,7 +79,7 @@ export function designNotesOf(model: Model, packs: readonly PackManifest[], name
     '',
     `${when.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}. Notes from the review of this drawing in Sruja: what the rules still ask, what was put aside and why, and what the rules leave to the people in the room. They are design notes, not an audit or a compliance record.`,
     '',
-    `${model.nodes.length} blocks · ${model.edges.length} connections.`,
+    `${model.nodes.length} ${model.nodes.length === 1 ? 'block' : 'blocks'} · ${model.edges.length} ${model.edges.length === 1 ? 'connection' : 'connections'}.`,
     ...responsibleSection(model),
   ]
 

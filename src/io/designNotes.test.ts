@@ -12,6 +12,14 @@ import { addDecision, decisionsAbout, supersedeDecision } from '../model/decisio
  * said to be nothing more: not an audit, and not a compliance record.
  */
 describe('the design notes', () => {
+  it('uses singular labels for a single block or connection', () => {
+    const one = model([node('svc1', 'service')])
+    const two = model([node('lb1', 'load-balancer'), node('svc1', 'service')], [edge('lb1', 'svc1')])
+
+    expect(designNotesOf(one, [core], 'Orders')).toContain('1 block · 0 connections.')
+    expect(designNotesOf(two, [core], 'Orders')).toContain('2 blocks · 1 connection.')
+  })
+
   it('says the drawing, the questions still open with their reasons and advice, and what the review does not check', () => {
     const m = model([node('lb1', 'load-balancer'), node('svc1', 'service')], [edge('lb1', 'svc1')])
 

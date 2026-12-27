@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, relative, resolve } from 'node:path'
 import { expect, it } from 'vitest'
 
@@ -30,4 +30,27 @@ it('copies every shared file the service loads into the image, and deploys when 
   expect(copied.sort()).toEqual(loaded)
   const watched = [...read('.github/workflows/deploy-share.yml').matchAll(/^ {6}- '(src\/.+)'$/gm)].map(([, file]) => file)
   expect(watched.sort()).toEqual(loaded)
+})
+
+// The moving `26-slim` tag would let upstream changes into the image unreviewed, so every stage pins one digest.
+it('builds every image stage from the same pinned digest of node:26-slim', () => {
+  const fromLines = read('server/Dockerfile').match(/^FROM.*$/gm) ?? []
+  const digestOf = (line: string) => line.match(/^FROM node:26-slim@(sha256:[0-9a-f]{64})( AS build)?$/)?.[1]
+  const digests = fromLines.map(digestOf)
+  expect(digests).toHaveLength(2)
+  expect(digests[0]).toBeTypeOf('string')
+  expect(digests[1]).toBe(digests[0])
+})
+
+it('pins every remote workflow action to a full commit with a release comment', () => {
+  const workflows = '.github/workflows'
+  const files = readdirSync(resolve(ROOT, workflows)).filter(file => /\.ya?ml$/.test(file))
+  expect(files.length).toBeGreaterThan(0)
+  for (const file of files) {
+    for (const line of read(`${workflows}/${file}`).split('\n')) {
+      const ref = line.match(/^\s*(?:-\s*)?uses\s*:\s*(.*)$/)?.[1]
+      if (ref === undefined || ref.startsWith('./')) continue
+      expect(ref, `${file}: ${line}`).toMatch(/^\S+@[a-f0-9]{40}\s+# v\d+(?:\.\d+)*$/)
+    }
+  }
 })

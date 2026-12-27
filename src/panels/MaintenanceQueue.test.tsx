@@ -154,4 +154,32 @@ describe('the maintenance queue on the sheet', () => {
     expect(keys).toHaveLength(25)
     expect(shown.some((one) => one.className === 'queue__more' && text(one).includes('5 more of 30'))).toBe(true)
   })
+
+  it('hides CI blockers text when both proven and unverified counts are zero', () => {
+    const zero = [row('z', [line('z-d', 'Zero', { counts: { questions: 7, places: 8, proven: 0, unverified: 0 }, changes: 1 })])]
+    const { shown } = drawQueue(zero)
+    expect(shown.some((one) => one.className === 'queue__counts' && text(one) === '7 questions in 8 places')).toBe(true)
+    expect(shown.some((one) => text(one).includes('CI blockers'))).toBe(false)
+  })
+
+  it('shows CI blockers text when unverified blockers exist even if proven is zero', () => {
+    const unverified = [row('u', [line('u-d', 'Unverified', { counts: { questions: 1, places: 1, proven: 0, unverified: 2 }, changes: 1 })])]
+    const { shown } = drawQueue(unverified)
+    expect(shown.some((one) => one.className === 'queue__counts' && text(one) === '1 question · CI blockers · 0 proven · 2 unverified')).toBe(true)
+  })
+
+  it('omits duplicated system name when drawing and system share a name, while keeping scan metadata', () => {
+    const sameNoMeta = [row('lake', [line('lake-d', 'GCP data lake', { changes: 1 })], { name: 'GCP data lake' })]
+    const first = drawQueue(sameNoMeta)
+    expect(first.shown.filter((one) => one.className === 'queue__system')).toHaveLength(0)
+
+    const sameWithMeta = [row('lake', [line('lake-d', 'GCP data lake', { changes: 1 })], { name: 'GCP data lake', version: 2, publishedAt: '2026-12-01T10:00:00Z' })]
+    const second = drawQueue(sameWithMeta)
+    expect(second.shown.filter((one) => one.className === 'queue__system' && text(one) === 'v2 · published 2026-12-01')).toHaveLength(1)
+  })
+
+  it('uses singular item wording when only one line matches', () => {
+    const { shown } = drawQueue([row('one', [line('one-d', 'Single', { changes: 1 })])])
+    expect(shown.some((one) => one.tag === 'summary' && text(one).includes('Maintenance queue · 1 item · All reasons'))).toBe(true)
+  })
 })

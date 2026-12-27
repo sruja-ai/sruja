@@ -20,6 +20,7 @@ import { OverviewJourneys, OverviewKeyJourneys } from './OverviewJourneys.tsx'
 import { OverviewConcerns } from './OverviewConcerns.tsx'
 import { OverviewOwnership, OverviewReview } from './OverviewOps.tsx'
 import { backToDiagram, revealSelectedTab, TABS, type TabId, walkTabs } from './overviewTabs.ts'
+import { useHorizontalScrollCue } from './scrollCue.ts'
 import { derivedPathsOf, overviewWordsOf, recordsJourneysOf, recordedJourneysOf } from './overviewJourneys.ts'
 import type { OverviewWords } from './overviewJourneys.ts'
 import { blockRowsOf, overviewDataOf, systemContextOf } from './systemOverview.ts'
@@ -48,7 +49,8 @@ export function SystemOverview({ tour }: { tour?: ReactNode } = {}) {
   // and the map are; when the registry has everything, the reading happens again.
   const packsReady = usePacksReady()
   const page = useRef<HTMLElement>(null)
-  const tabRow = useRef<HTMLDivElement>(null)
+  const tabCue = useHorizontalScrollCue<HTMLDivElement>(String(review.total))
+  const tabRow = tabCue.ref
   const tab = useUi((state) => state.overviewTab)
   const setTab = (next: TabId) => visitOverview(next)
   const [writing, setWriting] = useState(false)
@@ -82,7 +84,7 @@ export function SystemOverview({ tour }: { tour?: ReactNode } = {}) {
   // On a narrow page the row of tabs is wider than the screen, so the one that is on is brought into sight.
   useEffect(() => {
     if (tabRow.current) revealSelectedTab(tabRow.current)
-  }, [tab])
+  }, [tab, tabRow])
 
 /** Shows the Journeys tab, with the traced path named opened as the reader lands. */
   const seeJourneys = (pathId?: string): void => {
@@ -134,24 +136,29 @@ export function SystemOverview({ tour }: { tour?: ReactNode } = {}) {
         </header>
 
         {tour}
-        <div ref={tabRow} className="ovpage__tabs" role="tablist" aria-label="Parts of the overview" onKeyDown={(event) => walkTabs(event, tab, setTab)}>
-          {TABS.map((one) => (
-            <button
-              key={one.id}
-              type="button"
-              role="tab"
-              id={`overview-tab-${one.id}`}
-              aria-selected={tab === one.id}
-              aria-controls={`overview-panel-${one.id}`}
-              tabIndex={tab === one.id ? 0 : -1}
-              className="ovpage__tab"
-              onClick={() => setTab(one.id)}
-            >
-              {one.label}
-              {one.id === 'journeys' && (recorded ? words.journeys.length > 0 : traced.length > 0) && <span className="ovpage__tab-count">{recorded ? words.journeys.length : traced.length}</span>}
-              {one.id === 'review' && review.total > 0 && <span className="ovpage__tab-count" title={questionWords(review.counts)}>{review.total}</span>}
-            </button>
-          ))}
+        <div className={['ovpage__tabs-wrap', tabCue.left && 'is-more-left', tabCue.right && 'is-more-right'].filter(Boolean).join(' ')}>
+          <div ref={tabRow} className="ovpage__tabs" role="tablist" aria-label="Parts of the overview" onKeyDown={(event) => walkTabs(event, tab, setTab)}>
+            {TABS.map((one) => (
+              <button
+                key={one.id}
+                type="button"
+                role="tab"
+                id={`overview-tab-${one.id}`}
+                aria-selected={tab === one.id}
+                aria-controls={`overview-panel-${one.id}`}
+                tabIndex={tab === one.id ? 0 : -1}
+                className="ovpage__tab"
+                onClick={() => setTab(one.id)}
+              >
+                {one.label}
+                {one.id === 'journeys' && (recorded ? words.journeys.length > 0 : traced.length > 0) && <span className="ovpage__tab-count">{recorded ? words.journeys.length : traced.length}</span>}
+                {one.id === 'review' && review.total > 0 && <span className="ovpage__tab-count" title={questionWords(review.counts)}>{review.total}</span>}
+              </button>
+            ))}
+          </div>
+          <span className="ovpage__tabs-hint" aria-hidden="true">
+            <ChevronRight size={14} />
+          </span>
         </div>
 
         <div role="tabpanel" id={`overview-panel-${tab}`} aria-labelledby={`overview-tab-${tab}`} className="ovpage__panel">

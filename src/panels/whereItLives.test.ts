@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { whereItLives } from './whereItLives.ts'
+import { installCatalog, translatorFor } from '../i18n/catalog.ts'
+import { esMessages } from '../i18n/messages.es.ts'
+import { whereItLives as whereItLivesWith } from './whereItLives.ts'
+
+const whereItLives = (told: Parameters<typeof whereItLivesWith>[0]) => whereItLivesWith(told, translatorFor('en'))
 
 /*
  * The line under the name: one short sentence that says where the diagram lives, and what a click
@@ -8,7 +12,7 @@ import { whereItLives } from './whereItLives.ts'
  */
 
 /** What the line is told of the open diagram, all of it optional, as the app finds it. */
-const told = (over: Partial<Parameters<typeof whereItLives>[0]> = {}) => ({
+const told = (over: Partial<Parameters<typeof whereItLivesWith>[0]> = {}) => ({
   saved: 'saved' as const,
   file: null,
   share: null,
@@ -182,5 +186,37 @@ describe('where it lives', () => {
     const said = whereItLives(told({ saved: 'saving' }))
 
     expect(said.words).toBe('Saving…')
+  })
+})
+
+describe('where it lives in Spanish', () => {
+  /** The translator for the pilot's second language, with its catalog installed. */
+  const es = () => {
+    installCatalog('es', esMessages)
+    return translatorFor('es')
+  }
+
+  it('translates the local-only line, its compact form and the way back to the Library', () => {
+    const said = whereItLivesWith(told(), es())
+
+    expect(said.words).toBe('Solo en este navegador')
+    expect(said.compact).toBe('Solo en el navegador')
+    expect(said.title).toBe('Abrir la biblioteca')
+    expect(said.act).toBe('library')
+  })
+
+  it('translates a save going out and one that did not', () => {
+    expect(whereItLivesWith(told({ saved: 'saving' }), es()).words).toBe('Guardando…')
+    expect(whereItLivesWith(told({ saved: 'unsaved' }), es()).words).toBe('No guardado — descarga una copia')
+    expect(whereItLivesWith(told({ saved: 'unsaved' }), es()).title).toBe('Descargar una copia')
+  })
+
+  it('leaves a file, a share and a team link as written: they are outside the pilot', () => {
+    expect(whereItLivesWith(told({ file: { name: 'orders.json', label: 'this computer', written: true } }), es()).words).toBe(
+      'Saved to "orders.json" on this computer',
+    )
+    expect(whereItLivesWith(told({ origin: { share: 'abcdefghijklmnop', version: 4, own: true }, head: { version: 4 } }), es()).words).toBe(
+      'Team link · version 4 · comparison unavailable',
+    )
   })
 })

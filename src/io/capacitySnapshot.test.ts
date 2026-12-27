@@ -34,3 +34,21 @@ it('ignores malformed totals and never preserves arbitrary data from an uploaded
   }
   expect(plan([{ ...first, secret: 'secret text' }])).toEqual(plan([first]))
 })
+
+it('compares older plans as zero reserve and refuses mismatched reserve assumptions', () => {
+  const snapshot = (headroomPercent: number, unavailablePerService: number) =>
+    capacitySnapshot({ ...scenario, reserve: { headroomPercent, unavailablePerService } }, [{ name: 'Production', plan: [first] }])
+  expect(snapshot(0, 0)).toEqual(plan([first]))
+  expect(compareCapacity(snapshot(20, 1), snapshot(20, 1))).toEqual([])
+  for (const other of [snapshot(0, 1), snapshot(20, 0), plan([first])]) {
+    expect(compareCapacity(snapshot(20, 1), other)).toEqual([expect.stringContaining('not comparable')])
+  }
+})
+
+it('ignores capacity estimates with malformed reserves and discards private fields', () => {
+  const read = (reserve: unknown) => capacitySnapshot({ ...scenario, reserve }, [{ name: 'Production', plan: [first] }])
+  for (const bad of [null, {}, 0, { headroomPercent: 100, unavailablePerService: 1 }, { headroomPercent: 10, unavailablePerService: -1 }]) {
+    expect(read(bad)).toBeUndefined()
+  }
+  expect(read({ headroomPercent: 0, unavailablePerService: 0, secret: 'private' })).toEqual(plan([first]))
+})

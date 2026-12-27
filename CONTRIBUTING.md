@@ -1,27 +1,38 @@
 # Contributing
 
-Thanks for helping. This page covers what you need to make a change and see it merged.
+Start with an [open good first issue](https://github.com/sruja-ai/sruja/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22).
+Check the comments and linked pull requests, then leave a comment saying what you plan to do.
+You can also pick another [open issue](https://github.com/sruja-ai/sruja/issues) or ask a question there.
 
 ## Set up
 
+For a first contribution, [fork Sruja](https://github.com/sruja-ai/sruja/fork) and replace
+`YOUR-USERNAME` with your GitHub username. Start your branch from the latest upstream commit.
+
 ```sh
-git clone https://github.com/sruja-ai/sruja.git
+git clone https://github.com/YOUR-USERNAME/sruja.git
 cd sruja
-npm install
+git remote add upstream https://github.com/sruja-ai/sruja.git
+git fetch upstream main
+git switch -c my-change upstream/main --no-track
+```
+
+For a docs-only change, skip the app setup and [check your changes](#choose-local-checks-by-risk).
+To run the editor, use Node 26 or newer. You can try it without signing in.
+
+```sh
+npm ci
 npm run dev        # http://localhost:5173
 ```
 
-You need Node 26 or newer. You can run the editor in your browser without signing in. The one part that runs on a server is the share service in `server/`, which is put out separately and keeps sealed copies for anonymous links and readable versions for team links. Its tests run in that folder; to run the service itself from here, see [its README](server/README.md).
+The share service runs separately. For server setup and tests, see [server/README.md](server/README.md).
 
 ## Where to start
 
-If you work with coding agents, see [who to ask for a second opinion or review](AGENTS.md#who-to-ask) and check existing assignments before starting another review. In an Orca chat, preview a question with `npm run ask -- 'What test would reproduce this failure?' --dry-run`. See [Ask for advice in Orca](AGENTS.md#ask-for-advice-in-orca) for model selection and follow-ups.
+If you work with coding agents, [give each agent a separate worktree](AGENTS.md#use-one-worktree-per-agent). See [who to ask for a second opinion or review](AGENTS.md#who-to-ask) and check existing assignments before starting another review. In an Orca chat, preview a question with `npm run ask -- 'What test would reproduce this failure?' --dry-run`. See [Ask for advice in Orca](AGENTS.md#ask-for-advice-in-orca) for model selection and follow-ups.
 
-- Pick an open issue, say on it that you are working on it, and open a pull request against `main`. [How we work](CLAUDE.md#how-we-work) has the steps.
 - Open the app and choose **Try a review** on the empty canvas. [docs/concepts.md](docs/concepts.md) has the words the app, the CLI and these docs use.
 - Read [the code map](docs/development.md#how-the-code-is-arranged), then [what is built and what is not](docs/build-status.md).
-- Browse [the open issues](https://github.com/sruja-ai/sruja/issues). Work ready for someone new is labelled `good first issue`; if none is open, a small documentation or test gap is a good start, and it is worth saying on an issue what you plan before a large change.
-- Ask a question by opening an issue.
 - Everyone taking part is held to the [Code of Conduct](CODE_OF_CONDUCT.md). Report a security problem privately as [the security policy](SECURITY.md) says, never in a public issue.
 
 ## Before a change is called done
@@ -38,10 +49,11 @@ Open a PR for CI feedback. PRs run the build, both coverage gates and the Firest
 npm run check      # lint, type-check, tests, the share service type-check, and build
 ```
 
-To run one test file while working:
+Here’s how to run a single test file and lint it with Oxlint. Replace the example paths with your test and the files you changed.
 
 ```sh
 npx vitest run src/packs/core/rules/noTimeout.test.ts
+npm run lint -- src/packs/core/rules/noTimeout.test.ts
 ```
 
 The regular suite generates diagrams of 1 to 32 blocks and checks that renaming, moving, saving and deleting blocks preserve the right IDs, connections and Unicode names. Each case prints its seed in the test name. To replay a failure, substitute the reported seed for 17 below.
@@ -79,7 +91,25 @@ Blocks, properties and rules all come from packs. A new pack is a new folder und
 
 ## Pull requests
 
-Keep each pull request to one change, and give it a conventional-commit title that says what that change does (`fix(map): keep the tree open at narrow widths`, `docs(cli): say what exit 1 means`). Say what you saw in the browser. If a change alters what a diagram file can hold, update [docs/diagram-file.md](docs/diagram-file.md); if it alters the core pack, run `npm run schema` so the schema is written again.
+After committing your change, run `git push -u origin HEAD` to push the branch to your fork.
+Open a pull request from that branch to `sruja-ai/sruja` on `main`. Keep it to one change.
+
+- Use a Conventional Commit title such as `fix(map): keep the tree open at narrow widths` or `docs(cli): say what exit 1 means`.
+- Link the issue, describe the change and list the checks you ran or could not run. For a UI change, say what you saw in the browser.
+- If you changed what a diagram file can hold, update [docs/diagram-file.md](docs/diagram-file.md). If you changed the core pack, run `npm run schema` to regenerate the schema.
+
+If GitHub says your branch is behind, update it before merging. In the fork setup above,
+run these commands from your change branch with a clean working tree.
+
+```sh
+git fetch upstream main
+git merge upstream/main
+```
+
+Resolve any conflicts and finish the merge, then repeat the relevant local checks and run
+`git push`. Wait for CI to pass and resolve review conversations before merging.
+
+See [How we work](CLAUDE.md#how-we-work) for the merge process.
 
 ## The site
 
