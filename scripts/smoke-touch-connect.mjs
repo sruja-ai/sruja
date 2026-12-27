@@ -175,9 +175,15 @@ export async function checkTouchConnect(browser, url) {
 /** One finger on empty canvas still moves the view, and two still zoom it. */
 async function checkPanAndPinch(page, touch, drag, centre) {
   const [before] = await centre('p1')
+  const start = await page.evaluate(() => ({
+    target: document.elementFromPoint(200, 640)?.closest('[class]')?.getAttribute('class'),
+    view: document.querySelector('.react-flow__viewport').style.transform,
+    focus: document.querySelector('.canvas-block-focus')?.getBoundingClientRect().toJSON(),
+  }))
   await drag([200, 640], [240, 640])
   await page.waitForTimeout(300)
-  assert((await centre('p1'))[0] > before + 20, 'one finger did not move the view')
+  const [after] = await centre('p1')
+  assert(after > before + 20, `one finger did not move the view: ${JSON.stringify({ start, before, after })}`)
 
   const width = async () => (await page.locator('.react-flow__node[data-id="p1"]').boundingBox()).width
   const drawn = await width()
