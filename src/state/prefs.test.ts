@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest'
+import { rememberBoot } from '../i18n/boot.ts'
+import { useLocale } from '../i18n/localeStore.ts'
 import { prefsOf, uiPrefsOf } from './prefs.ts'
+import { startupPrefs } from './startupPrefs.ts'
 import { useUi } from './ui.ts'
 
 describe('the preferences kept from one visit to the next', () => {
   // What a first visit starts from in a window with room for both panels.
   const first = {
     theme: 'system',
+    locale: 'en',
     paletteOpen: true,
     panelOpen: true,
     panelsChosen: { palette: false, panel: false },
@@ -78,6 +82,29 @@ describe('the preferences kept from one visit to the next', () => {
     expect(uiPrefsOf({ mapFolded: 'oops' as never }).mapFolded).toEqual({})
   })
 
+  it('keeps the chosen language, and reads an unsupported or damaged value as English', () => {
+    useLocale.setState({ locale: 'es' })
+    const kept = prefsOf(useUi.getState())
+
+    expect(uiPrefsOf(kept).locale).toBe('es')
+    expect(uiPrefsOf({ locale: 'fr' as never }).locale).toBe('en')
+    expect(uiPrefsOf({ locale: 3 as never }).locale).toBe('en')
+  })
+
+  it('start under the language the page booted in, a query and a saved choice each way round', () => {
+    // A saved English cannot overwrite what ?lang=es asked for, and a saved Spanish stands down to a page that booted English.
+    rememberBoot({ locale: 'es', fromQuery: true })
+    try {
+      expect(startupPrefs({ locale: 'en' })).toMatchObject({ locale: 'es', theme: 'system' })
+      rememberBoot({ locale: 'en', fromQuery: false })
+      expect(startupPrefs({ locale: 'es' })).toMatchObject({ locale: 'en' })
+    } finally {
+      rememberBoot({ locale: 'en', fromQuery: false })
+    }
+    // Every other kept preference still comes back beside the boot language.
+    expect(startupPrefs({ theme: 'dark', recent: ['database'] })).toMatchObject({ theme: 'dark', recent: ['database'], locale: 'en' })
+  })
+
   it('remember a challenge as cleared once, and say so only the first time', () => {
     useUi.setState({ cleared: [] })
 
@@ -93,7 +120,7 @@ describe('the preferences kept from one visit to the next', () => {
     const kept = Object.keys(prefsOf({ ...decided, recent: [] })).sort()
 
     expect(Object.keys(uiPrefsOf(prefsOf(decided))).filter((name) => name !== 'panelsChosen').sort()).toEqual(kept)
-    expect(kept).toHaveLength(12)
+    expect(kept).toHaveLength(13)
   })
 })
 
@@ -101,7 +128,7 @@ describe('what is kept for one visit alone', () => {
   it('is the names asked for in a window that folds the blocks panel away: each visit starts with the panel following the window', () => {
     const kept = prefsOf({ ...useUi.getState(), paletteNamesByHand: true })
 
-    expect(Object.keys(kept)).toEqual(['theme', 'paletteOpen', 'panelOpen', 'paletteCompact', 'recent', 'legendInExport', 'miniMapShown', 'cleared', 'author', 'tourOffered', 'seenDiagrams', 'mapFolded'])
+    expect(Object.keys(kept)).toEqual(['theme', 'locale', 'paletteOpen', 'panelOpen', 'paletteCompact', 'recent', 'legendInExport', 'miniMapShown', 'cleared', 'author', 'tourOffered', 'seenDiagrams', 'mapFolded'])
     expect(Object.keys(uiPrefsOf(kept))).not.toContain('paletteNamesByHand')
   })
 })

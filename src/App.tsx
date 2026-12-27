@@ -10,6 +10,10 @@ import { firstVisit, followPageLinks, restore, welcome } from './io/startup.ts'
 import { SaveChangedError } from './io/startupStorage.ts'
 import { requireStartupStyles } from './io/startupStyles.ts'
 import { pageStorage, pendingMigrationReport } from './io/storage.ts'
+import { bootInfo } from './i18n/boot.ts'
+import { stripLang } from './i18n/locales.ts'
+import { useLocale } from './i18n/localeStore.ts'
+import { useT } from './i18n/useT.ts'
 import { MigrationReportSheet } from './panels/MigrationReport.tsx'
 import { OnDemandSheets } from './panels/OnDemandSheets.tsx'
 import { lazyPart } from './panels/lazyPart.ts'
@@ -44,7 +48,8 @@ import { observeOpenDiagram } from './state/reviewStats.ts'
 // On a line of its own, from the same sheet as the line it belongs beside: a branch that adds under that line, as one does
 // that opens an example from a link, then merges without a conflict.
 import { usePhoneWindow } from './state/layout.ts'
-import { prefsOf, uiPrefsOf } from './state/prefs.ts'
+import { prefsOf } from './state/prefs.ts'
+import { startupPrefs } from './state/startupPrefs.ts'
 import { useDiagram } from './state/store.ts'
 import { resolvedTheme, systemPrefersDark } from './state/theme.ts'
 import { useUi } from './state/ui.ts'
@@ -82,10 +87,12 @@ export function App() {
   const [startFailure, setStartFailure] = useState<'not loaded' | 'saves kept changing' | null>(null)
   // Whether a talk is to start as soon as the diagram a link opened is on screen.
   const [talkOfLink, setTalkOfLink] = useState(false)
+  const t = useT()
   const model = useDiagram((state) => state.model)
   const viewport = useDiagrams((state) => state.viewport)
   const openId = useDiagrams((state) => state.id)
   const theme = useUi((state) => state.theme)
+  const locale = useLocale((state) => state.locale)
   // While presenting, only the canvas and the caption bar are on show.
   const presenting = useUi((state) => state.presenting !== null)
   const overview = useUi((state) => state.overview)
@@ -131,13 +138,25 @@ export function App() {
       // The window as it is now, and not as it was when this page first drew. The saved diagrams can take a moment to
       // come in, and the person may have made the window narrower or wider meanwhile. This effect runs once, so the
       // width it was given at first draw is not the one to go by.
-      useUi.setState(uiPrefsOf(result.prefs, noRoomForPanels()))
+      // The kept preferences come back, with the language the boot resolved applied last: an explicit ?lang= outranks
+      // a saved locale and a saved one stands when no query asks, whichever way each was kept.
+      const { locale, ...kept } = startupPrefs(result.prefs, noRoomForPanels())
+      useUi.setState(kept)
+      useLocale.setState({ locale })
       const { prefs: _preferences, unavailableDiagramIds, ...open } = result
       useDiagrams.getState().adopt(open)
+      const boot = bootInfo()
+      // A one-time ?lang= request leaves the address with the other query parameters and the hash kept; the
+      // language itself is kept by the ordinary save of preferences, together with whatever else was kept.
+      // Everything after this reads the stripped search.
+      const addressSearch = boot.fromQuery ? stripLang(incomingSearch) : incomingSearch
+      if (boot.fromQuery) {
+        history.replaceState(history.state, '', location.pathname + stripLang(window.location.search) + window.location.hash)
+      }
       const first = firstVisit()
       // A link that was followed is opened before anything is shown: its diagram is what the person came for. Once it has
       // opened, it is taken out of the address, so that a reload does not open another copy of it.
-      const followed = await followPageLinks({ hash: window.location.hash, search: incomingSearch }, (search, keepHash) => history.replaceState(history.state, '', location.pathname + search + (keepHash ? location.hash : '')), unavailableDiagramIds)
+      const followed = await followPageLinks({ hash: window.location.hash, search: addressSearch }, (search, keepHash) => history.replaceState(history.state, '', location.pathname + search + (keepHash ? location.hash : '')), unavailableDiagramIds)
       // A page the local link served opens the one file its command was started with, before anything is shown. The code
       // that pairs and saves loads only there, so the hosted site carries none of it.
       const openedLinked = localLink === null ? false : await (await import('./state/localLinkMode.ts')).openLinkedFile(localLink.code)
@@ -178,6 +197,9 @@ export function App() {
   }, [blank, noRoom, ready])
 
   useTheme(theme)
+  useEffect(() => {
+    if (typeof document !== 'undefined' && document.documentElement) document.documentElement.lang = locale
+  }, [locale])
   useSaving(ready, model, viewport, prefs)
   useDocumentTitle(ready, overview && !presenting)
   const fileOver = useFileDrop(ready)
@@ -189,7 +211,7 @@ export function App() {
   if (!ready) {
     return (
       <div className="app app--loading">
-        <div className="app__loading">{following ? 'Opening the shared diagram…' : requestedExample ? 'Opening the example…' : localLink ? 'Opening the diagram file…' : 'Restoring your diagram…'}</div>
+        <div className="app__loading">{following ? t('startup.loading.shared') : requestedExample ? t('startup.loading.example') : localLink ? t('startup.loading.file') : t('startup.loading.restore')}</div>
         <Toasts />
       </div>
     )

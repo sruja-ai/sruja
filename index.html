@@ -76,10 +76,38 @@
           --shadow: 0 16px 40px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.06);
           color-scheme: dark;
         }
+
+        #startup-loading {
+          color: #c3c8d3;
+        }
       }
 
       #startup-failed[hidden] {
         display: none;
+      }
+
+      #startup-loading {
+        padding: 48px 24px;
+        text-align: center;
+        color: #3b4250;
+        font: 15px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      }
+
+      #startup-loading[hidden] {
+        display: none;
+      }
+
+      /* Only the active interface language is shown and exposed. English is the default without JavaScript. */
+      .i18n-es {
+        display: none;
+      }
+
+      html[lang='es'] .i18n-en {
+        display: none;
+      }
+
+      html[lang='es'] .i18n-es {
+        display: inline;
       }
 
       #startup-failed > div {
@@ -139,52 +167,99 @@
       }
     </style>
     <script>
-      // When the first file of the app, or one of the files it needs before it can start, does not arrive, none of its
-      // own code runs, so nothing of it can say so. The page watches for that itself and shows the message waiting in the
-      // body. It listens for the error the browser reports on the script, and to no clock: a slow load shows nothing until
-      // a file has really failed.
-      window.addEventListener(
-        'error',
-        function (event) {
-          if (!event.target || event.target.tagName !== 'SCRIPT') return
-          var show = function () {
-            var failed = document.getElementById('startup-failed')
-            // Gone: the app has started, and its first render cleared the page of it.
-            if (!failed || !failed.hidden) return
-            failed.hidden = false
-            var reload = failed.getElementsByTagName('button')[0]
-            reload.addEventListener('click', function () {
-              window.location.reload()
-            })
-            reload.focus()
+      ;(function () {
+        // Pick the static shell's language before the body paints. The app owns validation and persistence; this only
+        // reads the same precedence defensively: a supported ?lang=, then the stored preference, then English.
+        var locale = 'en'
+        try {
+          var asked = new URLSearchParams((window.location && window.location.search) || '').get('lang')
+          if (asked === 'en' || asked === 'es') {
+            locale = asked
+          } else {
+            var raw = window.localStorage && window.localStorage.getItem('sruja')
+            if (raw) {
+              var saved = JSON.parse(raw)
+              var kept = saved && saved.prefs && saved.prefs.locale
+              if (kept === 'en' || kept === 'es') locale = kept
+            }
           }
-          // The body may not be read in yet when the failure comes: the message is in it.
-          if (document.getElementById('startup-failed')) show()
-          else document.addEventListener('DOMContentLoaded', show)
-        },
-        // The error of a file that did not load does not bubble: only a listener that hears everything gets it.
-        true
-      )
+        } catch (error) {
+          // Unavailable or damaged storage keeps the default language.
+        }
+        if (document.documentElement) document.documentElement.lang = locale
+
+        // Shared by a failed script load and by the app's failed catalog load, which is a rejected promise rather than
+        // a script error event.
+        var showFailed = function () {
+          var failed = document.getElementById('startup-failed')
+          // Gone: the app has started, and its first render cleared the page of it.
+          if (!failed || !failed.hidden) return
+          var loading = document.getElementById('startup-loading')
+          if (loading) loading.hidden = true
+          failed.hidden = false
+          var reload = failed.getElementsByTagName('button')[0]
+          reload.addEventListener('click', function () {
+            window.location.reload()
+          })
+          reload.focus()
+        }
+        window.__srujaStartupFailed = showFailed
+
+        // When the first file of the app, or one of the files it needs before it can start, does not arrive, none of its
+        // own code runs, so nothing of it can say so. The page watches for that itself and shows the message waiting in
+        // the body. It listens for the error the browser reports on the script, and to no clock: a slow load shows nothing
+        // until a file has really failed.
+        window.addEventListener(
+          'error',
+          function (event) {
+            if (!event.target || event.target.tagName !== 'SCRIPT') return
+            var show = function () {
+              // The body may not be read in yet when the failure comes: the message is in it.
+              if (document.getElementById('startup-failed')) showFailed()
+              else document.addEventListener('DOMContentLoaded', show)
+            }
+            show()
+          },
+          // The error of a file that did not load does not bubble: only a listener that hears everything gets it.
+          true
+        )
+      })()
     </script>
   </head>
   <body>
     <noscript>
       <main style="max-width: 32rem; margin: 0 auto; padding: 48px 24px">
         <h1>Sruja</h1>
-        <p>Sruja helps a team draw how its system works, spot risks early and review changes together.</p>
-        <p>It runs in your browser and needs JavaScript. Turn JavaScript on for this site, then reload the page.</p>
+        <p>
+          <span class="i18n-en" lang="en">Sruja helps a team draw how its system works, spot risks early and review changes together.</span>
+          <span class="i18n-es" lang="es">Sruja ayuda a un equipo a dibujar cómo funciona su sistema, detectar riesgos a tiempo y revisar cambios en conjunto.</span>
+        </p>
+        <p>
+          <span class="i18n-en" lang="en">It runs in your browser and needs JavaScript. Turn JavaScript on for this site, then reload the page.</span>
+          <span class="i18n-es" lang="es">Funciona en tu navegador y necesita JavaScript. Activa JavaScript para este sitio y vuelve a cargar la página.</span>
+        </p>
       </main>
     </noscript>
     <div id="root">
-      <!-- Waiting for the script in the head. Inside the root, so the first render of the app clears it. -->
+      <!-- Waiting for the script and catalog in the head. Inside the root, so the first render of the app clears it. -->
+      <div id="startup-loading">
+        <span class="i18n-en" lang="en">Loading Sruja…</span>
+        <span class="i18n-es" lang="es">Cargando Sruja…</span>
+      </div>
       <div id="startup-failed" role="alert" hidden>
         <div>
-          <h1>Sruja could not finish loading</h1>
+          <h1>
+            <span class="i18n-en" lang="en">Sruja could not finish loading</span>
+            <span class="i18n-es" lang="es">Sruja no pudo terminar de cargar</span>
+          </h1>
           <p>
-            Part of the app did not arrive. Check your connection, then reload. The diagrams saved in this browser are
-            still here.
+            <span class="i18n-en" lang="en">Part of the app did not arrive. Check your connection, then reload. The diagrams saved in this browser are still here.</span>
+            <span class="i18n-es" lang="es">Parte de la aplicación no llegó. Revisa tu conexión y vuelve a cargar. Los diagramas guardados en este navegador siguen aquí.</span>
           </p>
-          <button type="button">Reload</button>
+          <button type="button">
+            <span class="i18n-en" lang="en">Reload</span>
+            <span class="i18n-es" lang="es">Volver a cargar</span>
+          </button>
         </div>
       </div>
     </div>

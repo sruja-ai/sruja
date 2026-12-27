@@ -16,6 +16,7 @@ import { besideBlock, clearAt } from '../model/overlaps.ts'
 import { iconOf, searchPalette, suggestionsFor } from '../packs/resolve.ts'
 import type { PaletteEntry } from '../packs/types.ts'
 import { showAdded } from './focus.ts'
+import { useT } from '../i18n/useT.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import type { QuickAdd } from '../state/ui.ts'
@@ -37,6 +38,7 @@ export function QuickAdd() {
 }
 
 function QuickAddBox({ request }: { request: QuickAdd }) {
+  const t = useT()
   const packs = useDiagram((state) => state.packs)
   const model = useDiagram((state) => state.model)
   const viewOnly = useUi((state) => state.viewOnly)
@@ -215,7 +217,7 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
         style={{ left, top, width: boxWidth }}
         ref={root}
         role="dialog"
-        aria-label="Browse block categories"
+        aria-label={t('quickAdd.browseAria')}
       >
         <Palette
           initialQuery={query}
@@ -240,7 +242,7 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
   }
 
   return (
-    <div id="quick-add-dialog" className={dragging ? 'quick-add is-dragging' : 'quick-add'} style={{ left, top }} ref={root} role="dialog" aria-label="Add a block">
+    <div id="quick-add-dialog" className={dragging ? 'quick-add is-dragging' : 'quick-add'} style={{ left, top }} ref={root} role="dialog" aria-label={t('quickAdd.addBlock')}>
       <label className="quick-add__field">
         <Search size={16} aria-hidden="true" />
         <input
@@ -253,8 +255,8 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
           aria-controls="quick-add-list"
           aria-activedescendant={activeOptionId}
           value={query}
-          placeholder="Add a block"
-          aria-label="Search for a block to add"
+          placeholder={t('quickAdd.addBlock')}
+          aria-label={t('quickAdd.searchLabel')}
           onChange={(event) => {
             setQuery(event.target.value)
             setActive(0)
@@ -265,16 +267,16 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
 
       {joins && (
         <p className="quick-add__note">
-          Joined from <strong>{joins}</strong>
+          {t('quickAdd.joinedFrom')} <strong>{joins}</strong>
         </p>
       )}
 
       {matches.length === 0 ? (
         <p className="quick-add__empty" role="status">
-          No block matches "{query.trim()}".
+          {t('quickAdd.noMatch', { query: query.trim() })}
         </p>
       ) : (
-        <ul id="quick-add-list" ref={listRef} className="quick-add__list" role="listbox" aria-label="Blocks">
+        <ul id="quick-add-list" ref={listRef} className="quick-add__list" role="listbox" aria-label={t('quickAdd.blocks')}>
           {matches.map((entry, index) => (
             <li
               key={entry.type}
@@ -303,13 +305,13 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
       <div className="quick-add__actions">
         <button type="button" id="quick-add-browse" className="quick-add__browse" onClick={() => setBrowsing(true)}>
           <LayoutGrid size={14} aria-hidden="true" />
-          <span>Browse categories</span>
+          <span>{t('quickAdd.browse')}</span>
         </button>
       </div>
 
       <p className="quick-add__foot">
         <kbd>↑</kbd>
-        <kbd>↓</kbd> choose · <kbd>Enter</kbd> add{request.connectFrom ? '' : ' · drag to place'} · <kbd>Esc</kbd> close
+        <kbd>↓</kbd> {t('quickAdd.hintChoose')} · <kbd>Enter</kbd> {t('quickAdd.hintAdd')}{request.connectFrom ? '' : ` · ${t('quickAdd.hintDrag')}`} · <kbd>Esc</kbd> {t('quickAdd.hintClose')}
       </p>
     </div>
   )
