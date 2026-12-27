@@ -14,23 +14,25 @@ import type { ShareDb, ShareTransaction } from './shareDb.ts'
 
 type Fields = Record<string, unknown>
 
+/**
+ * The diagram and the publisher of one numbered version of a link, or undefined where its copy is no longer kept, or does not say
+ * who published it: nobody could be told apart from its publisher. Called only inside the transaction that read the link.
+ */
+export async function publishedVersionOf(db: ShareDb, tx: ShareTransaction, id: string, link: ShareRecord, n: number): Promise<{ diagramJson: string; publishedBy: string; publisherUid?: string } | undefined> {
+  if (n > (link.version ?? 1)) return undefined
+  const stored = (await tx.get(db.collection(`shares/${id}/versions`).doc(String(n)))).data?.()
+  if (!stored || Number(stored.n) !== n || !belongsTo(link, stored.linkMadeAt, stored.publishedAt) || typeof stored.diagramJson !== 'string') return undefined
+  const publisherUid = typeof stored.publisherUid === 'string' ? stored.publisherUid : undefined
+  const publishedBy = String(stored.publishedBy ?? '').trim().toLowerCase()
+  if (publisherUid === undefined && publishedBy === '') return undefined
+  return { diagramJson: stored.diagramJson, publishedBy, ...(publisherUid === undefined ? {} : { publisherUid }) }
+}
+
 export function reviewRecords(db: ShareDb, id: string) {
   const reviews = db.collection(`shares/${id}/reviews`)
   const versions = db.collection(`shares/${id}/versions`)
 
-  /**
-   * The diagram and the publisher of one numbered version of this link, or undefined where its copy is no longer kept, or
-   * does not say who published it: nobody could be told apart from its publisher.
-   */
-  async function versionOf(tx: ShareTransaction, link: ShareRecord, n: number): Promise<{ diagramJson: string; publishedBy: string; publisherUid?: string } | undefined> {
-    if (n > (link.version ?? 1)) return undefined
-    const stored = (await tx.get(versions.doc(String(n)))).data?.()
-    if (!stored || Number(stored.n) !== n || !belongsTo(link, stored.linkMadeAt, stored.publishedAt) || typeof stored.diagramJson !== 'string') return undefined
-    const publisherUid = typeof stored.publisherUid === 'string' ? stored.publisherUid : undefined
-    const publishedBy = String(stored.publishedBy ?? '').trim().toLowerCase()
-    if (publisherUid === undefined && publishedBy === '') return undefined
-    return { diagramJson: stored.diagramJson, publishedBy, ...(publisherUid === undefined ? {} : { publisherUid }) }
-  }
+  const versionOf = (tx: ShareTransaction, link: ShareRecord, n: number) => publishedVersionOf(db, tx, id, link, n)
 
   /** Called only inside the transaction that checked the current link and its reader. */
   async function review(tx: ShareTransaction, link: ShareRecord, _data: Fields, person: Person, now: Date, asked?: ReviewRequest): Promise<ReviewResult> {

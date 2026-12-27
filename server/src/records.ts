@@ -9,6 +9,8 @@ import type { FeedbackReceipt, FeedbackRequest, LinkFeedback } from '../../src/i
 import type { Notice, NoticesRead } from '../../src/io/linkNotices.ts'
 import type { LinkReview, ReviewReceipt, ReviewRequest } from '../../src/io/linkReview.ts'
 import type { AccessOutcome, Person } from './accessRules.ts'
+import type { SlackInstall } from './slackProvider.ts'
+import type { SlackInstallation, SlackNoticeRequest, SlackPending } from './slackRules.ts'
 
 export type ShareMode = 'link' | 'team'
 
@@ -53,6 +55,8 @@ export type ShareRecord = {
   listedDomain?: string
   /** Missing on older links. A null value means the stored access cannot be read and grants nothing. */
   access?: AccessState | null
+  /** The link's Slack installation, one JSON string like `access`. Missing where none was connected; null where it cannot be read, which tells nobody. */
+  slack?: SlackInstallation | null
   createdAt: Date
   updatedAt: Date
   expiresAt: Date
@@ -95,6 +99,15 @@ export type FeedbackResult = { tasks: (TaskSummary & { thread: string })[] } | L
 
 /** Result of a review read or change: the state of the link's reviews, the receipt of a change, or why it was refused. */
 export type ReviewResult = LinkReview | ReviewReceipt | { error: 'review-missing' | 'review-role' | 'review-exists' | 'reviewers' | 'reviews-full' }
+
+/** A notice to one reviewer that was claimed for sending: the token to send with, and everything the claim is keyed by. */
+export type SlackClaim = { token: string; teamId: string; email: string; generation: number; linkMadeAt: string; version: number }
+/** Why nothing is sent. `slack-duplicate` says what became of the earlier notice to this assignment, which is not sent again. */
+export type SlackRefusal =
+  | { error: 'review-role' | 'review-missing' | 'slack-none' | 'slack-scope' | 'reviewer-gone' | 'reviewer-decided' | 'reviewer-shut-out' }
+  | { error: 'slack-duplicate'; state: 'sent' | 'uncertain' | 'sending'; at: string }
+/** How a claimed notice ended, as the review document keeps it. */
+export type SlackSettlement = { state: 'sent' | 'failed' | 'uncertain' | 'revoked'; ts?: string }
 
 export type ShareStore = {
   /** `tellPeople` adds a new message to the notices of the people it is for. */
@@ -172,4 +185,21 @@ export type ShareStore = {
   putHook(id: string, link: LinkIdentity, hook: Hook): Promise<OwnerWrite | 'restricted'>
   /** Takes one chat channel away, if the link still has this owner. Returns `'ok'` too where it was already gone. */
   deleteHook(id: string, link: LinkIdentity, n: number): Promise<OwnerWrite>
+  /** Whether a connect is waiting on this link with this state, started by its owner within the last ten minutes. */
+  pendingSlackConnect(id: string, state: string, now: Date): Promise<{ by: string; redirect: string } | null>
+  /** Remembers the one-time state of a connect on the link, bound to this owner. Owner only. */
+  beginSlackConnect(id: string, link: LinkIdentity, pending: SlackPending): Promise<OwnerWrite>
+  /** Writes the installation where the connect waiting is this one and its owner installed. `'refused'` where it is another, or has run out. */
+  finishSlackConnect(id: string, link: LinkIdentity, state: string, installation: SlackInstall, by: string, now: Date): Promise<OwnerWrite | 'refused'>
+  /** Forgets the installation and any connect waiting. Owner only. */
+  clearSlack(id: string, link: LinkIdentity): Promise<OwnerWrite>
+  /**
+   * Claims the right to tell one reviewer of one version in Slack, on the link as it is in the transaction, or says why not. The claim is
+   * kept before anything is sent, so a retry never posts twice for one assignment. Returns false where the caller may no longer open the link.
+   */
+  claimSlackNotice(link: ShareRecord, sender: Person, asked: SlackNoticeRequest): Promise<SlackClaim | SlackRefusal | false>
+  /** Records how a claimed notice ended, only where its claim is still the one waiting. */
+  settleSlackNotice(id: string, link: Pick<LinkIdentity, 'createdAt'>, version: number, email: string, outcome: SlackSettlement): Promise<void>
+  /** Marks the installation of this link as no longer working, as Slack said. The owner must connect again. */
+  revokeSlack(id: string, link: LinkIdentity): Promise<void>
 }

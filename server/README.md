@@ -21,6 +21,7 @@ Set the following service environment variables to `true` only after the prerequ
 | `REVIEW_WRITES` | `VITE_VERSION_REVIEW` | [Version review storage and index](#turning-reviews-on) |
 | `NOTICE_WRITES` | `VITE_DISCUSSION_NOTICES` and `VITE_TEAM_DISCUSSION` | [Notice expiry](#turning-notices-on) |
 | `DEPENDANTS` | `VITE_DEPENDANTS` | [Compatible publishers](#turning-dependants-on) |
+| `SLACK_NOTIFY` | `VITE_SLACK_NOTIFY` | [A Slack app with two scopes and a redirect URL](#private-slack-notification-of-a-review) |
 
 The optional teammate access scan uses `GET /s/<name>/review?view=assignments` for each owned team link. Only callers allowed to request reviews can read this list. Each outstanding assignment includes a version number and address for matching in the browser. Decisions, notes, account IDs and versions no longer in history are excluded.
 
@@ -50,6 +51,7 @@ for sruja.ai. A self-hosted build can use different settings.
 | Discussion notices | `VITE_DISCUSSION_NOTICES` wired but unset | `NOTICE_WRITES=false` | Verify waiting lists with a test account before enabling notices. |
 | Version reviews | `VITE_VERSION_REVIEW` set by repository variable | `REVIEW_WRITES=false` | Verify the reviewer queue and expired access with an authorized fixture. |
 | Dependants | `VITE_DEPENDANTS` set by repository variable | `DEPENDANTS=false` | Check visibility across teams before recording dependencies. |
+| Private Slack notifications | `VITE_SLACK_NOTIFY` unset | `SLACK_NOTIFY=false` | Make the Slack app with its two scopes only after an independent access review and a maintainer's approval of the new credentials. No live installation was made. |
 
 [Rollout approval](https://github.com/sruja-ai/sruja/issues/852) is pending. Before changing defaults,
 measure startup budgets on Linux with all four client features compiled in. Enable and verify the service
@@ -128,6 +130,10 @@ gets 403 `restricted`. Neither answer includes details about the link.
 | `GET /directory?q=&team=&cursor=` | Search the listed links of the caller’s Workspace by title, team or block name, 20 at a time. `team` keeps only the links of that team, and the answer names every team there is to choose from. |
 | `GET /s/<name>/dependants` | The listed systems whose published version points at this one. Answers only with `DEPENDANTS` on. See below. |
 | `PUT /s/<name>/hooks` | Let the link owner configure publication notifications for Google Chat, Slack, Teams or Logic Apps. |
+| `GET /s/<name>/slack` | For people who may ask for a review: the Slack workspace the owner connected to this link, or that none is. Never its token. |
+| `POST /s/<name>/slack` | `{"action":"connect"}` (owner): the page of Slack's own where the workspace is picked. `{"action":"notify","linkMadeAt":"…","version":2,"reviewer":"ben@acme.example"}`: tell that one reviewer privately. See below. |
+| `DELETE /s/<name>/slack` | Forget the workspace (owner). |
+| `GET /s/<name>/slack/callback` | The page Slack sends the person back to after a connect. It is known by the one-time `state` it carries, not by a sign-in. |
 
 ### The Workspace directory
 
@@ -469,6 +475,70 @@ the documents behind when it stops a link, so turn writing on in a later change,
 
 After that, do not roll back past the version that added reviews. Turn writing off or roll forward with a fix
 instead; both keep the decisions that exist.
+
+### Private Slack notification of a review
+
+A publisher who has asked for the review of a version can tell one of its reviewers privately in Slack. Nothing is
+sent without that press, for that reviewer; no channel is posted to; no email is sent; and the decision is made in Sruja.
+The message is the version number and a link to that exact version, `#s=<id>&v=<version>&m=<linkMadeAt>`, and nothing
+else: no diagram data, note or address. This is separate from the chat channels above, which are told of every publish.
+
+**The Slack app.** Make one Slack app with a bot token and these two scopes, and no more:
+
+| Scope | What it is for |
+| --- | --- |
+| `users:read.email` | `users.lookupByEmail`: find the Slack user whose address is the one the review names. |
+| `chat:write` | `chat.postMessage` with the user's id as the channel: one direct message. No `im:write` is needed. |
+
+Add the service's callback URL, `<service origin>/s/<name>/slack/callback` for any `<name>`, under *Redirect URLs*. Slack
+matches the whole address, so the origin must be the one people reach. No signing secret, event subscription or user
+token is involved. Set `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_CALLBACK_ORIGIN` (that origin) and `SLACK_NOTIFY=true`
+on the service, and `VITE_SLACK_NOTIFY=1` on the site build together with `VITE_VERSION_REVIEW=1`. With the switch off every
+`/slack` path is a path that is not there. With only one of the two credentials set, or without the origin, nothing is
+connected or sent and the connect answers 503 `setup`. The secret lives in the service's environment and goes to Slack alone.
+
+**Installation.** The owner of a link presses **Connect Slack** on a review card. The service writes a one-time `state`
+to the link document, bound to the link and to that owner, good for ten minutes, and answers the page of Slack's own with
+that state. The person picks the workspace in Slack itself: no teammate list is ever read, and no account is created or
+matched in Sruja. Slack sends the window back to the callback with its code and the state. The service spends the code
+only where that state is waiting on that link for that owner, exchanges it with Slack for the bot token, and writes the
+installation to the link: the workspace's id and name, the token, the scopes granted and who installed it. The page it
+shows says only whether the link is connected. A link has one workspace; the owner can disconnect it, and connect again.
+
+**Workspace isolation.** An installation belongs to one Slack workspace, as Slack said at the install, and a notice goes
+nowhere but there. At every notice the person is found again in that workspace by the address the review names, and
+refused unless the user Slack returns is of that workspace alone, a full member, not a bot, not deactivated, and holding
+exactly that address. An app installed across an organisation is refused for a user of another team. A guest
+(`is_restricted` or `is_ultra_restricted`), an address Slack does not hold, and a display name are never stood for a
+reviewer. No access is granted by any of this: who may open the link is unchanged.
+
+**Recheck before delivery.** The claim is made in the transaction that read the link as it is, and refuses whole where the
+sender may no longer publish, the link was made again under the id, the review has ended, the version's copy left the
+history, the address is no longer a reviewer, the reviewer has decided, or the reviewer can no longer open the link.
+Nothing is sent in any of those cases.
+
+**Retries and limits.** A notice is keyed by workspace, link creation, version, recipient and assignment generation (how
+many times that address has been put in its place by a replacement). The claim is kept before anything is sent. A retry
+of a notice Slack confirmed, or did not confirm, is answered with what became of the first and sends nothing again. A
+retry of one Slack refused outright, or cut off for rate, may send: Slack said nothing was posted. A reviewer who is
+replaced and put back is a new assignment, and is told again. One message a second to a channel is Slack's own limit, and
+each request posts at most once, so no batch is ever sent; a 429 is answered with `slack-limited` and nothing is posted.
+
+**What is kept.** The installation is one JSON string, `slack`, on the link's document, with the pending connect in
+`slackPending`; a publish keeps them. Each claim is kept on the review's document, beside its decisions. No answer
+carries the token, no log holds it, and the browser keeps nothing of it. Stopping the link takes everything with it. No
+new collection, TTL policy or index is needed.
+
+#### Turning Slack notifications on
+
+Off until the service environment has `SLACK_NOTIFY=true`, and the site build has `VITE_SLACK_NOTIFY=1`. Reading the
+connection state needs the switch and no app: it says whether a workspace is connected. Turn it on only after the
+Slack app exists with its two scopes and its redirect URL, and after reviews are on, since a notice needs a review
+assignment. A service from before this one sends nothing to Slack and, at the next publish, drops the `slack` field
+with the rest of the link document it rewrites: rolling back is safe for who is told, and the owner connects again
+after rolling forward. An independent access review and a maintainer's approval of the new credentials are required
+before rollout, as with any new credential. No live installation is made in development: the tests and the browser
+walk stand a fake in for Slack.
 
 ## Snapshot errors
 

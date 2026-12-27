@@ -824,6 +824,24 @@ describe('a team link', () => {
       hookDocs.set(key, apply({ ...kept }) as Hook)
       return true
     },
+    // No Slack here: every ask is refused the way a link without one is.
+    async pendingSlackConnect() {
+      return null
+    },
+    async beginSlackConnect() {
+      return 'gone' as const
+    },
+    async finishSlackConnect() {
+      return 'gone' as const
+    },
+    async clearSlack() {
+      return 'gone' as const
+    },
+    async claimSlackNotice() {
+      return false as const
+    },
+    async settleSlackNotice() {},
+    async revokeSlack() {},
   }
   // What the channels were told: one row per post, in the order they were asked for. Cleared at the start of a test
   // that reads it, since ids are one test's alone but this list is the block's.

@@ -9,6 +9,12 @@ import { belongsTo, madeFor, when } from './shareDocs.ts'
 type Fields = Record<string, unknown>
 
 /**
+ * One Slack notice to a reviewer as the review document keeps it, by the address it was sent to. Keyed by the workspace and the
+ * assignment generation, so a retry finds it and a new assignment does not. `pending` is a claim not yet settled: it may have been sent.
+ */
+export type SlackNoticeRecord = { teamId: string; generation: number; state: 'pending' | 'sent' | 'failed' | 'uncertain' | 'revoked'; at: string; by: string; ts?: string }
+
+/**
  * A review of one version, as its document keeps it: who asked, who was asked, and every decision since. Account ids stay
  * here; answers give addresses only.
  */
@@ -26,6 +32,8 @@ export type StoredReview = {
   decisions: (ReviewDecision & { uid: string })[]
   /** Missing until a reviewer is replaced. */
   replaced?: (ReviewerReplacement & { uid: string })[]
+  /** Missing until a reviewer is told in Slack. */
+  notified?: Record<string, SlackNoticeRecord>
 }
 
 /** A short digest of a version's diagram. Uses the digest every runtime has, so this file stays out of the server's imports. */
@@ -81,6 +89,11 @@ export function liveReview(link: ShareRecord, data: Fields | undefined, now: Dat
 /** The decision as other readers are told: no account id. */
 const visible = ({ by, at, outcome, reason }: ReviewDecision): ReviewDecision => ({ by, at, outcome, reason })
 
+/** How a reader is told of a Slack notice to a reviewer: sent, on its way, or one Slack did not confirm. A failure is not told: the button stands. */
+const notifiedView = (entry: SlackNoticeRecord | undefined): ReviewView['reviewers'][number]['notified'] | undefined =>
+  entry === undefined || entry.state === 'failed' || entry.state === 'revoked' ? undefined
+    : { state: entry.state === 'pending' ? 'sending' : entry.state, at: entry.at }
+
 /**
  * What a reader is told of one review: who asked, who was asked and what each decided, and what the caller themself may do.
  * `kept` is the set of version numbers that can still be opened. Only the people who may ask for a review are told that a
@@ -90,10 +103,12 @@ export function reviewView(review: StoredReview, link: ShareRecord, person: Pers
   const mayAsk = person.email !== '' && mayPublish(link, person.uid, now)
   const reviewers = review.reviewers.map((one) => {
     const decision = decidedBy(review, one)
+    const notified = mayAsk ? notifiedView(review.notified?.[one.email]) : undefined
     return {
       by: one.email,
       // A reviewer who lost access stays on the review, and is shown as unable to decide.
       ...(mayAsk ? { canOpen: one.uid === undefined ? mayReadAddress(link, one.email) : mayRead(link, one.uid) } : {}),
+      ...(notified === undefined ? {} : { notified }),
       decision: decision ? visible(decision) : null,
     }
   })

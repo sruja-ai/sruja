@@ -126,6 +126,8 @@ jobs:
           # Opt in only after the matching share service features are ready.
           VITE_VERSION_REVIEW: ${{ vars.VITE_VERSION_REVIEW }}
           VITE_DEPENDANTS: ${{ vars.VITE_DEPENDANTS }}
+          # Shows the private Slack notification of a review where it is 1. It needs version review above, and the Slack app on the share service.
+          VITE_SLACK_NOTIFY: ${{ vars.VITE_SLACK_NOTIFY }}
           # Sends app failures to Sentry, from sruja.ai and app.sruja.ai only (src/io/errorReport.ts). Without a DSN nothing is sent.
           VITE_ERROR_REPORT_DSN: ${{ vars.VITE_ERROR_REPORT_DSN }}
           VITE_BUILD_COMMIT: ${{ github.sha }}
@@ -164,7 +166,7 @@ jobs:
         name: Check startup size with team features enabled
         env: *site-build
         run: |
-          export VITE_TEAM_DISCUSSION=1 VITE_DISCUSSION_NOTICES=1 VITE_VERSION_REVIEW=1 VITE_DEPENDANTS=1
+          export VITE_TEAM_DISCUSSION=1 VITE_DISCUSSION_NOTICES=1 VITE_VERSION_REVIEW=1 VITE_DEPENDANTS=1 VITE_SLACK_NOTIFY=1
           base=$(dirname "$BUDGET_BASELINE")
           out=$(mktemp -d)
           (cd "$base" && node_modules/.bin/vite build --logLevel error --outDir dist-team)

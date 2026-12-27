@@ -3,6 +3,7 @@ import { readDependants } from './dependants.ts'
 import { feedbackRecords } from './feedbackRecords.ts'
 import { noticeRecords } from './noticeRecords.ts'
 import { reviewRecords } from './reviewRecords.ts'
+import { slackRecords } from './slackRecords.ts'
 import { isAudienceShown, mayPublish, mayRead, workspaceWide } from './accessRules.ts'
 import { keptUnder, keptVersions, renewKept } from './underLink.ts'
 import type { ShareDb, ShareTransaction } from './shareDb.ts'
@@ -39,7 +40,8 @@ import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, is
  * go through changes neither, and nothing is left to clean up when the link goes. It is one JSON string, like the diagram.
  * With it go `dependsOn` and `dependsOnTeam`, where they are recorded (`dependencies.ts`).
  * The audience, readers, publishers, and the open offer of the ownership, are one JSON string in `access` on the link doc. A publish
- * keeps it as it stands.
+ * keeps it as it stands. So is the link's Slack installation in `slack`, with the state of a connect waiting in `slackPending`
+ * (`slackRecords.ts`); a notice to a reviewer is claimed and settled on the review's own document, beside its decisions.
  *
  * `directories/{workspace}` holds only when its listings last changed. Every transaction that adds or keeps a listing
  * reads and writes it, so two at the same time conflict and the second counts again.
@@ -166,6 +168,7 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
     })
   return {
     ...noticeRecords(db, clock),
+    ...slackRecords(db, clock),
     feedback(link, person, asked, tellPeople) {
       // Check the current link identity, expiry and reader inside each queued write.
       const start = typeof asked === 'object' && asked.action === 'start'
@@ -255,10 +258,12 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         const isListed = wasListed && isLive(before, now)
         if (baseline !== undefined) await tx.set(versionsAt(id).doc(String(baseline.n)), madeFor(record, toVersionData(baseline)))
         const access = current ? before.access : JSON.stringify(record.access)
+        // The Slack installation is not written from the record a publisher brought: it stands as it was read in this transaction.
+        const slack = before.slack
         const renewed = feedback.renew(tx, threads, current, now, record.expiresAt)
         // Only now, after every refusal: a publish that is not made moves nothing.
         if (toMove) renewKept(tx, toMove, now, record.expiresAt, db.deleteField)
-        const data = { ...toData(record), ...renewed.fields, ...(access === undefined ? {} : { access }) }
+        const data = { ...toData(record), ...renewed.fields, ...(access === undefined ? {} : { access }), ...(slack === undefined ? {} : { slack }) }
         await tx.set(doc, isListed ? withListing(data, recordDependencies) : data)
         await tx.set(versionsAt(id).doc(String(record.version)), madeFor(record, { ...toVersionData(versionDataOf(record)), publisherUid: record.publisherUid }))
         // Exactly one id can sit below the keep line after one publish: the one its count just crossed. Doc ids are

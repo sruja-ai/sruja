@@ -360,6 +360,22 @@ The brief asked for the simplest option, recorded here.
   every endpoint refuses on the link's own expiry, so nothing readable outlives the link even while the
   TTL lags a day. Watching again picks up the link's newer expiry; a channel removed and added anew does
   the same. The TTL policy on the `watchers` and `hooks` collection groups joins the one on `versions`.
+- **A reviewer is told in Slack by address, in one workspace the owner connected, and only on a press
+  (#1078, 27 December).** Over a directory sync or a picker of our own: Slack itself finds the person
+  with the address the review already names, so no teammate list is read and no account is matched in
+  Sruja. The workspace is bound to the link by an OAuth install whose one-time state the service keeps
+  on the link for the owner who asked, and the bot token never leaves the service. Chosen because the
+  alternative, a channel webhook, tells everyone and so cannot carry a private assignment; the
+  channel hooks stay as they were. **The claim is kept before the message is sent**, keyed by workspace,
+  link creation, version, recipient and assignment generation: a retry after Slack confirmed, or did not
+  confirm, sends nothing again, since telling a person twice is worse than a copy of the link. A refusal
+  Slack stated outright, or a rate limit, releases the claim, because nothing was posted. Every press
+  rechecks the sender, the link, the review and the reviewer's access in the transaction that read the
+  link, so a removed reader or a replaced reviewer is told nothing. A guest, a bot, a deactivated
+  account, a user of another team and a display name are refused rather than guessed at. The words are
+  chosen where the person reads them, on the review card, and every one says nothing was sent. The same
+  delivery rules are meant to serve Teams later. Off until a Slack app exists, and no live installation
+  was made while building it: the tests and the browser walk stand a fake in for Slack.
 
 ### Files elsewhere
 

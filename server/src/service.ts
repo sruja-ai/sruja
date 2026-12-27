@@ -1,4 +1,5 @@
 import { EDIT_HEADER, PROOF_HEADER, SHARE_ID, VERSION_HEADER } from '../../src/io/shareProtocol.ts'
+import type { SlackProvider } from './slackProvider.ts'
 import type { ShareStore } from './records.ts'
 import { allowedFrom, reply } from './http.ts'
 import { teamAccess } from './routes/access.ts'
@@ -9,6 +10,7 @@ import { teamFeedback } from './routes/feedback.ts'
 import { answerConfig } from './routes/session.ts'
 import { markNoticesRead, myNotices } from './routes/notices.ts'
 import { reviewsWaiting, teamReview } from './routes/review.ts'
+import { teamSlack } from './routes/slack.ts'
 import { answerSealed } from './routes/share.ts'
 import { putTeam, signInForTeam, teamHead, teamHooks, teamOpen, teamOneVersion, teamVersions, teamWatch } from './routes/team.ts'
 
@@ -65,6 +67,15 @@ export type Env = {
   DEPENDANTS?: boolean
   /** Where the app lives, for the link a channel notice points at. */
   APP_ORIGIN?: string
+  /** Whether a review assignment may be told to a reviewer in Slack. Off, every `/s/<name>/slack` path is a path that is not there. */
+  SLACK_NOTIFY?: boolean
+  /**
+   * Talks to Slack for a link's installation: the code of an install, a lookup by address, and one direct message. Wired in `main.ts` only
+   * where both halves of the app's credentials are set; without it nothing is connected or sent.
+   */
+  SLACK?: SlackProvider
+  /** Where this service can be reached, for the page Slack sends the person back to after a connect. Without it no connect starts. */
+  SLACK_CALLBACK_ORIGIN?: string
 }
 
 // Helpers the routes answer with, kept importable from here where they were first defined.
@@ -92,12 +103,14 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   if (pathname === '/me/notices' && request.method === 'GET') return myNotices(request, env, allowed, now())
   if (pathname === '/me/notices/read' && request.method === 'POST') return markNoticesRead(request, env, allowed, now())
 
-  const route = /^\/s\/([^/]+)(\/(head|versions|watch|hooks|listing|access|feedback|review|cancel|dependants)|\/versions\/(\d+)|\/hooks\/(\d+))?$/.exec(pathname)
+  const route = /^\/s\/([^/]+)(\/(head|versions|watch|hooks|listing|access|feedback|review|cancel|dependants|slack)|\/versions\/(\d+)|\/hooks\/(\d+)|\/slack\/callback)?$/.exec(pathname)
   const name = route?.[1]
   const sub = route?.[3]
   const old = route?.[4] ? Number(route[4]) : null
   const hookN = route?.[5] ? Number(route[5]) : null
-  if (!name || (sub === 'dependants' && !env.DEPENDANTS)) return reply(404, allowed, { error: 'unknown' })
+  // Slack's answer to a connect is a page it sends the person to, with no sign-in of ours: it is known by the state it carries.
+  const slackCallback = route?.[2] === '/slack/callback'
+  if (!name || (sub === 'dependants' && !env.DEPENDANTS) || ((sub === 'slack' || slackCallback) && !env.SLACK_NOTIFY)) return reply(404, allowed, { error: 'unknown' })
   if (!SHARE_ID.test(name)) return reply(400, allowed, { error: 'name' })
   // A browser is written through only from a page that was named. A request from nowhere in particular is not one.
   if (request.method !== 'GET' && request.headers.has('Origin') && !allowed) return reply(403, null, { error: 'origin' })
@@ -107,7 +120,7 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   // look in Firestore — a write without a token would otherwise cost 401 on a live team link against 404 on an id
   // that is not there. The bare gets of head and the version list are answered that way further down, each with
   // their own look (or none).
-  if ((sub === 'watch' || sub === 'hooks' || sub === 'listing' || sub === 'access' || sub === 'feedback' || sub === 'review' || sub === 'cancel' || sub === 'dependants' || old !== null || hookN !== null) && !request.headers.has('Authorization')) {
+  if ((sub === 'watch' || sub === 'hooks' || sub === 'listing' || sub === 'access' || sub === 'feedback' || sub === 'review' || sub === 'cancel' || sub === 'dependants' || (sub === 'slack' && !slackCallback) || old !== null || hookN !== null) && !request.headers.has('Authorization')) {
     return reply(404, allowed, { error: 'none' })
   }
 
@@ -141,6 +154,8 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   }
 
   if (sub === 'dependants' && request.method === 'GET') return teamDependants(request, env, record, allowed, now())
+
+  if (sub === 'slack' || slackCallback) return teamSlack(request, env, name, record, gone, allowed, now(), slackCallback)
 
   if (sub === 'feedback') return teamFeedback(request, env, record, gone, allowed, now())
 

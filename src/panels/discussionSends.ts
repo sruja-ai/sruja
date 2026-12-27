@@ -39,6 +39,11 @@ export function onSendSettled(listener: () => void): () => void {
   return () => { settledListeners.delete(listener) }
 }
 
+/** Says that a send the drafts do not know of has settled, so everything that follows the reviews asks for them again. */
+export const tellSendSettled = (): void => {
+  for (const listener of [...settledListeners]) listener()
+}
+
 /**
  * Sends the draft of a place and forgets it once the service has taken it. While one send is in progress for the place,
  * returns that one and sends nothing.
