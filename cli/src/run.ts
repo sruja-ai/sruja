@@ -11,13 +11,10 @@ import { compareFiles } from './diffData.ts'
 import { allowedRoots, projectRoot } from './mcp/paths.ts'
 import type { GrantedRoot } from './mcp/paths.ts'
 import { serveMcp } from './mcp/server.ts'
-import { writeBrowserOpener } from './link/browserOpener.ts'
-import { packagedEditor } from './link/editorFiles.ts'
-import { linkedFileIn, whyNotOpenable } from './link/linkedFile.ts'
-import { serveLink } from './link/serveLink.ts'
-import type { LinkServer } from './link/serveLink.ts'
-import { createLinkSession } from './link/session.ts'
-import type { LinkSession } from './link/session.ts'
+import { hasPackagedEditor, packagedEditor } from './link/editorFiles.ts'
+import { LinkHost } from './link/linkHost.ts'
+import { openInBrowser, startLinkFor } from './link/openLink.ts'
+import type { StartedLink } from './link/openLink.ts'
 import { libraryReport } from './library.ts'
 import { nodeRegistry } from './packs.ts'
 import { gitDrawing } from './gitDrawing.ts'
@@ -65,7 +62,8 @@ Usage:
                                     Check a resource mapping or compare a local inventory with a diagram
   sruja mcp --allow <dir> [--allow <dir>...]  Serve the review over stdio for an agent
   sruja mcp --project <dir>          Serve the review of a project's architecture folder only;
-                                     the folder may be made after the server starts
+                                     the folder may be made after the server starts.
+                                     The agent can open the editor on a diagram when you ask
   sruja mcp --project <dir> --link <file>  The same, and serve the editor on 127.0.0.1 with that one
                                      diagram file open and linked to the agent's tools;
                                      --no-open prints the address instead of opening a browser
@@ -264,32 +262,14 @@ const HOW_TO_GET_A_CODE = [
  * the browser is opened on the page with its one-time code, through a file only this user may
  * read, so the code is in no process's arguments.
  */
-async function startLink(path: string, roots: readonly GrantedRoot[], io: Io, open: boolean): Promise<{ server: LinkServer; session: LinkSession }> {
+async function startLink(path: string, roots: readonly GrantedRoot[], io: Io, open: boolean): Promise<StartedLink> {
   // The path is the person's, read from where they run the command; the grants hold it as the agent's tools would.
-  const file = await linkedFileIn(path, roots)
-  const problem = await whyNotOpenable(file, roots, nodeRegistry())
-  if (problem !== null) throw new InputError(`${file.name}: cannot be opened by the editor (${problem}). Nothing was started.`)
-  const editor = await packagedEditor()
-  const session = createLinkSession({ file: file.given })
-  const server = await serveLink({ session, file, roots, editor, registry: nodeRegistry(), onUnpaired: () => io.err(HOW_TO_GET_A_CODE) })
-  io.err(`Sruja editor: ${server.url}`)
-  if (!open) {
-    io.err('Open this address within 60 seconds. It works once.')
-    return { server, session }
-  }
-  // The browser is given the page, never the address: another account on this machine could read the address out of the opener's arguments.
-  const opener = await writeBrowserOpener(server.url, session.codeTimeLeft).catch(() => null)
-  if (opener === null) {
-    io.err('The browser could not be opened. Open this address within 60 seconds: it works once.')
-    return { server, session }
-  }
-  io.err('It opens in the browser now. The address works once, for 60 seconds.')
-  // The page goes once the code was used, and with the link however it ends; what is left goes when the command exits.
-  session.onPair(opener.remove)
-  session.onStop(opener.remove)
-  process.once('exit', opener.remove)
-  opener.launch()
-  return { server, session }
+  const link = await startLinkFor(path, { roots, registry: nodeRegistry(), editor: packagedEditor }, () => io.err(HOW_TO_GET_A_CODE))
+  io.err(`Sruja editor: ${link.server.url}`)
+  if (!open) io.err('Open this address within 60 seconds. It works once.')
+  else if (await openInBrowser(link)) io.err('It opens in the browser now. The address works once, for 60 seconds.')
+  else io.err('The browser could not be opened. Open this address within 60 seconds: it works once.')
+  return link
 }
 
 /**
@@ -297,8 +277,9 @@ async function startLink(path: string, roots: readonly GrantedRoot[], io: Io, op
  * `--allow`, or named as a project with `--project`, which reaches only its `architecture` folder;
  * the server reaches nothing else, and never writes. Exits 2, before serving, when a granted
  * directory is missing or a project's `architecture` folder is a link. With `--link`, the editor
- * is served for one file under the grants as well, and the link's tools are added; only a person's
- * save in that editor writes the file.
+ * is served for one file under the grants as well, and the link's tools are added. With `--project`
+ * alone, the packaged command offers those tools and one that opens the editor when the person asks.
+ * Only a person's save in that editor writes the file.
  */
 async function mcp(args: readonly string[], io: Io, today: () => string): Promise<number> {
   const allow: string[] = []
@@ -328,12 +309,15 @@ async function mcp(args: readonly string[], io: Io, today: () => string): Promis
 
   const roots = project === undefined ? await allowedRoots(allow) : [await projectRoot(project)]
   const link = linked === undefined ? undefined : await startLink(resolve(linked), roots, io, open)
+  // Only for a project, whose grant is its diagrams folder and nothing beside it, and only where an editor is packaged to open.
+  const linkHost = project !== undefined && link === undefined && (await hasPackagedEditor()) ? new LinkHost({ roots, registry: nodeRegistry(), editor: packagedEditor }) : undefined
   const input = createInterface({ input: process.stdin })
   try {
-    await serveMcp({ roots, registry: nodeRegistry(), today, ...(link === undefined ? {} : { link: link.session }) }, input, io.out)
+    await serveMcp({ roots, registry: nodeRegistry(), today, ...(link === undefined ? {} : { link: link.session }), ...(linkHost === undefined ? {} : { linkHost }) }, input, io.out)
   } finally {
     input.close()
     await link?.server.close()
+    await linkHost?.close()
   }
   return 0
 }

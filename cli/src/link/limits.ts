@@ -25,3 +25,10 @@ export const MAX_LINK_BODY_BYTES = 2 * MAX_FILE_BYTES + 1024
 /** The most characters a suggestion's reason and its source file name may hold. */
 export const MAX_REASON_CHARS = 500
 export const MAX_SOURCE_FILE_CHARS = 500
+
+/** How long a linked page may stay silent before the agent can no longer read what it shared. A browser lets a hidden tab ask only once a minute. */
+export const PAGE_SILENT_MS = 150_000
+
+/** How many times an agent may open the editor within the window. */
+export const MAX_LAUNCHES = 3
+export const LAUNCH_WINDOW_MS = 5 * 60_000
