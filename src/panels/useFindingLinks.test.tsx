@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server'
+import type { ReactElement } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { panelReactHooks, panelTest } from '../testing/panelTest.ts'
 import { firebaseAuth, firebaseAuthIs, onSignInChange } from '../io/firebaseAuth.ts'
@@ -9,13 +10,14 @@ import type { StorageLike } from '../io/storage.ts'
 import { mergeFindings, runRules } from '../rules/engine.ts'
 import type { Finding } from '../rules/types.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
-import { forgetOrigin, setOrigin } from '../state/teamLinks.ts'
+import { bindOriginTo, forgetOrigin, originMadeAtOf, ORIGIN_MADE_KEY, setOrigin } from '../state/teamLinks.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { tellSendSettled } from './discussionSends.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { fakeTeamService } from '../testing/teamService.ts'
 import { FindingCard } from './FindingCard.tsx'
+import { forgetPublishedFindings } from './publishedFindings.ts'
 import { useFindingLinks, type LinkToFinding } from './useFindingLinks.ts'
 
 /*
@@ -88,6 +90,7 @@ beforeEach(async () => {
   openId = useDiagrams.getState().id
   expect(useDiagram.getState().model.nodes).toHaveLength(2)
   // From here the review alone is what asks: the opening's own read of the version is not counted.
+  forgetPublishedFindings()
   asked = []
   finding = null
   panel.reset()
@@ -100,6 +103,14 @@ afterEach(() => {
   shareFetchIs(fetch)
 })
 
+/** Draws the card as the page has it once the links are there: the way to copy one is fetched with them, so a first draw starts that and a later one has it. */
+async function drawn(element: ReactElement): Promise<string> {
+  await import('./CopyFindingLink.tsx')
+  renderToStaticMarkup(element)
+  await new Promise((done) => setTimeout(done, 0))
+  return renderToStaticMarkup(element)
+}
+
 /** A drawing one rule asks the same thing of two databases, and a copy of a version on show. */
 async function openDrawing() {
   await useDiagram.getState().open(model([{ ...node('svc1', 'service'), name: 'Orders' }, { ...node('db1', 'database'), name: 'Ledger' }, { ...node('db2', 'database'), name: 'Archive' }], [edge('svc1', 'db1', {}, 'svc1->db1'), edge('svc1', 'db2', {}, 'svc1->db2')]))
@@ -110,12 +121,13 @@ it('offers the link to a finding in the review as an icon button of the actions 
   const question = mergeFindings((await openDrawing()).filter((one) => one.targetId === 'db1'))[0]!
   expect(question.findings).toHaveLength(1)
   const linkOf: LinkToFinding = (one) => (one.targetId === 'db1' ? 'https://app.sruja.ai/#s=x' : null)
-  const html = (linkTo?: LinkToFinding) => renderToStaticMarkup(<FindingCard open={false} onToggle={() => {}} question={question} about="Ledger" nameOf={(id) => id} leave={() => undefined} linkTo={linkTo} />)
+  const html = async (linkTo?: LinkToFinding) => drawn(<FindingCard open={false} onToggle={() => {}} question={question} about="Ledger" nameOf={(id) => id} leave={() => undefined} linkTo={linkTo} />)
   const offered = (markup: string) => markup.match(/<div class="finding__actions">[\s\S]*?<\/div><\/div>/)?.[0] ?? ''
 
-  expect(offered(html())).not.toContain('Copy link')
-  expect(offered(html(() => null))).not.toContain('Copy link')
-  const withLink = offered(html(linkOf))
+  // Where no link is given, or none for this finding, the way to copy one is not even fetched.
+  expect(offered(await html())).not.toContain('Copy link')
+  expect(offered(await html(() => null))).not.toContain('Copy link')
+  const withLink = offered(await html(linkOf))
   expect(withLink).toContain('aria-label="Copy link to this finding"')
   expect(withLink).toContain('class="icon-button"')
   // The link stands first in the row, before the other icon and the two actions.
@@ -127,7 +139,7 @@ it('offers the link on each row of a card about several things, for the rows the
   const question = mergeFindings((await openDrawing()).filter((one) => one.ruleId === 'core-db-no-backup'))[0]!
   expect(question.findings.map((one) => one.targetId)).toEqual(['db1', 'db2'])
   const linkOf: LinkToFinding = (one) => (one.targetId === 'db2' ? 'https://app.sruja.ai/#s=x' : null)
-  const html = renderToStaticMarkup(<FindingCard open onToggle={() => {}} question={question} about="2 blocks" nameOf={(id) => id} leave={() => undefined} linkTo={linkOf} />)
+  const html = await drawn(<FindingCard open onToggle={() => {}} question={question} about="2 blocks" nameOf={(id) => id} leave={() => undefined} linkTo={linkOf} />)
   expect(html).not.toContain('Copy link to this finding')
   expect(html).toContain('aria-label="Copy link to the question about db2"')
   expect(html).not.toContain('Copy link to the question about db1')
@@ -157,12 +169,60 @@ it('reads the version once, and asks for nothing more when the person returns to
   for (let turn = 0; turn < 5; turn++) { await Promise.resolve(); panel.draw() }
   expect(versionReads()).toBe(1)
   expect(panel.draw()).toContain('data-link=')
-  // So does a message of theirs being answered.
+  // A message of theirs being answered asks for nothing at all: it changes no finding.
   tellSendSettled()
+  for (let turn = 0; turn < 5; turn++) { await Promise.resolve(); panel.draw() }
+  expect(versionReads()).toBe(1)
   expect(panel.draw()).toContain('data-link=')
   for (let turn = 0; turn < 5; turn++) { await Promise.resolve(); panel.draw() }
   expect(versionReads()).toBe(1)
   expect(panel.draw()).toContain('data-link=')
+})
+
+it('gives nothing, and asks for nothing, where the copy is not bound to the link instance it came from', async () => {
+  finding = { ruleId: 'core-single-instance-service', targetId: 'api', packId: 'core', severity: 'warn', question: '', why: '' }
+  // An origin kept before bindings were, or by a path that could not read the link's making: it says which link and version, not which link instance.
+  localStorage.removeItem(ORIGIN_MADE_KEY)
+  expect(panel.draw()).toContain('nothing')
+  for (let turn = 0; turn < 10; turn++) { await Promise.resolve(); panel.draw() }
+  expect(versionReads()).toBe(0)
+  expect(panel.draw()).toContain('nothing')
+  // Bound as the opening would have bound it, the links come, and the version is read once.
+  bindOriginTo(openId, madeAt)
+  await vi.waitFor(() => expect(panel.draw()).toContain('data-link='))
+  expect(versionReads()).toBe(1)
+})
+
+it('binds a copy this page opened or published without being told its link instance by the first reading of that link', async () => {
+  finding = { ruleId: 'core-single-instance-service', targetId: 'api', packId: 'core', severity: 'warn', question: '', why: '' }
+  // The latest version is opened, or the diagram published, with no `linkMadeAt` to hand: the origin says which link, and this page wrote it.
+  localStorage.removeItem(ORIGIN_MADE_KEY)
+  setOrigin(openId, { share: LINK, version: 1 })
+  expect(originMadeAtOf(openId)).toBeNull()
+  await vi.waitFor(() => expect(panel.draw()).toContain('data-link='))
+  // The reading bound the copy to the instance the service named, so it holds after a reload too, and cost one read.
+  expect(originMadeAtOf(openId)).toBe(madeAt)
+  expect(versionReads()).toBe(1)
+})
+
+it('gives nothing where the service says the link was made at another time than the copy is bound to', async () => {
+  finding = { ruleId: 'core-single-instance-service', targetId: 'api', packId: 'core', severity: 'warn', question: '', why: '' }
+  await vi.waitFor(() => expect(panel.draw()).toContain('data-link='))
+  // The link was stopped and its name given to a new one, whose version asks the same things: none of them is this copy's.
+  // The reading is kept, so this costs no read: the binding is what it is checked against.
+  const reads = versionReads()
+  bindOriginTo(openId, '2026-12-21T10:00:00.000Z')
+  await vi.waitFor(() => {
+    panel.draw()
+    expect(panel.draw()).toContain('nothing')
+  })
+  for (let turn = 0; turn < 10; turn++) { await Promise.resolve(); panel.draw() }
+  expect(panel.draw()).toContain('nothing')
+  expect(versionReads()).toBe(reads)
+  expect(useUi.getState().toasts.filter((one) => one.tone !== 'success')).toEqual([])
+  bindOriginTo(openId, madeAt)
+  await vi.waitFor(() => expect(panel.draw()).toContain('data-link='))
+  expect(versionReads()).toBe(reads)
 })
 
 it('gives nothing where nobody is signed in, a version not yet read cannot be read, or the diagram came from no team link', async () => {
@@ -190,7 +250,8 @@ it('gives nothing where nobody is signed in, a version not yet read cannot be re
     expect(version2Reads()).toBe(1)
   })
   expect(panel.draw()).toContain('nothing')
-  tellSendSettled()
+  // Coming back to the page asks again, so a version that appeared since is found.
+  wake()
   await vi.waitFor(() => {
     panel.draw()
     expect(version2Reads()).toBe(2)

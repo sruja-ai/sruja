@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findingIn, isLinkMadeAt, sharedLinkIn } from './shareAddress.ts'
+import { findingIn, isLinkId, isLinkMadeAt, sharedLinkIn } from './shareAddress.ts'
 import { versionLinkTo } from './versionLink.ts'
 
 const ID = 'abcdefghijklmnop'
@@ -54,7 +54,29 @@ describe('exact version team links', () => {
     expect(versionLinkTo('https://app.sruja.ai/', ID, 1, MADE, { ...finding, diagram: '' })).toBeNull()
     expect(versionLinkTo('https://app.sruja.ai/', ID, 1, MADE, { ...finding, rule: 'x'.repeat(201) })).toBeNull()
     expect(versionLinkTo('https://app.sruja.ai/', ID, 1, MADE, { ...finding, target: 'a\u0000b' })).toBeNull()
+    // A surrogate without its pair can be read from a file but cannot be written into an address: it would throw as the link was built.
+    expect(versionLinkTo('https://app.sruja.ai/', ID, 1, MADE, { ...finding, diagram: '\ud800' })).toBeNull()
+    expect(versionLinkTo('https://app.sruja.ai/', ID, 1, MADE, { ...finding, rule: 'core\ud800', target: 'db1' })).toBeNull()
+    expect(versionLinkTo('https://app.sruja.ai/', ID, 1, MADE, { ...finding, target: 'a\udcff' })).toBeNull()
+    expect(versionLinkTo('https://app.sruja.ai/', ID, 1, MADE, { ...finding, diagram: '\ud83d\ude80', target: 'caf\u00e9' })).not.toBeNull()
+    expect(() => versionLinkTo('https://app.sruja.ai/', ID, 1, MADE, { ...finding, diagram: '\ud800' })).not.toThrow()
     expect(versionLinkTo('https://app.sruja.ai/', ID, 1, MADE, { ...finding, rule: 'x'.repeat(200) })).not.toBeNull()
+  })
+
+  it('tells an id that can be written into a link from one that cannot', () => {
+    for (const good of ['a', 'core-no-timeout', 'svc 1', 'caf\u00e9', '\ud83d\ude80', 'x'.repeat(200), 'a\udbff\udfff']) expect(isLinkId(good), JSON.stringify(good)).toBe(true)
+    for (const bad of ['', 'x'.repeat(201), 'a\nb', '\u007f', '\ud800', '\udfff', '\ud800a', 'a\udc00\ud800']) expect(isLinkId(bad), JSON.stringify(bad)).toBe(false)
+  })
+
+  it('reads bytes that are not UTF-8 as an id that is whole, or as none, and never throws', () => {
+    // What the browser makes of such bytes is its own business: the id that comes out is never a surrogate without its pair,
+    // so a link built from it would not throw, and no finding is found for it.
+    const read = findingIn(`#s=${ID}&v=1&m=${MADE_ENC}&r=%ED%A0%80&t=db1`)
+    expect(() => JSON.stringify(read)).not.toThrow()
+    if (read !== null && read !== 'malformed') {
+      expect(isLinkId(read.rule)).toBe(true)
+      expect(() => versionLinkTo('https://app.sruja.ai/', ID, 1, MADE, { diagram: null, rule: read.rule, target: read.target })).not.toThrow()
+    }
   })
 
   it('names no finding in an old link, a sealed link, or one that names none', () => {

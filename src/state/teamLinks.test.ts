@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { StorageLike } from '../io/storage.ts'
 import { firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { AuthApi } from '../io/firebaseAuth.ts'
-import { ORIGINS_KEY, TEAM_LINKS_KEY, forgetOrigin, originOf, ownedRecordOf, setOrigin, setTeamLinkRecord, teamLinkRecordOf } from './teamLinks.ts'
+import { ORIGINS_KEY, ORIGIN_MADE_KEY, TEAM_LINKS_KEY, bindOriginTo, forgetOrigin, originMadeAtOf, originOf, ownedRecordOf, setOrigin, setTeamLinkRecord, teamLinkRecordOf } from './teamLinks.ts'
 import type { Origin, TeamLinkRecord } from './teamLinks.ts'
 
 /*
@@ -91,6 +91,50 @@ describe('where a diagram’s team link is remembered', () => {
     expect(originOf('d2', storage)?.share).toBe('qrstuvwxyz123456')
     // Forgetting where there was nothing is no trouble.
     expect(() => forgetOrigin('d3', storage)).not.toThrow()
+  })
+})
+
+describe('the link instance a diagram’s team link was, which the name alone does not say', () => {
+  const made = '2026-12-20T10:00:00.000Z'
+
+  it('binds a diagram to the link instance it came from, and reads it back; the origin itself is as it was', () => {
+    const storage = fakeStorage()
+    setOrigin('d1', origin, storage)
+
+    expect(originMadeAtOf('d1', storage)).toBeNull()
+    bindOriginTo('d1', made, storage)
+
+    expect(originMadeAtOf('d1', storage)).toBe(made)
+    expect(originMadeAtOf('d2', storage)).toBeNull()
+    // Under a key of its own: what reads the origin reads what it always did.
+    expect(originOf('d1', storage)).toEqual(origin)
+    expect(JSON.parse(storage.entries.get(ORIGINS_KEY) ?? '')).toEqual({ d1: origin })
+    expect(JSON.parse(storage.entries.get(ORIGIN_MADE_KEY) ?? '')).toEqual({ d1: { linkMadeAt: made } })
+  })
+
+  it('binds nothing that is not a linkMadeAt, and forgets the binding with the origin', () => {
+    const storage = fakeStorage()
+    bindOriginTo('d1', made, storage)
+
+    bindOriginTo('d1', 'yesterday', storage)
+    expect(originMadeAtOf('d1', storage)).toBe(made)
+
+    bindOriginTo('d1', '2026-12-21T10:00:00.000Z', storage)
+    expect(originMadeAtOf('d1', storage)).toBe('2026-12-21T10:00:00.000Z')
+
+    forgetOrigin('d1', storage)
+    expect(originMadeAtOf('d1', storage)).toBeNull()
+  })
+
+  it('reads what a stray hand left as nothing there, entry by entry', () => {
+    const storage = fakeStorage()
+    storage.entries.set(ORIGIN_MADE_KEY, JSON.stringify({ d1: { linkMadeAt: made }, d2: { linkMadeAt: 'not-a-time' }, d3: '2026-12-20T10:00:00.000Z', d4: 7 }))
+    expect(originMadeAtOf('d1', storage)).toBe(made)
+    expect(originMadeAtOf('d2', storage)).toBeNull()
+    expect(originMadeAtOf('d3', storage)).toBeNull()
+    expect(originMadeAtOf('d4', storage)).toBeNull()
+    storage.entries.set(ORIGIN_MADE_KEY, '{not json')
+    expect(originMadeAtOf('d1', storage)).toBeNull()
   })
 })
 

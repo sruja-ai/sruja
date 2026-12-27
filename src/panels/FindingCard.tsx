@@ -1,6 +1,6 @@
 import { openProperties, showOnCanvas } from './findingActions.ts'
 import { BookOpen, ChevronDown, ChevronRight, Lightbulb, MessageCircleQuestionMark, RotateCcw, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { useReactFlow } from '@xyflow/react'
 import type { Comment } from '../model/types.ts'
 import type { TargetInputs } from '../packs/core/deployment.ts'
@@ -19,10 +19,23 @@ import { QuestionRecords } from './QuestionRecords.tsx'
 import { PolicyControl } from './PolicyControl.tsx'
 import { accountWords } from './reviewReturn.ts'
 import { CopyAgentContext } from './CopyAgentContext.tsx'
-import { CopyFindingLink } from './CopyFindingLink.tsx'
+import { lazyPart } from './lazyPart.ts'
 import type { LinkToFinding } from './useFindingLinks.ts'
 import type { ReturnAccount } from '../state/uiReview.ts'
 import './finding-details.css'
+
+// Fetched with the links it copies: a card draws it only where the version asks the finding, so the review of a diagram
+// that came from no link, or of one whose version says nothing, never loads it.
+const CopyFindingLink = lazyPart(() => import('./CopyFindingLink.tsx').then(({ CopyFindingLink }) => ({ default: CopyFindingLink })))
+
+/** The way to copy a link to one finding of the published version. Nothing stands in its place until it is there, nor where it could not be fetched: a row of actions has no room for the notice. */
+function FindingLink({ link, label, compact = false }: { link: string; label: string; compact?: boolean }) {
+  return (
+    <Suspense fallback={null}>
+      <CopyFindingLink link={link} label={label} compact={compact} renderUnavailable={() => null} />
+    </Suspense>
+  )
+}
 
 export function FindingCard({
   open,
@@ -171,7 +184,7 @@ export function FindingCard({
         </button>
         {!answer && (
           <div className="finding__actions">
-            {link !== null && <CopyFindingLink link={link} label="Copy link to this finding" />}
+            {link !== null && <FindingLink link={link} label="Copy link to this finding" />}
             <CopyAgentContext
               gather={async () => {
                 const { questionAgentContext } = await import('../io/agentContext.ts')
@@ -336,7 +349,7 @@ export function QuestionTargets({ question, nameOf, putAside, marked, leave, lin
             >
               {name}
             </button>
-            {link !== null && <CopyFindingLink link={link} label={`Copy link to the question about ${name}`} compact />}
+            {link !== null && <FindingLink link={link} label={`Copy link to the question about ${name}`} compact />}
             {putAside ? (
               <button
                 type="button"

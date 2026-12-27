@@ -8,6 +8,7 @@ import { mergeFindings, presentationKey, runRules } from '../rules/engine.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { createInitialState, useDiagram } from './store.ts'
+import { originMadeAtOf } from './teamLinks.ts'
 import { teamOriginOf } from './teamOrigin.ts'
 import { useUi } from './ui.ts'
 import { useUndoStorage } from './undoKeeper.ts'
@@ -364,6 +365,86 @@ describe('opening an exact version team link', () => {
       expect(useUi.getState().reviewReturn).toBeNull()
       expect(useUi.getState().selected).toEqual({ nodes: [], edges: [] })
       expect(useUi.getState().toasts.filter((one) => one.tone !== 'success').map((one) => one.message)).toEqual(['That diagram is not in the version the link opened, so its question cannot be shown.'])
+    })
+
+    const GOOGLE = { uid: 'reviewer-1', email: 'rev@acme.example', hd: 'acme.example' }
+    const GITHUB = { ...GOOGLE, provider: 'github' as const }
+    /** Nobody signed in, whose sign-in with Google `signIn` completes as: a person, or null where the window was closed. */
+    const signedOut = (signIn: () => Promise<typeof GOOGLE | null>) =>
+      auth({ current: () => null, idToken: async () => null, signInWithGoogle: signIn })
+    /** The toast that asks for a sign-in, and its action, where one stands. */
+    const signInToast = () => {
+      const toast = useUi.getState().toasts.find((one) => one.action !== undefined && /^Sign in/.test(one.action.label))
+      if (!toast?.action) throw new Error(`No toast asks for a sign-in: ${JSON.stringify(useUi.getState().toasts.map((one) => one.message))}`)
+      return toast
+    }
+
+    it('lands on the finding once the sign-in its toast asked for completes, among the diagrams that opening made', async () => {
+      firebaseAuthIs(signedOut(async () => {
+        firebaseAuthIs(auth())
+        return GOOGLE
+      }))
+      const takeOut = vi.fn()
+      expect(await followPageLinks({ hash: finding('core-single-instance-service', 'svc1'), search: '' }, takeOut)).toEqual({ talk: false, opened: false })
+      expect(takeOut).not.toHaveBeenCalled()
+      expect(useUi.getState().toasts.map((one) => one.message)).toEqual(['Sign in to open this team link.'])
+
+      signInToast().action!.run()
+      await vi.waitFor(() => expect(useUi.getState().reviewReturn?.followed.key).toBe('core-single-instance-service:svc1'))
+
+      expect(useDiagrams.getState().name).toBe('Checkout (version 1)')
+      expect(takeOut).toHaveBeenCalledWith('', false)
+      expect(useUi.getState()).toMatchObject({ tab: 'review', panelOpen: true, reviewScope: 'diagram', selected: { nodes: ['svc1'], edges: [] } })
+      expect(useUi.getState().reviewReturn?.key).toBe(cardAsking('core-single-instance-service', 'svc1'))
+      expect(originMadeAtOf(useDiagrams.getState().id)).toBe(MADE_A)
+    })
+
+    it('lands on nothing, and the link stays, where the sign-in is given up', async () => {
+      firebaseAuthIs(signedOut(async () => null))
+      const takeOut = vi.fn()
+      await followPageLinks({ hash: finding('core-single-instance-service', 'svc1'), search: '' }, takeOut)
+      signInToast().action!.run()
+      for (let turn = 0; turn < 10; turn++) await Promise.resolve()
+
+      // The toast stands again, so the sign-in can be tried again; nothing opened and nothing landed.
+      expect(useUi.getState().toasts.map((one) => one.message)).toEqual(['Sign in to open this team link.'])
+      expect(useDiagrams.getState().name).not.toBe('Checkout (version 1)')
+      expect(takeOut).not.toHaveBeenCalled()
+      expect(useUi.getState().reviewReturn).toBeNull()
+    })
+
+    it('lands on nothing where the service refuses once the person is signed in', async () => {
+      shareFetchIs(async () => jsonResponse({ error: 'restricted' }, 403))
+      firebaseAuthIs(signedOut(async () => {
+        firebaseAuthIs(auth())
+        return GOOGLE
+      }))
+      const takeOut = vi.fn()
+      await followPageLinks({ hash: finding('core-single-instance-service', 'svc1'), search: '' }, takeOut)
+      signInToast().action!.run()
+      await vi.waitFor(() => expect(useUi.getState().toasts.map((one) => one.message)).toContain('Ask the owner to add you as a reader of this team link.'))
+
+      expect(useDiagrams.getState().name).not.toBe('Checkout (version 1)')
+      expect(takeOut).not.toHaveBeenCalled()
+      expect(useUi.getState().reviewReturn).toBeNull()
+    })
+
+    it('lands on the finding after a GitHub account is asked to sign in with Google instead', async () => {
+      shareFetchIs(async (_input, init) => (init?.headers instanceof Headers ? init.headers.get('Authorization') : (init?.headers as Record<string, string> | undefined)?.Authorization) === 'Bearer tok-github' ? jsonResponse({ error: 'team' }, 403) : versionAt(VERSION))
+      firebaseAuthIs(auth({ ...auth(), current: () => GITHUB, idToken: async () => 'tok-github', signInWithGoogle: async () => {
+        firebaseAuthIs(auth())
+        return GOOGLE
+      } }))
+      const takeOut = vi.fn()
+      expect(await followPageLinks({ hash: finding('core-single-instance-service', 'svc1'), search: '' }, takeOut)).toEqual({ talk: false, opened: false })
+      expect(useUi.getState().toasts.map((one) => one.message)).toEqual([expect.stringContaining('Sign in with Google instead')])
+
+      signInToast().action!.run()
+      await vi.waitFor(() => expect(useUi.getState().reviewReturn?.followed.key).toBe('core-single-instance-service:svc1'))
+
+      expect(useDiagrams.getState().name).toBe('Checkout (version 1)')
+      expect(takeOut).toHaveBeenCalledWith('', false)
+      expect(useUi.getState().selected).toEqual({ nodes: ['svc1'], edges: [] })
     })
 
     it('lands on nothing where the version did not open', async () => {

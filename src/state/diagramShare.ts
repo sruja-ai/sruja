@@ -13,7 +13,7 @@ import type { SharedLink } from '../io/share.ts'
 import type { ShareRecord } from '../io/shareRecords.ts'
 import { UNTITLED_DIAGRAM } from '../io/storage.ts'
 import { whileSharing } from './diagramLink.ts'
-import { setOrigin } from './teamLinks.ts'
+import { bindOriginTo, setOrigin } from './teamLinks.ts'
 import { useUi } from './ui.ts'
 import { tellNotOpened, withInputWatched } from './watchForInput.ts'
 import { publishBundleOf } from './diagrams.ts'
@@ -195,8 +195,13 @@ async function openSharedLink(ctx: DiagramsContext, link: SharedLink | { id: str
     const title = link.version === undefined ? baseTitle : `${baseTitle} (version ${link.version})`
     const prepared = link.version === undefined ? result : { ...result, name: title }
     // A copy from a team link remembers where it came from, and how far it had come, so a later publish can be told
-    // apart from what this browser has. Recorded before the copy is on screen, where the newer version bar reads it.
-    const recordOrigin = (id: string) => setOrigin(id, { share: link.id, version: openedVersion }, ctx.storage())
+    // apart from what this browser has. Recorded before the copy is on screen, where the newer version bar reads it. A
+    // copy of one exact version is bound to the link instance the service confirmed for it; the latest is bound by the
+    // first reading of the link, as a diagram this page published is.
+    const recordOrigin = (id: string) => {
+      setOrigin(id, { share: link.id, version: openedVersion }, ctx.storage())
+      if (requestedMadeAt !== undefined) bindOriginTo(id, requestedMadeAt, ctx.storage())
+    }
     const opened = await ctx.importMany(prepared, title, ' from a shared link', () => !current() || isHeard(), false, recordOrigin)
     if (opened === null) {
       if (current() && isHeard()) tellNotOpened('The link')

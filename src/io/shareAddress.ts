@@ -103,9 +103,12 @@ export type FindingAddress = { diagram: string | null; rule: string; target: str
 /** The most characters an id in a link may have, so a link never grows long. */
 const LINK_ID_MAX = 200
 
-/** Whether `value` can stand for an id in a link: some characters, none a control character, and not too many. */
+/**
+ * Whether `value` can stand for an id in a link: some characters, none a control character, none a surrogate without its
+ * pair (which cannot be written into a link address, and would throw as it was), and not too many.
+ */
 export const isLinkId = (value: string): boolean =>
-  value.length >= 1 && value.length <= LINK_ID_MAX && !Array.from(value).some((character) => { const code = character.codePointAt(0)!; return code < 0x20 || code === 0x7f })
+  value.length >= 1 && value.length <= LINK_ID_MAX && !Array.from(value).some((character) => { const code = character.codePointAt(0)!; return code < 0x20 || code === 0x7f || (code >= 0xd800 && code <= 0xdfff) })
 
 /** One named id in a link: its one whole value, or whether it was asked for at all and could not be read. */
 function idIn(asked: URLSearchParams, name: string): { id: string | null; whole: boolean } {
@@ -132,3 +135,8 @@ export function findingIn(hash: string): FindingAddress | 'malformed' | null {
   if (link === null || link.key !== null || link.version === undefined) return 'malformed'
   return { diagram: diagram.id, rule: rule.id, target: target.id }
 }
+
+/** Said where a link to a finding names one that cannot be read: the version opens, as a link to the version alone would open it. */
+export const FINDING_UNREADABLE = 'The link names a question that could not be read, so the version is shown without it.'
+/** Said where the version opened but its question could not be shown, because the part of the app that lands on it could not be loaded. */
+export const FINDING_NOT_SHOWN = 'The question the link names could not be shown. Reload the page to try it again.'

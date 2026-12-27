@@ -5,7 +5,7 @@ import type { Model } from '../model/types.ts'
 import { packRegistry } from '../packs/appRegistry.ts'
 import { besidesCore } from '../packs/registry.ts'
 import type { LeftOut, Registry } from '../packs/registry.ts'
-import { keptSave, useDiagrams } from '../state/diagrams.ts'
+import { keptSave, localIdOf, useDiagrams } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { tellPackLeftOut } from '../state/packRetry.ts'
 import { tellOverlapping } from '../state/overlaps.ts'
@@ -21,8 +21,7 @@ import { tellLeftOut, tellOverBlockLimit } from './importExport.ts'
 import { packRefsOf } from '../packs/registry.ts'
 import { exampleLinkIn, talkAskedIn, withoutExample } from './exampleLink.ts'
 import { landAt } from './landAt.ts'
-import { linkTargetIn, sharedLinkIn, findingIn } from './share.ts'
-import { FINDING_UNREADABLE, landOnFinding } from './landFinding.ts'
+import { linkTargetIn, sharedLinkIn, findingIn, FINDING_NOT_SHOWN, FINDING_UNREADABLE } from './share.ts'
 import type { SlackFinishOutcome } from './linkSlack.ts'
 import { slackFinishIn } from './slackFinishAddress.ts'
 import { withToken } from './withToken.ts'
@@ -42,11 +41,12 @@ const NEW_TRIES = 3
 export type Startup = Start & { prefs: Prefs; unavailableDiagramIds?: readonly string[] }
 
 /**
- * Opens the diagram that a shared link in the page's address names, and then calls `clear`, which takes the link out of
- * the address: a reload finds the diagram among those kept in this browser, and the key is left in no history. Says
- * whether a link was there. One that opens nothing is said of by the opening, and stays in the address to be tried again.
+ * Opens the diagram that a shared link in the page's address names, and then calls `clear` with the ids its diagrams have in
+ * the file, which takes the link out of the address: a reload finds the diagram among those kept in this browser, and the
+ * key is left in no history. Says whether a link was there. One that opens nothing is said of by the opening, and stays in
+ * the address to be tried again.
  */
-export async function followSharedLink(hash: string, clear: () => void): Promise<boolean> {
+export async function followSharedLink(hash: string, clear: (fileIds: readonly string[]) => void): Promise<boolean> {
   const link = sharedLinkIn(hash)
   if (!link) return false
   await useDiagrams.getState().openShared(link, clear)
@@ -88,23 +88,27 @@ export async function followPageLinks(address: { hash: string; search: string },
   const link = sharedLinkIn(address.hash)
   if (link) {
     const before = useDiagrams.getState().id
-    const kept = new Set(useDiagrams.getState().listing.map((one) => one.id))
-    await followSharedLink(address.hash, () => takeOutOfAddress(withoutExample(address.search), false))
-    // Not where nothing was opened: a talk would then start on the person's own diagram.
-    const opened = useDiagrams.getState().id !== before
-    // A link to one exact version may name one finding of it (`&r=`, `&t=`): the review opens at its card, and nothing else is landed on.
+    // A link to one exact version may name one finding of it (`&r=`, `&t=`): the review opens at its card, and nowhere else.
     const finding = findingIn(address.hash)
     const version = link.key === null ? link.version : undefined
-    // The diagrams this opening made, and no other, are where such a link may land.
-    const imported = useDiagrams.getState().listing.filter((one) => !kept.has(one.id)).map((one) => one.id)
-    if (opened && finding !== null && finding !== 'malformed' && version !== undefined) await landOnFinding(finding, version, imported)
-    if (opened && finding === 'malformed') useUi.getState().toast('info', FINDING_UNREADABLE)
+    let landed: Promise<void> | null = null
+    // Called with the file ids of the diagrams the link opened, now or after a sign-in its toast asked for: the link comes out
+    // of the address, and a finding it names is landed on among those diagrams and no others, each by the id the file gave it.
+    const openedWith = (fileIds: readonly string[]) => {
+      takeOutOfAddress(withoutExample(address.search), false)
+      if (finding === 'malformed') useUi.getState().toast('info', FINDING_UNREADABLE)
+      if (finding === null || finding === 'malformed' || version === undefined) return
+      // The landing is fetched only here, so no page loads it that follows no such link; where it could not be, the version is on show and that is said.
+      landed = import('./landFinding.ts').then(({ landOnFinding }) => landOnFinding(finding, version, fileIds.map(localIdOf))).catch(() => useUi.getState().toast('info', FINDING_NOT_SHOWN))
+    }
+    await followSharedLink(address.hash, openedWith)
+    // Not where nothing was opened: a talk would then start on the person's own diagram.
+    const opened = useDiagrams.getState().id !== before
     // A share link may name one diagram of the file and one block on it (`&d=`, `&b=`): land there.
     const here = finding === null ? linkTargetIn(address.hash) : null
-    if (opened && here) {
-      await landAt(here)
-      if (here.lens) visitLens(here.lens, true)
-    }
+    if (opened && here) await landAt(here)
+    if (opened && here?.lens) visitLens(here.lens, true)
+    await landed
     return { talk: talk && opened, opened }
   }
   // The address's own way here: the system and diagram it names, when it does. What it names is

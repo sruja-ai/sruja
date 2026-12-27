@@ -3,13 +3,20 @@ import { createServer } from 'vite'
 import { addCanvasBlock, resumeIfLanded } from './smoke-landing.mjs'
 import { block, drawing, fixture, LINK, SERVICE, startService } from './smoke-discussion.mjs'
 
+/** Waits until `condition` holds, as the person would sit until the page has answered. */
+const waitForHeld = async (condition) => {
+  for (let turn = 0; turn < 100 && !condition(); turn++) await new Promise((done) => setTimeout(done, 100))
+  assert(condition(), 'the page never asked the service for the version')
+}
+
 /*
  * A link to one finding of an exact team version (#1103), against the real service code over a database in memory. The
  * publisher's review offers the link only for what the version asks, on the card or on the row, and never for a change
  * made to the copy since; one press puts it on the clipboard and sends nothing. A reader's opening of it lands on that one
  * card, or that one row, with what it is about selected, at a desktop and a phone width; a question the version does not
  * ask, a link that cannot be read, a diagram the version lacks and an old link each open what they should and say what came
- * of it; another Workspace and nobody signed in are refused as any team link is.
+ * of it; another Workspace and nobody signed in are refused as any team link is. A link stopped and made again under the
+ * same name is another link: the publisher's copy of the old one, after a reload, is told so and offers nothing.
  */
 
 const API = 'Orders API'
@@ -82,6 +89,8 @@ async function join(browser, url, service, who, phone, at = null) {
     if (opens) await resumeIfLanded(page)
   }
   person.toast = (words) => page.getByText(words).first()
+  /** How many times the page has read the version, by the walk's own count of what it asked. */
+  person.versionReads = () => person.reads.filter((path) => path.endsWith(`/s/${LINK}/versions/1`)).length
   person.copyLinks = () => page.getByRole('button', { name: 'Copy link to this finding', exact: true })
   person.rowLinks = () => page.locator(ROW_LINK)
   /** The control can be pressed: drawn at least 24 by 24, and nothing covers it. */
@@ -228,6 +237,21 @@ async function publisherAndReader(browser, url, service, made) {
     assert.equal(await ben.copyLinks().count(), 1, "the reader's review does not offer the card's link")
     for (let shut = await ben.page.locator('.finding__main[aria-expanded="false"]').count(); shut > 0; shut--) await ben.page.locator('.finding__main[aria-expanded="false"]').first().click()
     assert.equal(await ben.rowLinks().count(), 8, "the reader's review does not offer each row's link")
+
+    // The link is stopped and made again under the same name, with the same drawing, so its version 1 asks the same things.
+    // After a reload the publisher's copy is of the old link: the service says so, and no link is offered from it.
+    const { endTeamShare } = await service.load('/src/io/ownedShares.ts')
+    assert.equal((await endTeamShare(LINK, 'ana')).ok, true)
+    await service.publish(FIRST, null)
+    const before = ana.versionReads()
+    await ana.page.reload()
+    await resumeIfLanded(ana.page)
+    await ana.page.locator('.finding').first().waitFor()
+    await waitForHeld(() => ana.versionReads() > before)
+    await ana.page.waitForTimeout(600)
+    assert.equal(await ana.copyLinks().count(), 0, 'a copy of the old link offers a link to the new one')
+    assert.equal(await ana.rowLinks().count(), 0, 'a copy of the old link offers a link on a row to the new one')
+    assert(await ana.page.locator('.finding').filter({ hasText: DIES }).count() > 0, 'the copy itself did not come back')
 
     for (const { errors, writes } of [ana, ben]) {
       assert.deepEqual(errors, [])

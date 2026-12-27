@@ -2,8 +2,8 @@ import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
 import { importDiagram } from '../io/importExport.ts'
 import { fetchTeamVersion, isLinkMadeAt } from '../io/share.ts'
 import type { Reply } from '../io/shareRequest.ts'
-import { otherPacksOf } from '../packs/appRegistry.ts'
 import type { Model } from '../model/types.ts'
+import { otherPacksOf } from '../packs/appRegistry.ts'
 import { runRules } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
 import { fileIdOf } from '../state/diagramImport.ts'
@@ -23,8 +23,10 @@ export type PublishedFindings = {
   asks: ReadonlySet<string>
 }
 
-/** What was read of each version in this page, by account, link, version and copy. A version does not change, so it is read once. */
-const read = new Map<string, Promise<Reply<PublishedFindings | null>>>()
+type Read = Reply<PublishedFindings | null>
+
+/** What was read of each version in this page, by account, link, binding, version and copy. A version does not change, so it is read once. */
+const read = new Map<string, Promise<Read>>()
 
 /** Forgets what was read, so that the next ask reads again. A test starts clean with it; a page has no reason to. */
 export function forgetPublishedFindings(): void {
@@ -33,16 +35,19 @@ export function forgetPublishedFindings(): void {
 
 /**
  * Reads one version of a team link and returns what its rules ask of the diagram the copy `openId` came from. Nothing is
- * taken from the copy: a block changed, added or removed here changes nothing the version asks. The value is null where the
+ * taken from the copy: a block changed, added or removed here changes nothing the version asks. Where `bound` is the
+ * `linkMadeAt` of the link instance the copy is known to be of, the value is null where the service says the version now
+ * belongs to a link made at another time: the share's name was given to a new link, and no link is made from a copy of the
+ * old one to it. With `bound` null the reading is taken as the service gives it, and says in its value which link instance
+ * that is, so the caller that trusts its own naming of the link can bind the copy to it. The value is null too where the
  * version holds no such diagram. Refused where the service gives no answer, the version is not kept or not this account's,
  * the answer names no `linkMadeAt` or another version, or the diagram cannot be read here.
  *
  * A version is read once for an account in a page: what was read stands while the page lives, so coming back to the page
- * or having a message answered asks the service for nothing more. What could not be read is not kept, so the next ask
- * tries again. The account is part of what the reading is kept under: what one account may read is not handed to another
- * signed in on this browser.
+ * asks the service for nothing more. What could not be read is not kept, so the next ask tries again. The account is part
+ * of what the reading is kept under: what one account may read is not handed to another signed in on this browser.
  */
-export function publishedFindings(share: string, version: number, openId: string, token: string): Promise<Reply<PublishedFindings | null>> {
+export async function publishedFindings(share: string, version: number, openId: string, token: string, bound: string | null): Promise<Read> {
   const key = JSON.stringify([ownerOf(firebaseAuth().current()), share, version, openId])
   let reading = read.get(key)
   if (reading === undefined) {
@@ -52,10 +57,14 @@ export function publishedFindings(share: string, version: number, openId: string
       if (!reply.ok) read.delete(key)
     })
   }
-  return reading
+  const reply = await reading
+  // The copy is of the link made at `bound`. Where the service says this version is of a link made at another time, the
+  // share's name names a new link now, and its version is not what this copy came from, whatever it asks.
+  if (!reply.ok || reply.value === null || bound === null || reply.value.linkMadeAt === bound) return reply
+  return { ok: true, value: null }
 }
 
-async function readVersion(share: string, version: number, openId: string, token: string): Promise<Reply<PublishedFindings | null>> {
+async function readVersion(share: string, version: number, openId: string, token: string): Promise<Read> {
   const reply = await fetchTeamVersion(share, version, token)
   if (!reply.ok) return reply
   const linkMadeAt = reply.value.linkMadeAt

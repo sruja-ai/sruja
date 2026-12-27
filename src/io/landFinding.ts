@@ -9,8 +9,6 @@ import type { FindingAddress } from './shareAddress.ts'
 // Apart from startup.ts, so that startup imports nothing of the rules for it.
 
 const NOT_IN_VERSION = 'That diagram is not in the version the link opened, so its question cannot be shown.'
-/** Said where a link to a finding names one that cannot be read: the version opens, as a link to the version alone would open it. */
-export const FINDING_UNREADABLE = 'The link names a question that could not be read, so the version is shown without it.'
 
 /** What is said where the version does not ask the finding: that, and what became of what it was about. */
 function notAskedWords(version: number, target: 'block' | 'connection' | null): string {
