@@ -58,8 +58,10 @@ Read [who to ask for a second opinion or review](AGENTS.md#who-to-ask) before as
 Use one independent reviewer. Fix serious findings and ask the same reviewer to recheck those fixes.
 Record lesser findings and follow the merge rules above.
 
-**Old diagrams always open.** Never merge a change that loses or cannot read an existing diagram.
-Anything else can change without a migration.
+**Protect user work.** Before the first stable release, we may change file formats and size
+limits without a migration. Document breaking changes and offer a recovery path where practical.
+Never silently discard edits or overwrite a file the app cannot fully read. From the first stable
+release onward, keep diagrams from earlier stable releases readable.
 
 **Ask a maintainer** before a release, spending money or using new credentials, changing production,
 DNS or repository settings, or deleting data or work that cannot be recovered. Decide the rest yourself.
