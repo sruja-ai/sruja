@@ -11,7 +11,7 @@ test('the security policy of the app allows the inline script of index.html, and
   const policy = app.headers.flatMap((rule) => rule.headers).find((header) => header.key === 'Content-Security-Policy').value
   const scripts = policy.split('; ').find((directive) => directive.startsWith('script-src '))
   const allowed = scripts.match(/'sha256-[^']+'/g)
-  const inline = [...read('index.html').matchAll(/<script>([\s\S]*?)<\/script>/g)]
+  const inline = [...read('index.html').matchAll(/<script>([\s\S]*?)<\/script>/gi)]
     .map(([, code]) => `'sha256-${createHash('sha256').update(code).digest('base64')}'`)
   // A changed script is refused by browsers until its new hash is in firebase.json.
   assert.deepEqual(allowed, inline)
