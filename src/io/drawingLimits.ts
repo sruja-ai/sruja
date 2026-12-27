@@ -1,4 +1,4 @@
-import { isRecord } from '../model/guards.ts'
+import { isRecord, MAX_DEPTH } from '../model/guards.ts'
 
 /*
  * The shape limits of drawing input, shared by project browsing, the CLI and the MCP server.
@@ -8,8 +8,8 @@ import { isRecord } from '../model/guards.ts'
  * or not text, never a judgement of a drawing.
  */
 
-/** How deeply a value may nest. A diagram nests a handful of levels; this leaves room and stops a walk. */
-export const MAX_DEPTH = 64
+// The constant lives in the leaf it narrows for (guards.ts) to avoid a cycle; it is named again here, where the limits are named.
+export { MAX_DEPTH }
 
 /** The most blocks one diagram may hold. Measured rule evaluation is the reason: it is superlinear. */
 export const MAX_BLOCKS = 10_000

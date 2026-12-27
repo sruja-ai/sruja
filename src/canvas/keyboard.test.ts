@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { readClipboard } from '../io/systemClipboard.ts'
+import { readClipboard, clipboardToPaste } from '../io/systemClipboard.ts'
 import { copySelection, cutSelection, editsTheDiagram, useShortcuts } from './keyboard.ts'
 import { pasteBlocks, showPasted } from './pasteBlocks.ts'
 import { useUi } from '../state/ui.ts'
@@ -50,6 +50,13 @@ const flowMock = vi.hoisted(() => {
 const reactMock = vi.hoisted(() => ({ cleanups: [] as Array<() => void> }))
 
 vi.mock('@xyflow/react', () => ({ useReactFlow: () => flowMock.flow }))
+
+// The reading of the clipboard is stood in for, so a test can make it throw the way a paste nested
+// past any bound once did: by default it answers as the real one does.
+vi.mock('../io/systemClipboard.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../io/systemClipboard.ts')>()
+  return { ...actual, clipboardToPaste: vi.fn(actual.clipboardToPaste) }
+})
 
 // The effect runs at once: there is no renderer here to schedule one, and what it does — the
 // listeners it puts on the page — is exactly what the tests below press into.
@@ -111,7 +118,7 @@ describe('what a key does on the canvas', () => {
       expect(keys).toMatch(/key === 'd' && !viewOnly/)
       expect(keys).toMatch(/key === 'g' && !viewOnly/)
       // And nothing is pasted.
-      expect(keys).toMatch(/if \(useUi\.getState\(\)\.viewOnly\) return\n\s+const clipboard/)
+      expect(keys).toMatch(/if \(useUi\.getState\(\)\.viewOnly\) return\n(?:\s*\/\/[^\n]*\n)*\s+let clipboard/)
     })
   })
 
@@ -520,6 +527,8 @@ describe('the keys, pressed into the app itself', () => {
     vi.runAllTimers()
     vi.useRealTimers()
     vi.unstubAllGlobals()
+    // A throw staged for one paste must not wait for the next paste's read if that read never happens.
+    vi.mocked(clipboardToPaste).mockReset()
   })
 
   describe('a tool key or a way key held to see whether a word is being typed', () => {
@@ -1402,6 +1411,20 @@ describe('the keys, pressed into the app itself', () => {
       useUi.setState({ overview: false, viewOnly: true })
       pasteFrom(text)
       expect(drawn().nodes.length).toBe(4)
+    })
+
+    it('a paste whose reading throws says so, and nothing is pasted or held back', () => {
+      vi.mocked(clipboardToPaste).mockImplementationOnce(() => {
+        throw new RangeError('too deeply nested')
+      })
+      const marks = pasteFrom('{"app":"sruja:blocks","version":1}')
+      expect(marks.prevented).toBe(false)
+      expect(drawn().nodes.length).toBe(4)
+      expect(useUi.getState().toasts[0]).toMatchObject({
+        tone: 'error',
+        message: 'The clipboard could not be read.',
+        detail: 'What was pasted is too deeply nested to open.',
+      })
     })
   })
 
