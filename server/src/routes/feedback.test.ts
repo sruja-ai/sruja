@@ -202,9 +202,39 @@ describe('team link feedback', () => {
       env.UPLOADS = { limit }
       expect(await change(body)).toEqual({ status: 429, body: { error: 'often' } })
     }
-    expect((await call(reader)).status).toBe(200)
-    expect(limit).toHaveBeenCalledTimes(5)
+    expect(await call(reader)).toEqual({ status: 429, body: { error: 'often' } })
+    expect(limit).toHaveBeenCalledTimes(6)
     expect(limit).toHaveBeenCalledWith({ key: 'feedback:ben' })
+    expect(limit).toHaveBeenCalledWith({ key: 'feedback-read:ben' })
+  })
+
+  it('takes every read from the same account limit too', async () => {
+    const { env, open, call } = await world()
+    await open()
+    const limit = vi.fn(async () => ({ success: false }))
+    env.UPLOADS = { limit }
+    expect(await call(reader)).toEqual({ status: 429, body: { error: 'often' } })
+    expect(limit).toHaveBeenCalledOnce()
+    expect(limit).toHaveBeenCalledWith({ key: 'feedback-read:ben' })
+  })
+
+  it('answers the task projection without counting a read', async () => {
+    const { env, open, call } = await world()
+    await open()
+    const limit = vi.fn(async () => ({ success: false }))
+    env.UPLOADS = { limit }
+    expect(await call(reader, 'GET', FEEDBACK + '?view=tasks')).toEqual({ status: 200, body: { tasks: [] } })
+    expect(limit).not.toHaveBeenCalled()
+  })
+
+  it('counts an unknown view as a full read', async () => {
+    const { env, open, call } = await world()
+    await open()
+    const limit = vi.fn(async () => ({ success: false }))
+    env.UPLOADS = { limit }
+    expect(await call(reader, 'GET', FEEDBACK + '?view=other')).toEqual({ status: 429, body: { error: 'often' } })
+    expect(limit).toHaveBeenCalledOnce()
+    expect(limit).toHaveBeenCalledWith({ key: 'feedback-read:ben' })
   })
 
   it('enforces both limits at the last slot under contention', async () => {

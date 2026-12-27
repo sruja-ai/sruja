@@ -88,7 +88,9 @@ function meAnswers(request: Request, res: MeRes, env: MeEnv, session: SessionDep
   const bearer = async (): Promise<Who | null> => {
     const token = (request.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
     if (!session) return null
-    return token ? await session.verifyFirebase(token) : null
+    // The owner paths take Google sign-ins only; signedIn in http.ts holds the same rule.
+    const who = token ? await session.verifyFirebase(token) : null
+    return who?.signInProvider === 'google.com' ? who : null
   }
   return { reply, preflight, bearer }
 }

@@ -14,6 +14,7 @@ import { meSession, meShares, meWatching } from './session.ts'
 type MeEnv = Omit<Env, 'clientAddress'>
 
 const FIREBASE_TOKEN = 'firebase-id-token'
+const PASSWORD_TOKEN = 'password-id-token'
 const GOOGLE_TOKEN = 'google-id-token'
 const DAY = 24 * 60 * 60 * 1000
 const NOW = Date.now()
@@ -37,6 +38,12 @@ const session = (): SessionDeps => ({
   verifyGoogle: async (token) => (token === GOOGLE_TOKEN ? { sub: 'google-sub-1', hd: 'example.com' } : null),
   findUser: async (uid) => (uid === 'user-1' ? { providerData: [{ providerId: 'google.com', uid: 'google-sub-1' }] } : null),
   setCustomClaims: async () => {},
+})
+
+/** The session's stand-in with the same Firebase user signed in by a provider the owner paths do not take. */
+const passwordSession = (): SessionDeps => ({
+  ...session(),
+  verifyFirebase: async (bearer) => (bearer === PASSWORD_TOKEN ? { uid: 'user-1', hd: 'example.com', authTime: NOW / 1000, signInProvider: 'password' } : null),
 })
 
 /** The records these routes read, kept in maps the way the service suite's fake store keeps them. */
@@ -154,6 +161,14 @@ describe('GET /me/shares', () => {
     expect([answer.statusCode, answer.body]).toEqual([401, JSON.stringify({ error: 'word' })])
   })
 
+  it('asks for the word when the token verifies by another provider, as it does when there is none', async () => {
+    const answer = new Answer()
+
+    await meShares(asks('/me/shares', { headers: { Authorization: `Bearer ${PASSWORD_TOKEN}` } }), answer, env(myStore()), passwordSession())
+
+    expect([answer.statusCode, answer.body]).toEqual([401, JSON.stringify({ error: 'word' })])
+  })
+
   it('lists this person’s live links with their names and times, and leaves out the ones that ran out', async () => {
     const answer = new Answer()
 
@@ -201,6 +216,14 @@ describe('GET /me/watching', () => {
     const refused = new Answer()
     await meWatching(asks('/me/watching', { headers: { Authorization: 'Bearer not-a-token' } }), refused, env(myStore()), session())
     expect(refused.statusCode).toBe(401)
+  })
+
+  it('asks for the word when the token verifies by another provider, as it does when there is none', async () => {
+    const answer = new Answer()
+
+    await meWatching(asks('/me/watching', { headers: { Authorization: `Bearer ${PASSWORD_TOKEN}` } }), answer, env(myStore()), passwordSession())
+
+    expect([answer.statusCode, answer.body]).toEqual([401, JSON.stringify({ error: 'word' })])
   })
 })
 
