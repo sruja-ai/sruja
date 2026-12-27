@@ -33,12 +33,15 @@ const MAX_DECISION_STATEMENT = 2048
 const MAX_INHERITED_DECISIONS = 20
 
 function decisionItem(diagram: string, system: string, decision: AcceptedDecisionRecord) {
-  const truncated = decision.statement.length > MAX_DECISION_STATEMENT
-  const statement = truncated ? decision.statement.slice(0, MAX_DECISION_STATEMENT).replace(/[\uD800-\uDBFF]$/, '') : decision.statement
+  // Drop oversized optional fields whole. A partial link or date could be misleading.
+  const date = (decision.date?.length ?? 0) <= 128 ? decision.date : undefined
+  const link = (decision.link?.length ?? 0) <= 4096 ? decision.link : undefined
+  const truncated = decision.statement.length > MAX_DECISION_STATEMENT || date !== decision.date || link !== decision.link
+  const statement = decision.statement.length > MAX_DECISION_STATEMENT ? decision.statement.slice(0, MAX_DECISION_STATEMENT).replace(/[\uD800-\uDBFF]$/, '') : decision.statement
   return {
     kind: 'decision', diagram, system, id: decision.id, target: decision.target, scope: decision.scope, statement,
-    ...(decision.date !== undefined ? { date: decision.date } : {}),
-    ...(decision.link !== undefined ? { link: decision.link } : {}),
+    ...(date !== undefined ? { date } : {}),
+    ...(link !== undefined ? { link } : {}),
     ...(decision.source !== undefined ? { source: decision.source } : {}),
     ...(truncated ? { truncated: true } : {}),
   }
@@ -134,6 +137,9 @@ function* journey(home: StoredDiagram, id: string, drawings: StoredDiagram[]) {
   for (const step of stepsOf(home.model, flow)) {
     yield record(step)
   }
+  // A flow can visit both a diagram and its parent. Prefer the direct record in that case.
+  const direct = new Set<string>()
+  const inherited = new Map<string, ReturnType<typeof decisionItem>>()
   for (const [diagramId, scope] of touched) {
     const drawing = byId.get(diagramId)
     if (!drawing) continue
@@ -141,11 +147,22 @@ function* journey(home: StoredDiagram, id: string, drawings: StoredDiagram[]) {
     const usedEdges = drawing.model.edges.filter(edge => scope.edges.has(edge.id))
     const targets = [...nodes.map(node => node.id), ...usedEdges.map(edge => edge.id)]
     for (const decision of acceptedDecisionsFor(drawing.model, targets, { includeDiagram: true, safeLink: webLink })) {
+      direct.add(JSON.stringify([drawing.id, decision.id]))
       yield decisionItem(drawing.id, drawing.systemId, decision)
+    }
+    const above = diagramsAbove(drawing, drawings)
+    for (const { decision, recordedIn } of inheritedDecisionsFor(drawing.model, nodes.map(node => node.id), above, { safeLink: webLink })) {
+      const source = recordedIn ?? drawing
+      inherited.set(JSON.stringify([source.id, decision.id]), decisionItem(source.id, source.systemId, decision))
     }
     for (const node of nodes) yield componentOwnerItem(drawing, node)
     yield* aspectOwnerItems(drawing)
     yield* unconfirmedItems(drawing, nodes, usedEdges)
+  }
+  for (const key of direct) inherited.delete(key)
+  yield* [...inherited.values()].slice(0, MAX_INHERITED_DECISIONS)
+  if (inherited.size > MAX_INHERITED_DECISIONS) {
+    yield { kind: 'warning', diagram: home.id, message: 'decisions-left-out', count: inherited.size - MAX_INHERITED_DECISIONS }
   }
 }
 

@@ -133,6 +133,22 @@ describe('the decisions a block inherits from above', () => {
     { id: 'top', name: 'Overview', systemId: 'sys', opener: 'svc', model: overview },
   ]
 
+  it('includes shared constraints once for a scenario and for a question about its connection', () => {
+    const story: Model = { ...nested,
+      nodes: [...nested.nodes, { ...node('other', 'service'), parent: 'group' }],
+      edges: [edge('inside', 'other', {}, 'join')],
+      flows: [{ id: 'f', name: 'Pay', steps: [{ id: 's', type: 'message', caption: 'Pay', edge: 'join' }] }],
+    }
+    const finding = { targetId: 'join', question: 'Retry?', packId: 'core', ruleId: 'retry', severity: 'warn' }
+    const question = { ...finding, findings: [finding] } as unknown as Question
+    for (const text of [flowAgentContext(story, packs, 'f', above), questionAgentContext(story, packs, question, above)]) {
+      expect(text?.match(/Never send data outside the EU/g)).toHaveLength(1)
+      expect(text).toContain('Recorded on the parent diagram "Overview": One write path per region.')
+      expect(text).not.toContain('Use the other queue.')
+      expect(text).not.toContain('Send data anywhere.')
+    }
+  })
+
   it('carries the decisions recorded on each enclosing group, nearest first, each saying where it was recorded', () => {
     const said = blockAgentContext(nested, packs, 'inside')!
     expect(said).toContain('Decisions about it:')
@@ -230,6 +246,16 @@ describe('the scenario context for an agent', () => {
       { id: 's4', type: 'fallback', caption: 'The shopper is told.' },
     ] },
   ] }
+
+  it('does not resolve IDs from another diagram against local blocks or connections', () => {
+    const other: Model = { ...story, flows: [{ id: 'away', name: 'Remote', steps: [
+      { id: 's', type: 'message', diagram: 'child', nodes: ['api'], edge: 'e1', caption: 'Remote payment' },
+    ] }] }
+    const text = flowAgentContext(other, packs, 'away')
+    expect(text).toContain('Remote payment (another diagram)')
+    expect(text).toContain('Ask for their context and decisions separately.')
+    expect(text).not.toContain('Payments API')
+  })
 
   it('says the steps in order with the joins they travel, named', () => {
     const said = flowAgentContext(story, packs, 'f1')!

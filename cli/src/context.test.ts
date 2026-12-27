@@ -382,6 +382,21 @@ describe('read-only system context', () => {
     expect(await readFile(path, 'utf8')).toBe(raw)
   })
 
+  it('skips oversized dates and links without losing the next decision', async () => {
+    const path = join(dir, 'oversized-fields.json')
+    const data = 'x'.repeat(70000)
+    const base = { target: 'diagram', status: 'accepted', statement: 'Keep this decision.' }
+    await writeFile(path, JSON.stringify({ version: 1, nodes: [], edges: [], decisions: [
+      { ...base, id: 'large', date: data, link: 'https://example.org/' + data },
+      { ...base, id: 'next', date: '2026-04-01' },
+    ] }))
+    const result = await read(path, {})
+    const decisions = result.items.filter((item: { kind: string }) => item.kind === 'decision')
+    expect(decisions).toMatchObject([{ id: 'large', truncated: true, statement: base.statement }, { id: 'next', date: '2026-04-01' }])
+    expect(decisions[0]).not.toHaveProperty('link')
+    expect(decisions[0]).not.toHaveProperty('date')
+  })
+
   it('truncates oversized decision statements so paging stays bounded', async () => {
     const path = join(dir, 'long-decision.json')
     const drawing: Model = {
@@ -422,7 +437,12 @@ describe('read-only system context', () => {
     const decision = (id: string, target: string, statement: string, status = 'accepted') => ({ id, target, status, statement, date: '2026-05-01' })
     const service = (id: string, name: string, extra: Record<string, unknown> = {}) => ({ id, type: 'service', name, props: {}, ...extra })
     const diagram = (id: string, name: string, nodes: unknown[], decisions: unknown[], parent: unknown = null, edges: unknown[] = []) =>
-      ({ id, name, systemId: 'sys', parent, model: { version: 1, nodes, edges, decisions } })
+      ({ id, name, systemId: 'sys', parent, model: { version: 1, nodes, edges, decisions,
+        flows: id === 'leaf' ? [{ id: 'pay', name: 'Pay', steps: [
+          { id: 'one', type: 'message', edge: 'e1', caption: 'Pay' },
+          { id: 'two', type: 'process', diagram: 'mid', nodes: ['inner'], caption: 'Retry' },
+        ] }] : [],
+      } })
     await writeFile(path, JSON.stringify({
       version: 2, systems: [{ id: 'sys', name: 'Payments', rootDiagramId: 'top' }],
       diagrams: [
@@ -458,6 +478,11 @@ describe('read-only system context', () => {
       said('d-open', 'top', 'checkout', 'target', 'Queue the fulfilment.', { kind: 'block', id: 'checkout', name: 'Checkout' }),
       said('d-top', 'top', 'diagram', 'diagram', 'One write path per region.', { kind: 'diagram', id: 'top', name: 'Overview' }),
     ])
+    const flow = await read(path, { diagram: 'leaf', flow: 'pay' })
+    const decisions = flow.items.filter((item: { kind: string }) => item.kind === 'decision')
+    expect(decisions.map((item: { id: string }) => item.id).sort()).toEqual(['d-group', 'd-leaf', 'd-mid', 'd-mid-open', 'd-open', 'd-own', 'd-top'])
+    expect(decisions).toContainEqual(expect.objectContaining({ id: 'd-group', source: { kind: 'group', id: 'g', name: 'Payments' } }))
+    expect(decisions.find((item: { id: string }) => item.id === 'd-mid')).not.toHaveProperty('source')
     // A sibling group, another block of a parent diagram and a superseded decision are not above it.
     expect(JSON.stringify(result)).not.toMatch(/Sibling|Send data anywhere\./)
     const out: string[] = []

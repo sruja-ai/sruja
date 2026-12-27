@@ -178,7 +178,7 @@ const contextItems = list({ oneOf: [
   contextItem(['decision'], {
     id, diagram: id, system: id, target: id, scope: { enum: ['diagram', 'target'] },
     statement: string, date: string, link: string, truncated: { type: 'boolean' },
-    // Set only for a decision that reaches the requested component from above: its enclosing group, the block in a parent diagram that opens the next one down, or that diagram.
+    // Set only for a decision that reaches the requested component or flow from above: its enclosing group, the block in a parent diagram that opens the next one down, or that diagram.
     source: recordedOn,
   }, ['id', 'diagram', 'system', 'target', 'scope', 'statement']),
   contextItem(['owner'], {
@@ -282,7 +282,7 @@ function tool(name: keyof typeof inputs, description: string) {
 export const schema = { $defs, object, list, string, strings, shortText, filledText, revision, trust, patch, repair }
 
 export const TOOLS = [
-  tool('system_context', 'Read a system or diagram by ID, including accepted architecture decisions (date and optional link; superseded omitted), component and aspect owners (or "unknown"), and unconfirmed facts. Choose a component for callers and dependencies or a flow for authored steps. For a component, decisions recorded on its enclosing groups and on the diagrams above it in the same system are returned too, each with a source naming where it was recorded; when more than twenty were left out, a warning says how many. Use links to find diagram, flow, component and connection URLs and possible downstream impact without fetching them. Continue with nextOffset as offset and the same revision. Read-only.'),
+  tool('system_context', 'Read a system or diagram by ID, including accepted architecture decisions (date and optional link; superseded omitted), component and aspect owners (or "unknown"), and unconfirmed facts. Choose a component for callers and dependencies or a flow for authored steps. For components and flows, decisions recorded on enclosing groups and parent diagrams in the same system are returned too, each with a source naming where it was recorded; a warning counts inherited decisions beyond the first twenty. Use links to find diagram, flow, component and connection URLs and possible downstream impact without fetching them. Continue with nextOffset as offset and the same revision. Read-only.'),
   tool('review_open', 'Review a diagram file and return its content revision. Read-only.'),
   tool('review_questions', 'Return the review questions without the gate. Read-only.'),
   tool('review_diff', 'Compare two versions of a drawing by block and connection. Read-only.'),

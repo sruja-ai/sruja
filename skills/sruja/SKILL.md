@@ -56,13 +56,13 @@ If you need a packaged `sruja` binary locally, run `npm run build:cli` and invok
 
 Current Sruja MCP servers advertise:
 
-- `system_context` — read a system, diagram, component, flow, or explicit links by exact ID, including accepted architecture decisions (date and optional link; superseded omitted), for a component also those recorded on its enclosing groups and on the diagrams above it in the same system, each with a `source` saying where, component and aspect owners (or `unknown`), and unconfirmed facts.
+- `system_context` — read a system, diagram, component, flow, or explicit links by exact ID, including accepted architecture decisions (date and optional link; superseded omitted), for components and flows also those recorded on enclosing groups and on the diagrams above it in the same system, each with a `source` saying where, component and aspect owners (or `unknown`), and unconfirmed facts.
 - `review_open` — review a diagram file and return `revision`, `packs`, `questions`, and `blocking`.
 - `review_questions` — return `questions` without `blocking`.
 - `review_diff` — compare two saved diagram files.
 - `review_preview` — evaluate a full diagram or patch (`patchVersion: 1`) against a checked `baseRevision`, returning `applied: false`, `changed`, `questions`, and `blocking`.
 
-Before changing code in a mapped component or flow, call `system_context` for that component or flow first (follow `nextOffset` with the same `revision` if paged). If the requested change would contradict a recorded `decision`, stop and ask the person before editing code, citing the decision, its date, and its link if present. Surface `unknown` owners and `unconfirmed` facts instead of guessing. Keep one home for decisions: full ADR prose stays in the repository, and if `architecture/context.md` duplicates decisions that belong in the diagram, offer to move them only with explicit human confirmation.
+Before changing code in a mapped component or flow, call `system_context` for that component or flow first (follow `nextOffset` with the same `revision` if paged). When a decision has `truncated: true`, read the original diagram before relying on it. The statement may be cut or a long date or link omitted. If the requested change would contradict a recorded `decision`, stop and ask the person before editing code, citing the decision, its date, and its link if present. Surface `unknown` owners and `unconfirmed` facts instead of guessing. Keep one home for decisions: full ADR prose stays in the repository, and if `architecture/context.md` duplicates decisions that belong in the diagram, offer to move them only with explicit human confirmation.
 
 ## 2. Protocol contract (newline-delimited JSON-RPC 2.0 on stdio)
 

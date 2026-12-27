@@ -60,18 +60,6 @@ export function acceptedDecisionsFor(
   return out
 }
 
-/** The groups that enclose a block, nearest first: the chain its owner is inherited along. A chain that loops stops where it started. */
-export function enclosingGroupIds(nodes: readonly ModelNode[], blockId: string): string[] {
-  const byId = new Map(nodes.map((node) => [node.id, node]))
-  const out: string[] = []
-  const seen = new Set<string>([blockId])
-  for (let at = byId.get(blockId)?.parent; at !== undefined && !seen.has(at); at = byId.get(at)?.parent) {
-    seen.add(at)
-    out.push(at)
-  }
-  return out
-}
-
 /** A diagram above the one a block is in, with the block in it that opens the next one down. */
 export type DiagramAbove = { id: string; name: string; systemId: string; model: Model; opener: string }
 
@@ -97,16 +85,23 @@ export function diagramsAbove(
 /** A decision that reaches a block from above. One recorded in a diagram above says which; one recorded on an enclosing group is in the diagram the block is in. */
 export type InheritedDecision = { decision: AcceptedDecisionRecord; recordedIn?: Pick<DiagramAbove, 'id' | 'name' | 'systemId'> }
 
-/** The accepted decisions that reach `blockId` from above, nearest first: those recorded on each enclosing group, then for each diagram above those on the block that opens the next one down and on the diagram itself. Siblings and the diagrams below are not consulted. Superseded decisions are omitted. */
+/** The accepted decisions that reach the requested blocks from above, nearest first: those recorded on each enclosing group, then for each diagram above those on the block that opens the next one down and on the diagram itself. Siblings and the diagrams below are not consulted. Superseded decisions are omitted. */
 export function inheritedDecisionsFor(
   model: Model,
-  blockId: string,
+  blockIds: string | readonly string[],
   above: readonly DiagramAbove[],
   options: { safeLink?: (url: string) => boolean } = {},
 ): InheritedDecision[] {
   const nameOf = nameIn(model)
   const out: InheritedDecision[] = []
-  for (const group of enclosingGroupIds(model.nodes, blockId)) {
+  // Walk shared ancestors once. A group explicitly selected already has its own decisions.
+  const blocks = new Set(typeof blockIds === 'string' ? [blockIds] : blockIds)
+  const parents = new Map(model.nodes.map(node => [node.id, node.parent]))
+  const groups = new Set<string>()
+  for (const block of blocks) {
+    for (let at = parents.get(block); at !== undefined && !blocks.has(at) && !groups.has(at); at = parents.get(at)) groups.add(at)
+  }
+  for (const group of groups) {
     const source: DecisionSource = { kind: 'group', id: group, name: nameOf(group) }
     for (const decision of acceptedDecisionsFor(model, [group], { includeDiagram: false, source, ...options })) out.push({ decision })
   }
@@ -254,13 +249,14 @@ export function blockAgentContext(model: Model, packs: readonly PackManifest[], 
 /** The context for an agent about one scenario: its steps in order with the joins they travel, the
     blocks it touches with their owners, the decisions about them and what stands on a guess. Null
     when the drawing holds no such scenario. */
-export function flowAgentContext(model: Model, packs: readonly PackManifest[], flowId: string): string | null {
+export function flowAgentContext(model: Model, packs: readonly PackManifest[], flowId: string, above: readonly DiagramAbove[] = []): string | null {
   const flow = flowsOf(model).find((one) => one.id === flowId)
   if (!flow) return null
   const nameOf = nameIn(model)
   const lines: string[] = [`Scenario: ${flow.name}`]
   const steps = stepsOf(model, flow)
   const stepLines = steps.slice(0, STEP_LIMIT).map((step) => {
+    if (step.diagram !== undefined) return `${step.type}: ${step.caption} (another diagram)`
     const edge = step.edge === undefined ? undefined : model.edges.find((one) => one.id === step.edge)
     const travels = edge === undefined ? '' : ` — ${nameOf(edge.from)} -> ${nameOf(edge.to)}${edge.label === undefined ? '' : ` (${edge.label})`}`
     return `${step.type}: ${step.caption}${travels}`
@@ -269,7 +265,11 @@ export function flowAgentContext(model: Model, packs: readonly PackManifest[], f
   section(lines, 'Steps in order', stepLines)
   const involved: string[] = []
   const travels: ModelEdge[] = []
+  if (steps.some(step => step.diagram !== undefined)) {
+    lines.push('Only step captions are included for other diagrams. Ask for their context and decisions separately.')
+  }
   for (const step of steps) {
+    if (step.diagram !== undefined) continue
     const edge = step.edge === undefined ? undefined : model.edges.find((one) => one.id === step.edge)
     if (edge) travels.push(edge)
     for (const at of [...(step.nodes ?? []), ...(step.failedNodes ?? [])]) {
@@ -289,7 +289,7 @@ export function flowAgentContext(model: Model, packs: readonly PackManifest[], f
   const applicable = runRules(model, packs, { includeDismissed: true }).filter(rule => touched.has(rule.targetId))
   section(lines, 'Rules that apply', applicable.slice(0, RULE_LIMIT).map(ruleWords))
   if (applicable.length > RULE_LIMIT) lines.push(`- …and ${applicable.length - RULE_LIMIT} more rules.`)
-  const decided = decisionsOf(model, [...touched])
+  const decided = decisionsOf(model, [...touched], inheritedDecisionsFor(model, involved, above))
   section(lines, 'Decisions about them', decided.lines)
   if (decided.more > 0) lines.push(`- …and ${decided.more} more decisions.`)
   const unknown: string[] = []
@@ -304,7 +304,7 @@ export function flowAgentContext(model: Model, packs: readonly PackManifest[], f
 /** The context for an agent about one review question: the rule behind it, what it asks about, the
     other rules that apply there, the decisions recorded about them and what stands on a guess.
     Null when nothing it asks about stands in the drawing. */
-export function questionAgentContext(model: Model, packs: readonly PackManifest[], question: Question): string | null {
+export function questionAgentContext(model: Model, packs: readonly PackManifest[], question: Question, above: readonly DiagramAbove[] = []): string | null {
   const nameOf = nameIn(model)
   const entities = new Set([...model.nodes, ...model.edges].map(item => item.id))
   const targets = [...new Set(question.findings.map(one => one.targetId).filter(id => entities.has(id)))]
@@ -328,7 +328,13 @@ export function questionAgentContext(model: Model, packs: readonly PackManifest[
   const others = runRules(model, packs, { includeDismissed: true }).filter((one) => targets.includes(one.targetId) && !known.includes(`${one.ruleId}:${one.targetId}`))
   section(lines, 'Other rules that apply there', others.slice(0, RULE_LIMIT).map(ruleWords))
   if (others.length > RULE_LIMIT) lines.push(`- …and ${others.length - RULE_LIMIT} more rules.`)
-  const decided = decisionsOf(model, targets)
+  const blocks = new Set(targets)
+  for (const edge of model.edges) {
+    if (!blocks.has(edge.id)) continue
+    blocks.add(edge.from)
+    blocks.add(edge.to)
+  }
+  const decided = decisionsOf(model, targets, inheritedDecisionsFor(model, [...blocks], above))
   section(lines, 'Decisions about them', decided.lines)
   if (decided.more > 0) lines.push(`- …and ${decided.more} more decisions.`)
   const unknown: string[] = []
