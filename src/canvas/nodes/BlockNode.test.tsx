@@ -228,6 +228,8 @@ describe('fact states on a block (#938)', () => {
     )
     useUi.setState({ presenting: { flowId: 'f1', index: 0, away: null } })
     const html = drawn(null, 'svc')
+    // The audience reads what the block is, as in the clean view, even when the review is on.
+    expect(html).toContain('<span class="block__line">Service</span>')
     expect(html).not.toContain('block--assumed')
     expect(html).not.toContain('block__fact-assumed')
     expect(html).not.toContain('block__fact-unknown')

@@ -11,7 +11,7 @@ import { blockHeight, blockLines, wordsHeight } from '../../model/blockText.ts'
 import type { BlockLines } from '../../model/blockText.ts'
 import { DEFAULT_SIZE } from '../../model/defaults.ts'
 import { linkedSystemOf } from '../../model/linkedSystems.ts'
-import { blockSummary, withoutUnknown } from '../../model/summary.ts'
+import { blockSummary } from '../../model/summary.ts'
 import { iconOf, isKindOf, paletteEntry } from '../../packs/resolve.ts'
 import { useDiagram } from '../../state/store.ts'
 import { showMarks } from '../../state/reviewMarks.ts'
@@ -68,13 +68,10 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
   const fact = useMemo(() => (node ? nodeFactState(node, packs) : NO_FACT), [node, packs])
   const lines = useMemo(() => (node ? blockLines(node.name, summary, width, shape) : NO_LINES), [node, summary, width, shape])
   // Measure the full summary in either mode so toggling marks never resizes a saved block.
-  const presenting = useUi(state => state.presenting !== null)
   const shown = useMemo(() => {
-    if (!node || (marked && !presenting)) return { text: summary, lines: lines.summary }
-    if (!presenting) return blockCaption(packs, node, { w: width, h: height ?? DEFAULT_SIZE.h }, shape)
-    const text = withoutUnknown(summary)
-    return { text, lines: blockLines(node.name, text, width, shape).summary }
-  }, [marked, presenting, node, packs, summary, lines, width, height, shape])
+    if (!node || marked) return { text: summary, lines: lines.summary }
+    return blockCaption(packs, node, { w: width, h: height ?? DEFAULT_SIZE.h }, shape)
+  }, [marked, node, packs, summary, lines, width, height, shape])
   const words = useMemo(
     // The font may be wider than the estimate. Whatever the browser wrapped onto a line of its own is given room too.
     () => (measured: number) => blockHeight(lines, shape, node?.locked) + Math.max(0, measured - Math.max(wordsHeight(lines), wordsHeight({ name: lines.name, summary: shown.lines }))),
