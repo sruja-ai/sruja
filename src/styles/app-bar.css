@@ -697,9 +697,10 @@
 }
 
 @media (width < 600px) {
-  /* At 320px the diagram's name and where it is kept need this room. */
+  /* Leave room beside Overview without shrinking the storage cue at 320px. */
   .topbar__overview {
-    padding-inline: var(--space-4);
+    padding-inline: var(--space-2);
+    margin-inline-end: var(--space-4);
   }
 
   .lens-switch button {

@@ -273,7 +273,7 @@
   .topbar__actions {
     flex: none;
     margin-left: auto;
-    gap: var(--space-4);
+    gap: 0;
     max-width: 100%;
     justify-content: flex-end;
     flex-wrap: wrap;
@@ -553,17 +553,5 @@
 
   .topbar .topbar__diagram {
     padding-inline: var(--space-4);
-  }
-}
-
-/* Keep the gap beside Overview without taking space from the storage cue. */
-@media (width < 360px) {
-  .topbar .topbar__actions {
-    gap: 0;
-  }
-
-  .topbar .topbar__overview {
-    padding-inline: var(--space-2);
-    margin-inline-end: var(--space-4);
   }
 }
