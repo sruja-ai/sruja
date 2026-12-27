@@ -174,6 +174,13 @@ export async function checkTouchConnect(browser, url) {
 
 /** One finger on empty canvas still moves the view, and two still zoom it. */
 async function checkPanAndPinch(page, touch, drag, centre) {
+  // On a phone the fitted diagram can fall below the focus threshold, putting Show all over the drag.
+  const focus = page.locator('.canvas-block-focus')
+  if (await focus.isVisible()) {
+    await focus.getByRole('button', { name: 'Show all', exact: true }).tap()
+    await focus.waitFor({ state: 'detached' })
+  }
+  assert(await page.evaluate(() => document.elementFromPoint(200, 640)?.matches('.react-flow__pane')), 'the pan must start on empty canvas')
   const [before] = await centre('p1')
   await drag([200, 640], [240, 640])
   await page.waitForTimeout(300)
