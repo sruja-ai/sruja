@@ -7,7 +7,7 @@
  * does not look like a personal account. GitHub has the same order with its access token, and never has a Workspace.
  */
 
-import type { AuthProvider, UserCredential } from 'firebase/auth'
+import type { Auth, AuthProvider, UserCredential } from 'firebase/auth'
 import { startShareSession } from './share.ts'
 import type { SignInProof } from './share.ts'
 import { SignInError, signInErrorReason } from './signInError.ts'
@@ -23,8 +23,8 @@ export type SignedIn = {
   /** Set when the confirm of the Workspace (`POST /me/session`) did not go through at sign-in: the account may still be a Workspace one, and the sheets say so rather than treat it as personal. */
   sessionFailed?: true
   personalGoogle?: true
-  /** Set for a GitHub sign-in. Without it the sign-in is Google's. */
-  provider?: 'github'
+  /** Set for a GitHub sign-in, and while the provider cannot be read. Without it the sign-in is Google's. */
+  provider?: 'github' | 'unknown'
   /** Set when the service has confirmed the GitHub account and its address. */
   personalGithub?: true
 }
@@ -33,7 +33,7 @@ export type SignedIn = {
  * Names a sign-in by its account, its Workspace and its provider. Compare this, not `uid`, to know whether an answer still
  * belongs to who is signed in: one account can have both providers, with different access. Compare `uid` for who owns something.
  */
-export const ownerOf = (who: SignedIn | null): string | null => (who === null ? null : `${who.uid} ${who.hd}${who.provider === 'github' ? ' github' : ''}`)
+export const ownerOf = (who: SignedIn | null): string | null => (who === null ? null : `${who.uid} ${who.hd}${who.provider ? ` ${who.provider}` : ''}`)
 
 /** Whether the service has confirmed this as a personal account, which can use links for named people only. */
 export const isPersonalAccount = (who: Pick<SignedIn, 'personalGoogle' | 'personalGithub'>): boolean => who.personalGoogle === true || who.personalGithub === true
@@ -117,19 +117,19 @@ function githubAccountOf(uid: string, { githubSub, githubEmail, githubCheckedAt 
   return { uid, email, hd: null, provider: 'github', ...(isConfirmed ? { personalGithub: true } : { sessionFailed: true }) }
 }
 
-async function ofUser(user: UserLite | null, hdHint?: string | null): Promise<SignedIn | null> {
+async function ofUser(user: UserLite | null, hdHint: string | null): Promise<SignedIn | null> {
   if (!user) return null
   const claims = await user
     .getIdTokenResult()
     .then((result) => result.claims)
     .catch(() => null)
-  // Claims that could not be read say nothing new about the person already signed in.
-  if (!claims && hdHint === undefined && who?.uid === user.uid) return who
-  if (claims && (claims.firebase as { sign_in_provider?: unknown } | undefined)?.sign_in_provider === 'github.com') return githubAccountOf(user.uid, claims)
-  const hd = (claims && hdOf(claims)) ?? hdHint ?? null
+  // The same uid can have changed provider, so nothing that depends on it is kept.
+  if (!claims) return { uid: user.uid, email: user.email, hd: null, provider: 'unknown', sessionFailed: true }
+  if ((claims.firebase as { sign_in_provider?: unknown } | undefined)?.sign_in_provider === 'github.com') return githubAccountOf(user.uid, claims)
+  const hd = hdOf(claims) ?? hdHint
   // The claims say nothing of a Workspace: a personal account — unless this person's last sign-in left its confirm unfinished.
   if (hd !== null) return { uid: user.uid, email: user.email, hd }
-  return { uid: user.uid, email: user.email, hd, ...(leftUnsure(pageStorage(), user.uid) ? { sessionFailed: true } : claims?.personalGoogle === true ? { personalGoogle: true } : {}) }
+  return { uid: user.uid, email: user.email, hd, ...(leftUnsure(pageStorage(), user.uid) ? { sessionFailed: true } : claims.personalGoogle === true ? { personalGoogle: true } : {}) }
 }
 
 type AuthModule = typeof import('firebase/auth')
@@ -179,33 +179,41 @@ function wire(): AuthApi {
     return api
   }
 
+  let auth: Auth
   let signInsRunning = 0
-  let startedReads = 0
-  let newestTold = 0
-  /** Reads who a Firebase user is and tells the listeners if that changed, or always with `isNewSignIn`. A read older than the last one told is dropped. */
-  const tellUser = async (user: unknown, hdHint?: string | null, isNewSignIn = false): Promise<SignedIn | null> => {
-    const read = ++startedReads
-    const next = await ofUser(user as UserLite | null, hdHint)
-    if (read > newestTold) {
-      newestTold = read
+  /** Settles when the sign-ins that are running have ended. */
+  let signInsEnded: Promise<unknown> = Promise.resolve()
+  /** Whether Firebase has another user or token that listeners are told of only when the sign-in here ends. */
+  let isChangeHeld = false
+  let newestRead: Promise<SignedIn | null> = Promise.resolve(null)
+  /**
+   * Reads who Firebase has signed in now and tells the listeners if that changed, or always with `isNewSignIn`. Only the
+   * newest read tells, and an older one returns what that finds. `hdHint` is the Workspace the service just gave for this user.
+   */
+  const tellCurrentUser = (hdHint: string | null = null, isNewSignIn = false): Promise<SignedIn | null> => {
+    const read: Promise<SignedIn | null> = ofUser(auth.currentUser, hdHint).then((next) => {
+      if (read !== newestRead) return newestRead
       if (isNewSignIn || JSON.stringify(next) !== JSON.stringify(who)) tell(next)
-    }
-    return next
+      return next
+    })
+    newestRead = read
+    return read
   }
 
   const load = async () => {
     const [{ initializeApp, getApps, getApp }, authMod] = await Promise.all([import('firebase/app'), import('firebase/auth')])
     const app = getApps().length ? getApp() : initializeApp(config)
-    const auth = authMod.getAuth(app)
+    auth = authMod.getAuth(app)
     // `onAuthStateChanged` reports only another uid. Another tab can sign the same uid in with the other provider. This one also runs on each hourly refresh.
     auth.onIdTokenChanged((user) => {
       // A sign-in here is told once, when the service has answered. Until then its Workspace is unknown, and a GitHub account can still be refused.
-      if (signInsRunning === 0) void tellUser(user)
+      if (signInsRunning === 0 || !user) void tellCurrentUser()
+      else isChangeHeld = true
     })
     // A saved session comes back on its own in the background. Wait for it, or a reload looks signed out.
-    await (auth.authStateReady as (() => Promise<void>) | undefined)?.()
-    await tellUser(auth.currentUser)
-    return { auth, authMod }
+    await auth.authStateReady()
+    await tellCurrentUser()
+    return authMod
   }
   let loaded: ReturnType<typeof load> | null = null
   const start = () => {
@@ -217,51 +225,60 @@ function wire(): AuthApi {
     return loaded
   }
 
-  /** Signs in and has the service confirm the account. The rules for the result are the same for both providers. */
-  const signIn = async (provider: SignInProvider): Promise<SignedIn | null> => {
-    const { auth, authMod } = await start().catch(() => {
-      throw new SignInError('no-connection', provider)
-    })
+  /** Opens the provider's window and has the service confirm the account. The rules for the result are the same for both providers. */
+  const confirmSignIn = async (provider: SignInProvider, authMod: AuthModule): Promise<SignedIn | null> => {
     const isGithub = provider === 'github'
     const { authProvider, proofOf } = isGithub ? githubSetup(authMod) : googleSetup(authMod)
-    let firebaseUser: UserLite | null = null
+    let user: UserLite | null = null
+    /** False once a sign-out or another sign-in, here or in another tab, has replaced this one. */
+    const isThisSignIn = (now: SignedIn | null): boolean => now?.uid === user?.uid && (now?.provider === 'unknown' || (now?.provider === 'github') === isGithub)
     try {
-      signInsRunning++
       const result = await authMod.signInWithPopup(auth, authProvider)
-      firebaseUser = result.user as unknown as UserLite
+      isChangeHeld = true
+      user = result.user
       const proof = proofOf(result)
       let hd: string | null = null
       if (proof) {
-        const token = await firebaseUser.getIdToken()
-        const session = await startShareSession(token, proof)
-        if (session.ok) {
-          // Confirmed: the doubt of a sign-in before this one is taken away.
-          noteUnsure(pageStorage(), firebaseUser.uid, false)
-          hd = session.value.hd
-          await firebaseUser.getIdToken(true)
-        } else if (isGithub && session.reason === 'email') {
-          // The service gives this account no access, so it must not look signed in.
-          await authMod.signOut(auth)
-          noteUnsure(pageStorage(), firebaseUser.uid, false)
-          await tellUser(null)
-          throw new SignInError('unverified-email', provider)
-        } else {
-          // Without a session the Workspace is not confirmed: the note is left under this person's id, so a
-          // reload — and every later word of the sign-in — says so rather than treat them as personal.
-          noteUnsure(pageStorage(), firebaseUser.uid, true)
+        const session = await startShareSession(await user.getIdToken(), proof)
+        // The answer is about this sign-in only. It must not sign out, or leave a note on, the one that replaced it.
+        if (isThisSignIn(await ofUser(auth.currentUser, null))) {
+          const isRefused = !session.ok && isGithub && session.reason === 'email'
+          // Without a session the account is not confirmed. The note says so after a reload too, rather than show it as personal.
+          noteUnsure(pageStorage(), user.uid, !session.ok && !isRefused)
+          if (isRefused) {
+            // The service gives this account no access, so it must not look signed in.
+            await authMod.signOut(auth)
+            await tellCurrentUser()
+            throw new SignInError('unverified-email', provider)
+          }
+          if (session.ok) {
+            hd = session.value.hd
+            await user.getIdToken(true)
+          }
         }
       }
-      return await tellUser(firebaseUser, hd, true)
+      const now = await tellCurrentUser(auth.currentUser?.uid === user.uid ? hd : null, true)
+      return isThisSignIn(now) ? now : null
     } catch (error) {
       if (error instanceof SignInError) throw error
       // The listener was held back, so tell who is signed in now.
-      await tellUser(auth.currentUser)
+      const now = await tellCurrentUser()
       const reason = signInErrorReason(error)
-      if (reason === 'closed') return null
+      if (reason === 'closed' || (user && !isThisSignIn(now))) return null
       throw new SignInError(reason === 'use-google' && !isGithub ? 'unknown' : reason, provider)
-    } finally {
-      signInsRunning--
     }
+  }
+
+  const signIn = async (provider: SignInProvider): Promise<SignedIn | null> => {
+    const authMod = await start().catch(() => {
+      throw new SignInError('no-connection', provider)
+    })
+    signInsRunning++
+    const signingIn = confirmSignIn(provider, authMod).finally(() => {
+      if (--signInsRunning === 0) isChangeHeld = false
+    })
+    signInsEnded = Promise.allSettled([signInsEnded, signingIn])
+    return signingIn
   }
 
   api = {
@@ -269,17 +286,24 @@ function wire(): AuthApi {
     signInWithGoogle: () => signIn('google'),
     signInWithGithub: () => signIn('github'),
     async signOut() {
-      const { auth, authMod } = await start()
+      const authMod = await start()
       await authMod.signOut(auth)
       // Signing out ends the doubt with it: the next sign-in is asked of its own.
       noteUnsure(pageStorage(), who?.uid ?? '', false)
-      await tellUser(null)
+      await tellCurrentUser()
     },
     current: () => who,
     async idToken(force = false) {
-      const { auth } = await start()
-      await (auth.authStateReady as (() => Promise<void>) | undefined)?.()
-      return auth.currentUser ? (auth.currentUser as unknown as UserLite).getIdToken(force) : null
+      await start()
+      await auth.authStateReady()
+      // Callers compare `current()` to know whose token this is, so it is given out only once the listeners know of that user.
+      for (let isForced = force; ; isForced = false) {
+        if (isChangeHeld) await signInsEnded
+        const read = newestRead
+        await read
+        const token = (await auth.currentUser?.getIdToken(isForced)) ?? null
+        if (read === newestRead && !isChangeHeld) return token
+      }
     },
     whenChanged(listen) {
       heard.add(listen)

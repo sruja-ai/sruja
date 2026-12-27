@@ -255,10 +255,12 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
       {/* Where the claims still know the Workspace, team links work with it: no doubt is said. */}
       {who.sessionFailed && !who.hd && (
         <p className="share__note is-warning" role="status">
-          {who.provider === 'github' ? 'We signed you in, but could not confirm your GitHub account just now, so team links stay off.' : 'We signed you in, but could not confirm your Workspace just now, so team links stay off.'}{' '}
-          <button type="button" className="text-button" disabled={trying} onClick={() => void tryAgain()}>
-            {trying ? 'Trying…' : 'Try again'}
-          </button>
+          {who.provider === 'unknown' ? 'We could not finish checking your account, so team links stay off. Check your connection, then reload the page.' : <>
+            {who.provider === 'github' ? 'We signed you in, but could not confirm your GitHub account just now, so team links stay off.' : 'We signed you in, but could not confirm your Workspace just now, so team links stay off.'}{' '}
+            <button type="button" className="text-button" disabled={trying} onClick={() => void tryAgain()}>
+              {trying ? 'Trying…' : 'Try again'}
+            </button>
+          </>}
         </p>
       )}
       <p className="share__note">

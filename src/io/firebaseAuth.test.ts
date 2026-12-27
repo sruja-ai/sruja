@@ -52,8 +52,7 @@ describe('the note of a sign-in left unconfirmed', () => {
   it('is written at the sign-in for who is in, and read wherever the claims say nothing of a Workspace', () => {
     const [auth] = Object.values(import.meta.glob<string>('./firebaseAuth.ts', { eager: true, query: '?raw', import: 'default' }))
 
-    expect(auth).toMatch(/noteUnsure\(pageStorage\(\), firebaseUser\.uid, true\)/)
-    expect(auth).toMatch(/noteUnsure\(pageStorage\(\), firebaseUser\.uid, false\)/)
+    expect(auth).toMatch(/noteUnsure\(pageStorage\(\), user\.uid, !session\.ok && !isRefused\)/)
     expect(auth).toMatch(/noteUnsure\(pageStorage\(\), who\?\.uid \?\? '', false\)/)
     expect(auth).toMatch(/leftUnsure\(pageStorage\(\), user\.uid\)/)
   })

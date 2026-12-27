@@ -2,7 +2,7 @@ export { type SharedLink, type OpenedLink, newShareId, newShareWord, linkTo, lin
 import type { Audience } from './linkAccess.ts'
 import type { Landing } from './compare.ts'
 import { EDIT_HEADER, PROOF_HEADER, VERSION_HEADER, sharePath } from './shareProtocol.ts'
-import { WAIT_ASK, WAIT_READ, WAIT_SEND, askShareServiceFor, readRefusal, shareServiceAddress } from './shareRequest.ts'
+import { WAIT_ASK, WAIT_READ, WAIT_SEND, askShareServiceFor, readRefusal } from './shareRequest.ts'
 import type { Refusal, Reply } from './shareRequest.ts'
 
 export { shareFetchIs, shareRefusalReason, shareServiceIs, sharingOn } from './shareRequest.ts'
@@ -310,12 +310,12 @@ export type SignInProof = { googleIdToken: string } | { githubAccessToken: strin
  * this. Refused with `email` when a GitHub account has no verified primary address.
  */
 export async function startShareSession(idToken: string, proof: SignInProof): Promise<{ ok: true; value: { uid: string; hd: string | null } } | { ok: false; reason: Refusal | 'email' }> {
-  const response = await fetch(`${shareServiceAddress()}/me/session`, {
+  const response = await askShareServiceFor('/me/session', {
     method: 'POST',
     headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(proof),
-  }).catch(() => null)
-  if (!response) return { ok: false, reason: 'no-answer' }
+  }, WAIT_ASK)
+  if (typeof response === 'string') return { ok: false, reason: response }
   const body = (await response.json().catch(() => null)) as { uid?: string; hd?: string | null; error?: Refusal | 'email' } | null
   if (!response.ok || !body?.uid) return { ok: false, reason: body?.error ?? 'bad-answer' }
   return { ok: true, value: { uid: body.uid, hd: body.hd ?? null } }

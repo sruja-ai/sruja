@@ -5,14 +5,14 @@ import type { Refusal, Reply } from '../io/shareRequest.ts'
 import { sendLinkFeedback } from '../io/teamFeedback.ts'
 import { sendLinkReview } from '../io/teamReview.ts'
 import { withToken } from '../io/withToken.ts'
-import { forgetSentDraft } from './discussionDrafts.ts'
+import { currentDraftOwner, forgetSentDraft } from './discussionDrafts.ts'
 import { mayHaveBeenSent } from './discussionWords.ts'
 
 /** The answer to a send, or null when nobody is signed in or the account changed before the request was made. */
 export type SendReply = Reply<FeedbackReceipt | ReviewReceipt> | null
 
 /*
- * Messages and review decisions on their way to the service, by account and draft place. They are kept outside the form, because closing the
+ * Messages and review decisions on their way to the service, by sign-in and draft place. They are kept outside the form, because closing the
  * discussion removes the form while its request goes on.
  */
 const running = new Map<string, Promise<SendReply>>()
@@ -20,17 +20,17 @@ const running = new Map<string, Promise<SendReply>>()
 const unclearSends = new Map<string, Refusal>()
 const settledListeners = new Set<() => void>()
 
-const keyOf = (uid: string | undefined, place: string): string => JSON.stringify([uid ?? null, place])
+const keyOf = (place: string, owner = currentDraftOwner()): string => JSON.stringify([owner ?? null, place])
 
 /** The send in progress for this place by the signed-in account, or null. */
-export const runningSend = (place: string): Promise<SendReply> | null => running.get(keyOf(firebaseAuth().current()?.uid, place)) ?? null
+export const runningSend = (place: string): Promise<SendReply> | null => running.get(keyOf(place)) ?? null
 
 /** Why the last send for this place by the signed-in account may have been kept without an answer, or null. */
-export const unclearSend = (place: string): Refusal | null => unclearSends.get(keyOf(firebaseAuth().current()?.uid, place)) ?? null
+export const unclearSend = (place: string): Refusal | null => unclearSends.get(keyOf(place)) ?? null
 
 /** Forgets an unclear send, once its draft is cancelled. */
 export function forgetUnclearSend(place: string): void {
-  unclearSends.delete(keyOf(firebaseAuth().current()?.uid, place))
+  unclearSends.delete(keyOf(place))
 }
 
 /** Calls `listener` after each send has settled, whether or not its form is still open. Returns a function that stops it. */
@@ -44,14 +44,14 @@ export function onSendSettled(listener: () => void): () => void {
  * returns that one and sends nothing.
  */
 export function sendDraft(place: string, draft: string, send: (text: string) => Promise<SendReply>): Promise<SendReply> {
-  const uid = firebaseAuth().current()?.uid
-  const key = keyOf(uid, place)
+  const owner = currentDraftOwner()
+  const key = keyOf(place, owner)
   const already = running.get(key)
   if (already) return already
   unclearSends.delete(key)
   const sending = send(draft.trim())
     .then((reply) => {
-      if (reply?.ok && uid !== undefined) forgetSentDraft(uid, place, draft)
+      if (reply?.ok && owner !== undefined) forgetSentDraft(owner, place, draft)
       if (reply?.ok === false && mayHaveBeenSent(reply.reason)) unclearSends.set(key, reply.reason)
       return reply
     })

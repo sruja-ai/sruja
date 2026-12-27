@@ -107,10 +107,11 @@ it('confirms the Google credential with the Firebase token, then refreshes the c
     method: 'POST',
     headers: { Authorization: 'Bearer firebase-id', 'Content-Type': 'application/json' },
     body: JSON.stringify({ googleIdToken: 'google-id' }),
+    signal: expect.any(AbortSignal),
   })
   expect(user.getIdToken.mock.calls).toEqual([[], [true]])
   expect(user.getIdToken.mock.invocationCallOrder[1]).toBeGreaterThan(request.mock.invocationCallOrder[0]!)
-  expect(user.getIdTokenResult.mock.invocationCallOrder[0]).toBeGreaterThan(user.getIdToken.mock.invocationCallOrder[1]!)
+  expect(user.getIdTokenResult.mock.invocationCallOrder.at(-1)).toBeGreaterThan(user.getIdToken.mock.invocationCallOrder[1]!)
   expect(result).toEqual({ uid: user.uid, email: user.email, hd: 'example.org' })
   expect(api.current()).toEqual(result)
 })
@@ -177,7 +178,7 @@ it('does not post a session when the popup is closed or supplies no Google crede
   expect(api.current()).toBeNull()
   credential.mockReturnValueOnce(null)
   user.getIdTokenResult.mockRejectedValueOnce(new Error('claims unavailable'))
-  expect(await api.signInWithGoogle()).toEqual({ uid: user.uid, email: user.email, hd: null })
+  expect(await api.signInWithGoogle()).toEqual({ uid: user.uid, email: user.email, hd: null, provider: 'unknown', sessionFailed: true })
   expect(request).not.toHaveBeenCalled()
 })
 
@@ -239,6 +240,7 @@ describe('a GitHub sign-in', () => {
       method: 'POST',
       headers: { Authorization: 'Bearer firebase-id', 'Content-Type': 'application/json' },
       body: JSON.stringify({ githubAccessToken: 'github-access' }),
+      signal: expect.any(AbortSignal),
     })
     expect(user.getIdToken.mock.calls).toEqual([[], [true]])
     expect(result).toEqual({ uid: 'one', email: 'ana@mail.example', hd: null, provider: 'github', personalGithub: true })
@@ -356,28 +358,117 @@ describe('a GitHub sign-in', () => {
     expect(ownerOf(otherTab.api.current())).not.toBe(earlier)
   })
 
-  it('tells nothing for a token refresh that changes nothing, or whose claims cannot be read', async () => {
+  it('tells nothing for a token refresh that changes nothing', async () => {
     const { user, changed, tokenChanged, api } = await restored(googleClaims)
     tokenChanged()
-    user.getIdTokenResult.mockRejectedValueOnce(new Error('claims unavailable'))
-    tokenChanged()
     await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(user.getIdTokenResult.mock.calls.length).toBeGreaterThan(2)
+    expect(user.getIdTokenResult.mock.calls.length).toBeGreaterThan(1)
     expect(changed).not.toHaveBeenCalled()
     expect(api.current()).toMatchObject({ hd: 'example.org' })
   })
 
-  it('drops claims that are read more slowly than newer ones', async () => {
-    const { user, tokenChanged, api } = await restored(confirmed)
-    const slow = promiseGate()
-    user.getIdTokenResult.mockImplementationOnce(() => slow.promise.then(() => ({ claims: confirmed })))
+  it.each([['Google', googleClaims], ['GitHub', confirmed]])('keeps nothing of a %s sign-in when the claims cannot be read, until they can', async (_label, claims) => {
+    const { user, tokenChanged, api } = await restored(claims)
+    const before = api.current()
+    user.getIdTokenResult.mockRejectedValueOnce(new Error('claims unavailable'))
     tokenChanged()
-    user.getIdTokenResult.mockResolvedValue({ claims: googleClaims })
+    await vi.waitFor(() => expect(api.current()).toEqual({ uid: 'one', email: user.email, hd: null, provider: 'unknown', sessionFailed: true }))
+    expect(ownerOf(api.current())).not.toBe(ownerOf(before))
     tokenChanged()
-    await vi.waitFor(() => expect(providerOf(api.current())).toBe('google'))
-    slow.resolve()
+    await vi.waitFor(() => expect(api.current()).toEqual(before))
+  })
+
+  it.each(['older first', 'newer first'])('publishes only the newest of two reads that end %s', async (order) => {
+    const { user, tokenChanged, api, changed } = await restored(googleClaims)
+    const [older, newer] = [promiseGate(), promiseGate()]
+    user.getIdTokenResult.mockImplementationOnce(() => older.promise.then(() => ({ claims: { ...googleClaims, hd: 'older.example' } })))
+    user.getIdTokenResult.mockImplementationOnce(() => newer.promise.then(() => ({ claims: confirmed })))
+    tokenChanged()
+    tokenChanged()
+    for (const gate of order === 'older first' ? [older, newer] : [newer, older]) {
+      gate.resolve()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    expect(changed.mock.calls.map(([told]) => providerOf(told))).toEqual(['github'])
+    expect(providerOf(api.current())).toBe('github')
+  })
+
+  /** Starts a sign-in whose session answer waits, once the provider's window has closed. */
+  async function waitingForSession(provider: 'google' | 'github', restoredUser: User | null = null) {
+    const user = account('one', provider === 'github' ? confirmed : googleClaims)
+    const visited = await visit(user, restoredUser)
+    await visited.api.idToken()
+    const answer = promiseGate()
+    let reply = () => Response.json({ uid: 'one', hd: provider === 'google' ? 'example.org' : null })
+    request.mockImplementation(async () => { await answer.promise; return reply() })
+    const result = provider === 'github' ? visited.api.signInWithGithub() : visited.api.signInWithGoogle()
+    await vi.waitFor(() => expect(request).toHaveBeenCalledOnce())
+    const replaceWith = (next: User | null) => {
+      visited.auth.currentUser = next
+      visited.auth.onIdTokenChanged.mock.calls[0]![0](next)
+    }
+    const refuse = () => { reply = () => Response.json({ error: 'email' }, { status: 403 }) }
+    return { ...visited, user, answer, result, replaceWith, refuse }
+  }
+
+  it.each(['google', 'github'] as const)('stays signed out when another tab signs out while the service confirms a %s sign-in', async (provider) => {
+    const before = account('zero', googleClaims)
+    const { api, answer, result, replaceWith } = await waitingForSession(provider, before)
+    replaceWith(null)
+    await vi.waitFor(() => expect(api.current()).toBeNull())
+    answer.resolve()
+    expect(await result).toBeNull()
+    expect(api.current()).toBeNull()
+    expect(await api.idToken()).toBeNull()
+  })
+
+  it.each([
+    ['another user', account('two', { firebase: googleClaims.firebase, hd: 'two.example' }), { uid: 'two', hd: 'two.example' }],
+    ['the same uid with GitHub', account('one', confirmed), { uid: 'one', provider: 'github', hd: null, personalGithub: true }],
+  ])('publishes %s when it replaced the sign-in, and returns null', async (_label, next, expected) => {
+    const { api, answer, result, replaceWith } = await waitingForSession('google')
+    replaceWith(next)
+    answer.resolve()
+    expect(await result).toBeNull()
+    expect(api.current()).toMatchObject(expected)
+    expect(api.current()).not.toHaveProperty('sessionFailed')
+  })
+
+  it('does not sign out the Google sign-in that replaced a refused GitHub one', async () => {
+    const { api, answer, result, replaceWith, refuse, signOut } = await waitingForSession('github')
+    refuse()
+    replaceWith(account('one', googleClaims))
+    answer.resolve()
+    expect(await result).toBeNull()
+    expect(signOut).not.toHaveBeenCalled()
+    expect(ownerOf(api.current())).toBe('one example.org')
+  })
+
+  it('gives out no token of a new sign-in before the listeners know of it', async () => {
+    const { api, answer, result } = await waitingForSession('github', account('one', googleClaims))
+    const given = vi.fn<(owner: string | null) => void>()
+    const token = api.idToken().then(() => given(ownerOf(api.current())))
     await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(providerOf(api.current())).toBe('google')
+    expect(given).not.toHaveBeenCalled()
+    expect(ownerOf(api.current())).toBe('one example.org')
+    answer.resolve()
+    await Promise.all([result, token])
+    expect(given).toHaveBeenCalledExactlyOnceWith('one null github')
+  })
+
+  it.each([['google', { firebase: googleClaims.firebase }], ['github', byGithub]] as const)('leaves a %s account signed in and unconfirmed when the service never answers', async (provider, claims) => {
+    const { api } = await visit(account('one', claims))
+    await api.idToken()
+    vi.useFakeTimers()
+    try {
+      request.mockImplementation((_url, init) => new Promise((_resolve, reject) => init!.signal!.addEventListener('abort', () => reject(new Error('aborted')))))
+      const result = provider === 'github' ? api.signInWithGithub() : api.signInWithGoogle()
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(await result).toMatchObject({ uid: 'one', sessionFailed: true })
+      expect(api.current()).toMatchObject({ uid: 'one', sessionFailed: true })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

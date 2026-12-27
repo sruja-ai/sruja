@@ -318,3 +318,9 @@ it.each([['Google to GitHub', account, github], ['GitHub to Google', github, acc
     request.mockImplementation(row)
   }
 })
+
+it('names no provider and offers no sign-in to repeat when the account could not be read', () => {
+  who = { ...account, hd: null, provider: 'unknown', sessionFailed: true }
+  expect(draw()).toContain('Check your connection, then reload the page.')
+  expect(draw()).not.toMatch(/GitHub|Workspace just now|Try again/)
+})
