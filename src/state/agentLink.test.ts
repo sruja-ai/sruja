@@ -18,7 +18,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   waiting = null
   for (const mock of [readOpen, clear, stop]) mock.mockClear()
-  startAgentLink(client, 'orders')
+  startAgentLink(client, 'orders', 'orders.json')
   rememberShared('sha256:a', drawing)
 })
 afterEach(() => {

@@ -23,6 +23,8 @@ export type LocalLinkClient = {
   clearSuggestion(baseRevision: string): Promise<void>
   /** Ends the link from the page: nothing can be read or saved afterwards. */
   stop(): Promise<void>
+  /** Tells the link that the page is closing. It is sent without waiting, and carries neither the secret nor the drawing. */
+  leave(): void
   /** Refuses every later request here, without sending it: the port may belong to another program by then. */
   close(): void
 }
@@ -41,7 +43,7 @@ export class LinkRefused extends Error {
 }
 
 import { localLinkCodeIn } from './asked.ts'
-import { isLinkProof, newChallenge } from './proof.ts'
+import { isLinkProof, linkProof, newChallenge } from './proof.ts'
 export { localLinkCodeIn }
 
 /** How long a request may take before it counts as unanswered. A save can carry a large file. */
@@ -102,6 +104,9 @@ function revisionIn(answer: Record<string, unknown>): string {
 /** A client for a paired page: every request first checks who answers, then carries the secret the code was exchanged for, until it is closed. */
 export function localLinkClient(secret: string, origin: string, fetch: LinkFetch = globalThis.fetch): LocalLinkClient {
   let isClosed = false
+  // Made beforehand: a page that is closing has no time for it.
+  let leavingProof: string | null = null
+  void linkProof(secret, 'leaving').then((proof) => { leavingProof = proof }, () => undefined)
   const send = async (method: string, path: string, body?: unknown): Promise<Record<string, unknown>> => {
     if (isClosed) throw new LinkRefused(410, 'stopped')
     await checkIsLink(secret, origin, fetch)
@@ -122,6 +127,9 @@ export function localLinkClient(secret: string, origin: string, fetch: LinkFetch
     clearSuggestion: async (baseRevision) => void (await send('DELETE', '/link/suggestion', { baseRevision })),
     stop: async () => {
       if ((await send('POST', '/link/stop', {})).stopped !== true) throw new LinkRefused(500, 'not stopped')
+    },
+    leave: () => {
+      if (!isClosed && leavingProof !== null) navigator.sendBeacon(`${origin}/link/leave`, JSON.stringify({ proof: leavingProof }))
     },
     close: () => {
       isClosed = true

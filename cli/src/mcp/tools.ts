@@ -24,10 +24,11 @@ import { calendarToday } from '../today.ts'
 import { applyPatch, changedBetween, isPatch, OperationError, PATCH_VERSION } from '../proposal.ts'
 import { resolveAllowedFile } from './paths.ts'
 import type { GrantedRoot } from './paths.ts'
+import type { LinkHost } from '../link/linkHost.ts'
 import type { LinkSession } from '../link/session.ts'
 
 /** Everything a tool of this server may read: the granted directories, the packs on this machine, the calendar date, which is asked for with each call, and the local link, when one is on. */
-export type McpContext = { roots: readonly GrantedRoot[]; registry: Registry; today?: () => string; link?: LinkSession }
+export type McpContext = { roots: readonly GrantedRoot[]; registry: Registry; today?: () => string; link?: LinkSession; linkHost?: LinkHost }
 
 const todayOf = ({ today = calendarToday }: McpContext): string => today()
 

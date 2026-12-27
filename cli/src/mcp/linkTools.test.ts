@@ -5,9 +5,10 @@ import { nodeRegistry } from '../packs.ts'
 import { allowedRoots } from './paths.ts'
 import { handleMessage } from './server.ts'
 import { TOOLS, TRUST } from './contract.ts'
-import { LINK_TOOLS } from './linkTools.ts'
+import { linkToolsFor } from './linkTools.ts'
 import { callTool } from './tools.ts'
 import type { McpContext } from './tools.ts'
+import { LinkHost } from '../link/linkHost.ts'
 import { createLinkSession } from '../link/session.ts'
 
 const FILE = '/work/project/architecture/orders.json'
@@ -34,6 +35,7 @@ function revisionOf(link: { share: (value: unknown) => { ok: true; revision: str
 
 describe('the link tools of the MCP server', () => {
   const registry = nodeRegistry()
+  const hostWith = () => new LinkHost({ roots: [], registry, editor: () => Promise.reject(new Error('not opened here')) })
   const contextWith = async (): Promise<McpContext> => ({ roots: await allowedRoots([tmpdir()]), registry, link: createLinkSession({ file: FILE }) })
 
   async function call(name: string, args: Record<string, unknown>, context: McpContext): Promise<Answer> {
@@ -58,10 +60,13 @@ describe('the link tools of the MCP server', () => {
 
   it('describe themselves with self-contained schemas, with no schema combination at the root', async () => {
     const ajv = new Ajv2020()
-    for (const tool of LINK_TOOLS) {
+    const required = ['suggest_change', 'open_editor']
+    const tools = linkToolsFor({ ...(await contextWith()), linkHost: hostWith() })
+    expect(tools).toHaveLength(4)
+    for (const tool of tools) {
       expect(['oneOf', 'anyOf', 'allOf'].filter((keyword) => keyword in tool.inputSchema), tool.name).toEqual([])
       expect(tool.outputSchema.oneOf, tool.name).toHaveLength(2)
-      expect(ajv.compile(tool.inputSchema)({}), tool.name).toBe(tool.name !== 'suggest_change')
+      expect(ajv.compile(tool.inputSchema)({}), tool.name).toBe(!required.includes(tool.name))
       expect(ajv.compile(tool.inputSchema)({ baseRevision: 'sha256:00', patch: PATCH, reason: '', source: { file: 'a' } })).toBe(false)
       if (tool.name === 'suggest_change') expect(ajv.compile(tool.inputSchema)(ask(`sha256:${'a'.repeat(64)}`))).toBe(true)
     }
@@ -81,7 +86,7 @@ describe('the link tools of the MCP server', () => {
     expect(read.structured).toEqual({
       trust: TRUST, file: FILE, fileRevision: `sha256:${'b'.repeat(64)}`, revision, name: 'orders', selection: { nodes: ['svc'], edges: [] }, diagram: DIAGRAM,
     })
-    const valid = new Ajv2020().compile(LINK_TOOLS.find((tool) => tool.name === 'open_diagram')!.outputSchema)
+    const valid = new Ajv2020().compile(linkToolsFor(context).find((tool) => tool.name === 'open_diagram')!.outputSchema)
     expect(valid(read.structured), JSON.stringify(valid.errors)).toBe(true)
     expect(valid({ ...before.structured, revision: 'nonsense' })).toBe(false)
     expect(valid({ ...read.structured, selection: { nodes: 'svc', edges: [] } })).toBe(false)
@@ -92,7 +97,7 @@ describe('the link tools of the MCP server', () => {
     const link = context.link!
     const none = await call('suggest_change', ask(`sha256:${'0'.repeat(64)}`), context)
     expect(none.structured).toMatchObject({ trust: TRUST, code: 'input_error' })
-    expect(none.text).toContain('nothing is open')
+    expect(none.text).toContain('nothing is shared')
 
     const revision = revisionOf(link, opened())
     const stale = await call('suggest_change', ask(`sha256:${'0'.repeat(64)}`), context)
@@ -128,7 +133,7 @@ describe('the link tools of the MCP server', () => {
     const context = await contextWith()
     const link = context.link!
     const revision = revisionOf(link, opened())
-    const valid = new Ajv2020().compile(LINK_TOOLS.find((tool) => tool.name === 'suggest_change')!.outputSchema)
+    const valid = new Ajv2020().compile(linkToolsFor(context).find((tool) => tool.name === 'suggest_change')!.outputSchema)
     const secret = 'private/~' + 'x'.repeat(400)
     const cases = [
       { patch: { ...PATCH, operations: [...PATCH.operations, { op: 'update', target: 'block', id: secret, changes: { name: 'x' } }] }, suffix: '/operations/1/id', expectedType: 'string', hint: 'Block id not found' },
