@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { rememberBoot } from '../i18n/boot.ts'
-import { prefsOf, startupPrefs, uiPrefsOf } from './prefs.ts'
+import { prefsOf, uiPrefsOf } from './prefs.ts'
+import { startupPrefs } from './startupPrefs.ts'
 import { useUi } from './ui.ts'
 
 describe('the preferences kept from one visit to the next', () => {

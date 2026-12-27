@@ -1,5 +1,4 @@
 import type { Prefs } from '../io/storage.ts'
-import { bootInfo } from '../i18n/boot.ts'
 import { isLocale } from '../i18n/locales.ts'
 import type { UiState } from './ui.ts'
 
@@ -62,16 +61,4 @@ export function uiPrefsOf(
     seenDiagrams: Array.isArray(prefs.seenDiagrams) ? prefs.seenDiagrams.filter((id): id is string => typeof id === 'string') : [],
     mapFolded: mapFoldedOf(prefs.mapFolded),
   }
-}
-
-/**
- * The preferences a page starts under: what was kept, with the language the boot resolved applied last. The boot
- * language outranks a saved one — an explicit `?lang=es` wins over a saved English and a saved Spanish stands when
- * no query asks otherwise — so applying the kept preferences alone can never undo the page's own resolution.
- */
-export function startupPrefs(
-  prefs: Prefs,
-  narrow = false,
-): Pick<UiState, 'theme' | 'locale' | 'paletteOpen' | 'panelOpen' | 'panelsChosen' | 'paletteCompact' | 'recent' | 'legendInExport' | 'miniMapShown' | 'cleared' | 'author' | 'tourOffered' | 'seenDiagrams' | 'mapFolded'> {
-  return { ...uiPrefsOf(prefs, narrow), locale: bootInfo().locale }
 }
