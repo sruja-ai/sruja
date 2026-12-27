@@ -62,13 +62,14 @@ export const FIRST = drawing([block('api', 'Orders API'), block('ledger', 'Ledge
 const SECOND = drawing([block('api', 'Reports')])
 export const bundle = (model) => ({ version: 2, diagrams: [{ id: 'orders', name: 'Orders', model }] })
 
-/** The share service over a database in memory, with a link of one version for ana, who owns it, and ben, its reader. */
-export async function startService(vite, initial = FIRST) {
+/** The share service over a database in memory, with a link of one version for ana, who owns it, and ben, its reader. `over` adds what a walk needs, such as a Slack provider standing in for Slack. */
+export async function startService(vite, initial = FIRST, over = {}) {
   const load = (path) => vite.ssrLoadModule(path)
   const { fakeTeamService } = await load('/src/testing/teamService.ts')
-  const { sendTeamShare, shareFetchIs, shareServiceIs } = await load('/src/io/share.ts')
+  const { sendTeamShare } = await load('/src/io/teamPublish.ts')
+  const { shareFetchIs, shareServiceIs } = await load('/src/io/share.ts')
   const { changeLinkAccess } = await load('/src/io/teamAccess.ts')
-  const service = fakeTeamService()
+  const service = fakeTeamService(Date.now, false, over)
   for (const uid of ['ana', 'ben']) service.signUp(uid, DOMAIN)
   service.signUp('eve', 'other.example')
   shareServiceIs(SERVICE)

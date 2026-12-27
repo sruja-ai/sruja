@@ -25,9 +25,14 @@ export type ReviewerView = {
   by: string
   /** Whether they can still open the link, so can still decide. Told only to people who may ask for a review. A named reviewer who lost access is not dropped. */
   canOpen?: boolean
+  /** Whether they were told in Slack for this assignment: sent, on its way, or one Slack did not confirm. Told only to people who may ask for a review. */
+  notified?: ReviewerNotice
   /** Their standing decision, or null until they have made one. */
   decision: ReviewDecision | null
 }
+
+/** What became of a private Slack notice to a reviewer. */
+export type ReviewerNotice = { state: 'sent' | 'sending' | 'uncertain'; at: string }
 
 /** One version a publisher asked to have reviewed, and how its review stands. */
 export type ReviewView = {

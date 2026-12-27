@@ -43,6 +43,7 @@ import { checkDependants } from './smoke-dependants.mjs'
 import { checkPackRetry } from './smoke-pack-retry.mjs'
 import { checkNotices } from './smoke-notices.mjs'
 import { checkVersionReview } from './smoke-version-review.mjs'
+import { checkSlackNotify } from './smoke-slack-notify.mjs'
 import { checkStartupOffline } from './smoke-startup-offline.mjs'
 import { checkStartupScript } from './smoke-startup-script.mjs'
 import { checkStartupRecovery } from './smoke-startup-recovery.mjs'
@@ -71,6 +72,7 @@ const CHROMIUM_ONLY = new Set([
   checkDependants,
   checkNotices,
   checkVersionReview,
+  checkSlackNotify,
   checkStartupRecovery,
 ])
 
@@ -97,6 +99,7 @@ export const SMOKE_GROUPS = {
     checkVersionReview,
   ],
   'startup-and-systems': [
+    checkSlackNotify,
     checkStartupOffline,
     checkStartupScript,
     checkSpanishPilot,

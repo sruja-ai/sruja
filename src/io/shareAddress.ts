@@ -44,17 +44,36 @@ export function linkToHere(page: string, share: { id: string; key: string | null
   return `${base}&${extra}`
 }
 
-/** What a page's address names after its #: sealed (`key` set) or team (`key` null). */
-export type OpenedLink = SharedLink | { id: string; key: null }
+const ISO_LINK_MADE_AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
 
-/** The share a page's address names after its #, or null where it names none or one that is not whole. */
+/** Whether `value` is a canonical UTC ISO timestamp matching a link's `linkMadeAt` identity. */
+export function isLinkMadeAt(value: string): boolean {
+  if (!ISO_LINK_MADE_AT.test(value)) return false
+  const ms = Date.parse(value)
+  return Number.isFinite(ms) && new Date(ms).toISOString() === value
+}
+
+/** What a page's address names after its #: sealed (`key` set) or team (`key` null, with optional exact `version` and `linkMadeAt` pair). */
+export type OpenedLink = SharedLink | { id: string; key: null; version?: number; linkMadeAt?: string }
+
+/** The share a page's address names after its #, or null where it names none, one that is not whole, or a malformed version pin. */
 export function sharedLinkIn(hash: string): OpenedLink | null {
   const asked = new URLSearchParams(hash.replace(/^#/, ''))
   const id = asked.get('s')
   const key = asked.get('k')
+  const versions = asked.getAll('v')
+  const madeAts = asked.getAll('m')
   if (!id || !SHARE_ID.test(id)) return null
-  // A team link is `#s=<id>` with no `k`.
-  if (key === null || key === '') return { id, key: null }
+  // A team link is `#s=<id>` with no `k`, optionally pinned to one exact link instance and version via `&v=<n>&m=<linkMadeAt>`.
+  if (key === null || key === '') {
+    if (versions.length === 0 && madeAts.length === 0) return { id, key: null }
+    if (versions.length !== 1 || madeAts.length !== 1) return null
+    if (!/^[1-9]\d*$/.test(versions[0]!) || !isLinkMadeAt(madeAts[0]!)) return null
+    const version = Number(versions[0])
+    return Number.isSafeInteger(version) && version >= 1 ? { id, key: null, version, linkMadeAt: madeAts[0]! } : null
+  }
+  // Encrypted anonymous links have no version history; refuse a mixed link instead of ignoring `v` or `m`.
+  if (versions.length > 0 || madeAts.length > 0) return null
   return KEY_AS_LINK.test(key) ? { id, key } : null
 }
 

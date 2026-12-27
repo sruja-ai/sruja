@@ -1,7 +1,6 @@
-export { type SharedLink, type OpenedLink, newShareId, newShareWord, linkTo, linkToHere, sharedLinkIn, linkTargetIn, systemInLink } from './shareAddress.ts'
-import type { Audience } from './linkAccess.ts'
+export { type SharedLink, type OpenedLink, isLinkMadeAt, newShareId, newShareWord, linkTo, linkToHere, sharedLinkIn, linkTargetIn, systemInLink } from './shareAddress.ts'
 import type { Landing } from './compare.ts'
-import { EDIT_HEADER, PROOF_HEADER, VERSION_HEADER, sharePath } from './shareProtocol.ts'
+import { EDIT_HEADER, PROOF_HEADER, sharePath } from './shareProtocol.ts'
 import { WAIT_ASK, WAIT_READ, WAIT_SEND, askShareServiceFor, readRefusal } from './shareRequest.ts'
 import type { Reply } from './shareRequest.ts'
 
@@ -93,52 +92,6 @@ function readLanding(raw: unknown): Landing | undefined {
   return { diagram, block }
 }
 
-/**
- * Puts or replaces a team share: every publish is a version. `lastSeen` is the version this page last saw; where it
- * has seen none (a first make) it is null and no version is named. A publish that says an older one is refused with
- * `version` rather than silently lost. An update also names the audience the person was shown, where it is known, and is
- * refused with `audience` when the link is for other people by now. Needs a fresh Google sign-in and a Firebase ID token.
- */
-export async function sendTeamShare(
-  id: string,
-  share: TeamShare & { audience?: Audience | 'personal'; expectedAudience?: Audience; note: string; summary: string; lastSeen: number | null; landing?: Landing },
-  idToken: string,
-): Promise<Reply<TeamLink & { version?: number; publishedAt?: string }> | { ok: false; reason: 'publish-access' }> {
-  const response = await askShareServiceFor(
-    sharePath(id),
-    {
-      method: 'PUT',
-      // The last-seen version rides in If-Match, not the body: it guards the publish, it is not part of the diagram.
-      headers: {
-        Authorization: `Bearer ${idToken}`,
-        'Content-Type': 'application/json',
-        ...(share.lastSeen !== null ? { [VERSION_HEADER]: String(share.lastSeen) } : {}),
-      },
-      body: JSON.stringify({
-        // On an update this is what the publisher was shown, not a change. An older service refuses it there.
-        audience: share.lastSeen === null ? share.audience : share.expectedAudience,
-        title: share.title,
-        days: share.days,
-        diagram: share.diagram,
-        note: share.note,
-        summary: share.summary,
-        ...(share.landing !== undefined ? { landing: share.landing } : {}),
-      }),
-    },
-    WAIT_SEND,
-  )
-  if (typeof response === 'string') return { ok: false, reason: response }
-  if (!response.ok) {
-    const reason = await readRefusal(response)
-    // Expired or missing sign-in is 401. A 403 with one of these codes means that this account may not publish, or that a first publish was cancelled.
-    if (response.status === 403 && (reason === 'word' || reason === 'restricted')) return { ok: false, reason: 'publish-access' }
-    if (response.status === 400 && reason === 'word' && share.lastSeen !== null) return { ok: false, reason: 'bad-answer' }
-    return { ok: false, reason }
-  }
-  const said = (await response.json().catch(() => null)) as Partial<TeamLink & { version?: number; publishedAt?: string }> | null
-  return said?.id ? { ok: true, value: said as TeamLink & { version?: number; publishedAt?: string } } : { ok: false, reason: 'bad-answer' }
-}
-
 /** Fetches a team share. The answer carries the latest published version, so a copy knows how far behind it is. */
 export async function fetchTeamShare(id: string, idToken: string, portfolio = false): Promise<Reply<{ diagram: unknown; linkMadeAt?: string; expiresAt: string; title: string; version?: number }>> {
   const response = await askShareServiceFor(sharePath(id) + (portfolio ? '?view=portfolio' : ''), { method: 'GET', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_READ)
@@ -157,13 +110,6 @@ export async function fetchTeamShare(id: string, idToken: string, portfolio = fa
         },
       }
     : { ok: false, reason: 'bad-answer' }
-}
-
-export async function endTeamShare(id: string, idToken: string): Promise<Reply<undefined>> {
-  const response = await askShareServiceFor(sharePath(id), { method: 'DELETE', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_READ)
-  if (typeof response === 'string') return { ok: false, reason: response }
-  if (response.status === 404) return { ok: true, value: undefined }
-  return response.ok ? { ok: true, value: undefined } : { ok: false, reason: await readRefusal(response), status: response.status }
 }
 
 /** The head of a team link: the newest version's number, when it was published, and the note it went out with. */
@@ -205,17 +151,19 @@ export async function fetchTeamVersion(
   id: string,
   n: number,
   idToken: string,
-): Promise<Reply<{ diagram: unknown; note: string; publishedAt: string; publishedBy: string; summary: string; landing?: Landing }>> {
+): Promise<Reply<{ diagram: unknown; linkMadeAt?: string; note: string; publishedAt: string; publishedBy: string; summary: string; landing?: Landing }>> {
   const response = await askShareServiceFor(`${sharePath(id)}/versions/${n}`, { method: 'GET', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_READ)
   if (typeof response === 'string') return { ok: false, reason: response }
   if (!response.ok) return { ok: false, reason: await readRefusal(response) }
-  const said = (await response.json().catch(() => null)) as { diagram?: unknown; note?: string; publishedAt?: string; publishedBy?: string; summary?: string; landing?: unknown } | null
+  const said = (await response.json().catch(() => null)) as { diagram?: unknown; version?: unknown; linkMadeAt?: unknown; note?: string; publishedAt?: string; publishedBy?: string; summary?: string; landing?: unknown } | null
   if (!said || typeof said.publishedAt !== 'string' || typeof said.publishedBy !== 'string') return { ok: false, reason: 'bad-answer' }
+  if (said.version !== undefined && said.version !== n) return { ok: false, reason: 'bad-answer' }
   const landing = readLanding(said.landing)
   return {
     ok: true,
     value: {
       diagram: said.diagram ?? null,
+      ...(typeof said.linkMadeAt === 'string' && said.linkMadeAt !== '' ? { linkMadeAt: said.linkMadeAt } : {}),
       note: said.note ?? '',
       publishedAt: said.publishedAt,
       publishedBy: said.publishedBy,
@@ -262,62 +210,4 @@ export async function listWatching(idToken: string): Promise<Reply<Watching[]>> 
 /** One channel a team link is told on: where, in its last four characters only, and how it has been doing. */
 export type TeamHook = { n: number; host: string; last4: string; failures: number; disabled: boolean }
 
-/** Tells a team link on one more channel, given its webhook url. The url is kept by the service alone. */
-export async function addTeamHook(id: string, url: string, idToken: string): Promise<Reply<TeamHook>> {
-  const response = await askShareServiceFor(
-    `${sharePath(id)}/hooks`,
-    { method: 'PUT', headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) },
-    WAIT_ASK,
-  )
-  if (typeof response === 'string') return { ok: false, reason: response }
-  if (!response.ok) return { ok: false, reason: await readRefusal(response) }
-  const said = (await response.json().catch(() => null)) as Partial<TeamHook> | null
-  if (!said || typeof said.n !== 'number' || typeof said.host !== 'string' || typeof said.last4 !== 'string') return { ok: false, reason: 'bad-answer' }
-  // A channel just added is on, with nothing yet counted against it.
-  return { ok: true, value: { n: said.n, host: said.host, last4: said.last4, failures: typeof said.failures === 'number' ? said.failures : 0, disabled: said.disabled === true } }
-}
-
-/** The channels a team link is told on, in the order they were added. Never their urls. */
-export async function listTeamHooks(id: string, idToken: string): Promise<Reply<TeamHook[]>> {
-  const response = await askShareServiceFor(`${sharePath(id)}/hooks`, { method: 'GET', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_ASK)
-  if (typeof response === 'string') return { ok: false, reason: response }
-  if (!response.ok) return { ok: false, reason: await readRefusal(response) }
-  const body = (await response.json().catch(() => null)) as { hooks?: TeamHook[] } | null
-  return Array.isArray(body?.hooks) ? { ok: true, value: body.hooks } : { ok: false, reason: 'bad-answer' }
-}
-
-/** Takes one channel away. */
-export async function removeTeamHook(id: string, n: number, idToken: string): Promise<Reply<undefined>> {
-  const response = await askShareServiceFor(`${sharePath(id)}/hooks/${n}`, { method: 'DELETE', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_ASK)
-  if (typeof response === 'string') return { ok: false, reason: response }
-  return response.ok ? { ok: true, value: undefined } : { ok: false, reason: await readRefusal(response) }
-}
-
-/** Sends a test message to one channel, so its url can be tried without a publish. */
-export async function testTeamHook(id: string, n: number, idToken: string): Promise<Reply<undefined>> {
-  const response = await askShareServiceFor(`${sharePath(id)}/hooks/${n}`, { method: 'POST', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_ASK)
-  if (typeof response === 'string') return { ok: false, reason: response }
-  if (!response.ok) return { ok: false, reason: await readRefusal(response) }
-  const said = (await response.json().catch(() => null)) as { sent?: unknown } | null
-  return said?.sent === true ? { ok: true, value: undefined } : { ok: false, reason: 'bad-answer' }
-}
-
 export type MyShare = { id: string; title: string; mode: 'link' | 'team'; expiresAt: string; updatedAt: string }
-
-/** The shares this Firebase user made, on any device. Live ones only; list fields, never a diagram body. */
-export async function listMyShares(idToken: string): Promise<Reply<MyShare[]>> {
-  const response = await askShareServiceFor('/me/shares', { method: 'GET', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_ASK)
-  if (typeof response === 'string') return { ok: false, reason: response }
-  if (!response.ok) return { ok: false, reason: await readRefusal(response) }
-  const body = (await response.json().catch(() => null)) as { shares?: MyShare[] } | null
-  return Array.isArray(body?.shares) ? { ok: true, value: body.shares } : { ok: false, reason: 'bad-answer' }
-}
-
-
-/** Stops an owned share by Firebase identity, without its word. */
-export async function endOwnedShare(id: string, idToken: string): Promise<Reply<undefined>> {
-  const response = await askShareServiceFor(sharePath(id), { method: 'DELETE', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_READ)
-  if (typeof response === 'string') return { ok: false, reason: response }
-  if (response.status === 404) return { ok: true, value: undefined }
-  return response.ok ? { ok: true, value: undefined } : { ok: false, reason: await readRefusal(response) }
-}
