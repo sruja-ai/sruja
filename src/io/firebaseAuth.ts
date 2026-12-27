@@ -184,6 +184,7 @@ function wire(): AuthApi {
   }
 
   const load = async () => {
+    // The sign-in code comes with Firebase, not on the press: a browser can block a popup that opens long after it.
     const [{ initializeApp, getApps, getApp }, authMod, { confirmSignIn }] = await Promise.all([import('firebase/app'), import('firebase/auth'), import('./confirmSignIn.ts')])
     const app = getApps().length ? getApp() : initializeApp(config)
     auth = authMod.getAuth(app)
