@@ -43,7 +43,7 @@
             "type": "service",
             "name": "Share service",
             "props": {},
-            "notes": "Handles sign-in and sharing. It can read team versions. For an encrypted copy, the key stays in the link. The number of running instances is unverified.",
+            "notes": "Handles sign-in and sharing. It can read team versions. For an encrypted copy, the key stays in the link.",
             "opens": "sharing",
             "evidence": {
               "": {
@@ -59,13 +59,13 @@
             "type": "externalSystem",
             "name": "Sign-in",
             "props": {},
-            "notes": "Google sign-in goes through Firebase. GitHub is an option when enabled.",
+            "notes": "Google and GitHub sign-in go through Firebase. Drawing needs no sign-in.",
             "evidence": {
               "": {
                 "origin": "inferred",
-                "actor": "Codex",
-                "tool": "src/io/confirmSignIn.ts:22, server/README.md:34, server/src/session.ts:102, server/src/session.ts:105",
-                "at": "2026-12-27T16:19:40.452Z"
+                "actor": "Claude",
+                "tool": "public/privacy.html, server/src/session.ts",
+                "at": "2026-12-27T18:00:00.000Z"
               }
             }
           },
@@ -74,7 +74,7 @@
             "type": "fileStore",
             "name": "Shared copies",
             "props": {},
-            "notes": "Cloud Storage holds encrypted copies for anyone with the complete link. The number of stored copies is unverified.",
+            "notes": "Encrypted copies for anyone with the complete link. They are kept in Cloud Storage.",
             "evidence": {
               "": {
                 "origin": "inferred",
@@ -88,29 +88,37 @@
             "id": "team",
             "type": "database",
             "name": "Team versions",
-            "props": {},
-            "notes": "Firestore keeps the team versions that teammates can review. Replication and backup settings are unverified.",
+            "props": {
+              "backups": true
+            },
+            "notes": "Versions that teammates can review. They are kept in Firestore and backed up daily; each backup is kept for 7 days.",
             "evidence": {
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
                 "tool": "server/README.md:9, server/src/main.ts:75",
                 "at": "2026-12-27T16:19:40.452Z"
+              },
+              "backups": {
+                "origin": "inferred",
+                "actor": "Claude",
+                "tool": "docs/sharing-deploy.md",
+                "at": "2026-12-27T18:00:00.000Z"
               }
             }
           },
           {
             "id": "alerts",
             "type": "externalSystem",
-            "name": "Slack & Brevo",
+            "name": "Messages",
             "props": {},
-            "notes": "Private Slack review notices and Brevo email are off by default. Email is only for adding a sign-in method.",
+            "notes": "Brevo sends an email when a sign-in is added. Slack and Teams review notices are optional.",
             "evidence": {
               "": {
                 "origin": "inferred",
-                "actor": "Codex",
-                "tool": "server/README.md:61, server/README.md:103, server/README.md:530, server/src/main.ts:54",
-                "at": "2026-12-27T16:19:40.452Z"
+                "actor": "Claude",
+                "tool": "server/src/signInNotice.ts, server/README.md",
+                "at": "2026-12-27T18:00:00.000Z"
               }
             }
           },
@@ -132,15 +140,15 @@
           {
             "id": "errors",
             "type": "externalSystem",
-            "name": "Sentry",
+            "name": "Sentry & Umami",
             "props": {},
-            "notes": "Receives crash reports from the hosted app when configured.",
+            "notes": "Crash reports and cookieless visit counts from the hosted app. Sentry receives the crashes and Umami counts the visits.",
             "evidence": {
               "": {
                 "origin": "inferred",
-                "actor": "Codex",
-                "tool": "src/io/errorReport.ts:2, src/io/errorReport.ts:57",
-                "at": "2026-12-27T16:19:40.452Z"
+                "actor": "Claude",
+                "tool": "public/privacy.html, src/io/errorReport.ts",
+                "at": "2026-12-27T18:00:00.000Z"
               }
             }
           },
@@ -285,7 +293,7 @@
             "id": "notify",
             "from": "server",
             "to": "alerts",
-            "label": "Off by default",
+            "label": "Notices",
             "line": "straight",
             "props": {},
             "evidence": {
@@ -317,7 +325,7 @@
             "id": "report",
             "from": "app",
             "to": "errors",
-            "label": "Crashes",
+            "label": "Reports",
             "line": "straight",
             "props": {},
             "evidence": {
