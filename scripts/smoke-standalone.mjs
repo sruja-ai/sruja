@@ -2,7 +2,11 @@
  * Walks the standalone bundle the way a private network would meet it (issue #287): unpacks and
  * serves the archive from its own folder with outbound requests blocked and counted. Exercises
  * create, edit, save, reload, deep link, export, reimport, two-diagram backup, unknown-path
- * redirect, share-link refusal, blocked policy URL fetch, and local policy file import.
+ * redirect, share-link refusal, blocked policy URL fetch, and local policy file import. Then it
+ * rehearses the phase-one review regression of #1084: the checkout incident imported at 390 px and
+ * 1440 px in fresh profiles, its retry question found, fixed by hand, undone, reapplied, downloaded
+ * and reimported in a second profile, with no attempt outside the serving origin. The shared
+ * browser harness lives in standalone-harness.mjs, the review walk in standalone-review-walk.mjs.
  *
  * Run `node scripts/package-standalone.mjs`, then `node scripts/smoke-standalone.mjs`. Set
  * `SMOKE_STANDALONE=<tarball>` to pick a bundle. Set `SMOKE_STANDALONE_UPGRADE=<newer tarball>`
@@ -13,54 +17,22 @@
  */
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { access, mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
-import { createServer } from 'node:http'
+import { access, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { chromium } from 'playwright'
 import pkg from '../package.json' with { type: 'json' }
 import { RELEASE_DIR, SUMS_NAME, bundleName, sha256 } from './package-standalone.mjs'
+import { downloadCurrentDiagram, importBackups, newTracker, openIsolatedContext, serve } from './standalone-harness.mjs'
+import { walkCheckoutIncidentReview } from './standalone-review-walk.mjs'
 import { checkStartupScript } from './smoke-startup-script.mjs'
 
 const run = promisify(execFile)
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const FIRST_NAME = 'Orders service'
 const SECOND_NAME = 'Payments service'
-const TYPES = new Map([
-  ['.html', 'text/html; charset=utf-8'],
-  ['.js', 'text/javascript; charset=utf-8'],
-  ['.css', 'text/css; charset=utf-8'],
-  ['.svg', 'image/svg+xml'],
-  ['.png', 'image/png'],
-  ['.ico', 'image/x-icon'],
-  ['.json', 'application/json'],
-  ['.md', 'text/markdown; charset=utf-8'],
-])
-
-/** Serves files from `dir` (re-resolving symlinks per request) and redirects unknown paths to `/`. */
-function serve(dir) {
-  const server = createServer(async (request, response) => {
-    try {
-      const rootReal = await realpath(dir)
-      const pathname = decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname)
-      const fileReal = await realpath(resolve(rootReal, pathname === '/' ? 'index.html' : `.${pathname}`))
-      const inside = relative(rootReal, fileReal)
-      if (inside.startsWith('..') || isAbsolute(inside)) return void response.writeHead(403).end()
-      const body = await readFile(fileReal)
-      response.writeHead(200, { 'Content-Type': TYPES.get(extname(fileReal)) ?? 'application/octet-stream', 'Cache-Control': 'no-store' })
-      response.end(body)
-    } catch {
-      response.writeHead(302, { Location: '/' })
-      response.end()
-    }
-  })
-  return new Promise((done, broken) => {
-    server.once('error', broken)
-    server.listen(0, '127.0.0.1', () => done({ server, url: `http://127.0.0.1:${server.address().port}/` }))
-  })
-}
 
 async function resolveTarball(value, label) {
   const named = value ? resolve(value) : join(ROOT, RELEASE_DIR, bundleName(pkg.version))
@@ -89,24 +61,7 @@ async function verifySiblingChecksum(tarball, { required = false } = {}) {
   return { checked: true, digest, sumsPath }
 }
 
-/** Fresh browser context that blocks and counts every request leaving `origin`. */
-async function openIsolatedContext(browser, origin, tracker) {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' })
-  context.setDefaultTimeout(8000)
-  await context.route('**/*', (route) => {
-    const asked = new URL(route.request().url())
-    if (asked.origin === origin) {
-      tracker.sameOrigin += 1
-      return route.continue()
-    }
-    tracker.outside.push(asked.href)
-    return route.abort('blockedbyclient')
-  })
-  const page = await context.newPage()
-  page.on('pageerror', (error) => tracker.wrong.push(error.message))
-  return { context, page }
-}
-
+/** Asserts the cloud rows a build without the services must not offer, wherever the sheet is open. */
 async function assertNoCloudRows(page) {
   assert.equal(await page.getByRole('button', { name: /^(Share|Publish)$/ }).count(), 0, 'a Share row is on a build with no share service')
   await page.getByRole('button', { name: 'More', exact: true }).click()
@@ -170,19 +125,6 @@ function diffFindings(before, after) {
   }
 }
 
-async function importBackups(page, url, backups) {
-  await page.goto(url)
-  await page.locator('.topbar').waitFor()
-  const links = []
-  for (const [text, label] of backups) {
-    await page.getByRole('button', { name: /Library/ }).click()
-    await page.locator('#diagram-file').setInputFiles({ name: 'diagram.json', mimeType: 'application/json', buffer: Buffer.from(text) })
-    await page.locator('.react-flow__node', { hasText: label }).waitFor()
-    links.push([label, page.url()])
-  }
-  return links
-}
-
 async function createNamedBlock(page, kind, label) {
   await page.locator('#empty-add-block').press('Enter')
   await page.getByRole('combobox', { name: 'Search for a block to add' }).fill(kind)
@@ -196,25 +138,10 @@ async function createNamedBlock(page, kind, label) {
   await name.press('Enter')
 }
 
-async function downloadCurrentDiagram(page) {
-  await page.getByRole('button', { name: 'More', exact: true }).click()
-  assert.equal(await page.getByRole('button', { name: /^Save to Google Drive/ }).count(), 0, 'a Google Drive row is on a build with no Drive settings')
-  const download = page.waitForEvent('download')
-  await page.getByRole('button', { name: /^Download/ }).click()
-  const dir = await mkdtemp(join(tmpdir(), 'smoke-standalone-'))
-  try {
-    const file = join(dir, 'diagram.json')
-    await (await download).saveAs(file)
-    return await readFile(file, 'utf8')
-  } finally {
-    await rm(dir, { recursive: true, force: true })
-  }
-}
-
 /** One full standalone walk, from an empty browser to restoring two exported diagram files. */
 async function walk(browser, url) {
   const origin = new URL(url).origin
-  const tracker = { sameOrigin: 0, outside: [], wrong: [] }
+  const tracker = newTracker()
   const { context, page } = await openIsolatedContext(browser, origin, tracker)
   const button = (name) => page.getByRole('button', { name, exact: true })
 
@@ -307,7 +234,7 @@ async function rehearseUpgradeAndRollback(browser, { oldTarball, newTarball, old
       const baseline = await walk(browser, url)
       timings.initialWalkMs = Math.round(mark() - t)
       const untouchedBackups = [[baseline.kept, FIRST_NAME], [baseline.keptSecond, SECOND_NAME]]
-      const lifecycleTracker = { sameOrigin: 0, outside: [], wrong: [] }
+      const lifecycleTracker = newTracker()
       const lifecycle = await openIsolatedContext(browser, origin, lifecycleTracker)
       const links = await importBackups(lifecycle.page, url, untouchedBackups)
       const captureAll = async () => {
@@ -348,7 +275,7 @@ async function rehearseUpgradeAndRollback(browser, { oldTarball, newTarball, old
       assert.deepEqual(lifecycleTracker.wrong, [], 'upgrade/rollback session recorded page errors')
 
       t = mark()
-      const restoreTracker = { sameOrigin: 0, outside: [], wrong: [] }
+      const restoreTracker = newTracker()
       const restore = await openIsolatedContext(browser, origin, restoreTracker)
       const restoredLinks = await importBackups(restore.page, url, untouchedBackups)
       for (const [label, link] of restoredLinks) {
@@ -399,8 +326,10 @@ try {
       try {
         const result = await walk(browser, url)
         await checkStartupScript(browser, url)
+        const review = await walkCheckoutIncidentReview(browser, url)
         console.log(`smoke-standalone: ${oldTarball} walked clean at ${url} (checksum ${oldCheck.checked ? 'verified' : 'not checked'}, ${result.tracker.sameOrigin} same-origin requests)`)
         console.log('smoke-standalone: the only request outside the serving origin was the policy address the walk typed; create, edit, save, reload, deep link, download, reimport, two-diagram backup, unknown path and share link all held')
+        console.log(`smoke-standalone: the checkout incident review held in fresh profiles at ${review.map((each) => each.label).join(' and ')} (${review.map((each) => each.sameOrigin).join(' and ')} same-origin requests): the retry question was found, fixed, undone and reapplied, the ownership question stayed, the reimported copy kept its IDs, properties, policy and findings, and nothing was asked outside the serving origin`)
       } finally { server.close() }
     } finally { await rm(unpacked, { recursive: true, force: true }) }
   }
