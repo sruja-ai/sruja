@@ -51,6 +51,7 @@ import { checkSpanishPilot } from './smoke-spanish-pilot.mjs'
 import { checkResponsibilities } from './smoke-responsibilities.mjs'
 import { checkEmptyCanvas } from './smoke-empty-canvas.mjs'
 import { checkBlocksButton } from './smoke-blocks-button.mjs'
+import { checkAgentLink } from './smoke-agent-link.mjs'
 import { checkDraftReload } from './smoke-draft-reload.mjs'
 
 /** Checks of what does not depend on the browser's engine. They run in Chromium alone. */
@@ -65,6 +66,7 @@ const CHROMIUM_ONLY = new Set([
   checkReplacedDecision,
   checkLazyPart,
   checkLinkAccessFailure,
+  checkAgentLink,
   checkDiscussion,
   checkPersonalLinks,
   checkAccountMenu,
@@ -137,6 +139,7 @@ export const SMOKE_GROUPS = {
     checkResponsibilities,
   ],
   'sheets-and-drafts': [
+    checkAgentLink,
     checkSheetLoading,
     checkSheetFocus,
     checkTeamPolicy,

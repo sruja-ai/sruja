@@ -32,10 +32,30 @@ async function checkChangePacks(browser, url) {
   }
 }
 
+/** Bringing a low setting into view scrolls its own panel. The workspace around the panels hides its overflow, so a person could not scroll it back. */
+async function checkWorkspaceStaysStill(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 600 }, reducedMotion: 'reduce' })
+  page.setDefaultTimeout(5000)
+  try {
+    await page.goto(url)
+    await openExampleReview(page, start => start.click())
+    const finding = cardOf(page, 'What happens when the downstream hangs?', 'Notification service → Email provider')
+    await finding.locator('.finding__main').click()
+    await finding.locator('.finding__open').click()
+    await page.locator('#inspector-panel [data-review-field] input:focus').first().waitFor()
+    const { moved, spare } = await page.locator('.app__body').evaluate(body => ({ moved: body.scrollTop, spare: body.scrollHeight - body.clientHeight }))
+    assert.equal(moved, 0, `opening a setting moved the whole workspace up by ${moved}px`)
+    assert.equal(spare, 0, `something in a panel makes the workspace ${spare}px taller than it shows`)
+  } finally {
+    await page.close()
+  }
+}
+
 /** Check arrival before any action that could scroll a hidden field into view. */
 export async function checkReviewProperties(browser, url) {
   await checkReviewNames(browser, url)
   await checkChangePacks(browser, url)
+  await checkWorkspaceStaysStill(browser, url)
   for (const viewport of [{ width: 400, height: 681 }, { width: 1440, height: 900 }]) {
     const touch = viewport.width === 400
     const page = await browser.newPage({ viewport, hasTouch: touch, reducedMotion: 'reduce' })

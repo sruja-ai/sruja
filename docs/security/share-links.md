@@ -181,10 +181,11 @@ December. If that is longer than was meant, `SHARE_DAYS` is the one setting.
 
 ## Worth knowing, and not changed
 
-- **No `Referrer-Policy`, and no Content Security Policy, on the page.** No leak was found: browsers
-  never put what is after the `#` into `Referer`. The service is sent `Referer: https://sruja-ai.github.io/`,
-  the page with no key. Both would be one line each, and a policy for the page is a change of its
-  own, with the check's script and the canvas's styles to allow.
+- **Keep the share key after the `#`.** Browsers omit this fragment from the `Referer` header.
+  [Firebase Hosting](../../firebase.json) sets a Content Security Policy and uses
+  `strict-origin-when-cross-origin` for the app. Requests to another HTTPS origin can send
+  the app’s origin, while requests to the same origin can also send the path and query.
+  Keep keys out of both.
 - **A link that opens nothing stays in the address**, so it can be tried again. That was chosen, for
   a service that did not answer. After a link that was stopped, or a key that does not open it, the
   key stays too until the tab is closed.

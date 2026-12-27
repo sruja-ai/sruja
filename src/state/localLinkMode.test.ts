@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { model, node } from '../testing/fixtures.ts'
 import type { StorageLike } from '../io/storage.ts'
 import { availableProviders, providerOf, useProviders } from '../io/files/providers.ts'
+import { endAgentLink, stopAgentLink, useAgentLink } from './agentLink.ts'
 import { useDiagrams, createDiagramsState, useDiagramStorage } from './diagrams.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
@@ -18,6 +19,9 @@ vi.mock('../io/importExport.ts', async (importOriginal) => {
   }
 })
 
+// Real hashing does not finish while the clock is faked. The proof has its own tests in client.test.ts.
+vi.mock('../io/localLink/proof.ts', () => ({ newChallenge: () => 'challenge', isLinkProof: async (_secret: string, _challenge: string, proof: unknown) => proof === 'proof' }))
+
 const ORIGIN = 'http://127.0.0.1:51731'
 const CODE = 'c'.repeat(43)
 const SECRET = 's'.repeat(43)
@@ -32,11 +36,13 @@ function link(options: { paired?: boolean; saveStatus?: number; shareStatus?: nu
   let shares = 0
   const fetch = vi.fn(async (url: string | URL, init: RequestInit = {}) => {
     const path = new URL(url).pathname
+    if (path === '/link/prove') return Response.json({ proof: 'proof' })
     const method = init.method ?? 'GET'
     const body = typeof init.body === 'string' ? JSON.parse(init.body) : undefined
     asked.push({ path, method, body })
     const answer = (status: number, value: unknown) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } })
     if (path === '/link/pair') return options.paired === false ? answer(401, { error: 'unpaired' }) : answer(200, { secret: SECRET })
+    if (path === '/link/stop') return answer(200, { stopped: true })
     if (path === '/link/file') {
       return method === 'PUT' ? answer(options.saveStatus ?? 200, options.saveStatus === 409 ? { error: 'conflict' } : { revision: 'sha256:new' }) : answer(200, { name: 'orders.json', path: '/p/orders.json', revision: 'sha256:old', text: options.text ?? textOf(options.file ?? DIAGRAM) })
     }
@@ -78,6 +84,7 @@ describe('the editor on a page the local link served', () => {
   })
 
   afterEach(() => {
+    endAgentLink()
     vi.useRealTimers()
     useProviders(null)
   })
@@ -241,6 +248,51 @@ describe('the editor on a page the local link served', () => {
     expect(toast?.action).toBeUndefined()
     expect(useDiagram.getState().model.nodes.map((node) => node.name)).toEqual(['Orders v2'])
     expect(now().file).toMatchObject({ provider: 'link', version: 'sha256:old' })
+  })
+
+  it('ends the link when something else answers on its port', async () => {
+    const { fetch, asked } = link()
+    await openLinkedFile(CODE, page().page, fetch)
+    fetch.mockImplementation(async () => new Response('{}', { status: 200 }))
+    await vi.advanceTimersByTimeAsync(500)
+    expect(useAgentLink.getState().status).toBe('ended')
+    const requests = [asked.length, fetch.mock.calls.length]
+    useDiagram.getState().updateBlock('svc', { name: 'Private' })
+    await vi.advanceTimersByTimeAsync(5000)
+    expect([asked.length, fetch.mock.calls.length]).toEqual(requests)
+  })
+
+  it('shares what was drawn while the link did not answer, once it answers again', async () => {
+    const { fetch, asked } = link()
+    await openLinkedFile(CODE, page().page, fetch)
+    await vi.advanceTimersByTimeAsync(500)
+    const answering = fetch.getMockImplementation()!
+    fetch.mockImplementation(async () => { throw new TypeError('refused') })
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(useAgentLink.getState().status).toBe('silent')
+    useDiagram.getState().updateBlock('svc', { name: 'Drawn meanwhile' })
+    await vi.advanceTimersByTimeAsync(1000)
+    fetch.mockImplementation(answering)
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(useAgentLink.getState().status).toBe('linked')
+    expect(asked.findLast((one) => one.method === 'PUT')?.body).toMatchObject({ diagram: { nodes: [{ name: 'Drawn meanwhile' }] } })
+    expect(await now().save()).toBe(true)
+  })
+
+  it('sends nothing more once the person stops the link, and keeps the drawing', async () => {
+    const { fetch, asked } = link()
+    await openLinkedFile(CODE, page().page, fetch)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(useAgentLink.getState()).toMatchObject({ status: 'linked', diagramId: now().id })
+    useDiagram.getState().updateBlock('svc', { name: 'Edited' })
+    await stopAgentLink()
+    const requests = asked.length
+    useDiagram.getState().updateBlock('svc', { name: 'Edited again' })
+    expect(await now().save()).toBe(false)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(asked).toHaveLength(requests)
+    expect(useAgentLink.getState().status).toBe('ended')
+    expect(useDiagram.getState().model.nodes[0]?.name).toBe('Edited again')
   })
 
   it('stops sharing once the link is gone, without touching the drawing', async () => {

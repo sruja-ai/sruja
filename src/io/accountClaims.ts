@@ -52,9 +52,11 @@ export async function ofUser(user: UserLite | null, hdHint: string | null): Prom
     .catch(() => null)
   // The same uid can have changed provider, so nothing that depends on it is kept.
   if (!claims) return { uid: user.uid, email: user.email, hd: null, provider: 'unknown', sessionFailed: true }
-  if ((claims.firebase as { sign_in_provider?: unknown } | undefined)?.sign_in_provider === 'github.com') return githubAccountOf(user.uid, claims)
+  const { sign_in_provider: provider, identities } = (claims.firebase ?? {}) as { sign_in_provider?: unknown; identities?: Record<string, unknown> }
+  const both = identities?.['google.com'] && identities['github.com'] ? { hasBothProviders: true as const } : {}
+  if (provider === 'github.com') return { ...githubAccountOf(user.uid, claims), ...both }
   const hd = hdOf(claims) ?? hdHint
   // The claims say nothing of a Workspace: a personal account — unless this person's last sign-in left its confirm unfinished.
-  if (hd !== null) return { uid: user.uid, email: user.email, hd }
-  return { uid: user.uid, email: user.email, hd, ...(leftUnsure(pageStorage(), user.uid) ? { sessionFailed: true } : claims.personalGoogle === true ? { personalGoogle: true } : {}) }
+  if (hd !== null) return { uid: user.uid, email: user.email, hd, ...both }
+  return { uid: user.uid, email: user.email, hd, ...(leftUnsure(pageStorage(), user.uid) ? { sessionFailed: true } : claims.personalGoogle === true ? { personalGoogle: true } : {}), ...both }
 }
