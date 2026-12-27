@@ -434,6 +434,25 @@ describe('a GitHub sign-in', () => {
     expect(api.current()).not.toHaveProperty('sessionFailed')
   })
 
+  it.each([
+    ['another user', account('two', { firebase: googleClaims.firebase, hd: 'two.example' }), { uid: 'two', hd: 'two.example' }],
+    ['the same uid with GitHub', account('one', confirmed), { uid: 'one', provider: 'github', hd: null, personalGithub: true }],
+  ])('publishes %s when it arrives during the last read of the sign-in', async (_label, next, expected) => {
+    const { api, user, answer, result, replaceWith } = await waitingForSession('google')
+    const lastRead = promiseGate()
+    const readsBefore = user.getIdTokenResult.mock.calls.length
+    // The first read checks that this sign-in is still the current one. The second is the one that is published.
+    user.getIdTokenResult.mockResolvedValueOnce({ claims: googleClaims })
+    user.getIdTokenResult.mockImplementationOnce(() => lastRead.promise.then(() => ({ claims: googleClaims })))
+    answer.resolve()
+    await vi.waitFor(() => expect(user.getIdTokenResult).toHaveBeenCalledTimes(readsBefore + 2))
+    replaceWith(next)
+    lastRead.resolve()
+    expect(await result).toBeNull()
+    expect(api.current()).toMatchObject(expected)
+    expect(await api.idToken()).toBe(await next.getIdToken())
+  })
+
   it('does not sign out the Google sign-in that replaced a refused GitHub one', async () => {
     const { api, answer, result, replaceWith, refuse, signOut } = await waitingForSession('github')
     refuse()
@@ -466,6 +485,20 @@ describe('a GitHub sign-in', () => {
       await vi.advanceTimersByTimeAsync(10_000)
       expect(await result).toMatchObject({ uid: 'one', sessionFailed: true })
       expect(api.current()).toMatchObject({ uid: 'one', sessionFailed: true })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('leaves the account unconfirmed when the body of the answer never arrives', async () => {
+    const { api } = await visit(account('one', byGithub))
+    await api.idToken()
+    vi.useFakeTimers()
+    try {
+      request.mockImplementation(async () => new Response(new ReadableStream()))
+      const result = api.signInWithGithub()
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(await result).toMatchObject({ uid: 'one', sessionFailed: true })
     } finally {
       vi.useRealTimers()
     }

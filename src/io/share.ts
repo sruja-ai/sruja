@@ -316,7 +316,9 @@ export async function startShareSession(idToken: string, proof: SignInProof): Pr
     body: JSON.stringify(proof),
   }, WAIT_ASK)
   if (typeof response === 'string') return { ok: false, reason: response }
-  const body = (await response.json().catch(() => null)) as { uid?: string; hd?: string | null; error?: Refusal | 'email' } | null
+  // The request's own limit ends with the headers. A body that never arrives must not hold the sign-in open.
+  const bodyTimeout = new Promise<null>((resolve) => setTimeout(resolve, WAIT_ASK, null))
+  const body = (await Promise.race([response.json().catch(() => null), bodyTimeout])) as { uid?: string; hd?: string | null; error?: Refusal | 'email' } | null
   if (!response.ok || !body?.uid) return { ok: false, reason: body?.error ?? 'bad-answer' }
   return { ok: true, value: { uid: body.uid, hd: body.hd ?? null } }
 }

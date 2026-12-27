@@ -185,13 +185,23 @@ function wire(): AuthApi {
   let signInsEnded: Promise<unknown> = Promise.resolve()
   /** Whether Firebase has another user or token that listeners are told of only when the sign-in here ends. */
   let isChangeHeld = false
+  /** Counts the changes held back, and how many of them the last read has seen. */
+  let heldChanges = 0
+  let heldChangesRead = 0
   let newestRead: Promise<SignedIn | null> = Promise.resolve(null)
   /**
    * Reads who Firebase has signed in now and tells the listeners if that changed, or always with `isNewSignIn`. Only the
    * newest read tells, and an older one returns what that finds. `hdHint` is the Workspace the service just gave for this user.
    */
   const tellCurrentUser = (hdHint: string | null = null, isNewSignIn = false): Promise<SignedIn | null> => {
-    const read: Promise<SignedIn | null> = ofUser(auth.currentUser, hdHint).then((next) => {
+    const uid = auth.currentUser?.uid
+    const readUser = async (): Promise<SignedIn | null> => {
+      heldChangesRead = heldChanges
+      const next = await ofUser(auth.currentUser, auth.currentUser?.uid === uid ? hdHint : null)
+      // Another user or token can arrive during the read, which then describes the one before it.
+      return heldChangesRead === heldChanges ? next : readUser()
+    }
+    const read: Promise<SignedIn | null> = readUser().then((next) => {
       if (read !== newestRead) return newestRead
       if (isNewSignIn || JSON.stringify(next) !== JSON.stringify(who)) tell(next)
       return next
@@ -208,7 +218,10 @@ function wire(): AuthApi {
     auth.onIdTokenChanged((user) => {
       // A sign-in here is told once, when the service has answered. Until then its Workspace is unknown, and a GitHub account can still be refused.
       if (signInsRunning === 0 || !user) void tellCurrentUser()
-      else isChangeHeld = true
+      else {
+        isChangeHeld = true
+        heldChanges++
+      }
     })
     // A saved session comes back on its own in the background. Wait for it, or a reload looks signed out.
     await auth.authStateReady()
@@ -275,7 +288,9 @@ function wire(): AuthApi {
     })
     signInsRunning++
     const signingIn = confirmSignIn(provider, authMod).finally(() => {
-      if (--signInsRunning === 0) isChangeHeld = false
+      if (--signInsRunning > 0) return
+      isChangeHeld = false
+      if (heldChangesRead !== heldChanges) void tellCurrentUser()
     })
     signInsEnded = Promise.allSettled([signInsEnded, signingIn])
     return signingIn
