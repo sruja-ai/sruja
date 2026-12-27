@@ -6,8 +6,10 @@ import { exposeStoresInDevelopment } from './state/devHandle.ts'
 import { rememberBoot, resolveBoot } from './i18n/boot.ts'
 import { loadCatalog } from './i18n/catalog.ts'
 import { useLocale } from './i18n/localeStore.ts'
+import { reportAppError, reportUncaughtErrors } from './io/errorReport.ts'
 import { pageStorage } from './io/storage.ts'
 
+reportUncaughtErrors(window)
 exposeStoresInDevelopment()
 
 // Resolve and load the active catalog before React mounts, so the static shell holds until the first
@@ -27,7 +29,8 @@ void loadCatalog(boot.locale).then(
       </StrictMode>,
     )
   },
-  () => {
+  (error: unknown) => {
+    reportAppError('startup-stopped', error)
     const reveal = (window as Window & { __srujaStartupFailed?: () => void }).__srujaStartupFailed
     if (typeof reveal === 'function') reveal()
   },

@@ -42,3 +42,17 @@ it('has no draft where the storage is damaged, full or closed', () => {
   vi.stubGlobal('sessionStorage', { getItem: () => null, setItem: () => { throw new Error('full') } })
   expect(() => keepDiscussionDraft('link:one', 'Text')).not.toThrow()
 })
+
+it('keeps the drafts of one account apart for Google and GitHub, and a Google draft where it always was', () => {
+  const signInWithGithub = () => firebaseAuthIs({ ...ORIGINAL, current: () => ({ uid: 'ana', email: null, hd: null, provider: 'github' }) })
+  kept.set('sruja:discussionDrafts', JSON.stringify({ uid: 'ana', drafts: { 'link:one': 'With Google' } }))
+  expect(discussionDraft('link:one')).toBe('With Google')
+  signInWithGithub()
+  expect(discussionDraft('link:one')).toBe('')
+  keepDiscussionDraft('link:one', 'With GitHub')
+  signIn('ana')
+  expect(discussionDraft('link:one')).toBe('With Google')
+  keepDiscussionDraft('link:one', 'With Google again')
+  signInWithGithub()
+  expect(discussionDraft('link:one')).toBe('With GitHub')
+})

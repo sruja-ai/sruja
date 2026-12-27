@@ -16,6 +16,7 @@ const HEAD = { version: 7, publishedAt: '2026-12-17T00:00:00.000Z', note: '' }
 /** A signed-in page: the ask wants a token, and gets one at once. */
 const auth: AuthApi = {
   available: true,
+  signInWithGithub: async () => null,
   async signInWithGoogle() {
     return null
   },
@@ -40,7 +41,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  firebaseAuthIs({ available: false, async signInWithGoogle() { return null }, async signOut() {}, current: () => null, async idToken() { return null }, whenChanged: () => () => {} })
+  firebaseAuthIs({ available: false, signInWithGithub: async () => null, async signInWithGoogle() { return null }, async signOut() {}, current: () => null, async idToken() { return null }, whenChanged: () => () => {} })
   shareFetchIs(fetch)
   shareServiceIs(null)
 })

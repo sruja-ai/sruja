@@ -17,6 +17,43 @@ export function showFocusedControl(event: Pick<FocusEvent, 'target'>): void {
   if (control instanceof Element && control.matches(':focus-visible')) control.scrollIntoView({ block: 'nearest' })
 }
 
+/** Reports whether a horizontally scrollable element has content left or right of its visible frame. */
+export function horizontalScrollEdgesOf(el: Pick<HTMLElement, 'scrollLeft' | 'clientWidth' | 'scrollWidth'>): { left: boolean; right: boolean } {
+  return {
+    left: el.scrollLeft > 1,
+    right: el.scrollLeft + el.clientWidth < el.scrollWidth - 1,
+  }
+}
+
+/**
+ * Returns a ref for a horizontally scrollable element and edge flags indicating overflow on the left or right.
+ * `contentKey` changes when the children do, so new items are measured.
+ */
+export function useHorizontalScrollCue<T extends HTMLElement>(contentKey = '') {
+  const ref = useRef<T>(null)
+  const [edges, setEdges] = useState({ left: false, right: false })
+
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const measure = () => {
+      const next = horizontalScrollEdgesOf(el)
+      setEdges((prev) => (prev.left === next.left && prev.right === next.right ? prev : next))
+    }
+    measure()
+    el.addEventListener('scroll', measure, { passive: true })
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null
+    observer?.observe(el)
+    for (const child of el.children) observer?.observe(child)
+    return () => {
+      el.removeEventListener('scroll', measure)
+      observer?.disconnect()
+    }
+  }, [contentKey])
+
+  return { ref, ...edges }
+}
+
 /**
  * Returns a ref for a scrollable element and the class names for the element around it, which fades the edges
  * that have more content past them. `contentKey` changes when the children do, so that new ones are measured.

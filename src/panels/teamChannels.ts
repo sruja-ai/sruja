@@ -1,5 +1,6 @@
 import { firebaseAuth } from '../io/firebaseAuth.ts'
-import { addTeamHook, listTeamHooks, removeTeamHook, shareRefusalReason, testTeamHook } from '../io/share.ts'
+import { addTeamHook, listTeamHooks, removeTeamHook, testTeamHook } from '../io/teamPublish.ts'
+import { shareRefusalReason } from '../io/share.ts'
 import type { Refusal } from '../io/share.ts'
 import type { TeamHooks } from './share.ts'
 

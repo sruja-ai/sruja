@@ -3,10 +3,12 @@ import { Suspense, useEffect, useState } from 'react'
 import { SkipNavigation } from './panels/ReviewNavigation.tsx'
 import { Canvas } from './canvas/Canvas.tsx'
 import { useShortcuts } from './canvas/keyboard.ts'
+import { reportAppError } from './io/errorReport.ts'
 import { exampleLinkIn } from './io/exampleLink.ts'
 import { sharedLinkIn } from './io/share.ts'
 import { localLinkIn } from './io/localLink/asked.ts'
 import { firstVisit, followPageLinks, restore, welcome } from './io/startup.ts'
+import type { SlackFinishOutcome } from './io/linkSlack.ts'
 import { SaveChangedError } from './io/startupStorage.ts'
 import { requireStartupStyles } from './io/startupStyles.ts'
 import { pageStorage, pendingMigrationReport } from './io/storage.ts'
@@ -20,6 +22,7 @@ import { lazyPart } from './panels/lazyPart.ts'
 import { MoveDialog } from './panels/MoveDialog.tsx'
 import { offerRefusedVersion } from './state/refusedVersion.ts'
 import { StaleTabDialog } from './panels/StaleTabDialog.tsx'
+const SlackFinishNotice = lazyPart(() => import('./panels/SlackFinishNotice.tsx').then((part) => ({ default: part.SlackFinishNotice })))
 import { DetailDialog } from './panels/DetailDialog.tsx'
 // The overview is the one page-sized part of the shell, and it is not needed until it is asked
 // for: it loads when the reader first opens it, so the drawing's first paint carries none of it.
@@ -37,6 +40,7 @@ import { WalkthroughBar } from './panels/WalkthroughBar.tsx'
 import { TourBar } from './panels/TourBar.tsx'
 import { offerTourIfNew } from './state/tour.ts'
 import { StartupFailed } from './panels/StartupFailed.tsx'
+import { RecoveryCopyDialog } from './panels/RecoveryCopyDialog.tsx'
 import { Toasts } from './panels/Toasts.tsx'
 import { Toolbar } from './panels/Toolbar.tsx'
 import { useDocumentTitle } from './panels/documentTitle.ts'
@@ -87,6 +91,8 @@ export function App() {
   const [startFailure, setStartFailure] = useState<'not loaded' | 'saves kept changing' | null>(null)
   // Whether a talk is to start as soon as the diagram a link opened is on screen.
   const [talkOfLink, setTalkOfLink] = useState(false)
+  // What came of finishing a Slack connect from the window Slack sent back, if this page arrived with one.
+  const [slackFinish, setSlackFinish] = useState<SlackFinishOutcome | null>(null)
   const t = useT()
   const model = useDiagram((state) => state.model)
   const viewport = useDiagrams((state) => state.viewport)
@@ -165,10 +171,12 @@ export function App() {
       if (followed.opened) offerTourIfNew()
       offerRefusedVersion()
       setTalkOfLink(followed.talk)
+      if (followed.slack) setSlackFinish(followed.slack)
       setReady(true)
     }
     start().catch((error: unknown) => {
       console.error('The page could not finish starting.', error)
+      reportAppError('startup-stopped', error)
       if (live) setStartFailure(error instanceof SaveChangedError ? 'saves kept changing' : 'not loaded')
     })
     return () => {
@@ -277,6 +285,12 @@ export function App() {
         {!presenting && <BrowserReviewAsk />}
         {/* Last, so it is drawn over any open dialog and takes the focus from it. */}
         <StaleTabDialog />
+        <RecoveryCopyDialog />
+        {slackFinish && (
+          <Suspense fallback={null}>
+            <SlackFinishNotice outcome={slackFinish} onOutcome={setSlackFinish} onClose={() => setSlackFinish(null)} />
+          </Suspense>
+        )}
         <Toasts />
       </div>
       {fileOver && (

@@ -15,7 +15,7 @@
       "pattern": "^shared-.+\\.js$",
       "loadedByIndexHtml": true,
       "maxRawBytes": 347000,
-      "maxGzipBytes": 110700,
+      "maxGzipBytes": 112000,
       "warnOnly": false
     },
     {

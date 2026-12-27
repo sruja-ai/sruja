@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
 import { shareRefusalReason } from '../io/share.ts'
 import type { Refusal } from '../io/share.ts'
 import { withToken } from '../io/withToken.ts'
@@ -64,18 +64,18 @@ export function useDirectoryListing(id: string, onAccessLost?: () => void): Dire
   useEffect(() => {
     if (!firebaseAuth().available) return
     askedWith.current = null
-    let account = firebaseAuth().current()?.uid
+    let owner = ownerOf(firebaseAuth().current())
     // This calls back at once as well, which makes the first read.
     const unsubscribe = firebaseAuth().whenChanged((who) => {
       // What the last account could see goes away at once, not when the answer for the next one comes.
-      if (who?.uid !== account) {
+      if (ownerOf(who) !== owner) {
         session.current++
         askedWith.current = null
         setListing(null)
         setTrouble(null)
         setIsSaving(false)
       }
-      account = who?.uid
+      owner = ownerOf(who)
       void read()
     })
     return () => {

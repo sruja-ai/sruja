@@ -1,0 +1,29 @@
+/* The Slack notification block on a review card: the workspace, and one row per reviewer still to decide. */
+.version-review-slack {
+  display: grid;
+  gap: var(--space-8);
+}
+.version-review-slack__reviewers {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.version-review-slack__reviewer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+.version-review-slack__reviewer .button,
+.version-review-slack__actions .button {
+  min-height: var(--control-l);
+}
+@media (pointer: coarse) {
+  .version-review-slack__reviewer .button,
+  .version-review-slack__actions .button {
+    min-height: var(--space-44);
+  }
+}

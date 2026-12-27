@@ -431,9 +431,13 @@ The app follows common conventions, and every shortcut appears in a searchable s
 
 ### Telemetry and privacy
 
-- No analytics and no network calls in the first versions. The app works fully offline once loaded.
-- If usage statistics are ever added, they must be opt-in, anonymous, and documented.
-- Because users may draw sensitive internal systems, the tool states clearly that data stays in the browser and the file.
+- The app works fully offline once loaded. A local copy or the offline link editor asks for nothing beyond its
+  own files, and the measurement is told to ignore pages that are not on the hosted addresses.
+- The hosted site counts pages and, as feature events are added, features used through Umami, a cookieless
+  service: no cookies, nothing stored in the browser, page addresses without their query or fragment, and
+  nothing that names a visitor. The owner accepted counting on by default on 27 December 2026, replacing
+  the earlier opt-in promise; the privacy page documents exactly what is sent.
+- Because users may draw sensitive internal systems, the tool states clearly that data stays in the browser and the file. The names a visitor gives their diagrams and systems never leave the browser.
 
 ### UX checklist for every story
 

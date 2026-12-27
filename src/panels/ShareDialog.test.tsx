@@ -4,7 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { noteShare, shareOf } from '../io/shareRecords.ts'
 import { firebaseAuth, firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
-import { fetchTeamHead, sendTeamShare, shareFetchIs, shareServiceIs } from '../io/share.ts'
+import { sendTeamShare } from '../io/teamPublish.ts'
+import { fetchTeamHead, shareFetchIs, shareServiceIs } from '../io/share.ts'
 import { changeLinkAccess } from '../io/teamAccess.ts'
 import { emptyModel } from '../model/defaults.ts'
 import { useDiagrams } from '../state/diagrams.ts'
@@ -651,4 +652,23 @@ it('opens Share as the public link was last sent, and never opens Publish with e
   await see('id="share-include-evidence"')
   await see('Publish update')
   expect(evidenceBox()).not.toContain('checked')
+})
+
+it('starts the form again, without the title typed in it, when the same account signs in with the other provider', () => {
+  const formKey = () => vi.mocked(jsxDEV).mock.calls.find(([part]) => typeof part === 'function' && part.name === 'ShareForm')?.[2]
+  const google = signedIn!
+  const tell = (who: SignedIn) => {
+    signedIn = who
+    for (const listen of [...listeners]) listen(who)
+    draw()
+    return formKey()
+  }
+  useUi.setState({ sharing: true })
+  draw()
+  const first = formKey()
+  expect(first).toBeTruthy()
+  // A token refresh keeps the draft.
+  expect(tell({ ...google })).toBe(first)
+  expect(tell({ ...google, hd: null, provider: 'github', personalGithub: true })).not.toBe(first)
+  expect(tell(google)).toBe(first)
 })

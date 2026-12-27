@@ -1,6 +1,7 @@
 import { firebaseAuth, firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
-import { fetchTeamHead, sendTeamShare, shareFetchIs, shareServiceIs } from '../io/share.ts'
+import { sendTeamShare } from '../io/teamPublish.ts'
+import { fetchTeamHead, shareFetchIs, shareServiceIs } from '../io/share.ts'
 import { setDirectoryListed } from '../io/workspaceDirectory.ts'
 import { fakeTeamService } from './teamService.ts'
 

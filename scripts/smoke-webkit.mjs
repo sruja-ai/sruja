@@ -60,12 +60,14 @@ import { checkPolicyDismiss } from './smoke-policy-dismiss.mjs'
 import { checkLazyPart } from './smoke-lazy-part.mjs'
 import { checkLinkAccessFailure } from './smoke-link-access-failure.mjs'
 import { checkPersonalLinks } from './smoke-personal.mjs'
+import { checkAccountMenu } from './smoke-account.mjs'
 import { checkDiscussion } from './smoke-discussion.mjs'
 import { checkLinkedSystem } from './smoke-linked-system.mjs'
 import { checkDependants } from './smoke-dependants.mjs'
 import { checkPackRetry } from './smoke-pack-retry.mjs'
 import { checkNotices } from './smoke-notices.mjs'
 import { checkVersionReview } from './smoke-version-review.mjs'
+import { checkSlackNotify } from './smoke-slack-notify.mjs'
 import { checkStartupOffline } from './smoke-startup-offline.mjs'
 import { checkStartupScript } from './smoke-startup-script.mjs'
 import { checkStartupRecovery } from './smoke-startup-recovery.mjs'
@@ -477,10 +479,12 @@ if (PERF) {
       await checkLinkAccessFailure(browser)
       await checkDiscussion(browser)
       await checkPersonalLinks(browser)
+      await checkAccountMenu(browser)
       await checkLinkedSystem(browser)
       await checkDependants(browser)
       await checkNotices(browser)
       await checkVersionReview(browser)
+      await checkSlackNotify(browser)
     }
     await checkStartupOffline(browser, url)
     await checkStartupScript(browser, url)

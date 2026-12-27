@@ -18,14 +18,14 @@
   },
   "dependencies": {
     "@google-cloud/firestore": "^9.4.1",
-    "@google-cloud/storage": "^9.0.0",
-    "firebase-admin": "^14.6.0",
-    "google-auth-library": "^11.4.0"
+    "@google-cloud/storage": "^9.1.0",
+    "firebase-admin": "^14.7.0",
+    "google-auth-library": "^11.4.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
     "@vitest/coverage-v8": "5.1.2",
-    "typescript": "~7.0.2",
+    "typescript": "~7.1.2",
     "vitest": "^5.1.2"
   }
 }

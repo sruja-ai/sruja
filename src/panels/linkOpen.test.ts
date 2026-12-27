@@ -120,6 +120,7 @@ describe('opening a link while the diagram stays usable', () => {
     firebaseAuthIs({
       ...firebaseAuth(),
       idToken: async () => (isSignedIn ? 'token' : null),
+      signInWithGithub: async () => null,
       signInWithGoogle: async () => {
         await signIn.promise
         isSignedIn = true

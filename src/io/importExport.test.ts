@@ -1,10 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createRegistry } from '../packs/registry.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { core } from '../packs/core/manifest.ts'
 import { model, node, systemRecord } from '../testing/fixtures.ts'
 import { ordersBundle } from './example.ts'
-import { bundleText, diagramFilename, importDiagram } from './importExport.ts'
+import { bundleText, diagramFilename, downloadDiagram, importDiagram } from './importExport.ts'
 import { DEFAULT_VIEWPORT } from './storage.ts'
 import type { StoredDiagram } from './storage.ts'
 
@@ -265,4 +265,21 @@ describe('a file the app itself writes opens again', () => {
     expect(result.model.nodes.length).toBe(bundle.model.nodes.length)
     expect(result.others.length).toBe(bundle.others.length)
   })
+})
+
+it('keeps emergency downloads available when the app cannot show a dialog', async () => {
+  const link = { download: '', click: vi.fn(), remove: vi.fn() }
+  vi.stubGlobal('document', { createElement: () => link, body: { append: vi.fn() } })
+  const url = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test')
+  try {
+    const diagram = model([node('orders', 'service', { description: 'x'.repeat(5242880) })])
+    downloadDiagram(diagram, 'Orders')
+    expect(link.download).toBe('orders-recovery.json')
+    expect(link.click).toHaveBeenCalledOnce()
+    const blob = url.mock.calls[0]![0]
+    expect(blob instanceof Blob && await blob.text()).toBe(JSON.stringify(diagram, null, 2) + '\n')
+  } finally {
+    vi.unstubAllGlobals()
+    url.mockRestore()
+  }
 })

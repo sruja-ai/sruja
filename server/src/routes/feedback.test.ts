@@ -202,9 +202,39 @@ describe('team link feedback', () => {
       env.UPLOADS = { limit }
       expect(await change(body)).toEqual({ status: 429, body: { error: 'often' } })
     }
-    expect((await call(reader)).status).toBe(200)
-    expect(limit).toHaveBeenCalledTimes(5)
+    expect(await call(reader)).toEqual({ status: 429, body: { error: 'often' } })
+    expect(limit).toHaveBeenCalledTimes(6)
     expect(limit).toHaveBeenCalledWith({ key: 'feedback:ben' })
+    expect(limit).toHaveBeenCalledWith({ key: 'feedback-read:ben' })
+  })
+
+  it('takes every read from the same account limit too', async () => {
+    const { env, open, call } = await world()
+    await open()
+    const limit = vi.fn(async () => ({ success: false }))
+    env.UPLOADS = { limit }
+    expect(await call(reader)).toEqual({ status: 429, body: { error: 'often' } })
+    expect(limit).toHaveBeenCalledOnce()
+    expect(limit).toHaveBeenCalledWith({ key: 'feedback-read:ben' })
+  })
+
+  it('answers the task projection without counting a read', async () => {
+    const { env, open, call } = await world()
+    await open()
+    const limit = vi.fn(async () => ({ success: false }))
+    env.UPLOADS = { limit }
+    expect(await call(reader, 'GET', FEEDBACK + '?view=tasks')).toEqual({ status: 200, body: { tasks: [] } })
+    expect(limit).not.toHaveBeenCalled()
+  })
+
+  it('counts an unknown view as a full read', async () => {
+    const { env, open, call } = await world()
+    await open()
+    const limit = vi.fn(async () => ({ success: false }))
+    env.UPLOADS = { limit }
+    expect(await call(reader, 'GET', FEEDBACK + '?view=other')).toEqual({ status: 429, body: { error: 'often' } })
+    expect(limit).toHaveBeenCalledOnce()
+    expect(limit).toHaveBeenCalledWith({ key: 'feedback-read:ben' })
   })
 
   it('enforces both limits at the last slot under contention', async () => {
@@ -284,6 +314,75 @@ describe('team link feedback', () => {
     expect(await change('{')).toEqual({ status: 400, body: { error: 'word' } })
     expect(await change({ action: 'reopen', id: crypto.randomUUID() })).toEqual(unavailable)
     expect(await threads()).toEqual([])
+  })
+
+  it('refuses control and format characters in messages, tasks, verify notes and anchors while keeping tab and line breaks', async () => {
+    const { change, open, publish, threads } = await world()
+    const id = await open()
+    const badTexts = ['\u200B'.repeat(3), 'hello\u0000world', 'hello\u202Eworld']
+    for (const text of badTexts) {
+      expect(await change({ ...start, text }), JSON.stringify(text)).toEqual({ status: 400, body: { error: 'feedback-message' } })
+      expect(await change({ action: 'reply', id, text }), JSON.stringify(text)).toEqual({ status: 400, body: { error: 'feedback-message' } })
+    }
+    const task = { owner: 'Ana', due: '2027-01-31', text: 'Check backups' }
+    for (const bad of ['\u0000', '\u202E', '\u200B'.repeat(3)]) {
+      expect(await change({ action: 'follow-up', id, revision: 0, task: { ...task, owner: `Ana${bad}` } })).toEqual({ status: 400, body: { error: 'feedback-message' } })
+      expect(await change({ action: 'follow-up', id, revision: 0, task: { ...task, text: `Check${bad}` } })).toEqual({ status: 400, body: { error: 'feedback-message' } })
+      expect(await change({ action: 'verify', id, version: 1, eventCount: 0, note: `Note${bad}` })).toEqual({ status: 400, body: { error: 'feedback-message' } })
+    }
+    for (const bad of ['\u0000', '\u200B', '\u202E']) {
+      for (const anchor of [
+        { ...block, id: `a${bad}` },
+        { ...block, diagram: `d${bad}` },
+        { kind: 'link', scenario: { flow: `f${bad}` } },
+        { kind: 'link', scenario: { flow: 'f', step: `s${bad}` } },
+        { kind: 'question', diagram: null, question: `q${bad}` },
+      ]) {
+        expect(await change({ ...start, anchor }), JSON.stringify(anchor)).toEqual({ status: 400, body: { error: 'word' } })
+      }
+    }
+    const spaced = 'Line 1\tindented\r\nLine 2'
+    expect((await change({ ...start, text: spaced })).status).toBe(201)
+    expect((await change({ action: 'reply', id, text: spaced })).status).toBe(200)
+    expect((await change({ action: 'follow-up', id, revision: 0, task: { ...task, text: spaced } })).status).toBe(200)
+    expect((await publish(1)).status).toBe(200)
+    expect((await change({ action: 'verify', id, version: 2, eventCount: 1, note: spaced })).status).toBe(200)
+    expect((await threads())[0]?.messages[1]?.text).toBe(spaced)
+  })
+
+  it('keeps the format characters that joined emoji, Persian, Sinhala and pasted text are written with', async () => {
+    const { change, open, publish, threads } = await world()
+    const id = await open()
+    const kept = [
+      'Family 👩\u200D👧\u200D👦 and a technologist 👩\u200D💻',
+      'این می\u200Cشود',
+      'ශ්\u200Dරී ලංකාව',
+      '🏴\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F} flags and a soft\u00ADhyphen',
+    ]
+    for (const text of kept) {
+      expect((await change({ action: 'reply', id, text })).status, JSON.stringify(text)).toBe(200)
+    }
+    const task = { owner: '👩\u200D💻 Ops', due: '2027-01-31', text: 'Check the 👨\u200D👩\u200D👧 backups' }
+    expect((await change({ action: 'follow-up', id, revision: 0, task })).status).toBe(200)
+    expect((await publish(1)).status).toBe(200)
+    expect((await change({ action: 'verify', id, version: 2, eventCount: 1, note: 'Seen: می\u200Cشود' })).status).toBe(200)
+    expect((await threads())[0]?.messages.map((message) => message.text)).toEqual([start.text.trim(), ...kept])
+    expect((await threads())[0]?.followUp?.task).toEqual(task)
+  })
+
+  it('treats a text of only format characters as blank in messages, tasks and verify notes', async () => {
+    const { change, open, publish } = await world()
+    const id = await open()
+    expect((await change({ action: 'follow-up', id, revision: 0, task: { owner: '👩\u200D💻 Ops', due: '2027-01-31', text: 'Check backups' } })).status).toBe(200)
+    expect((await publish(1)).status).toBe(200)
+    const task = { owner: 'Ana', due: '2027-01-31', text: 'Check backups' }
+    const refused = { status: 400, body: { error: 'feedback-message' } }
+    for (const text of ['\u200D'.repeat(3), '\u200C', '\u00AD\u00AD', '\u2060 \u200D', ' \u200C\t']) {
+      expect(await change({ action: 'reply', id, text }), JSON.stringify(text)).toEqual(refused)
+      expect(await change({ action: 'follow-up', id, revision: 1, task: { ...task, text } }), JSON.stringify(text)).toEqual(refused)
+      expect(await change({ action: 'follow-up', id, revision: 1, task: { ...task, owner: text } }), JSON.stringify(text)).toEqual(refused)
+      expect(await change({ action: 'verify', id, version: 2, eventCount: 1, note: text }), JSON.stringify(text)).toEqual(refused)
+    }
   })
 })
 

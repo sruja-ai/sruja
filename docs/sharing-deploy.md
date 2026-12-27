@@ -103,7 +103,7 @@ diagrams. A test that talks to the emulator can prove a client is refused; it ca
 ### 4. Make the Firebase web app
 
 In the Firebase console for the same GCP project: Authentication → Sign-in method → Google, and add the app's
-domains (`sruja.ai`, `localhost`). Project settings → Your apps → Web app. Copy the public config into the GitHub
+domains (`app.sruja.ai`, `localhost`). Project settings → Your apps → Web app. Copy the public config into the GitHub
 repository variables (and your local `.env` if you run the app here):
 
 | Variable | Value |
@@ -196,13 +196,13 @@ In the GitHub repository, under **Settings → Secrets and variables → Actions
 | Variable | `GCP_REGION` | `us-central1` (or the region you chose) |
 | Variable | `GCP_SERVICE` | `sruja-share` |
 | Variable | `GCP_ARTIFACT_REPO` | `sruja-share` |
-| Variable | `ALLOWED_ORIGINS` | `https://sruja.ai\,https://sruja-ai.github.io` (the deploy step splits values on commas, so a comma in a value is written `\,`) |
+| Variable | `ALLOWED_ORIGINS` | `https://app.sruja.ai\,https://sruja-ai.github.io` (the deploy step splits values on commas, so a comma in a value is written `\,`) |
 | Variable | `TURNSTILE_SITE_KEY` | the site key from step 5 |
 | Variable | `GOOGLE_CLIENT_ID` | OAuth client id of Firebase's Google provider (for `POST /me/session`) |
 
 Mind the two spellings of that value. The GitHub variable takes `\,` — but the `ALLOWED_ORIGINS`
 environment variable handed to `setup.sh` from the shell takes a plain comma. An escaped comma there
-would reach Cloud Run with its backslash, the origin would no longer match `https://sruja.ai`, and
+would reach Cloud Run with its backslash, the origin would no longer match `https://app.sruja.ai`, and
 every share from the site would be refused with 403 `origin`.
 
 ### 8. Put the service out, then tell the app
@@ -230,7 +230,7 @@ also catch it: a broken origin answers `origin` instead of `proof`. Then set, in
 The next build of the site hands it to the app as `VITE_SHARE_SERVICE`. Until it is set, the site has
 no Share row: a link is offered only where there is a service to make it through. Setting the variable
 does not build the site by itself — after setting it, start a new build of `main` (re-run the last
-**Check** workflow run for `main` from the Actions tab), and the Pages deploy carries the address.
+**Check** workflow run for `main` from the Actions tab), and its publish carries the address.
 
 To check the service is alive:
 
@@ -239,9 +239,44 @@ curl https://sruja-share-xxxxx-uc.a.run.app/health      # ok
 curl https://sruja-share-xxxxx-uc.a.run.app/config      # what it asks for and what it allows
 ```
 
+### The Slack app, for private review notifications (optional)
+
+Nothing here is needed until [private Slack notifications](../server/README.md#private-slack-notification-of-a-review)
+are wanted, and a maintainer approves the new credential. No Slack app is made by any script.
+
+1. In Slack, make an app with a bot token and exactly three scopes: `chat:write`, `users:read.email`
+   and `users:read`. The last is asked for only because Slack requires it to be requested at the same time as
+   `users:read.email`; Sruja never lists a workspace's people with it. The install screen will say *View people in a
+   workspace*, so tell the owner who connects before they see it. Under *Redirect URLs* add the service's single fixed
+   callback: the service address from step 8 followed by `/slack/callback`, for example
+   `https://sruja-share-xxxxx-uc.a.run.app/slack/callback`. One registered URL covers every link because the link id
+   travels in the one-time `state`; a custom domain from step 9 needs its own entry.
+2. Put the app's client secret in Secret Manager, as the Turnstile secret was in step 6:
+
+   ```sh
+   echo -n 'the-slack-client-secret' | \
+     gcloud secrets versions add slack-client-secret --data-file=- --project="$PROJECT_ID"
+   gcloud secrets add-iam-policy-binding slack-client-secret \
+     --member="serviceAccount:$RUNTIME_SERVICE_ACCOUNT" --role=roles/secretmanager.secretAccessor \
+     --project="$PROJECT_ID"
+   ```
+
+3. After approval, set the settings on the running service, as [the service's own notes](../server/README.md#updating-an-existing-service)
+   say, with the service address as `SLACK_CALLBACK_ORIGIN`:
+
+   ```sh
+   gcloud run services update "$SERVICE" --project "$PROJECT_ID" --region="$REGION" \
+     --update-env-vars SLACK_NOTIFY=true,SLACK_CLIENT_ID="$SLACK_CLIENT_ID",SLACK_CALLBACK_ORIGIN="https://sruja-share-xxxxx-uc.a.run.app" \
+     --update-secrets SLACK_CLIENT_SECRET=slack-client-secret:latest
+   ```
+
+4. Set the GitHub repository variable `VITE_SLACK_NOTIFY` to `1`, with `VITE_VERSION_REVIEW` set as well, and
+   start a new build of `main`. Until then the site shows no Slack controls, and the service answers
+   every `/slack` path as a path that is not there.
+
 ### 9. Optional: map a custom domain
 
-The live app origin is `https://sruja.ai` (GitHub Pages custom domain; `sruja-ai.github.io/sruja/` redirects there). `ALLOWED_ORIGINS` names both so a share still works if someone hits the Pages address directly. Map a custom domain to the Cloud Run service in the Cloud Run console if you want a `share.` name; otherwise use the `run.app` address for `SHARE_SERVICE_URL`.
+The live app origin is `https://app.sruja.ai` (Firebase Hosting, [app-hosting.md](app-hosting.md)); `sruja-ai.github.io/sruja/` redirects there. Map a custom domain to the Cloud Run service in the Cloud Run console if you want a `share.` name; otherwise use the `run.app` address for `SHARE_SERVICE_URL`.
 
 ## After it is out
 
@@ -315,7 +350,7 @@ the `ALLOWED_ORIGINS` variable the deploy workflow passes to Cloud Run, or with:
 
 ```sh
 gcloud run services update sruja-share --region="$REGION" --project="$PROJECT_ID" \
-  --update-env-vars="^;^ALLOWED_ORIGINS=https://sruja.ai,https://sruja-ai.github.io"
+  --update-env-vars="^;^ALLOWED_ORIGINS=https://app.sruja.ai,https://sruja-ai.github.io"
 ```
 
 The `^;^` makes `;` the separator between settings, so the comma in the value stays in it.

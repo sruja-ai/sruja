@@ -68,7 +68,8 @@ let storage: StorageLike
 let local: FakeProviderControls
 
 beforeEach(() => {
-  downloadDiagramsSpy.mockReset()
+  downloadDiagramsSpy.mockReset().mockReturnValue(true)
+  useUi.setState({ recoveryCopy: null })
   useUi.getState().clearToasts()
   useDiagram.setState(createInitialState(), true)
   storage = fakeStorage()
@@ -158,6 +159,48 @@ describe('opening and saving diagrams through a file provider', () => {
     expect(now().listing).toEqual(before.listing)
     expect(now().file).toEqual(before.file)
     expect(JSON.stringify(useUi.getState().toasts.at(-1))).toContain('unsupported diagram version 2')
+  })
+
+  describe.each(['drive', 'local'] as const)('%s save limit', (provider) => {
+    it('accepts exactly 5 MiB and protects edits one byte over on create and overwrite', async () => {
+      const target = makeFakeProvider(provider)
+      useProviders([target.provider])
+      await now().importModel(model([node('orders', 'service')]), 'Orders')
+      const empty = useDiagram.getState().model
+      const bytes = new Blob([JSON.stringify(empty, null, 2), '\n']).size
+      const name = 'é' + 'x'.repeat(5 * 1024 * 1024 - bytes - 2)
+      const sized = (suffix: string) => ({ ...empty, nodes: empty.nodes.map((n) => ({ ...n, name: n.name + name + suffix })) })
+      useDiagram.setState({ model: sized('') })
+      expect(await now().saveRemoteAs(provider)).toBe(true)
+      expect(await now().save()).toBe(true)
+      expect(new Blob([target.saveMock.mock.calls[0]![1]]).size).toBe(5242880)
+      const original = now().file
+      const edited = sized('!')
+      useDiagram.setState({ model: edited })
+      const history = useDiagram.getState().history
+      expect(await now().saveRemoteAs(provider, { newFolder: 'Work' })).toBe(false)
+      expect(target.saveAsMock).toHaveBeenCalledOnce()
+      expect(useUi.getState().recoveryCopy?.blob.size).toBe(5242881)
+      useUi.setState({ recoveryCopy: null })
+      expect(await now().save(true)).toBe(false)
+      expect(target.saveMock).toHaveBeenCalledOnce()
+      expect(now().file).toEqual(original)
+      expect(fileWriteCurrent(now().id, edited, storage)).toBe(false)
+      expect(useDiagram.getState().history).toBe(history)
+      expect(useDiagram.getState().model).toBe(edited)
+      const copy = useUi.getState().recoveryCopy!
+      expect(copy.filename).toBe('orders-recovery.json')
+      expect(await copy.blob.text()).toBe(JSON.stringify(edited, null, 2) + '\n')
+    })
+  })
+
+  it('reports an oversized unlinked download as unsaved', async () => {
+    const original = await vi.importActual<typeof import('../io/importExport.ts')>('../io/importExport.ts')
+    downloadDiagramsSpy.mockImplementationOnce(original.downloadDiagrams)
+    await now().importModel(model([node('orders', 'service')]), 'Orders')
+    useDiagram.setState({ model: model([node('orders', 'service', { description: 'x'.repeat(5242880) })]) })
+    expect(await now().save()).toBe(false)
+    expect(useUi.getState().recoveryCopy?.filename).toBe('orders-recovery.json')
   })
 
   it('saves to the linked file', async () => {
@@ -324,6 +367,11 @@ describe('opening and saving diagrams through a file provider', () => {
     useUi.getState().clearToasts()
     expect(await now().save()).toBe(false)
     expect(useUi.getState().toasts.at(-1)?.message).toBe('this computer could not be reached. The diagram is still kept in this browser.')
+
+    local.saveMock.mockResolvedValueOnce({ ok: false, problem: 'unloaded' })
+    useUi.getState().clearToasts()
+    expect(await now().save()).toBe(false)
+    expect(useUi.getState().toasts.at(-1)?.message).toContain('Reload the page and try again.')
 
     local.saveMock.mockResolvedValueOnce({ ok: false, problem: 'cancelled' })
     useUi.getState().clearToasts()
@@ -658,6 +706,16 @@ describe('opening and saving diagrams through a file provider', () => {
     expect(useUi.getState().toasts.at(-1)?.message).toBe(
       'That is a folder, not a diagram file. Open a .json diagram file instead. Nothing was opened.',
     )
+  })
+
+  it('tells the size bound when an open is refused for a file larger than 5 MiB', async () => {
+    await now().importModel(model([node('svc1', 'service')]), 'Orders')
+    local.openMock.mockResolvedValueOnce({ ok: false, problem: 'large' })
+
+    useUi.getState().clearToasts()
+    expect(await now().openRemote('local')).toBe(false)
+
+    expect(useUi.getState().toasts.at(-1)?.message).toBe('That file is larger than 5 MiB. Nothing was opened.')
   })
 
   it('does not link an incoming remote file to the current diagram when persistence is refused', async () => {

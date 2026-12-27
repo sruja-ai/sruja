@@ -1,5 +1,5 @@
 import { signInIsFresh } from './reader.ts'
-import { readToLimit, reply, type Allowed, type Who } from '../http.ts'
+import { isPersonalAccount, readToLimit, reply, type Allowed, type Who } from '../http.ts'
 import type { ReviewQueue, WaitingReview } from '../../../src/io/linkReview.ts'
 import type { ShareRecord } from '../records.ts'
 import { readReview } from '../reviewRules.ts'
@@ -36,7 +36,14 @@ export async function teamReview(request: Request, env: Env, record: ShareRecord
     if (env.UPLOADS && !(await env.UPLOADS.limit({ key: `review:${person.uid}` })).success) return reply(429, allowed, { error: 'often' })
     // Every request and every decision is recorded with an address.
     if (!person.email) return reply(403, allowed, { error: 'word' })
-  } else if (request.method !== 'GET') return reply(404, allowed, { error: 'unknown' })
+  } else if (request.method === 'GET') {
+    // Every review document is read, so the full read is counted like a write. The standing and assignments
+    // projections are not counted: the portfolio and access scans call them once per
+    // link. They cost the same store read as the full list, and a direct caller can reach them without a count;
+    // giving them a budget of their own is #1002.
+    const view = new URL(request.url).searchParams.get('view')
+    if (view !== 'standing' && view !== 'assignments' && env.UPLOADS && !(await env.UPLOADS.limit({ key: `review-read:${person.uid}` })).success) return reply(429, allowed, { error: 'often' })
+  } else return reply(404, allowed, { error: 'unknown' })
 
   const asked = request.method === 'POST' ? await readChange(request) : undefined
   if (typeof asked === 'string') return reply(400, allowed, { error: asked })
@@ -84,7 +91,7 @@ export async function teamReview(request: Request, env: Env, record: ShareRecord
 export async function reviewsWaiting(request: Request, env: Env, allowed: Allowed, now: number): Promise<Response> {
   const who = env.RECORDS ? await signInForTeam(request, env, now) : null
   if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
-  if (!who.hd && !(who.personalGoogle && signInIsFresh(who, now))) return reply(403, allowed, { error: 'team' })
+  if (!who.hd && !(isPersonalAccount(who) && signInIsFresh(who, now))) return reply(403, allowed, { error: 'team' })
   const records = env.RECORDS!
   const person = verifiedPerson(who)
   if (!person.email) return reply(403, allowed, { error: 'word' })

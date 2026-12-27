@@ -62,6 +62,15 @@ describe('what the More sheet offers', () => {
     expect(sections[6]!.title).toBeUndefined()
   })
 
+  it('has an account row last among what the bar has no room for, and opens it as a page', () => {
+    const account = { label: 'Sign in' }
+    expect(moreItems({ ...everything, account })[0]!.items).toEqual([{ label: 'Sign in', action: 'account' }])
+    expect(labels(moreItems({ ...everything, phone: true }))).not.toContain('Sign in')
+    expect(moreItems({ ...everything, phone: true, account })[0]!.items.at(-1)).toEqual({ label: 'Sign in', action: 'account' })
+    carryOut('account')
+    expect(useUi.getState().morePage).toBe('account')
+  })
+
   it('leaves nothing out: every action of the sheet is still on it', () => {
     const actions = moreItems(everything).flatMap((section) => section.items.map((item) => item.action))
 
@@ -158,8 +167,12 @@ describe('what the More sheet offers', () => {
     expect(items({ ...everything, phone: true, viewOnly: true })).not.toContainEqual(expect.objectContaining({ action: 'share' }))
     expect(items({ ...everything, phone: true, viewOnly: true })).not.toContainEqual(expect.objectContaining({ action: 'publish' }))
     expect(items({ ...everything, sharing: true })).not.toContainEqual(expect.objectContaining({ action: 'share' }))
-    // The overview is not the drawing: the bar hides Share there, and so does the sheet.
-    expect(items({ ...everything, phone: true, viewOnly: true, overviewOpen: true, sharing: true })).not.toContainEqual(expect.objectContaining({ action: 'share' }))
+    // On a phone, Share/Publish remains reachable on Overview too (the phone lands on Overview and the header omits Share).
+    expect(items({ ...everything, phone: true, viewOnly: true, overviewOpen: true, sharing: true })).toContainEqual(expect.objectContaining({ label: 'Share', action: 'share' }))
+    expect(items({ ...everything, phone: true, viewOnly: true, overviewOpen: true, sharing: true, publishOffer: true })).toContainEqual(expect.objectContaining({ label: 'Publish', action: 'publish' }))
+    expect(items({ ...everything, phone: true, viewOnly: true, overviewOpen: true, sharing: true, publishOffer: true })).not.toContainEqual(expect.objectContaining({ action: 'share' }))
+    expect(items({ ...everything, phone: true, viewOnly: true, overviewOpen: true, sharing: true })).not.toContainEqual(expect.objectContaining({ action: 'edit-mode' }))
+    expect(items({ ...everything, phone: true, viewOnly: true, overviewOpen: true, sharing: false })).not.toContainEqual(expect.objectContaining({ action: 'share' }))
   })
 
   it('keys each section of the sheet on its own, untitled ones included', () => {
@@ -271,7 +284,7 @@ describe('doing what a row of the More sheet says', () => {
 
   it('downloads the open diagram as a file, and closes the sheet', () => {
     // Handing a file over needs a browser, so the row is held to calling the one action that does it.
-    const saveAs = vi.spyOn(useDiagrams.getState(), 'saveAs').mockImplementation(() => undefined)
+    const saveAs = vi.spyOn(useDiagrams.getState(), 'saveAs').mockReturnValue(true)
 
     carryOut(row('download').action)
 

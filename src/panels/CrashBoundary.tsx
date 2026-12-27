@@ -1,5 +1,6 @@
 import { Component } from 'react'
 import type { ErrorInfo, ReactNode } from 'react'
+import { reportAppError } from '../io/errorReport.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { downloadOpenDiagram } from './crashActions.ts'
 import { crashWords } from './crashWords.ts'
@@ -18,6 +19,7 @@ export class CrashBoundary extends Component<CrashProps, CrashState> {
 
   override componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error('The page went wrong while it was being drawn.', error, info.componentStack)
+    reportAppError('render-crash', error)
   }
 
   override render(): ReactNode {

@@ -2,6 +2,9 @@
 node_modules
 dist
 dist-cli
+dist-home
+# What the Firebase command remembers between uploads of the home page.
+.firebase
 # The agent plugins for Claude Code and Codex (npm run build:plugins).
 dist-plugins
 # What a coverage run writes: the root scope and the share service's own (npm run coverage, coverage:server).
@@ -29,6 +32,10 @@ release-standalone/
 # Local settings: they may hold what is not to be shared.
 *.local
 local-assets/
+# What a developer exports to run the share service locally may hold secrets. A template with placeholder values may be committed.
+.env
+.env.*
+!.env.example
 
 # What Cloudflare's tool keeps while the share service is run from here, and what it is told that is not public.
 

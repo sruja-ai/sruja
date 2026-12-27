@@ -1,5 +1,5 @@
 import { isNumber, isRecord, isText } from '../model/guards.ts'
-import type { LinkReview, ReviewDecision, ReviewerReplacement, ReviewerView, ReviewQueue, ReviewReceipt, ReviewRequest, ReviewView, WaitingReview } from './linkReview.ts'
+import type { LinkReview, ReviewDecision, ReviewerNotice, ReviewerReplacement, ReviewerView, ReviewQueue, ReviewReceipt, ReviewRequest, ReviewView, WaitingReview } from './linkReview.ts'
 import { SHARE_ID, sharePath } from './shareProtocol.ts'
 import { askShareServiceFor, readRefusal, WAIT_ASK, WAIT_READ } from './shareRequest.ts'
 import type { Reply } from './shareRequest.ts'
@@ -10,8 +10,12 @@ const isOutcome = (value: unknown): value is ReviewView['outcome'] => value === 
 const isDecision = (value: unknown): value is ReviewDecision =>
   isRecord(value) && isText(value.by) && isTime(value.at) && (value.outcome === 'approve' || value.outcome === 'changes') && isText(value.reason)
 
+const isNotice = (value: unknown): value is ReviewerNotice =>
+  isRecord(value) && (value.state === 'sent' || value.state === 'sending' || value.state === 'uncertain') && isTime(value.at)
+
 const isReviewer = (value: unknown): value is ReviewerView =>
-  isRecord(value) && isText(value.by) && (value.canOpen === undefined || typeof value.canOpen === 'boolean') && (value.decision === null || isDecision(value.decision))
+  isRecord(value) && isText(value.by) && (value.canOpen === undefined || typeof value.canOpen === 'boolean') && (value.notified === undefined || isNotice(value.notified)) &&
+  (value.decision === null || isDecision(value.decision))
 
 const isReplacement = (value: unknown): value is ReviewerReplacement =>
   isRecord(value) && isText(value.by) && isTime(value.at) && isText(value.from) && isText(value.to)
