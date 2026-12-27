@@ -335,11 +335,11 @@ describe('deliverTeamsReviewNotice orchestration and safeguards', () => {
       status: 'refused',
       sent: false,
       retryable: false,
-      reason: 'pre-send-guard-failed',
+      reason: 'pre-send-guard-error',
       claimId: 'claim-1',
       settled: true,
     })
-    expect(store1.settlements[0]).toMatchObject({ status: 'failed', errorCode: 'pre-send-guard-failed' })
+    expect(store1.settlements[0]).toMatchObject({ status: 'failed', errorCode: 'pre-send-guard-error' })
 
     const store2 = new MemoryClaimStore()
     store2.settle = async () => { throw new Error('settle write failed') }
@@ -360,7 +360,7 @@ describe('deliverTeamsReviewNotice orchestration and safeguards', () => {
       status: 'refused',
       sent: false,
       retryable: false,
-      reason: 'pre-send-guard-failed',
+      reason: 'pre-send-guard-error',
       claimId: 'claim-1',
       settled: 'failed',
     })

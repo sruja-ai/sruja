@@ -103,6 +103,6 @@ describe('VersionReviewTeams', () => {
     expect(textOf(panel.draw())).toContain('did not confirm')
     expect(io.tellSendSettled).toHaveBeenCalled()
     expect(teamsRefusalReason('teams-guest', 'ben@example.org')).toContain('guest or external account')
-    expect(teamsRefusalReason('pre-send-guard-failed', 'ben@example.org')).toContain('nothing was sent')
+    expect(teamsRefusalReason('pre-send-guard-error', 'ben@example.org')).toContain('nothing was sent')
   })
 })

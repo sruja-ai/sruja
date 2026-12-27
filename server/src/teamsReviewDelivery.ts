@@ -168,12 +168,12 @@ async function runPreSendGuard(
   try {
     check = await deps.preSendGuard.verifyStillAuthorized(input)
   } catch {
-    return failGuard('pre-send-guard-failed')
+    return failGuard('pre-send-guard-error')
   }
-  if (typeof check !== 'object' || check === null) return failGuard('pre-send-guard-failed')
+  if (typeof check !== 'object' || check === null) return failGuard('pre-send-guard-error')
   if (check.ok === true) return { ok: true }
   if (check.ok !== false || typeof check.reason !== 'string' || check.reason.trim() === '') {
-    return failGuard('pre-send-guard-failed')
+    return failGuard('pre-send-guard-error')
   }
   if (check.reason === 'installation-revoked') {
     return { ok: false, result: await finishClaimFailure(deps, context, { reason: 'revoked', errorCode: 'installation-revoked' }) }
@@ -311,7 +311,7 @@ export async function deliverTeamsReviewNotice(
       status: 'refused',
       sent: false,
       retryable: false,
-      reason: lookup.reason === 'unmapped' ? 'teams-unmapped' : 'teams-lookup-failed',
+      reason: lookup.reason === 'unmapped' ? 'teams-unmapped' : 'teams-lookup-unavailable',
     }
   }
 

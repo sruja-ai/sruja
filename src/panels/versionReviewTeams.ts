@@ -130,7 +130,7 @@ export function teamsRefusalReason(reason: Refusal, reviewer: string): string {
     case 'teams-limited':
       return 'Microsoft Teams asked Sruja to wait before trying again. Nothing was sent.'
     case 'teams-refused':
-    case 'teams-lookup-failed':
+    case 'teams-lookup-unavailable':
       return 'Microsoft Teams did not accept the request, so nothing was sent. Try again or copy the message instead.'
     case 'installation-inactive':
     case 'installation-disconnected':
@@ -147,7 +147,7 @@ export function teamsRefusalReason(reason: Refusal, reviewer: string): string {
     case 'reviewer-access-lost':
       return `${who} can no longer open this link, so nothing was sent.`
     case 'pre-send-guard-unavailable':
-    case 'pre-send-guard-failed':
+    case 'pre-send-guard-error':
       return 'Final authorization check could not complete, so nothing was sent. Try again or copy the message instead.'
     default:
       return shareRefusalReason(reason, 'link')
