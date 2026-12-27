@@ -1,6 +1,8 @@
 import {
   acceptedDecisionsFor,
   aspectOwnersOf,
+  diagramsAbove,
+  inheritedDecisionsFor,
   ownerOfBlock,
   unconfirmedFactsOf,
   type AcceptedDecisionRecord,
@@ -27,14 +29,20 @@ export class StaleContext extends InputError {}
 const PAGE_BYTES = 64 * 1024
 const PAGE_ITEMS = 50
 const MAX_DECISION_STATEMENT = 2048
+// Decisions from above come after the component's own, so a long ancestry cannot crowd them out of a page.
+const MAX_INHERITED_DECISIONS = 20
 
 function decisionItem(diagram: string, system: string, decision: AcceptedDecisionRecord) {
-  const truncated = decision.statement.length > MAX_DECISION_STATEMENT
-  const statement = truncated ? decision.statement.slice(0, MAX_DECISION_STATEMENT).replace(/[\uD800-\uDBFF]$/, '') : decision.statement
+  // Drop oversized optional fields whole. A partial link or date could be misleading.
+  const date = (decision.date?.length ?? 0) <= 128 ? decision.date : undefined
+  const link = (decision.link?.length ?? 0) <= 4096 ? decision.link : undefined
+  const truncated = decision.statement.length > MAX_DECISION_STATEMENT || date !== decision.date || link !== decision.link
+  const statement = decision.statement.length > MAX_DECISION_STATEMENT ? decision.statement.slice(0, MAX_DECISION_STATEMENT).replace(/[\uD800-\uDBFF]$/, '') : decision.statement
   return {
     kind: 'decision', diagram, system, id: decision.id, target: decision.target, scope: decision.scope, statement,
-    ...(decision.date !== undefined ? { date: decision.date } : {}),
-    ...(decision.link !== undefined ? { link: decision.link } : {}),
+    ...(date !== undefined ? { date } : {}),
+    ...(link !== undefined ? { link } : {}),
+    ...(decision.source !== undefined ? { source: decision.source } : {}),
     ...(truncated ? { truncated: true } : {}),
   }
 }
@@ -85,8 +93,8 @@ function contextEvidence(target: ModelNode | ModelEdge) {
   }))
 }
 
-function* neighbors(drawing: StoredDiagram, node: ModelNode) {
-  const { model, id: diagram, systemId: system } = drawing
+function* neighbors(home: StoredDiagram, node: ModelNode, drawings: readonly StoredDiagram[]) {
+  const { model, id: diagram, systemId: system } = home
   yield { ...component(diagram, model, node, true), notes: node.notes, constraints: isRecord(node.props) ? node.props : {}, evidence: contextEvidence(node) }
   const incident: ModelEdge[] = []
   for (const edge of model.edges) {
@@ -103,9 +111,18 @@ function* neighbors(drawing: StoredDiagram, node: ModelNode) {
   for (const decision of acceptedDecisionsFor(model, targets, { includeDiagram: true, safeLink: webLink })) {
     yield decisionItem(diagram, system, decision)
   }
-  yield componentOwnerItem(drawing, node)
-  yield* aspectOwnerItems(drawing)
-  yield* unconfirmedItems(drawing, [node], incident)
+  // A decision recorded above the component reaches down into it: on an enclosing group, which is in this
+  // diagram, or on a diagram above and the block in it that opens the next one down. Each says where it was recorded.
+  const inherited = inheritedDecisionsFor(model, node.id, diagramsAbove(home, drawings), { safeLink: webLink })
+  for (const { decision, recordedIn } of inherited.slice(0, MAX_INHERITED_DECISIONS)) {
+    yield decisionItem(recordedIn?.id ?? diagram, recordedIn?.systemId ?? system, decision)
+  }
+  if (inherited.length > MAX_INHERITED_DECISIONS) {
+    yield { kind: 'warning', diagram, message: 'decisions-left-out', count: inherited.length - MAX_INHERITED_DECISIONS }
+  }
+  yield componentOwnerItem(home, node)
+  yield* aspectOwnerItems(home)
+  yield* unconfirmedItems(home, [node], incident)
 }
 
 function* journey(home: StoredDiagram, id: string, drawings: StoredDiagram[]) {
@@ -129,6 +146,9 @@ function* journey(home: StoredDiagram, id: string, drawings: StoredDiagram[]) {
   for (const step of stepsOf(home.model, flow)) {
     yield record(step)
   }
+  // A flow can visit both a diagram and its parent. Prefer the direct record in that case.
+  const direct = new Set<string>()
+  const inherited = new Map<string, ReturnType<typeof decisionItem>>()
   for (const [diagramId, scope] of touched) {
     const drawing = byId.get(diagramId)
     if (!drawing) continue
@@ -136,11 +156,22 @@ function* journey(home: StoredDiagram, id: string, drawings: StoredDiagram[]) {
     const usedEdges = drawing.model.edges.filter(edge => scope.edges.has(edge.id))
     const targets = [...nodes.map(node => node.id), ...usedEdges.map(edge => edge.id)]
     for (const decision of acceptedDecisionsFor(drawing.model, targets, { includeDiagram: true, safeLink: webLink })) {
+      direct.add(JSON.stringify([drawing.id, decision.id]))
       yield decisionItem(drawing.id, drawing.systemId, decision)
+    }
+    const above = diagramsAbove(drawing, drawings)
+    for (const { decision, recordedIn } of inheritedDecisionsFor(drawing.model, nodes.map(node => node.id), above, { safeLink: webLink })) {
+      const source = recordedIn ?? drawing
+      inherited.set(JSON.stringify([source.id, decision.id]), decisionItem(source.id, source.systemId, decision))
     }
     for (const node of nodes) yield componentOwnerItem(drawing, node)
     yield* aspectOwnerItems(drawing)
     yield* unconfirmedItems(drawing, nodes, usedEdges)
+  }
+  for (const key of direct) inherited.delete(key)
+  yield* [...inherited.values()].slice(0, MAX_INHERITED_DECISIONS)
+  if (inherited.size > MAX_INHERITED_DECISIONS) {
+    yield { kind: 'warning', diagram: home.id, message: 'decisions-left-out', count: inherited.size - MAX_INHERITED_DECISIONS }
   }
 }
 
@@ -203,7 +234,7 @@ function select(drawings: StoredDiagram[], args: ContextArgs, registry: Registry
     return contextLinks([home], args.links, new Map([[home.id, { blocks: new Set([args.component!]), edges: new Set<string>() }]]))
   }
   if (args.flow) return journey(home, args.flow, drawings)
-  return neighbors(home, home.model.nodes.find(node => node.id === args.component)!)
+  return neighbors(home, home.model.nodes.find(node => node.id === args.component)!, drawings)
 }
 
 function page(records: Iterable<object>, offset: number) {
