@@ -10,8 +10,8 @@ import type { SessionDeps } from './session.ts'
  * without any of this.
  */
 
-/** Builds the dependencies `startSession` needs. `googleClientId` is the OAuth client of Firebase's Google provider. Without `githubSignIn`, a GitHub sign-in is nobody. */
-export function sessionDeps(googleClientId: string, githubSignIn = false): SessionDeps {
+/** Builds the dependencies `startSession` needs. `googleClientId` is the OAuth client of Firebase's Google provider. Without `githubSignIn`, a GitHub sign-in is nobody. With `githubClientId`, only tokens of that OAuth app count, and a GitHub sign-in can join a Google user. */
+export function sessionDeps(googleClientId: string, githubSignIn = false, githubClientId = ''): SessionDeps {
   // Checking an ID token needs only the client id. No client secret is used or stored here.
   const client = new OAuth2Client(googleClientId)
   if (getApps().length === 0) initializeApp()
@@ -36,7 +36,24 @@ export function sessionDeps(googleClientId: string, githubSignIn = false): Sessi
   }
 
   return {
-    ...(githubSignIn ? { verifyGithub: (accessToken: string) => readGithubAccount(accessToken) } : {}),
+    ...(githubSignIn ? { verifyGithub: (accessToken: string) => readGithubAccount(accessToken, githubClientId) } : {}),
+    ...(githubSignIn && githubClientId !== ''
+      ? {
+          joining: {
+            async findByEmail(email: string) {
+              try {
+                const user = await auth.getUserByEmail(email)
+                return user.disabled ? null : user
+              } catch {
+                return null
+              }
+            },
+            async linkGithub(uid: string, githubId: string) {
+              await auth.updateUser(uid, { providerToLink: { providerId: 'github.com', uid: githubId } })
+            },
+          },
+        }
+      : {}),
     async verifyFirebase(bearer) {
       try {
         // `true` also checks the session was not revoked, so a disabled or deleted account loses access at once.

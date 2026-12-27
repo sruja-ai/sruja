@@ -34,7 +34,7 @@ Off until the service environment has `GITHUB_SIGN_IN=true`. Until then every Gi
 
 1. In GitHub, create an OAuth app whose callback is `https://<auth domain>/__/auth/handler`.
 2. In Firebase Authentication, enable the GitHub provider with that app's client ID and secret. Keep one account per email address.
-3. Set `GITHUB_SIGN_IN=true` on the service.
+3. Set `GITHUB_SIGN_IN=true` and `GITHUB_CLIENT_ID=<the OAuth app's client ID>` on the service. The ID is not a secret.
 
 A GitHub account can make links for named people and open the ones it is named on. Workspace links and the
 directory stay with Google, because only Google can say which Workspace an account belongs to.
@@ -42,6 +42,13 @@ directory stay with Google, because only Google can say which Workspace an accou
 At sign-in the app sends GitHub's access token to `POST /me/session` once. The service asks GitHub for the numeric
 account ID and the verified primary address, stores both as Firebase claims, and does not keep the token. An account
 without a verified primary address gets 403 `email`. The address counts for seven days, then the person signs in again.
+
+Firebase refuses a GitHub account whose address already signs in with Google. The app then posts the token to
+`/me/session` without a Firebase token, and the service adds GitHub to that Google user, so either opens the one account.
+It does so only when GitHub calls the address primary and verified, the Google sign-in has the same verified address, and
+no other GitHub account is there. GitHub names the OAuth app of each token, and a token of any app but `GITHUB_CLIENT_ID`
+is refused. Without `GITHUB_CLIENT_ID` no accounts are joined, and the app points to Google instead. Workspace links stay
+with Google sign-ins on a joined account too.
 
 Before turning it on, check with test accounts what Firebase does when one address signs in with GitHub first and Google
 second. It is expected to keep the user, and so the links it owns, and to drop the GitHub sign-in, which then stops working here.
