@@ -6,7 +6,7 @@ import { suggestionPatchProblem } from '../mcp/suggestionCheck.ts'
 import { AskCancelled } from './askClient.ts'
 import type { AskClient, AskEvent, AskRun } from './askClient.ts'
 import { askPromptOf } from './askPrompt.ts'
-import { MAX_ASKED, MAX_ASK_MS, MAX_PROGRESS_LINES, MAX_QUESTION_CHARS, MAX_REASON_CHARS, MAX_REMEMBERED_ASKS, MAX_SOURCE_FILE_CHARS } from './limits.ts'
+import { MAX_ASKED, MAX_ASK_MS, MAX_PROGRESS_LINES, MAX_QUESTION_CHARS, MAX_REASON_CHARS, MAX_SOURCE_FILE_CHARS } from './limits.ts'
 import type { LinkSession, OpenDiagram, Selection, Suggestion } from './session.ts'
 import { shapeProblems } from '../limits.ts'
 
@@ -148,7 +148,7 @@ export class AskTurns {
     const inDiagram = (id: string, of: { id: string }[]) => of.some((item) => item.id === id)
     if (!picked.nodes.every((id) => inDiagram(id, model.nodes)) || !picked.edges.every((id) => inDiagram(id, model.edges))) return refused('the selection names a block or connection that is not in the open diagram')
 
-    this.#remember(requestId)
+    this.#used.add(requestId)
     const turn: Turn = { requestId, baseRevision, state: 'running', progress: [], answer: null, reason: null, usage: null, question, selection: picked }
     this.#turn = turn
     this.#run(turn, opened)
@@ -169,11 +169,6 @@ export class AskTurns {
     this.#offStop()
     this.#offUnshare()
     this.#client.close()
-  }
-
-  #remember(requestId: string): void {
-    this.#used.add(requestId)
-    if (this.#used.size > MAX_REMEMBERED_ASKS) this.#used.delete(this.#used.values().next().value ?? '')
   }
 
   /** Ends the running turn with a state and a reason, and ends the client's process. A settled turn is left as it is. */

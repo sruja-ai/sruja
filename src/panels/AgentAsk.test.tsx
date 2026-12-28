@@ -83,6 +83,8 @@ describe('the Ask on the agent link', () => {
     expect(running).toContain('Running: ls architecture')
     expect(running).toContain('Stop')
     expect(running).not.toMatch(/Send/)
+    useAgentAsk.setState({ refusal: 'Could not confirm Stop.' })
+    expect(text()).toContain('role="alert">Could not confirm Stop.')
 
     useAgentAsk.setState({ turn: { requestId: 'ask-1', baseRevision: REVISION, state: 'answered', progress: [], answer: 'Through an event stream.', reason: null, usage: { inputTokens: 1200, outputTokens: 80 }, diagramId: 'orders' } })
     const answered = strip(text())

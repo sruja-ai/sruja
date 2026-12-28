@@ -93,6 +93,26 @@ describe('one question sent to the link\u2019s client', () => {
     expect(await start({ requestId: 'ask-3' })).toMatchObject({ ok: false, reason: 'stopped' })
   })
 
+  it('refuses a replay after more than 100 other requests in the same session', async () => {
+    for (let i = 0; i < 102; i++) {
+      const requestId = 'turn-' + i
+      expect(await start({ requestId })).toMatchObject({ ok: true })
+      expect(asks.cancel({ requestId })).toBe(true)
+    }
+    expect(await start({ requestId: 'turn-0' })).toMatchObject({ ok: false, reason: 'duplicate' })
+    expect(fake.runs).toHaveLength(102)
+  })
+
+  it.each([[], ['read'], ['log']].map(edges => ({ edges })))('distinguishes explicit edges $edges from context on the same block', async ({ edges }) => {
+    const selection = { nodes: ['payments'], edges }
+    link.share({ name: 'orders', diagram: DIAGRAM, selection })
+    await start({ selection })
+    const { prompt } = fake.runs[0]!.request
+    expect(prompt).toContain('"selection":' + JSON.stringify(selection))
+    expect(prompt).toContain('reads totals')
+    expect(prompt).toContain('writes audit')
+  })
+
   it('binds the turn to the request, the revision and the selection, and shows progress then the answer', async () => {
     expect(await start()).toEqual({ ok: true, requestId: 'ask-1' })
     expect(asks.current).toMatchObject({ requestId: 'ask-1', baseRevision: revision, state: 'running', progress: [], answer: null })

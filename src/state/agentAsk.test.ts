@@ -175,3 +175,43 @@ it('closes with the dialog, keeping the answer for when it is opened again', asy
   closeAsk()
   expect(now()).toMatchObject({ isOpen: false, turn: { state: 'answered' } })
 })
+
+it.each(['before', 'after'])('marks an answer stale when an unshared edit happens %s the poll', async timing => {
+  await ask('How?')
+  held = answered(now().turn!.requestId)
+  closeAsk()
+  const edit = () => useDiagram.setState(({ model }) => ({ model: { ...model, nodes: [] } }))
+  if (timing === 'before') edit()
+  await vi.advanceTimersByTimeAsync(ASK_POLL_MS)
+  if (timing === 'after') edit()
+  openAsk()
+  expect(now().turn).toMatchObject({ state: 'stale', answer: null })
+})
+
+it.each([new LinkRefused(409, 'not stopped'), new TypeError('offline')])('keeps polling if Stop fails (%s)', async error => {
+  await ask('How?')
+  cancelTurn.mockRejectedValueOnce(error)
+  await cancelAsk()
+  closeAsk()
+  openAsk()
+  expect(now().turn?.state).toBe('running')
+  expect(now().refusal).toMatch(/may still/i)
+  held = answered(now().turn!.requestId)
+  await vi.advanceTimersByTimeAsync(ASK_POLL_MS)
+  expect(now().turn?.state).toBe('answered')
+})
+
+it('does not claim a stop before confirmation or cancel a later request', async () => {
+  await ask('How?')
+  let finish!: () => void
+  cancelTurn.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve }))
+  const pending = cancelAsk()
+  expect(now().turn?.state).toBe('running')
+  held = answered(now().turn!.requestId)
+  await vi.advanceTimersByTimeAsync(ASK_POLL_MS)
+  await ask('Next?')
+  finish()
+  await pending
+  expect(now().turn?.state).toBe('running')
+  expect(askTurn).toHaveBeenCalledTimes(2)
+})

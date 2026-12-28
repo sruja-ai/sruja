@@ -146,7 +146,10 @@ export function localLinkClient(secret: string, origin: string, fetch: LinkFetch
       if (turn === null && answer.turn !== null) throw new LinkRefused(410, 'not the link')
       return turn
     },
-    cancelTurn: async (requestId) => void (await send('DELETE', '/link/ask', { requestId })),
+    cancelTurn: async (requestId) => {
+      const result = await send('DELETE', '/link/ask', { requestId })
+      if (result.cancelled !== true) throw new LinkRefused(409, 'not stopped')
+    },
     stop: async () => {
       if ((await send('POST', '/link/stop', {})).stopped !== true) throw new LinkRefused(500, 'not stopped')
     },

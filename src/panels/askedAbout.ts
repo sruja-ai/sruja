@@ -27,7 +27,7 @@ export function outcomeOf(state: 'proposed' | 'refused' | 'error' | 'stale' | 't
     case 'error':
       return `${client} did not finish.`
     case 'stale':
-      return `The diagram changed while ${client} was thinking.`
+      return `The diagram changed since you asked ${client}.`
     case 'timed-out':
       return `${client} took longer than allowed and was ended.`
     default:

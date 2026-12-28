@@ -57,6 +57,3 @@ export const MAX_ASK_MESSAGE_BYTES = 64 * 1024
 /** How many lines of what a turn did are kept, and how long each may be. */
 export const MAX_PROGRESS_LINES = 10
 export const MAX_PROGRESS_CHARS = 200
-
-/** How many request ids one link remembers, so a question that was sent is not sent again. */
-export const MAX_REMEMBERED_ASKS = 100

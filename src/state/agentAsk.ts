@@ -1,10 +1,9 @@
 import { create } from 'zustand'
 import type { AskTurn } from '../io/agentAsk.ts'
 import { LinkRefused } from '../io/localLink/client.ts'
-import { agentLinkClient, useAgentLink } from './agentLink.ts'
+import { agentLinkClient, sharedModelIs, useAgentLink } from './agentLink.ts'
 import { useDiagrams } from './diagrams.ts'
 import { useDiagram } from './store.ts'
-import { sharedModelIs } from './agentLink.ts'
 import { useUi } from './ui.ts'
 
 /*
@@ -23,7 +22,7 @@ export type AskedTurn = AskTurn & { diagramId: string }
 type AgentAskState = {
   isOpen: boolean
   turn: AskedTurn | null
-  /** Why the last send could not go, in the link's words where it gave any. */
+  /** Why the last send or stop could not be confirmed. */
   refusal: string | null
   /** A send is on its way to the link. */
   isSending: boolean
@@ -47,9 +46,9 @@ function stopPolling(): void {
   readTurn++
 }
 
-/** Opens the Ask, clearing what was refused last time. */
+/** Keep a Stop warning visible while the question is still running. */
 export function openAsk(): void {
-  useAgentAsk.setState({ isOpen: true, refusal: null })
+  useAgentAsk.setState(({ turn, refusal }) => ({ isOpen: true, refusal: turn?.state === 'running' ? refusal : null }))
 }
 
 /** Closes the Ask. A running turn goes on, and its answer is here when it is opened again. */
@@ -62,6 +61,21 @@ function follows(): void {
   pollTimer = setTimeout(() => void read(), ASK_POLL_MS)
 }
 
+// Local edits can precede the next share, even after the link has already answered.
+function checkedTurn(turn: AskedTurn): AskedTurn {
+  if (turn.state !== 'answered' && turn.state !== 'proposed') return turn
+  if (sharedModelIs(turn.baseRevision, useDiagram.getState().model)) return turn
+  return { ...turn, state: 'stale', answer: null, reason: 'Ask again from the current drawing.' }
+}
+
+useDiagram.subscribe((state, before) => {
+  if (state.model === before.model) return
+  const { turn } = useAgentAsk.getState()
+  if (!turn) return
+  const checked = checkedTurn(turn)
+  if (checked !== turn) useAgentAsk.setState({ turn: checked })
+})
+
 async function read(): Promise<void> {
   const client = agentLinkClient()
   const { turn } = useAgentAsk.getState()
@@ -72,7 +86,7 @@ async function read(): Promise<void> {
     // The turn may have been cancelled or the link ended while the read was on its way.
     if (at !== readTurn || useAgentAsk.getState().turn?.requestId !== turn.requestId) return
     if (held === null || held.requestId !== turn.requestId || held.baseRevision !== turn.baseRevision) return endTurn('The link no longer holds this question.')
-    useAgentAsk.setState({ turn: { ...held, diagramId: turn.diagramId } })
+    useAgentAsk.setState({ turn: checkedTurn({ ...held, diagramId: turn.diagramId }), ...(held.state !== 'running' && { refusal: null }) })
     if (held.state === 'running') return follows()
   } catch (error) {
     if (at !== readTurn) return
@@ -86,7 +100,7 @@ async function read(): Promise<void> {
 function endTurn(reason: string): void {
   stopPolling()
   const { turn } = useAgentAsk.getState()
-  if (turn?.state === 'running') useAgentAsk.setState({ turn: { ...turn, state: 'cancelled', reason } })
+  if (turn?.state === 'running') useAgentAsk.setState({ turn: { ...turn, state: 'cancelled', reason }, refusal: null })
 }
 
 /**
@@ -127,16 +141,20 @@ export async function ask(question: string): Promise<void> {
   follows()
 }
 
-/** Asks the link to end the running turn. Nothing it says afterwards is shown. */
+/** Keep polling until the link confirms cancellation or reports the actual outcome. */
 export async function cancelAsk(): Promise<void> {
   const { turn } = useAgentAsk.getState()
   const client = agentLinkClient()
   if (!turn || turn.state !== 'running' || !client) return
-  endTurn('You stopped this question.')
+  const stillRunning = () => {
+    const current = useAgentAsk.getState().turn
+    return current?.requestId === turn.requestId && current.state === 'running'
+  }
   try {
     await client.cancelTurn(turn.requestId)
+    if (stillRunning()) endTurn('You stopped this question.')
   } catch {
-    // The page has let go of the turn either way; the link ends it with its own process.
+    if (stillRunning()) useAgentAsk.setState({ refusal: 'Could not confirm Stop. This question may still be running and incurring charges. Try Stop again.' })
   }
 }
 

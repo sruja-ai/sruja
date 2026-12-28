@@ -111,6 +111,12 @@ describe('the page side of the local link', () => {
     expect(asked.at(-1)).toMatchObject({ path: '/link/ask', method: 'DELETE', body: { requestId: 'ask-1' } })
   })
 
+  it.each([{ cancelled: false }, {}])('requires an explicit stop confirmation from the link (%j)', async body => {
+    const { fetch } = link(() => ({ status: 200, body }))
+    const client = localLinkClient(SECRET, ORIGIN, fetch)
+    await expect(client.cancelTurn('ask-1')).rejects.toBeInstanceOf(LinkRefused)
+  })
+
   it('says why a question could not be sent, with the status and reason the link gives, and takes a turn that is not whole as no link', async () => {
     const { fetch } = link((path, init) => {
       if (path === '/link/ask' && init.method === 'POST') return { status: 409, body: { error: 'stale', reason: 'the diagram changed since you looked' } }

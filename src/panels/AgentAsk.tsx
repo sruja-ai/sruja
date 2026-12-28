@@ -58,6 +58,7 @@ function AgentAskDialog({ client, fileName, diagramId }: { client: AskClientInfo
       <Dialog title={`Ask ${client.name}`} onClose={closeAsk}>
         <div className="agent-ask">
           <p role="status">{client.name} is thinking… You can keep drawing.</p>
+          {refusal !== null && <p role="alert">{refusal}</p>}
           {mine.progress.length > 0 && (
             <ol className="agent-ask__progress" aria-label="What the client did">
               {mine.progress.map((line, at) => <li key={at}>{line}</li>)}
@@ -72,7 +73,7 @@ function AgentAskDialog({ client, fileName, diagramId }: { client: AskClientInfo
   }
 
   if (mine !== null) {
-    const outcome = mine.state === 'answered' ? null : outcomeOf(mine.state, client.name)
+    const outcome = mine.state === 'answered' ? null : mine.state === 'cancelled' && mine.reason ? mine.reason : outcomeOf(mine.state, client.name)
     return (
       <Dialog title={`Ask ${client.name}`} onClose={closeAsk}>
         <div className="agent-ask">
