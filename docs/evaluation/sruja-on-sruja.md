@@ -43,7 +43,8 @@ deliberately broader than the ten-change pilot.
 
 CI compares GitHub’s test merge with its first parent using the merged CLI
 for both drawings. It lists current counts per diagram and up to ten questions
-per change category. A rule change can affect both sides equally. The report
+per change category. Question deltas cover matched diagrams. A rename appears
+as a removal and addition in the model changes. A rule change can affect both sides equally. The report
 cannot detect code drift by itself. If evaluation is unavailable, check the
 step log and use the local commands above. The existing example gate is separate.
 

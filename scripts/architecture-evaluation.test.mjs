@@ -39,10 +39,12 @@ describe('advisory architecture review', () => {
       blocking: [{ outcome: 'unverified' }, { outcome: 'violated' }],
     }], {
       before: { revision: 'one' }, after: { revision: 'two' },
-      added: ['call\n\n# injected'], settled: ['old'], unverified: ['retry'], kept: [],
+      lines: ['removed diagram A', 'added diagram B'], added: ['call\n\n# injected'], settled: ['old'], unverified: ['retry'], kept: [],
     })
     expect(summary).toContain('model changed')
     expect(summary).toContain('| x__a_ | 1 | 1 | 1 | 1 |')
+    expect(summary).toContain('    change: removed diagram A')
+    expect(summary).toContain('    change: added diagram B')
     expect(summary).toContain('    added: call # injected')
     expect(summary).toContain('    settled: old')
     expect(summary).toContain('    unverified: retry')

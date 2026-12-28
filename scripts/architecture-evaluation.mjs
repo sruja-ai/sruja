@@ -31,11 +31,13 @@ export function report(base, head, diagrams, diff) {
     lines.push(`| ${id} | ${advisory} | ${questions.length - advisory} | ${pending} | ${blocking.length - pending} |`)
   }
   lines.push('', 'Unverified entries need evidence. Counts describe the diagram, not production behavior.', '',
-    `Questions added **${diff.added.length}**, settled **${diff.settled.length}**, left unverified **${diff.unverified.length}**, retained **${diff.kept.length}**.`, '')
+    `Questions on matched diagrams: added **${diff.added.length}**, settled **${diff.settled.length}**, left unverified **${diff.unverified.length}**, retained **${diff.kept.length}**.`, '')
   // Diagram names and question text come from the PR. Keep them inside indented code.
-  for (const key of ['added', 'settled', 'unverified']) {
+  // A renamed diagram appears only in lines, as a removal and addition.
+  for (const key of ['lines', 'added', 'settled', 'unverified']) {
+    const label = key === 'lines' ? 'change' : key
     for (const text of diff[key].slice(0, 10)) {
-      lines.push(`    ${key}: ${text.replace(/\s+/g, ' ').slice(0, 240)}`)
+      lines.push(`    ${label}: ${text.replace(/\s+/g, ' ').slice(0, 240)}`)
     }
     if (diff[key].length > 10) lines.push(`    … ${diff[key].length - 10} more`)
   }
