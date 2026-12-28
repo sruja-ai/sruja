@@ -26,6 +26,15 @@ const marked = (proposal: Record<string, unknown>) => markProposalEvidence(base,
 const evidenceOf = (one: Record<string, unknown>) => (one.nodes as { evidence?: unknown }[])[0]?.evidence
 
 describe('a value an agent proposed', () => {
+  it('keeps a resolved question and marks a proposed property using its key separately', () => {
+    const question = { origin: 'human' as const, certainty: 'verified' as const, confirmedBy: 'Sam',
+      reviewHistory: [{ state: 'verified' as const, by: 'Sam', at: '2026-01-01', note: 'Checked' }] }
+    const block = { ...node('svc', 'service', { '@question/2': true }), evidence: { '@question/1': question } }
+    const proposed = { ...block, props: { ...block.props, '@question/1': 1 } }
+    const result = markProposalEvidence(model([block], []), { nodes: [proposed], edges: [] })
+    expect(evidenceOf(result)).toEqual({ '@question/1': GENERATED, '@question/3': question })
+  })
+
   it('is marked generated when the block is new, whatever evidence the proposal claims', () => {
     const one = marked({ nodes: [{ id: 'new', type: 'service', name: 'New', props: { instances: 2 }, evidence: { instances: { origin: 'human', actor: 'the agent' } } }], edges: [] })
 

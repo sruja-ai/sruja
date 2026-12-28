@@ -856,6 +856,16 @@ describe('evidence in the inspector', () => {
     expect(said).toContain('aria-label="Confirm Instances" aria-disabled="true"')
   })
 
+  it('offers to confirm an assumed timeout without using the retry controls', () => {
+    const connection = { ...edge('svc1', 'db1', { timeoutMs: 2000 }), evidence: {
+      timeoutMs: { origin: 'human' as const, certainty: 'assumed' as const },
+    } }
+    const drawing = model([node('svc1', 'service'), node('db1', 'database')], [connection])
+    expect(show(drawing, { nodes: [], edges: [connection.id] })).toContain('aria-label="Confirm Timeout (ms)"')
+    useDiagram.getState().confirmEvidence(connection.id, 'timeoutMs')
+    expect(useDiagram.getState().model.edges[0]!.evidence?.timeoutMs?.certainty).toBe('verified')
+  })
+
   it('does the same for a property of a connection', () => {
     const guessed = model([node('svc1', 'service'), node('db1', 'database')], [{ ...edge('svc1', 'db1', { timeoutMs: 2000 }), evidence: { timeoutMs: { origin: 'generated', actor: 'agent', confidence: 0.4 } } }])
 

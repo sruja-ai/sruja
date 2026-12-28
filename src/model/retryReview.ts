@@ -5,13 +5,16 @@ export function retryCount(edge: ModelEdge): number | undefined {
   return typeof count === 'number' && Number.isSafeInteger(count) && count >= 0 ? count : undefined
 }
 
+// JSON Schema maxLength counts Unicode code points, including astral characters as one.
+function reviewText(value: unknown): boolean {
+  return value === undefined || (typeof value === 'string' && value.length <= 1000 && [...value].length <= 500)
+}
+
 export function reviewRecords(entry?: Evidence): EvidenceEvent[] {
   if (!Array.isArray(entry?.reviewHistory)) return []
   return entry.reviewHistory.filter(row => row && ['unknown', 'assumed', 'verified'].includes(row.state)
-    && (row.note?.length ?? 0) <= 500 && (row.source?.length ?? 0) <= 500
+    && reviewText(row.note) && reviewText(row.source)
     && typeof row.at === 'string' && typeof row.by === 'string'
-    && (row.note === undefined || typeof row.note === 'string')
-    && (row.source === undefined || typeof row.source === 'string')
     && (row.count === undefined || (Number.isSafeInteger(row.count) && row.count >= 0)))
 }
 

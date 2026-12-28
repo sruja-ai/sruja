@@ -1,4 +1,4 @@
-import { checkedRetries } from './retryReview.ts'
+import { checkedRetries, designQuestionKey } from './retryReview.ts'
 import { isRecord } from './guards.ts'
 import type { Evidence, EvidenceRecord, JsonValue, Model } from './types.ts'
 
@@ -31,7 +31,7 @@ export function evidenceAfterChange(evidence: EvidenceRecord | undefined, change
   if (evidence === undefined) return undefined
   const next: EvidenceRecord = {}
   for (const [key, entry] of Object.entries(evidence)) {
-    if (key === 'retries' && entry.certainty && (changed.includes(key) || removed.includes(key))) {
+    if (!designQuestionKey(key) && entry.certainty && (changed.includes(key) || removed.includes(key))) {
       next[key] = { origin: 'human', certainty: removed.includes(key) ? 'unknown' : 'assumed',
         ...(entry.reviewHistory && { reviewHistory: entry.reviewHistory }) }
       continue
@@ -106,19 +106,22 @@ export function withNormalizedEvidenceKeys(model: Model): Model {
  * evidence even when its value was implicit. Both are saved together.
  */
 export function confirmEvidence(model: Model, targetId: string, key: string, by: string, at: string, defaultValue?: JsonValue): Model {
-  const confirm = (entry: Evidence): Evidence => ({ ...entry, confirmedBy: by, confirmedAt: at })
+  const confirm = (entry: Evidence): Evidence => ({
+    ...entry, confirmedBy: by, confirmedAt: at,
+    ...(entry.certainty && { certainty: 'verified', reviewHistory: [...(entry.reviewHistory ?? []), { state: 'verified', by, at }] }),
+  })
   let confirmed = false
   const nodes = model.nodes.map((node) => {
     if (node.id !== targetId) return node
     const entry = node.evidence?.[key] ?? (defaultValue === undefined ? undefined : { origin: 'human' })
-    if (entry === undefined || entry.certainty || isConfirmed(entry)) return node
+    if (entry === undefined || (entry.certainty && designQuestionKey(key)) || isConfirmed(entry)) return node
     const props = node.props[key] === undefined && defaultValue !== undefined ? { ...node.props, [key]: defaultValue } : node.props
     confirmed = true
     return { ...node, props, evidence: { ...node.evidence, [key]: confirm(entry) } }
   })
   const edges = model.edges.map((edge) => {
     const entry = edge.evidence?.[key]
-    if (edge.id !== targetId || entry === undefined || entry.certainty) return edge
+    if (edge.id !== targetId || entry === undefined || (entry.certainty && (key === 'retries' || designQuestionKey(key) || isConfirmed(entry)))) return edge
     confirmed = true
     return { ...edge, evidence: { ...edge.evidence, [key]: confirm(entry) } }
   })
