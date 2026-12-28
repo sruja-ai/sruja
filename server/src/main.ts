@@ -76,7 +76,8 @@ const records = shareRecords(firestoreShareDb(firestore))
 // backups are in (live/liveStorage.ts). Read the deployment notes in the README before turning it on.
 const storage = liveStorage(process.env)
 if (process.env.LIVE_SESSIONS === 'true' && !storage.enabled) console.error(storage.trouble)
-// Without a session to verify a sign-in, every socket is refused.
+// Without a session to verify a sign-in, every socket is refused. Control of the drawing may be let to one reader at a
+// time only with LIVE_CONTROL (live/liveControlRoom.ts): off, the owner alone writes, and nothing is said of it.
 const live = storage.enabled
   ? liveSessions({
       db: firestoreLiveDb(new Firestore({ databaseId: storage.database })),
@@ -84,6 +85,7 @@ const live = storage.enabled
       records,
       verifyFirebase: session?.verifyFirebase ?? (async () => null),
       allowedOrigins: allowed,
+      control: process.env.LIVE_CONTROL === 'true',
     })
   : undefined
 const env: Omit<Env, 'clientAddress'> = {
@@ -100,6 +102,9 @@ const env: Omit<Env, 'clientAddress'> = {
   // Live sessions answer no socket and no `/live` path until they run: the switch alone is not enough.
   LIVE_SESSIONS: storage.enabled,
   LIVE: live,
+  // Turn on only after the client that understands control of the drawing is published (#1193) and an independent
+  // access review has passed. See the README.
+  LIVE_CONTROL: process.env.LIVE_CONTROL === 'true',
   // Do not roll back past the revision that added feedback: an earlier one drops `threadIds`. See the README.
   FEEDBACK_WRITES: true,
   // Turn on only once no revision from before reviews can run, and the TTL and the index on reviews are active. See the README.

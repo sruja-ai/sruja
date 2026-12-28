@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { ViewerList } from '../../../src/io/liveSession.ts'
+import { LIVE_LIMITS, type ViewerList } from '../../../src/io/liveSession.ts'
 import type { Room } from './liveAdmit.ts'
 import { mayStay, type CatchUpHost } from './liveCatchUp.ts'
 import { LIVE_COLLECTION, isRunning } from './liveRecords.ts'
@@ -40,7 +40,7 @@ export function viewerReports(hub: CatchUpHost, track: (work: Promise<void>) => 
       const entry: Entry = { key: createHash('sha256').update(session.id).update(who.uid).digest('hex') }
       const name = who.displayName?.trim()
       // One private tab keeps this account private across all instances.
-      if ((!previous || previous.name) && peer.showName && name && !name.includes('@') && name.length <= 80) entry.name = name
+      if ((!previous || previous.name) && peer.showName && name && !name.includes('@') && name.length <= LIVE_LIMITS.labelChars) entry.name = name
       readers.set(who.uid, entry)
     }
     const at = hub.now()
