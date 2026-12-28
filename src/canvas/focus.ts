@@ -320,16 +320,22 @@ export function withoutZoomingIn(zoom: number): { minZoom: number; maxZoom: numb
 }
 
 /**
- * Where a first fit could not show the whole drawing, React Flow has kept the room at the foot of the canvas and let the
- * top of the drawing go under what stands at its head: the Add button and the way into a talk. Moves the view down, without
- * zooming, until the top of the drawing has the room a fit leaves there: a drawing is read from its top.
+ * The one view a drawing opens at where a first fit could not show all of it: the fit at its floor of zoom, moved down
+ * without zooming until the top of the drawing has the room a fit leaves at the head of the canvas, where the Add button
+ * and the way into a talk stand. A drawing is read from its top. Set once, before the blocks are shown: a fit asked for
+ * after them lands a frame later and moves the view under the person's eyes. Null with nothing drawn or no canvas on the
+ * page (as in a test).
  */
-export function showFromTheTop(flow: ReactFlowInstance): void {
+export function firstFitFromTheTop(flow: ReactFlowInstance): Viewport | null {
+  const element = flowElement()
   const ids = flow.getNodes().map((node) => node.id)
-  if (!flowElement() || ids.length === 0) return
-  const { x, y, zoom } = flow.getViewport()
-  const shift = headRoom(withFootRoom(FIT_ROOM)) - (flow.getNodesBounds(ids).y * zoom + y)
-  if (shift > 0) void flow.setViewport({ x, y: y + shift, zoom })
+  if (!element || ids.length === 0) return null
+  const { minZoom, maxZoom } = firstFitOptions(false)
+  const room = withFootRoom(FIT_ROOM)
+  const bounds = flow.getNodesBounds(ids)
+  const fitted = getViewportForBounds(bounds, element.clientWidth, element.clientHeight, minZoom ?? ZOOM_LIMITS.min, maxZoom ?? ZOOM_LIMITS.max, room)
+  const shift = headRoom(room) - (bounds.y * fitted.zoom + fitted.y)
+  return shift > 0 ? { ...fitted, y: fitted.y + shift } : fitted
 }
 
 /** Reveal a selection or the full scene without magnifying an overview. */
