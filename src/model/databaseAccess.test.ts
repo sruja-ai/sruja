@@ -3,7 +3,7 @@ import { addDecision, supersedeDecision } from './decisions.ts'
 import { previewDatabaseAccess, type DatabaseAccessBinding } from './databaseAccess.ts'
 import { removeElements, updateBlock } from './ops.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import type { Model, ModelEdge, ModelNode } from './types.ts'
+import type { Decision, Model, ModelEdge, ModelNode } from './types.ts'
 
 /*
  * The pure check behind #1124: one accepted decision bound to a permitted service and the one
@@ -229,6 +229,17 @@ describe('the database access of one bound decision (#1124)', () => {
     ])
   })
 
+  it('does not decide from a decision whose standing is not the accepted one', () => {
+    const recorded = decided([edge(REPORTING, PAYMENTS_DB, { interaction: 'writes' })])
+    const withdrawn = { ...recorded, decisions: [{ id: 'd1', target: PAYMENTS_DB, statement: 'Only Payments may directly access the Payments DB.', status: 'withdrawn' }] as unknown as Decision[] }
+    const preview = previewDatabaseAccess(withdrawn, DIAGRAM, bind())
+
+    expect(preview.standing).toBe('unresolved')
+    expect(preview.coverage).toEqual([])
+    expect(preview.violations).toEqual([])
+    expect(preview.unknowns).toEqual([{ reason: 'decision-not-accepted', referenceId: 'd1' }])
+  })
+
   it('renaming the bound blocks leaves the check on the same ids', () => {
     const edges = [edge(REPORTING, PAYMENTS_DB, { interaction: 'reads' })]
     const before = previewDatabaseAccess(decided(edges), DIAGRAM, bind())
@@ -280,6 +291,41 @@ describe('the database access of one bound decision (#1124)', () => {
     expect(preview.violations).toEqual([])
     expect(preview.unknowns).toEqual([
       { reason: 'node-duplicated', edgeId: 'rpt-db', referenceId: REPORTING },
+      { reason: 'no-applicable-access' },
+    ])
+  })
+
+  it('does not decide from two connections into the database that share one id', () => {
+    const drawn = decided([
+      edge(PAYMENTS, PAYMENTS_DB, { interaction: 'reads' }, 'shared'),
+      edge(REPORTING, PAYMENTS_DB, { interaction: 'writes' }, 'shared'),
+    ])
+    const preview = previewDatabaseAccess(drawn, DIAGRAM, bind())
+
+    // One id names an allowed and a violating access: neither is a finding to point at.
+    expect(preview.standing).toBe('unresolved')
+    expect(preview.coverage).toEqual([])
+    expect(preview.violations).toEqual([])
+    expect(preview.unknowns).toEqual([
+      { reason: 'edge-id-duplicated', edgeId: 'shared' },
+      { reason: 'edge-id-duplicated', edgeId: 'shared' },
+      { reason: 'no-applicable-access' },
+    ])
+  })
+
+  it('rejects a relevant connection id claimed elsewhere, and a blank one', () => {
+    const drawn = decided([
+      edge(REPORTING, PAYMENTS_DB, { interaction: 'writes' }, 'rpt-db'),
+      edge(REPORTING, 'db-other', { interaction: 'reads' }, 'rpt-db'),
+      edge(PAYMENTS, PAYMENTS_DB, { interaction: 'reads' }, '   '),
+    ])
+    const preview = previewDatabaseAccess(drawn, DIAGRAM, bind())
+
+    expect(preview.standing).toBe('unresolved')
+    expect(preview.violations).toEqual([])
+    expect(preview.unknowns).toEqual([
+      { reason: 'edge-id-duplicated', edgeId: 'rpt-db' },
+      { reason: 'edge-id-blank' },
       { reason: 'no-applicable-access' },
     ])
   })

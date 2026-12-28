@@ -6,21 +6,16 @@ import type { Model, ModelNode } from './types.ts'
 
 /*
  * One accepted decision bound to the pair of stable ids it speaks about (#1124): the one service
- * that may reach straight into one database, and that database. A lead records the decision first
- * and binds the two ids after; this check then reads the drawing and says what the binding means
- * there, before any code exists. It is pure: nothing is saved, no rule is registered, nothing is
- * drawn, and the model it reads is never changed.
+ * that may reach straight into one database, and that database. This check reads the drawing and
+ * says what the binding means there, before any code exists. It is pure: nothing is saved, no rule
+ * is registered, nothing is drawn, and the model it reads is never changed.
  *
- * The check reads stable ids only, so renaming a block never moves it and reusing a display name
- * never retargets it. The bound caller must be a kind of service and the bound store a kind of
- * database, as core and the drawing's own types say; one id bound to both roles, or a bound block
- * of another kind, leaves the check unresolved instead of quietly checking the wrong thing. A
- * superseded decision is not followed to its successor on its own: a person binds the replacement
- * explicitly. Whatever the drawing does not settle comes back as an unknown, never as a clear
- * result: a reference the drawing does not have or carries twice, a connection into the database
- * that does not say whether it reaches the data, an arrow whose direction names the database as
- * the acting end, an access from a caller no one block defines, a binding written for another
- * version, or a check with nothing to cover at all.
+ * Stable ids only, so renames and reused display names never move it, and the binding is held to
+ * what it names: the permitted caller must be a kind of service, the guarded store a kind of
+ * database, and one id cannot be both. Whatever the drawing does not settle comes back as an
+ * unknown, never as a clear result — a reference that is missing, blank or claimed twice, a
+ * connection that does not say whether it reaches the data, a decision that is not the accepted
+ * one, a binding written for another version, or a check with nothing to cover.
  */
 
 /** The connections that say one block reaches into a store's data: a direct data access. */
@@ -84,16 +79,19 @@ export type DatabaseAccessUnknownReason =
   | 'unsupported-binding-version'
   | 'same-service-and-database'
   | 'decision-not-found'
-  | 'decision-superseded'
   | 'decision-duplicated'
+  | 'decision-not-accepted'
+  | 'decision-superseded'
   | 'service-not-found'
   | 'database-not-found'
   | 'unsupported-service-type'
   | 'unsupported-database-type'
   | 'node-duplicated'
-  | 'caller-not-found'
+  | 'edge-id-blank'
+  | 'edge-id-duplicated'
   | 'connection-unclassified'
   | 'direction-ambiguous'
+  | 'caller-not-found'
   | 'no-applicable-access'
 
 /** One part of the check the drawing does not settle, with the connection or reference it is about. */
@@ -125,23 +123,20 @@ const soleOf = <T>(entries: readonly T[]): T | undefined => (entries.length === 
 
 /**
  * Reads one version-1 binding against the drawing: the direct reads, writes and reads-and-writes
- * into the bound database, and who makes each. Only the permitted service may make one, and any
- * other caller's is a violation. A connection into the database that does not say whether it
- * reaches the data, and one whose direction names the database as the acting end, come back as
- * unknowns, as does an access from a caller no block defines or one two blocks claim. Connections
- * that do not run into the bound database — a call to the permitted service, an access into
- * another database, the database reaching outward — are out of scope.
+ * into the bound database, and who makes each. Only the permitted service may make one; any other
+ * caller's is a violation. Connections that do not run into the bound database — a call to the
+ * permitted service, an access into another database, the database reaching outward — are out of
+ * scope.
  *
- * Never comes back `holds` while a reference is missing or carried twice, the bound blocks are of
- * kinds the binding does not speak of or share one id, the decision is superseded, the binding is
- * written for another version, or nothing was checked at all; those come back as unknowns, with
- * nothing covered and nothing violated on their account.
+ * Never comes back `holds` while anything a finding would name is missing, blank or claimed twice,
+ * the bound decision is not the accepted one, or nothing was checked at all; those come back as
+ * unknowns, with nothing covered and nothing violated on their account.
  */
 export function previewDatabaseAccess(model: Model, diagramId: string, binding: DatabaseAccessBinding): DatabaseAccessPreview {
   if (binding.version !== 1) {
     return { standing: 'unresolved', coverage: [], violations: [], unknowns: [{ reason: 'unsupported-binding-version' }] }
   }
-  // One index of the drawing's blocks, so no reference or caller is answered by a scan of every node.
+  // One index of the drawing's blocks and one of its connection ids, so nothing is answered by a scan.
   const nodesById = new Map<string, ModelNode[]>()
   for (const node of model.nodes) {
     const same = nodesById.get(node.id)
@@ -149,13 +144,20 @@ export function previewDatabaseAccess(model: Model, diagramId: string, binding: 
     else same.push(node)
   }
   const nodesWithId = (id: string): readonly ModelNode[] => nodesById.get(id) ?? []
+  const edgeIds = new Map<string, number>()
+  for (const edge of model.edges) edgeIds.set(edge.id, (edgeIds.get(edge.id) ?? 0) + 1)
   const kinds = kindPacksOf(model)
 
   const unknowns: DatabaseAccessUnknown[] = []
   const decisions = withId(model.decisions ?? [], binding.decisionId)
+  const decision = soleOf(decisions)
   if (decisions.length === 0) unknowns.push({ reason: 'decision-not-found', referenceId: binding.decisionId })
-  else if (decisions.length > 1) unknowns.push({ reason: 'decision-duplicated', referenceId: binding.decisionId })
-  else if (decisions[0]?.status === 'superseded') unknowns.push({ reason: 'decision-superseded', referenceId: binding.decisionId })
+  else if (decision === undefined) unknowns.push({ reason: 'decision-duplicated', referenceId: binding.decisionId })
+  else if (decision.status !== 'accepted') {
+    unknowns.push(decision.status === 'superseded'
+      ? { reason: 'decision-superseded', referenceId: binding.decisionId }
+      : { reason: 'decision-not-accepted', referenceId: binding.decisionId })
+  }
 
   // One id bound to both roles is one block asked to guard and reach into itself; its kind is not asked.
   const shared = binding.serviceId === binding.databaseId
@@ -179,6 +181,15 @@ export function previewDatabaseAccess(model: Model, diagramId: string, binding: 
   for (const edge of model.edges) {
     // The database reaching outward, a line it holds with itself included, is no access into it.
     if (edge.to !== binding.databaseId || edge.from === binding.databaseId) continue
+    // A finding names the connection it is about, so an id that is blank or claimed twice names nothing.
+    if (typeof edge.id !== 'string' || edge.id.trim() === '') {
+      unknowns.push({ reason: 'edge-id-blank' })
+      continue
+    }
+    if ((edgeIds.get(edge.id) ?? 0) > 1) {
+      unknowns.push({ reason: 'edge-id-duplicated', edgeId: edge.id })
+      continue
+    }
     const interaction = interactionOf(edge)
     if (!DATA_ACCESS.includes(interaction)) {
       // A takes arrow runs into the database, but the sentence makes the database the one acting.
