@@ -1,4 +1,6 @@
 import { LiveCanvas, LiveNode, LiveEdge } from './LiveCanvas.tsx'
+import { LinkWords } from '../canvas/edges/linkWords.ts'
+import { LinkWordsCut } from '../canvas/LinkWordsCut.tsx'
 import { toFlowNodes, toFlowEdges } from '../canvas/toFlow.ts'
 import { routesOf } from '../canvas/routing.ts'
 import { severityLabel } from '../rules/severity.ts'
@@ -6,7 +8,7 @@ import { typeLabel } from '../packs/resolve.ts'
 import '../panels/inspector.css'
 import { Background, Controls, ReactFlow, ReactFlowProvider, useReactFlow, useViewportStore, getViewportForBounds } from '@xyflow/react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { absoluteOf, isGroup, storedOf } from '../model/groups.ts'
+import { absoluteOf, boundsOf, isGroup, rectOf, storedOf } from '../model/groups.ts'
 import type { Model } from '../model/types.ts'
 import { packsOfModel } from '../packs/appRegistry.ts'
 import { runRules } from '../rules/engine.ts'
@@ -78,6 +80,9 @@ function Drawing({ model }: { model: Model }) {
   const nodes = toFlowNodes(model, selection, findings, {}, packs)
   const routes = useMemo(() => routesOf(model, new Set(findings.map(row => row.targetId)), packs), [model, packs, findings])
   const edges = toFlowEdges(model, selection, {}, routes, findings)
+  const words = edges.flatMap(edge => edge.data?.route?.label ?? [])
+  const over = useMemo(() => boundsOf(model.nodes.map(node => rectOf(model, node.id))), [model])
+  const maskId = 'live-link-words'
   const choose = (id: string) => {
     setPick(id)
     setReview(!id)
@@ -85,14 +90,19 @@ function Drawing({ model }: { model: Model }) {
   return <>
     <div className="live-view__canvas">
       {nodes.length === 0 ? <p>Waiting for the first block…</p> :
-        <LiveCanvas model={model} packs={packs}><ReactFlow nodes={nodes} edges={edges} nodeTypes={liveNodeTypes} edgeTypes={liveEdgeTypes} minZoom={0.001} maxZoom={3}
-          nodesDraggable={false} nodesConnectable={false} edgesReconnectable={false}
-          deleteKeyCode={null} onPaneClick={() => choose('')}
-          onNodeClick={(_, node) => choose(node.id)} onEdgeClick={(_, edge) => choose(edge.id)}>
-          <FrameDrawing model={model} />
-          <Background gap={24} size={1.25} color="var(--grid-dot)" />
-          <Controls showInteractive={false} />
-        </ReactFlow></LiveCanvas>}
+        <LiveCanvas model={model} packs={packs}>
+          <LinkWords.Provider value={words.length ? maskId : null}>
+            <ReactFlow nodes={nodes} edges={edges} nodeTypes={liveNodeTypes} edgeTypes={liveEdgeTypes} minZoom={0.001} maxZoom={3}
+              nodesDraggable={false} nodesConnectable={false} edgesReconnectable={false}
+              deleteKeyCode={null} onPaneClick={() => choose('')}
+              onNodeClick={(_, node) => choose(node.id)} onEdgeClick={(_, edge) => choose(edge.id)}>
+              <FrameDrawing model={model} />
+              <Background gap={24} size={1.25} color="var(--grid-dot)" />
+              <Controls showInteractive={false} />
+            </ReactFlow>
+          </LinkWords.Provider>
+          <LinkWordsCut over={over} words={words} id={maskId} />
+        </LiveCanvas>}
     </div>
     <aside className="inspector live-view__details" aria-label="Live details">
       <div className="inspector__head">

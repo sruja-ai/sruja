@@ -64,7 +64,8 @@
   border-radius: var(--radius-l);
 }
 .live-view .finding__main { cursor: pointer; }
-.live-view .finding > p { padding: var(--space-8); }
+.live-view .finding > p, .live-view .finding > button { margin: var(--space-8); }
+.live-view__canvas .react-flow__node-group { border: none; }
 .live-view .live-view__canvas { background: var(--canvas); }
 @media (width < 680px) {
   .live-view {
