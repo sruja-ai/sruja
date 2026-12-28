@@ -1,6 +1,12 @@
 import { TRAVEL_MS } from '../../model/playback.ts'
 import type { LinkFlowEdge } from '../toFlow.ts'
 
+// SVG time starts when the canvas opens. Start each newly mounted step on its own
+// clock, without restarting it when the same step renders again.
+function startMotion(motion: SVGAnimateMotionElement | null) {
+  motion?.beginElement()
+}
+
 /** The editor and embedded player follow the same route, including replies, timeouts and retries. */
 export function TravelDot({ going, d }: { going: NonNullable<NonNullable<LinkFlowEdge['data']>['going']>; d: string }) {
   return (
@@ -9,6 +15,8 @@ export function TravelDot({ going, d }: { going: NonNullable<NonNullable<LinkFlo
           its clock filling beside the words. Trying again, the dot goes out, comes back a little, and goes once more. A step
           that turns back at a breaker goes out and is sent back at once, with the break marked beside the words. */}
       <animateMotion
+        ref={startMotion}
+        begin="indefinite"
         dur={`${TRAVEL_MS / 1000}s`}
         repeatCount={going === 'timeout' ? 1 : 'indefinite'}
         path={d}
