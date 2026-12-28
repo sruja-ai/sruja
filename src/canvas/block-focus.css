@@ -1,0 +1,111 @@
+/* ---------- The way back from single-block focus ---------- */
+
+.canvas-block-focus {
+  position: absolute;
+  /* Between the zoom controls at the left and the same room at the right, so a long name is shortened before it reaches them. */
+  --focus-pill-start: calc(var(--space-40) * 2);
+  --focus-pill-end: calc(var(--space-40) * 2);
+  left: var(--focus-pill-start);
+  right: var(--focus-pill-end);
+  bottom: var(--space-20);
+  margin-inline: auto;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  width: fit-content;
+  max-width: calc(100% - var(--focus-pill-start) - var(--focus-pill-end));
+  padding: var(--space-4) var(--space-10);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--panel);
+  color: var(--ink-700);
+  font-size: var(--text-s);
+  box-shadow: var(--shadow-m);
+}
+
+.canvas-block-focus__words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-block-focus__words strong {
+  color: var(--ink-900);
+}
+
+.canvas-block-focus__show-all {
+  flex: none;
+  min-height: var(--space-24);
+  padding: var(--space-4) var(--space-10);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-s);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: var(--text-s);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.canvas-block-focus__show-all:hover {
+  background: var(--accent);
+  color: var(--on-high);
+}
+
+.canvas-block-focus__key {
+  flex: none;
+}
+
+/* The offer to fit the diagram and the hint of a tool stand in the same place, so this one goes above them. */
+.canvas:has(> :is(.canvas-fitall, .tool-hint)) .canvas-block-focus {
+  bottom: calc(var(--space-32) * 2);
+}
+
+@media (pointer: coarse) {
+  .canvas-block-focus {
+    bottom: calc(var(--space-32) * 2);
+    padding-right: var(--space-4);
+  }
+
+  .canvas:has(> :is(.canvas-fitall, .tool-hint)) .canvas-block-focus {
+    bottom: calc(var(--space-32) * 4);
+  }
+
+  .canvas-block-focus__show-all {
+    min-width: var(--space-44);
+    min-height: var(--space-44);
+  }
+
+  .canvas-block-focus__key {
+    display: none;
+  }
+}
+
+/* The key and the small map take the foot of the canvas, so with either this goes to the top, under the play button. */
+.canvas:has(> .legend:not([hidden])) .canvas-block-focus,
+.canvas:has(.react-flow__minimap) .canvas-block-focus {
+  top: calc(var(--space-32) * 2);
+  bottom: auto;
+}
+
+/* The review panel floats over the right of the canvas here. */
+@media (width < 1180px) {
+  .app__body:has(> .inspector) .canvas-block-focus {
+    --focus-pill-end: calc(var(--panel-w) + var(--space-16));
+  }
+}
+
+/* The review panel covers the whole canvas here, so there is no room to make beside it. */
+@media (width < 900px) {
+  .app__body:has(> .inspector) .canvas-block-focus {
+    --focus-pill-end: var(--space-16);
+  }
+}
+
+@media (width < 600px) {
+  .canvas-block-focus {
+    --focus-pill-end: var(--space-16);
+  }
+}

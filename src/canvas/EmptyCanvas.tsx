@@ -51,10 +51,17 @@ export function EmptyCanvas() {
   const tryReview = async (keyboard: boolean) => {
     const orders = samples[0]
     if (!orders) return
-    const opened = await openExample(orders)
-    if (opened === 'refused') return
     // The review covers the canvas on a phone, so the diagram is shown first and the status line leads to its questions.
-    if (compactReviewWindow()) {
+    const compact = compactReviewWindow()
+    const { reviewMarks } = useUi.getState()
+    // Set before the example opens, so its first fit already leaves room for the review.
+    if (!compact) useUi.setState({ reviewMarks: true })
+    const opened = await openExample(orders)
+    if (opened === 'refused') {
+      useUi.setState({ reviewMarks })
+      return
+    }
+    if (compact) {
       if (keyboard) requestAnimationFrame(() => document.getElementById('review-trigger')?.focus())
       return
     }

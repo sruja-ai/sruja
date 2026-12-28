@@ -8,7 +8,8 @@ type Controller = ReturnType<typeof import('./floatingLabels.ts').createLowZoomC
 /**
  * Tracks zoom on the canvas element via `--zoom` and `data-zoom-detail` (with hysteresis at
  * 55%/62%) without re-rendering nodes. Loads label fitting and floating labels lazily on first
- * entry to low zoom, retrying only on the next entry if a load does not complete.
+ * entry to low zoom, retrying only on the next entry if a load does not complete. Calls `onZoomedOut`
+ * only when the threshold is crossed; it must keep its identity between renders.
  */
 export function useZoomDetail(
   surface: RefObject<HTMLDivElement | null>,
@@ -16,6 +17,7 @@ export function useZoomDetail(
   flow: ReactFlowInstance,
   nodes: unknown,
   blockFocused: boolean,
+  onZoomedOut: (zoomedOut: boolean) => void,
 ) {
   const detail = useRef<ZoomDetail>('full')
   const controller = useRef<Controller | null>(null)
@@ -52,6 +54,7 @@ export function useZoomDetail(
       const next: ZoomDetail = detail.current === 'full' ? (zoom < 0.55 ? 'low' : 'full') : (zoom >= 0.62 ? 'full' : 'low')
       const changed = next !== detail.current
       detail.current = next
+      if (changed) onZoomedOut(next === 'low')
       if (next === 'low') {
         if (changed) loadFailed.current = false
         el.setAttribute('data-zoom-detail', 'low')
@@ -71,7 +74,7 @@ export function useZoomDetail(
         })
       }
     },
-    [surface, flow, ensureController],
+    [surface, flow, ensureController, onZoomedOut],
   )
 
   useEffect(() => {

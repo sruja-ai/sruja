@@ -182,6 +182,15 @@ Real systems, each drawn to find what the app could not say, are in [`examples/`
 each as the file the app keeps. [The evaluation](docs/evaluation/SUMMARY.md) says what drawing them
 showed, what was changed because of it, and what the app still cannot say.
 
+## Sruja, drawn in Sruja
+
+[![How Sruja works: the web app, the command line and the share service, with the outside services they use.](docs/images/sruja-architecture.png)](https://app.sruja.ai/?example=sruja)
+
+[Open it in Sruja](https://app.sruja.ai/?example=sruja) or [go through it step by step](https://app.sruja.ai/?example=sruja&present=1).
+The web app, the command line and the share service open to show their parts, and three flows follow
+sharing, signing in and accepting a coding agent's suggestion. Press **Questions** to see what the
+review still asks about our own design. The file is [`architecture/system.json`](architecture/system.json).
+
 ## How the code is arranged
 
 The model, rules and packs are plain TypeScript, kept separate from the React interface. The [developer notes](docs/development.md) have the code map and the reason for each package.

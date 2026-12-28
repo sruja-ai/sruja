@@ -13,7 +13,7 @@ const frames = []
 let easing
 
 function fakePage(mode = 'instant') {
-  const state = { ready: false, present: false, opened: false, step: 0, zoom: ZOOMS[0], target: ZOOMS[0], hold: 0 }
+  const state = { ready: false, present: false, opened: false, playing: false, step: 0, zoom: ZOOMS[0], target: ZOOMS[0], hold: 0 }
   const count = () => `${Math.min(state.step + 1, ZOOMS.length)}/${ZOOMS.length}`
   const advance = () => {
     if (mode === 'restless') { state.zoom += 0.013; return }
@@ -65,7 +65,9 @@ function fakePage(mode = 'instant') {
     },
     keyboard: {
       press: async (key) => {
-        if (key === 'Space') state.step = Math.min(state.step + 1, ZOOMS.length - 1)
+        // Space plays or pauses the talk; Enter goes on to the next step.
+        if (key === 'Space') state.playing = !state.playing
+        if (key === 'Enter') state.step = Math.min(state.step + 1, ZOOMS.length - 1)
         if (key === 'Escape') {
           if (!state.present) throw new Error('Escape put away a talk that was not on show')
           state.present = false
@@ -88,6 +90,8 @@ function fakePage(mode = 'instant') {
       innerText: async () => count(),
       boundingBox: async () => ({ x: 0, y: 10, width: 1440, height: 60 }),
       evaluate: async (read) => read({ '.present__caption': caption, '#present-scenario': scenario }[selector] ?? ticks),
+      // The bar's Play button, named Pause while the talk plays.
+      getByRole: (_kind, { name }) => ({ count: async () => (name === (state.playing ? 'Pause' : 'Play') ? 1 : 0) }),
     }),
     getByRole: (kind, { name }) => ({
       isVisible: async () => false,

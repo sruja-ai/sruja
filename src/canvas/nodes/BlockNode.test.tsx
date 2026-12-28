@@ -157,7 +157,7 @@ describe('the words beside a presented step (whole-PR review)', () => {
 describe('fact states on a block (#938)', () => {
   beforeEach(async () => {
     useDiagram.setState(createInitialState(), true)
-    useUi.setState({ questionTip: null, presenting: null })
+    useUi.setState({ questionTip: null, presenting: null, reviewMarks: true })
   })
 
   it('shows no mark for confirmed facts or plain values without evidence', async () => {
@@ -228,6 +228,8 @@ describe('fact states on a block (#938)', () => {
     )
     useUi.setState({ presenting: { flowId: 'f1', index: 0, away: null } })
     const html = drawn(null, 'svc')
+    // The audience reads what the block is, as in the clean view, even when the review is on.
+    expect(html).toContain('<span class="block__line">Service</span>')
     expect(html).not.toContain('block--assumed')
     expect(html).not.toContain('block__fact-assumed')
     expect(html).not.toContain('block__fact-unknown')

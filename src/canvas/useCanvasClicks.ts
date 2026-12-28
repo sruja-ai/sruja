@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import type { MouseEvent as ReactMouseEvent } from 'react'
 import { childOfBlock } from '../io/systems.ts'
 import { isNote } from '../model/notes.ts'
@@ -11,7 +12,7 @@ import { connectClick } from './connectTool.ts'
 /** Long enough for the second press of a double-click to land on the block rather than on the panel that would cover it. */
 const DOUBLE_CLICK_WAIT = 300
 
-let propertiesTimer: ReturnType<typeof setTimeout> | undefined
+let clickTimer: ReturnType<typeof setTimeout> | undefined
 
 /**
  * Shows the properties of a clicked block or connection where the panel floats over the canvas and is hidden. Where a
@@ -19,7 +20,7 @@ let propertiesTimer: ReturnType<typeof setTimeout> | undefined
  * diagram, left more than one thing selected, or the reader has opened the panel since.
  */
 function openPropertiesOf(id: string, awaitDoubleClick: boolean): void {
-  clearTimeout(propertiesTimer)
+  clearTimeout(clickTimer)
   if (!narrowWindow()) return
   const open = () => {
     const { selected, renaming, presenting, recording, panelOpen, panelsChosen } = useUi.getState()
@@ -28,15 +29,36 @@ function openPropertiesOf(id: string, awaitDoubleClick: boolean): void {
     // Not a lasting choice: a saved open panel would cover the diagram on the next visit.
     useUi.setState({ panelOpen: true, tab: 'properties', panelsChosen: { ...panelsChosen, panel: false } })
   }
-  if (awaitDoubleClick) propertiesTimer = setTimeout(open, DOUBLE_CLICK_WAIT)
+  if (awaitDoubleClick) clickTimer = setTimeout(open, DOUBLE_CLICK_WAIT)
   else open()
+}
+
+/**
+ * Returns to the full diagram after a click on the block it is already faded around. Where a double-click has a meaning of
+ * its own it waits for it, and then does nothing if the click began a rename or the selection has changed since.
+ */
+function clearFocusOnRepeatClick(id: string, awaitDoubleClick: boolean): void {
+  clearTimeout(clickTimer)
+  const clear = () => {
+    const { selected, renaming, select } = useUi.getState()
+    if (selected.nodes.length === 1 && selected.nodes[0] === id && renaming === null) select({})
+  }
+  if (awaitDoubleClick) clickTimer = setTimeout(clear, DOUBLE_CLICK_WAIT)
+  else clear()
 }
 
 /**
  * What a click on the canvas does: a right click opens the menu of what it was on, and a click on a block goes on with a
  * presentation, adds a step while recording, joins blocks with the connect tool, or opens its properties in a narrow window.
+ * A click on `fadedAround`, the block the rest of the diagram is faded around, returns to the full diagram.
  */
-export function useCanvasClicks() {
+export function useCanvasClicks(fadedAround: string | null = null) {
+  // React Flow selects a block before it reports the click, so whether the block was already focused is read at the press.
+  const fadedAroundAtPress = useRef<string | null>(null)
+  const onPointerDownCapture = () => {
+    fadedAroundAtPress.current = fadedAround
+  }
+
   // A right click selects what it was on, unless it is part of what is already selected, and opens the menu there.
   const openMenu = (event: Pick<MouseEvent, 'clientX' | 'clientY' | 'preventDefault'>, target: 'node' | 'edge' | 'pane', id?: string) => {
     event.preventDefault()
@@ -69,10 +91,15 @@ export function useCanvasClicks() {
       return
     }
     if (ui.tool === 'connect' && !ui.viewOnly) connectClick(node.id)
-    else openPropertiesOf(node.id, !ui.viewOnly || hasInside())
+    else {
+      const awaitDoubleClick = !ui.viewOnly || hasInside()
+      // The second click of a double-click is not a repeat: its first click may be what focused the block.
+      if (fadedAroundAtPress.current === node.id && !(event.detail > 1)) clearFocusOnRepeatClick(node.id, awaitDoubleClick)
+      else openPropertiesOf(node.id, awaitDoubleClick)
+    }
   }
 
   const onEdgeClick = (_event: ReactMouseEvent, edge: { id: string }) => openPropertiesOf(edge.id, false)
 
-  return { openMenu, onNodeClick, onEdgeClick }
+  return { openMenu, onPointerDownCapture, onNodeClick, onEdgeClick }
 }

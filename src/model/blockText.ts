@@ -56,8 +56,17 @@ export function wordsHeight(lines: BlockLines): number {
 
 /** How tall a block has to be to show these lines. Never less than the smallest a block is. */
 export function blockHeight(lines: BlockLines, shape: BlockShape = 'card', locked = false): number {
-  const inset = shape !== 'card' && (locked || shape === 'cylinder') ? CYLINDER_RIM : 0
-  return Math.max(DEFAULT_SIZE.h, Math.ceil((2 * PADDING + wordsHeight(lines)) / 2) * 2 + 2 * inset)
+  return Math.max(DEFAULT_SIZE.h, Math.ceil((2 * PADDING + wordsHeight(lines)) / 2) * 2 + 2 * insetOf(shape, locked))
+}
+
+/** How many lines fit under the name in a block of this height without making it taller. */
+export function linesUnderName(name: readonly string[], height: number, shape: BlockShape = 'card', locked = false): number {
+  const room = height - 2 * insetOf(shape, locked) - 2 * PADDING - name.length * NAME.line - BETWEEN
+  return Math.min(SUMMARY.most, Math.max(0, Math.floor(room / SUMMARY.line)))
+}
+
+function insetOf(shape: BlockShape, locked: boolean): number {
+  return shape !== 'card' && (locked || shape === 'cylinder') ? CYLINDER_RIM : 0
 }
 
 /** The width a new block starts at: wide enough for its longest line on one line, and no wider than the widest. */
