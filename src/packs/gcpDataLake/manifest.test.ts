@@ -6,7 +6,7 @@ import type { Route } from '../../canvas/routing.ts'
 import { blockHeight, blockLines } from '../../model/blockText.ts'
 import { boundsOf, rectOf } from '../../model/groups.ts'
 import type { Rect } from '../../model/groups.ts'
-import { bandsOf, layerAt } from '../../model/layers.ts'
+import { bandsOf, layerAt, nodesInBands } from '../../model/layers.ts'
 import { addConnection } from '../../model/ops.ts'
 import type { Point } from '../../model/ops.ts'
 import { describeConnection } from '../../model/connections.ts'
@@ -199,6 +199,13 @@ describe('the sample diagram', () => {
     for (const [at, band] of bands.entries()) for (const other of bands.slice(at + 1)) expect(over(band, other), `${band.layer.id} and ${other.layer.id}`).toBe(false)
     const names = bandLabels(bands)
     for (const [at, name] of names.entries()) for (const other of names.slice(at + 1)) expect(over(name, other)).toBe(false)
+
+    // No name is written under a block either: where the first block of a column covers the corner the name goes in, as
+    // Dataflow does in processing, the name goes under it.
+    const blocks = nodesInBands(sample).map((node) => rectOf(sample, node.id))
+    const clear = bandLabels(bands, blocks)
+    for (const name of clear) for (const block of blocks) expect(over(name, block), `${name.x},${name.y}`).toBe(false)
+    expect(clear.find((_, at) => bands[at]?.layer.id === 'processing')?.y).toBe(217)
 
     // The corner over the sources is the top band's. A block dragged there goes to governance; one dragged just under it, to the sources.
     expect(layerAt(sample, 'looker', { x: 30, y: 0 })).toBe('governance')

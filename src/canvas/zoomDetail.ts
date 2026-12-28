@@ -3,6 +3,9 @@
  * zoom step. Nothing here is saved in the diagram or read by exports.
  */
 
+import { boxesOverlap, crossesBoxEdge } from './labelBoxes.ts'
+import type { LabelBox } from './labelBoxes.ts'
+
 export type ZoomDetail = 'full' | 'low'
 
 /** Zoom level below which secondary canvas detail hides (below the 0.6 readable-fit floor). */
@@ -130,9 +133,6 @@ function textWidthMeasurer(fontFamily: string, fontWeight: string, letterSpacing
   }
 }
 
-/** Screen or canvas rectangle used for low-zoom overlap checks. */
-export type LabelBox = { x: number; y: number; w: number; h: number }
-
 export type BlockNameCandidate = {
   id: string
   /** Number of connections touching this block; higher wins when two names compete. */
@@ -149,15 +149,6 @@ export type BlockNameCandidate = {
 
 export type BlockNameChoice = {
   wrap: boolean
-}
-
-export function boxesOverlap(a: LabelBox, b: LabelBox, pad = 0): boolean {
-  return !(
-    a.x + a.w + pad <= b.x ||
-    b.x + b.w + pad <= a.x ||
-    a.y + a.h + pad <= b.y ||
-    b.y + b.h + pad <= a.y
-  )
 }
 
 /**
@@ -213,7 +204,10 @@ export function selectVisibleBlockNames(
  * Updates low-zoom name visibility and sizing directly on the DOM inside `surface` in two phases
  * (measure all rects first, then write all attributes/styles) so panning and zooming avoid layout
  * thrashing. Group titles and blocker badges are obstacles; block names that cannot appear
- * without overlap are hidden and fall back to their centred type icon.
+ * without overlap are hidden and fall back to their centred type icon. A group name floats above
+ * its top border unless that would cover a group name already placed or cross the edge of another
+ * group, as a zone's would its lake's or the bottom of the zone above it: then it stays inside the
+ * group (`data-title-inside`).
  */
 export function applyLowZoomLabels(
   surface: HTMLElement,
@@ -228,6 +222,7 @@ export function applyLowZoomLabels(
       el.removeAttribute('data-name-hidden')
       el.removeAttribute('data-name-shown')
       el.removeAttribute('data-name-wrap')
+      el.removeAttribute('data-title-inside')
       el.style.removeProperty('--low-zoom-font')
     }
     for (const el of blocks) {
@@ -255,34 +250,45 @@ export function applyLowZoomLabels(
     h: rect.height,
   })
 
-  const groupWrites: Array<{ el: HTMLElement; fit: LowZoomFit }> = []
+  const groupWrites: Array<{ el: HTMLElement; fit: LowZoomFit; inside: boolean }> = []
   const obstacles: LabelBox[] = []
+  const placedTitles: LabelBox[] = []
 
-  for (const el of groups) {
+  // groups is a NodeList, which has no flatMap of its own.
+  const groupPlans = [...groups].flatMap((el) => {
     const wrapper = el.parentElement
-    if (!wrapper) continue
-    const boxRect = wrapper.getBoundingClientRect()
-    const width = Number.parseFloat(wrapper.style.width) || boxRect.width / zoom
-    const height = Number.parseFloat(wrapper.style.height) || boxRect.height / zoom
     const nameEl = el.querySelector<HTMLElement>('.group__name')
-    if (!nameEl) continue
+    if (!wrapper || !nameEl) return []
+    const box = toScreen(wrapper.getBoundingClientRect())
+    const width = Number.parseFloat(wrapper.style.width) || box.w / zoom
+    const height = Number.parseFloat(wrapper.style.height) || box.h / zoom
     const parts = nameEl.querySelectorAll<HTMLElement>('.block__line')
     const rawName = parts.length > 0
       ? [...parts].map((part) => part.textContent ?? '').join(' ')
       : (nameEl.textContent ?? '')
-    const fit = fitNameAtZoom(rawName, width, height, zoom, 'group', groupMeasure)
-    groupWrites.push({ el, fit })
-    if (fit.shown) {
-      const textW = Math.min(width, fit.wrap ? width - GROUP_PAD_X : groupMeasure(rawName.trim(), fit.fontSizePx))
-      const titleH = (fit.wrap ? 2 : 1) * fit.fontSizePx * LINE_HEIGHT_RATIO * zoom + 4 * zoom
-      const titleW = textW * zoom + 8 * zoom
-      obstacles.push({
-        x: boxRect.left - surfaceRect.left,
-        y: boxRect.top - surfaceRect.top - 4 * zoom - titleH,
-        w: titleW,
-        h: titleH,
-      })
+    return [{ el, box, width, rawName, fit: fitNameAtZoom(rawName, width, height, zoom, 'group', groupMeasure) }]
+  })
+  // A group is placed before the groups inside it, which are smaller, so each nested name is kept clear of its parent's.
+  groupPlans.sort((a, b) => b.box.w * b.box.h - a.box.w * a.box.h || a.box.y - b.box.y || a.box.x - b.box.x)
+  const groupBoxes = groupPlans.map((plan) => plan.box)
+
+  for (const { el, box, width, rawName, fit } of groupPlans) {
+    if (!fit.shown) {
+      groupWrites.push({ el, fit, inside: false })
+      continue
     }
+    const textW = Math.min(width, fit.wrap ? width - GROUP_PAD_X : groupMeasure(rawName.trim(), fit.fontSizePx))
+    const titleH = (fit.wrap ? 2 : 1) * fit.fontSizePx * LINE_HEIGHT_RATIO * zoom + 4 * zoom
+    const titleW = textW * zoom + 8 * zoom
+    // A name floats just above its group's top border. Where that would cover a name already placed, as a zone's would
+    // its lake's, or run over the edge of another group, as a zone's would the bottom of the zone above it, it stays
+    // inside the group's own top edge instead.
+    const above: LabelBox = { x: box.x, y: box.y - 4 * zoom - titleH, w: titleW, h: titleH }
+    const inside = crossesBoxEdge(above, groupBoxes) || placedTitles.some((placed) => boxesOverlap(above, placed))
+    const title = inside ? { ...above, y: box.y } : above
+    placedTitles.push(title)
+    obstacles.push(title)
+    groupWrites.push({ el, fit, inside })
   }
 
   // Blocker badges stay visible at low zoom and must never be covered by a block name.
@@ -351,17 +357,20 @@ export function applyLowZoomLabels(
   const shownBlocks = selectVisibleBlockNames(blockCandidates, obstacles, 4, allBlockBoxes)
 
   // Phase 2: Write all DOM attributes and styles without further layout reads.
-  for (const { el, fit } of groupWrites) {
+  for (const { el, fit, inside } of groupWrites) {
     if (!fit.shown) {
       el.setAttribute('data-name-hidden', 'true')
       el.removeAttribute('data-name-shown')
       el.removeAttribute('data-name-wrap')
+      el.removeAttribute('data-title-inside')
       el.style.removeProperty('--low-zoom-font')
     } else {
       el.removeAttribute('data-name-hidden')
       el.setAttribute('data-name-shown', 'true')
       if (fit.wrap) el.setAttribute('data-name-wrap', 'true')
       else el.removeAttribute('data-name-wrap')
+      if (inside) el.setAttribute('data-title-inside', 'true')
+      else el.removeAttribute('data-title-inside')
       el.style.setProperty('--low-zoom-font', `${fit.fontSizePx.toFixed(1)}px`)
     }
   }

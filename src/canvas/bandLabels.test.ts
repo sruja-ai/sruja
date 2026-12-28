@@ -34,4 +34,21 @@ describe('the names of the layer bands', () => {
 
     expect(second).toEqual({ ...top, x: short.x + short.w - BAND_NAME.inset - top.w, atEnd: true })
   })
+
+  it('goes under a block that covers the top left of its band, so no name is written under a block', () => {
+    const processing = band('Processing', 1162, 92, 296, 1016)
+    // Dataflow: clean events, the first block of the column, 25 under the top of its band and over the corner the name goes in.
+    const dataflow = { x: 1190, y: 117, w: 240, h: 94 }
+    const [label] = bandLabels([processing], [dataflow])
+
+    expect(label).toEqual({ ...atTop(processing), y: dataflow.y + dataflow.h + BAND_NAME.gap })
+  })
+
+  it('stays at the top left when the block there stops short of the name', () => {
+    const governance = band('Governance', -28, -28, 1816, 120)
+    // IAM, whose top is a unit under the baseline of the name.
+    const iam = { x: 0, y: 0, w: 240, h: 64 }
+
+    expect(bandLabels([governance], [iam])).toEqual([atTop(governance)])
+  })
 })

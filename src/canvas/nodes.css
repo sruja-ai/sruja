@@ -1172,16 +1172,21 @@ button.block__badge {
   overflow-wrap: break-word;
 }
 
-/* Float low-zoom group names just above the top border so child blocks never cover them. */
+/* A low-zoom group name: kept at a readable size on a chip of the canvas colour, so it reads over whatever is under it. */
 .canvas[data-zoom-detail='low'] .group[data-name-shown='true'] .group__title {
-  top: auto;
-  bottom: calc(100% + 4px);
   max-width: 100%;
   padding: 2px 4px;
   border-radius: var(--radius-xs);
   background: color-mix(in srgb, var(--canvas) 92%, transparent);
   font-size: max(var(--text-group), var(--low-zoom-font, 0px));
   line-height: var(--leading-none);
+}
+
+/* It floats just above the top border so child blocks never cover it, unless that would cover another group's name or
+   run over a group's edge: then it stays inside the group's own top edge (data-title-inside, set in zoomDetail.ts). */
+.canvas[data-zoom-detail='low'] .group[data-name-shown='true']:not([data-title-inside='true']) .group__title {
+  top: auto;
+  bottom: calc(100% + 4px);
 }
 
 .canvas[data-zoom-detail='low'] .group[data-name-shown='true'] .group__name {

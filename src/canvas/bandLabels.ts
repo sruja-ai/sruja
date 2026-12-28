@@ -30,12 +30,13 @@ const overlaps = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a
 
 /**
  * Where each band's name goes. Each is written at the top left of its own band. Where that place
- * is already taken by the name of another band, as when two bands that run different ways both
- * begin at one corner and overlap, the name goes under that one; and where the band is too short
- * for that, at its top right.
+ * is already taken, by the name of another band, as when two bands that run different ways both
+ * begin at one corner and overlap, or by a block, as when the first block of a column sits over
+ * that corner, the name goes under that one; and where the band is too short for that, at its top
+ * right. `covered` are the places nothing may be written under, such as the blocks of the diagram.
  */
-export function bandLabels(bands: readonly Band[]): BandLabel[] {
-  const taken: Rect[] = []
+export function bandLabels(bands: readonly Band[], covered: readonly Rect[] = []): BandLabel[] {
+  const taken: Rect[] = [...covered]
   return bands.map((band) => {
     const w = bandNameWidth(band.layer.name)
     const first = { x: band.x + BAND_NAME.inset, y: band.y + BAND_NAME.baseline - BAND_NAME.height, w, h: BAND_NAME.height }
