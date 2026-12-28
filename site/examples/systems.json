@@ -5,7 +5,7 @@
     "short": "Ride-hailing",
     "intro": "Two drivers are nearby. Who gets the offer, and what if the first reply arrives too late?",
     "groups": ["Live locations", "Dispatch", "Trip state", "Settlement"],
-    "incident": "outage",
+    "incident": "late",
     "experiment": {"target": "live", "property": "timeoutMs", "before": 0, "after": 15000, "rule": "core-stream-stalls", "question": "What happens when this stream stalls?", "label": "Map feed → Live map", "options": ["Wait indefinitely", "15 s idle timeout"], "effects": ["A silent connection can leave the rider watching an old position.", "The feed can detect silence after 15 seconds. The app still needs to mark the pin as stale and reconnect."], "story": "track", "alternative": "After 15 seconds with no update, the app can mark the pin stale and try to reconnect."},
     "nodes": [
       {"id": "map", "type": "client", "name": "Live map", "notes": "Shows the last known position and when it arrived. A silent connection can leave an old pin on screen.", "props": {}},
@@ -135,7 +135,7 @@
     "short": "Coding agents",
     "intro": "A patch passes every test. Who checks that it actually fixes the bug?",
     "groups": ["Task planning", "Evidence and changes", "Isolated execution", "Release controls"],
-    "incident": "denied",
+    "incident": "wrong",
     "experiment": {"target": "jobs", "property": "deadLetter", "before": false, "after": true, "rule": "core-queue-no-dead-letter", "question": "What happens to a message that keeps failing?", "label": "Test queue", "options": ["No failure queue", "Dead-letter queue"], "effects": ["A malformed test job can come back again and again, delaying unrelated patches.", "After a bounded number of attempts, isolate failed jobs for inspection. Someone still needs to investigate and replay them."], "story": "broken", "alternative": "The third attempt fails. The queue sets the job aside so other patches can run while the team investigates."},
     "nodes": [
       {"id": "dev", "type": "user", "name": "Developer", "notes": "Describes the bug, sets the acceptance criteria and reviews the proposed change.", "props": {}},

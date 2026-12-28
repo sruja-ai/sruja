@@ -68,6 +68,17 @@ try {
     return { inline: window.inlineScriptRan === true, otherSiteRefused: await Promise.race([refused, new Promise((done) => setTimeout(done, 3000, false))]) }
   })
   assert.deepEqual(ran, { inline: false, otherSiteRefused: true }, 'a script the app did not ship is refused')
+  // Opening a player on the app origin must not replace the reader's open drawing.
+  // Let the editor finish its normal save on pagehide before measuring storage.
+  await page.goto(url + 'favicon.svg')
+  const saved = await page.evaluate(() => localStorage.getItem('sruja'))
+  await page.goto(url + 'embed.html?example=system-banking-lag')
+  await checkOpened('embedded player')
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await page.getByRole('button', { name: 'Pause' }).click()
+  await page.getByRole('button', { name: 'Next step' }).click()
+  assert.equal(await page.getByRole('slider').inputValue(), '2')
+  assert.equal(await page.evaluate(() => localStorage.getItem('sruja')), saved)
   assert.deepEqual(errors, [])
   console.log(`The app opens, reopens and reloads with ${drawn} blocks under its own policy.`)
 } finally {
