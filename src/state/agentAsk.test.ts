@@ -30,9 +30,9 @@ const client = {
 const now = () => useAgentAsk.getState()
 /** Links, allows, and lets the link say what it holds once, so the page knows the client and the revision. */
 const linked = async () => {
-  useDiagrams.setState({ id: 'orders' })
+  useDiagrams.setState({ id: 'orders', name: 'Orders' })
   startAgentLink(client, 'orders', 'orders.json')
-  rememberShared(REVISION, useDiagram.getState().model)
+  rememberShared(REVISION, useDiagram.getState().model, useDiagrams.getState().name)
   allowSharing()
   await vi.advanceTimersByTimeAsync(SUGGESTION_POLL_MS)
 }
@@ -214,4 +214,33 @@ it('does not claim a stop before confirmation or cancel a later request', async 
   await pending
   expect(now().turn?.state).toBe('running')
   expect(askTurn).toHaveBeenCalledTimes(2)
+})
+
+it('waits for a renamed diagram to be shared before sending another question', async () => {
+  useDiagrams.setState({ name: 'Renamed orders' })
+  await ask('What is this diagram called?')
+  expect(askTurn).not.toHaveBeenCalled()
+  expect(now().refusal).toMatch(/latest changes/)
+  const revision = 'sha256:' + 'b'.repeat(64)
+  rememberShared(revision, useDiagram.getState().model, 'Renamed orders')
+  useAgentLink.setState({ revision })
+  await ask('What is this diagram called?')
+  expect(askTurn).toHaveBeenCalledOnce()
+  expect(askTurn.mock.calls[0]![0].baseRevision).toBe(revision)
+})
+
+it.each(['before', 'after'])('discards the old name when renamed %s the answer arrives', async timing => {
+  openAsk()
+  await ask('What is this diagram called?')
+  held = { ...answered(now().turn!.requestId), answer: 'Orders' }
+  closeAsk()
+  const rename = () => useDiagrams.setState({ name: 'Renamed orders' })
+  if (timing === 'before') rename()
+  await vi.advanceTimersByTimeAsync(ASK_POLL_MS)
+  if (timing === 'after') rename()
+  const revision = 'sha256:' + 'b'.repeat(64)
+  rememberShared(revision, useDiagram.getState().model, 'Renamed orders')
+  useAgentLink.setState({ revision })
+  openAsk()
+  expect(now().turn).toMatchObject({ state: 'stale', answer: null })
 })

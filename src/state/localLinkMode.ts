@@ -88,7 +88,7 @@ function shareWhileOpen(client: LocalLinkClient, linkedId: string): void {
     if (text === sent) return
     try {
       if (state === null) await client.unshareOpen()
-      else rememberShared((await client.shareOpen(state)).revision, state.diagram)
+      else rememberShared((await client.shareOpen(state)).revision, state.diagram, state.name)
     } catch (error) {
       // What the link holds is not what is open now, so it is taken back rather than left as current, unless nothing answers or the link is gone.
       sent = ''

@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { AskTurn } from '../io/agentAsk.ts'
 import { LinkRefused } from '../io/localLink/client.ts'
-import { agentLinkClient, sharedModelIs, useAgentLink } from './agentLink.ts'
+import { agentLinkClient, sharedDrawingIs, useAgentLink } from './agentLink.ts'
 import { useDiagrams } from './diagrams.ts'
 import { useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
@@ -64,16 +64,19 @@ function follows(): void {
 // Local edits can precede the next share, even after the link has already answered.
 function checkedTurn(turn: AskedTurn): AskedTurn {
   if (turn.state !== 'answered' && turn.state !== 'proposed') return turn
-  if (sharedModelIs(turn.baseRevision, useDiagram.getState().model)) return turn
+  if (sharedDrawingIs(turn.baseRevision, useDiagram.getState().model, useDiagrams.getState().name)) return turn
   return { ...turn, state: 'stale', answer: null, reason: 'Ask again from the current drawing.' }
 }
 
-useDiagram.subscribe((state, before) => {
-  if (state.model === before.model) return
+function recheckAnswer(): void {
   const { turn } = useAgentAsk.getState()
   if (!turn) return
   const checked = checkedTurn(turn)
   if (checked !== turn) useAgentAsk.setState({ turn: checked })
+}
+
+useDiagram.subscribe((state, before) => {
+  if (state.model !== before.model) recheckAnswer()
 })
 
 async function read(): Promise<void> {
@@ -120,7 +123,7 @@ export async function ask(question: string): Promise<void> {
   if (link.diagramId === null || link.revision === null) return refuse('Nothing is shared with your coding agent yet. Open the linked diagram and allow it first.')
   if (selection.nodes.length + selection.edges.length === 0) return refuse('Select a block or connection first, then ask about it.')
   if (!link.isAllowed || link.status !== 'linked' || useDiagrams.getState().id !== link.diagramId) return refuse('Open the linked diagram before asking.')
-  if (!sharedModelIs(link.revision, useDiagram.getState().model)) return refuse('Wait for the link to receive your latest changes, then send again.')
+  if (!sharedDrawingIs(link.revision, useDiagram.getState().model, useDiagrams.getState().name)) return refuse('Wait for the link to receive your latest changes, then send again.')
   const ticket = ++generation
   const requestId = crypto.randomUUID()
   useAgentAsk.setState({ isSending: true, refusal: null })
@@ -167,7 +170,10 @@ function resetAsk() {
 
 // An outstanding send, read or answer belongs to the original view, even after a quick round trip.
 useDiagrams.subscribe((state, before) => {
-  if (state.id === before.id) return
+  if (state.id === before.id) {
+    if (state.name !== before.name) recheckAnswer()
+    return
+  }
   void cancelAsk()
   resetAsk()
 })
