@@ -1015,6 +1015,19 @@ describe('what the fourth review found', () => {
     expect(world.hubs[1]!.size()).toBe(0)
   })
 
+  it('closes an unsigned socket from an ended room when the instance stops', async () => {
+    world = await liveWorld('named')
+    const owner = await startedWithSnapshot()
+    const waiting = world.connect('ana')
+    await waiting.opened
+    owner.send({ type: 'end' })
+    await owner.closed
+    await world.hubs[0]!.close()
+    expect((await waiting.closed).code).toBe(1001)
+    expect(waiting.messages).toEqual([])
+    expect(await stored()).toMatchObject({ end: 'owner' })
+  })
+
   it('lets an unsigned socket join the next session after the previous one ends', async () => {
     world = await liveWorld('named')
     const owner = await startedWithSnapshot()

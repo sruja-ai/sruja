@@ -85,8 +85,6 @@ export type Peer = {
   renewWindow: number
   renews: number
   authTimer?: NodeJS.Timeout
-  /** Whether this socket is in the count of open sockets, so it leaves it once. */
-  counted: boolean
 }
 
 export type Room = {

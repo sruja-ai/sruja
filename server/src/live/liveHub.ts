@@ -52,7 +52,7 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
   const timing: LiveTiming = { ...TIMING, ...deps.timing }
   const rooms = new Map<string, Room>()
   const counts: LiveCounts = { started: 0, joined: 0, frames: 0, snapshotsRead: 0, asked: 0, ended: 0 }
-  let sockets = 0
+  const sockets = new Set<Peer>()
   let closed = false
   const interval = setInterval(() => sweep().catch(fault), timing.sweepMs)
   interval.unref()
@@ -259,6 +259,7 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
   }
 
   const onMessage = (peer: Peer, text: string): void => {
+    if (closed) return drop(peer, 1001)
     const parsed = parseMessage(text)
     if (!parsed.ok) return peer.who ? say(peer, { type: 'refused', reason: 'shape' }) : drop(peer, LIVE_CLOSE.unauthorized)
     const message = parsed.message
@@ -295,10 +296,7 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
 
   /** The socket is gone. A writer's going ends its session, by the key it wrote with, heard of or not; a reader's changes nothing but the count. */
   const gone = (peer: Peer): void => {
-    if (peer.counted) {
-      peer.counted = false
-      sockets--
-    }
+    sockets.delete(peer)
     clearTimeout(peer.authTimer)
     const room = peer.room
     if (!room.peers.delete(peer)) return
@@ -312,24 +310,21 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
       if (!id) return refuseUpgrade(socket, 404)
       const origin = req.headers.origin
       if (!origin || !deps.allowedOrigins.split(',').some((one) => one.trim() === origin)) return refuseUpgrade(socket, 403)
-      if (sockets >= SOCKET_LIMIT || closed) return refuseUpgrade(socket, 503)
-      // The room and the peer are made before the handshake is read, so a first frame that came with the handshake is not
-      // lost. The socket is counted here too, before any data of its own: a close that came with the handshake must not
-      // take out more than was put in.
+      if (sockets.size >= SOCKET_LIMIT || closed) return refuseUpgrade(socket, 503)
+      // Track the peer before processing any frames sent with the handshake, including an immediate close.
       const room = roomFor(id)
       const peer: Peer = {
         id: crypto.randomUUID(), transport: NO_TRANSPORT, room, role: 'signing-in', session: '', admittedLink: '', writtenN: 0, writtenBaseN: 0,
-        writing: Promise.resolve(), sentN: 0, syncing: Promise.resolve(), admitting: false, renewWindow: 0, renews: 0, counted: true,
+        writing: Promise.resolve(), sentN: 0, syncing: Promise.resolve(), admitting: false, renewWindow: 0, renews: 0,
       }
-      sockets++
+      sockets.add(peer)
       room.peers.add(peer)
       const transport = upgradeWebSocket(req, socket, head, { onMessage: (text) => onMessage(peer, text), onClose: () => gone(peer) }, {
         maxPayload: LIVE_LIMITS.wireBytes, maxFragments: LIVE_LIMITS.fragments, pingMs: timing.pingMs, idleMs: timing.idleMs, closeGraceMs: timing.closeGraceMs,
       })
       if (typeof transport === 'number') {
         room.peers.delete(peer)
-        peer.counted = false
-        sockets--
+        sockets.delete(peer)
         if (!room.peers.size) closeRoom(room)
         return refuseUpgrade(socket, transport)
       }
@@ -360,6 +355,10 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
     async close() {
       closed = true
       clearInterval(interval)
+      // An unsigned socket can outlive its room while waiting to join the next session.
+      for (const peer of sockets) {
+        if (!peer.who) drop(peer, 1001)
+      }
       // A sweep already under way finishes against a store that is still there.
       if (sweeping) await sweeping.catch(() => {})
       for (const room of [...rooms.values()]) {
@@ -393,7 +392,7 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
       if (!session || !isRunning(session, date()) || session.linkMadeAt.getTime() !== record.createdAt.getTime()) return { live: null }
       return { live: { session: session.id, startedAt: session.startedAt.toISOString(), n: session.n } }
     },
-    sockets: () => sockets,
+    sockets: () => sockets.size,
     size: () => [...rooms.values()].reduce((sum, room) => sum + room.peers.size, 0),
     counts: () => ({ ...counts }),
   }

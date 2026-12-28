@@ -39,7 +39,11 @@ async function conditionalWrite<T>(db: Firestore, change: (tx: ShareTransaction)
     const tx: ShareTransaction = {
       get,
       getAll: retryNormally,
-      delete: retryNormally,
+      async delete(doc) {
+        // The root update guards the entire batch, including removal of its dependent snapshot.
+        if (!guarded || root?.isEqual(reference(doc))) return retryNormally()
+        batch.delete(reference(doc))
+      },
       update(doc, data) {
         if (!root || !stamp || guarded || !root.isEqual(reference(doc))) return retryNormally()
         batch.update(root, data, { lastUpdateTime: stamp })
