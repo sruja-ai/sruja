@@ -46,9 +46,16 @@ function markedElement(base: ModelNode | ModelEdge | undefined, proposed: Record
 
   const props = isRecord(proposed.props) ? proposed.props : {}
   const evidence: Record<string, Evidence> = {}
+  let question = 1
   for (const [key, entry] of Object.entries(base.evidence ?? {})) {
-    if (designQuestionKey(key) && entry.certainty) evidence[key] = entry
-    else if (key === '') {
+    if (designQuestionKey(key) && entry.certainty) {
+      // Keep a question separate from a proposed property with the same key. The property
+      // still needs its own generated marker, even when the question was already resolved.
+      if (Object.hasOwn(props, key)) {
+        while (base.evidence?.['@question/' + question] || Object.hasOwn(props, '@question/' + question)) question++
+        evidence['@question/' + question++] = entry
+      } else evidence[key] = entry
+    } else if (key === '') {
       // The block or connection itself: kept while nothing about its shape changed.
       if (level.every((field) => same(base[field as keyof typeof base], proposed[field]))) evidence[key] = entry
     } else if (props[key] !== undefined && same(base.props[key], props[key])) {

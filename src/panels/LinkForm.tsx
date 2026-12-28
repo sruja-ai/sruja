@@ -126,7 +126,7 @@ export function LinkForm({ id }: { id: string }) {
                 />
                 {reviewField === field.key && <BackToReviewSkip />}
                 {retryCount && <RetryReview key={id} edge={edge} />}
-                {evidence && !evidence.certainty && <EvidenceLine entry={evidence} what={field.label} onConfirm={() => confirmEvidence(id, field.key)} />}
+                {evidence && (!retryCount || !evidence.certainty) && <EvidenceLine entry={evidence} what={field.label} onConfirm={() => confirmEvidence(id, field.key)} />}
               </div>
             )
           })}
