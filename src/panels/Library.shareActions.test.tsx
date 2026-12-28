@@ -17,6 +17,9 @@ import { Library } from './Library.tsx'
 vi.mock('react/jsx-dev-runtime', { spy: true })
 // The count has its own hooks, which join the rendered tree asynchronously.
 vi.mock('./NeedsAttention.tsx', () => ({ NeedsAttentionCount: () => null }))
+// The same for the reviews that wait for this person, which a build with VITE_VERSION_REVIEW=1 adds to the Library:
+// hookSlots.ts keeps hooks by call order, so the hooks of a part that arrives after the first draw move those after it.
+vi.mock('./WaitingReviews.tsx', () => ({ WaitingReviews: () => null }))
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
 vi.mock('react', async (original) => ({

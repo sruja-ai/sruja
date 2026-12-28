@@ -56,7 +56,8 @@ export type ShareDb = {
 export type ShareTransaction = {
   get(query: ShareProjection): ReturnType<ShareProjection['get']>
   get(doc: ShareDoc): ReturnType<ShareDoc['get']>
-  getAll(...args: [...ShareDoc[], { fieldMask: string[] }]): Promise<{ id: string; data(): Record<string, unknown> | undefined }[]>
+  /** Each answer also carries the document's `updateTime`, and the `readTime` of the read, where the store has them: what tells one version of a document from a later one. */
+  getAll(...args: [...ShareDoc[], { fieldMask: string[] }]): Promise<{ id: string; data(): Record<string, unknown> | undefined; updateTime?: unknown; readTime?: unknown }[]>
   update(doc: ShareDoc, data: Record<string, unknown>): unknown
   set(doc: ShareDoc, data: Record<string, unknown>): Promise<unknown>
   delete(doc: ShareDoc): Promise<unknown>
