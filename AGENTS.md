@@ -46,8 +46,14 @@ ZCode is another option for GLM tasks when its provider is configured and the re
 
 1. Check the active Orca run with `orca orchestration worker-list`. Use `orca agent models` to check supported launch choices. Check current usage and reset times in Orca before allocating longer jobs. Model availability alone does not establish remaining quota.
 2. Prefer Orca for dispatch and tracking. Reuse a worker for a related follow-up. Keep one GLM 5.4 task active at a time by default. Use Flash for parallel narrow tasks and Antigravity for substantial, separate work when it has headroom. Recheck usage before adding capacity. Never assume a previous reset time still applies.
-3. Confirm the actual provider and model in the launch receipt or session. If a launcher cannot select the requested model, say so. When direct OpenCode use is authorized, check `opencode models` and specify the exact model with `opencode run --model`. Record the direct session in the coordinator's handoff so nobody starts a duplicate.
+3. Confirm the actual provider and model in the launch receipt or session. For [OpenCode in native Orca Chat](docs/opencode-in-orca.md), check `orca agent list` as well as the worker list. Record the workspace, Orca chat ID and OpenCode session ID in the private handoff. If the requested model cannot be verified, report the error and keep the task on hold.
 4. Give writers disjoint files. Keep reviewers read-only. Never stash, switch branches or reset another agent's checkout. Keep durable decisions on the issue or PR when posting is authorized. Keep credentials, private diagrams, account details and usage figures out of public updates.
+
+## Assign an issue to OpenCode
+
+When delegation is authorized, run `command -v assign` in the coordinating Sruja worktree. If the local helper is installed, preview with `assign ISSUE flash --dry-run` (replace `ISSUE` with the number). Use `assign ISSUE flash` for a focused fix or `assign ISSUE 5.4 --review` for a read-only review. Choose one owner. Both open a native Orca chat in a linked child worktree.
+
+See [OpenCode in Orca](docs/opencode-in-orca.md) for model IDs, instructions without the helper and how to resume a thread. Never pass `--model` to Orca's `opencode2` launcher. For an authorized direct terminal run, check `opencode models` and use `opencode run --model 'zai-coding-plan/glm-5.3-flash' 'TASK'` with the requested ID and brief in the assigned worktree.
 
 ## Ask for advice in Orca
 
@@ -62,7 +68,7 @@ npm run ask -- antigravity 'What could explain the focus loss after closing the 
 
 Remove `--dry-run` to send the question. For a general question without a named agent, the helper skips the current chat's agent and tries Orca's default, then Claude, Codex, OpenCode and Antigravity in order. If Orca cannot identify the chat, name an agent. Use an explicit agent for the assignments above. Automatic selection cannot verify independence or the underlying model.
 
-Use `--model <id>` with a named agent when the user requests a model listed by `--list`. The `opencode` shortcut selects `opencode2` when installed. This launcher uses OpenCode's own settings and currently cannot pin GLM at launch.
+Use `--model <id>` with a named agent when the user requests a model listed by `--list`. The `opencode` shortcut selects `opencode2` when installed and uses OpenCode's own settings. For a specific GLM model, follow [Assign an issue to OpenCode](#assign-an-issue-to-opencode).
 
 Each new question starts a worker in a fresh child worktree on the project’s default base. The worker cannot see your uncommitted edits in its checkout. Include the commit ID for a branch review or a small, sanitized excerpt for an uncommitted change. The prompt requests read-only advice. Worktrees separate files but do not enforce permissions.
 

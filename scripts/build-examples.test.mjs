@@ -41,6 +41,26 @@ it('builds linked, indexable walkthroughs from the files available to the publis
     await promisify(execFile)(process.execPath, ['scripts/build-home.mjs'], { cwd: root })
     const sitemap = await read('sitemap.xml')
     const gallery = await read('examples/index.html')
+    const { systems } = await import('./build-examples.mjs')
+    expect(gallery.match(/<iframe /g)).toHaveLength(1)
+    const { hosting } = JSON.parse(await readFile(source('firebase.json'), 'utf8'))
+    const policy = hosting.find(site => site.site === 'sruja-home').headers[0].headers[0].value
+    expect(policy).toContain("frame-src https://app.sruja.ai; frame-ancestors 'none'")
+    for (const { slug, flows, experiment, incident } of systems) {
+      const path = `examples/${slug}/system/`
+      const page = await read(path + 'index.html')
+      expect(sitemap.split(`<loc>https://sruja.ai/${path}</loc>`)).toHaveLength(2)
+      expect(gallery).toContain(`href="/${path}"`)
+      expect(await read(`examples/${slug}/index.html`)).toContain(`href="/${path}"`)
+      expect(page).toContain(`rel="canonical" href="https://sruja.ai/${path}"`)
+      expect(page).toContain(`src="https://app.sruja.ai/embed.html?example=system-${slug}-${incident}" allowfullscreen`)
+      expect(page).toContain(experiment.question)
+      expect(page).toContain('data-other=')
+      for (const flow of flows) {
+        expect(page).toContain(`href="https://app.sruja.ai/?example=system-${slug}-${flow.id}&amp;present=1"`)
+        expect(page).toContain(`data-story="${flow.id}"`)
+      }
+    }
     expect(await read('index.html')).toContain('href="/examples/"')
     expect(sitemap).toContain('<loc>https://sruja.ai/</loc>')
     for (const slug of ['', ...lessons.map(item => item.slug)]) {
@@ -52,6 +72,7 @@ it('builds linked, indexable walkthroughs from the files available to the publis
       expect(html).toContain('name="description"')
       if (!slug) continue
       expect(gallery).toContain(`href="/${path}"`)
+      expect(html).toContain(`src="https://app.sruja.ai/embed.html?example=learn-${slug}" allowfullscreen`)
       const app = `https://app.sruja.ai/?example=learn-${slug}`
       expect(html).toContain(`href="${app}"`)
       expect(html).toContain(`href="${app}&amp;present=1"`)

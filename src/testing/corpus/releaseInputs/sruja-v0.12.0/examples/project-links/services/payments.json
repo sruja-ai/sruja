@@ -1,0 +1,60 @@
+{
+  "version": 2,
+  "documentId": "doc-payments",
+  "diagrams": [
+    {
+      "id": "payments-overview",
+      "name": "Payment processing",
+      "model": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "processor",
+            "name": "Card processor",
+            "type": "service",
+            "props": {}
+          },
+          {
+            "id": "ledger",
+            "name": "Ledger",
+            "type": "service",
+            "props": {}
+          }
+        ],
+        "edges": [
+          {
+            "id": "call",
+            "from": "processor",
+            "to": "ledger",
+            "props": {
+              "call": "sync"
+            }
+          }
+        ],
+        "layout": {
+          "processor": {
+            "x": 0,
+            "y": 0,
+            "w": 200,
+            "h": 72
+          },
+          "ledger": {
+            "x": 300,
+            "y": 0,
+            "w": 200,
+            "h": 72
+          }
+        }
+      }
+    }
+  ],
+  "projectLinks": [
+    {
+      "diagram": "payments-overview",
+      "block": "ledger",
+      "document": "../ledger.json",
+      "documentId": "doc-ledger",
+      "diagramId": "root"
+    }
+  ]
+}

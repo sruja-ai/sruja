@@ -29,7 +29,10 @@ The share service runs separately. For server setup and tests, see [server/READM
 
 ## Where to start
 
-If you work with coding agents, [give each agent a separate worktree](AGENTS.md#use-one-worktree-per-agent). See [who to ask for a second opinion or review](AGENTS.md#who-to-ask) and check existing assignments before starting another review. In an Orca chat, preview a question with `npm run ask -- 'What test would reproduce this failure?' --dry-run`. See [Ask for advice in Orca](AGENTS.md#ask-for-advice-in-orca) for model selection and follow-ups.
+If you work with coding agents, [give each agent a separate worktree](AGENTS.md#use-one-worktree-per-agent). See [who to ask for a second opinion or review](AGENTS.md#who-to-ask) and check existing assignments before starting another review.
+
+- To assign an issue to a specific GLM model, see [OpenCode in native Orca Chat](docs/opencode-in-orca.md).
+- To [ask for advice in Orca](AGENTS.md#ask-for-advice-in-orca), preview a question with `npm run ask -- 'What test would reproduce this failure?' --dry-run`.
 
 - Open the app and choose **Try a review** on the empty canvas. [docs/concepts.md](docs/concepts.md) has the words the app, the CLI and these docs use.
 - Read [the code map](docs/development.md#how-the-code-is-arranged), then [what is built and what is not](docs/build-status.md).

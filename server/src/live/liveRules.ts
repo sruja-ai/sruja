@@ -41,7 +41,7 @@ export function parseMessage(text: string): ParsedMessage {
       if (!isText(token, TOKEN_MAX) || !isText(linkMadeAt, WORD_MAX)) return NO
       if (value.type === 'join' && session !== undefined && !isText(session, WORD_MAX)) return NO
       const named = value.type === 'join' && isText(session, WORD_MAX) ? { session } : {}
-      return { ok: true, message: { type: value.type, token, linkMadeAt, ...named } }
+      return { ok: true, message: { type: value.type, token, linkMadeAt, ...named, ...(value.type === 'join' && value.showName === true && { showName: true }) } }
     }
     case 'renew':
       return isText(token, TOKEN_MAX) ? { ok: true, message: { type: 'renew', token } } : NO

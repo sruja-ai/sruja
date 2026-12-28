@@ -41,6 +41,12 @@ describe('what the canvas draws beside the diagram', () => {
   it('gives its own Fit View button the fit the app makes, the same as the 1 key', () => {
     expect(canvas).toMatch(/<Controls[^>]*fitViewOptions=\{fitButtonOptions\}/)
   })
+
+  it('shows the partial diagram notice only when blocks lie outside the canvas and clears it when they fit', () => {
+    expect(canvas).toMatch(/if \(!diagramWhollyInView\(flow\)\) setFitAllShown\(true\)/)
+    expect(canvas).toMatch(/setFitAllShown\(\(shown\) => \(shown && diagramWhollyInView\(flow\) \? false : shown\)\)/)
+    expect(canvas).toMatch(/setFitAllShown\(\(shown\) => \(shown && diagramWhollyInView\(flow, next\) \? false : shown\)\)/)
+  })
 })
 
 describe('the view of the whole diagram', () => {

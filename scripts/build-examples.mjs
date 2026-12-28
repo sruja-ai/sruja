@@ -9,6 +9,10 @@
  * No third-party dependencies and no inline JavaScript.
  */
 
+import { readFileSync } from 'node:fs'
+
+export const systems = JSON.parse(readFileSync(new URL('../site/examples/systems.json', import.meta.url), 'utf8'))
+
 const SITE_ORIGIN = 'https://sruja.ai'
 const APP_ORIGIN = 'https://app.sruja.ai'
 const GALLERY_PATH = '/examples/'
@@ -198,18 +202,6 @@ function categorySlug(category) {
   return category.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 }
 
-function estimateTextWidth(text, fontSize) {
-  let units = 0
-  for (const ch of text) {
-    if ('ilI.,:;\'!|'.includes(ch)) units += 0.34
-    else if ('MWQO@#%&'.includes(ch)) units += 0.88
-    else if (ch >= 'A' && ch <= 'Z') units += 0.68
-    else if (ch === ' ') units += 0.31
-    else units += 0.56
-  }
-  return Math.ceil(units * fontSize)
-}
-
 function wrapLines(text, maxChars) {
   if (text.length <= maxChars) return [text]
   const words = text.split(/\s+/)
@@ -250,16 +242,6 @@ function iconPaths(type) {
 
 function controlIcon(name) {
   switch (name) {
-    case 'play':
-      return '<svg class="ex-btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5.5l11 6.5-11 6.5z" fill="currentColor" stroke="none"/></svg>'
-    case 'pause':
-      return '<svg class="ex-btn-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5.5" width="4" height="13" rx="1" fill="currentColor" stroke="none"/><rect x="13.5" y="5.5" width="4" height="13" rx="1" fill="currentColor" stroke="none"/></svg>'
-    case 'prev':
-      return '<svg class="ex-btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>'
-    case 'next':
-      return '<svg class="ex-btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>'
-    case 'replay':
-      return '<svg class="ex-btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9"/><path d="M4.5 4.5V9H9"/></svg>'
     case 'arrow-right':
       return '<svg class="ex-inline-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'
     case 'external':
@@ -401,35 +383,6 @@ function computeEdgeGeometry(lesson, layout) {
   })
 }
 
-function buildDesktopLayout(lesson) {
-  const width = 1000
-  const height = 432
-  const boxW = 190
-  const boxH = 102
-  const colX = [120, 500, 880]
-  const rowY = [104, 328]
-  const nodePos = new Map()
-  for (const node of lesson.nodes) {
-    nodePos.set(node.id, { x: colX[node.col], y: rowY[node.row], col: node.col, row: node.row })
-  }
-  return { width, height, boxW, boxH, nodePos, curveUnit: 30, endPad: 2, arrowPad: 7 }
-}
-
-function buildPortraitLayout(lesson) {
-  const width = 420
-  const height = 564
-  const boxW = 164
-  const boxH = 92
-  // Transpose 3x2 grid to 2x3 on phone screens so all nodes stay crisp and readable without scrolling.
-  const colX = [98, 322]
-  const rowY = [72, 282, 492]
-  const nodePos = new Map()
-  for (const node of lesson.nodes) {
-    nodePos.set(node.id, { x: colX[node.row], y: rowY[node.col], col: node.row, row: node.col })
-  }
-  return { width, height, boxW, boxH, nodePos, curveUnit: 20, endPad: 2, arrowPad: 7 }
-}
-
 function buildPreviewLayout(lesson) {
   const width = 440
   const height = 204
@@ -442,137 +395,6 @@ function buildPreviewLayout(lesson) {
     nodePos.set(node.id, { x: colX[node.col], y: rowY[node.row], col: node.col, row: node.row })
   }
   return { width, height, boxW, boxH, nodePos, curveUnit: 13, endPad: 2, arrowPad: 5 }
-}
-
-function renderSvgDefs(prefix) {
-  return `<defs>`
-    + `<marker id="${prefix}-arrow" viewBox="0 0 12 12" refX="9" refY="6" markerWidth="8" markerHeight="8" orient="auto-start-reverse">`
-    + `<path d="M 1 1.5 L 10.5 6 L 1 10.5 z" fill="#7778ac"/>`
-    + `</marker>`
-    + `<marker id="${prefix}-arrow-active" viewBox="0 0 12 12" refX="9" refY="6" markerWidth="8.5" markerHeight="8.5" orient="auto-start-reverse">`
-    + `<path d="M 1 1.5 L 10.5 6 L 1 10.5 z" fill="#4f46e5"/>`
-    + `</marker>`
-    + `<marker id="${prefix}-arrow-visited" viewBox="0 0 12 12" refX="9" refY="6" markerWidth="8" markerHeight="8" orient="auto-start-reverse">`
-    + `<path d="M 1 1.5 L 10.5 6 L 1 10.5 z" fill="#6366f1"/>`
-    + `</marker>`
-    + `</defs>`
-}
-
-function renderLessonPill(edge, variant) {
-  const { idx, step, labelX, labelY } = edge
-  const fontSize = 11.5
-  const textW = estimateTextWidth(step.label, fontSize)
-  const badgeR = 9.5
-  const hPad = 8
-  const pillH = 25
-  const pillW = badgeR * 2 + 5 + textW + hPad * 2
-  const rx = -pillW / 2
-  const ry = -pillH / 2
-  const bg = variant === 'active' ? '#4f46e5' : '#ffffff'
-  const stroke = variant === 'active' ? '#3a32c4' : '#cbd0e2'
-  const badgeBg = variant === 'active' ? '#ffffff' : '#eef0fa'
-  const badgeInk = variant === 'active' ? '#3a32c4' : '#313558'
-  const textColor = variant === 'active' ? '#ffffff' : '#262945'
-  const cls = variant === 'active' ? 'dg-pill dg-pill--active' : 'dg-pill'
-
-  return `<g class="${cls}" transform="translate(${labelX.toFixed(1)}, ${labelY.toFixed(1)})" data-pill-step="${idx}">`
-    + `<rect x="${rx.toFixed(1)}" y="${ry.toFixed(1)}" width="${pillW}" height="${pillH}" rx="${pillH / 2}" fill="${bg}" stroke="${stroke}" stroke-width="${variant === 'active' ? 1.6 : 1.2}"/>`
-    + `<circle cx="${(rx + hPad + badgeR - 1).toFixed(1)}" cy="0" r="${badgeR}" fill="${badgeBg}"/>`
-    + `<text x="${(rx + hPad + badgeR - 1).toFixed(1)}" y="0.5" text-anchor="middle" dominant-baseline="central" font-size="10.5" font-weight="700" fill="${badgeInk}">${idx + 1}</text>`
-    + `<text x="${(rx + hPad + badgeR * 2 + 4).toFixed(1)}" y="0.5" dominant-baseline="central" font-size="${fontSize}" font-weight="${variant === 'active' ? 700 : 600}" fill="${textColor}">${escapeHtml(step.label)}</text>`
-    + `</g>`
-}
-
-function renderStepDot(edge, compact) {
-  const { idx, labelX, labelY } = edge
-  const r = compact ? 11.5 : 12
-  return `<g class="dg-badge" transform="translate(${labelX.toFixed(1)}, ${labelY.toFixed(1)})" data-badge-step="${idx}">`
-    + `<circle r="${r}" fill="#ffffff" stroke="#8589b3" stroke-width="1.5"/>`
-    + `<text y="0.5" text-anchor="middle" dominant-baseline="central" font-size="${compact ? 14 : 11.5}" font-weight="700" fill="#262945">${idx + 1}</text>`
-    + `</g>`
-}
-
-function renderLessonNode(node, pos, boxW, boxH, compact) {
-  const meta = NODE_TYPES[node.type] ?? NODE_TYPES.service
-  const x = pos.x - boxW / 2
-  const y = pos.y - boxH / 2
-  const rx = compact ? 13 : 15
-  const iconSize = compact ? 30 : 36
-  const nameLines = wrapLines(node.name, compact ? 13 : 16)
-  const nameFont = compact ? 16 : 15.5
-  const typeFont = compact ? 12 : 11
-
-  let textMarkup = ''
-  if (compact) {
-    const startY = nameLines.length > 1 ? y + 52 : y + 58
-    textMarkup = nameLines.map((line, li) =>
-      `<text x="${pos.x.toFixed(1)}" y="${(startY + li * 16).toFixed(1)}" text-anchor="middle" font-family="var(--display)" font-size="${nameFont}" font-weight="700" fill="#14142b">${escapeHtml(line)}</text>`
-    ).join('')
-    return `<g class="dg-node" data-node-id="${escapeHtml(node.id)}" data-node-type="${escapeHtml(node.type)}">`
-      + `<rect class="dg-node-ring" x="${(x - 4).toFixed(1)}" y="${(y - 4).toFixed(1)}" width="${boxW + 8}" height="${boxH + 8}" rx="${rx + 3}" fill="none" stroke="transparent" stroke-width="2.5"/>`
-      + `<rect class="dg-node-box" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${boxW}" height="${boxH}" rx="${rx}" fill="#ffffff" stroke="${meta.border}" stroke-width="1.6"/>`
-      + renderIconBadge(node.type, x + 12, y + 11, iconSize, 0.78)
-      + `<text x="${(x + 12 + iconSize + 8).toFixed(1)}" y="${(y + 11 + iconSize / 2 + 0.5).toFixed(1)}" dominant-baseline="central" font-size="${typeFont}" font-weight="700" letter-spacing="0.02em" fill="${meta.ink}">${escapeHtml(meta.label)}</text>`
-      + textMarkup
-      + `<title>${escapeHtml(node.name)} (${escapeHtml(meta.label)}): ${escapeHtml(node.note)}</title>`
-      + `</g>`
-  }
-
-  const nameY = nameLines.length > 1 ? y + 60 : y + 67
-  textMarkup = nameLines.map((line, li) =>
-    `<text x="${(x + 16).toFixed(1)}" y="${(nameY + li * 19).toFixed(1)}" font-family="var(--display)" font-size="${nameFont}" font-weight="700" fill="#14142b">${escapeHtml(line)}</text>`
-  ).join('')
-
-  return `<g class="dg-node" data-node-id="${escapeHtml(node.id)}" data-node-type="${escapeHtml(node.type)}">`
-    + `<rect class="dg-node-ring" x="${(x - 4).toFixed(1)}" y="${(y - 4).toFixed(1)}" width="${boxW + 8}" height="${boxH + 8}" rx="${rx + 3}" fill="none" stroke="transparent" stroke-width="2.5"/>`
-    + `<rect class="dg-node-box" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${boxW}" height="${boxH}" rx="${rx}" fill="#ffffff" stroke="${meta.border}" stroke-width="1.6"/>`
-    + renderIconBadge(node.type, x + 15, y + 13, iconSize, 0.92)
-    + `<text x="${(x + 15 + iconSize + 10).toFixed(1)}" y="${(y + 13 + iconSize / 2 + 0.5).toFixed(1)}" dominant-baseline="central" font-size="${typeFont}" font-weight="700" letter-spacing="0.025em" fill="${meta.ink}">${escapeHtml(meta.label)}</text>`
-    + textMarkup
-    + `<title>${escapeHtml(node.name)} (${escapeHtml(meta.label)}): ${escapeHtml(node.note)}</title>`
-    + `</g>`
-}
-
-function renderLessonSvg(lesson, variant) {
-  const isCompact = variant === 'portrait'
-  const layout = isCompact ? buildPortraitLayout(lesson) : buildDesktopLayout(lesson)
-  const edges = computeEdgeGeometry(lesson, layout)
-  const prefix = `dg-${lesson.slug}-${variant}`
-
-  const baseEdges = edges.map((edge) =>
-    `<g class="dg-edge" data-edge-step="${edge.idx}" data-from="${escapeHtml(edge.step.from)}" data-to="${escapeHtml(edge.step.to)}" role="button" tabindex="-1" aria-label="Step ${edge.idx + 1}: ${escapeHtml(edge.step.fromNode.name)} to ${escapeHtml(edge.step.toNode.name)}, ${escapeHtml(edge.step.label)}">`
-      + `<path class="dg-edge-hit" d="${edge.d}" fill="none" stroke="transparent" stroke-width="22"/>`
-      + `<path class="dg-edge-line" data-path-step="${edge.idx}" d="${edge.d}" fill="none" stroke="#7778ac" stroke-width="2.1" stroke-linecap="round" marker-end="url(#${prefix}-arrow)"/>`
-      + `<title>Step ${edge.idx + 1}: ${escapeHtml(edge.step.label)} — ${escapeHtml(edge.step.caption)}</title>`
-      + `</g>`
-  ).join('')
-
-  const staticLabels = edges.map((edge) =>
-    isCompact || edge.useNumber ? renderStepDot(edge, isCompact) : renderLessonPill(edge, 'idle')
-  ).join('')
-
-  const nodesMarkup = lesson.nodes.map((node) =>
-    renderLessonNode(node, layout.nodePos.get(node.id), layout.boxW, layout.boxH, isCompact)
-  ).join('')
-
-  // Place the traveling packet beneath the pill so it glides cleanly behind the active label.
-  const activeOverlayItems = edges.map((edge) =>
-    `<g class="dg-active-item" data-active-step="${edge.idx}" hidden>`
-      + `<path class="dg-active-line" d="${edge.d}" fill="none" stroke="#4f46e5" stroke-width="3.2" stroke-linecap="round" marker-end="url(#${prefix}-arrow-active)"/>`
-      + `<path class="dg-active-flow" d="${edge.d}" fill="none" stroke="#a5b4fc" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="10 14"/>`
-      + `<circle class="dg-packet" r="${isCompact ? 5.5 : 6}" fill="#4f46e5" stroke="#ffffff" stroke-width="2" opacity="0"/>`
-      + (isCompact || edge.useNumber ? renderStepDot(edge, isCompact) : renderLessonPill(edge, 'active'))
-      + `</g>`
-  ).join('')
-
-  const cls = isCompact ? 'dg-svg dg-svg--portrait' : 'dg-svg dg-svg--desktop'
-  return `<svg class="${cls}" viewBox="0 0 ${layout.width} ${layout.height}" width="${layout.width}" height="${layout.height}" data-diagram-variant="${variant}" data-marker-idle="url(#${prefix}-arrow)" data-marker-visited="url(#${prefix}-arrow-visited)" aria-hidden="true">`
-    + renderSvgDefs(prefix)
-    + `<g class="dg-layer-edges">${baseEdges}</g>`
-    + `<g class="dg-layer-nodes">${nodesMarkup}</g>`
-    + `<g class="dg-layer-labels">${staticLabels}</g>`
-    + `<g class="dg-layer-active">${activeOverlayItems}</g>`
-    + `</svg>`
 }
 
 function renderPreviewSvg(lesson) {
@@ -645,6 +467,8 @@ function renderDocument({ title, description, canonicalUrl, ogType, body }) {
     <link rel="stylesheet" href="/home.css" />
     <link rel="stylesheet" href="/examples/gallery.css" />
     <script src="/examples/gallery.js" defer></script>
+    <link rel="stylesheet" href="/examples/systems.css" />
+    <script src="/examples/systems.js" defer></script>
   </head>
   <body>
 ${body}
@@ -741,19 +565,10 @@ export function renderGallery(rawLessons) {
   const body = `${renderHeader('gallery')}
 
     <main id="main" tabindex="-1">
-      <section class="ex-hero">
-        <div class="ex-hero__copy">
-          <h1>Architecture examples, <span>one step at a time.</span></h1>
-          <p class="ex-hero__lead">Follow a ride request, a bank transfer or an AI code change. Play each diagram, pause at any step and open a copy in Sruja.</p>
-        </div>
-        <div class="ex-hero__actions">
-          ${lessons.length ? `<a class="button" href="/examples/${lessons[0].slug}/">Start with ${escapeHtml(lessons[0].title)} ${controlIcon('arrow-right')}</a>` : ''}
-        </div>
-      </section>
-
+      ${featuredSystems()}
       <section class="ex-catalog" aria-labelledby="catalog-title">
+        <h2 id="catalog-title">Beginner walkthroughs</h2>
         <div class="ex-toolbar">
-          <h2 id="catalog-title" class="ex-sr-only">Browse examples</h2>
           <div class="ex-filter-bar" role="group" aria-label="Filter examples by category" hidden>
           ${filterButtons}
           </div>
@@ -804,7 +619,7 @@ function renderPartCard(node) {
 
 function renderStepRow(step, idx) {
   return `            <li class="ex-step" data-step-row="${idx}">
-              <button class="ex-step__trigger" type="button" data-jump-step="${idx}" disabled>
+              <div class="ex-step__trigger">
                 <span class="ex-step__num" aria-hidden="true">${idx + 1}</span>
                 <span class="ex-step__content">
                   <span class="ex-step__route">
@@ -815,7 +630,7 @@ function renderStepRow(step, idx) {
                   </span>
                   <span class="ex-step__caption">${escapeHtml(step.caption)}</span>
                 </span>
-              </button>
+              </div>
             </li>`
 }
 
@@ -841,11 +656,6 @@ export function renderLesson(rawLesson, rawLessons = []) {
   const categoryFilterUrl = `${GALLERY_PATH}?category=${encodeURIComponent(lesson.category)}`
 
   const furtherReading = reading[lesson.slug]
-  const firstStep = lesson.steps[0]
-  const progressSegments = lesson.steps.map((step, idx) =>
-    `<button class="ex-seg" type="button" data-jump-step="${idx}" aria-label="Go to step ${idx + 1}: ${escapeHtml(step.label)}" aria-pressed="${idx === 0 ? 'true' : 'false'}"></button>`
-  ).join('')
-
   const illustrativeMarkup = note
     ? `        <p class="ex-disclaimer">${controlIcon('info')}<span><strong>Illustrative model.</strong> ${escapeHtml(note)}</span></p>`
     : ''
@@ -901,55 +711,20 @@ export function renderLesson(rawLesson, rawLessons = []) {
           <p class="ex-lesson__summary">${escapeHtml(lesson.summary)}</p>
 
           ${illustrativeMarkup}
+          ${systems.some(item => item.slug === lesson.slug) ? `<a class="sys-deep" href="${systemPath(lesson)}">Explore the full architecture and failure scenarios →</a>` : ''}
+        </header>
 
+        <section class="ex-stage" aria-labelledby="diagram-heading">
+          ${player('learn-' + lesson.slug, lesson.title)}
+          <noscript>Read the steps below, or open the drawing in Sruja with JavaScript enabled.</noscript>
+          <h2 id="diagram-heading">Step by step</h2>
+          <ol class="ex-steps" id="lesson-steps" aria-label="Walkthrough steps">
+${lesson.steps.map(renderStepRow).join('\n')}
+          </ol>
           <div class="actions ex-lesson__actions">
             <a class="button" href="${escapeHtml(editUrl)}">Edit in Sruja ${controlIcon('external')}</a>
             <a class="button button--quiet" href="${escapeHtml(presentUrl)}">Present full walkthrough</a>
           </div>
-        </header>
-
-        <section class="ex-stage" id="lesson-stage" aria-labelledby="diagram-heading" data-step-count="${lesson.steps.length}" data-active-step="0">
-          <div class="ex-stage__head">
-            <h2 id="diagram-heading" class="ex-stage__title">Follow the flow</h2>
-            <p class="ex-stage__counter" id="step-counter" aria-live="polite" aria-atomic="true" hidden>Step 1 of ${lesson.steps.length}</p>
-          </div>
-
-          <div class="ex-controls" id="lesson-controls" role="group" aria-label="Diagram walkthrough controls" hidden>
-            <button class="ex-ctrl-btn ex-ctrl-btn--primary" type="button" id="ctrl-play" data-playing="false" aria-pressed="false">
-              <span class="ex-ctrl-icon-play">${controlIcon('play')}</span>
-              <span class="ex-ctrl-icon-pause" hidden>${controlIcon('pause')}</span>
-              <span id="ctrl-play-label">Play</span>
-            </button>
-            <button class="ex-ctrl-btn" type="button" id="ctrl-prev" aria-label="Previous step">${controlIcon('prev')}<span>Previous</span></button>
-            <button class="ex-ctrl-btn" type="button" id="ctrl-next" aria-label="Next step"><span>Next</span>${controlIcon('next')}</button>
-            <button class="ex-ctrl-btn ex-ctrl-btn--quiet" type="button" id="ctrl-replay" aria-label="Replay walkthrough from step 1">${controlIcon('replay')}<span>Replay</span></button>
-          </div>
-
-          <div class="ex-progress" id="lesson-progress" role="group" aria-label="Jump to step" hidden>
-            ${progressSegments}
-          </div>
-
-          <div class="ex-canvas" id="diagram-canvas">
-            ${renderLessonSvg(lesson, 'desktop')}
-            ${renderLessonSvg(lesson, 'portrait')}
-          </div>
-
-          <div class="ex-spotlight" id="step-spotlight" aria-live="polite" aria-atomic="true" hidden>
-            <span class="ex-spotlight__badge" id="spotlight-num">1</span>
-            <div class="ex-spotlight__body">
-              <p class="ex-spotlight__route" id="spotlight-route">${escapeHtml(firstStep.fromNode.name)} \u2192 ${escapeHtml(firstStep.toNode.name)} · ${escapeHtml(firstStep.label)}</p>
-              <p class="ex-spotlight__caption" id="spotlight-caption">${escapeHtml(firstStep.caption)}</p>
-            </div>
-          </div>
-
-          <noscript>
-            <p class="ex-noscript-note">Every step of this diagram is listed below in order. Numbered circles on the arrows match the steps below.</p>
-          </noscript>
-
-          <p class="ex-steps-label" id="steps-list-label" hidden>All steps (select any step to jump there)</p>
-          <ol class="ex-steps" id="lesson-steps" aria-label="Walkthrough steps">
-${lesson.steps.map(renderStepRow).join('\n')}
-          </ol>
         </section>
 
         <section class="ex-parts-section" aria-labelledby="parts-heading">
@@ -1003,4 +778,99 @@ ${renderFooter()}`
     ogType: 'article',
     body,
   })
+}
+
+const systemPath = system => `/examples/${system.slug}/system/`
+const openSystem = (system, flow) => `${APP_ORIGIN}/?example=system-${system.slug}-${flow.id}`
+
+function player(id, title) {
+  return `<iframe class="sys-frame" title="${escapeHtml(title)} in Sruja" src="${APP_ORIGIN}/embed.html?example=${escapeHtml(id)}" allowfullscreen allow="clipboard-write" referrerpolicy="no-referrer"></iframe>`
+}
+
+function featuredSystems() {
+  const first = systems[0]
+  return `<section class="sys-feature" aria-label="Featured systems">
+    <div class="sys-wrap">
+      <div class="sys-panel">
+        <div>
+          <h1>Architecture in motion</h1>
+          <nav class="sys-tabs" aria-label="Featured examples">
+            ${systems.map(system => `<a href="${systemPath(system)}" data-example="system-${system.slug}-${system.incident}">${escapeHtml(system.short)}</a>`).join('')}
+          </nav>
+          ${systems.map((system, index) => `<article class="sys-copy" ${index ? 'hidden' : ''}>
+            <h2>${escapeHtml(system.intro)}</h2>
+            <a href="${systemPath(system)}">Explore all ${system.flows.length} scenarios →</a>
+            <a href="/examples/${system.slug}/">Start with the basics</a>
+          </article>`).join('')}
+        </div>
+        ${player('system-' + first.slug + '-' + first.incident, first.title)}
+      </div>
+    </div>
+  </section>`
+}
+
+export function renderSystem(system) {
+  const { title, intro, slug, flows, nodes, edges, experiment } = system
+  for (const id of [slug, ...nodes.map(n => n.id), ...edges.map(e => e.id), ...flows.map(f => f.id)]) {
+    if (!SLUG_RE.test(id)) throw new Error('Invalid system identifier')
+  }
+  const incident = flows.find(flow => flow.id === system.incident)
+  if (!incident || !flows.some(flow => flow.id === experiment.story)) throw new Error('Unknown walkthrough')
+  const lessonUrl = `/examples/${slug}/`
+  const app = openSystem(system, flows.find(flow => flow.id === experiment.story))
+  const names = new Map(nodes.map(node => [node.id, node.name]))
+  const routes = new Map(edges.map(edge => [edge.id, edge]))
+  const stories = flows.map(flow => {
+    const steps = flow.steps.map((step, index) => {
+      const { from, to, label } = routes.get(step.edge)
+      const [start, end] = step.type === 'response' ? [to, from] : [from, to]
+      const route = `${names.get(start)} → ${names.get(end)}`
+      const action = step.type === 'response' ? 'Reply' : step.type === 'timeout' ? 'Timeout' : label
+      return `<li><strong>${escapeHtml(route)}</strong> · <b>${escapeHtml(action)}</b><span${flow.id === experiment.story && index === flow.steps.length - 1 ? ` data-other="${escapeHtml(experiment.alternative)}"` : ''}>${escapeHtml(step.caption)}</span>
+      </li>`
+    }).join('')
+    return `<details data-story="${flow.id}">
+      <summary>${escapeHtml(flow.name)}</summary>
+      <ol>${steps}</ol>
+      <a data-present href="${openSystem(system, flow)}&amp;present=1">Present this scenario in Sruja</a>
+    </details>`
+  }).join('')
+  const body = `${renderHeader('lesson')}
+    <main id="main" tabindex="-1" class="sys-page">
+      <div class="sys-wrap">
+        <nav class="sys-breadcrumb" aria-label="Examples"><a href="/examples/">All examples</a> / <a href="${lessonUrl}">Beginner walkthrough</a></nav>
+        <header class="sys-heading"><h1>${escapeHtml(title)}</h1>
+          <p>${escapeHtml(intro)}</p>
+        </header>
+        ${player('system-' + slug + '-' + incident.id, title)}
+        <p class="sys-note">These are scripted scenarios. No live services are involved. ${escapeHtml(illustrativeNote(system) ?? '')}</p>
+        <section class="sys-lab">
+          <div><p class="sys-meta">Design review · ${escapeHtml(experiment.label)}</p>
+            <h2>${escapeHtml(experiment.question)}</h2>
+            <p>Compare the two settings. Open either drawing in Sruja and check Review for this question.</p>
+          </div>
+          <div>
+            <div class="sys-switch" data-example="system-${slug}-${experiment.story}" role="group" aria-label="Design setting" hidden>
+              ${experiment.options.map(option => `<button type="button">${escapeHtml(option)}</button>`).join('')}
+            </div>
+            <button class="sys-outcome" type="button" hidden>View this scenario ↑</button>
+            <div aria-live="polite">${experiment.effects.map((effect, i) => `<div class="sys-effect">
+              <strong>${escapeHtml(experiment.options[i])} · ${i ? 'Question cleared' : 'Question open'}</strong>
+              <p>${escapeHtml(effect)}</p>
+              <a class="button" href="${app}${i ? '-changed' : ''}">Edit this version in Sruja ${controlIcon('external')}</a>
+            </div>`).join('')}</div>
+          </div>
+        </section>
+        <section class="sys-stories"><h2>All scenarios</h2>${stories}</section>
+        <aside class="sys-scale">
+          <h2>Go deeper in Sruja</h2>
+          ${slug === 'banking' ? `<a href="${APP_ORIGIN}/?example=payments-platform&amp;present=1">Follow a card payment through four levels of architecture →</a>`
+            : slug === 'ride-matching' ? `<a href="${APP_ORIGIN}/?example=ride-hailing">Inspect the 38-component ride-hailing drawing →</a>`
+              : `<a href="${APP_ORIGIN}/?example=coding-agent">Inspect the 43-component coding agent drawing →</a>`}
+          <p>This separate example opens in the editor.</p>
+        </aside>
+        <nav class="sys-more" aria-label="Other systems">${systems.filter(item => item.slug !== slug).map(item => `<a href="${systemPath(item)}">${escapeHtml(item.title)} →</a>`).join('')}</nav>
+      </div>
+    </main>${renderFooter()}`
+  return renderDocument({ title: `${title} architecture and failure scenarios | Sruja`, description: intro, canonicalUrl: SITE_ORIGIN + systemPath(system), ogType: 'article', body })
 }

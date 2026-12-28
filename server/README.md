@@ -539,6 +539,19 @@ sessions stay off, the service says so when it starts, and nothing else about it
 is a path that is not there, `GET /config` says nothing of them, and no upgrade of the service is answered at all: no
 handler is registered, so Node takes the upgrade as an ordinary request and the router answers 404.
 
+**Who is viewing.** The active owner and admitted readers see the viewer list. Multiple tabs count once per account.
+Before joining, readers can turn off sharing their Firebase profile name. The service ignores names supplied in
+socket messages and never sends account email addresses or IDs. Profile names are display labels only.
+The browser remembers a hidden-name preference. A private connection takes precedence over another tab sharing
+the same account name while both are connected. The list excludes the owner. A private reader still counts. Joining, leaving or revocation
+normally appears within two five-second sweeps. The page drops an unrefreshed list after 15 seconds.
+
+Each instance with readers writes a temporary report under `liveSessions/viewers-{uuid}` on membership changes
+and about every ten seconds. It contains session-specific hashes for deduplication and shared profile names.
+Each active instance queries reports for that session every five seconds. Empty rooms remove their reports.
+A report stops counting after 20 seconds even if the instance died. Firestore TTL deletes leftover records
+asynchronously. The list never enters link history, diagram snapshots, published versions or access lists.
+
 The editor omits the live controls and socket code from the default build. For a live build set
 `VITE_LIVE_SESSIONS=1` alongside the existing team-link settings. Before hosting that build, add the exact
 `wss://` origin of `VITE_SHARE_SERVICE` to the editor's `connect-src` in the hosting policy. Keep the service
