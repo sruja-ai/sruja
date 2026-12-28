@@ -7,6 +7,7 @@ import { useDiagrams } from '../state/diagrams.ts'
 import { Dialog, type DialogOpener } from './Dialog.tsx'
 import { DirectoryListingControl } from './DirectoryListingControl.tsx'
 import { isGithubSignInOn } from '../io/githubSignIn.ts'
+import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { sharedLinkIn } from '../io/share.ts'
 import { makeLinkWaitReason, teamBlockerNote, worksUntil } from './share.ts'
 import type { ShareActions, ShareSheet as Sheet } from './share.ts'
@@ -57,7 +58,10 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
   const waitReason = makeLinkWaitReason(sheet)
   const disabledReasonId = waitReason !== null ? 'share-wait-reason' : sheet.mode === 'team' && teamNote !== null ? 'share-team-note' : undefined
   const memberText = sheet.readerEmails ?? ''
-  const memberPreview = sheet.teamAudience === 'named' && memberText.trim() ? previewReaders(memberText, []) : null
+  // The preview refuses the same entries the link's readers form refuses — the owner's own, and, on a Workspace
+  // link, addresses outside its domain — so a list the form will send back never stands there as if it were ready.
+  const who = firebaseAuth().current()
+  const memberPreview = sheet.teamAudience === 'named' && memberText.trim() ? previewReaders(memberText, [], who?.email, sheet.personalTeam ? null : who?.hd) : null
   const personalGithub = sheet.personalTeam && isGithubSignInOn()
 
   return (

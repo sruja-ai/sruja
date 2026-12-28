@@ -529,6 +529,48 @@ describe('the owner\u2019s publish of the next version', () => {
   })
 })
 
+describe('the members the sheet names before the link is made', () => {
+  const asAccount = (who: ReturnType<AuthApi['current']>): AuthApi => ({ ...signedOutAuth(), available: true, current: () => who })
+  const workspace = { uid: 'one', email: 'ana@example.com', hd: 'example.com' }
+  const personal = { uid: 'one', email: 'ana@example.com', hd: null, personalGoogle: true as const }
+  const named = { canTeam: true, teamReady: true, mode: 'team' as const, teamAudience: 'named' as const }
+  const namedWith = (readerEmails: string, more: Partial<Sheet> = {}) => draw({ ...named, readerEmails, ...more })
+
+  afterEach(() => {
+    firebaseAuthIs(signedOutAuth())
+  })
+
+  it('refuses the owner\u2019s own address, as the readers form will after the link is made', () => {
+    firebaseAuthIs(asAccount(workspace))
+    const html = namedWith('ana@example.com, ben@example.com')
+    expect(html).toContain('Check these addresses · ana@example.com')
+    expect(html).not.toContain('ready to confirm')
+  })
+
+  it('refuses an address outside the Workspace, so a mixed list never looks ready', () => {
+    firebaseAuthIs(asAccount(workspace))
+    const html = namedWith('ben@example.com, zoe@other.example')
+    expect(html).toContain('Check these addresses · zoe@other.example')
+    expect(html).not.toContain('ready to confirm')
+  })
+
+  it('counts a ready Workspace address once, repeated or not', () => {
+    firebaseAuthIs(asAccount(workspace))
+    expect(namedWith('ben@example.com')).toContain('1 address ready to confirm after you make the link')
+    expect(namedWith('ben@example.com, ben@example.com')).toContain('1 address ready to confirm after you make the link · 1 repeated')
+  })
+
+  it('takes any verified address on a personal link, and still refuses the owner\u2019s own', () => {
+    firebaseAuthIs(asAccount(personal))
+    const other = namedWith('ben@other.example', { personalTeam: true })
+    expect(other).toContain('1 address ready to confirm after you make the link')
+    expect(other).not.toContain('Check these addresses')
+    const own = namedWith('ana@example.com', { personalTeam: true })
+    expect(own).toContain('Check these addresses · ana@example.com')
+    expect(own).not.toContain('ready to confirm')
+  })
+})
+
 describe('keeping public and team links apart', () => {
   const publicLink = { url: LINK, until: UNTIL, changed: true }
 
