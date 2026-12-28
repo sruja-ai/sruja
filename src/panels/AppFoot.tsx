@@ -21,9 +21,9 @@ export function AppFoot() {
   return (
     <div className="app__foot">
       <BrowserReviewStatus />
-      {LiveBar && !overview && <Suspense fallback={null}><LiveBar key={openId} id={openId} /></Suspense>}
       {/* Kept while moving inside a copy, so what it asked of the service stands. */}
       <VersionBarFor key={teamHolderOf(openId)?.id ?? openId} />
+      {LiveBar && !overview && <Suspense fallback={null}><LiveBar key={openId} id={openId} /></Suspense>}
       {!overview && <StatusBar />}
     </div>
   )

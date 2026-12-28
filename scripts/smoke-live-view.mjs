@@ -68,6 +68,12 @@ async function walk(engine) {
     await dialog.getByRole('combobox', { name: 'Inspect', exact: true }).waitFor()
     await dialog.locator('.react-flow__node').first().press('ArrowRight')
     await dialog.press('ArrowDown')
+    // Even a focus loss between live updates must leave the local selection alone.
+    await reader.evaluate(() => document.activeElement.blur())
+    await reader.keyboard.press('Delete')
+    await dialog.press('Backspace')
+    await dialog.waitFor()
+    assert.deepEqual(await saved(), before)
     await dialog.pressSequentially('api')
     await reader.keyboard.press('Enter')
     assert.deepEqual(await saved(), before)
