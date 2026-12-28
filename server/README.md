@@ -23,7 +23,7 @@ Set the following service environment variables to `true` only after the prerequ
 | `DEPENDANTS` | `VITE_DEPENDANTS` | [Compatible publishers](#turning-dependants-on) |
 | `SLACK_NOTIFY` | `VITE_SLACK_NOTIFY` | [A Slack app with three scopes and a redirect URL](#private-slack-notification-of-a-review) |
 | `GITHUB_SIGN_IN` | None. The app reads it from `GET /config` | [A GitHub OAuth app in Firebase](#turning-github-sign-in-on) |
-| `MAIL_FROM` with `BREVO_API_KEY` | None | [Brevo and a verified domain](#emailing-the-owner-when-a-sign-in-is-added) |
+| `GOOGLE_SMTP_USER` with `GOOGLE_SMTP_APP_PASSWORD`, optional `GOOGLE_SMTP_FROM` | None | [Google Workspace mailbox and app password](#emailing-the-owner-when-a-sign-in-is-added) |
 
 The optional teammate access scan uses `GET /s/<name>/review?view=assignments` for each owned team link. Only callers allowed to request reviews can read this list. Each outstanding assignment includes a version number and address for matching in the browser. Decisions, notes, account IDs and versions no longer in history are excluded.
 
@@ -58,23 +58,27 @@ To turn it off, set the switch back to `false`. Links stay stored, and GitHub ac
 
 ### Emailing the owner when a sign-in is added
 
-Off until the service has both `BREVO_API_KEY` and `MAIL_FROM`. When it is on, the service sends one plain-text email
+Off until the service has both `GOOGLE_SMTP_USER` and `GOOGLE_SMTP_APP_PASSWORD`. When it is on, the service sends one plain-text email
 when GitHub is added to an account that used Google, or Google to one that used GitHub. It goes to the account's
-verified address. An ordinary sign-in sends nothing. The sign-in waits at most three seconds for Brevo, less when GitHub
+verified address. An ordinary sign-in sends nothing. The sign-in waits at most seven seconds for Google SMTP, less when GitHub
 was slow, and works when the email fails. A failure is logged as `sign-in notice not sent`, without the address, and is not
 tried again. Two first sign-ins at the same moment can each send one.
 
-1. In Brevo, authenticate the domain of `MAIL_FROM` with the DNS records it shows, and turn off open and click tracking
-   for transactional email.
-2. Let the service account of the running service read the `brevo-api-key` secret.
-3. Name Brevo in the privacy page.
-4. Set `MAIL_FROM` to one address at that domain, and give the service the key from the secret:
-   `gcloud run services update "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --update-env-vars MAIL_FROM=accounts@mail.example --update-secrets BREVO_API_KEY=brevo-api-key:latest`
-5. With a test account, sign in with GitHub first and Google second, and check that one email arrives. The service knows
-   that Google is new from the claims on the account, so this fails quietly if Firebase does not keep them.
+1. Enable two-step verification on the sending mailbox. If Workspace policy allows it, create a dedicated
+   [Google app password](https://myaccount.google.com/apppasswords) for Sruja. Never use the account password.
+2. Store it in Secret Manager as `google-smtp-app-password` and grant the service account access to that secret.
+3. Set `GOOGLE_SMTP_USER` to the full mailbox address. Delivery uses TLS on `smtp.gmail.com` port 465.
+   By default the sender is the mailbox. Set `GOOGLE_SMTP_FROM` only for an alias configured in Gmail under Send mail as.
+   For example, to use the mailbox directly on a service with no previous sender configured, run
+   `gcloud run services update "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --update-env-vars GOOGLE_SMTP_USER=accounts@example.com --update-secrets GOOGLE_SMTP_APP_PASSWORD=google-smtp-app-password:latest`.
+   When migrating, stage the Google settings alongside the old credentials. Keep the existing `MAIL_FROM` and
+   provider secret binding unchanged so the current revision can still deliver notices. Deploy the new image.
+4. With a test account, sign in with GitHub first and Google second. Check that one notice arrives from the expected
+   address and that signing in again sends nothing. Only after verifying delivery on the new revision, remove the old
+   provider secret binding and `MAIL_FROM`, then revoke the previous key.
 
-To turn it off, remove `MAIL_FROM`. To change the key, add a new secret version, deploy again so the service
-reads it, then delete the old key in Brevo.
+To turn off notices, remove `GOOGLE_SMTP_APP_PASSWORD`. To rotate it, add a new secret version, deploy a new
+revision, verify delivery and revoke the old app password in Google.
 
 ## Updating an existing service
 

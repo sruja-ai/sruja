@@ -112,7 +112,7 @@
             "type": "externalSystem",
             "name": "Messages",
             "props": {},
-            "notes": "Brevo sends an email when a sign-in is added. Slack and Teams review notices are optional.",
+            "notes": "Google SMTP sends an email when a sign-in is added. Slack and Teams review notices are optional.",
             "evidence": {
               "": {
                 "origin": "inferred",
