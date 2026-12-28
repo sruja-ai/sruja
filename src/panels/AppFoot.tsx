@@ -1,9 +1,13 @@
+import { Suspense } from 'react'
+import { lazyPart } from './lazyPart.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { teamHolderOf } from '../state/teamOrigin.ts'
 import { useUi } from '../state/ui.ts'
 import { BrowserReviewStatus } from './BrowserReviewAsk.tsx'
 import { StatusBar } from './StatusBar.tsx'
 import { VersionBarFor } from './VersionBar.tsx'
+
+const LiveBar = import.meta.env.VITE_LIVE_SESSIONS === '1' ? lazyPart(() => import('../live/LiveBar.tsx').then(part => ({ default: part.LiveBar }))) : null
 
 /**
  * The foot of the page: what a copy of a team link is told of a newer version, over the line of status of the drawing.
@@ -19,6 +23,7 @@ export function AppFoot() {
       <BrowserReviewStatus />
       {/* Kept while moving inside a copy, so what it asked of the service stands. */}
       <VersionBarFor key={teamHolderOf(openId)?.id ?? openId} />
+      {LiveBar && !overview && <Suspense fallback={null}><LiveBar key={openId} id={openId} /></Suspense>}
       {!overview && <StatusBar />}
     </div>
   )
