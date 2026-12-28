@@ -553,6 +553,31 @@ describe('read-only system context', () => {
     expect(result.items).toContainEqual(expect.objectContaining({ kind: 'owner', id: 'svc' }))
   })
 
+  it('says once that project links were not followed, through either interface, and stays silent without them', async () => {
+    const linked = 'project-links/system.json'
+    const result = await read(linked)
+    expect(result.items.filter((item: { kind: string }) => item.kind === 'warning')).toEqual([
+      { kind: 'warning', message: 'linked files were not read: external dependencies remain unknown' },
+    ])
+    expect(JSON.stringify(result)).not.toContain('services/')
+    expect(JSON.stringify(result)).not.toContain('doc-payments')
+    expect(JSON.stringify(result)).not.toContain('doc-orders')
+    const out: string[] = []
+    expect(await runCli(['context', resolve('examples', linked)], { out: s => out.push(s), err: s => { throw Error(s) } })).toBe(0)
+    expect(JSON.parse(out.join(''))).toEqual(result)
+    expect((await read(linked, { component: 'payments' })).items.filter((item: { kind: string }) => item.kind === 'warning')).toEqual([
+      { kind: 'warning', message: 'linked files were not read: external dependencies remain unknown' },
+    ])
+    // Empty and absent arrays, and a value that is not an array, say nothing.
+    const path = join(dir, 'project-links-scope.json')
+    const drawing = JSON.parse(await readFile(resolve('examples', linked), 'utf8'))
+    const absent = JSON.parse(JSON.stringify(drawing, (key, value) => (key === 'projectLinks' ? undefined : value)))
+    for (const without of [{ ...drawing, projectLinks: [] }, absent, { ...drawing, projectLinks: 'nope' }]) {
+      await writeFile(path, JSON.stringify(without))
+      expect((await read(path)).items).not.toContainEqual(expect.objectContaining({ kind: 'warning' }))
+    }
+  })
+
   it('bounds the decisions from above and says how many it left out', async () => {
     const path = join(dir, 'many-above.json')
     const decisions = Array.from({ length: 25 }, (_, i) => ({ id: `d${i}`, target: 'diagram', status: 'accepted', statement: `Above ${i}.` }))

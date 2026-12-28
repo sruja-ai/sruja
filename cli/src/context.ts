@@ -283,6 +283,9 @@ export async function systemContext(args: ContextArgs, registry: Registry) {
     for (const { top, members } of systemsOf(drawings)) for (const d of members) d.systemId = top.id
   }
   const { warnings } = result
+  // A context read covers one file: project links to other documents are not followed here, so a file
+  // that declares any says once that what they point at stays unknown.
+  const hasProjectLinks = isRecord(raw) && Array.isArray(raw.projectLinks) && raw.projectLinks.length > 0
   const records = select(drawings, args, registry)
   function* withWarnings() {
     for (const message of warnings) {
@@ -290,6 +293,7 @@ export async function systemContext(args: ContextArgs, registry: Registry) {
       const truncated = message.length > 1024
       yield { kind: 'warning', message: truncated ? message.slice(0, 1024).replace(/[\uD800-\uDBFF]$/, '') : message, truncated }
     }
+    if (hasProjectLinks) yield { kind: 'warning', message: 'linked files were not read: external dependencies remain unknown' }
     if (!links) {
       const ids = new Set(drawings.map(d => d.id))
       for (const drawing of drawings) {
