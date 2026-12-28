@@ -104,11 +104,21 @@
         <div class="screens" aria-live="polite">
           <figure id="review-view">
             <figcaption>Sruja marks the connection from Orders to Payments and explains why the retries multiply.</figcaption>
-            <a href="/images/checkout-review.png"><img src="/images/checkout-review.png" width="1575" height="940" loading="lazy" alt="Enlarge the checkout diagram with the retry warning open in the review panel" /></a>
+            <a href="/images/checkout-review.png">
+              <picture>
+                <source media="(max-width: 42rem)" srcset="/images/checkout-mobile-review.png" width="670" height="968" />
+                <img src="/images/checkout-review.png" width="1575" height="940" loading="lazy" alt="Enlarge the checkout diagram with the retry warning open in the review panel" />
+              </picture>
+            </a>
           </figure>
           <figure id="play-view" hidden>
             <figcaption>Orders sends the payment request. When the reply gets lost, it sends the same request again.</figcaption>
-            <a href="/images/checkout-play.png"><img src="/images/checkout-play.png" width="1575" height="940" loading="lazy" alt="Enlarge the Lost payment response scenario playing in Sruja" /></a>
+            <a href="/images/checkout-play.png">
+              <picture>
+                <source media="(max-width: 42rem)" srcset="/images/checkout-mobile-play.png" width="880" height="1240" />
+                <img src="/images/checkout-play.png" width="1575" height="940" loading="lazy" alt="Enlarge the Lost payment response scenario playing in Sruja" />
+              </picture>
+            </a>
           </figure>
         </div>
         <div class="tour-links">

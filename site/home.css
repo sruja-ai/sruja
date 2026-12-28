@@ -164,12 +164,7 @@ button { font: inherit; cursor: pointer; }
 .screens img { width: 100%; border-radius: 12px; border: 1px solid var(--line); box-shadow: 0 10px 32px #25225a0d; }
 .screens a { display: block; cursor: zoom-in; }
 @media (max-width: 42rem) {
-  .screens a { overflow: hidden; border: 1px solid var(--line); border-radius: 12px; }
-  .screens img { max-width: none; border: none; border-radius: 0; }
-  #review-view a { aspect-ratio: 1 / 1.64; }
-  #review-view img { width: 395%; transform: translate(-74.6%, -14%); }
-  #play-view a { aspect-ratio: 1 / 0.65; }
-  #play-view img { width: 147%; transform: translate(-16%, -26%); }
+  .screens a { max-width: 27.5rem; margin-inline: auto; }
 }
 .tour-links { display: flex; gap: 8px 24px; flex-wrap: wrap; margin-top: 18px; }
 .tour-links a { padding: 8px 0; font-weight: 600; }
