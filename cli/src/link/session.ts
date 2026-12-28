@@ -90,6 +90,13 @@ class Session {
   #opened: OpenDiagram | null = null
   #waiting: Suggestion[] = []
   #onPair = new Set<() => void>()
+  #onUnshare = new Set<() => void>()
+
+  onUnshare(listener: () => void): () => void {
+    this.#onUnshare.add(listener)
+    return () => { this.#onUnshare.delete(listener) }
+  }
+
   #onStop = new Set<() => void>()
 
   constructor(file: string, now: () => number) {
@@ -197,7 +204,7 @@ class Session {
   leave(proof: unknown): boolean {
     if (this.#stopped || this.#secretHash === null || !sameSecret(proof, digest(createHmac('sha256', this.#secretHash).update(LEAVING).digest('base64url')))) return false
     this.#left = true
-    this.#opened = null
+    this.unshare()
     return true
   }
 
@@ -212,7 +219,9 @@ class Session {
 
   /** Takes back what the page shared, so nothing is open to the agent until the page shares again. A suggestion that waits is left for the person. */
   unshare(): void {
-    if (!this.#stopped) this.#opened = null
+    if (this.#stopped) return
+    this.#opened = null
+    for (const listener of this.#onUnshare) listener()
   }
 
   hold(value: unknown): Held {

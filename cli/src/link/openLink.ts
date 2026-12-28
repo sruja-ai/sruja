@@ -10,9 +10,10 @@ import { serveLink } from './serveLink.ts'
 import type { LinkServer } from './serveLink.ts'
 import { createLinkSession } from './session.ts'
 import type { LinkSession } from './session.ts'
+import type { AskClient } from './askClient.ts'
 
-/** What starting a link needs: the grants, the packs and the packaged editor. */
-export type LinkSource = { roots: readonly GrantedRoot[]; registry: Registry; editor: () => Promise<EditorFiles> }
+/** What starting a link needs: the grants, the packs and the packaged editor, and, for an Ask, the client the page may send to. */
+export type LinkSource = { roots: readonly GrantedRoot[]; registry: Registry; editor: () => Promise<EditorFiles>; ask?: () => AskClient }
 export type StartedLink = { file: LinkedFile; session: LinkSession; server: LinkServer }
 
 /** Returns the file under the grants. Throws InputError when it is outside them, or the editor could not open it. */
@@ -27,8 +28,16 @@ async function openableFile(requested: string, { roots, registry }: LinkSource):
 export async function startLinkFor(requested: string, source: LinkSource, onUnpaired: () => void): Promise<StartedLink> {
   const file = await openableFile(requested, source)
   const session = createLinkSession({ file: file.given })
-  const server = await serveLink({ session, file, roots: source.roots, editor: await source.editor(), registry: source.registry, onUnpaired })
-  return { file, session, server }
+  const editor = await source.editor()
+  // The client is made here, where a link starts, and goes with it: a command started with --ask but never linked makes none.
+  const ask = source.ask?.()
+  try {
+    const server = await serveLink({ session, file, roots: source.roots, editor, registry: source.registry, onUnpaired, ...(ask === undefined ? {} : { ask }) })
+    return { file, session, server }
+  } catch (error) {
+    ask?.close()
+    throw error
+  }
 }
 
 /**
