@@ -6,7 +6,7 @@ import { askShareService, fetchTeamVersion, isLinkMadeAt } from '../io/share.ts'
 import { sharePath } from '../io/shareProtocol.ts'
 import { askShareServiceFor, sharingOn, WAIT_ASK } from '../io/shareRequest.ts'
 import { fetchLinkAccess } from '../io/teamAccess.ts'
-import type { LiveStatus } from '../io/liveSession.ts'
+import type { LiveStatus, ViewerList } from '../io/liveSession.ts'
 import type { Model } from '../model/types.ts'
 import { signedInAs, useAccount } from '../state/account.ts'
 import { useDiagrams } from '../state/diagrams.ts'
@@ -69,6 +69,13 @@ function Session(scope: Scope) {
   const { id, origin, account } = scope
   const { share, version } = origin
   const [offer, setOffer] = useState<Offer | null>(null)
+  const [showEmail, setShowEmail] = useState(false)
+  const [viewers, setViewers] = useState<ViewerList | null>(null)
+  useEffect(() => {
+    if (!viewers) return
+    const timeout = setTimeout(() => setViewers(null), 15000)
+    return () => clearTimeout(timeout)
+  }, [viewers])
   const [confirm, setConfirm] = useState(false)
   const [phase, setPhase] = useState<Phase | null>(null)
   const [view, display] = useState<Model | null>(null)
@@ -130,6 +137,7 @@ function Session(scope: Scope) {
     setConfirm(false)
     setPhase('connecting')
     connection.current = stream({
+      showEmail, viewers: setViewers,
       share, madeAt: choice.madeAt, session: choice.session,
       token: force => firebaseAuth().idToken(force),
       current: () => current(scope) && originMadeAtOf(id) === choice.madeAt,
@@ -139,6 +147,8 @@ function Session(scope: Scope) {
   function leave() {
     connection.current?.stop()
     connection.current = null
+    setShowEmail(false)
+    setViewers(null)
     display(null)
     setOffer(null)
     setPhase(null)
@@ -156,6 +166,16 @@ function Session(scope: Scope) {
         {phase ? words[phase] : offer.owner ? 'Team link' : 'The owner is sharing live'}
         {phase === 'live' && offer.owner && ' · Sharing unpublished changes'}
       </span>
+      {!phase && !offer.owner && <label>
+        <input type="checkbox" checked={showEmail} onChange={event => setShowEmail(event.target.checked)} />
+        Show my email to the owner while viewing
+      </label>}
+      {phase === 'live' && offer.owner && (viewers ? <details className="live-viewers">
+        <summary>{viewers.count} viewing now</summary>
+        {viewers.emails.map(email => <div key={email}>{email}</div>)}
+        {viewers.count > viewers.emails.length && <div>{viewers.count - viewers.emails.length} viewing privately</div>}
+        {!viewers.count && <div>No readers have joined.</div>}
+      </details> : <span>Viewer list unavailable</span>)}
       {!phase && (offer.owner
         ? <button className="button" onClick={() => setConfirm(true)}>Start live session</button>
         : <button className="button button--primary" onClick={() => begin(offer)}>Join live view</button>)}

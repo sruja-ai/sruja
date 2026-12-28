@@ -8,6 +8,7 @@ import { LEASE_MS, NO_TRANSPORT, TIMING, admitJoin, admitStart, renew, type Admi
 import { onLink, recheck, revalidate, sawLinkRead, type Linking } from './liveLink.ts'
 import { checkFrame, parseMessage, type KeptFrame } from './liveRules.ts'
 import { LIVE_COLLECTION, endSession, isRunning, readSession, sessionOf, writeFrame, type LiveSession } from './liveRecords.ts'
+import { viewerReports } from './liveViewers.ts'
 import { sweepRooms } from './liveSweep.ts'
 import { refuseUpgrade, upgradeWebSocket } from './ws.ts'
 
@@ -84,8 +85,8 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
     if (peer.role === 'writer' && peer.writer !== undefined) endNow(peer.room, reason, peer.writer)
     else if (!peer.room.peers.size) closeRoom(peer.room)
   }
-
   const closeRoom = (room: Room) => {
+    reports.remove(room)
     room.stopLink?.()
     room.stopSession?.()
     clearTimeout(room.expire)
@@ -303,7 +304,6 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
     if (peer.role === 'writer' && peer.writer !== undefined) endNow(room, closed ? 'shutdown' : 'owner', peer.writer)
     else if (!room.peers.size) closeRoom(room)
   }
-
   const upgrade: LiveSessions['upgrade'] = (req, socket, head) => {
     try {
       const id = PATH.exec(new URL(req.url ?? '/', 'http://share.invalid').pathname)?.[1]
@@ -338,11 +338,11 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
       socket.destroy()
     }
   }
-
-  /** The sweep under way, if any, so that stopping waits for it rather than pull the store from under it. */
+  const reports = viewerReports(catchUpHost, track)
   let sweeping: Promise<void> | undefined
   const sweep = (): Promise<void> => {
     const run: Promise<void> = sweepRooms({ deps, now, date, rooms, timing, say, drop, closeRoom, finish, expireLease, revalidate: (room) => track(revalidate(linking, room)) }).finally(() => {
+      if (!closed) for (const room of rooms.values()) reports.update(room)
       if (sweeping === run) sweeping = undefined
     })
     sweeping = run

@@ -84,3 +84,5 @@
   grid-template-rows: auto minmax(0, 1fr);
 }
 .live-view[data-inspect="false"] .live-view__details.inspector { display: none; }
+.live-viewers { max-height: 25dvh; overflow: auto; overflow-wrap: anywhere; }
+.live-viewers summary { cursor: pointer; font-weight: 600; }

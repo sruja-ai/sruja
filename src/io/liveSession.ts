@@ -78,7 +78,7 @@ export type LiveRefusal = 'stale' | 'gap' | 'base' | 'fast' | 'size' | 'shape' |
 export type LiveStart = { type: 'start'; token: string; linkMadeAt: string }
 
 /** A reader opts in to the live session of the link. With `session`, only that one: another one by now closes the socket. */
-export type LiveJoin = { type: 'join'; token: string; linkMadeAt: string; session?: string }
+export type LiveJoin = { type: 'join'; showEmail?: boolean; token: string; linkMadeAt: string; session?: string }
 
 /** A block as a live session carries it: what the reader needs to draw it and ask about it. Where a value came from and links to records elsewhere never come (see `LIVE_PRIVATE_FIELDS`). */
 export type LiveNode = { id: string; type: string; name: string; props?: Record<string, unknown>; parent?: string; layer?: string; notes?: string; locked?: boolean }
@@ -119,7 +119,10 @@ export type LiveFrame = { type: 'frame'; n: number; snapshot?: unknown; changes?
 
 export type LiveClientMessage = LiveStart | LiveJoin | LiveFrame | { type: 'renew'; token: string } | { type: 'end' }
 
+export type ViewerList = { count: number; emails: string[] }
+
 export type LiveServerMessage =
+  | { type: 'viewers'; list: ViewerList | null }
   | { type: 'started'; session: string }
   | { type: 'joined'; session: string; n: number }
   | { type: 'snapshot'; session: string; n: number; diagram: unknown }
