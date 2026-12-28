@@ -13,35 +13,38 @@
 }
 .live-strip > span { flex: 1; }
 .live-strip > span svg { color: var(--accent); }
-.live-strip .dialog:has(.live-view) {
-  padding: 0;
-  grid-template-rows: minmax(0, 1fr);
+/* Switch the existing workspace to the remote drawing. Keep local editor state mounted. */
+.app[data-viewing-live] > :is(.topbar, .app__foot, .skip-navigation),
+.app[data-viewing-live] > .app__body > :not(.live-view, .app__canvas) { display: none; }
+/* A zero-sized editor corrupts its minimap calculations. Keep it measured but inert. */
+.app[data-viewing-live] > .app__body > .app__canvas {
+  grid-area: 1 / 1;
+  visibility: hidden;
+  opacity: 0;
 }
-.live-strip .dialog__card:has(.live-view) {
-  width: 100%;
-  height: 100dvh;
-  max-height: none;
-  border: 0;
-  border-radius: 0;
-  padding: var(--space-12);
-  overflow: hidden;
-  animation: none;
+.app[data-viewing-live] > .app__body {
+  grid-row: 1 / -1;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }
-.live-strip .dialog__body:has(.live-view) { display: contents; }
-.live-strip .dialog__card:has(.live-view) > .dialog__header { display: none; }
 .live-view {
+  grid-area: 1 / 1;
+  min-width: 0;
+  background: var(--canvas);
+  outline: none;
   display: grid;
-  flex: 1 1 0;
   grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-columns: minmax(0, 1fr) clamp(260px, 26vw, 400px);
-  gap: var(--space-12);
+  gap: 0;
   min-height: 0;
   font-size: var(--text-s);
 }
 .live-view__top, .live-view > p { grid-column: 1 / -1; margin: 0; }
+.live-view__top, .live-view > p { padding: var(--space-8) var(--space-12); background: var(--panel); }
+.live-view__top { border-bottom: 1px solid var(--line); }
+.live-view > p { border-top: 1px solid var(--line); }
 .live-view__top > span { margin-right: auto; color: var(--ink-900); font-weight: 600; }
 .live-view__canvas, .live-view__details { min-height: 0; min-width: 0; }
-.live-view__canvas { border: 1px solid var(--line); border-radius: var(--radius-l); overflow: hidden; }
+.live-view__canvas { overflow: hidden; }
 .live-view__details { overflow-y: auto; overflow-wrap: anywhere; padding: var(--space-8); }
 .live-view__details select { width: 100%; margin-block: var(--space-8); }
 .live-view__details details { border-top: 1px solid var(--line); margin-top: var(--space-8); padding-top: var(--space-8); }
@@ -60,8 +63,8 @@
   max-height: none;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-l);
+  box-shadow: none;
+  border-left: 1px solid var(--line);
 }
 .live-view .finding__main { cursor: pointer; }
 .live-view .finding > p, .live-view .finding > button { margin: var(--space-8); }
@@ -71,7 +74,7 @@
   .live-view {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) minmax(0, 24dvh) auto;
-    gap: var(--space-8);
+    gap: 0;
   }
   .live-view__top .button { padding-inline: var(--space-8); }
   .live-view .react-flow__controls { flex-direction: row; }

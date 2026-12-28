@@ -20,18 +20,33 @@ type Props = { model: Model | null; version: number; status: string; leave(): vo
 
 export function LiveView({ model, status, version, leave }: Props) {
   const [inspect, setInspect] = useState(true)
+  const workspace = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const app = workspace.current?.closest('.app')
+    const editor = app?.querySelector<HTMLElement>('.app__canvas')
+    if (!app || !editor) return
+    app.setAttribute('data-viewing-live', '')
+    editor.inert = true
+    workspace.current?.focus()
+    return () => {
+      app.removeAttribute('data-viewing-live')
+      editor.inert = false
+      editor.focus({ preventScroll: true })
+    }
+  }, [])
   return (
-    <div className="live-view" data-inspect={inspect}>
-      <div className="live-view__top">
+    <main className="live-view" aria-label="Live view" tabIndex={-1} ref={workspace} data-inspect={inspect}>
+      <header className="live-view__top">
+        <img src={import.meta.env.BASE_URL + 'favicon.svg'} width="22" height="22" alt="Sruja" />
         <span role="status">{status} · Read only</span>
         {model && <button className="button" aria-expanded={inspect} onClick={() => setInspect(!inspect)}>
           {inspect ? 'Hide inspector' : 'Show inspector'}
         </button>}
         <button className="button" onClick={leave}>Leave live view</button>
-      </div>
+      </header>
       {model && <ReactFlowProvider><Drawing model={model} /></ReactFlowProvider>}
       {inspect && <p>Leave to return to your copy. Discussion and approvals stay on published version {version}.</p>}
-    </div>
+    </main>
   )
 }
 
