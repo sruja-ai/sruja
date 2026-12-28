@@ -5,6 +5,7 @@ import type { AuthApi } from '../io/firebaseAuth.ts'
 import { shareFetchIs, shareServiceIs } from '../io/share.ts'
 import type { StorageLike } from '../io/storage.ts'
 import { createDiagramsState, useDiagramStorage, useDiagrams } from '../state/diagrams.ts'
+import { READER_LIMIT } from '../io/shareProtocol.ts'
 import { TEAM_LINKS_KEY, originOf, ownedRecordOf, restoredTeamState, setTeamLinkRecord, teamLinkRecordOf } from '../state/teamLinks.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useTeamHead } from '../state/teamHead.ts'
@@ -558,6 +559,34 @@ describe('the members the sheet names before the link is made', () => {
     firebaseAuthIs(asAccount(workspace))
     expect(namedWith('ben@example.com')).toContain('1 address ready to confirm after you make the link')
     expect(namedWith('ben@example.com, ben@example.com')).toContain('1 address ready to confirm after you make the link · 1 repeated')
+    // A list that can be confirmed whole leaves the link open to make.
+    expect(offered(namedWith('ben@example.com'))).toContainEqual(['Make the link', false])
+  })
+
+  it('leaves the link open to make while the optional list names nobody', () => {
+    expect(offered(draw({ ...named }))).toContainEqual(['Make the link', false])
+    expect(offered(namedWith('   '))).toContainEqual(['Make the link', false])
+  })
+
+  it('holds the link back while the list holds a refused entry, and points the button at the reason', () => {
+    firebaseAuthIs(asAccount(workspace))
+    const own = namedWith('ana@example.com')
+    expect(offered(own)).toContainEqual(['Make the link', true])
+    expect(own).toMatch(/aria-describedby="share-members-note"/)
+    expect(offered(namedWith('zoe@other.example'))).toContainEqual(['Make the link', true])
+    expect(offered(namedWith('ben@example.com, not-an-email'))).toContainEqual(['Make the link', true])
+  })
+
+  it('holds the link back while the list takes more than a link holds, and says so', () => {
+    const many = Array.from({ length: READER_LIMIT + 1 }, (_, n) => `reader${n}@acme.example`).join(' ')
+    const html = namedWith(many)
+    expect(offered(html)).toContainEqual(['Make the link', true])
+    expect(html).toContain(`A link can have up to ${READER_LIMIT} readers. Remove some addresses.`)
+  })
+
+  it('leaves the anonymous link to its own readiness, whatever the named list holds', () => {
+    const anonymous = draw({ canTeam: true, teamReady: true, mode: 'link', teamAudience: 'named', readerEmails: 'not-an-email' })
+    expect(offered(anonymous)).toContainEqual(['Make a link', false])
   })
 
   it('takes any verified address on a personal link, and still refuses the owner\u2019s own', () => {
