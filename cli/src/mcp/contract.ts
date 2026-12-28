@@ -154,6 +154,8 @@ function contextItem(kinds: string[], properties: Record<string, SchemaObject>, 
 const nullableText = { type: ['string', 'null'] }
 const endpoints = { id: string, from: string, to: string }
 const origin = { enum: ['authored', 'derived'] }
+// Where something was recorded that a reader may want to trace: a block, an enclosing group, or the diagram itself.
+const recordedOn = object({ kind: { enum: ['block', 'group', 'diagram'] }, id, name: string }, ['kind'])
 const contextItems = list({ oneOf: [
   contextItem(['diagram'], { id, system: id, name: string, purpose: nullableText }, ['id', 'system', 'name', 'purpose']),
   contextItem(['flow'], { id, diagram: id, name: string, base: string, branchAfter: string }, ['diagram', 'id', 'name']),
@@ -167,7 +169,7 @@ const contextItems = list({ oneOf: [
   contextItem(['caller', 'dependency', 'self-loop'], { ...endpoints, diagram: id, constraints: { type: 'object' } }, ['diagram', 'id', 'from', 'to']),
   contextItem(['link'], {
     id, diagram: id, system: id, name: string, field: id, label: string, url: string, origin: { enum: ['explicit', 'inherited'] },
-    source: object({ kind: { enum: ['block', 'group', 'diagram'] }, id, name: string }, ['kind']),
+    source: recordedOn,
   }, ['id', 'diagram', 'system', 'name', 'field', 'label', 'url', 'origin', 'source']),
   contextItem(['association'], {
     system: id, diagram: id, id, target: { enum: ['diagram', 'flow', 'block', 'connection'] }, origin: { const: 'explicit' }, label: string, url: string,
@@ -176,6 +178,8 @@ const contextItems = list({ oneOf: [
   contextItem(['decision'], {
     id, diagram: id, system: id, target: id, scope: { enum: ['diagram', 'target'] },
     statement: string, date: string, link: string, truncated: { type: 'boolean' },
+    // Set only for a decision that reaches the requested component or flow from above: its enclosing group, the block in a parent diagram that opens the next one down, or that diagram.
+    source: recordedOn,
   }, ['id', 'diagram', 'system', 'target', 'scope', 'statement']),
   contextItem(['owner'], {
     diagram: id, system: id, scope: { const: 'component' }, id, name: string, owner: string, source: { type: 'object' },
@@ -278,7 +282,7 @@ function tool(name: keyof typeof inputs, description: string) {
 export const schema = { $defs, object, list, string, strings, shortText, filledText, revision, trust, patch, repair }
 
 export const TOOLS = [
-  tool('system_context', 'Read a system or diagram by ID, including accepted architecture decisions (date and optional link; superseded omitted), component and aspect owners (or "unknown"), and unconfirmed facts. Choose a component for callers and dependencies or a flow for authored steps. Use links to find diagram, flow, component and connection URLs and possible downstream impact without fetching them. Continue with nextOffset as offset and the same revision. Read-only.'),
+  tool('system_context', 'Read a system or diagram by ID, including accepted architecture decisions (date and optional link; superseded omitted), component and aspect owners (or "unknown"), and unconfirmed facts. Choose a component for callers and dependencies or a flow for authored steps. For components and flows, decisions recorded on enclosing groups and parent diagrams in the same system are returned too, each with a source naming where it was recorded; a warning counts inherited decisions beyond the first twenty. Use links to find diagram, flow, component and connection URLs and possible downstream impact without fetching them. Continue with nextOffset as offset and the same revision. Read-only.'),
   tool('review_open', 'Review a diagram file and return its content revision. Read-only.'),
   tool('review_questions', 'Return the review questions without the gate. Read-only.'),
   tool('review_diff', 'Compare two versions of a drawing by block and connection. Read-only.'),

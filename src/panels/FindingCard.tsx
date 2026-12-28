@@ -1,3 +1,4 @@
+import { currentAgentContext } from './currentAgentContext.ts'
 import { openProperties, showOnCanvas } from './findingActions.ts'
 import { BookOpen, ChevronDown, ChevronRight, Lightbulb, MessageCircleQuestionMark, RotateCcw, X } from 'lucide-react'
 import { Suspense, useEffect, useRef, useState } from 'react'
@@ -187,8 +188,8 @@ export function FindingCard({
             {link !== null && <FindingLink link={link} label="Copy link to this finding" />}
             <CopyAgentContext
               gather={async () => {
-                const { questionAgentContext } = await import('../io/agentContext.ts')
-                return questionAgentContext(model, packs, question)
+                const current = await currentAgentContext(model)
+                return current ? current.context.questionAgentContext(model, packs, question, current.above) : null
               }}
             />
             {putAside ? (

@@ -1,3 +1,4 @@
+import { currentAgentContext } from './currentAgentContext.ts'
 import { ArrowRight, CircleExclamationPoint, ExternalLink, Lock, LockOpen, MoreHorizontal, Ungroup, Waypoints } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
@@ -70,9 +71,8 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
           <CopyAgentContext
             gather={async () => {
               const state = useDiagram.getState()
-              const { blockAgentContext } = await import('../io/agentContext.ts')
-              if (state.model !== useDiagram.getState().model) return null
-              return blockAgentContext(state.model, state.packs, id)
+              const current = await currentAgentContext(state.model)
+              return current ? current.context.blockAgentContext(state.model, state.packs, id, current.above) : null
             }}
           />
           <IconButton
