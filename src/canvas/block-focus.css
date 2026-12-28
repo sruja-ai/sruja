@@ -35,6 +35,85 @@
   color: var(--ink-900);
 }
 
+.canvas-block-focus__connections {
+  flex: none;
+}
+
+.canvas-block-focus__connections summary {
+  min-height: var(--space-24);
+  padding: var(--space-4) var(--space-8);
+  border-radius: var(--radius-s);
+  color: var(--accent-strong);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.canvas-block-focus__connections summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.canvas-block-focus__connections-panel {
+  position: absolute;
+  box-sizing: border-box;
+  left: 50%;
+  bottom: calc(100% + var(--space-8));
+  transform: translateX(-50%);
+  z-index: 7;
+  display: grid;
+  min-width: 0;
+  gap: var(--space-8);
+  width: min(22rem, 100%);
+  max-height: min(18rem, 50vh);
+  overflow: auto;
+  padding: var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--panel);
+  box-shadow: var(--shadow-m);
+  white-space: normal;
+}
+
+.canvas-block-focus__connections-panel > section {
+  min-width: 0;
+}
+
+.canvas-block-focus__connections-panel ul {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-4);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.canvas-block-focus__connections-panel li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.canvas-block-focus__connections-panel li span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.canvas-block-focus__connections-panel small {
+  flex: none;
+  color: var(--ink-700);
+}
+
+.canvas-block-focus__connections-panel p {
+  margin: var(--space-4) 0 0;
+}
+
+.canvas-block-focus__self-loops {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
 .canvas-block-focus__show-all {
   flex: none;
   min-height: var(--space-24);
@@ -78,6 +157,12 @@
     min-height: var(--space-44);
   }
 
+  .canvas-block-focus__connections summary {
+    min-height: var(--space-44);
+    display: flex;
+    align-items: center;
+  }
+
   .canvas-block-focus__key {
     display: none;
   }
@@ -87,6 +172,12 @@
 .canvas:has(> .legend:not([hidden])) .canvas-block-focus,
 .canvas:has(.react-flow__minimap) .canvas-block-focus {
   top: calc(var(--space-32) * 2);
+  bottom: auto;
+}
+
+.canvas:has(> .legend:not([hidden])) .canvas-block-focus__connections-panel,
+.canvas:has(.react-flow__minimap) .canvas-block-focus__connections-panel {
+  top: calc(100% + var(--space-8));
   bottom: auto;
 }
 
@@ -108,4 +199,5 @@
   .canvas-block-focus {
     --focus-pill-end: var(--space-16);
   }
+
 }
