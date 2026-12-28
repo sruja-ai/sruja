@@ -212,8 +212,8 @@ function initLessonWalkthrough() {
     if (spotlightRoute) spotlightRoute.textContent = info.routeLabel
     if (spotlightCaption) spotlightCaption.textContent = info.caption
 
-    if (btnPrev) btnPrev.disabled = current <= 0
-    if (btnNext) btnNext.disabled = current >= total - 1
+    if (btnPrev) btnPrev.setAttribute('aria-disabled', String(current <= 0))
+    if (btnNext) btnNext.setAttribute('aria-disabled', String(current >= total - 1))
 
     for (let i = 0; i < total; i += 1) {
       const row = stepRows[i]
@@ -254,7 +254,7 @@ function initLessonWalkthrough() {
         pill.style.visibility = idx === current ? 'hidden' : 'visible'
       }
 
-      for (const badge of svg.querySelectorAll('.dg-badge[data-badge-step]')) {
+      for (const badge of svg.querySelectorAll('.dg-layer-labels .dg-badge[data-badge-step]')) {
         const idx = Number(badge.getAttribute('data-badge-step'))
         badge.dataset.visited = String(idx < current)
         badge.style.visibility = idx === current ? 'hidden' : 'visible'
@@ -312,8 +312,8 @@ function initLessonWalkthrough() {
     })
   }
 
-  if (btnPrev) btnPrev.addEventListener('click', () => goTo(current - 1))
-  if (btnNext) btnNext.addEventListener('click', () => goTo(current + 1))
+  if (btnPrev) btnPrev.addEventListener('click', () => current > 0 && goTo(current - 1))
+  if (btnNext) btnNext.addEventListener('click', () => current < total - 1 && goTo(current + 1))
 
   if (btnReplay) {
     btnReplay.addEventListener('click', () => {

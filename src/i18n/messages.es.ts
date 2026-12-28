@@ -22,6 +22,7 @@ export const esMessages: Record<MessageKey, string> = {
   'empty.moreWays': 'Más formas de empezar',
   'empty.newSystem': 'Nuevo sistema',
   'empty.showDiagrams': 'Mostrar diagramas',
+  'empty.guidedExamples': 'Ver ejemplos animados',
   'empty.sampleDiagrams': 'Diagramas de ejemplo',
   'empty.startFromPiece': 'Empezar desde una pieza',
 

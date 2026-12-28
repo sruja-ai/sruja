@@ -57,8 +57,9 @@
 
 /* ── Gallery hero ── */
 .ex-hero {
+  overflow-wrap: anywhere;
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) auto;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, max-content);
   align-items: end;
   gap: 24px 48px;
   padding: clamp(32px, 5vw, 72px) var(--edge) clamp(28px, 4vw, 48px);
@@ -99,6 +100,7 @@
 
 /* ── Gallery catalog & filter controls ── */
 .ex-catalog {
+  overflow-wrap: anywhere;
   padding: clamp(28px, 4vw, 48px) var(--edge) var(--gap);
   background: var(--panel);
 }
@@ -149,8 +151,8 @@
 .ex-filter-count {
   display: inline-grid;
   place-items: center;
-  min-width: 22px;
-  height: 22px;
+  min-width: 1.5em;
+  min-height: 1.5em;
   padding: 0 6px;
   border-radius: 999px;
   background: var(--canvas);
@@ -349,6 +351,8 @@
 
 /* ── Lesson page ── */
 .ex-lesson {
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   gap: clamp(40px, 5.5vw, 68px);
   max-width: calc(64rem + 2 * var(--edge));
@@ -479,11 +483,11 @@
   transition: border-color 140ms, background 140ms, color 140ms;
 }
 
-.ex-ctrl-btn:hover:not(:disabled) {
+.ex-ctrl-btn:hover:not([aria-disabled="true"]) {
   border-color: var(--ink);
 }
 
-.ex-ctrl-btn:disabled {
+.ex-ctrl-btn[aria-disabled="true"] {
   color: #8286a0;
   border-color: #e2e4ef;
   background: var(--canvas);
@@ -639,6 +643,9 @@
 .dg-active-item[hidden] {
   display: none !important;
 }
+
+.dg-active-item .dg-badge circle { fill: var(--indigo); stroke: var(--indigo-deep); }
+.dg-active-item .dg-badge text { fill: white; }
 
 .dg-active-flow {
   opacity: 0.9;
@@ -848,11 +855,6 @@
   font-size: clamp(1.5rem, 2.8vw, 2.05rem);
 }
 
-.ex-section-lead {
-  max-width: 62ch;
-  color: var(--ink-soft);
-}
-
 .ex-parts {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1009,6 +1011,7 @@
 }
 
 .ex-pager__link {
+  overflow-wrap: anywhere;
   display: grid;
   gap: 4px;
   padding: 16px 18px;

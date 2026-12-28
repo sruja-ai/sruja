@@ -98,8 +98,8 @@ function validateLesson(lesson, index) {
   const challenge = assertText(lesson.challenge, 'challenge', slug)
   const answer = assertText(lesson.answer, 'answer', slug)
 
-  if (!Array.isArray(lesson.nodes) || lesson.nodes.length < 2 || lesson.nodes.length > 6) {
-    throw new Error(`Lesson "${slug}": "nodes" must be an array of 2 to 6 items (contract: 4 to 6).`)
+  if (!Array.isArray(lesson.nodes) || lesson.nodes.length < 4 || lesson.nodes.length > 6) {
+    throw new Error(`Lesson "${slug}": "nodes" must be an array of 4 to 6 items.`)
   }
   const seenIds = new Set()
   const seenCells = new Set()
@@ -135,8 +135,8 @@ function validateLesson(lesson, index) {
   })
 
   const nodeById = new Map(nodes.map((n) => [n.id, n]))
-  if (!Array.isArray(lesson.steps) || lesson.steps.length < 1 || lesson.steps.length > 6) {
-    throw new Error(`Lesson "${slug}": "steps" must be an array of 1 to 6 items (contract: 4 to 6).`)
+  if (!Array.isArray(lesson.steps) || lesson.steps.length < 4 || lesson.steps.length > 6) {
+    throw new Error(`Lesson "${slug}": "steps" must be an array of 4 to 6 items.`)
   }
   const steps = lesson.steps.map((step, si) => {
     if (!step || typeof step !== 'object') {
@@ -180,27 +180,18 @@ function validateLessons(lessons) {
   })
 }
 
-function illustrativeNote(lesson) {
-  const haystack = `${lesson.slug} ${lesson.title}`
-  const isUber = /\buber\b/i.test(haystack)
-  const isCodex = /\bcodex\b/i.test(haystack)
-  if (!isUber && !isCodex) return null
-  if (isUber && isCodex) {
-    return {
-      badge: 'Illustrative model',
-      text: 'This simplified diagram shows core architectural ideas for learning. It does not represent the actual internal production systems of Uber or Codex.',
-    }
-  }
-  if (isUber) {
-    return {
-      badge: 'Illustrative model',
-      text: 'This simplified diagram teaches the core ideas behind ride-matching systems. It is an illustrative model, not Uber\u2019s actual internal architecture.',
-    }
-  }
-  return {
-    badge: 'Illustrative model',
-    text: 'This simplified diagram teaches the core ideas behind coding-agent workflows. It is an illustrative model, not OpenAI Codex\u2019s actual internal architecture.',
-  }
+const reading = {
+  'ride-matching': ['How Uber matches riders and drivers', 'https://www.uber.com/us/en/marketplace/matching/'],
+  kafka: ['Introduction to Apache Kafka', 'https://kafka.apache.org/intro/'],
+  'coding-assistant': ['Introducing Codex', 'https://openai.com/index/introducing-codex/'],
+  'multi-cloud': ['Hybrid and multi-cloud patterns', 'https://docs.cloud.google.com/architecture/hybrid-multicloud-patterns'],
+  'hybrid-cloud': ['Hybrid and multi-cloud patterns', 'https://docs.cloud.google.com/architecture/hybrid-multicloud-patterns'],
+}
+
+function illustrativeNote({ slug }) {
+  if (slug === 'ride-matching') return 'This example uses a simple dispatch rule. Uber’s own matching process is more complex.'
+  if (slug === 'coding-assistant') return 'This example illustrates a coding workflow. OpenAI’s internal architecture may differ.'
+  return null
 }
 
 function categorySlug(category) {
@@ -405,7 +396,7 @@ function computeEdgeGeometry(lesson, layout) {
       labelY,
       hasCurve: Math.abs(curve) > 0.5,
       isDiagonalCrossing: diagInfo.has(idx),
-      isHorizontal: fromP.row === toP.row,
+      useNumber: count > 1 && fromP.col === toP.col,
     }
   })
 }
@@ -467,16 +458,14 @@ function renderSvgDefs(prefix) {
     + `</defs>`
 }
 
-function renderLessonPill(edge, variant, compact) {
-  const { idx, step, labelX, labelY, isHorizontal } = edge
-  const fontSize = compact ? 11.5 : 11.5
+function renderLessonPill(edge, variant) {
+  const { idx, step, labelX, labelY } = edge
+  const fontSize = 11.5
   const textW = estimateTextWidth(step.label, fontSize)
-  const badgeR = compact ? 9.5 : 9.5
-  const hPad = compact ? 8 : 8
-  const pillH = compact ? 24 : 25
+  const badgeR = 9.5
+  const hPad = 8
+  const pillH = 25
   const pillW = badgeR * 2 + 5 + textW + hPad * 2
-  // Keep portrait horizontal pills lifted cleanly above the short corridor so they stay legible.
-  const cy = compact && isHorizontal ? labelY - 22 : labelY
   const rx = -pillW / 2
   const ry = -pillH / 2
   const bg = variant === 'active' ? '#4f46e5' : '#ffffff'
@@ -485,12 +474,11 @@ function renderLessonPill(edge, variant, compact) {
   const badgeInk = variant === 'active' ? '#3a32c4' : '#313558'
   const textColor = variant === 'active' ? '#ffffff' : '#262945'
   const cls = variant === 'active' ? 'dg-pill dg-pill--active' : 'dg-pill'
-  const clampedX = compact ? clamp(labelX, pillW / 2 + 6, 420 - pillW / 2 - 6) : labelX
 
-  return `<g class="${cls}" transform="translate(${clampedX.toFixed(1)}, ${cy.toFixed(1)})" data-pill-step="${idx}">`
+  return `<g class="${cls}" transform="translate(${labelX.toFixed(1)}, ${labelY.toFixed(1)})" data-pill-step="${idx}">`
     + `<rect x="${rx.toFixed(1)}" y="${ry.toFixed(1)}" width="${pillW}" height="${pillH}" rx="${pillH / 2}" fill="${bg}" stroke="${stroke}" stroke-width="${variant === 'active' ? 1.6 : 1.2}"/>`
     + `<circle cx="${(rx + hPad + badgeR - 1).toFixed(1)}" cy="0" r="${badgeR}" fill="${badgeBg}"/>`
-    + `<text x="${(rx + hPad + badgeR - 1).toFixed(1)}" y="0.5" text-anchor="middle" dominant-baseline="central" font-size="${compact ? 10 : 10.5}" font-weight="700" fill="${badgeInk}">${idx + 1}</text>`
+    + `<text x="${(rx + hPad + badgeR - 1).toFixed(1)}" y="0.5" text-anchor="middle" dominant-baseline="central" font-size="10.5" font-weight="700" fill="${badgeInk}">${idx + 1}</text>`
     + `<text x="${(rx + hPad + badgeR * 2 + 4).toFixed(1)}" y="0.5" dominant-baseline="central" font-size="${fontSize}" font-weight="${variant === 'active' ? 700 : 600}" fill="${textColor}">${escapeHtml(step.label)}</text>`
     + `</g>`
 }
@@ -500,7 +488,7 @@ function renderStepDot(edge, compact) {
   const r = compact ? 11.5 : 12
   return `<g class="dg-badge" transform="translate(${labelX.toFixed(1)}, ${labelY.toFixed(1)})" data-badge-step="${idx}">`
     + `<circle r="${r}" fill="#ffffff" stroke="#8589b3" stroke-width="1.5"/>`
-    + `<text y="0.5" text-anchor="middle" dominant-baseline="central" font-size="${compact ? 11 : 11.5}" font-weight="700" fill="#262945">${idx + 1}</text>`
+    + `<text y="0.5" text-anchor="middle" dominant-baseline="central" font-size="${compact ? 14 : 11.5}" font-weight="700" fill="#262945">${idx + 1}</text>`
     + `</g>`
 }
 
@@ -510,9 +498,9 @@ function renderLessonNode(node, pos, boxW, boxH, compact) {
   const y = pos.y - boxH / 2
   const rx = compact ? 13 : 15
   const iconSize = compact ? 30 : 36
-  const nameLines = wrapLines(node.name, compact ? 14 : 16)
-  const nameFont = compact ? 14 : 15.5
-  const typeFont = compact ? 10.5 : 11
+  const nameLines = wrapLines(node.name, compact ? 13 : 16)
+  const nameFont = compact ? 16 : 15.5
+  const typeFont = compact ? 12 : 11
 
   let textMarkup = ''
   if (compact) {
@@ -560,20 +548,20 @@ function renderLessonSvg(lesson, variant) {
   ).join('')
 
   const staticLabels = edges.map((edge) =>
-    isCompact ? renderStepDot(edge, true) : renderLessonPill(edge, 'idle', false)
+    isCompact || edge.useNumber ? renderStepDot(edge, isCompact) : renderLessonPill(edge, 'idle')
   ).join('')
 
   const nodesMarkup = lesson.nodes.map((node) =>
     renderLessonNode(node, layout.nodePos.get(node.id), layout.boxW, layout.boxH, isCompact)
   ).join('')
 
-  // Store pre-rendered active pill markup so JS can promote the active edge on top without layout math.
+  // Place the traveling packet beneath the pill so it glides cleanly behind the active label.
   const activeOverlayItems = edges.map((edge) =>
     `<g class="dg-active-item" data-active-step="${edge.idx}" hidden>`
       + `<path class="dg-active-line" d="${edge.d}" fill="none" stroke="#4f46e5" stroke-width="3.2" stroke-linecap="round" marker-end="url(#${prefix}-arrow-active)"/>`
       + `<path class="dg-active-flow" d="${edge.d}" fill="none" stroke="#a5b4fc" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="10 14"/>`
-      + renderLessonPill(edge, 'active', isCompact)
       + `<circle class="dg-packet" r="${isCompact ? 5.5 : 6}" fill="#4f46e5" stroke="#ffffff" stroke-width="2" opacity="0"/>`
+      + (isCompact || edge.useNumber ? renderStepDot(edge, isCompact) : renderLessonPill(edge, 'active'))
       + `</g>`
   ).join('')
 
@@ -698,7 +686,7 @@ function renderLessonCard(lesson) {
   const note = illustrativeNote(lesson)
   const catClass = `ex-cat-pill ex-cat-pill--${categorySlug(lesson.category)}`
   const noteBadge = note
-    ? `<span class="ex-illustrative-tag">${escapeHtml(note.badge)}</span>`
+    ? `<span class="ex-illustrative-tag">Illustrative model</span>`
     : ''
   const partsLabel = `${lesson.nodes.length} parts`
   const stepsLabel = `${lesson.steps.length} steps`
@@ -747,7 +735,7 @@ export function renderGallery(rawLessons) {
     ? lessons.map(renderLessonCard).join('\n')
     : `          <p class="ex-empty">No examples are published yet. Check back soon or open Sruja to draw your own system.</p>`
 
-  const title = 'Architecture Gallery: learn how real systems work | Sruja'
+  const title = 'Animated software architecture examples | Sruja'
   const description = 'Step through beginner-friendly visual diagrams of AI workflows, infrastructure patterns, and everyday systems, then open any example in Sruja to edit and present.'
 
   const body = `${renderHeader('gallery')}
@@ -755,12 +743,11 @@ export function renderGallery(rawLessons) {
     <main id="main" tabindex="-1">
       <section class="ex-hero">
         <div class="ex-hero__copy">
-          <h1>Learn how systems fit together, <span>one arrow at a time.</span></h1>
-          <p class="ex-hero__lead">Short, plain-language diagrams covering AI tools, reliable infrastructure, and everyday apps. Step through each flow here, then open the full diagram in Sruja to edit or present it.</p>
+          <h1>Architecture examples, <span>one step at a time.</span></h1>
+          <p class="ex-hero__lead">Follow a ride request, a bank transfer or an AI code change. Play each diagram, pause at any step and open a copy in Sruja.</p>
         </div>
         <div class="ex-hero__actions">
-          <a class="button" href="${APP_ORIGIN}/">Draw your own system</a>
-          <a class="button button--quiet" href="/system-design-review-checklist/">Review checklist</a>
+          ${lessons.length ? `<a class="button" href="/examples/${lessons[0].slug}/">Start with ${escapeHtml(lessons[0].title)} ${controlIcon('arrow-right')}</a>` : ''}
         </div>
       </section>
 
@@ -851,16 +838,16 @@ export function renderLesson(rawLesson, rawLessons = []) {
   const editUrl = `${APP_ORIGIN}/?example=learn-${lesson.slug}`
   const presentUrl = `${APP_ORIGIN}/?example=learn-${lesson.slug}&present=1`
   const note = illustrativeNote(lesson)
-  const catClass = `ex-cat-pill ex-cat-pill--${categorySlug(lesson.category)}`
   const categoryFilterUrl = `${GALLERY_PATH}?category=${encodeURIComponent(lesson.category)}`
 
+  const furtherReading = reading[lesson.slug]
   const firstStep = lesson.steps[0]
   const progressSegments = lesson.steps.map((step, idx) =>
     `<button class="ex-seg" type="button" data-jump-step="${idx}" aria-label="Go to step ${idx + 1}: ${escapeHtml(step.label)}" aria-pressed="${idx === 0 ? 'true' : 'false'}"></button>`
   ).join('')
 
   const illustrativeMarkup = note
-    ? `        <p class="ex-disclaimer">${controlIcon('info')}<span><strong>${escapeHtml(note.badge)}:</strong> ${escapeHtml(note.text)}</span></p>`
+    ? `        <p class="ex-disclaimer">${controlIcon('info')}<span><strong>Illustrative model.</strong> ${escapeHtml(note)}</span></p>`
     : ''
 
   const pagerLinks = []
@@ -909,11 +896,6 @@ export function renderLesson(rawLesson, rawLessons = []) {
             <a href="${escapeHtml(categoryFilterUrl)}">${escapeHtml(lesson.category)}</a>
           </nav>
 
-          <div class="ex-card__tags">
-            <span class="${escapeHtml(catClass)}">${escapeHtml(lesson.category)}</span>
-            ${note ? `<span class="ex-illustrative-tag">${escapeHtml(note.badge)}</span>` : ''}
-          </div>
-
           <h1>${escapeHtml(lesson.title)}</h1>
           <p class="ex-lesson__question">${escapeHtml(lesson.question)}</p>
           <p class="ex-lesson__summary">${escapeHtml(lesson.summary)}</p>
@@ -928,7 +910,7 @@ export function renderLesson(rawLesson, rawLessons = []) {
 
         <section class="ex-stage" id="lesson-stage" aria-labelledby="diagram-heading" data-step-count="${lesson.steps.length}" data-active-step="0">
           <div class="ex-stage__head">
-            <h2 id="diagram-heading" class="ex-stage__title">How the pieces talk to each other</h2>
+            <h2 id="diagram-heading" class="ex-stage__title">Follow the flow</h2>
             <p class="ex-stage__counter" id="step-counter" aria-live="polite" aria-atomic="true" hidden>Step 1 of ${lesson.steps.length}</p>
           </div>
 
@@ -972,7 +954,6 @@ ${lesson.steps.map(renderStepRow).join('\n')}
 
         <section class="ex-parts-section" aria-labelledby="parts-heading">
           <h2 id="parts-heading">Parts of this system</h2>
-          <p class="ex-section-lead">Each block plays one clear role. Together, they keep the work easy to follow and change.</p>
           <ul class="ex-parts">
 ${lesson.nodes.map(renderPartCard).join('\n')}
           </ul>
@@ -989,10 +970,11 @@ ${lesson.nodes.map(renderPartCard).join('\n')}
             <p>${escapeHtml(lesson.challenge)}</p>
           </div>
 
-          <details class="ex-answer" open>
+          <details class="ex-answer">
             <summary>Check the answer</summary>
             <p>${escapeHtml(lesson.answer)}</p>
           </details>
+          ${furtherReading ? `<p>Further reading · <a href="${furtherReading[1]}">${furtherReading[0]}</a></p>` : ''}
         </section>
 
         <nav class="ex-pager" aria-label="More architecture examples">
