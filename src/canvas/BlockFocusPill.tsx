@@ -1,16 +1,36 @@
 import { useDiagram } from '../state/store.ts'
 import { clearBlockFocus } from './blockFocus.ts'
+import { directConnections } from './directConnections.ts'
 import './block-focus.css'
+import type { Model } from '../model/types.ts'
 
 /** Names the block the rest of the diagram is faded around, and offers the whole diagram back. */
 export function BlockFocusPill({ blockId }: { blockId: string }) {
-  const name = useDiagram((state) => state.model.nodes.find((node) => node.id === blockId)?.name.trim()) || 'this block'
+  const model: Model = useDiagram((state) => state.model)
+  const name = model.nodes.find((node) => node.id === blockId)?.name.trim() || 'this block'
+  const connections = directConnections(blockId, model.nodes, model.edges)
   return (
     // The canvas already announces the selection, so this is not a live region.
     <div className="canvas-block-focus" role="group" aria-label="Block focus">
       <span className="canvas-block-focus__words" title={name}>
         Focusing <strong>{name}</strong>
       </span>
+      <details className="canvas-block-focus__connections">
+        <summary aria-label={`Connections, ${connections.incoming.length} incoming, ${connections.outgoing.length} outgoing${connections.selfLoops ? `, ${connections.selfLoops} self-loops` : ''}`}>
+          Connections <span aria-hidden="true">{connections.incoming.length + connections.outgoing.length + (connections.selfLoops ? 1 : 0)}</span>
+        </summary>
+        <div className="canvas-block-focus__connections-panel">
+          <section aria-label="Incoming connections">
+            <strong>Incoming</strong>
+            {connections.incoming.length ? <ul>{connections.incoming.map((neighbor) => <li key={neighbor.id}><span>{neighbor.name}</span>{neighbor.count > 1 && <small>{neighbor.count} connections</small>}</li>)}</ul> : <p>None</p>}
+          </section>
+          <section aria-label="Outgoing connections">
+            <strong>Outgoing</strong>
+            {connections.outgoing.length ? <ul>{connections.outgoing.map((neighbor) => <li key={neighbor.id}><span>{neighbor.name}</span>{neighbor.count > 1 && <small>{neighbor.count} connections</small>}</li>)}</ul> : <p>None</p>}
+          </section>
+          {connections.selfLoops > 0 && <p className="canvas-block-focus__self-loops">Self-loops <small>{connections.selfLoops}</small></p>}
+        </div>
+      </details>
       <button type="button" className="canvas-block-focus__show-all" aria-keyshortcuts="Escape" onClick={() => clearBlockFocus(blockId)}>
         Show all
       </button>

@@ -35,6 +35,78 @@
   color: var(--ink-900);
 }
 
+.canvas-block-focus__connections {
+  position: relative;
+  flex: none;
+}
+
+.canvas-block-focus__connections summary {
+  min-height: var(--space-24);
+  padding: var(--space-4) var(--space-8);
+  border-radius: var(--radius-s);
+  color: var(--accent-strong);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.canvas-block-focus__connections summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.canvas-block-focus__connections-panel {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + var(--space-8));
+  z-index: 7;
+  display: grid;
+  gap: var(--space-8);
+  width: min(22rem, calc(100vw - var(--space-32)));
+  max-height: min(18rem, 50vh);
+  overflow: auto;
+  padding: var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--panel);
+  box-shadow: var(--shadow-m);
+  white-space: normal;
+}
+
+.canvas-block-focus__connections-panel ul {
+  display: grid;
+  gap: var(--space-4);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.canvas-block-focus__connections-panel li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.canvas-block-focus__connections-panel li span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.canvas-block-focus__connections-panel small {
+  flex: none;
+  color: var(--ink-700);
+}
+
+.canvas-block-focus__connections-panel p {
+  margin: var(--space-4) 0 0;
+}
+
+.canvas-block-focus__self-loops {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
 .canvas-block-focus__show-all {
   flex: none;
   min-height: var(--space-24);
@@ -78,6 +150,12 @@
     min-height: var(--space-44);
   }
 
+  .canvas-block-focus__connections summary {
+    min-height: var(--space-44);
+    display: flex;
+    align-items: center;
+  }
+
   .canvas-block-focus__key {
     display: none;
   }
@@ -107,5 +185,10 @@
 @media (width < 600px) {
   .canvas-block-focus {
     --focus-pill-end: var(--space-16);
+  }
+
+  .canvas-block-focus__connections-panel {
+    left: 50%;
+    transform: translateX(-50%);
   }
 }
