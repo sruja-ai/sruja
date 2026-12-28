@@ -1,5 +1,5 @@
 import { SHARE_MAX_BYTES } from '../../../src/io/shareProtocol.ts'
-import { LIVE_EVIDENCE_FIELDS, LIVE_LIMITS, LIVE_PRIVATE_FIELDS, type LiveChange, type LiveClientMessage, type LiveFrame, type LiveRefusal } from '../../../src/io/liveSession.ts'
+import { LIVE_CERTAINTY, LIVE_EVIDENCE_FIELDS, LIVE_LIMITS, LIVE_PRIVATE_FIELDS, type LiveChange, type LiveClientMessage, type LiveFrame, type LiveRefusal } from '../../../src/io/liveSession.ts'
 
 /*
  * The rules of what a socket may say. Nothing here reads or writes: it reads one message, bounds a frame, checks every
@@ -216,10 +216,14 @@ function screenValue(value: unknown, depth: number): Unfit | undefined {
   return value === undefined ? 'shape' : undefined
 }
 
-/** An evidence entry is by property key, and each one keeps only the two fields a shared copy does. */
+/** An evidence entry is by property key, and each one keeps only the fields a shared copy does, its certainty one of the states the reader knows. */
 function screenEvidence(evidence: unknown): boolean {
   if (!isFields(evidence)) return false
-  return Object.values(evidence).every((entry) => isFields(entry) && Object.keys(entry).every((key) => LIVE_EVIDENCE_FIELDS.includes(key)))
+  return Object.values(evidence).every((entry) => {
+    if (!isFields(entry) || !Object.keys(entry).every((key) => LIVE_EVIDENCE_FIELDS.includes(key))) return false
+    // A certainty names a state the reader knows, so nothing else can travel under its name.
+    return !('certainty' in entry) || (typeof entry.certainty === 'string' && LIVE_CERTAINTY.includes(entry.certainty))
+  })
 }
 
 /** The JSON text of a parsed value, or undefined where it cannot be written. Nothing read from a socket has such a value. */
