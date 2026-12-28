@@ -22,19 +22,71 @@ at the end of the window, whichever comes first.
 3. If the change alters a modeled boundary or flow, update the affected part
    of the same file and rerun the command. Leave unknowns unconfirmed. Avoid
    adding operational details or changing defaults just to quiet a warning.
-4. At review, compare the question with the original plan, tests and reviewer
-   feedback. Include one line in the existing handoff. The change owner records
-   it and the pilot coordinator counts it once. No separate report is needed.
+4. At review, compare the model against the PR's merge base. Run this from
+   the reviewed checkout with an up-to-date local reference to the base branch.
 
-```text
-PR / revision | path | planned check | new decision or test, duplicate, gap or no help | evidence | review and model upkeep minutes separately
+   ```sh
+   base=$(git merge-base origin/main HEAD) &&
+     npm run -s cli -- diff --base "$base" architecture/system.json
+   ```
+
+   An unchanged drawing tells you only that the model stayed the same.
+   Check the actual code path before concluding the architecture stayed the same.
+
+## Capture the architecture evaluation
+
+The change owner includes this section in the PR description, updating it
+after revisions. If someone else publishes the PR, supply it in the handoff.
+The coordinator counts the final entry once per PR, even when nothing changed.
+Keep a brief record of what the review added beyond the original plan.
+
+```markdown
+## Architecture evaluation
+
+- Reviewed base and head commits, diagram and affected connection or flow
+- Planned check and Sruja question or missing path
+- Model changes and questions added, settled or still unverified
+- Evidence from code or tests, decision and remaining uncertainty
+- Outcome (changed decision, new test, duplicate, model gap or no help)
+- Minutes spent reviewing and minutes spent maintaining the model
 ```
 
 Use unknown for missing measurements. Keep private details out of the record.
 These questions never block a merge or replace [required checks](../../CONTRIBUTING.md#choose-local-checks-by-risk)
 or [independent review](../../CLAUDE.md#how-we-work).
 
-## What the first dry run taught us
+## Architecture baseline on 28 December 2026
+
+At `32f84f40`, the [system model](../../architecture/system.json) raised six
+advisory questions and six grouped questions about evidence. The overview
+asks about service availability, database failover, file recovery, timeouts,
+read capacity and caller access. Only the timeout question was investigated
+in this dry run. The other five remain open.
+
+| Diagram | Advisory questions | Evidence questions | Unverified entries in JSON |
+| --- | ---: | ---: | ---: |
+| Overview (`home`) | 6 | 3 | 22 |
+| Browser app (`browser`) | 0 | 1 | 11 |
+| Share service (`sharing`) | 0 | 1 | 11 |
+| Command line (`tools`) | 0 | 1 | 12 |
+| **Total** | **6** | **6** | **56** |
+
+Reproduce the table at that revision with the installed dependencies.
+
+```sh
+npm run -s cli -- questions --json architecture/system.json
+```
+
+Count `questions` by `kind` and inspect the `blocking` array for each diagram.
+All 56 entries have rule `core-unconfirmed-evidence` and outcome `unverified`.
+The text report counts 58 individual findings. The [JSON formatter](../../src/io/reviewQuestions.ts)
+groups repeated findings for the same key, including the overview's `team` and
+`upload` targets. Neither count establishes a production defect. Compare the
+same output format across revisions and record any changes to the rule packs.
+This run used core 1.0.0 throughout and component-design 0.1.0 on the three
+detail diagrams.
+
+## Dry run on the Notices connection
 
 At `32f84f40`, the overview asked whether calls from Share service to Messages
 could hang. The single Notices connection covers [email](../../server/src/mailer.ts),
