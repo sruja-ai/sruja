@@ -3,10 +3,11 @@ import { createPortal } from 'react-dom'
 import { Radio } from 'lucide-react'
 import { firebaseAuth, canUseTeamLinks, ownerOf } from '../io/firebaseAuth.ts'
 import { askShareService, fetchTeamVersion, isLinkMadeAt } from '../io/share.ts'
+import { pageStorage } from '../io/storage.ts'
 import { sharePath } from '../io/shareProtocol.ts'
 import { askShareServiceFor, sharingOn, WAIT_ASK } from '../io/shareRequest.ts'
 import { fetchLinkAccess } from '../io/teamAccess.ts'
-import type { LiveStatus } from '../io/liveSession.ts'
+import type { LiveStatus, ViewerList } from '../io/liveSession.ts'
 import type { Model } from '../model/types.ts'
 import { signedInAs, useAccount } from '../state/account.ts'
 import { useDiagrams } from '../state/diagrams.ts'
@@ -15,9 +16,17 @@ import { hasPublishBase, useTeamLinkRevision } from '../state/publishOffer.ts'
 import { bindOriginTo, originMadeAtOf, originOf, originTrustedHere, type Origin } from '../state/teamLinks.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from '../panels/Dialog.tsx'
+import { Viewers } from './Viewers.tsx'
 import { LiveView } from './LiveView.tsx'
 import { stream, type Phase } from './stream.ts'
 import './live.css'
+
+// Remember only the privacy choice on this browser. No account or link identifier is stored.
+const HIDE_NAME = 'sruja:live:hide-name'
+function shareNameHere() {
+  try { return pageStorage().getItem(HIDE_NAME) !== '1' }
+  catch { return false }
+}
 
 type Offer = { madeAt: string; owner: boolean; workspace: boolean; session?: string }
 type Scope = { id: string; account: string; origin: Origin }
@@ -69,6 +78,27 @@ function Session(scope: Scope) {
   const { id, origin, account } = scope
   const { share, version } = origin
   const [offer, setOffer] = useState<Offer | null>(null)
+  const [showName, setShowName] = useState(shareNameHere)
+  function chooseNameSharing(enabled: boolean) {
+    setShowName(enabled)
+    try {
+      if (enabled) pageStorage().removeItem(HIDE_NAME)
+      else pageStorage().setItem(HIDE_NAME, '1')
+    } catch { /* Keep the choice for this visit if storage is unavailable. */ }
+  }
+  useEffect(() => {
+    const changed = (event: StorageEvent) => {
+      if (event.key === HIDE_NAME && event.newValue === '1') setShowName(false)
+    }
+    window.addEventListener('storage', changed)
+    return () => window.removeEventListener('storage', changed)
+  }, [])
+  const [viewers, setViewers] = useState<ViewerList | null>()
+  useEffect(() => {
+    if (!viewers) return
+    const timeout = setTimeout(() => setViewers(null), 15000)
+    return () => clearTimeout(timeout)
+  }, [viewers])
   const [confirm, setConfirm] = useState(false)
   const [phase, setPhase] = useState<Phase | null>(null)
   const [view, display] = useState<Model | null>(null)
@@ -130,6 +160,7 @@ function Session(scope: Scope) {
     setConfirm(false)
     setPhase('connecting')
     connection.current = stream({
+      showName, viewers: setViewers,
       share, madeAt: choice.madeAt, session: choice.session,
       token: force => firebaseAuth().idToken(force),
       current: () => current(scope) && originMadeAtOf(id) === choice.madeAt,
@@ -139,6 +170,7 @@ function Session(scope: Scope) {
   function leave() {
     connection.current?.stop()
     connection.current = null
+    setViewers(undefined)
     display(null)
     setOffer(null)
     setPhase(null)
@@ -146,7 +178,7 @@ function Session(scope: Scope) {
   if (active && !offer.owner) {
     const workspace = document.querySelector('.app > .app__body')
     return workspace && createPortal(
-      <LiveView model={view} status={words[phase]} version={version} leave={leave} />,
+      <LiveView viewers={phase === 'live' ? viewers : undefined} model={view} status={words[phase]} version={version} leave={leave} />,
       workspace,
     )
   }
@@ -154,8 +186,14 @@ function Session(scope: Scope) {
     <section className="live-strip" aria-label="Live session">
       <span role="status"><Radio size={16} aria-hidden="true" />
         {phase ? words[phase] : offer.owner ? 'Team link' : 'The owner is sharing live'}
+        {!phase && !offer.owner && ' · Everyone in this session sees the viewer count.'}
         {phase === 'live' && offer.owner && ' · Sharing unpublished changes'}
       </span>
+      {!phase && !offer.owner && <label>
+        <input type="checkbox" name="live-show-name" checked={showName} onChange={event => chooseNameSharing(event.target.checked)} />
+        Show my profile name to everyone in this session
+      </label>}
+      {phase === 'live' && offer.owner && <Viewers list={viewers} />}
       {!phase && (offer.owner
         ? <button className="button" onClick={() => setConfirm(true)}>Start live session</button>
         : <button className="button button--primary" onClick={() => begin(offer)}>Join live view</button>)}

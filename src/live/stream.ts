@@ -1,4 +1,4 @@
-import { LIVE_CLOSE, LIVE_LIMITS, type LiveClientMessage, type LiveServerMessage } from '../io/liveSession.ts'
+import { LIVE_CLOSE, LIVE_LIMITS, type LiveClientMessage, type LiveServerMessage, type ViewerList } from '../io/liveSession.ts'
 import { SHARE_MAX_BYTES, sharePath } from '../io/shareProtocol.ts'
 import { shareServiceAddress, sharingOn } from '../io/shareRequest.ts'
 import type { Model } from '../model/types.ts'
@@ -9,6 +9,8 @@ export type StreamOptions = {
   share: string
   madeAt: string
   session?: string
+  showName?: boolean
+  viewers?(list: ViewerList | null): void
   token(force: boolean): Promise<string | null>
   current(): boolean
   drawing(): Model
@@ -94,7 +96,7 @@ export function stream(opts: StreamOptions) {
     if (!active(ws)) return
     if (!token) return stop('denied')
     if (renew) send(ws, { type: 'renew', token })
-    else if (opts.session) send(ws, { type: 'join', token, session: opts.session, linkMadeAt: opts.madeAt })
+    else if (opts.session) send(ws, { type: 'join', token, showName: opts.showName === true, session: opts.session, linkMadeAt: opts.madeAt })
     else send(ws, { type: 'start', token, linkMadeAt: opts.madeAt })
   }
   function connect() {
@@ -121,6 +123,7 @@ export function stream(opts: StreamOptions) {
     }
     async function handle(msg: LiveServerMessage) {
       if (!active(ws)) return
+      if (msg.type === 'viewers') return opts.viewers?.(msg.list)
       if (msg.type === 'renew') return authenticate(ws, true)
       // A reader's instance can shut down while the owner continues elsewhere.
       if (!owner && msg.type === 'ended' && msg.reason === 'shutdown') return reconnect()

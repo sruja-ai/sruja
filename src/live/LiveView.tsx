@@ -1,3 +1,5 @@
+import type { ViewerList } from '../io/liveSession.ts'
+import { Viewers } from './Viewers.tsx'
 import { LiveCanvas, LiveNode, LiveEdge } from './LiveCanvas.tsx'
 import { LinkWords } from '../canvas/edges/linkWords.ts'
 import { LinkWordsCut } from '../canvas/LinkWordsCut.tsx'
@@ -16,9 +18,9 @@ import { runRules } from '../rules/engine.ts'
 const liveNodeTypes = { block: LiveNode, group: LiveNode, note: LiveNode }
 const liveEdgeTypes = { flow: LiveEdge }
 
-type Props = { model: Model | null; version: number; status: string; leave(): void }
+type Props = { viewers: ViewerList | null | undefined; model: Model | null; version: number; status: string; leave(): void }
 
-export function LiveView({ model, status, version, leave }: Props) {
+export function LiveView({ viewers, model, status, version, leave }: Props) {
   const [inspect, setInspect] = useState(true)
   const workspace = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
@@ -39,6 +41,7 @@ export function LiveView({ model, status, version, leave }: Props) {
       <header className="live-view__top">
         <img src={import.meta.env.BASE_URL + 'favicon.svg'} width="22" height="22" alt="Sruja" />
         <span role="status">{status} · Read only</span>
+        {model && <Viewers list={viewers} />}
         {model && <button className="button" aria-expanded={inspect} onClick={() => setInspect(!inspect)}>
           {inspect ? 'Hide inspector' : 'Show inspector'}
         </button>}
