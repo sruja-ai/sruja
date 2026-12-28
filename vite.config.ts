@@ -1,6 +1,6 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
-import type { Plugin } from 'vite'
+import { build, type Plugin } from 'vite'
 import { TEST_RUNNER_EXCLUDES } from './scripts/testRunnerExcludes.ts'
 
 // Only modules reachable by static imports from an entry belong in startup JS.
@@ -21,11 +21,28 @@ const startupModules: Plugin = {
   },
 }
 
+// An independent graph keeps the reader out of the editor's startup chunks and the
+// editor (including accounts and local persistence) out of third-party frames.
+const player: Plugin = {
+  name: 'sruja-player',
+  apply: 'build',
+  async writeBundle({ dir }) {
+    if (!dir) return
+    await build({
+      configFile: false, base: './', publicDir: false, plugins: [react()],
+      build: {
+        outDir: dir, emptyOutDir: false, assetsDir: 'assets/player',
+        rolldownOptions: { input: 'embed.html' },
+      },
+    })
+  },
+}
+
 export default defineConfig({
   // The page finds its files by a path relative to itself, so one build is served from sruja.ai, from the
   // repository's own address, and from any folder it is put in.
   base: './',
-  plugins: [startupModules, react(), reloadWhenStateChanges()],
+  plugins: [startupModules, player, react(), reloadWhenStateChanges()],
   build: {
     rolldownOptions: {
       output: {
