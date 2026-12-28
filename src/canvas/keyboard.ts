@@ -454,7 +454,7 @@ function openQuickAdd(flow: ReactFlowInstance, seed: string): void {
   // With one block selected, the new one is joined to it. Otherwise it goes where the pointer is.
   const chosen = useUi.getState().selected.nodes
   const connectFrom = chosen.length === 1 ? chosen[0] : undefined
-  useUi.getState().setQuickAdd({ x: spot.x, y: spot.y, query: seed, placeAt: connectFrom ? undefined : flow.screenToFlowPosition(spot), connectFrom })
+  useUi.getState().setQuickAdd({ x: spot.x, y: spot.y, query: seed, preferFrame: true, placeAt: connectFrom ? undefined : flow.screenToFlowPosition(spot), connectFrom })
 }
 
 function zoomBy(flow: ReactFlowInstance, factor: number): void {

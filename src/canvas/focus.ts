@@ -241,9 +241,17 @@ function panBoxIntoView(flow: ReactFlowInstance, box: { x: number; y: number; w:
  * brings it in, with the room a fit leaves and clear of what stands at the foot of the canvas.
  * Nothing happens while it is already on show.
  */
-export function showAdded(flow: ReactFlowInstance, id: string): void {
+export function showAdded(flow: ReactFlowInstance, id: string, insideFrame = false): void {
   if (!canvasElement()) return
-  const box = rectOf(useDiagram.getState().model, id)
+  const { model } = useDiagram.getState()
+  // On a phone the starter frame is wider than the screen. Reveal its title and boundary too.
+  if (insideFrame && phoneWindow()) {
+    const parent = model.nodes.find((node) => node.id === id)?.parent
+    if (parent && rectOf(model, parent).w * flow.getZoom() > window.innerWidth) {
+      return fitWithoutZoomingIn(flow, reducedMotion() ? 0 : 250, 24, [parent])
+    }
+  }
+  const box = rectOf(model, id)
   panBoxIntoView(flow, box, 250)
 }
 

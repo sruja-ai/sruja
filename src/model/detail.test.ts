@@ -330,8 +330,8 @@ describe('the level of a diagram begun for a block', () => {
     expect(at('containers').level).toBe('components')
   })
 
-  it('is the component level when the diagram it comes from names no level', () => {
-    expect(at(undefined).level).toBe('components')
+  it('does not infer components from an unlabeled sketch', () => {
+    expect(at(undefined).level).toBeUndefined()
   })
 
   it('is none when the diagram it comes from is drawn at the component level: there is nothing below the parts of one process', () => {
