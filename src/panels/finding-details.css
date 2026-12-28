@@ -9,8 +9,13 @@
   padding: 0 var(--space-6) var(--space-8) var(--space-10);
 }
 
+/* Where the actions do not fit on one line they go on to another inside the row, each line ending where the head ends: the
+   way to copy the context says its word beside Answer and Put aside, and a card 287 wide has not the room for the three
+   together (#977). */
 .finding__actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: var(--space-4);
   margin-left: auto;
 }
