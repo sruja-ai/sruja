@@ -270,3 +270,14 @@ footer a { padding: 6px 0; color: inherit; }
   }
   .share-flow__steps li::before { background: ButtonFace; color: ButtonText; border: 1px solid CanvasText; }
 }
+
+/* Leave room for navigation and the diagram labels at larger text sizes. */
+.bar, .bar nav { flex-wrap: wrap; }
+.bar { gap: 8px; }
+.tools__words, .tools dl, .tools dd { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 32rem) {
+  .bar__logo { width: 80px; }
+  .bar nav { font-size: 0.9rem; gap: 10px; }
+  .bar .button { padding: 0 10px; }
+}
+.show__words, .change, .change > * { min-width: 0; overflow-wrap: anywhere; }

@@ -40,7 +40,7 @@
       <a class="bar__logo" href="/"><img src="/images/sruja-logo.svg" alt="Sruja" width="106" height="40" /></a>
       <nav aria-label="Main">
         <a class="bar__link" href="https://github.com/sruja-ai/sruja/blob/main/docs/README.md">Docs</a>
-        <a class="bar__link" href="https://github.com/sruja-ai/sruja">GitHub</a>
+        <a class="bar__link" href="#architecture">Architecture</a>
         <a class="button button--small" href="https://app.sruja.ai/">Open Sruja</a>
       </nav>
     </header>
@@ -87,7 +87,7 @@
             <a class="button" href="https://app.sruja.ai/?example=checkout-incident">Open this example</a>
             <a class="button button--quiet" href="https://app.sruja.ai/">Draw your own</a>
           </div>
-          <p class="note">Free and open source. No account needed to draw.</p>
+          <p class="note">Free and open source. Draw locally without an account.</p>
         </div>
       </section>
 
@@ -162,13 +162,13 @@
 1</code></pre>
       </section>
 
-      <section class="close">
+      <section class="close" id="architecture" aria-labelledby="architecture-title">
         <div class="close__words">
-          <h2>Start with a system you know</h2>
-          <p>Your drawing stays in your browser until you choose to share it or save it elsewhere.</p>
+          <h2 id="architecture-title">Sruja, drawn in Sruja</h2>
+          <p>Follow a shared diagram from your browser to storage. Open our architecture to explore sign-in, sharing and how a coding agent connects to the editor.</p>
           <div class="actions">
-            <a class="button" href="https://app.sruja.ai/">Open Sruja</a>
-            <a class="button button--quiet" href="https://github.com/sruja-ai/sruja">View on GitHub</a>
+            <a class="button" href="https://app.sruja.ai/?example=sruja">Explore the diagram</a>
+            <a class="button button--quiet" href="https://app.sruja.ai/?example=sruja&amp;present=1">Play the walkthrough</a>
           </div>
         </div>
 
@@ -195,7 +195,7 @@
           <p class="share-flow__claim">For these links, the service never gets the key.</p>
           <p class="share-flow__claim share-flow__claim--team">Team links are different: the service can read those diagrams.</p>
           <button id="share-replay" type="button" hidden>Play the share flow</button>
-          <a class="textlink" href="https://app.sruja.ai/?example=sruja&amp;present=1">Go through the full diagram in Sruja</a>
+          <a class="textlink" href="https://github.com/sruja-ai/sruja/blob/main/architecture/system.json">View the diagram source</a>
         </div>
       </section>
     </main>
@@ -203,6 +203,7 @@
     <footer>
       <p>Sruja means creation. Open source under MIT or Apache 2.0.</p>
       <nav aria-label="Footer">
+        <a href="https://github.com/sruja-ai/sruja">GitHub</a>
         <a href="/system-design-review-checklist/">Design review checklist</a>
         <a href="https://github.com/sruja-ai/sruja/issues">Report a problem</a>
         <a href="/privacy.html">Privacy</a>
