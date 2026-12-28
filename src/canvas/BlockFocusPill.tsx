@@ -9,6 +9,9 @@ export function BlockFocusPill({ blockId }: { blockId: string }) {
   const model: Model = useDiagram((state) => state.model)
   const name = model.nodes.find((node) => node.id === blockId)?.name.trim() || 'this block'
   const connections = directConnections(blockId, model.nodes, model.edges)
+  const connectionCount = connections.incoming.reduce((total, neighbor) => total + neighbor.count, 0)
+    + connections.outgoing.reduce((total, neighbor) => total + neighbor.count, 0)
+    + connections.selfLoops
   return (
     // The canvas already announces the selection, so this is not a live region.
     <div className="canvas-block-focus" role="group" aria-label="Block focus">
@@ -17,7 +20,7 @@ export function BlockFocusPill({ blockId }: { blockId: string }) {
       </span>
       <details className="canvas-block-focus__connections">
         <summary aria-label={`Connections, ${connections.incoming.length} incoming, ${connections.outgoing.length} outgoing${connections.selfLoops ? `, ${connections.selfLoops} self-loops` : ''}`}>
-          Connections <span aria-hidden="true">{connections.incoming.length + connections.outgoing.length + (connections.selfLoops ? 1 : 0)}</span>
+          Connections <span aria-hidden="true">{connectionCount}</span>
         </summary>
         <div className="canvas-block-focus__connections-panel">
           <section aria-label="Incoming connections">
