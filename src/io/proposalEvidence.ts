@@ -1,3 +1,4 @@
+import { designQuestionKey } from '../model/retryReview.ts'
 import { isRecord } from '../model/guards.ts'
 import type { Evidence, Model, ModelEdge, ModelNode } from '../model/types.ts'
 
@@ -44,19 +45,33 @@ function markedElement(base: ModelNode | ModelEdge | undefined, proposed: Record
   if (base === undefined) return { ...next, evidence: { '': marker(id, '') } }
 
   const props = isRecord(proposed.props) ? proposed.props : {}
-  const evidence: Record<string, Evidence> = {}
+  const evidence: Record<string, Evidence> = Object.create(null)
+  for (const key of Object.keys(props)) {
+    if (!same(base.props[key], props[key])) evidence[key] = marker(id, key)
+  }
+  let question = 1
   for (const [key, entry] of Object.entries(base.evidence ?? {})) {
-    if (key === '') {
+    if (designQuestionKey(key) && entry.certainty) {
+      // Keep a question separate from a proposed property with the same key. The property
+      // still needs its own generated marker, even when the question was already resolved.
+      if (Object.hasOwn(props, key)) {
+        while (base.evidence?.['@question/' + question] || Object.hasOwn(props, '@question/' + question)) question++
+        evidence['@question/' + question++] = entry
+      } else evidence[key] = entry
+    } else if (key === '') {
       // The block or connection itself: kept while nothing about its shape changed.
       if (level.every((field) => same(base[field as keyof typeof base], proposed[field]))) evidence[key] = entry
+    } else if (entry.certainty || entry.reviewHistory) {
+      // An investigation survives even when its value is still missing. A retry
+      // verification also belongs to the particular route that was checked.
+      const rerouted = key === 'retries' && 'from' in base && (base.from !== proposed.from || base.to !== proposed.to)
+      evidence[key] = !rerouted && same(base.props[key], props[key]) ? entry : {
+        ...(evidence[key] ?? marker(id, key)), certainty: props[key] == null ? 'unknown' : 'assumed',
+        ...(entry.reviewHistory && { reviewHistory: entry.reviewHistory }),
+      }
     } else if (props[key] !== undefined && same(base.props[key], props[key])) {
       evidence[key] = entry
     }
-  }
-  for (const key of new Set([...Object.keys(base.props), ...Object.keys(props)])) {
-    // A property taken away is not a guess to confirm: it is gone.
-    if (props[key] === undefined) continue
-    if (!same(base.props[key], props[key])) evidence[key] = marker(id, key)
   }
   if (level.some((field) => !same(base[field as keyof typeof base], proposed[field]))) evidence[''] = marker(id, '')
   if (Object.keys(evidence).length > 0) next.evidence = evidence

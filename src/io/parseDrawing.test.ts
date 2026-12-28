@@ -37,3 +37,16 @@ it('returns diagnostics for invalid diagram fields and never leaves dangling edg
     }
   }))
 })
+
+it('keeps unknown retries distinct from a recorded zero through file import and a second save', async () => {
+  const nodes = [node('a', 'service'), node('b', 'service'), node('c', 'service')]
+  const original = model(nodes, [edge('a', 'b', { timeoutMs: 500 }), edge('b', 'c', { timeoutMs: 500, retries: 0 })])
+  let drawing = original
+  for (let round = 0; round < 2; round++) {
+    const result = await parseDrawing(JSON.stringify(drawing), coreOnly)
+    if (!result.ok) throw new Error(result.errors.join('; '))
+    drawing = result.model
+    expect(drawing.edges[0]!.props).not.toHaveProperty('retries')
+    expect(drawing.edges[1]!.props.retries).toBe(0)
+  }
+})

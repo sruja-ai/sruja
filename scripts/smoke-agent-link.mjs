@@ -9,8 +9,9 @@ import { tmpdir } from 'node:os'
 import { delimiter, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { promisify } from 'node:util'
+import { checkAgentAsk } from './smoke-agent-ask.mjs'
 
-const DIAGRAM = {
+export const DIAGRAM = {
   version: 1,
   nodes: [
     { id: 'orders', type: 'service', name: 'Orders API', props: { instances: 2 } },
@@ -20,7 +21,7 @@ const DIAGRAM = {
 }
 
 /** Starts the command and returns a way to call its tools. */
-async function startAgent(project, args = [], env = {}) {
+export async function startAgent(project, args = [], env = {}) {
   const child = spawn(process.execPath, [resolve('dist-cli/sruja.js'), 'mcp', '--project', project, ...args], { cwd: project, env: { ...process.env, ...env } })
   const waiting = new Map()
   createInterface({ input: child.stdout }).on('line', (line) => {
@@ -47,7 +48,7 @@ async function startAgent(project, args = [], env = {}) {
 }
 
 /** Waits until `read` returns something, and returns it. */
-async function until(read, what) {
+export async function until(read, what) {
   for (let i = 0; i < 100; i++) {
     const found = await read()
     if (found) return found
@@ -113,6 +114,7 @@ async function checkAgentOpensEditor(browser, shots) {
 export async function checkAgentLink(browser, { shots } = {}) {
   await promisify(execFile)(process.execPath, ['scripts/build-cli.mjs'])
   await checkAgentOpensEditor(browser, shots)
+  await checkAgentAsk(browser, shots)
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     const project = await mkdtemp(join(tmpdir(), 'sruja-agent-link-'))
     const file = join(project, 'architecture', 'orders.json')

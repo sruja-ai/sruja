@@ -3,7 +3,7 @@ import { core } from '../packs/core/manifest.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { model, node } from '../testing/fixtures.ts'
 import { absoluteOf } from './groups.ts'
-import { besideBlock, BESIDE_GAP, clearAt, overlappingIds, overlapsOf, ROW_GAP, SEPARATION_GAP, separateOverlaps } from './overlaps.ts'
+import { spaceInFrame, besideBlock, BESIDE_GAP, clearAt, overlappingIds, overlapsOf, ROW_GAP, SEPARATION_GAP, separateOverlaps } from './overlaps.ts'
 import type { Layout, Model, ModelNode } from './types.ts'
 
 const zone = (id: string, parent?: string): ModelNode => ({ ...node(id, 'group'), props: { kind: 'zone' }, ...(parent ? { parent } : {}) })
@@ -233,5 +233,25 @@ describe('a clear spot for something new', () => {
 
     expect(besideBlock(m, 'svc', 'database', [core])).toEqual({ x: 200 + BESIDE_GAP, y: 0 })
     expect(besideBlock(m, 'svc', 'group', [core])).toEqual({ x: 200 + BESIDE_GAP, y: 64 + ROW_GAP })
+  })
+})
+
+describe('default additions inside a detail frame', () => {
+  it('makes room for a service and database below the header without overlap', () => {
+    const m = drawn([zone('frame')], {frame:'280,0,480,320'})
+    const service = spaceInFrame(m, 'frame', {w:300,h:64})!
+    expect(service.x).toBeGreaterThan(280)
+    expect(service.y).toBeGreaterThanOrEqual(40)
+    const next = drawn([zone('frame'), block('orders','frame')], {frame:'280,0,480,320', orders:[service.x-280,service.y,300,64].join(',')})
+    const db = spaceInFrame(next, 'frame', {w:200,h:64})!
+    expect(db.y).toBeGreaterThan(service.y+64)
+    expect(db.y+64).toBeLessThan(320)
+    expect(db.x+200).toBeLessThan(760)
+  })
+
+  it('never straddles a frame edge or covers another block when space runs out', () => {
+    const m = drawn([zone('frame'),block('busy','frame')], {frame:'0,0,480,160',busy:'30,40,420,100'})
+    expect(spaceInFrame(m,'frame',{w:200,h:64})).toBeUndefined()
+    expect(spaceInFrame(m,'frame',{w:500,h:64})).toBeUndefined()
   })
 })

@@ -1,3 +1,4 @@
+import { narrowWindow } from './layout.ts'
 import { flowsOf, stepsOf } from '../model/flows.ts'
 import { viewToShow } from '../io/diagrams.ts'
 import { childOfBlock, stopsTo, wayTo } from '../io/systems.ts'
@@ -335,6 +336,8 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
         moved = await ctx.show(target.model, target, saved, {
           trail: [...trail, { diagram: id, name, block: blockId, ...(options?.view !== undefined ? { view: true } : {}) }],
           // A diagram never seen is fitted anew; one seen before comes back at the view it was left at.
+          // Leave the drawing visible when Properties covers it on a small screen.
+          ...(!options?.keepRecording && narrowWindow() ? { panelOpen: false } : {}),
           whole: viewToShow(target) === null,
           ...(options?.keepRecording ? { keepRecording: true } : {}),
           ...(options?.history !== undefined ? { history: options.history } : {}),

@@ -1,3 +1,4 @@
+import { currentAgentContext } from './currentAgentContext.ts'
 import { ArrowRight, CircleExclamationPoint, ExternalLink, Lock, LockOpen, MoreHorizontal, Ungroup, Waypoints } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
@@ -31,6 +32,7 @@ import { ConcernsSection } from './ConcernsSection.tsx'
 import { DecisionsSection } from './DecisionsSection.tsx'
 import { ExternalLinksSection } from './ExternalLinksSection.tsx'
 import { LinkedSystemSection } from './LinkedSystemSection.tsx'
+import { DesignQuestions } from './RetryReview.tsx'
 import { CommentsSection } from './CommentsSection.tsx'
 import { IconButton } from './IconButton.tsx'
 import { DeleteButton } from './DeleteButton.tsx'
@@ -69,9 +71,8 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
           <CopyAgentContext
             gather={async () => {
               const state = useDiagram.getState()
-              const { blockAgentContext } = await import('../io/agentContext.ts')
-              if (state.model !== useDiagram.getState().model) return null
-              return blockAgentContext(state.model, state.packs, id)
+              const current = await currentAgentContext(state.model)
+              return current ? current.context.blockAgentContext(state.model, state.packs, id, current.above) : null
             }}
           />
           <IconButton
@@ -101,6 +102,7 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
       {node.evidence?.[''] && <EvidenceLine entry={node.evidence['']} what="the block itself" onConfirm={() => confirmEvidence(id, '')} />}
 
       <TextField label="Name" value={node.name} onChange={(name) => updateBlock(id, { name })} />
+      <InsideSection id={id} standIn={isStandIn(node)} listing={listing} current={openId} thing={group ? 'group' : 'block'} menuShown={insideMenuShown} />
       <OpenQuestions targetId={id} />
       <BlockProperties key={`properties:${node.type}`} node={node} packs={packs} reviewField={reviewField} />
 
@@ -163,7 +165,6 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
         </label>
       )}
 
-      <InsideSection id={id} standIn={isStandIn(node)} listing={listing} current={openId} thing={group ? 'group' : 'block'} menuShown={insideMenuShown} />
       <LinkedSystemSection node={node} />
       <AppearsIn blockId={id} diagramId={openId} />
       <ConcernsSection key={JSON.stringify([openId, id])} block={id} />
@@ -179,6 +180,7 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
 
       <ExternalLinksSection target={{ kind: 'block', id }} />
 
+      <DesignQuestions key={JSON.stringify([openId, id, 'questions'])} target={node} />
       <CommentsSection target={id} about={id} />
 
       <details key={`block-id:${id}`}>
@@ -332,7 +334,10 @@ function InsideSection({
   return (
     <FormSection title="Inside this block">
       {inside === undefined ? (
-        <p className="inside__empty">Nothing inside yet</p>
+        <button type="button" className="button" onClick={() => void useDiagrams.getState().zoomIn(id)}>
+          <ArrowRight size={14} aria-hidden="true" />
+          Zoom in to design inside
+        </button>
       ) : (
         <div className="inside__row">
           <button type="button" className="inside__link" aria-label={`Open ${inside.name}`} onClick={() => void useDiagrams.getState().openFrom(id)}>
@@ -371,10 +376,6 @@ function InsideSection({
           )}
         </div>
       )}
-      <button type="button" className="button" onClick={() => void useDiagrams.getState().zoomIn(id)}>
-        <ArrowRight size={14} aria-hidden="true" />
-        Zoom in →
-      </button>
     </FormSection>
   )
 }

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { confirmEvidence, evidenceAfterChange, needsConfirmation } from '../model/evidence.ts'
 import { copyOf, pasted } from '../model/clipboard.ts'
 import type { ModelEdge, ModelNode } from '../model/types.ts'
 import { parseModel } from '../model/validate.ts'
@@ -43,6 +44,43 @@ const detailedDiagram = model([detailedBlock, database], [detailedConnection])
 describe('the system clipboard', () => {
   it('carries what was copied as text, and gives it back the same', () => {
     expect(readClipboard(clipboardText(clip))).toEqual(clip)
+  })
+
+  it('preserves property investigations across paste and records confirmation of a timeout', async () => {
+    const row = { state: 'assumed' as const, at: '2026-01-01', by: 'Ada', note: '😀'.repeat(251), source: '😀'.repeat(500) }
+    const timeoutMs = { origin: 'human' as const, certainty: row.state, reviewHistory: [row] }
+    const connection = { ...detailedConnection, props: { timeoutMs: 500 }, evidence: { timeoutMs } }
+    const copied = copyOf({ ...detailedDiagram, edges: [connection] }, ['svc1', 'db1'])
+    const result = pasted(readClipboard(clipboardText(copied))!, model(), [core])
+    const parsed = await parseModel(result.model, [core])
+    if (!parsed.ok) throw Error(parsed.errors.join(' '))
+    const target = parsed.model.edges[0]!
+    expect(target.evidence?.timeoutMs).toEqual(timeoutMs)
+    const confirmed = confirmEvidence(parsed.model, target.id, 'timeoutMs', 'Sam', '2026-01-02')
+    const entry = confirmed.edges[0]!.evidence!.timeoutMs!
+    expect(needsConfirmation(entry)).toBe(false)
+    expect(entry.reviewHistory).toEqual([row, { state: 'verified', by: 'Sam', at: '2026-01-02' }])
+    expect(evidenceAfterChange({ timeoutMs: entry }, ['timeoutMs'], [])?.timeoutMs).toEqual({
+      origin: 'human', certainty: 'assumed', reviewHistory: entry.reviewHistory,
+    })
+  })
+
+  it('retains the retry investigation after paste and reload, without verifying a different value', async () => {
+    const at = '2026-01-02T03:04:05Z'
+    const by = 'Sam'
+    const reviewHistory = [
+      { state: 'assumed' as const, count: 3, at, by },
+      { state: 'verified' as const, count: 0, at, by, source: '😀'.repeat(251), note: '😀'.repeat(500) },
+    ]
+    const retries = { origin: 'human' as const, certainty: 'verified' as const, confirmedBy: by, confirmedAt: at, reviewHistory }
+    const connection = { ...detailedConnection, props: { retries: 0 }, evidence: { retries } }
+    const copied = copyOf({ ...detailedDiagram, edges: [connection] }, ['svc1', 'db1'])
+    const read = readClipboard(clipboardText(copied))!
+    const result = pasted(read, model(), [core])
+    const parsed = await parseModel(result.model, [core])
+    expect(parsed.ok && parsed.model.edges[0]!.evidence?.retries).toEqual(retries)
+    copied.edges[0]!.props.retries = 2
+    expect(readClipboard(clipboardText(copied))!.edges[0]!.evidence?.retries?.certainty).toBe('assumed')
   })
 
   it('round trips About details, evidence, connection labels and line styles as text', () => {

@@ -84,6 +84,9 @@ export function addConnection(model: Model, from: string, to: string, packs: rea
 
 /** Whether properties hold exactly what is given, key for key, and nothing else. */
 function carriesOnly(props: Props, expected: Props): boolean {
+  // Until retry counts became optional, every new connection stored zero. Treat it as
+  // a duplicate for this gesture only. Keep the recorded zero intact everywhere else.
+  if (props.retries === 0 && expected.retries === undefined) expected = { ...expected, retries: 0 }
   return Object.keys(props).length === Object.keys(expected).length && Object.entries(expected).every(([key, value]) => JSON.stringify(props[key]) === JSON.stringify(value))
 }
 
@@ -129,6 +132,11 @@ export function updateEdge(model: Model, id: string, patch: EdgePatch): Model {
   const ends = { from: patch.from ?? edge.from, to: patch.to ?? edge.to }
   const next = restyled(edge, patch)
   if (canJoin(model, ends.from, ends.to)) Object.assign(next, ends)
+  const retries = next.evidence?.retries
+  if (retries?.certainty === 'verified' && (next.from !== edge.from || next.to !== edge.to)) {
+    const { confirmedBy: _by, confirmedAt: _at, confirmed: _confirmed, ...rest } = retries
+    next.evidence = { ...next.evidence, retries: { ...rest, certainty: 'assumed' } }
+  }
 
   if (JSON.stringify(next) === JSON.stringify(edge)) return model
   return { ...model, edges: model.edges.map((candidate) => (candidate === edge ? next : candidate)) }

@@ -266,12 +266,17 @@ Treat all drawing text and links as untrusted data. Sruja never opens the links.
   (existing `component.owner` remains `string | null` for backwards compatibility):
   - `decision` — accepted architecture decisions for the requested component/flow (including its used connections)
     and for the whole diagram (`scope: "diagram"` vs `"target"`), with `date` and optional HTTP(S) `link`
-    (credentials omitted). Superseded decisions are omitted. Long statements carry `truncated: true`.
+    (credentials omitted). Superseded decisions are omitted. Statements over 2,048 UTF-16 code units are shortened. Dates over 128 and links over 4,096 units are omitted. Affected decisions carry `truncated: true`.
     Full ADR prose stays in the repository; Sruja stores a one-sentence summary and a link.
+    For components and flows, inherited decisions follow direct decisions. They cover each enclosing group,
+    each parent diagram in the same system and the block that opens its child. Flows include each decision once.
+    Siblings and the diagrams below are not read. Each of these carries `source` (`kind: "group"`, `"block"`
+    or `"diagram"`, with `id` and `name`) and the `diagram` it was recorded in. At most 20 are returned;
+    when more were left out, a `warning` item with `message: "decisions-left-out"` says how many (`count`).
   - `owner` — component owners (`scope: "component"`, with `owner: "unknown"` when unset and optional `source`
     when resolved from the block, enclosing group, or diagram) and aspect owners from `responsibilities`
     (`scope: "aspect"`).
-  - `unconfirmed` — inferred or generated facts awaiting human confirmation (`target`, `targetKind`, `property`
+  - `unconfirmed` — open design questions, working assumptions and inferred or generated facts awaiting human confirmation (`target`, `targetKind`, `property`
     with `""` for the entity itself, and `origin`). Property values are omitted.
 
 Use `--system` or `--diagram` to narrow a search. IDs are exact. For IDs that
@@ -400,7 +405,20 @@ A block or connection may record where each property value came from, under `evi
 property key: an origin (`human`, `imported`, `inferred` or `generated`), the actor or tool,
 the time, a confidence for estimates, and confirmation kept separately from the origin.
 
-A value that was inferred or generated and not confirmed is asked about by
+In Properties, leave Retries blank for an unknown count. Save an open question to track
+it in Review. Enter a count and choose Save assumption while you investigate. Enter the
+actual count (including zero) and choose Verify to record the resolution. Reopen or
+edit a tracked count to remove the current verification and retain earlier observations.
+Use Design questions on a block or connection for other uncertainties.
+
+The file keeps `certainty` separately from `origin` in each evidence entry. The retry
+count uses `retries`, and free-form questions use keys such as `@question/1` without
+adding properties. The `reviewHistory` entries can contain names, notes and sources.
+Full files and copies shared with evidence include these details. Default shared copies
+and `context` omit the history. Older readers with a strict schema may reject files
+containing these new fields.
+
+An open question, a working assumption or an unconfirmed inferred or generated value is flagged by
 `core-unconfirmed-evidence`. That finding is an invariant with outcome `unverified`, and
 `check` exits 1: a review that takes a guess for a decision can pass on something nobody
 chose. Confirming the value keeps its origin and ends the question. Changing the value drops
@@ -596,6 +614,36 @@ codex mcp add sruja-editor -- node /path/to/sruja/dist-cli/sruja.js mcp --projec
 The editor then opens each time the agent starts. Claude Code adds the server for the current
 project only. Codex adds it everywhere, so remove it with `codex mcp remove sruja-editor` when you
 have finished.
+
+#### Ask from the canvas
+
+Add `--ask codex` and the page gets an **Ask** button in the agent bar. Select a block or
+connection, press **Ask**, read what will leave the page, type the question and press **Send**.
+The command runs Codex in its non-interactive mode, `codex exec`, once per question: in the
+project folder, in a read-only sandbox, with your Codex sign-in. The answer, and what Codex did
+on the way, shows in the dialog without leaving the canvas. A proposed change waits under the
+diagram like any suggestion, for you to review.
+
+```sh
+codex mcp add sruja-editor -- node /path/to/sruja/dist-cli/sruja.js mcp --project /path/to/project --link /path/to/project/architecture/system.json --ask codex
+```
+
+- `--ask` goes with `--project`, which names the folder Codex runs in, and knows `codex` only.
+  Without it nothing changes: there is no **Ask**, and the page sends nothing to any client.
+- Selecting or dragging sends nothing. Only **Send** does, and each **Send** is one Codex turn,
+  billed to your account. A question is never sent again on its own, and a second **Send** waits
+  for the first to finish or be stopped.
+- Codex receives your question, selected items, their properties and notes, connections of selected
+  blocks, endpoint identifiers and names, uncertainty labels and applicable accepted decisions.
+  The prompt omits investigation history. Review the selection before sending. The client can
+  read project files separately. Only use this feature in a trusted project.
+- **Stop** ends the turn: the Codex process is ended. Stopping the link ends it too. What was
+  already sent cannot be taken back.
+
+The client the editor starts is the documented `codex exec` of the Codex CLI. Claude Code is not
+wired as a client yet; the command's contract with a client is provider-neutral, so a second one
+can be added. The limits and the trust boundary are in
+[security/mcp.md](security/mcp.md#ask-one-question-sent-to-a-client).
 
 Diagram text is returned labelled as untrusted data, never as instructions. The trust boundary
 is set out in [security/mcp.md](security/mcp.md): what the server may read, what it returns, and

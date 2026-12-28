@@ -1,3 +1,4 @@
+import { narrowWindow } from './layout.ts'
 import { insideName, newSystem, removeDiagram, storedDiagram, summariesOf, uniqueDiagramName, unlinked, upsertDiagram, viewToShow } from '../io/diagrams.ts'
 import { forgetFile } from '../io/files/links.ts'
 import { forgetShare } from '../io/shareRecords.ts'
@@ -6,7 +7,7 @@ import type { Saved, StoredDiagram } from '../io/storage.ts'
 import { blocksWithInsides, childOfBlock, descendantIds, hangingWithBlocks, pathOf, stopsTo } from '../io/systems.ts'
 import { descendants } from '../model/groups.ts'
 import { emptyModel } from '../model/defaults.ts'
-import { detailStart, extract } from '../model/detail.ts'
+import { loadDetail } from './loadDetail.ts'
 import * as ops from '../model/ops.ts'
 import { plural } from '../model/summary.ts'
 import { forgetFileWrite } from './fileWrites.ts'
@@ -205,6 +206,10 @@ export function stepActions(
       if (zoomSwitching) return false
       zoomSwitching = true
       try {
+        const origin = current().id
+        const initialModel = useDiagram.getState().model
+        const tools = childOfBlock(origin, blockId, read().diagrams) ? null : await loadDetail()
+        if (current().id !== origin || useDiagram.getState().model !== initialModel) return false
         // Nothing changes in what is only looked at, and nothing in a talk.
         const ui = useUi.getState()
         if (ui.viewOnly || ui.presenting !== null) return false
@@ -222,17 +227,17 @@ export function stepActions(
             return true
           }
           // A child never seen is fitted anew; one seen before comes back at the view it was left at.
-          await show(existing.model, existing, saved, { trail: [...from.trail, { diagram: from.id, name: from.name, block: blockId }], whole: viewToShow(existing) === null })
+          await show(existing.model, existing, saved, { trail: [...from.trail, { diagram: from.id, name: from.name, block: blockId }], whole: viewToShow(existing) === null, panelOpen: narrowWindow() ? false : undefined })
           return true
         }
-        if (existing !== undefined) return false
+        if (existing !== undefined || !tools) return false
         const home = saved.diagrams.find((own) => own.id === from.id)
         const id = newDiagramId()
         // The mark on the block is part of the step, not a change of its own, so the whole zoom is one undo.
         const modelBefore = live.model
         const modelAfter = { ...modelBefore, nodes: modelBefore.nodes.map((node) => (node.id === blockId ? { ...node, opens: id } : node)) }
         // The frame alone, named after the block: the canvas is otherwise empty, and nothing comes along.
-        const started = detailStart(modelAfter, blockId, from.id, live.packs, { around: false })
+        const started = tools.detailStart(modelAfter, blockId, from.id, live.packs, { around: false })
         const made = storedDiagram(started, DEFAULT_VIEWPORT, {
           id,
           name: uniqueDiagramName(saved, insideName(block.name)),
@@ -261,7 +266,7 @@ export function stepActions(
           openAfter: { id, trail, viewport: null },
           blankChild: id,
         })
-        await show(started, made, savedWithChild, { trail, whole: true })
+        await show(started, made, savedWithChild, { trail, whole: true, panelOpen: narrowWindow() ? false : undefined })
         return true
       } finally {
         zoomSwitching = false
@@ -274,7 +279,9 @@ export function stepActions(
       // With no name given, the group left behind and the new diagram take the name of the first block, as the dialog suggested.
       const wanted = name.trim() || diagram.model.nodes.find((node) => nodeIds.includes(node.id))?.name || UNTITLED_DIAGRAM
       const id = newDiagramId()
-      const moved = extract(diagram.model, nodeIds, { id, name: wanted }, { id: from.id }, diagram.packs)
+      const tools = await loadDetail()
+      if (!tools || current().id !== from.id || useDiagram.getState().model !== diagram.model || useUi.getState().viewOnly || useUi.getState().presenting !== null) return
+      const moved = tools.extract(diagram.model, nodeIds, { id, name: wanted }, { id: from.id }, diagram.packs)
       if (!moved) return
       // Refuse before changing the diagram if moving any block (including group contents or emptied groups) would orphan an inner diagram.
       const staying = new Set(moved.parent.nodes.map((node) => node.id))

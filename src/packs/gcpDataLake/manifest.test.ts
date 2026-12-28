@@ -135,7 +135,7 @@ describe('what the pack offers for drawing', () => {
   it('has a line drawn from a service to a topic say it sends from the first, because a topic is a queue', () => {
     const line = addConnection(model([node('svc', 'service'), node('ps', 'pubsub')]), 'svc', 'ps', packs).edges[0]
 
-    expect(line?.props).toEqual({ call: 'async', timeoutMs: null, retries: 0, circuitBreaker: false, interaction: 'sends' })
+    expect(line?.props).toEqual({ call: 'async', timeoutMs: null, circuitBreaker: false, interaction: 'sends' })
     expect(describeConnection(line!, 'Ingest service', 'Events')).toBe('Ingest service sends messages to Events')
   })
 
