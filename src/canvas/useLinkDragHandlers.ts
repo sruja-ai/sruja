@@ -49,11 +49,20 @@ export function useLinkDragHandlers(flow: ReactFlowInstance) {
   // A link dragged from a dot ends on something that can be joined. A note cannot be, and has no dot of its own to end on.
   const isValidConnection = useCallback((connection: { source: string; target: string }) => canJoin(useDiagram.getState().model, connection.source, connection.target), [])
 
+  // While the link is drawn the body carries a class that makes every block's own contents step aside
+  // for the invisible handle that fills it (nodes.css), so the whole block answers the pointer. It is
+  // put on and taken off here by hand, at once: the canvas library judges a release by what its last
+  // move saw, so a class that waited for a render could miss a fast flick of the pointer.
+  const onConnectStart = useCallback(() => {
+    document.body.classList.add('is-drawing-link')
+  }, [])
+
   // A link dragged from a block and let go over empty canvas adds a block right there, joined to it.
   // (A click on the dot never gets here: without a drag the canvas library starts no link. The dot
   // handles its own click.)
   const onConnectEnd = useCallback<OnConnectEnd>(
     (event, connection) => {
+      document.body.classList.remove('is-drawing-link')
       if (dropping.current) return
       // Let go over a block, the link either went to it or was given up. Only empty canvas opens the box.
       // The block it came from has no link target of its own while the link is being drawn, so the
@@ -73,5 +82,5 @@ export function useLinkDragHandlers(flow: ReactFlowInstance) {
     [flow, dropping],
   )
 
-  return { onConnect, isValidConnection, onConnectEnd }
+  return { onConnect, isValidConnection, onConnectEnd, onConnectStart }
 }

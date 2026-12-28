@@ -1012,6 +1012,15 @@ button.block__badge {
   pointer-events: none;
 }
 
+/* While a link is being drawn the whole block or group is its target: everything painted inside
+   steps aside for the invisible handle that fills it, and floating labels do not stand in front
+   of a block the link is let go over. */
+body.is-drawing-link .block > :not(.block__target),
+body.is-drawing-link .group > :not(.block__target),
+body.is-drawing-link .zoom-floating-label {
+  pointer-events: none;
+}
+
 /* The connection just made is lit for a moment, so the eye finds where the new line went. */
 .link.is-flash {
   animation: link-flash 1.2s var(--ease);

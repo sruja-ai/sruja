@@ -597,11 +597,21 @@ const KEY_HANDLERS: KeyHandler[] = [
   {
     edits: false,
     matches: (event) => event.key === 'Escape',
-    run(event, ui) {
+    run(event, ui, flow) {
       const { key } = event
       if (key === 'Escape') {
         // An inline editor can cancel a draft before the canvas clears the selection.
         if (event.target instanceof Element && event.target.closest('[data-handles-escape]')) return
+        // A link being drawn is dropped whole, and nothing else of the canvas changes: the person
+        // pressing Escape is giving up the line, not putting away what they had picked.
+        if (document.body.classList.contains('is-drawing-link')) {
+          event.preventDefault()
+          document.body.classList.remove('is-drawing-link')
+          // The library cancels a connection from the instance it hands out, but its types leave
+          // that method off, so it is reached through the shape it really has, and only if it is there.
+          ;(flow as { cancelConnection?: () => void }).cancelConnection?.()
+          return
+        }
         // A sheet or menu that is open closes first. Only when none is does Escape clear the selection.
         if (ui.morePage !== null || document.querySelector('.popover, [role="dialog"]')) return
         event.preventDefault()

@@ -21,16 +21,29 @@ const joined = () => useDiagram.getState().model.edges.map(({ from, to }) => [fr
 
 let page: EventTarget
 let finish: () => void
+let handlers: ReturnType<typeof useLinkDragHandlers>
+/** The classes said on the body of the stand-in page, where `is-drawing-link` says a link is being drawn. */
+const bodyClasses = new Set<string>()
 
 beforeEach(async () => {
-  page = Object.assign(new EventTarget(), { elementFromPoint: () => null })
+  page = Object.assign(new EventTarget(), {
+    elementFromPoint: () => null,
+    body: {
+      classList: {
+        add: (name: string) => bodyClasses.add(name),
+        remove: (name: string) => bodyClasses.delete(name),
+        contains: (name: string) => bodyClasses.has(name),
+      },
+    },
+  })
   vi.stubGlobal('document', page)
   vi.stubGlobal('Element', class {})
+  bodyClasses.clear()
   useUi.setState({ quickAdd: null })
   useDiagram.setState(createInitialState(), true)
   await useDiagram.getState().open(model([node('api', 'service'), node('db', 'database')]))
   hooks = hookSlots()
-  const handlers = useLinkDragHandlers({ screenToFlowPosition: (at: object) => at } as ReactFlowInstance)
+  handlers = useLinkDragHandlers({ screenToFlowPosition: (at: object) => at } as ReactFlowInstance)
   hooks.commit()
   // The canvas library joins the two, or says where the link was let go, when it hears a touchend.
   finish = () => {
@@ -50,6 +63,13 @@ it('joins the two, or asks for a block, when the finger is lifted', () => {
   page.dispatchEvent(new Event('touchend'))
   expect(joined()).toEqual([['api', 'db']])
   expect(useUi.getState().quickAdd).toMatchObject({ connectFrom: 'api' })
+})
+
+it('marks the drawing while a link is dragged and clears it when it ends', () => {
+  handlers.onConnectStart()
+  expect(bodyClasses.has('is-drawing-link')).toBe(true)
+  handlers.onConnectEnd({ clientX: 5, clientY: 5 } as MouseEvent, ON_NOTHING)
+  expect(bodyClasses.has('is-drawing-link')).toBe(false)
 })
 
 it.each([
