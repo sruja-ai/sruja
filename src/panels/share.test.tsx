@@ -5,6 +5,7 @@ import type { AuthApi } from '../io/firebaseAuth.ts'
 import { shareFetchIs, shareServiceIs } from '../io/share.ts'
 import type { StorageLike } from '../io/storage.ts'
 import { createDiagramsState, useDiagramStorage, useDiagrams } from '../state/diagrams.ts'
+import { READER_LIMIT } from '../io/shareProtocol.ts'
 import { TEAM_LINKS_KEY, originOf, ownedRecordOf, restoredTeamState, setTeamLinkRecord, teamLinkRecordOf } from '../state/teamLinks.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useTeamHead } from '../state/teamHead.ts'
@@ -526,6 +527,76 @@ describe('the owner\u2019s publish of the next version', () => {
     expect(renderToStaticMarkup(<ShareSheet sheet={{ ...standing, canTeam: true, teamReady: true, mode: 'team', team: TEAM_LINK, madeTeamHere: true }} actions={actions} />)).toContain(
       'Copy link',
     )
+  })
+})
+
+describe('the members the sheet names before the link is made', () => {
+  const asAccount = (who: ReturnType<AuthApi['current']>): AuthApi => ({ ...signedOutAuth(), available: true, current: () => who })
+  const workspace = { uid: 'one', email: 'ana@example.com', hd: 'example.com' }
+  const personal = { uid: 'one', email: 'ana@example.com', hd: null, personalGoogle: true as const }
+  const named = { canTeam: true, teamReady: true, mode: 'team' as const, teamAudience: 'named' as const }
+  const namedWith = (readerEmails: string, more: Partial<Sheet> = {}) => draw({ ...named, readerEmails, ...more })
+
+  afterEach(() => {
+    firebaseAuthIs(signedOutAuth())
+  })
+
+  it('refuses the owner\u2019s own address, as the readers form will after the link is made', () => {
+    firebaseAuthIs(asAccount(workspace))
+    const html = namedWith('ana@example.com, ben@example.com')
+    expect(html).toContain('Check these addresses · ana@example.com')
+    expect(html).not.toContain('ready to confirm')
+  })
+
+  it('refuses an address outside the Workspace, so a mixed list never looks ready', () => {
+    firebaseAuthIs(asAccount(workspace))
+    const html = namedWith('ben@example.com, zoe@other.example')
+    expect(html).toContain('Check these addresses · zoe@other.example')
+    expect(html).not.toContain('ready to confirm')
+  })
+
+  it('counts a ready Workspace address once, repeated or not', () => {
+    firebaseAuthIs(asAccount(workspace))
+    expect(namedWith('ben@example.com')).toContain('1 address ready to confirm after you make the link')
+    expect(namedWith('ben@example.com, ben@example.com')).toContain('1 address ready to confirm after you make the link · 1 repeated')
+    // A list that can be confirmed whole leaves the link open to make.
+    expect(offered(namedWith('ben@example.com'))).toContainEqual(['Make the link', false])
+  })
+
+  it('leaves the link open to make while the optional list names nobody', () => {
+    expect(offered(draw({ ...named }))).toContainEqual(['Make the link', false])
+    expect(offered(namedWith('   '))).toContainEqual(['Make the link', false])
+  })
+
+  it('holds the link back while the list holds a refused entry, and points the button at the reason', () => {
+    firebaseAuthIs(asAccount(workspace))
+    const own = namedWith('ana@example.com')
+    expect(offered(own)).toContainEqual(['Make the link', true])
+    expect(own).toMatch(/aria-describedby="share-members-note"/)
+    expect(offered(namedWith('zoe@other.example'))).toContainEqual(['Make the link', true])
+    expect(offered(namedWith('ben@example.com, not-an-email'))).toContainEqual(['Make the link', true])
+  })
+
+  it('holds the link back while the list takes more than a link holds, and says so', () => {
+    const many = Array.from({ length: READER_LIMIT + 1 }, (_, n) => `reader${n}@acme.example`).join(' ')
+    const html = namedWith(many)
+    expect(offered(html)).toContainEqual(['Make the link', true])
+    expect(html).toContain(`A link can have up to ${READER_LIMIT} readers. Remove some addresses.`)
+  })
+
+  it('leaves the anonymous link to its own readiness, whatever the named list holds', () => {
+    const anonymous = draw({ canTeam: true, teamReady: true, mode: 'link', teamAudience: 'named', readerEmails: 'not-an-email' })
+    expect(offered(anonymous)).toContainEqual(['Make a link', false])
+  })
+
+  it('takes any verified address on a personal link, and still refuses the owner\u2019s own', () => {
+    firebaseAuthIs(asAccount(personal))
+    const other = namedWith('ben@other.example', { personalTeam: true })
+    expect(other).toContain('1 address ready to confirm after you make the link')
+    expect(other).not.toContain('Check these addresses')
+    const own = namedWith('ana@example.com', { personalTeam: true })
+    expect(own).toContain('Check these addresses · ana@example.com')
+    expect(own).not.toContain('ready to confirm')
   })
 })
 

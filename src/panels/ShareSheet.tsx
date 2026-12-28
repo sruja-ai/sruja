@@ -7,6 +7,7 @@ import { useDiagrams } from '../state/diagrams.ts'
 import { Dialog, type DialogOpener } from './Dialog.tsx'
 import { DirectoryListingControl } from './DirectoryListingControl.tsx'
 import { isGithubSignInOn } from '../io/githubSignIn.ts'
+import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { sharedLinkIn } from '../io/share.ts'
 import { makeLinkWaitReason, teamBlockerNote, worksUntil } from './share.ts'
 import type { ShareActions, ShareSheet as Sheet } from './share.ts'
@@ -16,6 +17,7 @@ import { EvidenceOption } from './EvidenceOption.tsx'
 import { ExternalLinksOmitted } from './ExternalLinksOmitted.tsx'
 import { LinkedSystemsShared } from './LinkedSystemsShared.tsx'
 import { previewReaders } from './readerPreview.ts'
+import { READER_LIMIT } from '../io/shareProtocol.ts'
 import { SharedNames } from './SharedNames.tsx'
 import './share-people.css'
 
@@ -55,9 +57,15 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
   const canMake = !nothingToMake && link === null && !hasTeam
   const canUpdate = !nothingToMake && link !== null && !upToDate
   const waitReason = makeLinkWaitReason(sheet)
-  const disabledReasonId = waitReason !== null ? 'share-wait-reason' : sheet.mode === 'team' && teamNote !== null ? 'share-team-note' : undefined
   const memberText = sheet.readerEmails ?? ''
-  const memberPreview = sheet.teamAudience === 'named' && memberText.trim() ? previewReaders(memberText, []) : null
+  // The preview refuses the same entries the link's readers form refuses — the owner's own, and, on a Workspace
+  // link, addresses outside its domain — so a list the form will send back never stands there as if it were ready.
+  const who = firebaseAuth().current()
+  const memberPreview = sheet.teamAudience === 'named' && memberText.trim() ? previewReaders(memberText, [], who?.email, sheet.personalTeam ? null : who?.hd) : null
+  // An empty list is fine: the field is optional, and the link starts with the owner alone. A list that holds a refused
+  // entry, or more than a link takes, holds the make back until it is put right, the note beside the field saying why.
+  const membersHold = memberPreview !== null && (memberPreview.invalid.length > 0 || memberPreview.overflow)
+  const disabledReasonId = waitReason !== null ? 'share-wait-reason' : sheet.mode === 'team' && teamNote !== null ? 'share-team-note' : membersHold ? 'share-members-note' : undefined
   const personalGithub = sheet.personalTeam && isGithubSignInOn()
 
   return (
@@ -135,12 +143,14 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
                 <textarea id="share-members" className="text-input share__members" rows={2} maxLength={32_000} disabled={busy}
                   placeholder={sheet.personalTeam ? personalGithub ? 'Sign-in emails, separated by commas' : 'Google account emails, separated by commas' : 'Workspace emails, separated by commas'}
                   value={memberText} onChange={(event) => actions.setReaderEmails(event.target.value)} />
-                <p className="share__note" role="status">
+                <p className="share__note" role="status" id="share-members-note">
                   {memberPreview?.invalid.length
                     ? `Check these addresses · ${memberPreview.invalid.join(', ')}. The link still starts with you alone.`
-                    : memberPreview && memberPreview.emails.length > 0
-                      ? `${memberPreview.emails.length} ${memberPreview.emails.length === 1 ? 'address' : 'addresses'} ready to confirm after you make the link${memberPreview.skipped > 0 ? ` · ${memberPreview.skipped} repeated` : ''}. No email is sent.`
-                      : 'Only you can open it at first. Make the link, then confirm who to add as readers. No email is sent — send them the link yourself.'}
+                    : memberPreview?.overflow
+                      ? `A link can have up to ${READER_LIMIT} readers. Remove some addresses.`
+                      : memberPreview && memberPreview.emails.length > 0
+                        ? `${memberPreview.emails.length} ${memberPreview.emails.length === 1 ? 'address' : 'addresses'} ready to confirm after you make the link${memberPreview.skipped > 0 ? ` · ${memberPreview.skipped} repeated` : ''}. No email is sent.`
+                        : 'Only you can open it at first. Make the link, then confirm who to add as readers. No email is sent — send them the link yourself.'}
                 </p>
               </div>
             ) : (
@@ -327,7 +337,7 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
                     </button>
                   )}
                   {canMake && (
-                    <button type="button" className="button button--primary" disabled={busy || (sheet.mode === 'team' ? !sheet.teamReady : !sheet.ready)} aria-describedby={disabledReasonId} onClick={actions.make}>
+                    <button type="button" className="button button--primary" disabled={busy || (sheet.mode === 'team' ? (!sheet.teamReady || membersHold) : !sheet.ready)} aria-describedby={disabledReasonId} onClick={actions.make}>
                       <Link size={14} aria-hidden="true" />
                       {sheet.doing === 'sending' ? 'Sending…' : sheet.mode === 'team' ? 'Make the link' : 'Make a link'}
                     </button>
