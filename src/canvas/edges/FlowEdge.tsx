@@ -2,7 +2,7 @@ import { BaseEdge, useViewportStore } from '@xyflow/react'
 import type { EdgeProps } from '@xyflow/react'
 import { useContext, useMemo } from 'react'
 import type { FocusEvent, PointerEvent } from 'react'
-import { TRAVEL_MS } from '../../model/playback.ts'
+import { TravelDot } from './TravelDot.tsx'
 import { showMarks } from '../../state/reviewMarks.ts'
 import { useUi } from '../../state/ui.ts'
 import { useDiagram } from '../../state/store.ts'
@@ -70,30 +70,7 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
         <BaseEdge id={id} path={d} markerStart={markerStart} markerEnd={markerEnd} className={`link link--${data.call}`} />
         {/* A wide, invisible line over the path, so a pointer can pick the connection without landing exactly on a hairline. */}
         <path className="link__hit" d={d} style={{ strokeWidth: pickWidth }} />
-        {/* A step of a flow sends a dot along this connection: filled on the way out, hollow on the way back. It follows the line
-            itself, so it stays on course when the view moves. A reader who has asked for less motion sees the line lit instead.
-            A step that times out stops the dot part of the way along, with its clock filling beside it; one that tries again
-            repeats; one that turns back at a breaker goes out and is sent back at once, with the break marked on the line. */}
-        {data.going && (
-          // Keyed by the step on show, so choosing a step begins its motion again rather than
-          // leaving a drawing that finished the moment the page was loaded.
-          <g key={data.playKey}>
-          <circle className={data.going === 'back' ? 'link__dot link__dot--back' : 'link__dot'} r={5}>
-            {/* Going back, the dot runs the line from its end to its start. A step that times out stops part of the way along, with
-                its clock filling beside the words. Trying again, the dot goes out, comes back a little, and goes once more. A step
-                that turns back at a breaker goes out and is sent back at once, with the break marked beside the words. */}
-            <animateMotion
-              dur={`${TRAVEL_MS / 1000}s`}
-              repeatCount={data.going === 'timeout' ? 1 : 'indefinite'}
-              path={d}
-              {...(data.going === 'timeout' ? { keyPoints: '0;0.62', keyTimes: '0;1', calcMode: 'linear', fill: 'freeze' } : {})}
-              {...(data.going === 'back' ? { keyPoints: '1;0', keyTimes: '0;1', calcMode: 'linear' } : {})}
-              {...(data.going === 'retry' ? { keyPoints: '0;1;0.85;1', keyTimes: '0;0.55;0.7;1', calcMode: 'linear' } : {})}
-              {...(data.going === 'breaker' ? { keyPoints: '0;0.62;0.62;0', keyTimes: '0;0.45;0.55;1', calcMode: 'linear' } : {})}
-            />
-          </circle>
-          </g>
-        )}
+        {data.going && <TravelDot key={data.playKey} going={data.going} d={d} />}
       </g>
       {/* The words are drawn outside the cut, in the same layer as their line, so a selected line cannot cover them. */}
       {label && (
