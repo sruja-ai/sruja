@@ -36,9 +36,11 @@ export function viewerReports(hub: CatchUpHost, track: (work: Promise<void>) => 
     for (const peer of peers) {
       const who = peer.who
       if (!who || peer.role !== 'reader' || who.uid === session.ownerUid) continue
-      const entry = readers.get(who.uid) ?? { key: createHash('sha256').update(session.id).update(who.uid).digest('hex') }
+      const previous = readers.get(who.uid)
+      const entry: Entry = { key: createHash('sha256').update(session.id).update(who.uid).digest('hex') }
       const name = who.displayName?.trim()
-      if (peer.showName && name && !name.includes('@') && name.length <= 80) entry.name = name
+      // One private tab keeps this account private across all instances.
+      if ((!previous || previous.name) && peer.showName && name && !name.includes('@') && name.length <= 80) entry.name = name
       readers.set(who.uid, entry)
     }
     const at = hub.now()
@@ -60,7 +62,9 @@ export function viewerReports(hub: CatchUpHost, track: (work: Promise<void>) => 
       for (const row of result.docs) {
         const saved = row.data()
         if (typeof saved.at !== 'number' || saved.at + FRESH_MS <= hub.now() || typeof saved.data !== 'string') continue
-        for (const { key, name } of JSON.parse(saved.data) as Entry[]) all.set(key, name || all.get(key) || '')
+        for (const { key, name } of JSON.parse(saved.data) as Entry[]) {
+          all.set(key, all.get(key) === '' ? '' : name ?? '')
+        }
       }
       list = { count: all.size, names: [...all.values()].filter(Boolean).sort() }
     } catch { /* An unavailable list is distinct from an empty one. */ }

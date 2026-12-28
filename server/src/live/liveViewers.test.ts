@@ -23,7 +23,7 @@ it('all participants see viewers across instances, once per account and only nam
       return peer
     }
     const named = await join('ben', 1, true)
-    const privateTab = await join('ben', 0, false)
+    const privateTab = await join('ben', 0, true)
     const cat = await join('cat', 1, 'true')
     const viewers = async () => {
       await w.hubs[1]!.sweep()
@@ -36,13 +36,15 @@ it('all participants see viewers across instances, once per account and only nam
       expect((await peer.next('viewers')).list).toEqual({ count: 2, names: ['Ben'] })
     }
     expect((await w.linkDb.collection('liveSessions').get()).docs).toHaveLength(0)
-    named.close()
-    await named.closed
+    const hidden = await join('ben', 0, false)
     expect(await viewers()).toEqual({ count: 2, names: [] })
     await w.access('ana', { action: 'remove-reader', email: 'cat@example.org' })
     await cat.closed
     await settle()
     expect(await viewers()).toEqual({ count: 1, names: [] })
+    hidden.close()
+    named.close()
+    await Promise.all([hidden.closed, named.closed])
     privateTab.close()
     await privateTab.closed
     await w.db.collection('liveSessions').doc('old').set({ viewing: session, at: w.now() - 21000, data: '[{"key":"old"}]' })

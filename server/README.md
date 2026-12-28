@@ -541,7 +541,9 @@ handler is registered, so Node takes the upgrade as an ordinary request and the 
 
 **Who is viewing.** The active owner and admitted readers see the viewer list. Multiple tabs count once per account.
 Before joining, readers can turn off sharing their Firebase profile name. The service ignores names supplied in
-socket messages and never sends account email addresses or IDs. Profile names are display labels only. The list excludes the owner. A private reader still counts. Joining, leaving or revocation
+socket messages and never sends account email addresses or IDs. Profile names are display labels only.
+The browser remembers a hidden-name preference. A private connection takes precedence over another tab sharing
+the same account name while both are connected. The list excludes the owner. A private reader still counts. Joining, leaving or revocation
 normally appears within two five-second sweeps. The page drops an unrefreshed list after 15 seconds.
 
 Each instance with readers writes a temporary report under `liveSessions/viewers-{uuid}` on membership changes
