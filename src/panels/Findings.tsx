@@ -1,4 +1,4 @@
-import { reviewSections, useCardFocus, useCardReasons } from './prioritySections.ts'
+import { openInvestigations, reviewSections, useCardFocus, useCardReasons } from './prioritySections.ts'
 import { reviewCounts, questionWords } from '../io/reviewCounts.ts'
 import { Info } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
@@ -20,7 +20,6 @@ import type { ReviewSection } from '../state/uiReview.ts'
 import { emptyReview, severalOf, toggled } from './reviewWords.ts'
 import { FindingCard, AccountStatus } from './FindingCard.tsx'
 import { DeploymentAssumptions, DiagramsInside, OverlapNote, ReviewSummary } from './ReviewSections.tsx'
-import { reviewRecords } from '../model/retryReview.ts'
 import { openProperties } from './findingActions.ts'
 import { useBlockerJump, useReviewReturn } from './reviewFocus.ts'
 import { ReviewLimits } from './ReviewLimits.tsx'
@@ -76,15 +75,7 @@ export function Findings() {
       for (const finding of question.findings) cardOf.set(findingKey(finding), key)
     }
     return {
-      investigations: included.filter(finding => finding.ruleId === 'core-unconfirmed-evidence' && finding.propertyKey).flatMap(finding => {
-        const target = model.nodes.find(node => node.id === finding.targetId) ?? model.edges.find(edge => edge.id === finding.targetId)
-        const entry = target?.evidence?.[finding.propertyKey!]
-        if (!target || !entry?.certainty) return []
-        const name = (id: string) => model.nodes.find(node => node.id === id)?.name ?? id
-        const label = 'from' in target ? name(target.from) + ' → ' + name(target.to) : target.name
-        const note = reviewRecords(entry)[0]?.note ?? (finding.propertyKey === 'retries' ? 'Check retry count' : 'Design question')
-        return [{ finding, label, note }]
-      }),
+      investigations: openInvestigations(model, included),
       putAside: included.filter((finding) => dismissed.has(findingKey(finding))),
       answered: included.filter((finding) => !dismissed.has(findingKey(finding)) && answeredKeys.has(cardOf.get(findingKey(finding)) ?? '')),
       broken: counts.proven,

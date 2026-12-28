@@ -1,3 +1,8 @@
+import { recordQuestion, recordRetries } from '../model/retryReview.ts'
+import { defaultsOfNode } from '../packs/properties.ts'
+import { isServiceSetting, isUnknownSetting } from '../model/serviceSettings.ts'
+import { confirmEvidence as confirmValue } from '../model/evidence.ts'
+import { useUi } from './ui.ts'
 import { structuralSnapshot } from '../io/reviewDelta.ts'
 import { cleanConcerns, type Concern } from '../model/concerns.ts'
 import * as decisions from '../model/decisions.ts'
@@ -6,7 +11,7 @@ import type { ExternalLinkTarget } from '../model/externalLinks.ts'
 import { setLinkedSystem } from '../model/linkedSystems.ts'
 import * as overview from '../model/overview.ts'
 import { setResponsibilities } from '../model/responsibilities.ts'
-import type { BlockAbout, DecisionInput, ExternalLink, LinkedSystem, OverviewMeta, Responsibility } from '../model/types.ts'
+import type { BlockAbout, Model, EvidenceEvent, DecisionInput, ExternalLink, LinkedSystem, OverviewMeta, Responsibility } from '../model/types.ts'
 import { withReadinessProfile } from '../packs/core/readiness.ts'
 import * as ops from '../model/ops.ts'
 import { calendarToday } from '../model/today.ts'
@@ -19,6 +24,10 @@ import type { DiagramCore } from './store.ts'
  */
 
 export type ReviewSlice = {
+  recordQuestion: (target: Model['nodes'][number] | Model['edges'][number], key: string | null, record: EvidenceEvent) => void
+  recordRetries: (id: string, record: EvidenceEvent) => void
+  /** Confirms one recorded value (by property key, or '' for the block or connection itself) as the person's own check. The origin stays as it was. One undo step. */
+  confirmEvidence: (targetId: string, key: string) => void
   setConcerns: (block: string | null, items: Concern[]) => void
   /** Sets one of the diagram's About defaults (roadmap #166). A field emptied is taken away. */
   setDiagramAbout: (patch: Partial<BlockAbout>) => void
@@ -52,6 +61,18 @@ export type ReviewSlice = {
 export function createReviewSlice(core: DiagramCore): ReviewSlice {
   const change = core.change
   return {
+    recordQuestion: (target, key, record) => change(model => recordQuestion(model, target, key, record)),
+    recordRetries: (id, record) => change(model => recordRetries(model, id, record)),
+    confirmEvidence: (targetId, key) => {
+      // Said as the comments and the review say it: the app holds no account, and a name it wrote itself
+      // ('You') would read as someone else's when the file is opened elsewhere.
+      const by = useUi.getState().author.trim() || 'Someone'
+      change((model, packs) => {
+        const node = model.nodes.find((candidate) => candidate.id === targetId)
+        const fallback = node && (isServiceSetting(packs, node.type, key) || isUnknownSetting(packs, node, key)) ? defaultsOfNode(packs, node.type)[key] : undefined
+        return confirmValue(model, targetId, key, by, new Date().toISOString(), fallback)
+      })
+    },
     setConcerns: (block, items) => change(model => {
       const concerns = cleanConcerns(items, [])
       const update = <T extends { concerns?: Concern[] }>(target: T): T => {

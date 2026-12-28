@@ -7,7 +7,7 @@ import { cleanExternalLinks } from '../model/externalLinks.ts'
 import { asProps, isRecord, isNumber, isText } from '../model/guards.ts'
 import { cleanLinkedSystems } from '../model/linkedSystems.ts'
 import { LINE_STYLES } from '../model/lines.ts'
-import { checkedRetries, designQuestionKey, reviewRecords } from '../model/retryReview.ts'
+import { checkedRetries, reviewRecords } from '../model/retryReview.ts'
 import { evidenceSchema } from '../model/schemaElementMetadata.ts'
 import type { Evidence, EvidenceRecord, Layout, ModelEdge, ModelNode } from '../model/types.ts'
 
@@ -132,10 +132,10 @@ function asEvidence(value: unknown): EvidenceRecord | undefined {
     const origin = EVIDENCE_ORIGINS.find((known) => known === raw.origin)
     if (!origin) continue
     const entry: Evidence = { origin }
-    if ((key === 'retries' || designQuestionKey(key)) && (raw.certainty === 'unknown' || raw.certainty === 'assumed' || raw.certainty === 'verified')) {
+    if (raw.certainty === 'unknown' || raw.certainty === 'assumed' || raw.certainty === 'verified') {
       entry.certainty = raw.certainty
     }
-    if (entry.certainty && Array.isArray(raw.reviewHistory)) {
+    if (Array.isArray(raw.reviewHistory)) {
       entry.reviewHistory = reviewRecords({ ...entry, reviewHistory: raw.reviewHistory }).map(({ state, at, by, count, note, source }) =>
         ({ state, at, by, ...(count !== undefined && { count }), ...(note !== undefined && { note }), ...(source !== undefined && { source }) }))
     }
