@@ -343,8 +343,8 @@ provider already received.
 **Limits.** A question is at most 1,000 characters and names at most 10 items. The final message
 is read up to 64 KiB; an answer over 20,000 characters is not shown. Ten lines of progress are
 kept, of 200 characters each: what the client ran, which tool it called, what it searched. The
-usage a completed turn reports is shown, so the person sees what it cost. One link remembers 100
-request ids.
+usage a completed turn reports is shown, so the person sees what it cost. The link remembers every accepted
+request ID until the session ends and rejects duplicates.
 
 **Limits.** A provider may retain the prompt. The untrusted-data label cannot guarantee that
 a model ignores instructions in a diagram. The [public fixture check](../ask-client-verification.md)

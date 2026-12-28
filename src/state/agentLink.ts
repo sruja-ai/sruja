@@ -50,16 +50,17 @@ let readTurn = 0
 let isClearing = false
 // The revision of a settled suggestion the link has not cleared yet, because it did not answer.
 let unclearedRevision: string | null = null
-const sharedModels = new Map<string, Model>()
+const sharedModels = new Map<string, { model: Model; name: string }>()
 
-export function sharedModelIs(revision: string, model: Model): boolean {
-  return sharedModels.get(revision) === model
+export function sharedDrawingIs(revision: string, model: Model, name: string): boolean {
+  const shared = sharedModels.get(revision)
+  return shared?.model === model && shared.name === name
 }
 
 /** Remembers a drawing by the revision the link gave it. */
-export function rememberShared(revision: string, model: Model): void {
+export function rememberShared(revision: string, model: Model, name: string): void {
   sharedModels.delete(revision)
-  sharedModels.set(revision, model)
+  sharedModels.set(revision, { model, name })
   if (sharedModels.size > MAX_SHARED) sharedModels.delete(sharedModels.keys().next().value!)
 }
 
@@ -129,7 +130,7 @@ function showSuggestion(suggestion: AgentSuggestion | null): void {
   const shown = useAgentLink.getState().suggestion
   // The same suggestion comes back on every read. Keeping the first object leaves an open review alone.
   if (JSON.stringify(shown) === JSON.stringify(suggestion)) return
-  useAgentLink.setState({ suggestion, base: suggestion ? (sharedModels.get(suggestion.baseRevision) ?? null) : null, ...(suggestion ? {} : { isReviewing: false }) })
+  useAgentLink.setState({ suggestion, base: suggestion ? (sharedModels.get(suggestion.baseRevision)?.model ?? null) : null, ...(suggestion ? {} : { isReviewing: false }) })
 }
 
 /** Clears the suggestion after it was accepted or discarded, so the agent can make another. */
