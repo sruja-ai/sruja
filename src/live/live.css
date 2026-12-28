@@ -13,16 +13,34 @@
 }
 .live-strip > span { flex: 1; }
 .live-strip > span svg { color: var(--accent); }
+.live-strip .dialog:has(.live-view) {
+  padding: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+.live-strip .dialog__card:has(.live-view) {
+  width: 100%;
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  padding: var(--space-12);
+  overflow: hidden;
+  animation: none;
+}
+.live-strip .dialog__body:has(.live-view) { display: contents; }
+.live-strip .dialog__card:has(.live-view) > .dialog__header { display: none; }
 .live-view {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(200px, 32%);
+  flex: 1 1 0;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) clamp(260px, 26vw, 400px);
   gap: var(--space-12);
   min-height: 0;
   font-size: var(--text-s);
 }
 .live-view__top, .live-view > p { grid-column: 1 / -1; margin: 0; }
-.live-view__top { justify-content: space-between; }
-.live-view__canvas, .live-view__details { height: min(56dvh, 540px); min-width: 0; }
+.live-view__top > span { margin-right: auto; color: var(--ink-900); font-weight: 600; }
+.live-view__canvas, .live-view__details { min-height: 0; min-width: 0; }
 .live-view__canvas { border: 1px solid var(--line); border-radius: var(--radius-l); overflow: hidden; }
 .live-view__details { overflow-y: auto; overflow-wrap: anywhere; padding: var(--space-8); }
 .live-view__details select { width: 100%; margin-block: var(--space-8); }
@@ -48,7 +66,16 @@
 .live-view .react-flow__handle { opacity: 0; }
 .live-view .react-flow__edge-path { stroke: var(--ink-700); stroke-width: 2; }
 @media (width < 680px) {
-  .live-view { grid-template-columns: minmax(0, 1fr); }
-  .live-view__canvas { height: 35dvh; }
-  .live-view__details { height: 20dvh; }
+  .live-view {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, 24dvh) auto;
+    gap: var(--space-8);
+  }
+  .live-view__top .button { padding-inline: var(--space-8); }
+  .live-view .react-flow__controls { flex-direction: row; }
 }
+.live-view[data-inspect="false"] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.live-view[data-inspect="false"] .live-view__details { display: none; }

@@ -66,6 +66,48 @@ async function walk(engine) {
     await button(reader, 'Join live view').tap()
     const dialog = reader.getByRole('dialog', { name: 'Live view' })
     await dialog.getByRole('combobox', { name: 'Inspect', exact: true }).waitFor()
+    const fitted = async () => {
+      await reader.waitForFunction(() => {
+        const canvas = document.querySelector('.live-view__canvas')
+        const box = canvas?.getBoundingClientRect()
+        const nodes = [...canvas?.querySelectorAll('.react-flow__node') ?? []]
+        return box && nodes.length > 0 && nodes.every(node => {
+          const r = node.getBoundingClientRect()
+          return r.width > 0 && r.height > 0 && getComputedStyle(node).visibility === 'visible' &&
+            r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom
+        })
+      }, undefined, { timeout: 4000 })
+    }
+    const shift = async amount => owner.evaluate(async offset => {
+      const { useDiagram } = await import('/src/state/store.ts')
+      const { model } = useDiagram.getState()
+      const layout = Object.fromEntries(Object.entries(model.layout).map(([id, pos]) => [id, { ...pos, x: pos.x + offset }]))
+      useDiagram.setState({ model: { ...model, layout } })
+    }, amount)
+    await fitted()
+    const first = dialog.locator('.react-flow__node').first()
+    const original = await first.evaluate(node => node.style.transform)
+    await shift(10000)
+    await reader.waitForFunction(old => document.querySelector('.live-view .react-flow__node')?.style.transform !== old, original)
+    await fitted()
+    await shift(-10000)
+    await reader.waitForFunction(old => document.querySelector('.live-view .react-flow__node')?.style.transform === old, original)
+    await fitted()
+    for (const [width, height] of [[1440, 900], [390, 844]]) {
+      await reader.setViewportSize({ width, height })
+      await fitted()
+      const rect = await dialog.boundingBox()
+      assert.equal(rect.width, width)
+      assert.equal(rect.height, height)
+      await button(reader, 'Hide inspector').click()
+      await fitted()
+      const area = await dialog.locator('.live-view__canvas').boundingBox()
+      assert(area.width > width * 0.9 && area.height > height * 0.75)
+      await button(reader, 'Show inspector').click()
+      await fitted()
+    }
+    await reader.setViewportSize({ width: 1440, height: 900 })
+    await fitted()
     await dialog.locator('.react-flow__node').first().press('ArrowRight')
     await dialog.press('ArrowDown')
     // Even a focus loss between live updates must leave the local selection alone.
