@@ -112,3 +112,15 @@ it('excludes external links, private metadata and review state', () => {
   expect(drawing.nodes[0]).not.toHaveProperty('externalLinks')
   expect(JSON.stringify(drawing)).not.toContain('secret')
 })
+
+it('rejoins after a reader instance shuts down and stops when the owner ends', async () => {
+  const { ws, status } = setup('chosen')
+  await ws.receive({ type: 'ended', reason: 'shutdown' })
+  expect(status).toHaveBeenLastCalledWith('reconnecting')
+  await vi.advanceTimersByTimeAsync(600)
+  const next = sockets[1]!
+  next.onopen()
+  await next.receive({ type: 'ended', reason: 'owner' })
+  expect(next.sent[0]).toMatchObject({ type: 'join', session: 'chosen' })
+  expect(status).toHaveBeenLastCalledWith('ended')
+})
