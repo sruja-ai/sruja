@@ -138,6 +138,14 @@ export function whollyInView(flow: ReactFlowInstance, nodeIds: readonly string[]
   return inCanvas(flow.getNodesBounds([...nodeIds]), flow.getViewport(), { w: element.clientWidth, h: element.clientHeight }, margin)
 }
 
+/** True when every drawn block lies inside the canvas edges at the given viewport (or the current one). */
+export function diagramWhollyInView(flow: ReactFlowInstance, viewport?: Viewport): boolean {
+  const ids = flow.getNodes().map((node) => node.id)
+  const element = flowElement()
+  if (!element || ids.length === 0) return true
+  return inCanvas(flow.getNodesBounds(ids), viewport ?? flow.getViewport(), { w: element.clientWidth, h: element.clientHeight }, 0)
+}
+
 /**
  * Says whether the view goes on following the whole diagram, for one that has just gone on screen: one that opens on a fit
  * follows, and so does one whose saved view has the whole diagram in it, for a fit is saved as the view. One moved by hand
