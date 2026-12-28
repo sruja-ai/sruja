@@ -96,6 +96,12 @@ async function walk(engine) {
     for (const [width, height] of [[1440, 900], [390, 844]]) {
       await reader.setViewportSize({ width, height })
       await fitted()
+      await dialog.locator('.block__icon svg').first().waitFor()
+      await dialog.locator('.finding__question').first().waitFor()
+      const panel = await dialog.locator('.live-view__details').boundingBox()
+      const drawing = await dialog.locator('.live-view__canvas').boundingBox()
+      assert(drawing.width > width * 0.6 && drawing.height > height * 0.5)
+      assert(panel.x >= drawing.x + drawing.width || panel.y >= drawing.y + drawing.height)
       const rect = await dialog.boundingBox()
       assert.equal(rect.width, width)
       assert.equal(rect.height, height)
@@ -137,6 +143,7 @@ async function walk(engine) {
     })
     await dialog.locator('option').filter({ hasText: 'Unpublished queue' }).waitFor({ state: 'attached' })
     await dialog.getByRole('combobox', { name: 'Inspect', exact: true }).selectOption(id)
+    await dialog.locator('.inspector__body h3').filter({ hasText: 'Unpublished queue' }).waitFor()
     const node = dialog.locator('.react-flow__node[data-id="' + id + '"]')
     await node.waitFor()
     await owner.evaluate(async id => {
@@ -160,6 +167,27 @@ async function walk(engine) {
     }, id)
     await node.waitFor({ state: 'detached' })
     await dialog.locator('.react-flow__edge').nth(connections).waitFor({ state: 'detached' })
+    assert.deepEqual(await saved(), before)
+    // A large group still crosses the viewport after all its contents move away.
+    await owner.evaluate(async () => {
+      const { useDiagram } = await import('/src/state/store.ts')
+      const store = useDiagram.getState()
+      store.group(store.model.nodes.map(node => node.id))
+    })
+    await dialog.locator('.react-flow__node-group').first().waitFor()
+    await fitted()
+    await owner.evaluate(async () => {
+      const { useDiagram } = await import('/src/state/store.ts')
+      const { model } = useDiagram.getState()
+      const layout = { ...model.layout }
+      for (const { id, parent } of model.nodes) {
+        const box = layout[id]
+        layout[id] = parent ? { ...box, x: box.x + 10000 } : { ...box, w: box.w + 10000 }
+      }
+      useDiagram.setState({ model: { ...model, layout } })
+    })
+    await reader.waitForFunction(() => document.querySelector('.live-view .react-flow__node-group').offsetWidth > 10000)
+    await fitted()
     assert.deepEqual(await saved(), before)
     await button(reader, 'Leave live view').tap()
     await dialog.waitFor({ state: 'hidden' })

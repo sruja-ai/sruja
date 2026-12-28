@@ -48,23 +48,24 @@
 .live-view__details summary { cursor: pointer; }
 .live-view__details dt { color: var(--ink-700); }
 .live-view__details dd { margin: 0 0 var(--space-8); }
-.live-view .react-flow__node-default {
+.live-view .react-flow__handle { opacity: 0; }
+.live-view .block, .live-view .group { cursor: pointer; }
+.live-view .block__badge { pointer-events: none; }
+.live-view .live-view__details.inspector {
+  position: static;
+  grid-column: auto;
   display: grid;
-  align-content: center;
-  gap: 4px;
-  background: var(--raised);
+  width: 100%;
+  height: auto;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--radius-l);
-  color: var(--ink-900);
-  font-size: 14px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
 }
-.live-view .react-flow__node-default small { color: var(--ink-700); font-weight: 400; }
-.live-view .react-flow__node-default.selected { border: 2px solid var(--accent); }
-.live-view .react-flow__node-default.live-group { background: transparent; align-content: start; }
-.live-view .react-flow__handle { opacity: 0; }
-.live-view .react-flow__edge-path { stroke: var(--ink-700); stroke-width: 2; }
+.live-view .finding__main { cursor: pointer; }
+.live-view .finding > p { padding: var(--space-8); }
+.live-view .live-view__canvas { background: var(--canvas); }
 @media (width < 680px) {
   .live-view {
     grid-template-columns: minmax(0, 1fr);
@@ -78,4 +79,4 @@
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
 }
-.live-view[data-inspect="false"] .live-view__details { display: none; }
+.live-view[data-inspect="false"] .live-view__details.inspector { display: none; }
