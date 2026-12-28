@@ -1037,6 +1037,25 @@ describe('what the fourth review found', () => {
     }
   })
 
+  it('stores the shutdown reason when the owner disconnects during a pending sweep', async () => {
+    world = await liveWorld('named', { timing: { linkReadMs: 5000 } })
+    const { owner, reader } = await ownerAndReader(world)
+    const read = world.linkDb.holdReadsOf(linkKey(), 'summary')
+    world.wait(world.timing.linkFreshMs!)
+    const sweep = world.hubs[0]!.sweep()
+    await waitFor(() => read.asked === 1)
+    const stopping = world.hubs[0]!.close()
+    try {
+      owner.close()
+      // The reader is told by the disconnect itself: the sweep still holds up the rest of the shutdown.
+      expect(await reader.next('ended')).toEqual({ type: 'ended', reason: 'shutdown' })
+    } finally {
+      read.release()
+      await Promise.all([sweep, stopping])
+    }
+    expect(await stored()).toMatchObject({ end: 'shutdown' })
+  })
+
   it('closes an unsigned socket from an ended room when the instance stops', async () => {
     world = await liveWorld('named')
     const owner = await startedWithSnapshot()
