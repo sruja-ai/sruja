@@ -51,7 +51,7 @@ it('shows named direct neighbors, groups parallel edges, and counts self-loops o
     outgoing: [{ id: 'queue', name: 'queue', count: 1 }], selfLoops: 2,
   })
   const markup = renderToStaticMarkup(<BlockFocusPill blockId="api" />)
-  expect(markup).toContain('Connections, 1 incoming, 1 outgoing, 2 self-loops')
+  expect(markup).toContain('Connections, 5 total edges, 2 incoming, 1 outgoing, 2 self-loops')
   expect(markup).toContain('Connections <span aria-hidden="true">5</span>')
   expect(markup).toContain('Long named persistence store')
   expect(markup).toContain('2 connections')

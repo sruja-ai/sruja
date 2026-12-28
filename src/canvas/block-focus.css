@@ -56,8 +56,9 @@
 
 .canvas-block-focus__connections-panel {
   position: absolute;
-  left: 0;
+  left: 50%;
   bottom: calc(100% + var(--space-8));
+  transform: translateX(-50%);
   z-index: 7;
   display: grid;
   gap: var(--space-8);
@@ -168,6 +169,12 @@
   bottom: auto;
 }
 
+.canvas:has(> .legend:not([hidden])) .canvas-block-focus__connections-panel,
+.canvas:has(.react-flow__minimap) .canvas-block-focus__connections-panel {
+  top: calc(100% + var(--space-8));
+  bottom: auto;
+}
+
 /* The review panel floats over the right of the canvas here. */
 @media (width < 1180px) {
   .app__body:has(> .inspector) .canvas-block-focus {
@@ -187,8 +194,4 @@
     --focus-pill-end: var(--space-16);
   }
 
-  .canvas-block-focus__connections-panel {
-    left: 50%;
-    transform: translateX(-50%);
-  }
 }
