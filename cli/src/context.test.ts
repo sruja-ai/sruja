@@ -553,6 +553,65 @@ describe('read-only system context', () => {
     expect(result.items).toContainEqual(expect.objectContaining({ kind: 'owner', id: 'svc' }))
   })
 
+  it('says once that project links were not followed, through either interface, and stays silent without them', async () => {
+    const linked = 'project-links/system.json'
+    const result = await read(linked)
+    expect(result.items.filter((item: { kind: string }) => item.kind === 'warning')).toEqual([
+      { kind: 'warning', message: 'linked files were not read: external dependencies remain unknown' },
+    ])
+    expect(JSON.stringify(result)).not.toContain('services/')
+    expect(JSON.stringify(result)).not.toContain('doc-payments')
+    expect(JSON.stringify(result)).not.toContain('doc-orders')
+    const out: string[] = []
+    expect(await runCli(['context', resolve('examples', linked)], { out: s => out.push(s), err: s => { throw Error(s) } })).toBe(0)
+    expect(JSON.parse(out.join(''))).toEqual(result)
+    expect((await read(linked, { component: 'payments' })).items.filter((item: { kind: string }) => item.kind === 'warning')).toEqual([
+      { kind: 'warning', message: 'linked files were not read: external dependencies remain unknown' },
+    ])
+    // Empty and absent arrays, and a value that is not an array, say nothing.
+    const path = join(dir, 'project-links-scope.json')
+    const drawing = JSON.parse(await readFile(resolve('examples', linked), 'utf8'))
+    const absent = { ...drawing, projectLinks: undefined }
+    for (const without of [{ ...drawing, projectLinks: [] }, absent, { ...drawing, projectLinks: 'nope' }]) {
+      await writeFile(path, JSON.stringify(without))
+      expect((await read(path)).items).not.toContainEqual(expect.objectContaining({ kind: 'warning' }))
+    }
+  })
+
+  it('keeps the project-links warning on the first page when parser warnings fill it, without duplicating or dropping records', async () => {
+    const path = join(dir, 'many-warnings.json')
+    // A step kind this version does not know says one parser warning per step.
+    const steps = Array.from({ length: 60 }, (_, i) => ({ id: 's' + i, type: 'teleport', caption: 'Step ' + i }))
+    await writeFile(path, JSON.stringify({
+      version: 1,
+      nodes: [{ id: 'svc', name: 'Service', type: 'service', props: {} }],
+      edges: [],
+      flows: [{ id: 'flow', name: 'Flow', steps }],
+      projectLinks: [{ diagram: 'root', block: 'svc', document: './services/other.json', documentId: 'other', diagramId: 'root' }],
+    }))
+    const first = await read(path)
+    expect(first.items[0]).toEqual({ kind: 'warning', message: 'linked files were not read: external dependencies remain unknown' })
+    expect(first.nextOffset).toBe(50)
+    const out: string[] = []
+    expect(await runCli(['context', path, '--json'], { out: s => out.push(s), err: s => { throw Error(s) } })).toBe(0)
+    expect(JSON.parse(out.join(''))).toEqual(first)
+    const second = await read(path, { offset: first.nextOffset, revision: first.revision })
+    expect(second.nextOffset).toBeNull()
+    const continued: string[] = []
+    expect(await runCli(['context', path, '--offset', String(first.nextOffset), '--revision', first.revision],
+      { out: s => continued.push(s), err: s => { throw Error(s) } })).toBe(0)
+    expect(JSON.parse(continued.join(''))).toEqual(second)
+    const combined = [...first.items, ...second.items]
+    expect(new Set(combined.map((item: object) => JSON.stringify(item))).size).toBe(combined.length)
+    const warnings = combined.filter((item: { kind: string }) => item.kind === 'warning')
+    expect(warnings).toContainEqual({ kind: 'warning', message: 'linked files were not read: external dependencies remain unknown' })
+    // Every parser warning survives the page break, once, in file order.
+    const said = warnings
+      .filter((item: { message: string }) => item.message.startsWith('flows[0].steps['))
+      .map((item: { message: string }) => Number(item.message.match(/flows\[0\]\.steps\[(\d+)\]/)![1]))
+    expect(said).toEqual(Array.from({ length: 60 }, (_, i) => i))
+  })
+
   it('bounds the decisions from above and says how many it left out', async () => {
     const path = join(dir, 'many-above.json')
     const decisions = Array.from({ length: 25 }, (_, i) => ({ id: `d${i}`, target: 'diagram', status: 'accepted', statement: `Above ${i}.` }))
