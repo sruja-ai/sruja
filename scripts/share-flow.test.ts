@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
-const here = new URL('.', import.meta.url)
+const here = new URL('../site/', import.meta.url)
 const page = readFileSync(new URL('index.html', here), 'utf8')
 const diagram = JSON.parse(readFileSync(new URL('../architecture/system.json', here), 'utf8'))
 const model = diagram.diagrams[0].model
@@ -18,7 +18,7 @@ describe('the share strip matches the diagram the product keeps', () => {
   it('carries the four captions of the share flow, in order', () => {
     const items = [...strip().matchAll(/<li([^>]*)>([\s\S]*?)<\/li>/g)].map(([, attrs, text]) => ({
       attrs,
-      text: text.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim(),
+      text: text.replace(/\s+/g, ' ').trim(),
     }))
     expect(items.map((item) => item.text)).toEqual(share.steps.map((step: { caption: string }) => step.caption))
     expect(items.slice(0, 3).map((item) => item.attrs.match(/data-edge="([^"]+)"/)?.[1])).toEqual(share.steps.slice(0, 3).map((step: { edge: string }) => step.edge))
@@ -34,11 +34,10 @@ describe('the share strip matches the diagram the product keeps', () => {
     const stripHtml = strip()
     for (const [id, nodeId] of [['share-you', 'person'], ['share-app', 'app'], ['share-service', 'server'], ['share-files', 'files']]) {
       const name = node(nodeId)?.name
-      expect(stripHtml, `${id} carries the diagram block name ${name}`).toContain(`<b>${name}</b>`)
+      expect(stripHtml).toContain(`id="${id}"><b>${name}</b>`)
     }
-    const key = stripHtml.indexOf('id="share-key"')
-    expect(key).toBeGreaterThan(stripHtml.indexOf('id="share-app"'))
-    expect(key).toBeLessThan(stripHtml.indexOf('id="share-service"'))
+    const app = stripHtml.split('id="share-app">')[1].split('</div>')[0]
+    expect(app).toContain('id="share-key"')
   })
 
   it('keeps the key claim scoped, as the Share service note does', () => {
@@ -60,12 +59,12 @@ describe('the share strip matches the diagram the product keeps', () => {
   })
 
   it('stays still when motion is reduced', async () => {
-    const css = (await import('./home.css?raw')).default
+    const css = (await import('../site/home.css?raw')).default
     expect(css).toMatch(/prefers-reduced-motion[\s\S]*\.share-wire--now[\s\S]*animation:\s*none/)
   })
 
   it('pulses only finitely, so motion stops beside the text', async () => {
-    const css = (await import('./home.css?raw')).default
+    const css = (await import('../site/home.css?raw')).default
     expect(css).toMatch(/animation:\s*share-pulse\s+900ms ease-in-out 2\b/)
     expect(css.match(/share-pulse[^}]*infinite/)).toBeNull()
   })

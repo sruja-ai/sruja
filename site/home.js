@@ -30,6 +30,8 @@ if (shareFlow && shareReplay && shareKey && shareSteps.length === 4 && shareWire
   const render = () => {
     shareSteps.forEach((step, index) => {
       step.classList.toggle('share-step--now', index < shown)
+      if (index === shown - 1) step.setAttribute('aria-current', 'step')
+      else step.removeAttribute('aria-current')
     })
     shareWires.forEach((wire, index) => {
       wire.classList.toggle('share-wire--now', index < shown)
@@ -44,7 +46,7 @@ if (shareFlow && shareReplay && shareKey && shareSteps.length === 4 && shareWire
   render()
 
   shareReplay.addEventListener('click', () => {
-    shown = shown >= 4 ? 0 : shown + 1
+    shown = shown >= 4 ? 1 : shown + 1
     render()
   })
 }

@@ -17,9 +17,6 @@ describe('what the test runner leaves out', () => {
     expect(TEST_RUNNER_EXCLUDES).toContain('**/.claude/**')
     expect(TEST_RUNNER_EXCLUDES).toContain('**/.worktrees/**')
     expect(TEST_RUNNER_EXCLUDES).toContain('**/server/**')
-    // The built home page (`npm run build:home`) copies site/ into dist-home/ — build output whose copy of the page's
-    // tests is not this checkout's either, and which the runner's own `**/dist/**` glob does not match.
-    expect(TEST_RUNNER_EXCLUDES).toContain('**/dist-home/**')
   })
 
   it('and still the runner\u2019s own list, so node_modules and build output stay out too', () => {

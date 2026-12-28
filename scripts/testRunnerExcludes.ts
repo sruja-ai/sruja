@@ -9,7 +9,4 @@ import { configDefaults } from 'vitest/config'
  *
  * It is a module of its own so that a test can read the list as the runner is given it, not as text in the config.
  */
-export const TEST_RUNNER_EXCLUDES: string[] = ['docs/superpowers/**', '**/.claude/**', '**/.worktrees/**', '**/server/**',
-  // The built home page (`npm run build:home`) copies site/ into dist-home/, and the runner's own `**/dist/**` does not
-  // match that name: its copy of the page's tests is build output, not this checkout's.
-  '**/dist-home/**', ...configDefaults.exclude]
+export const TEST_RUNNER_EXCLUDES: string[] = ['docs/superpowers/**', '**/.claude/**', '**/.worktrees/**', '**/server/**', ...configDefaults.exclude]
