@@ -9,6 +9,7 @@ All agents must communicate with users and each other in English only. Display a
 ## Plan the work
 
 - Follow the [product priorities and validation targets](CLAUDE.md#what-to-validate-next). When choosing work, ask what prevents a new user from finding a useful risk in their own architecture within two minutes.
+- For changes to system boundaries, access, persistence or cross-component flows, follow the [two-week Sruja pilot](docs/evaluation/sruja-on-sruja.md). Skip routine edits.
 - Check the backlog, open PRs and live Orca assignments before filing an issue or starting work. Reuse an existing issue where possible. Keep one owner, one implementation branch and one PR per issue. Send new evidence to the owner.
 - When delegation is authorized, one coordinator sets priorities, tracks integration and checks cleanup. Normally assign one builder to the main problem and a second to independent work. Limit the project to **three simultaneous implementation tasks**, including any implementation by the coordinator. Leave spare capacity unused when there is no clear priority. Bring in an independent reviewer on demand for risky changes.
 - Track live assignments in Orca. Record the intended outcome, owner and verification plan at handoff. Keep durable decisions on the issue or PR when posting is authorized.
