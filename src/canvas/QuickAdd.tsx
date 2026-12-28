@@ -2,6 +2,7 @@ import { LayoutGrid, Search } from 'lucide-react'
 import { useReactFlow } from '@xyflow/react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, DragEvent, KeyboardEvent } from 'react'
+import { canJoin } from '../model/groups.ts'
 import { Palette } from '../panels/Palette.tsx'
 import { CANVAS_ADD_BUTTON_ID, canvasAddRequests } from './CanvasAdd.tsx'
 
@@ -14,7 +15,7 @@ import { BlockIcon } from './icons.tsx'
 import { startSizeOf } from '../model/blockText.ts'
 import { defaultFrameSpot } from './defaultFrameSpot.ts'
 import { besideBlock, clearAt } from '../model/overlaps.ts'
-import { iconOf, searchPalette, suggestionsFor } from '../packs/resolve.ts'
+import { iconOf, paletteEntry, searchPalette, suggestionsFor } from '../packs/resolve.ts'
 import type { PaletteEntry } from '../packs/types.ts'
 import { showAdded } from './focus.ts'
 import { useT } from '../i18n/useT.ts'
@@ -51,7 +52,16 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
   const dragFrame = useRef<number | null>(null)
   const flow = useReactFlow()
   const [query, setQuery] = useState(request.query)
-  const [active, setActive] = useState(0)
+  // The blocks already on the drawing that this one may join, best name match first. A note is not offered, and the
+  // block the box was opened from is not offered to itself.
+  const existing = useMemo(() => {
+    if (!joinsId) return []
+    const wanted = query.trim().toLowerCase()
+    return model.nodes
+      .filter((candidate) => candidate.id !== joinsId && canJoin(model, joinsId, candidate.id) && candidate.name.toLowerCase().includes(wanted))
+      .toSorted((a, b) => (a.name.toLowerCase().startsWith(wanted) ? 0 : 1) - (b.name.toLowerCase().startsWith(wanted) ? 0 : 1) || a.name.localeCompare(b.name))
+  }, [model, joinsId, query])
+  const [active, setActive] = useState(request.askExisting ? 0 : existing.length)
   const [height, setHeight] = useState(0)
   const [dragging, setDragging] = useState(false)
   const [browsing, setBrowsing] = useState(false)
@@ -63,8 +73,12 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
     const rank = new Map(suggestionsFor(packs, node.type).map((suggestion, index) => [suggestion.type, index]))
     return entries.toSorted((a, b) => (rank.get(a.type) ?? entries.length) - (rank.get(b.type) ?? entries.length))
   }, [packs, query, joinsId, model])
-  const safeActive = matches.length === 0 ? 0 : Math.min(active, matches.length - 1)
-  const activeOptionId = matches.length > 0 ? `quick-add-option-${safeActive}` : undefined
+  // One hand walks both sections: the blocks on the drawing, then the palette. The dot's box opens on
+  // the drawing's own blocks, since joining one of them is what it asked about; every other opening
+  // keeps the palette first, so Enter still adds a block.
+  const whole = existing.length + matches.length
+  const safeActive = whole === 0 ? 0 : Math.min(active, whole - 1)
+  const activeOptionId = whole > 0 ? (safeActive < existing.length ? `quick-add-existing-${safeActive}` : `quick-add-option-${safeActive - existing.length}`) : undefined
 
   // The box is as tall as its list, so it is measured again whenever the list, mode, or note changes,
   // before anything is painted.
@@ -180,23 +194,37 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
     else if (request.fromEmptyCanvas) requestAnimationFrame(() => document.getElementById('empty-add-block')?.focus())
   }
 
+  // The block the box was opened from is joined to the one chosen. Nothing is said when the two are
+  // joined already: the store has said so, and the box stays for another choice.
+  const joinExisting = (blockId: string) => {
+    const id = useDiagram.getState().addConnection(joinsId ?? '', blockId)
+    if (id === undefined) return
+    useUi.getState().setFlashEdge(id)
+    close()
+  }
+
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'ArrowDown') {
       event.preventDefault()
-      setActive((index) => Math.min(Math.min(index, Math.max(matches.length - 1, 0)) + 1, Math.max(matches.length - 1, 0)))
+      setActive((index) => Math.min(Math.min(index, Math.max(whole - 1, 0)) + 1, Math.max(whole - 1, 0)))
     } else if (event.key === 'ArrowUp') {
       event.preventDefault()
-      setActive((index) => Math.max(Math.min(index, Math.max(matches.length - 1, 0)) - 1, 0))
-    } else if (event.key === 'Home' && query === '' && matches.length > 0) {
+      setActive((index) => Math.max(Math.min(index, Math.max(whole - 1, 0)) - 1, 0))
+    } else if (event.key === 'Home' && query === '' && whole > 0) {
       event.preventDefault()
       setActive(0)
-    } else if (event.key === 'End' && query === '' && matches.length > 0) {
+    } else if (event.key === 'End' && query === '' && whole > 0) {
       event.preventDefault()
-      setActive(matches.length - 1)
+      setActive(whole - 1)
     } else if (event.key === 'Enter') {
       event.preventDefault()
-      const entry = matches[safeActive]
-      if (entry) choose(entry)
+      if (safeActive < existing.length) {
+        const block = existing[safeActive]
+        if (block) joinExisting(block.id)
+      } else {
+        const entry = matches[safeActive - existing.length]
+        if (entry) choose(entry)
+      }
     } else if (event.key === 'Escape') {
       event.preventDefault()
       dismiss()
@@ -262,7 +290,7 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
           aria-label={t('quickAdd.searchLabel')}
           onChange={(event) => {
             setQuery(event.target.value)
-            setActive(0)
+            setActive(request.askExisting ? 0 : existing.length)
           }}
           onKeyDown={onKeyDown}
         />
@@ -274,35 +302,66 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
         </p>
       )}
 
-      {matches.length === 0 ? (
+      {whole === 0 ? (
         <p className="quick-add__empty" role="status">
           {t('quickAdd.noMatch', { query: query.trim() })}
         </p>
       ) : (
-        <ul id="quick-add-list" ref={listRef} className="quick-add__list" role="listbox" aria-label={t('quickAdd.blocks')}>
-          {matches.map((entry, index) => (
-            <li
-              key={entry.type}
-              id={`quick-add-option-${index}`}
-              role="option"
-              aria-selected={index === safeActive}
-              draggable={!request.connectFrom}
-              onPointerEnter={() => setActive(index)}
-              onDragStart={(event) => onDragStart(event, entry)}
-              onDragEnd={(event) => onDragEnd(event, entry)}
-            >
-              <button type="button" className={index === safeActive ? 'quick-add__option is-active' : 'quick-add__option'} onClick={() => choose(entry)} title={entry.description}>
-                <span className="quick-add__icon" style={{ '--block': entry.colour } as CSSProperties}>
-                  <BlockIcon icon={iconOf(packs, entry.type)} size={16} />
-                </span>
-                <span className="quick-add__text">
-                  <span className="quick-add__label">{entry.label}</span>
-                  <span className="quick-add__category">{entry.category}</span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <>
+          {existing.length > 0 && <p className="quick-add__section">{t('quickAdd.existingBlocks')}</p>}
+          <ul id="quick-add-list" ref={listRef} className="quick-add__list" role="listbox" aria-label={t('quickAdd.blocks')}>
+            {existing.map((block, index) => (
+              <li
+                key={block.id}
+                id={`quick-add-existing-${index}`}
+                role="option"
+                aria-selected={index === safeActive}
+                onPointerEnter={() => setActive(index)}
+              >
+                <button
+                  type="button"
+                  className={index === safeActive ? 'quick-add__option is-active' : 'quick-add__option'}
+                  onClick={() => joinExisting(block.id)}
+                  title={block.name}
+                >
+                  <span className="quick-add__icon" style={{ '--block': paletteEntry(packs, block.type)?.colour } as CSSProperties}>
+                    <BlockIcon icon={iconOf(packs, block.type)} size={16} />
+                  </span>
+                  <span className="quick-add__text">
+                    <span className="quick-add__label">{block.name}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+            {matches.map((entry, index) => (
+              <li
+                key={entry.type}
+                id={`quick-add-option-${index}`}
+                role="option"
+                aria-selected={existing.length + index === safeActive}
+                draggable={!request.connectFrom}
+                onPointerEnter={() => setActive(existing.length + index)}
+                onDragStart={(event) => onDragStart(event, entry)}
+                onDragEnd={(event) => onDragEnd(event, entry)}
+              >
+                <button
+                  type="button"
+                  className={existing.length + index === safeActive ? 'quick-add__option is-active' : 'quick-add__option'}
+                  onClick={() => choose(entry)}
+                  title={entry.description}
+                >
+                  <span className="quick-add__icon" style={{ '--block': entry.colour } as CSSProperties}>
+                    <BlockIcon icon={iconOf(packs, entry.type)} size={16} />
+                  </span>
+                  <span className="quick-add__text">
+                    <span className="quick-add__label">{entry.label}</span>
+                    <span className="quick-add__category">{entry.category}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
 
       <div className="quick-add__actions">

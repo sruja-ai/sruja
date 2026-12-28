@@ -3,6 +3,7 @@ import { jsxDEV } from 'react/jsx-dev-runtime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PackManifest } from '../packs/types.ts'
 import { core } from '../packs/core/manifest.ts'
+import { NOTE_TYPE } from '../model/notes.ts'
 import { installCatalog } from '../i18n/catalog.ts'
 import { useLocale } from '../i18n/localeStore.ts'
 import { esMessages } from '../i18n/messages.es.ts'
@@ -380,5 +381,64 @@ describe('QuickAdd', () => {
     expect(useUi.getState().quickAdd).toBeNull()
     expect(addButtonFocus).toHaveBeenCalledOnce()
     expect(canvasAddRequests.has(request)).toBe(false)
+  })
+  describe('the blocks the dot offers to join', () => {
+    afterEach(() => {
+      // The light on the connection just made outlives a test, and the ui store here is the file's own.
+      useUi.setState({ flashEdge: null })
+    })
+
+    /** The dot's box: opened from `api`, with whatever drawing the test seeds. */
+    const askedFrom = (seed = model([node('api', 'service'), node('db', 'database')])) => {
+      useDiagram.setState({ model: seed })
+      const request: QuickAddRequest = { x: 16, y: 64, query: '', connectFrom: 'api', askExisting: true }
+      useUi.setState({ quickAdd: request })
+      return renderQuickAdd()
+    }
+
+    it('lists the joinable blocks and starts on the first of them', () => {
+      const view = askedFrom()
+      expect(view.html).toContain('Existing blocks')
+      expect(findOptions(view.calls).map((option) => option.id)).toContain('quick-add-existing-0')
+      expect(findInput(view.calls)['aria-activedescendant']).toBe('quick-add-existing-0')
+    })
+
+    it('joins the block chosen, lights the new line, and closes', () => {
+      const view = askedFrom()
+      findInput(view.calls).onKeyDown({ key: 'Enter', preventDefault: vi.fn() })
+      const edges = useDiagram.getState().model.edges
+      expect(edges).toHaveLength(1)
+      expect(edges[0]).toMatchObject({ from: 'api', to: 'db' })
+      expect(useUi.getState().flashEdge).toBe(edges[0]!.id)
+      expect(useUi.getState().quickAdd).toBeNull()
+    })
+
+    it('keeps the palette first for the hotkey box, so Enter still adds a block', () => {
+      useDiagram.setState({ model: model([node('api', 'service'), node('db', 'database')]) })
+      const request: QuickAddRequest = { x: 16, y: 64, query: '', connectFrom: 'api' }
+      useUi.setState({ quickAdd: request })
+      const view = renderQuickAdd()
+      expect(findInput(view.calls)['aria-activedescendant']).toBe('quick-add-option-0')
+      findInput(view.calls).onKeyDown({ key: 'Enter', preventDefault: vi.fn() })
+      expect(useDiagram.getState().model.nodes.length).toBe(3)
+    })
+
+    it('never offers a note among the blocks to join', () => {
+      const view = askedFrom(model([node('api', 'service'), node('db', 'database'), node('scrawl', NOTE_TYPE)]))
+      const existing = findOptions(view.calls).filter((option) => String(option.id).startsWith('quick-add-existing'))
+      expect(existing).toHaveLength(1)
+    })
+
+    it('keeps the box open, and lights nothing, when the two are joined already', () => {
+      useDiagram.setState({ model: model([node('api', 'service'), node('db', 'database')]) })
+      useDiagram.getState().addConnection('api', 'db')
+      const request: QuickAddRequest = { x: 16, y: 64, query: '', connectFrom: 'api', askExisting: true }
+      useUi.setState({ quickAdd: request })
+      const view = renderQuickAdd()
+      findInput(view.calls).onKeyDown({ key: 'Enter', preventDefault: vi.fn() })
+      expect(useDiagram.getState().model.edges).toHaveLength(1)
+      expect(useUi.getState().quickAdd).not.toBeNull()
+      expect(useUi.getState().flashEdge).toBeNull()
+    })
   })
 })

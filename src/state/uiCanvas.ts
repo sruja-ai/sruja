@@ -27,6 +27,8 @@ export type QuickAdd = {
   placeAt?: Point
   /** A block to join the new one to, from that one to this. With no point to land on, the new block lands beside it. */
   connectFrom?: string
+  /** The dot's click: the box opens on the blocks already on the drawing, since joining one of them is what was asked. */
+  askExisting?: boolean
 }
 
 /** The design whose differences are marked on the open diagram, as it was read when the comparison was made. */
