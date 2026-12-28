@@ -162,10 +162,5 @@ describe('the comparison of two designs', () => {
   })
 })
 
-describe('the environment of a deployed import (whole-PR review)', () => {
-  it('starts empty, so the scope is not the source twice over', () => {
-    const [source] = Object.values(import.meta.glob<string>('./CompareDeployed.tsx', { eager: true, query: '?raw', import: 'default' }))
-    expect(source).toMatch(/setScopeName\(''\)/)
-    expect(source).not.toMatch(/setScopeName\(res\.source\)/)
-  })
-})
+// Whether the environment of a deployed import starts empty, and starts over for a second file, is
+// asked of the panel itself in CompareDeployedBehavior.test.tsx, on a page whose events are worked by hand.
