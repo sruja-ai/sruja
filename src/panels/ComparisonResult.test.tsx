@@ -1,7 +1,7 @@
 import type { DependencyList, EffectCallback } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { packRegistry, packsOfModel } from '../packs/appRegistry.ts'
+import { packsOfModel } from '../packs/appRegistry.ts'
 import { core } from '../packs/core/manifest.ts'
 import type { Model } from '../model/types.ts'
 import type { Policy } from '../rules/policyFormat.ts'
@@ -51,20 +51,27 @@ describe('reading the packs of the build', () => {
       [{ id: core.id, version: core.version }, { id: 'component-design' }],
     )
 
-  function openComparison(mine: Model, other: Model) {
+  /** Each test reads the result and its registry afresh, so no one depends on having run before another: a page of its own reads the packs of the build for itself. */
+  async function openComparison(mine: Model, other: Model) {
+    vi.resetModules()
+    const [{ ComparisonResult: Fresh }, { packRegistry }] = await Promise.all([
+      import('./ComparisonResult.tsx'),
+      import('../packs/appRegistry.ts'),
+    ])
     const state = hookSlots()
 
     function Panel() {
       state.reset()
       active = state
       try {
-        return ComparisonResult({ mine, other, packs: [core], otherName: 'The proposal' })
+        return Fresh({ mine, other, packs: [core], otherName: 'The proposal' })
       } finally {
         active = undefined
       }
     }
 
     return {
+      registry: packRegistry,
       draw: () => renderToStaticMarkup(<Panel />),
       /** Runs what the draw registered, the way a browser runs an effect once the page is shown. */
       shown: () => state.commit(),
@@ -76,14 +83,12 @@ describe('reading the packs of the build', () => {
     vi.restoreAllMocks()
   })
 
-  // The registry reads the packs of the build once for the whole run, so the read that comes to
-  // nothing is held first, while nothing has been read yet.
   it('holds a read of the packs that comes to nothing, and stands on what it can name', async () => {
     let refuse: ((why: unknown) => void) | undefined
-    const asked = vi.spyOn(packRegistry, 'whenLoaded').mockImplementation(
+    const shown = await openComparison(mineOf(), otherOf())
+    const asked = vi.spyOn(shown.registry, 'whenLoaded').mockImplementation(
       () => new Promise((_resolve, reject) => { refuse = reject }),
     )
-    const shown = openComparison(mineOf(), otherOf())
     expect(shown.draw()).not.toContain('What happens when both write this state at once?')
     shown.shown()
     expect(asked).toHaveBeenCalledOnce()
@@ -102,8 +107,8 @@ describe('reading the packs of the build', () => {
   })
 
   it('says the other design again once the packs of the build have been read', async () => {
-    const asked = vi.spyOn(packRegistry, 'whenLoaded')
-    const shown = openComparison(mineOf(), otherOf())
+    const shown = await openComparison(mineOf(), otherOf())
+    const asked = vi.spyOn(shown.registry, 'whenLoaded')
     // Before the packs of the build are in, the other design's pack is not among them: core is asked
     // about the writes, and the pack's own question is not.
     const first = shown.draw()
