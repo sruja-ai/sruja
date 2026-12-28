@@ -203,6 +203,7 @@ button { font: inherit; cursor: pointer; }
 .share-wire--now::before { background: var(--indigo); }
 .share-wire--now::after { border-left-color: var(--indigo); }
 .share-wire--fresh::before { animation: share-pulse 900ms ease-in-out 2; }
+.share-flow--paused .share-wire--fresh::before { animation-play-state: paused; }
 @keyframes share-pulse { from { opacity: 1; } 50% { opacity: 0.35; } to { opacity: 1; } }
 .share-flow__claim { font-weight: 600; }
 .share-flow__claim--team { color: var(--ink-soft); font-size: 0.95rem; font-weight: 400; }
@@ -251,7 +252,12 @@ footer a { padding: 6px 0; color: inherit; }
   .team img { width: 100%; height: 440px; object-fit: cover; }
   .team img { object-position: 28% 0; }
   .tools dl div { grid-template-columns: 1fr; }
+  .close { padding-block: 32px; gap: 24px; }
+  .close__words { gap: 12px; }
+  .close .actions a { padding: 8px 10px; font-size: 0.9rem; }
   .share-block, .share-boundary { width: 100%; }
+  .share-block { padding: 8px 14px; min-height: 40px; }
+  .share-wire { min-height: 48px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

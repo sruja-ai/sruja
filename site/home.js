@@ -58,7 +58,7 @@ function setupCheckout(demo) {
 const demo = document.querySelector('.demo')
 if (demo) setupCheckout(demo)
 
-/* The share strip: each press shows one more step of the flow the diagram itself records.
+/* Play the share flow once in view. Reduced motion keeps the manual stepper.
    Without this script the whole story is already on the page; the control stays hidden. */
 const shareFlow = document.getElementById('share-flow')
 const shareReplay = document.getElementById('share-replay')
@@ -67,7 +67,12 @@ const shareSteps = shareFlow ? Array.from(shareFlow.querySelectorAll('#share-ste
 const shareWires = shareFlow ? Array.from(shareFlow.querySelectorAll('.share-flow__picture [data-edge]')) : []
 
 if (shareFlow && shareReplay && shareKey && shareSteps.length === 4 && shareWires.length === 3) {
+  const picture = shareFlow.querySelector('.share-flow__picture')
+  const canObserve = 'IntersectionObserver' in window
+  let inView = !canObserve
+  let playing = canObserve && !reduced.matches
   let shown = 0
+  let timer
 
   const render = () => {
     shareSteps.forEach((step, index) => {
@@ -80,17 +85,54 @@ if (shareFlow && shareReplay && shareKey && shareSteps.length === 4 && shareWire
       wire.classList.toggle('share-wire--fresh', index === shown - 1)
     })
     shareKey.classList.toggle('share-key--here', shown === 4)
-    shareReplay.textContent = shown === 0 ? 'Play the share flow' : shown === 4 ? 'Replay the share flow' : 'Next step'
+    shareReplay.textContent = label()
+  }
+
+  function label() {
+    if (shown === shareSteps.length) return 'Replay the share flow'
+    if (shown === 0) return 'Play the share flow'
+    if (reduced.matches) return 'Next step'
+    return playing ? 'Pause the share flow' : 'Resume the share flow'
+  }
+
+  function syncPlayback() {
+    clearTimeout(timer)
+    const running = playing && inView && !document.hidden
+    shareFlow.classList.toggle('share-flow--paused', !running)
+    if (running) {
+      if (shown === 0) shown = 1
+      timer = setTimeout(() => {
+        shown++
+        if (shown === shareSteps.length) playing = false
+        syncPlayback()
+      }, 2400)
+    }
+    render()
   }
 
   shareFlow.classList.add('share-flow--live')
-  shareReplay.removeAttribute('hidden')
-  render()
-
+  shareReplay.hidden = false
   shareReplay.addEventListener('click', () => {
-    shown = shown >= 4 ? 1 : shown + 1
-    render()
+    if (shown === shareSteps.length) shown = 0
+    if (reduced.matches) shown++
+    else playing = shown === 0 || !playing
+    syncPlayback()
   })
+
+  reduced.addEventListener('change', () => {
+    if (reduced.matches) playing = false
+    syncPlayback()
+  })
+  document.addEventListener('visibilitychange', syncPlayback)
+  if (canObserve) {
+    // Observe the picture itself, since the captions can extend past a phone screen.
+    const observer = new IntersectionObserver(([entry]) => {
+      inView = entry.intersectionRatio >= 0.55
+      syncPlayback()
+    }, { threshold: 0.55 })
+    observer.observe(picture)
+  }
+  syncPlayback()
 }
 
 /* A local example only. Keep the decision buttons in place so focus stays on the choice. */
