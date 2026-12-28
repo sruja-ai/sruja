@@ -1,0 +1,54 @@
+.live-strip, .live-view__top, .live-strip > span {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  font-size: var(--text-s);
+}
+.live-strip {
+  background: var(--panel);
+  color: var(--ink-900);
+  padding: var(--space-8) var(--space-16);
+  border-top: 1px solid var(--line);
+}
+.live-strip > span { flex: 1; }
+.live-strip > span svg { color: var(--accent); }
+.live-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 32%);
+  gap: var(--space-12);
+  min-height: 0;
+  font-size: var(--text-s);
+}
+.live-view__top, .live-view > p { grid-column: 1 / -1; margin: 0; }
+.live-view__top { justify-content: space-between; }
+.live-view__canvas, .live-view__details { height: min(56dvh, 540px); min-width: 0; }
+.live-view__canvas { border: 1px solid var(--line); border-radius: var(--radius-l); overflow: hidden; }
+.live-view__details { overflow-y: auto; overflow-wrap: anywhere; padding: var(--space-8); }
+.live-view__details select { width: 100%; margin-block: var(--space-8); }
+.live-view__details details { border-top: 1px solid var(--line); margin-top: var(--space-8); padding-top: var(--space-8); }
+.live-view__details summary { cursor: pointer; }
+.live-view__details dt { color: var(--ink-700); }
+.live-view__details dd { margin: 0 0 var(--space-8); }
+.live-view .react-flow__node-default {
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  color: var(--ink-900);
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.live-view .react-flow__node-default small { color: var(--ink-700); font-weight: 400; }
+.live-view .react-flow__node-default.selected { border: 2px solid var(--accent); }
+.live-view .react-flow__node-default.live-group { background: transparent; align-content: start; }
+.live-view .react-flow__handle { opacity: 0; }
+.live-view .react-flow__edge-path { stroke: var(--ink-700); stroke-width: 2; }
+@media (width < 680px) {
+  .live-view { grid-template-columns: minmax(0, 1fr); }
+  .live-view__canvas { height: 35dvh; }
+  .live-view__details { height: 20dvh; }
+}
