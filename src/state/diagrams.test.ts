@@ -1090,6 +1090,16 @@ describe('moving blocks to a diagram of their own', () => {
     return now().id
   }
 
+  it.each(['move', 'zoomIn'])('keeps an edit made while %s loads the diagram tools', async action => {
+    const from = await lake()
+    const pending = action === 'move' ? now().move(['svc1'], 'Inside') : now().zoomIn('svc1')
+    useDiagram.getState().updateBlock('svc1', { name: 'Updated' })
+    await pending
+    expect(now().id).toBe(from)
+    expect(useDiagram.getState().model.nodes.find(node => node.id === 'svc1')?.name).toBe('Updated')
+    expect(savedNow().diagrams.some(diagram => diagram.parent?.diagramId === from)).toBe(false)
+  })
+
   it('leaves a group that opens the new diagram where the blocks were, joined as they were, and opens the new diagram', async () => {
     const from = await lake()
 
