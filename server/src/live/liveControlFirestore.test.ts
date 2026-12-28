@@ -96,7 +96,7 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('two instances: a reader on one wr
     expect(await reader.next('control', WAIT)).toEqual({ type: 'control', holder: 'owner', you: false, g: 2, n: 2 })
     reader.frame(3, MOVE(3), g)
     expect(await reader.next('refused', WAIT)).toEqual({ type: 'refused', reason: 'control', n: 3 })
-    owner.send({ type: 'frame', n: 3, changes: MOVE(3) })
+    owner.send({ type: 'frame', n: 3, g: 2, changes: MOVE(3) })
     expect(await owner.next('ack', WAIT)).toEqual({ type: 'ack', n: 3 })
     expect((await reader.next('changes', WAIT)).n).toBe(3)
 
@@ -209,7 +209,7 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('a controller removed from the lin
     expect(await owner.next('control', WAIT)).toEqual({ ...OWNER_IN_CONTROL, g: 2, n: 2 })
     expect(await stored(world)).toMatchObject({ controlGen: 2, n: 2 })
     expect(await stored(world)).not.toHaveProperty('controller')
-    owner.send({ type: 'frame', n: 3, changes: MOVE(3) })
+    owner.send({ type: 'frame', n: 3, g: 2, changes: MOVE(3) })
     expect(await owner.next('ack', WAIT)).toEqual({ type: 'ack', n: 3 })
   } finally {
     await world.close()
@@ -367,7 +367,7 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('the instance holding only the con
     expect(await owner.next('control', WAIT)).toEqual({ ...OWNER_IN_CONTROL, g: 2, n: 1 })
     expect(await stored(world)).not.toHaveProperty('end')
     expect(await stored(world)).not.toHaveProperty('controller')
-    owner.send({ type: 'frame', n: 2, changes: MOVE(2) })
+    owner.send({ type: 'frame', n: 2, g: 2, changes: MOVE(2) })
     expect(await owner.next('ack', WAIT)).toEqual({ type: 'ack', n: 2 })
     expect(await stored(world)).toMatchObject({ n: 2, controlGen: 2 })
   } finally {

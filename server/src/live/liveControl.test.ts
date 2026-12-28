@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { LIVE_CLOSE, LIVE_LIMITS } from '../../../src/io/liveSession.ts'
 import { aFakeDb } from '../../test/shareDb.ts'
-import { SNAPSHOT, liveWorld, settle, type LiveWorld } from '../../test/liveWorld.ts'
+import { SNAPSHOT, liveWorld, settle, waitFor, type LiveWorld } from '../../test/liveWorld.ts'
 import { accountKey, controlLabel, declineControl, grantControl, renewControl, requestControl, returnControl, withdrawControl } from './liveControl.ts'
-import { LEASE_MS } from './liveAdmit.ts'
+import { LEASE_MS, TIMING, linkFreshBoundMs } from './liveAdmit.ts'
 import { LIVE_COLLECTION, endSession, renewLease, sessionOf, startSession, writeFrame } from './liveRecords.ts'
 
 /*
@@ -157,12 +157,12 @@ describe('a reader asks and the owner answers', () => {
     // The controller is sent nothing back of what it keeps.
     expect(reader.messages.filter((one) => one.type === 'changes' || one.type === 'snapshot')).toEqual([])
 
-    // The owner takes control back and writes on from where the reader stopped, with the sequence unbroken.
+    // The owner takes control back and writes on from where the reader stopped, with the sequence unbroken: at the generation it holds now, which its frames name from here on.
     owner.take()
     expect(await owner.next('control')).toEqual({ type: 'control', holder: 'owner', you: true, g: 2, n: 3 })
     expect(await reader.next('control')).toEqual({ type: 'control', holder: 'owner', you: false, g: 2, n: 3 })
     expect(await watcher.next('control')).toMatchObject({ type: 'control', holder: 'owner', you: false, g: 2, n: 3 })
-    owner.send({ type: 'frame', n: 4, changes: MOVE(4) })
+    owner.send({ type: 'frame', n: 4, g: 2, changes: MOVE(4) })
     expect(await owner.next('ack')).toEqual({ type: 'ack', n: 4 })
     expect(await reader.next('changes')).toMatchObject({ type: 'changes', n: 4 })
     expect(await watcher.next('changes')).toMatchObject({ type: 'changes', n: 4 })
@@ -376,9 +376,10 @@ describe('a reader asks and the owner answers', () => {
       one.send(message)
       expect((await one.closed).code).toBe(LIVE_CLOSE.refused)
     }
-    // The session is the owner's still: control came back with each socket that went, and the owner writes on.
-    expect(await owner.next('control')).toMatchObject({ type: 'control', holder: 'owner', you: true, n: 1 })
-    owner.send({ type: 'frame', n: 2, changes: MOVE(2) })
+    // The session is the owner's still: control came back with each socket that went, and the owner writes on at the generation it was told.
+    const back = await owner.next('control')
+    expect(back).toMatchObject({ type: 'control', holder: 'owner', you: true, n: 1 })
+    owner.send({ type: 'frame', n: 2, g: back.g, changes: MOVE(2) })
     expect(await owner.next('ack')).toEqual({ type: 'ack', n: 2 })
   })
 
@@ -589,19 +590,270 @@ describe('the control transactions on the store', () => {
     expect(await requestControl(next.db, LINK, reader(next.session, 'cat'), next.now())).toBe('unavailable')
   })
 
-  it('names a reader by a shared profile name or a session-only number, never by an address', () => {
+  it('names a reader by a shared profile name, or by a number of the session and the socket that names no account', () => {
     const who = { uid: 'ben', displayName: 'Ben Okafor' }
-    expect(controlLabel('session', who, true)).toBe('Ben Okafor')
-    expect(controlLabel('session', who, false)).toMatch(/^Guest \d+$/)
-    expect(controlLabel('session', who, undefined)).toMatch(/^Guest \d+$/)
-    expect(controlLabel('session', { uid: 'ben', displayName: 'ben@example.org' }, true)).toMatch(/^Guest \d+$/)
-    expect(controlLabel('session', { uid: 'ben', displayName: 'x'.repeat(LIVE_LIMITS.labelChars + 1) }, true)).toMatch(/^Guest \d+$/)
+    expect(controlLabel('session', 'socket-1', who, true)).toBe('Ben Okafor')
+    expect(controlLabel('session', 'socket-1', who, false)).toMatch(/^Guest \d+$/)
+    expect(controlLabel('session', 'socket-1', who, undefined)).toMatch(/^Guest \d+$/)
+    expect(controlLabel('session', 'socket-1', { uid: 'ben', displayName: 'ben@example.org' }, true)).toMatch(/^Guest \d+$/)
+    expect(controlLabel('session', 'socket-1', { uid: 'ben', displayName: 'x'.repeat(LIVE_LIMITS.labelChars + 1) }, true)).toMatch(/^Guest \d+$/)
     // A name is trimmed before it is measured, as the viewer list measures it.
-    expect(controlLabel('session', { uid: 'ben', displayName: ` ${'x'.repeat(LIVE_LIMITS.labelChars)} ` }, true)).toBe('x'.repeat(LIVE_LIMITS.labelChars))
-    expect(controlLabel('session', { uid: 'ben' }, true)).toMatch(/^Guest \d+$/)
-    // The number holds within a session and changes with it, and names no account by itself.
-    expect(controlLabel('session', who, false)).toBe(controlLabel('session', who, false))
-    expect(controlLabel('another', who, false)).not.toBe(controlLabel('session', who, false))
+    expect(controlLabel('session', 'socket-1', { uid: 'ben', displayName: ` ${'x'.repeat(LIVE_LIMITS.labelChars)} ` }, true)).toBe('x'.repeat(LIVE_LIMITS.labelChars))
+    expect(controlLabel('session', 'socket-1', { uid: 'ben' }, true)).toMatch(/^Guest \d+$/)
+    // The number is a socket's, held within a session and changed by the session: the same socket is the same guest under any account, another socket of the same account is another guest, and nothing of the account is in it.
+    const guest = controlLabel('session', 'socket-1', who, false)
+    expect(controlLabel('session', 'socket-1', { uid: 'cat' }, false)).toBe(guest)
+    expect(controlLabel('session', 'socket-2', who, false)).not.toBe(guest)
+    expect(controlLabel('another', 'socket-1', who, false)).not.toBe(guest)
     expect(accountKey('session', 'ben')).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  it('keeps the owner’s frame that names no generation only while none has passed, and holds its number to the document in the transaction that writes it', async () => {
+    const { db, now, session, owner, stored } = await store()
+    const snapshot = (n: number) => ({ ok: true as const, n, snapshot: `{"version":1,"n":${n}}` })
+    const at = { writer: 'owner-socket', g: 2 }
+    const ben = (await requestControl(db, LINK, reader(session, 'ben'), now())) as { id: string }
+    await grantControl(db, LINK, { ...owner, id: ben.id }, now(), lease)
+    await returnControl(db, LINK, { session, writer: 'owner-socket' }, now())
+    // Past a transfer, a frame of the owner's that names no generation is refused, as one naming an earlier one is: which it held when it sent the frame is not known.
+    expect(await writeFrame(db, LINK, { writer: 'owner-socket' }, changes(1), now(), lease)).toBe('control')
+    expect(await writeFrame(db, LINK, { writer: 'owner-socket', g: 1 }, changes(1), now(), lease)).toBe('control')
+    expect(await writeFrame(db, LINK, at, changes(1), now(), lease)).toBe('ok')
+    // The number is the document's to check, whatever the sender's instance last heard: a frame writing a number again, or skipping one, is refused by the transaction itself.
+    expect(await writeFrame(db, LINK, at, changes(1), now(), lease)).toEqual({ refused: 'stale', kept: 1 })
+    expect(await writeFrame(db, LINK, at, changes(3), now(), lease)).toEqual({ refused: 'gap', kept: 1 })
+    // The one frame that may name the last number kept is its sender's own, kept a moment before and answered with a fault: the same again is answered as kept, nothing is written twice, and anything else at that number is stale.
+    expect(await writeFrame(db, LINK, at, changes(2), now(), lease)).toBe('ok')
+    expect(await writeFrame(db, LINK, at, changes(2), now(), lease)).toBe('ok')
+    expect(await writeFrame(db, LINK, at, { ok: true, n: 2, changes: [{ op: 'delete', nodes: ['a'] }] }, now(), lease)).toEqual({ refused: 'stale', kept: 2 })
+    expect((await stored()).recent.map((one) => one.n)).toEqual([1, 2])
+    expect(await writeFrame(db, LINK, at, snapshot(3), now(), lease)).toBe('ok')
+    expect(await writeFrame(db, LINK, at, snapshot(3), now(), lease)).toBe('ok')
+    expect(await writeFrame(db, LINK, at, { ok: true, n: 3, snapshot: '{"version":1,"n":"other"}' }, now(), lease)).toEqual({ refused: 'stale', kept: 3 })
+    // Three frames were kept, and three are counted.
+    expect(await stored()).toMatchObject({ n: 3, baseN: 3, count: 3, controlGen: 2 })
+  })
+})
+
+describe('what the review of #1192 found', () => {
+  let world: LiveWorld
+  beforeEach(async () => {
+    world = await liveWorld('named', { instances: 2, control: true, timing: { linkReadMs: 2000 } })
+  })
+  afterEach(async () => {
+    await world.close()
+  })
+  const sessionPath = () => `liveSessions/${world.id}`
+  /** The owner's instance's own watch of the session, held and released alone: the reader's instance hears everything meanwhile. */
+  const ownersWatch = () => `${sessionPath()}#0`
+  /** Lets the owner's instance hear the session as it is now, in one delivery: everything since the hold, as a watch that skipped the rest would give it. */
+  const releaseOwnersWatch = () => {
+    world.db.held.delete(ownersWatch())
+    world.db.release(sessionPath())
+  }
+  const ring = async () => JSON.parse((await raw(world)).recentJson as string).map((one: { n: number }) => one.n)
+
+  it('refuses the owner’s frame that names no generation once any transfer has passed, and one naming any other', async () => {
+    const { owner, reader } = await ownerAndReader(world, true)
+    // Before any transfer the owner may leave `g` out, as an editor from before control does.
+    owner.send({ type: 'frame', n: 2, changes: MOVE(2) })
+    expect(await owner.next('ack')).toEqual({ type: 'ack', n: 2 })
+    // A grant and a take at an unchanged n: no frame moved, and still the owner writes at the generation it holds now only.
+    const { g } = await grantTo(owner, reader)
+    expect(g).toBe(1)
+    owner.take()
+    expect(await owner.next('control')).toEqual({ type: 'control', holder: 'owner', you: true, g: 2, n: 2 })
+    await reader.next('control')
+    for (const named of [undefined, 0, 1, 3]) {
+      owner.send({ type: 'frame', n: 3, ...(named === undefined ? {} : { g: named }), changes: MOVE(3) })
+      expect(await owner.next('refused'), `g ${named}`).toEqual({ type: 'refused', reason: 'control', n: 3 })
+    }
+    expect((await stored(world)).n).toBe(2)
+    owner.send({ type: 'frame', n: 3, g: 2, changes: MOVE(3) })
+    expect(await owner.next('ack')).toEqual({ type: 'ack', n: 3 })
+  })
+
+  it('refuses an owner’s write held in its transaction across a transfer and the one queued behind it, by the generation each declares, and keeps the reader’s frames', async () => {
+    const { owner, reader } = await ownerAndReader(world, true)
+    reader.request()
+    const asked = await reader.next('request')
+    await owner.next('requests')
+    // The first frame is held in its transaction, as on a slow backend; the second waits behind it in the queue. Both were sent at generation 0, and their sender's instance hears of the transfer only once both are past.
+    const held = world.db.holdNextCommitOf(sessionPath())
+    owner.send({ type: 'frame', n: 2, g: 0, changes: MOVE(2) })
+    await waitFor(() => held.asked > 0)
+    owner.send({ type: 'frame', n: 3, g: 0, changes: MOVE(3) })
+    world.db.held.add(ownersWatch())
+    // Meanwhile the owner lets the reader write, the reader keeps two frames, and the owner takes control back.
+    owner.grant(asked.id!)
+    const mine = await reader.next('control')
+    reader.frame(2, MOVE(20), mine.g as number)
+    expect(await reader.next('ack')).toEqual({ type: 'ack', n: 2 })
+    reader.frame(3, MOVE(30), mine.g as number)
+    expect(await reader.next('ack')).toEqual({ type: 'ack', n: 3 })
+    owner.take()
+    expect(await reader.next('control')).toMatchObject({ holder: 'owner', you: false, g: 2, n: 3 })
+    // The owner's instance hears of it all in one delivery: caught up through frame 3, told it holds control at generation 2.
+    releaseOwnersWatch()
+    await waitFor(() => owner.messages.some((one) => one.type === 'control' && one.you))
+    expect(owner.messages.map((one) => (one.type === 'control' ? one : one.type))).toEqual(['requests', 'changes', 'changes', { type: 'control', holder: 'owner', you: true, g: 2, n: 3 }])
+    owner.messages.length = 0
+    // The held transaction runs again against the document as it is now, and the queued frame after it: both are refused under the generation they declared, and the reader's frames stand.
+    held.release()
+    expect(await owner.next('refused')).toEqual({ type: 'refused', reason: 'control', n: 2 })
+    expect(await owner.next('refused')).toEqual({ type: 'refused', reason: 'control', n: 3 })
+    expect((await stored(world)).n).toBe(3)
+    expect(await ring()).toEqual([2, 3])
+    owner.send({ type: 'frame', n: 4, g: 2, changes: MOVE(4) })
+    expect(await owner.next('ack')).toEqual({ type: 'ack', n: 4 })
+  })
+
+  it('answers a frame sent again after its commit’s answer was lost as kept, by its content, and writes nothing twice', async () => {
+    const { owner } = await ownerAndReader(world, true)
+    // The frame is kept and only its answer lost: the owner is told to send it again with the same number.
+    world.db.loseNextCommitResponseOf(sessionPath())
+    owner.send({ type: 'frame', n: 2, changes: MOVE(2) })
+    expect(await owner.next('refused')).toEqual({ type: 'refused', reason: 'retry', n: 2 })
+    expect((await stored(world)).n).toBe(2)
+    owner.send({ type: 'frame', n: 2, changes: MOVE(2) })
+    expect(await owner.next('ack')).toEqual({ type: 'ack', n: 2 })
+    expect(await ring()).toEqual([2])
+    // Another frame at that number is stale, and the owner writes on.
+    owner.send({ type: 'frame', n: 2, changes: MOVE(22) })
+    expect(await owner.next('refused')).toEqual({ type: 'refused', reason: 'stale', n: 2, kept: 2 })
+    owner.send({ type: 'frame', n: 3, changes: MOVE(3) })
+    expect(await owner.next('ack')).toEqual({ type: 'ack', n: 3 })
+  })
+
+  it('brings the owner up to date through the last frame before telling it it holds control again, where its instance heard of a grant, the reader’s frames and the take in one delivery', async () => {
+    const { owner, reader } = await ownerAndReader(world, true)
+    reader.request()
+    const asked = await reader.next('request')
+    await owner.next('requests')
+    // The owner's instance hears nothing more of the session: the grant, the reader's frames and the take reach it as one delivery, at generation 2.
+    world.db.held.add(ownersWatch())
+    owner.grant(asked.id!)
+    const mine = await reader.next('control')
+    reader.frame(2, MOVE(20), mine.g as number)
+    expect(await reader.next('ack')).toEqual({ type: 'ack', n: 2 })
+    reader.frame(3, MOVE(30), mine.g as number)
+    expect(await reader.next('ack')).toEqual({ type: 'ack', n: 3 })
+    owner.take()
+    expect(await reader.next('control')).toMatchObject({ holder: 'owner', you: false, g: 2, n: 3 })
+    releaseOwnersWatch()
+    await waitFor(() => owner.messages.some((one) => one.type === 'control' && one.you))
+    // Caught up through frame 3 first, told after.
+    expect(owner.messages.map((one) => (one.type === 'control' ? one : one.type))).toEqual(['requests', 'changes', 'changes', { type: 'control', holder: 'owner', you: true, g: 2, n: 3 }])
+    expect(owner.messages.flatMap((one) => (one.type === 'changes' ? [one.n] : []))).toEqual([2, 3])
+    // A snapshot the owner composed at generation 0, before it heard any of this, and sent while its access read is slow: it is not kept over the reader's frames, with or without a generation.
+    world.wait(linkFreshBoundMs({ ...TIMING, ...world.timing }))
+    const read = world.linkDb.holdReadsOf(`shares/${world.id}`, 'summary')
+    owner.send({ type: 'frame', n: 2, snapshot: SNAPSHOT })
+    await waitFor(() => read.asked > 0)
+    read.release()
+    expect(await owner.next('refused')).toEqual({ type: 'refused', reason: 'control', n: 2 })
+    owner.send({ type: 'frame', n: 2, g: 2, snapshot: SNAPSHOT })
+    expect(await owner.next('refused')).toEqual({ type: 'refused', reason: 'stale', n: 2, kept: 3 })
+    expect(await stored(world)).toMatchObject({ n: 3, baseN: 1, controlGen: 2 })
+    owner.send({ type: 'frame', n: 4, g: 2, snapshot: SNAPSHOT })
+    expect(await owner.next('ack')).toEqual({ type: 'ack', n: 4 })
+  })
+
+  it('sends the owner what the reader kept before telling it control came back by a release, where its instance heard of none of it', async () => {
+    const { owner, reader, g } = await handed(world)
+    world.db.held.add(ownersWatch())
+    for (const n of [2, 3, 4]) {
+      reader.frame(n, MOVE(n * 10), g)
+      expect(await reader.next('ack')).toEqual({ type: 'ack', n })
+    }
+    reader.release()
+    expect(await reader.next('control')).toMatchObject({ holder: 'owner', you: false, g: 2, n: 4 })
+    releaseOwnersWatch()
+    await waitFor(() => owner.messages.some((one) => one.type === 'control' && one.you))
+    expect(owner.messages.map((one) => (one.type === 'control' ? one : one.type))).toEqual(['changes', 'changes', 'changes', { type: 'control', holder: 'owner', you: true, g: 2, n: 4 }])
+    expect(owner.messages.flatMap((one) => (one.type === 'changes' ? [one.n] : []))).toEqual([2, 3, 4])
+    owner.send({ type: 'frame', n: 5, g: 2, changes: MOVE(5) })
+    expect(await owner.next('ack')).toEqual({ type: 'ack', n: 5 })
+  })
+
+  it('and the same when the controller’s socket goes', async () => {
+    const { owner, reader, g } = await handed(world)
+    world.db.held.add(ownersWatch())
+    for (const n of [2, 3]) {
+      reader.frame(n, MOVE(n * 10), g)
+      expect(await reader.next('ack')).toEqual({ type: 'ack', n })
+    }
+    reader.close()
+    await reader.closed
+    await settle()
+    expect((await stored(world)).controlGen).toBe(2)
+    releaseOwnersWatch()
+    await waitFor(() => owner.messages.some((one) => one.type === 'control' && one.you))
+    expect(owner.messages.map((one) => (one.type === 'control' ? one : one.type))).toEqual(['changes', 'changes', { type: 'control', holder: 'owner', you: true, g: 2, n: 3 }])
+  })
+
+  it('keeps what the controller sent before its release before control is returned, where its write waits on a slow access read', async () => {
+    const { owner, reader, g } = await handed(world)
+    world.wait(linkFreshBoundMs({ ...TIMING, ...world.timing }))
+    const read = world.linkDb.holdReadsOf(`shares/${world.id}`, 'summary')
+    reader.frame(2, MOVE(2), g)
+    await waitFor(() => read.asked > 0)
+    reader.release()
+    await settle()
+    // Control is the reader's still: the release waits behind its write.
+    expect(await stored(world)).toMatchObject({ controlGen: 1, controller: { g } })
+    read.release()
+    expect(await reader.next('ack')).toEqual({ type: 'ack', n: 2 })
+    expect(await reader.next('control')).toEqual({ type: 'control', holder: 'owner', you: false, g: 2, n: 2 })
+    expect(await owner.next('changes')).toMatchObject({ type: 'changes', n: 2 })
+    expect(await owner.next('control')).toEqual({ type: 'control', holder: 'owner', you: true, g: 2, n: 2 })
+    expect(await stored(world)).toMatchObject({ n: 2, controlGen: 2 })
+  })
+
+  it('does not take a pending request away on a delivery of the session from before the request was kept', async () => {
+    const { owner, reader } = await ownerAndReader(world, true)
+    const before = world.db.snapshotOf(sessionPath())!
+    reader.request()
+    const asked = await reader.next('request')
+    expect(asked.state).toBe('pending')
+    await owner.next('requests')
+    // Held up on the way, the session as it was before the request reaches the reader's instance now.
+    world.db.deliverSnapshot(sessionPath(), 1, before)
+    await settle()
+    expect(reader.messages.filter((one) => one.type === 'request')).toEqual([])
+    expect((await stored(world)).requests.map((one) => one.id)).toEqual([asked.id])
+    // What the owner does still reaches the reader.
+    owner.decline(asked.id!)
+    expect(await reader.next('request')).toEqual({ type: 'request', id: asked.id, state: 'declined' })
+    expect(await owner.next('requests')).toEqual({ type: 'requests', pending: [] })
+  })
+
+  it('names a private reader by its socket, so two tabs of one account are not told apart from two accounts', async () => {
+    const { owner, reader } = await ownerAndReader(world, true)
+    const ask = async () => {
+      reader.request()
+      const pending = await reader.next('request')
+      const shown = await owner.next('requests')
+      owner.decline(pending.id!)
+      await reader.next('request')
+      await owner.next('requests')
+      return shown.pending[0]!.label
+    }
+    const first = await ask()
+    expect(first).toMatch(/^Guest \d+$/)
+    // The same socket asks again: the owner sees it is the same guest.
+    expect(await ask()).toBe(first)
+    // Another tab of the same account, on another instance: another guest, and named the same everywhere once granted.
+    const twin = await joinReader(world, 'ben', true, 0)
+    twin.request()
+    const asked = await twin.next('request')
+    const shown = await owner.next('requests')
+    expect(shown.pending[0]!.label).toMatch(/^Guest \d+$/)
+    expect(shown.pending[0]!.label).not.toBe(first)
+    owner.grant(asked.id!)
+    expect(await twin.next('control')).toMatchObject({ holder: 'reader', you: true, label: shown.pending[0]!.label })
+    expect(await owner.next('control')).toMatchObject({ holder: 'reader', you: false, label: shown.pending[0]!.label })
+    expect(await reader.next('control')).toMatchObject({ holder: 'reader', you: false, label: shown.pending[0]!.label })
+    expect(JSON.stringify(await raw(world))).not.toContain('ben')
   })
 })

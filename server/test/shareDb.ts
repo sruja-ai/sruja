@@ -27,6 +27,12 @@ export type FakeDb = LiveDb & {
   failNextWrite(): void
   /** Makes the next transaction that writes one path land, and then fail as a lost answer: the write is kept, and the caller sees an error. */
   loseNextCommitResponseOf(path: string): void
+  /**
+   * Holds the landing of the next transaction that writes one path, after it has run and before it is kept, until
+   * released; the transactions after it land as usual. On release the held one runs again against what is kept now, as
+   * Firestore makes a transaction that lost a race run again. `asked` counts the writes held.
+   */
+  holdNextCommitOf(path: string): { readonly asked: number; release(): void }
   /** The document as it is now, with the version the store gives it: what a test keeps to deliver late. */
   snapshotOf(path: string): { data: Record<string, unknown> | null; version: string } | null
   /** Delivers a kept snapshot, as held up on the way, to one subscription of a path: older than what the store holds now. */
@@ -80,6 +86,25 @@ export function aFakeDb(txGot?: string[]): FakeDb {
     versions.set(key, ++tick)
   }
   let loseResponse: string | undefined
+  /** The one write made but not landed: the next transaction that writes its path waits, after running, until released; those after it land. */
+  let commitOnce: { key: string; promise: Promise<void>; asked: number } | undefined
+  const holdNextCommitOf = (key: string) => {
+    let open = () => {}
+    const promise = new Promise<void>((resolve) => {
+      open = resolve
+    })
+    const gate = { key, promise, asked: 0 }
+    commitOnce = gate
+    return {
+      get asked() {
+        return gate.asked
+      },
+      release: () => {
+        if (commitOnce === gate) commitOnce = undefined
+        open()
+      },
+    }
+  }
   const deliveries = new Map<string, number>()
   /** Tells the watchers of a path, a moment later as Firestore does, what it holds now: the whole document, since a Firestore listener cannot ask for less. A held path, or a held subscription, is not told. */
   const deliver = (key: string) => {
@@ -224,6 +249,7 @@ export function aFakeDb(txGot?: string[]): FakeDb {
     loseNextCommitResponseOf: (path: string) => {
       loseResponse = path
     },
+    holdNextCommitOf,
     snapshotOf: (path: string) => {
       const data = docs.get(path)
       return data === undefined ? null : { data, version: stampOf(stamp(versions.get(path) ?? 0)) }
@@ -395,6 +421,11 @@ export function aFakeDb(txGot?: string[]): FakeDb {
         if (commitGate && written.has(commitGate.key)) {
           commitGate.asked++
           await commitGate.promise
+        } else if (commitOnce && written.has(commitOnce.key)) {
+          const gate = commitOnce
+          commitOnce = undefined
+          gate.asked++
+          await gate.promise
         }
         if ([...read].some(([key, data]) => docs.get(key) !== data)) continue
         if ([...collectionSizes].some(([path, size]) => under(path).length !== size)) continue
