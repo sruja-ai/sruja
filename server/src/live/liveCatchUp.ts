@@ -34,12 +34,18 @@ export type CatchUpHost = CatchingUp & {
   revalidate(room: Room): Promise<void>
 }
 
+// A delayed sweep must not allow a frame through on stale authority.
+export async function confirmAccess(hub: CatchUpHost, room: Room): Promise<boolean> {
+  const overdue = () => hub.now() - room.verifiedAt >= linkFreshBoundMs(hub.timing)
+  if (room.revalidating || overdue()) await hub.revalidate(room)
+  return !room.finishing && !overdue()
+}
+
 /** Whether the socket may still be here, against the link as the room knows it where its version is newer than the read that let the socket in. A writer must still be the owner; a reader must still be let in. */
 export function mayStay(hub: CatchingUp, peer: Peer): boolean {
   if (!peer.who || !peer.link) return false
-  // Nothing known of the link in a version newer than the one the read that let the socket in saw: that read is still the newest word on it.
-  if (!isNewer(peer.room.linkVersion, peer.admittedLink)) return true
-  const link = peer.room.link
+  // A renewed token can change Workspace eligibility even when the link is unchanged.
+  const link = isNewer(peer.room.linkVersion, peer.admittedLink) ? peer.room.link : peer.link
   if (!link) return false
   const at = hub.now()
   const admitted = isSameLink(link, peer.link) && isLive(link, new Date(at)) && isAcceptedSignIn(peer.who) && signInIsFresh(peer.who, at) && matchesTeam(link, peer.who, at)
@@ -61,19 +67,8 @@ export function catchUp(hub: CatchUpHost, room: Room, peer: Peer, session: LiveS
 
 async function catchUpNow(hub: CatchUpHost, room: Room, peer: Peer, session: LiveSession): Promise<void> {
   const here = () => room.peers.has(peer) && peer.session === session.id && room.finishing === undefined
-  const bound = linkFreshBoundMs(hub.timing)
-  // Who may open the link is looked at again before anything is sent: a removal the watch has seen counts at once,
-  // and if the room's link confirmation is overdue past the sweep bound, confirm with a fresh read first.
-  const fresh = async () => {
-    if (!here()) return false
-    if (hub.now() - room.verifiedAt >= bound) {
-      await hub.revalidate(room)
-      if (!here() || hub.now() - room.verifiedAt >= bound) return false
-    }
-    return true
-  }
   const still = async () => {
-    if (!(await fresh())) return false
+    if (!here() || !(await confirmAccess(hub, room)) || !here()) return false
     if (mayStay(hub, peer)) return true
     hub.say(peer, { type: 'ended', reason: lostTheLink(peer) ? 'link' : 'access' })
     hub.drop(peer, LIVE_CLOSE.forbidden)

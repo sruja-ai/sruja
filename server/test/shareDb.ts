@@ -38,7 +38,7 @@ export type FakeDb = LiveDb & {
    */
   holdReadsOf(path: string, via?: 'summary'): { readonly asked: number; release(): void }
   /** Makes the next read outside any transaction fail, as a backend that cannot be reached for a moment. */
-  failNextRead(): void
+  failNextRead(count?: number): void
   /** Holds the landing of the next transactions that write one path, after they have run and before they are kept, until released; `asked` counts the writes held. */
   holdCommitsOf(path: string): { readonly asked: number; release(): void }
 }
@@ -88,7 +88,8 @@ export function aFakeDb(txGot?: string[]): FakeDb {
       if (!watcher) return
       const data = docs.get(key)
       let told = 0
-      watcher.forEach((one, index) => {
+      // A callback can unsubscribe itself without skipping the next instance.
+      watcher.slice().forEach((one, index) => {
         if (held.has(key) || held.has(`${key}#${index}`)) return
         one.tell(data === undefined ? null : { ...data }, stampOf(stamp(versions.get(key) ?? 0)))
         told++
@@ -141,7 +142,7 @@ export function aFakeDb(txGot?: string[]): FakeDb {
       },
     }
   }
-  let failNextRead = false
+  let failedReadsLeft = 0
   /** The write made but not landed: transactions that write one path wait, after running, until released. */
   let commitGate: { key: string; promise: Promise<void>; asked: number } | undefined
   const holdCommitsOf = (key: string) => {
@@ -188,8 +189,8 @@ export function aFakeDb(txGot?: string[]): FakeDb {
     return {
       key,
       async get() {
-        if (failNextRead) {
-          failNextRead = false
+        if (failedReadsLeft > 0) {
+          failedReadsLeft--
           throw Object.assign(new Error('The backend is unavailable'), { code: 14 })
         }
         const data = docs.get(key)
@@ -230,8 +231,8 @@ export function aFakeDb(txGot?: string[]): FakeDb {
     deliverSnapshot: (path: string, index: number, snapshot: { data: Record<string, unknown> | null; version: string }) => {
       watchers.get(path)?.[index]?.tell(snapshot.data === null ? null : { ...snapshot.data }, snapshot.version)
     },
-    failNextRead: () => {
-      failNextRead = true
+    failNextRead: (count = 1) => {
+      failedReadsLeft = count
     },
     holdReadsOf,
     holdCommitsOf,
@@ -296,8 +297,8 @@ export function aFakeDb(txGot?: string[]): FakeDb {
     },
     async getAll(...args) {
       const { fieldMask } = args.pop() as { fieldMask: string[] }
-      if (failNextRead) {
-        failNextRead = false
+      if (failedReadsLeft > 0) {
+        failedReadsLeft--
         throw Object.assign(new Error('The backend is unavailable'), { code: 14 })
       }
       return Promise.all(args.filter((doc): doc is FakeDoc => 'key' in doc).map(async ({ key }) => {

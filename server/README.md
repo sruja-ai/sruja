@@ -558,16 +558,15 @@ older. A socket is not admitted until the link's watch has delivered at all, wit
 closed with 4010 `unavailable`, since nothing about the link could be checked against a watch that may be one that
 never speaks.
 
-A link's watch can also stall without a word, and the session's stream go on. So the service bounds how old its word on
-the link may stand: every thirty seconds (`linkFreshMs`) the sweep (which runs every five seconds, `sweepMs`) reads the
-link's access once more for each room with a signed-in socket in it, on every instance, and checks every socket in the
-room against what it reads. One read is outstanding for a room at most, shared by concurrent callers, and it is given
-five seconds (`linkReadMs`); where it fails or does not come back, the room cannot vouch for anyone in it and is ended
-(`fault`), without ending the session in the store on a reader-only instance. If a room's word somehow grows older
-than the full bound (`linkFreshMs + sweepMs + linkReadMs`, 40 seconds), catch-up refuses to send further frames until a
-fresh read confirms access. So a revocation is noticed at once where the watch is alive, and otherwise within at most
-40 seconds (`30 s + 5 s + 5 s`). On the normal path this is the sweep's work, never a frame's: it costs one read of a
-few kilobytes per room per instance every thirty seconds.
+The service checks access independently of the link listener. Every five seconds, the sweep checks whether
+30 seconds have elapsed since the start of the last successful access read. Receiving a delayed update never
+resets that clock. Renewing a token checks Workspace membership again even if the link has not changed.
+
+Each active room on each instance normally needs one summary read every 30 seconds. Readers pause during
+revalidation. A transient UNAVAILABLE error gets one retry within the same five-second deadline. If the read
+fails or times out, sockets close before storage cleanup. A reader-only instance leaves the owner's session
+running. If the sweep runs late, readers must confirm access before receiving more frames once the last
+successful read is 40 seconds old. A listener that reports a removal stops delivery immediately.
 
 A socket that has not signed in is told nothing of the link, so a missing link and an existing link behave identically
 before sign-in (no messages, closed with 4001 when the sign-in window expires or the token is invalid). When the link

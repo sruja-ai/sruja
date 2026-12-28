@@ -27,13 +27,14 @@ export type Linking = CatchingUp & {
   endNow(room: Room, reason: LiveEnd, writerKey?: string, writeEnd?: boolean): void
 }
 
-/** Keeps the newest version of the link the room has seen. Only a fresh read (not strictly older) or a strictly newer watch delivery advances `verifiedAt`. */
-function noteLink(room: Room, link: ShareRecord | null, version: string, now: number, fromRead: boolean): boolean {
-  if (fromRead && version !== '' && !isNewer(room.linkVersion, version)) room.verifiedAt = now
+/** Keeps the newest version of the link the room has seen. Delayed watch events never extend the independent read deadline. */
+function noteLink(room: Room, link: ShareRecord | null, version: string, readStarted?: number): boolean {
+  if (readStarted !== undefined && version !== '' && !isNewer(room.linkVersion, version)) {
+    room.verifiedAt = Math.max(room.verifiedAt, readStarted)
+  }
   if (!isNewer(version, room.linkVersion)) return false
   room.link = link
   room.linkVersion = version
-  room.verifiedAt = now
   return true
 }
 
@@ -75,14 +76,14 @@ export function onLink(hub: Linking, room: Room, data: Record<string, unknown> |
   // Without a version the delivery cannot be ordered safely; confirm with a fresh read (fail closed).
   if (version === '') return void revalidate(hub, room)
   // Older than what the room has, by the store's own version: held up on the way, and read past since.
-  if (!noteLink(room, data ? fromData(room.id, data) : null, version, hub.now(), false)) return
+  if (!noteLink(room, data ? fromData(room.id, data) : null, version)) return
   armExpiry(hub, room)
   recheck(hub, room)
 }
 
 /** A read of the link, by an admission or by the sweep: the room keeps the newest version it has seen and checks everyone in it against what it knows. */
-export function sawLinkRead(hub: Linking, room: Room, record: ShareRecord | null, version: string): void {
-  if (noteLink(room, record, version, hub.now(), true)) armExpiry(hub, room)
+export function sawLinkRead(hub: Linking, room: Room, record: ShareRecord | null, version: string, started: number): void {
+  if (noteLink(room, record, version, started)) armExpiry(hub, room)
   recheck(hub, room)
 }
 
@@ -96,14 +97,26 @@ export function revalidate(hub: Linking, room: Room): Promise<void> {
   if (room.revalidating) return room.revalidating
   const run = (async () => {
     let timer: NodeJS.Timeout | undefined
+    let timedOut = false
+    const started = hub.now()
     try {
       const read = await Promise.race([
         readLink(hub.deps.linkDb, room.id).catch((error: unknown) => {
+          // Retry UNAVAILABLE once inside the original deadline. Never retry a refusal.
+          if (error instanceof Error && 'code' in error && error.code === 14 &&
+              !timedOut && !room.finishing && hub.rooms.get(room.id) === room && hub.now() - started < hub.timing.linkReadMs) {
+            return readLink(hub.deps.linkDb, room.id)
+          }
+          throw error
+        }).catch((error: unknown) => {
           fault(error)
           return null
         }),
         new Promise<null>((resolve) => {
-          timer = setTimeout(() => resolve(null), hub.timing.linkReadMs)
+          timer = setTimeout(() => {
+            timedOut = true
+            resolve(null)
+          }, hub.timing.linkReadMs)
           timer.unref()
         }),
       ])
@@ -113,7 +126,7 @@ export function revalidate(hub: Linking, room: Room): Promise<void> {
         const writer = [...room.peers].find((peer) => peer.role === 'writer' && peer.writer !== undefined)
         return hub.endNow(room, 'fault', writer?.writer, writer !== undefined)
       }
-      sawLinkRead(hub, room, read.record, read.version)
+      sawLinkRead(hub, room, read.record, read.version, started)
     } finally {
       room.revalidating = undefined
     }

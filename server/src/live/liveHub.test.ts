@@ -973,6 +973,77 @@ describe('what the fourth review found', () => {
     return reader
   }
 
+  it('checks Workspace membership on renewal even when the link did not change', async () => {
+    world = await liveWorld('workspace')
+    const { reader } = await ownerAndReader(world)
+    world.signUp('ben', { hd: 'another.org', email: 'ben@another.org' })
+    reader.send({ type: 'renew', token: 'ben' })
+    expect((await reader.closed).code).toBe(LIVE_CLOSE.forbidden)
+  })
+
+  it('does not let a delayed but newer watch update postpone the independent read', async () => {
+    world = await liveWorld('named', { instances: 2 })
+    await startedWithSnapshot()
+    const reader = await joinedReader(1)
+    world.linkDb.held.add(`${linkKey()}#1`)
+    await world.addReader('cat')
+    const delayed = world.linkDb.snapshotOf(linkKey())!
+    await world.access('ana', { action: 'remove-reader', email: 'ben@example.org' })
+    world.wait(world.timing.linkFreshMs! - 1)
+    world.linkDb.deliverSnapshot(linkKey(), 1, delayed)
+    world.wait(1)
+    await world.hubs[1]!.sweep()
+    expect(world.hubs[1]!.size()).toBe(0)
+    expect((await reader.closed).code).toBe(LIVE_CLOSE.forbidden)
+  })
+
+  it('counts time spent waiting for a successful read against its freshness', async () => {
+    world = await liveWorld('named', { instances: 2 })
+    await startedWithSnapshot()
+    await joinedReader(1)
+    const read = world.linkDb.holdReadsOf(linkKey(), 'summary')
+    world.wait(world.timing.linkFreshMs!)
+    const sweep = world.hubs[1]!.sweep()
+    await waitFor(() => read.asked === 1)
+    world.wait(100)
+    read.release()
+    await sweep
+    world.linkDb.held.add(`${linkKey()}#1`)
+    await world.access('ana', { action: 'remove-reader', email: 'ben@example.org' })
+    world.wait(world.timing.linkFreshMs! - 100)
+    await world.hubs[1]!.sweep()
+    expect(world.hubs[1]!.size()).toBe(0)
+  })
+
+  it('lets an unsigned socket join the next session after the previous one ends', async () => {
+    world = await liveWorld('named')
+    const owner = await startedWithSnapshot()
+    const waiting = world.connect('ben')
+    await waiting.opened
+    owner.send({ type: 'end' })
+    await owner.closed
+    await startedWithSnapshot()
+    waiting.join(world.madeAt)
+    expect((await waiting.next('joined')).n).toBe(1)
+  })
+
+  it('closes sockets on access failure before session cleanup can finish', async () => {
+    world = await liveWorld('named')
+    const { reader } = await ownerAndReader(world)
+    const commit = world.db.holdCommitsOf(sessionKey())
+    world.linkDb.failNextRead(2)
+    world.wait(world.timing.linkFreshMs!)
+    const sweep = world.sweep()
+    try {
+      await waitFor(() => commit.asked > 0)
+      await settle()
+      expect(reader.messages).toContainEqual({ type: 'ended', reason: 'fault' })
+    } finally {
+      commit.release()
+      await sweep
+    }
+  })
+
   it('reads the link again for a room whose watch has gone silent, so a removal it never said still ends the reader', async () => {
     world = await liveWorld('named', { instances: 2 })
     const owner = await startedWithSnapshot(0)
@@ -1021,11 +1092,32 @@ describe('what the fourth review found', () => {
     read.release()
   })
 
+  it('confirms the writer still owns the link before taking an overdue frame', async () => {
+    world = await liveWorld('named', { timing: { linkFreshMs: 30_000, sweepMs: 5000, linkReadMs: 5000 } })
+    const owner = await startedWithSnapshot()
+    world.linkDb.held.add(linkKey())
+    expect((await world.call('ana', 'DELETE')).status).toBe(204)
+    world.wait(40_000)
+    owner.send(move(2))
+    expect((await owner.next('ended')).reason).toBe('link')
+    expect(owner.messages.some((message) => message.type === 'ack')).toBe(false)
+  })
+
+  it('recovers from a transient access read failure within the same deadline', async () => {
+    world = await liveWorld('named')
+    const { owner, reader } = await ownerAndReader(world)
+    world.linkDb.failNextRead()
+    world.wait(world.timing.linkFreshMs!)
+    await world.sweep()
+    owner.send(move(2))
+    expect((await reader.next('changes')).n).toBe(2)
+  })
+
   it('ends a room whose link cannot be read again at all', async () => {
     world = await liveWorld('named')
     const owner = await startedWithSnapshot()
     const reader = await joinedReader()
-    world.linkDb.failNextRead()
+    world.linkDb.failNextRead(2)
     world.wait(world.timing.linkFreshMs!)
     await world.hubs[0]!.sweep()
     expect(await reader.next('ended')).toEqual({ type: 'ended', reason: 'fault' })
@@ -1141,7 +1233,7 @@ describe('what the fourth review found', () => {
     world = await liveWorld('named', { instances: 2 })
     const owner = await startedWithSnapshot(0)
     const reader = await joinedReader(1)
-    world.linkDb.failNextRead()
+    world.linkDb.failNextRead(2)
     world.wait(world.timing.linkFreshMs!)
     await world.hubs[1]!.sweep()
     expect(await reader.next('ended')).toEqual({ type: 'ended', reason: 'fault' })

@@ -3,7 +3,7 @@ import type { Duplex } from 'node:stream'
 import { LIVE_CLOSE, LIVE_LIMITS, type LiveEnd, type LiveFrame, type LiveServerMessage, type LiveStatus } from '../../../src/io/liveSession.ts'
 import { faultText } from '../http.ts'
 import type { ShareRecord } from '../records.ts'
-import { catchUp, mayStay, type CatchUpHost } from './liveCatchUp.ts'
+import { catchUp, confirmAccess, mayStay, type CatchUpHost } from './liveCatchUp.ts'
 import { LEASE_MS, NO_TRANSPORT, TIMING, admitJoin, admitStart, renew, type Admitting, type LiveCounts, type LiveDeps, type LiveTiming, type Peer, type Room } from './liveAdmit.ts'
 import { onLink, recheck, revalidate, sawLinkRead, type Linking } from './liveLink.ts'
 import { checkFrame, parseMessage, type KeptFrame } from './liveRules.ts'
@@ -137,9 +137,11 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
     room.finishing = reason
     counts.ended++
     const session = room.session
-    if (writeEnd) {
-      if (heldKey !== undefined) await track(endSession(deps.db, room.id, { writer: heldKey }, reason, date()).catch(fault))
-      else if (session && session.end === undefined) await track(endSession(deps.db, room.id, { id: session.id }, reason, date()).catch(fault))
+    const match = heldKey !== undefined ? { writer: heldKey } : session && !session.end ? { id: session.id } : undefined
+    if (writeEnd && match) {
+      const ending = track(endSession(deps.db, room.id, match, reason, date()).catch(fault))
+      // A normal end confirms cleanup before restart. A store fault must never delay disconnection.
+      if (reason !== 'fault') await ending
     }
     for (const peer of [...room.peers]) {
       // A socket still signing in is told nothing and left where it is: it has not proved who it is, and what the link
@@ -217,6 +219,10 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
     peer.writing = track(
       peer.writing
         .then(async () => {
+        if (!(await confirmAccess(catchUpHost, peer.room))) {
+          if (!peer.room.finishing && peer.room.peers.has(peer)) drop(peer, LIVE_CLOSE.unavailable, 'fault')
+          return
+        }
         if (!peer.room.peers.has(peer) || peer.role !== 'writer') return
         const kept = checkFrame(message, { n: peer.writtenN, baseN: peer.writtenBaseN }, peer.rate!, now())
         if (!kept.ok) return say(peer, { type: 'refused', reason: kept.reason, ...(kept.n === undefined ? {} : { n: kept.n }), ...(kept.kept === undefined ? {} : { kept: kept.kept }) })
@@ -247,7 +253,7 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
   const hub: Admitting = {
     deps, now, counts, timing, say, drop, endWith: endNow,
     recheck: (room) => recheck(linking, room),
-    sawLinkRead: (room, record, version) => sawLinkRead(linking, room, record, version),
+    sawLinkRead: (room, record, version, started) => sawLinkRead(linking, room, record, version, started),
     mayStay: (peer) => mayStay(catchUpHost, peer),
     catchUp: (room, peer, session) => track(catchUp(catchUpHost, room, peer, session)),
   }
@@ -260,6 +266,11 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
       // One sign-in at a time: a message before the one under way is answered is out of turn, whatever it says.
       if (peer.admitting) return drop(peer, LIVE_CLOSE.refused)
       if (message.type === 'start' || message.type === 'join') {
+        // A socket opened before a previous session ended can still sign into the current room.
+        if (peer.room.finishing && peer.room.peers.delete(peer)) {
+          peer.room = roomFor(peer.room.id)
+          peer.room.peers.add(peer)
+        }
         peer.admitting = true
         const settled = () => {
           peer.admitting = false

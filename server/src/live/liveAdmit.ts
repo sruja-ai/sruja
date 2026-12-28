@@ -99,7 +99,7 @@ export type Room = {
   linkVersion: string
   linkSeen: Promise<void>
   sawLink: () => void
-  /** When the link was last confirmed, by a delivery or by a read: the sweep reads it again once that grows old. */
+  /** Start time of the last successful independent access read. */
   verifiedAt: number
   /** The in-flight link revalidation read, if any, so concurrent callers share one read. */
   revalidating?: Promise<void>
@@ -139,7 +139,7 @@ export type Admitting = {
   /** Ends the room's session and every socket in it, by the writer's key where one is named: for a start the link will not have. */
   endWith(room: Room, reason: LiveEnd, writerKey?: string): void
   /** Tells the room what a read of the link saw, with its version: the room keeps the newest it knows, and checks everyone in it against it. */
-  sawLinkRead(room: Room, record: ShareRecord | null, version: string): void
+  sawLinkRead(room: Room, record: ShareRecord | null, version: string, started: number): void
   /** Whether the socket may still be here, against the link as its watch last saw it: newer than any read. */
   mayStay(peer: Peer): boolean
   /** Checks every socket in the room against the link as it is now. */
@@ -194,8 +194,9 @@ type LinkFor = { record: ShareRecord; version: string } | number
  * Then the checks every admission makes, answered with the code to close the socket with where one fails.
  */
 async function linkFor(hub: Admitting, room: Room, who: Who, linkMadeAt: string): Promise<LinkFor> {
+  const started = hub.now()
   const { record, version } = await readLink(hub.deps.linkDb, room.id)
-  hub.sawLinkRead(room, record, version)
+  hub.sawLinkRead(room, record, version, started)
   if (!record || record.mode !== 'team' || record.expiresAt.getTime() <= hub.now()) return LIVE_CLOSE.unknown
   if (!signInIsFresh(who, hub.now())) return LIVE_CLOSE.unauthorized
   // The time the link was made names the exact link, as every change to a link does: one made again under the id is another.
