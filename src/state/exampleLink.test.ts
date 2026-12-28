@@ -28,7 +28,7 @@ beforeEach(() => {
 })
 
 describe('a link to an example', () => {
-  it.each([...drawingIds, 'sruja'])('opens the drawing "%s" by the name of its file', async (id) => {
+  it.each([...drawingIds, 'sruja', 'checkout-incident'])('opens the drawing "%s" by the name of its file', async (id) => {
     useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
     const file = JSON.parse((await drawingText(id)) ?? '{}') as {
       nodes: unknown[]

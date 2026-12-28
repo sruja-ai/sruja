@@ -47,47 +47,47 @@
 
     <main id="main" tabindex="-1">
       <section class="hero">
-        <h1>See how your software works. Spot the risks before they ship.</h1>
-        <div class="hero__side">
-          <p>
-            Draw your system as blocks and connections. Sruja asks the questions a careful reviewer would, and your whole
-            team can follow the answers.
-          </p>
+        <div class="intro">
+          <h1>See how your software works. <span>Spot the risks before they ship.</span></h1>
+          <p>Draw your architecture. Sruja spots risks as you connect services and shows you where to fix them.</p>
+        </div>
+
+        <section class="demo" aria-labelledby="demo-title" data-checkout="2">
+          <div class="scene">
+            <div class="demo-head">
+              <h2 id="demo-title">One order. A lost payment reply.</h2>
+              <button id="replay" type="button" hidden>↻ Replay</button>
+            </div>
+            <div class="flow" aria-hidden="true">
+              <b>Checkout</b>
+              <div class="wire"><span>2 retries</span></div>
+              <b>Orders</b>
+              <div class="wire"><span id="retry-label">2 retries</span></div>
+              <b>Payments</b>
+            </div>
+          </div>
+          <div class="review">
+            <div aria-live="polite" aria-atomic="true">
+              <div id="incident" data-orders="2">
+                <p class="total">Up to <strong id="incident-calls">9</strong> calls to Payments</p>
+                <p>If every reply is lost, Checkout and Orders each retry twice. That’s 3 × 3 calls.</p>
+              </div>
+              <div id="fixed" data-orders="0" hidden>
+                <p class="total">Up to <strong id="fixed-calls">3</strong> calls to Payments</p>
+                <p>Checkout retries twice. Orders calls Payments once per attempt. That’s 3 × 1 calls.</p>
+              </div>
+            </div>
+            <div class="tally" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <button class="button" id="retry" type="button" hidden>Turn off retries on Orders</button>
+          </div>
+        </section>
+
+        <div class="hero-actions">
           <div class="actions">
-            <a class="button" href="https://app.sruja.ai/?example=orders">Try an example</a>
+            <a class="button" href="https://app.sruja.ai/?example=checkout-incident">Open this example</a>
             <a class="button button--quiet" href="https://app.sruja.ai/">Draw your own</a>
           </div>
           <p class="note">Free and open source. No account needed to draw.</p>
-        </div>
-      </section>
-
-      <section class="demo" aria-labelledby="demo-title">
-        <div class="demo__words">
-          <h2 id="demo-title">One order. <span id="attempts-words">Nine</span> payment attempts.</h2>
-          <p>
-            A customer clicks Buy and the payment reply gets lost. Checkout tries again, and so does Orders, so the
-            retries multiply. Turn one of them off.
-          </p>
-        </div>
-
-        <div class="flow">
-          <div class="block"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h18M5 4h14l2 5v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9z" /></svg><b>Checkout</b><span>starts the order</span></div>
-          <div class="wire"><span class="wire__label">2 retries</span></div>
-          <div class="block"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" /></svg><b>Orders</b><span>asks for the money</span></div>
-          <div class="wire" id="retry-wire">
-            <button class="switch" id="retry" type="button" role="switch" aria-checked="true" aria-describedby="demo-result">
-              <span class="switch__track" aria-hidden="true"></span><span>Retries <span id="retry-state">on</span></span>
-            </button>
-          </div>
-          <div class="block block--pay"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM3 10h18M7 15h3" /></svg><b>Payments</b><span>called up to <span id="attempts-count">9</span> times</span>
-            <div class="tally" id="tally" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-          </div>
-        </div>
-
-        <div class="question" id="question">
-          <p class="question__state"><span id="question-tag">Question from Sruja</span></p>
-          <p class="question__ask" id="question-ask">What happens when retries stack on retries?</p>
-          <p id="demo-result" aria-live="polite">Checkout makes up to 3 attempts, and Orders makes up to 3 for each one. One click can reach Payments 9 times.</p>
         </div>
       </section>
 

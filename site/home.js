@@ -1,20 +1,62 @@
-/* The retry demonstration: Checkout always makes up to 3 attempts, and Orders makes 3 or 1 for each. */
-const retry = document.getElementById('retry')
 const byId = (id) => document.getElementById(id)
+const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
 
-retry.addEventListener('click', () => {
-  const on = retry.getAttribute('aria-checked') !== 'true'
-  retry.setAttribute('aria-checked', String(on))
-  byId('retry-state').textContent = on ? 'on' : 'off'
-  byId('attempts-words').textContent = on ? 'Nine' : 'Three'
-  byId('attempts-count').textContent = on ? '9' : '3'
-  byId('tally').classList.toggle('tally--few', !on)
-  byId('question').classList.toggle('question--settled', !on)
-  byId('question-tag').textContent = on ? 'Question from Sruja' : 'Settled'
-  byId('demo-result').textContent = on
-    ? 'Checkout makes up to 3 attempts, and Orders makes up to 3 for each one. One click can reach Payments 9 times.'
-    : 'Only Checkout retries now, so one click can reach Payments 3 times at most.'
-})
+function setupCheckout(demo) {
+  const retry = byId('retry')
+  const replay = byId('replay')
+  const incident = byId('incident')
+  const fixed = byId('fixed')
+  const [checkout, orders] = demo.querySelectorAll('.wire')
+  const bars = demo.querySelectorAll('.tally i')
+
+  function stop() {
+    demo.querySelectorAll('.packet').forEach(packet => packet.remove())
+    bars.forEach(bar => bar.getAnimations().forEach(animation => animation.cancel()))
+  }
+
+  function send(wire, delay) {
+    const packet = document.createElement('i')
+    packet.className = 'packet'
+    wire.append(packet)
+    const trip = packet.animate([{ left: '0%', opacity: 1 }, { left: '100%', opacity: 1 }], { delay, duration: 400 })
+    trip.onfinish = () => packet.remove()
+    return delay + 400
+  }
+
+  // The result is always available. Motion only illustrates the three groups of calls.
+  function play() {
+    stop()
+    if (reduced.matches || !demo.animate) return
+    const perOrder = 1 + Number((incident.hidden ? fixed : incident).dataset.orders)
+    for (let i = 0; i <= Number(demo.dataset.checkout); i++) {
+      const arrival = send(checkout, i * 1300)
+      for (let j = 0; j < perOrder; j++) {
+        const delay = send(orders, arrival + j * 220)
+        bars[i * perOrder + j].animate([{ opacity: 0.15 }, { opacity: 1 }], { delay, duration: 180, fill: 'backwards' })
+      }
+    }
+  }
+
+  retry.hidden = false
+  retry.onclick = () => {
+    incident.hidden = !incident.hidden
+    fixed.hidden = !incident.hidden
+    byId('retry-label').textContent = incident.hidden ? '0 retries' : '2 retries'
+    retry.textContent = incident.hidden ? 'Restore retries on Orders' : 'Turn off retries on Orders'
+    play()
+  }
+  replay.onclick = play
+  const syncMotion = () => {
+    stop()
+    replay.hidden = reduced.matches || !demo.animate
+  }
+  reduced.addEventListener('change', syncMotion)
+  syncMotion()
+  play()
+}
+
+const demo = document.querySelector('.demo')
+if (demo) setupCheckout(demo)
 
 /* The share strip: each press shows one more step of the flow the diagram itself records.
    Without this script the whole story is already on the page; the control stays hidden. */
