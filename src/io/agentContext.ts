@@ -249,14 +249,15 @@ export function blockAgentContext(model: Model, packs: readonly PackManifest[], 
 /** The context for an agent about one scenario: its steps in order with the joins they travel, the
     blocks it touches with their owners, the decisions about them and what stands on a guess. Null
     when the drawing holds no such scenario. */
-export function flowAgentContext(model: Model, packs: readonly PackManifest[], flowId: string, above: readonly DiagramAbove[] = []): string | null {
+export function flowAgentContext(model: Model, packs: readonly PackManifest[], flowId: string, above: readonly DiagramAbove[] = [], diagramId?: string): string | null {
   const flow = flowsOf(model).find((one) => one.id === flowId)
   if (!flow) return null
   const nameOf = nameIn(model)
   const lines: string[] = [`Scenario: ${flow.name}`]
   const steps = stepsOf(model, flow)
+  const isRemote = (step: { diagram?: string }) => step.diagram !== undefined && step.diagram !== diagramId
   const stepLines = steps.slice(0, STEP_LIMIT).map((step) => {
-    if (step.diagram !== undefined) return `${step.type}: ${step.caption} (another diagram)`
+    if (isRemote(step)) return `${step.type}: ${step.caption} (another diagram)`
     const edge = step.edge === undefined ? undefined : model.edges.find((one) => one.id === step.edge)
     const travels = edge === undefined ? '' : ` — ${nameOf(edge.from)} -> ${nameOf(edge.to)}${edge.label === undefined ? '' : ` (${edge.label})`}`
     return `${step.type}: ${step.caption}${travels}`
@@ -265,11 +266,11 @@ export function flowAgentContext(model: Model, packs: readonly PackManifest[], f
   section(lines, 'Steps in order', stepLines)
   const involved: string[] = []
   const travels: ModelEdge[] = []
-  if (steps.some(step => step.diagram !== undefined)) {
+  if (steps.some(isRemote)) {
     lines.push('Only step captions are included for other diagrams. Ask for their context and decisions separately.')
   }
   for (const step of steps) {
-    if (step.diagram !== undefined) continue
+    if (isRemote(step)) continue
     const edge = step.edge === undefined ? undefined : model.edges.find((one) => one.id === step.edge)
     if (edge) travels.push(edge)
     for (const at of [...(step.nodes ?? []), ...(step.failedNodes ?? [])]) {

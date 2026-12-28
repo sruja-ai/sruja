@@ -247,11 +247,23 @@ describe('the scenario context for an agent', () => {
     ] },
   ] }
 
+  it('resolves a step naming its own diagram to local blocks and decisions', () => {
+    const local: Model = { ...story, decisions: [{ id: 'd', target: 'api', status: 'accepted', statement: 'Use idempotency keys.' }],
+      flows: [{ id: 'local', name: 'Local', steps: [
+        { id: 's', type: 'process', diagram: 'a', nodes: ['api'], caption: 'Pay' },
+      ] }] }
+    const text = flowAgentContext(local, packs, 'local', [], 'a')
+    expect(text).toContain('Payments API')
+    expect(text).toContain('Use idempotency keys.')
+    expect(text).not.toContain('another diagram')
+    expect(text).not.toContain('Ask for their context')
+  })
+
   it('does not resolve IDs from another diagram against local blocks or connections', () => {
     const other: Model = { ...story, flows: [{ id: 'away', name: 'Remote', steps: [
       { id: 's', type: 'message', diagram: 'child', nodes: ['api'], edge: 'e1', caption: 'Remote payment' },
     ] }] }
-    const text = flowAgentContext(other, packs, 'away')
+    const text = flowAgentContext(other, packs, 'away', [], 'a')
     expect(text).toContain('Remote payment (another diagram)')
     expect(text).toContain('Ask for their context and decisions separately.')
     expect(text).not.toContain('Payments API')

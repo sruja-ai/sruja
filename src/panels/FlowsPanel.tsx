@@ -229,7 +229,7 @@ function FlowEditor({ flowId, away }: { flowId: string; away: boolean }) {
               <CopyAgentContext
                 gather={async () => {
                   const current = await currentAgentContext(model)
-                  return current ? current.context.flowAgentContext(model, useDiagram.getState().packs, flow.id, current.above) : null
+                  return current ? current.context.flowAgentContext(model, useDiagram.getState().packs, flow.id, current.above, openId) : null
                 }}
               />
               <IconButton label="Make a variant: the same steps, then a different ending" onClick={branch}>
