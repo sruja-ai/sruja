@@ -109,6 +109,21 @@ function Session(scope: Scope) {
     })
   }, [active, offer])
 
+  const dialogOpen = confirm || (active && !offer?.owner)
+  useEffect(() => {
+    if (!dialogOpen) return
+    // React Flow handles deletion outside the editor shortcut handler. Keep the
+    // underlying selection safe even if a remote edit briefly leaves focus on body.
+    function guard(event: KeyboardEvent) {
+      if (event.key !== 'Delete' && event.key !== 'Backspace') return
+      if (event.target instanceof Element && event.target.closest('input, textarea, [contenteditable="true"]')) return
+      event.preventDefault()
+      event.stopPropagation()
+    }
+    window.addEventListener('keydown', guard, true)
+    return () => window.removeEventListener('keydown', guard, true)
+  }, [dialogOpen])
+
   if (!offer) return null
   function begin(choice: Offer) {
     setConfirm(false)

@@ -119,9 +119,9 @@ jobs:
           VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
           VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
           VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
-          # Shows Team discussion where it is 1. The share service must accept feedback first (server/README.md).
           # Live view also requires the service capability and the WebSocket origin in firebase.json.
           VITE_LIVE_SESSIONS: ${{ vars.VITE_LIVE_SESSIONS }}
+          # Shows Team discussion where it is 1. The share service must accept feedback first (server/README.md).
           VITE_TEAM_DISCUSSION: ${{ vars.VITE_TEAM_DISCUSSION }}
           # Shows the discussions that wait for a person where it is 1. It needs the switch above, and notices on in the share service.
           VITE_DISCUSSION_NOTICES: ${{ vars.VITE_DISCUSSION_NOTICES }}
