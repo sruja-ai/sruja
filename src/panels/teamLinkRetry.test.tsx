@@ -127,26 +127,22 @@ it('says so when the sign-in cannot be refreshed, and makes the team link on a s
 it('offers the named choice only once the service has answered, and makes no link before it has', async () => {
   const who = { uid: 'one', email: 'ana@acme.example', hd: 'acme.example' }
   const idToken = vi.fn(async (): Promise<string | null> => 'token')
-  const listeners = new Set<(heard: typeof who | null) => void>()
   firebaseAuthIs({
     ...originalAuth,
     available: true,
     idToken,
     current: () => who,
     // The real sign-in announces who is in the moment it is heard, so the sheet knows at once.
-    whenChanged: (heard) => { listeners.add(heard); heard(who); return () => void listeners.delete(heard) },
+    whenChanged: (heard) => { heard(who); return () => {} },
   })
-  // The service's answer is held back, so the ask stands while a fast hand reaches for the choice.
-  const answer = () => Response.json({ turnstile: null, maxBytes: 500_000, days: 90, hooks: [] })
-  let held: Promise<Response> | null = null
-  const releasers: (() => void)[] = []
+  // The service's answer is held back, so the ask — every ask that is not a make — stands on it until it is let go.
+  let openTheAnswer: (() => void) | null = null
+  const held = new Promise<Response>((done) => {
+    openTheAnswer = () => done(Response.json({ turnstile: null, maxBytes: 500_000, days: 90, hooks: [] }))
+  })
   const sent = vi.fn(async (_url: unknown, init?: RequestInit) => {
     if (init?.method === 'PUT') return Response.json({ id: 'abcdefghij123456', expiresAt: '2099-01-01T00:00:00.000Z', version: 1 })
-    if (held === null) {
-      held = new Promise<Response>((done) => { releasers.push(() => done(answer())) })
-      return held
-    }
-    return answer()
+    return held
   })
   shareFetchIs(sent)
   const putBodies = () => sent.mock.calls.filter(([, init]) => init?.method === 'PUT').map(([, init]) => JSON.parse(String(init?.body)))
@@ -169,7 +165,7 @@ it('offers the named choice only once the service has answered, and makes no lin
   expect(putBodies()).toHaveLength(0)
 
   // The answer lands. The choice opens: team, the people named, a draft, and the make goes to the link they named.
-  releasers[0]?.()
+  openTheAnswer!()
   await vi.waitFor(() => { expect(drawSheet().sheet.check).toBe('none') }, { timeout: 2000 })
   const answered = drawSheet()
   expect(answered.sheet.check).toBe('none')
