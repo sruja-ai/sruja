@@ -3,7 +3,7 @@ import type { ReactFlowInstance } from '@xyflow/react'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { fitWhole, fitLinkedBlock, fitZoomOfWhole, followFromOpening, inCanvas, keepWhole, putViewBack, revealTarget, shiftToShow, showBlock, showMoved, withoutZoomingIn, lookAtBlocks, READABLE_FIT } from './focus.ts'
+import { diagramWhollyInView, fitWhole, fitLinkedBlock, fitZoomOfWhole, followFromOpening, inCanvas, keepWhole, putViewBack, revealTarget, shiftToShow, showBlock, showMoved, withoutZoomingIn, lookAtBlocks, READABLE_FIT } from './focus.ts'
 
 describe('moving the view to show a block', () => {
   // A canvas 900 by 822, and a block 200 by 64 at a given corner.
@@ -455,5 +455,39 @@ describe('bringing the block of a deep link into readable view on a phone', () =
     expect(y + 200 * zoom).toBeGreaterThanOrEqual(80 - 1)
     expect(y + 264 * zoom).toBeLessThanOrEqual(700 - 80 + 1)
     expect(zoom).toBeLessThanOrEqual(1)
+  })
+})
+
+describe('checking whether the whole diagram lies inside the canvas', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  const canvasWith = (size: { w: number; h: number } | null, nodes: string[], bounds: { x: number; y: number; width: number; height: number }, current = { x: 0, y: 0, zoom: 0.6 }) => {
+    vi.stubGlobal('document', { querySelector: (selector: string) => (selector === '.react-flow' && size ? { clientWidth: size.w, clientHeight: size.h } : null) })
+    return {
+      getNodes: () => nodes.map((id) => ({ id })),
+      getNodesBounds: () => bounds,
+      getViewport: () => current,
+    } as unknown as ReactFlowInstance
+  }
+
+  it('is true when every block sits inside the canvas edges even without fit padding', () => {
+    // 2272 wide at 0.6 is 1363.2px, inside a 1440px canvas (31.2px inset left), though fitZoomOfWhole with 80px padding is below 0.6.
+    const flow = canvasWith({ w: 1440, h: 773 }, ['a', 'b'], { x: 0, y: 0, width: 2272, height: 420 }, { x: 31.2, y: 260.8, zoom: 0.6 })
+    expect(diagramWhollyInView(flow)).toBe(true)
+  })
+
+  it('is false when a block reaches past a canvas edge at the current viewport', () => {
+    const flow = canvasWith({ w: 1176, h: 773 }, ['a', 'b'], { x: 0, y: 0, width: 2272, height: 420 }, { x: -12, y: 187.3, zoom: 0.6 })
+    expect(diagramWhollyInView(flow)).toBe(false)
+  })
+
+  it('checks the explicit viewport passed from a completed move rather than a stale one', () => {
+    const flow = canvasWith({ w: 1176, h: 773 }, ['a', 'b'], { x: 0, y: 0, width: 2272, height: 420 }, { x: -12, y: 187.3, zoom: 0.6 })
+    expect(diagramWhollyInView(flow, { x: 74, y: 216, zoom: 0.45 })).toBe(true)
+  })
+
+  it('is true when there is no canvas element or nothing is drawn', () => {
+    expect(diagramWhollyInView(canvasWith(null, ['a'], { x: 0, y: 0, width: 2272, height: 420 }))).toBe(true)
+    expect(diagramWhollyInView(canvasWith({ w: 1176, h: 773 }, [], { x: 0, y: 0, width: 0, height: 0 }))).toBe(true)
   })
 })

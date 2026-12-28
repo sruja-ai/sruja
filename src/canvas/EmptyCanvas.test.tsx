@@ -112,6 +112,7 @@ describe('the empty canvas', () => {
     const html = draw()
 
     expect(html).toContain('Sample diagrams')
+    expect(html).toContain('href="https://sruja.ai/examples/"')
     expect(html).toContain('Orders on AWS')
     expect(html).toContain('Orders on Azure')
     expect(html).toContain('Booking service, inside')
