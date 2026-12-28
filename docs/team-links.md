@@ -3,7 +3,7 @@
 In **Share**, choose **My team**, then choose who can open the link.
 
 - **Everyone in my Workspace** is the default. Anyone signed in to your Workspace can open the link.
-- **Only people I name** starts with you alone. In **Link settings**, add readers by their Workspace email. Accepted publishers can also open the link. Forwarding it gives nobody new access.
+- **Only people I name** starts with you alone. Enter Workspace emails under **Add members by email**, choose **Make the link**, then confirm the readers in **Share**. No email is sent — copy and send the link yourself. You can also search current named readers and publishers (pending vs accepted) and add readers directly in **Share**, or manage removal and roles in **Link settings**. Accepted publishers can also open the link. Review assignment is separate from publishing rights. Forwarding it gives nobody new access.
 
 The owner can change this choice under **Who can open it** in **Link settings**. Both choices keep the reader list. Opening the link to everyone asks for confirmation because they’ll see earlier versions too. Listing a link in the Workspace directory never changes who can open it.
 
