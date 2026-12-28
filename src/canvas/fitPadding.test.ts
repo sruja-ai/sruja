@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useUi } from '../state/ui.ts'
 import { shiftToShow, withFootRoom } from './focus.ts'
 import { standAtTheSide, standOf } from './overlays.ts'
-import { roomAtTheFoot, roomAtTheSide, roomForWindow, roomTrimmedTo } from './fitPadding.ts'
+import { headRoom, roomAtTheFoot, roomAtTheSide, roomForWindow, roomTrimmedTo } from './fitPadding.ts'
 
 describe('room at the foot of the canvas', () => {
   afterEach(() => {
@@ -121,6 +121,15 @@ describe('room at the side of the canvas', () => {
     // The same canvas and block as above, with the panel's room taken off the width a pan keeps to:
     // a block past 751 - 300 - 80 = 371 is brought back in from there, not from the covered edge.
     expect(shiftToShow({ x: 500, y: 300, w: 200, h: 64 }, { w: 751 - 300, h: 715 }, 80)).toEqual({ x: -329, y: 0 })
+  })
+})
+
+describe('the room at the head of the canvas', () => {
+  it('is the one number a fit asks for on every side, or the top of the sides it asks for one by one', () => {
+    expect(headRoom(80)).toBe(80)
+    expect(headRoom({ top: 56, right: 16, bottom: 164, left: 16 })).toBe(56)
+    expect(headRoom({ top: '64px', right: 80, bottom: 260, left: 80 })).toBe(64)
+    expect(headRoom(undefined)).toBe(0)
   })
 })
 

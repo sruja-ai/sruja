@@ -8,10 +8,11 @@ import './present.css'
 import { EmptyCanvas } from './EmptyCanvas.tsx'
 import { useDiagrams } from '../state/diagrams.ts'
 import { cameraTime, stepPresentation } from '../state/playback.ts'
-import { diagramWhollyInView, fitViewNow, firstFitOptions, fitLinkedBlock, fitZoomOfWhole, followFromOpening, keepWhole, lookAtBlocks, putViewBack, showBlock, START_VIEW, ZOOM_LIMITS, READABLE_FIT } from './focus.ts'
+import { diagramWhollyInView, fitViewNow, firstFitOptions, fitLinkedBlock, fitZoomOfWhole, followFromOpening, keepWhole, lookAtBlocks, putViewBack, showBlock, showFromTheTop, START_VIEW, ZOOM_LIMITS, READABLE_FIT } from './focus.ts'
 import { requestedDiagramOnArrival, markOverviewLanding, phoneOpensOnOverview, visitOverview } from '../state/overviewNavigation.ts'
 import { compactReviewWindow, useHighContrast } from '../state/layout.ts'
 import { focusBlock } from './focusedItem.ts'
+import { markChromeOverContent } from './chromeOverContent.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { BlockFocusPill } from './BlockFocusPill.tsx'
@@ -168,6 +169,10 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       if (compactReviewWindow() && linked !== undefined) fitLinkedBlock(flow, linked)
       else if (ui.presenting === null && (!compactReviewWindow() || linkedPhone)) {
         if (compactReviewWindow()) fitViewNow(flow, firstFitOptions(false, false))
+        // On a desk the fit stopped at the readable line, and the top of the drawing went under the Add button and the way
+        // into a talk. The fit itself lands a frame or two from now, so the same fit is asked for once more, and the top of
+        // the drawing comes back under their reach once it has.
+        else if (!diagramWhollyInView(flow)) void Promise.resolve(flow.fitView(firstFitOptions(false))).then(() => showFromTheTop(flow))
         if (!diagramWhollyInView(flow)) setFitAllShown(true)
       }
     })
@@ -190,12 +195,22 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       if (useUi.getState().presenting) return
       if (useUi.getState().viewFollows) keepWhole(flow, before, cameraTime(250))
       setFitAllShown((shown) => (shown && diagramWhollyInView(flow) ? false : shown))
+      markChromeOverContent(canvas)
     })
     observer.observe(canvas)
     return () => observer.disconnect()
   }, [flow])
 
   const applyZoom = useZoomDetail(surface, labelOverlay, flow, nodes, blockFocused, setZoomedOut)
+
+  // The controls standing over the canvas stand back over the drawing once it is on show, and again whenever it changes.
+  useEffect(() => {
+    if (measuring) return
+    const frame = requestAnimationFrame(() => {
+      if (surface.current) markChromeOverContent(surface.current)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [measuring, nodes])
 
   const { moving, onMoveEnd: keepMoveEnd } = useKeptView(leaveWhole, onViewportChange)
 
@@ -218,6 +233,8 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       if (useUi.getState().presenting === null) {
         setFitAllShown((shown) => (shown && diagramWhollyInView(flow, next) ? false : shown))
       }
+      // Once the view has settled, the controls standing over the canvas stand back where it has put the drawing under them.
+      if (surface.current && !surface.current.hasAttribute('data-measuring')) markChromeOverContent(surface.current)
     },
     [keepMoveEnd, applyZoom, flow],
   )
