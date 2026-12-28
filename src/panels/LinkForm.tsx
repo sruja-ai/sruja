@@ -1,5 +1,5 @@
 import { ArrowUpDown } from 'lucide-react'
-import type { CSSProperties } from 'react'
+import { Suspense, type CSSProperties } from 'react'
 import { useReactFlow } from '@xyflow/react'
 import { revealTarget } from '../canvas/focus.ts'
 import { requestRemoval } from '../canvas/remove.ts'
@@ -24,6 +24,9 @@ import type { FieldState } from './fields.tsx'
 import { IconButton } from './IconButton.tsx'
 import { DeleteButton } from './DeleteButton.tsx'
 import { isSet } from './shared.ts'
+import { lazyPart } from './lazyPart.ts'
+
+const SlowDependency = lazyPart(() => import('./SlowDependency.tsx').then(part => ({ default: part.SlowDependency })))
 
 export function LinkForm({ id }: { id: string }) {
   const reviewField = useUi(state => state.reviewField)
@@ -75,6 +78,9 @@ export function LinkForm({ id }: { id: string }) {
       </header>
 
       <OpenQuestions targetId={id} />
+      <Suspense fallback={null}>
+        <SlowDependency key={id} edge={edge} route={[nameOf(edge.from), nameOf(edge.to)].join(' → ')} />
+      </Suspense>
       {edge.evidence?.[''] && <EvidenceLine entry={edge.evidence['']} what="the connection itself" onConfirm={() => confirmEvidence(id, '')} />}
       <FormSection title="Joins">
         <div className="link-ends">
