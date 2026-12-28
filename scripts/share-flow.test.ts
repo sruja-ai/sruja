@@ -49,8 +49,9 @@ describe('the share strip matches the diagram the product keeps', () => {
   })
 
   it('sends the curious visitor into the present-mode talk', () => {
-    expect(strip()).toContain('href="https://app.sruja.ai/?example=sruja&amp;present=1"')
-    expect(strip()).toContain('Go through the full diagram in Sruja')
+    expect(page).toContain('href="https://app.sruja.ai/?example=sruja">Explore the diagram')
+    expect(page).toContain('href="https://app.sruja.ai/?example=sruja&amp;present=1">Play the walkthrough')
+    expect(strip()).toContain('https://github.com/sruja-ai/sruja/blob/main/architecture/system.json')
   })
 
   it('reads whole without JS, and reveals its control only by script', () => {

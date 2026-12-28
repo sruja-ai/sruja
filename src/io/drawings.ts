@@ -23,6 +23,8 @@ export async function drawingText(id: string): Promise<string | null> {
   // The name comes from a link, and is held to the words these files are called by before it picks one: a name of
   // other words is not a drawing here, whatever it reads like.
   if (!IS_A_FILE_NAME.test(id)) return null
+  // The homepage links to the same incident used by the CLI walkthrough.
+  if (id === 'checkout-incident') return (await import('../../docs/examples/checkout-incident.json?raw')).default
   const file = id === OWN_ARCHITECTURE ? ownArchitecture['../../architecture/system.json'] : files[`../../examples/${id}.json`]
   if (!file) return null
   return JSON.stringify(await file())
