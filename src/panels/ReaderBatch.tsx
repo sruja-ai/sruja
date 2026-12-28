@@ -4,11 +4,11 @@ import { useId, useRef, useState } from 'react'
 import type { LinkAccessChange } from '../io/linkAccess.ts'
 import { previewReaders } from './readerPreview.ts'
 
-export function ReaderBatch({ readers, busy, change, personal, hasGithub = false, draft, failed = false }: {
+export function ReaderBatch({ readers, busy, change, personal, hasGithub = false, draft, refused = false }: {
   /** In Share, show the form inline with the addresses entered before link creation. */
   draft?: string
-  /** True when the last access request returned an error, so unconfirmed text is kept instead of cleared as added. */
-  failed?: boolean
+  /** True when the last access request was refused, so unconfirmed text is kept instead of cleared as added. */
+  refused?: boolean
   personal?: boolean
   /** Whether readers can also sign in with GitHub. */
   hasGithub?: boolean
@@ -23,7 +23,7 @@ export function ReaderBatch({ readers, busy, change, personal, hasGithub = false
   const [addedCount, setAddedCount] = useState(0)
   const account = firebaseAuth().current()
   const { emails, invalid, skipped, overflow } = previewReaders(text, readers, account?.email, personal ? null : account?.hd)
-  if (submitted && !busy && failed) {
+  if (submitted && !busy && refused) {
     setSubmitted(false)
     setAddedCount(0)
   } else if (submitted && text && !emails.length && !busy) {

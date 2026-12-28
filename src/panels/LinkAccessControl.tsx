@@ -180,7 +180,7 @@ export function LinkAccessControl({ state, sectionRef, onManage, readerEmails }:
         <>
           {hasShareRoster(access.owned) && <ShareRoster owned={access.owned} />}
           {access.owned.audience === 'named' && (
-            <ReaderBatch personal={access.owned.personalTeam} hasGithub={hasGithub} readers={access.owned.readers} busy={busy} failed={Boolean(trouble)} change={change} draft={readerEmails ?? ''} />
+            <ReaderBatch personal={access.owned.personalTeam} hasGithub={hasGithub} readers={access.owned.readers} busy={busy} refused={Boolean(trouble)} change={change} draft={readerEmails ?? ''} />
           )}
         </>
       )}
