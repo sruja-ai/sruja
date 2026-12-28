@@ -1012,6 +1012,18 @@ button.block__badge {
   pointer-events: none;
 }
 
+/* The connection just made is lit for a moment, so the eye finds where the new line went. */
+.link.is-flash {
+  animation: link-flash 1.2s var(--ease);
+}
+
+@keyframes link-flash {
+  0%, 60% {
+    stroke: var(--accent);
+    stroke-width: calc(var(--link-width) + 1px);
+  }
+}
+
 /* The mask that cuts the lines of connections under the words on them. It draws nothing itself. */
 .canvas__words {
   position: absolute;
