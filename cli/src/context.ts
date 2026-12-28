@@ -283,8 +283,13 @@ export async function systemContext(args: ContextArgs, registry: Registry) {
     for (const { top, members } of systemsOf(drawings)) for (const d of members) d.systemId = top.id
   }
   const { warnings } = result
+  // A context read covers one file: project links to other documents are not followed here, so a file
+  // that declares any says once that what they point at stays unknown.
+  const hasProjectLinks = isRecord(raw) && Array.isArray(raw.projectLinks) && raw.projectLinks.length > 0
   const records = select(drawings, args, registry)
   function* withWarnings() {
+    // Said first, so a page full of parser warnings cannot push it past the first page.
+    if (hasProjectLinks) yield { kind: 'warning', message: 'linked files were not read: external dependencies remain unknown' }
     for (const message of warnings) {
       // Parser messages may quote a full user-supplied string. Keep the next record reachable.
       const truncated = message.length > 1024
