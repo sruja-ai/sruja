@@ -1,14 +1,13 @@
-import { runRules } from '../src/rules/engine.ts'
-import { readFileSync } from 'node:fs'
+import { runRules } from '../rules/engine.ts'
+import page from '../../site/index.html?raw'
 import { expect, it } from 'vitest'
-import incident from '../docs/examples/checkout-incident.json?raw'
-import fixed from '../docs/examples/checkout-fixed.json?raw'
-import { drawingText } from '../src/io/drawings.ts'
-import { importDiagram } from '../src/io/importExport.ts'
-import { checkedDraft, consequences, diagramProposal } from '../src/io/proposedChange.ts'
-import { core } from '../src/packs/core/manifest.ts'
+import incident from '../../docs/examples/checkout-incident.json?raw'
+import fixed from '../../docs/examples/checkout-fixed.json?raw'
+import { drawingText } from './drawings.ts'
+import { importDiagram } from './importExport.ts'
+import { checkedDraft, consequences, diagramProposal } from './proposedChange.ts'
+import { core } from '../packs/core/manifest.ts'
 
-const page = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8')
 
 it('opens the same checkout incident as the homepage', async () => {
   const id = page.match(/href="https:\/\/app\.sruja\.ai\/\?example=([^"]+)"/)?.[1]
