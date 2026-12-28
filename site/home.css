@@ -41,6 +41,7 @@ img { display: block; max-width: 100%; height: auto; }
 a { color: var(--indigo-deep); text-underline-offset: 0.2em; }
 
 .skip { position: absolute; left: -999px; top: 8px; z-index: 5; padding: 10px 16px; border-radius: 8px; background: var(--ink); color: #fff; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 .skip:focus { left: 8px; }
 main:focus { outline: none; }
 
@@ -198,8 +199,8 @@ button { font: inherit; cursor: pointer; }
 .tools summary { display: inline-flex; align-items: center; min-height: 44px; cursor: pointer; font-weight: 600; color: var(--indigo-deep); padding-block: 6px; }
 .textlink { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 0; font-weight: 600; }
 .terminal-wrap { position: relative; margin: 14px 0 8px; }
-.terminal { margin: 0; padding: 18px 84px 18px 18px; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 10px; color: white; background: var(--ink); font: 0.92rem/1.5 ui-monospace, monospace; }
-.copy-btn { position: absolute; top: 8px; right: 8px; min-height: 36px; padding: 0 12px; border: 1px solid #4d5075; border-radius: 8px; background: #262745; color: #fff; font: 600 0.82rem var(--body); cursor: pointer; }
+.terminal { margin: 0; min-height: 60px; padding: 18px 96px 18px 18px; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 10px; color: white; background: var(--ink); font: 0.92rem/1.5 ui-monospace, monospace; }
+.copy-btn { position: absolute; top: 50%; right: 8px; transform: translateY(-50%); min-height: 44px; min-width: 44px; padding: 0 14px; border: 1px solid #4d5075; border-radius: 8px; background: #262745; color: #fff; font: 600 0.85rem var(--body); cursor: pointer; }
 .copy-btn:hover { background: var(--indigo); border-color: var(--indigo); }
 .start { background: var(--indigo); color: white; display: flex; flex-wrap: wrap; gap: 24px; justify-content: space-between; align-items: center; padding: clamp(40px, 5vw, 72px) var(--edge); }
 .start p { margin-top: 14px; max-width: 62ch; }

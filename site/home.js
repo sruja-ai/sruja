@@ -211,15 +211,28 @@ for (const wrap of document.querySelectorAll('.terminal-wrap')) {
   btn.className = 'copy-btn'
   btn.textContent = 'Copy'
   btn.setAttribute('aria-label', 'Copy command')
+  const status = document.createElement('span')
+  status.className = 'sr-only'
+  status.setAttribute('role', 'status')
+  status.setAttribute('aria-live', 'polite')
   let resetTimer
-  btn.onclick = () => {
-    navigator.clipboard.writeText(code.textContent.trim()).then(() => {
-      btn.textContent = 'Copied'
-      clearTimeout(resetTimer)
-      resetTimer = setTimeout(() => { btn.textContent = 'Copy' }, 1800)
-    }).catch(() => {
-      btn.textContent = 'Failed'
-    })
+  const announce = (label, message) => {
+    btn.textContent = label
+    btn.setAttribute('aria-label', message)
+    status.textContent = ''
+    requestAnimationFrame(() => { status.textContent = message })
+    clearTimeout(resetTimer)
+    resetTimer = setTimeout(() => {
+      btn.textContent = 'Copy'
+      btn.setAttribute('aria-label', 'Copy command')
+      status.textContent = ''
+    }, 1800)
   }
-  wrap.append(btn)
+  btn.onclick = () => {
+    navigator.clipboard.writeText(code.textContent.trim()).then(
+      () => announce('Copied', 'Command copied'),
+      () => announce('Failed', 'Could not copy command'),
+    )
+  }
+  wrap.append(btn, status)
 }

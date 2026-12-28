@@ -257,9 +257,11 @@ export async function openExampleLink(link: ExampleLink, { asked = false, confir
   }
   const where = await openExample(found)
   if (where === 'refused') return 'refused'
-  // An explicit `&review=1` link opens the Review tab and risk marks so arriving visitors see the promised warning.
-  if (link.review && !found.model.challenge && (where === 'in place' || where === 'new')) {
-    useUi.getState().setTab('review')
+  // Opening `checkout-incident` or an explicit `&review=1` link enables Review for this landing only,
+  // without overwriting the user's saved review-marks preference in storage.
+  const showReview = Boolean(link.review || link.id === 'checkout-incident') && !found.model.challenge
+  if (showReview && (where === 'in place' || where === 'new')) {
+    useUi.setState({ tab: 'review', reviewMarks: true, reviewMarksFromLink: true, reviewField: undefined })
   }
   // The link may name one diagram of the example and one block on it (`&d=`, `&b=`): land there, or at the top with a
   // short message when they are not in the file (spec 19, N.2b).
@@ -272,8 +274,9 @@ export async function openExampleLink(link: ExampleLink, { asked = false, confir
       if (id !== useDiagrams.getState().id) await useDiagrams.getState().open(id)
       if (link.block) {
         const model = useDiagram.getState().model
-        if (model.nodes.some((node) => node.id === link.block)) useUi.getState().select({ nodes: [link.block] })
-        else useUi.getState().toast('info', 'That block is not in the diagram the link named.')
+        if (model.nodes.some((node) => node.id === link.block)) {
+          useUi.getState().select({ nodes: [link.block] }, showReview ? { keepTab: true } : undefined)
+        } else useUi.getState().toast('info', 'That block is not in the diagram the link named.')
       }
     } else {
       useUi.getState().toast('info', 'That diagram is not in the example the link opened.')
