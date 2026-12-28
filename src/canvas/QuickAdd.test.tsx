@@ -99,14 +99,11 @@ function findOptions(calls: readonly MockElement[]) {
   return calls.filter((call) => call.tag === 'li' && call.props.role === 'option').map((call) => call.props as {
     id: string
     draggable: boolean
+    onClick: () => void
     'aria-selected': boolean
     onDragStart: (event: { preventDefault: () => void; dataTransfer: { setData: (t: string, v: string) => void; effectAllowed: string } }) => void
     onDragEnd: (event: { dataTransfer: { dropEffect: string } }) => void
   })
-}
-
-function findButtons(calls: readonly MockElement[]) {
-  return calls.filter((call) => call.tag === 'button').map((call) => call.props as { onClick: () => void; title?: string })
 }
 
 describe('QuickAdd', () => {
@@ -175,6 +172,7 @@ describe('QuickAdd', () => {
     const options = findOptions(first.calls)
     const expectedCount = (core.palette?.filter((e) => !e.baseOnly).length ?? 0) + 1
     expect(options).toHaveLength(expectedCount)
+    expect(first.html.split('role="listbox"')[1]?.split('</ul>')[0]).not.toContain('<button')
     expect(first.html).toContain('Billing ledger')
     expect(first.html).toContain('Custom')
 
@@ -259,7 +257,7 @@ describe('QuickAdd', () => {
     const emptyView = renderQuickAdd()
     expect(useUi.getState().quickAdd).toBe(emptyReq)
 
-    findButtons(emptyView.calls)[0]!.onClick()
+    findOptions(emptyView.calls)[0]!.onClick()
     expect(useUi.getState().viewOnly).toBe(false)
     expect(useDiagram.getState().model.nodes.length).toBe(2)
   })

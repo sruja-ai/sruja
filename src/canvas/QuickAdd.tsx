@@ -285,21 +285,22 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
               key={entry.type}
               id={`quick-add-option-${index}`}
               role="option"
+              className={index === safeActive ? 'quick-add__option is-active' : 'quick-add__option'}
+              title={entry.description}
               aria-selected={index === safeActive}
+              onClick={() => choose(entry)}
               draggable={!request.connectFrom}
               onPointerEnter={() => setActive(index)}
               onDragStart={(event) => onDragStart(event, entry)}
               onDragEnd={(event) => onDragEnd(event, entry)}
             >
-              <button type="button" className={index === safeActive ? 'quick-add__option is-active' : 'quick-add__option'} onClick={() => choose(entry)} title={entry.description}>
-                <span className="quick-add__icon" style={{ '--block': entry.colour } as CSSProperties}>
-                  <BlockIcon icon={iconOf(packs, entry.type)} size={16} />
-                </span>
-                <span className="quick-add__text">
-                  <span className="quick-add__label">{entry.label}</span>
-                  <span className="quick-add__category">{entry.category}</span>
-                </span>
-              </button>
+              <span className="quick-add__icon" style={{ '--block': entry.colour } as CSSProperties}>
+                <BlockIcon icon={iconOf(packs, entry.type)} size={16} />
+              </span>
+              <span className="quick-add__text">
+                <span className="quick-add__label">{entry.label}</span>
+                <span className="quick-add__category">{entry.category}</span>
+              </span>
             </li>
           ))}
         </ul>
