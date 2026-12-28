@@ -45,7 +45,10 @@ function markedElement(base: ModelNode | ModelEdge | undefined, proposed: Record
   if (base === undefined) return { ...next, evidence: { '': marker(id, '') } }
 
   const props = isRecord(proposed.props) ? proposed.props : {}
-  const evidence: Record<string, Evidence> = {}
+  const evidence: Record<string, Evidence> = Object.create(null)
+  for (const key of Object.keys(props)) {
+    if (!same(base.props[key], props[key])) evidence[key] = marker(id, key)
+  }
   let question = 1
   for (const [key, entry] of Object.entries(base.evidence ?? {})) {
     if (designQuestionKey(key) && entry.certainty) {
@@ -58,23 +61,17 @@ function markedElement(base: ModelNode | ModelEdge | undefined, proposed: Record
     } else if (key === '') {
       // The block or connection itself: kept while nothing about its shape changed.
       if (level.every((field) => same(base[field as keyof typeof base], proposed[field]))) evidence[key] = entry
+    } else if (entry.certainty || entry.reviewHistory) {
+      // An investigation survives even when its value is still missing. A retry
+      // verification also belongs to the particular route that was checked.
+      const rerouted = key === 'retries' && 'from' in base && (base.from !== proposed.from || base.to !== proposed.to)
+      evidence[key] = !rerouted && same(base.props[key], props[key]) ? entry : {
+        ...(evidence[key] ?? marker(id, key)), certainty: props[key] == null ? 'unknown' : 'assumed',
+        ...(entry.reviewHistory && { reviewHistory: entry.reviewHistory }),
+      }
     } else if (props[key] !== undefined && same(base.props[key], props[key])) {
       evidence[key] = entry
     }
-  }
-  for (const key of new Set([...Object.keys(base.props), ...Object.keys(props)])) {
-    // A property taken away is not a guess to confirm: it is gone.
-    if (props[key] === undefined) continue
-    if (!same(base.props[key], props[key])) evidence[key] = marker(id, key)
-  }
-  // A proposal can change a retry count, but cannot replace the author's investigation.
-  const previous = base.evidence?.retries
-  if ('from' in base && previous?.certainty) {
-    const changed = !same(base.props.retries, props.retries) || base.from !== proposed.from || base.to !== proposed.to
-    evidence.retries = changed ? {
-      ...marker(id, 'retries'), certainty: props.retries == null ? 'unknown' : 'assumed',
-      ...(previous.reviewHistory && { reviewHistory: previous.reviewHistory }),
-    } : previous
   }
   if (level.some((field) => !same(base[field as keyof typeof base], proposed[field]))) evidence[''] = marker(id, '')
   if (Object.keys(evidence).length > 0) next.evidence = evidence
