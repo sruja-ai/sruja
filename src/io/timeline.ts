@@ -294,6 +294,16 @@ export function diffTimelineRevisions(
   if (counts.removed > 0) parts.push(`${counts.removed} removed`)
   if (counts.renamed > 0) parts.push(`${counts.renamed} renamed`)
   if (counts.changed > 0) parts.push(`${counts.changed} changed`)
+  const afterNodeIds = new Set(after.nodes.map((node) => node.id))
+  const layoutChanged = before.nodes.some((node) => {
+    if (!afterNodeIds.has(node.id)) return false
+    const previous = before.layout[node.id]
+    const next = after.layout[node.id]
+    return previous !== undefined && next !== undefined && (
+      previous.x !== next.x || previous.y !== next.y || previous.w !== next.w || previous.h !== next.h
+    )
+  })
+  if (layoutChanged) parts.push('Layout changed')
   const summaryText = parts.length === 0 ? 'No structural changes between these revisions.' : parts.join(', ')
 
   const changedIds = new Set(items.map((item) => item.id))
