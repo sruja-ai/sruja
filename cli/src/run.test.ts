@@ -881,6 +881,38 @@ describe('sruja on the command line', () => {
       await rm(project, { recursive: true, force: true })
     }
   })
+
+  it('names --ask in the usage text, takes only codex and only with --project, and passes it with --link to the editor check', async () => {
+    const { io, out } = recorder()
+    expect(await runCli(['--help'], io)).toBe(0)
+    expect(out.join('\n')).toContain('--ask codex')
+
+    const project = await mkdtemp(join(tmpdir(), 'sruja-mcp-ask-'))
+    try {
+      await mkdir(join(project, 'architecture'))
+      const file = join(project, 'architecture', 'system.json')
+      await writeFile(file, JSON.stringify(ADVISORY))
+      // A client it does not have, none named, twice, without a project, or with --allow instead.
+      for (const args of [
+        ['mcp', '--project', project, '--ask'],
+        ['mcp', '--project', project, '--ask', 'claude'],
+        ['mcp', '--project', project, '--ask', 'codex', '--ask', 'codex'],
+        ['mcp', '--ask', 'codex'],
+        ['mcp', '--allow', dir, '--ask', 'codex'],
+      ]) {
+        const { io, err } = recorder()
+        expect(await runCli(args, io), args.join(' ')).toBe(2)
+        expect(err.length, args.join(' ')).toBeGreaterThan(0)
+      }
+      // Accepted with --project, and the client is only made where a link starts: from a checkout that fails, as --link does, on the missing editor.
+      const accepted = recorder()
+      expect(await runCli(['mcp', '--project', project, '--link', file, '--ask', 'codex'], accepted.io)).toBe(2)
+      expect(accepted.err.join('\n')).toContain('packed command')
+      expect(accepted.err.join('\n')).not.toContain('--ask')
+    } finally {
+      await rm(project, { recursive: true, force: true })
+    }
+  })
   it('locks applied policies independently of new violations and reports edited IDs', async () => {
     const rule = { id: 'owner', appliesTo: ['database'], severity: 'warn', question: 'Who owns this?', why: 'Route incidents.', when: { prop: 'owner', isEmpty: true } }
     const policy = { schemaVersion: 1, id: 'risk', name: 'Risk', version: '1', maintainer: 'Security', description: '', rules: [rule] }

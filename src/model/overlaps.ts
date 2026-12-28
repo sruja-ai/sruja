@@ -116,6 +116,24 @@ export function clearAt(model: Model, at: Point, size: { w: number; h: number },
   return below - at.y <= at.y - above ? { x: at.x, y: below } : { x: at.x, y: above }
 }
 
+// A detail frame is a container, not an obstacle. Try the first row, then the
+// space below each occupied row. Leave room for the title and connection handles.
+export function spaceInFrame(model: Model, frameId: string, size: { w: number; h: number }): Point | undefined {
+  const placed = onCanvas(model)
+  const frame = placed.find((item) => item.id === frameId)
+  if (!frame || frame.locked) return undefined
+  const { x, y, w, h } = frame.rect
+  if (size.w + 2 * CLEARANCE > w) return undefined
+  const occupied = placed.filter((item) => item !== frame && shareCanvas(item.rect, frame.rect))
+  const rows = [y + ROW_GAP, ...occupied.map(({ rect }) => rect.y + rect.h + ROW_GAP)]
+  for (const top of rows.sort((a, b) => a - b)) {
+    if (top < y + ROW_GAP || top + size.h + CLEARANCE > y + h) continue
+    const at = { x: x + (w - size.w) / 2, y: top }
+    if (!occupied.some((item) => shareCanvas(grown({ ...at, ...size }, CLEARANCE), item.rect))) return at
+  }
+  return undefined
+}
+
 /**
  * Where a new block of a type goes to sit beside another: to its right on the same row, or further
  * down or up when something is already there. Nothing when the block is not in the diagram.

@@ -6,6 +6,7 @@ import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
+import { AgentAsk } from './AgentAsk.tsx'
 import { ProposalReview } from './ProposedChange.tsx'
 import { SingleChangeReview } from './SingleChangeReview.tsx'
 import './agentLink.css'
@@ -51,6 +52,7 @@ export function AgentLinkBar() {
       <p role="status">{status === 'silent' ? 'The link to your coding agent does not answer. Keep drawing: this page keeps trying. If you ended the command, download a copy.' : suggestion ? 'Your coding agent suggests a change.' : 'Linked to your coding agent. It can read this diagram and suggest changes.'}</p>
       <div className="agent-link__actions">
         {status === 'silent' && <button type="button" className="button" onClick={() => useDiagrams.getState().saveAs()}>Download a copy</button>}
+        <AgentAsk />
         {suggestion && <button type="button" className="button button--primary" onClick={() => void review()}>Review</button>}
         <button type="button" className="button" onClick={() => void stopAgentLink()}>Stop</button>
       </div>

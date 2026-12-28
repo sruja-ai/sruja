@@ -11,6 +11,7 @@ import { linkedFileIn } from '../link/linkedFile.ts'
 import { createLinkSession } from '../link/session.ts'
 import { serveLink } from '../link/serveLink.ts'
 import type { LinkServer } from '../link/serveLink.ts'
+import type { AskClient } from '../link/askClient.ts'
 
 /*
  * What a test of the local link server needs: a page and its files as the packager lists them, a
@@ -74,7 +75,7 @@ export function linkTestBed() {
   /** The stray files a save could leave in the architecture folder: a temporary file starts with a dot. */
   const temporaryFiles = async () => (await readdir(join(project, 'architecture'))).filter((name) => name.startsWith('.'))
 
-  async function start(editor = editorOf({ 'index.html': PAGE, 'assets/app.js': 'console.log(1)' }), options: { registry?: Registry } = {}): Promise<StartedLink> {
+  async function start(editor = editorOf({ 'index.html': PAGE, 'assets/app.js': 'console.log(1)' }), options: { registry?: Registry; ask?: AskClient } = {}): Promise<StartedLink> {
     const roots = [await projectRoot(project)]
     const session = createLinkSession({ file: join(project, 'architecture', 'orders.json') })
     const onUnpaired = vi.fn()
@@ -85,6 +86,7 @@ export function linkTestBed() {
       editor,
       registry: options.registry ?? nodeRegistry(),
       onUnpaired,
+      ...(options.ask === undefined ? {} : { ask: options.ask }),
     })
     servers.push(server)
     const code = new URL(server.url).hash.slice('#link='.length)

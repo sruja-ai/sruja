@@ -315,14 +315,24 @@ describe('read-only system context', () => {
     expect(detail.items[0].name).toBe(nodes[0]!.name)
   })
 
-  it('reports a human retry assumption as unconfirmed until verified', async () => {
+  it('keeps investigation notes out of component context while reporting the assumption and its inherited decision', async () => {
     const path = join(dir, 'assumed.json')
-    const nodes = ['a', 'b'].map(id => ({ id, name: id, type: 'service', props: {} }))
-    const retries = { origin: 'human', certainty: 'assumed' }
+    const event = { state: 'assumed', at: '2026-02-01', by: 'Sam', note: 'Private investigation', source: 'private document' }
+    const retries = { origin: 'human', certainty: 'assumed', reviewHistory: [{ ...event, count: 3 }] }
+    const nodes = [
+      { id: 'g', name: 'Orders', type: 'group', props: {} },
+      { id: 'a', name: 'API', parent: 'g', type: 'service', props: {}, evidence: {
+        '@question/1': { origin: 'human', certainty: 'assumed', reviewHistory: [event] },
+      } },
+      { id: 'b', name: 'Queue', type: 'service', props: {} },
+    ]
     const edge = { id: 'e', from: 'a', to: 'b', props: { retries: 3 }, evidence: { retries } }
-    await writeFile(path, JSON.stringify({ version: 1, nodes, edges: [edge] }))
+    const decisions = [{ id: 'd', target: 'g', status: 'accepted', statement: 'Require a deduplication key.' }]
+    await writeFile(path, JSON.stringify({ version: 1, nodes, edges: [edge], decisions }))
     const result = await read(path, { component: 'a' })
     expect(result.items).toContainEqual(expect.objectContaining({ kind: 'unconfirmed', target: 'e', property: 'retries', origin: 'human' }))
+    expect(result.items).toContainEqual(expect.objectContaining({ kind: 'decision', id: 'd', source: { kind: 'group', id: 'g', name: 'Orders' } }))
+    expect(JSON.stringify(result)).not.toMatch(/reviewHistory|Private investigation|private document/)
   })
 
   it('returns accepted decisions, owners (or unknown), and unconfirmed facts across overview, component, and flow views without changing existing fields', async () => {

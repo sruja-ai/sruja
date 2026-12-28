@@ -12,6 +12,7 @@ function closeRequest(request: QuickAdd): void {
 }
 import { BlockIcon } from './icons.tsx'
 import { startSizeOf } from '../model/blockText.ts'
+import { defaultFrameSpot } from './defaultFrameSpot.ts'
 import { besideBlock, clearAt } from '../model/overlaps.ts'
 import { iconOf, searchPalette, suggestionsFor } from '../packs/resolve.ts'
 import type { PaletteEntry } from '../packs/types.ts'
@@ -109,11 +110,12 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
     const joinsId = request.connectFrom
     const size = startSizeOf(diagram.model, packs, entry.type)
     // Centred where it was asked for, at the first clear place near it, or beside the block it joins.
-    const at = request.placeAt
+    const inside = request.preferFrame ? defaultFrameSpot(diagram.model, size, joinsId) : undefined
+    const at = inside ?? (request.placeAt
       ? clearAt(diagram.model, { x: request.placeAt.x - size.w / 2, y: request.placeAt.y - size.h / 2 }, size)
       : joinsId
         ? besideBlock(diagram.model, joinsId, entry.type, packs)
-        : undefined
+        : undefined)
     if (!at) return close()
 
     // Opening the empty canvas picker is reversible. Only a selection opts into editing.
@@ -121,7 +123,7 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
     if (request.fromEmptyCanvas && ui.viewOnly) ui.toggleViewOnly()
     const id = diagram.addBlock(entry.type, at, joinsId)
     // Beside a block near the edge of the view, or under what it had to clear, it can land out of sight: the view moves to show it.
-    showAdded(flow, id)
+    showAdded(flow, id, inside !== undefined)
     useUi.getState().select({ nodes: [id] })
     useUi.getState().noteUsed(entry.type)
     close()
@@ -222,6 +224,7 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
         <Palette
           initialQuery={query}
           placeAt={request.placeAt}
+          preferFrame={request.preferFrame}
           connectFrom={request.connectFrom}
           onDragStateChange={onPaletteDragState}
           onBeforeAdd={() => {
