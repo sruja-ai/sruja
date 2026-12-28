@@ -71,6 +71,7 @@ if (shareFlow && shareReplay && shareKey && shareSteps.length === 4 && shareWire
   const canObserve = 'IntersectionObserver' in window
   let inView = !canObserve
   let playing = canObserve && !reduced.matches
+  let manual = false
   let shown = 0
   let timer
 
@@ -97,7 +98,7 @@ if (shareFlow && shareReplay && shareKey && shareSteps.length === 4 && shareWire
 
   function syncPlayback() {
     clearTimeout(timer)
-    const running = playing && inView && !document.hidden
+    const running = playing && (inView || manual) && !document.hidden
     shareFlow.classList.toggle('share-flow--paused', !running)
     if (running) {
       if (shown === 0) shown = 1
@@ -115,7 +116,11 @@ if (shareFlow && shareReplay && shareKey && shareSteps.length === 4 && shareWire
   shareReplay.addEventListener('click', () => {
     if (shown === shareSteps.length) shown = 0
     if (reduced.matches) shown++
-    else playing = shown === 0 || !playing
+    else {
+      playing = shown === 0 || !playing
+      manual = playing
+      if (playing && !inView) picture.scrollIntoView({ block: 'center', behavior: 'instant' })
+    }
     syncPlayback()
   })
 
@@ -128,6 +133,8 @@ if (shareFlow && shareReplay && shareKey && shareSteps.length === 4 && shareWire
     // Observe the picture itself, since the captions can extend past a phone screen.
     const observer = new IntersectionObserver(([entry]) => {
       inView = entry.intersectionRatio >= 0.55
+      // Once visible, manual playback follows the same scroll-away rule as autoplay.
+      if (inView) manual = false
       syncPlayback()
     }, { threshold: 0.55 })
     observer.observe(picture)
@@ -137,6 +144,13 @@ if (shareFlow && shareReplay && shareKey && shareSteps.length === 4 && shareWire
 
 const views = document.querySelector('.views')
 if (views) {
+  // Enlarge the same responsive screenshot the visitor is looking at.
+  for (const image of document.querySelectorAll('.screens img')) {
+    const link = image.closest('a')
+    const syncLink = () => { link.href = image.currentSrc || image.src }
+    image.addEventListener('load', syncLink)
+    if (image.complete) syncLink()
+  }
   const buttons = views.querySelectorAll('button')
   views.hidden = false
   for (const button of buttons) {
