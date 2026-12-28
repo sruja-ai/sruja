@@ -207,8 +207,8 @@ export function stepActions(
       try {
         const origin = current().id
         const initialModel = useDiagram.getState().model
-        const tools = await loadDetail()
-        if (!tools || current().id !== origin || useDiagram.getState().model !== initialModel) return false
+        const tools = childOfBlock(origin, blockId, read().diagrams) ? null : await loadDetail()
+        if (current().id !== origin || useDiagram.getState().model !== initialModel) return false
         // Nothing changes in what is only looked at, and nothing in a talk.
         const ui = useUi.getState()
         if (ui.viewOnly || ui.presenting !== null) return false
@@ -229,7 +229,7 @@ export function stepActions(
           await show(existing.model, existing, saved, { trail: [...from.trail, { diagram: from.id, name: from.name, block: blockId }], whole: viewToShow(existing) === null })
           return true
         }
-        if (existing !== undefined) return false
+        if (existing !== undefined || !tools) return false
         const home = saved.diagrams.find((own) => own.id === from.id)
         const id = newDiagramId()
         // The mark on the block is part of the step, not a change of its own, so the whole zoom is one undo.
