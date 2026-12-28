@@ -167,7 +167,7 @@ function Session(scope: Scope) {
         {phase === 'live' && offer.owner && ' · Sharing unpublished changes'}
       </span>
       {!phase && !offer.owner && <label>
-        <input type="checkbox" checked={showEmail} onChange={event => setShowEmail(event.target.checked)} />
+        <input type="checkbox" name="live-show-email" checked={showEmail} onChange={event => setShowEmail(event.target.checked)} />
         Show my email to the owner while viewing
       </label>}
       {phase === 'live' && offer.owner && (viewers ? <details className="live-viewers">
