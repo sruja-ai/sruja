@@ -71,9 +71,14 @@ function SignedInRows({ who, onDone }: { who: SignedIn; onDone: () => void }) {
         <span className="share__account-name">Signed in as {who.email ?? who.uid}</span>
         {who.hd && <span className="share__badge share__badge--team">Workspace {who.hd}</span>}
       </div>
+      {who.provider !== 'unknown' && (
+        <p className="share__note">Signs in with {who.hasBothProviders ? 'Google and GitHub' : who.provider === 'github' ? 'GitHub' : 'Google'}</p>
+      )}
       {who.sessionFailed && !who.hd && (
         <p className="share__note is-warning">
-          We could not confirm your account, so team links stay off. Open My links to try again.
+          {who.provider === 'unknown'
+            ? 'We could not finish checking your account, so team links stay off. Check your connection, then reload the page.'
+            : 'We could not confirm your account, so team links stay off. Open My links to try again.'}
         </p>
       )}
       <ul className="more">

@@ -329,7 +329,7 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
   ],
   edges: {
     // Whether the caller waits, `call`, is still what a connection starts with, and is written beside what it does on every connection that says (in `model/connections.ts`), for a version that reads only it.
-    defaults: { call: 'sync', timeoutMs: null, retries: 0, circuitBreaker: false },
+    defaults: { call: 'sync', timeoutMs: null, circuitBreaker: false },
     props: [
       {
         key: 'interaction',
@@ -348,7 +348,7 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
       // Empty is not a decision to wait for good: the question about hanging is gentle until a timeout is chosen, and firm at 0.
       { key: 'timeoutMs', label: 'Timeout (ms)', type: 'number', min: 0, step: 100, nullable: true, hint: 'How long the caller waits before giving up; on a stream, how long it may send nothing. Leave it empty until you have decided. 0 means no timeout at all.' },
       { key: 'latencyTargetMs', label: 'Latency target (ms)', type: 'number', min: 0, step: 50, nullable: true, section: 'Numbers', hint: 'What this call takes at the 99th percentile, everything it waits for included. Empty until you have decided.' },
-      { key: 'retries', label: 'Retries', type: 'number', min: 0, step: 1, hint: 'How many times a failed call is tried again.' },
+      { key: 'retries', label: 'Retries', type: 'number', min: 0, step: 1, hint: 'Leave blank if unknown. Enter 0 if the caller never retries.' },
       { key: 'circuitBreaker', label: 'Circuit breaker', type: 'boolean', hint: 'Calls stop early when the dependency is failing.' },
       // Unset until it is said. Nothing is stored for a connection until someone says it is safe to repeat.
       { key: 'idempotent', label: 'Safe to repeat', type: 'boolean', hint: 'Arriving twice does the same as once: the one at the other end recognises a repeated request.' },

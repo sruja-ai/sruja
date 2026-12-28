@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "intent": "reliability",
+  "decision": "proposed",
+  "baseRevision": "sha256:e84a05c5c09991cd5868e9696364a6e46039fdfbea3acc2a662f012022ee769d",
+  "proposal": {
+    "patchVersion": 1,
+    "operations": [
+      {
+        "target": "connection",
+        "op": "update",
+        "id": "e1",
+        "changes": {
+          "props": {
+            "retries": 1
+          }
+        }
+      },
+      {
+        "target": "connection",
+        "op": "update",
+        "id": "e2",
+        "changes": {
+          "props": {
+            "retries": 1
+          }
+        }
+      }
+    ]
+  }
+}

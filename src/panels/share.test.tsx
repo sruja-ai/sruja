@@ -664,11 +664,11 @@ describe('the channels the owner tells', () => {
     expect(html).not.toContain('services/T0000')
   })
 
-  it('says of a switched-off channel why it is off', () => {
+  it('says of a switched-off channel why it is off and what brings it back', () => {
     const off = block({ ...HOOKS, list: [{ ...HOOK, disabled: true }] })
 
-    expect(words(off.html)).toContain('A hook that misses three times in a row is switched off.')
-    expect(words(block(HOOKS).html)).not.toContain('switched off')
+    expect(words(off.html)).toContain('Turned off after three missed updates. Remove and add a working URL again to turn it back on.')
+    expect(words(block(HOOKS).html)).not.toContain('Turned off')
   })
 
   it('says where an ask of the channels came to nothing', () => {
@@ -1054,7 +1054,7 @@ describe('the publish flow', () => {
   it('brings the latest back, and clears the conflict', async () => {
     await openOrders()
     shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
-      if (init?.method === 'GET' && String(url).endsWith(`/s/${TEAM_ID}`)) {
+      if (init?.method === 'GET' && String(url).endsWith(`/s/${TEAM_ID}?view=portfolio`)) {
         const headers = new Headers(init.headers)
         expect(headers.get('Authorization')).toContain('a-token')
         return new Response(JSON.stringify({ diagram: JSON.parse(asSent(queuedDrawing())), expiresAt: UNTIL, title: 'Orders', version: 2 }), { status: 200 })
@@ -1084,7 +1084,7 @@ describe('the publish flow', () => {
       },
     })
     shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
-      if (init?.method === 'GET' && String(url).endsWith(`/s/${TEAM_ID}`)) {
+      if (init?.method === 'GET' && String(url).endsWith(`/s/${TEAM_ID}?view=portfolio`)) {
         return new Response(JSON.stringify({ diagram: JSON.parse(asSent(queuedDrawing())), expiresAt: UNTIL, title: 'Orders', version: 2 }), { status: 200 })
       }
       return new Response(JSON.stringify({ error: 'none' }), { status: 404 })

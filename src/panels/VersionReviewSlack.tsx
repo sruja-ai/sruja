@@ -49,6 +49,9 @@ export function VersionReviewSlack({ share, linkMadeAt, version, reviewers, owne
   }
 
   const notify = async (reviewer: string) => {
+    // `aria-disabled` and not `disabled`, so the focus stays while an answer is waited for: a press still arrives, here and in connect and
+    // disconnect below, and is turned away.
+    if (busy !== null) return
     setBusy(reviewer)
     setNotice(null)
     const reply = await withToken((token) => notifyReviewerInSlack(share, { linkMadeAt, version, reviewer }, token))
@@ -61,6 +64,7 @@ export function VersionReviewSlack({ share, linkMadeAt, version, reviewers, owne
   }
 
   const connect = async () => {
+    if (busy !== null) return
     setBusy('connect')
     setNotice(null)
     // The window opens inside the press, before the service has named the page, or the browser blocks it.
@@ -70,7 +74,11 @@ export function VersionReviewSlack({ share, linkMadeAt, version, reviewers, owne
       return say('warning', 'Your browser blocked the Slack window. Allow pop-ups for Sruja and try again. Nothing was changed.')
     }
     const reply = await withToken((token) => startSlackConnect(share, token))
-    if (!mounted.current) return
+    // The card is gone, as when the sheet closed: nothing here will send the window on to Slack, so it must not stay blank.
+    if (!mounted.current) {
+      popup.close()
+      return
+    }
     setBusy(null)
     if (reply === null || !reply.ok) {
       popup.close()
@@ -85,6 +93,7 @@ export function VersionReviewSlack({ share, linkMadeAt, version, reviewers, owne
   }
 
   const disconnect = async () => {
+    if (busy !== null) return
     setBusy('disconnect')
     setNotice(null)
     const reply = await withToken((token) => disconnectSlack(share, token))

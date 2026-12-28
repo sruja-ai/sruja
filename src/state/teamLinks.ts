@@ -1,5 +1,6 @@
 import type { Landing } from '../io/compare.ts'
 import { isRecord, isNumber, isText } from '../model/guards.ts'
+import { isLinkMadeAt } from '../io/shareAddress.ts'
 import { SHARE_ID } from '../io/shareProtocol.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { pageStorage } from '../io/storage.ts'
@@ -16,11 +17,21 @@ import type { StorageLike } from '../io/storage.ts'
 /** Where the diagram-to-link origins of this browser are kept, beside the links it made and apart from the diagrams. */
 export const ORIGINS_KEY = 'sruja:origins'
 
+/** Where each origin is bound to the link instance it came from, by the link's `linkMadeAt`. */
+export const ORIGIN_MADE_KEY = 'sruja:originMadeAt'
+
 /** Where the record of each team link's last publish from this browser is kept. */
 export const TEAM_LINKS_KEY = 'sruja:teamLinks'
 
 const linkListeners = new Set<() => void>()
 let linkRevision = 0
+
+/**
+ * The diagrams whose origin this page wrote without being told the link's making, by opening its latest version or
+ * publishing to it. The name was this page's own doing moments before, so the link instance the service names at the
+ * first reading of that link is bound to the diagram. Nothing of the kind lives past a reload, where only a binding counts.
+ */
+const unboundHere = new Set<string>()
 
 export function subscribeTeamLinks(listener: () => void): () => void {
   linkListeners.add(listener)
@@ -61,9 +72,12 @@ export function originOf(diagramId: string, storage: StorageLike = pageStorage()
   return read<Origin>(ORIGINS_KEY, storage, wholeOrigin)[diagramId] ?? null
 }
 
-/** Remembers the team link a diagram came from, in place of any it had. */
+/** Remembers the team link a diagram came from, in place of any it had. Its link instance is not yet known to this page unless it is bound. */
 export function setOrigin(diagramId: string, origin: Origin, storage: StorageLike = pageStorage()): void {
-  write(ORIGINS_KEY, storage, { ...read<Origin>(ORIGINS_KEY, storage, wholeOrigin), [diagramId]: origin })
+  const origins = read(ORIGINS_KEY, storage, wholeOrigin)
+  if (origins[diagramId] && origins[diagramId].share !== origin.share) clearBinding(diagramId, storage)
+  write(ORIGINS_KEY, storage, { ...origins, [diagramId]: origin })
+  unboundHere.add(diagramId)
   teamLinksChanged()
 }
 
@@ -72,6 +86,34 @@ export function forgetOrigin(diagramId: string, storage: StorageLike = pageStora
   const book = read<Origin>(ORIGINS_KEY, storage, wholeOrigin)
   delete book[diagramId]
   write(ORIGINS_KEY, storage, book)
+  clearBinding(diagramId, storage)
+  unboundHere.delete(diagramId)
+  teamLinksChanged()
+}
+
+/**
+ * Whether the diagram's origin can be relied on in this page as to which link it means: the diagram is bound to the link
+ * instance it came from, or this page wrote the origin and the first reading of that link binds it. False where neither
+ * holds, as after a reload for an origin that was never bound.
+ */
+export function originTrustedHere(diagramId: string, storage: StorageLike = pageStorage()): boolean {
+  return originMadeAtOf(diagramId, storage) !== null || unboundHere.has(diagramId)
+}
+
+/**
+ * The `linkMadeAt` of the link instance the diagram's origin was bound to, or null where none is kept. A share name can be
+ * given to a new link once the old one is stopped, so a copy is bound to the instance it was opened from or published to,
+ * at that moment; where no binding is kept, nothing can be made that relies on the name still meaning that link.
+ */
+export function originMadeAtOf(diagramId: string, storage: StorageLike = pageStorage()): string | null {
+  return read(ORIGIN_MADE_KEY, storage, wholeMadeAt)[diagramId]?.linkMadeAt ?? null
+}
+
+/** Binds the diagram's origin to the link instance made at `linkMadeAt`: as a copy of one exact version is opened, with what the service confirmed, or by the first reading of the link in the page that named it. */
+export function bindOriginTo(diagramId: string, linkMadeAt: string, storage: StorageLike = pageStorage()): void {
+  if (!isLinkMadeAt(linkMadeAt)) return
+  write(ORIGIN_MADE_KEY, storage, { ...read(ORIGIN_MADE_KEY, storage, wholeMadeAt), [diagramId]: { linkMadeAt } })
+  unboundHere.delete(diagramId)
   teamLinksChanged()
 }
 
@@ -160,6 +202,17 @@ function write(key: string, storage: StorageLike, book: Record<string, unknown>)
 function wholeOrigin(value: Record<string, unknown>): Origin | null {
   if (!(isText(value.share) && SHARE_ID.test(value.share) && isNumber(value.version) && Number.isInteger(value.version) && value.version >= 1)) return null
   return { share: value.share, version: value.version }
+}
+
+function clearBinding(diagramId: string, storage: StorageLike): void {
+  const made = read(ORIGIN_MADE_KEY, storage, wholeMadeAt)
+  delete made[diagramId]
+  write(ORIGIN_MADE_KEY, storage, made)
+}
+
+/** What is kept of an origin's binding as one, or null where it is not. */
+function wholeMadeAt(value: Record<string, unknown>): { linkMadeAt: string } | null {
+  return isText(value.linkMadeAt) && isLinkMadeAt(value.linkMadeAt) ? { linkMadeAt: value.linkMadeAt } : null
 }
 
 /**

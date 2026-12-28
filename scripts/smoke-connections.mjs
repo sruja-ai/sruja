@@ -14,9 +14,14 @@ export async function checkConnections(browser, url) {
     const model = perfSaved().diagrams[0].model
     parent.model = model
     model.nodes = model.nodes.slice(1, 5)
-    // At low zoom, give p2 an unconfirmed-evidence invariant so a blocker badge stays visible.
+    // At low zoom, unconfirmed evidence alone must not promote an advisory badge.
     if (lowZoom) model.nodes[1] = { ...model.nodes[1], evidence: { timeoutMs: { origin: 'inferred', tool: 'outline import' } } }
     model.edges = [model.edges[1]]
+    if (lowZoom) {
+      // A real timeout overrun still has a pressable badge below 55%.
+      model.edges[0].props.timeoutMs = 100
+      model.edges.push({ id: 'slow', from: 'p2', to: 'p3', props: { call: 'sync', timeoutMs: 200 } })
+    }
     model.layout = {
       p1: { x: 40, y: 40, w: 210, h: 80 },
       p2: { x: 510, y: 40, w: 210, h: 80 },
@@ -27,6 +32,7 @@ export async function checkConnections(browser, url) {
     saved.diagrams = [parent]
     saved.systems = { [parent.systemId]: saved.systems[parent.systemId] }
     await page.addInitScript((data) => {
+      localStorage.setItem('sruja:review-marks', 'on')
       localStorage.setItem('sruja', JSON.stringify(data))
       localStorage.setItem('sruja:tips', 'put away')
     }, saved)
@@ -34,7 +40,7 @@ export async function checkConnections(browser, url) {
     const source = page.locator('.react-flow__node[data-id="p1"]')
     await source.waitFor()
     const handle = source.locator('.block__connect')
-    const badge = page.locator('.link__badge')
+    const badge = page.locator('[data-id="e2"] .link__badge')
     if (lowZoom) {
       await badge.waitFor({ state: 'hidden' })
     } else {
@@ -54,11 +60,12 @@ export async function checkConnections(browser, url) {
     await page.locator('.quick-add').waitFor({ state: 'hidden' })
 
     if (lowZoom) {
-      // Advisory link badge stays hidden at 50%; blocker badge stays visible and opens Review.
+      // Confirmation still appears in Review, but does not create a blocking badge.
       assert.equal(await badge.isVisible(), false)
       const blocker = page.locator('.react-flow__node[data-id="p2"] .block__badge.is-blocking')
-      await blocker.waitFor({ state: 'visible' })
-      await blocker.click()
+      assert.equal(await blocker.count(), 0)
+      await page.locator('[data-id="slow"] .link__badge.is-blocking').click()
+      await page.getByText('Has a person checked this value?', { exact: true }).first().waitFor({ state: 'attached' })
       await page.locator('.review__list').first().waitFor()
     } else {
       // Select the line beside its badge, then open the badge independently.

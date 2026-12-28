@@ -9,6 +9,7 @@ import { sharedLinkIn } from './io/share.ts'
 import { localLinkIn } from './io/localLink/asked.ts'
 import { firstVisit, followPageLinks, restore, welcome } from './io/startup.ts'
 import type { SlackFinishOutcome } from './io/linkSlack.ts'
+import type { TeamsFinishOutcome } from './io/linkTeams.ts'
 import { SaveChangedError } from './io/startupStorage.ts'
 import { requireStartupStyles } from './io/startupStyles.ts'
 import { pageStorage, pendingMigrationReport } from './io/storage.ts'
@@ -23,9 +24,11 @@ import { MoveDialog } from './panels/MoveDialog.tsx'
 import { offerRefusedVersion } from './state/refusedVersion.ts'
 import { StaleTabDialog } from './panels/StaleTabDialog.tsx'
 const SlackFinishNotice = lazyPart(() => import('./panels/SlackFinishNotice.tsx').then((part) => ({ default: part.SlackFinishNotice })))
+const TeamsFinishNotice = lazyPart(() => import('./panels/TeamsFinishNotice.tsx').then((part) => ({ default: part.TeamsFinishNotice })))
 import { DetailDialog } from './panels/DetailDialog.tsx'
 // The overview is the one page-sized part of the shell, and it is not needed until it is asked
 // for: it loads when the reader first opens it, so the drawing's first paint carries none of it.
+const AgentLinkBar = lazyPart(() => import('./panels/AgentLinkBar.tsx').then((part) => ({ default: part.AgentLinkBar })))
 const SystemOverview = lazyPart(() => import('./panels/SystemOverview.tsx').then((part) => ({ default: part.SystemOverview })))
 import { TidySheet } from './panels/TidySheet.tsx'
 import { Inspector } from './panels/Inspector.tsx'
@@ -93,6 +96,7 @@ export function App() {
   const [talkOfLink, setTalkOfLink] = useState(false)
   // What came of finishing a Slack connect from the window Slack sent back, if this page arrived with one.
   const [slackFinish, setSlackFinish] = useState<SlackFinishOutcome | null>(null)
+  const [teamsFinish, setTeamsFinish] = useState<TeamsFinishOutcome | null>(null)
   const t = useT()
   const model = useDiagram((state) => state.model)
   const viewport = useDiagrams((state) => state.viewport)
@@ -172,6 +176,7 @@ export function App() {
       offerRefusedVersion()
       setTalkOfLink(followed.talk)
       if (followed.slack) setSlackFinish(followed.slack)
+      if (followed.teams) setTeamsFinish(followed.teams)
       setReady(true)
     }
     start().catch((error: unknown) => {
@@ -197,12 +202,18 @@ export function App() {
   }, [ready, talkOfLink])
 
   // Leave starter actions unobstructed until a person explicitly asks for a panel.
+  // The panel follows the selection only beside the canvas. Over it, clearing a selection must not close the panel in use.
+  const picked = useUi(state => state.selected.nodes.length + state.selected.edges.length > 0) && !noRoom
   const blank = model.nodes.length === 0 && !model.challenge
   useEffect(() => {
     // Opening properties by touch clears the saved preference. Only a layout or content
     // transition should apply the default again, or it closes the panel just opened.
-    if (ready && !useUi.getState().panelsChosen.panel) useUi.setState({ panelOpen: !blank && !noRoom })
-  }, [blank, noRoom, ready])
+    const ui = useUi.getState()
+    const inspecting = noRoom && ui.selected.nodes.length + ui.selected.edges.length > 0
+    if (ready && !ui.panelsChosen.panel && !inspecting) {
+      useUi.setState({ panelOpen: !blank && !noRoom && (ui.reviewMarks || picked || Boolean(model.challenge)) })
+    }
+  }, [blank, noRoom, ready, model.challenge, picked])
 
   useTheme(theme)
   useEffect(() => {
@@ -270,6 +281,7 @@ export function App() {
         )}
         {/* In the shell's footer track, so the canvas body and the overview always shrink above it. */}
         <AppFoot />
+        {localLink && !presenting && <Suspense fallback={null}><AgentLinkBar /></Suspense>}
         {presenting && <PresentBar />}
         <Shortcuts />
         {dialogProbe && <DialogProbe />}
@@ -289,6 +301,11 @@ export function App() {
         {slackFinish && (
           <Suspense fallback={null}>
             <SlackFinishNotice outcome={slackFinish} onOutcome={setSlackFinish} onClose={() => setSlackFinish(null)} />
+          </Suspense>
+        )}
+        {import.meta.env.VITE_TEAMS_NOTIFY === '1' && teamsFinish && (
+          <Suspense fallback={null}>
+            <TeamsFinishNotice outcome={teamsFinish} onOutcome={setTeamsFinish} onClose={() => setTeamsFinish(null)} />
           </Suspense>
         )}
         <Toasts />

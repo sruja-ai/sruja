@@ -316,7 +316,7 @@ describe('team link feedback', () => {
     expect(await threads()).toEqual([])
   })
 
-  it('refuses control and format characters in messages, tasks, verify notes and anchors while keeping tab and line breaks', async () => {
+  it('refuses control and bidi characters in messages, tasks, verify notes and anchors while keeping tab and line breaks', async () => {
     const { change, open, publish, threads } = await world()
     const id = await open()
     const badTexts = ['\u200B'.repeat(3), 'hello\u0000world', 'hello\u202Eworld']
@@ -325,12 +325,12 @@ describe('team link feedback', () => {
       expect(await change({ action: 'reply', id, text }), JSON.stringify(text)).toEqual({ status: 400, body: { error: 'feedback-message' } })
     }
     const task = { owner: 'Ana', due: '2027-01-31', text: 'Check backups' }
-    for (const bad of ['\u0000', '\u202E', '\u200B'.repeat(3)]) {
+    for (const bad of ['\u0000', '\u202E']) {
       expect(await change({ action: 'follow-up', id, revision: 0, task: { ...task, owner: `Ana${bad}` } })).toEqual({ status: 400, body: { error: 'feedback-message' } })
       expect(await change({ action: 'follow-up', id, revision: 0, task: { ...task, text: `Check${bad}` } })).toEqual({ status: 400, body: { error: 'feedback-message' } })
       expect(await change({ action: 'verify', id, version: 1, eventCount: 0, note: `Note${bad}` })).toEqual({ status: 400, body: { error: 'feedback-message' } })
     }
-    for (const bad of ['\u0000', '\u200B', '\u202E']) {
+    for (const bad of ['\u0000', '\u202E']) {
       for (const anchor of [
         { ...block, id: `a${bad}` },
         { ...block, diagram: `d${bad}` },
@@ -341,6 +341,10 @@ describe('team link feedback', () => {
         expect(await change({ ...start, anchor }), JSON.stringify(anchor)).toEqual({ status: 400, body: { error: 'word' } })
       }
     }
+    // A zero-width space is a character of ordinary text, which Khmer writes between words. An anchor holding one is
+    // judged by whether it exists: an unknown block is not found, and a question key is opaque, so it starts a thread.
+    expect(await change({ ...start, anchor: { ...block, id: 'a\u200B' } })).toEqual(unavailable)
+    expect((await change({ ...start, anchor: { kind: 'question', diagram: null, question: 'q\u200B' } })).status).toBe(201)
     const spaced = 'Line 1\tindented\r\nLine 2'
     expect((await change({ ...start, text: spaced })).status).toBe(201)
     expect((await change({ action: 'reply', id, text: spaced })).status).toBe(200)
@@ -382,6 +386,27 @@ describe('team link feedback', () => {
       expect(await change({ action: 'follow-up', id, revision: 1, task: { ...task, text } }), JSON.stringify(text)).toEqual(refused)
       expect(await change({ action: 'follow-up', id, revision: 1, task: { ...task, owner: text } }), JSON.stringify(text)).toEqual(refused)
       expect(await change({ action: 'verify', id, version: 2, eventCount: 1, note: text }), JSON.stringify(text)).toEqual(refused)
+    }
+  })
+
+  it('keeps a zero-width space inside a message, as Khmer writes between words, and a pasted leading byte order mark', async () => {
+    const { change, open, threads } = await world()
+    const id = await open()
+    const khmer = '\u178A\u17B6\u178A\u17D2\u178F\u17B7\u200B\u1781\u17D2\u1798\u17C2\u179A'
+    expect((await change({ action: 'reply', id, text: khmer })).status).toBe(200)
+    expect((await change({ action: 'reply', id, text: '\uFEFFPasted' })).status).toBe(200)
+    const task = { owner: 'Ana\u200B', due: '2027-01-31', text: 'Check\u200Bbackups' }
+    expect((await change({ action: 'follow-up', id, revision: 0, task })).status).toBe(200)
+    expect((await threads())[0]?.messages.map((message) => message.text)).toEqual([start.text.trim(), khmer, 'Pasted'])
+    expect((await threads())[0]?.followUp?.task).toEqual(task)
+  })
+
+  it('treats a text of only characters that show nothing as blank', async () => {
+    const { change, open } = await world()
+    const id = await open()
+    const refused = { status: 400, body: { error: 'feedback-message' } }
+    for (const text of ['\u2065', '\uFFF0', '\u{E0080}', '\u3164', '\u2800', '\uFE0F', '\u034F', '\u200B'.repeat(3)]) {
+      expect(await change({ action: 'reply', id, text }), JSON.stringify(text)).toEqual(refused)
     }
   })
 })

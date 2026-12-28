@@ -11,7 +11,7 @@ const accessState = vi.hoisted((): { value: Followed<LinkAccess>; refresh: Retur
 const copyTextMock = vi.hoisted(() => vi.fn(async () => true))
 
 vi.mock('react/jsx-dev-runtime', { spy: true })
-vi.mock('react', async (original) => ({ ...(await original<typeof import('react')>()), ...panelReactHooks(() => panel.slots()) }))
+vi.mock('react', async (original) => ({ ...(await original<typeof import('react')>()), ...panelReactHooks(() => panel.slots(), { ref: true }) }))
 vi.mock('../io/systemClipboard.ts', () => ({ copyText: copyTextMock }))
 vi.mock('./useFollowing.ts', () => ({ useFollowing: () => ({ ...accessState.value, refresh: accessState.refresh }) }))
 
@@ -51,6 +51,8 @@ describe('VersionReviewHandoff', () => {
     expect(panel.button('Share to Teams')).toBeDefined()
     expect(panel.button('Copy review message')).toBeDefined()
     expect(panel.button('Copy link')).toBeDefined()
+    // Nothing is said yet, and the status stays on the page empty for a screen reader: the sheet takes it out of the flow while it is.
+    expect(panel.draw()).toContain('role="status"></p>')
   })
 
   it('copies the exact pinned minimal review message and link without implying delivery, and handles failures', async () => {
@@ -115,5 +117,63 @@ describe('VersionReviewHandoff', () => {
       panel.click('Check again')
     }
     expect(accessState.refresh).toHaveBeenCalledTimes(4)
+  })
+
+  it('says a refusal that comes after a copy over the copy, as a warning, and keeps the copy through a check', async () => {
+    accessState.value = { status: 'ready', refusal: null, heard: { part: 'publisher', audience: 'workspace' } }
+    panel.draw()
+    panel.click('Copy link')
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(textOf(panel.draw())).toContain('Version link copied. Nothing was sent.')
+
+    // A check that starts on its own, as after the account changes, must not take the copy's answer away.
+    accessState.value = { status: 'loading', heard: null, refusal: null }
+    const checking = panel.draw()
+    expect(textOf(checking)).toContain('Version link copied. Nothing was sent.')
+    expect(checking).not.toContain('share__note is-warning')
+    // The sharing actions wait for the answer with their buttons kept, for the focus, and marked as not pressable.
+    expect(checking).toContain('aria-disabled="true"')
+
+    // But a refusal says who can open the link, which matters more than what became of the clipboard.
+    for (const [refusal, expected] of [
+      ['restricted', 'You can no longer open this link, so sharing is turned off.'],
+      ['no-answer', 'Could not check who can open this link. Try again before sharing.'],
+    ] as const) {
+      accessState.value = { status: 'refused', heard: null, refusal }
+      const html = panel.draw()
+      expect(textOf(html)).toContain(expected)
+      expect(textOf(html)).not.toContain('Version link copied')
+      expect(html).toContain(`share__note is-warning" role="status">${expected}`)
+      expect(() => panel.button('Copy link')).toThrow()
+      expect(panel.button('Check again')).toBeDefined()
+    }
+
+    // Returning to the tab triggers a new check; the cleared copy notice must not come back.
+    accessState.value = { status: 'loading', heard: null, refusal: null }
+    const afterRefusalCheck = textOf(panel.draw())
+    expect(afterRefusalCheck).not.toContain('Version link copied')
+    expect(afterRefusalCheck).toContain('Checking who can open this link')
+  })
+
+  it('drops a clipboard result that finishes after a refusal lands, even during a later check', async () => {
+    let finishCopy!: (ok: boolean) => void
+    copyTextMock.mockReturnValueOnce(new Promise<boolean>((resolve) => { finishCopy = resolve }))
+    accessState.value = { status: 'ready', refusal: null, heard: { part: 'publisher', audience: 'workspace' } }
+    panel.draw()
+    panel.click('Copy link')
+
+    accessState.value = { status: 'refused', heard: null, refusal: 'restricted' }
+    expect(textOf(panel.draw())).toContain('You can no longer open this link')
+
+    accessState.value = { status: 'loading', heard: null, refusal: null }
+    panel.draw()
+
+    finishCopy(true)
+    await Promise.resolve()
+    await Promise.resolve()
+    const html = textOf(panel.draw())
+    expect(html).not.toContain('Version link copied')
+    expect(html).toContain('Checking who can open this link')
   })
 })

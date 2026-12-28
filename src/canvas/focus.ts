@@ -1,4 +1,5 @@
-import { roomAtTheFoot, roomAtTheHead, roomAtTheSide, roomForWindow, roomTrimmedTo } from './fitPadding.ts'
+import { designFindings } from './designFindings.ts'
+import { headRoom, roomAtTheFoot, roomAtTheHead, roomAtTheSide, roomForWindow, roomTrimmedTo } from './fitPadding.ts'
 import { bannerBox, canvasElement, feet, floatingPanelBox, flowElement, FOOT_GAP, footStand, headStand, sideStand } from './overlays.ts'
 import { getViewportForBounds } from '@xyflow/react'
 import type { FitViewOptions, ReactFlowInstance, Viewport } from '@xyflow/react'
@@ -90,7 +91,7 @@ export function revealTarget(targetId: string, flow: ReactFlowInstance, model: M
 export function pressBadge(target: BadgeTarget, byKeys = false): void {
   const { findings } = useDiagram.getState()
   const id = 'node' in target ? target.node : target.edge
-  useUi.getState().showQuestions(target, questionsAbout(findings, id).map(presentationKey), byKeys)
+  useUi.getState().showQuestions(target, questionsAbout(designFindings(findings), id).map(presentationKey), byKeys)
   // A tap leaves the focus on the badge, which keeps its list up. Where the review opens over the canvas, that list would cover its cards.
   if (narrowWindow()) useUi.getState().leaveBadge(id)
 }
@@ -135,6 +136,14 @@ export function whollyInView(flow: ReactFlowInstance, nodeIds: readonly string[]
   const element = flowElement()
   if (!element) return true
   return inCanvas(flow.getNodesBounds([...nodeIds]), flow.getViewport(), { w: element.clientWidth, h: element.clientHeight }, margin)
+}
+
+/** True when every drawn block lies inside the canvas edges at the given viewport (or the current one). */
+export function diagramWhollyInView(flow: ReactFlowInstance, viewport?: Viewport): boolean {
+  const ids = flow.getNodes().map((node) => node.id)
+  const element = flowElement()
+  if (!element || ids.length === 0) return true
+  return inCanvas(flow.getNodesBounds(ids), viewport ?? flow.getViewport(), { w: element.clientWidth, h: element.clientHeight }, 0)
 }
 
 /**
@@ -232,9 +241,17 @@ function panBoxIntoView(flow: ReactFlowInstance, box: { x: number; y: number; w:
  * brings it in, with the room a fit leaves and clear of what stands at the foot of the canvas.
  * Nothing happens while it is already on show.
  */
-export function showAdded(flow: ReactFlowInstance, id: string): void {
+export function showAdded(flow: ReactFlowInstance, id: string, insideFrame = false): void {
   if (!canvasElement()) return
-  const box = rectOf(useDiagram.getState().model, id)
+  const { model } = useDiagram.getState()
+  // On a phone the starter frame is wider than the screen. Reveal its title and boundary too.
+  if (insideFrame && phoneWindow()) {
+    const parent = model.nodes.find((node) => node.id === id)?.parent
+    if (parent && rectOf(model, parent).w * flow.getZoom() > window.innerWidth) {
+      return fitWithoutZoomingIn(flow, reducedMotion() ? 0 : 250, 24, [parent])
+    }
+  }
+  const box = rectOf(model, id)
   panBoxIntoView(flow, box, 250)
 }
 
@@ -300,6 +317,19 @@ function wholeFit(): FitViewOptions {
 /** Keep a previously fitted overview below the manual zoom limit. */
 export function withoutZoomingIn(zoom: number): { minZoom: number; maxZoom: number } {
   return { minZoom: zoom < ZOOM_LIMITS.min ? 0 : ZOOM_LIMITS.min, maxZoom: zoom }
+}
+
+/**
+ * Where a first fit could not show the whole drawing, React Flow has kept the room at the foot of the canvas and let the
+ * top of the drawing go under what stands at its head: the Add button and the way into a talk. Moves the view down, without
+ * zooming, until the top of the drawing has the room a fit leaves there: a drawing is read from its top.
+ */
+export function showFromTheTop(flow: ReactFlowInstance): void {
+  const ids = flow.getNodes().map((node) => node.id)
+  if (!flowElement() || ids.length === 0) return
+  const { x, y, zoom } = flow.getViewport()
+  const shift = headRoom(withFootRoom(FIT_ROOM)) - (flow.getNodesBounds(ids).y * zoom + y)
+  if (shift > 0) void flow.setViewport({ x, y: y + shift, zoom })
 }
 
 /** Reveal a selection or the full scene without magnifying an overview. */

@@ -5,11 +5,22 @@ import { manifest as gcp } from '../packs/gcpDataLake/manifest.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { defaultProps } from './defaults.ts'
 import type { Props } from './types.ts'
-import { blockSummary, withoutUnknown } from './summary.ts'
+import { blockSummary } from './summary.ts'
 
 const props = (type: string, overrides = {}) => ({ ...defaultProps([core], type), ...overrides })
 
 describe('blockSummary', () => {
+  it('keeps only stated values on a clean block, including explicit defaults', () => {
+    const clean = (type: string, stored: Props) => blockSummary([core], type, stored, { '': { origin: 'inferred' } }, 'stated')
+    expect(clean('database', {})).toBe('')
+    expect(clean('database', { replicas: 1, backups: false })).toBe('1 replica · no backups')
+    expect(clean('cache', { instances: 3 })).toBe('3 instances')
+    expect(clean('queue', { deadLetter: false })).toBe('no DLQ')
+    expect(clean('externalSystem', {})).toBe('')
+    expect(clean('service', { stateless: false })).toBe('stateful')
+    expect(clean('service', { instances: 5 })).toBe('5 instances')
+  })
+
   it('sums up a service', () => {
     expect(blockSummary([core], 'service', props('service', { instances: 3 }))).toBe('3 instances · stateless')
     expect(blockSummary([core], 'service', props('service', { stateless: false, autoscaling: true }))).toBe('1 instance · stateful · autoscaling on')
@@ -110,10 +121,4 @@ describe('blockSummary', () => {
   it('fills in what a block does not store', () => {
     expect(blockSummary([core], 'database', {})).toBe('1 replica · no backups')
   })
-})
-
-it('leaves out only the parts that are unknown', () => {
-  expect(withoutUnknown('2 instances · Statefulness unknown')).toBe('2 instances')
-  expect(withoutUnknown('Instances unknown · TTL unknown')).toBe('')
-  expect(withoutUnknown('3 replicas · backups')).toBe('3 replicas · backups')
 })

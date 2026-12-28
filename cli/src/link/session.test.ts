@@ -1,5 +1,6 @@
+import { createHash, createHmac } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { CODE_LIFETIME_MS, MAX_PENDING_SUGGESTIONS } from './limits.ts'
+import { CODE_LIFETIME_MS, MAX_PENDING_SUGGESTIONS, PAGE_SILENT_MS } from './limits.ts'
 import { createLinkSession } from './session.ts'
 
 const DIAGRAM = { version: 1, nodes: [{ id: 'svc', type: 'service', name: 'Orders', props: { instances: 1 } }], edges: [] }
@@ -48,6 +49,41 @@ describe('the link session', () => {
       expect(session.authorize(wrong), String(wrong)).toBe(false)
     }
     expect(session.authorize(secret)).toBe(true)
+  })
+
+  it('lets the agent read nothing from a page that went silent, until the page asks again', () => {
+    let now = 0
+    const session = createLinkSession({ file: FILE, now: () => now })
+    const { secret } = session.pair(session.code) as { secret: string }
+    const shared = session.share(opened()) as { revision: string }
+    now += PAGE_SILENT_MS - 1
+    expect(session.opened).not.toBeNull()
+    now += 1
+    expect(session.pageGone).toBe(true)
+    expect(session.opened).toBeNull()
+    expect(session.hold(suggestion(shared.revision))).toEqual({ ok: false, reason: 'nothing-open' })
+    // Requests without the secret do not count as the page.
+    session.authorize('wrong')
+    session.prove('a'.repeat(43))
+    expect(session.opened).toBeNull()
+    expect(session.authorize(secret)).toBe(true)
+    expect(session.opened).not.toBeNull()
+  })
+
+  it('drops what was shared when the page closes, and never proves the closing itself', () => {
+    const session = createLinkSession({ file: FILE })
+    const { secret } = session.pair(session.code) as { secret: string }
+    session.share(opened())
+    expect(session.prove('leaving')).toBeNull()
+    for (const wrong of [undefined, '', secret, session.prove('a'.repeat(43))]) expect(session.leave(wrong)).toBe(false)
+    expect(session.opened).not.toBeNull()
+    const proof = createHmac('sha256', createHash('sha256').update(secret).digest()).update('leaving').digest('base64url')
+    expect(session.leave(proof)).toBe(true)
+    // A share that was already on its way does not bring the drawing back.
+    expect(session.authorize(secret)).toBe(true)
+    expect(session.share(opened())).toEqual({ ok: false, reason: 'stopped' })
+    expect(session.opened).toBeNull()
+    expect(session.pageGone).toBe(true)
   })
 
   it('makes a new secret and code for every session, so two sessions cannot read each other', () => {
@@ -114,6 +150,18 @@ describe('the link session', () => {
     // The person drew on: the waiting suggestion is stale, so a new one against what is open takes its place.
     const second = (session.share(opened('orders v2')) as { revision: string }).revision
     expect(session.hold(suggestion(second))).toMatchObject({ ok: true, held: { baseRevision: second } })
+  })
+
+  it('clears the suggestion the person settled, so the agent can make another for the same drawing', () => {
+    const session = createLinkSession({ file: FILE })
+    const { revision } = session.share(opened()) as { revision: string }
+    session.hold(suggestion(revision))
+    expect(session.clearSuggestion(OLDER)).toBe(false)
+    expect(session.clearSuggestion(undefined)).toBe(false)
+    expect(session.suggestion).not.toBeNull()
+    expect(session.clearSuggestion(revision)).toBe(true)
+    expect(session.suggestion).toBeNull()
+    expect(session.hold(suggestion(revision)).ok).toBe(true)
   })
 
   it('refuses a suggestion when nothing is open, and one that is not whole', () => {

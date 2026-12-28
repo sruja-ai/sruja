@@ -1,5 +1,5 @@
 import { ArrowUpDown } from 'lucide-react'
-import type { CSSProperties } from 'react'
+import { Suspense, type CSSProperties } from 'react'
 import { useReactFlow } from '@xyflow/react'
 import { revealTarget } from '../canvas/focus.ts'
 import { requestRemoval } from '../canvas/remove.ts'
@@ -15,6 +15,7 @@ import { BackToReviewSkip, ReviewReturn } from './ReviewNavigation.tsx'
 import { useUi } from '../state/ui.ts'
 import { useDiagram } from '../state/store.ts'
 import { FormSection, PropertyField } from './fields.tsx'
+import { DesignQuestions, RetryReview } from './RetryReview.tsx'
 import { EvidenceLine } from './EvidenceLine.tsx'
 import { DecisionsSection } from './DecisionsSection.tsx'
 import { ExternalLinksSection } from './ExternalLinksSection.tsx'
@@ -23,7 +24,10 @@ import { CommentsSection } from './CommentsSection.tsx'
 import type { FieldState } from './fields.tsx'
 import { IconButton } from './IconButton.tsx'
 import { DeleteButton } from './DeleteButton.tsx'
-import { isSet } from './shared.ts'
+import { editableConnectionField, isSet } from './shared.ts'
+import { lazyPart } from './lazyPart.ts'
+
+const SlowDependency = lazyPart(() => import('./SlowDependency.tsx').then(part => ({ default: part.SlowDependency })))
 
 export function LinkForm({ id }: { id: string }) {
   const reviewField = useUi(state => state.reviewField)
@@ -75,6 +79,9 @@ export function LinkForm({ id }: { id: string }) {
       </header>
 
       <OpenQuestions targetId={id} />
+      <Suspense fallback={null}>
+        <SlowDependency key={id} edge={edge} route={[nameOf(edge.from), nameOf(edge.to)].join(' → ')} />
+      </Suspense>
       {edge.evidence?.[''] && <EvidenceLine entry={edge.evidence['']} what="the connection itself" onConfirm={() => confirmEvidence(id, '')} />}
       <FormSection title="Joins">
         <div className="link-ends">
@@ -114,17 +121,18 @@ export function LinkForm({ id }: { id: string }) {
           {section.fields.map((field) => {
             const evidence = edge.evidence?.[field.key]
             // A missing count is shown empty, not as 0, so that entering 0 is an edit that records it.
-            const isUnrecorded = field.key === 'retries' && field.type === 'number' && !hasRecordedRetries(edge)
+            const retryCount = field.key === 'retries' && field.type === 'number'
             return (
               <div key={field.key} className="field-with-evidence" data-review-field={reviewField === field.key || undefined}>
                 <PropertyField
-                  field={isUnrecorded ? { ...field, nullable: true } : field}
-                  value={isUnrecorded ? null : shown(field.key)}
+                  field={editableConnectionField(field)}
+                  value={retryCount && !hasRecordedRetries(edge) ? null : shown(field.key)}
                   onChange={(value: JsonValue) => set(field.key, value)}
-                  state={stateOf(field.key)}
+                  state={retryCount ? undefined : stateOf(field.key)}
                 />
                 {reviewField === field.key && <BackToReviewSkip />}
-                {evidence && <EvidenceLine entry={evidence} what={field.label} onConfirm={() => confirmEvidence(id, field.key)} />}
+                {retryCount && <RetryReview key={id} edge={edge} />}
+                {evidence && (!retryCount || !evidence.certainty) && <EvidenceLine entry={evidence} what={field.label} onConfirm={() => confirmEvidence(id, field.key)} />}
               </div>
             )
           })}
@@ -132,6 +140,7 @@ export function LinkForm({ id }: { id: string }) {
         </FormSection>
       ))}
 
+      <DesignQuestions key={edge.id} target={edge} />
       <CommentsSection target={edge.id} about={edge.id} />
       <DecisionsSection target={edge.id} />
       <ExternalLinksSection target={{ kind: 'connection', id }} />

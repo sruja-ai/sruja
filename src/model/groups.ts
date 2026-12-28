@@ -24,6 +24,14 @@ export const GROUP_KIND_LABEL: Record<GroupKind, string> = { region: 'Region', z
 /** The size a group's name is drawn at. The name is measured at it to fit the group's top edge, so the canvas and an exported picture break it the same way. */
 export const GROUP_NAME_SIZE = 12
 
+/**
+ * How far down from a group's top edge its name reaches at full size, badge and all, with air
+ * under it: the border, the padding above the name, the badge of its kind (a line of 16 and a pixel
+ * over it on each side), and a little air. A group inside it that starts above this stands under
+ * the name.
+ */
+export const GROUP_NAME_REACH = 28
+
 /** Space left between the edge of a group drawn round blocks and the blocks themselves. */
 const PADDING = 40
 
@@ -140,6 +148,12 @@ export function descendants(model: Model, id: string): string[] {
     found.push(node.id, ...descendants(model, node.id))
   }
   return found
+}
+
+/** True when a group inside the one named starts under its name, where the badge of its kind would touch that group's top edge. */
+export function innerGroupUnderName(model: Model, id: string): boolean {
+  const own = rectOf(model, id)
+  return model.nodes.some((node) => node.parent === id && isGroup(node) && rectOf(model, node.id).y - own.y < GROUP_NAME_REACH)
 }
 
 /** How many blocks are inside a group, at any depth. Groups and notes within it are not counted: the question is how much of the system it holds. */

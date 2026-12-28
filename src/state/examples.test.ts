@@ -99,12 +99,12 @@ describe('opening an example', () => {
     expect(diagramsKept().map((diagram) => diagram.name)).toEqual([lake.name])
   })
 
-  it('opens on the review, taking the place of the empty diagram', async () => {
+  it('opens without review, taking the place of the empty diagram', async () => {
     useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
     useUi.getState().setTab('flows')
 
     expect(await openExample(lake)).toBe('in place')
-    expect(useUi.getState().tab).toBe('review')
+    expect(useUi.getState()).toMatchObject({ tab: 'properties', reviewMarks: false })
   })
 
   it('opens as a new diagram beside any other, with nothing said against the one open', async () => {
@@ -114,7 +114,7 @@ describe('opening an example', () => {
     useUi.getState().setTab('flows')
 
     expect(await openExample(lake)).toBe('new')
-    expect(useUi.getState().tab).toBe('review')
+    expect(useUi.getState()).toMatchObject({ tab: 'properties', reviewMarks: false })
     expect(useDiagrams.getState().id).not.toBe('d1')
     expect(useDiagrams.getState().name).toBe(lake.name)
     expect(useDiagrams.getState().listing.map((diagram) => diagram.name)).toEqual(['Work in progress', lake.name])

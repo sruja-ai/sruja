@@ -1,0 +1,102 @@
+.player {
+  --accent: #5046e5;
+  display: grid;
+  grid-template-rows: auto minmax(90px, 1fr) auto;
+  height: 100%;
+  overflow: auto;
+  background: #f7f8fc;
+  font: 500 15px/1.4 var(--font-sans);
+}
+.player header, .controls, .player a, .player button {
+  display: flex;
+  align-items: center;
+}
+.player header {
+  gap: 10px;
+  padding: 10px 16px;
+  background: white;
+  border-bottom: 1px solid var(--line);
+}
+.player select, .player header strong {
+  min-width: 0;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  font-weight: 650;
+}
+.player select {
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  cursor: pointer;
+}
+.player a {
+  color: #3a32c4;
+  text-decoration: none;
+  white-space: nowrap;
+  gap: 3px;
+  margin-left: auto;
+  font-size: 14px;
+  font-weight: 650;
+}
+.player a:hover { text-decoration: underline; }
+.drawing { position: relative; min-height: 0; }
+.player footer {
+  background: #17182e;
+  color: white;
+  padding: 12px 18px;
+  font-variant-numeric: tabular-nums;
+}
+.caption { height: 4.4em; overflow: auto; overflow-wrap: anywhere; }
+.caption strong { display: block; font-size: .9em; color: #aeeedd; margin-bottom: 2px; }
+.player input { width: 100%; margin: 5px 0; accent-color: #aaa4ff; cursor: pointer; }
+.controls { gap: 4px; font-size: 14px; }
+.player button {
+  border: none;
+  color: inherit;
+  background: transparent;
+  padding: 0;
+  width: 40px;
+  height: 40px;
+  justify-content: center;
+  border-radius: 10px;
+}
+.player button:disabled { opacity: .4; cursor: default; }
+.player button:enabled:hover, .player button[aria-pressed=true] { background: #383953; }
+.player button.primary { width: 100px; background: #aeeedd; color: #13162d; font-weight: 700; gap: 7px; margin-right: 8px; }
+.player button.primary:hover { background: #d9fff6; }
+.controls button:last-child { margin-left: auto; }
+.player footer :focus-visible { outline-color: white; }
+@media (max-width: 490px) {
+  .player { font-size: 14px; }
+  .player header, .player footer { padding: 9px 10px; }
+  .player a { font-size: 13px; }
+  .caption { height: 5.8em; }
+  .controls { gap: 0; font-size: 13px; }
+  .player button.primary { width: 42px; margin-right: 1px; }
+  .primary span { display: none; }
+}
+@media (max-height: 400px) {
+  .caption { height: 3em; }
+  .player header, .player footer { padding-block: 4px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .drawing * { transition: none !important; }
+  .link__dot { display: none; }
+}
+@media (min-width: 310px) and (max-width: 490px) {
+  .player button.primary { width: 80px; }
+  .primary span { display: inline; }
+}
+.player dialog { width:min(28rem,92%); border:none; border-radius:14px; color:var(--ink-900); }
+.player dialog::backdrop { background:#14142b94; }
+.player dialog textarea { display:block; width:100%; font:13px/1.45 monospace; margin-bottom:10px; }
+.player dialog button { display:inline-flex; width:auto; padding:0 12px; background:var(--accent); color:white; }
+.player dialog button:last-child { float:right; background:var(--ink-700); }
+.player dialog [role=status] { margin-left:5px; }
+.controls span { white-space:nowrap; }
+@media (max-width: 345px) {
+  .controls button.primary { width:42px; }
+  .controls .primary span { display:none; }
+}

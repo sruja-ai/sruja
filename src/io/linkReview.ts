@@ -27,6 +27,8 @@ export type ReviewerView = {
   canOpen?: boolean
   /** Whether they were told in Slack for this assignment: sent, on its way, or one Slack did not confirm. Told only to people who may ask for a review. */
   notified?: ReviewerNotice
+  /** Whether they were told in Microsoft Teams for this assignment under the active installation. Told only to people who may ask for a review. */
+  teamsNotified?: ReviewerNotice
   /** Their standing decision, or null until they have made one. */
   decision: ReviewDecision | null
 }

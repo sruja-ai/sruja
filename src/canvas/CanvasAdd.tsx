@@ -46,6 +46,7 @@ export function CanvasAdd() {
       y: rect ? rect.bottom + POPOVER_GAP : 64,
       query: '',
       placeAt: centreOfView(flow),
+      preferFrame: true,
     }
     canvasAddRequests.add(request)
     ui.setQuickAdd(request)

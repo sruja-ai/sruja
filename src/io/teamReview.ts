@@ -15,6 +15,7 @@ const isNotice = (value: unknown): value is ReviewerNotice =>
 
 const isReviewer = (value: unknown): value is ReviewerView =>
   isRecord(value) && isText(value.by) && (value.canOpen === undefined || typeof value.canOpen === 'boolean') && (value.notified === undefined || isNotice(value.notified)) &&
+  (value.teamsNotified === undefined || isNotice(value.teamsNotified)) &&
   (value.decision === null || isDecision(value.decision))
 
 const isReplacement = (value: unknown): value is ReviewerReplacement =>

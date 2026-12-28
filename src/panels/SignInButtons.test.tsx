@@ -113,7 +113,7 @@ it.each([
 })
 
 it.each([
-  ['use-google', 'Sign in with Google once to connect GitHub'],
+  ['use-google', 'Sign in with Google instead'],
   ['unverified-email', 'Verify it in your GitHub email settings'],
   ['popup-blocked', 'blocked the GitHub sign-in window'],
 ] as const)('explains the GitHub error %s', async (reason, words) => {

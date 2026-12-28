@@ -3,6 +3,7 @@ import { CommentTime } from './CommentTime.tsx'
 import { VersionChanges } from './VersionChanges.tsx'
 import { VersionReviewDecision } from './VersionReviewDecision.tsx'
 import { VersionReviewHandoff } from './VersionReviewHandoff.tsx'
+import { VersionReviewTeams } from './VersionReviewTeams.tsx'
 import { VersionReviewReplace } from './VersionReviewReplace.tsx'
 import type { ReviewAction } from './versionReviewOpen.ts'
 import { approvedBefore, outcomeWords } from './versionReviewWords.ts'
@@ -34,7 +35,7 @@ export function VersionReviewCard({ share, state, review, openingVersion, onOpen
       <p className="discussion__place">Published by {review.publishedBy || 'someone whose address was not kept'}. Review asked for by {review.askedBy}, <CommentTime at={review.askedAt} /></p>
       {review.note !== '' && <p className="comments__words">{review.note}</p>}
       {version < state.version && isToDecide && <p className="share__note">Version {state.version} is newer. What you decide here counts for version {version} only.</p>}
-      <ul className="discussion__messages" aria-label={`Reviewers of version ${version}`}>
+      <ul className="discussion__messages version-review__reviewers" aria-label={`Reviewers of version ${version}`}>
         {reviewers.map((one, at) => (
           // By place: the row stays, and keeps the focus, when someone else takes it.
           <li key={at}>
@@ -54,8 +55,8 @@ export function VersionReviewCard({ share, state, review, openingVersion, onOpen
       )}
       {!inHistory && <p className="share__note">Version {version} is no longer kept, so it cannot be opened or decided on. Its decisions stay here.</p>}
       {inHistory && (
-        <div className="discussion__buttons">
-          <button type="button" className="button" aria-disabled={openingVersion !== null} onClick={() => onOpen(version, isToDecide ? 'decide' : 'view')}>
+        <div className="discussion__buttons version-review__actions">
+          <button type="button" className="button button--primary" aria-disabled={openingVersion !== null} onClick={() => onOpen(version, isToDecide ? 'decide' : 'view')}>
             {openingVersion === version ? `Opening version ${version}…` : `Open version ${version}`}
           </button>
           {import.meta.env.VITE_TEAM_DISCUSSION === '1' && (
@@ -66,6 +67,9 @@ export function VersionReviewCard({ share, state, review, openingVersion, onOpen
         </div>
       )}
       {inHistory && state.canRequest && <VersionReviewHandoff share={share} linkMadeAt={state.linkMadeAt} version={version} reviewers={reviewers} />}
+      {import.meta.env.VITE_TEAMS_NOTIFY === '1' && inHistory && !state.canRequest && (
+        <VersionReviewTeams share={share} linkMadeAt={state.linkMadeAt} version={version} reviewers={reviewers} owner={false} canNotify={false} />
+      )}
       {inHistory && since?.inHistory && <VersionChanges share={share} from={since.version} to={version} />}
       {inHistory && since !== null && !since.inHistory && <p className="share__note">Version {since.version} was approved before this one. It is no longer kept, so the changes since cannot be shown.</p>}
       {since === null && isToDecide && <p className="share__note">No version was approved before this one, so there is nothing to compare it with. Open it to see all of it.</p>}

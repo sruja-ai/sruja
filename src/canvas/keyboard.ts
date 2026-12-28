@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { clipboardText, clipboardToPaste } from '../io/systemClipboard.ts'
 import type { Clipboard } from '../model/clipboard.ts'
 import { fitWhole, withFootRoom, FIT_ROOM, ZOOM_LIMITS } from './focus.ts'
+import { toggleAutoPlay } from '../state/autoPlay.ts'
 import { openSelected, peekSelected, present, stepPresentation, stopPresenting } from '../state/playback.ts'
 import { useDiagrams, diagramsKept } from '../state/diagrams.ts'
 import { childOfBlock } from '../io/systems.ts'
@@ -139,7 +140,10 @@ export function useShortcuts(): void {
   const flow = useReactFlow()
 
   useEffect(() => {
+    // The local editor remains mounted while the reader views the remote drawing.
+    const liveSurfaceOpen = () => !!document.querySelector('.app__body > .live-view') || document.querySelector('.live-strip [role="dialog"][aria-modal="true"]') !== null
     const onKeyDown = (event: KeyboardEvent) => {
+      if (liveSurfaceOpen() && !((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's')) return
       // While presenting no key changes the diagram: the keys belong to the presentation.
       if (useUi.getState().presenting) {
         if (!event.metaKey && !event.ctrlKey) onPresentKey(event)
@@ -223,8 +227,7 @@ export function useShortcuts(): void {
 
     // Pasting goes through the browser's own paste event, so no permission is asked for.
     const onPaste = (event: ClipboardEvent) => {
-      // A paste whose target is inside the tree, a menu or the rail is that surface's to take or
-      // leave: the canvas pastes no blocks from it, whatever the clipboard holds.
+      if (liveSurfaceOpen()) return
       if (inManagedSurface(event.target)) return
       if (isTyping(event.target)) return
       // Nothing is pasted while the overview is on show: there is no canvas on show to paste into.
@@ -277,10 +280,10 @@ export function useShortcuts(): void {
 }
 
 /**
- * The keys of a presentation. Right, Space and Enter go on, as does a click on the canvas (in
- * `Canvas`); Left goes back; Home and End go to the first and the last step; Escape leaves. The
- * scenario picker keeps its own arrow keys, and a button that has the focus, such as Next,
- * handles Space and Enter itself.
+ * The keys of a presentation. Right and Enter go on, as does a click on the canvas (in
+ * `Canvas`); Space plays or pauses; Left goes back; Home and End go to the first and the last
+ * step; Escape leaves. The scenario picker keeps its own arrow keys, and a button that has the
+ * focus, such as Next, handles Space and Enter itself.
  */
 function onPresentKey(event: KeyboardEvent): void {
   const key = event.key
@@ -304,6 +307,11 @@ function onPresentKey(event: KeyboardEvent): void {
       void stepPresentation('back')
       break
     case ' ':
+      event.preventDefault()
+      // Space held down is one press, as it is on the canvas: the talk does not flicker between playing and paused.
+      if (event.repeat) return
+      void toggleAutoPlay()
+      break
     case 'Enter':
       event.preventDefault()
       void stepPresentation('next')
@@ -446,7 +454,7 @@ function openQuickAdd(flow: ReactFlowInstance, seed: string): void {
   // With one block selected, the new one is joined to it. Otherwise it goes where the pointer is.
   const chosen = useUi.getState().selected.nodes
   const connectFrom = chosen.length === 1 ? chosen[0] : undefined
-  useUi.getState().setQuickAdd({ x: spot.x, y: spot.y, query: seed, placeAt: connectFrom ? undefined : flow.screenToFlowPosition(spot), connectFrom })
+  useUi.getState().setQuickAdd({ x: spot.x, y: spot.y, query: seed, preferFrame: true, placeAt: connectFrom ? undefined : flow.screenToFlowPosition(spot), connectFrom })
 }
 
 function zoomBy(flow: ReactFlowInstance, factor: number): void {

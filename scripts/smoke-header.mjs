@@ -12,7 +12,7 @@ const readBar = (page) =>
       .filter((one) => one.offsetParent !== null)
       .map((one) => {
         const { left, right, top, bottom } = one.getBoundingClientRect()
-        return { name: (one.getAttribute('aria-label') ?? one.innerText).trim(), left, right, top, bottom }
+        return { name: (one.getAttribute('aria-label') ?? one.innerText).trim().replace(/^Questions \d+$/, 'Questions'), left, right, top, bottom }
       })
     const name = bar.querySelector('.topbar__diagram-name')
     const line = bar.querySelector('.topbar__line-row')

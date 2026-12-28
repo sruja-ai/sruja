@@ -32,6 +32,12 @@ describe('an example named in the address', () => {
     expect(exampleLinkIn('?example=orders&d=top')).toMatchObject({ id: 'orders', diagram: 'top' })
   })
 
+  it('reads &review=1 and strips it with the example', () => {
+    expect(exampleLinkIn('?example=checkout-incident&review=1')).toEqual({ id: 'checkout-incident', present: false, review: true })
+    expect(exampleLinkIn('?example=checkout-incident&review=0')).toEqual({ id: 'checkout-incident', present: false })
+    expect(withoutExample('?a=1&example=checkout-incident&review=1')).toBe('?a=1')
+  })
+
   it('is asked for on its own by a link to a shared diagram', () => {
     expect(talkAskedIn('?present=1')).toBe(true)
     expect(talkAskedIn('?present=0')).toBe(false)

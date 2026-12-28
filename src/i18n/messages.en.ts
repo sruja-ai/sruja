@@ -20,6 +20,7 @@ export const enMessages = {
   'empty.moreWays': 'More ways to start',
   'empty.newSystem': 'New system',
   'empty.showDiagrams': 'Show diagrams',
+  'empty.guidedExamples': 'Explore animated examples',
   'empty.sampleDiagrams': 'Sample diagrams',
   'empty.startFromPiece': 'Start from a piece',
 

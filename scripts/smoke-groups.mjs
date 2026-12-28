@@ -12,6 +12,7 @@ import { checkCustomBlockEditor } from './smoke-custom-block-editor.mjs'
 import { checkFieldNames } from './smoke-field-names.mjs'
 import { checkPanelButtons } from './smoke-panel-buttons.mjs'
 import { checkTooltips } from './smoke-tooltips.mjs'
+import { checkRetryReview } from './smoke-retry-review.mjs'
 import { checkConnections } from './smoke-connections.mjs'
 import { checkOutline } from './smoke-outline.mjs'
 import { checkMobileDialogs } from './smoke-mobile-dialogs.mjs'
@@ -24,7 +25,7 @@ import { checkReviewReturn } from './smoke-review-return.mjs'
 import { checkReviewProperties } from './smoke-review-properties.mjs'
 import { checkFit } from './smoke-fit.mjs'
 import { checkLegend } from './smoke-legend.mjs'
-import { checkPresent, checkPresentClear } from './smoke-present.mjs'
+import { checkAutoPlay, checkPresent, checkPresentClear } from './smoke-present.mjs'
 import { checkPhoneProperties } from './smoke-phone-properties.mjs'
 import { checkCanvasFocus } from './smoke-canvas-focus.mjs'
 import { checkPolicyRetry } from './smoke-policy-retry.mjs'
@@ -51,11 +52,14 @@ import { checkSpanishPilot } from './smoke-spanish-pilot.mjs'
 import { checkResponsibilities } from './smoke-responsibilities.mjs'
 import { checkEmptyCanvas } from './smoke-empty-canvas.mjs'
 import { checkBlocksButton } from './smoke-blocks-button.mjs'
+import { checkAgentLink } from './smoke-agent-link.mjs'
 import { checkDraftReload } from './smoke-draft-reload.mjs'
+import { checkFindingLink } from './smoke-finding-link.mjs'
 
 /** Checks of what does not depend on the browser's engine. They run in Chromium alone. */
 const CHROMIUM_ONLY = new Set([
   checkConnections,
+  checkRetryReview,
   checkOutline,
   checkPolicyRetry,
   checkPolicyDismiss,
@@ -65,6 +69,7 @@ const CHROMIUM_ONLY = new Set([
   checkReplacedDecision,
   checkLazyPart,
   checkLinkAccessFailure,
+  checkAgentLink,
   checkDiscussion,
   checkPersonalLinks,
   checkAccountMenu,
@@ -81,6 +86,7 @@ export const SMOKE_GROUPS = {
   'policies-and-sharing': [
     checkPolicyEditor,
     checkConnections,
+    checkRetryReview,
     checkOutline,
     checkPolicyRetry,
     checkPolicyDismiss,
@@ -132,11 +138,14 @@ export const SMOKE_GROUPS = {
     checkFit,
     checkLegend,
     checkPresent,
+    checkAutoPlay,
     checkPresentClear,
     checkEmptyCanvas,
     checkResponsibilities,
+    checkFindingLink,
   ],
   'sheets-and-drafts': [
+    checkAgentLink,
     checkSheetLoading,
     checkSheetFocus,
     checkTeamPolicy,

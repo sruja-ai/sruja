@@ -128,7 +128,9 @@ export function Toolbar() {
         {!overviewOpen && (
           <IconButton label="Review panel" pressed={panelOpen} onClick={event => {
             const keyboard = !panelOpen && event.detail === 0
-            useUi.getState().togglePanel()
+            const ui = useUi.getState()
+            if (!panelOpen && ui.tab === 'properties' && !ui.selected.nodes.length && !ui.selected.edges.length) ui.showReview()
+            else ui.togglePanel()
             if (keyboard) focusNextFrame(() => document.querySelector<HTMLElement>('.inspector [aria-selected="true"][role="tab"]'))
           }}>
             {panelOpen ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}

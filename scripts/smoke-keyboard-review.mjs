@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { checkStartHere } from './smoke-start-here.mjs'
+import { checkAnswerDraft } from './smoke-answer-draft.mjs'
 import { cardOf, openExampleReview } from './smoke-review-return.mjs'
 
 /** Reset and Clear go away once pressed: the field they acted on takes the focus, with its new value, on a connection and on a block. */
@@ -187,6 +188,7 @@ export async function checkKeyboardReview(browser, url) {
   await checkBlockerJump(browser, url)
   await checkConfirmationJump(browser, url)
   await checkStartHere(browser, url)
+  await checkAnswerDraft(browser, url)
 }
 
 /** Build a saved diagram with a high advisory, a consider advisory, and one lower-severity CI blocker. */
@@ -272,6 +274,7 @@ export async function checkBlockerJump(browser, url) {
           await page.getByRole('button', { name: /Review/ }).first().tap()
         }
       }
+      if (!run.touch) await activate(page.locator('#review-trigger'))
       const reviewTab = page.getByRole('tab', { name: /Review/ })
       if ((await reviewTab.getAttribute('aria-selected')) !== 'true') await activate(reviewTab)
 
@@ -334,8 +337,53 @@ export async function checkBlockerJump(browser, url) {
       await activate(propsButton)
       const retries = page.getByRole('textbox', { name: 'Retries', exact: true })
       await retries.waitFor()
+      if (!run.dismissed.length) {
+        const explore = page.getByRole('button', { name: 'Explore a slow response' })
+        await activate(explore)
+        const scenario = page.getByRole('dialog', { name: 'Slow response scenario' })
+        await scenario.getByText('3 attempts × 1 s').waitFor()
+        await scenario.getByText('With zero retries, 1 attempt takes 1 s.').waitFor()
+        await activate(scenario.getByRole('button', { name: 'Next', exact: true }))
+        await scenario.getByText('Attempt 2 of 3 · 2 s elapsed').waitFor()
+        await activate(scenario.getByRole('button', { name: 'Play', exact: true }))
+        await activate(scenario.getByRole('button', { name: 'Pause' }))
+        await scenario.getByText('Attempt 2 of 3 · 2 s elapsed').waitFor()
+        await activate(scenario.getByRole('button', { name: 'Next', exact: true }))
+        await scenario.getByRole('button', { name: 'Replay' }).waitFor()
+        const deadline = scenario.getByRole('textbox', { name: /end-to-end deadline/ })
+        await deadline.fill('1500')
+        await scenario.getByText('1500 ms with deadline').waitFor()
+        await scenario.getByText('3 attempts × 1 s = 3 s before cancellation').waitFor()
+        await scenario.getByText('1500 ms elapsed', { exact: true }).waitFor()
+        assert.equal(await scenario.getByRole('listitem').count(), 2)
+        await scenario.getByText('With zero retries, 1 attempt takes 1 s.').waitFor()
+        await deadline.fill('0')
+        await scenario.getByText(/0 attempts start/).waitFor()
+        assert.equal(await scenario.getByRole('listitem').count(), 0)
+        await deadline.fill('unknown')
+        await scenario.getByRole('alert').waitFor()
+        await deadline.fill('')
+        await activate(scenario.locator('summary').filter({ hasText: 'Possible callers' }))
+        await scenario.getByText(/Checkout → Orders · 3 × 4 s = 12 s/).waitFor()
+        await deadline.fill('500')
+        await scenario.getByText('With zero retries, 1 attempt takes 500 ms.').waitFor()
+        if (run.touch) await activate(scenario.getByRole('button', { name: 'Close' }))
+        else await page.keyboard.press('Escape')
+        await scenario.waitFor({ state: 'detached' })
+        assert.equal(await retries.inputValue(), '2')
+      }
       await retries.fill('0')
       await retries.press('Enter')
+      if (!run.dismissed.length) {
+        await activate(page.getByRole('button', { name: 'Explore a slow response' }))
+        const scenario = page.getByRole('dialog', { name: 'Slow response scenario' })
+        assert.equal(await scenario.getByRole('textbox', { name: /end-to-end deadline/ }).inputValue(), '')
+        await scenario.getByText('1 attempt × 1 s').waitFor()
+        await scenario.getByText('With three retries, 4 attempts take 4 s.').waitFor()
+        await activate(scenario.getByRole('button', { name: 'Close' }))
+        await scenario.waitFor({ state: 'detached' })
+        assert.equal(await retries.inputValue(), '0')
+      }
       const backButton = page.locator('#inspector-panel .review-return').getByRole('button', { name: 'Back to review' })
       await activate(backButton)
 

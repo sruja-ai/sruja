@@ -1,3 +1,5 @@
+import { currentBinding } from './teamsReviewer.ts'
+import { mayRead } from './accessRules.ts'
 import type { ShareRecord } from './records.ts'
 import type { ShareDb, ShareDoc, ShareTransaction } from './shareDb.ts'
 import { belongsTo, when } from './shareDocs.ts'
@@ -23,7 +25,7 @@ export function keptVersions(previousN: number, keep: number, baseline: number |
     .map(String)
 }
 
-type KeptUnder = { versions: ShareDoc[]; watchers: ShareDoc[]; channels: ShareDoc[]; reviews: { doc: ShareDoc; expiresAt: Date }[] }
+type KeptUnder = { bindings: { doc: ShareDoc; expiresAt: Date }[]; versions: ShareDoc[]; watchers: ShareDoc[]; channels: ShareDoc[]; reviews: { doc: ShareDoc; expiresAt: Date }[] }
 
 /**
  * Reads the versions, watchers, channels and reviews that a publish may move: only those that belong to the link as it is in
@@ -51,13 +53,26 @@ export async function keptUnder(tx: ShareTransaction, db: ShareDb, id: string, l
     const asked = await tx.get(collection.select('linkMadeAt', 'askedAt', 'expiresAt'))
     return asked.docs.flatMap((row) => (mine(row.data(), 'askedAt') ? [{ doc: collection.doc(row.id), expiresAt: when(row.data().expiresAt) }] : []))
   }
-  const [keptVersions, watchers, channels, reviews] = await Promise.all([
+  // Pending OAuth challenges keep their own short deadline. Only renew active bindings.
+  const keptBindings = async () => {
+    const install = link.teams
+    if (!install || install.state !== 'active') return []
+    const collection = db.collection(`shares/${id}/teamsBindings`)
+    const rows = await tx.get(collection.select('linkMadeAt', 'boundAt', 'binding', 'expiresAt'))
+    return rows.docs.flatMap((row) => {
+      const data = row.data()
+      if (!currentBinding(link, row.id, data) || !mayRead(link, row.id)) return []
+      return [{ doc: collection.doc(row.id), expiresAt: when(data.expiresAt) }]
+    })
+  }
+  const [keptVersions, watchers, channels, reviews, bindings] = await Promise.all([
     ofThisLink(`shares/${id}/versions`, versions, 'publishedAt'),
     listed('watchers', 'since'),
     listed('hooks', 'createdAt'),
     keptReviews(),
+    keptBindings(),
   ])
-  return { versions: keptVersions, watchers, channels, reviews }
+  return { versions: keptVersions, watchers, channels, reviews, bindings }
 }
 
 /**
@@ -66,8 +81,8 @@ export async function keptUnder(tx: ShareTransaction, db: ShareDb, id: string, l
  * starts with no reviews, whether or not the old ones are deleted yet.
  */
 export function renewKept(tx: ShareTransaction, kept: KeptUnder, now: Date, expiresAt: Date, deleteField: unknown): void {
-  const liveReviews = kept.reviews.flatMap((one) => (one.expiresAt > now ? [one.doc] : []))
-  for (const doc of [...kept.versions, ...kept.channels, ...liveReviews]) tx.update(doc, { expiresAt })
+  const liveRecords = [...kept.reviews, ...kept.bindings].flatMap((one) => (one.expiresAt > now ? [one.doc] : []))
+  for (const doc of [...kept.versions, ...kept.channels, ...liveRecords]) tx.update(doc, { expiresAt })
   // Remove the legacy watcher address in the same update, without reading it or replacing other fields.
   for (const doc of kept.watchers) tx.update(doc, { expiresAt, email: deleteField })
 }

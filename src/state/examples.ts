@@ -1,6 +1,5 @@
 import type { Model } from '../model/types.ts'
-import { systemFromMermaid } from '../model/fromMermaid.ts'
-import { systemFromOutline, type OutlineInteractions } from '../model/fromOutline.ts'
+import type { OutlineInteractions } from '../model/fromOutline.ts'
 import { loadDeployedReader } from '../io/deployed/loadReader.ts'
 import { tidyDiagram } from '../model/tidy.ts'
 import { ordersBundle } from '../io/example.ts'
@@ -123,7 +122,7 @@ export function openInPlaceOfBlank(): boolean {
  * Opens an example. A blank system that was never named has nothing in it to keep, so the
  * example takes its place and names it. Any other diagram is left as it is, and the example
  * opens as a new diagram beside it, with the packs it was drawn with switched on for it alone.
- * One from a challenge opens on its Challenge tab; any other opens on the review.
+ * One from a challenge opens on its Challenge tab; other examples respect the review switch.
  * Once `isHeard` returns true it is refused, since text still in a field would be lost, and a toast says so.
  */
 export async function openExample(sample: Pick<Sample, 'name' | 'model'> & { id?: string; others?: readonly ExampleBundleEntry[] }, isHeard: () => boolean = () => false): Promise<'in place' | 'new' | 'refused'> {
@@ -140,13 +139,13 @@ export async function openExample(sample: Pick<Sample, 'name' | 'model'> & { id?
       { ...(inPlace ? { replaceId: diagrams.id } : {}), stale: isHeard },
     )
     if (!ok) return refuse()
-    useUi.getState().setTab(sample.model.challenge ? 'challenge' : 'review')
+    useUi.getState().setDefaultTab(Boolean(sample.model.challenge))
     if (!inPlace) useUi.getState().toast('success', `Opened "${sample.name}" as a new diagram.`, { dismissOnInspect: true })
     return inPlace ? 'in place' : 'new'
   }
 
   if (!(await diagrams.importModel(sample.model, sample.name, isHeard))) return refuse()
-  useUi.getState().setTab(sample.model.challenge ? 'challenge' : 'review')
+  useUi.getState().setDefaultTab(Boolean(sample.model.challenge))
   useUi.getState().toast('success', `Opened "${sample.name}" as a new diagram.`, { dismissOnInspect: true })
   return 'new'
 }
@@ -160,6 +159,7 @@ export async function openExample(sample: Pick<Sample, 'name' | 'model'> & { id?
  */
 export function openDescribed(outline: string, overrides: readonly string[] = [], name?: string, interactions?: OutlineInteractions): Promise<'in place' | 'new' | 'refused'> {
   return withInputWatched(async (isHeard) => {
+    const { systemFromOutline } = await import('../model/fromOutline.ts')
     const built = systemFromOutline(outline, [core], overrides, interactions)
     if (!built.ok) throw new Error(built.trouble)
     const tidied = await tidyDiagram(built.model)
@@ -174,6 +174,7 @@ export function openDescribed(outline: string, overrides: readonly string[] = []
  */
 export function openDescribedMermaid(text: string, overrides: readonly string[] = [], name?: string): Promise<'in place' | 'new' | 'refused'> {
   return withInputWatched(async (isHeard) => {
+    const { systemFromMermaid } = await import('../model/fromMermaid.ts')
     const built = systemFromMermaid(text, [core], overrides)
     if (!built.ok) throw new Error(built.trouble)
     const tidied = await tidyDiagram(built.model)
@@ -256,8 +257,10 @@ export async function openExampleLink(link: ExampleLink, { asked = false, confir
   }
   const where = await openExample(found)
   if (where === 'refused') return 'refused'
+  const showReview = Boolean(link.review || link.id === 'checkout-incident') && !found.model.challenge
   // The link may name one diagram of the example and one block on it (`&d=`, `&b=`): land there, or at the top with a
   // short message when they are not in the file (spec 19, N.2b).
+  let selectedBlock: string | undefined
   if (link.diagram !== undefined && (where === 'in place' || where === 'new')) {
     // `d` is the diagram's id in the file; opening gives it a new one. Never match by name: the
     // person's own diagram may share it.
@@ -267,12 +270,20 @@ export async function openExampleLink(link: ExampleLink, { asked = false, confir
       if (id !== useDiagrams.getState().id) await useDiagrams.getState().open(id)
       if (link.block) {
         const model = useDiagram.getState().model
-        if (model.nodes.some((node) => node.id === link.block)) useUi.getState().select({ nodes: [link.block] })
+        if (model.nodes.some((node) => node.id === link.block)) selectedBlock = link.block
         else useUi.getState().toast('info', 'That block is not in the diagram the link named.')
       }
     } else {
       useUi.getState().toast('info', 'That diagram is not in the example the link opened.')
     }
+  }
+  // Apply Review after resolving any child diagram so opening the target diagram cannot clear it,
+  // and keep the marks scoped to this landing without overwriting the user's saved preference.
+  if (showReview && (where === 'in place' || where === 'new')) {
+    useUi.setState({ tab: 'review', reviewMarks: true, reviewMarksFromLink: true, reviewField: undefined })
+  }
+  if (selectedBlock) {
+    useUi.getState().select({ nodes: [selectedBlock] }, showReview ? { keepTab: true } : undefined)
   }
   // Opened by way of the person's confirmation: what the link asked to happen then — its talk, and its coming out of the
   // address — is due now. Where no confirmation was needed, the caller does both itself, on the path it was still on.

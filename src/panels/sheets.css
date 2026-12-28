@@ -505,7 +505,7 @@
 
 /* Who may open a link, said once in a pill beside its name. */
 .share__badge {
-  padding: 0 var(--space-8);
+  padding: var(--space-2) var(--space-8);
   border-radius: var(--radius-pill);
   font-size: var(--text-m);
   font-weight: var(--weight-medium);
@@ -764,7 +764,7 @@
 /* ---------- Answers to questions, and the form that gives them ---------- */
 
 .finding__answer {
-  margin: var(--space-8) 0 0;
+  margin: var(--space-8) var(--space-14) var(--space-12);
   padding: var(--space-8);
   border: 1px solid var(--line);
   border-radius: var(--radius-m);
@@ -783,6 +783,19 @@
   flex-direction: column;
   gap: var(--space-8);
   margin-top: var(--space-8);
+  padding: 0 var(--space-14) var(--space-8);
+}
+
+.finding__answer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-12);
+}
+
+.finding__answer-blocks {
+  margin: 0 0 var(--space-6);
+  font-size: var(--text-s);
+  font-weight: var(--weight-semibold);
 }
 
 .review__aside-heading {

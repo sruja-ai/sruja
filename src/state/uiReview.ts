@@ -1,3 +1,4 @@
+import { rememberMarks } from './reviewMarks.ts'
 import type { StateCreator } from 'zustand'
 import type { Question } from '../rules/engine.ts'
 import type { UiState } from './ui.ts'
@@ -177,6 +178,8 @@ export const createReviewSlice: StateCreator<UiState, [], [], ReviewSlice> = (se
   showQuestions: (target, keys, byKeys = false) =>
     set((state) => ({
       panelOpen: true,
+      ...rememberMarks(true),
+      reviewMarksFromLink: false,
       tab: 'review',
       panelsChosen: state.panelOpen ? state.panelsChosen : { ...state.panelsChosen, panel: true },
       selected: { nodes: 'node' in target ? [target.node] : [], edges: 'edge' in target ? [target.edge] : [] },

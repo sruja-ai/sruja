@@ -1,4 +1,6 @@
 import { Bell, BellRing, Check, Copy, Link } from 'lucide-react'
+import { embedCode } from '../io/embed.ts'
+import { EmbedCode } from '../player/EmbedCode.tsx'
 import type { ReactNode } from 'react'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
@@ -234,6 +236,7 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
               {/* Selected as a whole on focus, so the usual keys copy it where the browser will not be asked to. */}
               <input id="share-link" className="text-input share__link" readOnly value={link.url} onFocus={(event) => event.currentTarget.select()} />
             </label>
+            {!sheet.stopping && !hasTeam && !sheet.copy && <EmbedPlayer key={link.url} url={link.url} />}
             {sheet.stopping ? (
               <p className="share__note" role="status">
                 Stop this link? Anyone who has it will no longer be able to open the diagram.
@@ -344,4 +347,14 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
       </div>
     </Dialog>
   )
+}
+
+function EmbedPlayer({ url }: { url: string }) {
+  const code = embedCode(url)
+  if (!code) return null
+  return <details>
+    <summary>Embed player</summary>
+    <p className="share__note">Only embed drawings you can make public. Anyone with the page source gets the key and the entire shared copy. The player follows updates to this link and stops loading when the link ends.</p>
+    <EmbedCode code={code} />
+  </details>
 }

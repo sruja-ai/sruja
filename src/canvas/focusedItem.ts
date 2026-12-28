@@ -45,7 +45,7 @@ export function keepItemFocus(event: KeyboardEvent, selected: UiState['selected'
   if (!(event.target instanceof Element)) return
   const item = event.target.closest<HTMLElement | SVGElement>(ITEM)
   if (!item) {
-    if (event.target.closest('.selection-bar')) event.target.closest<HTMLElement>('main.app__canvas')?.focus({ preventScroll: true })
+    if (event.target.closest('.selection-bar, .canvas-block-focus')) event.target.closest<HTMLElement>('main.app__canvas')?.focus({ preventScroll: true })
     else if (selected.nodes.length + selected.edges.length > 0 && event.target.closest('[role="tabpanel"][aria-labelledby="tab-properties"]')) document.getElementById('tab-properties')?.focus({ preventScroll: true })
     return
   }
