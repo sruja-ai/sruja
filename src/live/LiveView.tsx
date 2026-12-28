@@ -107,7 +107,7 @@ function Drawing({ model }: { model: Model }) {
       {nodes.length === 0 ? <p>Waiting for the first block…</p> :
         <LiveCanvas model={model} packs={packs}>
           <LinkWords.Provider value={words.length ? maskId : null}>
-            <ReactFlow nodes={nodes} edges={edges} nodeTypes={liveNodeTypes} edgeTypes={liveEdgeTypes} minZoom={0.001} maxZoom={3}
+            <ReactFlow id="live-view" nodes={nodes} edges={edges} nodeTypes={liveNodeTypes} edgeTypes={liveEdgeTypes} minZoom={0.001} maxZoom={3}
               nodesDraggable={false} nodesConnectable={false} edgesReconnectable={false}
               deleteKeyCode={null} onPaneClick={() => choose('')}
               onNodeClick={(_, node) => choose(node.id)} onEdgeClick={(_, edge) => choose(edge.id)}>

@@ -19,6 +19,7 @@
 /* A zero-sized editor corrupts its minimap calculations. Keep it measured but inert. */
 .app[data-viewing-live] > .app__body > .app__canvas {
   grid-area: 1 / 1;
+  transition: none;
   visibility: hidden;
   opacity: 0;
 }
@@ -77,6 +78,8 @@
     gap: 0;
   }
   .live-view__top .button { padding-inline: var(--space-8); }
+  .live-view__top { gap: var(--space-4); padding-inline: var(--space-8); }
+  .live-view__top img { display: none; }
   .live-view .react-flow__controls { flex-direction: row; }
 }
 .live-view[data-inspect="false"] {
