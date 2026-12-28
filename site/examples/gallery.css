@@ -42,18 +42,7 @@
   background: rgba(255, 255, 255, 0.14);
 }
 
-/* Header nav polish: keep Examples link visible on phone screens. */
-.ex-bar .bar__link[aria-current="page"] {
-  color: var(--indigo-deep);
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-}
-
-@media (max-width: 560px) {
-  .ex-bar .bar__link.ex-nav-keep {
-    display: inline-block;
-  }
-}
+/* Header nav active state is shared via /home.css. */
 
 /* ── Gallery catalog & filter controls ── */
 .ex-catalog {

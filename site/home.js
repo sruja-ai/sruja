@@ -32,7 +32,7 @@ function setupCheckout(demo) {
       const arrival = send(checkout, i * 1300)
       for (let j = 0; j < perOrder; j++) {
         const delay = send(orders, arrival + j * 220)
-        bars[i * perOrder + j].animate([{ opacity: 0.15 }, { opacity: 1 }], { delay, duration: 180, fill: 'backwards' })
+        bars[i * 3 + j].animate([{ opacity: 0.15 }, { opacity: 1 }], { delay, duration: 180, fill: 'backwards' })
       }
     }
   }
@@ -171,6 +171,8 @@ if (choices) {
   const initial = decision.textContent
   const edge = byId('draft-edge')
   const original = edge.textContent
+  const riskNote = byId('risk-note')
+  const originalRisk = riskNote ? riskNote.textContent : ''
   const restart = byId('restart')
   const buttons = [byId('accept'), byId('discard')]
   choices.hidden = false
@@ -179,7 +181,10 @@ if (choices) {
     button.onclick = () => {
       if (sample.dataset.choice) return
       sample.dataset.choice = button.id
-      if (button.id === 'accept') edge.textContent = 'Draft · 2 retries'
+      if (button.id === 'accept') {
+        edge.textContent = 'Draft · 2 retries'
+        if (riskNote) riskNote.textContent = 'Retries multiply again, and nobody has confirmed the agent’s retry setting.'
+      }
       decision.textContent = button.id === 'accept'
         ? 'Accepted. The example draft now allows up to 9 calls.'
         : 'Discarded. The example draft stays at up to 3 calls.'
@@ -190,9 +195,31 @@ if (choices) {
   restart.onclick = () => {
     delete sample.dataset.choice
     edge.textContent = original
+    if (riskNote) riskNote.textContent = originalRisk
     decision.textContent = initial
     for (const option of buttons) option.removeAttribute('aria-disabled')
     buttons[0].focus()
     restart.hidden = true
   }
+}
+
+for (const wrap of document.querySelectorAll('.terminal-wrap')) {
+  const code = wrap.querySelector('code')
+  if (!code || !navigator.clipboard) continue
+  const btn = document.createElement('button')
+  btn.type = 'button'
+  btn.className = 'copy-btn'
+  btn.textContent = 'Copy'
+  btn.setAttribute('aria-label', 'Copy command')
+  let resetTimer
+  btn.onclick = () => {
+    navigator.clipboard.writeText(code.textContent.trim()).then(() => {
+      btn.textContent = 'Copied'
+      clearTimeout(resetTimer)
+      resetTimer = setTimeout(() => { btn.textContent = 'Copy' }, 1800)
+    }).catch(() => {
+      btn.textContent = 'Failed'
+    })
+  }
+  wrap.append(btn)
 }

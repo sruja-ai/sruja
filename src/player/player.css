@@ -85,26 +85,6 @@
   .drawing * { transition: none !important; }
   .link__dot { display: none; }
 }
-.player button.poster {
-  position: absolute;
-  z-index: 5;
-  bottom: 8%;
-  left: 50%;
-  transform: translateX(-50%);
-  width: max-content;
-  height: 46px;
-  padding: 0 20px;
-  gap: 9px;
-  font-weight: 650;
-  border-radius: 28px;
-  color: white;
-  background: var(--accent);
-  box-shadow: 0 5px 22px #28217038;
-}
-.player button.poster:hover { background: #372dbe; }
-@media (max-width: 600px), (max-height: 475px) {
-  .player button.poster { display: none; }
-}
 @media (min-width: 310px) and (max-width: 490px) {
   .player button.primary { width: 80px; }
   .primary span { display: inline; }

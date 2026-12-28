@@ -10,7 +10,7 @@ import { core } from '../packs/core/manifest.ts'
 
 
 it('opens the same checkout incident as the homepage', async () => {
-  const id = page.match(/href="https:\/\/app\.sruja\.ai\/\?example=([^"]+)"/)?.[1]
+  const id = page.match(/href="https:\/\/app\.sruja\.ai\/\?example=([^"&]+)/)?.[1]
   expect(JSON.parse((await drawingText(id ?? '')) ?? 'null')).toEqual(JSON.parse(incident))
 })
 

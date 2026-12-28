@@ -39,10 +39,9 @@
     <header class="bar">
       <a class="bar__logo" href="/"><img src="/images/sruja-logo.svg" alt="Sruja" width="106" height="40" /></a>
       <nav aria-label="Main">
-        <a class="bar__link" href="https://github.com/sruja-ai/sruja/blob/main/docs/README.md">Docs</a>
         <a class="bar__link" href="/examples/">Examples</a>
-        <a class="bar__link" href="#tour">Product tour</a>
-        <a class="bar__link" href="#architecture">Architecture</a>
+        <a class="bar__link" href="/system-design-review-checklist/">Checklist</a>
+        <a class="bar__link" href="https://github.com/sruja-ai/sruja/blob/main/docs/README.md">Docs</a>
         <a class="button button--small" href="https://app.sruja.ai/">Open Sruja</a>
       </nav>
     </header>
@@ -50,7 +49,7 @@
     <main id="main" tabindex="-1">
       <section class="hero">
         <div class="intro">
-          <h1>Draw your system. <span>See where it can fail.</span></h1>
+          <h1>Draw your system. <span class="hero-accent">See where it can fail.</span></h1>
           <p>Sruja reviews your architecture as you draw. See how a single order can turn into nine calls to a payment service.</p>
         </div>
 
@@ -76,17 +75,23 @@
               </div>
               <div id="fixed" data-orders="0" hidden>
                 <p class="total">Up to <strong id="fixed-calls">3</strong> calls to Payments</p>
-                <p>Checkout retries twice. Orders calls Payments once per attempt. That’s 3 × 1 calls.</p>
+                <p>Checkout retries twice. Orders calls Payments once per attempt. That’s 3&nbsp;×&nbsp;1&nbsp;calls.</p>
               </div>
             </div>
-            <div class="tally" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-            <button class="button" id="retry" type="button" hidden>Turn off retries on Orders</button>
+            <div class="tally" aria-hidden="true">
+              <div class="tally-group"><i></i><i></i><i></i><span>Checkout 1</span></div>
+              <div class="tally-group"><i></i><i></i><i></i><span>Checkout 2</span></div>
+              <div class="tally-group"><i></i><i></i><i></i><span>Checkout 3</span></div>
+            </div>
+            <div class="review-foot">
+              <button class="button button--quiet" id="retry" type="button" hidden>Turn off retries on Orders</button>
+            </div>
           </div>
         </section>
 
         <div class="hero-actions">
           <div class="actions">
-            <a class="button" href="https://app.sruja.ai/?example=checkout-incident">Try the example</a>
+            <a class="button" href="https://app.sruja.ai/?example=checkout-incident&amp;review=1">Try the example</a>
             <a class="button button--quiet" href="https://app.sruja.ai/">Draw your own</a>
           </div>
           <p class="note">Free and open source. No sign-in needed to draw.</p>
@@ -104,12 +109,16 @@
         </div>
         <div class="screens" aria-live="polite">
           <figure id="review-view">
-            <figcaption>Sruja marks the connection from Orders to Payments and explains why the retries multiply.</figcaption>
+            <figcaption>
+              <span class="cap-desktop">Sruja marks the connection from Orders to Payments and explains why the retries multiply.</span>
+              <span class="cap-mobile">Sruja explains why retries multiply between Orders and Payments.</span>
+            </figcaption>
             <a href="/images/checkout-review.png">
               <picture>
                 <source media="(max-width: 42rem)" srcset="/images/checkout-mobile-review.png" width="670" height="968" />
                 <img src="/images/checkout-review.png" width="1575" height="940" loading="lazy" alt="Enlarge Sruja’s review of stacked retries between Orders and Payments" />
               </picture>
+              <span class="zoom-cue" aria-hidden="true">Enlarge ↗</span>
             </a>
           </figure>
           <figure id="play-view" hidden>
@@ -119,11 +128,12 @@
                 <source media="(max-width: 42rem)" srcset="/images/checkout-mobile-play.png" width="880" height="1240" />
                 <img src="/images/checkout-play.png" width="1575" height="940" loading="lazy" alt="Enlarge the Lost payment response scenario playing in Sruja" />
               </picture>
+              <span class="zoom-cue" aria-hidden="true">Enlarge ↗</span>
             </a>
           </figure>
         </div>
         <div class="tour-links">
-          <a href="https://app.sruja.ai/?example=checkout-incident">Open the checkout diagram</a>
+          <a href="https://app.sruja.ai/?example=checkout-incident&amp;review=1">Open the checkout diagram</a>
           <a href="/examples/">Browse animated architecture examples</a>
           <a href="https://app.sruja.ai/?example=hospital-appointments">Explore a hospital example</a>
         </div>
@@ -140,18 +150,17 @@
           <p class="sample">Example only · No AI is running</p>
           <blockquote>“Let Orders retry twice if Payments doesn’t reply.”</blockquote>
           <div class="change-flow" aria-hidden="true">
-            <b>Orders</b><span><i></i></span><b>Payments</b>
+            <b>Orders</b><span class="change-wire"><em id="draft-edge">Draft · 0 retries</em><i></i></span><b>Payments</b>
           </div>
-          <p id="draft-edge">Draft · 0 retries</p>
           <div class="comparison">
             <div><b>Before</b>Up to 3 calls</div>
             <div><b>After</b>Up to 9 calls</div>
           </div>
-          <p class="risk"><b>Adds 2 blocking questions</b><br>Retries would multiply again, and nobody has confirmed the agent’s retry setting.</p>
+          <p class="risk"><b>Adds 2 blocking questions</b><br><span id="risk-note">Retries would multiply again, and nobody has confirmed the agent’s retry setting.</span></p>
           <p id="decision" role="status"></p>
           <div class="actions" id="choices" hidden>
-            <button class="button" type="button" id="accept">Accept</button>
-            <button class="button button--quiet" type="button" id="discard">Discard</button>
+            <button class="button button--quiet" type="button" id="accept">Accept</button>
+            <button class="button button--safe" type="button" id="discard">Discard</button>
             <button class="button button--quiet" type="button" id="restart" hidden>Start again</button>
           </div>
         </div>
@@ -160,12 +169,20 @@
       <section class="tools" aria-labelledby="tools-title">
         <h2 id="tools-title">Already have a diagram?</h2>
         <div class="tools__words">
+          <ul class="format-chips" aria-label="Supported import formats">
+            <li>Mermaid</li>
+            <li>Docker Compose</li>
+            <li>Kubernetes</li>
+            <li>Terraform JSON</li>
+          </ul>
           <p>Paste a Mermaid flowchart into Sruja, or import Docker Compose, Kubernetes manifests or Terraform JSON. Check the connections Sruja inferred before you review them.</p>
           <a class="textlink" href="https://app.sruja.ai/">Open Sruja to import a system</a>
           <details>
             <summary>Use Sruja in CI or with an agent</summary>
             <p>Compare two versions of a diagram in CI. If a change brings back stacked retries, the check fails. Your coding agent can also read the diagram and its review over MCP.</p>
-            <pre class="terminal"><code>sruja diff --gate fixed.json changed.json</code></pre>
+            <div class="terminal-wrap">
+              <pre class="terminal"><code>sruja diff --gate fixed.json changed.json</code></pre>
+            </div>
             <a class="textlink" href="https://github.com/sruja-ai/sruja/blob/main/docs/cli.md">Read the CLI and MCP guide</a>
           </details>
         </div>

@@ -257,6 +257,10 @@ export async function openExampleLink(link: ExampleLink, { asked = false, confir
   }
   const where = await openExample(found)
   if (where === 'refused') return 'refused'
+  // An explicit `&review=1` link opens the Review tab and risk marks so arriving visitors see the promised warning.
+  if (link.review && !found.model.challenge && (where === 'in place' || where === 'new')) {
+    useUi.getState().setTab('review')
+  }
   // The link may name one diagram of the example and one block on it (`&d=`, `&b=`): land there, or at the top with a
   // short message when they are not in the file (spec 19, N.2b).
   if (link.diagram !== undefined && (where === 'in place' || where === 'new')) {

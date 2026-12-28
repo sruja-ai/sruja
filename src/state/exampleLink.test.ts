@@ -52,6 +52,13 @@ describe('a link to an example', () => {
     expect(useUi.getState()).toMatchObject({ tab: 'properties', reviewMarks: false })
   })
 
+  it('opens the Review tab and risk marks when the link asks for review=1', async () => {
+    useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
+    const opened = await openExampleLink({ id: 'checkout-incident', present: false, review: true })
+    expect(opened).toBe('in place')
+    expect(useUi.getState()).toMatchObject({ tab: 'review', reviewMarks: true })
+  })
+
   it('ships the twenty drawings of the evaluation, and the testers’ payments platform beside them', () => {
     expect(drawingIds).toHaveLength(21)
     expect(drawingIds).toEqual(expect.arrayContaining(['order-saga', 'online-store', 'hospital-appointments', 'payments-platform']))
