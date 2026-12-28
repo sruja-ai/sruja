@@ -22,6 +22,6 @@
 .slow-hop__steps [aria-current] {
   color: var(--accent-strong);
   background: var(--accent-soft);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 .slow-hop p:last-child { color: var(--ink-500); font-size: var(--text-s); }

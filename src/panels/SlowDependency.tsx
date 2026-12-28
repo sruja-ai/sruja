@@ -91,8 +91,8 @@ function Attempts({ attempts, perAttemptTimeoutMs: timeout, totalTimeoutOnlyMs: 
     {alternative.status === 'known' && <p>
       <strong>{attempts === 1 ? 'With three retries' : 'With zero retries'}, {alternative.attempts} {alternative.attempts === 1 ? 'attempt takes' : 'attempts take'} {duration(alternative.totalTimeoutOnlyMs)}.</strong>{' '}
       {attempts === 1
-        ? 'Retries can help after a temporary failure, but they extend the wait.'
-        : 'Skipping retries shortens the wait but removes the chance to recover from a temporary failure.'}
+        ? 'Retries can help after a temporary outage, but they extend the wait.'
+        : 'Skipping retries shortens the wait but removes the chance to recover from a temporary outage.'}
       {' '}Could a retry repeat the same operation twice?
     </p>}
     <p>Only this connection is counted. Backoff can add time. A deadline, cancellation or circuit breaker can stop attempts early.</p>
