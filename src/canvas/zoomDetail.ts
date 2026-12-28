@@ -5,6 +5,8 @@
 
 import { boxesOverlap, crossesBoxEdge } from './labelBoxes.ts'
 import type { LabelBox } from './labelBoxes.ts'
+import { selectVisibleBlockNames } from './visibleBlockNames.ts'
+import type { BlockNameCandidate } from './visibleBlockNames.ts'
 
 export type ZoomDetail = 'full' | 'low'
 
@@ -133,73 +135,6 @@ function textWidthMeasurer(fontFamily: string, fontWeight: string, letterSpacing
   }
 }
 
-export type BlockNameCandidate = {
-  id: string
-  /** Number of connections touching this block; higher wins when two names compete. */
-  connections: number
-  /** The block's own box. Names must stay inside it. */
-  box: LabelBox
-  /** True when the chosen layout fits inside the block's own box. Placed first without extra gap. */
-  fitsInBox?: boolean
-  /** Single-line rendered name bounds, or null if clipped. */
-  label: LabelBox | null
-  /** Optional balanced two-line fallback bounds when one line does not fit. */
-  wrappedLabel?: LabelBox | null
-}
-
-export type BlockNameChoice = {
-  wrap: boolean
-}
-
-/**
- * Picks which block names stay visible at low zoom without overflowing their own box or
- * overlapping another shown name, a group title, a blocker badge, or a different block's box.
- * Candidates with `fitsInBox === false` are skipped. Higher connection count wins when two names
- * compete and ties break by id. If a single line does not fit, an optional two-line fallback is
- * tried.
- */
-export function selectVisibleBlockNames(
-  candidates: readonly BlockNameCandidate[],
-  obstacles: readonly LabelBox[],
-  pad = 0,
-  allBlockBoxes: readonly { id: string; box: LabelBox }[] = candidates,
-): Map<string, BlockNameChoice> {
-  const shown = new Map<string, BlockNameChoice>()
-  const placedNames: LabelBox[] = []
-  const sorted = [...candidates]
-    .filter((candidate) => candidate.fitsInBox !== false)
-    .sort((a, b) => {
-      const aFits = a.fitsInBox === true
-      const bFits = b.fitsInBox === true
-      if (aFits !== bFits) return aFits ? -1 : 1
-      if (b.connections !== a.connections) return b.connections - a.connections
-      return a.id.localeCompare(b.id)
-    })
-
-  const isClear = (id: string, rect: LabelBox, gap: number): boolean => {
-    if (obstacles.some((obs) => boxesOverlap(rect, obs, gap))) return false
-    if (allBlockBoxes.some((other) => other.id !== id && boxesOverlap(rect, other.box, gap))) return false
-    if (placedNames.some((placed) => boxesOverlap(rect, placed, gap))) return false
-    return true
-  }
-
-  for (const candidate of sorted) {
-    const { id, label, wrappedLabel, fitsInBox } = candidate
-    const oneLineGap = fitsInBox ? 0 : pad
-    if (label && isClear(id, label, oneLineGap)) {
-      shown.set(id, { wrap: false })
-      placedNames.push(label)
-      continue
-    }
-    if (wrappedLabel && isClear(id, wrappedLabel, pad)) {
-      shown.set(id, { wrap: true })
-      placedNames.push(wrappedLabel)
-    }
-  }
-
-  return shown
-}
-
 /**
  * Updates low-zoom name visibility and sizing directly on the DOM inside `surface` in two phases
  * (measure all rects first, then write all attributes/styles) so panning and zooming avoid layout
@@ -207,7 +142,7 @@ export function selectVisibleBlockNames(
  * without overlap are hidden and fall back to their centred type icon. A group name floats above
  * its top border unless that would cover a group name already placed or cross the edge of another
  * group, as a zone's would its lake's or the bottom of the zone above it: then it stays inside the
- * group (`data-title-inside`).
+ * group (`data-title-inside`), and where that too would cover a block, it is hidden.
  */
 export function applyLowZoomLabels(
   surface: HTMLElement,
@@ -254,6 +189,18 @@ export function applyLowZoomLabels(
   const obstacles: LabelBox[] = []
   const placedTitles: LabelBox[] = []
 
+  // Every block's box, read once: group names are kept off blocks, and block names off one another's boxes.
+  const allBlockBoxes: Array<{ id: string; box: LabelBox }> = []
+  const blockBoxOf = new Map<string, LabelBox>()
+  for (const el of blocks) {
+    const wrapper = el.parentElement
+    const id = wrapper?.getAttribute('data-id')
+    if (!wrapper || !id) continue
+    const box = toScreen(wrapper.getBoundingClientRect())
+    allBlockBoxes.push({ id, box })
+    blockBoxOf.set(id, box)
+  }
+
   // groups is a NodeList, which has no flatMap of its own.
   const groupPlans = [...groups].flatMap((el) => {
     const wrapper = el.parentElement
@@ -280,12 +227,20 @@ export function applyLowZoomLabels(
     const textW = Math.min(width, fit.wrap ? width - GROUP_PAD_X : groupMeasure(rawName.trim(), fit.fontSizePx))
     const titleH = (fit.wrap ? 2 : 1) * fit.fontSizePx * LINE_HEIGHT_RATIO * zoom + 4 * zoom
     const titleW = textW * zoom + 8 * zoom
-    // A name floats just above its group's top border. Where that would cover a name already placed, as a zone's would
-    // its lake's, or run over the edge of another group, as a zone's would the bottom of the zone above it, it stays
-    // inside the group's own top edge instead.
+    // A name floats just above its group's top border where that covers no name already placed, crosses no group's edge,
+    // as a zone's name would the bottom of the zone above it, and covers no block. Where only the floating is barred it
+    // stays inside the group's own top edge; where that too would cover a block or cross an inner group's edge, it is
+    // hidden, as a block's own name is, rather than written over the drawing.
     const above: LabelBox = { x: box.x, y: box.y - 4 * zoom - titleH, w: titleW, h: titleH }
-    const inside = crossesBoxEdge(above, groupBoxes) || placedTitles.some((placed) => boxesOverlap(above, placed))
-    const title = inside ? { ...above, y: box.y } : above
+    const within: LabelBox = { ...above, y: box.y }
+    const clear = (rect: LabelBox) =>
+      !crossesBoxEdge(rect, groupBoxes) && !placedTitles.some((placed) => boxesOverlap(rect, placed)) && !allBlockBoxes.some(({ box: other }) => boxesOverlap(rect, other))
+    if (!clear(above) && !clear(within)) {
+      groupWrites.push({ el, fit: { shown: false }, inside: false })
+      continue
+    }
+    const inside = !clear(above)
+    const title = inside ? within : above
     placedTitles.push(title)
     obstacles.push(title)
     groupWrites.push({ el, fit, inside })
@@ -298,7 +253,6 @@ export function applyLowZoomLabels(
   }
 
   const blockCandidates: BlockNameCandidate[] = []
-  const allBlockBoxes: Array<{ id: string; box: LabelBox }> = []
   const blockEls = new Map<string, { el: HTMLElement; fit: LowZoomFit; wrapWidthPx: number | null }>()
   const inFrame = (r: LabelBox) =>
     r.x >= 4 && r.x + r.w <= surfaceRect.width - 4 && r.y >= 4 && r.y + r.h <= surfaceRect.height - 4
@@ -307,8 +261,7 @@ export function applyLowZoomLabels(
     const wrapper = el.parentElement
     const id = wrapper?.getAttribute('data-id')
     if (!wrapper || !id) continue
-    const box = toScreen(wrapper.getBoundingClientRect())
-    allBlockBoxes.push({ id, box })
+    const box = blockBoxOf.get(id)!
     const nameEl = el.querySelector<HTMLElement>('.block__name')
     if (!nameEl) continue
     const parts = nameEl.querySelectorAll<HTMLElement>('.block__line')

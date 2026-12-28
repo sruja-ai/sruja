@@ -268,12 +268,23 @@
   cursor: pointer;
   transition:
     background-color var(--dur-fast) var(--ease),
-    translate var(--dur-fast) var(--ease);
+    translate var(--dur-fast) var(--ease),
+    opacity var(--dur-fast) var(--ease);
 }
 
 .canvas-play:hover {
   background: var(--accent-strong);
   translate: -50% calc(var(--space-2) * -1);
+}
+
+/* Over a block or a group's name, as after a zoom or a fit, the way into a talk stands back so the drawing reads under it,
+   until the pointer or the keyboard asks for it (is-over-content, set from chromeOverContent.ts). */
+.canvas-play.is-over-content {
+  opacity: 0.4;
+}
+
+.canvas-play.is-over-content:is(:hover, :focus-visible) {
+  opacity: 1;
 }
 
 .canvas-play svg {

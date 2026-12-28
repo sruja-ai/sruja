@@ -5,12 +5,12 @@ import {
   LOW_ZOOM_BLOCK_PX,
   MIN_SCREEN_NAME_PX,
   nextZoomDetail,
-  selectVisibleBlockNames,
   ZOOM_DETAIL_ENTER_LOW,
   ZOOM_DETAIL_EXIT_LOW,
   zoomMeasureBucket,
 } from './zoomDetail.ts'
-import type { BlockNameCandidate } from './zoomDetail.ts'
+import { selectVisibleBlockNames } from './visibleBlockNames.ts'
+import type { BlockNameCandidate } from './visibleBlockNames.ts'
 import type { LabelBox } from './labelBoxes.ts'
 
 // Deterministic fixed-width character estimator for unit tests.
@@ -279,6 +279,32 @@ describe('applyLowZoomLabels DOM updates', () => {
 
       expect(zone.getAttribute('data-name-shown')).toBe('true')
       expect(zone.getAttribute('data-title-inside')).toBeNull()
+    } finally {
+      globalThis.getComputedStyle = prevComputedStyle
+    }
+  })
+
+  it('hides a nested group name whose place inside its group would cover a block, as a block\u2019s own name is hidden', () => {
+    // A phone at 20 per cent: a name at 13 px on screen is 15 px tall, and the raw zone's bucket stands 11 under the zone's top,
+    // so the name neither floats (the lake's name is there) nor fits inside its zone. The lake's name, with nothing above it, floats.
+    const zoom = 0.2034
+    const lake = makeGroup('lake', 'Data lake', 360, 576, zoom, 100, 200)
+    const raw = makeGroup('zone-raw', 'Raw zone', 300, 152, zoom, 130, 200 + 24 * zoom)
+    const bucket = makeBlock('cs-raw', 'Raw bucket', 240, 80, zoom, 160, 200 + 76 * zoom)
+    const surface = makeElement({ rect: { left: 0, top: 0, width: 390, height: 844 } })
+    surface.querySelectorAll = (selector: string) =>
+      domList(selector === '.react-flow__node[data-id] > .group' ? [raw, lake] : selector === '.react-flow__node[data-id] > .block' ? [bucket] : [])
+
+    const prevComputedStyle = globalThis.getComputedStyle
+    globalThis.getComputedStyle = (() => ({ fontFamily: 'sans-serif' })) as unknown as typeof getComputedStyle
+    try {
+      applyLowZoomLabels(surface as unknown as HTMLElement, 'low', zoom)
+
+      expect(lake.getAttribute('data-name-shown')).toBe('true')
+      expect(lake.getAttribute('data-title-inside')).toBeNull()
+      expect(raw.getAttribute('data-name-hidden')).toBe('true')
+      expect(raw.getAttribute('data-name-shown')).toBeNull()
+      expect(raw.getAttribute('data-title-inside')).toBeNull()
     } finally {
       globalThis.getComputedStyle = prevComputedStyle
     }

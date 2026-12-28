@@ -12,6 +12,7 @@ import { diagramWhollyInView, fitViewNow, firstFitOptions, fitLinkedBlock, fitZo
 import { requestedDiagramOnArrival, markOverviewLanding, phoneOpensOnOverview, visitOverview } from '../state/overviewNavigation.ts'
 import { compactReviewWindow, useHighContrast } from '../state/layout.ts'
 import { focusBlock } from './focusedItem.ts'
+import { markChromeOverContent } from './chromeOverContent.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { BlockFocusPill } from './BlockFocusPill.tsx'
@@ -194,12 +195,22 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       if (useUi.getState().presenting) return
       if (useUi.getState().viewFollows) keepWhole(flow, before, cameraTime(250))
       setFitAllShown((shown) => (shown && diagramWhollyInView(flow) ? false : shown))
+      markChromeOverContent(canvas)
     })
     observer.observe(canvas)
     return () => observer.disconnect()
   }, [flow])
 
   const applyZoom = useZoomDetail(surface, labelOverlay, flow, nodes, blockFocused, setZoomedOut)
+
+  // The controls standing over the canvas stand back over the drawing once it is on show, and again whenever it changes.
+  useEffect(() => {
+    if (measuring) return
+    const frame = requestAnimationFrame(() => {
+      if (surface.current) markChromeOverContent(surface.current)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [measuring, nodes])
 
   const { moving, onMoveEnd: keepMoveEnd } = useKeptView(leaveWhole, onViewportChange)
 
@@ -222,6 +233,8 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       if (useUi.getState().presenting === null) {
         setFitAllShown((shown) => (shown && diagramWhollyInView(flow, next) ? false : shown))
       }
+      // Once the view has settled, the controls standing over the canvas stand back where it has put the drawing under them.
+      if (surface.current && !surface.current.hasAttribute('data-measuring')) markChromeOverContent(surface.current)
     },
     [keepMoveEnd, applyZoom, flow],
   )

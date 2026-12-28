@@ -768,6 +768,10 @@ button.block__badge {
   padding-bottom: 0;
 }
 
+.group[data-title-tight='true'] .group__count {
+  top: 4px;
+}
+
 .group__kind {
   flex: none;
   padding: 1px 7px;

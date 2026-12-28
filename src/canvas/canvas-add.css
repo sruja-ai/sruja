@@ -20,6 +20,7 @@
   font-weight: var(--weight-semibold);
   box-shadow: var(--shadow-m);
   cursor: pointer;
+  transition: opacity var(--dur-fast) var(--ease);
 }
 
 .canvas-add:hover {
@@ -31,6 +32,16 @@
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--accent-strong);
+}
+
+/* Over a block or a group's name, as after a zoom or a fit, the Add button stands back so the drawing reads under it,
+   until the pointer or the keyboard asks for it or its palette is open (is-over-content, set from chromeOverContent.ts). */
+.canvas-add.is-over-content:not(.is-open) {
+  opacity: 0.4;
+}
+
+.canvas-add.is-over-content:is(:hover, :focus-visible, .is-open) {
+  opacity: 1;
 }
 
 .canvas-add:focus-visible {
