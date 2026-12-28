@@ -1159,6 +1159,7 @@ describe('the keys, pressed into the app itself', () => {
       bodyClasses.add('is-drawing-link')
       const marks = press('Escape')
       expect(marks.prevented).toBe(true)
+      expect(marks.stopped).toBe(true)
       expect(flowMock.calls).toContainEqual({ method: 'cancelConnection', args: [] })
       expect(bodyClasses.has('is-drawing-link')).toBe(false)
       expect(useUi.getState().selected).toEqual({ nodes: ['b2'], edges: [] })

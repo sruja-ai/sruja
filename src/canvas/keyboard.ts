@@ -606,6 +606,9 @@ const KEY_HANDLERS: KeyHandler[] = [
         // pressing Escape is giving up the line, not putting away what they had picked.
         if (document.body.classList.contains('is-drawing-link')) {
           event.preventDefault()
+          // The canvas library unselects a focused block on Escape of its own, so the word stops here:
+          // giving up the line is not putting away what was picked.
+          event.stopPropagation()
           document.body.classList.remove('is-drawing-link')
           // The library cancels a connection from the instance it hands out, but its types leave
           // that method off, so it is reached through the shape it really has, and only if it is there.
