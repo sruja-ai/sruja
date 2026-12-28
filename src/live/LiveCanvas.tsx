@@ -1,5 +1,6 @@
 import { BaseEdge, Handle, Position, type EdgeProps, type NodeProps } from '@xyflow/react'
 import { createContext, useContext, useMemo, type ReactNode, type CSSProperties } from 'react'
+import { TravelDot } from '../canvas/edges/TravelDot.tsx'
 import { LinkWords } from '../canvas/edges/linkWords.ts'
 import { BlockIcon } from '../canvas/icons.tsx'
 import { BlockOutline } from '../canvas/nodes/BlockOutline.tsx'
@@ -66,7 +67,7 @@ export function LiveNode({ id, selected, data, type }: NodeProps<DiagramFlowNode
   </div>
 }
 
-export function LiveEdge({ data, markerEnd, selected }: EdgeProps<LinkFlowEdge>) {
+export function LiveEdge({ data, markerEnd, markerStart, selected }: EdgeProps<LinkFlowEdge>) {
   const cut = useContext(LinkWords)
   if (!data?.route) return null
   const { questions } = data
@@ -74,7 +75,8 @@ export function LiveEdge({ data, markerEnd, selected }: EdgeProps<LinkFlowEdge>)
   return <>
     <g mask={cut ? `url(#${cut})` : undefined}>
       {selected && <path className="link__halo" d={d} />}
-      <BaseEdge path={d} markerEnd={markerEnd} className={'link link--' + data.call} interactionWidth={24} />
+      <BaseEdge path={d} markerStart={markerStart} markerEnd={markerEnd} className={'link link--' + data.call} interactionWidth={24} />
+      {data.going && data.playKey && <TravelDot key={data.playKey} going={data.going} d={d} />}
     </g>
     {label && <g className={'link__label' + (data.derived ? ' is-derived' : '')}
       transform={`translate(${label.x + label.w / 2} ${label.y + label.h / 2})`}>

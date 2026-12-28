@@ -55,49 +55,6 @@
   }
 }
 
-/* ── Gallery hero ── */
-.ex-hero {
-  overflow-wrap: anywhere;
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, max-content);
-  align-items: end;
-  gap: 24px 48px;
-  padding: clamp(32px, 5vw, 72px) var(--edge) clamp(28px, 4vw, 48px);
-  border-bottom: 1px solid var(--line);
-  background: var(--canvas) radial-gradient(#d3d7e6 1px, transparent 1.3px) 0 0 / 22px 22px;
-}
-
-.ex-hero__copy h1 {
-  max-width: 17ch;
-  font-size: clamp(2.15rem, 4.6vw, 3.85rem);
-  line-height: 1.05;
-}
-
-.ex-hero__copy h1 span {
-  color: var(--indigo);
-}
-
-.ex-hero__lead {
-  max-width: 60ch;
-  margin-top: 18px;
-  color: var(--ink-soft);
-  font-size: clamp(1rem, 1.3vw, 1.15rem);
-  line-height: 1.55;
-}
-
-.ex-hero__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-@media (max-width: 56rem) {
-  .ex-hero {
-    grid-template-columns: minmax(0, 1fr);
-    align-items: start;
-  }
-}
-
 /* ── Gallery catalog & filter controls ── */
 .ex-catalog {
   overflow-wrap: anywhere;
@@ -428,313 +385,7 @@
   margin-top: 4px;
 }
 
-/* ── Interactive diagram stage ── */
-.ex-stage {
-  display: grid;
-  gap: 16px;
-  padding: clamp(16px, 2.8vw, 28px);
-  border: 1.5px solid var(--line);
-  border-radius: 16px;
-  background: var(--panel);
-}
-
-.ex-stage__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px 20px;
-}
-
-.ex-stage__title {
-  font-size: clamp(1.2rem, 2.1vw, 1.55rem);
-  letter-spacing: -0.02em;
-}
-
-.ex-stage__counter {
-  color: var(--indigo-deep);
-  font-family: var(--display);
-  font-size: 0.96rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.ex-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.ex-ctrl-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 0 15px;
-  border: 1.5px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel);
-  color: var(--ink);
-  font-size: 0.93rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: border-color 140ms, background 140ms, color 140ms;
-}
-
-.ex-ctrl-btn:hover:not([aria-disabled="true"]) {
-  border-color: var(--ink);
-}
-
-.ex-ctrl-btn[aria-disabled="true"] {
-  color: #8286a0;
-  border-color: #e2e4ef;
-  background: var(--canvas);
-  cursor: not-allowed;
-}
-
-.ex-ctrl-btn--primary {
-  border-color: var(--indigo);
-  background: var(--indigo);
-  color: var(--on-indigo);
-}
-
-.ex-ctrl-btn--primary:hover:not(:disabled) {
-  border-color: var(--indigo-deep);
-  background: var(--indigo-deep);
-}
-
-.ex-ctrl-btn--quiet {
-  margin-left: auto;
-}
-
-@media (max-width: 34rem) {
-  .ex-ctrl-btn--quiet {
-    margin-left: 0;
-  }
-  .ex-ctrl-btn {
-    flex: 1 1 auto;
-    padding: 0 12px;
-  }
-}
-
-.ex-progress {
-  display: flex;
-  gap: 6px;
-}
-
-.ex-seg {
-  flex: 1;
-  min-height: 10px;
-  height: 10px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: #e1e4f0;
-  cursor: pointer;
-  position: relative;
-  transition: background 180ms;
-}
-
-.ex-seg::after {
-  content: '';
-  position: absolute;
-  inset: -12px 0;
-}
-
-.ex-seg:hover {
-  background: #b5b9f3;
-}
-
-.ex-seg[data-visited="true"] {
-  background: #9fa4f0;
-}
-
-.ex-seg[aria-pressed="true"] {
-  background: var(--indigo);
-}
-
-/* Dotted blueprint canvas matching Sruja's diagram world */
-.ex-canvas {
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--canvas) radial-gradient(#cfd3e2 1px, transparent 1.3px) 0 0 / 18px 18px;
-  padding: clamp(8px, 1.5vw, 18px);
-}
-
-.dg-svg {
-  display: block;
-  width: 100%;
-  height: auto;
-  overflow: visible;
-}
-
-.dg-svg--portrait {
-  display: none;
-}
-
-@media (max-width: 40rem) {
-  .dg-svg--desktop {
-    display: none;
-  }
-  .dg-svg--portrait {
-    display: block;
-    max-width: 28rem;
-    margin-inline: auto;
-  }
-}
-
-.dg-edge {
-  outline: none;
-}
-
-.ex-stage--live .dg-edge,
-.ex-stage--live .dg-badge,
-.ex-stage--live .dg-pill {
-  cursor: pointer;
-}
-
-.ex-stage--live .dg-edge-line {
-  opacity: 0.42;
-  transition: opacity 200ms, stroke 200ms;
-}
-
-.ex-stage--live .dg-edge[data-visited="true"] .dg-edge-line {
-  opacity: 0.78;
-  stroke: #6366f1;
-}
-
-.ex-stage--live .dg-pill:not(.dg-pill--active) {
-  opacity: 0.55;
-  transition: opacity 200ms;
-}
-
-.ex-stage--live .dg-pill[data-visited="true"] {
-  opacity: 0.86;
-}
-
-.ex-stage--live .dg-badge[data-visited="true"] circle {
-  fill: #eef0ff;
-  stroke: #6366f1;
-}
-
-.dg-node-box {
-  transition: stroke 180ms, stroke-width 180ms;
-}
-
-.dg-node-ring {
-  transition: stroke 180ms;
-}
-
-.dg-node[data-role="from"] .dg-node-ring,
-.dg-node[data-role="to"] .dg-node-ring {
-  stroke: var(--indigo);
-  stroke-opacity: 0.36;
-  stroke-width: 3.5;
-}
-
-.dg-node[data-role="from"] .dg-node-box,
-.dg-node[data-role="to"] .dg-node-box {
-  stroke: var(--indigo);
-  stroke-width: 2.2;
-}
-
-.dg-active-item[hidden] {
-  display: none !important;
-}
-
-.dg-active-item .dg-badge circle { fill: var(--indigo); stroke: var(--indigo-deep); }
-.dg-active-item .dg-badge text { fill: white; }
-
-.dg-active-flow {
-  opacity: 0.9;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .dg-active-item:not([hidden]) .dg-active-flow {
-    animation: ex-dash-flow 1.1s linear infinite;
-  }
-  .ex-stage--paused .dg-active-item:not([hidden]) .dg-active-flow {
-    animation-play-state: paused;
-  }
-  @keyframes ex-dash-flow {
-    from {
-      stroke-dashoffset: 24;
-    }
-    to {
-      stroke-dashoffset: 0;
-    }
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .dg-active-flow,
-  .dg-packet {
-    display: none;
-  }
-}
-
-/* Synchronized caption spotlight */
-.ex-spotlight {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: 14px;
-  padding: 16px 18px;
-  border: 1.5px solid var(--indigo);
-  border-radius: 12px;
-  background: var(--indigo-soft);
-}
-
-.ex-spotlight__badge {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: var(--indigo);
-  color: var(--on-indigo);
-  font-family: var(--display);
-  font-size: 0.95rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.ex-spotlight__body {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-
-.ex-spotlight__route {
-  color: var(--indigo-deep);
-  font-family: var(--display);
-  font-size: 0.92rem;
-  font-weight: 700;
-}
-
-.ex-spotlight__caption {
-  color: var(--ink);
-  font-size: 1.03rem;
-  line-height: 1.5;
-}
-
-.ex-noscript-note {
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: var(--canvas);
-  color: var(--ink-soft);
-  font-size: 0.93rem;
-}
-
-.ex-steps-label {
-  margin-top: 6px;
-  color: var(--ink-soft);
-  font-size: 0.84rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-}
+.ex-stage h2 { margin: 32px 0 16px; }
 
 /* Full ordered step list (always visible with or without JS) */
 .ex-steps {
@@ -758,20 +409,6 @@
   color: var(--ink);
   text-align: left;
   transition: border-color 140ms, background 140ms;
-}
-
-.ex-step__trigger:disabled {
-  cursor: default;
-  opacity: 1;
-}
-
-.ex-step__trigger:not(:disabled) {
-  cursor: pointer;
-}
-
-.ex-step__trigger:not(:disabled):hover {
-  border-color: var(--indigo);
-  background: #f8f8ff;
 }
 
 .ex-step__num {
@@ -822,26 +459,6 @@
   color: var(--ink-soft);
   font-size: 0.96rem;
   line-height: 1.48;
-}
-
-.ex-step[aria-current="step"] .ex-step__trigger {
-  border-color: var(--indigo);
-  background: var(--indigo-soft);
-}
-
-.ex-step[aria-current="step"] .ex-step__num {
-  border-color: var(--indigo);
-  background: var(--indigo);
-  color: var(--on-indigo);
-}
-
-.ex-step[aria-current="step"] .ex-step__verb {
-  background: #ffffff;
-  color: var(--indigo-deep);
-}
-
-.ex-step[aria-current="step"] .ex-step__caption {
-  color: var(--ink);
 }
 
 /* ── Parts of this system ── */
@@ -1057,14 +674,8 @@
   .ex-card,
   .ex-card__cta .ex-inline-icon,
   .ex-filter-btn,
-  .ex-ctrl-btn,
-  .ex-seg,
   .ex-step__trigger,
-  .ex-part,
-  .dg-node-box,
-  .dg-node-ring,
-  .dg-edge-line,
-  .dg-pill {
+  .ex-part {
     transition: none !important;
   }
   .ex-card:hover {
@@ -1078,14 +689,11 @@
   .ex-part,
   .ex-challenge,
   .ex-answer,
-  .ex-spotlight,
   .ex-step__trigger,
   .ex-pager__link {
     border-color: CanvasText;
   }
-  .ex-filter-btn[aria-pressed="true"],
-  .ex-ctrl-btn--primary,
-  .ex-step[aria-current="step"] .ex-step__num {
+  .ex-filter-btn[aria-pressed="true"] {
     border: 2px solid Highlight;
   }
 }
