@@ -2,7 +2,7 @@ import { createTransport } from 'nodemailer'
 import type { Mailer } from './signInNotice.ts'
 
 /** A sign-in waits for its email, because Cloud Run may pause the instance once it has answered. */
-const SEND_WITHIN_MS = 3000
+const SEND_WITHIN_MS = 7000
 
 /** Authenticate as the mailbox even when the sender is a verified alias. */
 export function googleMailer({ user, appPassword, from }: {

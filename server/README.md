@@ -60,7 +60,7 @@ To turn it off, set the switch back to `false`. Links stay stored, and GitHub ac
 
 Off until the service has both `GOOGLE_SMTP_USER` and `GOOGLE_SMTP_APP_PASSWORD`. When it is on, the service sends one plain-text email
 when GitHub is added to an account that used Google, or Google to one that used GitHub. It goes to the account's
-verified address. An ordinary sign-in sends nothing. The sign-in waits at most three seconds for Google SMTP, less when GitHub
+verified address. An ordinary sign-in sends nothing. The sign-in waits at most seven seconds for Google SMTP, less when GitHub
 was slow, and works when the email fails. A failure is logged as `sign-in notice not sent`, without the address, and is not
 tried again. Two first sign-ins at the same moment can each send one.
 

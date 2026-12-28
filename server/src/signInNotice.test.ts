@@ -26,7 +26,7 @@ describe('the email about an added sign-in', () => {
       host: 'smtp.gmail.com', port: 465, secure: true,
       auth: { user: settings.user, pass: 'abcdefghijklmnop' },
     })
-    expect(timeout).toHaveBeenCalledWith(3000)
+    expect(timeout).toHaveBeenCalledWith(7000)
     expect(sendMail).toHaveBeenCalledExactlyOnceWith({
       from: { name: 'Sruja', address: settings.from },
       to: { name: '', address: EMAIL },
