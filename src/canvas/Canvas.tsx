@@ -108,7 +108,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const { onNodesChange, onEdgesChange } = useCanvasChangeHandlers()
   const { openMenu, onPointerDownCapture, onNodeClick, onEdgeClick } = useCanvasClicks(fadedAround)
   const { onConnect, isValidConnection, onConnectEnd } = useLinkDragHandlers(flow)
-  const { overCanvas, onDragOver, onDragLeave, onDrop, onNodeDrag, onNodeDragStop, onNodeDragStart } = useCanvasDragHandlers(flow, packs)
+  const { placedFirst, overCanvas, onDragOver, onDragLeave, onDrop, onNodeDrag, onNodeDragStop, onNodeDragStart } = useCanvasDragHandlers(flow, packs)
   const { initialFitOptions, fitButtonOptions } = useFitOptions(presenting)
 
   useShowRequest(flow)
@@ -119,7 +119,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const [measuring, setMeasuring] = useState(() => !wasSaved && model.nodes.length > 0)
   // Whether the drawing was on the canvas when it opened. Then its first fit is the canvas's own, in one move (firstFit below),
   // and not the canvas library's, which lays the top of a tall drawing under what stands at the head of the canvas and would
-  // need a second move to mend: a drawing that arrives in a canvas that opened empty is still fitted by the library.
+  // need a second move to mend: the library fits later arrivals on an empty canvas unless the user placed the first block.
   const [drewAtOpening] = useState(() => model.nodes.length > 0)
   const [fitAllShown, setFitAllShown] = useState(false)
 
@@ -288,7 +288,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
           defaultViewport={defaultViewport}
-          fitView={!wasSaved && !linkedPhone && !drewAtOpening && model.nodes.length > 0}
+          fitView={!wasSaved && !linkedPhone && !drewAtOpening && !placedFirst && model.nodes.length > 0}
           // A diagram arrived at through a block while presenting is shown whole, with the room the caption bar needs.
           fitViewOptions={initialFitOptions}
           minZoom={ZOOM_LIMITS.min}
