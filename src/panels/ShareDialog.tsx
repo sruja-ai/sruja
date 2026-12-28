@@ -17,8 +17,8 @@ import { offerUnkeptLink } from './offerUnkeptLink.ts'
 import { PersonCheck } from './PersonCheck.tsx'
 import { makeTeamLink } from './makeTeamLink.ts'
 import { oneAtATime } from './oneAtATime.ts'
-import { idleTeamPublish, NOTHING_ASKED, type ShareActions, type ShareSheet as Sheet, type TeamHooks, type TeamPublish } from './share.ts'
-import { COPIED_FOR, asksPerson, madeTeamSheet, publishTeamUpdate, reloadLatestTeam, stopActiveShare, loadTeamHooks, activeUrlOf, emptyHooks, addChannel, removeChannel, testChannel, withAuth } from './shareFlows.ts'
+import { idleTeamPublish, NOTHING_ASKED, pendingReaderDraft, shareCopyUrl, type ShareActions, type ShareSheet as Sheet, type TeamHooks, type TeamPublish } from './share.ts'
+import { COPIED_FOR, asksPerson, madeTeamSheet, publishTeamUpdate, reloadLatestTeam, stopActiveShare, loadTeamHooks, emptyHooks, addChannel, removeChannel, testChannel, withAuth } from './shareFlows.ts'
 import { ShareSheet } from './ShareSheet.tsx'
 import type { LinkAccessState } from './useLinkAccess.ts'
 import { teamPublishPrefs, type TeamPublishPrefs } from './teamPublishPrefs.ts'
@@ -177,6 +177,7 @@ function ShareForm() {
   const onProof = useCallback((proof: string | null) => setProof(proof), [])
 
   const make = async () => {
+    if (sheet.check === 'asking') return
     setSheet((sheet) => ({ ...sheet, doing: 'sending', trouble: null }))
     const made = await useDiagrams.getState().share(proof, window.location.href, sheet.includeEvidence)
     // The proof was good for that ask. The check asks again wherever it is still on show.
@@ -196,17 +197,10 @@ function ShareForm() {
     )
   }
 
-  const stop = () =>
-    stopActiveShare({ mode, diagramId: diagram.current, teamId }, setSheet, () => {
-      setTeamId(null)
-    })
-
-  const copy = async () => {
-    const url = activeUrlOf({ mode, link: sheet.link, team: sheet.team })
-    if (!url) return
-    const ok = await copyText(url)
-    setSheet((sheet) => ({ ...sheet, copying: ok ? 'copied' : 'refused' }))
-  }
+  const stop = () => stopActiveShare({ mode, diagramId: diagram.current, teamId }, setSheet, () => {
+    setTeamId(null)
+    setSheet((current) => ({ ...current, readerEmails: undefined }))
+  })
 
   const publishing = useUi((state) => state.publishing)
 
@@ -226,6 +220,7 @@ function ShareForm() {
   }
 
   const makeTeam = async (what: { title: string; days: 30 | 90 | 365 }) => {
+    if (sheet.check === 'asking') return
     // The same packing as an anonymous link: the open diagram and every diagram its blocks open.
     const { id: diagramId, toTeamJson } = useDiagrams.getState()
     const diagramJson = toTeamJson(sheet.includeEvidence)
@@ -305,6 +300,7 @@ function ShareForm() {
       setMode(next)
       setSheet((current) => ({ ...current, mode: next, stopping: false, copying: 'idle', trouble: null }))
     },
+    setReaderEmails: (readerEmails) => setSheet((current) => ({ ...current, readerEmails })),
     setTeamAudience: (teamAudience) => setSheet((current) => ({ ...current, teamAudience })),
     setTeamTitle: (title) => setTeamTitle(title),
     setTeamDays: (days) => setTeamDays(days),
@@ -323,7 +319,10 @@ function ShareForm() {
     testHook: (n) => {
       if (sheet.hooks && teamId !== null) void testChannel({ id: teamId, n, hooks: sheet.hooks }, onHooks)
     },
-    copy: () => void copy(),
+    copy: () => {
+      const url = shareCopyUrl({ mode, link: sheet.link, team: sheet.team })
+      if (url) void copyText(url).then((ok) => setSheet((current) => ({ ...current, copying: ok ? 'copied' : 'refused' })))
+    },
     setIncludeEvidence: (include) => {
       const now = useDiagrams.getState().toShare(include)
       const had = shareOf(diagram.current)
@@ -349,7 +348,7 @@ function ShareForm() {
     },
     shareCopy: () => {
       // The sheet that asks who a link is for cannot ask while the owner's link stands on it.
-      setSheet((current) => ({ ...current, team: undefined, madeTeamHere: undefined }))
+      setSheet((current) => ({ ...current, team: undefined, madeTeamHere: undefined, readerEmails: undefined }))
       previousShare.current = originOf(diagram.current)?.share ?? null
       // The link's own title may be one this person can no longer see. A new link is named after the diagram.
       setTeamTitle(useDiagrams.getState().name)
@@ -392,7 +391,7 @@ function ShareForm() {
   const id = sheet.copy?.share ?? (sheet.team ? teamId : null)
   return id ? (
     <Suspense fallback={renderSheet()}>
-      <ShareLinkAccess id={id} prepareOnRead={!publishing} onManage={actions.linkSettings} renderUnavailable={(notice) => renderSheet(undefined, notice)}>
+      <ShareLinkAccess id={id} readerEmails={pendingReaderDraft(sheet)} prepareOnRead={!publishing} onManage={actions.linkSettings} renderUnavailable={(notice) => renderSheet(undefined, notice)}>
         {renderSheet}
       </ShareLinkAccess>
     </Suspense>
