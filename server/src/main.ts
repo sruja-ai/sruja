@@ -14,7 +14,7 @@ import { shareRecords } from './shareRecords.ts'
 import { sessionDeps } from './firebaseSession.ts'
 import { chatPoster } from './notify.ts'
 import { slackProvider } from './slackProvider.ts'
-import { brevoMailer } from './mailer.ts'
+import { googleMailer } from './mailer.ts'
 import { signInNotice } from './signInNotice.ts'
 
 /*
@@ -49,8 +49,12 @@ const GITHUB_SIGN_IN = process.env.GITHUB_SIGN_IN === 'true'
 
 // Firebase's Google provider client id: the audience of the Google ID token the session takes. Not the Drive client.
 const googleClientId = process.env.GOOGLE_CLIENT_ID ?? ''
-// Both or none: with one missing, no email is sent. See the README.
-const mailer = brevoMailer({ apiKey: process.env.BREVO_API_KEY ?? '', from: process.env.MAIL_FROM ?? '' })
+// Notices require both SMTP credentials. MAIL_FROM is optional.
+const mailer = googleMailer({
+  user: process.env.GOOGLE_SMTP_USER,
+  appPassword: process.env.GOOGLE_SMTP_APP_PASSWORD,
+  from: process.env.MAIL_FROM,
+})
 const session = googleClientId ? { ...sessionDeps(googleClientId, GITHUB_SIGN_IN, process.env.GITHUB_CLIENT_ID), ...(mailer ? { noticeSignInAdded: signInNotice(mailer) } : {}) } : null
 
 // The Slack app the service installs into a Workspace. Both halves or none: with one, nothing is connected or sent, and the
