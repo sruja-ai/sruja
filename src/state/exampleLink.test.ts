@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import lessons from '../../site/examples/lessons.json'
+import { overlapsOf } from '../model/overlaps.ts'
+import { importDiagram } from '../io/importExport.ts'
 import { drawingIds, drawingText, titleOf } from '../io/drawings.ts'
 import type { StorageLike } from '../io/storage.ts'
 import { UNTITLED_DIAGRAM } from '../io/storage.ts'
-import { model, node } from '../testing/fixtures.ts'
+import { askedBy, model, node } from '../testing/fixtures.ts'
 import { createDiagramsState, diagramsKept, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { openExampleLink } from './examples.ts'
 import { fillScreen, presentFromLink } from './playback.ts'
@@ -162,6 +165,36 @@ describe('a link to an example', () => {
 })
 
 describe('a link that opens straight into a talk', () => {
+  it.each(lessons)('plays the same $slug steps as the gallery', async lesson => {
+    const id = `learn-${lesson.slug}`
+    const imported = await importDiagram((await drawingText(id)) ?? '')
+    if (!imported.ok) throw new Error(imported.errors.join(', '))
+    expect(imported.warnings).toEqual([])
+    expect(overlapsOf(imported.model)).toEqual([])
+    expect(askedBy('core-call-loop', imported.model)).toEqual([])
+    useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
+    expect(await openExampleLink({ id, present: true })).toBe('in place')
+    presentFromLink()
+    expect(useUi.getState().flowId).toBe(lesson.slug)
+    expect(useUi.getState().presenting).not.toBeNull()
+    const drawing = useDiagram.getState().model
+    expect(drawing.nodes.map(node => node.name)).toEqual(lesson.nodes.map(node => node.name))
+    const messages = drawing.flows?.[0]?.steps.map(step => {
+      const edge = drawing.edges.find(item => item.id === step.edge)
+      const [from, to] = step.type === 'response' ? [edge?.to, edge?.from] : [edge?.from, edge?.to]
+      return { from, to, caption: step.caption }
+    })
+    expect(messages).toEqual(lesson.steps.map(({ from, to, caption }) => ({ from, to, caption })))
+    expect(drawing.edges.map(edge => edge.label)).toEqual(
+      lesson.steps.filter(step => step.kind !== 'response' && step.kind !== 'repeat').map(step => step.label),
+    )
+    if (lesson.slug === 'kafka') expect(drawing.edges.filter(edge => edge.to === 'topic').map(edge => edge.from)).toEqual(['producer'])
+  })
+
+  it('declines unknown lesson names', async () => {
+    expect(await drawingText('learn-unknown')).toBeNull()
+  })
+
   it('starts the talk of the example opened, in the window', async () => {
     // A page that has just loaded is never allowed the whole screen, since nothing was clicked, so it is not asked for.
     const requestFullscreen = vi.fn(() => Promise.resolve())

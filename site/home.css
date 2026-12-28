@@ -253,8 +253,10 @@ footer a { padding: 6px 0; color: inherit; }
   .share-flow .textlink { order: 6; }
 }
 
+@media (max-width: 760px) {
+  .bar__link:not([href="/examples/"]) { display: none; }
+}
 @media (max-width: 560px) {
-  .bar__link:not([href="#architecture"]) { display: none; }
   .hero .actions a { flex: 1 1 auto; }
   .views { gap: 14px; font-size: 0.95rem; margin-top: 16px; }
   .tour-links { display: grid; gap: 0; }
