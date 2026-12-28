@@ -9,6 +9,10 @@
  * No third-party dependencies and no inline JavaScript.
  */
 
+import { readFileSync } from 'node:fs'
+
+export const systems = JSON.parse(readFileSync(new URL('../site/examples/systems.json', import.meta.url), 'utf8'))
+
 const SITE_ORIGIN = 'https://sruja.ai'
 const APP_ORIGIN = 'https://app.sruja.ai'
 const GALLERY_PATH = '/examples/'
@@ -645,6 +649,8 @@ function renderDocument({ title, description, canonicalUrl, ogType, body }) {
     <link rel="stylesheet" href="/home.css" />
     <link rel="stylesheet" href="/examples/gallery.css" />
     <script src="/examples/gallery.js" defer></script>
+    <link rel="stylesheet" href="/examples/systems.css" />
+    <script src="/examples/systems.js" defer></script>
   </head>
   <body>
 ${body}
@@ -741,19 +747,10 @@ export function renderGallery(rawLessons) {
   const body = `${renderHeader('gallery')}
 
     <main id="main" tabindex="-1">
-      <section class="ex-hero">
-        <div class="ex-hero__copy">
-          <h1>Architecture examples, <span>one step at a time.</span></h1>
-          <p class="ex-hero__lead">Follow a ride request, a bank transfer or an AI code change. Play each diagram, pause at any step and open a copy in Sruja.</p>
-        </div>
-        <div class="ex-hero__actions">
-          ${lessons.length ? `<a class="button" href="/examples/${lessons[0].slug}/">Start with ${escapeHtml(lessons[0].title)} ${controlIcon('arrow-right')}</a>` : ''}
-        </div>
-      </section>
-
+      ${featuredSystems()}
       <section class="ex-catalog" aria-labelledby="catalog-title">
+        <h2 id="catalog-title">Beginner walkthroughs</h2>
         <div class="ex-toolbar">
-          <h2 id="catalog-title" class="ex-sr-only">Browse examples</h2>
           <div class="ex-filter-bar" role="group" aria-label="Filter examples by category" hidden>
           ${filterButtons}
           </div>
@@ -901,6 +898,7 @@ export function renderLesson(rawLesson, rawLessons = []) {
           <p class="ex-lesson__summary">${escapeHtml(lesson.summary)}</p>
 
           ${illustrativeMarkup}
+          ${systems.some(item => item.slug === lesson.slug) ? `<a class="sys-deep" href="${systemPath(lesson)}">Explore the full architecture and failure scenarios →</a>` : ''}
 
           <div class="actions ex-lesson__actions">
             <a class="button" href="${escapeHtml(editUrl)}">Edit in Sruja ${controlIcon('external')}</a>
@@ -1003,4 +1001,154 @@ ${renderFooter()}`
     ogType: 'article',
     body,
   })
+}
+
+// Keep the same four lanes and edge IDs on the public map and the editable drawing.
+const systemPath = system => `/examples/${system.slug}/system/`
+const openSystem = (system, flow) => `${APP_ORIGIN}/?example=system-${system.slug}-${flow.id}`
+
+function systemMap(system) {
+  const { nodes, edges, groups } = system
+  if (nodes.length !== 16 || groups.length !== 4) throw new Error('Expected four lanes of four components')
+  for (const id of [system.slug, ...nodes.map(n => n.id), ...edges.map(e => e.id), ...system.flows.map(f => f.id)]) {
+    if (!SLUG_RE.test(id)) throw new Error('Invalid system identifier')
+  }
+  const positions = new Map(nodes.map((node, index) => [node.id, [100 + index % 4 * 200, 72 + Math.floor(index / 4) * 120]]))
+  const wires = edges.map(edge => {
+    const [x, y] = positions.get(edge.from)
+    const [endX, endY] = positions.get(edge.to)
+    // A route that skips a row travels along the gutter beside the intervening block.
+    const bend = Math.abs(endY - y) > 120 ? ` H${x - 100} V${endY}` : ''
+    const angle = bend ? 90 : Math.atan2(endY - y, endX - x) * 180 / Math.PI
+    const midX = bend ? x - 100 : (x + endX) / 2
+    return `<polygon transform="translate(${midX} ${(y + endY) / 2}) rotate(${angle})" points="-6,-5 5,0 -6,5" fill="#a9b1d7"/>
+      <path data-wire="${escapeHtml(edge.id)}" data-source="${escapeHtml(edge.from)}" data-target="${escapeHtml(edge.to)}" d="M${x} ${y}${bend} L${endX} ${endY}" />`
+  }).join('')
+  const blocks = nodes.map(({ name, id, type, notes }) => {
+    const [x, y] = positions.get(id)
+    return `<button type="button" class="sys-node" data-part="${escapeHtml(id)}" data-note="${escapeHtml(notes)}"
+              style="left:${x / 8}%;top:${y / 4.8}%" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true">${iconPaths(type === 'job' ? 'service' : type)}</svg>
+      <span>${escapeHtml(name)}</span>
+    </button>`
+  }).join('')
+  return `<div class="sys-map">
+    ${groups.map((group, i) => `<span class="sys-lane" style="top:${i * 25}%"><span>${escapeHtml(group)}</span></span>`).join('')}
+    <svg class="sys-wires" viewBox="0 0 800 480" preserveAspectRatio="none" aria-hidden="true">${wires}</svg>
+    ${blocks}
+  </div>`
+}
+
+function featuredSystems() {
+  return `<section class="sys-feature" aria-label="Featured systems">
+    <div class="sys-wrap">
+      <h1>Explore software architecture</h1>
+      <nav class="sys-tabs" aria-label="Featured examples">
+        ${systems.map(system => `<a href="${systemPath(system)}">${escapeHtml(system.short)}</a>`).join('')}
+      </nav>
+      ${systems.map((system, index) => {
+        const flow = system.flows[0]
+        return `<article class="sys-panel" data-preview="${flow.steps.map(step => step.edge).join(' ')}" ${index ? 'hidden' : ''}>
+          <div class="sys-copy">
+            <p class="sys-meta">${system.nodes.length} components · ${system.flows.length} scenarios</p>
+            <h2>${escapeHtml(system.title)}</h2>
+            <p>${escapeHtml(system.intro)}</p>
+            <a class="button" href="${systemPath(system)}">Explore the system ${controlIcon('arrow-right')}</a>
+            <a href="/examples/${system.slug}/">Start with the basics</a>
+          </div>
+          ${systemMap(system)}
+        </article>`
+      }).join('')}
+    </div>
+  </section>`
+}
+
+export function renderSystem(system) {
+  const { title, intro, slug, flows, nodes, edges, experiment } = system
+  const incident = flows.find(flow => flow.id === system.incident)
+  if (!incident || !flows.some(flow => flow.id === experiment.story)) throw new Error('Unknown walkthrough')
+  const lessonUrl = `/examples/${slug}/`
+  const app = openSystem(system, flows[0])
+  const names = new Map(nodes.map(node => [node.id, node.name]))
+  const routes = new Map(edges.map(edge => [edge.id, edge]))
+  const stories = flows.map(flow => {
+    const steps = flow.steps.map((step, index) => {
+      const { from, to, label } = routes.get(step.edge)
+      const [start, end] = step.type === 'response' ? [to, from] : [from, to]
+      const route = `${names.get(start)} → ${names.get(end)}`
+      const action = step.type === 'response' ? 'Reply' : step.type === 'timeout' ? 'Timeout' : label
+      return `<li data-edge="${step.edge}" data-from="${start}" data-to="${end}" data-kind="${step.type}" data-failed="${escapeHtml((step.failedNodes ?? []).join(' '))}">
+        <button type="button" disabled><strong>${escapeHtml(route)}</strong> · <b>${escapeHtml(action)}</b><span${flow.id === experiment.story && index === flow.steps.length - 1 ? ` data-other="${escapeHtml(experiment.alternative)}"` : ''}>${escapeHtml(step.caption)}</span></button>
+      </li>`
+    }).join('')
+    return `<details data-story="${flow.id}">
+      <summary>${escapeHtml(flow.name)}</summary>
+      <ol>${steps}</ol>
+      <a href="${openSystem(system, flow)}&amp;present=1">Present this scenario in Sruja</a>
+    </details>`
+  }).join('')
+  const body = `${renderHeader('lesson')}
+    <main id="main" tabindex="-1" class="sys-page">
+      <div class="sys-wrap">
+        <nav class="sys-breadcrumb" aria-label="Examples"><a href="/examples/">All examples</a> / <a href="${lessonUrl}">Beginner walkthrough</a></nav>
+        <header class="sys-heading"><h1>${escapeHtml(title)}</h1>
+          <p>${escapeHtml(intro)}</p>
+        </header>
+        <section class="sys-player" aria-label="Interactive walkthrough">
+          <div class="sys-picker" hidden>
+          <label>Scenario
+            <select>${flows.map(flow => `<option value="${flow.id}">${escapeHtml(flow.name)}</option>`).join('')}</select>
+          </label>
+          <button class="sys-incident" type="button" data-flow="${incident.id}">Try a failure · ${escapeHtml(incident.name)} →</button>
+          </div>
+          <div class="sys-stage">
+            ${systemMap(system)}
+            <div class="sys-side">
+              <div class="sys-controls" hidden>
+                <button type="button" data-play>Play</button>
+                <button type="button" data-back aria-label="Previous step">${controlIcon('prev')}</button>
+                <button type="button" data-next aria-label="Next step">${controlIcon('next')}</button>
+                <output></output>
+              </div>
+              <div class="sys-meter" hidden></div>
+              <div class="sys-narration" aria-live="polite" aria-atomic="true">
+                <p class="sys-meta">Illustrative model</p>
+                <h2>${escapeHtml(flows[0].name)}</h2>
+                <p>${escapeHtml(flows[0].steps[0].caption)}</p>
+              </div>
+              <p class="sys-hint" hidden>Select a component to inspect it.</p>
+              <a class="sys-present" href="${app}&amp;present=1">Present in Sruja ${controlIcon('external')}</a>
+            </div>
+          </div>
+        </section>
+        <p class="sys-note">These are scripted scenarios. No live services are involved. ${escapeHtml(illustrativeNote(system) ?? '')}</p>
+        <section class="sys-lab">
+          <div><p class="sys-meta">Design review · ${escapeHtml(experiment.label)}</p>
+            <h2>${escapeHtml(experiment.question)}</h2>
+            <p>Compare the two settings. Open either drawing in Sruja and check Review for this question.</p>
+          </div>
+          <div>
+            <div class="sys-switch" data-flow="${experiment.story}" role="group" aria-label="Design setting" hidden>
+              ${experiment.options.map(option => `<button type="button">${escapeHtml(option)}</button>`).join('')}
+            </div>
+            <button class="sys-outcome" type="button" hidden>Play this outcome ↑</button>
+            <div aria-live="polite">${experiment.effects.map((effect, i) => `<div class="sys-effect">
+              <strong>${escapeHtml(experiment.options[i])} · ${i ? 'Question cleared' : 'Question open'}</strong>
+              <p>${escapeHtml(effect)}</p>
+              <a class="button" href="${app}${i ? '-changed' : ''}">Edit this version in Sruja ${controlIcon('external')}</a>
+            </div>`).join('')}</div>
+          </div>
+        </section>
+        <section class="sys-stories"><h2>All scenarios</h2>${stories}</section>
+        <aside class="sys-scale">
+          <h2>Go deeper in Sruja</h2>
+          ${slug === 'banking' ? `<a href="${APP_ORIGIN}/?example=payments-platform&amp;present=1">Follow a card payment through four levels of architecture →</a>`
+            : slug === 'ride-matching' ? `<a href="${APP_ORIGIN}/?example=ride-hailing">Inspect the 38-component ride-hailing drawing →</a>`
+              : `<a href="${APP_ORIGIN}/?example=coding-agent">Inspect the 43-component coding agent drawing →</a>`}
+          <p>This separate example opens in the editor.</p>
+        </aside>
+        <nav class="sys-more" aria-label="Other systems">${systems.filter(item => item.slug !== slug).map(item => `<a href="${systemPath(item)}">${escapeHtml(item.title)} →</a>`).join('')}</nav>
+      </div>
+    </main>${renderFooter()}`
+  return renderDocument({ title: `${title} architecture and failure scenarios | Sruja`, description: intro, canonicalUrl: SITE_ORIGIN + systemPath(system), ogType: 'article', body })
 }

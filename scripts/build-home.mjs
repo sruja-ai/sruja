@@ -4,7 +4,7 @@
  */
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { renderGallery, renderLesson } from './build-examples.mjs'
+import { renderGallery, renderLesson, renderSystem, systems } from './build-examples.mjs'
 
 const from = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url))
 const OUT = from('dist-home')
@@ -34,6 +34,11 @@ for (const lesson of lessons) {
     throw new Error(`Invalid or duplicate example: ${lesson.slug}`)
   }
   pages.set(path, renderLesson(lesson, lessons))
+}
+for (const system of systems) {
+  const parent = `examples/${system.slug}/`
+  if (!pages.has(parent) || pages.has(parent + 'system/')) throw new Error('Invalid system page')
+  pages.set(parent + 'system/', renderSystem(system))
 }
 for (const [path, html] of pages) {
   await mkdir(`${OUT}/${path}`, { recursive: true })

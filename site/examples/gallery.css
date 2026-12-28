@@ -55,49 +55,6 @@
   }
 }
 
-/* ── Gallery hero ── */
-.ex-hero {
-  overflow-wrap: anywhere;
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, max-content);
-  align-items: end;
-  gap: 24px 48px;
-  padding: clamp(32px, 5vw, 72px) var(--edge) clamp(28px, 4vw, 48px);
-  border-bottom: 1px solid var(--line);
-  background: var(--canvas) radial-gradient(#d3d7e6 1px, transparent 1.3px) 0 0 / 22px 22px;
-}
-
-.ex-hero__copy h1 {
-  max-width: 17ch;
-  font-size: clamp(2.15rem, 4.6vw, 3.85rem);
-  line-height: 1.05;
-}
-
-.ex-hero__copy h1 span {
-  color: var(--indigo);
-}
-
-.ex-hero__lead {
-  max-width: 60ch;
-  margin-top: 18px;
-  color: var(--ink-soft);
-  font-size: clamp(1rem, 1.3vw, 1.15rem);
-  line-height: 1.55;
-}
-
-.ex-hero__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-@media (max-width: 56rem) {
-  .ex-hero {
-    grid-template-columns: minmax(0, 1fr);
-    align-items: start;
-  }
-}
-
 /* ── Gallery catalog & filter controls ── */
 .ex-catalog {
   overflow-wrap: anywhere;

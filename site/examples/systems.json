@@ -1,0 +1,365 @@
+[
+  {
+    "slug": "ride-matching",
+    "title": "Ride dispatch",
+    "short": "Ride-hailing",
+    "intro": "Two drivers are nearby. Who gets the offer, and what if the first reply arrives too late?",
+    "groups": ["Live locations", "Dispatch", "Trip state", "Settlement"],
+    "incident": "outage",
+    "experiment": {"target": "live", "property": "timeoutMs", "before": 0, "after": 15000, "rule": "core-stream-stalls", "question": "What happens when this stream stalls?", "label": "Map feed → Live map", "options": ["Wait indefinitely", "15 s idle timeout"], "effects": ["A silent connection can leave the rider watching an old position.", "The feed can detect silence after 15 seconds. The app still needs to mark the pin as stale and reconnect."], "story": "track", "alternative": "After 15 seconds with no update, the app can mark the pin stale and try to reconnect."},
+    "nodes": [
+      {"id": "map", "type": "client", "name": "Live map", "notes": "Shows the last known position and when it arrived. A silent connection can leave an old pin on screen.", "props": {}},
+      {"id": "feed", "type": "service", "name": "Map feed", "notes": "Pushes only the assigned car’s location to the rider.", "props": {"instances": 3}},
+      {"id": "geo", "type": "database", "name": "Geo index", "notes": "Indexes available cars by area. A nearby car may already have accepted another ride.", "props": {"backups": true, "replicas": 3}},
+      {"id": "gps", "type": "service", "name": "GPS intake", "notes": "Drops updates older than the last one received from each driver.", "props": {"instances": 3}},
+      {"id": "rider", "type": "client", "name": "Rider app", "notes": "Creates a request ID that stays the same across reconnects.", "props": {}},
+      {"id": "api", "type": "service", "name": "Ride API", "notes": "Checks the session, limits bursts and forwards one request per ride ID.", "props": {"instances": 3}},
+      {"id": "match", "type": "service", "name": "Matcher", "notes": "Ranks candidates by estimated pickup time, then offers the trip to one at a time.", "props": {"instances": 3}},
+      {"id": "driver", "type": "client", "name": "Driver app", "notes": "Displays a time-limited offer. Acceptance still needs confirmation from dispatch.", "props": {}},
+      {"id": "notify", "type": "service", "name": "Alerts", "notes": "Delivers pickup details and receipts without holding up the trip.", "props": {"instances": 3}},
+      {"id": "trips", "type": "service", "name": "Trips", "notes": "Owns the transition from requested to assigned to completed.", "props": {"instances": 3}},
+      {"id": "claims", "type": "database", "name": "Trip store", "notes": "A conditional write accepts only the current offer for an unassigned trip.", "props": {"backups": true, "replicas": 3}},
+      {"id": "backup", "type": "service", "name": "Standby", "notes": "Takes over dispatch only after the old writer is fenced off and the latest offer is checked.", "props": {"instances": 3}},
+      {"id": "mail", "type": "queue", "name": "Receipts", "notes": "Buffers confirmation messages while the notification service is busy.", "props": {"deadLetter": true, "consumers": 3}},
+      {"id": "pay", "type": "service", "name": "Payments", "notes": "Uses the same trip ID when looking up an uncertain charge.", "props": {"instances": 3}},
+      {"id": "processor", "type": "externalSystem", "name": "Processor", "notes": "Records a payment reference that can be checked after a lost response.", "props": {}},
+      {"id": "audit", "type": "database", "name": "Audit log", "notes": "Keeps the provider’s record of each attempted charge and its outcome.", "props": {"backups": true, "replicas": 3}}
+    ],
+    "edges": [
+      {"id": "request", "from": "rider", "to": "api", "label": "Request ride", "props": {"interaction": "call", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "dispatch", "from": "api", "to": "match", "label": "Find a driver", "props": {"interaction": "call", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "rank", "from": "match", "to": "geo", "label": "Look up cars", "props": {"interaction": "reads", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "offer", "from": "match", "to": "driver", "label": "Offer ride", "props": {"interaction": "sends", "call": "async"}},
+      {"id": "pin", "from": "driver", "to": "gps", "label": "Send location", "props": {"interaction": "sends", "call": "async"}},
+      {"id": "index", "from": "gps", "to": "geo", "label": "Update position", "props": {"interaction": "writes", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "subscribe", "from": "geo", "to": "feed", "label": "Position change", "props": {"interaction": "sends", "call": "async"}},
+      {"id": "live", "from": "feed", "to": "map", "label": "Push location", "props": {"interaction": "stream", "call": "async", "timeoutMs": 0}},
+      {"id": "assign", "from": "match", "to": "claims", "label": "Claim trip", "props": {"interaction": "read-write", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "status", "from": "api", "to": "trips", "label": "Check trip", "props": {"interaction": "call", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "load", "from": "trips", "to": "claims", "label": "Read assignment", "props": {"interaction": "reads", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "alert", "from": "trips", "to": "notify", "label": "Confirm pickup", "props": {"interaction": "sends", "call": "async"}},
+      {"id": "show", "from": "notify", "to": "rider", "label": "Show driver", "props": {"interaction": "sends", "call": "async"}},
+      {"id": "handover", "from": "match", "to": "backup", "label": "Hand off lease", "props": {"interaction": "sends", "call": "async"}},
+      {"id": "takeover", "from": "backup", "to": "claims", "label": "Check claim", "props": {"interaction": "read-write", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "bill", "from": "trips", "to": "pay", "label": "Collect fare", "props": {"interaction": "call", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "charge", "from": "pay", "to": "processor", "label": "Charge trip", "props": {"interaction": "call", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "record", "from": "processor", "to": "audit", "label": "Record result", "props": {"interaction": "writes", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "receipt", "from": "pay", "to": "mail", "label": "Queue receipt", "props": {"interaction": "sends", "call": "async"}},
+      {"id": "deliver", "from": "mail", "to": "notify", "label": "Read receipt", "props": {"interaction": "takes", "call": "async"}}
+    ],
+    "flows": [
+      {
+        "id": "pickup", "name": "Find a driver",
+        "steps": [
+          {"id": "pickup-1", "type": "message", "edge": "request", "caption": "Mia asks for a ride. Her phone gives the trip a unique ID."},
+          {"id": "pickup-2", "type": "message", "edge": "dispatch", "caption": "The API forwards that ID and the pickup point to dispatch."},
+          {"id": "pickup-3", "type": "message", "edge": "rank", "caption": "The matcher looks up nearby cars and ranks them by pickup time."},
+          {"id": "pickup-4", "type": "message", "edge": "offer", "caption": "The first driver gets a short window to accept."},
+          {"id": "pickup-5", "type": "message", "edge": "assign", "caption": "When the driver accepts, the matcher reserves the trip only if the offer is still current."},
+          {"id": "pickup-6", "type": "message", "edge": "status", "caption": "The phone asks for the result using the original ID."},
+          {"id": "pickup-7", "type": "message", "edge": "load", "caption": "Trips reads the confirmed assignment from the trip store."},
+          {"id": "pickup-8", "type": "message", "edge": "alert", "caption": "Trips asks Alerts to send the driver’s details."},
+          {"id": "pickup-9", "type": "message", "edge": "show", "caption": "Mia sees the car and pickup time. Another driver cannot claim this trip."}
+        ]
+      },
+      {
+        "id": "track", "name": "Track the car",
+        "steps": [
+          {"id": "track-1", "type": "message", "edge": "pin", "caption": "The driver turns a corner. The phone sends a timestamp and its new position."},
+          {"id": "track-2", "type": "message", "edge": "index", "caption": "GPS intake checks the timestamp before updating the car’s location."},
+          {"id": "track-3", "type": "message", "edge": "subscribe", "caption": "The map feed receives a change for the assigned driver."},
+          {"id": "track-4", "type": "message", "edge": "live", "caption": "Updates stop. With no idle timeout, the connection can stay open while the rider watches an old position."}
+        ]
+      },
+      {
+        "id": "rush", "name": "Evening rush",
+        "steps": [
+          {"id": "rush-1", "type": "message", "edge": "request", "caption": "A concert ends. Many phones ask for a ride from the same block."},
+          {"id": "rush-2", "type": "message", "edge": "dispatch", "caption": "The API limits new requests while it finishes work already in progress."},
+          {"id": "rush-3", "type": "message", "edge": "rank", "caption": "Several requests see the same available driver in the location index."},
+          {"id": "rush-4", "type": "message", "edge": "offer", "caption": "The matcher offers the driver one of the rides."},
+          {"id": "rush-5", "type": "message", "edge": "assign", "caption": "The trip store reserves the driver. A competing reservation must look for another car."},
+          {"id": "rush-6", "type": "message", "edge": "rank", "caption": "Dispatch checks for another available driver instead of promising the same car twice."}
+        ]
+      },
+      {
+        "id": "late", "name": "A late acceptance",
+        "steps": [
+          {"id": "late-1", "type": "message", "edge": "dispatch", "caption": "Dispatch gets a pickup request during the evening rush."},
+          {"id": "late-2", "type": "message", "edge": "rank", "caption": "The index returns two candidates within a few minutes of the rider."},
+          {"id": "late-3", "type": "message", "edge": "offer", "caption": "The first driver misses the offer window."},
+          {"id": "late-4", "type": "message", "edge": "offer", "caption": "The matcher issues a new offer to the second driver."},
+          {"id": "late-5", "type": "message", "edge": "assign", "caption": "The first driver finally responds. The store rejects the expired offer."},
+          {"id": "late-6", "type": "message", "edge": "assign", "caption": "The second driver accepts with the current offer ID and wins the single reservation."}
+        ]
+      },
+      {
+        "id": "outage", "name": "Dispatch goes offline",
+        "steps": [
+          {"id": "outage-1", "type": "message", "edge": "request", "caption": "A rider submits a request as the dispatch service goes offline."},
+          {"id": "outage-2", "type": "timeout", "edge": "dispatch", "caption": "The API times out. It cannot tell whether the offer was already issued.", "failedNodes": ["match"]},
+          {"id": "outage-3", "type": "message", "edge": "status", "caption": "Instead of blindly starting a second trip, the API checks the original ID.", "failedNodes": ["match"]},
+          {"id": "outage-4", "type": "message", "edge": "load", "caption": "Trips finds an assignment that was saved just before the outage.", "failedNodes": ["match"]},
+          {"id": "outage-5", "type": "message", "edge": "alert", "caption": "Alerts can still send the confirmed pickup while dispatch recovers.", "failedNodes": ["match"]},
+          {"id": "outage-6", "type": "message", "edge": "show", "caption": "The rider gets the original car. New requests may still have to wait.", "failedNodes": ["match"]}
+        ]
+      },
+      {
+        "id": "fare", "name": "A missing receipt",
+        "steps": [
+          {"id": "fare-1", "type": "message", "edge": "bill", "caption": "The trip ends. Payments receives the fare and the trip ID."},
+          {"id": "fare-2", "type": "message", "edge": "charge", "caption": "The processor receives a charge with the trip ID as its key."},
+          {"id": "fare-3", "type": "message", "edge": "record", "caption": "The processor records the completed charge."},
+          {"id": "fare-4", "type": "timeout", "edge": "charge", "caption": "The reply gets lost. A timeout alone cannot tell Payments whether the charge went through."},
+          {"id": "fare-5", "type": "message", "edge": "charge", "caption": "Payments asks the processor for the outcome under the same key."},
+          {"id": "fare-6", "type": "response", "edge": "charge", "caption": "The processor returns the existing payment reference."},
+          {"id": "fare-7", "type": "message", "edge": "receipt", "caption": "Payments queues a receipt for that reference."},
+          {"id": "fare-8", "type": "message", "edge": "deliver", "caption": "Alerts picks up the receipt independently of the charge."},
+          {"id": "fare-9", "type": "message", "edge": "show", "caption": "The rider receives a receipt for one payment."}
+        ]
+      },
+      {
+        "id": "failover", "name": "Move dispatch",
+        "steps": [
+          {"id": "failover-1", "type": "message", "edge": "dispatch", "caption": "A planned cutover starts after dispatch accepts the final request in this region."},
+          {"id": "failover-2", "type": "message", "edge": "assign", "caption": "The matcher records the current offer before it gives up write access."},
+          {"id": "failover-3", "type": "message", "edge": "handover", "caption": "After the old writer is fenced off, the standby receives the new lease."},
+          {"id": "failover-4", "type": "message", "edge": "takeover", "caption": "The standby checks the outstanding offer before issuing another one."}
+        ]
+      }
+    ]
+  },
+  {
+    "slug": "coding-assistant",
+    "title": "An AI coding team",
+    "short": "Coding agents",
+    "intro": "A patch passes every test. Who checks that it actually fixes the bug?",
+    "groups": ["Task planning", "Evidence and changes", "Isolated execution", "Release controls"],
+    "incident": "denied",
+    "experiment": {"target": "jobs", "property": "deadLetter", "before": false, "after": true, "rule": "core-queue-no-dead-letter", "question": "What happens to a message that keeps failing?", "label": "Test queue", "options": ["No failure queue", "Dead-letter queue"], "effects": ["A malformed test job can come back again and again, delaying unrelated patches.", "After a bounded number of attempts, isolate failed jobs for inspection. Someone still needs to investigate and replay them."], "story": "broken", "alternative": "The third attempt fails. The queue sets the job aside so other patches can run while the team investigates."},
+    "nodes": [
+      {"id": "dev", "type": "user", "name": "Developer", "notes": "Describes the bug, sets the acceptance criteria and reviews the proposed change.", "props": {}},
+      {"id": "plan", "type": "service", "name": "Planner", "notes": "Divides a request into investigation and implementation tasks.", "props": {"instances": 3}},
+      {"id": "research", "type": "service", "name": "Researcher", "notes": "Looks up code references and collects evidence for the writer.", "props": {"instances": 3}},
+      {"id": "repo", "type": "externalSystem", "name": "Repository", "notes": "Provides an immutable snapshot of the project at the requested revision.", "props": {}},
+      {"id": "review", "type": "service", "name": "Review agent", "notes": "Checks the proposed diff against the original acceptance criteria.", "props": {"instances": 3}},
+      {"id": "writer", "type": "service", "name": "Code agent", "notes": "Produces a patch against a specific revision. It has no merge authority.", "props": {"instances": 3}},
+      {"id": "context", "type": "database", "name": "Evidence", "notes": "Stores source references and file versions for this task.", "props": {"backups": true, "replicas": 3}},
+      {"id": "policy", "type": "service", "name": "Tool policy", "notes": "Checks the requested path and operation against the permissions for this run.", "props": {"instances": 3}},
+      {"id": "diff", "type": "database", "name": "Patches", "notes": "Keeps each proposed change and the exact test report reviewed with it.", "props": {"backups": true, "replicas": 3}},
+      {"id": "jobs", "type": "queue", "name": "Test queue", "notes": "Decouples patch generation from testing. A broken job can repeatedly occupy a worker.", "props": {"deadLetter": false, "consumers": 3}},
+      {"id": "runner", "type": "service", "name": "Sandbox", "notes": "Applies one patch to a disposable checkout with restricted access.", "props": {"instances": 3}},
+      {"id": "tools", "type": "service", "name": "Tool proxy", "notes": "Mediates approved operations so the model does not need direct credentials.", "props": {"instances": 3}},
+      {"id": "merge", "type": "service", "name": "Merge gate", "notes": "Requires a human decision and checks that approval still matches the patch.", "props": {"instances": 3}},
+      {"id": "proof", "type": "service", "name": "Checks", "notes": "Attaches a signed result to the revision that was actually tested.", "props": {"instances": 3}},
+      {"id": "tests", "type": "job", "name": "Test job", "notes": "Runs the regression case and the wider test suite in isolation.", "props": {}},
+      {"id": "logs", "type": "database", "name": "Run logs", "notes": "Stores filtered diagnostics for investigating a failure.", "props": {"backups": true, "replicas": 3}}
+    ],
+    "edges": [
+      {"id": "task", "from": "dev", "to": "plan", "label": "Report bug", "props": {"interaction": "call", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "find", "from": "plan", "to": "research", "label": "Locate code", "props": {"interaction": "call", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "clone", "from": "research", "to": "repo", "label": "Read snapshot", "props": {"interaction": "reads", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "cite", "from": "research", "to": "context", "label": "Save references", "props": {"interaction": "writes", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "brief", "from": "plan", "to": "writer", "label": "Assign patch", "props": {"interaction": "call", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "read", "from": "writer", "to": "context", "label": "Check evidence", "props": {"interaction": "reads", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "queue", "from": "writer", "to": "jobs", "label": "Queue tests", "props": {"interaction": "sends", "call": "async"}},
+      {"id": "run", "from": "jobs", "to": "runner", "label": "Claim job", "props": {"interaction": "takes", "call": "async"}},
+      {"id": "tool", "from": "runner", "to": "tools", "label": "Request tool", "props": {"interaction": "call", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "permit", "from": "tools", "to": "policy", "label": "Check permission", "props": {"interaction": "call", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "test", "from": "runner", "to": "tests", "label": "Start tests", "props": {"interaction": "call", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "log", "from": "tests", "to": "logs", "label": "Save logs", "props": {"interaction": "writes", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "result", "from": "tests", "to": "proof", "label": "Send result", "props": {"interaction": "sends", "call": "async"}},
+      {"id": "save", "from": "review", "to": "diff", "label": "Save proposal", "props": {"interaction": "writes", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "submit", "from": "writer", "to": "review", "label": "Request review", "props": {"interaction": "sends", "call": "async"}},
+      {"id": "decision", "from": "review", "to": "dev", "label": "Ask developer", "props": {"interaction": "sends", "call": "async"}},
+      {"id": "approve", "from": "diff", "to": "merge", "label": "Send approval", "props": {"interaction": "sends", "call": "async"}},
+      {"id": "verify", "from": "merge", "to": "proof", "label": "Check revision", "props": {"interaction": "reads", "call": "sync", "timeoutMs": 3000, "retries": 0}}
+    ],
+    "flows": [
+      {
+        "id": "patch", "name": "Fix a bug",
+        "steps": [
+          {"id": "patch-1", "type": "message", "edge": "task", "caption": "A developer reports that saving twice creates two invoices."},
+          {"id": "patch-2", "type": "message", "edge": "find", "caption": "The planner asks a research agent to trace the save action."},
+          {"id": "patch-3", "type": "message", "edge": "clone", "caption": "The researcher reads the exact revision that reproduced the bug."},
+          {"id": "patch-4", "type": "message", "edge": "cite", "caption": "It saves the relevant file locations and a failing example."},
+          {"id": "patch-5", "type": "message", "edge": "brief", "caption": "The planner asks the code agent for a small patch and a regression test."},
+          {"id": "patch-6", "type": "message", "edge": "read", "caption": "The code agent checks the references before editing a working copy."},
+          {"id": "patch-7", "type": "message", "edge": "queue", "caption": "It queues the patch for a test run."},
+          {"id": "patch-8", "type": "message", "edge": "run", "caption": "A sandbox picks up the job and applies the patch to a fresh copy."},
+          {"id": "patch-9", "type": "message", "edge": "test", "caption": "The test job tries saving twice and counts the invoices."},
+          {"id": "patch-10", "type": "message", "edge": "result", "caption": "The checks service records a pass for this revision."},
+          {"id": "patch-11", "type": "message", "edge": "submit", "caption": "The code agent sends the diff to a separate reviewer."},
+          {"id": "patch-12", "type": "message", "edge": "save", "caption": "The reviewer saves the proposal and its test reference."},
+          {"id": "patch-13", "type": "message", "edge": "decision", "caption": "A developer reads the change and approves this exact version."},
+          {"id": "patch-14", "type": "message", "edge": "approve", "caption": "The approved patch reaches the merge gate."},
+          {"id": "patch-15", "type": "message", "edge": "verify", "caption": "The gate checks the patch ID against the passing result before it allows a merge."}
+        ]
+      },
+      {
+        "id": "denied", "name": "Block a tool request",
+        "steps": [
+          {"id": "denied-1", "type": "message", "edge": "run", "caption": "A sandbox starts a test supplied with the proposed change."},
+          {"id": "denied-2", "type": "message", "edge": "tool", "caption": "The test tries to read a credential outside the project directory."},
+          {"id": "denied-3", "type": "message", "edge": "permit", "caption": "The proxy asks whether this run can access that path."},
+          {"id": "denied-4", "type": "response", "edge": "permit", "caption": "The policy denies the request because the file is outside the allowed workspace."},
+          {"id": "denied-5", "type": "response", "edge": "tool", "caption": "The proxy returns a denial without sending any file contents."},
+          {"id": "denied-6", "type": "message", "edge": "test", "caption": "The runner reports a blocked test instead of treating it as a pass."},
+          {"id": "denied-7", "type": "message", "edge": "result", "caption": "The gate has no passing result for this patch."}
+        ]
+      },
+      {
+        "id": "broken", "name": "A job keeps failing",
+        "steps": [
+          {"id": "broken-1", "type": "message", "edge": "queue", "caption": "A patch arrives with an unreadable build manifest."},
+          {"id": "broken-2", "type": "message", "edge": "run", "caption": "A sandbox claims the job and fails before tests start."},
+          {"id": "broken-3", "type": "message", "edge": "run", "caption": "A second worker receives the same job. A fresh sandbox cannot repair the manifest."},
+          {"id": "broken-4", "type": "message", "edge": "run", "caption": "A third attempt fails too. There is no separate queue for the rejected job, so the next worker may get stuck on it again."}
+        ]
+      },
+      {
+        "id": "stale", "name": "A patch changes",
+        "steps": [
+          {"id": "stale-1", "type": "message", "edge": "test", "caption": "The sandbox runs the tests for revision A."},
+          {"id": "stale-2", "type": "message", "edge": "result", "caption": "Checks records a pass for A."},
+          {"id": "stale-3", "type": "message", "edge": "submit", "caption": "The writer changes another file and submits revision B."},
+          {"id": "stale-4", "type": "message", "edge": "save", "caption": "The review agent saves B with the earlier report attached."},
+          {"id": "stale-5", "type": "message", "edge": "decision", "caption": "The developer approves B, unaware that the report covers A."},
+          {"id": "stale-6", "type": "message", "edge": "approve", "caption": "The gate receives the approved revision."},
+          {"id": "stale-7", "type": "message", "edge": "verify", "caption": "B has no matching test result. The gate stops the merge and requires another run."}
+        ]
+      },
+      {
+        "id": "wrong", "name": "Green tests, wrong fix",
+        "steps": [
+          {"id": "wrong-1", "type": "message", "edge": "test", "caption": "The regression test counts invoices but never checks the amount."},
+          {"id": "wrong-2", "type": "message", "edge": "log", "caption": "The log shows one invoice with a zero balance."},
+          {"id": "wrong-3", "type": "message", "edge": "result", "caption": "Checks sees a passing count and records success."},
+          {"id": "wrong-4", "type": "message", "edge": "submit", "caption": "The writer sends the change for independent review."},
+          {"id": "wrong-5", "type": "message", "edge": "decision", "caption": "The reviewer flags the amount. The developer sends the patch back instead of approving it."},
+          {"id": "wrong-6", "type": "message", "edge": "task", "caption": "The developer asks the planner to add the missing amount check."}
+        ]
+      }
+    ]
+  },
+  {
+    "slug": "banking",
+    "title": "Multi-cloud banking",
+    "short": "Bank transfers",
+    "intro": "A bank loses contact with its primary cloud just after a transfer. Is it safe to switch?",
+    "groups": ["Customer access", "Cloud A · primary", "Cloud B · standby", "Reconciliation"],
+    "incident": "lag",
+    "experiment": {"target": "ledger", "property": "backups", "before": false, "after": true, "rule": "core-db-no-backup", "question": "How is this database brought back after a mistake?", "label": "Ledger A", "options": ["Replication only", "Keep backups"], "effects": ["A bad update can reach both live copies before anyone notices. The standby may have the same mistake.", "A separate restore point gives operators a way back. Test restoration and reconcile later transfers before using the recovered copy."], "story": "mistake", "alternative": "The investigator can compare an isolated restore from before the change with the settlement records and later transfers."},
+    "nodes": [
+      {"id": "app", "type": "client", "name": "Bank app", "notes": "Keeps the original transfer ID while the outcome is uncertain.", "props": {}},
+      {"id": "route", "type": "service", "name": "Router", "notes": "Sends writes to the active provider only after the ownership check.", "props": {"instances": 3}},
+      {"id": "lease", "type": "service", "name": "Write lease", "notes": "Issues a new writer epoch only after the previous writer can no longer commit.", "props": {"instances": 3}},
+      {"id": "ops", "type": "user", "name": "Operator", "notes": "Reviews the last known transaction and replication position before promotion.", "props": {}},
+      {"id": "risk", "type": "service", "name": "Risk check", "notes": "Checks the request against the limits in this fictional model.", "props": {"instances": 3}},
+      {"id": "primary", "type": "service", "name": "Transfers A", "notes": "Handles transfers for the active region and rejects stale writer epochs.", "props": {"instances": 3}},
+      {"id": "ledger", "type": "database", "name": "Ledger A", "notes": "Commits both sides of each transfer together with the unique request ID.", "props": {"backups": false, "replicas": 3}},
+      {"id": "events", "type": "queue", "name": "Outbox", "notes": "Carries notifications from committed records. Consumers can receive duplicates.", "props": {"deadLetter": true, "consumers": 3}},
+      {"id": "spare", "type": "service", "name": "Risk standby", "notes": "Applies the same rules when the secondary provider accepts traffic.", "props": {"instances": 3}},
+      {"id": "second", "type": "service", "name": "Transfers B", "notes": "Can read synchronized records before it is authorized to accept new writes.", "props": {"instances": 3}},
+      {"id": "copy", "type": "database", "name": "Ledger B", "notes": "Replicates transactions in order. The latest committed record may still be missing.", "props": {"backups": true, "replicas": 3}},
+      {"id": "alerts", "type": "service", "name": "Receipts", "notes": "Sends status messages keyed by transfer ID. A missing receipt does not imply failure.", "props": {"instances": 3}},
+      {"id": "cases", "type": "user", "name": "Investigator", "notes": "Resolves flagged differences using the original transfer reference.", "props": {}},
+      {"id": "recon", "type": "job", "name": "Reconcile", "notes": "Compares transfer IDs and balances with an independent settlement statement.", "props": {}},
+      {"id": "archive", "type": "database", "name": "Statement", "notes": "Keeps a separate record of settled items for comparison.", "props": {"backups": true, "replicas": 3}},
+      {"id": "network", "type": "externalSystem", "name": "Clearing", "notes": "Supplies the end-of-day settlement statement.", "props": {}}
+    ],
+    "edges": [
+      {"id": "send", "from": "app", "to": "route", "label": "Submit transfer", "props": {"interaction": "call", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "direct", "from": "route", "to": "primary", "label": "Route to A", "props": {"interaction": "call", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "check", "from": "primary", "to": "risk", "label": "Check limits", "props": {"interaction": "call", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "commit", "from": "primary", "to": "ledger", "label": "Post transfer", "props": {"interaction": "read-write", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "publish", "from": "ledger", "to": "events", "label": "Relay commit", "props": {"interaction": "sends", "call": "async"}},
+      {"id": "notify", "from": "events", "to": "alerts", "label": "Send receipt", "props": {"interaction": "takes", "call": "async"}},
+      {"id": "sync", "from": "ledger", "to": "copy", "label": "Replicate change", "props": {"interaction": "sends", "call": "async"}},
+      {"id": "ask", "from": "ops", "to": "lease", "label": "Request promotion", "props": {"interaction": "uses", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "token", "from": "route", "to": "lease", "label": "Check writer", "props": {"interaction": "call", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "redirect", "from": "primary", "to": "second", "label": "Hand off work", "props": {"interaction": "sends", "call": "async"}},
+      {"id": "alternate", "from": "route", "to": "second", "label": "Route to B", "props": {"interaction": "call", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "standby", "from": "second", "to": "copy", "label": "Look up transfer", "props": {"interaction": "read-write", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "screen", "from": "second", "to": "spare", "label": "Check limits", "props": {"interaction": "call", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "audit", "from": "recon", "to": "second", "label": "Read journal", "props": {"interaction": "call", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "compare", "from": "recon", "to": "archive", "label": "Check statement", "props": {"interaction": "reads", "call": "sync", "timeoutMs": 3000, "retries": 0}},
+      {"id": "settle", "from": "network", "to": "archive", "label": "Deliver file", "props": {"interaction": "sends", "call": "async"}},
+      {"id": "flag", "from": "recon", "to": "cases", "label": "Flag mismatch", "props": {"interaction": "sends", "call": "async"}},
+      {"id": "promote", "from": "lease", "to": "ledger", "label": "Fence old writer", "props": {"interaction": "sends", "call": "async"}}
+    ],
+    "flows": [
+      {
+        "id": "transfer", "name": "Send a transfer",
+        "steps": [
+          {"id": "transfer-1", "type": "message", "edge": "send", "caption": "The app submits transfer T42 with a unique request ID."},
+          {"id": "transfer-2", "type": "message", "edge": "token", "caption": "The router checks which provider owns the current write lease."},
+          {"id": "transfer-3", "type": "message", "edge": "direct", "caption": "Cloud A is active, so the router sends T42 there."},
+          {"id": "transfer-4", "type": "message", "edge": "check", "caption": "The transfer service checks the account limits."},
+          {"id": "transfer-5", "type": "message", "edge": "commit", "caption": "The ledger commits the debit, credit and T42 together."},
+          {"id": "transfer-6", "type": "message", "edge": "sync", "caption": "Cloud B receives a copy of the committed entry."},
+          {"id": "transfer-7", "type": "message", "edge": "publish", "caption": "A relay reads the committed entry and queues a receipt."},
+          {"id": "transfer-8", "type": "message", "edge": "notify", "caption": "The receipt service sends one confirmation for T42."}
+        ]
+      },
+      {
+        "id": "lost", "name": "The reply is lost",
+        "steps": [
+          {"id": "lost-1", "type": "message", "edge": "send", "caption": "The app submits T42."},
+          {"id": "lost-2", "type": "message", "edge": "direct", "caption": "The router forwards the transfer to Cloud A."},
+          {"id": "lost-3", "type": "message", "edge": "commit", "caption": "The ledger commits T42 before the network drops the reply."},
+          {"id": "lost-4", "type": "timeout", "edge": "direct", "caption": "The router reaches its deadline. It cannot assume the transfer failed."},
+          {"id": "lost-5", "type": "message", "edge": "send", "caption": "The app tries again using T42."},
+          {"id": "lost-6", "type": "message", "edge": "direct", "caption": "The router sends the same request ID to Cloud A."},
+          {"id": "lost-7", "type": "message", "edge": "commit", "caption": "The ledger finds the existing result for T42 and skips the second debit."},
+          {"id": "lost-8", "type": "response", "edge": "direct", "caption": "Cloud A returns the original receipt to the router."},
+          {"id": "lost-9", "type": "response", "edge": "send", "caption": "The app shows the original confirmation."}
+        ]
+      },
+      {
+        "id": "lag", "name": "Cloud A goes offline",
+        "steps": [
+          {"id": "lag-1", "type": "message", "edge": "commit", "caption": "Cloud A commits T42. Cloud B has only received entries through T41."},
+          {"id": "lag-2", "type": "timeout", "edge": "direct", "caption": "A new request times out before the router can confirm the last entry.", "failedNodes": ["primary", "ledger"]},
+          {"id": "lag-3", "type": "message", "edge": "ask", "caption": "An operator requests a switch. The lease service first checks that the old writer is fenced.", "failedNodes": ["primary", "ledger"]},
+          {"id": "lag-4", "type": "message", "edge": "standby", "caption": "The standby reads its copy and discovers the gap at T42.", "failedNodes": ["primary", "ledger"]},
+          {"id": "lag-5", "type": "message", "edge": "token", "caption": "The router keeps writes paused. The missing record must be recovered or reconciled before promotion.", "failedNodes": ["primary", "ledger"]}
+        ]
+      },
+      {
+        "id": "switch", "name": "Switch providers",
+        "steps": [
+          {"id": "switch-1", "type": "message", "edge": "sync", "caption": "A planned cutover starts once Cloud B has copied the final transaction."},
+          {"id": "switch-2", "type": "message", "edge": "ask", "caption": "An operator freezes new transfers and requests a change of writer."},
+          {"id": "switch-3", "type": "message", "edge": "promote", "caption": "The old writer acknowledges the fence. It can no longer commit with its old lease."},
+          {"id": "switch-4", "type": "message", "edge": "redirect", "caption": "Cloud A hands the final checkpoint to Cloud B."},
+          {"id": "switch-5", "type": "message", "edge": "standby", "caption": "Cloud B verifies that its copy reaches that checkpoint."},
+          {"id": "switch-6", "type": "message", "edge": "token", "caption": "The router checks the new lease and learns that Cloud B may now accept writes."},
+          {"id": "switch-7", "type": "message", "edge": "alternate", "caption": "The router sends the next transfer directly to Cloud B."},
+          {"id": "switch-8", "type": "message", "edge": "screen", "caption": "Cloud B checks the next transfer against the standby risk service."},
+          {"id": "switch-9", "type": "message", "edge": "standby", "caption": "The new writer records the next transfer in Ledger B."}
+        ]
+      },
+      {
+        "id": "close", "name": "Balance the books",
+        "steps": [
+          {"id": "close-1", "type": "message", "edge": "settle", "caption": "The clearing network sends the day’s settlement file."},
+          {"id": "close-2", "type": "message", "edge": "compare", "caption": "The reconciliation job reads the independent statement."},
+          {"id": "close-3", "type": "message", "edge": "audit", "caption": "It requests the bank’s journal for the same period."},
+          {"id": "close-4", "type": "message", "edge": "standby", "caption": "The standby reads the synchronized entries through the agreed cutoff."},
+          {"id": "close-5", "type": "response", "edge": "audit", "caption": "The journal returns one transfer that has no matching settlement record."},
+          {"id": "close-6", "type": "message", "edge": "flag", "caption": "An investigator receives the original ID to check for a delayed settlement before making any correction."}
+        ]
+      },
+      {
+        "id": "mistake", "name": "A bad update spreads",
+        "steps": [
+          {"id": "mistake-1", "type": "message", "edge": "commit", "caption": "A faulty maintenance change marks yesterday’s transfers as cancelled."},
+          {"id": "mistake-2", "type": "message", "edge": "sync", "caption": "The standby copies that change too. Both ledgers now show the wrong status."},
+          {"id": "mistake-3", "type": "message", "edge": "compare", "caption": "The settlement statement disagrees with the ledger."},
+          {"id": "mistake-4", "type": "message", "edge": "flag", "caption": "The investigator finds the affected transfers. With no earlier backup of Ledger A, the team must reconstruct the missing state."}
+        ]
+      }
+    ]
+  }
+]
