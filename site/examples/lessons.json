@@ -1,0 +1,805 @@
+[
+  {
+    "slug": "ride-matching",
+    "title": "Uber-style ride matching",
+    "category": "Everyday systems",
+    "question": "Who gets the first chance to pick you up?",
+    "summary": "Follow a ride request from one phone to another and back again.",
+    "concept": "A matching service pairs a rider with an available driver. Our example uses distance. A real dispatcher might also consider traffic or the wait for other riders.",
+    "challenge": "What if the driver ignores the offer?",
+    "answer": "Give the offer a time limit. Once it expires, try another driver. Check that the offer is still valid before accepting a late reply, or two drivers might head to the same pickup.",
+    "nodes": [
+      {
+        "id": "rider",
+        "name": "Rider",
+        "type": "user",
+        "note": "The person waiting to get somewhere.",
+        "col": 0,
+        "row": 0
+      },
+      {
+        "id": "riderapp",
+        "name": "Rider app",
+        "type": "client",
+        "note": "The phone app where the rider asks for a trip and watches it happen.",
+        "col": 0,
+        "row": 1
+      },
+      {
+        "id": "matcher",
+        "name": "Match service",
+        "type": "service",
+        "note": "The service that pairs each ride request with the best free driver.",
+        "col": 1,
+        "row": 0
+      },
+      {
+        "id": "driverapp",
+        "name": "Driver app",
+        "type": "client",
+        "note": "The phone app that offers trips to drivers and carries their answers back.",
+        "col": 2,
+        "row": 0
+      },
+      {
+        "id": "driver",
+        "name": "Driver",
+        "type": "user",
+        "note": "The person driving who accepts or skips a trip offer.",
+        "col": 2,
+        "row": 1
+      }
+    ],
+    "steps": [
+      {
+        "from": "rider",
+        "to": "riderapp",
+        "label": "Request a ride",
+        "caption": "The rider taps one button, and the app sends a pickup request with their location."
+      },
+      {
+        "from": "riderapp",
+        "to": "matcher",
+        "label": "Ask for a car",
+        "caption": "The rider app asks the matching service to find an available driver nearby."
+      },
+      {
+        "from": "matcher",
+        "to": "driverapp",
+        "label": "Offer the trip",
+        "caption": "In this example, the closest available driver gets the first offer."
+      },
+      {
+        "from": "driverapp",
+        "to": "driver",
+        "label": "Show the offer",
+        "caption": "The driver's phone lights up with the pickup spot and the trip details."
+      },
+      {
+        "from": "driverapp",
+        "to": "matcher",
+        "label": "Trip accepted",
+        "caption": "The driver taps accept, and the app tells the matcher this trip is taken.",
+        "kind": "response"
+      },
+      {
+        "from": "matcher",
+        "to": "riderapp",
+        "label": "Confirm pickup",
+        "caption": "The rider's map now shows the driver's name, car and how many minutes away they are.",
+        "kind": "response"
+      }
+    ]
+  },
+  {
+    "slug": "kafka",
+    "title": "Kafka event streaming",
+    "category": "Infrastructure",
+    "question": "How can one order trigger an email and update a sales chart?",
+    "summary": "Two services read the same order independently. One can catch up while the other keeps working.",
+    "concept": "Kafka keeps events in a named stream called a topic. Each group of readers can save its own position, called an offset. Reading an event leaves it available for other groups.",
+    "challenge": "What if the sales chart stops updating for an hour?",
+    "answer": "The chart service can resume from its saved position while the events are still available. If it processes an order twice, it can use the order ID to avoid double counting.",
+    "nodes": [
+      {
+        "id": "producer",
+        "name": "Order service",
+        "type": "service",
+        "note": "The service where something happens, like an order being placed.",
+        "col": 0,
+        "row": 0
+      },
+      {
+        "id": "topic",
+        "name": "Kafka topic",
+        "type": "queue",
+        "note": "A stream of order events. In this example Kafka keeps seven days of history.",
+        "col": 1,
+        "row": 0
+      },
+      {
+        "id": "mailer",
+        "name": "Email sender",
+        "type": "service",
+        "note": "A reader that turns order events into confirmation emails.",
+        "col": 2,
+        "row": 0
+      },
+      {
+        "id": "stats",
+        "name": "Chart service",
+        "type": "service",
+        "note": "A reader that adds the same events into usage statistics.",
+        "col": 1,
+        "row": 1
+      },
+      {
+        "id": "analyst",
+        "type": "user",
+        "name": "Analyst",
+        "col": 0,
+        "row": 1,
+        "note": "The person who asks for the sales chart to be rebuilt."
+      }
+    ],
+    "steps": [
+      {
+        "from": "producer",
+        "to": "topic",
+        "label": "Record order",
+        "caption": "The order service records order 42 in the Kafka topic."
+      },
+      {
+        "from": "topic",
+        "to": "mailer",
+        "label": "Read order",
+        "caption": "The email service reads order 42 and sends a receipt."
+      },
+      {
+        "from": "topic",
+        "to": "stats",
+        "label": "Count sale",
+        "caption": "The chart service reads the same order and adds it to today’s sales."
+      },
+      {
+        "from": "analyst",
+        "to": "stats",
+        "label": "Rebuild chart",
+        "caption": "After a bug fix, the analyst asks the chart service to read again from the start of the day."
+      },
+      {
+        "from": "topic",
+        "to": "stats",
+        "label": "Replay sales",
+        "caption": "Kafka returns the saved events so the chart service can rebuild the totals from scratch.",
+        "kind": "repeat"
+      }
+    ]
+  },
+  {
+    "slug": "ai-automation",
+    "title": "AI support automation",
+    "category": "AI",
+    "question": "Who checks an AI reply before it reaches a customer?",
+    "summary": "Follow a billing question through a support queue, an AI draft and a human review.",
+    "concept": "A human approval step gives someone the authority to stop or change an automated action. Here, only an approved reply can reach the email sender.",
+    "challenge": "What happens if the draft promises the wrong refund?",
+    "answer": "The reviewer can check the order and correct the draft. If they overlook the mistake, the reply still goes out. Showing the order alongside the draft makes the check easier.",
+    "nodes": [
+      {
+        "id": "customer",
+        "name": "Customer",
+        "type": "user",
+        "note": "The person who writes in with a problem.",
+        "col": 0,
+        "row": 0
+      },
+      {
+        "id": "inbox",
+        "name": "Ticket queue",
+        "type": "queue",
+        "note": "A waiting list for incoming support tickets.",
+        "col": 1,
+        "row": 0
+      },
+      {
+        "id": "drafter",
+        "name": "AI drafter",
+        "type": "service",
+        "note": "The AI that reads a ticket and writes a suggested reply from past answers.",
+        "col": 2,
+        "row": 0
+      },
+      {
+        "id": "reviewer",
+        "name": "Support agent",
+        "type": "user",
+        "note": "The human who checks, edits and approves every draft.",
+        "col": 2,
+        "row": 1
+      },
+      {
+        "id": "sender",
+        "name": "Reply sender",
+        "type": "service",
+        "note": "The small service that emails approved replies to customers.",
+        "col": 1,
+        "row": 1
+      }
+    ],
+    "steps": [
+      {
+        "from": "customer",
+        "to": "inbox",
+        "label": "Send a question",
+        "caption": "A customer writes in about a billing problem, and the message joins the ticket queue."
+      },
+      {
+        "from": "inbox",
+        "to": "drafter",
+        "label": "Hand to the AI",
+        "caption": "The AI drafter picks up the ticket and writes a suggested reply in seconds."
+      },
+      {
+        "from": "drafter",
+        "to": "reviewer",
+        "label": "Offer a draft",
+        "caption": "The draft lands in the agent's review screen, never straight in the customer's inbox.",
+        "kind": "async"
+      },
+      {
+        "from": "reviewer",
+        "to": "sender",
+        "label": "Approve and send",
+        "caption": "The agent fixes two sentences, approves, and the sender emails the reply."
+      },
+      {
+        "from": "sender",
+        "to": "customer",
+        "label": "Deliver the reply",
+        "caption": "The customer gets a fast answer that a person checked before it went out.",
+        "kind": "async"
+      }
+    ]
+  },
+  {
+    "slug": "multi-agent",
+    "title": "Multi-agent research",
+    "category": "AI",
+    "question": "How do two AI agents write a brief together?",
+    "summary": "A researcher finds evidence, a writer turns it into a draft and a person checks their work.",
+    "concept": "A coordinator divides a job and decides who acts next. The writer needs both the findings and the source links so a reviewer can trace each claim.",
+    "challenge": "What if a source says the opposite of what the draft claims?",
+    "answer": "The reviewer can flag the claim and send it back with the source. The coordinator can request a fresh check before asking the writer to revise the draft.",
+    "nodes": [
+      {
+        "id": "coordinator",
+        "name": "Coordinator",
+        "type": "service",
+        "note": "The agent that splits the job, assigns work and collects results.",
+        "col": 1,
+        "row": 0
+      },
+      {
+        "id": "researcher",
+        "name": "Researcher",
+        "type": "service",
+        "note": "The agent that gathers facts and sources for the brief.",
+        "col": 0,
+        "row": 0
+      },
+      {
+        "id": "writer",
+        "name": "Writer",
+        "type": "service",
+        "note": "The agent that turns the notes into a clear first draft.",
+        "col": 2,
+        "row": 0
+      },
+      {
+        "id": "sources",
+        "name": "Web sources",
+        "type": "externalSystem",
+        "note": "The outside pages and documents the researcher reads.",
+        "col": 0,
+        "row": 1
+      },
+      {
+        "id": "reviewer",
+        "name": "Human reviewer",
+        "type": "user",
+        "note": "The person who reads the draft and marks what to fix.",
+        "col": 2,
+        "row": 1
+      }
+    ],
+    "steps": [
+      {
+        "from": "coordinator",
+        "to": "researcher",
+        "label": "Ask for facts",
+        "caption": "The coordinator splits the request and sends the researcher off to gather material."
+      },
+      {
+        "from": "researcher",
+        "to": "sources",
+        "label": "Read the sources",
+        "caption": "The researcher checks web pages and keeps the useful bits with links."
+      },
+      {
+        "from": "researcher",
+        "to": "coordinator",
+        "label": "Return findings",
+        "caption": "The findings come back as a short brief the coordinator can hand on.",
+        "kind": "response"
+      },
+      {
+        "from": "coordinator",
+        "to": "writer",
+        "label": "Brief the writer",
+        "caption": "The coordinator passes the brief over and asks for a first draft."
+      },
+      {
+        "from": "writer",
+        "to": "reviewer",
+        "label": "Submit the draft",
+        "caption": "The draft goes to a human reviewer rather than straight to the audience.",
+        "kind": "async"
+      },
+      {
+        "from": "reviewer",
+        "to": "coordinator",
+        "label": "Send feedback",
+        "caption": "The reviewer's notes go back to the coordinator, which starts another pass with the fixes.",
+        "kind": "async"
+      }
+    ]
+  },
+  {
+    "slug": "coding-assistant",
+    "title": "A Codex-style coding agent",
+    "category": "AI",
+    "question": "What happens between reporting a bug and merging a fix?",
+    "summary": "Watch an agent edit a copy, run tests and send a proposed change to a developer.",
+    "concept": "A sandbox gives the agent a separate place to run code. What it can reach depends on its permissions. In this example, only the developer can merge a change.",
+    "challenge": "What if the tests pass but the fix solves the wrong problem?",
+    "answer": "The developer can compare the change with the original bug report, add a test for the missed case and ask the agent to try again.",
+    "nodes": [
+      {
+        "id": "developer",
+        "name": "Developer",
+        "type": "user",
+        "note": "The person who describes the task and reviews the result.",
+        "col": 0,
+        "row": 0
+      },
+      {
+        "id": "assistant",
+        "name": "AI coder",
+        "type": "service",
+        "note": "The AI that writes and rewrites a proposed change.",
+        "col": 1,
+        "row": 0
+      },
+      {
+        "id": "sandbox",
+        "name": "Sandbox",
+        "type": "service",
+        "note": "A throwaway copy of the project where the AI can edit freely.",
+        "col": 2,
+        "row": 0
+      },
+      {
+        "id": "tests",
+        "name": "Test suite",
+        "type": "service",
+        "note": "Checks that exercise specific parts of the code.",
+        "col": 2,
+        "row": 1
+      },
+      {
+        "id": "main",
+        "name": "Main branch",
+        "type": "database",
+        "note": "The shared, trusted version of the code everyone builds on.",
+        "col": 0,
+        "row": 1
+      }
+    ],
+    "steps": [
+      {
+        "from": "developer",
+        "to": "assistant",
+        "label": "Request a fix",
+        "caption": "The developer describes a bug and asks the AI coder to try fixing it."
+      },
+      {
+        "from": "assistant",
+        "to": "sandbox",
+        "label": "Edit a copy",
+        "caption": "The assistant edits an isolated copy, so the real code stays untouched."
+      },
+      {
+        "from": "sandbox",
+        "to": "tests",
+        "label": "Run the tests",
+        "caption": "The sandbox runs the project’s tests against the changed code."
+      },
+      {
+        "from": "tests",
+        "to": "assistant",
+        "label": "Report results",
+        "caption": "The assistant reads the results and can try again if a test fails.",
+        "kind": "async"
+      },
+      {
+        "from": "assistant",
+        "to": "developer",
+        "label": "Propose a patch",
+        "caption": "The finished change arrives as a proposal the developer can read line by line.",
+        "kind": "response"
+      },
+      {
+        "from": "developer",
+        "to": "main",
+        "label": "Merge the fix",
+        "caption": "Only after a human approves does the patch land on the main branch."
+      }
+    ]
+  },
+  {
+    "slug": "multi-cloud",
+    "title": "Multi-cloud failover",
+    "category": "Infrastructure",
+    "question": "Can the app keep running if one cloud goes offline?",
+    "summary": "Follow a change from the main app on Cloud A to a standby on Cloud B.",
+    "concept": "Replica lag is the time between saving a change and seeing it in a second copy. A standby may be ready to serve requests while still missing the latest change.",
+    "challenge": "Suppose you changed your name a second before Cloud A went offline. Which name might you see?",
+    "answer": "If the change had not reached Cloud B, you might see the old name. The team can pause to check for missing updates or restore service sooner and reconcile the records later.",
+    "nodes": [
+      {
+        "id": "customers",
+        "name": "Customers",
+        "type": "user",
+        "note": "Everyone using the app at any moment.",
+        "col": 0,
+        "row": 0
+      },
+      {
+        "id": "router",
+        "name": "Traffic router",
+        "type": "service",
+        "note": "The doorway that sends each request to whichever cloud is live.",
+        "col": 1,
+        "row": 0
+      },
+      {
+        "id": "primary",
+        "name": "Cloud A app",
+        "type": "service",
+        "note": "The application running on the first provider.",
+        "col": 2,
+        "row": 0
+      },
+      {
+        "id": "sourcedb",
+        "name": "Cloud A data",
+        "type": "database",
+        "note": "The primary database where every change lands first.",
+        "col": 2,
+        "row": 1
+      },
+      {
+        "id": "replica",
+        "name": "Cloud B standby",
+        "type": "externalSystem",
+        "note": "The backup app and its copy of the data on a second provider.",
+        "col": 1,
+        "row": 1
+      }
+    ],
+    "steps": [
+      {
+        "from": "customers",
+        "to": "router",
+        "label": "Open the app",
+        "caption": "Every request from customers reaches one doorway that knows both clouds."
+      },
+      {
+        "from": "router",
+        "to": "primary",
+        "label": "Send requests",
+        "caption": "On a normal day the router sends all traffic to the app on Cloud A."
+      },
+      {
+        "from": "primary",
+        "to": "sourcedb",
+        "label": "Save changes",
+        "caption": "Cloud A's database takes every write and stays the source of truth."
+      },
+      {
+        "from": "sourcedb",
+        "to": "replica",
+        "label": "Copy updates",
+        "caption": "Each change is copied to the standby on Cloud B a moment later.",
+        "kind": "async"
+      },
+      {
+        "from": "router",
+        "to": "replica",
+        "label": "Switch traffic",
+        "caption": "After the team stops writes on Cloud A and activates Cloud B, the router sends requests to Cloud B."
+      }
+    ]
+  },
+  {
+    "slug": "hybrid-cloud",
+    "title": "Hybrid cloud checkout",
+    "category": "Infrastructure",
+    "question": "How does a shop record sales when its internet goes down?",
+    "summary": "A register inside the shop keeps working offline and sends sales to a cloud service later.",
+    "concept": "Store and forward means saving work locally until a connection returns. The register can record a sale immediately, but the cloud inventory will be behind.",
+    "challenge": "What if two offline registers sell the last item?",
+    "answer": "Both sales can reach the cloud. The shop needs a way to flag the conflict and resolve it with the customers. Working offline means giving up a live view of stock.",
+    "nodes": [
+      {
+        "id": "cashier",
+        "name": "Cashier",
+        "type": "user",
+        "note": "The person serving customers at the counter.",
+        "col": 0,
+        "row": 0
+      },
+      {
+        "id": "till",
+        "name": "Store till",
+        "type": "client",
+        "note": "The register that records each sale, online or not.",
+        "col": 1,
+        "row": 0
+      },
+      {
+        "id": "outbox",
+        "name": "Local queue",
+        "type": "queue",
+        "note": "The till's waiting list of unsent sales, kept on local disk.",
+        "col": 2,
+        "row": 0
+      },
+      {
+        "id": "syncer",
+        "name": "Sync service",
+        "type": "service",
+        "note": "The service that drains the local queue into the cloud.",
+        "col": 2,
+        "row": 1
+      },
+      {
+        "id": "cloudledger",
+        "name": "Cloud ledger",
+        "type": "database",
+        "note": "The central record of every sale in the cloud.",
+        "col": 1,
+        "row": 1
+      }
+    ],
+    "steps": [
+      {
+        "from": "cashier",
+        "to": "till",
+        "label": "Ring up a sale",
+        "caption": "With the internet down, the cashier records a cash sale at the register."
+      },
+      {
+        "from": "till",
+        "to": "outbox",
+        "label": "Queue the order",
+        "caption": "The till writes the sale to its local queue instead of calling the cloud."
+      },
+      {
+        "from": "outbox",
+        "to": "syncer",
+        "label": "Send the backlog",
+        "caption": "When the connection returns, the sync service starts draining the queue."
+      },
+      {
+        "from": "syncer",
+        "to": "cloudledger",
+        "label": "Record sales",
+        "caption": "The cloud ledger uses each sale’s ID to spot records it has already saved."
+      },
+      {
+        "from": "syncer",
+        "to": "till",
+        "label": "Report success",
+        "caption": "After the cloud confirms receipt, the register can clear the saved sales from its queue.",
+        "kind": "async"
+      }
+    ]
+  },
+  {
+    "slug": "banking",
+    "title": "Banking transfers and retries",
+    "category": "Everyday systems",
+    "question": "A transfer went through, but the receipt never arrived. Is it safe to retry?",
+    "summary": "Follow a fictional banking app as it sends the same request twice and gets one transfer.",
+    "concept": "Idempotency means that repeating a request has the same effect as sending it once. Here the app reuses the same ID for each attempt at one transfer.",
+    "challenge": "What if the app creates a new ID when it retries?",
+    "answer": "The service could treat the retry as a second transfer. The app needs to keep the original ID until it knows the outcome. A genuinely new transfer gets a fresh ID.",
+    "nodes": [
+      {
+        "id": "sender",
+        "name": "Sender",
+        "type": "user",
+        "note": "The person moving money to someone else.",
+        "col": 0,
+        "row": 0
+      },
+      {
+        "id": "app",
+        "name": "Banking app",
+        "type": "client",
+        "note": "The phone app where the transfer is typed in and sent.",
+        "col": 1,
+        "row": 0
+      },
+      {
+        "id": "api",
+        "name": "Transfer API",
+        "type": "service",
+        "note": "The service that receives transfer requests and decides what to do.",
+        "col": 2,
+        "row": 0
+      },
+      {
+        "id": "requestlog",
+        "name": "Request log",
+        "type": "database",
+        "note": "The part of the ledger that stores the result for each transfer ID.",
+        "col": 1,
+        "row": 1
+      },
+      {
+        "id": "ledger",
+        "name": "Money ledger",
+        "type": "database",
+        "note": "The fictional record of balances where money actually moves.",
+        "col": 2,
+        "row": 1
+      }
+    ],
+    "steps": [
+      {
+        "from": "sender",
+        "to": "app",
+        "label": "Tap Send",
+        "caption": "The sender taps once and the app gives this transfer the ID T42."
+      },
+      {
+        "from": "app",
+        "to": "api",
+        "label": "Send T42",
+        "caption": "The app asks the transfer service to process T42."
+      },
+      {
+        "from": "api",
+        "to": "requestlog",
+        "label": "Reserve ID",
+        "caption": "The service reserves T42 so a second request cannot start the same transfer."
+      },
+      {
+        "from": "api",
+        "to": "ledger",
+        "label": "Record transfer",
+        "caption": "The ledger saves the transfer and its result together, but the reply gets lost."
+      },
+      {
+        "from": "app",
+        "to": "api",
+        "label": "Retry T42",
+        "caption": "The app retries with T42 and the service finds the saved result for that ID.",
+        "kind": "repeat"
+      },
+      {
+        "from": "api",
+        "to": "app",
+        "label": "Return receipt",
+        "caption": "The service returns the original receipt without moving money again.",
+        "kind": "response"
+      }
+    ]
+  },
+  {
+    "slug": "healthcare",
+    "title": "Clinic appointment reminders",
+    "category": "Everyday systems",
+    "question": "An appointment moves from 9 to 11. Which time will the reminder show?",
+    "summary": "At a fictional clinic, a reminder is already waiting to go out when the booking changes.",
+    "concept": "A saved copy of a time can become stale. By keeping the booking ID, the reminder service can look up the current time just before sending the message.",
+    "challenge": "What if the appointment moves after the text goes out?",
+    "answer": "Checking at send time helps only up to that moment. A later change needs a new message that clearly replaces the earlier time.",
+    "nodes": [
+      {
+        "id": "frontdesk",
+        "name": "Front desk",
+        "type": "user",
+        "note": "The clinic staff who move appointments when plans change.",
+        "col": 0,
+        "row": 0
+      },
+      {
+        "id": "scheduler",
+        "name": "Scheduler",
+        "type": "service",
+        "note": "The service that stores and changes appointment times.",
+        "col": 1,
+        "row": 0
+      },
+      {
+        "id": "bookings",
+        "name": "Bookings",
+        "type": "database",
+        "note": "The single source of truth for who is booked and when.",
+        "col": 2,
+        "row": 0
+      },
+      {
+        "id": "reminder",
+        "name": "Reminder job",
+        "type": "service",
+        "note": "The job that texts patients before their appointments.",
+        "col": 1,
+        "row": 1
+      },
+      {
+        "id": "patient",
+        "name": "Patient",
+        "type": "user",
+        "note": "The person who needs to know the current time of their visit.",
+        "col": 0,
+        "row": 1
+      }
+    ],
+    "steps": [
+      {
+        "from": "scheduler",
+        "to": "reminder",
+        "label": "Plan reminder",
+        "caption": "The scheduler gives the reminder job the booking ID for a 9 am appointment.",
+        "kind": "async"
+      },
+      {
+        "from": "frontdesk",
+        "to": "scheduler",
+        "label": "Move visit",
+        "caption": "The front desk moves the visit to 11 am."
+      },
+      {
+        "from": "scheduler",
+        "to": "bookings",
+        "label": "Update booking",
+        "caption": "The scheduler saves 11 am under the same booking ID."
+      },
+      {
+        "from": "reminder",
+        "to": "bookings",
+        "label": "Check the booking",
+        "caption": "Before sending anything, the job re-reads the current booking rather than trusting its copy."
+      },
+      {
+        "from": "reminder",
+        "to": "patient",
+        "label": "Send reminder",
+        "caption": "The patient receives a reminder for 11 am.",
+        "kind": "async"
+      },
+      {
+        "from": "patient",
+        "to": "frontdesk",
+        "label": "Confirm the visit",
+        "caption": "The patient confirms, and the front desk sees the new slot is locked in.",
+        "kind": "async"
+      }
+    ]
+  }
+]

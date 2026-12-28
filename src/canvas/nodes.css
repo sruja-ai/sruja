@@ -626,9 +626,9 @@ button.block__badge {
 
 /* The canvas library styles its own built-in "group" node under the same class name. Ours is drawn
    entirely by `.group`, so that is taken away, hover and selection included. */
-.canvas .react-flow__node-group,
-.canvas .react-flow__node-group:hover,
-.canvas .react-flow__node-group.selected {
+:is(.canvas, .live-view__canvas) .react-flow__node-group,
+:is(.canvas, .live-view__canvas) .react-flow__node-group:hover,
+:is(.canvas, .live-view__canvas) .react-flow__node-group.selected {
   width: auto;
   padding: 0;
   border-radius: 0;
