@@ -731,8 +731,8 @@ describe('the keys, pressed into the app itself', () => {
       expect(drawn().nodes.length).toBe(2)
     })
 
-    it.each([true, false])('Ctrl+S still saves with a modal open: %s', async (modal) => {
-      if (modal) documentFinds['[role="dialog"][aria-modal="true"]'] = {}
+    it.each([true, false])('Ctrl+S still saves with a live dialog open: %s', async (modal) => {
+      if (modal) documentFinds['.live-strip [role="dialog"][aria-modal="true"]'] = {}
       const marks = press('s', { ctrl: true })
       expect(marks.prevented).toBe(true)
       await settle()
@@ -1026,6 +1026,15 @@ describe('the keys, pressed into the app itself', () => {
   })
 
   describe('the arrows outside the connect tool', () => {
+    it('keeps editing shortcuts out of live dialogs while other sheets retain their canvas shortcuts', () => {
+      useUi.setState({ selected: { nodes: ['b1'], edges: [] } })
+      documentFinds['[role="dialog"][aria-modal="true"]'] = {}
+      expect(press('ArrowRight').prevented).toBe(true)
+      documentFinds['.live-strip [role="dialog"][aria-modal="true"]'] = {}
+      expect(press('ArrowRight').prevented).toBe(false)
+      expect(drawn().layout.b1?.x).toBe(1)
+    })
+
     it('an arrow nudges the chosen blocks one unit, and with Shift ten', () => {
       useUi.setState({ selected: { nodes: ['b1', 'b2'], edges: [] } })
       const marks = press('ArrowRight')
