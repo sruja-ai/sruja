@@ -1,4 +1,10 @@
+import { Ajv2020 } from 'ajv/dist/2020.js'
 import { describe, expect, it } from 'vitest'
+import lockSchema from '../../docs/spec/extension-lock.schema.json'
+import { packRegistry } from '../packs/appRegistry.ts'
+import checkout from '../testing/corpus/releases/sruja-v0.2.0/docs/examples/checkout-retries.json?raw'
+import { projectResolver } from './projectLinks.ts'
+import { allItems, handoffProposal } from './proposedChange.ts'
 import { readBlockLibraryFile } from '../panels/blockLibraryFile.ts'
 import { parseBrowserInventory } from '../panels/compareResourcesFiles.ts'
 import { parsePolicy } from '../rules/policyFormat.ts'
@@ -28,7 +34,7 @@ async function decode(name: string, text: string) {
     if (!result.ok) throw new Error(result.errors.join('; '))
     return result.library
   }
-  if (name.startsWith('policy-')) {
+  if (name.startsWith('policy-') || name === 'finance-policy.json') {
     const result = parsePolicy(value)
     if (!result.ok) throw new Error(result.errors.join('; '))
     return result.policy
@@ -38,8 +44,40 @@ async function decode(name: string, text: string) {
   return result.value
 }
 
+const release12 = '../testing/corpus/releaseInputs/sruja-v0.12.0/'
+const projectRoot = release12 + 'examples/project-links/'
+const handoff = release12 + 'docs/examples/checkout-handoff.json'
+const lock = release12 + 'docs/examples/team-archive.lock.json'
+
+it('follows both released service links to the shared ledger', async () => {
+  const project = projectResolver(async path => JSON.parse(inputs[projectRoot + path]!), packRegistry)
+  const system = await project.open('system.json')
+  const services = []
+  for (const link of system.links) {
+    const { target } = await project.follow(system, link)
+    services.push(target.path)
+    expect(target.links).toHaveLength(1)
+    expect((await project.follow(target, target.links[0]!)).target.path).toBe('ledger.json')
+  }
+  expect(services.sort()).toEqual(['services/orders.json', 'services/payments.json'])
+})
+
+it('applies the released handoff to its original checkout revision', async () => {
+  const base = await importDiagram(checkout)
+  if (!base.ok) throw new Error(base.errors.join('; '))
+  const plan = await handoffProposal(base.model, JSON.parse(inputs[handoff]!))
+  const next = plan.build(allItems(plan))
+  expect(next.edges.map(edge => [edge.id, edge.props.retries])).toEqual([['e1', 1], ['e2', 1]])
+})
+
+it('accepts the released extension lock', () => {
+  const validate = new Ajv2020().compile(lockSchema)
+  expect(validate(JSON.parse(inputs[lock]!)), JSON.stringify(validate.errors)).toBe(true)
+})
+
 describe('released team inputs', () => {
-  it.each(Object.entries(inputs))('%s keeps every field through both reads', async (path, text) => {
+  const standalone = Object.entries(inputs).filter(([path]) => path !== lock && path !== handoff && !path.startsWith(projectRoot))
+  it.each(standalone)('%s keeps every field through both reads', async (path, text) => {
     const name = path.split('/').at(-1)!
     const first = await decode(name, text)
     expect(first).toEqual(JSON.parse(text))

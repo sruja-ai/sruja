@@ -15,6 +15,7 @@ export type { Refusal, Reply } from './shareRequest.ts'
  */
 
 export type ShareConfig = {
+  liveSessions?: true
   personalTeams?: true
   /** Set when the service accepts GitHub accounts. */
   githubSignIn?: true
@@ -40,7 +41,13 @@ async function fetchShareConfig(): Promise<Reply<ShareConfig>> {
   if (!response.ok) return { ok: false, reason: await readRefusal(response) }
   const said = (await response.json().catch(() => null)) as Partial<ShareConfig> | null
   if (!said || typeof said.maxBytes !== 'number' || typeof said.days !== 'number') return { ok: false, reason: 'bad-answer' }
-  return { ok: true, value: { turnstile: typeof said.turnstile === 'string' ? said.turnstile : null, maxBytes: said.maxBytes, days: said.days, ...(said.personalTeams === true ? { personalTeams: true } : {}), ...(said.githubSignIn === true ? { githubSignIn: true } : {}) } }
+  return { ok: true, value: {
+    turnstile: typeof said.turnstile === 'string' ? said.turnstile : null,
+    maxBytes: said.maxBytes, days: said.days,
+    ...(said.personalTeams === true ? { personalTeams: true } : {}),
+    ...(said.githubSignIn === true ? { githubSignIn: true } : {}),
+    ...(import.meta.env.VITE_LIVE_SESSIONS === '1' && said.liveSessions === true ? { liveSessions: true } : {}),
+  } }
 }
 
 /** Fetches the encrypted bytes kept under a share name. */

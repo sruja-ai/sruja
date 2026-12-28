@@ -493,7 +493,7 @@ try {
     await page.locator('#topbar-overview').click()
     const overview = page.locator('.ovpage')
     await overview.waitFor()
-    assert((await overview.getByText('derived from the diagrams, no level 1 drawn').count()) > 0, 'the summary says it is derived, not authored')
+    await overview.getByText('Inferred from the other diagrams', { exact: true }).waitFor({ state: 'visible' })
     assert((await overview.getByText("Lets a hospital's staff book, run and look back on patient appointments, and keeps the records behind them.", { exact: false }).count()) > 0, 'the authored purpose stands at the head')
 
     await overview.getByRole('tab', { name: /Journeys/ }).click()
@@ -604,7 +604,7 @@ try {
     await page.locator('.ovpage').waitFor()
     const overview = page.locator('.ovpage')
     await overview.waitFor()
-    assert((await overview.getByText('derived from the diagrams, no level 1 drawn').count()) > 0, 'a system with no level 1 says so at the width of a phone too')
+    await overview.getByText('Inferred from the other diagrams', { exact: true }).waitFor({ state: 'visible' })
     // The page starts view-friendly on a phone. What the system is for can still be written, in its sheet, and doing so
     // leaves that mode on. The way off the page is named for what it does: the page's button only returns to the drawing,
     // so it does not carry the name the bar gives the one button that does start editing.
