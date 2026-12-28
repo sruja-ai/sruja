@@ -3,7 +3,8 @@ import type { ReactFlowInstance } from '@xyflow/react'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { diagramWhollyInView, fitWhole, fitLinkedBlock, fitZoomOfWhole, followFromOpening, inCanvas, keepWhole, putViewBack, revealTarget, shiftToShow, showBlock, showFromTheTop, showMoved, withoutZoomingIn, lookAtBlocks, READABLE_FIT } from './focus.ts'
+import { getViewportForBounds } from '@xyflow/react'
+import { diagramWhollyInView, firstFit, firstFitOptions, fitWhole, fitLinkedBlock, fitZoomOfWhole, followFromOpening, inCanvas, keepWhole, putViewBack, revealTarget, shiftToShow, showBlock, showMoved, withoutZoomingIn, lookAtBlocks, READABLE_FIT } from './focus.ts'
 
 describe('moving the view to show a block', () => {
   // A canvas 900 by 822, and a block 200 by 64 at a given corner.
@@ -142,37 +143,44 @@ describe('whether the whole diagram is on show', () => {
   })
 })
 
-describe('showing a drawing from its top where the first fit could not show all of it', () => {
+describe('the first fit of a drawing, in one move', () => {
   afterEach(() => vi.unstubAllGlobals())
-  /** A canvas 1100 by 820 showing a drawing whose top is at -28, as the GCP data lake's is, at 60 per cent from `y`. */
-  const openedAt = (y: number, canvas = true) => {
+  /** A canvas 1100 by 820 with a drawing 1872 by 1136 whose top is at -28, as the GCP data lake's is, or one of any other size. */
+  const drawn = (width = 1872, height = 1136, canvas = true) => {
     vi.stubGlobal('document', { querySelector: (selector: string) => (canvas && selector === '.react-flow' ? { clientWidth: 1100, clientHeight: 820 } : null), querySelectorAll: () => [] })
     const setViewport = vi.fn<(viewport: { x: number; y: number; zoom: number }) => Promise<boolean>>(async () => true)
-    const flow = {
-      getNodes: () => [{ id: 'iam' }, { id: 'api' }],
-      getNodesBounds: () => ({ x: -28, y: -28, width: 1872, height: 1136 }),
-      getViewport: () => ({ x: -600, y, zoom: 0.6 }),
-      setViewport,
-    } as unknown as ReactFlowInstance
+    const flow = { getNodes: () => [{ id: 'iam' }, { id: 'api' }], getNodesBounds: () => ({ x: -28, y: -28, width, height }), setViewport } as unknown as ReactFlowInstance
     return { flow, setViewport }
   }
+  const bounds = { x: -28, y: -28, width: 1872, height: 1136 }
 
-  it('moves the view down, without zooming, until the top of the drawing has the room a fit leaves at the head of the canvas', () => {
-    // The fit kept its room at the foot and let the drawing go up under the Add button and the way into a talk: its top
-    // stood 35 above the canvas, where the fit asks for 80.
-    const { flow, setViewport } = openedAt(-18)
-    showFromTheTop(flow)
-    // The view that puts the top of the drawing 80 down the canvas, at the zoom it had.
-    expect(setViewport).toHaveBeenCalledExactlyOnceWith({ x: -600, y: 80 - -28 * 0.6, zoom: 0.6 })
+  it('is the readable floor with the top of the drawing at the room a fit leaves at the head of the canvas, where the floor stopped the whole fit', () => {
+    const { flow, setViewport } = drawn()
+    firstFit(flow, firstFitOptions(false))
+    // One move, not a fit and then a correction: a second move shows the drawing twice, once wrong.
+    expect(setViewport).toHaveBeenCalledTimes(1)
+    const [viewport] = setViewport.mock.calls[0]!
+    // Across, and in zoom, what the canvas library's own fit makes of it; its room at the foot let the top of the drawing go up
+    // under the Add button and the way into a talk, and the first fit brings it back to the 80 the fit asks for.
+    const own = getViewportForBounds(bounds, 1100, 820, READABLE_FIT, 1, 80)
+    expect([viewport.zoom, viewport.x]).toEqual([READABLE_FIT, own.x])
+    expect(own.y + bounds.y * own.zoom).toBeLessThan(80)
+    expect(viewport.y + bounds.y * viewport.zoom).toBe(80)
   })
 
-  it('moves nothing while the top of the drawing already has that room, and nothing with no canvas on the page', () => {
-    const clear = openedAt(120)
-    showFromTheTop(clear.flow)
-    expect(clear.setViewport).not.toHaveBeenCalled()
-    const noCanvas = openedAt(-18, false)
-    showFromTheTop(noCanvas.flow)
+  it('is the canvas library\'s own fit untouched where the whole drawing fits, and nothing with no canvas or nothing drawn', () => {
+    // A drawing 400 by 300 fits at 100 per cent with the room it asks for on every side: the top already has its room.
+    const small = drawn(400, 300)
+    firstFit(small.flow, firstFitOptions(false))
+    expect(small.setViewport).toHaveBeenCalledExactlyOnceWith(getViewportForBounds({ x: -28, y: -28, width: 400, height: 300 }, 1100, 820, READABLE_FIT, 1, 80), { duration: undefined })
+    // With no canvas on the page, nothing moves.
+    const noCanvas = drawn(400, 300, false)
+    firstFit(noCanvas.flow, firstFitOptions(false))
     expect(noCanvas.setViewport).not.toHaveBeenCalled()
+    vi.stubGlobal('document', { querySelector: (selector: string) => (selector === '.react-flow' ? { clientWidth: 1100, clientHeight: 820 } : null), querySelectorAll: () => [] })
+    const empty = { getNodes: () => [], getNodesBounds: () => ({ x: 0, y: 0, width: 0, height: 0 }), setViewport: vi.fn() } as unknown as ReactFlowInstance
+    firstFit(empty, firstFitOptions(false))
+    expect(empty.setViewport).not.toHaveBeenCalled()
   })
 })
 
