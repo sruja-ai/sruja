@@ -157,6 +157,14 @@ export async function checkReviewHighlight(browser, url) {
         assert.equal(await page.locator(selector).first().evaluate(element => element.getAnimations().length), 0)
       }
 
+      const connectionPill = page.locator('.canvas-block-focus[aria-label="Connection focus"]')
+      await connectionPill.waitFor()
+      assert.match(await connectionPill.textContent(), /Focusing Connection: Notification service/)
+      if (hasTouch) await activate(connectionPill.getByRole('button', { name: 'Show all', exact: true }))
+      else await page.keyboard.press('Escape')
+      await connectionPill.waitFor({ state: 'detached' })
+      await page.waitForFunction(() => document.querySelector('.react-flow__edge[data-id="e6"].selected') === null && document.querySelector('.react-flow .is-dimmed') === null)
+
       if (hasTouch) await activate(page.getByRole('button', { name: 'Review panel', exact: true }))
       const block = cardOf(page, 'What happens when this instance dies?', 'Orders API').locator('.finding__main')
       if (hasTouch) await activate(block)

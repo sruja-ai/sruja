@@ -15,7 +15,9 @@ import { focusBlock } from './focusedItem.ts'
 import { markChromeOverContent } from './chromeOverContent.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { useStage } from '../state/playback.ts'
 import { BlockFocusPill } from './BlockFocusPill.tsx'
+import { ConnectionFocusPill } from './ConnectionFocusPill.tsx'
 import { FitAllPill } from './FitAllPill.tsx'
 import { FloatingConnectionLine } from './edges/FloatingConnectionLine.tsx'
 import { FlowEdge } from './edges/FlowEdge.tsx'
@@ -89,6 +91,12 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const draggingType = useUi((state) => state.dragging)
   const tool = useUi((state) => state.tool)
   const focusRequest = useUi((state) => state.focusRequest)
+  const reviewSelection = useUi((state) => state.reviewSelection)
+  const reviewEdgeId = reviewSelection?.edges[0]
+  const reviewEdge = reviewEdgeId ? model.edges.find((edge) => edge.id === reviewEdgeId) : undefined
+  const reviewEdgeDimsOtherItems = reviewEdge !== undefined && (model.edges.some((edge) => edge.id !== reviewEdge.id) || model.nodes.some((node) => node.id !== reviewEdge.from && node.id !== reviewEdge.to))
+  const stage = useStage()
+  const projector = useUi((state) => state.theme === 'projector')
   const nodesInitialized = useNodesInitialized()
   const recording = useUi((state) => state.recording)
   const viewOnly = useUi((state) => state.viewOnly)
@@ -380,6 +388,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       {/* A first fit stopped by the readable floor says so, and offers the whole drawing. A talk shows the diagram and nothing else. */}
       {fitAllShown && presenting === null && <FitAllPill flow={flow} onPutAway={() => setFitAllShown(false)} />}
       {fadedAround !== null && <BlockFocusPill blockId={fadedAround} />}
+      {fadedAround === null && reviewEdgeDimsOtherItems && reviewEdge && !presenting && !recording && !stage && !highContrast && !projector && <ConnectionFocusPill edgeId={reviewEdge.id} />}
       {/* The way into a talk is on the canvas, but not while an audience is watching or a scenario is being recorded. */}
       {!presenting && !recording && !comparison && (
         <>
