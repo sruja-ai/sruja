@@ -6,6 +6,10 @@
  */
 const files = import.meta.glob<unknown>('../../examples/*.json', { import: 'default' })
 
+/** Sruja's own architecture, opened by `?example=sruja`. It is kept apart because the evaluation did not draw it. */
+const OWN_ARCHITECTURE = 'sruja'
+const ownArchitecture = import.meta.glob<unknown>('../../architecture/system.json', { import: 'default' })
+
 /** The name of every drawing shipped here, which is the name of its file without its ending. */
 export const drawingIds: readonly string[] = Object.keys(files)
   .map((path) => path.slice(path.lastIndexOf('/') + 1, -'.json'.length))
@@ -19,7 +23,9 @@ export async function drawingText(id: string): Promise<string | null> {
   // The name comes from a link, and is held to the words these files are called by before it picks one: a name of
   // other words is not a drawing here, whatever it reads like.
   if (!IS_A_FILE_NAME.test(id)) return null
-  const file = files[`../../examples/${id}.json`]
+  // The homepage links to the same incident used by the CLI walkthrough.
+  if (id === 'checkout-incident') return (await import('../../docs/examples/checkout-incident.json?raw')).default
+  const file = id === OWN_ARCHITECTURE ? ownArchitecture['../../architecture/system.json'] : files[`../../examples/${id}.json`]
   if (!file) return null
   return JSON.stringify(await file())
 }
@@ -31,7 +37,10 @@ const SHOUTED = new Map([
   ['ml', 'ML'],
 ])
 /** The few that are not their file name as words. */
-const NAMED = new Map([['multi-tenant-saas', 'Multi-tenant SaaS']])
+const NAMED = new Map([
+  ['multi-tenant-saas', 'Multi-tenant SaaS'],
+  [OWN_ARCHITECTURE, 'How Sruja works'],
+])
 
 /** What a drawing is called in the app: the name of its file as words, so "order-saga" is "Order saga". */
 export function titleOf(id: string): string {

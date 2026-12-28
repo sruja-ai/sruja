@@ -1,0 +1,167 @@
+import assert from 'node:assert/strict'
+import { createServer } from 'vite'
+import { chromium, webkit } from 'playwright'
+import { DOMAIN, FIRST, fixture, LINK, SERVICE, startService } from './smoke-discussion.mjs'
+import { resumeIfLanded } from './smoke-landing.mjs'
+
+// Real sockets and service with synthetic team accounts. No cloud credentials or deployment.
+async function walk(engine) {
+  const vite = await createServer({ plugins: [fixture], define: { 'import.meta.env.VITE_LIVE_SESSIONS': '"1"' },
+    server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
+  const browser = await engine.launch()
+  let hub
+  const errors = []
+  try {
+    await vite.listen()
+    const url = vite.resolvedUrls.local[0]
+    const { liveSessions } = await vite.ssrLoadModule('/server/src/live/liveHub.ts')
+    const { aFakeDb } = await vite.ssrLoadModule('/server/test/shareDb.ts')
+    const { shareRecords } = await vite.ssrLoadModule('/server/src/shareRecords.ts')
+    const linkDb = aFakeDb()
+    const records = shareRecords(linkDb, () => new Date())
+    const verifyFirebase = async uid => ({
+      uid, hd: DOMAIN, email: uid + '@' + DOMAIN, emailVerified: true, authTime: Date.now() / 1000, signInProvider: 'google.com',
+    })
+    hub = liveSessions({ db: aFakeDb(), linkDb, records, verifyFirebase, allowedOrigins: new URL(url).origin })
+    vite.httpServer.prependListener('upgrade', (req, socket, head) => {
+      if (!req.url.startsWith('/test-share/')) return
+      req.url = req.url.slice('/test-share'.length)
+      hub.upgrade(req, socket, head)
+    })
+    const service = await startService(vite, FIRST, { RECORDS: records, LIVE: hub, LIVE_SESSIONS: true })
+    const person = async (uid, width, height) => {
+      const page = await browser.newPage({ viewport: { width, height }, hasTouch: uid === 'ben' })
+      page.setDefaultTimeout(12000)
+      page.on('pageerror', error => errors.push(error.message))
+      await page.route('**/test-share/**', async route => {
+        const req = route.request()
+        const path = req.url().split('/test-share')[1]
+        const res = await service.request(SERVICE + path, { method: req.method(), headers: { Authorization: req.headers().authorization ?? '' } })
+        await route.fulfill({ status: res.status, contentType: 'application/json', body: await res.text() })
+      })
+      await page.goto(url + '?example=orders')
+      await resumeIfLanded(page)
+      await page.evaluate(name => {
+        window.discussionSmoke.signIn(name)
+        window.discussionSmoke.cameFromLink()
+      }, uid)
+      return page
+    }
+    const owner = await person('ana', 1440, 900)
+    const button = (page, name) => page.getByRole('button', { name, exact: true })
+    await button(owner, 'Start live session').press('Enter')
+    assert.equal(hub.size(), 0)
+    await button(owner, 'Start sharing live').press('Enter')
+    await owner.getByText('Sharing unpublished changes', { exact: false }).waitFor()
+    const reader = await person('ben', 1440, 900)
+    const saved = () => reader.evaluate(() => [window.discussionSmoke.countCopies(), window.discussionSmoke.sharedText()])
+    await reader.evaluate(async () => {
+      const { useDiagram } = await import('/src/state/store.ts')
+      const { useUi } = await import('/src/state/ui.ts')
+      const id = useDiagram.getState().addBlock('service', { x: 10, y: 50 })
+      useUi.getState().select({ nodes: [id] }, { keepTab: true })
+    })
+    const before = await saved()
+    assert.equal(await button(reader, 'Start live session').count(), 0)
+    await button(reader, 'Join live view').tap()
+    const dialog = reader.getByRole('dialog', { name: 'Live view' })
+    await dialog.getByRole('combobox', { name: 'Inspect', exact: true }).waitFor()
+    await dialog.locator('.react-flow__node').first().press('ArrowRight')
+    await dialog.press('ArrowDown')
+    // Even a focus loss between live updates must leave the local selection alone.
+    await reader.evaluate(() => document.activeElement.blur())
+    await reader.keyboard.press('Delete')
+    await dialog.press('Backspace')
+    await dialog.waitFor()
+    assert.deepEqual(await saved(), before)
+    await dialog.pressSequentially('api')
+    await reader.keyboard.press('Enter')
+    assert.deepEqual(await saved(), before)
+    await dialog.press('Meta+z')
+    await dialog.press('Control+z')
+    await dialog.evaluate(card => {
+      const clipboardData = new DataTransfer()
+      clipboardData.setData('text/plain', 'Private draft')
+      card.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true }))
+    })
+    assert.deepEqual(await saved(), before)
+    await reader.setViewportSize({ width: 390, height: 844 })
+    const id = await owner.evaluate(async () => {
+      const { useDiagram } = await import('/src/state/store.ts')
+      const store = useDiagram.getState()
+      const id = store.addBlock('service', { x: 20, y: 140 })
+      store.updateBlock(id, { name: 'Unpublished queue' })
+      return id
+    })
+    await dialog.locator('option').filter({ hasText: 'Unpublished queue' }).waitFor({ state: 'attached' })
+    await dialog.getByRole('combobox', { name: 'Inspect', exact: true }).selectOption(id)
+    const node = dialog.locator('.react-flow__node[data-id="' + id + '"]')
+    await node.waitFor()
+    await owner.evaluate(async id => {
+      const { useDiagram } = await import('/src/state/store.ts')
+      const { model } = useDiagram.getState()
+      useDiagram.setState({ model: { ...model, layout: { ...model.layout, [id]: { ...model.layout[id], x: 420 } } } })
+    }, id)
+    await dialog.locator('.react-flow__node[data-id="' + id + '"][style*="420px"]').waitFor()
+    const connections = await dialog.locator('.react-flow__edge').count()
+    await owner.evaluate(async id => {
+      const { useDiagram } = await import('/src/state/store.ts')
+      const store = useDiagram.getState()
+      store.updateBlock(id, { name: 'Renamed queue' })
+      store.addBlock('service', { x: 700, y: 140 }, id)
+    }, id)
+    await node.getByText('Renamed queue', { exact: false }).waitFor()
+    await dialog.locator('.react-flow__edge').nth(connections).locator('.react-flow__edge-path[d]').waitFor({ state: 'attached' })
+    await owner.evaluate(async id => {
+      const { useDiagram } = await import('/src/state/store.ts')
+      useDiagram.getState().removeElements([id], [])
+    }, id)
+    await node.waitFor({ state: 'detached' })
+    await dialog.locator('.react-flow__edge').nth(connections).waitFor({ state: 'detached' })
+    assert.deepEqual(await saved(), before)
+    await button(reader, 'Leave live view').tap()
+    await dialog.waitFor({ state: 'hidden' })
+    assert.deepEqual(await saved(), before)
+    await button(reader, 'Join live view').tap()
+    await dialog.getByRole('combobox', { name: 'Inspect', exact: true }).waitFor()
+    await reader.evaluate(() => window.discussionSmoke.signIn(null))
+    await dialog.waitFor({ state: 'hidden' })
+    await reader.evaluate(() => window.discussionSmoke.signIn('ben'))
+    await button(reader, 'Join live view').tap()
+    await dialog.getByRole('combobox').waitFor()
+    await service.access('remove-reader')
+    await reader.getByText(/Access lost/).waitFor()
+    assert.deepEqual(await saved(), before)
+    await button(owner, 'End session').press('Enter')
+    await owner.getByText('Live session ended.').waitFor()
+    await service.access('add-reader')
+    await button(owner, 'Dismiss').first().click()
+    await button(owner, 'Start live session').press('Enter')
+    await button(owner, 'Start sharing live').press('Enter')
+    await owner.getByText('Sharing unpublished changes', { exact: false }).waitFor()
+    await reader.evaluate(() => window.discussionSmoke.signIn(null))
+    await reader.evaluate(() => window.discussionSmoke.signIn('ben'))
+    await button(reader, 'Join live view').tap()
+    await dialog.getByRole('combobox').waitFor()
+    await owner.evaluate(async () => {
+      const { useDiagrams } = await import('/src/state/diagrams.ts')
+      await useDiagrams.getState().create('Unshared drawing')
+    })
+    await button(owner, 'End session').waitFor({ state: 'hidden' })
+    await owner.waitForFunction(() => !document.querySelector('.live-strip'))
+    await reader.getByText('Live session ended.').waitFor()
+    assert.deepEqual(await saved(), before)
+    assert.equal((await records.get(LINK)).version, 1)
+    assert.deepEqual(errors, [])
+    process.stdout.write(engine.name() + ' live view passed\n')
+  } catch (error) {
+    for (const context of browser.contexts()) for (const page of context.pages()) console.error((await page.locator('body').innerText()).slice(-350))
+    console.error(errors)
+    throw error
+  } finally {
+    await browser.close()
+    await hub?.close()
+    await vite.close()
+  }
+}
+for (const engine of [chromium, webkit]) await walk(engine)

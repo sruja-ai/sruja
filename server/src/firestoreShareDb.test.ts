@@ -78,3 +78,38 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('rechecks revoked access on a cond
     await client.terminate()
   }
 }, 30_000)
+
+it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('guards snapshot cleanup with the session version and preserves a replacement snapshot', async () => {
+  const client = new Firestore({ projectId: 'demo-end-' + Date.now() })
+  const db = firestoreShareDb(client)
+  const session = client.collection('liveSessions').doc('session')
+  const snapshot = client.collection('liveSessions').doc('session:base')
+  const docs = db.collection('liveSessions')
+  const end = (writer: string) => db.runTransaction(async (tx) => {
+    const doc = docs.doc('session')
+    if ((await tx.get(doc)).data?.()?.writer !== writer) return false
+    await tx.update(doc, { ended: true })
+    await tx.delete(docs.doc('session:base'))
+    return true
+  }, 'single-read')
+  try {
+    await session.set({ writer: 'first' })
+    await snapshot.set({ n: 1 })
+    const replacement = client.batch().set(session, { writer: 'second' }).set(snapshot, { n: 2 })
+    const batch = client.batch()
+    const commit = batch.commit.bind(batch)
+    vi.spyOn(batch, 'commit').mockImplementationOnce(async () => {
+      await replacement.commit()
+      return commit()
+    })
+    const transaction = vi.spyOn(client, 'runTransaction')
+    vi.spyOn(client, 'batch').mockReturnValueOnce(batch)
+    expect(await end('first')).toBe(false)
+    expect((await snapshot.get()).get('n')).toBe(2)
+    expect(await end('second')).toBe(true)
+    expect((await snapshot.get()).exists).toBe(false)
+    expect(transaction).not.toHaveBeenCalled()
+  } finally {
+    await client.terminate()
+  }
+})

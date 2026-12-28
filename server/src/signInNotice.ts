@@ -1,4 +1,6 @@
-import type { Mailer } from './mailer.ts'
+export type Mail = { to: string; subject: string; text: string }
+/** Sends one email, or throws. The error names no address. */
+export type Mailer = (mail: Mail) => Promise<void>
 
 export type SignInProvider = 'Google' | 'GitHub'
 /** Tells the owner of an account that a sign-in was added to it. Never throws. */
