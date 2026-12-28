@@ -91,15 +91,31 @@
         </div>
       </section>
 
-      <section class="show">
+      <section class="show" aria-labelledby="agent-title">
         <div class="show__words">
-          <h2>The review happens while you draw</h2>
-          <p>
-            Every block and connection has a type and settings, so Sruja can ask what happens when one of them breaks.
-            Each question points to the exact place, says why it matters and suggests a fix.
-          </p>
+          <h2 id="agent-title">Would you accept this AI suggestion?</h2>
+          <p>Suppose only Checkout retries. Your coding agent suggests adding them back to handle dropped replies. What would that change?</p>
+          <p>Link your agent through the command line. Sruja checks the suggestion against your diagram before you decide. Accept edits the open draft. You choose when to save.</p>
+          <a class="textlink" href="https://github.com/sruja-ai/sruja/blob/main/docs/guide.md#review-a-proposed-change">Learn how to review a change</a>
         </div>
-        <img src="/images/review.webp" width="1920" height="1200" alt="An orders system drawn in Sruja. The review panel lists nine questions, starting with: What happens when the downstream hangs?" />
+        <div class="change">
+          <p class="sample">Example only · No AI is running</p>
+          <div class="change-flow" aria-hidden="true">
+            <b>Orders</b><span><i></i></span><b>Payments</b>
+          </div>
+          <h3 id="draft-edge">Orders → Payments · 0 retries</h3>
+          <div class="comparison">
+            <div><b>Before</b>0 retries · up to 3 calls</div>
+            <div><b>After</b>2 retries · up to 9 calls</div>
+          </div>
+          <p class="risk"><b>Adds 2 blocking questions</b><br>Retries would multiply again, and nobody has confirmed the agent’s retry setting.</p>
+          <p id="decision" role="status">The example draft still has 0 retries on Orders.</p>
+          <div class="actions" id="choices" hidden>
+            <button class="button" type="button" id="accept">Accept</button>
+            <button class="button button--quiet" type="button" id="discard">Discard</button>
+            <button class="button button--quiet" type="button" id="restart" hidden>Start again</button>
+          </div>
+        </div>
       </section>
 
       <section class="team">

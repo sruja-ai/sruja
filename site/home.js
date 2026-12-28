@@ -92,3 +92,37 @@ if (shareFlow && shareReplay && shareKey && shareSteps.length === 4 && shareWire
     render()
   })
 }
+
+/* A local example only. Keep the decision buttons in place so focus stays on the choice. */
+const choices = byId('choices')
+if (choices) {
+  const sample = choices.closest('.change')
+  const decision = byId('decision')
+  const initial = decision.textContent
+  const edge = byId('draft-edge')
+  const original = edge.textContent
+  const restart = byId('restart')
+  const buttons = [byId('accept'), byId('discard')]
+  choices.hidden = false
+
+  for (const button of buttons) {
+    button.onclick = () => {
+      if (sample.dataset.choice) return
+      sample.dataset.choice = button.id
+      if (button.id === 'accept') edge.textContent = 'Orders → Payments · 2 retries'
+      decision.textContent = button.id === 'accept'
+        ? 'Accepted. The example draft now allows up to 9 calls.'
+        : 'Discarded. The example draft stays at up to 3 calls.'
+      for (const option of buttons) option.setAttribute('aria-disabled', 'true')
+      restart.hidden = false
+    }
+  }
+  restart.onclick = () => {
+    delete sample.dataset.choice
+    edge.textContent = original
+    decision.textContent = initial
+    for (const option of buttons) option.removeAttribute('aria-disabled')
+    buttons[0].focus()
+    restart.hidden = true
+  }
+}
