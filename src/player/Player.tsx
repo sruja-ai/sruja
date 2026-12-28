@@ -95,10 +95,6 @@ export function Player({ drawing, app }: Source) {
     </header>
     <section className="drawing" aria-label="Architecture diagram">
       <Drawing example={Boolean(example?.startsWith('learn-') || example?.startsWith('system-'))} model={model} frame={frame} overview={overview} moving={playing} />
-      {flow && !started && !overview && <button className="poster" aria-label="Start walkthrough" onClick={() => {
-        play.current?.focus({ preventScroll: true })
-        toggle()
-      }}><Play fill="currentColor" size={18} /> Play walkthrough</button>}
     </section>
     <footer>
       {flow && <>
@@ -123,7 +119,7 @@ export function Player({ drawing, app }: Source) {
           setPlaying(false)
           dialog.current?.showModal()
         }}><CodeXml size={18} /></button>}
-        {document.fullscreenEnabled && <button aria-label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'} onClick={() => {
+        {document.fullscreenEnabled && <button title={fullscreen ? 'Exit fullscreen' : 'Fullscreen'} aria-label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'} onClick={() => {
           if (fullscreen) void document.exitFullscreen()
           else void document.documentElement.requestFullscreen()
         }}>{fullscreen ? <Minimize size={18} /> : <Maximize size={18} />}</button>}

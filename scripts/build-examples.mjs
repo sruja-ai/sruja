@@ -483,9 +483,9 @@ function renderHeader(activeSection) {
     <header class="bar ex-bar">
       <a class="bar__logo" href="/"><img src="/images/sruja-logo.svg" alt="Sruja" width="106" height="40" /></a>
       <nav aria-label="Main">
-        <a class="bar__link ex-nav-keep" href="${GALLERY_PATH}"${examplesCurrent}>Examples</a>
+        <a class="bar__link" href="${GALLERY_PATH}"${examplesCurrent}>Examples</a>
+        <a class="bar__link" href="/system-design-review-checklist/">Checklist</a>
         <a class="bar__link" href="https://github.com/sruja-ai/sruja/blob/main/docs/README.md">Docs</a>
-        <a class="bar__link" href="https://github.com/sruja-ai/sruja">GitHub</a>
         <a class="button button--small" href="${APP_ORIGIN}/">Open Sruja</a>
       </nav>
     </header>`
