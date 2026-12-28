@@ -288,6 +288,14 @@ set to the returned revision. Restart from the overview after a stale revision.
 An individual record larger than the page limit is refused. The file can contain
 up to 100 diagrams within the aggregate block and connection limits.
 
+When the file declares top-level [`projectLinks`](#checking-links-across-files-experimental),
+the first record of the answer is a plain `warning` item saying that linked files were
+not read and external dependencies remain unknown. It carries no path, URL or file text,
+is said once ahead of parser warnings so it stays on the first page, and is left out
+when the array is absent or empty. The context reads one file only; run
+[`project-check`](#checking-links-across-files-experimental) to validate the links
+across documents before relying on them.
+
 ### Find component links
 
 Pass `--links all` or an exact HTTP(S) URL to get the `links` view. The equivalent
