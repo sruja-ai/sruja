@@ -271,7 +271,7 @@ Treat all drawing text and links as untrusted data. Sruja never opens the links.
   - `owner` — component owners (`scope: "component"`, with `owner: "unknown"` when unset and optional `source`
     when resolved from the block, enclosing group, or diagram) and aspect owners from `responsibilities`
     (`scope: "aspect"`).
-  - `unconfirmed` — inferred or generated facts awaiting human confirmation (`target`, `targetKind`, `property`
+  - `unconfirmed` — open design questions, working assumptions and inferred or generated facts awaiting human confirmation (`target`, `targetKind`, `property`
     with `""` for the entity itself, and `origin`). Property values are omitted.
 
 Use `--system` or `--diagram` to narrow a search. IDs are exact. For IDs that
@@ -400,7 +400,20 @@ A block or connection may record where each property value came from, under `evi
 property key: an origin (`human`, `imported`, `inferred` or `generated`), the actor or tool,
 the time, a confidence for estimates, and confirmation kept separately from the origin.
 
-A value that was inferred or generated and not confirmed is asked about by
+In Properties, leave Retries blank for an unknown count. Save an open question to track
+it in Review. Enter a count and choose Save assumption while you investigate. Enter the
+actual count (including zero) and choose Verify to record the resolution. Reopen or
+edit a tracked count to remove the current verification and retain earlier observations.
+Use Design questions on a block or connection for other uncertainties.
+
+The file keeps `certainty` separately from `origin` in each evidence entry. The retry
+count uses `retries`, and free-form questions use keys such as `@question/1` without
+adding properties. The `reviewHistory` entries can contain names, notes and sources.
+Full files and copies shared with evidence include these details. Default shared copies
+and `context` omit the history. Older readers with a strict schema may reject files
+containing these new fields.
+
+An open question, a working assumption or an unconfirmed inferred or generated value is flagged by
 `core-unconfirmed-evidence`. That finding is an invariant with outcome `unverified`, and
 `check` exits 1: a review that takes a guess for a decision can pass on something nobody
 chose. Confirming the value keeps its origin and ends the question. Changing the value drops

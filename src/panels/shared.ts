@@ -52,3 +52,8 @@ function unsetToUndefined(value: JsonValue | undefined): JsonValue | undefined {
 function sorted(value: JsonValue | undefined): JsonValue | undefined {
   return Array.isArray(value) ? [...value].sort() : value
 }
+
+/** A blank retry count removes the property. The file accepts an integer or absence, never null. */
+export function editableConnectionField(field: PropField): PropField {
+  return field.key === 'retries' && field.type === 'number' ? { ...field, nullable: true } : field
+}

@@ -77,14 +77,23 @@ function component(diagram: string, model: Model, node: ModelNode, detail = fals
   }
 }
 
+function contextEvidence(target: ModelNode | ModelEdge) {
+  // Investigation notes and sources are private and can exceed the context page budget.
+  return target.evidence && Object.fromEntries(Object.entries(target.evidence).map(([key, entry]) => {
+    const { reviewHistory: _history, ...fact } = entry
+    return [key, fact]
+  }))
+}
+
 function* neighbors(drawing: StoredDiagram, node: ModelNode) {
   const { model, id: diagram, systemId: system } = drawing
-  yield { ...component(diagram, model, node, true), notes: node.notes, constraints: isRecord(node.props) ? node.props : {}, evidence: node.evidence }
+  yield { ...component(diagram, model, node, true), notes: node.notes, constraints: isRecord(node.props) ? node.props : {}, evidence: contextEvidence(node) }
   const incident: ModelEdge[] = []
   for (const edge of model.edges) {
     if (edge.from !== node.id && edge.to !== node.id) continue
     incident.push(edge)
-    const { id, from, to, label, props, evidence } = edge
+    const { id, from, to, label, props } = edge
+    const evidence = contextEvidence(edge)
     yield {
       kind: from === to ? 'self-loop' : from === node.id ? 'dependency' : 'caller',
       diagram, id, from, to, label, call: props.call ?? null, constraints: props, evidence,

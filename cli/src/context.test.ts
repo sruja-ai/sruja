@@ -315,6 +315,16 @@ describe('read-only system context', () => {
     expect(detail.items[0].name).toBe(nodes[0]!.name)
   })
 
+  it('reports a human retry assumption as unconfirmed until verified', async () => {
+    const path = join(dir, 'assumed.json')
+    const nodes = ['a', 'b'].map(id => ({ id, name: id, type: 'service', props: {} }))
+    const retries = { origin: 'human', certainty: 'assumed' }
+    const edge = { id: 'e', from: 'a', to: 'b', props: { retries: 3 }, evidence: { retries } }
+    await writeFile(path, JSON.stringify({ version: 1, nodes, edges: [edge] }))
+    const result = await read(path, { component: 'a' })
+    expect(result.items).toContainEqual(expect.objectContaining({ kind: 'unconfirmed', target: 'e', property: 'retries', origin: 'human' }))
+  })
+
   it('returns accepted decisions, owners (or unknown), and unconfirmed facts across overview, component, and flow views without changing existing fields', async () => {
     const path = join(dir, 'decisions-and-owners.json')
     const drawing: Model = {

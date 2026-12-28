@@ -17,6 +17,8 @@ export type EvidenceOrigin = 'human' | 'imported' | 'inferred' | 'generated'
  * an inferred value leaves it inferred.
  */
 export type Evidence = {
+  certainty?: 'unknown' | 'assumed' | 'verified'
+  reviewHistory?: EvidenceEvent[]
   origin: EvidenceOrigin
   /** The person or agent that supplied the value. */
   actor?: string
@@ -36,7 +38,16 @@ export type Evidence = {
   confirmed?: boolean
 }
 
-/** Evidence by property key, or under '' for the block or connection itself. */
+export type EvidenceEvent = {
+  state: 'unknown' | 'assumed' | 'verified'
+  count?: number
+  note?: string
+  source?: string
+  at: string
+  by: string
+}
+
+/** Evidence by property key, '' for the whole element, or @question/N for an investigation. */
 export type EvidenceRecord = Record<string, Evidence>
 
 /** Where a block sits on the canvas, in flow units. Kept apart from what the block means. */

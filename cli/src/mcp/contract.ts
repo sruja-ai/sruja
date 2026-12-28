@@ -185,7 +185,7 @@ const contextItems = list({ oneOf: [
   }, ['diagram', 'system', 'scope', 'aspect', 'owner']),
   contextItem(['unconfirmed'], {
     diagram: id, system: id, target: id, targetKind: { enum: ['block', 'connection'] },
-    property: string, origin: { enum: ['inferred', 'generated'] },
+    property: string, origin: { enum: ['inferred', 'generated', 'human', 'imported'] },
   }, ['diagram', 'system', 'target', 'targetKind', 'property', 'origin']),
   contextItem(['warning'], { message: string }, ['message']),
 ] })

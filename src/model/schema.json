@@ -1315,6 +1315,52 @@
             ],
             "description": "Who or what supplied the value."
           },
+          "certainty": {
+            "enum": [
+              "unknown",
+              "assumed",
+              "verified"
+            ]
+          },
+          "reviewHistory": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "state",
+                "at",
+                "by"
+              ],
+              "properties": {
+                "state": {
+                  "enum": [
+                    "unknown",
+                    "assumed",
+                    "verified"
+                  ]
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "note": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "source": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "at": {
+                  "type": "string"
+                },
+                "by": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "actor": {
             "type": "string",
             "minLength": 1,

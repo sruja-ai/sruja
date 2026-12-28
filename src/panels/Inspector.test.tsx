@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_VIEWPORT, saveSaved } from '../io/storage.ts'
+import { parse } from '../model/diagramReader.ts'
+import { sharedModel } from '../model/sharedModel.ts'
+import { DEFAULT_VIEWPORT, loadSaved, saveSaved } from '../io/storage.ts'
 import type { StorageLike } from '../io/storage.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
@@ -203,6 +205,102 @@ describe('the form of what is selected', () => {
     useDiagram.setState(createInitialState(), true)
     useDiagram.setState({ model: drawing() })
     useUi.setState({ panelOpen: true, tab: 'properties', selected: { nodes: [], edges: [] }, toasts: [] })
+  })
+
+  it('keeps free-form questions separate from retry evidence on both blocks and connections', async () => {
+    const current = () => useDiagram.getState().model
+    const { recordQuestion } = useDiagram.getState()
+    for (const kind of ['nodes', 'edges'] as const) {
+      const target = () => current()[kind][0]!
+      const id = target().id
+      const key = '@question/1'
+      const event = { by: 'Sam', at: '2026-01-01T00:00:00Z' }
+      recordQuestion(target(), null, { ...event, state: 'unknown', note: 'Is this safe to repeat?' })
+      recordQuestion(target(), key, { ...event, state: 'assumed', note: 'Only once', source: 'Private test' })
+      expect(coreFindings(current())).toContainEqual(expect.objectContaining({ targetId: id, propertyKey: key, outcome: 'unverified' }))
+      expect(target().props).not.toHaveProperty(key)
+      expect(JSON.stringify(sharedModel(current(), false))).not.toContain('Private test')
+      recordQuestion(target(), key, { ...event, state: 'verified', note: 'No duplicate writes observed' })
+      expect(coreFindings(current())).not.toContainEqual(expect.objectContaining({ targetId: id, propertyKey: key }))
+      recordQuestion(target(), key, { ...event, state: 'unknown' })
+      expect(target().evidence?.[key]?.reviewHistory).toHaveLength(4)
+      const parsed = await parse(JSON.parse(JSON.stringify(current())), [core])
+      expect(parsed.ok && parsed.model[kind][0]!.evidence).toEqual(target().evidence)
+    }
+  })
+
+  it('keeps the retry question, assumption and verification through undo, save and JSON import', async () => {
+    const id = 'svc1->db1'
+    useUi.setState({ selected: { nodes: [], edges: [id] } })
+    const { recordRetries, updateConnection, undo } = useDiagram.getState()
+    const current = () => useDiagram.getState().model
+    const evidence = () => current().edges[0]!.evidence?.retries
+    const at = '2026-01-01T00:00:00Z'
+    const by = 'Sam'
+    recordRetries(id, { state: 'unknown', note: 'Does the provider retry?', at, by })
+    expect(current().edges[0]!.props.retries).toBeUndefined()
+    updateConnection(id, { retries: 3 })
+    recordRetries(id, { state: 'assumed', count: 3, note: 'Check the contract', at, by })
+    expect(coreFindings(current())).toContainEqual(expect.objectContaining({ targetId: id, outcome: 'unverified', propertyKey: 'retries' }))
+    const redacted = sharedModel(current(), false)
+    expect(JSON.stringify(redacted)).not.toContain('Check the contract')
+    expect(redacted.edges[0]!.evidence?.retries).toEqual({ origin: 'human', certainty: 'assumed' })
+    updateConnection(id, { retries: 0 })
+    recordRetries(id, { state: 'verified', count: 0, source: 'Contract section 2', at, by })
+    expect(evidence()?.confirmedBy).toBe(by)
+    expect(coreFindings(current())).not.toContainEqual(expect.objectContaining({ targetId: id, propertyKey: 'retries' }))
+    const kept = fakeStorage()
+    expect(saveSaved(savedWith([stored('d', 'Order', current().nodes, { model: current() })]), kept)).toBe(true)
+    const reopened = loadSaved(kept).saved!.diagrams[0]!.model
+    const parsed = await parse(JSON.parse(JSON.stringify(reopened)), [core])
+    expect(parsed.ok && parsed.model.edges[0]!.evidence?.retries).toEqual(evidence())
+    expect(renderToStaticMarkup(<Inspector />)).toContain('Contract section 2')
+    useDiagram.getState().updateEdge(id, { from: 'db1', to: 'svc1' })
+    expect(evidence()?.certainty).toBe('assumed')
+    undo()
+    updateConnection(id, { retries: 1 })
+    expect(evidence()?.confirmedBy).toBeUndefined()
+    expect(evidence()?.certainty).toBe('assumed')
+    undo()
+    expect(evidence()?.certainty).toBe('verified')
+    recordRetries(id, { state: 'assumed', count: 0, note: 'Recheck', at, by })
+    expect(evidence()?.confirmedBy).toBeUndefined()
+    updateConnection(id, {}, ['retries'])
+    expect(evidence()?.certainty).toBe('unknown')
+    expect(evidence()?.reviewHistory?.map(row => row.count)).toEqual([undefined, 3, 0, 0])
+    reopened.edges[0]!.props.retries = 2
+    const changed = await parse(reopened, [core])
+    expect(changed.ok && changed.model.edges[0]!.evidence?.retries?.certainty).toBe('assumed')
+  })
+
+  it('distinguishes an unknown retry policy from zero and lets the author clear either count', () => {
+    const id = 'svc1->db1'
+    useUi.setState({ selected: { nodes: [], edges: [id] } })
+    const inspector = () => renderToStaticMarkup(<Inspector />)
+    for (const retries of [3, 0]) {
+      useDiagram.getState().updateConnection(id, { retries })
+      expect(inspector()).toContain('aria-label="Clear Retries"')
+      useDiagram.getState().updateConnection(id, {}, ['retries'])
+      expect(inspector()).not.toContain('aria-label="Clear Retries"')
+      expect(inspector()).toContain('Leave blank if unknown')
+      expect(useDiagram.getState().model.edges[0]!.props).not.toHaveProperty('retries')
+      useDiagram.getState().undo()
+      expect(useDiagram.getState().model.edges[0]!.props.retries).toBe(retries)
+    }
+  })
+
+  it('offers clear for mixed retry counts and removes the property from every selected connection', () => {
+    const nodes = [node('a', 'service'), node('b', 'service'), node('c', 'service')]
+    const edges = [edge('a', 'b', { retries: 0 }), edge('b', 'c', { retries: 3 })]
+    const ids = edges.map((item) => item.id)
+    useDiagram.setState({ model: model(nodes, edges) })
+    useUi.setState({ selected: { nodes: [], edges: ids } })
+    expect(renderToStaticMarkup(<Inspector />)).toContain('aria-label="Clear Retries"')
+    useDiagram.getState().setProperties([], ids, {}, ['retries'])
+    expect(renderToStaticMarkup(<Inspector />)).not.toContain('aria-label="Clear Retries"')
+    for (const item of useDiagram.getState().model.edges) expect(item.props).not.toHaveProperty('retries')
+    useDiagram.getState().undo()
+    expect(useDiagram.getState().model.edges.map((item) => item.props.retries)).toEqual([0, 3])
   })
 
   it('asks about the comments of a connection once, whatever the packs put on its form', () => {
@@ -756,6 +854,16 @@ describe('evidence in the inspector', () => {
 
     expect(said).toContain('Confirmed by Ada')
     expect(said).toContain('aria-label="Confirm Instances" aria-disabled="true"')
+  })
+
+  it('offers to confirm an assumed timeout without using the retry controls', () => {
+    const connection = { ...edge('svc1', 'db1', { timeoutMs: 2000 }), evidence: {
+      timeoutMs: { origin: 'human' as const, certainty: 'assumed' as const },
+    } }
+    const drawing = model([node('svc1', 'service'), node('db1', 'database')], [connection])
+    expect(show(drawing, { nodes: [], edges: [connection.id] })).toContain('aria-label="Confirm Timeout (ms)"')
+    useDiagram.getState().confirmEvidence(connection.id, 'timeoutMs')
+    expect(useDiagram.getState().model.edges[0]!.evidence?.timeoutMs?.certainty).toBe('verified')
   })
 
   it('does the same for a property of a connection', () => {

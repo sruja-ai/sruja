@@ -114,7 +114,7 @@ const ruleWords = (finding: Finding) =>
 function unknownsOf(target: ModelNode | ModelEdge, targetKind: 'block' | 'connection', out: string[]): number {
   const facts = unconfirmedFactsOf(target, targetKind)
   for (const fact of facts) {
-    if (out.length < UNKNOWN_LIMIT) out.push(`"${fact.property === '' ? 'the block itself' : fact.property}" was ${fact.origin}, not confirmed by a person`)
+    if (out.length < UNKNOWN_LIMIT) out.push(`"${fact.property === '' ? 'the block itself' : fact.property}" ${fact.origin === 'human' || fact.origin === 'imported' ? 'needs verification' : `was ${fact.origin}, not confirmed by a person`}`)
   }
   return facts.length
 }

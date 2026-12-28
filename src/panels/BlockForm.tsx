@@ -31,6 +31,7 @@ import { ConcernsSection } from './ConcernsSection.tsx'
 import { DecisionsSection } from './DecisionsSection.tsx'
 import { ExternalLinksSection } from './ExternalLinksSection.tsx'
 import { LinkedSystemSection } from './LinkedSystemSection.tsx'
+import { DesignQuestions } from './RetryReview.tsx'
 import { CommentsSection } from './CommentsSection.tsx'
 import { IconButton } from './IconButton.tsx'
 import { DeleteButton } from './DeleteButton.tsx'
@@ -179,6 +180,7 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
 
       <ExternalLinksSection target={{ kind: 'block', id }} />
 
+      <DesignQuestions key={JSON.stringify([openId, id, 'questions'])} target={node} />
       <CommentsSection target={id} about={id} />
 
       <details key={`block-id:${id}`}>

@@ -1,4 +1,4 @@
-import { reviewSections, useCardFocus, useCardReasons } from './prioritySections.ts'
+import { openInvestigations, reviewSections, useCardFocus, useCardReasons } from './prioritySections.ts'
 import { reviewCounts, questionWords } from '../io/reviewCounts.ts'
 import { Info } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
@@ -20,6 +20,7 @@ import type { ReviewSection } from '../state/uiReview.ts'
 import { emptyReview, severalOf, toggled } from './reviewWords.ts'
 import { FindingCard, AccountStatus } from './FindingCard.tsx'
 import { DeploymentAssumptions, DiagramsInside, OverlapNote, ReviewSummary } from './ReviewSections.tsx'
+import { openProperties } from './findingActions.ts'
 import { useBlockerJump, useReviewReturn } from './reviewFocus.ts'
 import { ReviewLimits } from './ReviewLimits.tsx'
 import { landingOfReturn, returnWordOf } from './reviewReturn.ts'
@@ -62,7 +63,7 @@ export function Findings() {
   // review groups it into, which is the key an answer is kept under. The invariants are counted here too, put aside or
   // answered or not, since neither keeps one out of the CLI's `blocking`. Proven breaks are counted apart from the ones that
   // rest on an unconfirmed value: those ask a person to confirm it, and a new sketch is full of them.
-  const { putAside, answered, broken, toConfirm } = useMemo(() => {
+  const { putAside, answered, broken, toConfirm, investigations } = useMemo(() => {
     const dismissed = new Set(model.dismissed)
     const answeredKeys = new Set((model.comments ?? []).map((comment) => comment.target))
     const included = runRules(model, packs, { includeDismissed: true })
@@ -74,6 +75,7 @@ export function Findings() {
       for (const finding of question.findings) cardOf.set(findingKey(finding), key)
     }
     return {
+      investigations: openInvestigations(model, included),
       putAside: included.filter((finding) => dismissed.has(findingKey(finding))),
       answered: included.filter((finding) => !dismissed.has(findingKey(finding)) && answeredKeys.has(cardOf.get(findingKey(finding)) ?? '')),
       broken: counts.proven,
@@ -231,6 +233,21 @@ export function Findings() {
         {scope === 'diagram' && <ResponsibleNames responsibilities={model.responsibilities} />}
         <ReviewToolbar asks={open.length > 0} offersNotes={scope === 'diagram'} />
       </header>
+
+      {scope === 'diagram' && investigations.length > 0 && (
+        <details className="retry-review">
+          <summary>Open investigations ({investigations.length})</summary>
+          <ol>
+            {investigations.map(({ finding, label, note }) => (
+              <li key={JSON.stringify([finding.targetId, finding.propertyKey])}>
+                <button type="button" className="investigation-link" onClick={() => openProperties(finding, model)}>
+                  <strong>{label}</strong> · {note}
+                </button>
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
 
       {scope === 'diagram' && said?.landed === null && <AccountStatus account={said} />}
 
