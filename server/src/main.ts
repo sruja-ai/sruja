@@ -4,13 +4,16 @@ import { Firestore } from '@google-cloud/firestore'
 import { onThisMachine } from '../../src/io/shareProtocol.ts'
 import { answer } from './service.ts'
 import type { Env } from './service.ts'
+import { firestoreLiveDb } from './firestoreLiveDb.ts'
 import { gcsStore } from './gcsStore.ts'
-import { firestoreLimiter } from './firestoreLimiter.ts'
-import { firestoreShareDb } from './firestoreShareDb.ts'
 import { faultText } from './http.ts'
+import { liveSessions } from './live/liveHub.ts'
+import { liveStorage } from './live/liveStorage.ts'
 import { addressOf, toRequest, writeResponse } from './nodeAdapter.ts'
 import { meSession, meShares, meWatching } from './routes/session.ts'
 import { shareRecords } from './shareRecords.ts'
+import { firestoreLimiter } from './firestoreLimiter.ts'
+import { firestoreShareDb } from './firestoreShareDb.ts'
 import { sessionDeps } from './firebaseSession.ts'
 import { chatPoster } from './notify.ts'
 import { slackProvider } from './slackProvider.ts'
@@ -67,17 +70,36 @@ const SLACK = slackClientId && slackSecret ? slackProvider({ clientId: slackClie
 const NOTIFY = chatPoster()
 
 const port = Number(process.env.PORT ?? 8080)
+const firestore = new Firestore()
+const records = shareRecords(firestoreShareDb(firestore))
+// Off by default, and on only with a database of their own to keep sessions in: never the one the links and their
+// backups are in (live/liveStorage.ts). Read the deployment notes in the README before turning it on.
+const storage = liveStorage(process.env)
+if (process.env.LIVE_SESSIONS === 'true' && !storage.enabled) console.error(storage.trouble)
+// Without a session to verify a sign-in, every socket is refused.
+const live = storage.enabled
+  ? liveSessions({
+      db: firestoreLiveDb(new Firestore({ databaseId: storage.database })),
+      linkDb: firestoreLiveDb(firestore),
+      records,
+      verifyFirebase: session?.verifyFirebase ?? (async () => null),
+      allowedOrigins: allowed,
+    })
+  : undefined
 const env: Omit<Env, 'clientAddress'> = {
   SHARES: gcsStore(new Storage().bucket(bucketName)),
-  UPLOADS: firestoreLimiter(new Firestore(), Date.now, hashKey),
+  UPLOADS: firestoreLimiter(firestore, Date.now, hashKey),
   ALLOWED_ORIGINS: allowed,
   SHARE_DAYS: process.env.SHARE_DAYS,
   TURNSTILE_SITE_KEY: process.env.TURNSTILE_SITE_KEY,
   TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY,
   // Without this the owner path never runs: every Authorization is refused.
   verifyFirebase: session?.verifyFirebase,
-  RECORDS: shareRecords(firestoreShareDb(new Firestore())),
+  RECORDS: records,
   NOTIFY,
+  // Live sessions answer no socket and no `/live` path until they run: the switch alone is not enough.
+  LIVE_SESSIONS: storage.enabled,
+  LIVE: live,
   // Do not roll back past the revision that added feedback: an earlier one drops `threadIds`. See the README.
   FEEDBACK_WRITES: true,
   // Turn on only once no revision from before reviews can run, and the TTL and the index on reviews are active. See the README.
@@ -155,12 +177,23 @@ const server = createServer((req, res) => {
   })
 })
 
+// A live session's socket is an upgrade of the service. Only where the sessions run is an upgrade answered at all:
+// elsewhere Node ends such a socket itself, and nothing of live sessions is said to it.
+if (live) server.on('upgrade', (req, socket, head) => live.upgrade(req, socket, head))
+
 server.listen(port, () => {
   console.log(`share service on port ${port}`)
 })
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.on(signal, () => {
-    server.close(() => process.exit(0))
+    // The live sockets go first, each told why, or `close` would wait on them for good.
+    const lived = live ? live.close() : Promise.resolve()
+    void lived
+      .catch(() => {})
+      .then(() => new Promise<void>((resolve) => server.close(() => resolve())))
+      .then(() => process.exit(0))
+    // Cloud Run gives an instance ten seconds; do not wait on a socket that will not go.
+    setTimeout(() => process.exit(0), 8000).unref()
   })
 }
