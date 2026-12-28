@@ -1,5 +1,6 @@
 import { LIVE_LIMITS, type LiveChange, type LiveFrame } from '../io/liveSession.ts'
 import { importDiagram } from '../io/importExport.ts'
+import { outlineOf } from '../model/blockShapes.ts'
 import { sharedModel } from '../model/sharedModel.ts'
 import type { Model } from '../model/types.ts'
 
@@ -10,8 +11,11 @@ export function liveDrawing(source: Model): Model {
   return {
     version: 1, packs: model.packs, dismissed: [], layout: model.layout,
     ...(model.layers && { layers: model.layers }),
-    nodes: model.nodes.map(({ id, name, type, props, parent, layer, notes, locked, evidence }) =>
-      ({ id, name, type, props, parent, layer, notes, locked, evidence })),
+    nodes: model.nodes.map(node => {
+      const { id, name, type, props, parent, layer, notes, locked, evidence } = node
+      const outline = outlineOf(model, node)
+      return { id, name, type, props, parent, layer, notes, locked, evidence, outline: outline === 'card' ? undefined : outline }
+    }),
     edges: model.edges.map(({ id, from, to, props, label, line, evidence }) =>
       ({ id, from, to, props, label, line, evidence })),
   }

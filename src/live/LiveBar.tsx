@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Radio } from 'lucide-react'
 import { firebaseAuth, canUseTeamLinks, ownerOf } from '../io/firebaseAuth.ts'
 import { askShareService, fetchTeamVersion, isLinkMadeAt } from '../io/share.ts'
@@ -142,6 +143,13 @@ function Session(scope: Scope) {
     setOffer(null)
     setPhase(null)
   }
+  if (active && !offer.owner) {
+    const workspace = document.querySelector('.app > .app__body')
+    return workspace && createPortal(
+      <LiveView model={view} status={words[phase]} version={version} leave={leave} />,
+      workspace,
+    )
+  }
   return (
     <section className="live-strip" aria-label="Live session">
       <span role="status"><Radio size={16} aria-hidden="true" />
@@ -160,9 +168,6 @@ function Session(scope: Scope) {
         </div>
       </Dialog>}
       {active && offer.owner && <button className="button" onClick={() => connection.current?.stop('ended')}>End session</button>}
-      {active && !offer.owner && <Dialog title="Live view" wide onClose={leave}>
-        <LiveView model={view} status={words[phase]} version={version} leave={leave} />
-      </Dialog>}
       {phase && !active && <>
         {phase === 'ended' && offer.owner && hasPublishBase(id) &&
           <button className="button" onClick={() => { leave(); useUi.getState().setPublishing(true) }}>Publish update</button>}
