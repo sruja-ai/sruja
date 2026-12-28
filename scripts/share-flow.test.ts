@@ -16,13 +16,13 @@ function strip(): string {
 
 describe('the share strip matches the diagram the product keeps', () => {
   it('carries the four captions of the share flow, in order', () => {
-    const items = [...strip().matchAll(/<li([^>]*)>([\s\S]*?)<\/li>/g)].map(([, attrs, text]) => ({
+    const items = [...strip().matchAll(/<li([^>]*)>([\s\S]*?)<\/li>/g)].map(([, attrs = '', text = '']) => ({
       attrs,
       text: text.replace(/\s+/g, ' ').trim(),
     }))
     expect(items.map((item) => item.text)).toEqual(share.steps.map((step: { caption: string }) => step.caption))
     expect(items.slice(0, 3).map((item) => item.attrs.match(/data-edge="([^"]+)"/)?.[1])).toEqual(share.steps.slice(0, 3).map((step: { edge: string }) => step.edge))
-    expect(items[3].attrs.match(/data-node="([^"]+)"/)?.[1]).toBe(share.steps[3].nodes[0])
+    expect(items[3]?.attrs.match(/data-node="([^"]+)"/)?.[1]).toBe(share.steps[3].nodes[0])
   })
 
   it('ends on the browser, where the key is made', () => {
@@ -32,11 +32,11 @@ describe('the share strip matches the diagram the product keeps', () => {
 
   it('binds the picture blocks to the diagram names, and the key to the browser block', () => {
     const stripHtml = strip()
-    for (const [id, nodeId] of [['share-you', 'person'], ['share-app', 'app'], ['share-service', 'server'], ['share-files', 'files']]) {
+    for (const [id, nodeId] of [['share-you', 'person'], ['share-app', 'app'], ['share-service', 'server'], ['share-files', 'files']] as const) {
       const name = node(nodeId)?.name
       expect(stripHtml).toContain(`id="${id}"><b>${name}</b>`)
     }
-    const app = stripHtml.split('id="share-app">')[1].split('</div>')[0]
+    const app = stripHtml.split('id="share-app">')[1]?.split('</div>')[0]
     expect(app).toContain('id="share-key"')
   })
 
