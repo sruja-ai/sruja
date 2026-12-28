@@ -1,6 +1,5 @@
 import type { Model } from '../model/types.ts'
-import { systemFromMermaid } from '../model/fromMermaid.ts'
-import { systemFromOutline, type OutlineInteractions } from '../model/fromOutline.ts'
+import type { OutlineInteractions } from '../model/fromOutline.ts'
 import { loadDeployedReader } from '../io/deployed/loadReader.ts'
 import { tidyDiagram } from '../model/tidy.ts'
 import { ordersBundle } from '../io/example.ts'
@@ -160,6 +159,7 @@ export async function openExample(sample: Pick<Sample, 'name' | 'model'> & { id?
  */
 export function openDescribed(outline: string, overrides: readonly string[] = [], name?: string, interactions?: OutlineInteractions): Promise<'in place' | 'new' | 'refused'> {
   return withInputWatched(async (isHeard) => {
+    const { systemFromOutline } = await import('../model/fromOutline.ts')
     const built = systemFromOutline(outline, [core], overrides, interactions)
     if (!built.ok) throw new Error(built.trouble)
     const tidied = await tidyDiagram(built.model)
@@ -174,6 +174,7 @@ export function openDescribed(outline: string, overrides: readonly string[] = []
  */
 export function openDescribedMermaid(text: string, overrides: readonly string[] = [], name?: string): Promise<'in place' | 'new' | 'refused'> {
   return withInputWatched(async (isHeard) => {
+    const { systemFromMermaid } = await import('../model/fromMermaid.ts')
     const built = systemFromMermaid(text, [core], overrides)
     if (!built.ok) throw new Error(built.trouble)
     const tidied = await tidyDiagram(built.model)
