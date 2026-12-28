@@ -342,7 +342,7 @@ export async function checkBlockerJump(browser, url) {
         await activate(explore)
         const scenario = page.getByRole('dialog', { name: 'Slow response scenario' })
         await scenario.getByText('3 attempts × 1 s').waitFor()
-        await scenario.getByText('With zero retries, 1 s.').waitFor()
+        await scenario.getByText('With zero retries, 1 attempt takes 1 s.').waitFor()
         await activate(scenario.getByRole('button', { name: 'Next', exact: true }))
         await scenario.getByText('Attempt 2 of 3 · 2 s elapsed').waitFor()
         await activate(scenario.getByRole('button', { name: 'Play', exact: true }))
@@ -357,6 +357,15 @@ export async function checkBlockerJump(browser, url) {
       }
       await retries.fill('0')
       await retries.press('Enter')
+      if (!run.dismissed.length) {
+        await activate(page.getByRole('button', { name: 'Explore a slow response' }))
+        const scenario = page.getByRole('dialog', { name: 'Slow response scenario' })
+        await scenario.getByText('1 attempt × 1 s').waitFor()
+        await scenario.getByText('With three retries, 4 attempts take 4 s.').waitFor()
+        await activate(scenario.getByRole('button', { name: 'Close' }))
+        await scenario.waitFor({ state: 'detached' })
+        assert.equal(await retries.inputValue(), '0')
+      }
       const backButton = page.locator('#inspector-panel .review-return').getByRole('button', { name: 'Back to review' })
       await activate(backButton)
 

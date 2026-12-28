@@ -35,10 +35,11 @@ export function SlowDependency({ edge, route }: { edge: ModelEdge; route: string
             ? 'A timeout of 0 disables the timer. There is no finite timeout to compare.'
             : reasonFor[result.reason]}</p>}
           {(['retries', 'timeoutMs'] as const).map(key => {
-            const entry = edge.evidence?.[key] ?? edge.evidence?.['']
+            const entry = edge.evidence?.[key]
             const label = key === 'retries' ? 'Retries' : 'Timeout'
             return entry && <div key={key}>{label} <EvidenceLine entry={entry} what={label} /></div>
           })}
+          {edge.evidence?.[''] && <div>Connection <EvidenceLine entry={edge.evidence['']} what="the connection" /></div>}
           <p>Preview only. Your drawing stays unchanged.</p>
         </div>
       </Dialog>, document.body)}
@@ -65,7 +66,7 @@ function Attempts({ attempts, perAttemptTimeoutMs: timeout, totalTimeoutOnlyMs: 
   // Render a small window even for diagrams with very large retry counts.
   const start = Math.max(1, Math.min(step - 2, attempts - 4))
   return <>
-    <p>If every attempt times out, the attempts alone take</p>
+    <p>First call + {attempts - 1} {attempts === 2 ? 'retry' : 'retries'}. If every attempt times out, the attempts alone take</p>
     <div className="slow-hop__total">
       <strong>{duration(total)}</strong>
       <span>{attempts} {attempts === 1 ? 'attempt' : 'attempts'} × {duration(timeout)}</span>
@@ -88,7 +89,7 @@ function Attempts({ attempts, perAttemptTimeoutMs: timeout, totalTimeoutOnlyMs: 
       <span role="status">Attempt {step} of {attempts} · {duration(step * timeout)} elapsed</span>
     </>}
     {alternative.status === 'known' && <p>
-      <strong>{attempts === 1 ? 'With three retries' : 'With zero retries'}, {duration(alternative.totalTimeoutOnlyMs)}.</strong>{' '}
+      <strong>{attempts === 1 ? 'With three retries' : 'With zero retries'}, {alternative.attempts} {alternative.attempts === 1 ? 'attempt takes' : 'attempts take'} {duration(alternative.totalTimeoutOnlyMs)}.</strong>{' '}
       {attempts === 1
         ? 'Retries can help after a temporary failure, but they extend the wait.'
         : 'Skipping retries shortens the wait but removes the chance to recover from a temporary failure.'}
