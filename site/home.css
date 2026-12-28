@@ -126,12 +126,49 @@ main:focus { outline: none; }
 .terminal .cmd { color: #fff; font-weight: 700; }
 .terminal .bad { color: #ffc35c; }
 
-.close { display: grid; justify-items: start; gap: 20px; padding: clamp(56px, 7vw, 96px) var(--edge); background: var(--canvas) radial-gradient(#cfd3e2 1.2px, transparent 1.3px) 0 0 / 24px 24px; }
+.close { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); align-items: center; justify-items: start; gap: clamp(36px, 5vw, 80px); padding: clamp(56px, 7vw, 96px) var(--edge); background: var(--canvas) radial-gradient(#cfd3e2 1.2px, transparent 1.3px) 0 0 / 24px 24px; }
 .close h2 { font-size: clamp(2.2rem, 5vw, 4.2rem); }
+.close__words { display: grid; justify-items: start; gap: 20px; }
+
+/* The share strip: the same picture the app draws of its own sharing, stepped one press at a time. */
+.share-flow { container-type: inline-size; width: 100%; display: grid; justify-items: start; gap: 16px; min-width: 0; }
+.share-flow__title { font-family: var(--display); font-size: 1.15rem; font-weight: 700; line-height: 1.3; }
+.share-flow__picture { display: grid; grid-template-columns: minmax(15rem, 1.5fr) minmax(96px, 0.75fr) minmax(88px, 0.85fr) minmax(56px, 0.45fr) minmax(84px, 0.9fr); align-items: center; gap: 10px; min-width: 0; }
+.share-boundary { position: relative; display: grid; grid-template-columns: auto auto auto; align-items: center; gap: 8px; padding: 24px 10px 10px; border: 1.5px dashed var(--indigo); border-radius: 16px; }
+.share-boundary__label { position: absolute; top: -0.75em; left: 12px; padding: 2px 10px; border: 1.5px solid var(--indigo); border-radius: 999px; background: var(--panel); color: var(--indigo-deep); font-size: 0.8rem; font-weight: 600; }
+.share-block { display: grid; justify-items: start; gap: 2px; min-height: 58px; min-width: 0; padding: 14px 16px; border: 1.5px solid #8f8bf0; border-radius: 14px; background: var(--panel); }
+.share-block b { font-family: var(--display); font-size: 1.02rem; line-height: 1.3; }
+.share-wire { position: relative; display: grid; align-items: end; justify-items: center; min-height: 44px; min-width: 0; padding-bottom: 16px; }
+.share-wire::before { content: ''; position: absolute; right: 9px; bottom: 11px; left: 0; height: 2px; background: #7d829c; }
+.share-wire::after { content: ''; position: absolute; right: 0; bottom: 5px; border: 6px solid transparent; border-left: 10px solid #7d829c; border-right: 0; }
+.share-wire > span { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 9px; border: 1.5px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--ink-soft); font-size: 0.75rem; font-weight: 600; }
+.share-boundary .share-wire { min-width: 28px; }
+.share-wire svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.share-key { display: inline-flex; visibility: hidden; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 10px; border: 1.5px solid #e6b45c; border-radius: 999px; background: var(--amber-soft); color: var(--amber-ink); font-size: 0.78rem; font-weight: 600; white-space: nowrap; }
+.share-key svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.share-key--here { visibility: visible; }
+.share-block:has(.share-key--here) { border-color: var(--indigo); }
+.share-flow__steps { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; counter-reset: share-step; }
+.share-flow__steps li { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; }
+.share-flow__steps li::before { counter-increment: share-step; content: counter(share-step); display: grid; place-items: center; width: 22px; height: 22px; margin-top: 3px; border: 1px solid var(--line); border-radius: 50%; background: var(--panel); color: var(--ink-soft); font-size: 0.78rem; font-weight: 700; }
+.share-flow--live .share-flow__steps li.share-step--now::before { border-color: var(--indigo); background: var(--indigo); color: var(--on-indigo); }
+.share-flow--live .share-wire:not(.share-wire--now)::before { opacity: 0.35; }
+.share-wire--now::before { background: var(--indigo); }
+.share-wire--now::after { border-left-color: var(--indigo); }
+.share-wire--fresh::before { animation: share-pulse 900ms ease-in-out 2; }
+@keyframes share-pulse { from { opacity: 1; } 50% { opacity: 0.35; } to { opacity: 1; } }
+.share-flow__claim { font-weight: 600; }
+.share-flow__claim--team { color: var(--ink-soft); font-size: 0.95rem; font-weight: 400; }
+#share-replay { min-height: 44px; padding: 0 18px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); font: 600 0.95rem var(--body); cursor: pointer; transition: border-color 160ms; }
+#share-replay:hover { border-color: var(--ink); }
 
 footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 32px; padding: 32px var(--edge); color: var(--ink-soft); font-size: 0.95rem; }
 footer nav { display: flex; flex-wrap: wrap; gap: 4px 24px; }
 footer a { padding: 6px 0; color: inherit; }
+
+@media (max-width: 84rem) {
+  .close { grid-template-columns: minmax(0, 1fr); }
+}
 
 @media (max-width: 1080px) {
   .hero, .show__words, .team, .tools { grid-template-columns: minmax(0, 1fr); }
@@ -146,6 +183,26 @@ footer a { padding: 6px 0; color: inherit; }
   .question { grid-template-columns: minmax(0, 1fr); }
 }
 
+/* Keep enough room for the key inside the web app, even before it appears. */
+@container (width < 39rem) {
+  .share-flow__picture, #share-replay { justify-self: stretch; }
+  .share-flow__picture { grid-template-columns: minmax(0, 26rem); }
+  .share-boundary { grid-template-columns: minmax(0, 1fr); justify-items: start; padding-left: 58px; }
+  .share-wire { min-height: 92px; justify-items: start; align-items: center; padding-bottom: 0; padding-left: 58px; }
+  .share-wire::before { inset: 0 auto 9px 38px; width: 2px; height: auto; }
+  .share-wire::after { right: auto; left: 33px; top: auto; bottom: 0; border: 6px solid transparent; border-top: 10px solid #7d829c; border-bottom: 0; }
+  .share-wire--now::after { border-top-color: var(--indigo); border-left-color: transparent; }
+  .share-wire > span { transform: none; }
+  /* Beside the picture, so a press is seen where it happens. */
+  .share-flow__title { order: 0; }
+  .share-flow__picture { order: 1; }
+  #share-replay { order: 2; }
+  .share-flow__steps { order: 3; }
+  .share-flow__claim { order: 4; }
+  .share-flow__claim--team { order: 5; }
+  .share-flow .textlink { order: 6; }
+}
+
 @media (max-width: 560px) {
   .bar__link:first-child { display: none; }
   .hero .button { flex: 1 1 auto; }
@@ -154,8 +211,22 @@ footer a { padding: 6px 0; color: inherit; }
   .show img { object-position: 100% 40%; }
   .team img { object-position: 28% 0; }
   .tools dl div { grid-template-columns: 1fr; }
+  .share-block, .share-boundary { width: 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; scroll-behavior: auto !important; }
+  .share-wire--now::before, .share-wire--fresh::before { animation: none; }
+}
+
+@media (forced-colors: active) {
+  .share-block { border-color: CanvasText; background: ButtonFace; color: ButtonText; }
+  .share-boundary, .share-boundary__label, .share-wire > span, .share-key { border-color: CanvasText; }
+  .share-wire::before, .share-wire::after { forced-color-adjust: none; }
+  .share-wire::before { background: CanvasText; }
+  .share-wire::after, .share-wire--now::after { border-color: transparent; border-left-color: CanvasText; }
+  @container (width < 39rem) {
+    .share-wire::after, .share-wire--now::after { border-color: transparent; border-top-color: CanvasText; }
+  }
+  .share-flow__steps li::before { background: ButtonFace; color: ButtonText; border: 1px solid CanvasText; }
 }
