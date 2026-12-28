@@ -144,6 +144,70 @@ describe('the database access of one bound decision (#1124)', () => {
     ])
   })
 
+  it('leaves the check unresolved when a bound block is not the kind the binding speaks of', () => {
+    const drawn = decided([edge(REPORTING, PAYMENTS_DB, { interaction: 'writes' })])
+    const retyped = (id: string, type: string) => ({ ...drawn, nodes: drawn.nodes.map((one) => (one.id === id ? { ...one, type } : one)) })
+
+    // A type change turns the bound store into a cache: the binding no longer speaks of what is there.
+    const asCache = previewDatabaseAccess(retyped(PAYMENTS_DB, 'cache'), DIAGRAM, bind())
+    expect(asCache.standing).toBe('unresolved')
+    expect(asCache.coverage).toEqual([])
+    expect(asCache.violations).toEqual([])
+    expect(asCache.unknowns).toEqual([{ reason: 'unsupported-database-type', referenceId: PAYMENTS_DB }])
+
+    const asQueue = previewDatabaseAccess(retyped(PAYMENTS, 'queue'), DIAGRAM, bind())
+    expect(asQueue.unknowns).toEqual([{ reason: 'unsupported-service-type', referenceId: PAYMENTS }])
+
+    // A type neither core nor the drawing defines is not silently read as a service or a database either.
+    const asMystery = previewDatabaseAccess(retyped(PAYMENTS_DB, 'mystery'), DIAGRAM, bind())
+    expect(asMystery.unknowns).toEqual([{ reason: 'unsupported-database-type', referenceId: PAYMENTS_DB }])
+  })
+
+  it('counts a kind of service or database as its canonical kind', () => {
+    const drawn = addDecision(model([
+      node('gw', 'apiGateway'),
+      node(PAYMENTS_DB, 'searchIndex'),
+      node(REPORTING, 'service'),
+    ], [
+      edge('gw', PAYMENTS_DB, { interaction: 'read-write' }),
+      edge(REPORTING, PAYMENTS_DB, { interaction: 'writes' }, 'rpt-db'),
+    ]), PAYMENTS_DB, { statement: 'Only the gateway may reach straight into the payment search index.' })
+    const preview = previewDatabaseAccess(drawn, DIAGRAM, bind({ serviceId: 'gw' }))
+
+    expect(preview.standing).toBe('violated')
+    expect(preview.coverage).toEqual([
+      { edgeId: 'gw->db-payments', callerId: 'gw', interaction: 'read-write', standing: 'allowed' },
+      { edgeId: 'rpt-db', callerId: REPORTING, interaction: 'writes', standing: 'violated' },
+    ])
+  })
+
+  it('reads the kinds the drawing itself defines the same way', () => {
+    const drawn = addDecision({
+      ...model([node(PAYMENTS, 'paymentService'), node(PAYMENTS_DB, 'paymentStore')], [edge(PAYMENTS, PAYMENTS_DB, { interaction: 'reads' })]),
+      blocks: [
+        { type: 'paymentService', label: 'Payment service', colour: '#0f62fe', category: 'Services', extends: 'service' },
+        { type: 'paymentStore', label: 'Payment store', colour: '#0f62fe', category: 'Data stores', extends: 'database' },
+      ],
+    }, PAYMENTS_DB, { statement: 'Only Payments may directly access the payment store.' })
+    const preview = previewDatabaseAccess(drawn, DIAGRAM, bind())
+
+    expect(preview.standing).toBe('holds')
+    expect(preview.coverage).toEqual([
+      { edgeId: `${PAYMENTS}->${PAYMENTS_DB}`, callerId: PAYMENTS, interaction: 'reads', standing: 'allowed' },
+    ])
+    expect(preview.unknowns).toEqual([])
+  })
+
+  it('does not decide when one id is bound as both the service and the database', () => {
+    const drawn = decided([edge(REPORTING, PAYMENTS_DB, { interaction: 'writes' })])
+    const preview = previewDatabaseAccess(drawn, DIAGRAM, bind({ serviceId: PAYMENTS_DB }))
+
+    expect(preview.standing).toBe('unresolved')
+    expect(preview.coverage).toEqual([])
+    expect(preview.violations).toEqual([])
+    expect(preview.unknowns).toEqual([{ reason: 'same-service-and-database', referenceId: PAYMENTS_DB }])
+  })
+
   it('does not decide from a superseded decision, and stays off the successor until a person binds it', () => {
     let drawn = decided([edge(REPORTING, PAYMENTS_DB, { interaction: 'writes' })])
     const first = drawn.decisions?.[0]?.id ?? ''
@@ -202,6 +266,20 @@ describe('the database access of one bound decision (#1124)', () => {
     expect(preview.violations).toEqual([])
     expect(preview.unknowns).toEqual([
       { reason: 'caller-not-found', edgeId: 'ghost-db', referenceId: 'svc-ghost' },
+      { reason: 'no-applicable-access' },
+    ])
+  })
+
+  it('says unknown when two blocks claim a violating caller’s id, instead of naming a finding', () => {
+    const drawn = decided([edge(REPORTING, PAYMENTS_DB, { interaction: 'reads' }, 'rpt-db')])
+    const doubled = { ...drawn, nodes: [...drawn.nodes, { ...node(REPORTING, 'service') }] }
+    const preview = previewDatabaseAccess(doubled, DIAGRAM, bind())
+
+    expect(preview.standing).toBe('unresolved')
+    expect(preview.coverage).toEqual([])
+    expect(preview.violations).toEqual([])
+    expect(preview.unknowns).toEqual([
+      { reason: 'node-duplicated', edgeId: 'rpt-db', referenceId: REPORTING },
       { reason: 'no-applicable-access' },
     ])
   })
