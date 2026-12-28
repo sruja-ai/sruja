@@ -1,3 +1,4 @@
+import { currentAgentContext } from './currentAgentContext.ts'
 import { Circle, Copy, CornerUpLeft, GitBranch, Play, Plus, Rows3, Trash2 } from 'lucide-react'
 import { useMemo } from 'react'
 import { addVariant as appendVariant, duplicateFlow as cloneFlow, flowsOf, moveStep as shiftStep, removeFlow as dropFlow, removeStep as dropStep, renameFlow as titleFlow, stepsOf, updateStep as patchStep } from '../model/flows.ts'
@@ -227,9 +228,8 @@ function FlowEditor({ flowId, away }: { flowId: string; away: boolean }) {
               </IconButton>
               <CopyAgentContext
                 gather={async () => {
-                  const { flowAgentContext } = await import('../io/agentContext.ts')
-                  if (useDiagram.getState().model !== model) return null
-                  return flowAgentContext(model, useDiagram.getState().packs, flow.id)
+                  const current = await currentAgentContext(model)
+                  return current ? current.context.flowAgentContext(model, useDiagram.getState().packs, flow.id, current.above, openId) : null
                 }}
               />
               <IconButton label="Make a variant: the same steps, then a different ending" onClick={branch}>

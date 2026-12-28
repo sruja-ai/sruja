@@ -1,5 +1,44 @@
 # Changelog
 
+## [0.17.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.16.0...sruja-v0.17.0) (2026-12-28)
+
+
+### Features
+
+* add nine animated architecture examples to the site and editor ([#1186](https://github.com/sruja-ai/sruja/issues/1186)) ([71a0e18](https://github.com/sruja-ai/sruja/commit/71a0e1810f2dceeb746b05eeb4154220801203a2))
+* **agents:** ask Codex about a canvas selection and review proposed edits ([#1179](https://github.com/sruja-ai/sruja/issues/1179)) ([ee6c34d](https://github.com/sruja-ai/sruja/commit/ee6c34db20dfbef139d58abb526d84803b89d36f))
+* **canvas:** add a clear exit for single-block focus ([#1067](https://github.com/sruja-ai/sruja/issues/1067)) ([6d5ea48](https://github.com/sruja-ai/sruja/commit/6d5ea48481921760496c05275245365351e9a3a9)), refs [#978](https://github.com/sruja-ai/sruja/issues/978)
+* **canvas:** open diagrams clean and show review marks on request ([#1147](https://github.com/sruja-ai/sruja/issues/1147)) ([ebf1583](https://github.com/sruja-ai/sruja/commit/ebf1583e7eff3667e21a230bfcfa3c3b5d1ad9d1))
+* **collaboration:** show everyone in the live session who is watching ([#1190](https://github.com/sruja-ai/sruja/issues/1190)) ([338df8e](https://github.com/sruja-ai/sruja/commit/338df8e1944579508b0a15c5f7691ef46c3a45c2))
+* **design:** track open questions and retry assumptions with evidence ([#1176](https://github.com/sruja-ai/sruja/issues/1176)) ([8d57ec9](https://github.com/sruja-ai/sruja/commit/8d57ec92ab4259474d5793fd3941f233a5364e0d))
+* **editor:** start and join a read-only live diagram session ([#1183](https://github.com/sruja-ai/sruja/issues/1183)) ([f9b6aaa](https://github.com/sruja-ai/sruja/commit/f9b6aaa4ded855362695737b4616a50e1b4ead03))
+* **examples:** embed Sruja diagrams with guided playback and failure scenarios ([#1191](https://github.com/sruja-ai/sruja/issues/1191)) ([32e1657](https://github.com/sruja-ai/sruja/commit/32e1657026fe1b5f5b56866390c10c11866e34c6))
+* **examples:** open Sruja's own architecture from a link ([#1162](https://github.com/sruja-ai/sruja/issues/1162)) ([8468731](https://github.com/sruja-ai/sruja/commit/846873142466475885f3ad9bd784297080fc9b9a))
+* **playback:** compare timeout attempts on a selected connection ([#1160](https://github.com/sruja-ai/sruja/issues/1160)) ([60675e6](https://github.com/sruja-ai/sruja/commit/60675e6f2664eefd7342febbf76e9f178f8aaa6d))
+* **playback:** trace connected calls and compare retries under a deadline ([#1188](https://github.com/sruja-ai/sruja/issues/1188)) ([d4d43e2](https://github.com/sruja-ai/sruja/commit/d4d43e2d42a92fd21160cde7bd10a265d62bd59e))
+* **present:** play and pause the talk ([#1161](https://github.com/sruja-ai/sruja/issues/1161)) ([c297f29](https://github.com/sruja-ai/sruja/commit/c297f29a37d598f2b3d197fb322768b849f7b425))
+* **rules:** calculate timeout scenarios for one synchronous dependency ([#1159](https://github.com/sruja-ai/sruja/issues/1159)) ([0445a1e](https://github.com/sruja-ai/sruja/commit/0445a1e2069eef77acfad11eae836ffcd7fbff8d))
+* **server:** back up team links daily and protect the database from deletion ([#1146](https://github.com/sruja-ai/sruja/issues/1146)) ([cd93630](https://github.com/sruja-ai/sruja/commit/cd93630ef7e97a8f03a545454faaac423a8c33c4))
+* **server:** send sign-in notices through Google Workspace SMTP ([#1181](https://github.com/sruja-ai/sruja/issues/1181)) ([d5578aa](https://github.com/sruja-ai/sruja/commit/d5578aa8a7ae5463ea806276a6f6c6e25ffa53d0))
+* **server:** stream live team diagrams to authorized readers ([#1167](https://github.com/sruja-ai/sruja/issues/1167)) ([ab068bc](https://github.com/sruja-ai/sruja/commit/ab068bce3178f7d5d473ffd2069dd3fd59fbe4a9))
+* **site:** let visitors try a checkout review and explore Sruja’s architecture ([#1182](https://github.com/sruja-ai/sruja/issues/1182)) ([974a86c](https://github.com/sruja-ai/sruja/commit/974a86ca1409b1e055a66c26dbc969347ef702bd))
+* **site:** show how Sruja shares a diagram in four steps ([#1174](https://github.com/sruja-ai/sruja/issues/1174)) ([ccc7ed4](https://github.com/sruja-ai/sruja/commit/ccc7ed4a3164153e4f75a13868fdc0d63d73fbf2))
+
+
+### Bug Fixes
+
+* **agents:** include inherited decisions in component and flow context ([#1177](https://github.com/sruja-ai/sruja/issues/1177)) ([a1a3904](https://github.com/sruja-ai/sruja/commit/a1a3904f6f8933732bd1e603d8e7fe20c1467e73))
+* **analytics:** switch site and editor to the new Umami website ([#1189](https://github.com/sruja-ai/sruja/issues/1189)) ([f061ca1](https://github.com/sruja-ai/sruja/commit/f061ca125e9ede31a2e28a5a8578f2b22516182b))
+* **canvas:** hide the partial diagram notice when all blocks fit ([#1173](https://github.com/sruja-ai/sruja/issues/1173)) ([ea7c9cc](https://github.com/sruja-ai/sruja/commit/ea7c9ccd20f11ee889da6d83870ef09df8fb975a))
+* **canvas:** keep additions inside nested designs and make navigation visible ([#1178](https://github.com/sruja-ai/sruja/issues/1178)) ([cd217a3](https://github.com/sruja-ai/sruja/commit/cd217a32996c6bf9f27a59ad2ec6bfb94736335a))
+* **canvas:** preserve Library undo outside live session dialogs ([#1185](https://github.com/sruja-ai/sruja/issues/1185)) ([ae8ca05](https://github.com/sruja-ai/sruja/commit/ae8ca05298488a217c83f0ddb2d1c5c791d7431c))
+* **cli:** check and question every diagram in a file ([#1145](https://github.com/sruja-ai/sruja/issues/1145)) ([fae10f4](https://github.com/sruja-ai/sruja/commit/fae10f400a2618f0d858e4c4abb60a45eb2a1e23))
+* **editor:** fill the window and recover blank live viewports ([#1187](https://github.com/sruja-ai/sruja/issues/1187)) ([e84e9f2](https://github.com/sruja-ai/sruja/commit/e84e9f2047bc942d357b5acf22c4ca5b60e45757))
+* **present:** centre the Play icon in its button on phones ([#1166](https://github.com/sruja-ai/sruja/issues/1166)) ([2a6d38c](https://github.com/sruja-ai/sruja/commit/2a6d38cf1cfafce18e9a4f35d5e944ad68f876c9))
+* **present:** keep the talk's buttons on one row on phones ([#1165](https://github.com/sruja-ai/sruja/issues/1165)) ([a79b1a4](https://github.com/sruja-ai/sruja/commit/a79b1a477d551eede266bb4a6f4dffde68c1dcdc))
+* **reviews:** reverify Teams recipients before delivery ([#1164](https://github.com/sruja-ai/sruja/issues/1164)) ([d5496d5](https://github.com/sruja-ai/sruja/commit/d5496d5f9193d91d18cdb1983142c984f4e30c85))
+* **server:** keep zero-width spaces and count default-ignorable characters as blank ([#1073](https://github.com/sruja-ai/sruja/issues/1073)) ([1495681](https://github.com/sruja-ai/sruja/commit/1495681d4f791353fd1f37cf142124c7c47b8aa2))
+
 ## [0.16.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.15.0...sruja-v0.16.0) (2026-12-27)
 
 

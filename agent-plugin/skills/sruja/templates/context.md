@@ -26,9 +26,9 @@ What stops, who is affected, roughly what it costs.
 
 The repositories, folders and configuration files an agent should read first.
 
-## Decisions already made, and why
+## Architecture decisions
 
-The choices a new diagram must respect, each with its reason.
+Read accepted decisions in `architecture/system.json`. Record new decisions on the diagram and link to the full rationale in the repository.
 
 ## What agents must not read
 
