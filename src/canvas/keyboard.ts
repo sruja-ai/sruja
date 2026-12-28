@@ -144,7 +144,7 @@ export function useShortcuts(): void {
     // while focus returns to the card after a selected live block disappears.
     const modalOpen = () => document.querySelector('[role="dialog"][aria-modal="true"]') !== null
     const onKeyDown = (event: KeyboardEvent) => {
-      if (modalOpen()) return
+      if (modalOpen() && !((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's')) return
       // While presenting no key changes the diagram: the keys belong to the presentation.
       if (useUi.getState().presenting) {
         if (!event.metaKey && !event.ctrlKey) onPresentKey(event)
