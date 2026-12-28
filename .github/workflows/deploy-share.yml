@@ -15,6 +15,7 @@ on:
       - 'src/io/shareProtocol.ts'
       - 'src/io/directoryEntry.ts'
       - 'src/io/linkNotices.ts'
+      - 'src/io/liveSession.ts'
   # Apply workflow-only or configuration changes explicitly without a service code
   # change: run it by hand from the Actions tab. Only main can deploy; see the job condition.
   workflow_dispatch:

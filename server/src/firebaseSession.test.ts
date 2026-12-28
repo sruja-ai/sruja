@@ -182,3 +182,16 @@ describe('reading a user and writing its claims', () => {
     expect(auth.setCustomUserClaims).toHaveBeenCalledWith('user-1', { teams: ['team-1'] })
   })
 })
+
+it('requires the current verified Firebase primary address for a Teams recipient', async () => {
+  const verify = sessionDeps('client-id').verifyTeamsRecipientAddress
+  auth.getUser.mockResolvedValue({ email: 'Ben@example.com', emailVerified: true, disabled: false })
+  expect(await verify('ben', 'ben@example.com')).toBe(true)
+  expect(auth.getUser).toHaveBeenCalledWith('ben')
+  auth.getUser.mockResolvedValue({ email: 'renamed@example.com', emailVerified: true, disabled: false })
+  expect(await verify('ben', 'ben@example.com')).toBe(false)
+  auth.getUser.mockResolvedValue({ email: 'ben@example.com', emailVerified: false, disabled: false })
+  expect(await verify('ben', 'ben@example.com')).toBe(false)
+  auth.getUser.mockResolvedValue({ email: 'ben@example.com', emailVerified: true, disabled: true })
+  expect(await verify('ben', 'ben@example.com')).toBe(false)
+})

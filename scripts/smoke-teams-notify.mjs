@@ -196,6 +196,7 @@ export async function walkTeamsNotify(browser) {
     const service = await startService(vite, FIRST, {
       TEAMS_NOTIFY: true,
       TEAMS: teams.provider,
+      verifyTeamsRecipientAddress: async (uid, email) => email === `${uid}@${DOMAIN}`,
       TEAMS_CALLBACK_ORIGIN: SERVICE,
       APP_ORIGIN: APP,
     })

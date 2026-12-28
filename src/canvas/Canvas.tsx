@@ -8,7 +8,7 @@ import './present.css'
 import { EmptyCanvas } from './EmptyCanvas.tsx'
 import { useDiagrams } from '../state/diagrams.ts'
 import { cameraTime, stepPresentation } from '../state/playback.ts'
-import { fitViewNow, firstFitOptions, fitLinkedBlock, fitZoomOfWhole, followFromOpening, keepWhole, lookAtBlocks, putViewBack, showBlock, START_VIEW, ZOOM_LIMITS, READABLE_FIT } from './focus.ts'
+import { diagramWhollyInView, fitViewNow, firstFitOptions, fitLinkedBlock, fitZoomOfWhole, followFromOpening, keepWhole, lookAtBlocks, putViewBack, showBlock, START_VIEW, ZOOM_LIMITS, READABLE_FIT } from './focus.ts'
 import { requestedDiagramOnArrival, markOverviewLanding, phoneOpensOnOverview, visitOverview } from '../state/overviewNavigation.ts'
 import { compactReviewWindow, useHighContrast } from '../state/layout.ts'
 import { focusBlock } from './focusedItem.ts'
@@ -168,7 +168,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       if (compactReviewWindow() && linked !== undefined) fitLinkedBlock(flow, linked)
       else if (ui.presenting === null && (!compactReviewWindow() || linkedPhone)) {
         if (compactReviewWindow()) fitViewNow(flow, firstFitOptions(false, false))
-        setFitAllShown(true)
+        if (!diagramWhollyInView(flow)) setFitAllShown(true)
       }
     })
     return () => cancelAnimationFrame(frame)
@@ -187,8 +187,9 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       seen.w = canvas.clientWidth
       seen.h = canvas.clientHeight
       if (before.w === seen.w && before.h === seen.h) return
-      if (!useUi.getState().viewFollows || useUi.getState().presenting) return
-      keepWhole(flow, before, cameraTime(250))
+      if (useUi.getState().presenting) return
+      if (useUi.getState().viewFollows) keepWhole(flow, before, cameraTime(250))
+      setFitAllShown((shown) => (shown && diagramWhollyInView(flow) ? false : shown))
     })
     observer.observe(canvas)
     return () => observer.disconnect()
@@ -214,8 +215,11 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
     (event: MouseEvent | TouchEvent | null, next: Viewport) => {
       keepMoveEnd(event, next)
       applyZoom(next.zoom, true)
+      if (useUi.getState().presenting === null) {
+        setFitAllShown((shown) => (shown && diagramWhollyInView(flow, next) ? false : shown))
+      }
     },
-    [keepMoveEnd, applyZoom],
+    [keepMoveEnd, applyZoom, flow],
   )
 
   // When a talk ends the diagram's view is put back: whole, where it went on showing the whole diagram, and as it was left where it had

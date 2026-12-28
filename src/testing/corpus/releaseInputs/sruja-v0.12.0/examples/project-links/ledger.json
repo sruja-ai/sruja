@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "writer",
+      "name": "Ledger writer",
+      "type": "service",
+      "props": {}
+    },
+    {
+      "id": "entries",
+      "name": "Entries",
+      "type": "database",
+      "props": {}
+    }
+  ],
+  "edges": [
+    {
+      "id": "call",
+      "from": "writer",
+      "to": "entries",
+      "props": {
+        "call": "sync"
+      }
+    }
+  ],
+  "layout": {
+    "writer": {
+      "x": 0,
+      "y": 0,
+      "w": 200,
+      "h": 72
+    },
+    "entries": {
+      "x": 300,
+      "y": 0,
+      "w": 200,
+      "h": 72
+    }
+  },
+  "documentId": "doc-ledger"
+}

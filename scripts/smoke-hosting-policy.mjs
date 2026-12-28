@@ -68,6 +68,36 @@ try {
     return { inline: window.inlineScriptRan === true, otherSiteRefused: await Promise.race([refused, new Promise((done) => setTimeout(done, 3000, false))]) }
   })
   assert.deepEqual(ran, { inline: false, otherSiteRefused: true }, 'a script the app did not ship is refused')
+  // Opening a player on the app origin must not replace the reader's open drawing.
+  // Let the editor finish its normal save on pagehide before measuring storage.
+  await page.goto(url + 'favicon.svg')
+  const saved = await page.evaluate(() => localStorage.getItem('sruja'))
+  await page.goto(url + 'embed.html?example=system-banking-lag')
+  await checkOpened('embedded player')
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await page.getByRole('button', { name: 'Pause' }).click()
+  await page.getByRole('button', { name: 'Next step' }).click()
+  assert.equal(await page.getByRole('slider').inputValue(), '2')
+  // Step two times out. Its dot must start now, even on an SVG older than the animation.
+  const edge = page.locator('.react-flow__edge.is-travelling').first()
+  await edge.evaluate(group => {
+    const svg = group.ownerSVGElement
+    svg.pauseAnimations()
+    svg.setCurrentTime(10)
+  })
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  const distance = await edge.locator('.link__dot').evaluate(async dot => {
+    const svg = dot.ownerSVGElement
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    const start = dot.getCTM()
+    svg.setCurrentTime(10.8)
+    await new Promise(resolve => requestAnimationFrame(resolve))
+    const end = dot.getCTM()
+    svg.unpauseAnimations()
+    return Math.hypot(end.e - start.e, end.f - start.f)
+  })
+  assert.ok(distance > 1, 'the timeout dot moves during its first second')
+  assert.equal(await page.evaluate(() => localStorage.getItem('sruja')), saved)
   assert.deepEqual(errors, [])
   console.log(`The app opens, reopens and reloads with ${drawn} blocks under its own policy.`)
 } finally {

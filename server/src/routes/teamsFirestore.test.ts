@@ -73,6 +73,7 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST).each(['named', 'workspace'])('%s c
     REVIEW_WRITES: true,
     TEAMS_NOTIFY: true,
     TEAMS: teams,
+    verifyTeamsRecipientAddress: async (uid, email) => email === `${uid}@example.org`,
     TEAMS_CALLBACK_ORIGIN: 'https://share.example',
     APP_ORIGIN: 'https://app.example',
     clientAddress: () => '192.0.2.1',
