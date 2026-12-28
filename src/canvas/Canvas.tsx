@@ -8,7 +8,7 @@ import './present.css'
 import { EmptyCanvas } from './EmptyCanvas.tsx'
 import { useDiagrams } from '../state/diagrams.ts'
 import { cameraTime, stepPresentation } from '../state/playback.ts'
-import { diagramWhollyInView, fitViewNow, firstFitOptions, fitLinkedBlock, fitZoomOfWhole, followFromOpening, keepWhole, lookAtBlocks, putViewBack, showBlock, START_VIEW, ZOOM_LIMITS, READABLE_FIT } from './focus.ts'
+import { diagramWhollyInView, fitViewNow, firstFitOptions, fitLinkedBlock, fitZoomOfWhole, followFromOpening, keepWhole, lookAtBlocks, putViewBack, showBlock, showFromTheTop, START_VIEW, ZOOM_LIMITS, READABLE_FIT } from './focus.ts'
 import { requestedDiagramOnArrival, markOverviewLanding, phoneOpensOnOverview, visitOverview } from '../state/overviewNavigation.ts'
 import { compactReviewWindow, useHighContrast } from '../state/layout.ts'
 import { focusBlock } from './focusedItem.ts'
@@ -168,6 +168,10 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       if (compactReviewWindow() && linked !== undefined) fitLinkedBlock(flow, linked)
       else if (ui.presenting === null && (!compactReviewWindow() || linkedPhone)) {
         if (compactReviewWindow()) fitViewNow(flow, firstFitOptions(false, false))
+        // On a desk the fit stopped at the readable line, and the top of the drawing went under the Add button and the way
+        // into a talk. The fit itself lands a frame or two from now, so the same fit is asked for once more, and the top of
+        // the drawing comes back under their reach once it has.
+        else if (!diagramWhollyInView(flow)) void Promise.resolve(flow.fitView(firstFitOptions(false))).then(() => showFromTheTop(flow))
         if (!diagramWhollyInView(flow)) setFitAllShown(true)
       }
     })

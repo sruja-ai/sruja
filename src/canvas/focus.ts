@@ -1,5 +1,5 @@
 import { designFindings } from './designFindings.ts'
-import { roomAtTheFoot, roomAtTheHead, roomAtTheSide, roomForWindow, roomTrimmedTo } from './fitPadding.ts'
+import { headRoom, roomAtTheFoot, roomAtTheHead, roomAtTheSide, roomForWindow, roomTrimmedTo } from './fitPadding.ts'
 import { bannerBox, canvasElement, feet, floatingPanelBox, flowElement, FOOT_GAP, footStand, headStand, sideStand } from './overlays.ts'
 import { getViewportForBounds } from '@xyflow/react'
 import type { FitViewOptions, ReactFlowInstance, Viewport } from '@xyflow/react'
@@ -317,6 +317,19 @@ function wholeFit(): FitViewOptions {
 /** Keep a previously fitted overview below the manual zoom limit. */
 export function withoutZoomingIn(zoom: number): { minZoom: number; maxZoom: number } {
   return { minZoom: zoom < ZOOM_LIMITS.min ? 0 : ZOOM_LIMITS.min, maxZoom: zoom }
+}
+
+/**
+ * Where a first fit could not show the whole drawing, React Flow has kept the room at the foot of the canvas and let the
+ * top of the drawing go under what stands at its head: the Add button and the way into a talk. Moves the view down, without
+ * zooming, until the top of the drawing has the room a fit leaves there: a drawing is read from its top.
+ */
+export function showFromTheTop(flow: ReactFlowInstance): void {
+  const ids = flow.getNodes().map((node) => node.id)
+  if (!flowElement() || ids.length === 0) return
+  const { x, y, zoom } = flow.getViewport()
+  const shift = headRoom(withFootRoom(FIT_ROOM)) - (flow.getNodesBounds(ids).y * zoom + y)
+  if (shift > 0) void flow.setViewport({ x, y: y + shift, zoom })
 }
 
 /** Reveal a selection or the full scene without magnifying an overview. */

@@ -49,7 +49,7 @@ export function LayerBands() {
                 .join(' ')}
             >
               <rect x={x} y={y} width={w} height={h} rx="16" />
-              <text x={label.atEnd ? label.x + label.w : label.x} y={label.y + BAND_NAME.height} textAnchor={label.atEnd ? 'end' : undefined}>
+              <text x={label.atEnd ? label.x + label.w : label.x} y={label.y + BAND_NAME.ascent} textAnchor={label.atEnd ? 'end' : undefined}>
                 {layer.name}
               </text>
             </g>

@@ -756,6 +756,18 @@ button.block__badge {
   min-width: 0;
 }
 
+/* A group whose name stands over a group inside it, as a lake's over its first zone, lifts its name so the badge of its
+   kind does not touch that group's top edge (data-title-tight, from innerGroupUnderName in the model). The badge takes a
+   line of 16 and a pixel over it on each side; here it takes the line and no more. */
+.group[data-title-tight='true'] .group__title {
+  padding-top: 4px;
+}
+
+.group[data-title-tight='true'] .group__kind {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
 .group__kind {
   flex: none;
   padding: 1px 7px;

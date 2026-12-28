@@ -8,8 +8,8 @@ import { textWidth } from '../model/text.ts'
  * from where the blocks are; this is only where their names go on the canvas.
  */
 
-/** The name is written inside its band: in from the left edge, with its baseline this far down from the top. */
-export const BAND_NAME = { inset: 18, baseline: 27, height: 12, gap: 6 } as const
+/** The name is written inside its band: in from the left edge, with its baseline this far down from the top. Its line is `ascent` above the baseline and `descent` under it, as a 12 px line is 15 tall. A band leaves 28 between its edge and the blocks it is drawn round, and the whole line ends inside that (23 + 3), so no letter touches a block at the edge of that room. */
+export const BAND_NAME = { inset: 18, baseline: 23, ascent: 12, descent: 3, gap: 6 } as const
 
 /** How far each letter of the name is set from the next, as the canvas writes it. */
 const LETTER_SPACING = 0.05 * GROUP_NAME_SIZE
@@ -39,7 +39,7 @@ export function bandLabels(bands: readonly Band[], covered: readonly Rect[] = []
   const taken: Rect[] = [...covered]
   return bands.map((band) => {
     const w = bandNameWidth(band.layer.name)
-    const first = { x: band.x + BAND_NAME.inset, y: band.y + BAND_NAME.baseline - BAND_NAME.height, w, h: BAND_NAME.height }
+    const first = { x: band.x + BAND_NAME.inset, y: band.y + BAND_NAME.baseline - BAND_NAME.ascent, w, h: BAND_NAME.ascent + BAND_NAME.descent }
     // Under the names in its way, as far down as the lowest of them. At the other end of the band.
     const under = { ...first, y: Math.max(first.y, ...taken.filter((box) => overlaps(first, box)).map((box) => box.y + box.h + BAND_NAME.gap)) }
     const end = { ...first, x: band.x + band.w - BAND_NAME.inset - w }

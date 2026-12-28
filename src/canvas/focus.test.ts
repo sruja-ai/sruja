@@ -3,7 +3,7 @@ import type { ReactFlowInstance } from '@xyflow/react'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { diagramWhollyInView, fitWhole, fitLinkedBlock, fitZoomOfWhole, followFromOpening, inCanvas, keepWhole, putViewBack, revealTarget, shiftToShow, showBlock, showMoved, withoutZoomingIn, lookAtBlocks, READABLE_FIT } from './focus.ts'
+import { diagramWhollyInView, fitWhole, fitLinkedBlock, fitZoomOfWhole, followFromOpening, inCanvas, keepWhole, putViewBack, revealTarget, shiftToShow, showBlock, showFromTheTop, showMoved, withoutZoomingIn, lookAtBlocks, READABLE_FIT } from './focus.ts'
 
 describe('moving the view to show a block', () => {
   // A canvas 900 by 822, and a block 200 by 64 at a given corner.
@@ -139,6 +139,40 @@ describe('whether the whole diagram is on show', () => {
     expect(inCanvas(box(0, 0, 900, 722), start, size, 0)).toBe(true)
     expect(inCanvas(box(0, 0, 900, 722), start, size, 24)).toBe(false)
     expect(inCanvas(box(24, 24, 852, 674), start, size, 24)).toBe(true)
+  })
+})
+
+describe('showing a drawing from its top where the first fit could not show all of it', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  /** A canvas 1100 by 820 showing a drawing whose top is at -28, as the GCP data lake's is, at 60 per cent from `y`. */
+  const openedAt = (y: number, canvas = true) => {
+    vi.stubGlobal('document', { querySelector: (selector: string) => (canvas && selector === '.react-flow' ? { clientWidth: 1100, clientHeight: 820 } : null), querySelectorAll: () => [] })
+    const setViewport = vi.fn<(viewport: { x: number; y: number; zoom: number }) => Promise<boolean>>(async () => true)
+    const flow = {
+      getNodes: () => [{ id: 'iam' }, { id: 'api' }],
+      getNodesBounds: () => ({ x: -28, y: -28, width: 1872, height: 1136 }),
+      getViewport: () => ({ x: -600, y, zoom: 0.6 }),
+      setViewport,
+    } as unknown as ReactFlowInstance
+    return { flow, setViewport }
+  }
+
+  it('moves the view down, without zooming, until the top of the drawing has the room a fit leaves at the head of the canvas', () => {
+    // The fit kept its room at the foot and let the drawing go up under the Add button and the way into a talk: its top
+    // stood 35 above the canvas, where the fit asks for 80.
+    const { flow, setViewport } = openedAt(-18)
+    showFromTheTop(flow)
+    // The view that puts the top of the drawing 80 down the canvas, at the zoom it had.
+    expect(setViewport).toHaveBeenCalledExactlyOnceWith({ x: -600, y: 80 - -28 * 0.6, zoom: 0.6 })
+  })
+
+  it('moves nothing while the top of the drawing already has that room, and nothing with no canvas on the page', () => {
+    const clear = openedAt(120)
+    showFromTheTop(clear.flow)
+    expect(clear.setViewport).not.toHaveBeenCalled()
+    const noCanvas = openedAt(-18, false)
+    showFromTheTop(noCanvas.flow)
+    expect(noCanvas.setViewport).not.toHaveBeenCalled()
   })
 })
 

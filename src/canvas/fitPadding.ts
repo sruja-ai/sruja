@@ -17,6 +17,12 @@ export const roomAtTheFoot = (padding: Padding, pixels: number) => reserve(paddi
 export const roomAtTheHead = (padding: Padding, pixels: number) => reserve(padding, 'top', pixels)
 export const roomAtTheSide = (padding: Padding, pixels: number) => reserve(padding, 'right', pixels)
 
+/** The room a fit leaves at the head of the canvas, in pixels: the one number it asks for on every side, or the top of the sides it asks for one by one. */
+export function headRoom(padding: Padding): number {
+  const top = typeof padding === 'object' && padding !== null ? padding.top : padding
+  return Number.parseFloat(`${top ?? 0}`)
+}
+
 /**
  * Trims the large desktop margins on a phone-sized window so a fitted diagram fills the width instead of shrinking behind
  * 160px of side padding. Keeps room at the top for the play button and at the bottom for the controls. A room given side by

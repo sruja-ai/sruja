@@ -3,7 +3,7 @@ import { Handle, Position, useConnection } from '@xyflow/react'
 import type { NodeProps } from '@xyflow/react'
 import { useMemo } from 'react'
 import { GROUP_SIZE } from '../../model/defaults.ts'
-import { blocksInside, GROUP_KIND_LABEL, GROUP_NAME_SIZE, groupKind, joinsLikeBlock } from '../../model/groups.ts'
+import { blocksInside, GROUP_KIND_LABEL, GROUP_NAME_SIZE, groupKind, innerGroupUnderName, joinsLikeBlock } from '../../model/groups.ts'
 import { wrapText } from '../../model/text.ts'
 import { openFromMarker } from '../../state/playback.ts'
 import { useDiagram } from '../../state/store.ts'
@@ -44,6 +44,8 @@ export function GroupNode({ id, selected }: NodeProps<GroupFlowNode>) {
   // The group a block being dragged will land in.
   const over = useUi((state) => state.groupOver === id)
   const connection = useConnection()
+  // A group inside this one starting under its name: the name is lifted so its badge does not touch that group's top edge.
+  const titleTight = useDiagram((state) => innerGroupUnderName(state.model, id))
 
   // The name takes at most two lines, in the room left of the count, of the badge that says what the group is, and of the mark of another diagram.
   const room = node?.opens === undefined ? 124 : 144
@@ -59,6 +61,7 @@ export function GroupNode({ id, selected }: NodeProps<GroupFlowNode>) {
     <div
       onDoubleClick={doublePress}
       className={['group', `group--${kind}`, selected && 'is-selected', over && 'is-over', node.locked && 'is-locked'].filter(Boolean).join(' ')}
+      data-title-tight={titleTight ? 'true' : undefined}
       title={over ? 'Let go to put the block inside this group.' : undefined}
     >
       {/* The whole group accepts a link. It sits underneath everything else. */}
