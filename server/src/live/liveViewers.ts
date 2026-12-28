@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { ViewerList } from '../../../src/io/liveSession.ts'
 import type { Room } from './liveAdmit.ts'
 import { mayStay, type CatchUpHost } from './liveCatchUp.ts'
@@ -35,7 +36,7 @@ export function viewerReports(hub: CatchUpHost, track: (work: Promise<void>) => 
     for (const peer of peers) {
       const who = peer.who
       if (!who || peer.role !== 'reader' || who.uid === session.ownerUid) continue
-      const entry = readers.get(who.uid) ?? { key: who.uid }
+      const entry = readers.get(who.uid) ?? { key: createHash('sha256').update(session.id).update(who.uid).digest('hex') }
       if (peer.showEmail && who.emailVerified && who.email && who.email.length <= 320) entry.email = who.email
       readers.set(who.uid, entry)
     }
@@ -43,7 +44,6 @@ export function viewerReports(hub: CatchUpHost, track: (work: Promise<void>) => 
     const data = JSON.stringify([...readers.values()])
     const doc = collection.doc(report.id)
     if (readers.size && (data !== report.last || at >= report.refresh)) {
-      report.last = undefined
       await doc.set({ viewing: session.id, data, at, expiresAt: new Date(at + FRESH_MS) })
       report.last = data
       report.refresh = at + FRESH_MS / 2
@@ -55,6 +55,7 @@ export function viewerReports(hub: CatchUpHost, track: (work: Promise<void>) => 
     let list: ViewerList | null = null
     try {
       const result = await collection.where('viewing', '==', session.id).get()
+      if (hub.now() - at >= FRESH_MS) return
       const all = new Map<string, string>()
       for (const row of result.docs) {
         const saved = row.data()

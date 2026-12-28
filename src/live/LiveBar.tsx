@@ -70,7 +70,7 @@ function Session(scope: Scope) {
   const { share, version } = origin
   const [offer, setOffer] = useState<Offer | null>(null)
   const [showEmail, setShowEmail] = useState(false)
-  const [viewers, setViewers] = useState<ViewerList | null>(null)
+  const [viewers, setViewers] = useState<ViewerList | null>()
   useEffect(() => {
     if (!viewers) return
     const timeout = setTimeout(() => setViewers(null), 15000)
@@ -148,7 +148,7 @@ function Session(scope: Scope) {
     connection.current?.stop()
     connection.current = null
     setShowEmail(false)
-    setViewers(null)
+    setViewers(undefined)
     display(null)
     setOffer(null)
     setPhase(null)
@@ -175,7 +175,7 @@ function Session(scope: Scope) {
         {viewers.emails.map(email => <div key={email}>{email}</div>)}
         {viewers.count > viewers.emails.length && <div>{viewers.count - viewers.emails.length} viewing privately</div>}
         {!viewers.count && <div>No readers have joined.</div>}
-      </details> : <span>Viewer list unavailable</span>)}
+      </details> : <span>{viewers === undefined ? 'Checking viewers…' : 'Viewer list unavailable'}</span>)}
       {!phase && (offer.owner
         ? <button className="button" onClick={() => setConfirm(true)}>Start live session</button>
         : <button className="button button--primary" onClick={() => begin(offer)}>Join live view</button>)}
