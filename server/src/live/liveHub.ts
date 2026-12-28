@@ -259,7 +259,7 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
   }
 
   const onMessage = (peer: Peer, text: string): void => {
-    if (closed) return drop(peer, 1001)
+    if (closed) return // close() owns the final message and the stored shutdown reason.
     const parsed = parseMessage(text)
     if (!parsed.ok) return peer.who ? say(peer, { type: 'refused', reason: 'shape' }) : drop(peer, LIVE_CLOSE.unauthorized)
     const message = parsed.message
@@ -300,7 +300,7 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
     clearTimeout(peer.authTimer)
     const room = peer.room
     if (!room.peers.delete(peer)) return
-    if (peer.role === 'writer' && peer.writer !== undefined) endNow(room, 'owner', peer.writer)
+    if (peer.role === 'writer' && peer.writer !== undefined) endNow(room, closed ? 'shutdown' : 'owner', peer.writer)
     else if (!room.peers.size) closeRoom(room)
   }
 
