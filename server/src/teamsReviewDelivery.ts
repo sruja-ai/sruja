@@ -125,6 +125,10 @@ export type TeamsDeliveryResult =
   | { ok: false; status: 'not-installed'; sent: false; retryable: false; claimId?: string; settled?: SettledState; errorCode?: string }
   | { ok: false; status: 'failed'; sent: false; retryable: false; claimId?: string; settled?: SettledState; errorCode?: string }
 
+/** The refused delivery result every refusal below shares. */
+const refuse = (reason: TeamsRefusalReason, extra: { claimId?: string; settled?: SettledState } = {}): TeamsDeliveryResult =>
+  ({ ok: false, status: 'refused', sent: false, retryable: false, reason, ...extra })
+
 const isDuplicateReason = (reason: TeamsClaimRefusalReason): reason is TeamsDuplicateReason =>
   reason === 'already-sent' || reason === 'already-pending' || reason === 'already-uncertain'
 
@@ -156,7 +160,7 @@ async function runPreSendGuard(
     const settled = await settleClaim(deps.claimStore, context.claimId, context.key, 'failed', context.nowIso(), {
       errorCode: reason,
     })
-    return { ok: false, result: { ok: false, status: 'refused', sent: false, retryable: false, reason, claimId: context.claimId, settled } }
+    return { ok: false, result: refuse(reason, { claimId: context.claimId, settled }) }
   }
   if (!hasPreSendGuard(deps.preSendGuard)) return failGuard('pre-send-guard-unavailable')
   let check: { ok: true } | { ok: false; reason: TeamsRefusalReason }
@@ -230,39 +234,27 @@ export async function deliverTeamsReviewNotice(
 ): Promise<TeamsDeliveryResult> {
   const nowIso = deps.nowIso ?? (() => new Date().toISOString())
 
-  if (!hasPreSendGuard(deps.preSendGuard)) {
-    return { ok: false, status: 'refused', sent: false, retryable: false, reason: 'pre-send-guard-unavailable' }
-  }
+  if (!hasPreSendGuard(deps.preSendGuard)) return refuse('pre-send-guard-unavailable')
 
   const checkedInstall = verifyTeamsInstallation(installation, request.currentOwnerUid, request.currentOwnershipEpoch)
-  if (!checkedInstall.ok) {
-    return { ok: false, status: 'refused', sent: false, retryable: false, reason: checkedInstall.reason }
-  }
+  if (!checkedInstall.ok) return refuse(checkedInstall.reason)
 
   const checkedSnapshot = verifyTeamsRequestSnapshot(request)
-  if (!checkedSnapshot.ok) {
-    return { ok: false, status: 'refused', sent: false, retryable: false, reason: checkedSnapshot.reason }
-  }
+  if (!checkedSnapshot.ok) return refuse(checkedSnapshot.reason)
   const builtCard = buildTeamsReviewCard({
     shareId: request.shareId,
     version: request.version,
     linkMadeAt: request.linkMadeAt,
     link: checkedSnapshot.link,
   })
-  if (!builtCard.ok) {
-    return { ok: false, status: 'refused', sent: false, retryable: false, reason: builtCard.reason }
-  }
+  if (!builtCard.ok) return refuse(builtCard.reason)
 
   const checkedBinding = verifyTeamsAccountBinding(request.recipientBinding, installation.tenantId, request.reviewerUid)
-  if (!checkedBinding.ok) {
-    return { ok: false, status: 'refused', sent: false, retryable: false, reason: checkedBinding.reason }
-  }
+  if (!checkedBinding.ok) return refuse(checkedBinding.reason)
   const serviceUrl = checkedBinding.binding.serviceUrl !== undefined
     ? normalizeTrustedTeamsServiceUrl(checkedBinding.binding.serviceUrl)
     : checkedInstall.serviceUrl
-  if (serviceUrl === null) {
-    return { ok: false, status: 'refused', sent: false, retryable: false, reason: 'untrusted-service-url' }
-  }
+  if (serviceUrl === null) return refuse('untrusted-service-url')
 
   const lookup = await deps.transport.lookupUser(installation.tenantId, checkedBinding.binding.entraObjectId)
   if (!lookup.ok) {
@@ -294,13 +286,7 @@ export async function deliverTeamsReviewNotice(
         ...(lookup.errorCode === undefined ? {} : { errorCode: lookup.errorCode }),
       }
     }
-    return {
-      ok: false,
-      status: 'refused',
-      sent: false,
-      retryable: false,
-      reason: lookup.reason === 'unmapped' ? 'teams-unmapped' : 'teams-lookup-unavailable',
-    }
+    return refuse(lookup.reason === 'unmapped' ? 'teams-unmapped' : 'teams-lookup-unavailable')
   }
 
   const verifyRecipient = (directoryUser: typeof lookup.user) => verifyTeamsRecipient({
@@ -311,9 +297,7 @@ export async function deliverTeamsReviewNotice(
     ...(request.expectedEmail === undefined ? {} : { expectedEmail: request.expectedEmail }),
   })
   const verifiedRecipient = verifyRecipient(lookup.user)
-  if (!verifiedRecipient.ok) {
-    return { ok: false, status: 'refused', sent: false, retryable: false, reason: verifiedRecipient.reason }
-  }
+  if (!verifiedRecipient.ok) return refuse(verifiedRecipient.reason)
 
   const claimKey: TeamsNoticeClaimKey = {
     shareId: request.shareId,
@@ -333,7 +317,7 @@ export async function deliverTeamsReviewNotice(
   if (!claimed.ok) {
     return isDuplicateReason(claimed.reason)
       ? { ok: false, status: 'duplicate', sent: false, retryable: false, reason: claimed.reason }
-      : { ok: false, status: 'refused', sent: false, retryable: false, reason: claimed.reason }
+      : refuse(claimed.reason)
   }
   const context = { shareId: request.shareId, installation, claimId: claimed.claimId, key: claimKey, nowIso }
 
@@ -362,7 +346,7 @@ export async function deliverTeamsReviewNotice(
       if (freshLookup.reason === 'unmapped') {
         // An unmapped recheck is the same refusal as the first lookup: settle as failed, never as not-installed.
         const settled = await settleClaim(deps.claimStore, claimed.claimId, claimKey, 'failed', nowIso(), { errorCode: 'teams-unmapped' })
-        return { ok: false, status: 'refused', sent: false, retryable: false, reason: 'teams-unmapped', claimId: claimed.claimId, settled }
+        return refuse('teams-unmapped', { claimId: claimed.claimId, settled })
       }
       const { reason, retryAfterMs, errorCode } = freshLookup
       return finishClaimFailure(deps, context, {
@@ -375,7 +359,7 @@ export async function deliverTeamsReviewNotice(
     if (!freshRecipient.ok || (freshRecipient.teamsUserId ?? freshRecipient.entraObjectId) !== recipientId) {
       const reason = freshRecipient.ok ? 'teams-account-mismatch' : freshRecipient.reason
       const settled = await settleClaim(deps.claimStore, claimed.claimId, claimKey, 'failed', nowIso(), { errorCode: reason })
-      return { ok: false, status: 'refused', sent: false, retryable: false, reason, claimId: claimed.claimId, settled }
+      return refuse(reason, { claimId: claimed.claimId, settled })
     }
     const guardResult = await runPreSendGuard(deps, context, {
       claimId: claimed.claimId,
