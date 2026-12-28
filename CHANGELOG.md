@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.17.1](https://github.com/sruja-ai/sruja/compare/sruja-v0.17.0...sruja-v0.17.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **review:** label the copy action and wrap narrow review cards ([#1197](https://github.com/sruja-ai/sruja/issues/1197)) ([c9d87f6](https://github.com/sruja-ai/sruja/commit/c9d87f62df419ce39d48735042116071d104ca11)), refs [#977](https://github.com/sruja-ai/sruja/issues/977)
+* **site:** address sruja.ai UI/UX critique across home, checklist, nav, startup, and player ([#1203](https://github.com/sruja-ai/sruja/issues/1203)) ([d49942b](https://github.com/sruja-ai/sruja/commit/d49942bb087992bf9a84c09f4d7cefafde47ece1))
+
 ## [0.17.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.16.0...sruja-v0.17.0) (2026-12-28)
 
 
