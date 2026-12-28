@@ -16,7 +16,7 @@ function profileName(token: DecodedIdToken) {
 }
 
 /** Builds the dependencies `startSession` needs. `googleClientId` is the OAuth client of Firebase's Google provider. Without `githubSignIn`, a GitHub sign-in is nobody. With `githubClientId`, only tokens of that OAuth app count, and a GitHub sign-in can join a Google user. */
-export function sessionDeps(googleClientId: string, githubSignIn = false, githubClientId = ''): SessionDeps {
+export function sessionDeps(googleClientId: string, githubSignIn = false, githubClientId = ''): SessionDeps & { verifyTeamsRecipientAddress(uid: string, email: string): Promise<boolean> } {
   // Checking an ID token needs only the client id. No client secret is used or stored here.
   const client = new OAuth2Client(googleClientId)
   if (getApps().length === 0) initializeApp()
@@ -41,6 +41,10 @@ export function sessionDeps(googleClientId: string, githubSignIn = false, github
   }
 
   return {
+    async verifyTeamsRecipientAddress(uid, email) {
+      const user = await auth.getUser(uid)
+      return !user.disabled && user.emailVerified && user.email?.trim().toLowerCase() === email
+    },
     ...(githubSignIn ? { verifyGithub: (accessToken: string) => readGithubAccount(accessToken, githubClientId) } : {}),
     ...(githubSignIn && githubClientId !== ''
       ? {

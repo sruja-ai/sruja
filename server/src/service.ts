@@ -86,6 +86,7 @@ export type Env = {
   TEAMS_NOTIFY?: boolean
   /** Single-tenant Teams delivery transport and OIDC/PKCE auth provider. Unset until maintainer provisions credentials. */
   TEAMS?: TeamsServiceProvider
+  verifyTeamsRecipientAddress?: (uid: string, email: string) => Promise<boolean>
   /** Clean HTTPS origin for `/teams/callback`. Without it no Teams connect or bind starts. */
   TEAMS_CALLBACK_ORIGIN?: string
   /** Whether an owner may stream their live diagram to readers of a team link. Off by default: the `/live` path is a path that is not there. */
