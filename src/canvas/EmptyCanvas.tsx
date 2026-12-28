@@ -114,6 +114,9 @@ export function EmptyCanvas() {
               </button>
             )}
             <h3>{t('empty.sampleDiagrams')}</h3>
+            <a className="button" href="https://sruja.ai/examples/" target="_blank" rel="noopener noreferrer">
+              {t('empty.guidedExamples')}
+            </a>
             {BUNDLED_SAMPLES.map(sample => {
               const found = samples.find(one => one.packId === sample.packId && one.id === sample.id)
               const lineId = `empty-sample-${sample.id}`
