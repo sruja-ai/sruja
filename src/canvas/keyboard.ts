@@ -140,7 +140,11 @@ export function useShortcuts(): void {
   const flow = useReactFlow()
 
   useEffect(() => {
+    // Capture runs before a modal can stop propagation. Its controls own the keys even
+    // while focus returns to the card after a selected live block disappears.
+    const modalOpen = () => document.querySelector('[role="dialog"][aria-modal="true"]') !== null
     const onKeyDown = (event: KeyboardEvent) => {
+      if (modalOpen() && !((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's')) return
       // While presenting no key changes the diagram: the keys belong to the presentation.
       if (useUi.getState().presenting) {
         if (!event.metaKey && !event.ctrlKey) onPresentKey(event)
@@ -224,8 +228,7 @@ export function useShortcuts(): void {
 
     // Pasting goes through the browser's own paste event, so no permission is asked for.
     const onPaste = (event: ClipboardEvent) => {
-      // A paste whose target is inside the tree, a menu or the rail is that surface's to take or
-      // leave: the canvas pastes no blocks from it, whatever the clipboard holds.
+      if (modalOpen()) return
       if (inManagedSurface(event.target)) return
       if (isTyping(event.target)) return
       // Nothing is pasted while the overview is on show: there is no canvas on show to paste into.

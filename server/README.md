@@ -23,7 +23,7 @@ Set the following service environment variables to `true` only after the prerequ
 | `DEPENDANTS` | `VITE_DEPENDANTS` | [Compatible publishers](#turning-dependants-on) |
 | `SLACK_NOTIFY` | `VITE_SLACK_NOTIFY` | [A Slack app with three scopes and a redirect URL](#private-slack-notification-of-a-review) |
 | `GITHUB_SIGN_IN` | None. The app reads it from `GET /config` | [A GitHub OAuth app in Firebase](#turning-github-sign-in-on) |
-| `LIVE_SESSIONS` with `LIVE_FIRESTORE_DATABASE` | None yet. The app reads it from `GET /config` | [A database of their own, and the rest](#turning-live-sessions-on) |
+| `LIVE_SESSIONS` with `LIVE_FIRESTORE_DATABASE` | `VITE_LIVE_SESSIONS=1` and the service must advertise it in `GET /config` | [A database of their own, and the rest](#turning-live-sessions-on) |
 | `GOOGLE_SMTP_USER` with `GOOGLE_SMTP_APP_PASSWORD`, optional `GOOGLE_SMTP_FROM` | None | [Google Workspace mailbox and app password](#emailing-the-owner-when-a-sign-in-is-added) |
 
 The optional teammate access scan uses `GET /s/<name>/review?view=assignments` for each owned team link. Only callers allowed to request reviews can read this list. Each outstanding assignment includes a version number and address for matching in the browser. Decisions, notes, account IDs and versions no longer in history are excluded.
@@ -538,6 +538,16 @@ sessions go nowhere but a database that has no backup schedule. With the switch 
 sessions stay off, the service says so when it starts, and nothing else about it changes. Until they run, `/s/<name>/live`
 is a path that is not there, `GET /config` says nothing of them, and no upgrade of the service is answered at all: no
 handler is registered, so Node takes the upgrade as an ordinary request and the router answers 404.
+
+The editor omits the live controls and socket code from the default build. For a live build set
+`VITE_LIVE_SESSIONS=1` alongside the existing team-link settings. Before hosting that build, add the exact
+`wss://` origin of `VITE_SHARE_SERVICE` to the editor's `connect-src` in the hosting policy. Keep the service
+disabled until the rollout checks below are complete.
+
+Run `node scripts/smoke-live-view.mjs` from the repository root with Chromium and WebKit installed to exercise
+the editor over real local sockets. It uses synthetic accounts and in-memory storage. No cloud settings are needed.
+The reader opens a temporary, read-only canvas. The editor sends a team-safe snapshot for structural edits
+and batches position changes while dragging. Leaving discards the temporary view. Publishing stays manual.
 
 Behind them the owner of a team link shows the diagram as they are changing it to readers of the link, until they end
 it. Nothing of it is a version: publishing stays its own press.

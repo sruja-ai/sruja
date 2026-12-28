@@ -731,7 +731,8 @@ describe('the keys, pressed into the app itself', () => {
       expect(drawn().nodes.length).toBe(2)
     })
 
-    it('Ctrl+S saves, offering the diagram as a file when none is linked', async () => {
+    it.each([true, false])('Ctrl+S still saves with a modal open: %s', async (modal) => {
+      if (modal) documentFinds['[role="dialog"][aria-modal="true"]'] = {}
       const marks = press('s', { ctrl: true })
       expect(marks.prevented).toBe(true)
       await settle()

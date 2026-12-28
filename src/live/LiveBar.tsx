@@ -1,0 +1,158 @@
+import { useEffect, useRef, useState } from 'react'
+import { Radio } from 'lucide-react'
+import { firebaseAuth, canUseTeamLinks, ownerOf } from '../io/firebaseAuth.ts'
+import { askShareService, fetchTeamVersion, isLinkMadeAt } from '../io/share.ts'
+import { sharePath } from '../io/shareProtocol.ts'
+import { askShareServiceFor, sharingOn, WAIT_ASK } from '../io/shareRequest.ts'
+import { fetchLinkAccess } from '../io/teamAccess.ts'
+import type { LiveStatus } from '../io/liveSession.ts'
+import type { Model } from '../model/types.ts'
+import { signedInAs, useAccount } from '../state/account.ts'
+import { useDiagrams } from '../state/diagrams.ts'
+import { useDiagram } from '../state/store.ts'
+import { hasPublishBase, useTeamLinkRevision } from '../state/publishOffer.ts'
+import { bindOriginTo, originMadeAtOf, originOf, originTrustedHere, type Origin } from '../state/teamLinks.ts'
+import { useUi } from '../state/ui.ts'
+import { Dialog } from '../panels/Dialog.tsx'
+import { LiveView } from './LiveView.tsx'
+import { stream, type Phase } from './stream.ts'
+import './live.css'
+
+type Offer = { madeAt: string; owner: boolean; workspace: boolean; session?: string }
+type Scope = { id: string; account: string; origin: Origin }
+
+const words: Record<Phase, string> = {
+  connecting: 'Connecting…', live: 'Live', reconnecting: 'Reconnecting…',
+  ended: 'Live session ended.', denied: 'Access lost. Check your account or ask the link owner.',
+  unavailable: 'Live connection lost. Try again from the team link.',
+  taken: 'Another window is sharing this diagram.', large: 'The live drawing is too large. Reduce it and try again.',
+}
+
+function current({ id, account, origin }: Scope) {
+  return useDiagrams.getState().id === id && ownerOf(firebaseAuth().current()) === account && originOf(id)?.share === origin.share
+}
+
+async function offerFor(scope: Scope): Promise<Offer | null> {
+  const { id, origin: { share, version } } = scope
+  const token = await firebaseAuth().idToken()
+  if (!token || !current(scope)) return null
+  let madeAt = originMadeAtOf(id)
+  if (!madeAt) {
+    if (!originTrustedHere(id)) return null
+    const published = await fetchTeamVersion(share, version, token)
+    if (!published.ok || !published.value.linkMadeAt || !isLinkMadeAt(published.value.linkMadeAt) || !current(scope)) return null
+    madeAt = published.value.linkMadeAt
+    bindOriginTo(id, madeAt)
+  }
+  const response = await askShareServiceFor(sharePath(share) + '/live', { method: 'GET', headers: { Authorization: 'Bearer ' + token } }, WAIT_ASK)
+  if (typeof response === 'string' || !response.ok) return null
+  const { live } = await response.json() as LiveStatus
+  if (live && typeof live.session === 'string' && live.session) return { madeAt, owner: false, workspace: false, session: live.session }
+  if (live !== null) return null
+  const access = await fetchLinkAccess(share, token)
+  if (!access.ok || access.value.part !== 'owner' || !access.value.owned) return null
+  return { madeAt, owner: true, workspace: access.value.owned.audience === 'workspace' }
+}
+
+export function LiveBar({ id }: { id: string }) {
+  useTeamLinkRevision()
+  const { account } = useAccount()
+  const who = signedInAs(account)
+  const key = ownerOf(who)
+  const origin = originOf(id)
+  if (!origin || !key || !canUseTeamLinks(who) || !sharingOn()) return null
+  return <Session key={JSON.stringify([id, key, origin.share])} id={id} origin={origin} account={key} />
+}
+
+function Session(scope: Scope) {
+  const { id, origin, account } = scope
+  const { share, version } = origin
+  const [offer, setOffer] = useState<Offer | null>(null)
+  const [confirm, setConfirm] = useState(false)
+  const [phase, setPhase] = useState<Phase | null>(null)
+  const [view, display] = useState<Model | null>(null)
+  const connection = useRef<ReturnType<typeof stream> | null>(null)
+  const active = phase === 'connecting' || phase === 'live' || phase === 'reconnecting'
+  useEffect(() => {
+    if (phase || confirm) return
+    let gone = false
+    let busy = false
+    let enabled = false
+    const target = { id, account, origin: { share, version } }
+    async function refresh() {
+      if (gone || busy || !enabled || document.hidden) return
+      busy = true
+      try {
+        const next = await offerFor(target)
+        if (!gone && current(target)) setOffer(next)
+      } catch { if (!gone) setOffer(null) }
+      finally { busy = false }
+    }
+    void askShareService().then(reply => {
+      enabled = reply.ok && reply.value.liveSessions === true
+      void refresh()
+    })
+    const timer = setInterval(() => void refresh(), 15000)
+    document.addEventListener('visibilitychange', refresh)
+    return () => { gone = true; clearInterval(timer); document.removeEventListener('visibilitychange', refresh) }
+  }, [id, share, version, account, phase, confirm])
+
+  useEffect(() => {
+    const end = () => connection.current?.stop('ended')
+    window.addEventListener('pagehide', end)
+    return () => { window.removeEventListener('pagehide', end); connection.current?.stop() }
+  }, [])
+  useEffect(() => {
+    if (!active || !offer?.owner) return
+    return useDiagram.subscribe((state, before) => {
+      if (state.model !== before.model) connection.current?.changed()
+    })
+  }, [active, offer])
+
+  if (!offer) return null
+  function begin(choice: Offer) {
+    setConfirm(false)
+    setPhase('connecting')
+    connection.current = stream({
+      share, madeAt: choice.madeAt, session: choice.session,
+      token: force => firebaseAuth().idToken(force),
+      current: () => current(scope) && originMadeAtOf(id) === choice.madeAt,
+      drawing: () => useDiagram.getState().model, display, status: setPhase,
+    })
+  }
+  function leave() {
+    connection.current?.stop()
+    connection.current = null
+    display(null)
+    setOffer(null)
+    setPhase(null)
+  }
+  return (
+    <section className="live-strip" aria-label="Live session">
+      <span role="status"><Radio size={16} aria-hidden="true" />
+        {phase ? words[phase] : offer.owner ? 'Team link' : 'The owner is sharing live'}
+        {phase === 'live' && offer.owner && ' · Sharing unpublished changes'}
+      </span>
+      {!phase && (offer.owner
+        ? <button className="button" onClick={() => setConfirm(true)}>Start live session</button>
+        : <button className="button button--primary" onClick={() => begin(offer)}>Join live view</button>)}
+      {confirm && <Dialog title="Share this drawing live?" onClose={() => setConfirm(false)}>
+        <p>{offer.workspace ? 'Anyone in this Workspace with the link' : 'People who can open this team link'} can see this drawing and your unpublished changes, including block notes and settings. Anyone granted access during the session can join too. Only you can edit.</p>
+        <p>Comments, external links and private evidence stay out. Ending the session does not publish a version.</p>
+        <div className="dialog__actions">
+          <button className="button" onClick={() => setConfirm(false)}>Cancel</button>
+          <button className="button button--primary" onClick={() => begin(offer)}>Start sharing live</button>
+        </div>
+      </Dialog>}
+      {active && offer.owner && <button className="button" onClick={() => connection.current?.stop('ended')}>End session</button>}
+      {active && !offer.owner && <Dialog title="Live view" wide onClose={leave}>
+        <LiveView model={view} status={words[phase]} version={version} leave={leave} />
+      </Dialog>}
+      {phase && !active && <>
+        {phase === 'ended' && offer.owner && hasPublishBase(id) &&
+          <button className="button" onClick={() => { leave(); useUi.getState().setPublishing(true) }}>Publish update</button>}
+        <button className="button" onClick={leave}>Dismiss</button>
+      </>}
+    </section>
+  )
+}
