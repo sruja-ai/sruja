@@ -90,6 +90,10 @@ async function walk(engine) {
     await fitted()
     await workspace.locator('mask#live-link-words rect[fill="black"]').first().waitFor({ state: 'attached' })
     await workspace.locator('g[mask="url(#live-link-words)"] .link').first().waitFor({ state: 'attached' })
+    const art = await workspace.locator('marker[id], pattern[id]').evaluateAll(elements =>
+      elements.map(el => [el.tagName, document.getElementById(el.id) === el]))
+    assert(art.some(([tag]) => tag === 'marker') && art.some(([tag]) => tag === 'pattern'))
+    assert(art.every(([, unique]) => unique), 'Live arrowheads and dots must resolve inside the live drawing')
     const first = workspace.locator('.react-flow__node').first()
     const original = await first.evaluate(node => node.style.transform)
     await shift(10000)
