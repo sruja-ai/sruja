@@ -24,14 +24,21 @@ describe('the Firestore live db', () => {
     } as unknown as Firestore
     const live = firestoreLiveDb(db)
     const heard: unknown[] = []
+    const versions: string[] = []
     const lost: unknown[] = []
-    const stop = live.watch('shares', 'live000000000001', (data) => heard.push(data), (error) => lost.push(error))
+    const stop = live.watch('shares', 'live000000000001', (data, version) => {
+      heard.push(data)
+      versions.push(version)
+    }, (error) => lost.push(error))
     expect(typeof shown).toBe('function')
     expect(typeof failed).toBe('function')
-    // What Firestore has confirmed is passed on as it is; a document that is not there is null.
-    shown!({ exists: true, data: () => ({ ownerUid: 'ana' }) })
-    shown!({ exists: false, data: () => undefined })
+    // What Firestore has confirmed is passed on as it is, with the version it holds; a document that is not there is
+    // null, in the version of the read that found none.
+    const stamp = { seconds: 7, nanoseconds: 1, toDate: () => new Date(7000) }
+    shown!({ exists: true, data: () => ({ ownerUid: 'ana' }), updateTime: stamp, readTime: stamp })
+    shown!({ exists: false, data: () => undefined, readTime: stamp })
     expect(heard).toEqual([{ ownerUid: 'ana' }, null])
+    expect(versions).toEqual(['000000000007.000000001', '000000000007.000000001'])
     // A fault is final for the listener: it is handed to the sessions, which end what relied on it.
     const error = new Error('listener failed')
     failed!(error)

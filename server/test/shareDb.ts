@@ -1,4 +1,4 @@
-import type { LiveDb } from '../src/live/liveDb.ts'
+import { stampOf, type LiveDb } from '../src/live/liveDb.ts'
 import type { ShareDoc, ShareProjection } from '../src/shareDb.ts'
 
 /*
@@ -25,6 +25,12 @@ export type FakeDb = LiveDb & {
   failWatch(collection: string, id: string, index?: number, error?: unknown): void
   /** Makes the next transaction fail, as a backend that cannot be reached for a moment. */
   failNextWrite(): void
+  /** Makes the next transaction that writes one path land, and then fail as a lost answer: the write is kept, and the caller sees an error. */
+  loseNextCommitResponseOf(path: string): void
+  /** The document as it is now, with the version the store gives it: what a test keeps to deliver late. */
+  snapshotOf(path: string): { data: Record<string, unknown> | null; version: string } | null
+  /** Delivers a kept snapshot, as held up on the way, to one subscription of a path: older than what the store holds now. */
+  deliverSnapshot(path: string, index: number, snapshot: { data: Record<string, unknown> | null; version: string }): void
   /**
    * Holds reads of one path outside any transaction in flight until released; `asked` counts the reads held so far.
    * With `'summary'`, only the reads of some fields (`getAll`) are held, as the share records read a link's access: a
@@ -39,21 +45,26 @@ export type FakeDb = LiveDb & {
 
 /** A fake doc carries the whole path it was made for, which the ShareDoc face does not speak of. */
 type FakeDoc = ShareDoc & { key: string }
-/** Like Firestore's, its `data` works only when called on the snapshot. The kept object is new after every write, so it can stand for the time of the write. */
+/** Like Firestore's, its `data` works only when called on the snapshot. The kept object is new after every write, so it can stand for the time of the write where a conditional write compares it. */
 class FakeSnapshot {
   readonly exists = true
   readonly updateTime: Record<string, unknown>
-  constructor(kept: Record<string, unknown>) {
+  readonly readTime: FakeStamp
+  constructor(kept: Record<string, unknown>, readTime: FakeStamp) {
     this.updateTime = kept
+    this.readTime = readTime
   }
   data() {
     return this.updateTime
   }
 }
+
+/** A version as Firestore's `Timestamp` shows it: seconds and nanoseconds, which the service reads by `stampOf`. */
+type FakeStamp = { _seconds: number; _nanoseconds: number; toDate(): Date; toMillis(): number }
 type FakeProjection = ShareProjection & { path: string; fields: string[] }
 type ReadResult = Awaited<ReturnType<ShareDoc['get'] | ShareProjection['get']>>
-/** One listener on a document, as a service instance holds it. */
-type Watch = { tell: (data: Record<string, unknown> | null) => void; lost: (error: unknown) => void }
+/** One listener on a document, as a service instance holds it: told of the document and of the version it was told of. */
+type Watch = { tell: (data: Record<string, unknown> | null, version: string) => void; lost: (error: unknown) => void }
 
 /** A fake db. `txGot` — when given — collects the whole path of every doc a transaction read through `tx.get`. */
 export function aFakeDb(txGot?: string[]): FakeDb {
@@ -61,6 +72,14 @@ export function aFakeDb(txGot?: string[]): FakeDb {
   const deleteField = Symbol('delete field')
   const watchers = new Map<string, Watch[]>()
   const held = new Set<string>()
+  /** The version of each document: one more with every write, never again the same. A read is stamped with the newest made by then. */
+  let tick = 0
+  const versions = new Map<string, number>()
+  const stamp = (n: number): FakeStamp => ({ _seconds: 0, _nanoseconds: n, toDate: () => new Date(n), toMillis: () => n })
+  const bump = (key: string) => {
+    versions.set(key, ++tick)
+  }
+  let loseResponse: string | undefined
   const deliveries = new Map<string, number>()
   /** Tells the watchers of a path, a moment later as Firestore does, what it holds now: the whole document, since a Firestore listener cannot ask for less. A held path, or a held subscription, is not told. */
   const deliver = (key: string) => {
@@ -71,7 +90,7 @@ export function aFakeDb(txGot?: string[]): FakeDb {
       let told = 0
       watcher.forEach((one, index) => {
         if (held.has(key) || held.has(`${key}#${index}`)) return
-        one.tell(data === undefined ? null : { ...data })
+        one.tell(data === undefined ? null : { ...data }, stampOf(stamp(versions.get(key) ?? 0)))
         told++
       })
       if (told) deliveries.set(key, (deliveries.get(key) ?? 0) + 1)
@@ -174,16 +193,19 @@ export function aFakeDb(txGot?: string[]): FakeDb {
           throw Object.assign(new Error('The backend is unavailable'), { code: 14 })
         }
         const data = docs.get(key)
+        const readTime = stamp(tick)
         await inFlight(key)
-        return data === undefined ? { exists: false } : new FakeSnapshot(data)
+        return data === undefined ? { exists: false, readTime } : new FakeSnapshot(data, readTime)
       },
       async set(data: Record<string, unknown>) {
         docs.set(key, data)
+        bump(key)
         notify(key)
       },
       async delete(only) {
         if (only && docs.get(key) !== only.lastUpdateTime) throw Object.assign(new Error('Changed since'), { code: 9 })
         docs.delete(key)
+        bump(key)
         notify(key)
       },
     }
@@ -197,6 +219,16 @@ export function aFakeDb(txGot?: string[]): FakeDb {
     failWatch,
     failNextWrite: () => {
       failNextWrite = true
+    },
+    loseNextCommitResponseOf: (path: string) => {
+      loseResponse = path
+    },
+    snapshotOf: (path: string) => {
+      const data = docs.get(path)
+      return data === undefined ? null : { data, version: stampOf(stamp(versions.get(path) ?? 0)) }
+    },
+    deliverSnapshot: (path: string, index: number, snapshot: { data: Record<string, unknown> | null; version: string }) => {
+      watchers.get(path)?.[index]?.tell(snapshot.data === null ? null : { ...snapshot.data }, snapshot.version)
     },
     failNextRead: () => {
       failNextRead = true
@@ -269,9 +301,13 @@ export function aFakeDb(txGot?: string[]): FakeDb {
         throw Object.assign(new Error('The backend is unavailable'), { code: 14 })
       }
       return Promise.all(args.filter((doc): doc is FakeDoc => 'key' in doc).map(async ({ key }) => {
+        // All taken at the moment of the read, before it can be held up: as Firestore's answer, the document as it is
+        // with its own time of update, and the time of the read, all of one moment.
         const data = docs.get(key)
+        const updateTime = stamp(versions.get(key) ?? 0)
+        const readTime = stamp(tick)
         await inFlight(key, true)
-        return { id: key.split('/').at(-1)!, data: () => data && only(data, fieldMask) }
+        return { id: key.split('/').at(-1)!, data: () => data && only(data, fieldMask), ...(data === undefined ? {} : { updateTime }), readTime }
       }))
     },
     collectionGroup(name: string) {
@@ -364,7 +400,13 @@ export function aFakeDb(txGot?: string[]): FakeDb {
         for (const [key, data] of written) {
           if (data === null) docs.delete(key)
           else docs.set(key, data)
+          bump(key)
           notify(key)
+        }
+        // The write landed; only the answer was lost.
+        if (loseResponse !== undefined && written.has(loseResponse)) {
+          loseResponse = undefined
+          throw Object.assign(new Error('The backend is unavailable'), { code: 14 })
         }
         return said
       }

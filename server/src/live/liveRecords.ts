@@ -1,6 +1,7 @@
 import { LIVE_ENDS, LIVE_LIMITS, type LiveChange, type LiveEnd } from '../../../src/io/liveSession.ts'
-import { when } from '../shareDocs.ts'
-import type { LiveDb } from './liveDb.ts'
+import { SUMMARY_FIELDS, fromData, when } from '../shareDocs.ts'
+import { stampOf, type LiveDb } from './liveDb.ts'
+import type { ShareRecord } from '../records.ts'
 import { utf8Bytes, type KeptFrame } from './liveRules.ts'
 
 /*
@@ -119,6 +120,20 @@ export function startSession(db: LiveDb, linkId: string, linkMadeAt: Date, owner
     })
     return session
   })
+}
+
+/** What one read of a link found: the link without its diagram, or that there is none, and the version of it that was read. */
+export type LinkRead = { record: ShareRecord | null; version: string }
+
+/**
+ * Reads a team link without its diagram, with the version read. By that version the room tells a delivery older than
+ * this read from one newer, whatever order they arrive in; a delivery no newer than the read says nothing the read
+ * did not already say.
+ */
+export async function readLink(linkDb: LiveDb, id: string): Promise<LinkRead> {
+  const [kept] = await linkDb.getAll(linkDb.collection('shares').doc(id), { fieldMask: [...SUMMARY_FIELDS] })
+  const data = kept!.data()
+  return { record: data ? fromData(id, data) : null, version: stampOf(kept!.updateTime ?? kept!.readTime) }
 }
 
 /** The whole session with its snapshot, for a reader that joins: two reads, one round trip. */

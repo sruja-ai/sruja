@@ -7,7 +7,8 @@ import { DAY } from '../http.ts'
 import { firestoreLiveDb } from '../firestoreLiveDb.ts'
 import { firestoreShareDb } from '../firestoreShareDb.ts'
 import { liveSessions, type LiveSessions } from '../live/liveHub.ts'
-import { LIVE_COLLECTION } from '../live/liveRecords.ts'
+import { LIVE_COLLECTION, readLink } from '../live/liveRecords.ts'
+import { isNewer, type LiveDb } from '../live/liveDb.ts'
 import { toRequest, writeResponse } from '../nodeAdapter.ts'
 import { answer, type Env } from '../service.ts'
 import { shareRecords } from '../shareRecords.ts'
@@ -41,6 +42,8 @@ async function twoInstances(flag = true) {
   const verifyFirebase = async (token: string) => whoIs(token)
   /** Watch deliveries per instance, of the session documents: one a frame on the instance that only reads. */
   const deliveries: number[] = []
+  /** Each instance's face of the links, as its sessions hold it: a test counts what they read. */
+  const linkDbs: LiveDb[] = []
   const hubs: LiveSessions[] = []
   const servers: Server[] = []
   const clients: Firestore[] = []
@@ -52,14 +55,16 @@ async function twoInstances(flag = true) {
     const counted = (client: Firestore) => {
       const db = firestoreLiveDb(client)
       const watch = db.watch.bind(db)
-      db.watch = (collection, doc, onData, onLost) => watch(collection, doc, (data) => {
+      db.watch = (collection, doc, onData, onLost) => watch(collection, doc, (data, version) => {
         if (client === sessions) deliveries[instance] = (deliveries[instance] ?? 0) + 1
-        onData(data)
+        onData(data, version)
       }, onLost)
       return db
     }
     const records = shareRecords(firestoreShareDb(links), () => new Date(at))
-    const hub = liveSessions({ db: counted(sessions), linkDb: counted(links), records, verifyFirebase, allowedOrigins: ORIGIN, now: () => at })
+    const linkDb = counted(links)
+    linkDbs.push(linkDb)
+    const hub = liveSessions({ db: counted(sessions), linkDb, records, verifyFirebase, allowedOrigins: ORIGIN, now: () => at })
     const env: Env = {
       SHARES: { head: async () => null, get: async () => null, put: async () => {}, delete: async () => {} },
       RECORDS: records, LIVE_SESSIONS: flag, LIVE: flag ? hub : undefined, ALLOWED_ORIGINS: ORIGIN, clientAddress: () => '192.0.2.1', verifyFirebase,
@@ -89,7 +94,7 @@ async function twoInstances(flag = true) {
     await Promise.all(clients.map((client) => client.terminate()))
   }
   const [links, sessions] = clients as [Firestore, Firestore]
-  return { id, linkMadeAt, links, db: sessions, hubs, call, connect, port, sweep, close, deliveries, wait: (ms: number) => { at += ms }, now: () => at }
+  return { id, linkMadeAt, links, db: sessions, hubs, linkDbs, call, connect, port, sweep, close, deliveries, wait: (ms: number) => { at += ms }, now: () => at }
 }
 
 type World = Awaited<ReturnType<typeof twoInstances>>
@@ -344,6 +349,41 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('shutting down the instance that h
     owner.send({ type: 'frame', n: 3, changes: [{ op: 'move', layout: { a: { x: 3, y: 3, w: 200, h: 64 } } }] })
     expect(await owner.next('ack', WAIT)).toEqual({ type: 'ack', n: 3 })
     expect((await world.db.collection(LIVE_COLLECTION).doc(world.id).get()).data()).toMatchObject({ n: 3 })
+  } finally {
+    await world.close()
+  }
+}, 60_000)
+
+it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('reads the link’s version from the store, and the sweep reads the link again for a room once its word grows old', async () => {
+  const world = await twoInstances()
+  try {
+    expect((await world.call('ana', 'PUT', '', { title: 'Shop', diagram: DIAGRAM, days: 30, audience: 'named' })).status).toBe(201)
+    expect((await world.call('ana', 'POST', '/access', { action: 'add-reader', email: 'ben@example.org' })).status).toBe(200)
+    const { owner, reader } = await underWay(world, 1)
+    // The version is the document's own time of update, as the store gives it, and moves with each write.
+    const before = await readLink(firestoreLiveDb(world.links), world.id)
+    expect(before.version).not.toBe('')
+    expect(before.record).toMatchObject({ ownerUid: 'ana' })
+    expect((await world.call('ana', 'POST', '/access', { action: 'add-reader', email: 'cat@example.org' })).status).toBe(200)
+    const after = await readLink(firestoreLiveDb(world.links), world.id)
+    expect(isNewer(after.version, before.version)).toBe(true)
+    // The sweep reads the link again for each room whose word has grown old, and a reader it still finds let in stays.
+    let reads = 0
+    for (const linkDb of world.linkDbs) {
+      const getAll = linkDb.getAll.bind(linkDb)
+      linkDb.getAll = ((...args: Parameters<typeof getAll>) => {
+        reads++
+        return getAll(...args)
+      }) as typeof getAll
+    }
+    world.wait(LIVE_LIMITS.heartbeatSeconds * 1000)
+    await world.sweep()
+    expect(reads).toBeGreaterThanOrEqual(2)
+    expect(world.hubs[0]!.size()).toBe(1)
+    expect(world.hubs[1]!.size()).toBe(1)
+    owner.send({ type: 'frame', n: 3, changes: [{ op: 'move', layout: { a: { x: 3, y: 3, w: 200, h: 64 } } }] })
+    expect(await owner.next('ack', WAIT)).toEqual({ type: 'ack', n: 3 })
+    expect((await reader.next('changes', WAIT)).n).toBe(3)
   } finally {
     await world.close()
   }

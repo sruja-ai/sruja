@@ -3,9 +3,9 @@ import type { Duplex } from 'node:stream'
 import { LIVE_CLOSE, LIVE_LIMITS, type LiveEnd, type LiveFrame, type LiveServerMessage, type LiveStatus } from '../../../src/io/liveSession.ts'
 import { faultText } from '../http.ts'
 import type { ShareRecord } from '../records.ts'
-import { fromData, isLive, isSameLink } from '../shareDocs.ts'
-import { catchUp, mayStay } from './liveCatchUp.ts'
+import { catchUp, mayStay, type CatchUpHost } from './liveCatchUp.ts'
 import { LEASE_MS, NO_TRANSPORT, TIMING, admitJoin, admitStart, renew, type Admitting, type LiveCounts, type LiveDeps, type LiveTiming, type Peer, type Room } from './liveAdmit.ts'
+import { onLink, recheck, revalidate, sawLinkRead, type Linking } from './liveLink.ts'
 import { checkFrame, parseMessage, type KeptFrame } from './liveRules.ts'
 import { LIVE_COLLECTION, endSession, isRunning, readSession, sessionOf, writeFrame, type LiveSession } from './liveRecords.ts'
 import { sweepRooms } from './liveSweep.ts'
@@ -56,6 +56,17 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
   let closed = false
   const interval = setInterval(() => sweep().catch(fault), timing.sweepMs)
   interval.unref()
+  /** What the rooms have started against the store and not seen the end of, so that stopping waits for it. */
+  const inFlight = new Set<Promise<unknown>>()
+  /** Notes a piece of work against the store until it settles: it is awaited, within a bound, before the instance stops. */
+  const track = <T>(work: Promise<T>): Promise<T> => {
+    inFlight.add(work)
+    void work.then(
+      () => inFlight.delete(work),
+      () => inFlight.delete(work),
+    )
+    return work
+  }
 
   /** Sends one message, and ends a socket that has fallen too far behind to read what it was sent. */
   const say = (peer: Peer, message: LiveServerMessage): void => {
@@ -100,11 +111,11 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
     const linkSeen = new Promise<void>((resolve) => {
       sawLink = resolve
     })
-    const room: Room = { id, peers: new Set(), link: null, session: null, linkSeq: 0, linkSeen, sawLink }
+    const room: Room = { id, peers: new Set(), link: null, session: null, linkVersion: '', linkSeen, sawLink, verifiedAt: 0 }
     rooms.set(id, room)
     // Both watches deliver whole documents, so neither can be asked for a few fields: the session document is kept small.
-    room.stopLink = deps.linkDb.watch('shares', id, (data) => onLink(room, data), lost(room, 'link'))
-    room.stopSession = deps.db.watch(LIVE_COLLECTION, id, (data) => onSession(room, sessionOf(data)).catch(fault), lost(room, 'session'))
+    room.stopLink = deps.linkDb.watch('shares', id, (data, version) => onLink(linking, room, data, version), lost(room, 'link'))
+    room.stopSession = deps.db.watch(LIVE_COLLECTION, id, (data) => track(onSession(room, sessionOf(data)).catch(fault)), lost(room, 'session'))
     return room
   }
 
@@ -120,17 +131,20 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
     if (room.finishing) {
       // The room has been ended by another path. A writer's key named now may belong to a session that path could not
       // see, made after it began: that session is ended here, and an end already written is left as it is.
-      if (writeEnd && writerKey !== undefined) await endSession(deps.db, room.id, { writer: writerKey }, reason, date()).catch(fault)
+      if (writeEnd && writerKey !== undefined) await track(endSession(deps.db, room.id, { writer: writerKey }, reason, date()).catch(fault))
       return
     }
     room.finishing = reason
     counts.ended++
     const session = room.session
     if (writeEnd) {
-      if (heldKey !== undefined) await endSession(deps.db, room.id, { writer: heldKey }, reason, date()).catch(fault)
-      else if (session && session.end === undefined) await endSession(deps.db, room.id, { id: session.id }, reason, date()).catch(fault)
+      if (heldKey !== undefined) await track(endSession(deps.db, room.id, { writer: heldKey }, reason, date()).catch(fault))
+      else if (session && session.end === undefined) await track(endSession(deps.db, room.id, { id: session.id }, reason, date()).catch(fault))
     }
     for (const peer of [...room.peers]) {
+      // A socket still signing in is told nothing and left where it is: it has not proved who it is, and what the link
+      // came to is not for it. Its own admission answers by its own read, to a signed-in socket.
+      if (!peer.who) continue
       room.peers.delete(peer)
       clearTimeout(peer.authTimer)
       say(peer, { type: 'ended', reason })
@@ -150,48 +164,16 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
    * it has been renewed, nothing is ended and this instance waits to hear that.
    */
   const expireLease = async (room: Room): Promise<boolean> => {
-    const ended = await endSession(deps.db, room.id, { leaseOut: true }, 'lease', date()).catch((error: unknown) => {
+    const ended = await track(endSession(deps.db, room.id, { leaseOut: true }, 'lease', date()).catch((error: unknown) => {
       fault(error)
       return false
-    })
+    }))
     if (ended) await finish(room, 'lease', undefined, false)
     return ended
   }
 
-  /**
-   * Checks every socket in the room against the link as its watch last saw it. It needs no session the room knows of:
-   * a start whose session the watch has not yet delivered is held to the link all the same, and ended by its key.
-   * Nothing is checked before the watch has delivered at all: until then the link is not known to be anything.
-   */
-  const recheck = (room: Room): void => {
-    if (room.finishing || room.linkSeq === 0) return
-    const link = room.link
-    // Expiry cuts the session off with or without a write; a link that is gone is not the one this session was for.
-    if (!link) return endNow(room, 'link')
-    if (!isLive(link, date())) return endNow(room, 'expired')
-    for (const peer of [...room.peers]) {
-      if (!peer.who || !peer.link) continue
-      if (mayStay(hub, peer)) continue
-      const same = isSameLink(link, peer.link)
-      if (peer.role === 'writer') return endNow(room, same ? 'access' : 'link', peer.writer)
-      say(peer, { type: 'ended', reason: same ? 'access' : 'link' })
-      drop(peer, LIVE_CLOSE.forbidden)
-    }
-  }
-
-  /** The link's watch delivered: a change, its first state, or that the link is gone. Who may still be here, and when its time ends. */
-  const onLink = (room: Room, data: Record<string, unknown> | null): void => {
-    room.link = data ? fromData(room.id, data) : null
-    room.linkSeq++
-    room.sawLink()
-    clearTimeout(room.expire)
-    if (room.link) {
-      // A timer cannot wait more than a browser's int; a link that lives longer is caught by the sweep before then.
-      room.expire = setTimeout(() => endNow(room, 'expired'), Math.min(Math.max(0, room.link.expiresAt.getTime() - now()), 2 ** 31 - 1))
-      room.expire.unref()
-    }
-    recheck(room)
-  }
+  /** What the link side of the sessions works with. */
+  const linking: Linking = { deps, now, date, rooms, timing, counts, say, drop, closeRoom, endNow }
 
   /** The session changed: ended, run out, or one frame further. */
   const onSession = async (room: Room, session: LiveSession | null): Promise<void> => {
@@ -200,7 +182,7 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
     if (!room.peers.size || room.finishing) return
     // The room's first word of the session is a moment to ask every socket again who may open the link: a start that
     // was answered while the link changed, or a reader let in against a delivery since, is caught here if not before.
-    recheck(room)
+    recheck(linking, room)
     if (room.finishing) return
     const bound = [...room.peers].some((peer) => peer.who && peer.session !== '' && (session === null || peer.session === session.id))
     // No document yet is no session yet. One that was there and is gone, or one that ended, matters only to the
@@ -226,14 +208,15 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
       if (peer.session !== session.id) {
         say(peer, { type: 'ended', reason: 'owner' })
         drop(peer, LIVE_CLOSE.ended)
-      } else if (peer.role === 'reader') await catchUp(hub, room, peer, session)
+      } else if (peer.role === 'reader') await catchUp(catchUpHost, room, peer, session)
     }
   }
 
   /** Keeps one frame for the writer, one write at a time and in the order sent. */
   const frame = (peer: Peer, message: LiveFrame): void => {
-    peer.writing = peer.writing
-      .then(async () => {
+    peer.writing = track(
+      peer.writing
+        .then(async () => {
         if (!peer.room.peers.has(peer) || peer.role !== 'writer') return
         const kept = checkFrame(message, { n: peer.writtenN, baseN: peer.writtenBaseN }, peer.rate!, now())
         if (!kept.ok) return say(peer, { type: 'refused', reason: kept.reason, ...(kept.n === undefined ? {} : { n: kept.n }), ...(kept.kept === undefined ? {} : { kept: kept.kept }) })
@@ -252,16 +235,21 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
           counts.frames++
           say(peer, { type: 'ack', n: kept.n })
         } else if (written === 'gone') drop(peer, LIVE_CLOSE.forbidden)
-        // Both ends were written by the frame's own transaction, under its own condition: the room is only told.
-        else await finish(peer.room, written, undefined, false)
-      })
-      .catch(fault)
+          // Both ends were written by the frame's own transaction, under its own condition: the room is only told.
+          else await finish(peer.room, written, undefined, false)
+        })
+        .catch(fault),
+    )
   }
 
+  const catchUpHost: CatchUpHost = { deps, now, counts, timing, say, drop, revalidate: (room) => track(revalidate(linking, room)) }
+
   const hub: Admitting = {
-    deps, now, counts, timing, say, drop, recheck, endWith: endNow,
-    mayStay: (peer) => mayStay(hub, peer),
-    catchUp: (room, peer, session) => catchUp(hub, room, peer, session),
+    deps, now, counts, timing, say, drop, endWith: endNow,
+    recheck: (room) => recheck(linking, room),
+    sawLinkRead: (room, record, version) => sawLinkRead(linking, room, record, version),
+    mayStay: (peer) => mayStay(catchUpHost, peer),
+    catchUp: (room, peer, session) => track(catchUp(catchUpHost, room, peer, session)),
   }
 
   const onMessage = (peer: Peer, text: string): void => {
@@ -284,11 +272,11 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
           drop(peer, LIVE_CLOSE.unavailable)
         }
         const admission = message.type === 'start' ? admitStart(hub, peer, message) : admitJoin(hub, peer, message)
-        return void admission.then(settled, failed).catch(fault)
+        return void track(admission.then(settled, failed).catch(fault))
       }
       return drop(peer, LIVE_CLOSE.unauthorized)
     }
-    if (message.type === 'renew') return void renew(hub, peer, message.token).catch(fault)
+    if (message.type === 'renew') return void track(renew(hub, peer, message.token).catch(fault))
     if (message.type === 'frame') return peer.role === 'writer' ? frame(peer, message) : drop(peer, LIVE_CLOSE.forbidden)
     if (message.type === 'end') return peer.role === 'writer' ? endNow(peer.room, 'owner', peer.writer) : drop(peer, LIVE_CLOSE.refused)
     return drop(peer, LIVE_CLOSE.refused)
@@ -319,7 +307,7 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
       // take out more than was put in.
       const room = roomFor(id)
       const peer: Peer = {
-        id: crypto.randomUUID(), transport: NO_TRANSPORT, room, role: 'signing-in', session: '', admittedLink: 0, writtenN: 0, writtenBaseN: 0,
+        id: crypto.randomUUID(), transport: NO_TRANSPORT, room, role: 'signing-in', session: '', admittedLink: '', writtenN: 0, writtenBaseN: 0,
         writing: Promise.resolve(), sentN: 0, syncing: Promise.resolve(), admitting: false, renewWindow: 0, renews: 0, counted: true,
       }
       sockets++
@@ -348,7 +336,7 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
   /** The sweep under way, if any, so that stopping waits for it rather than pull the store from under it. */
   let sweeping: Promise<void> | undefined
   const sweep = (): Promise<void> => {
-    const run: Promise<void> = sweepRooms({ deps, now, date, rooms, say, drop, closeRoom, finish, expireLease }).finally(() => {
+    const run: Promise<void> = sweepRooms({ deps, now, date, rooms, timing, say, drop, closeRoom, finish, expireLease, revalidate: (room) => track(revalidate(linking, room)) }).finally(() => {
       if (sweeping === run) sweeping = undefined
     })
     sweeping = run
@@ -369,7 +357,7 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
         // Only a session this instance writes is ended by its stopping. Readers alone are told and let go: the session
         // they were reading is another instance's, and goes on there.
         const writer = [...room.peers].find((peer) => peer.role === 'writer' && peer.writer !== undefined)
-        if (writer) await endSession(deps.db, room.id, { writer: writer.writer }, 'shutdown', date()).catch(fault)
+        if (writer) await track(endSession(deps.db, room.id, { writer: writer.writer }, 'shutdown', date()).catch(fault))
         for (const peer of [...room.peers]) {
           room.peers.delete(peer)
           say(peer, { type: 'ended', reason: 'shutdown' })
@@ -377,6 +365,17 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
         }
         closeRoom(room)
       }
+      // What the rooms started against the store is given its moment to finish, within a bound: no client is pulled out
+      // from under a write, which the store would otherwise answer with a fault nobody holds.
+      let timer: NodeJS.Timeout | undefined
+      await Promise.race([
+        Promise.allSettled([...inFlight]),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, timing.linkReadMs)
+          timer.unref()
+        }),
+      ])
+      clearTimeout(timer)
     },
     async status(record) {
       const session = await readSession(deps.db, record.id)

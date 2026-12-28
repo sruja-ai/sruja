@@ -1,23 +1,25 @@
 import { LIVE_CLOSE, type LiveServerMessage } from '../../../src/io/liveSession.ts'
+import type { LiveCounts } from './liveAdmit.ts'
 import { faultText, isAcceptedSignIn } from '../http.ts'
 import { mayRead } from '../accessRules.ts'
 import { matchesTeam, signInIsFresh } from '../routes/reader.ts'
 import { isLive, isSameLink } from '../shareDocs.ts'
-import type { LiveCounts, LiveDeps, Peer, Room } from './liveAdmit.ts'
+import { linkFreshBoundMs, type LiveDeps, type LiveTiming, type Peer, type Room } from './liveAdmit.ts'
 import { askForSnapshot, readBase, type LiveSession } from './liveRecords.ts'
 
 /*
  * Bringing a reader up to a session, and asking whether a socket may still be here. A reader is brought up by a
  * snapshot when it is past one, then by the changes kept after it; one catch-up at a time per reader, in the order
  * asked, for two at once would each read the snapshot and each send it. Who may open the link is looked at before
- * anything is sent, against the link as its watch last saw it, where that is newer than the read that let the socket
- * in: a delivery from before the read is older than it, and cannot refuse the socket; one from after is newer, and
- * a revocation in it always wins.
+ * anything is sent, against the link as the room newest knows it, where that is a version newer than the read that let
+ * the socket in: a delivery of a version the read already saw cannot refuse the socket, however late it arrives; a
+ * revocation in a version newer than the read always wins.
  */
 
 const fault = (error: unknown) => console.error('live session fault', faultText(error))
 
 /** What the sessions give the catch-up to work with: the database, the clock, and the hub's own words and endings. */
+import { isNewer } from './liveDb.ts'
 export type CatchingUp = {
   deps: LiveDeps
   now: () => number
@@ -26,11 +28,17 @@ export type CatchingUp = {
   drop(peer: Peer, code: number): void
 }
 
-/** Whether the socket may still be here, against the link as its watch last saw it where that is newer than the read that let it in. A writer must still be the owner; a reader must still be let in. */
+/** Extra capabilities needed to catch up a reader when its room's link confirmation is overdue. */
+export type CatchUpHost = CatchingUp & {
+  timing: LiveTiming
+  revalidate(room: Room): Promise<void>
+}
+
+/** Whether the socket may still be here, against the link as the room knows it where its version is newer than the read that let the socket in. A writer must still be the owner; a reader must still be let in. */
 export function mayStay(hub: CatchingUp, peer: Peer): boolean {
   if (!peer.who || !peer.link) return false
-  // Nothing delivered since the read that let the socket in began: the read is the newest word on the link.
-  if (peer.room.linkSeq <= peer.admittedLink) return true
+  // Nothing known of the link in a version newer than the one the read that let the socket in saw: that read is still the newest word on it.
+  if (!isNewer(peer.room.linkVersion, peer.admittedLink)) return true
   const link = peer.room.link
   if (!link) return false
   const at = hub.now()
@@ -45,23 +53,33 @@ const lostTheLink = (peer: Peer): boolean => peer.room.link !== null && peer.lin
  * Brings a reader up to a session, one catch-up at a time per reader and in the order asked. Nothing is sent to a
  * socket that has gone, or that may no longer open the link: that one is told and closed instead.
  */
-export function catchUp(hub: CatchingUp, room: Room, peer: Peer, session: LiveSession): Promise<void> {
+export function catchUp(hub: CatchUpHost, room: Room, peer: Peer, session: LiveSession): Promise<void> {
   const run = peer.syncing.then(() => catchUpNow(hub, room, peer, session))
   peer.syncing = run.catch(() => {})
   return run
 }
 
-async function catchUpNow(hub: CatchingUp, room: Room, peer: Peer, session: LiveSession): Promise<void> {
+async function catchUpNow(hub: CatchUpHost, room: Room, peer: Peer, session: LiveSession): Promise<void> {
   const here = () => room.peers.has(peer) && peer.session === session.id && room.finishing === undefined
-  // Who may open the link is looked at again before anything is sent: a removal the watch has seen counts at once.
-  const still = () => {
+  const bound = linkFreshBoundMs(hub.timing)
+  // Who may open the link is looked at again before anything is sent: a removal the watch has seen counts at once,
+  // and if the room's link confirmation is overdue past the sweep bound, confirm with a fresh read first.
+  const fresh = async () => {
     if (!here()) return false
+    if (hub.now() - room.verifiedAt >= bound) {
+      await hub.revalidate(room)
+      if (!here() || hub.now() - room.verifiedAt >= bound) return false
+    }
+    return true
+  }
+  const still = async () => {
+    if (!(await fresh())) return false
     if (mayStay(hub, peer)) return true
     hub.say(peer, { type: 'ended', reason: lostTheLink(peer) ? 'link' : 'access' })
     hub.drop(peer, LIVE_CLOSE.forbidden)
     return false
   }
-  if (!still()) return
+  if (!(await still())) return
   if (session.baseN > peer.sentN) {
     if (!room.base || room.base.n !== session.baseN) {
       // Read once per snapshot per instance, whatever the readers.
@@ -71,7 +89,7 @@ async function catchUpNow(hub: CatchingUp, room: Room, peer: Peer, session: Live
       room.base = base
     }
     if (room.base.n <= peer.sentN) return
-    if (!still()) return
+    if (!(await still())) return
     hub.say(peer, { type: 'snapshot', session: session.id, n: room.base.n, diagram: room.base.diagram })
     peer.sentN = room.base.n
   }
@@ -84,7 +102,7 @@ async function catchUpNow(hub: CatchingUp, room: Room, peer: Peer, session: Live
   }
   for (const frame of session.recent) {
     if (frame.n <= peer.sentN) continue
-    if (!still()) return
+    if (!(await still())) return
     hub.say(peer, { type: 'changes', session: session.id, n: frame.n, changes: frame.changes })
     peer.sentN = frame.n
   }

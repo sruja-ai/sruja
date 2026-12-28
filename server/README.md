@@ -549,12 +549,31 @@ more before anything is sent to them: a reader removed while the join was under 
 anonymous or sealed link has no session. The time the link was made (`linkMadeAt`) names the exact link, as every change
 to a link does: a link made again under the id is another one, and the old session is nothing on it.
 
-Reads and watches are reconciled by age, not by trust. A read is the newest word on the link until the link's watch
-delivers after that read began: what the watch said before is older than the read and cannot refuse a reader the read
-has just let in, so a reader newly invited is not turned away on a stale delivery. What the watch says after is newer,
-and a revocation in it always wins over a grant the read holds. Before the first read of a start or a join, the service
-waits up to two seconds for the watch to deliver at all, so that a delivery arriving during the read is a change and not
-the state the read already saw.
+Reads and watches are reconciled by the store's own version of the link, never by which arrived first. Every read and
+every delivery carries the version it saw: the document's time of update, or the time of the read where there is no
+document. A socket keeps the version of the read that let it in, and a delivery is applied to it only where that
+version is newer, so a delivery held up on the way cannot refuse a reader the read has just let in, while a revocation
+written after the read always wins. The room keeps the newest version it has seen from either side and ignores anything
+older. A socket is not admitted until the link's watch has delivered at all, within two seconds; past that the socket is
+closed with 4010 `unavailable`, since nothing about the link could be checked against a watch that may be one that
+never speaks.
+
+A link's watch can also stall without a word, and the session's stream go on. So the service bounds how old its word on
+the link may stand: every thirty seconds (`linkFreshMs`) the sweep (which runs every five seconds, `sweepMs`) reads the
+link's access once more for each room with a signed-in socket in it, on every instance, and checks every socket in the
+room against what it reads. One read is outstanding for a room at most, shared by concurrent callers, and it is given
+five seconds (`linkReadMs`); where it fails or does not come back, the room cannot vouch for anyone in it and is ended
+(`fault`), without ending the session in the store on a reader-only instance. If a room's word somehow grows older
+than the full bound (`linkFreshMs + sweepMs + linkReadMs`, 40 seconds), catch-up refuses to send further frames until a
+fresh read confirms access. So a revocation is noticed at once where the watch is alive, and otherwise within at most
+40 seconds (`30 s + 5 s + 5 s`). On the normal path this is the sweep's work, never a frame's: it costs one read of a
+few kilobytes per room per instance every thirty seconds.
+
+A socket that has not signed in is told nothing of the link, so a missing link and an existing link behave identically
+before sign-in (no messages, closed with 4001 when the sign-in window expires or the token is invalid). When the link
+stops, or the room ends for any reason, only sockets that have proved who they are are told; one still signing in is
+left to its own admission, which reads the link once it has signed in and answers as it would to any signed-in socket:
+4004 where the link is not there.
 
 **The socket.** `wss://<service>/s/<name>/live`, opened from a page in `ALLOWED_ORIGINS`. Anything else is refused with
 403 before the handshake, since a socket has no CORS to lean on. A browser cannot put a header on a socket, so the
@@ -650,8 +669,9 @@ transaction as the end.
 
 **Cost.** A join is one token check, two reads in one round trip (the session and its snapshot), two more of the link
 to ask again who may open it, and the two watches per link per instance. A frame is one transaction on the writer's
-instance (one read, one write) and one listener delivery on each other instance. Measured on the emulator with two
-instances and forty frames: 3 ms at the median and at the 95th percentile from the owner's socket to a reader on the
+instance (one read, one write) and one listener delivery on each other instance. Besides these, each room with a socket
+in it costs one read of the link's access per instance every thirty seconds, as above. Measured on the emulator with
+two instances and forty frames: 3 ms at the median and at the 95th percentile from the owner's socket to a reader on the
 other instance, exactly one delivery per frame on the reader's instance, and no read of the snapshot after the join. The
 emulator is one machine; production adds Firestore's round trip, which is to be measured before any rollout.
 

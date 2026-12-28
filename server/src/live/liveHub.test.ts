@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { LIVE_CLOSE, LIVE_LIMITS, type LiveRefusal } from '../../../src/io/liveSession.ts'
-import { DIAGRAM, ORIGIN, SNAPSHOT, liveWorld, rawConnect, rawUpgrade, settle, waitFor, type LiveWorld } from '../../test/liveWorld.ts'
+import { DIAGRAM, ORIGIN, SNAPSHOT, liveWorld, openSocket, rawConnect, rawUpgrade, settle, waitFor, type LiveWorld } from '../../test/liveWorld.ts'
 
 /*
  * A live session over real sockets on this machine: who may start one, who may join, and what ends it. The service
@@ -698,8 +698,9 @@ describe('what the recheck found', () => {
     await waitFor(() => commit.asked >= 1)
     await handOver()
     commit.release()
-    expect(await owner.next('ended')).toEqual({ type: 'ended', reason: 'access' })
-    expect((await owner.closed).code).toBe(LIVE_CLOSE.ended)
+    // Refused before it was admitted, the socket is closed with the refusal and told nothing else.
+    expect((await owner.closed).code).toBe(LIVE_CLOSE.forbidden)
+    expect(owner.messages).toEqual([])
     expect(await sessionDoc()).toMatchObject({ end: 'access', ownerUid: 'ana' })
     expect(world.hubs[0]!.size()).toBe(0)
     const next = await start('ben')
@@ -716,22 +717,32 @@ describe('what the recheck found', () => {
     await waitFor(() => commit.asked >= 1)
     expect((await world.call('ana', 'DELETE')).status).toBe(204)
     commit.release()
-    expect(await owner.next('ended')).toEqual({ type: 'ended', reason: 'link' })
+    expect((await owner.closed).code).toBe(LIVE_CLOSE.unknown)
+    expect(owner.messages).toEqual([])
     expect(await sessionDoc()).toMatchObject({ end: 'link' })
     expect(await world.call('ana', 'GET', '/live')).toEqual({ status: 404, body: { error: 'none' } })
   })
 
-  it('asks the writer again when the link’s watch first speaks, after `started`: a change of hands since the reads ends the session', async () => {
-    // The link's watch is delayed from the start: the room hears nothing of the link until released.
+  it('closes a start as unavailable while the link’s watch has not spoken, and admits it once it has', async () => {
+    // The link's watch is delayed from before the socket: nothing can be checked against it, and the service will not
+    // have a session on a read alone. A watch that has not spoken may be one that never will.
     world.linkDb.held.add(linkKey())
     const owner = await start('ana')
-    expect((await owner.next('started')).type).toBe('started')
-    await handOver()
+    expect((await owner.closed).code).toBe(LIVE_CLOSE.unavailable)
+    expect(await sessionDoc()).toBeUndefined()
     world.linkDb.release(linkKey())
-    expect(await owner.next('ended')).toEqual({ type: 'ended', reason: 'access' })
-    expect(await sessionDoc()).toMatchObject({ end: 'access' })
-    const next = await start('ben')
+    const next = await start('ana')
     expect((await next.next('started')).type).toBe('started')
+    next.send({ type: 'end' })
+    expect(await next.next('ended')).toEqual({ type: 'ended', reason: 'owner' })
+    // A join is held to the same: in a room whose watch has not spoken, it is not answered even with "no session".
+    // The room ended above is gone with its watch; the next socket makes a room, whose watch is the first on the link.
+    world.linkDb.held.add(`${linkKey()}#0`)
+    const late = world.connect('ben')
+    await late.opened
+    late.join(world.madeAt)
+    expect((await late.closed).code).toBe(LIVE_CLOSE.unavailable)
+    expect(late.messages).toEqual([])
   })
 
   it('ends the session by its writer’s key when the link changes hands after `started`, before the watch has told the room of the session', async () => {
@@ -932,5 +943,297 @@ describe('what the preserved fixes add', () => {
     owner.send({ type: 'frame', n: 2, changes: [{ op: 'move', layout: { a: { x: 2, y: 2, w: 200, h: 64 } } }] })
     expect(await owner.next('ack')).toEqual({ type: 'ack', n: 2 })
     expect((await reader.next('changes')).n).toBe(2)
+  })
+})
+
+describe('what the fourth review found', () => {
+  let world: LiveWorld
+  afterEach(async () => {
+    await world?.close()
+  })
+  const linkKey = () => `shares/${world.id}`
+  const sessionKey = () => `liveSessions/${world.id}`
+  const stored = async () => (await world.db.collection('liveSessions').doc(world.id).get()).data?.()
+  const move = (n: number) => ({ type: 'frame' as const, n, changes: [{ op: 'move' as const, layout: { a: { x: n, y: n, w: 200, h: 64 } } }] })
+  const startedWithSnapshot = async (instance = 0) => {
+    const owner = world.connect('ana', instance)
+    await owner.opened
+    owner.start(world.madeAt)
+    await owner.next('started')
+    owner.send({ type: 'frame', n: 1, snapshot: SNAPSHOT })
+    await owner.next('ack')
+    return owner
+  }
+  const joinedReader = async (instance = 0) => {
+    const reader = world.connect('ben', instance)
+    await reader.opened
+    reader.join(world.madeAt)
+    await reader.next('joined')
+    await reader.next('snapshot')
+    return reader
+  }
+
+  it('reads the link again for a room whose watch has gone silent, so a removal it never said still ends the reader', async () => {
+    world = await liveWorld('named', { instances: 2 })
+    const owner = await startedWithSnapshot(0)
+    const reader = await joinedReader(1)
+    // The reader's instance hears nothing more of the link: its watch has stalled without a word, and no error comes.
+    world.linkDb.held.add(`${linkKey()}#1`)
+    expect((await world.access('ana', { action: 'remove-reader', email: 'ben@example.org' })).status).toBe(200)
+    // The session itself still flows to that instance, as a session's watch and a link's watch are two streams.
+    owner.send(move(2))
+    await owner.next('ack')
+    expect((await reader.next('changes')).n).toBe(2)
+    expect(world.hubs[1]!.size()).toBe(1)
+    const fresh = world.timing.linkFreshMs!
+    // Not before the room's word on the link is as old as the service allows: that interval is the most a revocation the
+    // watch failed to say can go unnoticed, and it is the sweep's to keep.
+    world.wait(fresh - 1)
+    await world.hubs[1]!.sweep()
+    expect(world.hubs[1]!.size()).toBe(1)
+    expect(reader.messages).toEqual([])
+    // Then the sweep reads the link once for everyone in the room, and the reader is closed on what it says.
+    world.wait(1)
+    await world.hubs[1]!.sweep()
+    expect(await reader.next('ended')).toEqual({ type: 'ended', reason: 'access' })
+    expect((await reader.closed).code).toBe(LIVE_CLOSE.forbidden)
+    expect(world.hubs[1]!.size()).toBe(0)
+    // The owner's instance, whose watch did speak, was never in doubt.
+    expect(world.hubs[0]!.size()).toBe(1)
+    expect(await stored()).not.toHaveProperty('end')
+  })
+
+  it('ends a room whose link cannot be read again in time, with one read outstanding at most', async () => {
+    world = await liveWorld('named')
+    const owner = await startedWithSnapshot()
+    const read = world.linkDb.holdReadsOf(linkKey(), 'summary')
+    world.wait(world.timing.linkFreshMs!)
+    // The sweep's read is held in flight. A second sweep while it is does not start another.
+    const sweeping = world.hubs[0]!.sweep()
+    await waitFor(() => read.asked >= 1)
+    await world.hubs[0]!.sweep()
+    expect(read.asked).toBe(1)
+    await sweeping
+    // Past the bound, the room cannot vouch for anyone in it, and is ended rather than go on delivering.
+    expect(await owner.next('ended')).toEqual({ type: 'ended', reason: 'fault' })
+    expect((await owner.closed).code).toBe(LIVE_CLOSE.ended)
+    expect(await stored()).toMatchObject({ end: 'fault' })
+    read.release()
+  })
+
+  it('ends a room whose link cannot be read again at all', async () => {
+    world = await liveWorld('named')
+    const owner = await startedWithSnapshot()
+    const reader = await joinedReader()
+    world.linkDb.failNextRead()
+    world.wait(world.timing.linkFreshMs!)
+    await world.hubs[0]!.sweep()
+    expect(await reader.next('ended')).toEqual({ type: 'ended', reason: 'fault' })
+    expect(await owner.next('ended')).toEqual({ type: 'ended', reason: 'fault' })
+    expect(await stored()).toMatchObject({ end: 'fault' })
+  })
+
+  it('ignores a delivery of the link older than the read that let a reader in, however late it arrives', async () => {
+    world = await liveWorld('named')
+    const owner = await startedWithSnapshot()
+    // What the link was before the invite: cat not yet a reader.
+    const before = world.linkDb.snapshotOf(linkKey())!
+    // The invite's own delivery is held up, and a join reads past it.
+    world.linkDb.held.add(linkKey())
+    await world.addReader('cat')
+    const cat = world.connect('cat')
+    await cat.opened
+    cat.join(world.madeAt)
+    expect(await cat.next('joined')).toMatchObject({ type: 'joined', n: 1 })
+    await cat.next('snapshot')
+    // The held delivery arrives, no newer than the read; then one older still, from before the invite.
+    world.linkDb.release(linkKey())
+    world.linkDb.deliverSnapshot(linkKey(), 0, before)
+    await settle()
+    expect(world.hubs[0]!.size()).toBe(2)
+    owner.send(move(2))
+    await owner.next('ack')
+    expect((await cat.next('changes')).n).toBe(2)
+    // A revocation written after the read is not missed for all that: it is newer, and ends the reader.
+    expect((await world.access('ana', { action: 'remove-reader', email: 'cat@example.org' })).status).toBe(200)
+    expect(await cat.next('ended')).toEqual({ type: 'ended', reason: 'access' })
+  })
+
+  it('tells a socket that has not signed in nothing of the link, and one that has only what it is allowed to know', async () => {
+    world = await liveWorld('named')
+    const owner = await startedWithSnapshot()
+    const reader = await joinedReader()
+    // A socket that has said nothing yet: no sign-in, so no claim on the link.
+    const silent = world.connect('ben')
+    await silent.opened
+    expect((await world.call('ana', 'DELETE')).status).toBe(204)
+    expect(await reader.next('ended')).toEqual({ type: 'ended', reason: 'link' })
+    expect(await owner.next('ended')).toEqual({ type: 'ended', reason: 'link' })
+    await settle()
+    expect(silent.messages).toEqual([])
+    expect(world.hubs[0]!.sockets()).toBe(1)
+    // It signs in now, and is told then, as any signed-in socket is: the link is not there.
+    silent.join(world.madeAt)
+    expect((await silent.closed).code).toBe(LIVE_CLOSE.unknown)
+    expect(silent.messages).toEqual([])
+    // A token that does not verify is refused before anything is read of the link, whoever asks.
+    const bad = world.connect('nobody')
+    await bad.opened
+    bad.join(world.madeAt)
+    expect((await bad.closed).code).toBe(LIVE_CLOSE.unauthorized)
+    expect(bad.messages).toEqual([])
+  })
+
+  it('undoes a start whose answer was lost, by the writer’s key, so the session left behind holds nothing', async () => {
+    world = await liveWorld('named')
+    // The session is written, and kept; only its answer is lost.
+    world.db.loseNextCommitResponseOf(sessionKey())
+    const owner = world.connect('ana')
+    await owner.opened
+    owner.start(world.madeAt)
+    expect((await owner.closed).code).toBe(LIVE_CLOSE.unavailable)
+    expect(await stored()).toMatchObject({ end: 'owner', n: 0 })
+    expect(world.hubs[0]!.size()).toBe(0)
+    // The next start is not held against the one that was undone.
+    const next = await startedWithSnapshot()
+    expect(next.messages).toEqual([])
+    expect(await stored()).toMatchObject({ n: 1 })
+    expect(await stored()).not.toHaveProperty('end')
+  })
+
+  it('does not reset freshness on a stale watch delivery, so a silent removal is still caught on schedule', async () => {
+    world = await liveWorld('named', { instances: 2 })
+    const owner = await startedWithSnapshot(0)
+    const reader = await joinedReader(1)
+    const older = world.linkDb.snapshotOf(linkKey())!
+    // The reader's watch stalls silently before the removal.
+    world.linkDb.held.add(`${linkKey()}#1`)
+    expect((await world.access('ana', { action: 'remove-reader', email: 'ben@example.org' })).status).toBe(200)
+    // Even if an old cached delivery arrives midway through the window, it must not extend freshness.
+    world.wait(world.timing.linkFreshMs! / 2)
+    world.linkDb.deliverSnapshot(linkKey(), 1, older)
+    world.wait(world.timing.linkFreshMs! / 2)
+    await world.hubs[1]!.sweep()
+    expect(await reader.next('ended')).toEqual({ type: 'ended', reason: 'access' })
+    expect((await reader.closed).code).toBe(LIVE_CLOSE.forbidden)
+    expect(world.hubs[1]!.size()).toBe(0)
+    expect(world.hubs[0]!.size()).toBe(1)
+    owner.send(move(2))
+    expect(await owner.next('ack')).toEqual({ type: 'ack', n: 2 })
+  })
+
+  it('refuses to send frames past the hard freshness bound without a sweep, confirming access first', async () => {
+    world = await liveWorld('named', { instances: 2, timing: { linkFreshMs: 30_000, sweepMs: 5_000, linkReadMs: 5_000 } })
+    const owner = await startedWithSnapshot(0)
+    const reader = await joinedReader(1)
+    world.linkDb.held.add(`${linkKey()}#1`)
+    expect((await world.access('ana', { action: 'remove-reader', email: 'ben@example.org' })).status).toBe(200)
+    // 80 simulated seconds pass with no sweep; catch-up must revalidate before sending the frame.
+    world.wait(80_000)
+    owner.send(move(2))
+    expect(await owner.next('ack')).toEqual({ type: 'ack', n: 2 })
+    expect(await reader.next('ended')).toEqual({ type: 'ended', reason: 'access' })
+    expect((await reader.closed).code).toBe(LIVE_CLOSE.forbidden)
+    expect(reader.messages.filter((one) => one.type === 'changes')).toEqual([])
+  })
+
+  it('closes only its readers without ending the session in the store when a reader-only instance fails to revalidate', async () => {
+    world = await liveWorld('named', { instances: 2 })
+    const owner = await startedWithSnapshot(0)
+    const reader = await joinedReader(1)
+    world.linkDb.failNextRead()
+    world.wait(world.timing.linkFreshMs!)
+    await world.hubs[1]!.sweep()
+    expect(await reader.next('ended')).toEqual({ type: 'ended', reason: 'fault' })
+    expect((await reader.closed).code).toBe(LIVE_CLOSE.ended)
+    expect(await stored()).not.toHaveProperty('end')
+    expect(world.hubs[0]!.size()).toBe(1)
+    owner.send(move(2))
+    expect(await owner.next('ack')).toEqual({ type: 'ack', n: 2 })
+    expect(await stored()).toMatchObject({ n: 2 })
+  })
+
+  it('confirms with a fresh read when a watch delivery has no version', async () => {
+    world = await liveWorld('named')
+    await startedWithSnapshot()
+    const reader = await joinedReader()
+    world.linkDb.held.add(linkKey())
+    expect((await world.access('ana', { action: 'remove-reader', email: 'ben@example.org' })).status).toBe(200)
+    // An unversioned delivery must not be ignored; it triggers a fresh read that revokes the removed reader.
+    world.linkDb.deliverSnapshot(linkKey(), 0, { data: null, version: '' })
+    expect(await reader.next('ended')).toEqual({ type: 'ended', reason: 'access' })
+    expect((await reader.closed).code).toBe(LIVE_CLOSE.forbidden)
+  })
+
+  it('makes a never-existed link and an existing link indistinguishable before sign-in', async () => {
+    world = await liveWorld('named', { timing: { authMs: 400 } })
+    const missingId = 'missing000000001'
+    const openRaw = (id: string) => {
+      const socket = openSocket(`ws://127.0.0.1:${world.port(0)}/s/${id}/live`, ORIGIN)
+      const messages: string[] = []
+      let closedAt: number | undefined
+      const closed = new Promise<number>((resolve) => {
+        socket.onclose = (event) => {
+          closedAt = event.code
+          resolve(event.code)
+        }
+      })
+      const opened = new Promise<void>((resolve, reject) => {
+        socket.onopen = () => resolve()
+        socket.onerror = () => reject(new Error('socket refused'))
+      })
+      socket.onmessage = (event) => messages.push(String(event.data))
+      return { socket, messages, closed, opened, get closedAt() { return closedAt } }
+    }
+    const missing = openRaw(missingId)
+    const existing = openRaw(world.id)
+    await Promise.all([missing.opened, existing.opened])
+    // Wait until the link watch has delivered for both IDs.
+    await waitFor(() => (world.linkDb.deliveries.get(`shares/${missingId}`) ?? 0) >= 1 && (world.linkDb.deliveries.get(linkKey()) ?? 0) >= 1)
+    expect(missing.messages).toEqual([])
+    expect(existing.messages).toEqual([])
+    expect(missing.closedAt).toBeUndefined()
+    expect(existing.closedAt).toBeUndefined()
+    expect(await missing.closed).toBe(LIVE_CLOSE.unauthorized)
+    expect(await existing.closed).toBe(LIVE_CLOSE.unauthorized)
+    expect(missing.messages).toEqual([])
+    expect(existing.messages).toEqual([])
+
+    // After a valid sign-in, a missing link closes with 4004 and no messages.
+    const signedMissing = openRaw(missingId)
+    await signedMissing.opened
+    signedMissing.socket.send(JSON.stringify({ type: 'join', token: 'ben', linkMadeAt: world.madeAt }))
+    expect(await signedMissing.closed).toBe(LIVE_CLOSE.unknown)
+    expect(signedMissing.messages).toEqual([])
+  })
+
+  it('does not let a second client’s failed start end or take over an existing live session', async () => {
+    world = await liveWorld('named')
+    const owner = await startedWithSnapshot()
+    const live = (await stored())!
+    world.db.failNextWrite()
+    const second = world.connect('ana')
+    await second.opened
+    second.start(world.madeAt)
+    expect((await second.closed).code).toBe(LIVE_CLOSE.unavailable)
+    expect(await stored()).toMatchObject({ id: live.id, writer: live.writer, n: 1 })
+    expect(await stored()).not.toHaveProperty('end')
+    owner.send(move(2))
+    expect(await owner.next('ack')).toEqual({ type: 'ack', n: 2 })
+  })
+
+  it('undoes a start if the room finishes while startSession is in flight', async () => {
+    world = await liveWorld('named')
+    const commit = world.db.holdCommitsOf(sessionKey())
+    const owner = world.connect('ana')
+    await owner.opened
+    owner.start(world.madeAt)
+    await waitFor(() => commit.asked >= 1)
+    // Lose the room's link watch while startSession is committing; finish marks room.finishing before the commit returns.
+    world.linkDb.failWatch('shares', world.id)
+    commit.release()
+    expect((await owner.closed).code).toBe(LIVE_CLOSE.unavailable)
+    expect(await stored()).toMatchObject({ end: 'fault' })
+    expect(world.hubs[0]!.size()).toBe(0)
   })
 })

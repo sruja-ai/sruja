@@ -123,8 +123,9 @@ export const settle = (ms = 60) => new Promise<void>((resolve) => setTimeout(res
 export type LiveWorldOptions = { instances?: number; timing?: Partial<LiveTiming>; flag?: boolean }
 
 export async function liveWorld(audience: 'named' | 'workspace' = 'named', { instances = 1, timing, flag = true }: LiveWorldOptions = {}) {
-  // A watch the test delays is waited for only a moment, so a test does not sit near the timeout of its messages.
-  const waits: Partial<LiveTiming> = { linkWaitMs: 300, ...timing }
+  // A watch the test delays is waited for only a moment, a room's word on the link grows old within it, and a read is
+  // given only a moment to come back: so no test sits near the timeout of its messages.
+  const waits: Partial<LiveTiming> = { linkWaitMs: 300, linkFreshMs: 300, linkReadMs: 300, ...timing }
   let at = START
   const id = `live${String(100000000000 + linksMade++)}`
   // The links where the records keep them, and the sessions in a store of their own: as the running service keeps them apart.
@@ -212,7 +213,7 @@ export async function liveWorld(audience: 'named' | 'workspace' = 'named', { ins
     await Promise.all(hubs.map((hub) => hub.close()))
     await Promise.all(servers.map((server) => new Promise<void>((resolve) => server.close(() => resolve()))))
   }
-  return { id, db, linkDb, records, env, hubs, servers, people, verified, signUp, holdSignIns, call, config, access, publish, addReader, madeAt, connect, port, sweep, close, wait: (ms: number) => { at += ms }, now: () => at }
+  return { id, db, linkDb, records, env, hubs, servers, people, verified, signUp, holdSignIns, call, config, access, publish, addReader, madeAt, connect, port, sweep, close, timing: waits, wait: (ms: number) => { at += ms }, now: () => at }
 }
 
 export type LiveWorld = Awaited<ReturnType<typeof liveWorld>>

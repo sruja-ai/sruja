@@ -5,7 +5,7 @@ import { matchesTeam, mayOpen, signInIsFresh } from '../routes/reader.ts'
 import { isSameLink } from '../shareDocs.ts'
 import type { LiveDb } from './liveDb.ts'
 import { FrameRate } from './liveRules.ts'
-import { endSession, isRunning, readSession, startSession, type LiveSession } from './liveRecords.ts'
+import { endSession, isRunning, readLink, readSession, startSession, type LiveSession } from './liveRecords.ts'
 import type { LiveTransport } from './ws.ts'
 
 /*
@@ -20,11 +20,15 @@ import type { LiveTransport } from './ws.ts'
  * is ended at once, a start reads the link once more after its session is made and ends it unless the owner still holds
  * the link, and a reader is asked once more who may open the link before anything is sent to it.
  *
- * Reads and watches are reconciled by age, not by trust. A read is taken to be the newest word on the link until the
- * link's watch delivers after that read began; what the watch said before is older than the read and cannot overrule
- * it, so a reader newly invited is not refused on a stale delivery. What it says after is newer, and a revocation in it
- * always wins. Before the first read, the admission waits a moment for the watch's first delivery, so that a delivery
- * arriving during the read is a change and not the state the read already saw.
+ * Reads and watches are reconciled by the store's own version of the link, never by which arrived first. Every read
+ * and every delivery carries the version it saw. A socket keeps the version of the read that let it in, and a delivery
+ * is applied to it only where that version is newer: one held up on the way, older than the read, cannot refuse a
+ * reader the read has just let in, while a revocation written after the read always wins. The room keeps the newest
+ * version it has seen from either side and ignores anything older.
+ *
+ * A watch can also stall without a word. So a socket is not admitted until the link's watch has delivered at all, within
+ * a bound, and the room's word on the link is read again by the sweep every so often, to be told what the watch may have
+ * failed to say.
  */
 
 export type LiveTiming = {
@@ -33,11 +37,18 @@ export type LiveTiming = {
   pingMs: number
   idleMs: number
   closeGraceMs: number
-  /** How long a start or a join waits for the link's watch to deliver at all before it goes by its read alone. */
+  /** How long a start or a join waits for the link's watch to deliver at all. Past it the socket is closed, not admitted on a read alone. */
   linkWaitMs: number
+  /** How long a room's word on the link may stand before the sweep reads it again for everyone in the room: the most a revocation the watch failed to say can go unnoticed. */
+  linkFreshMs: number
+  /** How long that read may take. Past it the room cannot vouch for anyone in it, and is ended. */
+  linkReadMs: number
 }
 
-export const TIMING: LiveTiming = { authMs: LIVE_AUTH_SECONDS * 1000, sweepMs: 5000, pingMs: 20_000, idleMs: 60_000, closeGraceMs: 1000, linkWaitMs: 2000 }
+/** Maximum delay between a revocation and closing a reader when the link watch goes silent. */
+export const linkFreshBoundMs = (timing: LiveTiming): number => timing.linkFreshMs + timing.sweepMs + timing.linkReadMs
+
+export const TIMING: LiveTiming = { authMs: LIVE_AUTH_SECONDS * 1000, sweepMs: 5000, pingMs: 20_000, idleMs: 60_000, closeGraceMs: 1000, linkWaitMs: 2000, linkFreshMs: 30_000, linkReadMs: 5000 }
 export const LEASE_MS = LIVE_LIMITS.leaseSeconds * 1000
 /** A renew asks Firebase about the token, so a socket may ask only so often. */
 const RENEW_WINDOW_MS = 5000
@@ -55,8 +66,8 @@ export type Peer = {
   link?: ShareRecord
   who?: Who
   session: string
-  /** How many times the link's watch had delivered when the read that let this socket in began: a delivery up to it is older than that read. */
-  admittedLink: number
+  /** The version of the link that the read letting this socket in saw: a delivery no newer than it says nothing that read did not. */
+  admittedLink: string
   /** The writer alone: the key it writes with, and the last numbers it had kept. */
   writer?: string
   writtenN: number
@@ -81,13 +92,17 @@ export type Peer = {
 export type Room = {
   id: string
   peers: Set<Peer>
-  /** The link and the session as their watches last saw them. */
+  /** The link as its newest known version has it, from a delivery or a read, and the session as its watch last saw it. */
   link: ShareRecord | null
   session: LiveSession | null
-  /** How many times the link's watch has delivered, and the promise that resolves when first it does. */
-  linkSeq: number
+  /** The newest version of the link the room has seen, from either side, and the promise that resolves when the watch first delivers. */
+  linkVersion: string
   linkSeen: Promise<void>
   sawLink: () => void
+  /** When the link was last confirmed, by a delivery or by a read: the sweep reads it again once that grows old. */
+  verifiedAt: number
+  /** The in-flight link revalidation read, if any, so concurrent callers share one read. */
+  revalidating?: Promise<void>
   /** The snapshot as last read, once per snapshot per instance. */
   base?: { n: number; diagram: unknown }
   askedFor?: number
@@ -123,6 +138,8 @@ export type Admitting = {
   drop(peer: Peer, code: number): void
   /** Ends the room's session and every socket in it, by the writer's key where one is named: for a start the link will not have. */
   endWith(room: Room, reason: LiveEnd, writerKey?: string): void
+  /** Tells the room what a read of the link saw, with its version: the room keeps the newest it knows, and checks everyone in it against it. */
+  sawLinkRead(room: Room, record: ShareRecord | null, version: string): void
   /** Whether the socket may still be here, against the link as its watch last saw it: newer than any read. */
   mayStay(peer: Peer): boolean
   /** Checks every socket in the room against the link as it is now. */
@@ -143,37 +160,48 @@ export async function signedIn(deps: LiveDeps, token: string): Promise<Who | num
   return who
 }
 
-/** The team link the socket was opened for, read without its diagram, or the code to close with. */
-export async function linkOf(deps: LiveDeps, now: () => number, id: string, who: Who, linkMadeAt: string): Promise<ShareRecord | number> {
-  const record = await deps.records.get(id, 'summary')
-  if (!record || record.mode !== 'team' || record.expiresAt.getTime() <= now()) return LIVE_CLOSE.unknown
-  if (!signInIsFresh(who, now())) return LIVE_CLOSE.unauthorized
-  // The time the link was made names the exact link, as every change to a link does: one made again under the id is another.
-  if (Date.parse(linkMadeAt) !== record.createdAt.getTime()) return LIVE_CLOSE.unknown
-  if (!matchesTeam(record, who, now())) return LIVE_CLOSE.forbidden
-  return record
-}
-
-/** Binds the socket to the link as read and to its session. `readBefore` is the watch count when that read began. */
-const admit = (peer: Peer, who: Who, record: ShareRecord, session: string, readBefore: number): void => {
+/** Binds the socket to the link as read, to its session, and to the version of the link that read saw. */
+const admit = (peer: Peer, who: Who, record: ShareRecord, session: string, version: string): void => {
   clearTimeout(peer.authTimer)
   peer.authTimer = undefined
   peer.who = who
   peer.link = record
   peer.session = session
-  peer.admittedLink = readBefore
+  peer.admittedLink = version
   peer.tokenExp = who.tokenExp === undefined ? undefined : who.tokenExp * 1000
 }
 
-/** Waits for the link's watch to deliver at all, so a read is never set against a state older than itself; not for longer than the service can wait. */
-async function linkSettled(room: Room, timing: LiveTiming): Promise<void> {
+/**
+ * Waits for the link's watch to deliver at all, and says whether it did. A socket is not admitted until then: nothing
+ * about the link could be checked against the watch, and a watch that has not spoken may be one that never will.
+ */
+async function linkSettled(room: Room, timing: LiveTiming): Promise<boolean> {
   let timer: NodeJS.Timeout | undefined
-  const late = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, timing.linkWaitMs)
+  const late = new Promise<false>((resolve) => {
+    timer = setTimeout(() => resolve(false), timing.linkWaitMs)
     timer.unref()
   })
-  await Promise.race([room.linkSeen, late])
+  const spoken = await Promise.race([room.linkSeen.then(() => true), late])
   clearTimeout(timer)
+  return spoken
+}
+
+/** What a read of the link for a socket came to: the link and its version, or the code to close the socket with. */
+type LinkFor = { record: ShareRecord; version: string } | number
+
+/**
+ * Reads the link for a socket and tells its room, which is the newest word on the link there until more is delivered.
+ * Then the checks every admission makes, answered with the code to close the socket with where one fails.
+ */
+async function linkFor(hub: Admitting, room: Room, who: Who, linkMadeAt: string): Promise<LinkFor> {
+  const { record, version } = await readLink(hub.deps.linkDb, room.id)
+  hub.sawLinkRead(room, record, version)
+  if (!record || record.mode !== 'team' || record.expiresAt.getTime() <= hub.now()) return LIVE_CLOSE.unknown
+  if (!signInIsFresh(who, hub.now())) return LIVE_CLOSE.unauthorized
+  // The time the link was made names the exact link, as every change to a link does: one made again under the id is another.
+  if (Date.parse(linkMadeAt) !== record.createdAt.getTime()) return LIVE_CLOSE.unknown
+  if (!matchesTeam(record, who, hub.now())) return LIVE_CLOSE.forbidden
+  return { record, version }
 }
 
 /** The owner begins the session of the link: no other writer may hold one that is running. */
@@ -184,38 +212,53 @@ export async function admitStart(hub: Admitting, peer: Peer, message: LiveStart)
   const who = await signedIn(deps, message.token)
   if (!held()) return
   if (typeof who === 'number') return hub.drop(peer, who)
-  await linkSettled(room, hub.timing)
+  if (!(await linkSettled(room, hub.timing))) return hub.drop(peer, LIVE_CLOSE.unavailable)
   if (!held()) return
-  const record = await linkOf(deps, now, room.id, who, message.linkMadeAt)
+  const first = await linkFor(hub, room, who, message.linkMadeAt)
   if (!held()) return
-  if (typeof record === 'number') return hub.drop(peer, record)
-  if (record.ownerUid !== who.uid || !(await mayOpen(deps.records, record, who, now()))) return hub.drop(peer, LIVE_CLOSE.forbidden)
+  if (typeof first === 'number') return hub.drop(peer, first)
+  if (first.record.ownerUid !== who.uid || !(await mayOpen(deps.records, first.record, who, now()))) return hub.drop(peer, LIVE_CLOSE.forbidden)
   if (!held()) return
+  if (room.finishing !== undefined) return hub.drop(peer, LIVE_CLOSE.unavailable)
   const writer = crypto.randomUUID()
-  const started = await startSession(deps.db, room.id, record.createdAt, who.uid, writer, new Date(now()), LEASE_MS)
-  if (started === 'taken') return hub.drop(peer, LIVE_CLOSE.taken)
-  // The session is made, and the watch may not tell the room of it for a while. From here every way out ends it by its
-  // writer's key, which needs no session the room knows of, so it is never left held against the owner until its lease
-  // runs out. A fault after this point is passed on, not swallowed: the socket is closed with a word for it.
-  // A socket that is gone is not in its room any more, and the room may have been ended without it, by the watch of
-  // the link: so its session is ended in the store directly, where it does not matter what became of the room.
-  // The reason is the room's where it has one: the watch of the link ended it for a reason that is the session's too.
+  // Every way out from the moment the session is made ends it by its writer's key, which names that session and no
+  // other, and needs no session the room has heard of. A start whose answer is lost may have landed all the same.
   const undo = () => endSession(deps.db, room.id, { writer }, room.finishing ?? 'owner', new Date(now())).catch(fault)
   try {
+    const started = await startSession(deps.db, room.id, first.record.createdAt, who.uid, writer, new Date(now()), LEASE_MS)
+    if (started === 'taken') return hub.drop(peer, LIVE_CLOSE.taken)
     if (!held()) return void (await undo())
     // The link is read once more: it can have changed hands, or stopped, while the session was being made.
-    const againBefore = room.linkSeq
-    const again = await linkOf(deps, now, room.id, who, message.linkMadeAt)
+    const again = await linkFor(hub, room, who, message.linkMadeAt)
     if (!held()) return void (await undo())
-    if (typeof again === 'number') return hub.endWith(room, 'link', writer)
-    if (again.ownerUid !== who.uid || !(await mayOpen(deps.records, again, who, now()))) return hub.endWith(room, 'access', writer)
+    // Refused before it was admitted, the socket is closed with the refusal, as any admission is, and told nothing else.
+    if (typeof again === 'number') {
+      hub.endWith(room, again === LIVE_CLOSE.unknown ? 'link' : 'access', writer)
+      return hub.drop(peer, again)
+    }
+    if (again.record.ownerUid !== who.uid || !(await mayOpen(deps.records, again.record, who, now()))) {
+      hub.endWith(room, 'access', writer)
+      return hub.drop(peer, LIVE_CLOSE.forbidden)
+    }
     if (!held()) return void (await undo())
-    admit(peer, who, again, started.id, againBefore)
+    if (room.finishing !== undefined) {
+      await undo()
+      return hub.drop(peer, LIVE_CLOSE.unavailable)
+    }
+    admit(peer, who, again.record, started.id, again.version)
     peer.role = 'writer'
     peer.writer = writer
     peer.rate = new FrameRate(LIVE_LIMITS.framesPerSecond, LIVE_LIMITS.burst)
-    // A change the watch has delivered since even that read began is newer than it, and counts at once.
-    if (!hub.mayStay(peer)) return hub.endWith(room, isSameLink(room.link!, again) ? 'access' : 'link', writer)
+    // A change the watch has delivered since even that read is newer than it, and counts at once.
+    if (!hub.mayStay(peer)) {
+      const code = room.link !== null && isSameLink(room.link, again.record) ? LIVE_CLOSE.forbidden : LIVE_CLOSE.unknown
+      // Still before `started`: close with the admission refusal and no `ended` frame.
+      peer.who = undefined
+      peer.role = 'signing-in'
+      peer.writer = undefined
+      hub.endWith(room, code === LIVE_CLOSE.unknown ? 'link' : 'access', writer)
+      return hub.drop(peer, code)
+    }
     hub.counts.started++
     hub.say(peer, { type: 'started', session: started.id })
   } catch (error) {
@@ -232,30 +275,30 @@ export async function admitJoin(hub: Admitting, peer: Peer, message: LiveJoin): 
   const who = await signedIn(deps, message.token)
   if (!held()) return
   if (typeof who === 'number') return hub.drop(peer, who)
-  await linkSettled(room, hub.timing)
+  if (!(await linkSettled(room, hub.timing))) return hub.drop(peer, LIVE_CLOSE.unavailable)
   if (!held()) return
-  let record = await linkOf(deps, now, room.id, who, message.linkMadeAt)
+  const first = await linkFor(hub, room, who, message.linkMadeAt)
   if (!held()) return
-  if (typeof record === 'number') return hub.drop(peer, record)
-  if (!(await mayOpen(deps.records, record, who, now()))) return hub.drop(peer, LIVE_CLOSE.forbidden)
+  if (typeof first === 'number') return hub.drop(peer, first)
+  if (!(await mayOpen(deps.records, first.record, who, now()))) return hub.drop(peer, LIVE_CLOSE.forbidden)
   if (!held()) return
   if ([...room.peers].filter((one) => one.role === 'reader').length >= LIVE_LIMITS.readers) return hub.drop(peer, LIVE_CLOSE.refused)
   const session = await readSession(deps.db, room.id)
   if (!held()) return
-  if (!session || !isRunning(session, new Date(now())) || session.linkMadeAt.getTime() !== record.createdAt.getTime() || session.ownerUid !== record.ownerUid || (message.session !== undefined && message.session !== session.id)) {
+  if (!session || !isRunning(session, new Date(now())) || session.linkMadeAt.getTime() !== first.record.createdAt.getTime() || session.ownerUid !== first.record.ownerUid || (message.session !== undefined && message.session !== session.id)) {
     return hub.drop(peer, LIVE_CLOSE.unknown)
   }
   // The join has taken reads, and the link can have changed meanwhile: who may open it is read once more, now, and
-  // nothing is sent until it says so. The watch counts only from that read on: a removal it delivers while the read is
-  // in flight, or after, is newer than the read and wins over a grant the read holds; a delivery from before is older
-  // than the read, and cannot refuse a reader the read has just let in.
-  const againBefore = room.linkSeq
-  record = await linkOf(deps, now, room.id, who, message.linkMadeAt)
+  // nothing is sent until it says so. The socket is bound to the version of that read: a removal the watch delivers
+  // in a version newer than it wins over a grant the read holds; a delivery older than it, held up on the way, says
+  // nothing the read did not, and cannot refuse a reader it has just let in.
+  const again = await linkFor(hub, room, who, message.linkMadeAt)
   if (!held()) return
-  if (typeof record === 'number') return hub.drop(peer, record)
-  if (!(await mayOpen(deps.records, record, who, now()))) return hub.drop(peer, LIVE_CLOSE.forbidden)
+  if (typeof again === 'number') return hub.drop(peer, again)
+  if (!(await mayOpen(deps.records, again.record, who, now()))) return hub.drop(peer, LIVE_CLOSE.forbidden)
   if (!held()) return
-  admit(peer, who, record, session.id, againBefore)
+  if (room.finishing !== undefined) return hub.drop(peer, LIVE_CLOSE.unavailable)
+  admit(peer, who, again.record, session.id, again.version)
   if (!hub.mayStay(peer)) return hub.drop(peer, LIVE_CLOSE.forbidden)
   peer.role = 'reader'
   hub.counts.joined++

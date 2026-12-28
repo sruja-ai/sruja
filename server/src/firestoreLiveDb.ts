@@ -1,5 +1,5 @@
 import type { Firestore } from '@google-cloud/firestore'
-import type { LiveDb } from './live/liveDb.ts'
+import { stampOf, type LiveDb } from './live/liveDb.ts'
 import { firestoreShareDb } from './firestoreShareDb.ts'
 
 /**
@@ -14,7 +14,9 @@ export function firestoreLiveDb(db: Firestore): LiveDb {
     ...firestoreShareDb(db),
     watch(collection, id, onData, onLost) {
       return db.collection(collection).doc(id).onSnapshot(
-        (snapshot) => onData(snapshot.exists ? (snapshot.data() as Record<string, unknown>) : null),
+        // The version is the document's time of update, or, where there is no document, the time of the read that
+        // found none: by it the sessions tell an old delivery from a new one, whatever order they arrive in.
+        (snapshot) => onData(snapshot.exists ? (snapshot.data() as Record<string, unknown>) : null, stampOf(snapshot.updateTime ?? snapshot.readTime)),
         // The error is passed on as it came: the sessions say what they lost and end what relied on it.
         (error) => onLost(error),
       )

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { LIVE_LIMITS, type LiveChange } from '../../../src/io/liveSession.ts'
 import { SHARE_MAX_BYTES } from '../../../src/io/shareProtocol.ts'
 import { aFakeDb } from '../../test/shareDb.ts'
-import { LIVE_COLLECTION, askForSnapshot, endSession, readBase, readSession, renewLease, sessionOf, startSession, writeFrame } from './liveRecords.ts'
+import { isNewer, stampOf } from './liveDb.ts'
+import { LIVE_COLLECTION, askForSnapshot, endSession, readBase, readLink, readSession, renewLease, sessionOf, startSession, writeFrame } from './liveRecords.ts'
 
 /* The two documents a live session is, beside the links: started, written, ended and read on the fake database. */
 
@@ -194,6 +195,41 @@ describe('the session documents', () => {
     expect(await askForSnapshot(db, LINK, session.id, now())).toBe(true)
     await frame('writer-1', changes(3))
     expect(await stored()).toMatchObject({ wantBase: true, n: 3 })
+  })
+
+  it('reads the link with the version that tells one state of it from the next, a missing link included', async () => {
+    const db = aFakeDb()
+    const { record: none, version: before } = await readLink(db, 'live000000000001')
+    expect(none).toBeNull()
+    expect(before).not.toBe('')
+    const link = { mode: 'team', ownerUid: 'ana', teamDomain: 'example.org', createdAt: new Date(START), expiresAt: new Date(START + 30 * DAY), diagramJson: '{"version":1}' }
+    await db.collection('shares').doc('live000000000001').set(link)
+    const first = await readLink(db, 'live000000000001')
+    expect(first.record).toMatchObject({ id: 'live000000000001', mode: 'team', ownerUid: 'ana' })
+    expect(isNewer(first.version, before)).toBe(true)
+    await db.collection('shares').doc('live000000000001').set({ ...link, ownerUid: 'ben' })
+    const second = await readLink(db, 'live000000000001')
+    expect(second.record).toMatchObject({ ownerUid: 'ben' })
+    expect(isNewer(second.version, first.version)).toBe(true)
+    await db.collection('shares').doc('live000000000001').delete()
+    const gone = await readLink(db, 'live000000000001')
+    expect(gone.record).toBeNull()
+    expect(isNewer(gone.version, second.version)).toBe(true)
+  })
+
+  it('reads a version as Firestore writes it, in an order that sorts', () => {
+    // A Timestamp: twelve digits of seconds, then nine digits of nanoseconds, so digit boundaries sort chronologically.
+    expect(stampOf({ seconds: 5, nanoseconds: 7 })).toBe('000000000005.000000007')
+    expect(stampOf({ _seconds: 5, _nanoseconds: 1_000_000_000 - 1 })).toBe('000000000005.999999999')
+    expect(isNewer(stampOf({ _seconds: 5, _nanoseconds: 1_000_000_000 - 1 }), stampOf({ seconds: 5, nanoseconds: 7 }))).toBe(true)
+    expect(isNewer(stampOf({ seconds: 6, nanoseconds: 0 }), stampOf({ _seconds: 5, _nanoseconds: 1_000_000_000 - 1 }))).toBe(true)
+    expect(isNewer(stampOf({ seconds: 10, nanoseconds: 0 }), stampOf({ seconds: 9, nanoseconds: 999_999_999 }))).toBe(true)
+    expect(isNewer(stampOf({ seconds: 1_000_000_000, nanoseconds: 0 }), stampOf({ seconds: 999_999_999, nanoseconds: 999_999_999 }))).toBe(true)
+    // Anything else with a date: to the millisecond.
+    expect(stampOf({ toDate: () => new Date(5007) })).toBe('000000000005.007000000')
+    expect(stampOf(undefined)).toBe('')
+    expect(stampOf(null)).toBe('')
+    expect(isNewer(stampOf({ _seconds: 0, _nanoseconds: 1 }), '')).toBe(true)
   })
 
   it('reads nothing from a document that is not a session, and a watch is given the ring but never the snapshot', async () => {
