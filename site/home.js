@@ -135,6 +135,20 @@ if (shareFlow && shareReplay && shareKey && shareSteps.length === 4 && shareWire
   syncPlayback()
 }
 
+const views = document.querySelector('.views')
+if (views) {
+  const buttons = views.querySelectorAll('button')
+  views.hidden = false
+  for (const button of buttons) {
+    button.onclick = () => {
+      for (const option of buttons) {
+        option.setAttribute('aria-pressed', String(option === button))
+        byId(option.getAttribute('aria-controls')).hidden = option !== button
+      }
+    }
+  }
+}
+
 /* A local example only. Keep the decision buttons in place so focus stays on the choice. */
 const choices = byId('choices')
 if (choices) {
@@ -151,7 +165,7 @@ if (choices) {
     button.onclick = () => {
       if (sample.dataset.choice) return
       sample.dataset.choice = button.id
-      if (button.id === 'accept') edge.textContent = 'Orders → Payments · 2 retries'
+      if (button.id === 'accept') edge.textContent = 'Draft · 2 retries'
       decision.textContent = button.id === 'accept'
         ? 'Accepted. The example draft now allows up to 9 calls.'
         : 'Discarded. The example draft stays at up to 3 calls.'

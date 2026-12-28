@@ -40,6 +40,7 @@
       <a class="bar__logo" href="/"><img src="/images/sruja-logo.svg" alt="Sruja" width="106" height="40" /></a>
       <nav aria-label="Main">
         <a class="bar__link" href="https://github.com/sruja-ai/sruja/blob/main/docs/README.md">Docs</a>
+        <a class="bar__link" href="#tour">Product tour</a>
         <a class="bar__link" href="#architecture">Architecture</a>
         <a class="button button--small" href="https://app.sruja.ai/">Open Sruja</a>
       </nav>
@@ -48,15 +49,15 @@
     <main id="main" tabindex="-1">
       <section class="hero">
         <div class="intro">
-          <h1>See how your software works. <span>Spot the risks before they ship.</span></h1>
-          <p>Draw your architecture. Sruja spots risks as you connect services and shows you where to fix them.</p>
+          <h1>Draw your system. <span>See where it can fail.</span></h1>
+          <p>Sruja reviews your architecture as you draw. See how a single order can turn into nine calls to a payment service.</p>
         </div>
 
         <section class="demo" aria-labelledby="demo-title" data-checkout="2">
           <div class="scene">
             <div class="demo-head">
-              <h2 id="demo-title">One order. A lost payment reply.</h2>
-              <button id="replay" type="button" hidden>↻ Replay</button>
+              <h2 id="demo-title">The payment went through. The reply got lost.</h2>
+              <button id="replay" type="button" hidden>Replay</button>
             </div>
             <div class="flow" aria-hidden="true">
               <b>Checkout</b>
@@ -70,7 +71,7 @@
             <div aria-live="polite" aria-atomic="true">
               <div id="incident" data-orders="2">
                 <p class="total">Up to <strong id="incident-calls">9</strong> calls to Payments</p>
-                <p>If every reply is lost, Checkout and Orders each retry twice. That’s 3 × 3 calls.</p>
+                <p>If every reply is lost, Checkout tries three times and Orders tries three times for each one.</p>
               </div>
               <div id="fixed" data-orders="0" hidden>
                 <p class="total">Up to <strong id="fixed-calls">3</strong> calls to Payments</p>
@@ -84,32 +85,58 @@
 
         <div class="hero-actions">
           <div class="actions">
-            <a class="button" href="https://app.sruja.ai/?example=checkout-incident">Open this example</a>
+            <a class="button" href="https://app.sruja.ai/?example=checkout-incident">Try the example</a>
             <a class="button button--quiet" href="https://app.sruja.ai/">Draw your own</a>
           </div>
-          <p class="note">Free and open source. Draw locally without an account.</p>
+          <p class="note">Free and open source. No sign-in needed to draw.</p>
+        </div>
+      </section>
+
+      <section class="tour" id="tour" aria-labelledby="tour-title">
+        <div class="tour-copy">
+          <h2 id="tour-title">Where did those extra calls come from?</h2>
+          <p>Inspect the warning in Sruja, then switch to playback to walk your team through the same order.</p>
+        </div>
+        <div class="views" role="group" aria-label="Checkout views" hidden>
+          <button type="button" aria-controls="review-view" aria-pressed="true">Review</button>
+          <button type="button" aria-controls="play-view" aria-pressed="false">Playback</button>
+        </div>
+        <div class="screens" aria-live="polite">
+          <figure id="review-view">
+            <figcaption>Sruja marks the connection from Orders to Payments and explains why the retries multiply.</figcaption>
+            <a href="/images/checkout-review.png"><img src="/images/checkout-review.png" width="1575" height="940" loading="lazy" alt="Enlarge the checkout diagram with the retry warning open in the review panel" /></a>
+          </figure>
+          <figure id="play-view" hidden>
+            <figcaption>Orders sends the payment request. When the reply gets lost, it sends the same request again.</figcaption>
+            <a href="/images/checkout-play.png"><img src="/images/checkout-play.png" width="1575" height="940" loading="lazy" alt="Enlarge the Lost payment response scenario playing in Sruja" /></a>
+          </figure>
+        </div>
+        <div class="tour-links">
+          <a href="https://app.sruja.ai/?example=checkout-incident">Open the checkout diagram</a>
+          <a href="https://app.sruja.ai/?example=hospital-appointments">Explore a hospital example</a>
         </div>
       </section>
 
       <section class="show" aria-labelledby="agent-title">
         <div class="show__words">
           <h2 id="agent-title">Would you accept this AI suggestion?</h2>
-          <p>Suppose only Checkout retries. Your coding agent suggests adding them back to handle dropped replies. What would that change?</p>
-          <p>Link your agent through the command line. Sruja checks the suggestion against your diagram before you decide. Accept edits the open draft. You choose when to save.</p>
-          <a class="textlink" href="https://github.com/sruja-ai/sruja/blob/main/docs/guide.md#review-a-proposed-change">Learn how to review a change</a>
+          <p>You’ve turned off retries on Orders. Now your coding agent suggests adding them back. Sruja checks the suggestion before you decide.</p>
+          <p>If you accept, only the draft changes. You choose when to save.</p>
+          <a class="textlink" href="https://github.com/sruja-ai/sruja/blob/main/docs/guide.md#review-a-proposed-change">Read the review guide</a>
         </div>
         <div class="change">
           <p class="sample">Example only · No AI is running</p>
+          <blockquote>“Let Orders retry twice if Payments doesn’t reply.”</blockquote>
           <div class="change-flow" aria-hidden="true">
             <b>Orders</b><span><i></i></span><b>Payments</b>
           </div>
-          <h3 id="draft-edge">Orders → Payments · 0 retries</h3>
+          <p id="draft-edge">Draft · 0 retries</p>
           <div class="comparison">
-            <div><b>Before</b>0 retries · up to 3 calls</div>
-            <div><b>After</b>2 retries · up to 9 calls</div>
+            <div><b>Before</b>Up to 3 calls</div>
+            <div><b>After</b>Up to 9 calls</div>
           </div>
           <p class="risk"><b>Adds 2 blocking questions</b><br>Retries would multiply again, and nobody has confirmed the agent’s retry setting.</p>
-          <p id="decision" role="status">The example draft still has 0 retries on Orders.</p>
+          <p id="decision" role="status"></p>
           <div class="actions" id="choices" hidden>
             <button class="button" type="button" id="accept">Accept</button>
             <button class="button button--quiet" type="button" id="discard">Discard</button>
@@ -118,54 +145,24 @@
         </div>
       </section>
 
-      <section class="team">
-        <div class="team__words">
-          <h2>One picture everyone can follow</h2>
-          <p>
-            The same system opens as a plain overview: who uses it, what it relies on and how people move through it.
-            Product managers, clinicians, researchers and field staff can read it without knowing the code.
-          </p>
-          <ul>
-            <li><b>Share a link</b> to an encrypted copy that anyone can open.</li>
-            <li><b>Publish to your team</b> and keep a history of versions.</li>
-            <li><b>See what changed</b> between two versions, block by block.</li>
-          </ul>
-          <a class="button button--light" href="https://app.sruja.ai/?example=hospital-appointments">Open the hospital example</a>
-        </div>
-        <img src="/images/overview.webp" width="1920" height="1200" loading="lazy" alt="The overview of a hospital appointments system, showing patients and staff who use it and the services it relies on." />
-      </section>
-
-      <section class="tools">
+      <section class="tools" aria-labelledby="tools-title">
+        <h2 id="tools-title">Already have a diagram?</h2>
         <div class="tools__words">
-          <h2>The same review, inside your tools</h2>
-          <p>
-            Sruja is also an engine. It runs without a browser, so the question you settled in a meeting stays settled in
-            the next pull request.
-          </p>
-          <dl>
-            <div><dt>In CI</dt><dd>Stop a change that brings a proven problem back.</dd></div>
-            <div><dt>With coding agents</dt><dd>Give them your architecture and its review over MCP.</dd></div>
-            <div><dt>From what you have</dt><dd>Import Mermaid, Docker Compose, Kubernetes manifests or Terraform’s JSON output.</dd></div>
-          </dl>
-          <a class="textlink" href="https://github.com/sruja-ai/sruja/blob/main/docs/cli.md">Read the CLI and MCP guide</a>
+          <p>Paste a Mermaid flowchart into Sruja, or import Docker Compose, Kubernetes manifests or Terraform JSON. Check the connections Sruja inferred before you review them.</p>
+          <a class="textlink" href="https://app.sruja.ai/">Open Sruja to import a system</a>
+          <details>
+            <summary>Use Sruja in CI or with an agent</summary>
+            <p>Compare two versions of a diagram in CI. If a change brings back stacked retries, the check fails. Your coding agent can also read the diagram and its review over MCP.</p>
+            <pre class="terminal"><code>sruja diff --gate fixed.json changed.json</code></pre>
+            <a class="textlink" href="https://github.com/sruja-ai/sruja/blob/main/docs/cli.md">Read the CLI and MCP guide</a>
+          </details>
         </div>
-        <pre class="terminal" tabindex="0" aria-label="Output of the sruja diff command"><code><span class="cmd">$ sruja diff --gate fixed.json changed.json</span>
-
-  Orders → Payments: retries
-  Payment ledger: owner
-  0 settled · 2 new: "Who owns recovery
-    for this database?"
-  <span class="bad">new invariant:
-    core-retry-amplification@e2:violated</span>
-
-<span class="cmd">$ echo $?</span>
-1</code></pre>
       </section>
 
       <section class="close" id="architecture" aria-labelledby="architecture-title">
         <div class="close__words">
           <h2 id="architecture-title">Sruja, drawn in Sruja</h2>
-          <p>See how Sruja handles sharing, sign-in and suggestions from your coding agent.</p>
+          <p>Trace a shared copy, or open the full diagram to explore sign-in and coding agents.</p>
           <div class="actions">
             <a class="button" href="https://app.sruja.ai/?example=sruja">Explore the diagram</a>
             <a class="button button--quiet" href="https://app.sruja.ai/?example=sruja&amp;present=1">Play the walkthrough</a>
@@ -193,10 +190,17 @@
             <li data-node="app">The browser makes a link containing the key. Anyone with the full link can open the copy.</li>
           </ol>
           <p class="share-flow__claim">For these links, the service never gets the key.</p>
-          <p class="share-flow__claim share-flow__claim--team">Team links are different: the service can read those diagrams.</p>
+          <p class="share-flow__claim share-flow__claim--team">With team links, you can compare versions, and the service can read those diagrams.</p>
           <button id="share-replay" type="button" hidden>Play the share flow</button>
           <a class="textlink" href="https://github.com/sruja-ai/sruja/blob/main/architecture/system.json">View the diagram source</a>
         </div>
+      </section>
+      <section class="start">
+        <div>
+          <h2>Try it on your own system</h2>
+          <p>Start with two services and one connection. Your drawing stays in this browser until you share it or save it elsewhere.</p>
+        </div>
+        <a class="button button--light" href="https://app.sruja.ai/">Draw your system</a>
       </section>
     </main>
 
