@@ -70,11 +70,11 @@ describe('the session documents', () => {
     const doc = (await stored())!
     expect(doc).toMatchObject({ n: 20, baseN: 1, count: 20, wantBase: false })
     expect(JSON.parse(doc.recentJson as string).map((one: { n: number }) => one.n)).toEqual([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20])
-    expect(await base()).toEqual({ n: 1, baseJson: '{"version":1,"n":1}', expiresAt: new Date(START + DAY) })
+    expect(await base()).toEqual({ id: doc.id, n: 1, baseJson: '{"version":1,"n":1}', expiresAt: new Date(START + DAY) })
     const whole = (await readSession(db, LINK))!
     expect(whole.recent).toHaveLength(LIVE_LIMITS.ring)
-    expect(whole.base).toEqual({ n: 1, diagram: { version: 1, n: 1 } })
-    expect(await readBase(db, LINK)).toEqual({ n: 1, diagram: { version: 1, n: 1 } })
+    expect(whole.base).toEqual({ id: doc.id, n: 1, diagram: { version: 1, n: 1 } })
+    expect(await readBase(db, LINK)).toEqual({ id: doc.id, n: 1, diagram: { version: 1, n: 1 } })
     // Only the writer keeps the session.
     expect(await frame('writer-2', changes(21))).toBe('gone')
     expect(await frame('writer-1', snapshot(21))).toBe('ok')

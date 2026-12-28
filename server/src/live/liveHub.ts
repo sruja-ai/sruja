@@ -196,7 +196,7 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
       // The writer's instance stopped renewing the lease, as a crash leaves it, or has renewed it since this was heard.
       return void (await expireLease(room))
     }
-    if (room.base && room.base.n !== session.baseN) room.base = undefined
+    if (room.base && (room.base.id !== session.id || room.base.n !== session.baseN)) room.base = undefined
     const writer = [...room.peers].find((peer) => peer.role === 'writer')
     if (writer && session.wantBase && session.id === writer.session && room.askedFor !== session.n) {
       room.askedFor = session.n

@@ -5,7 +5,7 @@ import { matchesTeam, mayOpen, signInIsFresh } from '../routes/reader.ts'
 import { isSameLink } from '../shareDocs.ts'
 import type { LiveDb } from './liveDb.ts'
 import { FrameRate } from './liveRules.ts'
-import { endSession, isRunning, readLink, readSession, startSession, type LiveSession } from './liveRecords.ts'
+import { currentSession, endSession, isRunning, readLink, readSession, startSession, type LiveBase, type LiveSession } from './liveRecords.ts'
 import type { LiveTransport } from './ws.ts'
 
 /*
@@ -102,7 +102,7 @@ export type Room = {
   /** The in-flight link revalidation read, if any, so concurrent callers share one read. */
   revalidating?: Promise<void>
   /** The snapshot as last read, once per snapshot per instance. */
-  base?: { n: number; diagram: unknown }
+  base?: LiveBase
   askedFor?: number
   finishing?: LiveEnd
   stopLink?: () => void
@@ -281,7 +281,7 @@ export async function admitJoin(hub: Admitting, peer: Peer, message: LiveJoin): 
   if (typeof first === 'number') return hub.drop(peer, first)
   if (!(await mayOpen(deps.records, first.record, who, now()))) return hub.drop(peer, LIVE_CLOSE.forbidden)
   if (!held()) return
-  if ([...room.peers].filter((one) => one.role === 'reader').length >= LIVE_LIMITS.readers) return hub.drop(peer, LIVE_CLOSE.refused)
+  const observed = room.session
   const session = await readSession(deps.db, room.id)
   if (!held()) return
   if (!session || !isRunning(session, new Date(now())) || session.linkMadeAt.getTime() !== first.record.createdAt.getTime() || session.ownerUid !== first.record.ownerUid || (message.session !== undefined && message.session !== session.id)) {
@@ -296,6 +296,17 @@ export async function admitJoin(hub: Admitting, peer: Peer, message: LiveJoin): 
   if (typeof again === 'number') return hub.drop(peer, again)
   if (!(await mayOpen(deps.records, again.record, who, now()))) return hub.drop(peer, LIVE_CLOSE.forbidden)
   if (!held()) return
+  // The first read may have captured a now-deleted snapshot. Check the root
+  // again, including any end or replacement observed while reads were pending.
+  const latest = await currentSession(deps.db, room.id)
+  if (!held()) return
+  const watched = room.session
+  if (!latest || latest.id !== session.id || !isRunning(latest, new Date(now())) ||
+      latest.ownerUid !== again.record.ownerUid || latest.linkMadeAt.getTime() !== again.record.createdAt.getTime() ||
+      (watched?.id === session.id && watched.end !== undefined) ||
+      (watched !== observed && watched?.id !== session.id)) return hub.drop(peer, LIVE_CLOSE.unknown)
+  // No await between counting readers and claiming a place.
+  if ([...room.peers].filter((one) => one.role === 'reader').length >= LIVE_LIMITS.readers) return hub.drop(peer, LIVE_CLOSE.refused)
   if (room.finishing !== undefined) return hub.drop(peer, LIVE_CLOSE.unavailable)
   admit(peer, who, again.record, session.id, again.version)
   if (!hub.mayStay(peer)) return hub.drop(peer, LIVE_CLOSE.forbidden)
@@ -305,6 +316,7 @@ export async function admitJoin(hub: Admitting, peer: Peer, message: LiveJoin): 
   // The snapshot came with the read at the join: no second read for the first one.
   if (session.base) room.base = session.base
   await hub.catchUp(room, peer, session)
+  if (latest.n > session.n) await hub.catchUp(room, peer, latest)
   // Then whatever the watch saw since that read, so the reader is where the session is and not where it was.
   if (room.peers.has(peer) && room.session && room.session.id === session.id) await hub.catchUp(room, peer, room.session)
 }

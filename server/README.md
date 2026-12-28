@@ -666,7 +666,7 @@ landed meanwhile is not undone on the word of what that instance last heard, and
 only once the lease has truly gone. A session ends by its minutes or frames at `limit`, the snapshot removed in the same
 transaction as the end.
 
-**Cost.** A join is one token check, two reads in one round trip (the session and its snapshot), two more of the link
+**Cost.** A join is one token check, the session and snapshot in one round trip, a final session read, two reads of the link
 to ask again who may open it, and the two watches per link per instance. A frame is one transaction on the writer's
 instance (one read, one write) and one listener delivery on each other instance. Besides these, each room with a socket
 in it costs one read of the link's access per instance every thirty seconds, as above. Measured on the emulator with

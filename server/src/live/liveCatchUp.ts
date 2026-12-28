@@ -76,17 +76,18 @@ async function catchUpNow(hub: CatchUpHost, room: Room, peer: Peer, session: Liv
   }
   if (!(await still())) return
   if (session.baseN > peer.sentN) {
-    if (!room.base || room.base.n !== session.baseN) {
-      // Read once per snapshot per instance, whatever the readers.
-      const base = await readBase(hub.deps.db, room.id)
+    // The link's base document can already belong to the next session. Pin the
+    // validated object locally because another join can replace the cache during still().
+    let base = room.base
+    if (!base || base.id !== session.id || base.n !== session.baseN) {
+      const stored = await readBase(hub.deps.db, room.id)
       hub.counts.snapshotsRead++
-      if (!base || !here()) return
-      room.base = base
+      if (!stored || stored.id !== session.id || stored.n !== session.baseN || !here()) return
+      room.base = base = stored
     }
-    if (room.base.n <= peer.sentN) return
     if (!(await still())) return
-    hub.say(peer, { type: 'snapshot', session: session.id, n: room.base.n, diagram: room.base.diagram })
-    peer.sentN = room.base.n
+    hub.say(peer, { type: 'snapshot', session: session.id, n: base.n, diagram: base.diagram })
+    peer.sentN = base.n
   }
   // The ring must start right after what the reader has. Where it does not, the frames between are gone for good:
   // only a snapshot can bring the reader up to date, and every reader will get it.

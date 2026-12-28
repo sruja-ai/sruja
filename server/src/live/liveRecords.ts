@@ -47,7 +47,7 @@ export type LiveSession = {
 }
 
 /** The snapshot of a session, as its own document holds it. */
-export type LiveBase = { n: number; diagram: unknown }
+export type LiveBase = { id: string; n: number; diagram: unknown }
 
 /** What a read of both documents asks for: the session's fields, and the snapshot's. A watch asks for nothing less than the whole session document, which is why that one is kept small. */
 const READ_FIELDS = ['id', 'linkMadeAt', 'ownerUid', 'writer', 'startedAt', 'n', 'baseN', 'count', 'wantBase', 'end', 'endedAt', 'expiresAt', 'recentJson', 'baseJson']
@@ -141,17 +141,23 @@ export async function readSession(db: LiveDb, linkId: string): Promise<(LiveSess
   const [session, base] = await db.getAll(sessionDoc(db, linkId), baseDoc(db, linkId), { fieldMask: READ_FIELDS })
   const held = sessionOf(session!.data())
   if (!held) return null
-  const snapshot = base!.data()
-  const diagram = snapshot && typeof snapshot.baseJson === 'string' ? parseJson(snapshot.baseJson) : undefined
-  return diagram === undefined ? held : { ...held, base: { n: Number(snapshot!.n), diagram } }
+  const snapshot = baseOf(base!.data())
+  return snapshot && snapshot.id === held.id && snapshot.n === held.baseN ? { ...held, base: snapshot } : held
 }
 
-/** The snapshot of the session, read once per snapshot per instance. Null where there is none. */
+/** Confirm the session after the link checks without fetching the diagram twice. */
+export async function currentSession(db: LiveDb, linkId: string): Promise<LiveSession | null> {
+  return sessionOf((await sessionDoc(db, linkId).get()).data?.())
+}
+
 export async function readBase(db: LiveDb, linkId: string): Promise<LiveBase | null> {
-  const data = (await baseDoc(db, linkId).get()).data?.()
-  if (!data || typeof data.baseJson !== 'string') return null
+  return baseOf((await baseDoc(db, linkId).get()).data?.())
+}
+
+function baseOf(data: Record<string, unknown> | null | undefined): LiveBase | null {
+  if (!data || typeof data.id !== 'string' || typeof data.n !== 'number' || typeof data.baseJson !== 'string') return null
   const diagram = parseJson(data.baseJson)
-  return diagram === undefined ? null : { n: Number(data.n), diagram }
+  return diagram === undefined ? null : { id: data.id, n: data.n, diagram }
 }
 
 function parseJson(text: string): unknown {
@@ -190,7 +196,7 @@ export function writeFrame(db: LiveDb, linkId: string, writer: string, frame: Ke
     const expiresAt = new Date(now.getTime() + leaseMs)
     if (frame.snapshot !== undefined) {
       await tx.update(doc, { n: frame.n, baseN: frame.n, recentJson: '[]', wantBase: false, count, expiresAt })
-      await tx.set(baseDoc(db, linkId), { n: frame.n, baseJson: frame.snapshot, expiresAt: new Date(now.getTime() + DAY) })
+      await tx.set(baseDoc(db, linkId), { id: current.id, n: frame.n, baseJson: frame.snapshot, expiresAt: new Date(now.getTime() + DAY) })
     } else {
       // The ring is bounded in frames and in bytes, so the document every instance watches stays small.
       const recent = [...current.recent.filter((one) => one.n > current.baseN), { n: frame.n, changes: frame.changes ?? [] }].slice(-LIVE_LIMITS.ring)
