@@ -20,7 +20,7 @@ async function walk(engine) {
     const linkDb = aFakeDb()
     const records = shareRecords(linkDb, () => new Date())
     const verifyFirebase = async uid => ({
-      uid, hd: DOMAIN, email: uid + '@' + DOMAIN, emailVerified: true, authTime: Date.now() / 1000, signInProvider: 'google.com',
+      uid, displayName: uid === 'ben' ? 'Ben' : 'Ana', hd: DOMAIN, email: uid + '@' + DOMAIN, emailVerified: true, authTime: Date.now() / 1000, signInProvider: 'google.com',
     })
     hub = liveSessions({ db: aFakeDb(), linkDb, records, verifyFirebase, allowedOrigins: new URL(url).origin })
     vite.httpServer.prependListener('upgrade', (req, socket, head) => {
@@ -63,10 +63,13 @@ async function walk(engine) {
     })
     const before = await saved()
     assert.equal(await button(reader, 'Start live session').count(), 0)
-    await reader.getByLabel('Show my email to the owner while viewing').check()
+    await reader.getByLabel('Show my profile name to everyone in this session').check()
     await button(reader, 'Join live view').tap()
     await owner.getByText('1 viewing now', { exact: true }).click()
-    await owner.locator('.live-viewers').getByText('ben@' + DOMAIN).waitFor()
+    await owner.locator('.live-viewers').getByText('Ben', { exact: true }).waitFor()
+    await reader.getByText('1 viewing now', { exact: true }).click()
+    await reader.locator('.live-viewers').getByText('Ben', { exact: true }).waitFor()
+    await reader.getByText('1 viewing now', { exact: true }).click()
     const workspace = reader.getByRole('main', { name: 'Live view' })
     await workspace.getByRole('combobox', { name: 'Inspect', exact: true }).waitFor()
     assert.equal(await reader.getByRole('dialog').count(), 0)

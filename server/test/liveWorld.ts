@@ -6,6 +6,7 @@ import { answer, type Env } from '../src/service.ts'
 import { liveSessions, type LiveSessions, type LiveTiming } from '../src/live/liveHub.ts'
 import { toRequest, writeResponse } from '../src/nodeAdapter.ts'
 import { shareRecords } from '../src/shareRecords.ts'
+import type { LiveDb } from '../src/live/liveDb.ts'
 import type { Who } from '../src/http.ts'
 import { aFakeDb } from './shareDb.ts'
 
@@ -120,9 +121,9 @@ export async function waitFor(ready: () => boolean, ms = 2000): Promise<void> {
 /** Lets what was started run before the next step, where a socket is involved and no message says it is done. */
 export const settle = (ms = 60) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
-export type LiveWorldOptions = { instances?: number; timing?: Partial<LiveTiming>; flag?: boolean }
+export type LiveWorldOptions = { sessionDb?: LiveDb; instances?: number; timing?: Partial<LiveTiming>; flag?: boolean }
 
-export async function liveWorld(audience: 'named' | 'workspace' = 'named', { instances = 1, timing, flag = true }: LiveWorldOptions = {}) {
+export async function liveWorld(audience: 'named' | 'workspace' = 'named', { instances = 1, timing, flag = true, sessionDb }: LiveWorldOptions = {}) {
   // A watch the test delays is waited for only a moment, a room's word on the link grows old within it, and a read is
   // given only a moment to come back: so no test sits near the timeout of its messages.
   const waits: Partial<LiveTiming> = { linkWaitMs: 300, linkFreshMs: 300, linkReadMs: 300, ...timing }
@@ -170,7 +171,7 @@ export async function liveWorld(audience: 'named' | 'workspace' = 'named', { ins
   const hubs: LiveSessions[] = []
   const servers: Server[] = []
   for (let instance = 0; instance < instances; instance++) {
-    const hub = liveSessions({ db, linkDb, records, verifyFirebase, allowedOrigins: ORIGIN, now: () => at, timing: waits })
+    const hub = liveSessions({ db: sessionDb ?? db, linkDb, records, verifyFirebase, allowedOrigins: ORIGIN, now: () => at, timing: waits })
     const server = createServer((req, res) => {
       void answer(toRequest(req), env, () => at).then((response) => writeResponse(res, response))
     })

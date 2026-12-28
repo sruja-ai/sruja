@@ -65,7 +65,7 @@ export type Peer = {
   /** The link as it was when the socket signed in: a link made again under the id is another one. */
   link?: ShareRecord
   who?: Who
-  showEmail?: boolean
+  showName?: boolean
   session: string
   /** The version of the link that the read letting this socket in saw: a delivery no newer than it says nothing that read did not. */
   admittedLink: string
@@ -312,7 +312,7 @@ export async function admitJoin(hub: Admitting, peer: Peer, message: LiveJoin): 
   admit(peer, who, again.record, session.id, again.version)
   if (!hub.mayStay(peer)) return hub.drop(peer, LIVE_CLOSE.forbidden)
   peer.role = 'reader'
-  peer.showEmail = message.showEmail === true
+  peer.showName = message.showName === true
   hub.counts.joined++
   hub.say(peer, { type: 'joined', session: session.id, n: session.n })
   // The snapshot came with the read at the join: no second read for the first one.

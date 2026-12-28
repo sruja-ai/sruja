@@ -15,6 +15,7 @@ import { hasPublishBase, useTeamLinkRevision } from '../state/publishOffer.ts'
 import { bindOriginTo, originMadeAtOf, originOf, originTrustedHere, type Origin } from '../state/teamLinks.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from '../panels/Dialog.tsx'
+import { Viewers } from './Viewers.tsx'
 import { LiveView } from './LiveView.tsx'
 import { stream, type Phase } from './stream.ts'
 import './live.css'
@@ -69,7 +70,7 @@ function Session(scope: Scope) {
   const { id, origin, account } = scope
   const { share, version } = origin
   const [offer, setOffer] = useState<Offer | null>(null)
-  const [showEmail, setShowEmail] = useState(false)
+  const [showName, setShowName] = useState(true)
   const [viewers, setViewers] = useState<ViewerList | null>()
   useEffect(() => {
     if (!viewers) return
@@ -137,7 +138,7 @@ function Session(scope: Scope) {
     setConfirm(false)
     setPhase('connecting')
     connection.current = stream({
-      showEmail, viewers: setViewers,
+      showName, viewers: setViewers,
       share, madeAt: choice.madeAt, session: choice.session,
       token: force => firebaseAuth().idToken(force),
       current: () => current(scope) && originMadeAtOf(id) === choice.madeAt,
@@ -147,7 +148,7 @@ function Session(scope: Scope) {
   function leave() {
     connection.current?.stop()
     connection.current = null
-    setShowEmail(false)
+    setShowName(true)
     setViewers(undefined)
     display(null)
     setOffer(null)
@@ -156,7 +157,7 @@ function Session(scope: Scope) {
   if (active && !offer.owner) {
     const workspace = document.querySelector('.app > .app__body')
     return workspace && createPortal(
-      <LiveView model={view} status={words[phase]} version={version} leave={leave} />,
+      <LiveView viewers={phase === 'live' ? viewers : undefined} model={view} status={words[phase]} version={version} leave={leave} />,
       workspace,
     )
   }
@@ -164,18 +165,14 @@ function Session(scope: Scope) {
     <section className="live-strip" aria-label="Live session">
       <span role="status"><Radio size={16} aria-hidden="true" />
         {phase ? words[phase] : offer.owner ? 'Team link' : 'The owner is sharing live'}
+        {!phase && !offer.owner && ' · Everyone in this session sees the viewer count.'}
         {phase === 'live' && offer.owner && ' · Sharing unpublished changes'}
       </span>
       {!phase && !offer.owner && <label>
-        <input type="checkbox" name="live-show-email" checked={showEmail} onChange={event => setShowEmail(event.target.checked)} />
-        Show my email to the owner while viewing
+        <input type="checkbox" name="live-show-name" checked={showName} onChange={event => setShowName(event.target.checked)} />
+        Show my profile name to everyone in this session
       </label>}
-      {phase === 'live' && offer.owner && (viewers ? <details className="live-viewers">
-        <summary>{viewers.count} viewing now</summary>
-        {viewers.emails.map(email => <div key={email}>{email}</div>)}
-        {viewers.count > viewers.emails.length && <div>{viewers.count - viewers.emails.length} viewing privately</div>}
-        {!viewers.count && <div>No readers have joined.</div>}
-      </details> : <span>{viewers === undefined ? 'Checking viewers…' : 'Viewer list unavailable'}</span>)}
+      {phase === 'live' && offer.owner && <Viewers list={viewers} />}
       {!phase && (offer.owner
         ? <button className="button" onClick={() => setConfirm(true)}>Start live session</button>
         : <button className="button button--primary" onClick={() => begin(offer)}>Join live view</button>)}
