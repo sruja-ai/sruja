@@ -9,6 +9,8 @@ export type Tab = 'changes' | 'review' | 'properties' | 'challenge' | 'flows'
 
 export type TabsSlice = {
   reviewMarks: boolean
+  /** True when review marks were enabled temporarily for a landing link rather than saved by the user. */
+  reviewMarksFromLink?: boolean
   setDefaultTab: (challenge: boolean) => void
   tab: Tab
   reviewField?: string
@@ -19,10 +21,16 @@ export const createTabsSlice: StateCreator<UiState, [], [], TabsSlice> = (set, g
   const reviewMarks = rememberedMarks()
   return {
     reviewMarks,
+    reviewMarksFromLink: false,
     tab: reviewMarks ? 'review' : 'properties',
-    setDefaultTab: (challenge) => get().setTab(challenge ? 'challenge' : get().reviewMarks ? 'review' : 'properties'),
+    setDefaultTab: (challenge) => {
+      const state = get()
+      const marks = state.reviewMarksFromLink ? rememberedMarks() : state.reviewMarks
+      if (state.reviewMarksFromLink) set({ reviewMarks: marks, reviewMarksFromLink: false })
+      get().setTab(challenge ? 'challenge' : marks ? 'review' : 'properties')
+    },
     setTab: (tab, reviewField) => set((state) => ({
-      ...(tab === 'review' && !state.reviewMarks && rememberMarks(true)),
+      ...(tab === 'review' && !state.reviewMarks && { ...rememberMarks(true), reviewMarksFromLink: false }),
       tab,
       reviewField,
       toasts: tab === 'properties' ? toastsWhileInspecting(state.toasts) : state.toasts,

@@ -179,6 +179,7 @@ export const createReviewSlice: StateCreator<UiState, [], [], ReviewSlice> = (se
     set((state) => ({
       panelOpen: true,
       ...rememberMarks(true),
+      reviewMarksFromLink: false,
       tab: 'review',
       panelsChosen: state.panelOpen ? state.panelsChosen : { ...state.panelsChosen, panel: true },
       selected: { nodes: 'node' in target ? [target.node] : [], edges: 'edge' in target ? [target.edge] : [] },
