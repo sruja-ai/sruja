@@ -95,6 +95,45 @@ describe('a link to an example', () => {
     expect(useUi.getState().selected.nodes).toEqual(['merchantStore'])
   })
 
+  it('keeps the Review tab when a review=1 link lands on a child diagram and block', async () => {
+    useUi.setState({ tab: 'properties', reviewMarks: false, reviewMarksFromLink: false })
+    useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
+    const opened = await openExampleLink({
+      id: 'payments-platform',
+      present: false,
+      diagram: 'pay-containers',
+      block: 'browser',
+      review: true,
+    })
+    expect(opened).toBe('in place')
+    expect(useUi.getState()).toMatchObject({ tab: 'review', reviewMarks: true, reviewMarksFromLink: true })
+    expect(useUi.getState().selected.nodes).toEqual(['browser'])
+  })
+
+  it('keeps temporary review marks scoped after switching to Diagram settings and opening a child diagram', async () => {
+    const saved = standIn()
+    saved.setItem('sruja:review-marks', 'off')
+    useUi.setState({ tab: 'properties', reviewMarks: false, reviewMarksFromLink: false })
+    useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
+    const origStorage = globalThis.localStorage
+    vi.stubGlobal('localStorage', saved)
+    try {
+      expect(await openExampleLink({ id: 'payments-platform', present: false, review: true })).toBe('in place')
+      expect(useUi.getState()).toMatchObject({ tab: 'review', reviewMarks: true, reviewMarksFromLink: true })
+
+      // Switching to Diagram settings (properties) keeps the temporary flag so navigating restores saved off.
+      useUi.getState().setTab('properties')
+      expect(useUi.getState()).toMatchObject({ tab: 'properties', reviewMarks: true, reviewMarksFromLink: true })
+
+      const containers = useDiagrams.getState().listing.find((one) => one.name.includes('containers'))!
+      await useDiagrams.getState().open(containers.id)
+      expect(useUi.getState()).toMatchObject({ tab: 'properties', reviewMarks: false, reviewMarksFromLink: false })
+      expect(saved.getItem('sruja:review-marks')).toBe('off')
+    } finally {
+      vi.stubGlobal('localStorage', origStorage)
+    }
+  })
+
   it('ships the twenty drawings of the evaluation, and the testers’ payments platform beside them', () => {
     expect(drawingIds).toHaveLength(21)
     expect(drawingIds).toEqual(expect.arrayContaining(['order-saga', 'online-store', 'hospital-appointments', 'payments-platform']))

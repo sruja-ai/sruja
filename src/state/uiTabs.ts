@@ -30,8 +30,7 @@ export const createTabsSlice: StateCreator<UiState, [], [], TabsSlice> = (set, g
       get().setTab(challenge ? 'challenge' : marks ? 'review' : 'properties')
     },
     setTab: (tab, reviewField) => set((state) => ({
-      ...(tab === 'review' && !state.reviewMarks && rememberMarks(true)),
-      reviewMarksFromLink: false,
+      ...(tab === 'review' && !state.reviewMarks && { ...rememberMarks(true), reviewMarksFromLink: false }),
       tab,
       reviewField,
       toasts: tab === 'properties' ? toastsWhileInspecting(state.toasts) : state.toasts,
