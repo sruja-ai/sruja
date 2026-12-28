@@ -92,9 +92,9 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
                 type="radio"
                 name="share-mode"
                 checked={sheet.mode === 'team'}
-                disabled={!sheet.teamReady}
-                aria-describedby={teamNote !== null ? 'share-team-note' : undefined}
                 onChange={() => actions.setMode('team')}
+                disabled={!sheet.teamReady || sheet.check === 'asking'}
+                aria-describedby={teamNote !== null ? 'share-team-note' : undefined}
               />
               <span className="share__mode-words">
                 <strong>My team</strong>
@@ -112,7 +112,7 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
             )}
           </div>
         )}
-        {!nothingToMake && sheet.canTeam && choose && sheet.mode === 'team' && (
+        {!nothingToMake && sheet.canTeam && choose && sheet.check !== 'asking' && sheet.mode === 'team' && (
           <div className="share__team">
             <div className="field share__full" role="radiogroup" aria-labelledby="share-access-label">
               <span id="share-access-label" className="field__label">Who can open it</span>
@@ -337,7 +337,7 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
                     </button>
                   )}
                   {canMake && (
-                    <button type="button" className="button button--primary" disabled={busy || (sheet.mode === 'team' ? (!sheet.teamReady || membersHold) : !sheet.ready)} aria-describedby={disabledReasonId} onClick={actions.make}>
+                    <button type="button" className="button button--primary" disabled={busy || (sheet.mode === 'team' ? (!sheet.teamReady || membersHold || sheet.check === 'asking') : !sheet.ready)} aria-describedby={disabledReasonId} onClick={actions.make}>
                       <Link size={14} aria-hidden="true" />
                       {sheet.doing === 'sending' ? 'Sending…' : sheet.mode === 'team' ? 'Make the link' : 'Make a link'}
                     </button>

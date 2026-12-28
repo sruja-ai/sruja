@@ -177,6 +177,8 @@ function ShareForm() {
   const onProof = useCallback((proof: string | null) => setProof(proof), [])
 
   const make = async () => {
+    // Nothing is made while the service's answer is on its way: the answer may change what a link would be.
+    if (sheet.check === 'asking') return
     setSheet((sheet) => ({ ...sheet, doing: 'sending', trouble: null }))
     const made = await useDiagrams.getState().share(proof, window.location.href, sheet.includeEvidence)
     // The proof was good for that ask. The check asks again wherever it is still on show.
@@ -219,6 +221,8 @@ function ShareForm() {
   }
 
   const makeTeam = async (what: { title: string; days: 30 | 90 | 365 }) => {
+    // Nothing is made while the service's answer is on its way: the answer may change who a team link would be for.
+    if (sheet.check === 'asking') return
     // The same packing as an anonymous link: the open diagram and every diagram its blocks open.
     const { id: diagramId, toTeamJson } = useDiagrams.getState()
     const diagramJson = toTeamJson(sheet.includeEvidence)

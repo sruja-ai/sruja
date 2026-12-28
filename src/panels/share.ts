@@ -163,8 +163,10 @@ export function teamBlockerNote(sheet: Pick<ShareSheet, 'teamReady' | 'teamBlock
 /** Returns why the button that makes or updates a link is disabled, or null when it is enabled, already sending, or explained by `teamBlockerNote`. */
 export function makeLinkWaitReason(sheet: ShareSheet): string | null {
   if (sheet.doing !== 'nothing') return null
+  // Nothing is made while the service's answer is on its way, and the choice of a team link stands closed with it.
+  if (sheet.check === 'asking') return 'Getting ready to make a link…'
   if (sheet.mode === 'team' ? sheet.teamReady || teamBlockerNote(sheet) !== null : sheet.ready) return null
-  return sheet.check === 'asking' || sheet.mode === 'team' ? 'Getting ready to make a link…' : 'This will be ready once the check above is done.'
+  return sheet.mode === 'team' ? 'Getting ready to make a link…' : 'This will be ready once the check above is done.'
 }
 
 /** When a link stops working, in words: when it will, or that it has. */

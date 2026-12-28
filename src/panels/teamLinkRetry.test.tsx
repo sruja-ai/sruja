@@ -1,4 +1,4 @@
-import type { DependencyList, EffectCallback, ReactElement } from 'react'
+import { createElement, type ComponentProps, type DependencyList, type EffectCallback, type ReactElement } from 'react'
 import { jsxDEV } from 'react/jsx-dev-runtime'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -35,7 +35,7 @@ vi.mock('react', async (original) => {
 })
 
 const originalAuth = firebaseAuth()
-const hooks = hookSlots()
+let hooks = hookSlots()
 const settle = () => new Promise<void>((done) => setTimeout(done, 0))
 
 /** Draws the open share form and returns what its sheet was given. */
@@ -58,7 +58,19 @@ function drawSheet(): { sheet: Sheet; actions: ShareActions } {
   return drawn[1] as { sheet: Sheet; actions: ShareActions }
 }
 
+/** The share sheet as it was last drawn, as a person would see it: its markup. */
+function drawnSheet(): string {
+  const drawn = vi.mocked(jsxDEV).mock.calls.find(([type]) => type === ShareSheet)
+  if (!drawn) throw new Error('The share sheet was not drawn.')
+  return renderToStaticMarkup(createElement(ShareSheet, drawn[1] as ComponentProps<typeof ShareSheet>))
+}
+
+/** What the sheet offers, by what it says on its buttons, with whether each is held back. */
+const offered = (html: string) => [...html.slice(html.indexOf('class="dialog__actions"')).matchAll(/<button\b([^>]*)>(.*?)<\/button>/g)].map(([, attributes, inside]) => [(inside ?? '').split(/<[^>]+>/).join(''), /\bdisabled=""/.test(attributes ?? '')] as [string, boolean])
+
 beforeEach(async () => {
+  // A fresh set of slots for each case: a leftover sheet or effect of one case must never stand for another's.
+  hooks = hookSlots()
   const entries = new Map<string, string>()
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => entries.get(key) ?? null,
@@ -110,4 +122,70 @@ it('says so when the sign-in cannot be refreshed, and makes the team link on a s
   expect(made.sheet).toMatchObject({ doing: 'nothing', trouble: null, team: { version: 1 } })
   expect(puts()).toBe(1)
   expect(originOf(useDiagrams.getState().id)?.version).toBe(1)
+})
+
+it('offers the named choice only once the service has answered, and makes no link before it has', async () => {
+  const who = { uid: 'one', email: 'ana@acme.example', hd: 'acme.example' }
+  const idToken = vi.fn(async (): Promise<string | null> => 'token')
+  const listeners = new Set<(heard: typeof who | null) => void>()
+  firebaseAuthIs({
+    ...originalAuth,
+    available: true,
+    idToken,
+    current: () => who,
+    // The real sign-in announces who is in the moment it is heard, so the sheet knows at once.
+    whenChanged: (heard) => { listeners.add(heard); heard(who); return () => void listeners.delete(heard) },
+  })
+  // The service's answer is held back, so the ask stands while a fast hand reaches for the choice.
+  const answer = () => Response.json({ turnstile: null, maxBytes: 500_000, days: 90, hooks: [] })
+  let held: Promise<Response> | null = null
+  const releasers: (() => void)[] = []
+  const sent = vi.fn(async (_url: unknown, init?: RequestInit) => {
+    if (init?.method === 'PUT') return Response.json({ id: 'abcdefghij123456', expiresAt: '2099-01-01T00:00:00.000Z', version: 1 })
+    if (held === null) {
+      held = new Promise<Response>((done) => { releasers.push(() => done(answer())) })
+      return held
+    }
+    return answer()
+  })
+  shareFetchIs(sent)
+  const putBodies = () => sent.mock.calls.filter(([, init]) => init?.method === 'PUT').map(([, init]) => JSON.parse(String(init?.body)))
+  drawSheet()
+  await settle()
+
+  // While the answer is on its way, My team cannot be chosen.
+  expect(drawSheet().sheet.check).toBe('asking')
+  expect(drawnSheet()).toMatch(/id="share-mode-team"[^>]*disabled=""/)
+
+  // And even where a team way was taken anyway, nothing of a named list stands to be typed, the make is held back,
+  // and no link is asked of the service.
+  drawSheet().actions.setMode('team')
+  const forced = drawSheet()
+  const forcedMarkup = drawnSheet()
+  expect(forcedMarkup).not.toContain('id="share-members"')
+  expect(offered(forcedMarkup)).toContainEqual(['Make the link', true])
+  forced.actions.make()
+  await settle()
+  expect(putBodies()).toHaveLength(0)
+
+  // The answer lands. The choice opens: team, the people named, a draft, and the make goes to the link they named.
+  releasers[0]?.()
+  await vi.waitFor(() => { expect(drawSheet().sheet.check).toBe('none') }, { timeout: 2000 })
+  const answered = drawSheet()
+  expect(answered.sheet.check).toBe('none')
+  expect(drawnSheet()).not.toMatch(/id="share-mode-team"[^>]*disabled=""/)
+  answered.actions.setMode('team')
+  drawSheet().actions.setTeamAudience('named')
+  drawSheet().actions.setReaderEmails('ben@acme.example')
+  const chosen = drawSheet()
+  expect(chosen.sheet).toMatchObject({ mode: 'team', teamAudience: 'named', readerEmails: 'ben@acme.example' })
+  expect(offered(drawnSheet())).toContainEqual(['Make the link', false])
+  chosen.actions.make()
+  await settle()
+  const bodies = putBodies()
+  expect(bodies).toHaveLength(1)
+  expect(bodies[0].audience).toBe('named')
+  const made = drawSheet()
+  expect(made.sheet.team).toMatchObject({ version: 1 })
+  expect(made.sheet.link).toBeNull()
 })
