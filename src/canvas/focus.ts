@@ -294,10 +294,7 @@ export function firstFitOptions(presenting: boolean, phone = compactReviewWindow
  * rather than draw. Nothing while nothing is drawn or no canvas is on the page (as in a test).
  */
 export function fitZoomOfWhole(flow: ReactFlowInstance): number | null {
-  const ids = flow.getNodes().map((node) => node.id)
-  const element = flowElement()
-  if (!element || ids.length === 0) return null
-  return getViewportForBounds(flow.getNodesBounds(ids), element.clientWidth, element.clientHeight, 0, 1, withFootRoom(FIT_ROOM) ?? FIT_ROOM).zoom
+  return fittingViewport(flow, { padding: withFootRoom(FIT_ROOM) ?? FIT_ROOM, minZoom: 0, maxZoom: 1 })?.viewport.zoom ?? null
 }
 
 /**
@@ -317,19 +314,6 @@ function wholeFit(): FitViewOptions {
 /** Keep a previously fitted overview below the manual zoom limit. */
 export function withoutZoomingIn(zoom: number): { minZoom: number; maxZoom: number } {
   return { minZoom: zoom < ZOOM_LIMITS.min ? 0 : ZOOM_LIMITS.min, maxZoom: zoom }
-}
-
-/**
- * Where a first fit could not show the whole drawing, React Flow has kept the room at the foot of the canvas and let the
- * top of the drawing go under what stands at its head: the Add button and the way into a talk. Moves the view down, without
- * zooming, until the top of the drawing has the room a fit leaves there: a drawing is read from its top.
- */
-export function showFromTheTop(flow: ReactFlowInstance): void {
-  const ids = flow.getNodes().map((node) => node.id)
-  if (!flowElement() || ids.length === 0) return
-  const { x, y, zoom } = flow.getViewport()
-  const shift = headRoom(withFootRoom(FIT_ROOM)) - (flow.getNodesBounds(ids).y * zoom + y)
-  if (shift > 0) void flow.setViewport({ x, y: y + shift, zoom })
 }
 
 /** Reveal a selection or the full scene without magnifying an overview. */
@@ -354,18 +338,37 @@ export const WHOLE_VIEW: FitViewOptions = { padding: { top: 64, right: 80, botto
 export const STEP_VIEW: FitViewOptions = { padding: { top: 80, right: 160, bottom: 260, left: 160 }, maxZoom: 1.25 }
 
 /**
- * Fits the blocks named, or else the whole diagram, in the view as the canvas is sized right now. React Flow's
- * own fit works from the size it noticed last, which is a frame behind whenever the canvas has just changed size,
- * as it does when a presentation begins and the panels go away.
+ * The viewport that fits the blocks named, or else the whole diagram, in the view as the canvas is sized right now — React
+ * Flow's own fit works from the size it noticed last, a frame behind — with the top of what it fits and the room it asks
+ * for. Nothing with no canvas on the page or nothing to fit.
  */
-export function fitViewNow(flow: ReactFlowInstance, options: FitViewOptions): void {
+function fittingViewport(flow: ReactFlowInstance, options: FitViewOptions): { viewport: Viewport; top: number; padding: FitViewOptions['padding'] } | null {
   const element = flowElement()
   const ids = (options.nodes ?? flow.getNodes()).map((node) => node.id)
-  if (!element || ids.length === 0) return
-
+  if (!element || ids.length === 0) return null
   const bounds = flow.getNodesBounds(ids)
-  const viewport = getViewportForBounds(bounds, element.clientWidth, element.clientHeight, options.minZoom ?? ZOOM_LIMITS.min, options.maxZoom ?? ZOOM_LIMITS.max, options.padding ?? '5%')
-  void flow.setViewport(viewport, { duration: options.duration })
+  const padding = options.padding ?? '5%'
+  const viewport = getViewportForBounds(bounds, element.clientWidth, element.clientHeight, options.minZoom ?? ZOOM_LIMITS.min, options.maxZoom ?? ZOOM_LIMITS.max, padding)
+  return { viewport, top: bounds.y, padding }
+}
+
+/** Fits the blocks named, or else the whole diagram, in the view as the canvas is sized right now. */
+export function fitViewNow(flow: ReactFlowInstance, options: FitViewOptions): void {
+  const fit = fittingViewport(flow, options)
+  if (fit) void flow.setViewport(fit.viewport, { duration: options.duration })
+}
+
+/**
+ * The fit a drawing gets when it has never been seen, in one move: the canvas library's own fit, and where the readable
+ * floor stopped it short of the whole drawing, with the top of the drawing at the room a fit leaves at the head of the
+ * canvas, below the Add button and the way into a talk. A second move on from the library's fit shows the drawing twice.
+ */
+export function firstFit(flow: ReactFlowInstance, options: FitViewOptions): void {
+  const fit = fittingViewport(flow, options)
+  if (!fit) return
+  const shift = headRoom(fit.padding) - (fit.top * fit.viewport.zoom + fit.viewport.y)
+  if (shift > 0) fit.viewport.y += shift
+  void flow.setViewport(fit.viewport, { duration: options.duration })
 }
 
 /** Fit the diagram and keep it in view across canvas resizes. */
