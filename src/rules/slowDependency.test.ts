@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import incident from '../../docs/examples/checkout-incident.json?raw'
 import fixed from '../../docs/examples/checkout-fixed.json?raw'
 import type { ModelEdge } from '../model/types.ts'
-import { slowDependencyOf } from './slowDependency.ts'
+import { connectedCalls, slowDependencyOf, withinDeadline } from './slowDependency.ts'
 
 function edge(props: ModelEdge['props']): ModelEdge {
   return { id: 'e1', from: 'a', to: 'b', props }
@@ -123,5 +123,56 @@ describe('slowDependencyOf', () => {
       perAttemptTimeoutMs: max,
       totalTimeoutOnlyMs: max,
     })
+  })
+})
+
+describe('slow response boundaries', () => {
+  const props = { timeoutMs: 30_000, retries: 3 }
+  const selected = edge(props)
+  it('stops partway through a retry, at an exact boundary, or before the first call', () => {
+    const trace = slowDependencyOf(selected)
+    if (trace.status !== 'known') throw new Error('Expected the four-attempt example')
+    expect(withinDeadline(trace, 45_000)).toEqual({ elapsed: 45_000, attempts: 2, stopped: true })
+    expect(withinDeadline(trace, 30_000)).toEqual({ elapsed: 30_000, attempts: 1, stopped: true })
+    expect(withinDeadline(trace, 0)).toEqual({ elapsed: 0, attempts: 0, stopped: true })
+    expect(withinDeadline(trace, null)).toEqual({ elapsed: 120_000, attempts: 4, stopped: false })
+    expect(withinDeadline(trace, 120_000).stopped).toBe(false)
+  })
+
+  it('does not reinterpret conflicting imported properties', () => {
+    expect(slowDependencyOf(edge({ ...props, timeoutUnit: 'ticks' }))).toEqual({ status: 'unsupported', reason: 'units' })
+    expect(slowDependencyOf(edge({ ...props, retrySemantics: 'includes-first' }))).toEqual({ status: 'unsupported', reason: 'semantics' })
+    expect(slowDependencyOf(edge({ ...props, deadlineMs: 'soon' }))).toEqual({ status: 'unsupported', reason: 'deadline' })
+  })
+
+  it('keeps nested checkout attempts separate from the selected wait', () => {
+    const { edges } = JSON.parse(incident) as { edges: ModelEdge[] }
+    const payments = edges.find(item => item.id === 'e2')!
+    const before = structuredClone(edges)
+    const callers = connectedCalls(payments, edges, 'callers')
+    expect(callers.hops.map(h => h.edge.id)).toEqual(['e1', 'buy'])
+    expect(callers.hops[0]?.result).toMatchObject({ attempts: 3, totalTimeoutOnlyMs: 12000 })
+    expect(connectedCalls(payments, edges, 'callees').hops.map(h => h.edge.id)).toEqual(['auth', 'record'])
+    expect(edges).toEqual(before)
+  })
+
+  it('stops at a loop, an async boundary, missing data or another deadline', () => {
+    const next = { id: 'next', from: 'b', to: 'c', props }
+    const back = { ...next, id: 'back', from: 'c', to: 'a' }
+    const walk = (first: ModelEdge) => connectedCalls(selected, [selected, first, back], 'callees').hops
+    expect(walk(next).map(h => h.loop)).toEqual([false, true])
+    const boundaries: ModelEdge['props'][] = [{ interaction: 'sends' }, { timeoutMs: null }, { deadlineMs: 500 }]
+    for (const override of boundaries) {
+      expect(walk({ ...next, props: { ...props, ...override } })).toHaveLength(1)
+    }
+  })
+
+  it('bounds long traces and distinguishes a shared destination from a cycle', () => {
+    const edges = Array.from({ length: 100 }, (_, i) => ({ id: String(i), from: i ? String(i - 1) : 'b', to: String(i), props }))
+    const result = connectedCalls(selected, [...edges, { ...selected, from: 'b', to: '1' }], 'callees')
+    expect(result.truncated).toBe(true)
+    expect(result.hops).toHaveLength(12)
+    const joined = connectedCalls(selected, [...edges.slice(0, 2), { ...selected, from: 'b', to: '1' }], 'callees')
+    expect(joined.hops.map(h => h.loop)).toEqual([false, false, false])
   })
 })
