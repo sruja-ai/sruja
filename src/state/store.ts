@@ -1,8 +1,7 @@
 import { draftStructureProblem } from './draftStructure.ts'
 import { planBlockTypeChange } from '../model/changeBlockType.ts'
 import { create } from 'zustand'
-import { recordQuestion, recordRetries } from '../model/retryReview.ts'
-import type { JsonValue, Model, Props, EvidenceEvent } from '../model/types.ts'
+import type { JsonValue, Model, Props } from '../model/types.ts'
 import type { DiagramLevel } from '../model/levels.ts'
 import { emptyModel, idPrefix, nextId } from '../model/defaults.ts'
 import * as ops from '../model/ops.ts'
@@ -17,9 +16,6 @@ import * as layers from '../model/layers.ts'
 import { ungroup } from '../model/ops.ts'
 import { separateOverlaps } from '../model/overlaps.ts'
 import { resizeBlock, updateBlocks, updateConnections } from '../model/ops.ts'
-import { defaultsOfNode } from '../packs/properties.ts'
-import { isServiceSetting, isUnknownSetting } from '../model/serviceSettings.ts'
-import { confirmEvidence as confirmValue } from '../model/evidence.ts'
 import type { BlockPatch, EdgePatch, Point } from '../model/ops.ts'
 import type { Finding } from '../rules/types.ts'
 import { shownReview } from '../rules/shown.ts'
@@ -96,10 +92,6 @@ export type DiagramState = BlocksSlice &
     /** Puts a question aside or brings it back. A question asked of several blocks can be put aside whole. */
     setDismissed: (key: string | readonly string[], dismissed: boolean) => void
     setDismissalNote: (key: string, note: string) => void
-    /** Confirms one recorded value (by property key, or '' for the block or connection itself) as the person's own check. The origin stays as it was. One undo step. */
-    recordQuestion: (target: Model['nodes'][number] | Model['edges'][number], key: string | null, record: EvidenceEvent) => void
-    recordRetries: (id: string, record: EvidenceEvent) => void
-    confirmEvidence: (targetId: string, key: string) => void
     /** The level the diagram is drawn at, from C4 (spec 12). None of them: it is taken away. */
     setLevel: (level: DiagramLevel | undefined) => void
     addComment: (target: string, author: string, text: string, at?: string) => void
@@ -263,18 +255,6 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     removeWithContents: (nodeIds, edgeIds) => change((model) => ops.removeElements(model, [...nodeIds, ...nodeIds.flatMap((id) => descendants(model, id))], edgeIds)),
     setDismissed: (key, dismissed) => change((model) => ops.setDismissed(model, key, dismissed)),
     setDismissalNote: (key, note) => change((model) => ops.setDismissalNote(model, key, note)),
-    recordQuestion: (target, key, record) => change(model => recordQuestion(model, target, key, record)),
-    recordRetries: (id, record) => change(model => recordRetries(model, id, record)),
-    confirmEvidence: (targetId, key) => {
-      // Said as the comments and the review say it: the app holds no account, and a name it wrote itself
-      // ('You') would read as someone else's when the file is opened elsewhere.
-      const by = useUi.getState().author.trim() || 'Someone'
-      change((model, packs) => {
-        const node = model.nodes.find((candidate) => candidate.id === targetId)
-        const fallback = node && (isServiceSetting(packs, node.type, key) || isUnknownSetting(packs, node, key)) ? defaultsOfNode(packs, node.type)[key] : undefined
-        return confirmValue(model, targetId, key, by, new Date().toISOString(), fallback)
-      })
-    },
     setLevel: (level) => change((model) => ops.setLevel(model, level)),
     addComment: (target, author, text, at) => change((model) => ops.addComment(model, target, author, text, at)),
     tidy: async (direction, only) => {

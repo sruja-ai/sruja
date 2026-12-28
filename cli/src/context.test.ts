@@ -510,6 +510,39 @@ describe('read-only system context', () => {
     expect(all.every((i: { source?: unknown }) => i.source === undefined)).toBe(true)
   })
 
+  it('does not resolve a flow step against another system or inherit its parent decisions', async () => {
+    const path = join(dir, 'cross-system-flow.json')
+    const systems = ['a', 'b'].map(id => ({ id, name: id, rootDiagramId: id }))
+    const service = { id: 'svc', type: 'service', name: 'Service', props: {} }
+    const steps = [{ id: 'one', type: 'process', diagram: 'leaf', nodes: ['svc'], caption: 'Visit' }]
+    const decisions = [{ id: 'private', target: 'diagram', status: 'accepted', statement: 'Other system only.' }]
+    await writeFile(path, JSON.stringify({ version: 2, systems, diagrams: [
+      { id: 'a', name: 'A', systemId: 'a', model: { version: 1, nodes: [], edges: [], flows: [{ id: 'visit', name: 'Visit', steps }] } },
+      { id: 'b', name: 'B', systemId: 'b', model: { version: 1, nodes: [service], edges: [], decisions } },
+      { id: 'leaf', name: 'Leaf', systemId: 'b', parent: { diagramId: 'b', blockId: 'svc' }, model: { version: 1, nodes: [service], edges: [] } },
+    ] }))
+    const result = await read(path, { system: 'a', flow: 'visit' })
+    expect(result.items).toContainEqual(expect.objectContaining({ kind: 'step', diagram: 'leaf' }))
+    expect(result.items).not.toContainEqual(expect.objectContaining({ system: 'b' }))
+  })
+
+  it('bounds inherited source names and keeps the following owner reachable', async () => {
+    const path = join(dir, 'long-source.json')
+    const service = { id: 'svc', type: 'service', name: 'Service', props: {} }
+    const decisions = [{ id: 'above', target: 'diagram', status: 'accepted', statement: 'Keep this.' }]
+    await writeFile(path, JSON.stringify({
+      version: 2, systems: [{ id: 'sys', name: 'Payments', rootDiagramId: 'top' }],
+      diagrams: [
+        { id: 'top', name: 'x'.repeat(70_000), systemId: 'sys', model: { version: 1, nodes: [service], edges: [], decisions } },
+        { id: 'leaf', name: 'Leaf', systemId: 'sys', parent: { diagramId: 'top', blockId: 'svc' }, model: { version: 1, nodes: [service], edges: [] } },
+      ],
+    }))
+    const result = await read(path, { diagram: 'leaf', component: 'svc' })
+    expect(result.items).toContainEqual(expect.objectContaining({ kind: 'decision', id: 'above', truncated: true,
+      source: { kind: 'diagram', id: 'top', name: 'x'.repeat(2048) } }))
+    expect(result.items).toContainEqual(expect.objectContaining({ kind: 'owner', id: 'svc' }))
+  })
+
   it('bounds the decisions from above and says how many it left out', async () => {
     const path = join(dir, 'many-above.json')
     const decisions = Array.from({ length: 25 }, (_, i) => ({ id: `d${i}`, target: 'diagram', status: 'accepted', statement: `Above ${i}.` }))

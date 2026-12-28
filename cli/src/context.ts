@@ -28,7 +28,11 @@ import { InputError, readSourceFile, textOf } from './readInput.ts'
 export class StaleContext extends InputError {}
 const PAGE_BYTES = 64 * 1024
 const PAGE_ITEMS = 50
-const MAX_DECISION_STATEMENT = 2048
+const MAX_DECISION_TEXT = 2048
+function decisionText(text: string) {
+  return text.length > MAX_DECISION_TEXT ? text.slice(0, MAX_DECISION_TEXT).replace(/[\uD800-\uDBFF]$/, '') : text
+}
+
 // Decisions from above come after the component's own, so a long ancestry cannot crowd them out of a page.
 const MAX_INHERITED_DECISIONS = 20
 
@@ -36,13 +40,14 @@ function decisionItem(diagram: string, system: string, decision: AcceptedDecisio
   // Drop oversized optional fields whole. A partial link or date could be misleading.
   const date = (decision.date?.length ?? 0) <= 128 ? decision.date : undefined
   const link = (decision.link?.length ?? 0) <= 4096 ? decision.link : undefined
-  const truncated = decision.statement.length > MAX_DECISION_STATEMENT || date !== decision.date || link !== decision.link
-  const statement = decision.statement.length > MAX_DECISION_STATEMENT ? decision.statement.slice(0, MAX_DECISION_STATEMENT).replace(/[\uD800-\uDBFF]$/, '') : decision.statement
+  const statement = decisionText(decision.statement)
+  const source = decision.source && { ...decision.source, name: decisionText(decision.source.name) }
+  const truncated = statement !== decision.statement || source?.name !== decision.source?.name || date !== decision.date || link !== decision.link
   return {
     kind: 'decision', diagram, system, id: decision.id, target: decision.target, scope: decision.scope, statement,
     ...(date !== undefined ? { date } : {}),
     ...(link !== undefined ? { link } : {}),
-    ...(decision.source !== undefined ? { source: decision.source } : {}),
+    ...(source !== undefined ? { source } : {}),
     ...(truncated ? { truncated: true } : {}),
   }
 }
@@ -226,14 +231,12 @@ function select(drawings: StoredDiagram[], args: ContextArgs, registry: Registry
   const [home] = matches
   if (!home) throw new InputError('unknown component or flow ID in this scope')
   if (matches.length > 1) throw new InputError('ambiguous ID, specify a diagram from: ' + matches.map(d => d.id).join(', '))
-  if (args.links) {
-    if (args.flow) {
-      const members = drawings.filter(d => d.systemId === home.systemId)
-      return contextLinks(members, args.links, flowParticipants(members, home, args.flow))
-    }
-    return contextLinks([home], args.links, new Map([[home.id, { blocks: new Set([args.component!]), edges: new Set<string>() }]]))
+  if (args.flow) {
+    // Keep authored step references, but resolve their targets only in the flow's own system.
+    const members = drawings.filter(d => d.systemId === home.systemId)
+    return args.links ? contextLinks(members, args.links, flowParticipants(members, home, args.flow)) : journey(home, args.flow, members)
   }
-  if (args.flow) return journey(home, args.flow, drawings)
+  if (args.links) return contextLinks([home], args.links, new Map([[home.id, { blocks: new Set([args.component!]), edges: new Set<string>() }]]))
   return neighbors(home, home.model.nodes.find(node => node.id === args.component)!, drawings)
 }
 
