@@ -49,11 +49,11 @@ const GITHUB_SIGN_IN = process.env.GITHUB_SIGN_IN === 'true'
 
 // Firebase's Google provider client id: the audience of the Google ID token the session takes. Not the Drive client.
 const googleClientId = process.env.GOOGLE_CLIENT_ID ?? ''
-// Notices require both SMTP credentials. MAIL_FROM is optional.
+// Notices require both SMTP credentials. GOOGLE_SMTP_FROM is optional.
 const mailer = googleMailer({
   user: process.env.GOOGLE_SMTP_USER,
   appPassword: process.env.GOOGLE_SMTP_APP_PASSWORD,
-  from: process.env.MAIL_FROM,
+  from: process.env.GOOGLE_SMTP_FROM,
 })
 const session = googleClientId ? { ...sessionDeps(googleClientId, GITHUB_SIGN_IN, process.env.GITHUB_CLIENT_ID), ...(mailer ? { noticeSignInAdded: signInNotice(mailer) } : {}) } : null
 
