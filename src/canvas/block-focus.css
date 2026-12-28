@@ -36,7 +36,6 @@
 }
 
 .canvas-block-focus__connections {
-  position: relative;
   flex: none;
 }
 
@@ -56,13 +55,15 @@
 
 .canvas-block-focus__connections-panel {
   position: absolute;
+  box-sizing: border-box;
   left: 50%;
   bottom: calc(100% + var(--space-8));
   transform: translateX(-50%);
   z-index: 7;
   display: grid;
+  min-width: 0;
   gap: var(--space-8);
-  width: min(22rem, calc(100vw - var(--space-32)));
+  width: min(22rem, 100%);
   max-height: min(18rem, 50vh);
   overflow: auto;
   padding: var(--space-12);
@@ -73,8 +74,13 @@
   white-space: normal;
 }
 
+.canvas-block-focus__connections-panel > section {
+  min-width: 0;
+}
+
 .canvas-block-focus__connections-panel ul {
   display: grid;
+  min-width: 0;
   gap: var(--space-4);
   margin: var(--space-4) 0 0;
   padding: 0;
