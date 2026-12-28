@@ -5,7 +5,7 @@ import { importDiagram } from '../io/importExport.ts'
 import { drawingIds, drawingText, titleOf } from '../io/drawings.ts'
 import type { StorageLike } from '../io/storage.ts'
 import { UNTITLED_DIAGRAM } from '../io/storage.ts'
-import { model, node } from '../testing/fixtures.ts'
+import { askedBy, model, node } from '../testing/fixtures.ts'
 import { createDiagramsState, diagramsKept, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { openExampleLink } from './examples.ts'
 import { fillScreen, presentFromLink } from './playback.ts'
@@ -171,6 +171,7 @@ describe('a link that opens straight into a talk', () => {
     if (!imported.ok) throw new Error(imported.errors.join(', '))
     expect(imported.warnings).toEqual([])
     expect(overlapsOf(imported.model)).toEqual([])
+    expect(askedBy('core-call-loop', imported.model)).toEqual([])
     useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
     expect(await openExampleLink({ id, present: true })).toBe('in place')
     presentFromLink()
@@ -180,9 +181,14 @@ describe('a link that opens straight into a talk', () => {
     expect(drawing.nodes.map(node => node.name)).toEqual(lesson.nodes.map(node => node.name))
     const messages = drawing.flows?.[0]?.steps.map(step => {
       const edge = drawing.edges.find(item => item.id === step.edge)
-      return { from: edge?.from, to: edge?.to, label: edge?.label, caption: step.caption }
+      const [from, to] = step.type === 'response' ? [edge?.to, edge?.from] : [edge?.from, edge?.to]
+      return { from, to, caption: step.caption }
     })
-    expect(messages).toEqual(lesson.steps)
+    expect(messages).toEqual(lesson.steps.map(({ from, to, caption }) => ({ from, to, caption })))
+    expect(drawing.edges.map(edge => edge.label)).toEqual(
+      lesson.steps.filter(step => step.kind !== 'response' && step.kind !== 'repeat').map(step => step.label),
+    )
+    if (lesson.slug === 'kafka') expect(drawing.edges.filter(edge => edge.to === 'topic').map(edge => edge.from)).toEqual(['producer'])
   })
 
   it('declines unknown lesson names', async () => {

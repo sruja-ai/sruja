@@ -9,17 +9,25 @@ export function lessonDrawing(slug: string): string | null {
   const layout = Object.fromEntries(lesson.nodes.map(({ id, row, col }) => [
     id, { x: 40 + col * 344, y: 40 + row * 232, w: 208, h: 88 },
   ]))
-  const edges = lesson.steps.map(({ from, to, label }, index) => {
-    const sends = types.get(to) === 'queue'
+  const edges: { id: string; from: string; to: string; label: string; props: Record<string, string> }[] = []
+  const steps = lesson.steps.map(({ from, to, label, caption, kind }, index) => {
+    const id = `step${index + 1}`
+    // A reply travels back along the request. A retry or replay uses the same connection again.
+    if (kind === 'response' || kind === 'repeat') {
+      const [start, end] = kind === 'response' ? [to, from] : [from, to]
+      const original = edges.findLast(edge => edge.from === start && edge.to === end)
+      if (!original) throw new Error(`Missing connection for ${slug} ${id}`)
+      return { id, type: kind === 'response' ? 'response' : 'message', edge: original.id, caption }
+    }
+    const sends = types.get(to) === 'queue' || kind === 'async'
     const takes = types.get(from) === 'queue'
-    const props = sends || takes
+    const props: Record<string, string> = sends || takes
       ? { call: 'async', interaction: sends ? 'sends' : 'takes' }
       : { call: 'sync' }
-    return { id: `e${index + 1}`, from, to, label, props }
+    const edge = `e${index + 1}`
+    edges.push({ id: edge, from, to, label, props })
+    return { id, type: 'message', edge, caption }
   })
-  const steps = lesson.steps.map(({ caption }, index) => ({
-    id: `step${index + 1}`, type: 'message', edge: edges[index]!.id, caption,
-  }))
   return JSON.stringify({
     version: 1, nodes, edges, layout, dismissed: [], packs: [{ id: 'core', version: '1.0.0' }],
     flows: [{ id: slug, name: lesson.title, steps }],

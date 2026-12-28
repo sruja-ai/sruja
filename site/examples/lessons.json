@@ -79,13 +79,15 @@
         "from": "driverapp",
         "to": "matcher",
         "label": "Trip accepted",
-        "caption": "The driver taps accept, and the app tells the matcher this trip is taken."
+        "caption": "The driver taps accept, and the app tells the matcher this trip is taken.",
+        "kind": "response"
       },
       {
         "from": "matcher",
         "to": "riderapp",
         "label": "Confirm pickup",
-        "caption": "The rider's map now shows the driver's name, car and how many minutes away they are."
+        "caption": "The rider's map now shows the driver's name, car and how many minutes away they are.",
+        "kind": "response"
       }
     ]
   },
@@ -130,6 +132,14 @@
         "note": "A reader that adds the same events into usage statistics.",
         "col": 1,
         "row": 1
+      },
+      {
+        "id": "analyst",
+        "type": "user",
+        "name": "Analyst",
+        "col": 0,
+        "row": 1,
+        "note": "The person who asks for the sales chart to be rebuilt."
       }
     ],
     "steps": [
@@ -152,16 +162,17 @@
         "caption": "The chart service reads the same order and adds it to today’s sales."
       },
       {
-        "from": "stats",
-        "to": "topic",
-        "label": "Request replay",
-        "caption": "After fixing a chart bug, the chart service asks to read the day’s events again."
+        "from": "analyst",
+        "to": "stats",
+        "label": "Rebuild chart",
+        "caption": "After a bug fix, the analyst asks the chart service to read again from the start of the day."
       },
       {
         "from": "topic",
         "to": "stats",
         "label": "Replay sales",
-        "caption": "Kafka returns the saved events so the chart service can rebuild the totals from scratch."
+        "caption": "Kafka returns the saved events so the chart service can rebuild the totals from scratch.",
+        "kind": "repeat"
       }
     ]
   },
@@ -233,7 +244,8 @@
         "from": "drafter",
         "to": "reviewer",
         "label": "Offer a draft",
-        "caption": "The draft lands in the agent's review screen, never straight in the customer's inbox."
+        "caption": "The draft lands in the agent's review screen, never straight in the customer's inbox.",
+        "kind": "async"
       },
       {
         "from": "reviewer",
@@ -245,7 +257,8 @@
         "from": "sender",
         "to": "customer",
         "label": "Deliver the reply",
-        "caption": "The customer gets a fast answer that a person checked before it went out."
+        "caption": "The customer gets a fast answer that a person checked before it went out.",
+        "kind": "async"
       }
     ]
   },
@@ -317,7 +330,8 @@
         "from": "researcher",
         "to": "coordinator",
         "label": "Return findings",
-        "caption": "The findings come back as a short brief the coordinator can hand on."
+        "caption": "The findings come back as a short brief the coordinator can hand on.",
+        "kind": "response"
       },
       {
         "from": "coordinator",
@@ -329,13 +343,15 @@
         "from": "writer",
         "to": "reviewer",
         "label": "Submit the draft",
-        "caption": "The draft goes to a human reviewer rather than straight to the audience."
+        "caption": "The draft goes to a human reviewer rather than straight to the audience.",
+        "kind": "async"
       },
       {
         "from": "reviewer",
         "to": "coordinator",
         "label": "Send feedback",
-        "caption": "The reviewer's notes go back to the coordinator, which starts another pass with the fixes."
+        "caption": "The reviewer's notes go back to the coordinator, which starts another pass with the fixes.",
+        "kind": "async"
       }
     ]
   },
@@ -413,13 +429,15 @@
         "from": "tests",
         "to": "assistant",
         "label": "Report results",
-        "caption": "The assistant reads the results and can try again if a test fails."
+        "caption": "The assistant reads the results and can try again if a test fails.",
+        "kind": "async"
       },
       {
         "from": "assistant",
         "to": "developer",
         "label": "Propose a patch",
-        "caption": "The finished change arrives as a proposal the developer can read line by line."
+        "caption": "The finished change arrives as a proposal the developer can read line by line.",
+        "kind": "response"
       },
       {
         "from": "developer",
@@ -503,7 +521,8 @@
         "from": "sourcedb",
         "to": "replica",
         "label": "Copy updates",
-        "caption": "Each change is copied to the standby on Cloud B a moment later."
+        "caption": "Each change is copied to the standby on Cloud B a moment later.",
+        "kind": "async"
       },
       {
         "from": "router",
@@ -593,7 +612,8 @@
         "from": "syncer",
         "to": "till",
         "label": "Report success",
-        "caption": "After the cloud confirms receipt, the register can clear the saved sales from its queue."
+        "caption": "After the cloud confirms receipt, the register can clear the saved sales from its queue.",
+        "kind": "async"
       }
     ]
   },
@@ -677,13 +697,15 @@
         "from": "app",
         "to": "api",
         "label": "Retry T42",
-        "caption": "The app retries with T42 and the service finds the saved result for that ID."
+        "caption": "The app retries with T42 and the service finds the saved result for that ID.",
+        "kind": "repeat"
       },
       {
         "from": "api",
         "to": "app",
         "label": "Return receipt",
-        "caption": "The service returns the original receipt without moving money again."
+        "caption": "The service returns the original receipt without moving money again.",
+        "kind": "response"
       }
     ]
   },
@@ -743,7 +765,8 @@
         "from": "scheduler",
         "to": "reminder",
         "label": "Plan reminder",
-        "caption": "The scheduler gives the reminder job the booking ID for a 9 am appointment."
+        "caption": "The scheduler gives the reminder job the booking ID for a 9 am appointment.",
+        "kind": "async"
       },
       {
         "from": "frontdesk",
@@ -767,13 +790,15 @@
         "from": "reminder",
         "to": "patient",
         "label": "Send reminder",
-        "caption": "The patient receives a reminder for 11 am."
+        "caption": "The patient receives a reminder for 11 am.",
+        "kind": "async"
       },
       {
         "from": "patient",
         "to": "frontdesk",
         "label": "Confirm the visit",
-        "caption": "The patient confirms, and the front desk sees the new slot is locked in."
+        "caption": "The patient confirms, and the front desk sees the new slot is locked in.",
+        "kind": "async"
       }
     ]
   }
