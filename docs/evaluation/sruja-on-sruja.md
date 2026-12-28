@@ -33,6 +33,20 @@ at the end of the window, whichever comes first.
    An unchanged drawing tells you only that the model stayed the same.
    Check the actual code path before concluding the architecture stayed the same.
 
+## Read the CI report
+
+Open the **Check** run summary on a PR. The advisory step reviews changes to
+application, CLI and server source, the system model, package manifests and
+locks, server infrastructure, Firebase configuration and the evaluation itself.
+It skips changes limited to prose, styles or test files. This path filter is
+deliberately broader than the ten-change pilot.
+
+CI compares GitHub’s test merge with its first parent using the merged CLI
+for both drawings. It lists current counts per diagram and up to ten questions
+per change category. A rule change can affect both sides equally. The report
+cannot detect code drift by itself. If evaluation is unavailable, check the
+step log and use the local commands above. The existing example gate is separate.
+
 ## Capture the architecture evaluation
 
 The change owner includes this section in the PR description, updating it
