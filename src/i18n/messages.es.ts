@@ -31,6 +31,7 @@ export const esMessages: Record<MessageKey, string> = {
 
   'quickAdd.addBlock': 'Añadir un bloque',
   'quickAdd.searchLabel': 'Buscar un bloque para añadir',
+  'quickAdd.existingBlocks': 'Bloques existentes',
   'quickAdd.joinedFrom': 'Conectado desde',
   'quickAdd.noMatch': 'Ningún bloque coincide con "{query}".',
   'quickAdd.blocks': 'Bloques',

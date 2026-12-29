@@ -2,14 +2,18 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import type { Audience, LinkAccessChange } from '../io/linkAccess.ts'
 import { whoCanOpen } from './share.ts'
+import { ReaderBatch } from './ReaderBatch.tsx'
 import { LinkAccessOwner } from './LinkAccessOwner.tsx'
+import { useGithubSignIn } from './useGithubSignIn.ts'
 import { useLinkAccess } from './useLinkAccess.ts'
 import type { LinkAccessState } from './useLinkAccess.ts'
 import './link-access.css'
+import './share-people.css'
 
-export function LinkAccess({ id, prepareOnRead, onManage, children }: {
+export function LinkAccess({ id, prepareOnRead, onManage, readerEmails, children }: {
   id: string
   prepareOnRead?: boolean
+  readerEmails?: string
   onManage?: () => void
   children: (state: LinkAccessState, controls: ReactNode) => ReactNode
 }) {
@@ -18,19 +22,116 @@ export function LinkAccess({ id, prepareOnRead, onManage, children }: {
     if (section.current?.contains(document.activeElement)) focusSheetClose(section.current)
   }, [])
   const state = useLinkAccess(id, prepareOnRead, beforeAccountChange)
-  return children(state, state.signIn ? <LinkAccessControl key={state.signIn} state={state} sectionRef={section} onManage={onManage} /> : null)
+  return children(state, state.signIn ? <LinkAccessControl key={state.signIn} state={state} sectionRef={section} readerEmails={readerEmails} onManage={onManage} /> : null)
 }
 
 function focusSheetClose(section: HTMLElement | null) {
   section?.closest('[role="dialog"]')?.querySelector<HTMLElement>('.dialog__header button')?.focus()
 }
 
+/** How many people Share lists per role before it says how many more stand in Link settings. */
+const PEOPLE_SHOWN_IN_SHARE = 8
+
+/** What the service tells only the owner about who can open or publish to the link. */
+type OwnedAccess = NonNullable<NonNullable<LinkAccessState['access']>['owned']>
+
+/** Whether the owner roster in Share has any readers, publishers or pending ownership offer to show. */
+function hasShareRoster(owned: OwnedAccess): boolean {
+  return owned.audience === 'named' || owned.publishers.length > 0 || Boolean(owned.offeredTo)
+}
+
+/**
+ * The owner's current roster inside Share: named readers (on a named link) and publishers with pending vs accepted
+ * status, searchable across all permitted people. Never rendered for non-owners.
+ */
+function ShareRoster({ owned }: { owned: OwnedAccess }) {
+  const [search, setSearch] = useState('')
+  const query = search.trim().toLowerCase()
+  const isNamed = owned.audience === 'named'
+  const uniqueReaders = new Map<string, boolean>()
+  for (const reader of owned.readers) {
+    uniqueReaders.set(reader.email, Boolean(uniqueReaders.get(reader.email) || reader.bound))
+  }
+  const allReaders = isNamed ? [...uniqueReaders.entries()].map(([email, bound]) => ({ email, bound })) : []
+  const allPublishers = owned.publishers
+  const matchedReaders = allReaders.filter((one) => one.email.toLowerCase().includes(query))
+  const matchedPublishers = allPublishers.filter((one) => one.email.toLowerCase().includes(query))
+  const shownReaders = matchedReaders.slice(0, PEOPLE_SHOWN_IN_SHARE)
+  const shownPublishers = matchedPublishers.slice(0, PEOPLE_SHOWN_IN_SHARE)
+  const moreReaders = matchedReaders.length - shownReaders.length
+  const morePublishers = matchedPublishers.length - shownPublishers.length
+  const showSearch = allReaders.length > 0 || allPublishers.length > 0 || search !== ''
+  const showPublishers = allPublishers.length > 0 || Boolean(owned.offeredTo)
+  return (
+    <div className="share__roster">
+      {showSearch && (
+        <input
+          name="find-person"
+          type="search"
+          aria-label="Find a person"
+          placeholder="Find a person"
+          className="text-input"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+      )}
+      {isNamed && (
+        <div className="link-access__group">
+          <h4 className="link-access__heading">Named readers</h4>
+          {allReaders.length === 0 ? (
+            <p className="share__note">No readers named yet.</p>
+          ) : matchedReaders.length === 0 ? (
+            <p className="share__note" role="status">No matching readers.</p>
+          ) : (
+            <ul className="link-access__list">
+              {shownReaders.map((one) => (
+                <li key={one.email} className="share__roster-row">
+                  <span>{one.email}</span>
+                  <span className="share__note">{one.bound ? 'Account linked' : 'Account not linked yet'}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {moreReaders > 0 && (
+            <p className="share__note">and {moreReaders} more{query ? ' matching' : ''} in Link settings.</p>
+          )}
+        </div>
+      )}
+      {showPublishers && (
+        <div className="link-access__group">
+          <h4 className={isNamed ? 'link-access__heading link-access__divider' : 'link-access__heading'}>Publishers</h4>
+          <p className="share__note">Accepted publishers can publish updates. Review assignment is separate from publishing rights.</p>
+          {owned.offeredTo && (!query || owned.offeredTo.toLowerCase().includes(query)) && (
+            <p className="share__note">Ownership offered to {owned.offeredTo} · Pending</p>
+          )}
+          {allPublishers.length > 0 && matchedPublishers.length === 0 ? (
+            <p className="share__note" role="status">No matching publishers.</p>
+          ) : allPublishers.length > 0 ? (
+            <ul className="link-access__list">
+              {shownPublishers.map(({ email, accepted }) => (
+                <li key={email} className="share__roster-row">
+                  <span>{email}</span>
+                  <span className="share__note">{accepted ? 'Accepted' : 'Invited'}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {morePublishers > 0 && (
+            <p className="share__note">and {morePublishers} more{query ? ' matching' : ''} in Link settings.</p>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 /** Shows the access the service disclosed to this account. With `onManage`, the owner gets the way to Link settings in place of the controls. */
-export function LinkAccessControl({ state, sectionRef, onManage }: { state: LinkAccessState; sectionRef?: RefObject<HTMLElement | null>; onManage?: () => void }) {
+export function LinkAccessControl({ state, sectionRef, onManage, readerEmails }: { readerEmails?: string; state: LinkAccessState; sectionRef?: RefObject<HTMLElement | null>; onManage?: () => void }) {
   const heading = useId()
   const localSection = useRef<HTMLElement>(null)
   const section = sectionRef ?? localSection
   const { access, busy, trouble, retryable, change, retry, checking } = state
+  const hasGithub = useGithubSignIn(Boolean(onManage && access?.part === 'owner' && access.owned?.personalTeam === true))
   /** The sheet to give the focus to when this section goes away with it. */
   const sheet = useRef<HTMLElement | null>(null)
   useEffect(() => {
@@ -74,6 +175,14 @@ export function LinkAccessControl({ state, sectionRef, onManage }: { state: Link
       <h3 id={heading} className="link-access__heading">Link access</h3>
       {access?.part === 'owner' && onManage && (
         <p className="share__note link-access-settings">{whoCanOpen(access.owned?.audience)} Manage access in <button type="button" className="text-button" data-access-next onClick={onManage}>Link settings</button>.</p>
+      )}
+      {onManage && access?.part === 'owner' && access.owned && (
+        <>
+          {hasShareRoster(access.owned) && <ShareRoster owned={access.owned} />}
+          {access.owned.audience === 'named' && (
+            <ReaderBatch personal={access.owned.personalTeam} hasGithub={hasGithub} readers={access.owned.readers} busy={busy} refused={Boolean(trouble)} change={change} draft={readerEmails ?? ''} />
+          )}
+        </>
       )}
       {access && access.part !== 'owner' && access.audience && <p className="share__note">{whoCanOpen(access.audience)}</p>}
       {access?.part === 'owner' && access.owned && !onManage && <LinkAccessOwner owned={access.owned} busy={busy} change={change} />}

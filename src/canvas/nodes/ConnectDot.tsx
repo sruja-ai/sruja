@@ -21,7 +21,7 @@ export function ConnectDot({ id }: { id: string }) {
     // The block under the dot must not also take the click.
     event.stopPropagation()
     const { right, top } = event.currentTarget.getBoundingClientRect()
-    useUi.getState().setQuickAdd({ x: right, y: top, query: '', connectFrom: id })
+    useUi.getState().setQuickAdd({ x: right, y: top, query: '', connectFrom: id, askExisting: true })
   }
 
   return (

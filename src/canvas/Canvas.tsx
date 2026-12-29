@@ -8,7 +8,7 @@ import './present.css'
 import { EmptyCanvas } from './EmptyCanvas.tsx'
 import { useDiagrams } from '../state/diagrams.ts'
 import { cameraTime, stepPresentation } from '../state/playback.ts'
-import { diagramWhollyInView, fitViewNow, firstFitOptions, fitLinkedBlock, fitZoomOfWhole, followFromOpening, keepWhole, lookAtBlocks, putViewBack, showBlock, showFromTheTop, START_VIEW, ZOOM_LIMITS, READABLE_FIT } from './focus.ts'
+import { diagramWhollyInView, firstFit, fitViewNow, firstFitOptions, fitLinkedBlock, fitZoomOfWhole, followFromOpening, keepWhole, lookAtBlocks, putViewBack, showBlock, START_VIEW, ZOOM_LIMITS, READABLE_FIT } from './focus.ts'
 import { requestedDiagramOnArrival, markOverviewLanding, phoneOpensOnOverview, visitOverview } from '../state/overviewNavigation.ts'
 import { compactReviewWindow, useHighContrast } from '../state/layout.ts'
 import { focusBlock } from './focusedItem.ts'
@@ -107,7 +107,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   usePresentationCamera(flow)
   const { onNodesChange, onEdgesChange } = useCanvasChangeHandlers()
   const { openMenu, onPointerDownCapture, onNodeClick, onEdgeClick } = useCanvasClicks(fadedAround)
-  const { onConnect, isValidConnection, onConnectEnd } = useLinkDragHandlers(flow)
+  const { onConnect, isValidConnection, onConnectEnd, onConnectStart } = useLinkDragHandlers(flow)
   const { overCanvas, onDragOver, onDragLeave, onDrop, onNodeDrag, onNodeDragStop, onNodeDragStart } = useCanvasDragHandlers(flow, packs)
   const { initialFitOptions, fitButtonOptions } = useFitOptions(presenting)
 
@@ -117,6 +117,10 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const [linkedPhone] = useState(() => !presenting && compactReviewWindow() && requestedDiagramOnArrival())
   // The initial viewport is for measuring. Reveal the blocks after their first fit.
   const [measuring, setMeasuring] = useState(() => !wasSaved && model.nodes.length > 0)
+  // Whether the drawing was on the canvas when it opened. Then its first fit is the canvas's own, in one move (firstFit below),
+  // and not the canvas library's, which lays the top of a tall drawing under what stands at the head of the canvas and would
+  // need a second move to mend: a drawing that arrives in a canvas that opened empty is still fitted by the library.
+  const [drewAtOpening] = useState(() => model.nodes.length > 0)
   const [fitAllShown, setFitAllShown] = useState(false)
 
   // A block chosen from search or "Appears in" waits until the diagram's blocks are drawn and
@@ -150,10 +154,19 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   // block (`&b=`) is brought to that block at a readable size; and on a desk a word over the canvas offers the whole
   // drawing. A view the person saved is theirs, and none of this takes it from them.
   useEffect(() => {
-    if (!nodesInitialized || !opening.current.fresh) return
+    if (!opening.current.fresh) return
+    // A canvas that opened empty is left to the canvas library, whose fitView prop fits the drawing when it arrives. The
+    // canvas's own first fit is for a drawing on the canvas at opening, measured a frame in: the two never both run.
+    if (!drewAtOpening) {
+      opening.current.fresh = false
+      return
+    }
+    if (!nodesInitialized) return
     // Measured a frame in, on the page as it settled, the way a block chosen from search is.
     const frame = requestAnimationFrame(() => {
       opening.current.fresh = false
+      // The first fit, before the drawing is shown and in one move: a view moved after its first fit looks like a jump.
+      if (!linkedPhone) firstFit(flow, initialFitOptions)
       setMeasuring(false)
       const zoom = fitZoomOfWhole(flow)
       if (zoom === null) return
@@ -169,15 +182,11 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       if (compactReviewWindow() && linked !== undefined) fitLinkedBlock(flow, linked)
       else if (ui.presenting === null && (!compactReviewWindow() || linkedPhone)) {
         if (compactReviewWindow()) fitViewNow(flow, firstFitOptions(false, false))
-        // On a desk the fit stopped at the readable line, and the top of the drawing went under the Add button and the way
-        // into a talk. The fit itself lands a frame or two from now, so the same fit is asked for once more, and the top of
-        // the drawing comes back under their reach once it has.
-        else if (!diagramWhollyInView(flow)) void Promise.resolve(flow.fitView(firstFitOptions(false))).then(() => showFromTheTop(flow))
         if (!diagramWhollyInView(flow)) setFitAllShown(true)
       }
     })
     return () => cancelAnimationFrame(frame)
-  }, [nodesInitialized, flow, linkedPhone])
+  }, [nodesInitialized, flow, linkedPhone, initialFitOptions, drewAtOpening])
 
   // The canvas changes size when a panel opens or closes, or the window is made wider or narrower. Where the whole diagram was on
   // show, and the view has not been moved by hand since it was fitted, it is fitted again in the canvas as it is sized now, so none
@@ -279,7 +288,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
           defaultViewport={defaultViewport}
-          fitView={!wasSaved && !linkedPhone && model.nodes.length > 0}
+          fitView={!wasSaved && !linkedPhone && !drewAtOpening && model.nodes.length > 0}
           // A diagram arrived at through a block while presenting is shown whole, with the room the caption bar needs.
           fitViewOptions={initialFitOptions}
           minZoom={ZOOM_LIMITS.min}
@@ -316,6 +325,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           onEdgesChange={onEdgesChange}
           onConnect={onConnect}
           onConnectEnd={onConnectEnd}
+          onConnectStart={onConnectStart}
           onBeforeDelete={onBeforeDelete}
           onNodeDragStart={onNodeDragStart}
           onNodeDrag={onNodeDrag}

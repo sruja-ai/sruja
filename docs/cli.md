@@ -288,6 +288,14 @@ set to the returned revision. Restart from the overview after a stale revision.
 An individual record larger than the page limit is refused. The file can contain
 up to 100 diagrams within the aggregate block and connection limits.
 
+When the file declares top-level [`projectLinks`](#checking-links-across-files-experimental),
+the first record of the answer is a plain `warning` item saying that linked files were
+not read and external dependencies remain unknown. It carries no path, URL or file text,
+is said once ahead of parser warnings so it stays on the first page, and is left out
+when the array is absent or empty. The context reads one file only; run
+[`project-check`](#checking-links-across-files-experimental) to validate the links
+across documents before relying on them.
+
 ### Find component links
 
 Pass `--links all` or an exact HTTP(S) URL to get the `links` view. The equivalent
@@ -666,17 +674,16 @@ Check that the probe lists both tools. In your agent client, register the whole 
 Run [the Python example](../scripts/mcp-example.py) from a trusted checkout after installing the
 Node dependencies. It uses the Python standard library and grants access only to temporary
 fixtures. To try both the checkout and the installed executable, run the commands below in a
-POSIX shell. These commands build the package locally. Installation needs access to the npm
-dependencies or a populated cache.
+POSIX shell after running `npm ci` in the checkout. The build bundles the CLI dependencies and
+their license notices. The test installs the archive offline with an empty npm cache, verifies
+its SHA-512 digest and runs the CLI, MCP and skill checks.
 
 ```sh
 python3 scripts/mcp-example.py
 npm run build:cli
 sandbox=$(mktemp -d)
 archive=$(npm pack ./dist-cli --silent --pack-destination "$sandbox")
-npm install --prefix "$sandbox" --ignore-scripts "$sandbox/$archive"
-"$sandbox/node_modules/.bin/sruja" check examples/code-hosting-ci.json
-python3 scripts/mcp-example.py "$sandbox/node_modules/.bin/sruja"
+node scripts/smoke-cli-package.mjs "$sandbox/$archive"
 ```
 
 The example compares two saved diagrams. Adding a second instance settles one question.
