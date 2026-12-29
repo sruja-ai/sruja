@@ -79,12 +79,12 @@ Choose **Create private drafts** to enable `draw_diagram`. Leave the link select
 1. Only approve a request you started. Check the callback address in the browser. A local callback
    alone cannot prove which program made the request.
 2. Sign in to Sruja as the owner, pick the published link, then select one diagram. Check the
-   version, name and counts. Choose **Deny** to leave without granting access.
+   version, name and counts. Optionally select up to 20 accepted decisions. Review every word of the statements before sharing. Choose **Deny** to leave without granting access.
 3. Choose **Allow read access**. This replaces your previous connection. Return to the tool and
    ask “Use Sruja's read_diagram to list what connects to the orders database.”
 
 The tool receives the diagram name, block IDs, names and types, and connection IDs, endpoints
-and labels. Treat those fields as visible to the tool and its model provider. Notes, properties,
+and labels. When you select decisions the assistant also gets each selected target ID and statement. Decision metadata, ADR fields and superseded decisions stay out. Treat those fields as visible to the tool and its model provider. Notes, properties,
 other diagrams, encrypted links and local drafts stay out. Reading a published version does not grant draft creation. Review the
 answer against the diagram, especially if someone else contributed labels or names.
 
@@ -92,6 +92,19 @@ answer against the diagram, especially if someone else contributed labels or nam
 in its history. Access expires after at most one hour, or earlier when the underlying sign-in window
 or link expires, sharing permissions or ownership change, the link stops, or a new version is published.
 There is no automatic renewal. Reconnect from the tool to choose a version again.
+
+### Propose a change to the selected version
+
+Select **Create private drafts** as well as the published diagram. Approve reading and drafts, then try this request in your assistant.
+
+> Read the selected checkout diagram. Check how the repository sends receipts, cite the relevant files and flag conflicts with any shared decisions. Propose moving delivery to a queue using propose_change. Include unresolved risks and send me the review link. Leave the published diagram untouched.
+
+1. `read_diagram` returns the selected graph. Pass `focusBlock` to limit the graph to two connections in either direction. Arrow direction alone does not establish runtime dependencies. All selected decisions remain visible. Missing decision data means unknown. The tool cannot search other systems.
+2. A connection with both permissions also gets a version and opaque `baseRevision`. Copy that value into `propose_change`. A new grant requires a fresh read. Add blocks or connections with new IDs and remove connections by existing ID. The assistant cannot remove blocks, edit policies or approve its own work. Include only sanitized sources. The browser adds them to a visible proposal note in the saved copy.
+3. In Sruja, inspect the original version number and choose which edits to keep. The preview recalculates blocking questions for the selection. Keep required endpoints together. The owner’s browser retrieves the original selected diagram, including its private fields. The AI client never receives that full model. Review all contents before sharing the resulting standalone copy.
+4. Download JSON for a repository review or open as a separate system and request [team version review](team-links.md#version-review) through the existing sharing workflow. No published version is modified. Republishing, changing permissions or transferring ownership invalidates the proposal. Sruja checks again before saving. A new proposal uses the same quota and 24-hour limit as a private draft.
+
+For a bundled system whose diagram cannot be opened independently, use the [local workflow](architecture-proposals.md) to retain cross-diagram context.
 
 ## How the hosted service enforces access
 

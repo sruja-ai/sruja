@@ -20,13 +20,19 @@ function diagrams(record: ShareRecord) {
     const ids = new Set(blocks.map(block => block.id))
     const connections = listOf(edges).flatMap(({ id, from, to, label }) =>
       ids.has(text(from)) && ids.has(text(to)) ? [{ id: text(id), from: text(from), to: text(to), label: text(label) }] : [])
-    const targets = new Set(['diagram', ...ids, ...connections.map(edge => edge.id).filter(Boolean)])
+    const names = new Map(blocks.map(block => [block.id, block.name.slice(0, 100)]))
+    const targets = new Map([['diagram', 'Whole diagram']])
+    const register = (id: string, label: string) => {
+      if (id) targets.set(id, targets.has(id) ? '' : label)
+    }
+    for (const block of blocks) register(block.id, 'Block · ' + names.get(block.id))
+    for (const edge of connections) register(edge.id, 'Connection · ' + names.get(edge.from) + ' → ' + names.get(edge.to))
     // Bind consent to the exact text shown. Keep only opaque keys on the grant, never the decision or its ADR.
     const options = listOf(decisions).flatMap(({ status, target, statement }, position) => {
-      if (status !== 'accepted' || typeof target !== 'string' || !targets.has(target)
+      if (status !== 'accepted' || typeof target !== 'string' || !targets.get(target)
         || typeof statement !== 'string' || !statement.trim() || statement.length > 2048 || /https?:\/\//i.test(statement)) return []
       const key = digest(JSON.stringify([record.id, record.createdAt.getTime(), record.version ?? 1, index, position, target, statement]))
-      return [{ key, target, statement }]
+      return [{ key, target, label: targets.get(target), statement }]
     })
     return { options, id: String(index), name: text(name) || 'Diagram ' + (index + 1), blocks, connections }
   })

@@ -31,7 +31,7 @@ function Scope({ approval }: { approval: Approval }) {
       <p>Only continue if you started this request. Sruja can’t verify which tool asked. If you approve, your browser will return to this address.</p>
       <code dir="ltr">{approval.callback}</code>
       <h2>Choose what to allow</h2>
-      <p>The Sruja service can read published team diagrams. You can let the tool read one selected diagram. It includes the diagram name, each block’s ID, name and type, and each connection’s ID, source ID, destination ID and label.</p>
+      <p>The Sruja service can read published team diagrams. You can let the tool read one selected diagram. It includes the diagram name, each block’s ID, name and type, and each connection’s ID, source ID, destination ID and label. You can also share individual accepted decisions.</p>
       <p>The tool receives no notes, block properties, other diagrams, encrypted copies or local edits. The tool cannot edit your diagram.</p>
       <p>Access lasts up to one hour without renewal. It ends sooner if you publish a new version, transfer ownership, change sharing permissions, stop sharing or disconnect. The tool may keep data it has already read.</p>
     </>
@@ -146,7 +146,7 @@ function Account({ user, auth, approval, deny, lock }: AccountProps) {
         <>
           {(!scopes || scopes.includes('draft:create')) && <>
             <label><span><input id="allow-drafts" type="checkbox" checked={drafts} disabled={busy || signingOut} onChange={event => setDrafts(event.target.checked)} /> Create private drafts</span></label>
-            <p>Start without a published diagram. Sruja keeps each draft for up to 24 hours of access. Your account is required to open the preview. The Sruja service can read the draft. The tool cannot publish or approve it.</p>
+            <p>With a selected diagram, the tool can also propose edits to that version. Sruja keeps each draft for up to 24 hours of access. Your account is required to open the preview. The Sruja service can read the draft. The tool cannot publish or approve it.</p>
           </>}
           <p>Approval replaces any previous MCP connection for this account.</p>
           {(!scopes || scopes.includes('diagram:read')) && (choices.links.length === 0 ? (
@@ -180,12 +180,12 @@ function Account({ user, auth, approval, deny, lock }: AccountProps) {
                   {selected?.decisions && <fieldset className="draft-checks" disabled={busy || signingOut}>
                     <legend>Include accepted decisions</legend>
                     <p>Optional. The tool receives the target and text of each decision you check. Leave out sensitive information.</p>
-                    {selected.decisions.map(({ key, target, statement }) => {
+                    {selected.decisions.map(({ key, target, label, statement }) => {
                       const checked = decisionKeys.includes(key)
                       return <label key={key}>
-                        <span><input type="checkbox" checked={checked} disabled={!checked && decisionKeys.length >= 20}
-                          onChange={() => setDecisionKeys(keys => checked ? keys.filter(value => value !== key) : [...keys, key])} /> <bdi>{target}</bdi></span>
-                        <bdi style={{ whiteSpace: 'pre-wrap' }}>{statement}</bdi>
+                        <span><input name="share-decision" type="checkbox" checked={checked} disabled={!checked && decisionKeys.length >= 20}
+                          onChange={() => setDecisionKeys(keys => checked ? keys.filter(value => value !== key) : [...keys, key])} /> <bdi>{label} ({target})</bdi></span>
+                        <bdi className="draft-reason" style={{ whiteSpace: 'pre-wrap' }}>{statement}</bdi>
                       </label>
                     })}
                     <p role="status">{decisionKeys.length} selected · up to 20</p>
@@ -200,6 +200,7 @@ function Account({ user, auth, approval, deny, lock }: AccountProps) {
         <button type="button" className="button" disabled={busy || signingOut} onClick={deny}>Deny</button>
         {!problem && <button type="button" className="button button--primary" disabled={busy || signingOut || (link ? !selected : !drafts)} onClick={() => void allow()}>
           {busy ? 'Connecting…' : drafts ? selected ? 'Allow reading and drafts' : 'Allow drafts only' : 'Allow read access'}
+          {!busy && decisionKeys.length > 0 && ' · ' + decisionKeys.length + (decisionKeys.length === 1 ? ' decision' : ' decisions')}
         </button>}
       </div>}
     </section>

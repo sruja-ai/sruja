@@ -1,4 +1,4 @@
-import { validDraft } from '../io/hostedDraft.ts'
+import { validChange, validDraft } from '../io/hostedDraft.ts'
 import { checkActive, withDeadline } from '../io/requestDeadline.ts'
 import { ownerOf, type AuthApi, type SignedIn } from '../io/firebaseAuth.ts'
 import { shareServiceAddress, sharingOn } from '../io/shareRequest.ts'
@@ -13,7 +13,7 @@ export type Snapshot = {
   createdAt: number
   diagrams: {
     id: string; name: string; blocks: number; connections: number
-    decisions?: { key: string; target: string; statement: string }[]
+    decisions?: { key: string; target: string; label?: string; statement: string }[]
   }[]
 }
 
@@ -73,7 +73,10 @@ export function requestsFor(auth: AuthApi, user: SignedIn, signal: AbortSignal) 
       return result
     },
     async draft(id: string) {
-      const { draft } = await request<{ draft: unknown }>('draft?id=' + encodeURIComponent(id))
+      const { draft, change, version, name, base } = await request<Record<string, unknown>>('draft?id=' + encodeURIComponent(id))
+      if (validChange(change) && typeof name === 'string' && typeof version === 'number' && Number.isSafeInteger(version)) {
+        return { change, version, name, base }
+      }
       if (!validDraft(draft)) throw new Error('Invalid draft')
       return draft
     },
@@ -81,7 +84,7 @@ export function requestsFor(auth: AuthApi, user: SignedIn, signal: AbortSignal) 
       const { link, version, createdAt, diagrams } = snapshot ?? { diagrams: [] }
       const choice = diagrams.find(item => item.id === diagram)
       if (snapshot ? !choice : !drafts) throw new Error('Choose a diagram')
-      if (decisionKeys.length > 20 || !decisionKeys.every(key => choice?.decisions?.some(item => item.key === key))) {
+      if (decisionKeys.length > 20 || new Set(decisionKeys).size !== decisionKeys.length || !decisionKeys.every(key => choice?.decisions?.some(item => item.key === key))) {
         throw new Error('Choose decisions from this diagram')
       }
       const result = await request<{ redirect: string }>('approve', {

@@ -80,6 +80,7 @@ describe('MCP requests', () => {
     const api = requestsFor(auth(), user, new AbortController().signal)
     const decisions = [{ key: 'one', target: 'diagram', statement: 'Run in one region.' }]
     const version = { ...snapshot, diagrams: [{ ...snapshot.diagrams[0]!, decisions }, { ...snapshot.diagrams[0]!, id: '1' }] }
+    await expect(api.approve(approval, version, '0', false, ['one', 'one'])).rejects.toThrow()
     await expect(api.approve(approval, version, '1', false, ['one'])).rejects.toThrow()
     await expect(api.approve(approval, undefined, '', true, ['one'])).rejects.toThrow()
     await expect(api.approve(approval, version, '0', false, ['one'])).resolves.toBe(redirect)

@@ -4,6 +4,7 @@
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
+import { VERSION_HEADER } from '../src/io/shareProtocol.ts'
 import { answer } from '../server/src/service.ts'
 import { aFakeDb } from '../server/test/shareDb.ts'
 import { shareRecords } from '../server/src/shareRecords.ts'
@@ -96,9 +97,94 @@ try {
     const kept = await preview.evaluate(() => localStorage.getItem('sruja'))
     assert.equal(kept.includes('Can a duplicate receipt be delivered?'), width !== 390)
     console.log('Temporary session, profile isolation, import and reload passed at width', width)
+    await checkChanges(context, width)
     await context.close()
   }
 } finally {
   globalThis.fetch = original
   await browser.close()
+}
+
+async function checkChanges(context, width) {
+  const user = { uid: 'review' + width, email: 'review@example.org', hd: 'example.org' }
+  env.verifyFirebase = async uid => ({ uid, hd: user.hd, signInProvider: 'google.com', authTime: Math.floor(Date.now() / 1000) })
+  env.SHARES = { head: async () => null }
+  const link = 'link' + String(width).padStart(12, '0')
+  const diagram = {
+    version: 1, dismissed: [], packs: [{ id: 'core', version: '1.0.0' }],
+    nodes: [{ id: 'orders', type: 'service', name: 'Orders', props: {} }, { id: 'mail', type: 'job', name: 'Email worker', props: {} }],
+    decisions: [{ id: 'delivery', status: 'accepted', target: 'orders', statement: 'Avoid synchronous receipt delivery.' },
+      { id: 'internal', status: 'accepted', target: 'diagram', statement: 'Private decision' }],
+    edges: [{ id: 'old', from: 'orders', to: 'mail', props: { interaction: 'call', call: 'sync' } }],
+    layout: { orders: { x: 0, y: 0, w: 200, h: 80 }, mail: { x: 600, y: 0, w: 200, h: 80 } },
+  }
+  const publish = async version => answer(new Request(issuer + '/s/' + link, {
+    method: 'PUT', body: JSON.stringify({ title: 'Orders', days: 30, diagram }),
+    headers: { Origin: editor, Authorization: 'Bearer ' + user.uid, 'Content-Type': 'application/json',
+      ...(version && { [VERSION_HEADER]: String(version) }) },
+  }), env)
+  assert.equal((await publish()).status, 201)
+  await context.route('**/src/io/firebaseAuth.ts*', async route => {
+    const response = await route.fetch()
+    const body = (await response.text()) + '\nconst testUser = ' + JSON.stringify(user) +
+      '; api = {available:true, current:()=>testUser, whenChanged:()=>()=>{}, idToken:async()=>testUser.uid};'
+    await route.fulfill({ response, body })
+  })
+  const page = await context.newPage()
+  page.on('pageerror', error => console.error(error.message))
+  await page.goto(url + '/?mcp=1#' + params)
+  await page.locator('#allow-drafts').check()
+  await page.locator('#mcp-link').selectOption(link)
+  await page.locator('#mcp-diagram').selectOption('0')
+  const decision = page.getByRole('checkbox', { name: /Avoid synchronous/ })
+  assert.equal(await decision.isChecked(), false)
+  await decision.check()
+  await page.getByText('Allow reading and drafts · 1 decision').click()
+  await page.waitForURL(callback + '**')
+  const token = await client('/mcp/token', new URLSearchParams({
+    grant_type: 'authorization_code', code: new URL(page.url()).searchParams.get('code'), code_verifier: verifier,
+    client_id: params.get('client_id'), redirect_uri: callback, resource: issuer + '/mcp',
+  }), { 'Content-Type': 'application/x-www-form-urlencoded' })
+  const tool = async (name, input) => (await client('/mcp', JSON.stringify({
+    jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: input },
+  }), { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token.access_token })).result.content[0].text
+  const graph = JSON.parse(await tool('read_diagram', { focusBlock: 'orders' }))
+  assert.deepEqual(graph.decisions, [{ target: 'orders', statement: diagram.decisions[0].statement }])
+  const response = await tool('propose_change', {
+    title: 'Queue order receipts', proposal: 'Keep checkout responsive when email delivery slows down.',
+    sources: ['orders.ts:30'], baseRevision: graph.baseRevision, questions: ['Could retries send duplicate receipts?'],
+    addBlocks: [{ id: 'events', name: 'Receipts', type: 'queue' }],
+    addConnections: [{ id: 'send', from: 'orders', to: 'events', interaction: 'sends' },
+      { id: 'take', from: 'events', to: 'mail', interaction: 'takes' }], removeConnections: ['old'],
+  })
+  const reviewUrl = response.split(' ').at(-1).replace(editor, url)
+  await page.goto(reviewUrl)
+  await page.getByText('Open as a copy').waitFor()
+  await page.getByRole('checkbox', { name: /Remove/ }).uncheck()
+  await page.getByText('Open as a copy').waitFor()
+  await page.screenshot({ path: '/tmp/sruja-changes-' + width + '.png' })
+  const downloading = page.waitForEvent('download')
+  await page.getByText('Download JSON').click()
+  const copy = JSON.parse(await readFile(await (await downloading).path(), 'utf8'))
+  assert.deepEqual(copy.edges.map(e => e.id), ['old', 'send', 'take'])
+  assert.equal(copy.decisions.length, 2)
+  const opened = await context.newPage()
+  await opened.goto(reviewUrl)
+  await opened.getByText('Open as a copy').click()
+  const showDiagram = async () => {
+    const resume = opened.getByRole('button', { name: 'Resume diagram' })
+    const node = opened.locator('.react-flow__node').filter({ hasText: 'Receipts' }).first()
+    await resume.or(node).first().waitFor()
+    if (await resume.isVisible()) await resume.click()
+    await node.waitFor()
+  }
+  await showDiagram()
+  await opened.reload()
+  await showDiagram()
+  await opened.locator('.react-flow__node').filter({ hasText: 'AI proposal for' }).first().waitFor()
+  await opened.close()
+  assert.equal((await publish(1)).status, 200)
+  await page.getByText('Open as a copy').click()
+  await page.getByText(/Could not verify the original/).waitFor()
+  console.log('Decision consent, partial edits, export and stale publication protection passed at width', width)
 }

@@ -1,3 +1,5 @@
+import { ChangePreview } from './ChangePreview.tsx'
+import type { ChangeReview } from './changeReview.ts'
 import { temporaryPreview } from './temporary.ts'
 import { browserDraftApi, inviteDraft } from './browserDraft.ts'
 import { useEffect, useState } from 'react'
@@ -135,7 +137,7 @@ export function SampleDraft({ open }: { open: OpenDraft }) {
 }
 
 function LoadDraft({ user, id, open }: { user: SignedIn; id: string; open: OpenDraft }) {
-  const [draft, setDraft] = useState<HostedDraft>()
+  const [draft, setDraft] = useState<HostedDraft | ChangeReview>()
   const [error, setError] = useState('')
   const auth = firebaseAuth()
   useEffect(() => {
@@ -143,13 +145,20 @@ function LoadDraft({ user, id, open }: { user: SignedIn; id: string; open: OpenD
     void requestsFor(auth, user, session.signal).draft(id).then(value => {
       if (!session.signal.aborted) setDraft(value)
     }, reason => {
-      if (!session.signal.aborted) setError(reason instanceof SignInNeeded ? 'Sign in again to open this draft.' : 'This draft is unavailable. Check your account and connection. Draft links expire after 24 hours.')
+      if (!session.signal.aborted) setError(reason instanceof SignInNeeded ? 'Sign in again to open this draft.' : 'This draft is unavailable. Check your account and connection. A new publication or access change can invalidate a proposal. Links expire after 24 hours.')
     })
     return () => session.abort()
   }, [user, auth, id])
+  const canKeep = () => ownerOf(auth.current()) === ownerOf(user)
+  const recheck = async () => {
+    const value = await requestsFor(auth, user, new AbortController().signal).draft(id)
+    return canKeep() && 'change' in value && !!draft && 'change' in draft && value.change.baseRevision === draft.change.baseRevision
+  }
   return <>
     <p>Signed in as <bdi>{user.email ?? user.uid}</bdi> <button className="link-button" type="button" onClick={() => void auth.signOut()}>Sign out</button></p>
-    {error ? <p role="alert">{error}</p> : draft ? <Preview draft={draft} open={open} canKeep={() => ownerOf(auth.current()) === ownerOf(user)} /> : <p role="status">Opening draft…</p>}
+    {error ? <p role="alert">{error}</p> : draft ? 'change' in draft
+      ? <ChangePreview review={draft} recheck={recheck} open={open} />
+      : <Preview draft={draft} open={open} canKeep={canKeep} /> : <p role="status">Opening draft…</p>}
   </>
 }
 

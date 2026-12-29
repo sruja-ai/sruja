@@ -130,9 +130,9 @@ describe('one diagram per browser grant', () => {
     const { request, approve } = await w.begin()
     const options = (await w.call('/mcp/diagrams?link=' + link, undefined, signed)).body.diagrams[1].decisions
     expect(options).toEqual([
-      { key: expect.any(String), target: 'a', statement: 'Use a queue.' },
-      { key: expect.any(String), target: 'ab', statement: 'Read the replica.' },
-      { key: expect.any(String), target: 'diagram', statement: 'Run in one region.' },
+      { key: expect.any(String), label: 'Block · Orders', target: 'a', statement: 'Use a queue.' },
+      { key: expect.any(String), label: 'Connection · Orders → Store', target: 'ab', statement: 'Read the replica.' },
+      { key: expect.any(String), label: 'Whole diagram', target: 'diagram', statement: 'Run in one region.' },
     ])
     const decisionKeys = [options[1].key, options[2].key]
     expect((await approve({ decisionKeys, diagram: '0' })).status).toBe(409)
@@ -150,6 +150,16 @@ describe('one diagram per browser grant', () => {
     expect((await w.publish(1)).status).toBe(200)
     expect((await w.read(token)).status).toBe(401)
     expect((await approve({ decisionKeys, version: 2 })).status).toBe(409)
+  })
+
+  it('omits decisions with ambiguous diagram, block or connection targets', async () => {
+    const w = world()
+    const collision = { nodes: [{ id: 'diagram', type: 'service' }, { id: 'same', type: 'service' }],
+      edges: [{ id: 'same', from: 'diagram', to: 'same' }],
+      decisions: ['diagram', 'same'].map(target => ({ target, statement: 'Ambiguous', status: 'accepted' })) }
+    expect((await w.call('/s/' + link, { title: 'Shop', days: 30, diagram: collision }, signed, 'PUT')).status).toBe(201)
+    const response = await w.call('/mcp/diagrams?link=' + link, undefined, signed)
+    expect(response.body.diagrams[0].decisions).toBeUndefined()
   })
 
   it('redeems only once, checks every binding and never returns other diagrams, notes or properties', async () => {
@@ -327,4 +337,40 @@ describe('private hosted proposals', () => {
       }
     } finally { verify.mockRestore() }
   })
+})
+
+it('pins private changes to the consented snapshot, isolates the full base and refuses stale reviews', async () => {
+  const w = world()
+  await w.publish()
+  const { request, approve } = await w.begin()
+  const connect = async () => (await redeem(w, request, (await approve({ drafts: true })).body.redirect)).body.access_token
+  const token = await connect()
+  const focus = (focusBlock: string) => w.read(token, 'tools/call', { name: 'read_diagram', arguments: { focusBlock } })
+  expect((await focus('other')).body.error.code).toBe(-32602)
+  const response = (await focus('a')).body.result.content[0].text
+  expect(response).not.toContain('Secret')
+  const graph = JSON.parse(response)
+  expect(graph).toMatchObject({ focus: 'a', version: 1, baseRevision: expect.any(String) })
+  expect(graph.blocks.map((b: { id: string }) => b.id)).toEqual(['a', 'b'])
+  const change = {
+    baseRevision: graph.baseRevision, title: 'Publish receipts', proposal: 'Introduce asynchronous delivery',
+    addBlocks: [{ id: 'events', name: 'Receipts', type: 'queue' }],
+    addConnections: [{ id: 'send', from: 'a', to: 'events', interaction: 'sends' }],
+    removeConnections: ['ab'], sources: ['checkout.ts:12'],
+  }
+  const propose = (changes = {}, access = token) => w.read(access, 'tools/call', { name: 'propose_change', arguments: { ...change, ...changes } })
+  for (const bad of [{ baseRevision: 'x'.repeat(43) }, { removeConnections: ['ac'] }, { removeConnections: ['ab', 'ab'] },
+    { addBlocks: [{ id: 'a', name: 'Replace', type: 'service' }] }, { addBlocks: [] }, { decisions: [] }]) {
+    expect((await propose(bad)).body.result.isError).toBe(true)
+  }
+  const answer = (await propose()).body.result.content[0].text
+  expect((await propose()).body.result.content[0].text).toBe(answer)
+  const path = '/mcp/draft?id=' + answer.split('#draft=')[1]
+  expect((await w.call(path, undefined, { ...signed, Authorization: 'Bearer bob' })).status).toBe(404)
+  expect((await w.call(path, undefined, signed)).body).toEqual({ base: diagram.diagrams[1]!.model, name: 'Checkout', version: 1, change })
+  const replacement = await connect()
+  expect((await propose({}, replacement)).body.result.isError).toBe(true)
+  await w.publish(1)
+  expect((await propose({}, replacement)).status).toBe(401)
+  expect((await w.call(path, undefined, signed)).status).toBe(409)
 })
