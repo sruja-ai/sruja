@@ -220,6 +220,18 @@ This is its shape, key by key.
   `"status": "superseded"` and `"supersedes"` names the one it replaces, whose words stay for their
   reasoning. A `link` to an existing ADR is the record there; the ADR stays authoritative. Omitted
   when there are none.
+- `decisionBindings` binds accepted decisions to the pair of stable ids they speak about: which one service
+  may reach straight into which one database. Each record is `{ "version": 1, "decisionId": "d1", "serviceId": "svc1",
+  "databaseId": "db1" }`, one for a decision. Only a person binds one, under **Decisions** on the block, connection or
+  diagram the decision was recorded on, after a preview of what it means for the drawing. The review then asks about
+  every other service's direct access into the database, and `sruja check` blocks on such a connection and on a binding
+  it cannot check. The list is kept exactly as it was written: a record of another version or shape, or a second record
+  for one decision, stays in the file and is reported as unresolved, never dropped, and no new block gets the id its
+  service or database names. Stopping a check removes its record; the history of what was bound is the file's own in
+  Git. Superseding a decision leaves its binding unresolved until a person binds the decision that replaced it or
+  stops the check. Omitted when there are none. App versions from before this list keep it and do not show it. To
+  recover a record this version cannot read, stop the check under **Decisions** or edit the list in a text editor;
+  a file is never rewritten when it opens.
 - `externalLinks` lists links to records kept elsewhere, such as an issue in any tracker, on a block, a
   connection, a flow or the diagram itself: `[{ "url": "https://tracker.example.com/item/42", "label": "Retry the charge" }]`.
   `label` is optional. The address is kept exactly as it was pasted and is never fetched. One that is not
