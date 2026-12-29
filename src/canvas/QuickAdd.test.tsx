@@ -19,6 +19,11 @@ const focusMock = vi.hoisted(() => ({
   showAdded: vi.fn(),
 }))
 
+// Synchronous server rendering exercises the loaded catalogue.
+vi.mock('../panels/lazyPart.ts', async () => {
+  const { Palette } = await import('../panels/Palette.tsx')
+  return { lazyPart: () => Palette }
+})
 vi.mock('react/jsx-dev-runtime', { spy: true })
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 vi.mock('react', async (original) => {
@@ -94,6 +99,21 @@ function findInput(calls: readonly MockElement[]) {
     onChange: (event: { target: { value: string } }) => void
     onKeyDown: (event: { key: string; preventDefault: () => void }) => void
   }
+}
+
+function nameInput() {
+  const input = renderQuickAdd().calls.find(call => call.tag === 'input' && call.props.id === 'quick-add-name')
+  if (!input) throw new Error('Missing name field')
+  return input.props as {
+    value: string
+    onChange: (event: { target: { value: string } }) => void
+    onKeyDown: (event: { key: string; nativeEvent: { isComposing: boolean }; preventDefault: () => void }) => void
+  }
+}
+
+function confirmName(value: string, isComposing = false) {
+  nameInput().onChange({ target: { value } })
+  nameInput().onKeyDown({ key: 'Enter', nativeEvent: { isComposing }, preventDefault: vi.fn() })
 }
 
 function findOptions(calls: readonly MockElement[]) {
@@ -175,6 +195,58 @@ describe('QuickAdd', () => {
     vi.unstubAllGlobals()
   })
 
+  it('commits a named sketch and its incoming line together, even for a name that matches a type', () => {
+    useUi.setState({ quickAdd: { x: 40, y: 40, query: 'D', sketch: true, connectFrom: 'api' } })
+    expect(nameInput().value).toBe('D')
+    confirmName('   ')
+    confirmName('Database', true)
+    expect(useDiagram.getState().model.nodes).toHaveLength(1)
+    confirmName(' Database ')
+    const saved = useDiagram.getState().model
+    const added = saved.nodes.at(-1)!
+    expect(added).toMatchObject({ type: 'unclassified', name: 'Database' })
+    expect(saved.edges).toMatchObject([{ from: 'api', to: added.id }])
+    useDiagram.getState().undo()
+    expect(useDiagram.getState().model.nodes).toHaveLength(1)
+    expect(useDiagram.getState().model.edges).toHaveLength(0)
+    useDiagram.getState().redo()
+    expect(useDiagram.getState().model).toEqual(saved)
+    useDiagram.getState().changeBlockType(added.id, 'database')
+    expect(useDiagram.getState().model.nodes.at(-1)).toMatchObject({ id: added.id, type: 'database', name: 'Database' })
+    expect(useDiagram.getState().model.edges).toEqual(saved.edges)
+    useDiagram.getState().undo()
+    expect(useDiagram.getState().model).toEqual(saved)
+  })
+
+  it('preserves a name through type selection and never saves a generated name', () => {
+    useUi.setState({ quickAdd: { x: 40, y: 40, query: 'Orders', sketch: true, placeAt: { x: 200, y: 100 } } })
+    const button = renderQuickAdd().calls.find(call => call.props.id === 'quick-add-types')!
+    ;(button.props.onClick as () => void)()
+    findInput(renderQuickAdd().calls).onChange({ target: { value: 'database' } })
+    findInput(renderQuickAdd().calls).onKeyDown({ key: 'Enter', preventDefault: vi.fn() })
+    expect(nameInput().value).toBe('Orders')
+    expect(useDiagram.getState().model.nodes).toHaveLength(1)
+    confirmName('Orders')
+    expect(useDiagram.getState().model.nodes.at(-1)).toMatchObject({ name: 'Orders', type: 'database' })
+  })
+
+  it('keeps a name when backing out of the catalogue opened after slash and when choosing a note', () => {
+    useUi.setState({ quickAdd: { x: 40, y: 40, query: '', placeAt: { x: 400, y: 100 } } })
+    findInput(renderQuickAdd().calls).onKeyDown({ key: 'Enter', preventDefault: vi.fn() })
+    nameInput().onChange({ target: { value: 'Consider retries' } })
+    const browse = () => {
+      const button = renderQuickAdd().calls.find(call => call.props.id === 'quick-add-types')!
+      ;(button.props.onClick as () => void)()
+    }
+    browse()
+    findInput(renderQuickAdd().calls).onKeyDown({ key: 'Escape', preventDefault: vi.fn() })
+    expect(nameInput().value).toBe('Consider retries')
+    browse()
+    findInput(renderQuickAdd().calls).onChange({ target: { value: 'note' } })
+    findInput(renderQuickAdd().calls).onKeyDown({ key: 'Enter', preventDefault: vi.fn() })
+    expect(useDiagram.getState().model.nodes.at(-1)).toMatchObject({ name: 'Consider retries', type: NOTE_TYPE })
+  })
+
   it('shows the full catalogue including custom blocks on blank search and filters by query', () => {
     const request: QuickAddRequest = { x: 16, y: 64, query: '', placeAt: { x: 300, y: 200 } }
     canvasAddRequests.add(request)
@@ -215,6 +287,8 @@ describe('QuickAdd', () => {
     expect(findInput(view.calls)['aria-activedescendant']).toBe('quick-add-option-0')
 
     findInput(view.calls).onKeyDown({ key: 'Enter', preventDefault: vi.fn() })
+    expect(useDiagram.getState().model.nodes.length).toBe(1)
+    confirmName('Orders')
     expect(useDiagram.getState().model.nodes.length).toBe(2)
     expect(focusMock.showAdded).toHaveBeenCalledOnce()
     expect(useUi.getState().quickAdd).toBeNull()
@@ -270,6 +344,8 @@ describe('QuickAdd', () => {
     expect(useUi.getState().quickAdd).toBe(emptyReq)
 
     findOptions(emptyView.calls)[0]!.onClick()
+    expect(useUi.getState().viewOnly).toBe(true)
+    confirmName('Orders')
     expect(useUi.getState().viewOnly).toBe(false)
     expect(useDiagram.getState().model.nodes.length).toBe(2)
   })
@@ -442,6 +518,16 @@ describe('QuickAdd', () => {
       expect(useUi.getState().quickAdd).toBeNull()
     })
 
+    it('can name a new neighbour when the connection search has no match', () => {
+      const view = askedFrom()
+      findInput(view.calls).onChange({ target: { value: 'Order sync XQ42' } })
+      findInput(renderQuickAdd().calls).onKeyDown({ key: 'Enter', preventDefault: vi.fn() })
+      expect(nameInput().value).toBe('Order sync XQ42')
+      confirmName('Order sync XQ42')
+      expect(useDiagram.getState().model.nodes.at(-1)).toMatchObject({ name: 'Order sync XQ42', type: 'unclassified' })
+      expect(useDiagram.getState().model.edges[0]?.from).toBe('api')
+    })
+
     it('joins the block chosen, lights the new line, and closes', () => {
       const view = askedFrom()
       findInput(view.calls).onKeyDown({ key: 'Enter', preventDefault: vi.fn() })
@@ -459,6 +545,7 @@ describe('QuickAdd', () => {
       const view = renderQuickAdd()
       expect(findInput(view.calls)['aria-activedescendant']).toBe('quick-add-option-0')
       findInput(view.calls).onKeyDown({ key: 'Enter', preventDefault: vi.fn() })
+      confirmName('Orders')
       expect(useDiagram.getState().model.nodes.length).toBe(3)
     })
 
@@ -470,6 +557,7 @@ describe('QuickAdd', () => {
       expect(filtered['aria-activedescendant']).toBe('quick-add-option-0')
       filtered.onChange({ target: { value: '' } })
       findInput(renderQuickAdd().calls).onKeyDown({ key: 'Enter', preventDefault: vi.fn() })
+      confirmName('Orders')
       expect(useDiagram.getState().model.nodes).toHaveLength(3)
     })
 
@@ -483,6 +571,7 @@ describe('QuickAdd', () => {
       const view = askedFrom(model([node('api', 'service'), node('scrawl', NOTE_TYPE)]))
       expect(findInput(view.calls)['aria-activedescendant']).toBe('quick-add-option-0')
       findInput(view.calls).onKeyDown({ key: 'Enter', preventDefault: vi.fn() })
+      confirmName('Orders')
       expect(useDiagram.getState().model.nodes).toHaveLength(3)
     })
 

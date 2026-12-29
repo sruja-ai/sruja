@@ -75,7 +75,7 @@ describe('the empty canvas', () => {
     const [start, more] = draw().split('<details class="canvas-empty__more">')
 
     expect(start).toContain('Empieza un diagrama de sistema')
-    expect(start).toContain('Explora preguntas de diseño en un ejemplo')
+    expect(start).toContain('Empieza con el nombre de un bloque')
     for (const words of ['Probar una revisión', 'Describir tu sistema', 'Añadir un bloque', 'Importar un sistema existente']) {
       expect(start).toContain(words)
     }

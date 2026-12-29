@@ -138,11 +138,11 @@ export function spaceInFrame(model: Model, frameId: string, size: { w: number; h
  * Where a new block of a type goes to sit beside another: to its right on the same row, or further
  * down or up when something is already there. Nothing when the block is not in the diagram.
  */
-export function besideBlock(model: Model, id: string, type: string, packs: readonly PackManifest[]): Point | undefined {
+export function besideBlock(model: Model, id: string, type: string, packs: readonly PackManifest[], name?: string): Point | undefined {
   if (!model.nodes.some((thing) => thing.id === id)) return undefined
   const joined = storedOf(model, id)
   const at = absoluteOf(model, id)
-  return clearAt(model, { x: at.x + joined.w + BESIDE_GAP, y: at.y }, startSizeOf(model, packs, type), id)
+  return clearAt(model, { x: at.x + joined.w + BESIDE_GAP, y: at.y }, startSizeOf(model, packs, type, name), id)
 }
 
 /**

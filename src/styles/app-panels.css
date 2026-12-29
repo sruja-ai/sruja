@@ -1055,6 +1055,22 @@ button.topbar__diagram:hover {
   background: var(--panel-quiet);
 }
 
+input.topbar__draft {
+  width: 16ch;
+  border: 1px dashed var(--line-strong);
+  cursor: text;
+}
+
+.topbar__draft::placeholder {
+  color: var(--ink-700);
+}
+
+.topbar__draft:focus {
+  border-color: var(--accent);
+  border-style: solid;
+  background: var(--panel);
+}
+
 .topbar__diagram-name {
   overflow: hidden;
   text-overflow: ellipsis;

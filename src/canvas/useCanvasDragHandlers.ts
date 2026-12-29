@@ -1,11 +1,12 @@
 import type { ReactFlowInstance } from '@xyflow/react'
 import { useCallback, useState } from 'react'
 import type { DragEvent } from 'react'
+import { NOTE_TYPE } from '../model/notes.ts'
+import { paletteEntry } from '../packs/resolve.ts'
 import { startSizeOf } from '../model/blockText.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
-import { showAdded } from './focus.ts'
 import { groupUnder, landed } from './dropping.ts'
 import type { DiagramFlowNode } from './toFlow.ts'
 
@@ -16,8 +17,6 @@ import type { DiagramFlowNode } from './toFlow.ts'
 export function useCanvasDragHandlers(flow: ReactFlowInstance, packs: readonly PackManifest[]) {
   // Whether a block dragged in from the palette is over the canvas, so the canvas can say so.
   const [overCanvas, setOverCanvas] = useState(false)
-
-  const [placedFirst, setPlacedFirst] = useState(false)
 
   const onDragOver = (event: DragEvent) => {
     event.preventDefault()
@@ -35,29 +34,26 @@ export function useCanvasDragHandlers(flow: ReactFlowInstance, packs: readonly P
     setOverCanvas(false)
     useUi.getState().setDragging(null)
     const type = event.dataTransfer.getData('application/reactflow')
-    if (!type) return
+    const ui = useUi.getState()
+    if (!type || !paletteEntry(packs, type) || (ui.viewOnly && !ui.quickAdd?.fromEmptyCanvas) || ui.recording || ui.presenting || ui.comparisonShown) return
     // Whole canvas units, so a dropped block sits on the same crisp coordinates as one that was dragged there.
     const at = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })
     at.x = Math.round(at.x)
     at.y = Math.round(at.y)
-    // Centred where it was let go, in whatever size that kind of block starts at.
-    const { model } = useDiagram.getState()
-    const size = startSizeOf(model, packs, type)
-    if (!model.nodes.length) {
-      // A palette drop chooses the camera as well as the position. Opening Properties
-      // must not centre the first block under a different point on the canvas.
-      setPlacedFirst(true)
-      useUi.getState().setViewFollows(false)
-    }
-    const id = useDiagram.getState().addBlock(type, { x: at.x - size.w / 2, y: at.y - size.h / 2 })
-    useUi.getState().select({ nodes: [id] })
-    if (!model.nodes.length) {
-      // The inspector can shrink the usable canvas. Pan only if it covers the new block.
-      const drawing = useDiagram.getState().model
-      requestAnimationFrame(() => {
-        if (useDiagram.getState().model === drawing) showAdded(flow, id)
+    const draft = event.dataTransfer.getData('application/x-sruja-block-name')
+    if (type !== NOTE_TYPE) {
+      ui.setQuickAdd({
+        x: event.clientX, y: event.clientY, placeAt: at, droppedType: type, sketch: true,
+        query: draft,
+        fromEmptyCanvas: ui.quickAdd?.fromEmptyCanvas,
       })
+      return
     }
+    if (ui.viewOnly) ui.toggleViewOnly()
+    // Notes already open for writing on the canvas.
+    const size = startSizeOf(useDiagram.getState().model, packs, type)
+    const id = useDiagram.getState().addBlock(type, { x: at.x - size.w / 2, y: at.y - size.h / 2 }, undefined, draft)
+    useUi.getState().select({ nodes: [id] })
   }
 
   // A group lights up while the middle of a dragged block is over it, because that is the group
@@ -86,5 +82,5 @@ export function useCanvasDragHandlers(flow: ReactFlowInstance, packs: readonly P
     useUi.getState().setDragged(dragged.map((node) => node.id))
   }, [])
 
-  return { placedFirst, overCanvas, onDragOver, onDragLeave, onDrop, onNodeDrag, onNodeDragStop, onNodeDragStart }
+  return { overCanvas, onDragOver, onDragLeave, onDrop, onNodeDrag, onNodeDragStop, onNodeDragStart }
 }

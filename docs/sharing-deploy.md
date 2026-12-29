@@ -67,7 +67,10 @@ export REGION=us-central1
 That script turns on the APIs, makes the private bucket with a lifecycle rule that deletes each share
 after its year, makes Firestore in Native mode with a TTL on `uploadCounts.expireAt`, makes a service
 account with the least power it needs, makes an Artifact Registry repository, and makes the Cloud Run
-service. It is safe to run again.
+service. It also creates the Firestore indexes the service queries need, including the composite index
+on `shares` with `dependsOn` array-contains and `expiresAt` ascending for `GET /s/<name>/dependants`.
+Creation runs asynchronously; wait for that index to show `READY` before turning dependants on. It is safe
+to run again.
 
 It does **not** put any secret into a file. No service-account JSON key is made at any point.
 

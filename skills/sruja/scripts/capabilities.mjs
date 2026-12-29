@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process'
+import { realpathSync } from 'node:fs'
 import { createInterface } from 'node:readline'
+import { fileURLToPath } from 'node:url'
 
 /** MCP protocol revision this helper negotiates with `sruja mcp`. */
 export const EXPECTED_PROTOCOL_VERSION = '2025-06-18'
@@ -15,7 +17,7 @@ const USAGE = `Usage:
 Starts "<command> mcp --allow <dir>..." over stdio, negotiates MCP initialize,
 lists the tools the server advertises, and checks every --require tool is present.
 Exits 0 when ready, 1 when the executable, handshake, or a required tool fails,
-and 2 on invalid arguments.
+and 2 on invalid arguments or an unsupported Node.js runtime.
 `
 
 /**
@@ -328,4 +330,21 @@ async function main() {
   process.exitCode = result.ok ? 0 : 1
 }
 
-if (import.meta.main) await main()
+function invokedDirectly(meta, argv) {
+  if (typeof meta.main === 'boolean') return meta.main
+  if (typeof argv[1] !== 'string' || argv[1] === '') return false
+  try {
+    return realpathSync.native(argv[1]) === realpathSync.native(fileURLToPath(meta.url))
+  } catch {
+    return false
+  }
+}
+
+if (invokedDirectly(import.meta, process.argv)) {
+  if (typeof import.meta.main !== 'boolean') {
+    process.stderr.write(`This capability helper needs Node.js 26 or newer, which provides import.meta.main; this is Node.js ${process.versions.node}. Install a newer Node.js and run the command again.\n`)
+    process.exitCode = 2
+  } else {
+    await main()
+  }
+}

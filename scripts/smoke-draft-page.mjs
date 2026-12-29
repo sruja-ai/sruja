@@ -152,6 +152,7 @@ export const noteBox = () => {
   return async (s) => {
     if (note === null) {
       await s.activate(s.page.locator('#canvas-add-button'))
+      await s.activate(s.page.locator('#quick-add-types'))
       const search = s.page.locator('#quick-add-search')
       await search.waitFor()
       await search.fill('Note')

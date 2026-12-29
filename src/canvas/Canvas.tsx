@@ -86,6 +86,7 @@ type SurfaceProps = { defaultViewport: Viewport; wasSaved: boolean; onViewportCh
 function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceProps) {
   const model = useDiagram((state) => state.model)
   const packs = useDiagram((state) => state.packs)
+  const viewFollows = useUi(state => state.viewFollows)
   const draggingType = useUi((state) => state.dragging)
   const tool = useUi((state) => state.tool)
   const focusRequest = useUi((state) => state.focusRequest)
@@ -108,7 +109,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const { onNodesChange, onEdgesChange } = useCanvasChangeHandlers()
   const { openMenu, onPointerDownCapture, onNodeClick, onEdgeClick } = useCanvasClicks(fadedAround)
   const { onConnect, isValidConnection, onConnectEnd, onConnectStart } = useLinkDragHandlers(flow)
-  const { placedFirst, overCanvas, onDragOver, onDragLeave, onDrop, onNodeDrag, onNodeDragStop, onNodeDragStart } = useCanvasDragHandlers(flow, packs)
+  const { overCanvas, onDragOver, onDragLeave, onDrop, onNodeDrag, onNodeDragStop, onNodeDragStart } = useCanvasDragHandlers(flow, packs)
   const { initialFitOptions, fitButtonOptions } = useFitOptions(presenting)
 
   useShowRequest(flow)
@@ -119,7 +120,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const [measuring, setMeasuring] = useState(() => !wasSaved && model.nodes.length > 0)
   // Whether the drawing was on the canvas when it opened. Then its first fit is the canvas's own, in one move (firstFit below),
   // and not the canvas library's, which lays the top of a tall drawing under what stands at the head of the canvas and would
-  // need a second move to mend: the library fits later arrivals unless the user placed the first block.
+  // need a second move to mend: a drawing that arrives in a canvas that opened empty is still fitted by the library.
   const [drewAtOpening] = useState(() => model.nodes.length > 0)
   const [fitAllShown, setFitAllShown] = useState(false)
 
@@ -288,7 +289,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
           defaultViewport={defaultViewport}
-          fitView={!wasSaved && !linkedPhone && !drewAtOpening && !placedFirst && model.nodes.length > 0}
+          fitView={viewFollows && !wasSaved && !linkedPhone && !drewAtOpening && model.nodes.length > 0}
           // A diagram arrived at through a block while presenting is shown whole, with the room the caption bar needs.
           fitViewOptions={initialFitOptions}
           minZoom={ZOOM_LIMITS.min}
@@ -310,7 +311,11 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           onNodeClick={onNodeClick}
           onEdgeClick={onEdgeClick}
           // While presenting, a click on the canvas goes on to the next step, the way a click advances slides.
-          onPaneClick={presenting ? () => void stepPresentation('next') : undefined}
+          onPaneClick={presenting ? () => void stepPresentation('next') : (event) => {
+            if (event.detail !== 2 || viewOnly || recording || comparisonShown || tool !== 'select') return
+            const spot = { x: event.clientX, y: event.clientY }
+            useUi.getState().setQuickAdd({ ...spot, query: '', sketch: true, placeAt: flow.screenToFlowPosition(spot) })
+          }}
           onNodeContextMenu={(event, node) => openMenu(event, 'node', node.id)}
           onEdgeContextMenu={(event, edge) => openMenu(event, 'edge', edge.id)}
           onPaneContextMenu={(event) => openMenu(event, 'pane')}

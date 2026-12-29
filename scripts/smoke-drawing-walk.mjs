@@ -42,6 +42,9 @@ export async function draw(page, scenario, log, step, shot) {
     await step('Add and name ' + name, async () => {
       if (keys) await add.press('Enter')
       else await add.click()
+      const picker = page.locator('#quick-add-types')
+      if (keys) await picker.press('Enter')
+      else await picker.click()
       await search.waitFor()
       await type(kind)
       const item = page.locator('#quick-add-list li').first()
@@ -52,6 +55,9 @@ export async function draw(page, scenario, log, step, shot) {
         log.drags.push({ from: await point(item), targetPosition })
         await item.dragTo(pane, { targetPosition })
       }
+      await page.locator('#quick-add-name:focus').waitFor()
+      await type(name)
+      await press('Enter')
       await nodes.nth(i).waitFor()
       const selected = page.locator('.react-flow__node.selected')
       if (!keys) {
@@ -66,7 +72,7 @@ export async function draw(page, scenario, log, step, shot) {
         )
         if (i === 0) await shot('first-drop')
       }
-      await rename(selected, name)
+      await block(name).waitFor()
     })
     if (!keys)
       await step('Position ' + name, async () => {
@@ -134,10 +140,12 @@ export async function draw(page, scenario, log, step, shot) {
   if (persona === 'beginner')
     await step('Cancel mistaken search', async () => {
       await add.click()
+      await page.locator('#quick-add-types').click()
       await search.waitFor()
       await type('data')
       await press('Escape')
       await search.waitFor({ state: 'hidden' })
+      await page.locator('#quick-add-name').press('Escape')
     })
   for (const [i, spec] of blocks.entries()) await place(spec, i)
   await shot('blocks')

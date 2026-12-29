@@ -23,7 +23,7 @@ const groups = (html: string) => [...html.matchAll(/<h3 class="palette__category
 /** The accessible label of every button offered in the list, in the order drawn. */
 const offered = (html: string) => [...html.matchAll(/<button\b[^>]*aria-label="([^"]*)"/g)].map((match) => match[1])
 
-const draw = (props?: Parameters<typeof Palette>[0]) => renderToStaticMarkup(<Palette {...props} />)
+const draw = (props?: Partial<Parameters<typeof Palette>[0]>) => renderToStaticMarkup(<Palette onPickType={vi.fn()} placeAt={{ x: 0, y: 0 }} {...props} />)
 
 describe('the block catalogue browser', () => {
   beforeEach(async () => {

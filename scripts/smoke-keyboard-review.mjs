@@ -108,7 +108,7 @@ export async function checkKeyboardReview(browser, url) {
       await press(tab)
       await reach(page.locator('#empty-add-block'), 'Add a block', 0)
       await press('Enter')
-      await page.locator('#quick-add-search:focus').waitFor()
+      await page.locator('#quick-add-name:focus').waitFor()
       await press('Escape')
       await page.locator('#empty-add-block:focus').waitFor()
       await press('Shift+' + tab)

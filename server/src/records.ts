@@ -169,7 +169,7 @@ export type ShareStore = {
   unlist(id: string, link: LinkIdentity): Promise<OwnerWrite>
   /** Every link listed in a Workspace, expired ones included until they are deleted. Searches at the same time share one read. */
   listedIn(domain: string): Promise<ListedShare[]>
-  /** Every link listed in a Workspace whose published version points at the link `id`, expired ones included until they are deleted. */
+  /** Every live link listed in a Workspace whose published version points at the link `id`. */
   dependantsOf(id: string, domain: string): Promise<Dependant[]>
   /** Removes a team link with its versions, watchers and channels, if this person still owns it. Team links stop through this, never plain `delete`. */
   deleteTeam(id: string, link: LinkIdentity): Promise<OwnerWrite>
