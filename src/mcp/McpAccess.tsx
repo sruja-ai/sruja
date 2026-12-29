@@ -48,6 +48,7 @@ function Account({ user, auth, approval, deny, lock }: AccountProps) {
   const [link, setLink] = useState('')
   const [snapshot, setSnapshot] = useState<Snapshot>()
   const [diagram, setDiagram] = useState('')
+  const [decisionKeys, setDecisionKeys] = useState<string[]>([])
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState(false)
   const [disconnected, setDisconnected] = useState(false)
@@ -73,7 +74,10 @@ function Account({ user, auth, approval, deny, lock }: AccountProps) {
     if (!api || !link) return
     let current = true
     void api.diagrams(link).then(result => {
-      if (current) setSnapshot(result)
+      if (current) {
+        setDecisionKeys([])
+        setSnapshot(result)
+      }
     }, () => {
       if (current) setProblem('Could not load this published version. Start a new request from your tool.')
     })
@@ -86,7 +90,7 @@ function Account({ user, auth, approval, deny, lock }: AccountProps) {
     lock(true)
     setSubmitted(true)
     try {
-      const redirect = await api.approve(approval, snapshot, diagram, drafts)
+      const redirect = await api.approve(approval, snapshot, diagram, drafts, decisionKeys)
       if (ownerOf(auth.current()) === ownerOf(user)) window.location.replace(redirect)
     } catch {
       setBusy(false)
@@ -152,6 +156,7 @@ function Account({ user, auth, approval, deny, lock }: AccountProps) {
               <label>Team link you own
                 <select id="mcp-link" disabled={busy || signingOut} value={link} onChange={event => {
                   setSnapshot(undefined)
+                  setDecisionKeys([])
                   setDiagram('')
                   setLink(event.target.value)
                 }}>
@@ -163,12 +168,28 @@ function Account({ user, auth, approval, deny, lock }: AccountProps) {
               {snapshot && (
                 <>
                   <label>Diagram in version {snapshot.version}
-                    <select id="mcp-diagram" disabled={busy || signingOut} value={diagram} onChange={event => setDiagram(event.target.value)}>
+                    <select id="mcp-diagram" disabled={busy || signingOut} value={diagram} onChange={event => {
+                      setDecisionKeys([])
+                      setDiagram(event.target.value)
+                    }}>
                       <option value="">Choose one diagram</option>
                       {snapshot.diagrams.map(item => <option key={item.id} value={item.id}>{item.name} (#{Number(item.id) + 1})</option>)}
                     </select>
                   </label>
                   {selected && <p role="status"><strong><bdi>{selected.name}</bdi></strong> · {selected.blocks} blocks · {selected.connections} connections</p>}
+                  {selected?.decisions && <fieldset className="draft-checks" disabled={busy || signingOut}>
+                    <legend>Include accepted decisions</legend>
+                    <p>Optional. The tool receives the target and text of each decision you check. Leave out sensitive information.</p>
+                    {selected.decisions.map(({ key, target, statement }) => {
+                      const checked = decisionKeys.includes(key)
+                      return <label key={key}>
+                        <span><input type="checkbox" checked={checked} disabled={!checked && decisionKeys.length >= 20}
+                          onChange={() => setDecisionKeys(keys => checked ? keys.filter(value => value !== key) : [...keys, key])} /> <bdi>{target}</bdi></span>
+                        <bdi style={{ whiteSpace: 'pre-wrap' }}>{statement}</bdi>
+                      </label>
+                    })}
+                    <p role="status">{decisionKeys.length} selected · up to 20</p>
+                  </fieldset>}
                 </>
               )}
             </>

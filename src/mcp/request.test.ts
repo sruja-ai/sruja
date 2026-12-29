@@ -73,6 +73,22 @@ describe('MCP requests', () => {
     expect(fetch.mock.calls[3]![1].body).toBe('{}')
   })
 
+  it('submits only chosen decision keys and rejects selections outside the current diagram', async () => {
+    shareServiceIs(issuer)
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ redirect }))
+    vi.stubGlobal('fetch', fetch)
+    const api = requestsFor(auth(), user, new AbortController().signal)
+    const decisions = [{ key: 'one', target: 'diagram', statement: 'Run in one region.' }]
+    const version = { ...snapshot, diagrams: [{ ...snapshot.diagrams[0]!, decisions }, { ...snapshot.diagrams[0]!, id: '1' }] }
+    await expect(api.approve(approval, version, '1', false, ['one'])).rejects.toThrow()
+    await expect(api.approve(approval, undefined, '', true, ['one'])).rejects.toThrow()
+    await expect(api.approve(approval, version, '0', false, ['one'])).resolves.toBe(redirect)
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(JSON.parse(fetch.mock.calls[0]![1].body)).toEqual({
+      request: params(callback), link: 'link', version: 2, createdAt: 123456, diagram: '0', decisionKeys: ['one'],
+    })
+  })
+
   it('stops when the account changes before token delivery or before receiving a callback', async () => {
     shareServiceIs(issuer)
     const account = auth()

@@ -23,6 +23,16 @@ const diagram = { diagrams: [
       { id: 'b', type: 'database', name: 'Store', notes: 'Secret' },
       { id: 'c', type: 'note', name: 'Secret' },
     ],
+    decisions: [
+      { id: 'd1', target: 'a', status: 'accepted', statement: 'Use a queue.', link: 'https://private.example', context: 'Secret' },
+      { id: 'd2', target: 'ab', status: 'accepted', statement: 'Read the replica.', tradeoffs: 'Secret' },
+      { id: 'd3', target: 'diagram', status: 'accepted', statement: 'Run in one region.' },
+      { id: 'd4', target: 'c', status: 'accepted', statement: 'Secret note' },
+      { id: 'd5', target: 'ac', status: 'accepted', statement: 'Secret edge' },
+      { id: 'd6', target: 'removed', status: 'accepted', statement: 'Secret old target' },
+      { id: 'd7', target: 'a', status: 'superseded', statement: 'Secret old choice' },
+      { id: 'd8', target: 'diagram', status: 'accepted', statement: 'See https://private.example' },
+    ],
     edges: [{ id: 'ab', from: 'a', to: 'b', label: 'reads', props: { team: 'Secret' } }, { id: 'ac', from: 'a', to: 'c' }],
   } },
 ] }
@@ -105,13 +115,41 @@ describe('one diagram per browser grant', () => {
     await publish()
     expect((await choices()).body).toEqual({ active: false, links: [{ id: link, title: 'Shop' }] })
     const path = '/mcp/diagrams?link=' + link
-    expect((await call(path, undefined, signed)).body.diagrams[1]).toEqual({ id: '1', name: 'Checkout', blocks: 2, connections: 1 })
+    expect((await call(path, undefined, signed)).body.diagrams[1]).toMatchObject({ id: '1', name: 'Checkout', blocks: 2, connections: 1 })
     expect((await call(path)).status).toBe(403)
     expect((await call(path, undefined, { Origin: editor })).status).toBe(401)
     expect((await call(path, undefined, { ...signed, Authorization: 'Bearer bob' })).status).toBe(404)
     const { approve } = await begin()
     for (const changes of [{ diagram: 'other' }, { version: 2 }, { createdAt: start - 1 }]) expect((await approve(changes)).status).toBe(409)
     expect((await approve({ request: '' })).status).toBe(400)
+  })
+
+  it('releases only the accepted statements the owner selected for this diagram and version', async () => {
+    const w = world()
+    await w.publish()
+    const { request, approve } = await w.begin()
+    const options = (await w.call('/mcp/diagrams?link=' + link, undefined, signed)).body.diagrams[1].decisions
+    expect(options).toEqual([
+      { key: expect.any(String), target: 'a', statement: 'Use a queue.' },
+      { key: expect.any(String), target: 'ab', statement: 'Read the replica.' },
+      { key: expect.any(String), target: 'diagram', statement: 'Run in one region.' },
+    ])
+    const decisionKeys = [options[1].key, options[2].key]
+    expect((await approve({ decisionKeys, diagram: '0' })).status).toBe(409)
+    expect((await approve({ decisionKeys: ['unknown'] })).status).toBe(409)
+    expect((await approve({ decisionKeys: [...decisionKeys, ...decisionKeys] })).status).toBe(400)
+    expect((await approve({ decisionKeys, drafts: true, link: '' })).status).toBe(400)
+    const approved = await approve({ decisionKeys })
+    const token = (await redeem(w, request, approved.body.redirect)).body.access_token
+    expect(JSON.stringify((await ownerGrant(w.db, 'alice').get()).data?.())).not.toContain('Read the replica.')
+    const answer = JSON.parse((await w.read(token)).body.result.content[0].text)
+    expect(answer.decisions).toEqual([
+      { target: 'ab', statement: 'Read the replica.' },
+      { target: 'diagram', statement: 'Run in one region.' },
+    ])
+    expect((await w.publish(1)).status).toBe(200)
+    expect((await w.read(token)).status).toBe(401)
+    expect((await approve({ decisionKeys, version: 2 })).status).toBe(409)
   })
 
   it('redeems only once, checks every binding and never returns other diagrams, notes or properties', async () => {

@@ -11,7 +11,10 @@ export type Snapshot = {
   link: string
   version: number
   createdAt: number
-  diagrams: { id: string; name: string; blocks: number; connections: number }[]
+  diagrams: {
+    id: string; name: string; blocks: number; connections: number
+    decisions?: { key: string; target: string; statement: string }[]
+  }[]
 }
 
 const loopback = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):([1-9]\d{0,4})\/(?:oauth\/)?callback(?:\/[A-Za-z0-9_-]{1,128})?$/
@@ -74,10 +77,17 @@ export function requestsFor(auth: AuthApi, user: SignedIn, signal: AbortSignal) 
       if (!validDraft(draft)) throw new Error('Invalid draft')
       return draft
     },
-    async approve(approval: Approval, snapshot: Snapshot | undefined, diagram: string, drafts = false) {
+    async approve(approval: Approval, snapshot: Snapshot | undefined, diagram: string, drafts = false, decisionKeys: string[] = []) {
       const { link, version, createdAt, diagrams } = snapshot ?? { diagrams: [] }
-      if ((!snapshot && !drafts) || (snapshot && !diagrams.some(item => item.id === diagram))) throw new Error('Choose a diagram')
-      const result = await request<{ redirect: string }>('approve', { request: approval.request, ...(snapshot && { link, version, createdAt, diagram }), ...(drafts && { drafts }) })
+      const choice = diagrams.find(item => item.id === diagram)
+      if (snapshot ? !choice : !drafts) throw new Error('Choose a diagram')
+      if (decisionKeys.length > 20 || !decisionKeys.every(key => choice?.decisions?.some(item => item.key === key))) {
+        throw new Error('Choose decisions from this diagram')
+      }
+      const result = await request<{ redirect: string }>('approve', {
+        request: approval.request, ...(snapshot && { link, version, createdAt, diagram }), ...(drafts && { drafts }),
+        ...(decisionKeys.length && { decisionKeys }),
+      })
       const url = approvedRedirect(approval, result.redirect, new URL(service).origin)
       if (!url) throw new Error('Unexpected destination')
       return url

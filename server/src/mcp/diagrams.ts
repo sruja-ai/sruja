@@ -6,7 +6,7 @@ import { reply, type Allowed, type Who } from '../http.ts'
 import type { ShareRecord, ShareStore, ShareSummary } from '../records.ts'
 import { matchesTeam, signInForTeam, signInIsFresh, TEAM_SESSION_MS } from '../routes/reader.ts'
 import type { Env } from '../service.ts'
-import { approve, connection, editor, jsonOf, ownerGrant, type Context, type Selection } from './oauth.ts'
+import { approve, connection, digest, editor, jsonOf, ownerGrant, type Context, type Selection } from './oauth.ts'
 
 const text = (value: unknown) => typeof value === 'string' ? value : ''
 
@@ -14,13 +14,21 @@ const text = (value: unknown) => typeof value === 'string' ? value : ''
 // have missing or duplicate diagram IDs. Never spread a stored object into a tool result.
 function diagrams(record: ShareRecord) {
   return modelsOf(JSON.parse(record.diagramJson!)).map(({ name, model }, index) => {
-    const { nodes, edges } = fieldsOf(model)
+    const { nodes, edges, decisions } = fieldsOf(model)
     const blocks = listOf(nodes).flatMap(({ id, type, name }) =>
       text(id) && text(type) && type !== 'note' ? [{ id: text(id), type: text(type), name: text(name) }] : [])
     const ids = new Set(blocks.map(block => block.id))
     const connections = listOf(edges).flatMap(({ id, from, to, label }) =>
       ids.has(text(from)) && ids.has(text(to)) ? [{ id: text(id), from: text(from), to: text(to), label: text(label) }] : [])
-    return { id: String(index), name: text(name) || 'Diagram ' + (index + 1), blocks, connections }
+    const targets = new Set(['diagram', ...ids, ...connections.map(edge => edge.id).filter(Boolean)])
+    // Bind consent to the exact text shown. Keep only opaque keys on the grant, never the decision or its ADR.
+    const options = listOf(decisions).flatMap(({ status, target, statement }, position) => {
+      if (status !== 'accepted' || typeof target !== 'string' || !targets.has(target)
+        || typeof statement !== 'string' || !statement.trim() || statement.length > 2048 || /https?:\/\//i.test(statement)) return []
+      const key = digest(JSON.stringify([record.id, record.createdAt.getTime(), record.version ?? 1, index, position, target, statement]))
+      return [{ key, target, statement }]
+    })
+    return { options, id: String(index), name: text(name) || 'Diagram ' + (index + 1), blocks, connections }
   })
 }
 
@@ -39,7 +47,11 @@ export async function selected(store: ShareStore, grant: Selection, at: number) 
   if (!record?.diagramJson || !owned(record, grant.owner, at) || revision(record) !== grant.revision
       || record.createdAt.getTime() !== grant.createdAt || (record.version ?? 1) !== grant.version) return null
   const diagram = diagrams(record).find(candidate => candidate.id === grant.diagram)
-  return diagram && { name: diagram.name, blocks: diagram.blocks, connections: diagram.connections }
+  if (!diagram) return null
+  const wanted = new Set(grant.decisionKeys)
+  const decisions = diagram.options.filter(item => wanted.has(item.key)).map(({ target, statement }) => ({ target, statement }))
+  if (decisions.length !== wanted.size) return null
+  return { name: diagram.name, blocks: diagram.blocks, connections: diagram.connections, ...(decisions.length && { decisions }) }
 }
 
 export async function consent(request: Request, url: URL, env: Env, allowed: Allowed, context: Context) {
@@ -82,6 +94,11 @@ export async function consent(request: Request, url: URL, env: Env, allowed: All
   const body = post ? await jsonOf(request) : {}
   const link = text(list ? url.searchParams.get('link') : body.link)
   const drafts = body.drafts === true
+  const decisionKeys = body.decisionKeys === undefined ? [] : body.decisionKeys
+  if (!Array.isArray(decisionKeys) || decisionKeys.length > 20 || (!link && decisionKeys.length)
+    || !decisionKeys.every(key => typeof key === 'string') || new Set(decisionKeys).size !== decisionKeys.length) {
+    return reply(400, allowed, { error: 'decisions' })
+  }
   if (post && drafts && !link) {
     if (!signInIsFresh(who, at)) return reply(401, allowed)
     const selection = { owner: who.uid, drafts, link: '', version: 0, createdAt: 0, diagram: '', revision: '' }
@@ -94,13 +111,15 @@ export async function consent(request: Request, url: URL, env: Env, allowed: All
   const createdAt = record.createdAt.getTime()
   const choices = diagrams(record)
   if (list) {
-    return reply(200, allowed, { link, version, createdAt, diagrams: choices.map(({ id, name, blocks, connections }) =>
-      ({ id, name, blocks: blocks.length, connections: connections.length })) })
+    return reply(200, allowed, { link, version, createdAt, diagrams: choices.map(({ id, name, blocks, connections, options }) =>
+      ({ id, name, blocks: blocks.length, connections: connections.length, ...(options.length && { decisions: options }) })) })
   }
-  if (version !== body.version || createdAt !== body.createdAt || !choices.some(({ id }) => id === body.diagram)) {
+  const choice = choices.find(({ id }) => id === body.diagram)
+  if (version !== body.version || createdAt !== body.createdAt || !choice
+    || !decisionKeys.every(key => choice.options.some(option => option.key === key))) {
     return reply(409, allowed, { error: 'changed' })
   }
-  const selection = { owner: who.uid, drafts, link, version, createdAt, diagram: text(body.diagram), revision: revision(record) }
+  const selection = { ...(decisionKeys.length && { decisionKeys }), owner: who.uid, drafts, link, version, createdAt, diagram: text(body.diagram), revision: revision(record) }
   const deadline = Math.min(record.expiresAt.getTime(), who.authTime! * 1000 + TEAM_SESSION_MS)
   const redirect = await approve(text(body.request), selection, context, deadline)
   return redirect ? reply(200, allowed, { redirect }) : reply(400, allowed, { error: 'request' })
