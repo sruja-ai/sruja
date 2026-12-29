@@ -55,15 +55,18 @@ export function decisionCheckOf(model: Model, diagramId = '', packs?: readonly P
     check.allowed += preview.coverage.filter((one) => one.standing === 'allowed').length
     check.violations.push(...preview.violations)
     check.violated += preview.violations.length
-    // A reason about a connection names it; one about a reference, or about there being nothing to check, is the record's as a whole.
-    const aboutTheRecord = preview.unknowns.filter((one) => one.edgeId === undefined)
-    if (aboutTheRecord.length > 0) check.unresolved.push({ source: 'decision-binding', decisionId: binding.decisionId, reasons: aboutTheRecord.map((one) => one.reason) })
-    // A reason about a connection names it, and is the connection's on a card wherever the card is asked for; it is an unresolved check of the record all the same, so the gate reads it whatever the engine asks about that line.
-    const aboutAConnection = preview.unknowns.filter((one): one is DatabaseAccessUnknown & { edgeId: string } => one.edgeId !== undefined)
-    check.edgeUnknowns.push(...aboutAConnection.map((one) => ({ reason: one.reason, edgeId: one.edgeId, referenceId: one.referenceId, decisionId: binding.decisionId, serviceId: binding.serviceId, databaseId: binding.databaseId })))
-    check.unresolved.push(...aboutAConnection.map((one) => ({ source: 'decision-binding' as const, decisionId: binding.decisionId, edgeId: one.edgeId, reasons: [one.reason] })))
+    const { decisionId, serviceId, databaseId } = binding
+    const reasons: UnresolvedReason[] = []
+    for (const { edgeId, reason, referenceId } of preview.unknowns) {
+      if (edgeId === undefined) reasons.push(reason)
+      else check.edgeUnknowns.push({ reason, edgeId, referenceId, decisionId, serviceId, databaseId })
+    }
+    if (reasons.length) check.unresolved.push({ source: 'decision-binding', decisionId, reasons })
+    for (const { edgeId, reason } of preview.unknowns) {
+      if (edgeId !== undefined) check.unresolved.push({ source: 'decision-binding', decisionId, edgeId, reasons: [reason] })
+    }
   }
-  const open = check.unresolved.length > 0 || check.edgeUnknowns.length > 0 || check.records === 0
+  const open = check.unresolved.length > 0 || check.records === 0
   check.standing = check.violated > 0 ? 'violated' : open ? 'unresolved' : 'holds'
   return check
 }

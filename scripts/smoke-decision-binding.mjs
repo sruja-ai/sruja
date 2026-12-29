@@ -57,7 +57,9 @@ export async function checkDecisionBinding(browser, url) {
       const database = page.locator('.react-flow__node').filter({ hasText: 'Payments DB' })
 
       // The decision is bound where it is recorded, after a preview of what it means for the drawing as it stands.
-      await act(database)
+      // The top and bottom touch handles overlap the centre of a short block at fit zoom.
+      if (phone) await database.tap({ position: { x: 36, y: 22 } })
+      else await database.click()
       await act(tab('Properties'))
       await act(button('Check this decision against the drawing'))
       await page.getByRole('combobox', { name: 'Database' }).selectOption({ label: 'Payments DB' })

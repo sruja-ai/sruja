@@ -265,45 +265,37 @@ export function deltaBetween(before: BaselineModel, after: Model, packs: readonl
 /** What changed about the decisions bound to the drawing (#1124): one line per decision bound, bound anew, unbound, or unread record added, removed, or changed. */
 function decisionBindingLines(before: Model, after: Model): string[] {
   if (before.decisionBindings === undefined && after.decisionBindings === undefined) return []
-  const was = new Map(readDecisionBindings(before.decisionBindings).bindings.map((one) => [one.decisionId, JSON.stringify(one)]))
-  const now = new Map(readDecisionBindings(after.decisionBindings).bindings.map((one) => [one.decisionId, JSON.stringify(one)]))
-  // A binding may stop working without a conflict disappearing, even when every access was allowed.
-  const statuses = (model: Model) => {
-    const result = new Map<string, string>()
-    for (const { id, status } of model.decisions ?? []) result.set(id, result.has(id) ? 'duplicated' : status)
-    return result
+  const was = bindingState(before)
+  const now = bindingState(after)
+  const lines: string[] = []
+  for (const [id, record] of now.bindings) {
+    if (!sameValue(was.bindings.get(id), record)) lines.push(`decision ${id} is now checked against the drawing`)
+    else if (was.status.get(id) !== now.status.get(id)) lines.push(`bound decision ${id} is now ${now.status.get(id) ?? 'missing'}`)
   }
-  const prior = statuses(before)
-  const current = statuses(after)
-  const wasUnread = unreadBindingRecords(before.decisionBindings)
-  const nowUnread = unreadBindingRecords(after.decisionBindings)
-  return [
-    ...[...now].filter(([id, record]) => was.get(id) !== record).map(([id]) => `decision ${id} is now checked against the drawing`),
-    ...[...now].filter(([id, record]) => was.get(id) === record && prior.get(id) !== current.get(id))
-      .map(([id]) => `bound decision ${id} is now ${current.get(id) ?? 'missing'}`),
-    ...[...was.keys()].filter((id) => !now.has(id)).map((id) => `decision ${id} is no longer checked against the drawing`),
-    ...[...nowUnread].filter(([at]) => !wasUnread.has(at)).map(([at]) => `decision binding record ${at} could not be read and was added`),
-    ...[...nowUnread].filter(([at, raw]) => wasUnread.has(at) && !sameValue(wasUnread.get(at), raw)).map(([at]) => `decision binding record ${at} changed`),
-    ...[...wasUnread.keys()].filter((at) => !nowUnread.has(at)).map((at) => `decision binding record ${at} was removed`),
-  ]
+  for (const id of was.bindings.keys()) if (!now.bindings.has(id)) lines.push(`decision ${id} is no longer checked against the drawing`)
+  for (const [at, raw] of now.unread) {
+    if (!was.unread.has(at)) lines.push(`decision binding record ${at} could not be read and was added`)
+    else if (!sameValue(was.unread.get(at), raw)) lines.push(`decision binding record ${at} changed`)
+  }
+  for (const at of was.unread.keys()) if (!now.unread.has(at)) lines.push(`decision binding record ${at} was removed`)
+  return lines
 }
 
-/** Every unread record keyed by its place in `decisionBindings`, so edits inside an unread record are detected. */
-function unreadBindingRecords(raw: unknown): Map<number, unknown> {
-  const out = new Map<number, unknown>()
-  if (raw === undefined) return out
-  if (!Array.isArray(raw)) {
-    out.set(0, raw)
-    return out
-  }
-  const parsed = raw.map((record) => bindingOfRecord(record))
-  const counts = new Map<string, number>()
-  for (const binding of parsed) if (binding !== undefined) counts.set(binding.decisionId, (counts.get(binding.decisionId) ?? 0) + 1)
-  raw.forEach((record, at) => {
-    const binding = parsed[at]
-    if (binding === undefined || (counts.get(binding.decisionId) ?? 0) > 1) out.set(at, record)
-  })
-  return out
+/** A binding can stop working even if all access was allowed. Compare the decision's status too. */
+function bindingState(model: Model) {
+  const raw = model.decisionBindings
+  const bindings = new Map(readDecisionBindings(raw).bindings.map(one => [one.decisionId, one]))
+  const status = new Map<string, string>()
+  for (const { id, status: value } of model.decisions ?? []) status.set(id, status.has(id) ? 'duplicated' : value)
+  // Keep every unread record, including later duplicates that share one warning.
+  const unread = new Map<number, unknown>()
+  if (Array.isArray(raw)) {
+    raw.forEach((record, at) => {
+      const binding = bindingOfRecord(record)
+      if (!binding || !bindings.has(binding.decisionId)) unread.set(at, record)
+    })
+  } else if (raw !== undefined) unread.set(0, raw)
+  return { bindings, status, unread }
 }
 
 /** Whether the drawing was reviewed as it now stands: nothing to do when it matches its baseline. */

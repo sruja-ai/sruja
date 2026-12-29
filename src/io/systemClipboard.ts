@@ -9,7 +9,7 @@ import { asProps, isRecord, isNumber, isText } from '../model/guards.ts'
 import { cleanLinkedSystems } from '../model/linkedSystems.ts'
 import { LINE_STYLES } from '../model/lines.ts'
 import { checkedRetries, reviewRecords } from '../model/retryReview.ts'
-import { evidenceSchema } from '../model/schemaElementMetadata.ts'
+import { EVIDENCE_ORIGINS } from '../model/evidence.ts'
 import type { Evidence, EvidenceRecord, Layout, ModelEdge, ModelNode } from '../model/types.ts'
 
 /*
@@ -18,7 +18,6 @@ import type { Evidence, EvidenceRecord, Layout, ModelEdge, ModelNode } from '../
  */
 
 const MARKER = 'sruja:blocks'
-const EVIDENCE_ORIGINS = evidenceSchema.additionalProperties.properties.origin.enum
 
 /** The text to put on the system clipboard for what was copied. */
 export function clipboardText(clipboard: Clipboard): string {
