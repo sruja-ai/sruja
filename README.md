@@ -16,12 +16,29 @@
 
 **Draw your system, spot design risks, and review changes with your team.**
 
-[Try Sruja in your browser](https://app.sruja.ai) · [Getting started](#getting-started) · [CLI and MCP](docs/cli.md) · [Review skill](docs/cli.md#install-the-optional-review-skill) · [Documentation](docs/README.md) · [Slack](#contributing)
+[Try Sruja in your browser](https://app.sruja.ai) · [Getting started](#getting-started) · [CLI and MCP](docs/cli.md) · [Review skill](docs/cli.md#install-the-optional-review-skill) · [Documentation](docs/README.md) · [Contributing](#contributing) · [Slack](#contributing)
 
 ![Sruja highlights the Orders to Payments connection. Changing Retries from 2 to 0 clears the stacked retries question.](docs/images/review-demo.gif)
 
-Choose **Try a review** on an empty canvas or paste a Mermaid flowchart. Select a question in **Review**
-to find the block or connection it concerns. Change a setting and the review updates as you draw.
+Choose **Try a review** on an empty canvas to open the **Orders system example**, or paste a Mermaid flowchart.
+Select a question in **Review** to find the block or connection it concerns. Change a setting and the review updates as you draw.
+
+## What is Sruja?
+
+Bring the system you already have — a Mermaid flowchart, a Compose file, a Kubernetes manifest — or draw it block by block, then read what the review asks about it. Each block and connection has a type and settings, so Sruja can ask what happens when one part fails; a picture alone cannot. Use Mermaid or Excalidraw when a picture is all you need. Add [the check](docs/cli.md) to CI and it stops a pull request that adds a problem the rules can prove, such as stacked retries. Already have a Mermaid flowchart? Paste it in, check the types it guessed, and start from there. The [import steps](docs/guide.md#getting-started) take a minute.
+
+The words the app and these docs use are in [docs/concepts.md](docs/concepts.md). Four you will meet here:
+
+- A **pack** is a set of blocks, properties and rules the app can switch on. The core pack is always on.
+- A **policy** is a rule pack that is only data: a team writes its own checks as JSON.
+- An **invariant** is a fact the rules can prove from the drawing, such as retries multiplying along a path.
+- An **advisory** question is one a person has to answer, such as who may call a block.
+
+## Who is it for
+
+- **Working on your own?** Draw without signing in. Sruja saves your work in the browser. Download a JSON file to keep a separate copy or save to [Google Drive](#google-drive) where configured.
+- **Reviewing as a team?** [Share a copy or publish a version](#share-links) where sharing is enabled. Anonymous links carry the decryption key. [Workspace team links](docs/team-links.md) require sign-in and the service can read the diagram; readers, publishers and version history are managed there.
+- **Reviewing a pull request?** [Add the gate to CI](#check-a-diagram-change-in-ci): it exits 1 on a new invariant, and advisory questions stay available for discussion.
 
 ## One order, nine payment attempts
 
@@ -33,31 +50,13 @@ That is an upper bound on calls, not a count of successful charges.
 
 ![Checkout incident in Sruja. The review explains how retries multiply across Checkout, Orders and Payments. The ledger has a separate ownership warning.](docs/images/checkout-incident.png)
 
-1. Download the raw [incident diagram](docs/examples/checkout-incident.json) and drop it onto
-   the [canvas](https://app.sruja.ai). In **Flows**, select **Lost payment response** and press
-   its play button. Step through both retry loops, then press **Esc** to return.
-2. In **Review**, open **What happens when retries stack on retries?** and **Why this question**
-   to see the calculation. Set **Retries** on **Orders → Payments** to **0** so only Checkout
-   retries. The incident also embeds the [finance policy](docs/examples/finance-policy.json);
-   its ledger warning is advisory. The [fixed diagram](docs/examples/checkout-fixed.json)
-   removes the inner retries and assigns the ledger to Money, clearing both questions.
-   [Adapt the policy](docs/policies.md) for your team.
+This incident is its own diagram, not the one **Try a review** opens. The walkthrough in
+[docs/retry-walkthrough.md](docs/retry-walkthrough.md) follows a third, `checkout-retries.json`. The raw file is
+[docs/examples/checkout-incident.json](docs/examples/checkout-incident.json).
+
+1. Open [the incident in Sruja](https://app.sruja.ai/?example=checkout-incident); its review opens with it. In **Flows**, select **Lost payment response** and press its play button. Step through both retry loops, then press **Esc** to return.
+2. In **Review**, open **What happens when retries stack on retries?** and **Why this question** to see the calculation. Set **Retries** on **Orders → Payments** to **0** so only Checkout retries. The incident also embeds the [finance policy](docs/examples/finance-policy.json); its ledger warning is advisory. The [fixed diagram](docs/examples/checkout-fixed.json) removes the inner retries and assigns the ledger to Money, clearing both questions. [Adapt the policy](docs/policies.md) for your team.
 3. To watch the same repair stop a pull request, see [Check a diagram change in CI](#check-a-diagram-change-in-ci).
-
-- **Working on your own?** Draw without signing in. Sruja saves your work in the browser.
-  Download a JSON file to keep a separate copy or save to [Google Drive](#google-drive) where configured.
-- **Reviewing as a team?** [Share a copy or publish a version](#share-links) where sharing is enabled.
-  Anonymous links carry the decryption key. [Workspace team links](docs/team-links.md) require sign-in
-  and the service can read the diagram; readers, publishers and version history are managed there.
-- **Reviewing a pull request?** Run `npm run cli -- diff --gate before.json after.json`
-  to [fail CI on new invariant violations](docs/cli.md). Advisory questions stay available for discussion.
-
-## Why not just Mermaid or Excalidraw?
-
-Use them when a picture is all you need. In Sruja each block and connection has a type and settings,
-so it can ask what happens when one fails. Add [the check](docs/cli.md) to CI and it fails a pull
-request that adds a problem the rules can prove, such as stacked retries.
-Already have a Mermaid flowchart? Paste it in, check the types it guessed, and start from there.
 
 ## Run it
 
