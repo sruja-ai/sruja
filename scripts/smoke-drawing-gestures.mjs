@@ -25,8 +25,11 @@ export async function phone(page, log, step, shot) {
   for (const [i, kind] of log.blocks.entries())
     await step('Tap to add ' + kind, async () => {
       await add.tap()
+      await page.locator('#quick-add-types').tap()
       await page.locator('#quick-add-search').fill(kind)
       await page.locator('#quick-add-list li').first().tap()
+      await page.locator('#quick-add-name').fill(['Orders', 'Ledger'][i])
+      await page.locator('.quick-add__controls .button--primary').tap()
       await nodes.nth(i).waitFor()
       if (await page.locator('#inspector-panel').isVisible()) await button('Review panel').tap()
     })
@@ -80,6 +83,7 @@ export async function placement(page, log, step, shot) {
   for (const [i, kind] of log.blocks.entries())
     await step('Drop ' + kind + ' at ' + targets[i], async () => {
       await page.locator('#canvas-add-button').click()
+      await page.locator('#quick-add-types').click()
       const item = page.getByRole('option', { name: new RegExp('^' + kind + ' ') }).first()
       const [x, y] = targets[i]
       const pane = page.locator('.react-flow__pane')
@@ -87,6 +91,8 @@ export async function placement(page, log, step, shot) {
       const targetPosition = { x: x - box.x, y: y - box.y }
       const from = await point(item)
       await item.dragTo(pane, { targetPosition })
+      await page.locator('#quick-add-name').fill(['Checkout', 'Orders', 'Ledger'][i])
+      await page.locator('#quick-add-name').press('Enter')
       await nodes.nth(i).waitFor()
       await nodes.nth(i).hover({ trial: true })
       const center = await point(nodes.nth(i))
