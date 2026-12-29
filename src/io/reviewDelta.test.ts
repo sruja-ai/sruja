@@ -3,6 +3,7 @@ import { core } from '../packs/core/manifest.ts'
 import { manifest as componentDesign } from '../packs/componentDesign/manifest.ts'
 import { manifest as healthcare } from '../packs/healthcareIndia/manifest.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
+import { bindingFor, paymentsDrawing, withBindings } from '../testing/decisionBindingsFixture.ts'
 import { addConnection, updateBlock, updateConnections } from '../model/ops.ts'
 import { parseModel } from '../model/validate.ts'
 import type { Model } from '../model/types.ts'
@@ -328,5 +329,25 @@ describe('deltaCountOf (PR-200 review: one count, two readers)', () => {
   it('answers an empty delta with zero', () => {
     const m = reviewed()
     expect(deltaCountOf(deltaBetween(m, m, [core]))).toBe(0)
+  })
+})
+
+describe('the decision bindings in a snapshot (roadmap #1124)', () => {
+  it('a snapshot without bindings is as it was, and one with bindings keeps them', () => {
+    const drawing = paymentsDrawing()
+    expect(structuralSnapshot(drawing)).not.toContain('decisionBindings')
+    const bound = withBindings(drawing, [bindingFor()])
+    const read = readSnapshot(structuralSnapshot(bound))
+    expect(read?.decisionBindings).toEqual([bindingFor()])
+  })
+
+  it('binding a decision changes the snapshot and counts as a change since the review', () => {
+    const drawing = paymentsDrawing()
+    const before = readSnapshot(structuralSnapshot(drawing), drawing)!
+    const bound = withBindings(drawing, [bindingFor()])
+    const delta = deltaBetween(before, bound, [core])
+    expect(delta.propertyEdits).toContain('decision d1 is now checked against the drawing')
+    expect(deltaCountOf(delta)).toBeGreaterThan(0)
+    expect(deltaBetween(readSnapshot(structuralSnapshot(bound), bound)!, drawing, [core]).propertyEdits).toContain('decision d1 is no longer checked against the drawing')
   })
 })

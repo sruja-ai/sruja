@@ -1,4 +1,5 @@
 import { isPolicyPack } from '../model/appliedPolicies.ts'
+import { readDecisionBindings } from '../model/decisionBindings.ts'
 import { withdrawnFindings, withdrawalLine } from './reviewCoverage.ts'
 import { ownershipOf } from './reviewOwnership.ts'
 import { reviewDiff, endsMoved, sameValue } from './designDiff.ts'
@@ -55,6 +56,8 @@ type Projection = {
   dismissed: string[]
   dismissalNotes?: Record<string, string>
   enabledRules?: string[]
+  /** The decision bindings of a drawing that has them (#1124). Left out when there are none, so a snapshot of a drawing without them is as it always was. */
+  decisionBindings?: unknown
   /** The policies applied, each with a checksum, so a check changed under the same version is seen. */
   policies?: KeptPolicies
   packs: { id: string; version?: string }[]
@@ -116,6 +119,7 @@ export function structuralSnapshot(modelLike: Model): string {
     dismissed: [...modelLike.dismissed].sort(),
     ...(modelLike.dismissalNotes !== undefined ? { dismissalNotes: modelLike.dismissalNotes } : {}),
     ...(modelLike.enabledRules !== undefined ? { enabledRules: [...modelLike.enabledRules].sort() } : {}),
+    ...(modelLike.decisionBindings !== undefined ? { decisionBindings: modelLike.decisionBindings } : {}),
     packs: modelLike.packs,
   }
   const policies = keepPolicies(modelLike, JSON.stringify(projection).length)
@@ -247,8 +251,20 @@ export function deltaBetween(before: BaselineModel, after: Model, packs: readonl
     ...policyChanges(before, after),
     ...[...withdrawn].filter(f => !isUnverified(f)).map(f => withdrawalLine(f, nameOf(after, f.targetId))),
   ]
+  // A decision bound to the drawing, moved to another pair, or unbound (#1124) is a change a reviewer acts on, though no block moved.
+  propertyEdits.push(...decisionBindingLines(before, after))
 
   return { additions, removals, renames, connections, propertyEdits, ownership, questions, ruleChanges }
+}
+
+/** What changed about the decisions bound to the drawing (#1124): one line per decision bound, bound anew, or unbound. */
+function decisionBindingLines(before: Model, after: Model): string[] {
+  const was = new Map(readDecisionBindings(before.decisionBindings).bindings.map((one) => [one.decisionId, JSON.stringify(one)]))
+  const now = new Map(readDecisionBindings(after.decisionBindings).bindings.map((one) => [one.decisionId, JSON.stringify(one)]))
+  return [
+    ...[...now].filter(([id, record]) => was.get(id) !== record).map(([id]) => `decision ${id} is now checked against the drawing`),
+    ...[...was.keys()].filter((id) => !now.has(id)).map((id) => `decision ${id} is no longer checked against the drawing`),
+  ]
 }
 
 /** Whether the drawing was reviewed as it now stands: nothing to do when it matches its baseline. */
@@ -292,6 +308,7 @@ export function readSnapshot(snapshot: string, live?: Model): BaselineModel | un
       dismissed: read.dismissed ?? [],
       ...(read.dismissalNotes !== undefined ? { dismissalNotes: read.dismissalNotes } : {}),
       ...(read.enabledRules !== undefined ? { enabledRules: read.enabledRules } : {}),
+      ...(read.decisionBindings !== undefined ? { decisionBindings: read.decisionBindings } : {}),
       ...kept,
       ...(read.level !== undefined ? { level: read.level as Model['level'] } : {}),
       ...(read.about !== undefined ? { about: read.about } : {}),
