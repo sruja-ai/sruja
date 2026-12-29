@@ -93,18 +93,31 @@ export async function placement(page, log, step, shot) {
       log.drags.push({ from, to: [x, y], center, distancePx: Math.round(Math.hypot(center[0] - x, center[1] - y)) })
       await shot('drop-' + (i + 1))
     })
+  // Node transforms use diagram coordinates. The viewport can pan or zoom on reload.
+  const layout = () => nodes.evaluateAll((elements) =>
+    elements.map((node) => {
+      const { e: x, f: y } = new DOMMatrixReadOnly(getComputedStyle(node).transform)
+      return { name: node.dataset.id, x, y, width: node.offsetWidth, height: node.offsetHeight }
+    }).sort((a, b) => a.name.localeCompare(b.name)),
+  )
+  const boxes = await layout()
   await step('Check release positions and unintended overlap', async () => {
-    const boxes = await nodes.evaluateAll((nodes) =>
-      nodes.map((node) => {
-        const { x, y, width, height } = node.getBoundingClientRect()
-        return { name: node.getAttribute('aria-label').split(',')[0], x, y, width, height }
-      }),
-    )
+    assert.equal(boxes.length, targets.length)
     log.overlap = overlaps(boxes)
     assert.deepEqual(log.overlap, [], 'Separate drops produced overlapping blocks')
     assert(
       log.drags.every((d) => d.distancePx <= 15),
       'Block moved away from the release point',
     )
+  })
+  await step('Reload and recheck the placed blocks', async () => {
+    await page.reload()
+    await nodes.nth(targets.length - 1).waitFor()
+    const restored = await layout()
+    const positions = (blocks) => blocks.map(({ name, x, y }) => ({ name, x, y }))
+    assert.deepEqual(positions(restored), positions(boxes), 'Reload changed the saved block positions')
+    log.reload = { overlap: overlaps(restored) }
+    assert.deepEqual(log.reload.overlap, [], 'Reloaded blocks overlap')
+    await shot('reloaded')
   })
 }
