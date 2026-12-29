@@ -15,7 +15,7 @@ disappear. The other two are still worth asking.
 
 Free and open source. No installation or sign-in required.
 
-## Try your own design
+## Getting started
 
 [Open Sruja](https://app.sruja.ai/) and pick one request your app handles.
 Connect a service to a database, or choose **Import existing system** to bring
