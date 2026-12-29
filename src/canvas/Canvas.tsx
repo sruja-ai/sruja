@@ -107,7 +107,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   usePresentationCamera(flow)
   const { onNodesChange, onEdgesChange } = useCanvasChangeHandlers()
   const { openMenu, onPointerDownCapture, onNodeClick, onEdgeClick } = useCanvasClicks(fadedAround)
-  const { onConnect, isValidConnection, onConnectEnd } = useLinkDragHandlers(flow)
+  const { onConnect, isValidConnection, onConnectEnd, onConnectStart } = useLinkDragHandlers(flow)
   const { placedFirst, overCanvas, onDragOver, onDragLeave, onDrop, onNodeDrag, onNodeDragStop, onNodeDragStart } = useCanvasDragHandlers(flow, packs)
   const { initialFitOptions, fitButtonOptions } = useFitOptions(presenting)
 
@@ -119,7 +119,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const [measuring, setMeasuring] = useState(() => !wasSaved && model.nodes.length > 0)
   // Whether the drawing was on the canvas when it opened. Then its first fit is the canvas's own, in one move (firstFit below),
   // and not the canvas library's, which lays the top of a tall drawing under what stands at the head of the canvas and would
-  // need a second move to mend: the library fits later arrivals on an empty canvas unless the user placed the first block.
+  // need a second move to mend: the library fits later arrivals unless the user placed the first block.
   const [drewAtOpening] = useState(() => model.nodes.length > 0)
   const [fitAllShown, setFitAllShown] = useState(false)
 
@@ -325,6 +325,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           onEdgesChange={onEdgesChange}
           onConnect={onConnect}
           onConnectEnd={onConnectEnd}
+          onConnectStart={onConnectStart}
           onBeforeDelete={onBeforeDelete}
           onNodeDragStart={onNodeDragStart}
           onNodeDrag={onNodeDrag}

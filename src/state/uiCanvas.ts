@@ -27,6 +27,8 @@ export type QuickAdd = {
   placeAt?: Point
   /** A block to join the new one to, from that one to this. With no point to land on, the new block lands beside it. */
   connectFrom?: string
+  /** The dot's click: the box opens on the blocks already on the drawing, since joining one of them is what was asked. */
+  askExisting?: boolean
 }
 
 /** The design whose differences are marked on the open diagram, as it was read when the comparison was made. */
@@ -54,6 +56,8 @@ export type CanvasSlice = {
   dragging: string | null
   /** The group a dragged block will land in, if any, so that group can be lit up. */
   groupOver: string | null
+  /** The connection just made, lit for a moment so the eye finds it, or none. */
+  flashEdge: string | null
   /** The blocks being dragged on the canvas just now. */
   dragged: string[]
   /** Whether the bands of the diagram's layers are drawn. */
@@ -95,6 +99,7 @@ export type CanvasSlice = {
   setQuickAdd: (request: QuickAdd | null) => void
   setDragging: (type: string | null) => void
   setGroupOver: (id: string | null) => void
+  setFlashEdge: (id: string | null) => void
   setDragged: (ids: readonly string[]) => void
   setLayersShown: (shown: boolean) => void
   setLayerFocus: (id: string | null) => void
@@ -116,6 +121,9 @@ export type CanvasSlice = {
   setViewFollows: (follows: boolean) => void
 }
 
+/** The timer that dims the light on the connection just made, so a new light can replace it cleanly. */
+let flashTimer: ReturnType<typeof setTimeout> | null = null
+
 export const createCanvasSlice: StateCreator<UiState, [], [], CanvasSlice> = (set) => ({
   renaming: null,
   tool: 'select',
@@ -124,6 +132,7 @@ export const createCanvasSlice: StateCreator<UiState, [], [], CanvasSlice> = (se
   quickAdd: null,
   dragging: null,
   groupOver: null,
+  flashEdge: null,
   dragged: [],
   layersShown: true,
   layerFocus: null,
@@ -148,6 +157,15 @@ export const createCanvasSlice: StateCreator<UiState, [], [], CanvasSlice> = (se
   setQuickAdd: (quickAdd) => set({ quickAdd }),
   setDragging: (type) => set({ dragging: type }),
   setGroupOver: (groupOver) => set({ groupOver }),
+  // The light goes out by itself, and a new light replaces the timer of the one before it, so a fast pair of joins cannot leave an old light burning.
+  setFlashEdge: (id) => {
+    if (flashTimer !== null) clearTimeout(flashTimer)
+    flashTimer = id === null ? null : setTimeout(() => {
+      flashTimer = null
+      set({ flashEdge: null })
+    }, 1200)
+    set({ flashEdge: id })
+  },
   setDragged: (dragged) => set({ dragged: [...dragged] }),
   setLayersShown: (layersShown) => set({ layersShown }),
   setLayerFocus: (layerFocus) => set({ layerFocus }),

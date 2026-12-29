@@ -99,19 +99,24 @@ export function counted(from: string): string {
   return groups.slice(0, 4).join(':')
 }
 
+/** How long Cloudflare's Turnstile check may take before the proof is refused. */
+const CHECK_WITHIN_MS = 5000
+
 /**
  * Asks Cloudflare's Turnstile whether the proof was made by a person in a browser. No proof, no answer, or an answer
- * that will not read, is no proof.
+ * that will not read, is no proof. With `hostname`, the proof must also name that host as the page that asked.
  */
-export async function proves(proof: string | null, from: string, secret: string): Promise<boolean> {
+export async function proves(proof: string | null, from: string, secret: string, hostname?: string): Promise<boolean> {
   if (!proof) return false
   const asked = new FormData()
   asked.set('secret', secret)
   asked.set('response', proof)
   asked.set('remoteip', from)
   try {
-    const response = await fetch(CHECK, { method: 'POST', body: asked })
-    return ((await response.json()) as { success?: unknown }).success === true
+    const response = await fetch(CHECK, { method: 'POST', body: asked, signal: AbortSignal.timeout(CHECK_WITHIN_MS) })
+    const checked = (await response.json()) as { success?: unknown; hostname?: unknown }
+    const wanted = hostname?.trim().toLowerCase()
+    return checked.success === true && (!wanted || (typeof checked.hostname === 'string' && checked.hostname.toLowerCase() === wanted))
   } catch {
     return false
   }

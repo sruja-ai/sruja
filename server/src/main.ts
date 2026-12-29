@@ -93,6 +93,7 @@ const env: Omit<Env, 'clientAddress'> = {
   SHARE_DAYS: process.env.SHARE_DAYS,
   TURNSTILE_SITE_KEY: process.env.TURNSTILE_SITE_KEY,
   TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY,
+  TURNSTILE_HOSTNAME: process.env.TURNSTILE_HOSTNAME || undefined,
   // Without this the owner path never runs: every Authorization is refused.
   verifyFirebase: session?.verifyFirebase,
   RECORDS: records,

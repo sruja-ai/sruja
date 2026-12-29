@@ -49,7 +49,7 @@ If you work with coding agents, [give each agent a separate worktree](AGENTS.md#
 Open a PR for CI feedback. PRs run the build, both coverage gates and the Firestore tests. The Chromium browser tests run after the merge, and the site is only published when they pass. PRs that only edit `docs/testing-tips.md`, `CLAUDE.md` or `CONTRIBUTING.md` get lighter checks.
 
 ```sh
-npm run check      # lint, type-check, tests, the share service type-check, and build
+npm run check      # lint, type-check (app, share service and CLI), tests, and build
 ```
 
 Here’s how to run a single test file and lint it with Oxlint. Replace the example paths with your test and the files you changed.
@@ -87,6 +87,16 @@ A change to what is on screen also answers these five, in its pull request:
 ## Where things are
 
 [The developer notes](docs/development.md#how-the-code-is-arranged) describe the layout. In short: `src/model`, `src/rules` and `src/packs` are plain TypeScript with no React in them, `src/state` holds the stores, `src/canvas` and `src/panels` are the interface, `src/io` is what is kept and sent, and `server` is the share service. The choices behind the code are in [docs/decisions.md](docs/decisions.md), and what is not built yet is in [docs/build-status.md](docs/build-status.md).
+
+### Maintainer scripts
+
+These write or check files a visitor never needs. The [README](README.md#run-it) keeps the commands a first-time visitor needs.
+
+| Command | What it does |
+| --- | --- |
+| `npm run schema` | Write `src/model/schema.json` again after a change to the core pack. |
+| `npm run icons` | Write `public/favicon.ico` and the phone's icon again, from the two drawings of the mark in `public/`: `favicon.svg`, and `favicon-16.svg` for 16 pixels. |
+| `npm run budget` | Hold the build in `dist/` to the byte budgets in `scripts/bundle-budget.json` — today's entry-chunk sizes plus ~15% headroom, and over it the run fails. Lazy-loaded elkjs sits under a warn-only budget: reported, never failed. CI runs it on the build its check made. |
 
 ## Adding a pack
 

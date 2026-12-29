@@ -28,7 +28,7 @@ audit found nothing to record against it; findings are numbered and detailed bel
 | The way here: Up, crumb buttons, the "…" fold menu | `Toolbar.tsx` (`Crumbs`) | Pass. Menu rows take arrows and start focused; Escape hands the keys back to the fold. |
 | System switcher (bar and map) + its menu, new and rename boxes | `panels/SystemSwitcher.tsx` | Pass in full size. The compact initials trigger has a finding (F4). |
 | Diagram name button (opens the Library), where-it-lives line, copy-link icon | `Toolbar.tsx` (`NameBlock`), `panels/whereItLives.ts` | Pass, except the copy-link icon's focus indicator (F7). |
-| More sheet (rows, View fold, theme and scope choices, Challenges page, shortcuts page) | `panels/MoreMenu.tsx`, `panels/more.ts`, `panels/Popover.tsx`, `panels/popover.ts` | Pass. Opens from its button, Escape returns to it; radio choices labelled by their section. |
+| More sheet (rows, Theme fold, theme and scope choices, Challenges page, shortcuts page) | `panels/MoreMenu.tsx`, `panels/more.ts`, `panels/Popover.tsx`, `panels/popover.ts` | Pass. Opens from its button, Escape returns to it; radio choices labelled by their section. |
 | Help and shortcuts sheet | `panels/HelpSheet.tsx` | Pass (`?` opens it; the page is announced). |
 | Library dialog: New, same-packs arrow, Open a file, On this device rows, per-row actions menu, rename box, delete confirm, My links, Examples | `panels/Library.tsx`, `panels/MyLinks.tsx`, `panels/SampleList.tsx` | Pass (the focus walk was already correct; re-verified). The duplicate banner while it stands open is A3. |
 | Palette: Blocks/Map tabs, names toggle, search, block items, starters, likely-next, packs footer | `panels/Palette.tsx` | Pass on names and click-to-add; the tablist's keys are F5. |

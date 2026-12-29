@@ -35,6 +35,8 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
   // How wide the picking line is drawn, in canvas units, so that it stays about PICK_PIXELS wide on
   // screen at any zoom. Rounded up to a whole unit, the edges redraw only when that number changes.
   const pickWidth = useViewportStore((state) => Math.ceil(PICK_PIXELS / state.transform[2]))
+  // Whether this line is the one just made, lit for a moment so the eye finds it.
+  const flashing = useUi((state) => state.flashEdge === id)
   // How far the badge is to a finger, in canvas units, so that it is 22 pixels from its middle on the screen at any zoom.
   const badgeReach = useViewportStore((state) => Math.ceil(BADGE_PIXELS / state.transform[2]))
   const cut = useContext(LinkWords)
@@ -67,7 +69,7 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
       <g mask={cut === null ? undefined : `url(#${cut})`}>
         {data.difference && <path className={`link__difference is-${data.difference}`} d={d} />}
         {selected && <path className="link__halo" d={d} />}
-        <BaseEdge id={id} path={d} markerStart={markerStart} markerEnd={markerEnd} className={`link link--${data.call}`} />
+        <BaseEdge id={id} path={d} markerStart={markerStart} markerEnd={markerEnd} className={['link', `link--${data.call}`, flashing ? 'is-flash' : null].filter(Boolean).join(' ')} />
         {/* A wide, invisible line over the path, so a pointer can pick the connection without landing exactly on a hairline. */}
         <path className="link__hit" d={d} style={{ strokeWidth: pickWidth }} />
         {data.going && <TravelDot key={data.playKey} going={data.going} d={d} />}
