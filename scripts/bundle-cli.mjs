@@ -31,7 +31,7 @@ function licenceFileName(entry) {
 }
 
 /** Builds the command-line tool as one file with its npm dependencies inside it, into `outDir`. */
-export async function bundleTool(outDir, licenceRoot = outDir) {
+export async function bundleTool(outDir, licenceRoot = outDir, { target = 'node26', guard = '' } = {}) {
   const packages = await bundledPackages()
   await build({
     configFile: false,
@@ -40,10 +40,10 @@ export async function bundleTool(outDir, licenceRoot = outDir) {
     resolve: { noExternal: packages.map((entry) => entry.name) },
     build: {
       ssr: 'cli/src/main.ts',
-      target: 'node26',
+      target,
       outDir,
       emptyOutDir: true,
-      rolldownOptions: { output: { entryFileNames: 'sruja.js', codeSplitting: false, banner: '#!/usr/bin/env node' } },
+      rolldownOptions: { output: { entryFileNames: 'sruja.js', codeSplitting: false, banner: '#!/usr/bin/env node' + guard } },
     },
   })
   await chmod(join(outDir, 'sruja.js'), 0o755)

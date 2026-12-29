@@ -9,7 +9,7 @@ Use this skill to run Sruja's local, read-only MCP server (`sruja mcp --allow <d
 
 ## Requirements
 
-- Node.js `>=26` (see `package.json` `engines.node`).
+- For the compiled CLI, use Node.js 22.18+ on 22.x, 24.2+ on 24.x, or 26+. Running from source requires Node.js 26+.
 - Either:
   - `sruja` installed on `PATH`, or
   - a Sruja checkout with `npm ci` installed, invoking `node cli/src/main.ts` in place of `sruja`.

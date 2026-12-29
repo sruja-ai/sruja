@@ -342,7 +342,7 @@ function invokedDirectly(meta, argv) {
 
 if (invokedDirectly(import.meta, process.argv)) {
   if (typeof import.meta.main !== 'boolean') {
-    process.stderr.write(`This capability helper needs Node.js 26 or newer, which provides import.meta.main; this is Node.js ${process.versions.node}. Install a newer Node.js and run the command again.\n`)
+    process.stderr.write(`This capability helper needs import.meta.main (Node.js 22.18+ on 22.x, 24.2+ on 24.x, or 26+); this is Node.js ${process.versions.node}. Install a newer Node.js and run the command again.\n`)
     process.exitCode = 2
   } else {
     await main()
