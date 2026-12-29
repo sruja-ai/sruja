@@ -320,7 +320,7 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
     },
     changeAccess: changeShareAccess(db, clock, clear),
     listedIn,
-    dependantsOf: (id, domain) => readDependants(db, id, domain),
+    dependantsOf: (id, domain) => readDependants(db, id, domain, clock()),
     async deleteTeam(id, link) {
       // The link goes first: a publish, a watch or a channel that lands later finds none and writes nothing. What was
       // written before is deleted here and not left to the TTL policy, which may lag a day.

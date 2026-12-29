@@ -95,7 +95,7 @@ JSON
 gcloud storage buckets update "gs://${BUCKET}" --project="${PROJECT_ID}" --lifecycle-file="${lifecycle}"
 rm -f "${lifecycle}"
 
-say "Firestore in Native mode, with a TTL on uploadCounts.expireAt, shares.expiresAt, versions.expiresAt, watchers.expiresAt, hooks.expiresAt, threads.expiresAt, reviews.expiresAt, teamsBindings.expiresAt, teamsBindPending.expiresAt, waiting.expiresAt and cancelledPublishes.expiresAt, and indexes on watchers.uid and reviews.waitingFor"
+say "Firestore in Native mode, with a TTL on uploadCounts.expireAt, shares.expiresAt, versions.expiresAt, watchers.expiresAt, hooks.expiresAt, threads.expiresAt, reviews.expiresAt, teamsBindings.expiresAt, teamsBindPending.expiresAt, waiting.expiresAt and cancelledPublishes.expiresAt, and indexes on watchers.uid, reviews.waitingFor and shares.dependsOn + shares.expiresAt"
 if gcloud firestore databases describe --database='(default)' --project="${PROJECT_ID}" >/dev/null 2>&1; then
   echo "already there"
 else
@@ -194,6 +194,33 @@ index_across_links() {
 index_across_links watchers uid '"order":"ASCENDING"'
 # What waits for a reviewer is asked across every link the same way. Without this, `GET /reviews` answers 503.
 index_across_links reviews waitingFor '"arrayConfig":"CONTAINS"'
+# The dependants list asks for live listed links that point at one system: an array-contains bound on `dependsOn`
+# together with a range bound on `expiresAt`. Firestore needs a composite index for that pair. Re-running leaves the
+# index that is already there alone.
+index_state=$(gcloud firestore indexes composite list --project="${PROJECT_ID}" --format=json 2>/dev/null \
+  | python3 -c 'import json,re,sys
+wanted=[("dependsOn","CONTAINS"),("expiresAt","ASCENDING")]
+def matches(index):
+    collection = re.search(r"/collectionGroups/([^/]+)/indexes/", index.get("name", ""))
+    fields = [(f.get("fieldPath"), f.get("arrayConfig") or f.get("order")) for f in index.get("fields", []) if not str(f.get("fieldPath", "")).startswith("__")]
+    return index.get("queryScope") == "COLLECTION" and collection is not None and collection.group(1) == "shares" and fields == wanted
+print(next((str(index.get("state", "READY")).upper() for index in json.load(sys.stdin) if matches(index)), ""))' 2>/dev/null || true)
+if [ "${index_state}" = "READY" ]; then
+  echo "composite index on shares (dependsOn CONTAINS, expiresAt ASC) already there"
+elif [ "${index_state}" = "CREATING" ]; then
+  echo "composite index on shares (dependsOn CONTAINS, expiresAt ASC) is CREATING; wait until it is READY before enabling dependants"
+elif [ -n "${index_state}" ]; then
+  echo "composite index on shares (dependsOn CONTAINS, expiresAt ASC) is in state ${index_state}; repair or delete it, then run this script again" >&2
+else
+  gcloud firestore indexes composite create \
+    --project="${PROJECT_ID}" \
+    --collection-group=shares \
+    --query-scope=COLLECTION \
+    --field-config=field-path=dependsOn,array-config=contains \
+    --field-config=field-path=expiresAt,order=ascending \
+    --async || echo "The composite index on shares (dependsOn, expiresAt) was not made. Dependants answers with an error until it is there." >&2
+fi
+
 # The team diagram is one JSON string and must not be indexed field-by-field (Firestore allows at most 40,000 index
 # entries per document).
 gcloud firestore indexes fields update diagramJson \
