@@ -211,8 +211,3 @@ export function entryOf(state: unknown): NavEntry | null {
     ...(typeof entry.systemId === 'string' ? { systemId: entry.systemId } : {}),
   }
 }
-
-/** Whether the diagram an entry names is still kept here. */
-export function stillKept(entry: NavEntry, kept: (id: string) => boolean): boolean {
-  return kept(entry.id)
-}
