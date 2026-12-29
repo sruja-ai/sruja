@@ -29,6 +29,8 @@ vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import
 
 // The review is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
+// The decision checks' part stands in at once, so the review is drawn the way a server draws a page.
+vi.mock('./DecisionCheckCoverage.tsx', async () => ({ DecisionCheckCoverage: (await import('./DecisionCheckCoveragePart.tsx')).DecisionCheckCoveragePart }))
 
 import { commentDate } from './commentDate.ts'
 import { Findings } from './Findings.tsx'

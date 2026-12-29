@@ -1,4 +1,4 @@
-import { unknownReasonSentence, violationWhy } from '../../../rules/decisionBindingWords.ts'
+import { connectionUnknownClause, violationWhy } from '../../../rules/decisionBindingWords.ts'
 import { decisionCheckOf } from '../../../rules/decisionCheck.ts'
 import type { Finding, Rule } from '../../../rules/types.ts'
 
@@ -47,15 +47,10 @@ export const decisionDatabaseAccess: Rule = {
       outcome: 'unverified',
       targetId: unknown.edgeId,
       question,
-      why: `Decision ${unknown.decisionId} may be contradicted on this connection, but ${continued(unknownReasonSentence(unknown.reason))}`,
+      why: `Decision ${unknown.decisionId} may be contradicted on this connection, but ${connectionUnknownClause(unknown.reason)}.`,
       suggestion: 'Say what this connection does, then check the decision again.',
       decisionBinding: { decisionId: unknown.decisionId, databaseId: unknown.databaseId, serviceId: unknown.serviceId, callerId: model.edges.find((edge) => edge.id === unknown.edgeId)?.from ?? '' },
     }))
     return [...violated, ...unverified]
   },
-}
-
-/** The same sentence, to follow a comma: its first letter small. */
-function continued(sentence: string): string {
-  return sentence.charAt(0).toLowerCase() + sentence.slice(1)
 }

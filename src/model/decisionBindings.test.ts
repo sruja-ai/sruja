@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { addDecision } from './decisions.ts'
 import { core } from '../packs/core/manifest.ts'
 import { LEDGER_DB, PAYMENTS, PAYMENTS_DB, DECISION, bindingFor, paymentsDrawing, withBindings } from '../testing/decisionBindingsFixture.ts'
-import { bindDecision, boundDecisionIds, boundElementIds, readDecisionBindings, removeBindingRecord, unbindDecision } from './decisionBindings.ts'
+import { bindDecision, removeBindingRecord, unbindDecision } from './decisionBindingEdits.ts'
+import { boundDecisionIds, boundElementIds, readDecisionBindings } from './decisionBindings.ts'
 import { parseModel } from './validate.ts'
 
 /*

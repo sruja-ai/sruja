@@ -15,6 +15,11 @@ vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
   ...panelReactHooks(() => current.slots()),
 }))
+// The binding's part stands in at once, so the decision is drawn the way a server draws a page.
+vi.mock('./lazyPart.ts', async () => {
+  const part = await import('./DecisionBinding.tsx')
+  return { lazyPart: () => part.DecisionBinding }
+})
 
 /*
  * Binding a decision where it is recorded (#1124): on an accepted decision in the Decisions section.

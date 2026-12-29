@@ -7,7 +7,7 @@ import { structuralSnapshot } from '../io/reviewDelta.ts'
 import { cleanConcerns, type Concern } from '../model/concerns.ts'
 import * as decisions from '../model/decisions.ts'
 import type { DatabaseAccessBinding } from '../model/databaseAccess.ts'
-import * as decisionBindings from '../model/decisionBindings.ts'
+import * as decisionBindingEdits from '../model/decisionBindingEdits.ts'
 import * as externalLinks from '../model/externalLinks.ts'
 import type { ExternalLinkTarget } from '../model/externalLinks.ts'
 import { setLinkedSystem } from '../model/linkedSystems.ts'
@@ -128,9 +128,9 @@ export function createReviewSlice(core: DiagramCore): ReviewSlice {
     addDecision: (target, input) => change((model) => decisions.addDecision(model, target, input)),
     supersedeDecision: (oldId, input) => change((model) => decisions.supersedeDecision(model, oldId, input)),
     bindDecision: (binding, replaces) =>
-      change((model) => decisionBindings.bindDecision(replaces === undefined ? model : decisionBindings.unbindDecision(model, replaces), binding)),
-    unbindDecision: (decisionId) => change((model) => decisionBindings.unbindDecision(model, decisionId)),
-    removeBindingRecord: (at) => change((model) => decisionBindings.removeBindingRecord(model, at)),
+      change((model) => decisionBindingEdits.bindDecision(replaces === undefined ? model : decisionBindingEdits.unbindDecision(model, replaces), binding)),
+    unbindDecision: (decisionId) => change((model) => decisionBindingEdits.unbindDecision(model, decisionId)),
+    removeBindingRecord: (at) => change((model) => decisionBindingEdits.removeBindingRecord(model, at)),
     addExternalLink: (target, link) => change((model) => externalLinks.addExternalLink(model, target, link)),
     removeExternalLink: (target, url) => change((model) => externalLinks.removeExternalLink(model, target, url)),
     setLinkedSystem: (block, link, target) => change((model) => setLinkedSystem(model, block, link, target)),

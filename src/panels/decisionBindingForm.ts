@@ -1,8 +1,9 @@
 import type { DatabaseAccessBinding } from '../model/databaseAccess.ts'
 import { previewDatabaseAccess } from '../model/databaseAccess.ts'
 import type { Interaction } from '../model/connections.ts'
+import { bindingSentence, unknownReasonSentence } from '../io/decisionBindingSentences.ts'
 import type { Model } from '../model/types.ts'
-import { blockName, bindingSentence, unknownReasonSentence } from '../rules/decisionBindingWords.ts'
+import { blockName } from '../rules/decisionBindingWords.ts'
 
 /*
  * What a binding means for the drawing as it stands, in lines a person reads before confirming one

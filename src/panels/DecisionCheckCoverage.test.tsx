@@ -3,14 +3,14 @@ import { describe, expect, it, vi } from 'vitest'
 import { access, bindingFor, paymentsDrawing, withBindings } from '../testing/decisionBindingsFixture.ts'
 import { decisionCheckOf } from '../rules/decisionCheck.ts'
 import { useUi } from '../state/ui.ts'
-import { DecisionCheckCoverage } from './DecisionCheckCoverage.tsx'
+import { DecisionCheckCoveragePart } from './DecisionCheckCoveragePart.tsx'
 
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
 /* What the review says about the bound decisions of a drawing (#1124): how much was checked, that code is not, and each check it could not settle. */
 
 const htmlOf = (check: ReturnType<typeof decisionCheckOf>, onViewDecision: (decisionId: string) => void = () => undefined, onRemoveRecord: (at: number) => void = () => undefined) =>
-  renderToStaticMarkup(<DecisionCheckCoverage check={check} onViewDecision={onViewDecision} onRemoveRecord={onRemoveRecord} />)
+  renderToStaticMarkup(<DecisionCheckCoveragePart check={check} onViewDecision={onViewDecision} onRemoveRecord={onRemoveRecord} />)
 
 describe('the decision checks of the review', () => {
   it('says how many decisions and connections are checked and that code is not', () => {
@@ -42,7 +42,7 @@ describe('the decision checks of the review', () => {
   it('offers to remove a record that does not read, and only that, and counts the connections it could not read', () => {
     const removed: number[] = []
     const check = decisionCheckOf(withBindings(paymentsDrawing([access('svc-payments', 'db-payments', 'reads'), access('svc-reporting', 'db-payments', 'writes')]), ['words', bindingFor(), { ...bindingFor({ decisionId: 'd9' }), version: 2 }]))
-    const html = renderToStaticMarkup(<DecisionCheckCoverage check={check} onViewDecision={() => undefined} onRemoveRecord={(at) => removed.push(at)} />)
+    const html = renderToStaticMarkup(<DecisionCheckCoveragePart check={check} onViewDecision={() => undefined} onRemoveRecord={(at) => removed.push(at)} />)
     expect(html.match(/>Remove this record<\/button>/g)).toHaveLength(2)
     expect(html).not.toContain('View decision d9')
     expect(removed).toEqual([])

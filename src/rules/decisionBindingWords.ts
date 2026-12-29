@@ -1,13 +1,12 @@
-import type { DatabaseAccessUnknownReason } from '../model/databaseAccess.ts'
-import type { DatabaseAccessBinding, DatabaseAccessViolation } from '../model/databaseAccess.ts'
+import type { DatabaseAccessUnknownReason, DatabaseAccessViolation } from '../model/databaseAccess.ts'
 import type { UnreadBindingReason } from '../model/decisionBindings.ts'
 import type { Model } from '../model/types.ts'
-import type { UnresolvedCheck } from './decisionCheck.ts'
 
 /*
- * The words of a bound decision (#1124), shared by the review, the setup on the decision and the
- * command line, so each says the same thing the same way. They name blocks as a person reads them,
- * and an id only where the block is gone and there is nothing else to call it.
+ * The words a rule needs as it runs (#1124), kept small because they load with the rules at startup: how
+ * a block is named when two share a name, why a conflicting connection is asked about, and why one the
+ * check could not read is. The sentences of a check that could not be settled as a whole, which the
+ * review and the command line say and no rule does, live in `io/decisionBindingSentences.ts`.
  */
 
 /** A reason a bound decision could not be checked as a whole: the evaluator's, or one of the reader's for a record that does not read. */
@@ -20,11 +19,6 @@ export function blockName(model: Pick<Model, 'nodes'>, id: string): string {
   return model.nodes.filter((one) => one.name === node.name).length > 1 ? `${node.name} (${node.id})` : node.name
 }
 
-/** What a binding means, in one sentence: only the one service may reach straight into the database. */
-export function bindingSentence(model: Pick<Model, 'nodes'>, binding: DatabaseAccessBinding): string {
-  return `Only ${blockName(model, binding.serviceId)} may reach straight into ${blockName(model, binding.databaseId)}.`
-}
-
 /** Why a conflicting connection is asked about: the decision, whom it permits, and the caller this connection has. */
 export function violationWhy(model: Pick<Model, 'nodes'>, violation: DatabaseAccessViolation): string {
   const permitted = blockName(model, violation.serviceId)
@@ -32,35 +26,14 @@ export function violationWhy(model: Pick<Model, 'nodes'>, violation: DatabaseAcc
   return `Decision ${violation.decisionId} permits only ${permitted} to reach straight into ${database}; this connection is from ${blockName(model, violation.callerId)}.`
 }
 
-const REASONS: Record<UnresolvedReason, string> = {
-  'unsupported-binding-version': 'This binding was written for a newer version of Sruja, so it cannot be checked here. It is kept as written.',
-  'malformed-record': 'This record is not a binding this version can read. It is kept as written.',
-  'duplicate-record': 'Two records bind the same decision, so neither is checked.',
-  'same-service-and-database': 'The binding names one block as both the service and the database.',
-  'decision-not-found': 'The decision it names is not in this drawing.',
-  'decision-duplicated': 'Two decisions carry the id it names.',
-  'decision-not-accepted': 'The decision it names is no longer accepted.',
-  'decision-superseded': 'The decision was superseded. Bind the decision that replaced it, or stop this check.',
-  'service-not-found': 'The permitted service is not in this drawing.',
-  'database-not-found': 'The database is not in this drawing.',
-  'unsupported-service-type': 'The permitted service is not a kind of service.',
-  'unsupported-database-type': 'The database is not a kind of database.',
-  'node-duplicated': 'Two blocks carry an id it names.',
-  'edge-id-blank': 'A connection into the database has no id, so it cannot be named.',
-  'edge-id-duplicated': 'Two connections share an id, so the check cannot say which one it means.',
-  'connection-unclassified': 'The connection does not say whether it reaches the data.',
-  'direction-ambiguous': 'The connection takes from the database, so who reaches whose data is not settled.',
-  'caller-not-found': 'The connection starts from a block that is not in this drawing.',
-  'no-applicable-access': 'No connection reaches straight into the database, so there is nothing to check yet.',
+const CONNECTION_REASONS: Partial<Record<DatabaseAccessUnknownReason, string>> = {
+  'direction-ambiguous': 'the connection takes from the database, so who reaches whose data is not settled',
+  'connection-unclassified': 'the connection does not say whether it reaches the data',
+  'caller-not-found': 'the connection starts from a block that is not in this drawing',
+  'edge-id-duplicated': 'two connections share an id, so the check cannot say which one it means',
 }
 
-/** Why one part of a bound decision could not be checked, in a sentence a person can act on. */
-export function unknownReasonSentence(reason: UnresolvedReason): string {
-  return REASONS[reason]
-}
-
-/** One unresolved decision check as a line: which decision or record, and why in a sentence. The review and the command line both say it this way. */
-export function unresolvedLine(check: UnresolvedCheck): string {
-  const where = check.decisionId !== undefined ? `decision ${check.decisionId}` : `record ${check.at ?? 0}`
-  return `unresolved decision check: ${where} · ${check.reasons.map(unknownReasonSentence).join(' ')}`
+/** Why a connection into the database could not be read, as a clause to follow a comma; a reason no rule asks about reads as a generic one. */
+export function connectionUnknownClause(reason: DatabaseAccessUnknownReason): string {
+  return CONNECTION_REASONS[reason] ?? 'the check could not read this connection'
 }
