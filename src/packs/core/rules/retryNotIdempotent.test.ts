@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Props } from '../../../model/types.ts'
-import { mergeFindings } from '../../../rules/engine.ts'
+import { mergeFindings, questionKey } from '../../../rules/engine.ts'
 import { askedBy, edge, model, node } from '../../../testing/fixtures.ts'
 import { retryNotIdempotent } from './retryNotIdempotent.ts'
 
@@ -52,6 +52,12 @@ describe(rule, () => {
     expect(mergeFindings(both)).toHaveLength(1)
   })
 
+  it('keeps saved answers and dismissal notes attached without exporting the old wording', () => {
+    const [card] = mergeFindings([findingOf({ retries: 3 })!])
+    expect(questionKey(card!)).toBe('core:core-retry-not-idempotent:warn:A retry is sent when no answer came back, which is also what happens when the first attempt did its work. Without care, a payment is taken twice or an order is placed twice.:Make the request safe to repeat, with a key the one receiving it remembers, and say so on this connection.')
+    expect(JSON.stringify(card)).not.toContain('a payment is taken twice')
+  })
+
   it('explains that the first attempt may have done its work with the reply lost, so a repeat can reach a receiver that already has it', () => {
     const { why } = findingOf({ retries: 3 })!
 
@@ -60,19 +66,18 @@ describe(rule, () => {
     expect(why).toMatch(/\bmay\b/)
   })
 
-  it('says Safe to repeat is not said on the connection and the review cannot tell, which leaves the question open', () => {
+  it('describes a missing confirmation without claiming that a duplicate occurred', () => {
     const { why } = findingOf({ retries: 3 })!
 
     expect(why).toContain('Safe to repeat')
-    expect(why).toContain('not said')
-    expect(why).toContain('cannot tell')
+    expect(why).toContain('not marked Safe to repeat')
   })
 
-  it('suggests a check: that the one at the other end keeps the request ID and ignores a second request with the same ID, then to say so on the connection', () => {
+  it('suggests checking a repeated write with the same request ID', () => {
     const { suggestion } = findingOf({ retries: 3 })!
 
     expect(suggestion).toContain('request ID')
-    expect(suggestion).toContain('same ID')
+    expect(suggestion).toContain('same request ID')
     expect(suggestion).toContain('Safe to repeat')
   })
 
