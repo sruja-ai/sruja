@@ -334,9 +334,10 @@ function onPresentKey(event: KeyboardEvent): void {
 /** The keys held with Ctrl or Cmd. */
 function onCommandKey(event: KeyboardEvent, key: string, flow: ReactFlowInstance): void {
   if (key === 'z' || key === 'y') {
+    // An uncommitted name has its own text history. Blurring it could commit a title or undo the source block.
+    if (event.target instanceof Element && event.target.closest('#quick-add-name, #draft-system-name, #quick-add-search, #palette-search')) return
     event.preventDefault()
-    // Undo always means "the last change", never "the last letter I typed": the newer of the
-    // diagram's own history and a structural step answers (the change, undo).
+    // For a committed field the newer of the diagram and structural histories answers.
     finishEditing()
     if (key === 'y' || event.shiftKey) void stepForwardAny()
     else void stepBackAny()
@@ -453,7 +454,8 @@ function openQuickAdd(flow: ReactFlowInstance, seed: string): void {
   const spot = pointer ?? (canvas ? { x: canvas.left + canvas.width / 2, y: canvas.top + canvas.height / 2 } : { x: 0, y: 0 })
   // With one block selected, the new one is joined to it. Otherwise it goes where the pointer is.
   const chosen = useUi.getState().selected.nodes
-  const connectFrom = chosen.length === 1 ? chosen[0] : undefined
+  const source = chosen.length === 1 ? useDiagram.getState().model.nodes.find(node => node.id === chosen[0]) : undefined
+  const connectFrom = source && joinsLikeBlock(source) ? source.id : undefined
   useUi.getState().setQuickAdd({ x: spot.x, y: spot.y, query: seed, sketch: seed !== '', preferFrame: true, placeAt: connectFrom ? undefined : flow.screenToFlowPosition(spot), connectFrom })
 }
 

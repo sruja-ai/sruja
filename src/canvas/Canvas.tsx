@@ -86,6 +86,7 @@ type SurfaceProps = { defaultViewport: Viewport; wasSaved: boolean; onViewportCh
 function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceProps) {
   const model = useDiagram((state) => state.model)
   const packs = useDiagram((state) => state.packs)
+  const viewFollows = useUi(state => state.viewFollows)
   const draggingType = useUi((state) => state.dragging)
   const tool = useUi((state) => state.tool)
   const focusRequest = useUi((state) => state.focusRequest)
@@ -288,7 +289,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
           defaultViewport={defaultViewport}
-          fitView={!wasSaved && !linkedPhone && !drewAtOpening && model.nodes.length > 0}
+          fitView={viewFollows && !wasSaved && !linkedPhone && !drewAtOpening && model.nodes.length > 0}
           // A diagram arrived at through a block while presenting is shown whole, with the room the caption bar needs.
           fitViewOptions={initialFitOptions}
           minZoom={ZOOM_LIMITS.min}

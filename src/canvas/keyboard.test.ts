@@ -702,6 +702,17 @@ describe('the keys, pressed into the app itself', () => {
       expect(viewCalls('fitView').length).toBe(0)
     })
 
+    it.each(['#quick-add-name', '#draft-system-name', '#quick-add-search', '#palette-search'])('keeps undo and redo inside %s', async field => {
+      const target = new StubElement(['input', field])
+      const before = drawn()
+      useDiagram.getState().addBlock('service', { x: 320, y: 40 })
+      expect(press('z', { ctrl: true, target }).prevented).toBe(false)
+      expect(press('z', { meta: true, shift: true, target }).prevented).toBe(false)
+      expect(press('y', { ctrl: true, target }).prevented).toBe(false)
+      await settle()
+      expect(drawn().nodes).toHaveLength(before.nodes.length + 1)
+    })
+
     it('Ctrl+Z takes the last change back, after finishing the edit in the field', async () => {
       page.activeElement = new StubHtmlElement() as unknown as Element
       const before = drawing([block('b1')])
@@ -1315,6 +1326,14 @@ describe('the keys, pressed into the app itself', () => {
       expect(useUi.getState().quickAdd?.x).toBe(120)
       expect(useUi.getState().quickAdd?.y).toBe(80)
       expect(useUi.getState().quickAdd?.placeAt).toEqual({ x: 120, y: 80 })
+    })
+
+    it.each([note('source'), block('source', { type: 'group' }), block('source', { type: 'group', opens: 'd2' })])('only joins a selected group with an inside diagram, never a note ($type, $opens)', source => {
+      useDiagram.setState({ model: drawing([source]) })
+      useUi.setState({ selected: { nodes: [source.id], edges: [] } })
+      press('a')
+      expect(useUi.getState().quickAdd?.connectFrom).toBe(source.opens ? source.id : undefined)
+      expect(Boolean(useUi.getState().quickAdd?.placeAt)).toBe(!source.opens)
     })
 
     it('with one block chosen the new one is joined to it, and lands beside it rather than at the pointer', () => {

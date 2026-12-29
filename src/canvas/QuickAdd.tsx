@@ -1,7 +1,8 @@
+import { QuickAddName } from './QuickAddName.tsx'
 import { ArrowLeft, LayoutGrid, Search } from 'lucide-react'
 import { useReactFlow } from '@xyflow/react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, DragEvent, KeyboardEvent, MouseEvent, PointerEvent as ReactPointerEvent } from 'react'
+import type { CSSProperties, KeyboardEvent } from 'react'
 import { useDiagrams } from '../state/diagrams.ts'
 import { NOTE_TYPE } from '../model/notes.ts'
 import { canJoin } from '../model/groups.ts'
@@ -13,7 +14,7 @@ import { startSizeOf } from '../model/blockText.ts'
 import { defaultFrameSpot } from './defaultFrameSpot.ts'
 import { besideBlock, clearAt } from '../model/overlaps.ts'
 import { iconOf, paletteEntry, searchPalette, suggestionsFor } from '../packs/resolve.ts'
-import type { PaletteEntry } from '../packs/types.ts'
+import { useQuickAddPointer } from './useQuickAddPointer.ts'
 import { showAdded } from './focus.ts'
 import { useT } from '../i18n/useT.ts'
 import { useDiagram } from '../state/store.ts'
@@ -53,8 +54,6 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
   const joins = useDiagram((state) => (joinsId ? (state.model.nodes.find((node) => node.id === joinsId)?.name ?? null) : null))
   const root = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
-  const dragFrame = useRef<number | null>(null)
-  const lastPointer = useRef<{ x: number; y: number } | null>(null)
   const flow = useReactFlow()
   const diagramId = useDiagrams(state => state.id)
   const openedFor = useRef(diagramId)
@@ -75,7 +74,6 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
   }, [model, joinsId, filter, naming, returnToName])
   const [active, setActive] = useState<number | null>(null)
   const [height, setHeight] = useState(0)
-  const [dragging, setDragging] = useState(false)
   const [browsing, setBrowsing] = useState(false)
   // With nothing typed and a block to join to, what usually comes after that block comes first.
   const matches = useMemo(() => {
@@ -101,12 +99,6 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
     if (!activeOptionId) return
     listRef.current?.querySelector<HTMLElement>(`#${activeOptionId}`)?.scrollIntoView?.({ block: 'nearest' })
   }, [activeOptionId, matches.length, existing.length])
-
-  useEffect(() => {
-    return () => {
-      if (dragFrame.current !== null) cancelAnimationFrame(dragFrame.current)
-    }
-  }, [])
 
   const close = () => closeRequest(request)
 
@@ -143,9 +135,17 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
 
     // Opening the empty canvas picker is reversible. Only a selection opts into editing.
     if (request.fromEmptyCanvas && ui.viewOnly) ui.toggleViewOnly()
+    // Preserve the release point when the first explicit placement opens Properties.
+    const firstDrop = !diagram.model.nodes.length && (request.droppedType || (request.placeAt && !request.preferFrame && !request.fromEmptyCanvas))
+    if (firstDrop) ui.setViewFollows(false)
     const id = diagram.addBlock(type, at, joinsId, name)
     // Beside a block near the edge of the view, or under what it had to clear, it can land out of sight: the view moves to show it.
-    showAdded(flow, id, inside !== undefined)
+    if (firstDrop) {
+      const drawing = useDiagram.getState().model
+      requestAnimationFrame(() => {
+        if (useDiagram.getState().model === drawing) showAdded(flow, id)
+      })
+    } else if (!request.droppedType) showAdded(flow, id, inside !== undefined)
     useUi.getState().select({ nodes: [id] })
     useUi.getState().noteUsed(type)
     close()
@@ -159,70 +159,8 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
     setNaming(true)
   }
 
-  const carryName = (event: DragEvent) => {
-    if (draft) event.dataTransfer.setData('application/x-sruja-block-name', draft)
-  }
-
-  const onDragStart = (event: DragEvent<HTMLLIElement>, entry: PaletteEntry) => {
-    if (joinsId) {
-      event.preventDefault()
-      return
-    }
-    event.dataTransfer.setData('application/reactflow', entry.type)
-    event.dataTransfer.effectAllowed = 'move'
-    useUi.getState().setDragging(entry.type)
-    if (dragFrame.current !== null) cancelAnimationFrame(dragFrame.current)
-    dragFrame.current = requestAnimationFrame(() => {
-      dragFrame.current = null
-      setDragging(true)
-    })
-  }
-
-  const onDragEnd = (event: DragEvent<HTMLLIElement>, entry: PaletteEntry) => {
-    if (dragFrame.current !== null) {
-      cancelAnimationFrame(dragFrame.current)
-      dragFrame.current = null
-    }
-    setDragging(false)
-    useUi.getState().setDragging(null)
-    if (event.dataTransfer?.dropEffect && event.dataTransfer.dropEffect !== 'none') {
-      useUi.getState().noteUsed(entry.type)
-      close()
-    } else {
-      // The press that began the drag took the focus from the search box.
-      document.getElementById('quick-add-search')?.focus()
-    }
-  }
-
-  // Options cannot take focus, so a press would move it to the canvas, where arrows and Enter edit the
-  // selected block. A draggable option needs the default to start its drag; onDragEnd restores focus there.
-  const onListMouseDown = (event: MouseEvent<HTMLUListElement>) => {
-    if (joinsId) event.preventDefault()
-  }
-
-  // Browsers also fire pointer events when the list scrolls under a still pointer. Only real movement
-  // may change the active option, or scrolling with the arrow keys would select the wrong one.
-  const onOptionPointerMove = (event: ReactPointerEvent<HTMLLIElement>, index: number) => {
-    const { clientX: x, clientY: y } = event
-    const last = lastPointer.current
-    lastPointer.current = { x, y }
-    if (last && (last.x !== x || last.y !== y)) setActive(index)
-  }
-
-  const onPaletteDragState = (activeDrag: boolean) => {
-    if (dragFrame.current !== null) {
-      cancelAnimationFrame(dragFrame.current)
-      dragFrame.current = null
-    }
-    if (activeDrag) {
-      dragFrame.current = requestAnimationFrame(() => {
-        dragFrame.current = null
-        setDragging(true)
-      })
-    } else {
-      setDragging(false)
-    }
-  }
+  const { dragging, carryName, onDragStart, onDragEnd, onListMouseDown, onOptionPointerMove, onPaletteDragState } =
+    useQuickAddPointer(joinsId, draft, setActive, close)
 
   const dismiss = () => {
     const fromCanvasAdd = canvasAddRequests.has(request)
@@ -291,47 +229,16 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
   const top = Math.max(8, Math.min(y, maxH - height - 8))
 
   if (naming) {
-    const name = draft.trim()
-    const label = kind === 'unclassified' ? t('quickAdd.chooseType') : paletteEntry(packs, kind)?.label
+    const label = kind === 'unclassified' ? t('quickAdd.chooseType') : paletteEntry(packs, kind)?.label ?? kind
     return (
-      <div id="quick-add-dialog" className="quick-add quick-add--name" style={{ left, top }} ref={root} role="dialog"
-        aria-label={t('quickAdd.addBlock')} onKeyDown={event => {
-          if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
-          event.preventDefault()
-          event.stopPropagation()
-          dismiss()
-        }}>
-        <label className="quick-add__name" htmlFor="quick-add-name">{t('quickAdd.name')}</label>
-        <div className="quick-add__field">
-          <input id="quick-add-name" autoFocus value={draft} placeholder={t('quickAdd.example')} enterKeyHint="done"
-            onChange={event => setDraft(event.target.value)}
-            onKeyDown={event => {
-              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
-              event.preventDefault()
-              if (name) place(kind, name)
-            }} />
-        </div>
-        {joins && <p className="quick-add__note">{t('quickAdd.joinedFrom')} <strong>{joins}</strong></p>}
-        <div className="quick-add__controls">
-          <button type="button" className="button" id="quick-add-types" onClick={() => {
-            setQuery('')
-            setActive(null)
-            setReturnToName(true)
-            setNaming(false)
-          }}><LayoutGrid size={14} aria-hidden="true" /><span>{label}</span></button>
-          <button type="button" className="button button--primary" disabled={!name} onClick={() => place(kind, name)}>{t('quickAdd.add')}</button>
-        </div>
-        {name && existing.length > 0 && (
-          <>
-            <p className="quick-add__section">{t('quickAdd.connectExisting')}</p>
-            {existing.slice(0, 3).map(block => (
-              <button type="button" key={block.id} className="quick-add__option" onClick={() => joinExisting(block.id)}>
-                <span className="quick-add__label">{block.name}</span>
-              </button>
-            ))}
-          </>
-        )}
-      </div>
+      <QuickAddName root={root} position={{ left, top }} label={label} draft={draft} joins={joins}
+        existing={existing} setDraft={setDraft} place={name => place(kind, name)} joinExisting={joinExisting}
+        dismiss={dismiss} pickType={() => {
+          setQuery('')
+          setActive(null)
+          setReturnToName(true)
+          setNaming(false)
+        }} />
     )
   }
 
