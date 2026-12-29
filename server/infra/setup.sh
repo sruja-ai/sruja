@@ -20,6 +20,8 @@ REPO="${REPO:-sruja-share}"
 TURNSTILE_SECRET="${TURNSTILE_SECRET:-turnstile-secret-key}"
 LIMIT_SECRET="${LIMIT_SECRET:-limiter-hash-key}"
 DAYS="${SHARE_DAYS:-365}"
+# When set, a Turnstile proof must name this host; empty accepts any host the site key is used on.
+TURNSTILE_HOSTNAME="${TURNSTILE_HOSTNAME:-}"
 ORIGINS="${ALLOWED_ORIGINS:-https://app.sruja.ai,https://sruja-ai.github.io}"
 # OAuth client id of Firebase's Google provider (not Drive). Empty turns POST /me/session off.
 GOOGLE_CLIENT_ID="${GOOGLE_CLIENT_ID:-}"
@@ -290,7 +292,7 @@ gcloud run deploy "${SERVICE}" \
   --max-instances=5 \
   --memory=256Mi \
   --concurrency=80 \
-  --set-env-vars="^;^BUCKET=${BUCKET};ALLOWED_ORIGINS=${ORIGINS};SHARE_DAYS=${DAYS};TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-};GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID};REVIEW_WRITES=${REVIEW_WRITES};NOTICE_WRITES=${NOTICE_WRITES};DEPENDANTS=${DEPENDANTS};GITHUB_SIGN_IN=${GITHUB_SIGN_IN};GITHUB_CLIENT_ID=${GITHUB_CLIENT_ID}" \
+  --set-env-vars="^;^BUCKET=${BUCKET};ALLOWED_ORIGINS=${ORIGINS};SHARE_DAYS=${DAYS};TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-};TURNSTILE_HOSTNAME=${TURNSTILE_HOSTNAME};GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID};REVIEW_WRITES=${REVIEW_WRITES};NOTICE_WRITES=${NOTICE_WRITES};DEPENDANTS=${DEPENDANTS};GITHUB_SIGN_IN=${GITHUB_SIGN_IN};GITHUB_CLIENT_ID=${GITHUB_CLIENT_ID}" \
   --set-secrets="TURNSTILE_SECRET_KEY=${TURNSTILE_SECRET}:latest,LIMIT_HASH_KEY=${LIMIT_SECRET}:latest" \
   --quiet || {
     echo "The first deploy can wait until the image is pushed by the GitHub workflow."

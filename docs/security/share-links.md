@@ -235,7 +235,8 @@ December. If that is longer than was meant, `SHARE_DAYS` is the one setting.
 - Whether the two keys of the check are set where the service is put out.
 - The bucket's settings: a lifecycle rule, whether versions are kept, whether it is public.
 - What Cloud Run's front end keeps of a request, and for how long.
-- Whether the check insists on a token being used once, and on the hostname it was made for.
+- Whether the check insists on a token being used once; and on the hostname it was made for, unless the service is
+  given `TURNSTILE_HOSTNAME`.
 - Whether the right-most `X-Forwarded-For` entry really is the real client on the deployed service.
   `server/scripts/smoke.ts` checks that a spoofed chain does not change the rate-limit key.
 
