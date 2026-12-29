@@ -31,8 +31,8 @@ function Scope({ approval }: { approval: Approval }) {
       <p>Only continue if you started this request. Sruja can’t verify which tool asked. If you approve, your browser will return to this address.</p>
       <code dir="ltr">{approval.callback}</code>
       <h2>Choose what to allow</h2>
-      <p>If selected, the tool can read one published snapshot. It includes the diagram name, each block’s ID, name and type, and each connection’s ID, source ID, destination ID and label.</p>
-      <p>Notes, block properties, other diagrams and local edits stay private. The tool cannot edit your diagram.</p>
+      <p>The Sruja service can read published team diagrams. You can let the tool read one selected diagram. It includes the diagram name, each block’s ID, name and type, and each connection’s ID, source ID, destination ID and label.</p>
+      <p>The tool receives no notes, block properties, other diagrams, encrypted copies or local edits. The tool cannot edit your diagram.</p>
       <p>Access lasts up to one hour without renewal. It ends sooner if you publish a new version, transfer ownership, change sharing permissions, stop sharing or disconnect. The tool may keep data it has already read.</p>
     </>
   )
@@ -142,7 +142,7 @@ function Account({ user, auth, approval, deny, lock }: AccountProps) {
         <>
           {(!scopes || scopes.includes('draft:create')) && <>
             <label><span><input id="allow-drafts" type="checkbox" checked={drafts} disabled={busy || signingOut} onChange={event => setDrafts(event.target.checked)} /> Create private drafts</span></label>
-            <p>Start without a published diagram. Sruja keeps each draft for up to 24 hours of access. Only you can open it. The tool cannot publish or approve it.</p>
+            <p>Start without a published diagram. Sruja keeps each draft for up to 24 hours of access. Your account is required to open the preview. The Sruja service can read the draft. The tool cannot publish or approve it.</p>
           </>}
           <p>Approval replaces any previous MCP connection for this account.</p>
           {(!scopes || scopes.includes('diagram:read')) && (choices.links.length === 0 ? (

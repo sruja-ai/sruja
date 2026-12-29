@@ -10,6 +10,13 @@ For team review, inspect the sources and suggested checks, then choose **Downloa
 
 The assistant can include a sanitized `source` on blocks and connections, and existing `docsUrl` and `schemaUrl` references on blocks. Use HTTPS URLs without credentials, query strings or fragments. Sruja stores the links without fetching their targets. Check them before sharing.
 
+## What the service can read
+
+- **Encrypted share links** are encrypted in the browser. The hosted connector cannot open them. Never paste a link containing its decryption key into an AI chat.
+- **Published team diagrams** are readable by the Sruja service. An owner can grant the assistant the limited fields below for one version of one diagram.
+- **Hosted drafts**, including temporary ones, are readable by the service. The browser key authorizes retrieval of temporary drafts. It does not encrypt their contents. Expiry stops access before storage cleanup finishes.
+- **Local preview** builds the drawing in the browser. Any information you give Claude or Codex is still visible to that provider. A downloaded JSON file is readable by anyone with access to it.
+
 ## Set up the tool
 
 For [Claude on the web](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp), add a custom connector named Sruja with the remote address below. Use OAuth and automatic client registration. Choose Connect to open Sruja in the browser.

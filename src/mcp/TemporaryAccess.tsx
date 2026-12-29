@@ -58,7 +58,7 @@ export function TemporaryAccess({ approval, lock }: { approval: Approval | null;
   if (!site || !approval || (scope && !scope.split(' ').includes('draft:create'))) return null
   return <section>
     <h2>Temporary session</h2>
-    <p>Allow this tool to create three drafts in 15 minutes. No account needed. Only this browser profile can open them. No team access or publishing. Use sample data and leave out secrets.</p>
+    <p>Allow this tool to create three drafts in 15 minutes. No account needed. This browser profile holds the key to open previews. The Sruja service can read the drafts. No team access or publishing. Use sample data and leave out secrets.</p>
     {!asked ? <button className="button" onClick={() => { setAsked(true); setError('') }}>Verify with Cloudflare</button> : <>
       <PersonCheck site={site} action="mcp_temporary" onProof={setProof} askAgain={0} />
       <button className="button button--primary" disabled={busy || !proof} onClick={() => void start()}>Start a temporary session</button>
