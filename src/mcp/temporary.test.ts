@@ -61,3 +61,17 @@ it('only admits small connected draft inputs without approval, access or publica
     { blocks: [{ ...draft.blocks[0], confirmedBy: 'someone' }] },
   ]) expect(validDraft({ ...draft, ...extra })).toBe(false)
 })
+
+it('preserves documentation and schema references without accepting access links or malformed text', () => {
+  const docsUrl = 'https://docs.example/orders'
+  const schemaUrl = 'https://git.example/orders/schema.sql'
+  const proposal = { ...draft, blocks: [{ ...draft.blocks[0]!, docsUrl, schemaUrl }] }
+  expect(validDraft(proposal)).toBe(true)
+  expect(buildDraft(proposal).nodes[0]?.externalLinks).toEqual([
+    { label: 'Documentation', url: docsUrl }, { label: 'Database schema', url: schemaUrl },
+  ])
+  for (const url of ['file:///tmp', 'javascript:alert(1)', 'https://user:pass@docs.example', 'https://bad host', docsUrl + '?key=test', docsUrl + '#secret']) {
+    for (const field of ['docsUrl', 'schemaUrl']) expect(validDraft({ ...draft, blocks: [{ ...draft.blocks[0], [field]: url }] })).toBe(false)
+  }
+  expect(validDraft({ ...draft, proposal: '\ud800' })).toBe(false)
+})

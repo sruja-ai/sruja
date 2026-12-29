@@ -1,6 +1,7 @@
 import { temporaryPreview } from './temporary.ts'
 import { browserDraftApi, inviteDraft } from './browserDraft.ts'
 import { useEffect, useState } from 'react'
+import { downloadDiagram } from '../io/importExport.ts'
 import { coloursOf } from '../io/exportFile.ts'
 import { svgOf } from '../io/exports.ts'
 import { validDraft, type HostedDraft } from '../io/hostedDraft.ts'
@@ -44,7 +45,15 @@ function parseGuest(text: string): HostedDraft | null {
   }
 }
 
-function Preview({ draft, open }: { draft: HostedDraft; open: OpenDraft }) {
+function Preview({ draft, open, canKeep }: { draft: HostedDraft; open: OpenDraft; canKeep?: () => boolean }) {
+  const references = [
+    ...draft.blocks.flatMap(block => [
+      block.source && [block.name, block.source],
+      block.docsUrl && [block.name + ' documentation', block.docsUrl],
+      block.schemaUrl && [block.name + ' schema', block.schemaUrl],
+    ]),
+    ...draft.connections.map(edge => edge.source && [edge.from + ' → ' + edge.to, edge.source]),
+  ].filter((item): item is string[] => !!item)
   const [excluded, setExcluded] = useState<number[]>([])
   const checks = relevantChecks(draft)
   const model = buildDraft({ ...draft, checks: checks.filter((_, index) => !excluded.includes(index)) })
@@ -53,6 +62,11 @@ function Preview({ draft, open }: { draft: HostedDraft; open: OpenDraft }) {
     <h2>{draft.title}</h2>
     <p>{draft.proposal}</p>
     <img className="draft-preview" alt={draft.blocks.map(b => b.name).join(', ')} src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)} />
+    {references.length > 0 && <details>
+      <summary>Review sources and links ({references.length})</summary>
+      <p>These references came from the assistant. Verify them before sharing the file.</p>
+      <ul>{references.map(([label, value], index) => <li key={index}><strong>{label}</strong> — <bdi>{value}</bdi></li>)}</ul>
+    </details>}
     {checks.length > 0 && <fieldset className="draft-checks">
       <legend>Suggested review questions</legend>
       <p>Keep the checks that fit. They follow the diagram as it changes and never block approval.</p>
@@ -65,7 +79,15 @@ function Preview({ draft, open }: { draft: HostedDraft; open: OpenDraft }) {
       </label>)}
     </fieldset>}
     <p>This AI draft needs review. Opening it adds a new system to this browser’s library. Nothing is published.</p>
-    <button type="button" className="button button--primary" onClick={() => open({ title: draft.title, model })}>Open in Sruja</button>
+    <p>For team review, download the diagram and save it in your team’s proposal folder.</p>
+    <div className="mcp-actions">
+      <button type="button" className="button" onClick={() => {
+        if (!canKeep || canKeep()) downloadDiagram(model, draft.title)
+      }}>Download JSON</button>
+      <button type="button" className="button button--primary" onClick={() => {
+        if (!canKeep || canKeep()) open({ title: draft.title, model })
+      }}>Open in Sruja</button>
+    </div>
   </section>
 }
 
@@ -91,7 +113,7 @@ export function SampleDraft({ open }: { open: OpenDraft }) {
   const draft = parseGuest(text)
   return <>
     <h1>Try an AI draft</h1>
-    <p>Preview a design without signing in. Try the order receipt example or use a browser agent that supports WebMCP.</p>
+    <p>Use Claude or Codex without connecting an account. Copy the prompt, add your design and paste the JSON reply here.</p>
     {api && !unavailable && <button type="button" className="button button--primary" onClick={() => setInvitation(invitation ? undefined : new AbortController())}>
       {invitation ? 'Stop waiting for a draft' : 'Allow one browser agent draft'}
     </button>}
@@ -100,16 +122,13 @@ export function SampleDraft({ open }: { open: OpenDraft }) {
     <div className="mcp-actions">
       <button type="button" className="button" onClick={() => setText(JSON.stringify(example, null, 2))}>Use sample</button>
     </div>
-    <details>
-      <summary>Use a prompt in Claude or Codex</summary>
-      <p>Copy this prompt, add your description and paste the JSON reply below. Keep secrets out of the chat.</p>
+    <p>Keep secrets out of the chat.</p>
       <button type="button" className="button" onClick={async () => {
         try { await navigator.clipboard.writeText(prompt); setCopied(true) } catch { setManual(true) }
       }}>{copied ? 'Prompt copied' : 'Copy prompt'}</button>
     {manual && <textarea id="draft-prompt" aria-label="Prompt to copy" readOnly value={prompt} onFocus={event => event.target.select()} />}
     <label>AI reply<textarea id="draft-reply" rows={5} placeholder="Paste JSON here" value={text} onChange={event => setText(event.target.value)} /></label>
     {text.trim() && !draft && <p role="alert">Check the JSON, block types and connection IDs against the sample. Keep the reply under 16,384 characters.</p>}
-    </details>
     {draft && <Preview key={JSON.stringify(draft.checks)} draft={draft} open={open} />}
     <p>Sruja builds this preview in your browser. <a href="?mcp=1">Connect a tool for direct drafting</a></p>
   </>
@@ -130,9 +149,7 @@ function LoadDraft({ user, id, open }: { user: SignedIn; id: string; open: OpenD
   }, [user, auth, id])
   return <>
     <p>Signed in as <bdi>{user.email ?? user.uid}</bdi> <button className="link-button" type="button" onClick={() => void auth.signOut()}>Sign out</button></p>
-    {error ? <p role="alert">{error}</p> : draft ? <Preview draft={draft} open={value => {
-      if (ownerOf(auth.current()) === ownerOf(user)) open(value)
-    }} /> : <p role="status">Opening draft…</p>}
+    {error ? <p role="alert">{error}</p> : draft ? <Preview draft={draft} open={open} canKeep={() => ownerOf(auth.current()) === ownerOf(user)} /> : <p role="status">Opening draft…</p>}
   </>
 }
 

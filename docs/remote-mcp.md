@@ -2,6 +2,14 @@
 
 Connect to [Sruja’s hosted MCP service](https://app.sruja.ai/?mcp=1) without installing Sruja. Use a **temporary session** to try a new design without an email address. Sign in for longer-lived private drafts or to work from an approved diagram. Your AI client controls which source files it can inspect.
 
+## Start without a connector
+
+For a first sketch, [open the draft preview](https://app.sruja.ai/?mcp=1#try), copy the prompt into Claude or Codex and paste the JSON response back. The preview runs in your browser. No Sruja login or hosted draft storage is needed. Connect MCP if you want the assistant to return a private preview link or read a diagram you approve.
+
+For team review, inspect the sources and suggested checks, then choose **Download JSON**. Save the new file in a folder such as `architecture/orders/proposals/` and request review through your usual process. The file contains your selected checks and any references. It stays usable after a session expires. Downloading does not change the browser library or send the proposal to your team.
+
+The assistant can include a sanitized `source` on blocks and connections, and existing `docsUrl` and `schemaUrl` references on blocks. Use HTTPS URLs without credentials, query strings or fragments. Sruja stores the links without fetching their targets. Check them before sharing.
+
 ## Set up the tool
 
 For [Claude on the web](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp), add a custom connector named Sruja with the remote address below. Use OAuth and automatic client registration. Choose Connect to open Sruja in the browser.

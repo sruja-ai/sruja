@@ -1,6 +1,7 @@
 // Run against VITE_SHARE_SERVICE=https://share.example npm run dev -- --port 5288.
 // Exercise the real consent, token exchange, server and editor with in-memory storage
 // and a test Turnstile provider. No requests go to the production share service.
+import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { answer } from '../server/src/service.ts'
@@ -27,7 +28,7 @@ const params = new URLSearchParams({
 const client = async (path, body, headers) => (await answer(new Request(issuer + path, { method: 'POST', body, headers }), env)).json()
 const proposal = {
   title: 'Receipt delivery', proposal: 'Keep the checkout fast when email is unavailable.',
-  blocks: [{ id: 'api', name: 'Orders', type: 'service' }, { id: 'queue', name: 'Receipts', type: 'queue' }],
+  blocks: [{ id: 'api', name: 'Orders', type: 'service', docsUrl: 'https://docs.example/orders', source: 'orders.ts:30' }, { id: 'queue', name: 'Receipts', type: 'queue' }],
   checks: [{ blockType: 'queue', incoming: 'sends', question: 'Can a duplicate receipt be delivered?', why: 'The publisher may retry.' }],
   connections: [{ from: 'api', to: 'queue', interaction: 'sends', label: 'Send receipt' }],
 }
@@ -78,6 +79,16 @@ try {
     assert.equal(await question.isChecked(), true)
     if (width === 390) await question.uncheck()
     await preview.screenshot({ path: '/tmp/sruja-temporary-' + width + '.png' })
+    await preview.getByText(/Review sources and links/).click()
+    await preview.getByText('orders.ts:30').waitFor()
+    const downloading = preview.waitForEvent('download')
+    await preview.getByText('Download JSON').click()
+    const download = await downloading
+    const file = JSON.parse(await readFile(await download.path(), 'utf8'))
+    assert.equal(file.nodes[0].externalLinks[0].url, proposal.blocks[0].docsUrl)
+    assert.equal(file.nodes[0].evidence[''].reviewHistory[0].source, 'orders.ts:30')
+    assert.equal(!!file.policies?.length, width !== 390)
+    assert.equal(await preview.evaluate(() => localStorage.getItem('sruja')), null)
     await preview.getByText('Open in Sruja').click()
     await preview.locator('.react-flow__node').filter({ hasText: 'Orders' }).first().waitFor()
     await preview.reload()
