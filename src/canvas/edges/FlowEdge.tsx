@@ -1,13 +1,16 @@
-import { BaseEdge, useViewportStore } from '@xyflow/react'
+import { BaseEdge, useReactFlow, useViewportStore } from '@xyflow/react'
 import type { EdgeProps } from '@xyflow/react'
-import { useContext, useMemo } from 'react'
+import { useContext, useMemo, useRef, useState } from 'react'
 import type { FocusEvent, PointerEvent } from 'react'
+import { EdgeControls } from './EdgeControls.tsx'
+import { EdgeLabelEditor } from './EdgeLabelEditor.tsx'
 import { TravelDot } from './TravelDot.tsx'
 import { showMarks } from '../../state/reviewMarks.ts'
 import { useUi } from '../../state/ui.ts'
 import { useDiagram } from '../../state/store.ts'
 import { NO_FACT, edgeFactState } from '../factState.ts'
 import { pressBadge } from '../focus.ts'
+import { closestTOnPolyline, pointAlongPolyline } from '../manualRouting.ts'
 import { WORDS } from '../routing.ts'
 import type { LinkFlowEdge } from '../toFlow.ts'
 import { LinkWords } from './linkWords.ts'
@@ -44,7 +47,12 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
   const listed = useUi((state) => state.questionTip?.target === id)
   // How many comments were left beside this connection, for the mark beside its words.
   const comments = useDiagram((state) => (state.model.comments ?? []).filter((comment) => comment.target === id).length)
+  const flow = useReactFlow()
+  const [labelPreview, setLabelPreview] = useState<{ x: number; y: number; t: number } | null>(null)
+  const labelDragRef = useRef<{ pointerId: number; startX: number; startY: number; moved: boolean; t: number } | null>(null)
   const edge = useDiagram((state) => state.model.edges.find((candidate) => candidate.id === id))
+  const renaming = useUi((state) => state.renamingEdge === id)
+  const canEdit = useUi((state) => !state.viewOnly && !state.presenting && !state.recording)
   const marked = useUi(showMarks)
   const fact = useMemo(() => (edge ? edgeFactState(edge) : NO_FACT), [edge])
   // A connection whose block is missing, or has not been given a size yet, has no line to draw.
@@ -64,6 +72,52 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
     useUi.getState().restOnBadge(id, event.currentTarget)
   }
 
+  const startRename = (event: { stopPropagation: () => void }) => {
+    if (!canEdit) return
+    event.stopPropagation()
+    useUi.getState().setRenamingEdge(id)
+  }
+
+  const labelCenter = labelPreview
+    ? { x: labelPreview.x, y: labelPreview.y }
+    : label
+      ? { x: label.x + label.w / 2, y: label.y + label.h / 2 }
+      : null
+
+  const onLabelPointerDown = (event: PointerEvent<SVGGElement>) => {
+    if (!selected || !canEdit || event.button !== 0 || data.route!.points.length < 2) return
+    event.stopPropagation()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    labelDragRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, moved: false, t: 0.5 }
+  }
+
+  const onLabelPointerMove = (event: PointerEvent<SVGGElement>) => {
+    const active = labelDragRef.current
+    if (!active || active.pointerId !== event.pointerId) return
+    const dist = Math.hypot(event.clientX - active.startX, event.clientY - active.startY)
+    if (!active.moved && dist < 4) return
+    active.moved = true
+    event.stopPropagation()
+    const target = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })
+    const t = closestTOnPolyline(data.route!.points, target)
+    active.t = t
+    const at = pointAlongPolyline(data.route!.points, t)
+    setLabelPreview({ x: at.x, y: at.y, t })
+  }
+
+  const onLabelPointerUp = (event: PointerEvent<SVGGElement>) => {
+    const active = labelDragRef.current
+    if (!active || active.pointerId !== event.pointerId) return
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
+    labelDragRef.current = null
+    setLabelPreview(null)
+    if (!active.moved || event.type === 'pointercancel') return
+    event.stopPropagation()
+    const diagram = useDiagram.getState()
+    const existing = diagram.model.edgeLayout?.[id]
+    diagram.setEdgeLayout(id, { ...existing, labelAt: active.t })
+  }
+
   return (
     <>
       <g mask={cut === null ? undefined : `url(#${cut})`}>
@@ -71,15 +125,24 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
         {selected && <path className="link__halo" d={d} />}
         <BaseEdge id={id} path={d} markerStart={markerStart} markerEnd={markerEnd} className={['link', `link--${data.call}`, flashing ? 'is-flash' : null].filter(Boolean).join(' ')} />
         {/* A wide, invisible line over the path, so a pointer can pick the connection without landing exactly on a hairline. */}
-        <path className="link__hit" d={d} style={{ strokeWidth: pickWidth }} />
+        <path className="link__hit" d={d} style={{ strokeWidth: pickWidth }} onDoubleClick={startRename} />
         {data.going && <TravelDot key={data.playKey} going={data.going} d={d} />}
       </g>
+      {/* Controls sit under the label so transparent segment hit strokes never intercept label dragging. */}
+      {selected && canEdit && !renaming && (
+        <EdgeControls id={id} line={data.line} points={data.route.points} labelRect={label} pickWidth={pickWidth} />
+      )}
       {/* The words are drawn outside the cut, in the same layer as their line, so a selected line cannot cover them. */}
-      {label && (
+      {label && !renaming && labelCenter && (
         <g
-          className={['link__label', selected ? 'is-selected' : null, data.derived ? 'is-derived' : null, marked && fact.assumed ? 'is-assumed' : null].filter(Boolean).join(' ')}
+          className={['link__label', selected ? 'is-selected' : null, selected && canEdit ? 'is-draggable' : null, data.derived ? 'is-derived' : null, marked && fact.assumed ? 'is-assumed' : null].filter(Boolean).join(' ')}
           data-fact-state={!marked || fact.state === 'none' ? undefined : fact.state}
-          transform={`translate(${label.x + label.w / 2} ${label.y + label.h / 2})`}
+          transform={`translate(${labelCenter.x} ${labelCenter.y})`}
+          onDoubleClick={startRename}
+          onPointerDown={onLabelPointerDown}
+          onPointerMove={onLabelPointerMove}
+          onPointerUp={onLabelPointerUp}
+          onPointerCancel={onLabelPointerUp}
         >
           {/* Where the lines do not say all of it, the whole of it is said while the words are hovered. It is the group's, since the box below is what takes the pointer. */}
           {!whole && <title>{data.label}</title>}
@@ -199,6 +262,9 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
           <circle className="link__badge-disc" r="9" />
           <text>{questions.count}</text>
         </g>
+      )}
+      {renaming && edge && (
+        <EdgeLabelEditor id={id} explicitLabel={edge.label ?? ''} placeholder={data.label} labelRect={label} points={data.route.points} />
       )}
     </>
   )

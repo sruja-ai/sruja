@@ -26,6 +26,7 @@ import { RemoveDialog } from '../panels/RemoveDialog.tsx'
 import { DeleteDialog } from '../panels/DeleteDialog.tsx'
 import { requestRemoval } from './remove.ts'
 import { LayerBands } from './LayerBands.tsx'
+import { SnapGuides } from './SnapGuides.tsx'
 import { LegendPanel } from './LegendPanel.tsx'
 import { ContextMenu } from './ContextMenu.tsx'
 import { QuickAdd } from './QuickAdd.tsx'
@@ -364,6 +365,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       <div ref={labelOverlay} className="zoom-floating-labels" aria-hidden="true" />
       {model.nodes.length === 0 && !draggingType && <EmptyCanvas />}
       <LayerBands />
+      <SnapGuides />
       {/* The key to the diagram stays in a presentation when it is on. */}
       {legendShown && <LegendPanel />}
       {!presenting && (

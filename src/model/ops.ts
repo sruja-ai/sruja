@@ -13,8 +13,9 @@ import type { PaletteEntry } from '../packs/types.ts'
 import { cleanAbout } from './about.ts'
 import { blockShapeValue, setBlockShape } from './blockShapes.ts'
 import { cleanBlockSources } from './blockSources.ts'
+import { cleanEdgeLayoutEntry, reverseEdgeLayout, translateSharedEdgeLayouts } from './edgeLayout.ts'
 import { evidenceAfterChange } from './evidence.ts'
-import type { BlockAbout, Comment, JsonValue, LineStyle, Model, ModelEdge, ModelNode, PackRef, Props } from './types.ts'
+import type { BlockAbout, Comment, EdgeAnchor, EdgeLayout, JsonValue, LineStyle, Model, ModelEdge, ModelNode, PackRef, Props } from './types.ts'
 
 // The block changes live in their own file to keep this one to the connections and the drawing as a whole.
 export { updateBlock, updateBlocks } from './blockOps.ts'
@@ -71,7 +72,7 @@ function freeSpot(model: Model, at: Point): Point {
  * does, the new connection says it from the first: a line from a service to a queue sends, and
  * one from a queue to a service is taken.
  */
-export function addConnection(model: Model, from: string, to: string, packs: readonly PackManifest[]): Model {
+export function addConnection(model: Model, from: string, to: string, packs: readonly PackManifest[], initialLayout?: EdgeLayout): Model {
   if (!canJoin(model, from, to)) return model
   const tail = model.nodes.find((node) => node.id === from)
   const head = model.nodes.find((node) => node.id === to)
@@ -79,7 +80,8 @@ export function addConnection(model: Model, from: string, to: string, packs: rea
   const already = model.edges.some((edge) => edge.from === from && edge.to === to && edge.line === undefined && edge.label === undefined && carriesOnly(edge.props, props))
   if (already) return model
   const edge: ModelEdge = { id: nextId(model, 'e'), from, to, props }
-  return { ...model, edges: [...model.edges, edge] }
+  const added: Model = { ...model, edges: [...model.edges, edge] }
+  return initialLayout ? setEdgeLayout(added, edge.id, initialLayout) : added
 }
 
 /** Whether properties hold exactly what is given, key for key, and nothing else. */
@@ -139,7 +141,63 @@ export function updateEdge(model: Model, id: string, patch: EdgePatch): Model {
   }
 
   if (JSON.stringify(next) === JSON.stringify(edge)) return model
-  return { ...model, edges: model.edges.map((candidate) => (candidate === edge ? next : candidate)) }
+  const updated: Model = { ...model, edges: model.edges.map((candidate) => (candidate === edge ? next : candidate)) }
+  const currentLayout = model.edgeLayout?.[id]
+  if (!currentLayout) return updated
+  const fromChanged = next.from !== edge.from
+  const toChanged = next.to !== edge.to
+  if (!fromChanged && !toChanged) return updated
+  // Reversing an edge swaps its anchors and reverses its waypoints so the drawn path stays put.
+  if (next.from === edge.to && next.to === edge.from) return setEdgeLayout(updated, id, reverseEdgeLayout(currentLayout))
+  // Moving one endpoint keeps the untouched endpoint's anchor and clears the moved end + waypoints.
+  const preserved: EdgeLayout = {}
+  if (!fromChanged && currentLayout.from) preserved.from = currentLayout.from
+  if (!toChanged && currentLayout.to) preserved.to = currentLayout.to
+  return setEdgeLayout(updated, id, preserved)
+}
+
+/**
+ * Sets or clears manual routing (anchor sides and/or waypoints) for one connection.
+ * Leaves `model.edgeLayout` omitted when every connection is auto-routed.
+ */
+export function setEdgeLayout(model: Model, id: string, entry: EdgeLayout | null): Model {
+  const exists = model.edges.some((edge) => edge.id === id)
+  const current = model.edgeLayout?.[id]
+  const clean = exists ? cleanEdgeLayoutEntry(entry) : null
+  if (JSON.stringify(current ?? null) === JSON.stringify(clean)) return model
+  const nextLayout = { ...model.edgeLayout }
+  if (clean) nextLayout[id] = clean
+  else delete nextLayout[id]
+  if (Object.keys(nextLayout).length === 0) {
+    const { edgeLayout: _gone, ...rest } = model
+    return rest
+  }
+  return { ...model, edgeLayout: nextLayout }
+}
+
+/**
+ * Reconnects an edge to new endpoints and/or anchors in a single step.
+ * Routes endpoint changes through `updateEdge` so retry evidence invalidation always applies,
+ * preserves untouched anchors and distinguishes omitted (`undefined`) from explicit `null`.
+ */
+export function reconnectEdge(
+  model: Model,
+  id: string,
+  target: { from: string; to: string; fromAnchor?: EdgeAnchor | null; toAnchor?: EdgeAnchor | null },
+): Model {
+  const edge = model.edges.find((candidate) => candidate.id === id)
+  if (!edge || !canJoin(model, target.from, target.to)) return model
+  const base = updateEdge(model, id, { from: target.from, to: target.to })
+  const current = base.edgeLayout?.[id]
+  const nextEntry: EdgeLayout = {
+    ...(current?.waypoints ? { waypoints: current.waypoints } : {}),
+    ...(current?.labelAt !== undefined ? { labelAt: current.labelAt } : {}),
+  }
+  const fromAnchor = target.fromAnchor === undefined ? current?.from : (target.fromAnchor ?? undefined)
+  const toAnchor = target.toAnchor === undefined ? current?.to : (target.toAnchor ?? undefined)
+  if (fromAnchor) nextEntry.from = fromAnchor
+  if (toAnchor) nextEntry.to = toAnchor
+  return setEdgeLayout(base, id, nextEntry)
 }
 
 function restyled(edge: ModelEdge, patch: EdgePatch): ModelEdge {
@@ -166,14 +224,46 @@ function restyled(edge: ModelEdge, patch: EdgePatch): ModelEdge {
 
 export type Move = { id: string; x: number; y: number }
 
-/** Moves blocks to new positions, keeping their sizes. */
+/** Moves blocks to new positions, keeping their sizes. Translates waypoints when both ends share the same world-coordinate shift. */
 export function moveBlocks(model: Model, moves: readonly Move[]): Model {
   const layout = { ...model.layout }
+  const movedSet = new Set(moves.map((move) => move.id))
+  const beforeAbs = new Map<string, Point>()
+  if (model.edgeLayout) {
+    // Build parent->children map once so moving a large group is O(n) rather than O(n^2).
+    const allMoved = new Set<string>(movedSet)
+    const childrenByParent = new Map<string, string[]>()
+    for (const node of model.nodes) {
+      if (!node.parent) continue
+      const list = childrenByParent.get(node.parent)
+      if (list) list.push(node.id)
+      else childrenByParent.set(node.parent, [node.id])
+    }
+    const queue = [...movedSet]
+    while (queue.length > 0) {
+      const current = queue.pop()!
+      const kids = childrenByParent.get(current)
+      if (!kids) continue
+      for (const kid of kids) {
+        if (allMoved.has(kid)) continue
+        allMoved.add(kid)
+        queue.push(kid)
+      }
+    }
+    for (const id of allMoved) beforeAbs.set(id, absoluteOf(model, id))
+  }
   for (const { id, x, y } of moves) {
     const { w, h } = storedOf(model, id)
     layout[id] = { x, y, w, h }
   }
-  return { ...model, layout }
+  const moved: Model = { ...model, layout }
+  if (!model.edgeLayout || beforeAbs.size === 0) return moved
+  const deltas = new Map<string, { dx: number; dy: number }>()
+  for (const [id, prev] of beforeAbs) {
+    const next = absoluteOf(moved, id)
+    deltas.set(id, { dx: next.x - prev.x, dy: next.y - prev.y })
+  }
+  return translateSharedEdgeLayouts(moved, deltas)
 }
 
 export type Size = { w: number; h: number }
@@ -198,17 +288,20 @@ export function removeElements(model: Model, nodeIds: readonly string[], edgeIds
   const kept = releasedBy(model, removedNodes)
   const gone = model.edges.filter((edge) => !stays(edge)).map((edge) => edge.id)
 
-  return forget(
-    {
-      ...forgetLinkedSystems(model, removedNodes),
-      nodes: kept.nodes.filter((node) => !removedNodes.has(node.id)),
-      edges: model.edges.filter(stays),
-      layout: Object.fromEntries(Object.entries(kept.layout).filter(([id]) => !removedNodes.has(id))),
-      dismissed: model.dismissed.filter((key) => !removed.has(targetOf(key))),
-    },
-    nodeIds,
-    gone,
-  )
+  const prunedEdgeLayout = model.edgeLayout
+    ? Object.fromEntries(Object.entries(model.edgeLayout).filter(([id]) => !removed.has(id)))
+    : undefined
+  const withEdgeLayout: Model = {
+    ...forgetLinkedSystems(model, removedNodes),
+    nodes: kept.nodes.filter((node) => !removedNodes.has(node.id)),
+    edges: model.edges.filter(stays),
+    layout: Object.fromEntries(Object.entries(kept.layout).filter(([id]) => !removedNodes.has(id))),
+    dismissed: model.dismissed.filter((key) => !removed.has(targetOf(key))),
+  }
+  if (prunedEdgeLayout && Object.keys(prunedEdgeLayout).length > 0) withEdgeLayout.edgeLayout = prunedEdgeLayout
+  else delete withEdgeLayout.edgeLayout
+
+  return forget(withEdgeLayout, nodeIds, gone)
 }
 
 /** The diagram with every block whose group is being removed moved up to the nearest group that stays, each keeping its place on the canvas. */

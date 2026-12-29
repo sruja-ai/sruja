@@ -552,8 +552,16 @@ const KEY_HANDLERS: KeyHandler[] = [
       if (key === 'Enter' || key === 'F2') {
         // Enter on a button, a menu item or a tab is for that control.
         const { nodes, edges } = ui.selected
+        if (event.repeat || isControl(event.target)) return
+        // F2 with one connection selected edits its label inline on the canvas.
+        if (key === 'F2' && nodes.length === 0 && edges.length === 1 && edges[0] !== undefined) {
+          event.preventDefault()
+          event.stopPropagation()
+          ui.setRenamingEdge(edges[0])
+          return
+        }
         const [only] = nodes
-        if (only === undefined || nodes.length !== 1 || edges.length !== 0 || event.repeat || isControl(event.target)) return
+        if (only === undefined || nodes.length !== 1 || edges.length !== 0) return
         event.preventDefault()
         event.stopPropagation()
         // F2 always names. Enter goes in when the block has an inside, and names one that has none,

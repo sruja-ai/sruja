@@ -126,6 +126,22 @@ export type StandInRef = { diagram: string; block: string }
 /** How a connection is drawn. One that says nothing is drawn "smooth". */
 export type LineStyle = 'smooth' | 'straight' | 'curved' | 'angled'
 
+/** Which side of a block a connection attaches to when chosen by hand. */
+export type AnchorSide = 'top' | 'right' | 'bottom' | 'left'
+
+/** Manual anchor on one side of a block. `offset` runs from 0 (start of the edge) to 1 (end). */
+export type EdgeAnchor = { side: AnchorSide; offset?: number }
+
+/** Manual drawing adjustments for one connection. Kept apart from semantics, like `layout`. */
+export type EdgeLayout = {
+  from?: EdgeAnchor
+  to?: EdgeAnchor
+  /** Points the connection passes through between its two ends, in canvas units. */
+  waypoints?: { x: number; y: number }[]
+  /** Normalized distance (0..1) along the connection path where the label sits. */
+  labelAt?: number
+}
+
 export type ModelEdge = {
   id: string
   from: string
@@ -235,6 +251,8 @@ export type Model = {
   nodes: ModelNode[]
   edges: ModelEdge[]
   layout: Record<string, Layout>
+  /** Manual routing adjustments for connections, by edge id. Left out when every connection is auto-routed. */
+  edgeLayout?: Record<string, EdgeLayout>
   /** Dismissed findings, each written as "ruleId:targetId". */
   dismissed: string[]
   /** Why each question was put aside, by the question's key. Left out until a reason is given. */

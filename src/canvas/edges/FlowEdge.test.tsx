@@ -10,6 +10,8 @@ import type { LinkFlowEdge } from '../toFlow.ts'
 // Only what the edge asks of React Flow: the line itself, and how far out the view is, for the line that takes the pointer.
 vi.mock('@xyflow/react', () => ({
   BaseEdge: ({ id, path, className }: { id: string; path: string; className?: string }) => <path id={id} d={path} className={className} />,
+  EdgeLabelRenderer: ({ children }: { children: unknown }) => <>{children}</>,
+  useReactFlow: () => ({ screenToFlowPosition: (point: { x: number; y: number }) => point }),
   useViewportStore: (selector: (state: { transform: [number, number, number] }) => unknown) => selector({ transform: [0, 0, 1] }),
 }))
 
@@ -163,5 +165,36 @@ describe('fact states on a connection (#938)', () => {
     expect(unknown).toContain('link__fact-unknown')
     expect(unknown).toContain('>?</text>')
     expect(unknown).toContain('Unknown evidence. Open properties to add or confirm evidence.')
+  })
+})
+
+describe('interactive edge controls', () => {
+  it('renders draggable segment and endpoint grips only when selected and editable', () => {
+    const route: Route = {
+      d: 'M200 32L320 32',
+      points: [
+        { x: 200, y: 32 },
+        { x: 320, y: 32 },
+      ],
+      label: null,
+      lines: [],
+      whole: true,
+      badge: null,
+    }
+    const data: LinkFlowEdge['data'] = { call: 'sync', line: 'smooth', label: '', derived: true, route, questions: null }
+    useUi.setState({ presenting: null, recording: false, viewOnly: false, renamingEdge: null })
+
+    const selectedHtml = renderToStaticMarkup(<FlowEdge {...({ id: 'ab', data, selected: true } as unknown as EdgeProps<LinkFlowEdge>)} />)
+    expect(selectedHtml).toContain('link__controls')
+    expect(selectedHtml).toContain('link__segment-grip')
+    expect(selectedHtml).toContain('link__end-grip')
+
+    const unselectedHtml = renderToStaticMarkup(<FlowEdge {...({ id: 'ab', data, selected: false } as unknown as EdgeProps<LinkFlowEdge>)} />)
+    expect(unselectedHtml).not.toContain('link__controls')
+
+    useUi.setState({ viewOnly: true })
+    const viewOnlyHtml = renderToStaticMarkup(<FlowEdge {...({ id: 'ab', data, selected: true } as unknown as EdgeProps<LinkFlowEdge>)} />)
+    expect(viewOnlyHtml).not.toContain('link__controls')
+    useUi.setState({ viewOnly: false })
   })
 })

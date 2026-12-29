@@ -10,7 +10,7 @@ import type { TidyDirection } from '../model/tidy.ts'
 import type { PaletteEntry } from '../packs/types.ts'
 import { alignBlocks, distributeBlocks, orderBlocks, setLocked } from '../model/arrange.ts'
 import type { Align, Order, Spread } from '../model/arrange.ts'
-import { absoluteOf, canJoin, descendants, groupSelection, storedOf } from '../model/groups.ts'
+import { absoluteOf, canJoin, descendants, fitGroupToContents, groupSelection, storedOf } from '../model/groups.ts'
 import { NOTE_TYPE, isNote } from '../model/notes.ts'
 import * as layers from '../model/layers.ts'
 import { ungroup } from '../model/ops.ts'
@@ -78,12 +78,16 @@ export type DiagramState = BlocksSlice &
      */
     addBlock: (type: string, at: Point, connectFrom?: string, name?: string) => string
     /** Appends a connection and returns its id, so the canvas can light the new line up; nothing is appended when the two are already joined. */
-    addConnection: (from: string, to: string) => string | undefined
+    addConnection: (from: string, to: string, initialLayout?: import('../model/types.ts').EdgeLayout) => string | undefined
     changeBlockType: (id: string, type: string) => void
     updateBlock: (id: string, patch: BlockPatch) => void
     updateConnection: (id: string, props: Props, removeProps?: readonly string[]) => void
     /** Changes which blocks a connection joins, how it is drawn, or its properties. */
     updateEdge: (id: string, patch: EdgePatch) => void
+    /** Sets or clears manual routing (anchors and/or waypoints) for one connection. */
+    setEdgeLayout: (id: string, entry: import('../model/types.ts').EdgeLayout | null) => void
+    /** Reconnects a connection to new endpoints and/or anchor sides in one undo step. */
+    reconnectEdge: (id: string, target: { from: string; to: string; fromAnchor?: import('../model/types.ts').EdgeAnchor | null; toAnchor?: import('../model/types.ts').EdgeAnchor | null }) => void
     /** Sets a property on every block and connection named, in one undo step. */
     setProperties: (nodeIds: readonly string[], edgeIds: readonly string[], props: Props, removeProps?: readonly string[]) => void
     /** Removes what is named. What was inside a removed group is kept: it moves up one level. */
@@ -110,6 +114,8 @@ export type DiagramState = BlocksSlice &
     group: (ids: readonly string[]) => void
     /** Takes the groups named away and leaves their contents where they are, one level up. The selection is left as it is. */
     ungroup: (ids: readonly string[]) => void
+    /** Resizes a group tightly around its direct children without moving them on the canvas. */
+    fitGroup: (id: string) => void
     /** Moves apart the blocks and groups that sit on top of each other. One undo step, and no change at all when none can move. */
     separate: () => void
     /** Switches a pack on or off. A pack is part of the diagram, so this is a change like any other: saved with it, and undoable. */
@@ -230,13 +236,13 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
       if (type === NOTE_TYPE) useUi.getState().setRenaming(id)
       return id
     },
-    addConnection: (from, to) => {
+    addConnection: (from, to, initialLayout) => {
       const state = useDiagram.getState()
       // Nothing that cannot be joined is joined, such as a note, and nothing is said: there is no such connection to make.
       if (!canJoin(state.model, from, to)) return
       // The id of what is appended is said, so the canvas can light the new line up for a moment.
       const before = new Set(state.model.edges.map((edge) => edge.id))
-      const next = ops.addConnection(state.model, from, to, state.packs)
+      const next = ops.addConnection(state.model, from, to, state.packs, initialLayout)
       if (next !== state.model) {
         commit(next)
         return next.edges.find((edge) => !before.has(edge.id))?.id
@@ -252,6 +258,8 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     updateBlock: (id, patch) => change((model) => ops.updateBlock(model, id, patch)),
     updateConnection: (id, props, removeProps) => change((model) => ops.updateConnection(model, id, props, removeProps)),
     updateEdge: (id, patch) => change((model) => ops.updateEdge(model, id, patch)),
+    setEdgeLayout: (id, entry) => change((model) => ops.setEdgeLayout(model, id, entry)),
+    reconnectEdge: (id, target) => change((model) => ops.reconnectEdge(model, id, target)),
     setProperties: (nodeIds, edgeIds, props, removeProps) =>
       change((model) => updateConnections(updateBlocks(model, nodeIds, { props, removeProps }), edgeIds, props, removeProps)),
     removeElements: (nodeIds, edgeIds) => change((model) => ops.removeElements(model, nodeIds, edgeIds)),
@@ -352,6 +360,7 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
       if (created) useUi.getState().select({ nodes: [created.id] })
     },
     ungroup: (ids) => change((model) => ungroup(model, ids)),
+    fitGroup: (id) => change((model) => fitGroupToContents(model, id)),
     separate: () => change((model) => separateOverlaps(model)),
     settleBlocks: (heights) => {
       let next = useDiagram.getState().model

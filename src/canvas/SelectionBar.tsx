@@ -7,16 +7,26 @@ import {
   AlignStartHorizontal,
   AlignStartVertical,
   AlignVerticalSpaceAround,
+  ArrowLeftRight,
   Group,
+  Pencil,
+  RotateCcw,
+  Shrink,
   SquareStack,
+  Trash2,
   WandSparkles,
 } from 'lucide-react'
 import { useT } from '../i18n/useT.ts'
 import type { LucideIcon } from 'lucide-react'
 import type { Align, Spread } from '../model/arrange.ts'
+import { callOf, interactionOf } from '../model/connections.ts'
+import { blocksInside, isGroup } from '../model/groups.ts'
+import { DEFAULT_LINE, LINE_STYLES, lineOf } from '../model/lines.ts'
+import type { LineStyle } from '../model/types.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { IconButton } from '../panels/IconButton.tsx'
+import { requestRemoval } from './remove.ts'
 
 const ALIGNMENTS: { how: Align; label: string; Icon: LucideIcon }[] = [
   { how: 'left', label: 'Align left edges', Icon: AlignStartVertical },
@@ -32,19 +42,24 @@ const SPREADS: { how: Spread; label: string; Icon: LucideIcon }[] = [
   { how: 'vertical', label: 'Distribute vertically', Icon: AlignVerticalSpaceAround },
 ]
 
-/** Sits at the bottom of the canvas while several blocks are selected, to line them up, space them out and put them in a group. */
+/**
+ * Contextual toolbar at the bottom of the canvas:
+ * - Multiple blocks: align, distribute, group, move to diagram, tidy.
+ * - One group with children: fit tightly to its contents.
+ * - One connection: quick line style, sync/async toggle, inline label edit, swap ends, reset route, delete.
+ */
 export function SelectionBar() {
-  const selected = useUi((state) => state.selected.nodes)
+  const selectedNodes = useUi((state) => state.selected.nodes)
+  const selectedEdges = useUi((state) => state.selected.edges)
   const viewOnly = useUi((state) => state.viewOnly)
   const model = useDiagram((state) => state.model)
-  // Locked blocks stay where they are, so there have to be enough others to work with.
-  const movable = model.nodes.filter((node) => selected.includes(node.id) && !node.locked).length
-  // The diagram is only looked at: nothing is rearranged.
   const t = useT()
-  const showingProperties = useUi(state => state.panelOpen && state.tab === 'properties')
-  const busy = useUi(state => state.quickAdd || state.renaming || state.comparisonShown || state.selected.edges.length)
+  const showingProperties = useUi((state) => state.panelOpen && state.tab === 'properties')
+  const busy = useUi((state) => state.quickAdd || state.renaming || state.comparisonShown || state.selected.edges.length > 0)
+  // The diagram is only looked at: nothing is rearranged.
   if (viewOnly) return null
-  if (selected.length === 1 && !showingProperties && !busy && model.nodes.some(node => node.id === selected[0] && node.type === 'unclassified')) {
+
+  if (selectedNodes.length === 1 && !showingProperties && !busy && model.nodes.some((node) => node.id === selectedNodes[0] && node.type === 'unclassified')) {
     return (
       <div className="selection-bar">
         <button type="button" className="button" onClick={() => {
@@ -56,12 +71,86 @@ export function SelectionBar() {
       </div>
     )
   }
-  if (selected.length < 2) return null
+
+  if (selectedNodes.length === 0 && selectedEdges.length === 1) {
+    const edgeId = selectedEdges[0]!
+    const edge = model.edges.find((candidate) => candidate.id === edgeId)
+    if (!edge) return null
+    const line = lineOf(edge)
+    const call = callOf(edge)
+    const interaction = interactionOf(edge)
+    const canToggleCall = interaction === 'call' || interaction === 'sends'
+    const hasManualRoute = Boolean(model.edgeLayout?.[edgeId])
+    return (
+      <div className="selection-bar selection-bar--edge" role="toolbar" aria-label="Connection quick actions">
+        <div className="selection-bar__group" role="group" aria-label="Line style">
+          {LINE_STYLES.map((style) => (
+            <button
+              key={style.value}
+              type="button"
+              className={`selection-bar__pill${line === style.value ? ' is-active' : ''}`}
+              aria-pressed={line === style.value}
+              onClick={() => useDiagram.getState().updateEdge(edgeId, { line: style.value === DEFAULT_LINE ? null : (style.value as LineStyle) })}
+            >
+              {style.label}
+            </button>
+          ))}
+        </div>
+        {canToggleCall && (
+          <>
+            <span className="selection-bar__divider" />
+            <button
+              type="button"
+              className={`selection-bar__pill${call === 'async' ? ' is-active' : ''}`}
+              aria-pressed={call === 'async'}
+              title={call === 'async' ? 'Switch to synchronous call (solid)' : 'Switch to asynchronous message (dashed)'}
+              onClick={() => useDiagram.getState().updateConnection(edgeId, { interaction: call === 'async' ? 'call' : 'sends' })}
+            >
+              {call === 'async' ? 'Async' : 'Sync'}
+            </button>
+          </>
+        )}
+        <span className="selection-bar__divider" />
+        <IconButton label="Edit label" shortcut="F2" onClick={() => useUi.getState().setRenamingEdge(edgeId)}>
+          <Pencil size={15} />
+        </IconButton>
+        <IconButton label="Swap direction" onClick={() => useDiagram.getState().updateEdge(edgeId, { from: edge.to, to: edge.from })}>
+          <ArrowLeftRight size={15} />
+        </IconButton>
+        {hasManualRoute && (
+          <IconButton label="Reset route to automatic" onClick={() => useDiagram.getState().setEdgeLayout(edgeId, null)}>
+            <RotateCcw size={15} />
+          </IconButton>
+        )}
+        <IconButton label="Delete connection" shortcut="Del" onClick={() => requestRemoval([], [edgeId])}>
+          <Trash2 size={15} />
+        </IconButton>
+      </div>
+    )
+  }
+
+  if (selectedNodes.length === 1 && selectedEdges.length === 0) {
+    const nodeId = selectedNodes[0]!
+    const node = model.nodes.find((candidate) => candidate.id === nodeId)
+    if (!node || !isGroup(node) || node.locked || blocksInside(model, nodeId) === 0) return null
+    return (
+      <div className="selection-bar" role="toolbar" aria-label="Group actions">
+        <button type="button" className="selection-bar__pill" onClick={() => useDiagram.getState().fitGroup(nodeId)}>
+          <Shrink size={14} aria-hidden="true" />
+          Fit to contents
+        </button>
+      </div>
+    )
+  }
+
+  // Locked blocks stay where they are, so there have to be enough others to work with.
+  const movable = model.nodes.filter((node) => selectedNodes.includes(node.id) && !node.locked).length
+  if (selectedNodes.length < 2) return null
 
   return (
     <div className="selection-bar" role="toolbar" aria-label="Align and distribute">
       {ALIGNMENTS.map(({ how, label, Icon }) => (
-        <IconButton key={how} label={label} disabled={movable < 2} onClick={() => useDiagram.getState().alignBlocks(selected, how)}>
+        <IconButton key={how} label={label} disabled={movable < 2} onClick={() => useDiagram.getState().alignBlocks(selectedNodes, how)}>
           <Icon size={16} />
         </IconButton>
       ))}
@@ -71,18 +160,18 @@ export function SelectionBar() {
           key={how}
           label={movable < 3 ? `${label} (needs three or more blocks)` : label}
           disabled={movable < 3}
-          onClick={() => useDiagram.getState().distributeBlocks(selected, how)}
+          onClick={() => useDiagram.getState().distributeBlocks(selectedNodes, how)}
         >
           <Icon size={16} />
         </IconButton>
       ))}
       <span className="selection-bar__divider" />
-      <IconButton label="Put what is selected in a new group" shortcut="Ctrl/Cmd+G" onClick={() => useDiagram.getState().group(selected)}>
+      <IconButton label="Put what is selected in a new group" shortcut="Ctrl/Cmd+G" onClick={() => useDiagram.getState().group(selectedNodes)}>
         <Group size={16} />
       </IconButton>
       <span className="selection-bar__divider" />
       {/* A busy area becomes one group that opens a diagram of its own, where its blocks keep their places. */}
-      <IconButton label="Move what is selected to a new diagram. A group that opens it takes its place here." onClick={() => useUi.getState().setDetail({ kind: 'move', blocks: selected })}>
+      <IconButton label="Move what is selected to a new diagram. A group that opens it takes its place here." onClick={() => useUi.getState().setDetail({ kind: 'move', blocks: selectedNodes })}>
         <SquareStack size={16} />
       </IconButton>
       <span className="selection-bar__divider" />

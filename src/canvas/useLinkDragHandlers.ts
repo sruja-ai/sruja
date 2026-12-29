@@ -1,9 +1,19 @@
 import type { Connection, OnConnect, OnConnectEnd, ReactFlowInstance } from '@xyflow/react'
 import { useCallback, useEffect, useRef } from 'react'
 import type { Point } from '../model/ops.ts'
-import { canJoin } from '../model/groups.ts'
+import { canJoin, rectOf } from '../model/groups.ts'
+import type { AnchorSide } from '../model/types.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { positionToSide } from './manualRouting.ts'
+import { port } from './routeHelpers.ts'
+
+const HANDLE_SIDES: ReadonlyMap<string, AnchorSide> = new Map([
+  ['src-top', 'top'],
+  ['src-right', 'right'],
+  ['src-bottom', 'bottom'],
+  ['src-left', 'left'],
+])
 
 /** Where a mouse or touch event happened on the screen. */
 function pointerOf(event: MouseEvent | TouchEvent): Point | null {
@@ -59,7 +69,20 @@ function useLinkCancellation() {
 export function useLinkDragHandlers(flow: ReactFlowInstance) {
   const dropping = useLinkCancellation()
   const onConnect = useCallback<OnConnect>((connection: Connection) => {
-    if (!dropping.current) useDiagram.getState().addConnection(connection.source, connection.target)
+    if (dropping.current) return
+    const diagram = useDiagram.getState()
+    const chosenSide = connection.sourceHandle ? HANDLE_SIDES.get(connection.sourceHandle) : undefined
+    let initialLayout: import('../model/types.ts').EdgeLayout | undefined
+    if (chosenSide) {
+      const model = diagram.model
+      const fromBox = rectOf(model, connection.source)
+      const toBox = rectOf(model, connection.target)
+      const autoSide = positionToSide(port(fromBox, toBox).side)
+      // Only pin the leaving side when the user intentionally dragged from a non-default port.
+      if (chosenSide !== autoSide) initialLayout = { from: { side: chosenSide, offset: 0.5 } }
+    }
+    // Commit creation and optional port pinning in one atomic undo step.
+    diagram.addConnection(connection.source, connection.target, initialLayout)
   }, [dropping])
   // A link dragged from a dot ends on something that can be joined. A note cannot be, and has no dot of its own to end on.
   const isValidConnection = useCallback((connection: { source: string; target: string }) => canJoin(useDiagram.getState().model, connection.source, connection.target), [])

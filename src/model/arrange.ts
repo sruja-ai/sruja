@@ -1,4 +1,5 @@
 import { DEFAULT_SIZE } from './defaults.ts'
+import { translateSharedEdgeLayouts } from './edgeLayout.ts'
 import { absoluteOf, boundsOf, rectOf } from './groups.ts'
 import type { Rect } from './groups.ts'
 import type { Model, ModelNode } from './types.ts'
@@ -20,6 +21,7 @@ export function alignBlocks(model: Model, ids: readonly string[], how: Align): M
   if (chosen.length < 2 || !bounds) return model
 
   const layout = { ...model.layout }
+  const deltas = new Map<string, { dx: number; dy: number }>()
   for (const node of chosen) {
     const rect = rectOf(model, node.id)
     const at = { x: rect.x, y: rect.y }
@@ -29,9 +31,10 @@ export function alignBlocks(model: Model, ids: readonly string[], how: Align): M
     if (how === 'top') at.y = bounds.y
     if (how === 'middle') at.y = bounds.y + (bounds.h - rect.h) / 2
     if (how === 'bottom') at.y = bounds.y + bounds.h - rect.h
+    deltas.set(node.id, { dx: at.x - rect.x, dy: at.y - rect.y })
     Object.assign(layout, { [node.id]: stored(model, node, at) })
   }
-  return { ...model, layout }
+  return translateSharedEdgeLayouts({ ...model, layout }, deltas)
 }
 
 /** Spaces blocks evenly between the first and the last of them, keeping their order. */
@@ -48,13 +51,17 @@ export function distributeBlocks(model: Model, ids: readonly string[], how: Spre
   const step = (last - first) / (sorted.length - 1)
 
   const layout = { ...model.layout }
+  const deltas = new Map<string, { dx: number; dy: number }>()
   for (const [index, { node, rect }] of sorted.entries()) {
+    const prevX = rect.x
+    const prevY = rect.y
     const centre = first + step * index
     if (across) rect.x = centre - rect.w / 2
     else rect.y = centre - rect.h / 2
+    deltas.set(node.id, { dx: rect.x - prevX, dy: rect.y - prevY })
     Object.assign(layout, { [node.id]: stored(model, node, { x: rect.x, y: rect.y }) })
   }
-  return { ...model, layout }
+  return translateSharedEdgeLayouts({ ...model, layout }, deltas)
 }
 
 /** Brings blocks in front of the others, sends them behind, or moves them one place. */
