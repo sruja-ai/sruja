@@ -6,15 +6,16 @@ import type { Model } from './types.ts'
  * The decision bindings a drawing keeps (#1124): which one service an accepted decision permits to
  * reach straight into which one database. The list is kept exactly as the file carries it and is
  * read only through `readDecisionBindings`, so a record this version does not understand is never
- * dropped and the check it stands for is never cleared by being misunderstood. Only a person binds
- * a decision, after a preview of what it means for the drawing; an agent's patch cannot reach here.
+ * dropped and the check it stands for is never cleared, nor made, by being misunderstood. Only a
+ * person binds a decision, after a preview of what it means for the drawing; an agent's patch
+ * cannot reach here.
  */
 
 /** Why a record does not read: written for another version of the shape, not a version-1 record with three text ids, or one of two or more records for one decision. */
 export type UnreadBindingReason = 'unsupported-binding-version' | 'malformed-record' | 'duplicate-record'
 
-/** A record that does not read: its place in the list and why. `version` is there when a number was written. */
-export type UnreadBinding = { at: number; reason: UnreadBindingReason; version?: unknown }
+/** A record that does not read: its place in the list and why. `version` is there when a number was written; `decisionId`, for two records of one decision, names the decision once for them both. */
+export type UnreadBinding = { at: number; reason: UnreadBindingReason; version?: unknown; decisionId?: string }
 
 /** The records that read, in the order of the list, and those that do not. */
 export type BindingReading = { bindings: DatabaseAccessBinding[]; unread: UnreadBinding[] }
@@ -22,10 +23,10 @@ export type BindingReading = { bindings: DatabaseAccessBinding[]; unread: Unread
 /**
  * Reads the list a file carries. A record reads when it is an object of version 1 whose decision,
  * service and database ids are text, and no other record names the same decision: two records for one
- * decision would make the check depend on their order, so neither reads. A record of another version
- * and any other shape comes back unread, each by its place in the list. A value that is not a list,
- * a null included, is one unread record at place 0: a person wrote it, so it is said and never read as
- * nothing to check. No list at all is nothing.
+ * decision would make the check depend on their order, so neither reads, and they are said once. A
+ * record of another version and any other shape comes back unread, each by its place in the list. A
+ * value that is not a list, a null included, is one unread record at place 0: a person wrote it, so it
+ * is said and never read as nothing to check. No list at all is nothing.
  */
 export function readDecisionBindings(raw: unknown): BindingReading {
   if (raw === undefined) return { bindings: [], unread: [] }
@@ -35,9 +36,13 @@ export function readDecisionBindings(raw: unknown): BindingReading {
   for (const { binding } of read) if (binding !== undefined) named.set(binding.decisionId, (named.get(binding.decisionId) ?? 0) + 1)
   const bindings: DatabaseAccessBinding[] = []
   const unread: UnreadBinding[] = []
+  const saidTwice = new Set<string>()
   for (const { at, binding, record } of read) {
     if (binding !== undefined && (named.get(binding.decisionId) ?? 0) > 1) {
-      unread.push({ at, reason: 'duplicate-record' })
+      if (!saidTwice.has(binding.decisionId)) {
+        saidTwice.add(binding.decisionId)
+        unread.push({ at, reason: 'duplicate-record', decisionId: binding.decisionId })
+      }
       continue
     }
     if (binding === undefined) {
@@ -58,9 +63,20 @@ function readBinding(record: unknown): DatabaseAccessBinding | undefined {
   return { version: 1, decisionId, serviceId, databaseId }
 }
 
-/** The text a record carries in one field, whatever its version or shape, since even a record this version cannot check still names what it names. */
-function textOf(records: unknown, field: 'decisionId' | 'serviceId' | 'databaseId'): string[] {
-  return Array.isArray(records) ? records.flatMap((record) => (isRecord(record) && isText(record[field]) ? [record[field]] : [])) : []
+/** The records a value carries: the elements of a list, a single object written where a list belongs, or none. */
+function recordsOf(raw: unknown): unknown[] {
+  if (Array.isArray(raw)) return raw
+  return isRecord(raw) ? [raw] : []
+}
+
+/** The text the records carry in one field, whatever their version or shape, since even one this version cannot check still names what it names. */
+function textOf(raw: unknown, field: 'decisionId' | 'serviceId' | 'databaseId'): string[] {
+  return recordsOf(raw).flatMap((record) => (isRecord(record) && isText(record[field]) ? [record[field]] : []))
+}
+
+/** Whether a record names a decision, whatever its version or shape. */
+function namesDecision(record: unknown, decisionId: string): boolean {
+  return isRecord(record) && record.decisionId === decisionId
 }
 
 /**
@@ -79,39 +95,51 @@ export function boundDecisionIds(model: Pick<Model, 'decisionBindings'>): string
 }
 
 /**
- * Binds a decision to the service and database the binding names. Whatever the list already held
- * for that decision is replaced, read or not, and the record goes after the others. A value that is
- * not a list stays as a record of its own before the new one, so nothing a person wrote is lost.
+ * Binds a decision to the service and database the binding names, as a person confirmed it. The version-1
+ * records that named the same decision, read or one of two, are replaced. A record of another version or
+ * shape for that decision stays, since it may say more than this version reads. A value that is not a
+ * list is kept beside the new record inside one that cannot read (`{ "kept": … }`), so a record written
+ * by hand is never made a check by another decision being bound, and never lost.
  */
 export function bindDecision(model: Model, binding: DatabaseAccessBinding): Model {
   const raw = model.decisionBindings
-  const kept = Array.isArray(raw) ? raw.filter((record) => !isRecord(record) || record.decisionId !== binding.decisionId) : raw === undefined ? [] : [raw]
+  const kept = Array.isArray(raw)
+    ? raw.filter((record) => !(namesDecision(record, binding.decisionId) && isRecord(record) && record.version === 1))
+    : raw === undefined
+      ? []
+      : [{ kept: raw }]
   return { ...model, decisionBindings: [...kept, binding] }
 }
 
 /**
  * Stops checking a decision: every record for it leaves the list, read or not, and the list itself
- * goes when it was the last one. A drawing with no record for the decision, or no list, is returned
+ * goes when it was the last one. A drawing with no list, or no record for the decision, is returned
  * as it is.
  */
 export function unbindDecision(model: Model, decisionId: string): Model {
   const raw = model.decisionBindings
   if (!Array.isArray(raw)) return model
-  return withRecords(model, raw.filter((record) => !isRecord(record) || record.decisionId !== decisionId), raw)
+  return withRecords(model, raw.filter((record) => !namesDecision(record, decisionId)), raw)
 }
 
 /**
  * Takes out the record at a place in the list, for one that does not read and names no decision a
- * person could act on. The list goes when it was the last one. A place the list does not have, or no
- * list, returns the drawing as it is.
+ * person could act on; a value that is not a list is that one record, at place 0. The list goes when
+ * it was the last one. A place the list does not have, or no list, returns the drawing as it is.
  */
 export function removeBindingRecord(model: Model, at: number): Model {
   const raw = model.decisionBindings
-  if (!Array.isArray(raw) || !Number.isInteger(at) || at < 0 || at >= raw.length) return model
+  if (raw === undefined || !Number.isInteger(at) || at < 0) return model
+  if (!Array.isArray(raw)) {
+    if (at !== 0) return model
+    const { decisionBindings: _gone, ...rest } = model
+    return rest
+  }
+  if (at >= raw.length) return model
   return withRecords(model, raw.filter((_, index) => index !== at), raw)
 }
 
-/** The drawing with `records` as its list, or with no list when none are left and some were there. */
+/** The drawing with `records` as its list, or with no list when none are left. */
 function withRecords(model: Model, records: unknown[], before: unknown[]): Model {
   if (records.length === before.length) return model
   if (records.length > 0) return { ...model, decisionBindings: records }

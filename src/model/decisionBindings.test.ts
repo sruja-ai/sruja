@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { addDecision } from './decisions.ts'
 import { core } from '../packs/core/manifest.ts'
 import { LEDGER_DB, PAYMENTS, PAYMENTS_DB, bindingFor, paymentsDrawing, withBindings } from '../testing/decisionBindingsFixture.ts'
-import { bindDecision, boundElementIds, readDecisionBindings, removeBindingRecord, unbindDecision } from './decisionBindings.ts'
+import { bindDecision, boundDecisionIds, boundElementIds, readDecisionBindings, removeBindingRecord, unbindDecision } from './decisionBindings.ts'
 import { parseModel } from './validate.ts'
 
 /*
@@ -35,9 +35,9 @@ describe('reading the decision bindings of a diagram', () => {
     expect(readDecisionBindings(undefined)).toEqual({ bindings: [], unread: [] })
   })
 
-  it('two records for one decision read neither, whichever comes first', () => {
+  it('two records for one decision read neither, whichever comes first, and are said once', () => {
     const toLedger = bindingFor({ databaseId: LEDGER_DB })
-    const expected = { bindings: [], unread: [{ at: 0, reason: 'duplicate-record' }, { at: 1, reason: 'duplicate-record' }] }
+    const expected = { bindings: [], unread: [{ at: 0, reason: 'duplicate-record', decisionId: 'd1' }] }
     expect(readDecisionBindings([bindingFor(), toLedger])).toEqual(expected)
     expect(readDecisionBindings([toLedger, bindingFor()])).toEqual(expected)
   })
@@ -45,6 +45,11 @@ describe('reading the decision bindings of a diagram', () => {
   it('reserves the ids of records it cannot read too', () => {
     const future = { ...bindingFor({ decisionId: 'd9', serviceId: 'svc-x', databaseId: 'db-y' }), version: 2 }
     expect(boundElementIds(withBindings(paymentsDrawing(), [future]))).toEqual(['svc-x', 'db-y'])
+  })
+
+  it('reserves the ids of a value that is one record and not a list', () => {
+    expect(boundElementIds(withBindings(paymentsDrawing(), bindingFor({ serviceId: 'svc-x', databaseId: 'db2' })))).toEqual(['svc-x', 'db2'])
+    expect(boundDecisionIds(withBindings(paymentsDrawing(), bindingFor({ decisionId: 'd7' })))).toEqual(['d7'])
   })
 })
 
@@ -64,9 +69,19 @@ describe('binding a decision', () => {
     expect(drawing.decisionBindings).toBeUndefined()
   })
 
-  it('bind keeps a value that is not a list as a record of its own, so nothing is lost', () => {
-    expect(bindDecision(withBindings(paymentsDrawing(), {}), bindingFor()).decisionBindings).toEqual([{}, bindingFor()])
-    expect(bindDecision(withBindings(paymentsDrawing(), null), bindingFor()).decisionBindings).toEqual([null, bindingFor()])
+  it('bind keeps a value that is not a list as it was, unread, beside the new record, so nothing is lost or activated', () => {
+    // A bare record written by hand never becomes a check because another decision was bound: it is kept where it cannot read.
+    const after = bindDecision(withBindings(paymentsDrawing(), bindingFor()), bindingFor({ decisionId: 'd2' }))
+    expect(after.decisionBindings).toEqual([{ kept: bindingFor() }, bindingFor({ decisionId: 'd2' })])
+    expect(readDecisionBindings(after.decisionBindings)).toEqual({ bindings: [bindingFor({ decisionId: 'd2' })], unread: [{ at: 0, reason: 'malformed-record' }] })
+    expect(bindDecision(withBindings(paymentsDrawing(), null), bindingFor()).decisionBindings).toEqual([{ kept: null }, bindingFor()])
+  })
+
+  it('bind replaces the version-1 records of the decision and keeps one written for another version', () => {
+    const future = { ...bindingFor(), version: 2 }
+    expect(bindDecision(withBindings(paymentsDrawing(), [future]), bindingFor({ databaseId: LEDGER_DB })).decisionBindings).toEqual([future, bindingFor({ databaseId: LEDGER_DB })])
+    const twice = [bindingFor(), bindingFor({ databaseId: LEDGER_DB })]
+    expect(bindDecision(withBindings(paymentsDrawing(), twice), bindingFor()).decisionBindings).toEqual([bindingFor()])
   })
 
   it('a new decision never takes the id a binding names', () => {
@@ -74,10 +89,12 @@ describe('binding a decision', () => {
     expect(addDecision(drawing, LEDGER_DB, { statement: 'Later.' }).decisions?.map((one) => one.id)).toEqual(['d1', 'd4'])
   })
 
-  it('removeBindingRecord takes out the record at a place and leaves the others', () => {
+  it('removeBindingRecord takes out the record at a place and leaves the others, or a value that is not a list', () => {
     const drawing = paymentsDrawing()
     expect(removeBindingRecord(withBindings(drawing, ['words', bindingFor()]), 0).decisionBindings).toEqual([bindingFor()])
     expect('decisionBindings' in removeBindingRecord(withBindings(drawing, ['words']), 0)).toBe(false)
+    expect('decisionBindings' in removeBindingRecord(withBindings(drawing, null), 0)).toBe(false)
+    expect('decisionBindings' in removeBindingRecord(withBindings(drawing, {}), 0)).toBe(false)
     expect(removeBindingRecord(drawing, 0)).toBe(drawing)
   })
 

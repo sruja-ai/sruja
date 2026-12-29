@@ -45,7 +45,7 @@ export function decisionCheckOf(model: Model, diagramId = ''): DecisionCheck {
     violated: 0,
     violations: [],
     edgeUnknowns: [],
-    unresolved: unread.map((one) => ({ source: 'decision-binding' as const, at: one.at, reasons: [one.reason] })),
+    unresolved: unread.map((one) => ({ source: 'decision-binding' as const, ...(one.decisionId === undefined ? {} : { decisionId: one.decisionId }), at: one.at, reasons: [one.reason] })),
     standing: 'unresolved',
   }
   for (const binding of bindings) {

@@ -1,8 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { access, bindingFor, paymentsDrawing, withBindings } from '../testing/decisionBindingsFixture.ts'
 import { decisionCheckOf } from '../rules/decisionCheck.ts'
+import { useUi } from '../state/ui.ts'
 import { DecisionCheckCoverage } from './DecisionCheckCoverage.tsx'
+
+vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
 /* What the review says about the bound decisions of a drawing (#1124): how much was checked, that code is not, and each check it could not settle. */
 
@@ -52,5 +55,16 @@ describe('the decision checks of the review', () => {
     expect(html).toContain('1 connection could not be read')
     expect(html).not.toContain('direction-ambiguous')
     expect(html).not.toContain('Remove this record')
+  })
+
+  it('offers no removal while the diagram is only looked at', () => {
+    useUi.setState({ viewOnly: true })
+    try {
+      const html = htmlOf(decisionCheckOf(withBindings(paymentsDrawing(), ['words', bindingFor()])))
+      expect(html).toContain('Record 0 cannot be checked')
+      expect(html).not.toContain('Remove this record')
+    } finally {
+      useUi.setState({ viewOnly: false })
+    }
   })
 })

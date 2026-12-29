@@ -66,4 +66,10 @@ describe('checking a drawing against its bound decisions', () => {
   it('no binding, no check', () => {
     expect(decisionCheckOf(paymentsDrawing([access('svc-reporting', 'db-payments', 'writes')]))).toEqual({ records: 0, ...empty, unresolved: [], standing: 'unresolved' })
   })
+
+  it('two records for one decision are one unresolved check', () => {
+    const check = decisionCheckOf(withBindings(paymentsDrawing(), [bindingFor(), bindingFor({ serviceId: 'svc-reporting' })]))
+    expect(check.unresolved).toEqual([{ source: 'decision-binding', decisionId: 'd1', at: 0, reasons: ['duplicate-record'] }])
+    expect(check.standing).toBe('unresolved')
+  })
 })

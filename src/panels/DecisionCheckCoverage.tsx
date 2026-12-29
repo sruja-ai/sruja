@@ -1,5 +1,6 @@
 import type { DecisionCheck, UnresolvedCheck } from '../rules/decisionCheck.ts'
 import { unknownReasonSentence } from '../rules/decisionBindingWords.ts'
+import { useUi } from '../state/ui.ts'
 
 /*
  * What the review says about the bound decisions of a drawing (#1124): how many decisions were
@@ -19,6 +20,8 @@ export function DecisionCheckCoverage({
   /** Takes out the record of the list that does not read, by its place. One undo step. */
   onRemoveRecord: (at: number) => void
 }) {
+  // While the diagram is only looked at, or presented, nothing here changes it; what is checked can still be read.
+  const canRemove = useUi((state) => !state.viewOnly && state.presenting === null)
   if (check.records === 0 && check.unresolved.length === 0) return null
   const unreadConnections = check.unresolved.filter((one) => one.edgeId !== undefined).length
   const unsettled = check.unresolved.filter((one) => one.edgeId === undefined)
@@ -41,7 +44,7 @@ export function DecisionCheckCoverage({
                     View decision {decisionId}
                   </button>
                 )}
-                {decisionId === undefined && place !== undefined && (
+                {decisionId === undefined && place !== undefined && canRemove && (
                   <button type="button" className="link-button decision-check__view" onClick={() => onRemoveRecord(place)}>
                     Remove this record
                   </button>

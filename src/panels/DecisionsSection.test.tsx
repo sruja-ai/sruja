@@ -158,4 +158,16 @@ describe('checking a decision against the drawing', () => {
     test.click('Confirm')
     expect(useDiagram.getState().model.decisionBindings).toEqual([bindingFor({ decisionId: 'd2', serviceId: 'svc-reporting' })])
   })
+
+  it('a decision that only claims to replace another, while both stand accepted, takes no record away', () => {
+    // A file edited by hand can say d2 supersedes d1 without d1 being marked superseded: the team has not replaced d1, so its check stands.
+    const drawing = withBindings(withAccess, [bindingFor()])
+    const claimed = { ...drawing, decisions: [...drawing.decisions!, { id: 'd2', target: 'db-payments', statement: 'Only Reporting may reach it.', status: 'accepted' as const, supersedes: 'd1' }] }
+    const test = panel({ ...claimed, decisions: [...claimed.decisions].toReversed() })
+    test.click('Check this decision against the drawing')
+    choose(test, 'Database', 'db-payments')
+    choose(test, 'The one service permitted', 'svc-reporting')
+    test.click('Confirm')
+    expect(useDiagram.getState().model.decisionBindings).toEqual([bindingFor(), bindingFor({ decisionId: 'd2', serviceId: 'svc-reporting' })])
+  })
 })
