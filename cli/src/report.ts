@@ -3,8 +3,7 @@ import { namesOfTargets } from '../../src/io/targetName.ts'
 import type { Question } from '../../src/rules/engine.ts'
 import { isPolicyPack } from '../../src/model/appliedPolicies.ts'
 import { controlFields } from '../../src/rules/policyControl.ts'
-import type { UnresolvedCheck } from '../../src/rules/decisionCheck.ts'
-import { unknownReasonSentence } from '../../src/rules/decisionBindingWords.ts'
+import { unresolvedLine } from '../../src/rules/decisionBindingWords.ts'
 import { findingKey } from '../../src/rules/types.ts'
 import type { Finding } from '../../src/rules/types.ts'
 import { packVersionMismatches } from './packs.ts'
@@ -77,12 +76,6 @@ export function reviewText(review: Review, records?: PolicyRecordsData): string[
 /** A single finding as one line, for the gate's summary. */
 function blockingLine(finding: Finding): string {
   return `  ${SEVERITY_MARK[finding.severity]}  ${finding.packId}/${finding.ruleId} · ${finding.targetId} · ${finding.question}`
-}
-
-/** One unresolved decision check as a line: which decision or record, and why in a sentence a person can act on. */
-export function unresolvedLine(check: UnresolvedCheck): string {
-  const where = check.decisionId !== undefined ? `decision ${check.decisionId}` : `record ${check.at ?? 0}`
-  return `unresolved decision check: ${where} · ${check.reasons.map(unknownReasonSentence).join(' ')}`
 }
 
 /** The unresolved decision checks of a review under a heading with their count: each blocks the gate as an invariant does. */

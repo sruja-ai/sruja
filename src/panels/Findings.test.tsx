@@ -14,6 +14,7 @@ import type { Rule } from '../rules/types.ts'
 import { blockingLabel } from '../rules/severity.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { access, bindingFor, paymentsDrawing, withBindings } from '../testing/decisionBindingsFixture.ts'
 import { edge, model, node, openedTrap } from '../testing/fixtures.ts'
 import { coreFindings, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
 import { summariesOf } from '../io/diagrams.ts'
@@ -1253,5 +1254,35 @@ describe('conceptual review view (#226)', () => {
     const html = renderToStaticMarkup(<Findings />)
     expect(words(html)).toContain('No design questions right now. 1 about running it is grouped below.')
     expect(html).toContain('Show 1 question about running it')
+  })
+})
+
+describe('the decision checks of the review', () => {
+  /** Opens the drawing with the core pack, as the app opens the file, and reads the review. */
+  const openBound = async (drawing: Model) => {
+    useDiagram.setState(createInitialState(), true)
+    await useDiagram.getState().open(drawing)
+    useUi.setState({ toasts: [], reviewOpen: [], reviewFocus: null, questionTip: null, reviewScope: 'diagram', reviewView: 'full' })
+    return renderToStaticMarkup(<Findings />)
+  }
+
+  it('does not say there are no blockers while a check is unresolved', async () => {
+    const html = await openBound(withBindings(paymentsDrawing(), [bindingFor({ serviceId: 'svc-gone' })]))
+    expect(html).not.toContain('No blockers in this diagram’s checks')
+    expect(html).toContain('1 unresolved decision check')
+    expect(html).toContain('Decision d1 cannot be checked: The permitted service is not in this drawing.')
+  })
+
+  it('says how many decisions were checked beside the counts of the review', async () => {
+    const html = await openBound(withBindings(paymentsDrawing([access('svc-payments', 'db-payments', 'reads')]), [bindingFor()]))
+    expect(html).toContain('1 decision checked against the drawing')
+    expect(html).toContain('1 connection checked')
+    expect(html).toContain('No blockers in this diagram’s checks')
+  })
+
+  it('says nothing about decision checks on a drawing without a binding', async () => {
+    const html = await openBound(paymentsDrawing([access('svc-reporting', 'db-payments', 'writes')]))
+    expect(html).not.toContain('decision checked')
+    expect(html).not.toContain('unresolved decision check')
   })
 })

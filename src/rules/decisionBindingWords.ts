@@ -2,6 +2,7 @@ import type { DatabaseAccessUnknownReason } from '../model/databaseAccess.ts'
 import type { DatabaseAccessBinding, DatabaseAccessViolation } from '../model/databaseAccess.ts'
 import type { UnreadBindingReason } from '../model/decisionBindings.ts'
 import type { Model } from '../model/types.ts'
+import type { UnresolvedCheck } from './decisionCheck.ts'
 
 /*
  * The words of a bound decision (#1124), shared by the review, the setup on the decision and the
@@ -54,4 +55,10 @@ const REASONS: Record<UnresolvedReason, string> = {
 /** Why one part of a bound decision could not be checked, in a sentence a person can act on. */
 export function unknownReasonSentence(reason: UnresolvedReason): string {
   return REASONS[reason]
+}
+
+/** One unresolved decision check as a line: which decision or record, and why in a sentence. The review and the command line both say it this way. */
+export function unresolvedLine(check: UnresolvedCheck): string {
+  const where = check.decisionId !== undefined ? `decision ${check.decisionId}` : `record ${check.at ?? 0}`
+  return `unresolved decision check: ${where} · ${check.reasons.map(unknownReasonSentence).join(' ')}`
 }

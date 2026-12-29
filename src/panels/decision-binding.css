@@ -18,3 +18,26 @@
 .decision-binding__preview {
   margin-bottom: 0;
 }
+
+/* What the review says about the bound decisions: how much was checked, and each check it could not settle. */
+.decision-check {
+  margin: 0 0 var(--space-8);
+}
+.decision-check__summary {
+  margin: 0 0 var(--space-4);
+  color: var(--ink-500);
+  font-size: var(--text-s);
+}
+.decision-check__unresolved {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0 0 0 var(--space-12);
+  color: var(--ink-700);
+  font-size: var(--text-s);
+}
+.decision-check__view {
+  margin-left: var(--space-8);
+  font-size: var(--text-s);
+  color: var(--ink-500);
+}
