@@ -1,0 +1,82 @@
+import { fieldsOf, listOf, modelsOf } from '../../../src/io/directoryEntry.ts'
+import { SHARE_ID } from '../../../src/io/shareProtocol.ts'
+import { mayRead } from '../accessRules.ts'
+import { reply, type Allowed, type Who } from '../http.ts'
+import type { ShareRecord, ShareStore, ShareSummary } from '../records.ts'
+import { matchesTeam, signInForTeam, signInIsFresh, TEAM_SESSION_MS } from '../routes/reader.ts'
+import type { Env } from '../service.ts'
+import { approve, connection, editor, jsonOf, ownerGrant, type Context, type Selection } from './oauth.ts'
+
+const text = (value: unknown) => typeof value === 'string' ? value : ''
+
+// Use position as an opaque selector within this immutable version. Published files may
+// have missing or duplicate diagram IDs. Never spread a stored object into a tool result.
+function diagrams(record: ShareRecord) {
+  return modelsOf(JSON.parse(record.diagramJson!)).map(({ name, model }, index) => {
+    const { nodes, edges } = fieldsOf(model)
+    const blocks = listOf(nodes).flatMap(({ id, type, name }) =>
+      text(id) && text(type) && type !== 'note' ? [{ id: text(id), type: text(type), name: text(name) }] : [])
+    const ids = new Set(blocks.map(block => block.id))
+    const connections = listOf(edges).flatMap(({ id, from, to, label }) =>
+      ids.has(text(from)) && ids.has(text(to)) ? [{ id: text(id), from: text(from), to: text(to), label: text(label) }] : [])
+    return { id: String(index), name: text(name) || 'Diagram ' + (index + 1), blocks, connections }
+  })
+}
+
+function owned(link: ShareSummary, uid: string, at: number) {
+  return link.mode === 'team' && link.ownerUid === uid && link.expiresAt.getTime() > at && mayRead(link, uid)
+}
+
+function eligible(link: ShareSummary, who: Who, at: number) {
+  return owned(link, who.uid, at) && matchesTeam(link, who, at) && signInIsFresh(who, at)
+}
+
+const revision = (record: ShareRecord) => JSON.stringify([record.ownershipEpoch ?? 0, record.access?.revision ?? ''])
+
+export async function selected(store: ShareStore, grant: Selection, at: number) {
+  const record = await store.get(grant.link)
+  if (!record?.diagramJson || !owned(record, grant.owner, at) || revision(record) !== grant.revision
+      || record.createdAt.getTime() !== grant.createdAt || (record.version ?? 1) !== grant.version) return null
+  const diagram = diagrams(record).find(candidate => candidate.id === grant.diagram)
+  return diagram && { name: diagram.name, blocks: diagram.blocks, connections: diagram.connections }
+}
+
+export async function consent(request: Request, url: URL, env: Env, allowed: Allowed, context: Context) {
+  const { db, at } = context
+  const store = env.RECORDS!
+  if (allowed?.origin !== editor) return reply(403, null)
+  const who = await signInForTeam(request, env, at)
+  if (!who || who === 'refused') return reply(401, allowed, { error: 'sign-in' })
+  const doc = ownerGrant(db, who.uid)
+  const post = request.method === 'POST'
+  if (post && url.pathname === '/mcp/revoke') {
+    await doc.delete()
+    return reply(200, allowed, { ok: true })
+  }
+  if (request.method === 'GET' && url.pathname === '/mcp/choices') {
+    const links = (await store.listFor(who.uid)).filter(link => eligible(link, who, at)).map(({ id, title }) => ({ id, title }))
+    const grant = await connection(db, who.uid, at)
+    const active = grant && links.some(({ id }) => id === grant.link) && await selected(store, grant, at)
+    return reply(200, allowed, { links, active: Boolean(active) })
+  }
+  const list = request.method === 'GET' && url.pathname === '/mcp/diagrams'
+  if (!list && !(post && url.pathname === '/mcp/approve')) return reply(405, allowed)
+  const body = post ? await jsonOf(request) : {}
+  const link = text(list ? url.searchParams.get('link') : body.link)
+  const record = SHARE_ID.test(link) && await store.get(link)
+  if (!record || !record.diagramJson || !eligible(record, who, at)) return reply(404, allowed, { error: 'link' })
+  const version = record.version ?? 1
+  const createdAt = record.createdAt.getTime()
+  const choices = diagrams(record)
+  if (list) {
+    return reply(200, allowed, { link, version, createdAt, diagrams: choices.map(({ id, name, blocks, connections }) =>
+      ({ id, name, blocks: blocks.length, connections: connections.length })) })
+  }
+  if (version !== body.version || createdAt !== body.createdAt || !choices.some(({ id }) => id === body.diagram)) {
+    return reply(409, allowed, { error: 'changed' })
+  }
+  const selection = { owner: who.uid, link, version, createdAt, diagram: text(body.diagram), revision: revision(record) }
+  const deadline = Math.min(record.expiresAt.getTime(), who.authTime! * 1000 + TEAM_SESSION_MS)
+  const redirect = await approve(text(body.request), selection, context, deadline)
+  return redirect ? reply(200, allowed, { redirect }) : reply(400, allowed, { error: 'request' })
+}
