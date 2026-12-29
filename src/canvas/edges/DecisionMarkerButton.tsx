@@ -1,7 +1,35 @@
-import { useDecisionPopover } from '../decisionPopoverState.ts'
+import type { ReactFlowInstance } from '@xyflow/react'
+import { useEffect } from 'react'
+import { narrowWindow } from '../../state/layout.ts'
+import { cameraTime } from '../../state/playback.ts'
+import { useDiagram } from '../../state/store.ts'
+import { useUi } from '../../state/ui.ts'
 import type { DecisionEdgeKind } from '../decisionEdgeStatus.ts'
 import { decisionMarkerPoint, pairedMarkerHitRadius } from '../decisionMarkerSpot.ts'
+import { useDecisionPopover } from '../decisionPopoverState.ts'
 import type { Route } from '../routing.ts'
+import './decision-marker.css'
+
+/** Keeps the saved Return-to-connection target valid and restores edge + viewport when requested. */
+export function DecisionReturnSync({ flow }: { flow: ReactFlowInstance }) {
+  const edgeReturn = useDecisionPopover((state) => state.edgeReturn)
+  const edges = useDiagram((state) => state.model.edges)
+  useEffect(() => {
+    if (!edgeReturn) return
+    const matches = edges.some((edge) => edge.id === edgeReturn.edgeId && edge.from === edgeReturn.from && edge.to === edgeReturn.to)
+    if (!matches) useDecisionPopover.getState().setReturn(null)
+  }, [edgeReturn, edges])
+  useEffect(() => {
+    if (!edgeReturn?.requested) return
+    const target = edgeReturn
+    useDecisionPopover.getState().setReturn(null)
+    if (!useDiagram.getState().model.edges.some((edge) => edge.id === target.edgeId && edge.from === target.from && edge.to === target.to)) return
+    useUi.getState().select({ edges: [target.edgeId] }, { keepTab: true })
+    if (narrowWindow()) useUi.setState({ panelOpen: false })
+    void flow.setViewport(target.viewport, { duration: cameraTime(200) })
+  }, [edgeReturn, flow])
+  return null
+}
 
 /** Quiet SVG marker button loaded lazily with bound-decision checks so FlowEdge stays small at startup (#1125). */
 export function DecisionMarkerButton({

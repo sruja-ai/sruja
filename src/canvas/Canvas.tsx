@@ -71,6 +71,7 @@ const edgeTypes = { flow: FlowEdge }
 const SnapGuides = lazyPart(() => import('./SnapGuides.tsx').then((part) => ({ default: part.SnapGuides })))
 const SelectionBar = lazyPart(() => import('./SelectionBar.tsx').then((part) => ({ default: part.SelectionBar })))
 const DecisionPopover = lazyPart(() => import('./DecisionPopover.tsx').then((part) => ({ default: part.DecisionPopover })))
+const DecisionReturnSync = lazyPart(() => import('./edges/DecisionMarkerButton.tsx').then((part) => ({ default: part.DecisionReturnSync })))
 
 export type CanvasProps = {
   /** Where the view was left last time, if it was saved. */
@@ -380,8 +381,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       {recording && <RecordingBanner />}
       {comparisonShown && <ComparisonBanner shown={comparisonShown} marks={comparison} />}
       {/* The questions of a badge are listed beside it, over everything on the canvas. A talk shows the diagram and nothing else. */}
-      {!presenting && <QuestionTip />}
-      {!presenting && hasDecisionPopover && <Suspense fallback={null}><DecisionPopover getViewport={flow.getViewport} /></Suspense>}
+      {!presenting && <QuestionTip />}{!presenting && hasDecisionPopover && <Suspense fallback={null}><DecisionPopover getViewport={flow.getViewport} /></Suspense>}{!presenting && Boolean(model.decisionBindings) && <Suspense fallback={null}><DecisionReturnSync flow={flow} /></Suspense>}
       {/* What the tool in use does next, floating over the canvas: the line under it keeps its one row. */}
       {presenting ? null : <ToolHint />}
       {/* A first fit stopped by the readable floor says so, and offers the whole drawing. A talk shows the diagram and nothing else. */}

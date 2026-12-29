@@ -838,64 +838,6 @@
   fill: var(--on-high);
 }
 
-/* Quiet edge markers for bound database access decisions (#1125). Shape + symbol + color. */
-.link__decision-marker {
-  pointer-events: all;
-  cursor: pointer;
-  outline: none;
-}
-
-.link__decision-marker:focus-visible .link__decision-ring {
-  stroke: var(--accent);
-  stroke-width: 2;
-}
-
-.link__decision-ring {
-  fill: var(--canvas);
-}
-
-.link__decision-shape {
-  stroke-width: 1.5;
-}
-
-.link__decision-marker.is-violated .link__decision-shape {
-  fill: var(--high-soft, var(--warn-soft));
-  stroke: var(--high);
-}
-
-.link__decision-marker.is-violated text {
-  fill: var(--high);
-}
-
-.link__decision-marker.is-unknown .link__decision-shape {
-  fill: var(--warn-soft);
-  stroke: var(--warn);
-}
-
-.link__decision-marker.is-unknown text {
-  fill: var(--warn);
-}
-
-.link__decision-marker.is-allowed .link__decision-shape {
-  fill: var(--canvas);
-  stroke: var(--ink-500);
-}
-
-.link__decision-marker.is-allowed text {
-  fill: var(--ink-700);
-}
-
-.link__decision-marker text {
-  font-family: inherit;
-  font-size: 11px;
-  font-weight: var(--weight-bold);
-  text-anchor: middle;
-  dominant-baseline: central;
-  pointer-events: none;
-  -webkit-user-select: none;
-  user-select: none;
-}
-
 
 @container (height < 300px) {
   .canvas:has(> .canvas-blocks) .react-flow__controls {

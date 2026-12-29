@@ -16,27 +16,12 @@ import { blockFocusOf, fadesOutsideBlockFocus } from './blockFocus.ts'
 import { comparisonMarks } from './comparisonMarks.ts'
 import type { DecisionEdgeMarker } from './decisionEdgeStatus.ts'
 
-type DecisionMarkerModule = {
-  decisionCheckOf: typeof import('../rules/decisionCheck.ts').decisionCheckOf
-  decisionEdgeMarkersOf: typeof import('./decisionEdgeStatus.ts').decisionEdgeMarkersOf
-  Button: import('react').ComponentType<never>
-}
+type DecisionMarkerModule = typeof import('./edges/decisionMarkersLoader.ts')
 let loadedDecisionMarkers: DecisionMarkerModule | null = null
 let loadingDecisionMarkers: Promise<DecisionMarkerModule> | null = null
 function loadDecisionMarkers(): Promise<DecisionMarkerModule> {
   if (loadedDecisionMarkers) return Promise.resolve(loadedDecisionMarkers)
-  loadingDecisionMarkers ??= Promise.all([
-    import('../rules/decisionCheck.ts'),
-    import('./decisionEdgeStatus.ts'),
-    import('./edges/DecisionMarkerButton.tsx'),
-  ]).then(([checkMod, markerMod, btnMod]) => {
-    loadedDecisionMarkers = {
-      decisionCheckOf: checkMod.decisionCheckOf,
-      decisionEdgeMarkersOf: markerMod.decisionEdgeMarkersOf,
-      Button: btnMod.DecisionMarkerButton as import('react').ComponentType<never>,
-    }
-    return loadedDecisionMarkers
-  })
+  loadingDecisionMarkers ??= import('./edges/decisionMarkersLoader.ts').then((mod) => (loadedDecisionMarkers = mod))
   return loadingDecisionMarkers
 }
 import { badgeReachesOf, routesOf } from './routing.ts'
@@ -161,11 +146,8 @@ export function useDrawnDiagram(zoomedOut = false) {
   }, [hasBindings, markerMod])
   const decisionMarkers = useMemo((): ReadonlyMap<string, DecisionEdgeMarker> | undefined => {
     if (presenting || !hasBindings || !markerMod) return undefined
-    const raw = markerMod.decisionEdgeMarkersOf(model, markerMod.decisionCheckOf(model, '', packs), packs)
-    if (raw.size === 0) return undefined
-    const map = new Map<string, DecisionEdgeMarker>()
-    for (const [id, marker] of raw) map.set(id, { ...marker, Button: markerMod.Button })
-    return map
+    const map = markerMod.buildDecisionMarkers(model, packs)
+    return map.size > 0 ? map : undefined
   }, [presenting, hasBindings, markerMod, model, packs])
   // The connections with an open question about them carry a badge for it, as a block does, so the router finds each a place.
   const askedLinks = useMemo(() => new Set(asked.map((finding) => finding.targetId)), [asked])
