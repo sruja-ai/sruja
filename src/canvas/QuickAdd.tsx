@@ -15,7 +15,7 @@ import { defaultFrameSpot } from './defaultFrameSpot.ts'
 import { besideBlock, clearAt } from '../model/overlaps.ts'
 import { iconOf, paletteEntry, searchPalette, suggestionsFor } from '../packs/resolve.ts'
 import { useCatalogueHeight, useQuickAddPointer } from './useQuickAddPointer.ts'
-import { showAdded } from './focus.ts'
+import { centreOfView, showAdded } from './focus.ts'
 import { useT } from '../i18n/useT.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -267,8 +267,7 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
             initialQuery={query}
             onPickType={choose}
             pickingType={returnToName}
-            placeAt={request.placeAt}
-            preferFrame={request.preferFrame}
+            placeAt={request.placeAt ?? centreOfView(flow)}
             connectFrom={joinsId}
             onDragStateChange={onPaletteDragState}
             onBeforeAdd={() => {

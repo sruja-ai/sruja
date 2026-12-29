@@ -1,14 +1,9 @@
 import { PaletteItem, StarterItem } from './PaletteItems.tsx'
 import { ArrowLeft, Search, X } from 'lucide-react'
-import { useReactFlow } from '@xyflow/react'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { DragEvent, KeyboardEvent } from 'react'
-import { centreOfView, showAdded } from '../canvas/focus.ts'
-import { startSizeOf } from '../model/blockText.ts'
 import { isGroup } from '../model/groups.ts'
 import type { Point } from '../model/ops.ts'
-import { defaultFrameSpot } from '../canvas/defaultFrameSpot.ts'
-import { besideBlock, clearAt } from '../model/overlaps.ts'
 import { groupPalette, paletteEntry, searchPalette, startersOf, suggestionsFor } from '../packs/resolve.ts'
 import type { Offered } from '../packs/resolve.ts'
 import type { PaletteEntry, Starter } from '../packs/types.ts'
@@ -23,7 +18,7 @@ export type PaletteProps = {
   /** Initial search query carried over when switching from QuickAdd compact search. */
   initialQuery?: string
   /** QuickAdd collects the name and type before committing the block. */
-  onPickType?: (type: string, beside?: string) => void
+  onPickType: (type: string, beside?: string) => void
   pickingType?: boolean
   /** Called when an item is inserted or dropped, or when the browse popover is dismissed. */
   onClose?: () => void
@@ -34,8 +29,7 @@ export type PaletteProps = {
   /** Called when dragging a block starts or ends so the host popover can fade for drop-through. */
   onDragStateChange?: (dragging: boolean) => void
   /** Preferred canvas position (in canvas units) for additions made from this browser. */
-  placeAt?: Point
-  preferFrame?: boolean
+  placeAt: Point
   /** Optional hook run before adding a block (e.g. leaving view-only mode from EmptyCanvas). */
   onBeforeAdd?: () => void
   /** Optional block to join additions to when opened from a connected QuickAdd request. */
@@ -45,7 +39,7 @@ export type PaletteProps = {
 /**
  * Full categorized block catalogue browser: starters, category groups, recently used blocks,
  * likely-next suggestions for the selected block, search, and packs shortcut. Rendered as a
- * popover inside QuickAdd (and usable standalone with no required props).
+ * popover inside QuickAdd. Only a complete starter can be placed without a name draft.
  */
 export function Palette({
   initialQuery = '',
@@ -56,16 +50,15 @@ export function Palette({
   onBack,
   onDragStateChange,
   onBeforeAdd,
-  preferFrame,
   placeAt,
   connectFrom,
-}: PaletteProps = {}) {
+}: PaletteProps) {
   const t = useT()
   const packs = useDiagram((state) => state.packs)
   const model = useDiagram((state) => state.model)
   const recent = useUi((state) => state.recent)
   const selected = useUi((state) => state.selected.nodes)
-  const flow = useReactFlow()
+
   const list = useRef<HTMLElement>(null)
   const header = useRef<HTMLElement>(null)
   const [query, setQuery] = useState(initialQuery)
@@ -102,47 +95,11 @@ export function Palette({
 
   const packNames = packs.map((pack) => pack.name).join(', ')
 
-  const add = (type: string) => {
-    if (onPickType) return onPickType(type)
-    const current = useDiagram.getState().model
-    const size = startSizeOf(current, packs, type)
-    const inside = preferFrame ? defaultFrameSpot(current, size, connectFrom) : undefined
-    const at = inside ?? (connectFrom
-      ? besideBlock(current, connectFrom, type, packs)
-      : (() => {
-          const middle = placeAt ?? centreOfView(flow)
-          return clearAt(current, { x: middle.x - size.w / 2, y: middle.y - size.h / 2 }, size)
-        })())
-    if (!at) {
-      onClose?.()
-      return
-    }
-    onBeforeAdd?.()
-    const id = useDiagram.getState().addBlock(type, at, connectFrom)
-    showAdded(flow, id, inside !== undefined)
-    useUi.getState().select({ nodes: [id] })
-    useUi.getState().noteUsed(type)
-    onClose?.()
-  }
-
-  // A block that usually comes after the selected one lands beside it and joined to it.
-  const addBeside = (type: string) => {
-    if (onPickType) return onPickType(type, selected[0])
-    const current = useDiagram.getState().model
-    const inside = preferFrame ? defaultFrameSpot(current, startSizeOf(current, packs, type), selected[0]) : undefined
-    const at = inside ?? besideBlock(current, selected[0] ?? '', type, packs)
-    if (!at) return add(type)
-    onBeforeAdd?.()
-    const id = useDiagram.getState().addBlock(type, at, selected[0])
-    showAdded(flow, id, inside !== undefined)
-    useUi.getState().select({ nodes: [id] })
-    useUi.getState().noteUsed(type)
-    onClose?.()
-  }
-
+  const add = (type: string) => onPickType(type, connectFrom)
+  const addBeside = (type: string) => onPickType(type, selected[0])
   const addStarter = (starter: Offered<Starter>) => {
     onBeforeAdd?.()
-    dropIn(starter, placeAt ?? centreOfView(flow))
+    dropIn(starter, placeAt)
     onClose?.()
   }
 
