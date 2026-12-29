@@ -20,7 +20,7 @@
 
 ![Sruja highlights the Orders to Payments connection. Changing Retries from 2 to 0 clears the stacked retries question.](docs/images/review-demo.gif)
 
-Choose **Try a review** on an empty canvas to open the **Orders system example**, or paste a Mermaid flowchart.
+Paste a Mermaid flowchart, **import a file** you already have, or choose **Try a review** for the **Orders system example** shown here.
 Select a question in **Review** to find the block or connection it concerns. Change a setting and the review updates as you draw.
 
 ## What is Sruja?
@@ -108,7 +108,7 @@ The same review the browser makes can run on diagram files without a browser. Th
   ```
 
   The first reintroduces the incident, adds `core-retry-amplification@e2:violated`, and exits **1**. The second applies the repair, settles both questions, and exits **0**. The ownership question is advisory; only the retry invariant blocks. The gate checks diagram changes, not deployed services. [Walk through the same repair in the editor, CLI and MCP](docs/retry-walkthrough.md).
-- **`npm run compare -- --base a.json --head b.json`** — the summary. Two single diagrams, the core pack only. Advisory: it exits **0** even with findings. `--fail-on "rule:target"` exits **1** only for a named finding that is new since the base (note the colon: this tool writes the key differently from the gate). Exit **2** when a file cannot be read. A finding from another pack is not in it. [docs/cli.md](docs/cli.md) documents the CLI's review, which covers every pack, policies and files of several diagrams.
+- **`npm run compare -- --base a.json --head b.json`** — the summary. Two single diagrams, the core pack only. Advisory: it exits **0** even with findings. `--fail-on "rule:target"` exits **1** only for a named finding that is new since the base (note the colon: this tool writes the key differently from the gate). Exit **2** when a file cannot be read. A finding from another pack is not in it. [docs/cli.md](docs/cli.md) documents the CLI's review, which covers all bundled packs, policies and files of several diagrams.
 - **`npm run cli -- architecture-check origin/main`** — the report a pull request can carry. It scans the `*.json` files that changed since the merge base, a file of several diagrams by name. Exit **0** with differences, **1** when a drawing that was readable no longer is (or, with `--project`, the HEAD project is invalid), **2** when it cannot run. The current command also appends an advisory summary of source changes when no diagram changed. To run it as an optional pull-request check, copy [docs/architecture-check.example.yml](docs/architecture-check.example.yml) to `.github/workflows/architecture-check.yml`: it runs on pull requests that change a JSON file, pins a commit of the CLI (which may predate that summary), needs only read permission, and writes the report to the job summary. To move to a newer release, change the pinned commit to the one its release tag names; delete the file to remove the check.
 - **This repository's own gate.** [`.github/workflows/architecture-gate.yml`](.github/workflows/architecture-gate.yml) runs `sruja diff --gate` on each changed JSON diagram under `examples/` (except `payments-platform.json`; deletions are skipped), checks that a new example parses with `questions`, and reports `sruja freshness` where a saved review exists. The commands and exit codes are in [docs/cli.md](docs/cli.md).
 
