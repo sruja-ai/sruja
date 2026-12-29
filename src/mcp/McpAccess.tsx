@@ -141,7 +141,7 @@ function Account({ user, auth, approval, deny, lock }: AccountProps) {
       {approval && choices && !problem && (
         <>
           {(!scopes || scopes.includes('draft:create')) && <>
-            <label><span><input type="checkbox" checked={drafts} disabled={busy || signingOut} onChange={event => setDrafts(event.target.checked)} /> Create private drafts</span></label>
+            <label><span><input id="allow-drafts" type="checkbox" checked={drafts} disabled={busy || signingOut} onChange={event => setDrafts(event.target.checked)} /> Create private drafts</span></label>
             <p>Start without a published diagram. Sruja keeps each draft for up to 24 hours of access. Only you can open it. The tool cannot publish or approve it.</p>
           </>}
           <p>Approval replaces any previous MCP connection for this account.</p>

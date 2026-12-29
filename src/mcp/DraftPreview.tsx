@@ -56,7 +56,7 @@ export function SampleDraft({ open }: { open: OpenDraft }) {
   const [copied, setCopied] = useState(false)
   const [manual, setManual] = useState(false)
   const [invitation, setInvitation] = useState<AbortController>()
-  const [failed, setFailed] = useState(false)
+  const [unavailable, setUnavailable] = useState(false)
   const api = browserDraftApi()
   useEffect(() => {
     if (!invitation || !api) return
@@ -66,7 +66,7 @@ export function SampleDraft({ open }: { open: OpenDraft }) {
       setText(JSON.stringify(value))
       stop()
     }).catch(() => {
-      if (!invitation.signal.aborted) { setFailed(true); stop() }
+      if (!invitation.signal.aborted) { setUnavailable(true); stop() }
     })
     return () => { window.removeEventListener('pagehide', stop); invitation.abort() }
   }, [api, invitation])
@@ -74,11 +74,11 @@ export function SampleDraft({ open }: { open: OpenDraft }) {
   return <>
     <h1>Try an AI draft</h1>
     <p>Preview a design without signing in. Try the order receipt example or use a browser agent that supports WebMCP.</p>
-    {api && !failed && <button type="button" className="button button--primary" onClick={() => setInvitation(invitation ? undefined : new AbortController())}>
+    {api && !unavailable && <button type="button" className="button button--primary" onClick={() => setInvitation(invitation ? undefined : new AbortController())}>
       {invitation ? 'Stop waiting for a draft' : 'Allow one browser agent draft'}
     </button>}
     {invitation && <p role="status">Ask your browser agent to draw a system in Sruja. It can send one preview and cannot read your library.</p>}
-    {failed && <p role="alert">Browser agent unavailable. Try the sample below.</p>}
+    {unavailable && <p role="alert">Browser agent unavailable. Try the sample below.</p>}
     <div className="mcp-actions">
       <button type="button" className="button" onClick={() => setText(JSON.stringify(example, null, 2))}>Use sample</button>
     </div>
@@ -88,8 +88,8 @@ export function SampleDraft({ open }: { open: OpenDraft }) {
       <button type="button" className="button" onClick={async () => {
         try { await navigator.clipboard.writeText(prompt); setCopied(true) } catch { setManual(true) }
       }}>{copied ? 'Prompt copied' : 'Copy prompt'}</button>
-    {manual && <textarea aria-label="Prompt to copy" readOnly value={prompt} onFocus={event => event.target.select()} />}
-    <label>AI reply<textarea rows={5} placeholder="Paste JSON here" value={text} onChange={event => setText(event.target.value)} /></label>
+    {manual && <textarea id="draft-prompt" aria-label="Prompt to copy" readOnly value={prompt} onFocus={event => event.target.select()} />}
+    <label>AI reply<textarea id="draft-reply" rows={5} placeholder="Paste JSON here" value={text} onChange={event => setText(event.target.value)} /></label>
     {text.trim() && !draft && <p role="alert">Check the JSON, block types and connection IDs against the sample. Keep the reply under 16,384 characters.</p>}
     </details>
     {draft && <Preview draft={draft} open={open} />}
@@ -131,15 +131,15 @@ export function PrivateDraft({ id, open }: { id: string; open: OpenDraft }) {
 
 export function TemporaryDraft({ id, open }: { id: string; open: OpenDraft }) {
   const [draft, setDraft] = useState<HostedDraft>()
-  const [failed, setFailed] = useState(false)
+  const [unavailable, setUnavailable] = useState(false)
   useEffect(() => {
     let live = true
-    void temporaryPreview(id).then(value => { if (live) setDraft(value) }, () => { if (live) setFailed(true) })
+    void temporaryPreview(id).then(value => { if (live) setDraft(value) }, () => { if (live) setUnavailable(true) })
     return () => { live = false }
   }, [id])
   return <>
     <h1>Review your temporary draft</h1>
-    {failed ? <p role="alert">This draft is unavailable. Open the original link in the browser profile that started the session, within 15 minutes.</p>
+    {unavailable ? <p role="alert">This draft is unavailable. Open the original link in the browser profile that started the session, within 15 minutes.</p>
       : draft ? <Preview draft={draft} open={open} /> : <p role="status">Opening draft…</p>}
     <p><a href="?mcp=1">Manage session</a></p>
   </>

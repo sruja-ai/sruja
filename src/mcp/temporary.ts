@@ -1,3 +1,4 @@
+import { pageStorage } from '../io/storage.ts'
 import { shareServiceAddress } from '../io/shareRequest.ts'
 import { approvedRedirect, type Approval } from './request.ts'
 import { validDraft } from '../io/hostedDraft.ts'
@@ -12,9 +13,9 @@ function valid(value: Partial<Session>): value is Session {
 
 export function activeTemporarySession(): Session | null {
   try {
-    const session = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
+    const session = JSON.parse(pageStorage().getItem(storageKey) ?? 'null')
     if (session && valid(session)) return session
-    localStorage.removeItem(storageKey)
+    pageStorage().removeItem(storageKey)
   } catch { /* No persistent storage. The temporary session cannot be started. */ }
   return null
 }
@@ -34,7 +35,7 @@ export async function startTemporarySession(approval: Approval, proof: string) {
   const result = await post('', { request: approval.request, proof })
   const url = approvedRedirect(approval, result.redirect, new URL(shareServiceAddress()).origin)
   if (!url || !valid(result) || activeTemporarySession()) throw new Error('Invalid session')
-  localStorage.setItem(storageKey, JSON.stringify({ key: result.key, until: result.until }))
+  pageStorage().setItem(storageKey, JSON.stringify({ key: result.key, until: result.until }))
   return url
 }
 
@@ -42,7 +43,7 @@ export async function stopTemporarySession() {
   const session = activeTemporarySession()
   if (session) {
     await post('/stop', { key: session.key })
-    if (activeTemporarySession()?.key === session.key) localStorage.removeItem(storageKey)
+    if (activeTemporarySession()?.key === session.key) pageStorage().removeItem(storageKey)
   }
 }
 

@@ -27,7 +27,7 @@ function reference(label: string, address: string) {
   return { label, url: result.url }
 }
 
-// Place each layer after its predecessors. Break cycles in input order so every pass makes progress.
+// Place each layer after its predecessors. Break cycles in input order so each iteration makes progress.
 function arrange(model: Model, top: number) {
   const remaining = new Set(model.nodes.map(node => node.id))
   let x = 0
