@@ -80,7 +80,7 @@ beforeEach(() => {
   useDiagram.setState(createInitialState(), true)
   useDiagrams.setState(createDiagramsState(), true)
   useDiagramStorage(keptStorage())
-  useWalkthrough.setState({ at: null, sampleId: null, sampleRefused: false })
+  useWalkthrough.setState({ at: null, sampleId: null, sampleRefused: false, askedFor: false, openedSample: null })
   useUi.setState({ tips: false, presenting: null, panelOpen: true, tab: 'review', reviewField: undefined, selected: { nodes: [], edges: [] }, reviewFocus: null, viewOnly: false, morePage: null })
   vi.stubGlobal('HTMLElement', class {})
   vi.stubGlobal('requestAnimationFrame', (run: (time: number) => void) => {
@@ -135,7 +135,7 @@ describe('the walkthrough in the language of the screen', () => {
   it('says its offer, its buttons and its steps in Spanish, with the one and the many told apart', async () => {
     installCatalog('es', esMessages)
     useLocale.setState({ locale: 'es' })
-    await useDiagram.getState().open(sample)
+    await openSample()
     useUi.setState({ tips: true })
 
     const offered = words(panel.draw())
@@ -152,10 +152,16 @@ describe('the walkthrough in the language of the screen', () => {
   })
 })
 
+/** The sample open as the app opens it: loaded as a sample, so the walkthrough's bar knows it by its id. */
+async function openSample(): Promise<void> {
+  await useDiagram.getState().open(sample)
+  useWalkthrough.getState().noteSample(useDiagrams.getState().id)
+}
+
 describe('the offer of the walkthrough', () => {
-  // The first screen carries the offer itself (canvas/EmptyCanvas.tsx); the bar offers only over the sample.
+  // The first screen carries the offer itself (canvas/EmptyCanvas.tsx); the bar offers over a sample, told by its id.
   it('is shown on a first visit over the sample, and opens nothing until it is chosen', async () => {
-    await useDiagram.getState().open(sample)
+    await openSample()
     useUi.setState({ tips: true })
 
     const said = words(panel.draw())
@@ -170,7 +176,7 @@ describe('the offer of the walkthrough', () => {
     useUi.setState({ tips: true })
     expect(panel.draw()).toBe('')
 
-    await useDiagram.getState().open(sample)
+    await openSample()
     expect(panel.draw()).toContain('class="button button--primary walkthrough__action"')
   })
 
@@ -180,8 +186,33 @@ describe('the offer of the walkthrough', () => {
     expect(panel.draw()).toBe('')
   })
 
-  it('is not shown on a returning visit, nor while a talk is on', async () => {
+  // The bar tells the sample by the diagram opened as one, never by reading names: the sample's own drawing, merely opened, is the person's.
+  it('is not shown over the sample’s drawing opened as a diagram of the person’s own, even with the sample’s names in it', async () => {
+    useUi.setState({ tips: true })
     await useDiagram.getState().open(sample)
+    expect(panel.draw()).toBe('')
+
+    useWalkthrough.getState().noteSample(useDiagrams.getState().id)
+    expect(words(panel.draw())).toContain('Take the walkthrough')
+  })
+
+  it('offers again over a diagram of the person’s own when asked for from More, until Not now', async () => {
+    useUi.setState({ tips: true })
+    await useDiagram.getState().open(model([node('svc1', 'service')]))
+    expect(panel.draw()).toBe('')
+
+    useWalkthrough.getState().ask()
+    const said = words(panel.draw())
+    expect(said).toContain('Take the walkthrough')
+    expect(said).toContain('Not now')
+
+    panel.click('Not now')
+    expect(panel.draw()).toBe('')
+    expect(useWalkthrough.getState().askedFor).toBe(false)
+  })
+
+  it('is not shown on a returning visit, nor while a talk is on', async () => {
+    await openSample()
     expect(panel.draw()).toBe('')
 
     useUi.setState({ tips: true, presenting: { flowId: 'order', index: 0, away: null } })
@@ -189,7 +220,7 @@ describe('the offer of the walkthrough', () => {
   })
 
   it('goes for good with Not now: kept in the browser, and off the canvas', async () => {
-    await useDiagram.getState().open(sample)
+    await openSample()
     useUi.setState({ tips: true })
     panel.draw()
 
@@ -220,7 +251,7 @@ describe('the walkthrough, chosen', () => {
   // Where the browser keeps nothing, the app cannot open a diagram of its own: the bar says so and stays on its offer.
   it('says where the sample could not be opened, and stays on the offer', async () => {
     useDiagramStorage(noStorage())
-    await useDiagram.getState().open(sample)
+    await openSample()
     useUi.setState({ tips: true })
     panel.draw()
     panel.click('Take the walkthrough')

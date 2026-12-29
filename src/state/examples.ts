@@ -15,6 +15,7 @@ import type { Offered } from '../packs/resolve.ts'
 import type { Example, PackManifest } from '../packs/types.ts'
 import { hasDiagramLink } from './diagramLink.ts'
 import { keptSave, localIdOf, useDiagrams } from './diagrams.ts'
+import { useWalkthrough } from './walkthrough.ts'
 import { useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
 import { tellNotOpened, withInputWatched } from './watchForInput.ts'
@@ -125,7 +126,19 @@ export function openInPlaceOfBlank(): boolean {
  * One from a challenge opens on its Challenge tab; other examples respect the review switch.
  * Once `isHeard` returns true it is refused, since text still in a field would be lost, and a toast says so.
  */
+/** Whether a diagram opened as a sample, for the walkthrough's offer: told by the diagram's id, never by reading its names. */
+function noteOpenedSample(opened: 'in place' | 'new' | 'refused'): void {
+  if (opened !== 'refused') useWalkthrough.getState().noteSample(useDiagrams.getState().id)
+}
+
 export async function openExample(sample: Pick<Sample, 'name' | 'model'> & { id?: string; others?: readonly ExampleBundleEntry[] }, isHeard: () => boolean = () => false): Promise<'in place' | 'new' | 'refused'> {
+  const opened = await openOpened(sample, isHeard)
+  noteOpenedSample(opened)
+  return opened
+}
+
+/** Opens a drawing the way an example opens; a system described or deployed in words goes through here, so it is no sample. */
+async function openOpened(sample: Pick<Sample, 'name' | 'model'> & { id?: string; others?: readonly ExampleBundleEntry[] }, isHeard: () => boolean = () => false): Promise<'in place' | 'new' | 'refused'> {
   const diagrams = useDiagrams.getState()
   const inPlace = openInPlaceOfBlank()
 
@@ -163,7 +176,7 @@ export function openDescribed(outline: string, overrides: readonly string[] = []
     const built = systemFromOutline(outline, [core], overrides, interactions)
     if (!built.ok) throw new Error(built.trouble)
     const tidied = await tidyDiagram(built.model)
-    return openExample({ name: name?.trim() || 'Described system', model: tidied }, isHeard)
+    return openOpened({ name: name?.trim() || 'Described system', model: tidied }, isHeard)
   })
 }
 
@@ -178,7 +191,7 @@ export function openDescribedMermaid(text: string, overrides: readonly string[] 
     const built = systemFromMermaid(text, [core], overrides)
     if (!built.ok) throw new Error(built.trouble)
     const tidied = await tidyDiagram(built.model)
-    return openExample({ name: name?.trim() || 'Described system', model: tidied }, isHeard)
+    return openOpened({ name: name?.trim() || 'Described system', model: tidied }, isHeard)
   })
 }
 
@@ -195,7 +208,7 @@ export function openDescribedDeployed(text: string, filename = '', name?: string
     if (!read.ok) throw new Error(read.error)
     const tidied = await tidyDiagram(read.model)
     const stem = filename.replace(/\.[^.]+$/, '').trim()
-    const opened = await openExample({ name: name?.trim() || stem || 'Deployed system', model: tidied }, isHeard)
+    const opened = await openOpened({ name: name?.trim() || stem || 'Deployed system', model: tidied }, isHeard)
     if (opened === 'refused') return 'refused'
     // What the reader left out is said once the drawing is on screen: said earlier, the messages of the diagram gone before would take them.
     for (const warning of [...read.warnings, connectionsToCheck(read.model)]) useUi.getState().toast('info', warning)

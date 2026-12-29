@@ -54,7 +54,7 @@ describe('the empty canvas', () => {
     useDiagram.setState(createInitialState(), true)
     await useDiagram.getState().open(model([]))
     useUi.setState({ paletteOpen: true, tips: false })
-    useWalkthrough.setState({ sampleRefused: false })
+    useWalkthrough.setState({ sampleRefused: false, at: null })
     useDiagramStorage(storage)
     useDiagrams.setState(createDiagramsState(), true)
     keepSystem()
@@ -78,15 +78,22 @@ describe('the empty canvas', () => {
     expect(more).not.toContain('Show diagrams')
   })
 
-  it('offers the guided walkthrough on the first screen only while the offer is on show, and never beside a refusal the bar already explains', () => {
+  it('offers the guided walkthrough on the first screen only while the offer is on show and the walkthrough idle, and never beside a refusal the bar already explains', () => {
     useUi.setState({ tips: false })
     expect(draw()).not.toContain('Take the walkthrough')
     expect(draw()).toContain('Orders example')
+    // The caption then names the sample alone, and promises no guided route.
+    expect(draw()).toContain(translate('en', 'walkthrough.sampleOnly'))
+    expect(draw()).not.toContain(translate('en', 'walkthrough.offer'))
 
     useUi.setState({ tips: true })
     expect(draw()).toContain('Take the walkthrough')
+    expect(draw()).toContain(translate('en', 'walkthrough.offer'))
 
     useWalkthrough.setState({ sampleRefused: true })
+    expect(draw()).not.toContain('Take the walkthrough')
+
+    useWalkthrough.setState({ sampleRefused: false, at: 0 })
     expect(draw()).not.toContain('Take the walkthrough')
   })
 

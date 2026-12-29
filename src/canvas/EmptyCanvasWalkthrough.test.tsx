@@ -9,6 +9,8 @@ import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { useWalkthrough } from '../state/walkthrough.ts'
 import { WalkthroughBar } from '../panels/WalkthroughBar.tsx'
+import { startWalkthrough } from '../panels/walkthrough.ts'
+import { model } from '../testing/fixtures.ts'
 import { translate } from '../i18n/catalog.ts'
 
 vi.mock('react/jsx-dev-runtime', { spy: true })
@@ -73,7 +75,7 @@ beforeEach(() => {
   useDiagram.setState(createInitialState(), true)
   useDiagrams.setState(createDiagramsState(), true)
   useDiagramStorage(keptStorage())
-  useWalkthrough.setState({ at: null, sampleId: null, sampleRefused: false })
+  useWalkthrough.setState({ at: null, sampleId: null, sampleRefused: false, askedFor: false, openedSample: null })
   useUi.setState({ tips: false, presenting: null, panelOpen: true, tab: 'review', quickAdd: null, describing: false, importing: false })
   vi.stubGlobal('HTMLElement', class {})
   vi.stubGlobal('requestAnimationFrame', (run: (time: number) => void) => {
@@ -151,5 +153,47 @@ describe('the walkthrough’s offer on the first screen', () => {
     expect(useDiagrams.getState().name).toBe('Orders system example')
     expect(useUi.getState().tab).toBe('review')
     expect(drawBar()).toContain('Step 1 of 3')
+  })
+
+  // The refusal is the bar's to explain until Not now: starting a diagram beside it takes nothing away, even when that is cancelled.
+  it('keeps the bar’s refusal on show when a diagram of the person’s own is started from the first screen, and then cancelled', async () => {
+    useDiagramStorage(noStorage())
+    useUi.setState({ tips: true })
+    firstScreen.draw()
+    firstScreen.click('Take the walkthrough')
+    await vi.waitFor(() => expect(useWalkthrough.getState().sampleRefused).toBe(true))
+
+    firstScreen.click('Add a block')
+    expect(useUi.getState().quickAdd?.sketch).toBe(true)
+    expect(putTipsAway).not.toHaveBeenCalled()
+    expect(useWalkthrough.getState().sampleRefused).toBe(true)
+    expect(words(firstScreen.draw())).toContain(translate('en', 'walkthrough.refused'))
+  })
+
+  // The first screen's guided button is gone once the bar says the refusal, so the keys go on from the bar's own button.
+  it('moves the keys to the bar’s own button when the first screen’s guided button is refused', async () => {
+    const focus = vi.fn()
+    vi.mocked(document.querySelector).mockImplementation((selector: string) => (selector === '.walkthrough__action' ? ({ focus } as unknown as Element) : null))
+    useDiagramStorage(noStorage())
+    useUi.setState({ tips: true })
+    firstScreen.draw()
+    firstScreen.click('Take the walkthrough')
+    await vi.waitFor(() => expect(useWalkthrough.getState().sampleRefused).toBe(true))
+
+    await vi.waitFor(() => expect(focus).toHaveBeenCalledOnce())
+  })
+
+  it('shows no guided button, and ends nothing, on a blank diagram while the walkthrough runs elsewhere', async () => {
+    useUi.setState({ tips: true })
+    await startWalkthrough()
+    await vi.waitFor(() => expect(useWalkthrough.getState().at).toBe(0))
+
+    await useDiagram.getState().open(model([]))
+    expect(words(firstScreen.draw())).not.toContain('Take the walkthrough')
+
+    firstScreen.click('Add a block')
+    expect(useUi.getState().quickAdd?.sketch).toBe(true)
+    expect(useWalkthrough.getState().at).toBe(0)
+    expect(putTipsAway).not.toHaveBeenCalled()
   })
 })

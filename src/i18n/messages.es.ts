@@ -84,6 +84,7 @@ export const esMessages: Record<MessageKey, string> = {
 
   'walkthrough.label': 'Recorrido de una primera revisión',
   'walkthrough.offer': '¿Nuevo en Sruja? Mira cómo funciona una revisión: resuelve una pregunta de un ejemplo pequeño, paso a paso. No se abre nada hasta que lo eliges.',
+  'walkthrough.sampleOnly': 'O abre el ejemplo de Orders y sigue su revisión. No se abre nada hasta que lo eliges.',
   'walkthrough.take': 'Hacer el recorrido guiado',
   'walkthrough.notNow': 'Ahora no',
   'walkthrough.refused': 'Este navegador no ha podido abrir el ejemplo, así que el recorrido no puede empezar. Todavía puedes dibujar tu propio diagrama en el lienzo.',

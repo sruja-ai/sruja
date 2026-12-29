@@ -82,6 +82,7 @@ export const enMessages = {
 
   'walkthrough.label': 'Walkthrough of a first review',
   'walkthrough.offer': 'New to Sruja? See how a review works: resolve one question in a small sample, step by step. Nothing opens until you choose it.',
+  'walkthrough.sampleOnly': 'Or open the Orders example and follow its review. Nothing opens until you choose it.',
   'walkthrough.take': 'Take the walkthrough',
   'walkthrough.notNow': 'Not now',
   'walkthrough.refused': 'The sample could not be opened in this browser, so the walkthrough cannot start. You can still draw your own diagram on the canvas.',

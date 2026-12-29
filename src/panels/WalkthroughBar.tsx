@@ -33,14 +33,16 @@ function restoreFocus(back: Element | null): void {
 export function WalkthroughBar() {
   const t = useT()
   const landscape = useLandscapeReview()
-  const model = useDiagram(state => state.model)
-  const hasDrawing = model.nodes.length > 0
-  // The offer stands over a drawing only when that drawing is the sample, told the way the running walkthrough tells it.
-  const overSample = walkthroughConnection(model) !== null
+  const hasDrawing = useDiagram(state => state.model.nodes.length > 0)
+  // The sample, told by the id of the diagram opened as one: the person's own diagram is never read for names.
+  const openId = useDiagrams(state => state.id)
+  const openedSample = useWalkthrough(state => state.openedSample)
+  const overSample = openedSample !== null && openedSample === openId
   const offered = useUi((state) => state.tips)
   const presenting = useUi((state) => state.presenting !== null)
   const at = useWalkthrough((state) => state.at)
   const sampleRefused = useWalkthrough((state) => state.sampleRefused)
+  const askedFor = useWalkthrough((state) => state.askedFor)
   // What had focus before the keys came into the bar, so a dismissal from the keys can send them back there.
   const backTo = useRef<Element | null>(null)
   const dismiss = (event?: MouseEvent<HTMLButtonElement>) => {
@@ -56,8 +58,9 @@ export function WalkthroughBar() {
   if (at === null) {
     // An empty canvas: the first screen carries the offer, so the bar says only when the sample could not be opened.
     if (!hasDrawing && !sampleRefused) return null
-    // A drawing: the offer over the sample alone, put away for good once, and off a short touch screen unless it says an error.
-    if (hasDrawing && (!offered || (landscape && !sampleRefused) || !(overSample || sampleRefused))) return null
+    // A drawing: the offer over the sample, or where it was asked for from More, or after a refusal; put away for good once;
+    // and off a short touch screen unless it says an error.
+    if (hasDrawing && (!offered || (landscape && !sampleRefused) || !(overSample || askedFor || sampleRefused))) return null
   }
   return (
     // The canvas leaves Escape to what is focused inside (canvas/keyboard.ts).
@@ -75,20 +78,20 @@ export function WalkthroughBar() {
         if (event.key === 'Escape') dismiss()
       }}
     >
-      {at === null ? <WalkthroughOffer refused={sampleRefused} dismiss={dismiss} t={t} /> : <WalkthroughStep reached={at} dismiss={dismiss} t={t} />}
+      {at === null ? <WalkthroughOffer refused={sampleRefused} canvasEmpty={!hasDrawing} dismiss={dismiss} t={t} /> : <WalkthroughStep reached={at} dismiss={dismiss} t={t} />}
     </section>
   )
 }
 
 /** The offer: what the walkthrough is, the way to take it, and the way to put it away for good. */
-function WalkthroughOffer({ refused, dismiss, t }: { refused: boolean; dismiss: (event?: MouseEvent<HTMLButtonElement>) => void; t: Translate }) {
-  // On an empty canvas the bar says only that the sample could not be opened: that offer is plain, since the first screen's own buttons are the primary ones there.
-  const isCanvasEmpty = useDiagram((state) => state.model.nodes.length === 0)
+function WalkthroughOffer({ refused, canvasEmpty, dismiss, t }: { refused: boolean; canvasEmpty: boolean; dismiss: (event?: MouseEvent<HTMLButtonElement>) => void; t: Translate }) {
   return (
     <>
-      <p className="walkthrough__text">{refused ? t('walkthrough.refused') : t('walkthrough.offer')}</p>
+      {/* A refusal is said as it arrives, since the first screen's button that was pressed is gone and the keys follow to the bar. */}
+      <p className="walkthrough__text" aria-live={refused ? 'polite' : undefined}>{refused ? t('walkthrough.refused') : t('walkthrough.offer')}</p>
       <div className="tips__end">
-        <button type="button" className={`button${isCanvasEmpty ? '' : ' button--primary'} walkthrough__action`} onClick={() => void startWalkthrough()}>
+        {/* Plain on an empty canvas, where the bar says only that the sample could not be opened and the first screen's own buttons are the primary ones. */}
+        <button type="button" className={`button${canvasEmpty ? '' : ' button--primary'} walkthrough__action`} onClick={() => void startWalkthrough()}>
           {t('walkthrough.take')}
         </button>
         <button type="button" className="button" onClick={dismiss}>

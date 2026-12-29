@@ -102,6 +102,9 @@ export async function startWalkthrough(): Promise<void> {
   const opened = await openExample(orders)
   if (opened === 'refused') {
     useWalkthrough.getState().refuseSample()
+    // The bar now says so, and the keys go on from its own button: where the walkthrough was asked for from the first screen,
+    // the button that was pressed is gone by now.
+    focusWalkthroughAction()
     return
   }
   // On show whatever the width of the window: the questions are what the sample is for.

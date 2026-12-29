@@ -34,9 +34,18 @@ function useUntouchedSystem(): boolean {
   return !hasDiagramLink(id) && isUntouchedSystem({ id, name, model }, { diagrams, systems })
 }
 
-/** Starting a diagram of your own from the first screen puts the walkthrough's offer away for good, so its bar never stands over the first block. */
+/** What the walkthrough's state is, for the first screen: whether its offer may stand here, and may be declined by starting a diagram. */
+function useWalkthroughIdle(): boolean {
+  const at = useWalkthrough(state => state.at)
+  const sampleRefused = useWalkthrough(state => state.sampleRefused)
+  // Idle: no walkthrough running elsewhere, and no refusal for the bar to explain. Neither is touched by starting a diagram.
+  return at === null && !sampleRefused
+}
+
+/** Starting a diagram of your own from the first screen puts the walkthrough's offer away for good, so its bar never stands over the first block. A refusal stays for the bar to explain, and a walkthrough running elsewhere goes on. */
 function declineWalkthrough(): void {
-  if (useUi.getState().tips) putTheWalkthroughAway()
+  const walkthrough = useWalkthrough.getState()
+  if (useUi.getState().tips && walkthrough.at === null && !walkthrough.sampleRefused) putTheWalkthroughAway()
 }
 
 /** Let people try a review without changing how existing diagrams and shared links open. */
@@ -46,7 +55,8 @@ export function EmptyCanvas() {
   const packs = useDiagram(state => state.packs)
   const paletteOpen = useUi(state => state.paletteOpen)
   const offered = useUi(state => state.tips)
-  const sampleRefused = useWalkthrough(state => state.sampleRefused)
+  const walkthroughIdle = useWalkthroughIdle()
+  const guided = offered && walkthroughIdle
   const adding = useUi(state => state.quickAdd !== null)
   const starters = startersOf(packs)
   const untouchedSystem = useUntouchedSystem()
@@ -108,12 +118,13 @@ export function EmptyCanvas() {
             {t('empty.importExisting')}
           </button>
         </div>
-        {/* The offer of a first review stands here, once: guided, and beside it the same sample unguided. The bar above the canvas
-            carries the offer only over the sample itself, or when the sample could not be opened (panels/WalkthroughBar.tsx). */}
+        {/* The offer of a first review stands here, once: guided while it may be taken, and beside it the same sample unguided.
+            The bar above the canvas carries the offer only over a sample, when asked for from More, or when the sample could not
+            be opened (panels/WalkthroughBar.tsx). */}
         <div className="canvas-empty__sample-route">
-          <p className="canvas-empty__sample-caption">{t('walkthrough.offer')}</p>
+          <p className="canvas-empty__sample-caption">{t(guided ? 'walkthrough.offer' : 'walkthrough.sampleOnly')}</p>
           <div className="canvas-empty__sample-actions">
-            {offered && !sampleRefused && (
+            {guided && (
               <button type="button" className="button" onClick={() => void startWalkthrough()}>
                 {t('walkthrough.take')}
               </button>

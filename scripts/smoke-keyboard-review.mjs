@@ -98,7 +98,9 @@ export async function checkKeyboardReview(browser, url) {
       await page.locator('#tab-review:focus').waitFor()
 
       await page.goto(url)
+      // The first action is always enabled; the sample's button waits for the bundled samples, and the walk tabs on to it.
       await page.locator('.canvas-empty__actions button:first-child:enabled').waitFor()
+      await page.locator('.canvas-empty__sample-actions button:not([disabled])').last().waitFor()
       await button('Take the walkthrough').waitFor()
       await press(tab)
       await reach(button('Skip to canvas'), 'skip navigation', 0)
