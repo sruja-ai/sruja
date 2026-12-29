@@ -9,6 +9,7 @@ import { useUi } from '../../state/ui.ts'
 import { useDiagram } from '../../state/store.ts'
 import { NO_FACT, edgeFactState } from '../factState.ts'
 import { pressBadge } from '../focus.ts'
+import { decisionMarkerPoint } from '../decisionEdgeStatus.ts'
 import { finishEditing, focusStays } from '../focusedItem.ts'
 import { WORDS } from '../routing.ts'
 import { trace } from '../routeHelpers.ts'
@@ -51,6 +52,8 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
   const cut = useContext(LinkWords)
   // Whether the questions of the badge are listed beside it just now.
   const listed = useUi((state) => state.questionTip?.target === id)
+  // Whether this edge's decision explanation popover is open just now (#1125).
+  const decisionOpen = useUi((state) => state.decisionPopover?.edgeId === id)
   // How many comments were left beside this connection, for the mark beside its words.
   const comments = useDiagram((state) => (state.model.comments ?? []).filter((comment) => comment.target === id).length)
   const flow = useReactFlow()
@@ -88,6 +91,8 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
   }
   const { d, label, lines, whole, badge } = data.route
   const questions = data.questions
+  const decisionMarker = data.decisionMarker
+  const decisionSpot = decisionMarker ? decisionMarkerPoint(data.route, Boolean(questions && badge)) : null
   // The questions of the badge are listed beside it while the pointer rests on it or the keys hold it.
   // Ignore touch pointerenter so tapping a badge on Safari/iOS goes straight to Review without a stuck hover card.
   const restOn = (event: FocusEvent<SVGGElement> | PointerEvent<SVGGElement>) => {
@@ -298,6 +303,50 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
           <circle className="link__badge-ring" r="11" />
           <circle className="link__badge-disc" r="9" />
           <text>{questions.count}</text>
+        </g>
+      )}
+      {decisionMarker && decisionSpot && (
+        <g
+          className={`link__decision-marker is-${decisionMarker.kind}`}
+          role="button"
+          tabIndex={0}
+          aria-label={decisionMarker.label}
+          aria-expanded={decisionOpen}
+          aria-controls={decisionOpen ? 'decision-popover' : undefined}
+          transform={`translate(${decisionSpot.x} ${decisionSpot.y})`}
+          onClick={(event) => {
+            event.stopPropagation()
+            useUi.getState().openDecisionPopover(id, event.currentTarget)
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              useUi.getState().closeDecisionPopover(id)
+              return
+            }
+            if (event.key !== 'Enter' && event.key !== ' ') return
+            event.preventDefault()
+            event.stopPropagation()
+            useUi.getState().openDecisionPopover(id, event.currentTarget)
+          }}
+        >
+          <circle className="link__badge-hit" r={badgeReach} />
+          <circle className="link__decision-ring" r="11" />
+          {decisionMarker.kind === 'violated' ? (
+            <>
+              <path className="link__decision-shape" d="M0 -9L8.5 7L-8.5 7Z" strokeLinejoin="round" />
+              <text y="2">!</text>
+            </>
+          ) : decisionMarker.kind === 'unknown' ? (
+            <>
+              <path className="link__decision-shape" d="M0 -9L9 0L0 9L-9 0Z" strokeLinejoin="round" />
+              <text>?</text>
+            </>
+          ) : (
+            <>
+              <circle className="link__decision-shape" r="8" />
+              <text>✓</text>
+            </>
+          )}
         </g>
       )}
       {renaming && edge && (

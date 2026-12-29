@@ -208,3 +208,35 @@ describe('interactive edge controls', () => {
     useUi.setState({ viewOnly: false })
   })
 })
+
+describe('quiet decision markers on a connection (#1125)', () => {
+  const withMarker = (decisionMarker: NonNullable<LinkFlowEdge['data']>['decisionMarker']) => {
+    const route: Route = {
+      d: 'M200 32L320 32',
+      points: [{ x: 200, y: 32 }, { x: 320, y: 32 }],
+      label: { x: 230, y: 22, w: 60, h: 20 },
+      lines: ['reads'],
+      whole: true,
+      badge: { x: 270, y: 48, w: 22, h: 22 },
+    }
+    const data: LinkFlowEdge['data'] = { call: 'sync', line: 'smooth', label: 'reads', derived: true, route, questions: null, decisionMarker }
+    return renderToStaticMarkup(<FlowEdge {...({ id: 'ab', data, selected: false } as unknown as EdgeProps<LinkFlowEdge>)} />)
+  }
+
+  it('renders distinct icon shapes, text symbols, and accessible labels for violated, unknown, and allowed markers', () => {
+    const violated = withMarker({ kind: 'violated', count: 1, label: 'Violates a decision. Explain decision conflict.' })
+    expect(violated).toContain('link__decision-marker is-violated')
+    expect(violated).toContain('role="button"')
+    expect(violated).toContain('tabindex="0"')
+    expect(violated).toContain('aria-label="Violates a decision. Explain decision conflict."')
+    expect(violated).toContain('>!</text>')
+
+    const unknown = withMarker({ kind: 'unknown', count: 1, label: 'Unknown · connection type not set. Explain decision check.' })
+    expect(unknown).toContain('link__decision-marker is-unknown')
+    expect(unknown).toContain('>?</text>')
+
+    const allowed = withMarker({ kind: 'allowed', count: 1, label: 'No conflict in this drawing · 1 decision checked · code unverified. Inspect decision check.' })
+    expect(allowed).toContain('link__decision-marker is-allowed')
+    expect(allowed).toContain('>✓</text>')
+  })
+})

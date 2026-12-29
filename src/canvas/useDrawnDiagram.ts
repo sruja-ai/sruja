@@ -14,6 +14,8 @@ import { showMarks } from '../state/reviewMarks.ts'
 import { useUi } from '../state/ui.ts'
 import { blockFocusOf, fadesOutsideBlockFocus } from './blockFocus.ts'
 import { comparisonMarks } from './comparisonMarks.ts'
+import { decisionEdgeMarkersOf } from './decisionEdgeStatus.ts'
+import { decisionCheckOf } from '../rules/decisionCheck.ts'
 import { badgeReachesOf, routesOf } from './routing.ts'
 import type { Route } from './routing.ts'
 import { toFlowEdges, toFlowNodes } from './toFlow.ts'
@@ -126,6 +128,12 @@ export function useDrawnDiagram(zoomedOut = false) {
   const overlapping = useOverlappingIds()
   // Filter only the canvas. Review cards and CI still include every unconfirmed value.
   const asked = useMemo(() => (marked ? designFindings(findings) : NO_QUESTIONS), [marked, findings])
+  const decisionMarkers = useMemo(() => {
+    if (presenting || !model.decisionBindings) return undefined
+    const check = decisionCheckOf(model, '', packs)
+    const map = decisionEdgeMarkersOf(model, check, packs)
+    return map.size > 0 ? map : undefined
+  }, [presenting, model, packs])
   // The connections with an open question about them carry a badge for it, as a block does, so the router finds each a place.
   const askedLinks = useMemo(() => new Set(asked.map((finding) => finding.targetId)), [asked])
   // Every connection's line is worked out from where the blocks sit: once for each change to the
@@ -141,8 +149,8 @@ export function useDrawnDiagram(zoomedOut = false) {
     [model, pickedNodes, asked, marked, marks, comparison, overlapping, packs, reaches],
   )
   const edges = useMemo(
-    () => toFlowEdges(model, pickedEdges, { dimmed: marks.edges, neighbour: marks.neighbourEdges, travelling: marks.travelling, playing: marks.playing, differing: comparison?.connections }, routes, asked),
-    [model, pickedEdges, marks, comparison, routes, asked],
+    () => toFlowEdges(model, pickedEdges, { dimmed: marks.edges, neighbour: marks.neighbourEdges, travelling: marks.travelling, playing: marks.playing, differing: comparison?.connections, decisionMarkers }, routes, asked),
+    [model, pickedEdges, marks, comparison, decisionMarkers, routes, asked],
   )
   // The words on the connections, and the piece of the canvas they may be cut out of the lines in.
   const words = useMemo(() => edges.flatMap((edge) => edge.data?.route?.label ?? []), [edges])

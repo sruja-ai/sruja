@@ -72,6 +72,16 @@ export type ReviewView = 'full' | 'conceptual'
 /** The cards of the review on screen now, by the section each stands in. */
 export type ReviewCards = Record<ReviewSection, readonly Question[]>
 
+/** The connection whose quiet decision marker's explanation popover is open. Only one at a time. */
+export type DecisionPopoverState = { edgeId: string; anchor: Element }
+
+/** Saved connection and viewport so "View decision" can return to the exact same edge and zoom level. */
+export type DecisionEdgeReturn = {
+  edgeId: string
+  viewport: { x: number; y: number; zoom: number }
+  requested?: boolean
+}
+
 export type ReviewSlice = {
   /** The questions in the review whose list of blocks is open, by their key. Choosing a block opens its properties, so the list is kept for when the review is come back to. */
   reviewOpen: readonly string[]
@@ -103,6 +113,10 @@ export type ReviewSlice = {
   questionTip: BadgeHover | null
   /** The block whose marker's card is showing, from a rest of the pointer, the Space key or a long press. One at a time. */
   peekBlock: string | null
+  /** The connection whose decision explanation popover is open. At most one at a time so popovers never stack. */
+  decisionPopover: DecisionPopoverState | null
+  /** Saved edge and viewport while viewing a decision's rationale and history from its canvas marker. */
+  decisionEdgeReturn: DecisionEdgeReturn | null
 
   setReviewOpen: (keys: readonly string[]) => void
   /** Chooses what the review looks at. The choice is kept while the questions of the system are followed. */
@@ -129,6 +143,14 @@ export type ReviewSlice = {
   restOnMarker: (block: string) => void
   /** Ends that card: the pointer has left, or Esc, a press away or the marker itself closed it. Another marker's card is left alone. */
   leaveMarker: (block: string) => void
+  /** Opens or toggles the anchored decision explanation for one edge. Never stacks popovers. */
+  openDecisionPopover: (edgeId: string, anchor: Element) => void
+  /** Hides the decision explanation only. Never waives a decision, changes focus, or triggers an agent. */
+  closeDecisionPopover: (edgeId?: string) => void
+  /** Records or clears the edge and viewport to return to after following View decision. */
+  setDecisionEdgeReturn: (target: DecisionEdgeReturn | null) => void
+  /** Requests Canvas to restore the saved edge and zoom level. */
+  requestDecisionEdgeReturn: () => void
   /**
    * Shows the review at what a badge on the canvas is about, as `showReview` shows it, and picks that block or connection
    * out with the tab kept. The cards it stands for are opened and marked. Use `openPanel: false` to keep a compact
@@ -148,6 +170,8 @@ export const createReviewSlice: StateCreator<UiState, [], [], ReviewSlice> = (se
   reviewDrafts: {},
   questionTip: null,
   peekBlock: null,
+  decisionPopover: null,
+  decisionEdgeReturn: null,
 
   setReviewOpen: (reviewOpen) => set({ reviewOpen: [...reviewOpen] }),
   setReviewScope: (reviewScope) => set({ reviewScope }),
@@ -163,7 +187,7 @@ export const createReviewSlice: StateCreator<UiState, [], [], ReviewSlice> = (se
       else reviewDrafts[key] = draft
       return { reviewDrafts }
     }),
-  clearReviewDrafts: () => set({ reviewDrafts: {}, reviewReturn: null, reviewAccount: null }),
+  clearReviewDrafts: () => set({ reviewDrafts: {}, reviewReturn: null, reviewAccount: null, decisionPopover: null, decisionEdgeReturn: null }),
   pruneReviewDrafts: (live) =>
     set((state) => {
       const gone = Object.keys(state.reviewDrafts).filter((key) => !live.has(key))
@@ -176,6 +200,20 @@ export const createReviewSlice: StateCreator<UiState, [], [], ReviewSlice> = (se
   leaveBadge: (target) => set((state) => ({ questionTip: state.questionTip?.target === target ? null : state.questionTip })),
   restOnMarker: (peekBlock) => set({ peekBlock }),
   leaveMarker: (block) => set((state) => ({ peekBlock: state.peekBlock === block ? null : state.peekBlock })),
+  openDecisionPopover: (edgeId, anchor) =>
+    set((state) => ({
+      decisionPopover: state.decisionPopover?.edgeId === edgeId ? null : { edgeId, anchor },
+      toasts: state.decisionPopover?.edgeId === edgeId ? state.toasts : toastsWhileInspecting(state.toasts),
+    })),
+  closeDecisionPopover: (edgeId) =>
+    set((state) => ({
+      decisionPopover: edgeId === undefined || state.decisionPopover?.edgeId === edgeId ? null : state.decisionPopover,
+    })),
+  setDecisionEdgeReturn: (decisionEdgeReturn) => set({ decisionEdgeReturn }),
+  requestDecisionEdgeReturn: () =>
+    set((state) => ({
+      decisionEdgeReturn: state.decisionEdgeReturn ? { ...state.decisionEdgeReturn, requested: true } : null,
+    })),
   showQuestions: (target, keys, byKeys = false, options) =>
     set((state) => {
       const openPanel = options?.openPanel ?? true

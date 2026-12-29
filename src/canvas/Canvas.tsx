@@ -69,6 +69,7 @@ const nodeTypes = { block: BlockNode, group: GroupNode, note: NoteNode }
 const edgeTypes = { flow: FlowEdge }
 const SnapGuides = lazyPart(() => import('./SnapGuides.tsx').then((part) => ({ default: part.SnapGuides })))
 const SelectionBar = lazyPart(() => import('./SelectionBar.tsx').then((part) => ({ default: part.SelectionBar })))
+const DecisionPopover = lazyPart(() => import('./DecisionPopover.tsx').then((part) => ({ default: part.DecisionPopover })))
 
 export type CanvasProps = {
   /** Where the view was left last time, if it was saved. */
@@ -90,6 +91,8 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const draggingType = useUi((state) => state.dragging)
   const tool = useUi((state) => state.tool)
   const focusRequest = useUi((state) => state.focusRequest)
+  const hasDecisionPopover = useUi((state) => state.decisionPopover !== null)
+  const decisionEdgeReturn = useUi((state) => state.decisionEdgeReturn)
   const nodesInitialized = useNodesInitialized()
   const recording = useUi((state) => state.recording)
   const viewOnly = useUi((state) => state.viewOnly)
@@ -139,6 +142,15 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
     })
     return () => cancelAnimationFrame(frame)
   }, [focusRequest, nodesInitialized, flow])
+
+  // Returning from "View decision" restores the exact edge and zoom level the engineer left.
+  useEffect(() => {
+    if (!decisionEdgeReturn?.requested) return
+    const target = decisionEdgeReturn
+    useUi.getState().setDecisionEdgeReturn(null)
+    useUi.getState().select({ edges: [target.edgeId] }, { keepTab: true })
+    void flow.setViewport(target.viewport, { duration: cameraTime(200) })
+  }, [decisionEdgeReturn, flow])
 
   // React Flow clamps the initial viewport to the manual zoom range. Restore smaller saved fits before checking visibility.
   // `fresh` says whether what opens has no view of its own, so it opens on a fit: asked once, at the arrival.
@@ -382,6 +394,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       {comparisonShown && <ComparisonBanner shown={comparisonShown} marks={comparison} />}
       {/* The questions of a badge are listed beside it, over everything on the canvas. A talk shows the diagram and nothing else. */}
       {!presenting && <QuestionTip />}
+      {!presenting && hasDecisionPopover && <Suspense fallback={null}><DecisionPopover /></Suspense>}
       {/* What the tool in use does next, floating over the canvas: the line under it keeps its one row. */}
       {presenting ? null : <ToolHint />}
       {/* A first fit stopped by the readable floor says so, and offers the whole drawing. A talk shows the diagram and nothing else. */}

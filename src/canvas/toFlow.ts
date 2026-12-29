@@ -14,6 +14,7 @@ import type { Finding, Severity } from '../rules/types.ts'
 import { routesOf } from './routing.ts'
 import type { BadgeReach, Route } from './routing.ts'
 import type { DifferenceMark } from './comparisonMarks.ts'
+import type { DecisionEdgeMarker } from './decisionEdgeStatus.ts'
 
 /**
  * Translates the diagram into what React Flow draws. Nothing here is stored: the model is the
@@ -50,6 +51,8 @@ export type LinkFlowEdge = Edge<{
   playKey?: string
   /** How the connection differs from the design on comparison. */
   difference?: DifferenceMark
+  /** Quiet marker for a bound database access decision on this connection (#1125). */
+  decisionMarker?: DecisionEdgeMarker
 }, 'flow'>
 
 /** How blocks are marked beyond the selection. Each set names blocks by id. */
@@ -81,6 +84,8 @@ export type LinkMarks = {
   differing?: ReadonlyMap<string, DifferenceMark>
   /** Connected directly to the single selected block. */
   neighbour?: ReadonlySet<string>
+  /** Quiet decision check markers keyed by edge id (#1125). */
+  decisionMarkers?: ReadonlyMap<string, DecisionEdgeMarker>
 }
 
 const DIFFERENCE_WORDS: Record<DifferenceMark, string> = { 'only-here': 'only in this design', changed: 'set differently in the other design' }
@@ -166,6 +171,7 @@ export function toFlowEdges(
     const carries = marks.travelling?.get(edge.id)
     const asked = questions.get(edge.id)
     const difference = marks.differing?.get(edge.id)
+    const decisionMarker = marks.decisionMarkers?.get(edge.id)
     const going = carries === undefined ? undefined : carries.back ? 'back' : carries.kind
     const neighbour = marks.neighbour?.has(edge.id) === true
     const classNames = [dimmed ? 'is-dimmed' : null, neighbour ? 'is-focus-neighbour' : null, going === undefined ? null : 'is-travelling', going === 'back' ? 'is-travelling-back' : null, difference ? `is-${difference}` : null]
@@ -195,6 +201,7 @@ export function toFlowEdges(
         ...(going === undefined ? {} : { going }),
         ...(marks.playing === undefined || marks.playing === null ? {} : { playKey: marks.playing }),
         ...(difference ? { difference } : {}),
+        ...(decisionMarker ? { decisionMarker } : {}),
       },
     }
   })
