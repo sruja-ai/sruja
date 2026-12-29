@@ -165,7 +165,7 @@ describe('the top bar', () => {
     const shown = offered.filter((section) => !section.fold)
     expect(html).toContain('>Advanced tools</button>')
     expect(rowLabels(html)).toEqual(shown.flatMap((section) => section.items.map((item) => item.label)))
-    expect(html).toContain('>View</button>')
+    expect(html).toContain('>Theme</button>')
     expect(html).toContain('aria-expanded="false"')
 
     // With none, there is nothing to share through, and the row is not there to lead to nothing.

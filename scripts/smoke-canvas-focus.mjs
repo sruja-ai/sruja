@@ -229,7 +229,7 @@ async function checkLayerJump(browser, url) {
       await page.getByRole('button', { name: 'Try a review', exact: true }).click()
       if (mode === 'projector') {
         await page.getByRole('button', { name: 'More', exact: true }).click()
-        await page.getByRole('button', { name: 'View', exact: true }).click()
+        await page.getByRole('button', { name: 'Theme', exact: true }).click()
         await page.getByRole('radio', { name: /^Projector/ }).click()
         await page.locator('html[data-theme="projector"]').waitFor()
         await page.keyboard.press('Escape')

@@ -50,7 +50,7 @@ export async function checkMoreScroll(browser, url) {
       const advanced = sheet.getByRole('button', { name: 'Advanced tools' })
       assert.equal(await advanced.getAttribute('aria-expanded'), 'false')
       await advanced.press('Enter')
-      await sheet.getByRole('button', { name: 'View', exact: true }).press('Space')
+      await sheet.getByRole('button', { name: 'Theme', exact: true }).press('Space')
       await sheet.getByRole('button', { name: /^Custom blocks/ }).waitFor()
       await sheet.getByRole('radio', { name: 'Dark', exact: true }).waitFor()
       await scrollTo(0)
