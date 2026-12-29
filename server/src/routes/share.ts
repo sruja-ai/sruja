@@ -86,7 +86,7 @@ export async function answerSealed(request: Request, env: Env, name: string, rec
       if (site !== secret) return reply(503, allowed, { error: 'setup' })
       // With no check a script can keep what it likes. That is no matter on this machine, where the service is tried, and nowhere else.
       if (!forThisMachine(env)) return reply(503, allowed, { error: 'setup' })
-    } else if (!(await proves(request.headers.get(PROOF_HEADER), from, secret))) {
+    } else if (!(await proves(request.headers.get(PROOF_HEADER), from, secret, env.TURNSTILE_HOSTNAME))) {
       return reply(403, allowed, { error: 'proof' })
     }
   }

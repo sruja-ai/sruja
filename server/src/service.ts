@@ -46,6 +46,8 @@ export type Env = {
    */
   TURNSTILE_SITE_KEY?: string
   TURNSTILE_SECRET_KEY?: string
+  /** When set, a proof must name this host as the page that asked; when unset, any host the site key is used on counts. */
+  TURNSTILE_HOSTNAME?: string
   /**
    * The address a request came from, as the running platform sees it. On Cloud Run the front end appends the real
    * client to the right end of `X-Forwarded-For`; anything earlier can be named by the caller. Checked against the
