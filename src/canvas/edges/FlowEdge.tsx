@@ -1,6 +1,6 @@
 import { BaseEdge, useReactFlow, useViewportStore } from '@xyflow/react'
 import type { EdgeProps } from '@xyflow/react'
-import { useContext, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { FocusEvent, PointerEvent } from 'react'
 import { EdgeControls } from './EdgeControls.tsx'
 import { EdgeLabelEditor } from './EdgeLabelEditor.tsx'
@@ -49,7 +49,23 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
   const comments = useDiagram((state) => (state.model.comments ?? []).filter((comment) => comment.target === id).length)
   const flow = useReactFlow()
   const [labelPreview, setLabelPreview] = useState<{ x: number; y: number; t: number } | null>(null)
+  const [labelDragging, setLabelDragging] = useState(false)
   const labelDragRef = useRef<{ pointerId: number; startX: number; startY: number; moved: boolean; t: number } | null>(null)
+  const labelCancelledRef = useRef(false)
+  useEffect(() => {
+    if (!labelDragging) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      labelCancelledRef.current = true
+      labelDragRef.current = null
+      setLabelDragging(false)
+      setLabelPreview(null)
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [labelDragging])
   const edge = useDiagram((state) => state.model.edges.find((candidate) => candidate.id === id))
   const renaming = useUi((state) => state.renamingEdge === id)
   const canEdit = useUi((state) => !state.viewOnly && !state.presenting && !state.recording)
@@ -87,13 +103,15 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
   const onLabelPointerDown = (event: PointerEvent<SVGGElement>) => {
     if (!selected || !canEdit || event.button !== 0 || data.route!.points.length < 2) return
     event.stopPropagation()
+    labelCancelledRef.current = false
     event.currentTarget.setPointerCapture(event.pointerId)
     labelDragRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, moved: false, t: 0.5 }
+    setLabelDragging(true)
   }
 
   const onLabelPointerMove = (event: PointerEvent<SVGGElement>) => {
     const active = labelDragRef.current
-    if (!active || active.pointerId !== event.pointerId) return
+    if (!active || active.pointerId !== event.pointerId || labelCancelledRef.current) return
     const dist = Math.hypot(event.clientX - active.startX, event.clientY - active.startY)
     if (!active.moved && dist < 4) return
     active.moved = true
@@ -108,11 +126,15 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
 
   const onLabelPointerUp = (event: PointerEvent<SVGGElement>) => {
     const active = labelDragRef.current
-    if (!active || active.pointerId !== event.pointerId) return
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
-    labelDragRef.current = null
+    setLabelDragging(false)
     setLabelPreview(null)
-    if (!active.moved || event.type === 'pointercancel') return
+    if (!active || active.pointerId !== event.pointerId) return
+    labelDragRef.current = null
+    if (labelCancelledRef.current || !active.moved || event.type === 'pointercancel') {
+      labelCancelledRef.current = false
+      return
+    }
     event.stopPropagation()
     const diagram = useDiagram.getState()
     const existing = diagram.model.edgeLayout?.[id]

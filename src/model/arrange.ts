@@ -1,6 +1,6 @@
 import { DEFAULT_SIZE } from './defaults.ts'
 import { translateSharedEdgeLayouts } from './edgeLayout.ts'
-import { absoluteOf, boundsOf, rectOf } from './groups.ts'
+import { absPositionsOf, absoluteOf, boundsOf, rectOf } from './groups.ts'
 import type { Rect } from './groups.ts'
 import type { Model, ModelNode } from './types.ts'
 
@@ -21,7 +21,6 @@ export function alignBlocks(model: Model, ids: readonly string[], how: Align): M
   if (chosen.length < 2 || !bounds) return model
 
   const layout = { ...model.layout }
-  const deltas = new Map<string, { dx: number; dy: number }>()
   for (const node of chosen) {
     const rect = rectOf(model, node.id)
     const at = { x: rect.x, y: rect.y }
@@ -31,10 +30,9 @@ export function alignBlocks(model: Model, ids: readonly string[], how: Align): M
     if (how === 'top') at.y = bounds.y
     if (how === 'middle') at.y = bounds.y + (bounds.h - rect.h) / 2
     if (how === 'bottom') at.y = bounds.y + bounds.h - rect.h
-    deltas.set(node.id, { dx: at.x - rect.x, dy: at.y - rect.y })
     Object.assign(layout, { [node.id]: stored(model, node, at) })
   }
-  return translateSharedEdgeLayouts({ ...model, layout }, withDescendantDeltas(model, deltas))
+  return translateSharedEdgeLayouts({ ...model, layout }, actualWorldDeltas(model, layout))
 }
 
 /** Spaces blocks evenly between the first and the last of them, keeping their order. */
@@ -51,42 +49,26 @@ export function distributeBlocks(model: Model, ids: readonly string[], how: Spre
   const step = (last - first) / (sorted.length - 1)
 
   const layout = { ...model.layout }
-  const deltas = new Map<string, { dx: number; dy: number }>()
   for (const [index, { node, rect }] of sorted.entries()) {
-    const prevX = rect.x
-    const prevY = rect.y
     const centre = first + step * index
     if (across) rect.x = centre - rect.w / 2
     else rect.y = centre - rect.h / 2
-    deltas.set(node.id, { dx: rect.x - prevX, dy: rect.y - prevY })
     Object.assign(layout, { [node.id]: stored(model, node, { x: rect.x, y: rect.y }) })
   }
-  return translateSharedEdgeLayouts({ ...model, layout }, withDescendantDeltas(model, deltas))
+  return translateSharedEdgeLayouts({ ...model, layout }, actualWorldDeltas(model, layout))
 }
 
-/** Propagates each moved group's world delta to its descendants so internal edge waypoints move together. */
-function withDescendantDeltas(model: Model, moved: ReadonlyMap<string, { dx: number; dy: number }>): Map<string, { dx: number; dy: number }> {
-  const out = new Map(moved)
-  const childrenByParent = new Map<string, string[]>()
+/** Computes exact world-coordinate deltas for every node between old and new layouts. */
+function actualWorldDeltas(model: Model, nextLayout: Model['layout']): Map<string, { dx: number; dy: number }> {
+  const before = absPositionsOf(model, model.layout)
+  const after = absPositionsOf(model, nextLayout)
+  const deltas = new Map<string, { dx: number; dy: number }>()
   for (const node of model.nodes) {
-    if (!node.parent) continue
-    const list = childrenByParent.get(node.parent)
-    if (list) list.push(node.id)
-    else childrenByParent.set(node.parent, [node.id])
+    const prev = before.get(node.id)!
+    const next = after.get(node.id)!
+    if (prev.x !== next.x || prev.y !== next.y) deltas.set(node.id, { dx: next.x - prev.x, dy: next.y - prev.y })
   }
-  const queue = [...moved.keys()]
-  while (queue.length > 0) {
-    const parentId = queue.pop()!
-    const delta = out.get(parentId)!
-    const kids = childrenByParent.get(parentId)
-    if (!kids) continue
-    for (const kid of kids) {
-      if (out.has(kid)) continue
-      out.set(kid, delta)
-      queue.push(kid)
-    }
-  }
-  return out
+  return deltas
 }
 
 /** Brings blocks in front of the others, sends them behind, or moves them one place. */

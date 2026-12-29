@@ -1,7 +1,8 @@
 import { useReactFlow, useViewportStore } from '@xyflow/react'
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import { canJoin, isGroup, rectOf } from '../../model/groups.ts'
+import { absPositionsOf, canJoin, isGroup, rectOf } from '../../model/groups.ts'
+import { EDGE_WAYPOINT_LIMIT } from '../../model/edgeLayout.ts'
 import type { Rect } from '../../model/groups.ts'
 import type { Point } from '../../model/ops.ts'
 import type { EdgeAnchor, LineStyle, Model } from '../../model/types.ts'
@@ -43,14 +44,17 @@ type EdgeControlsProps = {
   onDoubleClick?: (event: { stopPropagation: () => void }) => void
 }
 
-/** Hit-test the smallest connectable block/group containing `point` in world coordinates. */
+/** Hit-test the smallest connectable block/group containing `point` in world coordinates in O(n). */
 function nodeAtPoint(model: Model, point: Point, fixedId: string, end: 'from' | 'to'): { id: string; box: Rect } | null {
+  const positions = absPositionsOf(model, model.layout)
   let best: { id: string; box: Rect; area: number; isGroup: boolean } | null = null
   for (const node of model.nodes) {
     const from = end === 'from' ? node.id : fixedId
     const to = end === 'to' ? node.id : fixedId
     if (!canJoin(model, from, to)) continue
-    const box = rectOf(model, node.id)
+    const pos = positions.get(node.id) ?? { x: 0, y: 0 }
+    const size = model.layout[node.id]
+    const box: Rect = { x: pos.x, y: pos.y, w: size?.w ?? 0, h: size?.h ?? 0 }
     if (point.x < box.x || point.x > box.x + box.w || point.y < box.y || point.y > box.y + box.h) continue
     const area = box.w * box.h
     const group = isGroup(node)
@@ -132,6 +136,8 @@ export function EdgeControls({ id, line, points, labelRect, pickWidth, onDoubleC
     const edge = model.edges.find((candidate) => candidate.id === id)
     if (!edge) return
     const waypoints = dragOrthogonalSegment(points, active.segmentIndex, target, rectOf(model, edge.from), rectOf(model, edge.to))
+    // Keep the drag clamped below the schema limit so release never silently truncates bends.
+    if (waypoints && waypoints.length > EDGE_WAYPOINT_LIMIT) return
     const previewPoints = waypoints ? [start, ...waypoints, end] : [start, end]
     const next: SegmentDrag = { ...active, moved: true, previewPoints, waypoints }
     dragRef.current = next

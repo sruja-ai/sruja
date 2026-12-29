@@ -4,7 +4,7 @@ import type { PackManifest } from '../packs/types.ts'
 import { typeLabel } from '../packs/resolve.ts'
 import { startSizeOf } from './blockText.ts'
 import { forget } from './flows.ts'
-import { absoluteOf, addGroup, canJoin, descendants, dropNode, isGroup, storedOf } from './groups.ts'
+import { absPositionsOf, absoluteOf, addGroup, canJoin, descendants, dropNode, isGroup, storedOf } from './groups.ts'
 import { forgetLinkedSystems } from './linkedSystems.ts'
 import { isNote } from './notes.ts'
 import type { DiagramLevel } from './levels.ts'
@@ -228,65 +228,22 @@ export type Move = { id: string; x: number; y: number }
 export function moveBlocks(model: Model, moves: readonly Move[]): Model {
   const layout = { ...model.layout }
   const movedSet = new Set(moves.map((move) => move.id))
-  let beforeAbs: Map<string, Point> | null = null
-  let nodeById: Map<string, ModelNode> | null = null
-
-  if (model.edgeLayout) {
-    // Build parent->children and id->node maps once so moving a large group is strictly O(n).
-    nodeById = new Map<string, ModelNode>()
-    const childrenByParent = new Map<string, string[]>()
-    for (const node of model.nodes) {
-      nodeById.set(node.id, node)
-      if (!node.parent) continue
-      const list = childrenByParent.get(node.parent)
-      if (list) list.push(node.id)
-      else childrenByParent.set(node.parent, [node.id])
-    }
-    const allMoved = new Set<string>(movedSet)
-    const queue = [...movedSet]
-    while (queue.length > 0) {
-      const current = queue.pop()!
-      const kids = childrenByParent.get(current)
-      if (!kids) continue
-      for (const kid of kids) {
-        if (allMoved.has(kid)) continue
-        allMoved.add(kid)
-        queue.push(kid)
-      }
-    }
-    beforeAbs = new Map<string, Point>()
-    for (const id of allMoved) beforeAbs.set(id, absInLayout(nodeById, model.layout, id))
-  }
-
   for (const { id, x, y } of moves) {
     const { w, h } = storedOf(model, id)
     layout[id] = { x, y, w, h }
   }
   const moved: Model = { ...model, layout }
-  if (!model.edgeLayout || !beforeAbs || !nodeById || beforeAbs.size === 0) return moved
+  if (!model.edgeLayout || movedSet.size === 0) return moved
+  // Memoized O(n) world-coordinate passes keep deeply nested groups fast.
+  const beforeAbs = absPositionsOf(model, model.layout)
+  const afterAbs = absPositionsOf(moved, layout)
   const deltas = new Map<string, { dx: number; dy: number }>()
-  for (const [id, prev] of beforeAbs) {
-    const next = absInLayout(nodeById, layout, id)
-    deltas.set(id, { dx: next.x - prev.x, dy: next.y - prev.y })
+  for (const node of model.nodes) {
+    const prev = beforeAbs.get(node.id)!
+    const next = afterAbs.get(node.id)!
+    if (prev.x !== next.x || prev.y !== next.y) deltas.set(node.id, { dx: next.x - prev.x, dy: next.y - prev.y })
   }
   return translateSharedEdgeLayouts(moved, deltas)
-}
-
-function absInLayout(nodeById: ReadonlyMap<string, ModelNode>, layout: Model['layout'], id: string): Point {
-  let x = 0
-  let y = 0
-  let current: string | undefined = id
-  const seen = new Set<string>()
-  while (current !== undefined && !seen.has(current)) {
-    seen.add(current)
-    const pos = layout[current]
-    if (pos) {
-      x += pos.x
-      y += pos.y
-    }
-    current = nodeById.get(current)?.parent
-  }
-  return { x, y }
 }
 
 export type Size = { w: number; h: number }

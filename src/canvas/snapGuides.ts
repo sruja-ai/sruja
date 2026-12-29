@@ -1,5 +1,5 @@
 import type { Rect } from '../model/groups.ts'
-import { boundsOf, descendants, isGroup, rectOf } from '../model/groups.ts'
+import { absPositionsOf, boundsOf, isGroup } from '../model/groups.ts'
 import type { Model } from '../model/types.ts'
 
 export type SnapGuide = {
@@ -33,12 +33,35 @@ export function computeSnapGuides(
   const target = boundsOf(draggedRects)
   if (!target) return NO_SNAP
 
+  // Build children map and memoized world coordinates once so dragging stays O(n) on large diagrams.
+  const childrenByParent = new Map<string, string[]>()
+  for (const node of model.nodes) {
+    if (!node.parent) continue
+    const list = childrenByParent.get(node.parent)
+    if (list) list.push(node.id)
+    else childrenByParent.set(node.parent, [node.id])
+  }
   const excluded = new Set(draggedIds)
-  for (const id of draggedIds) for (const child of descendants(model, id)) excluded.add(child)
+  const queue = [...draggedIds]
+  while (queue.length > 0) {
+    const id = queue.pop()!
+    const kids = childrenByParent.get(id)
+    if (!kids) continue
+    for (const kid of kids) {
+      if (excluded.has(kid)) continue
+      excluded.add(kid)
+      queue.push(kid)
+    }
+  }
 
-  const candidates = model.nodes
-    .filter((node) => !excluded.has(node.id) && !isGroup(node))
-    .map((node) => rectOf(model, node.id))
+  const positions = absPositionsOf(model, model.layout)
+  const candidates: Rect[] = []
+  for (const node of model.nodes) {
+    if (excluded.has(node.id) || isGroup(node)) continue
+    const pos = positions.get(node.id) ?? { x: 0, y: 0 }
+    const box = model.layout[node.id]
+    candidates.push({ x: pos.x, y: pos.y, w: box?.w ?? 0, h: box?.h ?? 0 })
+  }
   if (candidates.length === 0) return NO_SNAP
 
   const targetXs = [target.x, target.x + target.w / 2, target.x + target.w]

@@ -10,7 +10,7 @@ import { textWidth, wrapWholeWords } from '../model/text.ts'
 import type { EdgeLayout, LineStyle, Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { edgeFactState } from './factState.ts'
-import { orthogonalPath, pointAlongPolyline, simplifyWaypoints } from './manualRouting.ts'
+import { orthogonalPath, pathClearsBoxes, pointAlongPolyline, simplifyWaypoints } from './manualRouting.ts'
 import { routeAround } from './routeAround.ts'
 import { clamp, opposite, pieces, thin } from './routeGeometry.ts'
 import type { Anchor, Box, Shape } from './routeGeometry.ts'
@@ -87,10 +87,12 @@ export function routeLinks(shapes: readonly Shape[], links: readonly Link[]): Ma
     if (orthogonalStyle && (link.manual?.from || link.manual?.to)) {
       const start = attachToOutline(from, a)
       const end = attachToOutline(to, b)
-      // turnOut assumes opposing facing sides; use side-aware orthogonalPath for arbitrary pinned combinations.
+      // turnOut assumes opposing facing sides; also verify the lane clears both endpoint blocks.
       const facing = end.side === opposite(start.side)
       const turn = facing ? turnOut(start, end) : undefined
-      routes.set(link.id, turned(link, turn ? turn.corners(clamp(turn.stretch.at, turn.stretch.room[0], turn.stretch.room[1])) : orthogonalPath(start, end)))
+      const turnedCorners = turn ? turn.corners(clamp(turn.stretch.at, turn.stretch.room[0], turn.stretch.room[1])) : null
+      const useTurn = turnedCorners !== null && pathClearsBoxes(turnedCorners, [from, to])
+      routes.set(link.id, turned(link, useTurn ? turnedCorners : orthogonalPath(start, end, from, to)))
       continue
     }
     const turn = orthogonalStyle ? turnOut(attachToOutline(from, a), attachToOutline(to, b)) : undefined

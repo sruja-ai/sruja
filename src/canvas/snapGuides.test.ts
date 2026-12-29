@@ -26,6 +26,17 @@ describe('computeSnapGuides', () => {
     }
     expect(computeSnapGuides(m, ['b'], [{ x: 120, y: 240, w: 160, h: 64 }], 6)).toEqual({ dx: 0, dy: 0, guides: [] })
   })
+
+  it('computes snap guides quickly across 3,000 flat blocks', () => {
+    const nodes = Array.from({ length: 3000 }, (_, i) => node(`n${i}`, 'service'))
+    const m = model(nodes, [])
+    m.layout = Object.fromEntries(nodes.map((n, i) => [n.id, { x: (i % 50) * 200, y: Math.floor(i / 50) * 100, w: 140, h: 60 }]))
+    const t0 = performance.now()
+    const result = computeSnapGuides(m, ['n0'], [{ x: 2, y: 0, w: 140, h: 60 }], 6)
+    const elapsed = performance.now() - t0
+    expect(result.dx).toBe(-2)
+    expect(elapsed).toBeLessThan(80)
+  })
 })
 
 describe('labelAt polyline math and reversal', () => {

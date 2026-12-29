@@ -82,54 +82,118 @@ export function snapAnchorOnBlock(shape: Box, pointer: Point, rimPixels = RIM_SN
   }
 }
 
+/** True if any axis-aligned segment crosses strictly inside `box` (touching the outline at an anchor is allowed). */
+function segmentCrossesInterior(a: Point, b: Point, box: Box, inset = 1): boolean {
+  const minX = box.x + inset
+  const maxX = box.x + box.w - inset
+  const minY = box.y + inset
+  const maxY = box.y + box.h - inset
+  if (minX >= maxX || minY >= maxY) return false
+  if (Math.abs(a.y - b.y) < 0.5) {
+    const y = (a.y + b.y) / 2
+    if (y <= minY || y >= maxY) return false
+    const lo = Math.min(a.x, b.x)
+    const hi = Math.max(a.x, b.x)
+    return hi > minX && lo < maxX
+  }
+  if (Math.abs(a.x - b.x) < 0.5) {
+    const x = (a.x + b.x) / 2
+    if (x <= minX || x >= maxX) return false
+    const lo = Math.min(a.y, b.y)
+    const hi = Math.max(a.y, b.y)
+    return hi > minY && lo < maxY
+  }
+  return false
+}
+
+export function pathClearsBoxes(points: readonly Point[], boxes: readonly Box[]): boolean {
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]!
+    const b = points[i]!
+    for (const box of boxes) {
+      if (segmentCrossesInterior(a, b, box)) return false
+    }
+  }
+  return true
+}
+
+function polylineLength(points: readonly Point[]): number {
+  let total = 0
+  for (let i = 1; i < points.length; i++) {
+    total += Math.abs(points[i]!.x - points[i - 1]!.x) + Math.abs(points[i]!.y - points[i - 1]!.y)
+  }
+  return total
+}
+
 /**
- * Computes an orthogonal polyline from anchor `a` to anchor `b` that always leaves `a.side`
- * and enters `b.side` cleanly (used when a manually chosen side faces away from the partner).
+ * Computes an orthogonal polyline from anchor `a` to anchor `b` that leaves `a.side` outward,
+ * enters `b.side` from outside, and routes cleanly around `fromBox`/`toBox` when direct lanes
+ * would cross either endpoint block.
  */
-export function orthogonalPath(a: Anchor, b: Anchor): Point[] {
+export function orthogonalPath(a: Anchor, b: Anchor, fromBox?: Box, toBox?: Box): Point[] {
   const out = outwardVector(a.side)
   const back = outwardVector(b.side)
   const aOut: Point = { x: a.x + out.x * STUB, y: a.y + out.y * STUB }
   const bOut: Point = { x: b.x + back.x * STUB, y: b.y + back.y * STUB }
   const aSide = sideways(a.side)
   const bSide = sideways(b.side)
+  const obstacles = [fromBox, toBox].filter((box): box is Box => Boolean(box))
+
+  const candidates: Point[][] = []
+  const propose = (raw: Point[]) => {
+    const clean = simplifyWaypoints(raw)
+    if (clean.length >= 2) candidates.push(clean)
+  }
 
   if (aSide !== bSide) {
-    // Perpendicular sides: single L-corner if it leaves forward and enters forward, otherwise via stubs.
     const corner: Point = aSide ? { x: b.x, y: a.y } : { x: a.x, y: b.y }
     const leavesForward = aSide ? (corner.x - a.x) * out.x >= STUB / 2 : (corner.y - a.y) * out.y >= STUB / 2
     const entersForward = bSide ? (corner.x - b.x) * back.x >= STUB / 2 : (corner.y - b.y) * back.y >= STUB / 2
-    if (leavesForward && entersForward) return simplifyWaypoints([a, corner, b])
+    if (leavesForward && entersForward) propose([a, corner, b])
     const mid: Point = aSide ? { x: aOut.x, y: bOut.y } : { x: bOut.x, y: aOut.y }
-    return simplifyWaypoints([a, aOut, mid, bOut, b])
-  }
-
-  // Parallel or opposing sides.
-  if (aSide) {
+    propose([a, aOut, mid, bOut, b])
+  } else if (aSide) {
     const sameFacing = out.x === back.x
     const facing = !sameFacing && (b.x - a.x) * out.x >= 0
     if (facing) {
       const midX = (a.x + b.x) / 2
-      return simplifyWaypoints([a, { x: midX, y: a.y }, { x: midX, y: b.y }, b])
+      propose([a, { x: midX, y: a.y }, { x: midX, y: b.y }, b])
+    } else {
+      const midY = Math.abs(a.y - b.y) < STUB ? a.y + STUB : (a.y + b.y) / 2
+      const stubX = sameFacing ? (out.x > 0 ? Math.max(aOut.x, bOut.x) : Math.min(aOut.x, bOut.x)) : aOut.x
+      propose([a, { x: stubX, y: a.y }, { x: stubX, y: midY }, { x: bOut.x, y: midY }, bOut, b])
     }
-    const midY = Math.abs(a.y - b.y) < STUB ? a.y + STUB : (a.y + b.y) / 2
-    const stubX = sameFacing
-      ? out.x > 0 ? Math.max(aOut.x, bOut.x) : Math.min(aOut.x, bOut.x)
-      : aOut.x
-    return simplifyWaypoints([a, { x: stubX, y: a.y }, { x: stubX, y: midY }, { x: bOut.x, y: midY }, bOut, b])
+  } else {
+    const sameFacing = out.y === back.y
+    const facing = !sameFacing && (b.y - a.y) * out.y >= 0
+    if (facing) {
+      const midY = (a.y + b.y) / 2
+      propose([a, { x: a.x, y: midY }, { x: b.x, y: midY }, b])
+    } else {
+      const midX = Math.abs(a.x - b.x) < STUB ? a.x + STUB : (a.x + b.x) / 2
+      const stubY = sameFacing ? (out.y > 0 ? Math.max(aOut.y, bOut.y) : Math.min(aOut.y, bOut.y)) : aOut.y
+      propose([a, { x: a.x, y: stubY }, { x: midX, y: stubY }, { x: midX, y: bOut.y }, bOut, b])
+    }
   }
 
-  const sameFacing = out.y === back.y
-  const facing = !sameFacing && (b.y - a.y) * out.y >= 0
-  if (facing) {
-    const midY = (a.y + b.y) / 2
-    return simplifyWaypoints([a, { x: a.x, y: midY }, { x: b.x, y: midY }, b])
+  // Always offer outer-perimeter detour lanes when endpoint boxes are known so pinned pairs never cross blocks.
+  if (obstacles.length > 0) {
+    const minY = Math.min(...obstacles.map((box) => box.y)) - STUB
+    const maxY = Math.max(...obstacles.map((box) => box.y + box.h)) + STUB
+    const minX = Math.min(...obstacles.map((box) => box.x)) - STUB
+    const maxX = Math.max(...obstacles.map((box) => box.x + box.w)) + STUB
+    for (const laneY of [minY, maxY]) {
+      propose([a, aOut, { x: aOut.x, y: laneY }, { x: bOut.x, y: laneY }, bOut, b])
+    }
+    for (const laneX of [minX, maxX]) {
+      propose([a, aOut, { x: laneX, y: aOut.y }, { x: laneX, y: bOut.y }, bOut, b])
+    }
   }
-  const midX = Math.abs(a.x - b.x) < STUB ? a.x + STUB : (a.x + b.x) / 2
-  const stubY = sameFacing
-    ? out.y > 0 ? Math.max(aOut.y, bOut.y) : Math.min(aOut.y, bOut.y)
-    : aOut.y
-  return simplifyWaypoints([a, { x: a.x, y: stubY }, { x: midX, y: stubY }, { x: midX, y: bOut.y }, bOut, b])
+
+  const clear = candidates.filter((path) => pathClearsBoxes(path, obstacles))
+  const pool = clear.length > 0 ? clear : candidates
+  pool.sort((p1, p2) => polylineLength(p1) - polylineLength(p2) || p1.length - p2.length)
+  return pool[0] ?? [a, b]
 }
 
 /** Ensures a manual polyline starts orthogonally into/out of its pinned points and removes redundant corners. */

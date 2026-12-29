@@ -1,6 +1,6 @@
 import { Position } from '@xyflow/react'
 import { describe, expect, it } from 'vitest'
-import { closestTOnCubic, dragOrthogonalSegment, manualAnchor, orthogonalPath, parseCubicPath, pointAlongCubic, simplifyWaypoints, snapAnchorOnBlock } from './manualRouting.ts'
+import { closestTOnCubic, dragOrthogonalSegment, manualAnchor, orthogonalPath, parseCubicPath, pathClearsBoxes, pointAlongCubic, simplifyWaypoints, snapAnchorOnBlock } from './manualRouting.ts'
 import { routeLinks, routesOf } from './routing.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { setEdgeLayout } from '../model/ops.ts'
@@ -176,5 +176,24 @@ describe('routing with manual edgeLayout', () => {
     // Must leave rightward and approach target's right edge from outside (x > 320).
     expect(pts[1]!.x).toBeGreaterThan(120)
     expect(pts.at(-2)!.x).toBeGreaterThan(320)
+  })
+
+  it('clears both endpoint blocks when horizontal neighbours are pinned right->right or left->right', () => {
+    for (const [fromSide, toSide] of [
+      ['right', 'right'],
+      ['left', 'right'],
+    ] as const) {
+      let m = model([node('a', 'service'), node('b', 'service')], [edge('a', 'b', {}, 'ab')])
+      const aBox = { x: 0, y: 0, w: 160, h: 100 }
+      const bBox = { x: 400, y: 0, w: 160, h: 100 }
+      m.layout = { a: aBox, b: bBox }
+      m = setEdgeLayout(m, 'ab', { from: { side: fromSide, offset: 0.5 }, to: { side: toSide, offset: 0.5 } })
+      const pts = routesOf(m).get('ab')!.points
+      expect(pts.length).toBeGreaterThanOrEqual(4)
+      expect(pathClearsBoxes(pts, [aBox, bBox])).toBe(true)
+      // Enters b's right edge from outside (previous point x > 560).
+      expect(pts.at(-1)!.x).toBe(560)
+      expect(pts.at(-2)!.x).toBeGreaterThan(560)
+    }
   })
 })

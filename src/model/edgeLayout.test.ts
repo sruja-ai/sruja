@@ -171,6 +171,24 @@ describe('edgeLayout in model ops, clipboard, and live snapshots', () => {
     expect(aligned.edgeLayout?.ab?.waypoints).toEqual([{ x: 190, y: 110 }])
   })
 
+  it('uses actual world deltas when aligning a group together with its own linked children', () => {
+    const m = model(
+      [node('g', 'group'), { ...node('a', 'service'), parent: 'g' }, { ...node('b', 'service'), parent: 'g' }, node('c', 'service')],
+      [edge('a', 'b', {}, 'ab')],
+    )
+    m.layout = {
+      g: { x: 100, y: 0, w: 300, h: 160 },
+      a: { x: 20, y: 20, w: 100, h: 60 },
+      b: { x: 20, y: 90, w: 100, h: 60 },
+      c: { x: 0, y: 200, w: 100, h: 60 },
+    }
+    // Aligning a group together with its children computes exact post-layout world deltas (250 + (-220) = 30).
+    const withWp = setEdgeLayout(m, 'ab', { waypoints: [{ x: 250, y: 70 }] })
+    const aligned = alignBlocks(withWp, ['g', 'a', 'b', 'c'], 'left')
+    const afterA = aligned.layout.g!.x + aligned.layout.a!.x
+    expect(aligned.edgeLayout?.ab?.waypoints).toEqual([{ x: 250 + (afterA - 120), y: 70 }])
+  })
+
   it('preserves sanitized edgeLayout in liveDrawing snapshots', () => {
     const snapshot = liveDrawing(base())
     expect(snapshot.edgeLayout?.ab).toEqual(base().edgeLayout?.ab)
