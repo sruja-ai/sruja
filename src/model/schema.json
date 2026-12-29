@@ -499,6 +499,19 @@
     "policies": {
       "description": "The policies applied to this diagram: a list of policy files, each kept whole. Their questions are part of the review. One that does not read is left out with a warning."
     },
+    "decisionBindings": {
+      "description": "Decisions bound to the pair of stable ids they speak about: which one service may reach straight into which one database. Each record has \"version\" 1 and the \"decisionId\", \"serviceId\" and \"databaseId\" of the diagram. Only a person binds a decision, under Decisions, after a preview of what it means for the drawing. The review asks about every other service’s direct access into that database. A record of another version or shape, or a second record for one decision, is kept and read as unresolved, never dropped, and does not refuse the diagram.",
+      "examples": [
+        [
+          {
+            "version": 1,
+            "decisionId": "d1",
+            "serviceId": "svc-payments",
+            "databaseId": "db-payments"
+          }
+        ]
+      ]
+    },
     "policyRecords": {
       "description": "Evidence and decisions about the checks of policies. Each record has an id, the policy, the check and the one block or connection it is about (\"target\"), when it was written (\"at\"), who wrote it (\"by\") and a checksum of the check and of the type, properties and connections of the target as they were (\"about\"). Evidence \"says\" supports, contradicts or does not apply, with \"words\" and an optional \"link\" and \"goodUntil\" date. Restricted evidence has \"ask\" instead, and never the content. Evidence from an agent has { \"agent\": name, \"revision\": the revision of the file it read } in \"by\" and is a proposal. A decision is accepted, exception or change needed, by a person, with a \"reason\". An exception needs an \"until\" date. Texts have up to 500 characters. A record that does not read is kept and not used, with a warning. Records are design review guidance and change no question.",
       "examples": [

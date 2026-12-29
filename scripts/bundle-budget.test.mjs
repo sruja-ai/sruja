@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -31,11 +31,14 @@ it('limits growth per startup chunk and ignores growth in lazy code', () => {
   })
   try {
     build(base)
-    expect(gzipSync(bytes.subarray(0, 7840)).length - gzipSync(bytes.subarray(0, 4000)).length).toBe(3840)
-    build(root, { index: 7840, shared: 7840, 'elk.bundled': 6000 })
+    // The limit a startup chunk may grow per pull request, read from the budget so the test follows it.
+    const growth = JSON.parse(readFileSync(new URL('./bundle-budget.json', import.meta.url), 'utf8')).maxGzipGrowthBytes
+    const atLimit = 4000 + growth
+    expect(gzipSync(bytes.subarray(0, atLimit)).length - gzipSync(bytes.subarray(0, 4000)).length).toBe(growth)
+    build(root, { index: atLimit, shared: atLimit, 'elk.bundled': 6000 })
     expect(check(base).status).toBe(0)
     for (const name of ['index', 'shared']) {
-      build(root, { [name]: 7841 })
+      build(root, { [name]: atLimit + 1 })
       expect(check('').status).toBe(0)
       const result = check(base)
       expect(result.status).toBe(1)

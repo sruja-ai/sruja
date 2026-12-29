@@ -2,6 +2,8 @@ import { checkedRetries, designQuestionKey } from './retryReview.ts'
 import { isRecord } from './guards.ts'
 import type { Evidence, EvidenceRecord, JsonValue, Model } from './types.ts'
 
+export const EVIDENCE_ORIGINS = ['human', 'imported', 'inferred', 'generated'] as const
+
 export const OUTLINE_SOURCE = 'outline import'
 export const MERMAID_SOURCE = 'mermaid import'
 export const DEPLOYED_SOURCE = 'deployed file'

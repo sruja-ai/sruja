@@ -1,6 +1,6 @@
 # What the core pack asks
 
-Forty-seven questions, from thirty-eight rules, and nine of them are new on 14 December. Three of the questions are off by default and stand together behind the Production readiness switch in Packs (roadmap #165), with thirty-eight rules in all. Seven of the rules are each asked at two strengths, and one at three. Each is
+Forty-eight questions, from thirty-nine rules, and nine of them are new on 14 December. Three of the questions are off by default and stand together behind the Production readiness switch in Packs (roadmap #165), with thirty-nine rules in all. Seven of the rules are each asked at two strengths, and one at three. Each is
 asked only where its condition holds, and each stops when the design says otherwise.
 A cache, a queue or a job that nothing is joined to is asked nothing.
 
@@ -36,6 +36,7 @@ A cache, a queue or a job that nothing is joined to is asked nothing.
 | High | What checks what this connection reads and writes here? | A line from a client app or a person straight to a database: one that writes, that does not say what it does, or that starts at a person. Also one to a cache that the line writes to. |
 | Consider | What checks what this connection reads and writes here? | The same, to a store of files, where a direct upload or download may be what is meant; and from a client app that only reads a database, where a dashboard or a report may be what is meant. |
 | Info | What checks what this connection reads and writes here? | The same, from a client app that only reads a database that can be made again, where the question is only about who may read. |
+| High | Who may reach straight into this database? | A connection that reads or writes a database a bound decision guards, from any service but the one it permits (an invariant the drawing proves). Also one into that database whose direction or kind the check cannot read, which stays unverified until the connection says what it does. The decision is bound in the Decisions section; a drawing without a binding is asked nothing. |
 | High | What happens when these calls go round in a circle? | A group of blocks that call each other, each waiting for the next to answer. Asked once for each, of the first call in it. |
 | Consider | What happens if this call takes longer than its caller waits? | A call from a service or a job whose timeout, times its retries plus one, is more than the longest timeout any caller gives that block. Not asked where either time is empty or 0. |
 | Info | What happens if this call takes longer than its caller waits? | The same, where the call outlasts only the least patient of several callers: nothing in the drawing says whose requests reach it. |

@@ -25,10 +25,14 @@ const DATA_ACCESS: readonly Interaction[] = ['reads', 'writes', 'read-write']
 const SERVICE_KIND = 'service'
 const DATABASE_KIND = 'database'
 
-/** The packs block kinds are read from: core, which is always on, and the block types the drawing itself defines. */
-function kindPacksOf(model: Pick<Model, 'blocks'>): PackManifest[] {
-  if (model.blocks === undefined || model.blocks.length === 0) return [core]
-  return [core, { id: 'custom', name: 'Custom blocks', version: '1.0.0', description: 'Block types this drawing defines.', palette: model.blocks }]
+/** The packs block kinds are read from: core, which is always on, any active packs, and the block types the drawing itself defines. */
+export function kindPacksOf(model: Pick<Model, 'blocks'>, packs?: readonly PackManifest[]): PackManifest[] {
+  const hasCore = packs?.some((pack) => pack.id === core.id) ?? false
+  const hasCustom = packs?.some((pack) => pack.id === 'custom') ?? false
+  const custom = !hasCustom && model.blocks !== undefined && model.blocks.length > 0
+    ? [{ id: 'custom', name: 'Custom blocks', version: '1.0.0', description: 'Block types this drawing defines.', palette: model.blocks }]
+    : []
+  return [...(hasCore ? [] : [core]), ...(packs ?? []), ...custom]
 }
 
 /** The version-1 binding of one accepted decision to the two stable ids it speaks about. */
@@ -132,7 +136,7 @@ const soleOf = <T>(entries: readonly T[]): T | undefined => (entries.length === 
  * the bound decision is not the accepted one, or nothing was checked at all; those come back as
  * unknowns, with nothing covered and nothing violated on their account.
  */
-export function previewDatabaseAccess(model: Model, diagramId: string, binding: DatabaseAccessBinding): DatabaseAccessPreview {
+export function previewDatabaseAccess(model: Model, diagramId: string, binding: DatabaseAccessBinding, packs?: readonly PackManifest[]): DatabaseAccessPreview {
   if (binding.version !== 1) {
     return { standing: 'unresolved', coverage: [], violations: [], unknowns: [{ reason: 'unsupported-binding-version' }] }
   }
@@ -146,7 +150,7 @@ export function previewDatabaseAccess(model: Model, diagramId: string, binding: 
   const nodesWithId = (id: string): readonly ModelNode[] => nodesById.get(id) ?? []
   const edgeIds = new Map<string, number>()
   for (const edge of model.edges) edgeIds.set(edge.id, (edgeIds.get(edge.id) ?? 0) + 1)
-  const kinds = kindPacksOf(model)
+  const kinds = kindPacksOf(model, packs)
 
   const unknowns: DatabaseAccessUnknown[] = []
   const decisions = withId(model.decisions ?? [], binding.decisionId)

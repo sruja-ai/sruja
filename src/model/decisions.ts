@@ -1,4 +1,5 @@
 import type { Decision, DecisionInput, DecisionStatus, Model } from './types.ts'
+import { boundDecisionIds } from './decisionBindings.ts'
 
 /*
  * Architecture decisions (roadmap #172): one sentence — or a link to the ADR that says more — kept
@@ -47,9 +48,9 @@ export function cleanDecisions(raw: unknown): Decision[] | undefined {
   return out.length === 0 ? undefined : out
 }
 
-/** A short id that does not collide with the ones the file already carries. */
+/** A short id that does not collide with the ones the file already carries, nor with the id of a decision a binding names for a drawing that no longer has it. */
 function nextId(model: Model): string {
-  const taken = new Set((model.decisions ?? []).map((one) => one.id))
+  const taken = new Set([...(model.decisions ?? []).map((one) => one.id), ...boundDecisionIds(model)])
   let at = 1
   while (taken.has(`d${at}`)) at++
   return `d${at}`

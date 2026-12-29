@@ -6,7 +6,7 @@ import { overlappingIds, separateOverlaps } from '../model/overlaps.ts'
 import { isDeploymentFinding, questionInputs } from '../packs/core/deployment.ts'
 import { presentationKey, questionKey, groupFindings, mergeFindings, runRules } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
-import { findingKey } from '../rules/types.ts'
+import { findingCardKey, findingKey } from '../rules/types.ts'
 import type { Comment } from '../model/types.ts'
 import type { Finding } from '../rules/types.ts'
 import { useOverlaps } from '../state/overlaps.ts'
@@ -20,6 +20,8 @@ import type { ReviewSection } from '../state/uiReview.ts'
 import { emptyReview, severalOf, toggled } from './reviewWords.ts'
 import { FindingCard, AccountStatus } from './FindingCard.tsx'
 import { DeploymentAssumptions, DiagramsInside, OverlapNote, ReviewSummary } from './ReviewSections.tsx'
+import { DecisionCheckCoverage } from './DecisionCheckCoverage.tsx'
+import { decisionCheckOf } from '../rules/decisionCheck.ts'
 import { openProperties } from './findingActions.ts'
 import { useBlockerJump, useReviewReturn } from './reviewFocus.ts'
 import { ReviewLimits } from './ReviewLimits.tsx'
@@ -73,12 +75,12 @@ export function Findings() {
     const counts = reviewCounts(all)
     for (const question of all) {
       const key = questionKey(question)
-      for (const finding of question.findings) cardOf.set(findingKey(finding), key)
+      for (const finding of question.findings) cardOf.set(findingCardKey(finding), key)
     }
     return {
       investigations: openInvestigations(model, included),
       putAside: included.filter((finding) => dismissed.has(findingKey(finding))),
-      answered: included.filter((finding) => !dismissed.has(findingKey(finding)) && answeredKeys.has(cardOf.get(findingKey(finding)) ?? '')),
+      answered: included.filter((finding) => !dismissed.has(findingKey(finding)) && answeredKeys.has(cardOf.get(findingCardKey(finding)) ?? '')),
       broken: counts.proven,
       toConfirm: counts.unverified,
     }
@@ -135,7 +137,8 @@ export function Findings() {
   const { blockerAction, confirmationAction, blockerJump, isBlockerMarked } = useBlockerJump({
     broken, toConfirm, where, deploymentKeys, scope, view, deploymentShown, asideShown, openAside, nameOf,
   })
-  const quietAdvisory = broken + toConfirm === 0
+  const decisionCheck = useMemo(() => decisionCheckOf(model, '', packs), [model, packs]) // The bound decisions (#1124): a check the drawing could not settle blocks the CLI as an invariant does.
+  const quietAdvisory = broken + toConfirm + decisionCheck.unresolved.length === 0
   const showSummary = open.length > 0 || !quietAdvisory || (quietAdvisory && said?.kind === 'cleared' && said.blocking === true)
   const wordsFor = (key: string, section: ReviewSection) => (said?.landed === key && said.section === section ? said : undefined)
   const focusInDeployment = focus !== null && focus.keys.some((key) => deploymentKeys.has(key))
@@ -225,12 +228,12 @@ export function Findings() {
             summary={questionWords(reviewCounts(openCards))}
             findings={displayedOpen}
             deploymentCount={view === 'conceptual' ? deploymentCards.length : 0}
-            broken={broken}
-            toConfirm={toConfirm}
-            blockerAction={blockerAction}
+            broken={broken} toConfirm={toConfirm}
+            unresolved={decisionCheck.unresolved.length} blockerAction={blockerAction}
             confirmationAction={confirmationAction}
           />
         )}
+        {scope === 'diagram' && <DecisionCheckCoverage check={decisionCheck} />}
         {scope === 'diagram' && <ResponsibleNames responsibilities={model.responsibilities} />}
         <ReviewToolbar asks={open.length > 0} offersNotes={scope === 'diagram'} />
       </header>
