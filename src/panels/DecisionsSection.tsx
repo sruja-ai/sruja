@@ -4,6 +4,7 @@ import { decisionsAbout } from '../model/decisions.ts'
 import type { Decision, DecisionInput } from '../model/decisions.ts'
 import { safeHref } from '../model/about.ts'
 import { useDiagram } from '../state/store.ts'
+import { DecisionBinding } from './DecisionBinding.tsx'
 import { FormSection, TextField, TextAreaField } from './fields.tsx'
 
 /*
@@ -91,6 +92,7 @@ function DecisionRow({ decision, onSupersede, superseding }: { decision: Decisio
           Supersede this
         </button>
       )}
+      <DecisionBinding decision={decision} />
     </li>
   )
 }

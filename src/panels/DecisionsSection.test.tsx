@@ -1,0 +1,122 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { supersedeDecision } from '../model/decisions.ts'
+import type { Model } from '../model/types.ts'
+import { createInitialState, useDiagram } from '../state/store.ts'
+import { access, bindingFor, paymentsDrawing, withBindings } from '../testing/decisionBindingsFixture.ts'
+import { jsxDEV } from 'react/jsx-dev-runtime'
+import { panelReactHooks, panelTest } from '../testing/panelTest.ts'
+import { DecisionsSection } from './DecisionsSection.tsx'
+
+vi.mock('react/jsx-dev-runtime', { spy: true })
+vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
+vi.mock('react', async (original) => ({
+  ...(await original<typeof import('react')>()),
+  ...panelReactHooks(() => current.slots()),
+}))
+
+/*
+ * Binding a decision where it is recorded (#1124): on an accepted decision in the Decisions section.
+ * A person picks the database and the one permitted service, reads what it means for the drawing as
+ * it stands, and confirms; nothing is written before that.
+ */
+
+type Select = { 'aria-label': string; value: string; onChange: (event: { target: { value: string } }) => void }
+type Panel = ReturnType<typeof panelTest>
+
+let current: Panel
+
+const ON_DATABASE = 'db-payments'
+
+function panel(drawing: Model): Panel {
+  useDiagram.setState({ model: drawing })
+  current = panelTest(() => renderToStaticMarkup(<DecisionsSection target={ON_DATABASE} />))
+  current.reset()
+  current.draw()
+  return current
+}
+
+function choose(test: Panel, name: string, value: string) {
+  const select = vi.mocked(jsxDEV).mock.calls.filter(([tag]) => tag === 'select').map(([, props]) => props as Select).find((props) => props['aria-label'] === name)
+  if (!select) throw new Error(`Missing select: ${name}`)
+  select.onChange({ target: { value } })
+  return test.draw()
+}
+
+const withAccess = paymentsDrawing([access('svc-payments', 'db-payments', 'reads'), access('svc-reporting', 'db-payments', 'writes')])
+
+beforeEach(() => useDiagram.setState(createInitialState(), true))
+afterEach(() => vi.restoreAllMocks())
+
+describe('checking a decision against the drawing', () => {
+  it('an accepted decision offers to check it against the drawing, and a superseded one does not', () => {
+    expect(panel(paymentsDrawing()).draw()).toContain('Check this decision against the drawing')
+    const superseded = supersedeDecision(paymentsDrawing(), 'd1', { statement: 'Ledger may reach it too.' })
+    const html = panel(superseded).draw()
+    expect(html).toContain('(superseded, kept for its reasoning)')
+    expect(html.match(/Check this decision against the drawing/g)).toHaveLength(1)
+  })
+
+  it('the preview names the sentence, the connections it affects and what is not checked', () => {
+    const test = panel(withAccess)
+    const form = test.click('Check this decision against the drawing')
+    expect(form).toContain('Choose a database')
+    expect(form).not.toContain('Only Payments may reach')
+
+    choose(test, 'Database', 'db-payments')
+    const preview = choose(test, 'The one service permitted', 'svc-payments')
+    expect(preview).toContain('Only Payments may reach straight into Payments DB.')
+    expect(preview).toContain('Payments → Payments DB (reads) is allowed.')
+    expect(preview).toContain('Reporting → Payments DB (writes) conflicts with this decision.')
+    expect(preview).toContain('Calls to Payments, other databases and code are not checked.')
+    expect(useDiagram.getState().model.decisionBindings).toBeUndefined()
+  })
+
+  it('confirm writes the binding once, and the decision then says what is checked', () => {
+    const test = panel(withAccess)
+    test.click('Check this decision against the drawing')
+    choose(test, 'Database', 'db-payments')
+    const ready = choose(test, 'The one service permitted', 'svc-payments')
+    expect(ready).toContain('Confirm')
+
+    const bound = test.click('Confirm')
+    expect(useDiagram.getState().model.decisionBindings).toEqual([bindingFor()])
+    expect(bound).toContain('Checked against the drawing')
+    expect(bound).toContain('Only Payments may reach straight into Payments DB.')
+    expect(bound).toContain('2 connections checked, 1 conflict')
+    expect(test.draw()).not.toContain('<select')
+    useDiagram.getState().undo()
+    expect(useDiagram.getState().model.decisionBindings).toBeUndefined()
+  })
+
+  it('a bound decision stops being checked only on a second click', () => {
+    const test = panel(withBindings(withAccess, [bindingFor()]))
+    const asked = test.click('Stop checking this decision')
+    expect(asked).toContain('Stop checking who reaches straight into Payments DB?')
+    expect(useDiagram.getState().model.decisionBindings).toEqual([bindingFor()])
+
+    const stopped = test.click('Stop the check')
+    expect(useDiagram.getState().model.decisionBindings).toBeUndefined()
+    expect(stopped).toContain('Check this decision against the drawing')
+  })
+
+  it('a binding to a superseded decision is unresolved until the replacement is bound or the check stopped', () => {
+    const superseded = supersedeDecision(withBindings(withAccess, [bindingFor()]), 'd1', { statement: 'Only Ledger may reach it.' })
+    const test = panel(superseded)
+    const html = test.draw()
+    expect(html).toContain('This decision was superseded, so its check is unresolved.')
+    expect(html).toContain('Check the replacement decision')
+
+    test.click('Check the replacement decision')
+    choose(test, 'Database', 'db-payments')
+    choose(test, 'The one service permitted', 'svc-payments')
+    test.click('Confirm')
+    expect(useDiagram.getState().model.decisionBindings).toEqual([bindingFor({ decisionId: 'd2' })])
+  })
+
+  it('a bound decision says when its check is unresolved, and why', () => {
+    const html = panel(withBindings(paymentsDrawing(), [bindingFor()])).draw()
+    expect(html).toContain('Checked against the drawing')
+    expect(html).toContain('No connection reaches straight into the database, so there is nothing to check yet.')
+  })
+})

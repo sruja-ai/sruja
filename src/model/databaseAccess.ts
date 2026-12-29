@@ -26,7 +26,7 @@ const SERVICE_KIND = 'service'
 const DATABASE_KIND = 'database'
 
 /** The packs block kinds are read from: core, which is always on, and the block types the drawing itself defines. */
-function kindPacksOf(model: Pick<Model, 'blocks'>): PackManifest[] {
+export function kindPacksOf(model: Pick<Model, 'blocks'>): PackManifest[] {
   if (model.blocks === undefined || model.blocks.length === 0) return [core]
   return [core, { id: 'custom', name: 'Custom blocks', version: '1.0.0', description: 'Block types this drawing defines.', palette: model.blocks }]
 }

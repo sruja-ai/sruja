@@ -6,6 +6,8 @@ import { useUi } from './ui.ts'
 import { structuralSnapshot } from '../io/reviewDelta.ts'
 import { cleanConcerns, type Concern } from '../model/concerns.ts'
 import * as decisions from '../model/decisions.ts'
+import type { DatabaseAccessBinding } from '../model/databaseAccess.ts'
+import * as decisionBindings from '../model/decisionBindings.ts'
 import * as externalLinks from '../model/externalLinks.ts'
 import type { ExternalLinkTarget } from '../model/externalLinks.ts'
 import { setLinkedSystem } from '../model/linkedSystems.ts'
@@ -48,6 +50,13 @@ export type ReviewSlice = {
   setReadinessProfile: (on: boolean) => void
   /** Records a decision beside a block, connection or the drawing itself (roadmap #172). */
   addDecision: (target: string, input: DecisionInput) => void
+  /**
+   * Binds a decision to the one service that may reach straight into one database (#1124), after a person read what it means for the
+   * drawing. With `replaces`, the record of the decision it supersedes leaves in the same change. One undo step.
+   */
+  bindDecision: (binding: DatabaseAccessBinding, replaces?: string) => void
+  /** Stops checking a decision against the drawing. One undo step. */
+  unbindDecision: (decisionId: string) => void
   /** Supersedes a decision with a new one; the old words stand. */
   supersedeDecision: (oldId: string, input: DecisionInput) => void
   /** Attaches a link to a record kept elsewhere. Nothing changes when the address is refused or already there. */
@@ -116,6 +125,9 @@ export function createReviewSlice(core: DiagramCore): ReviewSlice {
       }),
     addDecision: (target, input) => change((model) => decisions.addDecision(model, target, input)),
     supersedeDecision: (oldId, input) => change((model) => decisions.supersedeDecision(model, oldId, input)),
+    bindDecision: (binding, replaces) =>
+      change((model) => decisionBindings.bindDecision(replaces === undefined ? model : decisionBindings.unbindDecision(model, replaces), binding)),
+    unbindDecision: (decisionId) => change((model) => decisionBindings.unbindDecision(model, decisionId)),
     addExternalLink: (target, link) => change((model) => externalLinks.addExternalLink(model, target, link)),
     removeExternalLink: (target, url) => change((model) => externalLinks.removeExternalLink(model, target, url)),
     setLinkedSystem: (block, link, target) => change((model) => setLinkedSystem(model, block, link, target)),
