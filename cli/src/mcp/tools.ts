@@ -1,3 +1,5 @@
+import { projectContext } from './projectContext.ts'
+import { drawDiagram } from './draw.ts'
 import { DEFAULT_MAX_AGE_DAYS } from '../../../src/io/resources/matchResources.ts'
 import { compareResourceFiles } from '../resources.ts'
 import { inputRepair, operationRepair, patchRepair, propertyRepair, proposalRepair } from './repair.ts'
@@ -41,6 +43,17 @@ export type ToolResult = {
 /** One tool's answer, or a refusal said in the same shape. */
 export async function callTool(name: string, args: Record<string, unknown>, context: McpContext): Promise<ToolResult> {
   try {
+    if (name === 'project_context') {
+      if (Object.keys(args).length) return refused('project_context takes no arguments')
+      return boundedText(await projectContext(context))
+    }
+    if (name === 'draw_diagram') return boundedText({
+      trust: TRUST, diagram: drawDiagram(args),
+      next: (context.roots[0]?.project
+        ? 'Save only diagram in a new team proposal file under architecture/. Use a path relative to architecture/ for review_questions and, if requested and available, open_editor.'
+        : 'Save only diagram to a new file in the first allowed directory. Use the relative path for review_questions.')
+        + ' Never overwrite an existing diagram. Leave publishing and approval to a person.',
+    })
     if (name === 'system_context') {
       const query = contextArgs(args)
       const path = await resolveAllowedFile(query.path, context.roots)

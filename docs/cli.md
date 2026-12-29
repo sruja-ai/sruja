@@ -544,6 +544,8 @@ path is read under the first granted directory. Traversal out of a granted direc
 symbolic links, non-regular files and anything outside are refused; the server makes no
 network requests. Its tools are:
 
+- `project_context` (with `--project`) discovers diagrams under `architecture/` for context before design.
+- `draw_diagram` returns a [new proposal for human review](architecture-proposals.md) without writing files.
 - `system_context` — [explore a system](#explore-a-system) by exact ID.
 - `review_open` — review a file; returns its revision, packs and classified questions.
 - `review_questions` — the questions alone.

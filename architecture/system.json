@@ -1196,13 +1196,13 @@
             "type": "interface",
             "name": "Agent tools",
             "props": {},
-            "notes": "The agent can ask for a review or use the editor link through MCP.",
+            "notes": "With a project grant the agent can discover diagrams under architecture/. It can read system context, draw an unconfirmed proposal in memory, ask for a review or use the local editor link. The client saves new drafts separately.",
             "evidence": {
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/mcp/tools.ts:49, cli/src/mcp/linkTools.ts:201",
-                "at": "2026-12-27T16:19:40.452Z"
+                "tool": "cli/src/mcp/projectContext.ts, cli/src/mcp/draw.ts, cli/src/mcp/tools.ts, cli/src/mcp/linkTools.ts",
+                "at": "2026-12-29T17:08:32.413Z"
               }
             }
           },
