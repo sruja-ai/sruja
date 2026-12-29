@@ -29,6 +29,9 @@ export const retryBound = Symbol('retryBound')
 /** The blocks a path has passed through, latest first, starting at the first one that retries. */
 export type RetryRoute = { blockId: string; before: RetryRoute | null }
 
+/** For a finding of a bound decision: the decision, the database it guards, the one service it permits and the caller that reached the database, by stable id. */
+export type DecisionBindingRef = { decisionId: string; databaseId: string; serviceId: string; callerId: string }
+
 /** The most calls one request can cause at the end of a path. `unconfirmed` is true when that rests on a value nobody confirmed. */
 export type RetryBound = { calls: number; unconfirmed: boolean; route: RetryRoute }
 
@@ -52,6 +55,8 @@ export type Finding = {
   ref?: string
   /** Where a policy check comes from, whom it belongs to and what would answer it, as it can be read. For orientation only: no question stands or falls by it. */
   control?: CheckControl
+  /** The stable ids of a bound decision this finding speaks for (#1124), so two decisions about one connection stay apart. */
+  decisionBinding?: DecisionBindingRef
   /** Whether what it asks is decidable or advisory. Every core rule declares it; a rule of another pack left without one asks advisory questions. */
   kind?: FindingKind
   /** For an invariant: whether it is proven or waits on unconfirmed evidence. Left out for an advisory. */
