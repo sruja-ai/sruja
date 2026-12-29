@@ -1,5 +1,6 @@
 import type { ReactFlowInstance } from '@xyflow/react'
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { narrowWindow } from '../../state/layout.ts'
 import { cameraTime } from '../../state/playback.ts'
 import { useDiagram } from '../../state/store.ts'
@@ -8,25 +9,35 @@ import type { DecisionEdgeKind } from '../decisionEdgeStatus.ts'
 import { decisionMarkerPoint, pairedMarkerHitRadius } from '../decisionMarkerSpot.ts'
 import { DecisionPopover } from '../DecisionPopover.tsx'
 import { useDecisionPopover } from '../decisionPopoverState.ts'
+import type { DecisionMarkerBuilder } from '../decisionPopoverState.ts'
 import { buildDecisionMarkers } from './decisionMarkersLoader.ts'
 import type { Route } from '../routing.ts'
 import './decision-marker.css'
 
 /** Keeps the saved Return-to-connection target valid and restores edge + viewport when requested. */
-export function DecisionReturnSync({ flow }: { flow: ReactFlowInstance }) {
+export function DecisionReturnSync({ flow, onBuilder }: { flow: ReactFlowInstance; onBuilder: (set: () => DecisionMarkerBuilder) => void }) {
   const popoverOpen = useDecisionPopover((state) => state.popover !== null)
   const edgeReturn = useDecisionPopover((state) => state.edgeReturn)
   const edges = useDiagram((state) => state.model.edges)
+  const [returnSlot, setReturnSlot] = useState<HTMLElement | null>(null)
+  const validReturn = edgeReturn !== null && edges.some((edge) => edge.id === edgeReturn.edgeId && edge.from === edgeReturn.from && edge.to === edgeReturn.to)
   useEffect(() => {
-    if (useDecisionPopover.getState().builder !== buildDecisionMarkers) {
-      useDecisionPopover.getState().setBuilder(buildDecisionMarkers)
+    onBuilder(() => buildDecisionMarkers)
+  }, [onBuilder])
+  useEffect(() => {
+    if (edgeReturn && !validReturn) useDecisionPopover.getState().setReturn(null)
+  }, [edgeReturn, validReturn])
+  useEffect(() => {
+    if (!validReturn) return
+    const find = () => setReturnSlot(document.getElementById('decision-return'))
+    find()
+    const obs = new MutationObserver(find)
+    obs.observe(document.body, { childList: true, subtree: true })
+    return () => {
+      obs.disconnect()
+      setReturnSlot(null)
     }
-  }, [])
-  useEffect(() => {
-    if (!edgeReturn) return
-    const matches = edges.some((edge) => edge.id === edgeReturn.edgeId && edge.from === edgeReturn.from && edge.to === edgeReturn.to)
-    if (!matches) useDecisionPopover.getState().setReturn(null)
-  }, [edgeReturn, edges])
+  }, [validReturn])
   useEffect(() => {
     if (!edgeReturn?.requested) return
     const target = edgeReturn
@@ -36,7 +47,20 @@ export function DecisionReturnSync({ flow }: { flow: ReactFlowInstance }) {
     if (narrowWindow()) useUi.setState({ panelOpen: false })
     void flow.setViewport(target.viewport, { duration: cameraTime(200) })
   }, [edgeReturn, flow])
-  return popoverOpen ? <DecisionPopover getViewport={flow.getViewport} /> : null
+  const returnButton = validReturn && returnSlot
+    ? createPortal(
+      <button type="button" className="link-button decisions__return" onClick={() => useDecisionPopover.getState().requestReturn()}>
+        Return to connection
+      </button>,
+      returnSlot,
+    )
+    : null
+  return (
+    <>
+      {popoverOpen ? <DecisionPopover getViewport={flow.getViewport} /> : null}
+      {returnButton}
+    </>
+  )
 }
 
 /** Reads current React Flow zoom from the DOM viewport transform so this lazy chunk never imports @xyflow/react. */

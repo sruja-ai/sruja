@@ -23,21 +23,17 @@ export type DecisionEdgeReturn = {
 type State = {
   popover: DecisionPopoverState | null
   edgeReturn: DecisionEdgeReturn | null
-  builder: DecisionMarkerBuilder | null
   open: (edgeId: string, anchor: Element) => void
   close: (edgeId?: string) => void
   setReturn: (target: DecisionEdgeReturn | null) => void
   requestReturn: () => void
-  setBuilder: (builder: DecisionMarkerBuilder) => void
 }
 
 export const useDecisionPopover = create<State>()((set) => ({
   popover: null,
   edgeReturn: null,
-  builder: null,
   open: (edgeId, anchor) => set((state) => ({ popover: state.popover?.edgeId === edgeId ? null : { edgeId, anchor } })),
   close: (edgeId) => set((state) => ({ popover: edgeId === undefined || state.popover?.edgeId === edgeId ? null : state.popover })),
   setReturn: (edgeReturn) => set({ edgeReturn }),
   requestReturn: () => set((state) => ({ edgeReturn: state.edgeReturn ? { ...state.edgeReturn, requested: true } : null })),
-  setBuilder: (builder) => set({ builder }),
 }))

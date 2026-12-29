@@ -15,7 +15,7 @@ import { useUi } from '../state/ui.ts'
 import { blockFocusOf, fadesOutsideBlockFocus } from './blockFocus.ts'
 import { comparisonMarks } from './comparisonMarks.ts'
 import type { DecisionEdgeMarker } from './decisionEdgeStatus.ts'
-import { useDecisionPopover } from './decisionPopoverState.ts'
+import type { DecisionMarkerBuilder } from './decisionPopoverState.ts'
 import { badgeReachesOf, routesOf } from './routing.ts'
 import type { Route } from './routing.ts'
 import { toFlowEdges, toFlowNodes } from './toFlow.ts'
@@ -44,7 +44,7 @@ function withoutUnspecifiedWords(routes: ReadonlyMap<string, Route>, model: Mode
  * of, and the colours of the small map.
  * `zoomedOut` says the view is below the low-zoom threshold. `fadedAround` is the block the rest is faded around, if any.
  */
-export function useDrawnDiagram(zoomedOut = false) {
+export function useDrawnDiagram(zoomedOut = false, builder?: DecisionMarkerBuilder | null) {
   const model = useDiagram((state) => state.model)
   const packs = useDiagram((state) => state.packs)
   const findings = useDiagram((state) => state.findings)
@@ -129,7 +129,6 @@ export function useDrawnDiagram(zoomedOut = false) {
   // Filter only the canvas. Review cards and CI still include every unconfirmed value.
   const asked = useMemo(() => (marked ? designFindings(findings) : NO_QUESTIONS), [marked, findings])
   const hasBindings = Boolean(model.decisionBindings)
-  const builder = useDecisionPopover((state) => (hasBindings ? state.builder : null))
   const decisionMarkers = useMemo((): ReadonlyMap<string, DecisionEdgeMarker> | undefined => {
     if (presenting || !hasBindings || !builder) return undefined
     const map = builder(model, packs)

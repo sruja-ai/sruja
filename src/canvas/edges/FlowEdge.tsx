@@ -74,8 +74,7 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
   }, [labelDragging])
   const edge = useDiagram((state) => state.model.edges.find((candidate) => candidate.id === id))
   const renaming = useUi((state) => state.renamingEdge === id)
-  const zoom = useViewportStore((state) => (selected || renaming ? state.transform[2] : 1))
-  const markerZoom = useViewportStore((state) => (data?.decisionMarker && data.questions && data.route?.badge ? state.transform[2] : 1))
+  const zoom = useViewportStore((state) => (selected || renaming || (data?.decisionMarker && data.questions && data.route?.badge) ? state.transform[2] : 1))
   const canEdit = useUi((state) => !state.viewOnly && !state.presenting && !state.recording)
   const marked = useUi(showMarks)
   const fact = useMemo(() => (edge ? edgeFactState(edge) : NO_FACT), [edge])
@@ -296,7 +295,7 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
           }}
         >
           {/* The room round the badge for a finger, on a screen that is touched (canvas.css says when it is drawn). */}
-          <circle className="link__badge-hit" r={marker?.hitRadius ? marker.hitRadius(badgeReach, Boolean(marker && questions && badge), markerZoom) : badgeReach} />
+          <circle className="link__badge-hit" r={marker?.hitRadius ? marker.hitRadius(badgeReach, Boolean(marker && questions && badge), zoom) : badgeReach} />
           <circle className="link__badge-ring" r="11" />
           <circle className="link__badge-disc" r="9" />
           <text>{questions.count}</text>

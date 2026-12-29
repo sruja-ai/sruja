@@ -22,12 +22,12 @@ it('invalidates saved decisionEdgeReturn when the edge disappears or its ID is r
   useDiagram.setState({ model: model([node('a', 'service'), node('b', 'database'), node('c', 'service')], []) })
 
   useDecisionPopover.getState().setReturn({ edgeId: 'e1', from: 'a', to: 'b', viewport: { x: 10, y: 20, zoom: 1.5 } })
-  renderToStaticMarkup(<DecisionReturnSync flow={flow} />)
+  renderToStaticMarkup(<DecisionReturnSync flow={flow} onBuilder={vi.fn()} />)
   expect(useDecisionPopover.getState().edgeReturn).toBeNull()
 
   useDiagram.setState({ model: model([node('a', 'service'), node('b', 'database'), node('c', 'service')], [edge('c', 'b', {}, 'e1')]) })
   useDecisionPopover.getState().setReturn({ edgeId: 'e1', from: 'a', to: 'b', viewport: { x: 10, y: 20, zoom: 1.5 }, requested: true })
-  renderToStaticMarkup(<DecisionReturnSync flow={flow} />)
+  renderToStaticMarkup(<DecisionReturnSync flow={flow} onBuilder={vi.fn()} />)
   expect(useDecisionPopover.getState().edgeReturn).toBeNull()
   expect(useUi.getState().selected.edges).toEqual([])
   expect(setViewport).not.toHaveBeenCalled()
