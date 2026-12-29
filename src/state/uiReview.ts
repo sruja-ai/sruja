@@ -131,7 +131,7 @@ export type ReviewSlice = {
   leaveMarker: (block: string) => void
   /**
    * Shows the review at what a badge on the canvas is about, as `showReview` shows it, and picks that block or connection
-   * out with the tab kept. The cards it stands for are opened and marked. Pass `openPanel: false` to keep a compact
+   * out with the tab kept. The cards it stands for are opened and marked. Use `openPanel: false` to keep a compact
    * review drawer closed while highlighting the target on the diagram.
    */
   showQuestions: (target: BadgeTarget, keys: readonly string[], byKeys?: boolean, options?: { openPanel?: boolean }) => void
