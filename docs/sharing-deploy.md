@@ -136,9 +136,14 @@ path and any trailing slash. Retry after the change takes effect.
 ### 5. Make the Turnstile widget
 
 In [Cloudflare Turnstile](https://dash.cloudflare.com/?to=/:account/turnstile), add a widget for the
-hostname `sruja.ai`. It gives a site key and a secret key. For anonymous snapshot uploads, the service
-checks the Turnstile token before storing the snapshot. A publisher who signs in with a verified
-Google account can upload a snapshot without a Turnstile token.
+hostname `app.sruja.ai`. It gives a site key and a secret key. For anonymous snapshot uploads, the service
+checks the Turnstile token before storing the snapshot. A publisher who signs in with a verified Google
+account can upload a snapshot without a Turnstile token. Set the optional `TURNSTILE_HOSTNAME` to the
+hostname of the page hosting the widget, for example `app.sruja.ai`, to refuse tokens made for another host.
+It is compared exactly with the hostname Turnstile reports, not with the widget's parent domain. If the app
+is served from more than one hostname (for example the GitHub Pages origin in `ALLOWED_ORIGINS`), leave
+`TURNSTILE_HOSTNAME` unset. Cloudflare's test keys always report `example.com`; use real keys to exercise
+hostname matching. The service gives each check five seconds to answer.
 
 The production rate limiter checks anonymous uploads by client address. For signed-in snapshot
 uploads it checks the user ID first, then the address. Either limit can stop the upload (HTTP 429).
@@ -198,7 +203,12 @@ In the GitHub repository, under **Settings → Secrets and variables → Actions
 | Variable | `GCP_ARTIFACT_REPO` | `sruja-share` |
 | Variable | `ALLOWED_ORIGINS` | `https://app.sruja.ai\,https://sruja-ai.github.io` (the deploy step splits values on commas, so a comma in a value is written `\,`) |
 | Variable | `TURNSTILE_SITE_KEY` | the site key from step 5 |
+| Variable | `TURNSTILE_HOSTNAME` | optional; the page hosting the widget from step 5 (for example `app.sruja.ai`), matching the value passed to `setup.sh` |
 | Variable | `GOOGLE_CLIENT_ID` | OAuth client id of Firebase's Google provider (for `POST /me/session`) |
+
+`TURNSTILE_HOSTNAME` is optional, but if you set it, set it in both places: the deploy workflow applies
+the GitHub variable on every deploy, so leaving it unset there clears the value used by `setup.sh` on the
+next deploy.
 
 Mind the two spellings of that value. The GitHub variable takes `\,` — but the `ALLOWED_ORIGINS`
 environment variable handed to `setup.sh` from the shell takes a plain comma. An escaped comma there
@@ -345,6 +355,7 @@ to check the publishers and chat channels.
 | The Cloud Run service | the same | `GCP_SERVICE` |
 | The Artifact Registry repository | the same | `GCP_ARTIFACT_REPO` |
 | The Turnstile site key | the same | `TURNSTILE_SITE_KEY` |
+| The Turnstile page hostname (optional) | the same | `TURNSTILE_HOSTNAME` (must match the value passed to `setup.sh`) |
 | Where the app looks for the service | the same | `SHARE_SERVICE_URL` |
 | The Workload Identity provider | repository → Settings → Actions → Secrets | `GCP_WORKLOAD_IDENTITY_PROVIDER` |
 | The deployer service account | the same | `GCP_DEPLOY_SERVICE_ACCOUNT` |

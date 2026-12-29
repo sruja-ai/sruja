@@ -846,6 +846,7 @@ export ALLOWED_ORIGINS=http://localhost:5173
 export SHARE_DAYS=365
 export TURNSTILE_SITE_KEY=1x00000000000000000000AA
 export TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+export TURNSTILE_HOSTNAME=example.com        # optional: the test pair always reports example.com
 npm run dev                                 # http://localhost:8080
 ```
 
