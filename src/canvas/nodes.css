@@ -1282,6 +1282,7 @@ body.is-drawing-link .zoom-floating-label {
 .canvas[data-zoom-detail='low'] .block__summary,
 .canvas[data-zoom-detail='low'] button.block__badge:not(.is-blocking),
 .canvas[data-zoom-detail='low'] .link__badge:not(.is-blocking),
+.canvas[data-zoom-detail='low'] .link__decision-marker:not(.is-violated),
 .canvas[data-zoom-detail='low'] :is(.block__lock, .block__note, .block__comments, .block__fact-assumed, .block__fact-unknown, .group__kind, .group__count) {
   display: none;
 }
@@ -1404,7 +1405,8 @@ body.is-drawing-link .zoom-floating-label {
   transform: scale(clamp(1, calc(0.45 / var(--zoom, 1)), 2));
 }
 
-.canvas[data-zoom-detail='low'] .link__badge.is-blocking > :not(.link__badge-hit) {
+.canvas[data-zoom-detail='low'] .link__badge.is-blocking > :not(.link__badge-hit),
+.canvas[data-zoom-detail='low'] .link__decision-marker.is-violated > :not(.link__badge-hit) {
   transform-origin: 0 0;
   transform: scale(clamp(1, calc(0.45 / var(--zoom, 1)), 2));
 }

@@ -37,6 +37,7 @@ export function DecisionsSection({ target }: { target: string }) {
 
   return (
     <FormSection title="Decisions">
+      <div id="decision-return" />
       {decisions.length === 0 && <p className="decisions__empty">Nothing decided here yet.</p>}
       <ul className="decisions">
         {decisions.map((decision) => (
