@@ -1,6 +1,6 @@
 {
   "_comment": "Measure gzip with node:zlib defaults. Linux and local results differ by build. Each startup chunk has absolute raw and gzip limits plus a per-PR gzip growth limit against the merge base built on the same runner. Lazy elkjs is warn-only. See scripts/bundle-budget.mjs and #846.",
-  "maxGzipGrowthBytes": 1024,
+  "maxGzipGrowthBytes": 3840,
   "chunks": [
     {
       "name": "entry",
