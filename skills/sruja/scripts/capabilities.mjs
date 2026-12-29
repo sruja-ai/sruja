@@ -17,7 +17,7 @@ const USAGE = `Usage:
 Starts "<command> mcp --allow <dir>..." over stdio, negotiates MCP initialize,
 lists the tools the server advertises, and checks every --require tool is present.
 Exits 0 when ready, 1 when the executable, handshake, or a required tool fails,
-and 2 on invalid arguments.
+and 2 on invalid arguments or an unsupported Node.js runtime.
 `
 
 /**
@@ -334,7 +334,7 @@ function invokedDirectly(meta, argv) {
   if (typeof meta.main === 'boolean') return meta.main
   if (typeof argv[1] !== 'string' || argv[1] === '') return false
   try {
-    return realpathSync(argv[1]) === realpathSync(fileURLToPath(meta.url))
+    return realpathSync.native(argv[1]) === realpathSync.native(fileURLToPath(meta.url))
   } catch {
     return false
   }

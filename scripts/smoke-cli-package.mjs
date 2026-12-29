@@ -35,7 +35,7 @@ try {
   assert.equal(JSON.parse(probe).ok, true)
   const help = execFileSync(process.execPath, [capabilities, '--help'], { encoding: 'utf8' })
   assert.match(help, /^Usage:/)
-  // Simulate a runtime without the entry-point flag, as Node versions before 22.18 have: the installed copy must
+  // Simulate a runtime without the entry-point flag (older Node versions lack it): the installed copy must
   // refuse with a clear diagnostic rather than exit 0 with no output.
   const loader = join(sandbox, 'remove-import-meta-main.mjs')
   writeFileSync(loader, `import { registerHooks } from 'node:module'
