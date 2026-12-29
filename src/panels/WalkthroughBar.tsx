@@ -63,9 +63,10 @@ export function WalkthroughBar() {
   if (at === null) {
     // An empty canvas: the first screen carries the offer, so the bar says only when the sample could not be opened.
     if (!hasDrawing && !sampleRefused) return null
-    // A drawing: the offer over the sample, or where it was asked for from More, or after a refusal; put away for good once;
-    // and off a short touch screen unless it says an error.
-    if (hasDrawing && (!offered || (landscape && !sampleRefused) || !(overSample || askedFor || sampleRefused))) return null
+    // A drawing: the offer over the sample, or where it was asked for from More, or after a refusal; put away for good once.
+    if (hasDrawing && (!offered || !(overSample || askedFor || sampleRefused))) return null
+    // Off a short touch screen unless it says an error or was asked for by name: what was asked for is wanted, as a running step is.
+    if (hasDrawing && landscape && !sampleRefused && !askedFor) return null
   }
   return (
     // The canvas leaves Escape to what is focused inside (canvas/keyboard.ts).

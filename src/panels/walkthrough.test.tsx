@@ -72,6 +72,8 @@ const asked = runRules(sample, [core])
 const connection = walkthroughConnection(sample)
 const card = connection === null ? null : walkthroughQuestion(asked, connection)
 const connectionName = 'Notification service → Email provider'
+/** The short landscape screen of a phone, as state/layout.ts asks the window for it. Written here by hand, as there it is not exported; the first assertion of the test that uses it goes red if the two drift apart. */
+const LANDSCAPE_REVIEW = '(max-width: 899px) and (max-height: 499px) and (orientation: landscape) and (any-pointer: coarse)'
 
 /** Takes the offer as the first screen's button does: the walkthrough opens the sample and stands at its first step. */
 async function taken() {
@@ -259,6 +261,21 @@ describe('the offer of the walkthrough', () => {
     useUi.setState({ tips: true })
     useWalkthrough.getState().ask()
 
+    expect(words(panel.draw())).toContain('Take the walkthrough')
+  })
+
+  // A short screen in landscape with a finger keeps its room for the drawing: an offer nobody asked for stays off it. What
+  // was asked for by name is wanted, as a running step is, and stands there.
+  it('stays off a short touch screen over the sample, but stands there once asked for from More', async () => {
+    await openSample()
+    vi.stubGlobal('window', { matchMedia: (query: string) => ({ matches: query === LANDSCAPE_REVIEW, addEventListener: vi.fn(), removeEventListener: vi.fn() }) })
+    // The harness keeps each hook's first value for the whole test, and the window is asked on the first draw, which was before the stub.
+    panel.reset()
+
+    useUi.setState({ tips: true })
+    expect(panel.draw()).toBe('')
+
+    useWalkthrough.getState().ask()
     expect(words(panel.draw())).toContain('Take the walkthrough')
   })
 
