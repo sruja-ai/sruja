@@ -1,7 +1,7 @@
 import { useReactFlow, useViewportStore } from '@xyflow/react'
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import { absPositionsOf, canJoin, isGroup, rectOf } from '../../model/groups.ts'
+import { absPositionsOf, isGroup, joinsLikeBlock, rectOf } from '../../model/groups.ts'
 import { EDGE_WAYPOINT_LIMIT } from '../../model/edgeLayout.ts'
 import type { Rect } from '../../model/groups.ts'
 import type { Point } from '../../model/ops.ts'
@@ -45,17 +45,18 @@ type EdgeControlsProps = {
 }
 
 /** Hit-test the smallest connectable block/group containing `point` in world coordinates in O(n). */
-function nodeAtPoint(model: Model, point: Point, fixedId: string, end: 'from' | 'to'): { id: string; box: Rect } | null {
+function nodeAtPoint(model: Model, point: Point, fixedId: string, _end: 'from' | 'to'): { id: string; box: Rect } | null {
+  const fixedNode = model.nodes.find((node) => node.id === fixedId)
+  if (!fixedNode || !joinsLikeBlock(fixedNode)) return null
   const positions = absPositionsOf(model, model.layout)
   let best: { id: string; box: Rect; area: number; isGroup: boolean } | null = null
   for (const node of model.nodes) {
-    const from = end === 'from' ? node.id : fixedId
-    const to = end === 'to' ? node.id : fixedId
-    if (!canJoin(model, from, to)) continue
+    if (node.id === fixedId) continue
     const pos = positions.get(node.id) ?? { x: 0, y: 0 }
     const size = model.layout[node.id]
     const box: Rect = { x: pos.x, y: pos.y, w: size?.w ?? 0, h: size?.h ?? 0 }
     if (point.x < box.x || point.x > box.x + box.w || point.y < box.y || point.y > box.y + box.h) continue
+    if (!joinsLikeBlock(node)) continue
     const area = box.w * box.h
     const group = isGroup(node)
     // Prefer regular blocks over containing groups, and smallest nested group otherwise.

@@ -125,16 +125,38 @@ function polylineLength(points: readonly Point[]): number {
   return total
 }
 
+/** Largest stub up to `STUB` that steps out from `anchor` without entering the interior of `other`. */
+function adaptiveStub(anchor: Anchor, other: Box | undefined): number {
+  if (!other) return STUB
+  const out = outwardVector(anchor.side)
+  const inset = 1
+  if (out.x > 0 && anchor.y > other.y + inset && anchor.y < other.y + other.h - inset && other.x >= anchor.x) {
+    return Math.max(2, Math.min(STUB, (other.x - anchor.x) / 2))
+  }
+  if (out.x < 0 && anchor.y > other.y + inset && anchor.y < other.y + other.h - inset && other.x + other.w <= anchor.x) {
+    return Math.max(2, Math.min(STUB, (anchor.x - (other.x + other.w)) / 2))
+  }
+  if (out.y > 0 && anchor.x > other.x + inset && anchor.x < other.x + other.w - inset && other.y >= anchor.y) {
+    return Math.max(2, Math.min(STUB, (other.y - anchor.y) / 2))
+  }
+  if (out.y < 0 && anchor.x > other.x + inset && anchor.x < other.x + other.w - inset && other.y + other.h <= anchor.y) {
+    return Math.max(2, Math.min(STUB, (anchor.y - (other.y + other.h)) / 2))
+  }
+  return STUB
+}
+
 /**
  * Computes an orthogonal polyline from anchor `a` to anchor `b` that leaves `a.side` outward,
- * enters `b.side` from outside, and routes cleanly around `fromBox`/`toBox` when direct lanes
- * would cross either endpoint block.
+ * enters `b.side` from outside, and routes cleanly around `fromBox`/`toBox` — adapting stub
+ * lengths when the gap between the two blocks is narrower than `STUB`.
  */
 export function orthogonalPath(a: Anchor, b: Anchor, fromBox?: Box, toBox?: Box): Point[] {
   const out = outwardVector(a.side)
   const back = outwardVector(b.side)
-  const aOut: Point = { x: a.x + out.x * STUB, y: a.y + out.y * STUB }
-  const bOut: Point = { x: b.x + back.x * STUB, y: b.y + back.y * STUB }
+  const stubA = adaptiveStub(a, toBox)
+  const stubB = adaptiveStub(b, fromBox)
+  const aOut: Point = { x: a.x + out.x * stubA, y: a.y + out.y * stubA }
+  const bOut: Point = { x: b.x + back.x * stubB, y: b.y + back.y * stubB }
   const aSide = sideways(a.side)
   const bSide = sideways(b.side)
   const obstacles = [fromBox, toBox].filter((box): box is Box => Boolean(box))
@@ -147,8 +169,8 @@ export function orthogonalPath(a: Anchor, b: Anchor, fromBox?: Box, toBox?: Box)
 
   if (aSide !== bSide) {
     const corner: Point = aSide ? { x: b.x, y: a.y } : { x: a.x, y: b.y }
-    const leavesForward = aSide ? (corner.x - a.x) * out.x >= STUB / 2 : (corner.y - a.y) * out.y >= STUB / 2
-    const entersForward = bSide ? (corner.x - b.x) * back.x >= STUB / 2 : (corner.y - b.y) * back.y >= STUB / 2
+    const leavesForward = aSide ? (corner.x - a.x) * out.x >= stubA / 2 : (corner.y - a.y) * out.y >= stubA / 2
+    const entersForward = bSide ? (corner.x - b.x) * back.x >= stubB / 2 : (corner.y - b.y) * back.y >= stubB / 2
     if (leavesForward && entersForward) propose([a, corner, b])
     const mid: Point = aSide ? { x: aOut.x, y: bOut.y } : { x: bOut.x, y: aOut.y }
     propose([a, aOut, mid, bOut, b])
@@ -176,7 +198,7 @@ export function orthogonalPath(a: Anchor, b: Anchor, fromBox?: Box, toBox?: Box)
     }
   }
 
-  // Always offer outer-perimeter detour lanes when endpoint boxes are known so pinned pairs never cross blocks.
+  // Always offer outer-perimeter detour lanes (and horizontal/vertical corner escapes) when boxes are known.
   if (obstacles.length > 0) {
     const minY = Math.min(...obstacles.map((box) => box.y)) - STUB
     const maxY = Math.max(...obstacles.map((box) => box.y + box.h)) + STUB
@@ -187,6 +209,13 @@ export function orthogonalPath(a: Anchor, b: Anchor, fromBox?: Box, toBox?: Box)
     }
     for (const laneX of [minX, maxX]) {
       propose([a, aOut, { x: laneX, y: aOut.y }, { x: laneX, y: bOut.y }, bOut, b])
+    }
+    // 6-point escapes for tight opposing or perpendicular gaps where direct stub->lane would cross a block.
+    for (const laneY of [minY, maxY]) {
+      for (const laneX of [minX, maxX]) {
+        propose([a, aOut, { x: aOut.x, y: laneY }, { x: laneX, y: laneY }, { x: laneX, y: bOut.y }, bOut, b])
+        propose([a, aOut, { x: laneX, y: aOut.y }, { x: laneX, y: laneY }, { x: bOut.x, y: laneY }, bOut, b])
+      }
     }
   }
 

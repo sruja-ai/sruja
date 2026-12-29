@@ -196,4 +196,19 @@ describe('routing with manual edgeLayout', () => {
       expect(pts.at(-2)!.x).toBeGreaterThan(560)
     }
   })
+
+  it('clears both endpoint blocks across all 16 side pairs even with a narrow 20px gap', () => {
+    const sides = ['top', 'right', 'bottom', 'left'] as const
+    const aBox = { x: 0, y: 0, w: 160, h: 100 }
+    const bBox = { x: 180, y: 0, w: 160, h: 100 }
+    for (const fromSide of sides) {
+      for (const toSide of sides) {
+        let m = model([node('a', 'service'), node('b', 'service')], [edge('a', 'b', {}, 'ab')])
+        m.layout = { a: aBox, b: bBox }
+        m = setEdgeLayout(m, 'ab', { from: { side: fromSide, offset: 0.5 }, to: { side: toSide, offset: 0.5 } })
+        const pts = routesOf(m).get('ab')!.points
+        expect(pathClearsBoxes(pts, [aBox, bBox]), `${fromSide} -> ${toSide}`).toBe(true)
+      }
+    }
+  })
 })
