@@ -192,7 +192,7 @@ export function moreItems(view: MoreView, t: Translate): MoreSection[] {
       ],
     },
     {
-      key: 'view',
+      key: 'theme',
       title: 'Theme',
       // One row that opens its four choices where it stands, so the menu is short.
       fold: true,
