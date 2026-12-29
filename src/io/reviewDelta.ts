@@ -272,27 +272,17 @@ function decisionBindingLines(before: Model, after: Model): string[] {
     ...[...now].filter(([id, record]) => was.get(id) !== record).map(([id]) => `decision ${id} is now checked against the drawing`),
     ...[...was.keys()].filter((id) => !now.has(id)).map((id) => `decision ${id} is no longer checked against the drawing`),
     ...[...nowUnread].filter(([at]) => !wasUnread.has(at)).map(([at]) => `decision binding record ${at} could not be read and was added`),
-    ...[...nowUnread].filter(([at, raw]) => wasUnread.has(at) && wasUnread.get(at) !== raw).map(([at]) => `decision binding record ${at} changed`),
+    ...[...nowUnread].filter(([at, raw]) => wasUnread.has(at) && !sameValue(wasUnread.get(at), raw)).map(([at]) => `decision binding record ${at} changed`),
     ...[...wasUnread.keys()].filter((at) => !nowUnread.has(at)).map((at) => `decision binding record ${at} was removed`),
   ]
 }
 
-/** A canonical JSON string for comparing raw binding records regardless of object key order. */
-function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`
-  if (value !== null && typeof value === 'object') {
-    const record = value as Record<string, unknown>
-    return `{${Object.keys(record).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`).join(',')}}`
-  }
-  return JSON.stringify(value)
-}
-
-/** Every unread record keyed by its place in `decisionBindings`, with its canonical JSON so edits inside an unread record are detected. */
-function unreadBindingRecords(raw: unknown): Map<number, string> {
-  const out = new Map<number, string>()
+/** Every unread record keyed by its place in `decisionBindings`, so edits inside an unread record are detected. */
+function unreadBindingRecords(raw: unknown): Map<number, unknown> {
+  const out = new Map<number, unknown>()
   if (raw === undefined) return out
   if (!Array.isArray(raw)) {
-    out.set(0, canonicalJson(raw))
+    out.set(0, raw)
     return out
   }
   const parsed = raw.map((record) => bindingOfRecord(record))
@@ -300,7 +290,7 @@ function unreadBindingRecords(raw: unknown): Map<number, string> {
   for (const binding of parsed) if (binding !== undefined) counts.set(binding.decisionId, (counts.get(binding.decisionId) ?? 0) + 1)
   raw.forEach((record, at) => {
     const binding = parsed[at]
-    if (binding === undefined || (counts.get(binding.decisionId) ?? 0) > 1) out.set(at, canonicalJson(record))
+    if (binding === undefined || (counts.get(binding.decisionId) ?? 0) > 1) out.set(at, record)
   })
   return out
 }
