@@ -218,6 +218,40 @@ describe('QuickAdd', () => {
     expect(useDiagram.getState().model).toEqual(saved)
   })
 
+  it('offers one matching type, waits for acceptance and keeps the choice through renaming', () => {
+    useUi.setState({ quickAdd: { x: 40, y: 40, query: 'Orders', sketch: true, connectFrom: 'api' } })
+    const suggestion = () => renderQuickAdd().calls.find(call => call.props.id === 'quick-add-suggestion')
+    expect(suggestion()).toBeUndefined()
+    nameInput().onChange({ target: { value: 'Orders API' } })
+    expect(suggestion()?.props.children).toBe('Use Service')
+    nameInput().onChange({ target: { value: 'Orders DB' } })
+    expect(suggestion()?.props.children).toBe('Use Database')
+    ;(suggestion()!.props.onClick as () => void)()
+    expect(nameInput().value).toBe('Orders DB')
+    expect(useDiagram.getState().model.nodes).toHaveLength(1)
+    nameInput().onChange({ target: { value: 'Orders Queue' } })
+    expect(suggestion()).toBeUndefined()
+    confirmName('Orders Queue')
+    const saved = useDiagram.getState().model
+    expect(saved.nodes.at(-1)).toMatchObject({ name: 'Orders Queue', type: 'database' })
+    expect(saved.edges).toMatchObject([{ from: 'api', to: saved.nodes.at(-1)!.id }])
+    useDiagram.getState().undo()
+    expect(useDiagram.getState().model.nodes).toHaveLength(1)
+  })
+
+  it('does not override a type already chosen by dropping a block', () => {
+    useUi.setState({ quickAdd: { x: 0, y: 0, query: 'Orders DB', sketch: true, placeAt: { x: 200, y: 100 }, droppedType: 'queue' } })
+    expect(renderQuickAdd().html).not.toContain('quick-add-suggestion')
+    confirmName('Orders DB')
+    expect(useDiagram.getState().model.nodes.at(-1)).toMatchObject({ name: 'Orders DB', type: 'queue' })
+  })
+
+  it('filters out suggestions that the active packs cannot create', () => {
+    useDiagram.setState({ packs: [customPack] })
+    useUi.setState({ quickAdd: { x: 0, y: 0, query: 'Orders DB', sketch: true, placeAt: { x: 200, y: 100 } } })
+    expect(renderQuickAdd().html).not.toContain('quick-add-suggestion')
+  })
+
   it('preserves a name through type selection and never saves a generated name', () => {
     useUi.setState({ quickAdd: { x: 40, y: 40, query: 'Orders', sketch: true, placeAt: { x: 200, y: 100 } } })
     const button = renderQuickAdd().calls.find(call => call.props.id === 'quick-add-types')!

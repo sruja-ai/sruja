@@ -1,11 +1,14 @@
 import { LayoutGrid } from 'lucide-react'
 import type { RefObject } from 'react'
 import { useT } from '../i18n/useT.ts'
+import type { PaletteEntry } from '../packs/types.ts'
 import type { ModelNode } from '../model/types.ts'
 
 type NameProps = {
   root: RefObject<HTMLDivElement | null>
   position: { left: number; top: number }
+  suggestion: PaletteEntry | undefined
+  acceptType: (type: string) => void
   label: string
   draft: string
   joins: string | null
@@ -17,7 +20,7 @@ type NameProps = {
   dismiss: () => void
 }
 
-export function QuickAddName({ root, position, label, draft, joins, existing, setDraft, place, joinExisting, pickType, dismiss }: NameProps) {
+export function QuickAddName({ root, position, label, suggestion, acceptType, draft, joins, existing, setDraft, place, joinExisting, pickType, dismiss }: NameProps) {
   const t = useT()
   const name = draft.trim()
   return (
@@ -37,6 +40,16 @@ export function QuickAddName({ root, position, label, draft, joins, existing, se
             event.preventDefault()
             if (name) place(name)
           }} />
+      </div>
+      <div aria-live="polite">
+        {suggestion && (
+          <button type="button" id="quick-add-suggestion" className="quick-add__suggestion" onClick={() => {
+            acceptType(suggestion.type)
+            root.current?.querySelector('input')?.focus()
+          }}>
+            {t('quickAdd.useType', { type: suggestion.label })}
+          </button>
+        )}
       </div>
       {joins && <p className="quick-add__note">{t('quickAdd.joinedFrom')} <strong>{joins}</strong></p>}
       <div className="quick-add__controls">

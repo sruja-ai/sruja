@@ -4,6 +4,7 @@ import { useReactFlow } from '@xyflow/react'
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent } from 'react'
 import { useDiagrams } from '../state/diagrams.ts'
+import { suggestedBlockType } from '../model/suggestedBlockType.ts'
 import { NOTE_TYPE } from '../model/notes.ts'
 import { canJoin } from '../model/groups.ts'
 import { lazyPart } from '../panels/lazyPart.ts'
@@ -62,7 +63,8 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
   const [naming, setNaming] = useState(!!request.sketch)
   const [returnToName, setReturnToName] = useState(false)
   const [draft, setDraft] = useState(request.sketch ? request.query : '')
-  const [kind, setKind] = useState(request.droppedType ?? 'unclassified')
+  const [selectedKind, setKind] = useState(request.droppedType)
+  const kind = selectedKind ?? 'unclassified'
   const [query, setQuery] = useState(request.sketch ? '' : request.query)
   const filter = naming ? draft : query
   // The blocks already on the drawing that this one may join, best name match first. A note is not offered, and the
@@ -188,7 +190,7 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
 
   const nameNewBlock = () => {
     setDraft(query)
-    setKind('unclassified')
+    setKind(undefined)
     setNaming(true)
   }
 
@@ -233,9 +235,11 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
   const top = Math.max(8, Math.min(y, maxH - height - 8))
 
   if (naming) {
+    const hint = selectedKind ? undefined : suggestedBlockType(draft)
     const label = kind === 'unclassified' ? t('quickAdd.chooseType') : paletteEntry(packs, kind)?.label ?? kind
     return (
       <QuickAddName root={root} position={{ left, top }} label={label} draft={draft} joins={joins}
+        suggestion={hint ? paletteEntry(packs, hint) : undefined} acceptType={setKind}
         existing={existing} setDraft={setDraft} place={name => place(kind, name)} joinExisting={joinExisting}
         dismiss={dismiss} pickType={() => {
           setQuery('')

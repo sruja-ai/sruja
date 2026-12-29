@@ -32,6 +32,7 @@ export const esMessages: Record<MessageKey, string> = {
   'quickAdd.newBlock': 'Nombrar un bloque nuevo',
   'quickAdd.name': 'Nombre del bloque',
   'quickAdd.example': 'Ej. Pagos',
+  'quickAdd.useType': 'Usar {type}',
   'quickAdd.chooseType': 'Tipo (opcional)',
   'quickAdd.add': 'Añadir',
   'quickAdd.shortSystemName': 'Sistema',

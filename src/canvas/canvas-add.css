@@ -111,6 +111,25 @@
   font-weight: var(--weight-semibold);
 }
 
+.quick-add__suggestion {
+  display: block;
+  max-width: 100%;
+  margin-top: var(--space-6);
+  padding: var(--space-4) var(--space-8);
+  color: var(--accent);
+  border: none;
+  border-radius: var(--radius-s);
+  background: var(--panel-quiet);
+  font-size: var(--text-s);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.quick-add__suggestion:hover {
+  text-decoration: underline;
+}
+
 .quick-add__controls {
   display: flex;
   gap: var(--space-8);
@@ -138,6 +157,7 @@
     font-size: 16px;
   }
 
+  .quick-add__suggestion,
   .quick-add--name .button {
     min-height: var(--space-44);
   }
