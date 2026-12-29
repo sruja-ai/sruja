@@ -1,5 +1,5 @@
 import type { ReactFlowInstance } from '@xyflow/react'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { narrowWindow } from '../../state/layout.ts'
 import { cameraTime } from '../../state/playback.ts'
 import { useDiagram } from '../../state/store.ts'
@@ -9,7 +9,6 @@ import { decisionMarkerPoint, pairedMarkerHitRadius } from '../decisionMarkerSpo
 import { DecisionPopover } from '../DecisionPopover.tsx'
 import { useDecisionPopover } from '../decisionPopoverState.ts'
 import { buildDecisionMarkers } from './decisionMarkersLoader.ts'
-import { useViewportStore } from '@xyflow/react'
 import type { Route } from '../routing.ts'
 import './decision-marker.css'
 
@@ -40,6 +39,26 @@ export function DecisionReturnSync({ flow }: { flow: ReactFlowInstance }) {
   return popoverOpen ? <DecisionPopover getViewport={flow.getViewport} /> : null
 }
 
+/** Reads current React Flow zoom from the DOM viewport transform so this lazy chunk never imports @xyflow/react. */
+function useDomZoom(active: boolean): number {
+  const [zoom, setZoom] = useState(1)
+  useEffect(() => {
+    if (!active) return
+    const vp = document.querySelector('.react-flow__viewport')
+    if (!vp) return
+    const read = () => {
+      const m = getComputedStyle(vp).transform.match(/matrix\(([^,]+)/)
+      const next = m ? Number(m[1]) : 1
+      if (Number.isFinite(next) && next > 0) setZoom(next)
+    }
+    read()
+    const obs = new MutationObserver(read)
+    obs.observe(vp, { attributes: true, attributeFilter: ['style'] })
+    return () => obs.disconnect()
+  }, [active])
+  return active ? zoom : 1
+}
+
 /** Quiet SVG marker button loaded lazily with bound-decision checks so FlowEdge stays small at startup (#1125). */
 export function DecisionMarkerButton({
   id,
@@ -57,7 +76,7 @@ export function DecisionMarkerButton({
   badgeReach: number
 }) {
   const open = useDecisionPopover((state) => state.popover?.edgeId === id)
-  const zoom = useViewportStore((state) => (hasPairedBadge ? state.transform[2] : 1))
+  const zoom = useDomZoom(hasPairedBadge)
   const spot = decisionMarkerPoint(route, hasPairedBadge, zoom)
   const hit = pairedMarkerHitRadius(badgeReach, hasPairedBadge, zoom)
   return (

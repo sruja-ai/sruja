@@ -6,7 +6,6 @@ import { lazyPart } from '../../panels/lazyPart.ts'
 import { TravelDot } from './TravelDot.tsx'
 import { showMarks } from '../../state/reviewMarks.ts'
 import { useUi } from '../../state/ui.ts'
-import type { ComponentType } from 'react'
 import { useDiagram } from '../../state/store.ts'
 import { NO_FACT, edgeFactState } from '../factState.ts'
 import { pressBadge } from '../focus.ts'
@@ -52,8 +51,6 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
   const cut = useContext(LinkWords)
   // Whether the questions of the badge are listed beside it just now.
   const listed = useUi((state) => state.questionTip?.target === id)
-  // Whether this edge's decision explanation popover is open just now (#1125).
-  const hasPairedBadge = Boolean(data?.decisionMarker && data.questions && data.route?.badge)
   // How many comments were left beside this connection, for the mark beside its words.
   const comments = useDiagram((state) => (state.model.comments ?? []).filter((comment) => comment.target === id).length)
   const flow = useReactFlow()
@@ -92,9 +89,7 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
   }
   const { d, label, lines, whole, badge } = data.route
   const questions = data.questions
-  const decisionMarker = data.decisionMarker
-  const hitRadius = decisionMarker?.hitRadius ? decisionMarker.hitRadius(badgeReach, hasPairedBadge, markerZoom) : badgeReach
-  const MarkerButton = decisionMarker?.Button as ComponentType<{ id: string; kind: 'violated' | 'unknown' | 'allowed'; label: string; route: NonNullable<LinkFlowEdge['data']>['route']; hasPairedBadge: boolean; zoom: number; badgeReach: number }> | undefined
+  const marker = data.decisionMarker
   // The questions of the badge are listed beside it while the pointer rests on it or the keys hold it.
   // Ignore touch pointerenter so tapping a badge on Safari/iOS goes straight to Review without a stuck hover card.
   const restOn = (event: FocusEvent<SVGGElement> | PointerEvent<SVGGElement>) => {
@@ -301,15 +296,13 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
           }}
         >
           {/* The room round the badge for a finger, on a screen that is touched (canvas.css says when it is drawn). */}
-          <circle className="link__badge-hit" r={hitRadius} />
+          <circle className="link__badge-hit" r={marker?.hitRadius ? marker.hitRadius(badgeReach, Boolean(marker && questions && badge), markerZoom) : badgeReach} />
           <circle className="link__badge-ring" r="11" />
           <circle className="link__badge-disc" r="9" />
           <text>{questions.count}</text>
         </g>
       )}
-      {decisionMarker && MarkerButton && (
-        <MarkerButton id={id} kind={decisionMarker.kind} label={decisionMarker.label} route={data.route} hasPairedBadge={hasPairedBadge} zoom={markerZoom} badgeReach={badgeReach} />
-      )}
+      {marker?.render && marker.render(id, data.route, Boolean(questions && badge), badgeReach)}
       {renaming && edge && (
         <EdgeLabelRenderer>
           <Suspense fallback={null}>

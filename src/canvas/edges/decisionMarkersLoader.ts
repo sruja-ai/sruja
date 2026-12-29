@@ -1,3 +1,4 @@
+import { createElement } from 'react'
 import type { Model } from '../../model/types.ts'
 import type { PackManifest } from '../../packs/types.ts'
 import { decisionCheckOf } from '../../rules/decisionCheck.ts'
@@ -9,7 +10,11 @@ export function buildDecisionMarkers(model: Model, packs?: readonly PackManifest
   const raw = decisionEdgeMarkersOf(model, decisionCheckOf(model, '', packs), packs)
   const map = new Map<string, DecisionEdgeMarker>()
   for (const [id, marker] of raw) {
-    map.set(id, { ...marker, Button: DecisionMarkerButton as import('react').ComponentType<never> })
+    map.set(id, {
+      ...marker,
+      render: (edgeId, route, hasPairedBadge, badgeReach) =>
+        createElement(DecisionMarkerButton, { id: edgeId, kind: marker.kind, label: marker.label, route, hasPairedBadge, badgeReach }),
+    })
   }
   return map
 }

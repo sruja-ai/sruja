@@ -21,10 +21,10 @@ export type DecisionEdgeMarker = {
   count: number
   /** Accessible label for mouse, touch, and keyboard users. */
   label: string
-  /** Lazy geometry helpers and button component carried with the marker so FlowEdge adds minimal startup bytes. */
+  /** Lazy geometry and render helpers carried with the marker so FlowEdge stays tiny at startup. */
   place?: (route: import('./routing.ts').Route, hasBadge: boolean, zoom: number) => { x: number; y: number }
   hitRadius?: (baseReach: number, hasPair: boolean, zoom: number) => number
-  Button?: import('react').ComponentType<never>
+  render?: (id: string, route: import('./routing.ts').Route, hasPairedBadge: boolean, badgeReach: number) => import('react').ReactNode
 }
 
 export type DecisionEdgeUnknown = DecisionCheck['edgeUnknowns'][number]
