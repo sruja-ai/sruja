@@ -15,7 +15,7 @@ export const esMessages: Record<MessageKey, string> = {
 
   'empty.title': 'Empieza un diagrama de sistema',
   'empty.text': 'Empieza con el nombre de un bloque y elige su tipo después. Haz doble clic en el lienzo para añadir otro bloque.',
-  'empty.tryReview': 'Probar una revisión',
+  'empty.tryReview': 'Ejemplo de Orders',
   'empty.describeSystem': 'Describir tu sistema',
   'empty.addBlock': 'Añadir un bloque',
   'empty.importExisting': 'Importar un sistema existente',

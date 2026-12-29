@@ -60,7 +60,7 @@ describe('the empty canvas', () => {
   it('offers four first actions and keeps the rest behind a closed disclosure', () => {
     const [start, more] = draw().split('<details class="canvas-empty__more">')
     expect(start?.match(/<button /g)).toHaveLength(4)
-    expect(start).toContain('Try a review')
+    expect(start).toContain('Orders example')
     expect(start).toContain('Describe your system')
     expect(start).toContain('Add a block')
     expect(start).toContain('Import existing system')
@@ -76,7 +76,7 @@ describe('the empty canvas', () => {
 
     expect(start).toContain('Empieza un diagrama de sistema')
     expect(start).toContain('Empieza con el nombre de un bloque')
-    for (const words of ['Probar una revisión', 'Describir tu sistema', 'Añadir un bloque', 'Importar un sistema existente']) {
+    for (const words of ['Ejemplo de Orders', 'Describir tu sistema', 'Añadir un bloque', 'Importar un sistema existente']) {
       expect(start).toContain(words)
     }
     expect(more).toContain('<summary>Más formas de empezar</summary>')

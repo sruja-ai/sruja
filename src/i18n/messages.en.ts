@@ -13,7 +13,7 @@ export const enMessages = {
 
   'empty.title': 'Start a system diagram',
   'empty.text': 'Start with a block name and choose its type later. Double-click the canvas to add another block.',
-  'empty.tryReview': 'Try a review',
+  'empty.tryReview': 'Orders example',
   'empty.describeSystem': 'Describe your system',
   'empty.addBlock': 'Add a block',
   'empty.importExisting': 'Import existing system',
