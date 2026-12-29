@@ -1,10 +1,11 @@
+import { architectureContext, architectureTool } from './architecture.ts'
 import { changeTool, neighborhood, revisionOf } from './changes.ts'
 import { temporary } from './temporary.ts'
 import { createDraft, drawTool } from './drafts.ts'
 import { fieldsOf } from '../../../src/io/directoryEntry.ts'
 import { counted, reply, type Allowed } from '../http.ts'
 import type { Env } from '../service.ts'
-import { consent, selected } from './diagrams.ts'
+import { authorized, consent, selected } from './diagrams.ts'
 import { bearer, editor, jsonOf, oauth, scope, type Context } from './oauth.ts'
 
 const versions = ['2025-11-25', '2025-06-18', '2025-03-26']
@@ -41,6 +42,7 @@ async function rpc(request: Request, env: Env, context: Context) {
     case 'tools/list': {
       const tools = []
       if (grant.link) tools.push(tool)
+      if (grant.related?.length) tools.push(architectureTool)
       if (grant.drafts) tools.push(grant.temporary ? {
         ...drawTool,
         description: 'Create a temporary Sruja preview. Three drafts per 15-minute session. Use only sanitized examples, never credentials or confidential data. Give the user the returned link.',
@@ -50,12 +52,19 @@ async function rpc(request: Request, env: Env, context: Context) {
     }
     case 'tools/call': {
       const input = args.arguments
+      if (grant.related?.length && args.name === architectureTool.name) {
+        const items = await authorized(env.RECORDS!, grant, context)
+        if (!items) return unauthorized()
+        const page = architectureContext(items, input)
+        if (!page) return error(-32602, 'Check diagram alias, query, focus block and offset')
+        return result({ content: [{ type: 'text', text: JSON.stringify(page) }] })
+      }
       if (grant.drafts && args.name === drawTool.name) {
-        if (grant.link && !await selected(env.RECORDS!, grant, context.at)) return unauthorized()
+        if (grant.link && !await selected(env.RECORDS!, grant, context)) return unauthorized()
         return result(await createDraft(input, grant, context))
       }
       if (grant.link && grant.drafts && args.name === changeTool.name) {
-        const diagram = await selected(env.RECORDS!, grant, context.at)
+        const diagram = await selected(env.RECORDS!, grant, context)
         if (!diagram) return unauthorized()
         return result(await createDraft(input, grant, context, diagram))
       }
@@ -65,7 +74,7 @@ async function rpc(request: Request, env: Env, context: Context) {
           || (focusBlock !== undefined && (typeof focusBlock !== 'string' || !focusBlock || focusBlock.length > 200))) {
         return error(-32602, 'Expected an optional focusBlock ID')
       }
-      const diagram = await selected(env.RECORDS!, grant, context.at)
+      const diagram = await selected(env.RECORDS!, grant, context)
       if (!diagram) return unauthorized()
       const graph = focusBlock ? neighborhood(diagram, focusBlock) : diagram
       if (!graph) return error(-32602, 'Unknown block in this diagram')

@@ -33,7 +33,7 @@ function Scope({ approval }: { approval: Approval }) {
       <p>Only continue if you started this request. Sruja can’t verify which tool asked. If you approve, your browser will return to this address.</p>
       <code dir="ltr">{approval.callback}</code>
       <h2>Choose what to allow</h2>
-      <p>The Sruja service can read published team diagrams. You choose a primary diagram and any related diagrams. For each, the tool receives its name, each block’s ID, name and type, and each connection’s ID, source ID, destination ID and label. For diagrams you own, you can also share individual accepted decisions.</p>
+      <p>The Sruja service can read published team diagrams. You choose a primary diagram and any related diagrams. For each, the tool receives its name, each block’s ID, name and type, and each connection’s ID, source ID, destination ID and label. Where policy permits, you can also share individual accepted decisions.</p>
       <p>The tool receives no notes, block properties, unselected diagrams, encrypted copies or local edits. The tool cannot edit your diagram.</p>
       <p>Access lasts up to one hour without renewal. It ends sooner if you publish a new version, transfer ownership, change sharing permissions, stop sharing or disconnect. The tool may keep data it has already read.</p>
     </>
@@ -172,7 +172,7 @@ function Account({ user, auth, approval, deny, lock }: AccountProps) {
       {!approval && choices && (
         choices.active && !disconnected ? (
           <>
-            <p>A tool is connected. Disconnect to stop future requests. Previously created drafts remain available for 24 hours.</p>
+            <p>A tool is connected. Disconnect to stop future requests. Private drafts expire after 24 hours. Team access or version changes may end access earlier.</p>
             <button type="button" className="button button--danger" disabled={busy || signingOut} onClick={() => void disconnect()}>
               {busy ? 'Disconnecting…' : 'Disconnect tool'}
             </button>

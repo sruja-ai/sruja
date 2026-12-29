@@ -59,6 +59,7 @@ function Preview({ draft, open, canKeep }: { draft: HostedDraft; open: OpenDraft
   const [excluded, setExcluded] = useState<number[]>([])
   const checks = relevantChecks(draft)
   const model = buildDraft({ ...draft, checks: checks.filter((_, index) => !excluded.includes(index)) })
+  if ('teamContext' in draft && draft.teamContext === true) model.teamContext = true
   const svg = svgOf(model, [core], { look: 'light', scale: 1 }, coloursOf('light'))
   return <section>
     <h2>{draft.title}</h2>

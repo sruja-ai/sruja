@@ -93,3 +93,11 @@ it('revokes access on publication and refuses to preview or register a known tea
   await shareOnce({ registerTool }, snapshot, text, new AbortController(), vi.fn())
   expect(registerTool).toHaveBeenCalledTimes(1)
 })
+
+it('refuses a saved team proposal even without a local team link', () => {
+  const copy = { ...local, teamContext: true }
+  useDiagram.setState({ model: copy })
+  const html = renderToStaticMarkup(<PrivateContext snapshot={{ ...snapshot, model: copy }} close={vi.fn()} />)
+  expect(html).toContain('Team diagrams require')
+  expect(html).not.toContain('Copy for Claude or Codex')
+})

@@ -2,10 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ConflictError, SignInNeeded, type requestsFor, type TeamAccess, type WorkspacePolicy } from './request.ts'
 
 const ACCESS_OPTIONS: { value: TeamAccess; label: string; description: string }[] = [
-  { value: 'owners', label: 'Owners', description: 'allows publisher owners only.' },
-  { value: 'delegated', label: 'Delegated', description: 'allows owners to enable each listed diagram for authorized readers.' },
-  { value: 'readers', label: 'Readers', description: 'allows authorized readers of all listed team diagrams.' },
-  { value: 'off', label: 'Off', description: 'disables all team diagrams, including owners.' },
+  { value: 'owners', label: 'Owners', description: 'Only link owners can connect their diagrams.' },
+  { value: 'delegated', label: 'Delegated', description: 'Link owners can also enable individual listed diagrams for existing readers.' },
+  { value: 'readers', label: 'Readers', description: 'Existing readers can connect listed team diagrams.' },
+  { value: 'off', label: 'Off', description: 'Nobody can connect team diagrams, including link owners.' },
 ]
 
 const labelFor = (value: TeamAccess) => ACCESS_OPTIONS.find(option => option.value === value)?.label ?? value
@@ -127,11 +127,11 @@ export function WorkspacePolicy({ api, disabled, onSaved }: Props) {
       {status && <p role="status">{status}</p>}
       {policy && (
         <>
-          <p>Workspace: <strong><bdi>{policy.domain}</bdi></strong></p>
+          <p>Workspace · <strong><bdi>{policy.domain}</bdi></strong></p>
           {!policy.canManage ? (
             <>
-              <p>Access: <strong>{labelFor(policy.access)}</strong> — {ACCESS_OPTIONS.find(option => option.value === policy.access)?.description}</p>
-              <p>Decisions (owners only): <strong>{policy.decisions ? 'Allowed' : 'Off'}</strong> · Draft proposals with team context: <strong>{policy.proposals ? 'Allowed' : 'Off'}</strong></p>
+              <p>Access · <strong>{labelFor(policy.access)}</strong> — {ACCESS_OPTIONS.find(option => option.value === policy.access)?.description}</p>
+              <p>Decisions · <strong>{policy.decisions && policy.access !== 'off' ? 'Allowed' : 'Off'}</strong> · Draft proposals · <strong>{policy.proposals && policy.access !== 'off' ? 'Allowed' : 'Off'}</strong></p>
               <p>Only Workspace admins can change this policy.</p>
             </>
           ) : (
@@ -143,14 +143,14 @@ export function WorkspacePolicy({ api, disabled, onSaved }: Props) {
                 </select>
               </label>
               {ACCESS_OPTIONS.map(option => (
-                <p key={option.value} className="draft-reason"><strong>{option.label}:</strong> {option.description}</p>
+                <p key={option.value} className="draft-reason"><strong>{option.label}</strong> · {option.description}</p>
               ))}
               <label>
                 <span>
                   <input id="mcp-policy-decisions" type="checkbox" checked={decisions} onChange={event => edit(() => setDecisions(event.target.checked))} />{' '}
-                  Allow accepted decisions (owners only)
+                  Allow selected accepted decisions
                 </span>
-                <span className="draft-reason">Only publisher owners can share selected accepted decisions. Readers never receive decisions.</span>
+                <span className="draft-reason">{access === 'readers' ? 'Owners and authorized readers can select individual statements to share.' : 'Only owners can select individual statements to share.'}</span>
               </label>
               <label>
                 <span>

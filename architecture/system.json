@@ -412,14 +412,14 @@
             "id": "remote-read",
             "from": "agent",
             "to": "server",
-            "label": "Reads selected diagram and decisions, proposes private changes",
+            "label": "Traces approved diagrams under Workspace policy and proposes private drafts",
             "line": "straight",
             "props": {},
             "evidence": {
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/src/mcp/endpoint.ts, server/src/mcp/diagrams.ts, server/src/mcp/drafts.ts, server/src/mcp/temporary.ts, server/src/mcp/changes.ts, src/mcp/McpAccess.tsx",
+                "tool": "server/src/mcp/endpoint.ts, server/src/mcp/policy.ts, server/src/mcp/architecture.ts, server/src/mcp/diagrams.ts, server/src/mcp/drafts.ts, server/src/mcp/temporary.ts, server/src/mcp/changes.ts, src/mcp/McpAccess.tsx",
                 "at": "2026-12-29T10:13:21.686Z"
               }
             }

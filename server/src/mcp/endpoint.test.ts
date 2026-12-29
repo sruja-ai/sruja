@@ -40,6 +40,9 @@ const diagram = { diagrams: [
 function world() {
   let at = start
   const db = aFakeDb()
+  const setup = db.collection('mcpPolicies').doc('example.org').set({
+    admins: ['admin'], access: 'delegated', generation: 'first', decisions: true, proposals: true,
+  })
   const env: Env = {
     SHARES: { head: async () => null, get: async () => null, put: async () => {}, delete: async () => {} },
     MCP: { db, issuer, handle: mcp }, ALLOWED_ORIGINS: editor, RECORDS: shareRecords(db, () => new Date(at)),
@@ -47,6 +50,7 @@ function world() {
     clientAddress: () => '192.0.2.1',
   }
   async function call(path: string, body?: unknown, headers: Record<string, string> = {}, method = body === undefined ? 'GET' : 'POST') {
+    await setup
     const request = new Request(issuer + path, {
       method, headers: { 'Content-Type': 'application/json', ...headers },
       body: typeof body === 'string' ? body : JSON.stringify(body),
@@ -113,7 +117,7 @@ describe('one diagram per browser grant', () => {
   it('asks a signed-in owner for the exact version and diagram, excluding other accounts', async () => {
     const { publish, choices, call, begin } = world()
     await publish()
-    expect((await choices()).body).toEqual({ active: false, links: [{ id: link, title: 'Shop' }] })
+    expect((await choices()).body).toEqual({ teamAccess: 'delegated', active: false, links: [{ id: link, title: 'Shop' }] })
     const path = '/mcp/diagrams?link=' + link
     expect((await call(path, undefined, signed)).body.diagrams[1]).toMatchObject({ id: '1', name: 'Checkout', blocks: 2, connections: 1 })
     expect((await call(path)).status).toBe(403)
@@ -373,4 +377,160 @@ it('pins private changes to the consented snapshot, isolates the full base and r
   await w.publish(1)
   expect((await propose({}, replacement)).status).toBe(401)
   expect((await w.call(path, undefined, signed)).status).toBe(409)
+})
+
+const bob = { ...signed, Authorization: 'Bearer bob' }
+const admin = { ...signed, Authorization: 'Bearer admin' }
+const settings = { access: 'readers', decisions: false, proposals: false }
+const selectedDiagram = { link, version: 1, diagram: '1', createdAt: start }
+const diagramPath = '/mcp/diagrams?link=' + link
+
+it('makes team policy authoritative over owners and refuses self-appointed admins and stale changes', async () => {
+  const w = world()
+  await w.publish()
+  const ref = w.db.collection('mcpPolicies').doc('example.org')
+  await ref.set({ admins: ['admin'] })
+  const config = (await w.call('/mcp/policy', undefined, admin)).body
+  expect(config).toMatchObject({ access: 'off', canManage: true })
+  expect((await w.choices()).body.links).toEqual([])
+  expect((await w.call(diagramPath, undefined, signed)).status).toBe(404)
+  const { approve } = await w.begin()
+  expect((await approve()).status).toBe(409)
+  const change = { ...settings, revision: config.revision }
+  expect((await w.call('/mcp/policy', { ...change, admins: ['alice'] }, signed)).status).toBe(403)
+  const enabled = await w.call('/mcp/policy', change, admin)
+  expect(enabled.status).toBe(200)
+  expect((await w.call('/mcp/policy', change, admin)).status).toBe(409)
+  expect((await w.call(diagramPath, undefined, signed)).body.proposalsAllowed).toBe(false)
+  expect((await w.call(diagramPath, undefined, signed)).body.diagrams[1].decisions).toBeUndefined()
+  expect((await approve({ drafts: true })).status).toBe(409)
+  expect((await approve({ decisionKeys: ['injected'] })).status).toBe(409)
+  expect((await w.call(diagramPath, undefined, bob)).status).toBe(404)
+  expect((await w.call('/s/' + link + '/listing', {}, signed, 'PUT')).status).toBe(200)
+  expect((await w.call('/mcp/choices', undefined, bob)).body.links).toEqual([{ id: link, title: 'Shop', delegated: true }])
+  const { request } = await w.begin()
+  const approved = await w.call('/mcp/approve', { request, ...selectedDiagram, delegated: true }, bob)
+  const token = (await redeem(w, request, approved.body.redirect)).body.access_token
+  expect((await w.read(token)).status).toBe(200)
+  const restricted = await w.call('/mcp/policy', { ...settings, access: 'off', revision: enabled.body.revision }, admin)
+  expect(restricted.status).toBe(200)
+  expect((await w.read(token)).status).toBe(401)
+  expect((await w.call('/mcp/policy', { ...settings, revision: restricted.body.revision }, admin)).status).toBe(200)
+  expect((await w.read(token)).status).toBe(401)
+})
+
+it('limits reader delegation to one diagram and version and invalidates proposals on withdrawal', async () => {
+  const w = world()
+  await w.publish()
+  await w.call('/s/' + link + '/listing', {}, signed, 'PUT')
+  const ownerView = async () => (await w.call(diagramPath, undefined, signed)).body
+  const accessRevision = (await ownerView()).accessRevision
+  const permission = { ...selectedDiagram, enabled: true, accessRevision }
+  expect((await w.call('/mcp/delegation', permission, bob)).status).toBe(409)
+  expect((await w.call('/mcp/delegation', permission, signed)).status).toBe(200)
+  expect((await w.call('/mcp/delegation', permission, signed)).status).toBe(409)
+  const view = (await w.call(diagramPath, undefined, bob)).body
+  expect(view.delegated).toBe(true)
+  expect(view.diagrams).toEqual([{ id: '1', name: 'Checkout', blocks: 2, connections: 1 }])
+  const { request } = await w.begin()
+  const approve = (overrides = {}) => w.call('/mcp/approve', { request, ...selectedDiagram, delegated: true, drafts: true, ...overrides }, bob)
+  expect((await approve({ diagram: '0' })).status).toBe(409)
+  expect((await approve({ delegated: false })).status).toBe(409)
+  const key = (await ownerView()).diagrams[1].decisions[0].key
+  expect((await approve({ decisionKeys: [key] })).status).toBe(409)
+  const token = (await redeem(w, request, (await approve()).body.redirect)).body.access_token
+  const response = (await w.read(token)).body.result.content[0].text
+  expect(response).not.toContain('Secret')
+  const proposal = { baseRevision: JSON.parse(response).baseRevision, title: 'Refactor', proposal: 'Queue jobs',
+    addBlocks: [{ id: 'q', name: 'Queue', type: 'queue' }], addConnections: [], removeConnections: [] }
+  const created = await w.read(token, 'tools/call', { name: 'propose_change', arguments: proposal })
+  const path = '/mcp/draft?id=' + created.body.result.content[0].text.split('#draft=')[1]
+  expect((await w.call(path, undefined, bob)).status).toBe(200)
+  expect((await w.call(path, undefined, signed)).status).toBe(404)
+  const toggle = async (enabled: boolean) => w.call('/mcp/delegation', { ...permission, enabled, accessRevision: (await ownerView()).accessRevision }, signed)
+  expect((await toggle(false)).status).toBe(200)
+  expect((await w.read(token)).status).toBe(401)
+  expect((await toggle(true)).status).toBe(200)
+  expect((await w.read(token)).status).toBe(401)
+  expect((await w.call(path, undefined, bob)).status).toBe(409)
+  await w.publish(1)
+  expect((await w.call(diagramPath, undefined, bob)).status).toBe(404)
+})
+
+it('traces explicit cross-team references without fetching unrelated targets or merging equal names', async () => {
+  const w = world()
+  const other = 'link000000000002'
+  const hidden = 'link000000000003'
+  const put = async (id: string, data: object, user: typeof signed, update = false) =>
+    w.call('/s/' + id, { title: 'Product', days: 30, diagram: data },
+      { ...user, ...(update && { [VERSION_HEADER]: '1' }) }, 'PUT')
+  const primary = { nodes: [{ id: 'api', name: 'Checkout', type: 'service' }, { id: 'delivery', name: 'Orders', type: 'service' }],
+    edges: [{ id: 'call', from: 'api', to: 'delivery' }],
+    linkedSystems: [{ block: 'delivery', link: other, target: { diagram: 'worker', block: 'api' } },
+      { block: 'api', link: hidden, target: { block: 'secret' } }] }
+  const partner = { diagrams: [
+    { id: 'worker', name: 'Receipt delivery', model: {
+      nodes: [{ id: 'api', name: 'Orders', type: 'service' }, { id: 'mail', name: 'Mailer', type: 'job' }],
+      edges: [{ id: 'queue', from: 'api', to: 'mail', label: 'queues' }],
+      decisions: [{ id: 'private', status: 'accepted', target: 'api', statement: 'Hidden decision' }],
+    } },
+    { id: 'elsewhere', name: 'Secret system', model: { nodes: [] } },
+  ] }
+  expect((await put(link, primary, signed)).status).toBe(201)
+  expect((await put(other, partner, bob)).status).toBe(201)
+  const { approve, request } = await w.begin()
+  const related = [{ ...selectedDiagram, link: other, diagram: '0', delegated: true }]
+  const args = { diagram: '0', drafts: true, related }
+  expect((await approve(args)).status).toBe(409)
+  expect((await approve({ ...args, related: [...related, ...related] })).status).toBe(400)
+  expect((await approve({ ...args, related: Array(6).fill(related[0]) })).status).toBe(400)
+  await w.call('/s/' + other + '/listing', {}, bob, 'PUT')
+  const view = (await w.call('/mcp/diagrams?link=' + other, undefined, bob)).body
+  expect((await w.call('/mcp/delegation', { ...related[0], enabled: true, accessRevision: view.accessRevision }, bob)).status).toBe(200)
+  const token = (await redeem(w, request, (await approve(args)).body.redirect)).body.access_token
+  const read = (input: object) => w.read(token, 'tools/call', { name: 'architecture_context', arguments: input })
+  const context = async (input: object) => {
+    const text = (await read(input)).body.result.content[0].text
+    for (const forbidden of [link, other, hidden, 'Secret system', 'Hidden decision', 'secret']) expect(text).not.toContain(forbidden)
+    return JSON.parse(text).items
+  }
+  expect(await context({})).toContainEqual({ kind: 'linked-system', from: { diagram: 'd0', block: 'delivery' }, to: { diagram: 'd1', block: 'api' } })
+  expect(await context({ query: 'ORDERS' })).toHaveLength(2)
+  expect(await context({ diagram: 'd0', focusBlock: 'api' })).toContainEqual(expect.objectContaining({ diagram: 'd1', id: 'mail', hops: 3 }))
+  expect((await read({ diagram: other })).body.error.code).toBe(-32602)
+  const graph = JSON.parse((await w.read(token)).body.result.content[0].text)
+  const change = { title: 'New queue', proposal: 'Use a queue', baseRevision: graph.baseRevision,
+    addBlocks: [{ id: 'q', name: 'Events', type: 'queue' }], addConnections: [], removeConnections: [] }
+  const created = await w.read(token, 'tools/call', { name: 'propose_change', arguments: change })
+  const path = '/mcp/draft?id=' + created.body.result.content[0].text.split('#draft=')[1]
+  expect((await w.call(path, undefined, signed)).status).toBe(200)
+  expect((await put(other, partner, bob, true)).status).toBe(200)
+  expect((await read({})).status).toBe(401)
+  expect((await w.read(token)).status).toBe(401)
+  expect((await w.call(path, undefined, signed)).status).toBe(409)
+})
+
+it('requires team permission and explicit reader consent to send a decision, and unlisting ends the grant', async () => {
+  const w = world()
+  await w.publish()
+  const config = (await w.call('/mcp/policy', undefined, admin)).body
+  await w.call('/mcp/policy', { ...settings, decisions: true, revision: config.revision }, admin)
+  const listing = '/s/' + link + '/listing'
+  await w.call(listing, {}, signed, 'PUT')
+  const view = (await w.call(diagramPath, undefined, bob)).body
+  expect(view.readerDecisions).toBe(true)
+  const { request } = await w.begin()
+  const approve = async (decisionKeys: string[]) => {
+    const consent = await w.call('/mcp/approve', { request, ...selectedDiagram, delegated: true, decisionKeys }, bob)
+    return (await redeem(w, request, consent.body.redirect)).body.access_token
+  }
+  expect((await w.read(await approve([]))).body.result.content[0].text).not.toContain('Use a queue.')
+  const token = await approve([view.diagrams[1].decisions[0].key])
+  const read = (await w.read(token)).body.result.content[0].text
+  expect(read).toContain('Use a queue.')
+  expect(read).not.toContain('Read the replica.')
+  expect((await w.call(listing, undefined, signed, 'DELETE')).status).toBe(204)
+  expect((await w.read(token)).status).toBe(401)
+  await w.call(listing, {}, signed, 'PUT')
+  expect((await w.read(token)).status).toBe(401)
 })

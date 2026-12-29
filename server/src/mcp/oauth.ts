@@ -12,7 +12,8 @@ const key = /^[A-Za-z0-9_-]{43}$/
 const invalid = (error = 'invalid_request') => reply(400, null, { error })
 
 export type Context = { issuer: string; db: ShareDb; at: number }
-export type Selection = { decisionKeys?: string[]; temporary?: boolean; drafts?: boolean; owner: string; link: string; createdAt: number; version: number; revision: string; diagram: string }
+export type DiagramScope = { decisionKeys?: string[]; delegation?: string; link: string; createdAt: number; version: number; revision: string; diagram: string }
+export type Selection = DiagramScope & { related?: DiagramScope[]; temporary?: boolean; drafts?: boolean; owner: string }
 export type Grant = Selection & { resource: string; until: number; digest: string }
 type Pending = Grant & { challenge: string; client: string; redirect: string; exchangeBy: number }
 
@@ -118,8 +119,8 @@ async function exchange(request: Request, { db, at, issuer }: Context) {
     if (!pending || pending.digest !== digest(code) || pending.challenge !== digest(verifier)
         || pending.client !== params.get('client_id') || pending.redirect !== params.get('redirect_uri')
         || pending.resource !== params.get('resource') || pending.exchangeBy <= at) return null
-    const { owner, link, diagram, version, createdAt, revision, resource, until, drafts = false, temporary = false, decisionKeys } = pending
-    await tx.set(doc, { ...(decisionKeys && { decisionKeys }), drafts, temporary, owner, link, diagram, version, createdAt, revision, resource, until, digest: digest(token), expiresAt: new Date(until) })
+    const { owner, link, diagram, version, createdAt, revision, resource, until, drafts = false, temporary = false, decisionKeys, delegation, related } = pending
+    await tx.set(doc, { ...(delegation && { delegation }), ...(related && { related }), ...(decisionKeys && { decisionKeys }), drafts, temporary, owner, link, diagram, version, createdAt, revision, resource, until, digest: digest(token), expiresAt: new Date(until) })
     return { until, scope: [link && 'diagram:read', drafts && 'draft:create'].filter(Boolean).join(' ') }
   })
   return issued ? reply(200, null, { access_token: token, token_type: 'Bearer', expires_in: Math.floor((issued.until - at) / 1000), scope: issued.scope }) : invalid('invalid_grant')

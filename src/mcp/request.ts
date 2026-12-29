@@ -1,4 +1,5 @@
-import { validChange, validDraft } from '../io/hostedDraft.ts'
+import type { ChangeReview } from './changeReview.ts'
+import { validChange, validDraft, type HostedDraft } from '../io/hostedDraft.ts'
 import { checkActive, withDeadline } from '../io/requestDeadline.ts'
 import { ownerOf, type AuthApi, type SignedIn } from '../io/firebaseAuth.ts'
 import { shareServiceAddress, sharingOn } from '../io/shareRequest.ts'
@@ -37,6 +38,7 @@ function validPolicy(value: unknown): WorkspacePolicy {
   return { domain, access, decisions, proposals, canManage, revision }
 }
 export type Snapshot = {
+  readerDecisions?: boolean
   proposalsAllowed?: boolean
   accessRevision?: string
   delegated?: boolean
@@ -62,7 +64,7 @@ function reference({ snapshot, diagram, decisionKeys }: DiagramSelection) {
   const { link, version, createdAt, delegated } = snapshot
   const choice = snapshot.diagrams.find(item => item.id === diagram)
   if (!choice) throw new Error('Choose a diagram')
-  if ((delegated && decisionKeys.length) || !decisionKeys.every(key => choice.decisions?.some(item => item.key === key))) {
+  if ((delegated && !snapshot.readerDecisions && decisionKeys.length) || !decisionKeys.every(key => choice.decisions?.some(item => item.key === key))) {
     throw new Error('Choose decisions from this diagram')
   }
   return { link, version, createdAt, diagram, ...(delegated && { delegated: true }), ...(decisionKeys.length && { decisionKeys }) }
@@ -138,13 +140,13 @@ export function requestsFor(auth: AuthApi, user: SignedIn, signal: AbortSignal) 
         || !Array.isArray(result.diagrams)) throw new Error('Snapshot unavailable')
       return result
     },
-    async draft(id: string) {
-      const { draft, change, version, name, base } = await request<Record<string, unknown>>('draft?id=' + encodeURIComponent(id))
+    async draft(id: string): Promise<ChangeReview | (HostedDraft & { teamContext?: boolean })> {
+      const { draft, change, version, name, base, teamContext } = await request<Record<string, unknown>>('draft?id=' + encodeURIComponent(id))
       if (validChange(change) && typeof name === 'string' && typeof version === 'number' && Number.isSafeInteger(version)) {
         return { change, version, name, base }
       }
       if (!validDraft(draft)) throw new Error('Invalid draft')
-      return draft
+      return teamContext === true ? { ...draft, teamContext: true } : draft
     },
     async delegate(snapshot: Snapshot, diagram: string, enabled: boolean) {
       const { link, version, createdAt, accessRevision } = snapshot

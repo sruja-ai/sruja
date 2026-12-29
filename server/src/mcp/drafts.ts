@@ -32,7 +32,7 @@ export async function createDraft(input: unknown, grant: Grant, context: Context
     if (count >= (grant.temporary ? 3 : 20)) return false
     const until = grant.temporary ? grant.until : at + lifetime
     await tx.set(quota, { count: count + 1, expiresAt: new Date(until) })
-    await tx.set(doc, { owner: grant.owner, temporary: !!grant.temporary, body, ...(base && { snapshot: snapshotOf(grant) }), until, expiresAt: new Date(until) })
+    await tx.set(doc, { owner: grant.owner, temporary: !!grant.temporary, body, ...(grant.link && { snapshot: snapshotOf(grant) }), until, expiresAt: new Date(until) })
     return true
   })
   if (grant.temporary) return ok
@@ -47,9 +47,11 @@ export async function readDraft(id: string, owner: string, context: Context, tem
   const row = (await drafts(context).doc(id).get()).data?.()
   if (row?.owner !== owner || row.temporary !== temporary || typeof row.until !== 'number' || row.until <= context.at || typeof row.body !== 'string') return null
   const draft: unknown = JSON.parse(row.body)
-  if (!temporary && row.snapshot && validChange(draft)) {
+  if (!temporary && row.snapshot) {
     const snapshot = row.snapshot as Selection
-    return snapshot.owner === owner ? { change: draft, snapshot } : null
+    if (snapshot.owner !== owner) return null
+    if (validChange(draft)) return { change: draft, snapshot }
+    return validDraft(draft) ? { drawing: draft, snapshot } : null
   }
   return validDraft(draft) ? draft : null
 }

@@ -38,7 +38,7 @@ export function Decisions({ selection, count, disabled, change }: {
   selection: DiagramSelection; count: number; disabled: boolean; change: (keys: string[]) => void
 }) {
   const { snapshot, diagram, decisionKeys } = selection
-  if (snapshot.delegated) return <p>Reader access shares blocks and connections only. Decisions stay private.</p>
+  if (snapshot.delegated && !snapshot.readerDecisions) return <p>Reader access shares blocks and connections only. Decisions stay private.</p>
   const options = snapshot.diagrams.find(item => item.id === diagram)?.decisions
   if (!options?.length) return null
   return <fieldset className="draft-checks" disabled={disabled}>

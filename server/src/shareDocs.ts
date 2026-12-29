@@ -1,4 +1,4 @@
-import { TITLE_LIMIT, directoryEntryOf, directoryText } from '../../src/io/directoryEntry.ts'
+import { fieldsOf, TITLE_LIMIT, directoryEntryOf, directoryText } from '../../src/io/directoryEntry.ts'
 import { readAccess } from './accessRules.ts'
 import { dependencyFields } from './dependencies.ts'
 import type { Hook, Landing, LinkIdentity, ListedShare, ShareRecord, ShareSummary, TeamPublish, TeamVersion, Watcher } from './records.ts'
@@ -23,7 +23,7 @@ export function withListing(data: Record<string, unknown>, recordDependencies = 
 }
 
 /** The data of a link without its listing and what is kept with it. */
-export function withoutListing({ listedDomain: _domain, directoryEntry: _entry, dependsOn: _ids, dependsOnTeam: _team, ...unlisted }: Record<string, unknown>): Record<string, unknown> {
+export function withoutListing({ listedDomain: _domain, listingId: _listingId, mcpReaders: _readers, directoryEntry: _entry, dependsOn: _ids, dependsOnTeam: _team, ...unlisted }: Record<string, unknown>): Record<string, unknown> {
   return unlisted
 }
 
@@ -39,7 +39,8 @@ export function readJson(text: unknown): unknown {
 export function listedShareOf(id: string, data: Record<string, unknown>): ListedShare {
   const { mode, title, teamDomain, version, publishedAt, expiresAt, createdAt, ownerUid, access } = fromData(id, data)
   const entry = readJson(data.directoryEntry) as ListedShare['entry'] | null
-  return { id, mode, createdAt, ownerUid, access, title: directoryText(title, TITLE_LIMIT), teamDomain, version: version ?? 1, publishedAt, expiresAt, entry: entry ?? directoryEntryOf(null) }
+  const { revision } = fieldsOf(readJson(data.mcpReaders))
+  return { id, mode, createdAt, ownerUid, access, ...(typeof revision === 'string' && { mcpPolicyRevision: revision }), title: directoryText(title, TITLE_LIMIT), teamDomain, version: version ?? 1, publishedAt, expiresAt, entry: entry ?? directoryEntryOf(null) }
 }
 
 /** Marks a version, watcher or channel with the link it is made for, since an id can be used again once its link has stopped. */
@@ -105,6 +106,8 @@ export function fromData(id: string, data: Record<string, unknown>): ShareRecord
     ...(typeof data.summary === 'string' ? { summary: data.summary } : {}),
     ...(landing !== undefined ? { landing } : {}),
     ...(data.publishedAt !== undefined ? { publishedAt: when(data.publishedAt) } : {}),
+    ...(typeof data.listingId === 'string' ? { listingId: data.listingId } : {}),
+    ...(typeof data.mcpReaders === 'string' ? { mcpReaders: data.mcpReaders } : {}),
     ...(typeof data.listedDomain === 'string' ? { listedDomain: data.listedDomain } : {}),
     ...(data.access === undefined ? {} : { access: typeof data.access === 'string' ? readAccess(readJson(data.access)) : null }),
     ...(data.slack === undefined ? {} : { slack: typeof data.slack === 'string' ? readSlack(readJson(data.slack)) : null }),

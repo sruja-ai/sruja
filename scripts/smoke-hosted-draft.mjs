@@ -19,6 +19,9 @@ const env = {
   clientAddress: () => '192.0.2.1', TURNSTILE_SITE_KEY: 'test', TURNSTILE_SECRET_KEY: 'test',
   UPLOADS: { limit: async () => ({ success: true }) },
 }
+await db.collection('mcpPolicies').doc('example.org').set({
+  access: 'delegated', decisions: true, proposals: true, generation: 'first', admins: ['admin'],
+})
 const browser = await chromium.launch()
 const callback = 'http://127.0.0.1:4567/callback'
 const verifier = 'a'.repeat(43)
@@ -110,7 +113,9 @@ async function checkChanges(context, width) {
   env.verifyFirebase = async uid => ({ uid, hd: user.hd, signInProvider: 'google.com', authTime: Math.floor(Date.now() / 1000) })
   env.SHARES = { head: async () => null }
   const link = 'link' + String(width).padStart(12, '0')
+  const partner = 'team' + String(width).padStart(12, '0')
   const diagram = {
+    linkedSystems: [{ block: 'mail', link: partner, target: { block: 'inbox' } }],
     version: 1, dismissed: [], packs: [{ id: 'core', version: '1.0.0' }],
     nodes: [{ id: 'orders', type: 'service', name: 'Orders', props: {} }, { id: 'mail', type: 'job', name: 'Email worker', props: {} }],
     decisions: [{ id: 'delivery', status: 'accepted', target: 'orders', statement: 'Avoid synchronous receipt delivery.' },
@@ -124,6 +129,12 @@ async function checkChanges(context, width) {
       ...(version && { [VERSION_HEADER]: String(version) }) },
   }), env)
   assert.equal((await publish()).status, 201)
+  const other = { ...diagram, linkedSystems: [], decisions: [], nodes: [{ id: 'inbox', type: 'queue', name: 'Inbox', props: {} }], edges: [] }
+  const headers = { Origin: editor, Authorization: 'Bearer partner', 'Content-Type': 'application/json' }
+  assert.equal((await answer(new Request(issuer + '/s/' + partner, {
+    method: 'PUT', body: JSON.stringify({ title: 'Messaging', days: 30, diagram: other }), headers,
+  }), env)).status, 201)
+  assert.equal((await answer(new Request(issuer + '/s/' + partner + '/listing', { method: 'PUT', headers }), env)).status, 200)
   await context.route('**/src/io/firebaseAuth.ts*', async route => {
     const response = await route.fetch()
     const body = (await response.text()) + '\nconst testUser = ' + JSON.stringify(user) +
@@ -132,14 +143,37 @@ async function checkChanges(context, width) {
   })
   const page = await context.newPage()
   page.on('pageerror', error => console.error(error.message))
-  await page.goto(url + '/?mcp=1#' + params)
+  const owner = user.uid
+  user.uid = 'admin'
+  await page.goto(url + '/?mcp=1')
+  await page.locator('#mcp-policy-access').selectOption('readers')
+  await page.getByText('Review and save').click()
+  await page.getByText('Confirm and save').click()
+  await page.getByText(/Workspace policy saved/).waitFor()
+  await page.locator('#mcp-policy-access').selectOption('delegated')
+  await page.getByText('Review and save').click()
+  await page.getByText('Confirm and save').click()
+  await page.getByText(/Workspace policy saved/).waitFor()
+  user.uid = 'partner'
+  await page.reload()
+  await page.locator('#mcp-owner-link').selectOption(partner)
+  await page.locator('#mcp-owner-diagram').selectOption('0')
+  await page.getByText('Allow all current readers to connect this version').click()
+  await page.getByText('Readers can now connect this diagram.').waitFor()
+  user.uid = owner
+  await page.goto(url + '/?mcp=1&connect=1#' + params)
   await page.locator('#allow-drafts').check()
   await page.locator('#mcp-link').selectOption(link)
   await page.locator('#mcp-diagram').selectOption('0')
   const decision = page.getByRole('checkbox', { name: /Avoid synchronous/ })
   assert.equal(await decision.isChecked(), false)
   await decision.check()
-  await page.getByText('Allow reading and drafts · 1 decision').click()
+  await page.getByText('Add related diagram').click()
+  await page.locator('#mcp-related-link').selectOption(partner)
+  await page.locator('#mcp-related-diagram').selectOption('0')
+  await page.getByText('Add diagram', { exact: true }).click()
+  await page.getByText(/Reader access shares blocks/).waitFor()
+  await page.getByText('Allow reading and drafts · 2 diagrams · 1 decision').click()
   await page.waitForURL(callback + '**')
   const token = await client('/mcp/token', new URLSearchParams({
     grant_type: 'authorization_code', code: new URL(page.url()).searchParams.get('code'), code_verifier: verifier,
@@ -150,6 +184,8 @@ async function checkChanges(context, width) {
   }), { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token.access_token })).result.content[0].text
   const graph = JSON.parse(await tool('read_diagram', { focusBlock: 'orders' }))
   assert.deepEqual(graph.decisions, [{ target: 'orders', statement: diagram.decisions[0].statement }])
+  const architecture = JSON.parse(await tool('architecture_context', { diagram: 'd0', focusBlock: 'orders' }))
+  assert.ok(architecture.items.some(item => item.diagram === 'd1' && item.id === 'inbox' && item.hops === 2))
   const response = await tool('propose_change', {
     title: 'Queue order receipts', proposal: 'Keep checkout responsive when email delivery slows down.',
     sources: ['orders.ts:30'], baseRevision: graph.baseRevision, questions: ['Could retries send duplicate receipts?'],
@@ -168,6 +204,7 @@ async function checkChanges(context, width) {
   const copy = JSON.parse(await readFile(await (await downloading).path(), 'utf8'))
   assert.deepEqual(copy.edges.map(e => e.id), ['old', 'send', 'take'])
   assert.equal(copy.decisions.length, 2)
+  assert.equal(copy.teamContext, true)
   const opened = await context.newPage()
   await opened.goto(reviewUrl)
   await opened.getByText('Open as a copy').click()

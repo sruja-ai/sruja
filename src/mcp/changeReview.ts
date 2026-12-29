@@ -56,7 +56,7 @@ export async function prepareReview({ change, base, version, name }: ChangeRevie
         ...(change.sources ?? []).map(source => 'Unverified source — ' + source),
         ...(change.questions ?? []).map(q => '• ' + q)].join('\n')
       const bottom = Object.values(next.layout).reduce((max, box) => Math.max(max, box.y + box.h), 0)
-      const copy = { ...next, nodes: [...next.nodes, { id, type: 'note', name: text, props: {}, evidence: { '': { origin: 'generated' as const, tool: AI_DRAFT_SOURCE } } }],
+      const copy = { ...next, teamContext: true, nodes: [...next.nodes, { id, type: 'note', name: text, props: {}, evidence: { '': { origin: 'generated' as const, tool: AI_DRAFT_SOURCE } } }],
         layout: { ...next.layout, [id]: { x: 0, y: bottom + 48, w: 480, h: noteHeight(noteLines(text, 480)) } } }
       delete copy.checked
       return copy

@@ -56,6 +56,9 @@ export type ShareRecord = {
   publishedAt?: Date
   /** The Workspace whose directory lists this link. Left out when it is unlisted. Read only: `list` and `unlist` change it. */
   listedDomain?: string
+  listingId?: string
+  /** Server-only diagram index to generation map for owner-enabled MCP access on this publication. */
+  mcpReaders?: string
   /** Missing on older links. A null value means the stored access cannot be read and grants nothing. */
   access?: AccessState | null
   /** The link's Slack installation, one JSON string like `access`. Missing where none was connected; null where it cannot be read, which tells nobody. */
@@ -87,7 +90,7 @@ export type Hook = { n: number; url: string; failures: number; disabled: boolean
 export type ShareSummary = Pick<ShareRecord, 'id' | 'ownerUid' | 'access' | 'mode' | 'title' | 'personalTeam' | 'teamDomain' | 'days' | 'createdAt' | 'updatedAt' | 'expiresAt'>
 
 /** What the directory reads of a listed link: the entry and enough information to check access. */
-export type ListedShare = Pick<ShareRecord, 'id' | 'ownerUid' | 'access' | 'createdAt' | 'mode' | 'title' | 'personalTeam' | 'teamDomain' | 'publishedAt' | 'expiresAt'> & { version: number; entry: DirectoryEntry }
+export type ListedShare = Pick<ShareRecord, 'id' | 'ownerUid' | 'access' | 'createdAt' | 'mode' | 'title' | 'personalTeam' | 'teamDomain' | 'publishedAt' | 'expiresAt'> & { version: number; entry: DirectoryEntry; mcpPolicyRevision?: string }
 
 /** A listed link that points at another one, with the team its directory entry names. */
 export type Dependant = Pick<ShareRecord, 'id' | 'ownerUid' | 'access' | 'createdAt' | 'mode' | 'title' | 'personalTeam' | 'teamDomain' | 'version' | 'publishedAt' | 'expiresAt' | 'listedDomain'> & { team: string }

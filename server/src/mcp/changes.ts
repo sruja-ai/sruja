@@ -11,8 +11,8 @@ export const changeTool = {
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 }
 
-export function snapshotOf({ owner, link, createdAt, version, revision, diagram }: Selection): Selection {
-  return { owner, link, createdAt, version, revision, diagram }
+export function snapshotOf({ owner, link, createdAt, version, revision, diagram, delegation, related }: Selection): Selection {
+  return { owner, link, createdAt, version, revision, diagram, ...(delegation && { delegation }), ...(related && { related }) }
 }
 
 export function revisionOf(grant: Grant) {
