@@ -9,7 +9,6 @@ import { useUi } from '../../state/ui.ts'
 import { useDiagram } from '../../state/store.ts'
 import { NO_FACT, edgeFactState } from '../factState.ts'
 import { pressBadge } from '../focus.ts'
-import { decisionMarkerPoint, pairedMarkerHitRadius } from '../decisionEdgeStatus.ts'
 import { finishEditing, focusStays } from '../focusedItem.ts'
 import { WORDS } from '../routing.ts'
 import { trace } from '../routeHelpers.ts'
@@ -94,8 +93,8 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
   const questions = data.questions
   const decisionMarker = data.decisionMarker
   const hasPairedBadge = Boolean(decisionMarker && questions && badge)
-  const hitRadius = pairedMarkerHitRadius(badgeReach, hasPairedBadge, markerZoom)
-  const decisionSpot = decisionMarker ? decisionMarkerPoint(data.route, Boolean(questions && badge), markerZoom) : null
+  const hitRadius = decisionMarker?.hitRadius ? decisionMarker.hitRadius(badgeReach, hasPairedBadge, markerZoom) : badgeReach
+  const decisionSpot = decisionMarker?.place ? decisionMarker.place(data.route, hasPairedBadge, markerZoom) : null
   // The questions of the badge are listed beside it while the pointer rests on it or the keys hold it.
   // Ignore touch pointerenter so tapping a badge on Safari/iOS goes straight to Review without a stuck hover card.
   const restOn = (event: FocusEvent<SVGGElement> | PointerEvent<SVGGElement>) => {

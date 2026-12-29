@@ -4,7 +4,8 @@ import type { Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import type { DecisionCheck } from '../rules/decisionCheck.ts'
 import { blockName } from '../rules/decisionBindingWords.ts'
-import type { Route } from './routing.ts'
+import { decisionMarkerPoint, pairedMarkerHitRadius } from './decisionMarkerSpot.ts'
+export { decisionMarkerPoint, pairedMarkerHitRadius, pairedMarkerOffset } from './decisionMarkerSpot.ts'
 
 /*
  * Quiet canvas markers for bound database access decisions (#1125). Reads #1124's DecisionCheck
@@ -20,6 +21,9 @@ export type DecisionEdgeMarker = {
   count: number
   /** Accessible label for mouse, touch, and keyboard users. */
   label: string
+  /** Lazy geometry helpers carried with the marker so FlowEdge adds zero bytes at startup. */
+  place?: (route: import('./routing.ts').Route, hasBadge: boolean, zoom: number) => { x: number; y: number }
+  hitRadius?: (baseReach: number, hasPair: boolean, zoom: number) => number
 }
 
 export type DecisionEdgeUnknown = DecisionCheck['edgeUnknowns'][number]
@@ -106,6 +110,8 @@ export function decisionEdgeMarkersOf(
     markers.set(edgeId, {
       kind: 'violated',
       count: total,
+      place: decisionMarkerPoint,
+      hitRadius: pairedMarkerHitRadius,
       label: unknown
         ? `Violates ${count} ${count === 1 ? 'decision' : 'decisions'} and ${unknown.count} unknown. Explain decision conflict.`
         : `Violates a decision${count > 1 ? ` (${count})` : ''}. Explain decision conflict.`,
@@ -117,6 +123,8 @@ export function decisionEdgeMarkersOf(
     markers.set(edgeId, {
       kind: 'unknown',
       count,
+      place: decisionMarkerPoint,
+      hitRadius: pairedMarkerHitRadius,
       label: `Unknown · ${shortUnknownLabel(reason)}. Explain decision check.`,
     })
   }
@@ -131,6 +139,8 @@ export function decisionEdgeMarkersOf(
         markers.set(one.edgeId, {
           kind: 'allowed',
           count: 1,
+          place: decisionMarkerPoint,
+          hitRadius: pairedMarkerHitRadius,
           label: `${allowedEdgeHeadline(check.standing, check.records)}. Inspect decision check.`,
         })
       }
@@ -178,76 +188,4 @@ export function decisionEdgeDetailOf(
 /** Formats conflicting endpoints using disambiguated names when two blocks share a display name. */
 export function conflictEndpointsText(model: Pick<Model, 'nodes'>, violation: DatabaseAccessViolation): string {
   return `${blockName(model, violation.callerId)} → ${blockName(model, violation.databaseId)}`
-}
-
-/** Center-to-center spacing (in canvas units) so adjacent badge and decision marker hit targets never overlap at any zoom. */
-export function pairedMarkerOffset(zoom = 1): number {
-  return Math.max(26, Math.ceil(36 / Math.max(zoom, 0.25)))
-}
-
-/** Hit-circle radius capped below half the paired marker spacing so adjacent taps always hit the intended target. */
-export function pairedMarkerHitRadius(baseReach: number, hasPair: boolean, zoom = 1): number {
-  return hasPair ? Math.min(baseReach, Math.floor(pairedMarkerOffset(zoom) / 2) - 1) : baseReach
-}
-
-/** Picks a canvas position for the decision marker that stays clear of both endpoints and any existing question badge. */
-export function decisionMarkerPoint(route: Route, hasBadge: boolean, zoom = 1): { x: number; y: number } {
-  const start = route.points[0]
-  const end = route.points[route.points.length - 1]
-  const mid = midpointOf(route.points)
-  const clearOfEnds = (pt: { x: number; y: number }): { x: number; y: number } => {
-    if (!start || !end) return pt
-    const span = Math.hypot(end.x - start.x, end.y - start.y)
-    if (span < 48) return mid
-    const dStart = Math.hypot(pt.x - start.x, pt.y - start.y)
-    const dEnd = Math.hypot(pt.x - end.x, pt.y - end.y)
-    if (dStart < 20 || dEnd < 20) return mid
-    return pt
-  }
-
-  if (route.badge) {
-    const bx = route.badge.x + route.badge.w / 2
-    const by = route.badge.y + route.badge.h / 2
-    if (!hasBadge) return clearOfEnds({ x: bx, y: by })
-    // Place beside the existing badge in screen-aware units so hit regions never overlap.
-    const offset = pairedMarkerOffset(zoom)
-    const left = { x: bx - offset, y: by }
-    const right = { x: bx + offset, y: by }
-    if (start && end) {
-      const leftClear = Math.min(Math.hypot(left.x - start.x, left.y - start.y), Math.hypot(left.x - end.x, left.y - end.y))
-      const rightClear = Math.min(Math.hypot(right.x - start.x, right.y - start.y), Math.hypot(right.x - end.x, right.y - end.y))
-      return rightClear >= leftClear ? right : left
-    }
-    return right
-  }
-
-  if (route.label) {
-    const lx = route.label.x + route.label.w / 2
-    const ly = route.label.y - 16
-    return clearOfEnds({ x: lx, y: ly })
-  }
-
-  return clearOfEnds({ x: mid.x, y: mid.y - 18 })
-}
-
-function midpointOf(points: Route['points']): { x: number; y: number } {
-  if (points.length === 0) return { x: 0, y: 0 }
-  if (points.length === 1) return points[0]!
-  let total = 0
-  for (let i = 1; i < points.length; i++) {
-    total += Math.hypot(points[i]!.x - points[i - 1]!.x, points[i]!.y - points[i - 1]!.y)
-  }
-  const half = total / 2
-  let seen = 0
-  for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1]!
-    const b = points[i]!
-    const len = Math.hypot(b.x - a.x, b.y - a.y)
-    if (seen + len >= half && len > 0) {
-      const t = (half - seen) / len
-      return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }
-    }
-    seen += len
-  }
-  return points[Math.floor(points.length / 2)]!
 }

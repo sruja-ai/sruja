@@ -1,5 +1,5 @@
 import { designFindings } from './designFindings.ts'
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { boundsOf, groupKind, isGroup, rectOf } from '../model/groups.ts'
 import { spotOf } from '../model/playback.ts'
 import type { Travel } from '../model/playback.ts'
@@ -14,8 +14,22 @@ import { showMarks } from '../state/reviewMarks.ts'
 import { useUi } from '../state/ui.ts'
 import { blockFocusOf, fadesOutsideBlockFocus } from './blockFocus.ts'
 import { comparisonMarks } from './comparisonMarks.ts'
-import { decisionEdgeMarkersOf } from './decisionEdgeStatus.ts'
-import { decisionCheckOf } from '../rules/decisionCheck.ts'
+import type { DecisionEdgeMarker } from './decisionEdgeStatus.ts'
+
+type DecisionMarkerModule = {
+  decisionCheckOf: typeof import('../rules/decisionCheck.ts').decisionCheckOf
+  decisionEdgeMarkersOf: typeof import('./decisionEdgeStatus.ts').decisionEdgeMarkersOf
+}
+let loadedDecisionMarkers: DecisionMarkerModule | null = null
+let loadingDecisionMarkers: Promise<DecisionMarkerModule> | null = null
+function loadDecisionMarkers(): Promise<DecisionMarkerModule> {
+  if (loadedDecisionMarkers) return Promise.resolve(loadedDecisionMarkers)
+  loadingDecisionMarkers ??= Promise.all([import('../rules/decisionCheck.ts'), import('./decisionEdgeStatus.ts')]).then(([checkMod, markerMod]) => {
+    loadedDecisionMarkers = { decisionCheckOf: checkMod.decisionCheckOf, decisionEdgeMarkersOf: markerMod.decisionEdgeMarkersOf }
+    return loadedDecisionMarkers
+  })
+  return loadingDecisionMarkers
+}
 import { badgeReachesOf, routesOf } from './routing.ts'
 import type { Route } from './routing.ts'
 import { toFlowEdges, toFlowNodes } from './toFlow.ts'
@@ -128,12 +142,19 @@ export function useDrawnDiagram(zoomedOut = false) {
   const overlapping = useOverlappingIds()
   // Filter only the canvas. Review cards and CI still include every unconfirmed value.
   const asked = useMemo(() => (marked ? designFindings(findings) : NO_QUESTIONS), [marked, findings])
-  const decisionMarkers = useMemo(() => {
-    if (presenting || !model.decisionBindings) return undefined
-    const check = decisionCheckOf(model, '', packs)
-    const map = decisionEdgeMarkersOf(model, check, packs)
+  const hasBindings = Boolean(model.decisionBindings)
+  const [markerMod, setMarkerMod] = useState<DecisionMarkerModule | null>(() => loadedDecisionMarkers)
+  useEffect(() => {
+    if (!hasBindings || markerMod) return
+    let active = true
+    void loadDecisionMarkers().then((mod) => { if (active) setMarkerMod(mod) })
+    return () => { active = false }
+  }, [hasBindings, markerMod])
+  const decisionMarkers = useMemo((): ReadonlyMap<string, DecisionEdgeMarker> | undefined => {
+    if (presenting || !hasBindings || !markerMod) return undefined
+    const map = markerMod.decisionEdgeMarkersOf(model, markerMod.decisionCheckOf(model, '', packs), packs)
     return map.size > 0 ? map : undefined
-  }, [presenting, model, packs])
+  }, [presenting, hasBindings, markerMod, model, packs])
   // The connections with an open question about them carry a badge for it, as a block does, so the router finds each a place.
   const askedLinks = useMemo(() => new Set(asked.map((finding) => finding.targetId)), [asked])
   // Every connection's line is worked out from where the blocks sit: once for each change to the

@@ -28,6 +28,7 @@ vi.mock('../../panels/lazyPart.ts', async () => {
   }
 })
 
+import { decisionMarkerPoint, pairedMarkerHitRadius } from '../decisionMarkerSpot.ts'
 import { FlowEdge } from './FlowEdge.tsx'
 
 /** A connection between two blocks with 80 between them, drawn with the lines its words were set on, and with the questions asked about it. */
@@ -224,18 +225,18 @@ describe('quiet decision markers on a connection (#1125)', () => {
   }
 
   it('renders distinct icon shapes, text symbols, and accessible labels for violated, unknown, and allowed markers', () => {
-    const violated = withMarker({ kind: 'violated', count: 1, label: 'Violates a decision. Explain decision conflict.' })
+    const violated = withMarker({ kind: 'violated', count: 1, place: decisionMarkerPoint, hitRadius: pairedMarkerHitRadius, label: 'Violates a decision. Explain decision conflict.' })
     expect(violated).toContain('link__decision-marker is-violated')
     expect(violated).toContain('role="button"')
     expect(violated).toContain('tabindex="0"')
     expect(violated).toContain('aria-label="Violates a decision. Explain decision conflict."')
     expect(violated).toContain('>!</text>')
 
-    const unknown = withMarker({ kind: 'unknown', count: 1, label: 'Unknown · connection type not set. Explain decision check.' })
+    const unknown = withMarker({ kind: 'unknown', count: 1, place: decisionMarkerPoint, hitRadius: pairedMarkerHitRadius, label: 'Unknown · connection type not set. Explain decision check.' })
     expect(unknown).toContain('link__decision-marker is-unknown')
     expect(unknown).toContain('>?</text>')
 
-    const allowed = withMarker({ kind: 'allowed', count: 1, label: 'No conflict in this drawing · 1 decision checked · code unverified. Inspect decision check.' })
+    const allowed = withMarker({ kind: 'allowed', count: 1, place: decisionMarkerPoint, hitRadius: pairedMarkerHitRadius, label: 'No conflict in this drawing · 1 decision checked · code unverified. Inspect decision check.' })
     expect(allowed).toContain('link__decision-marker is-allowed')
     expect(allowed).toContain('>✓</text>')
   })
