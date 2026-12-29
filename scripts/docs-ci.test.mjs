@@ -231,7 +231,7 @@ test('a failed or timed-out scope cannot skip verification even if it emitted a 
   assert.ok(job('coveralls').includes("    if: ${{ !cancelled() && needs.check.result == 'success' && " + full +
     " && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}"))
   for (const step of ['run: npm ci ', 'run: npm ci --prefix server', 'run: npm run check:build',
-    'name: Verify the MCP', 'run: npm run budget', 'name: Record test coverage', 'uses: actions/upload-artifact']) {
+    'name: Verify the MCP', 'run: npm run budget', 'run: npm run budget:editor', 'name: Record test coverage', 'uses: actions/upload-artifact']) {
     assert.ok(job('check').includes("if: env.DOCS_ONLY != 'true'\n        " + step), step)
   }
 })
