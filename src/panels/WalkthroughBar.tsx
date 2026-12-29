@@ -1,3 +1,4 @@
+import { openFindingProperties } from './reviewFocus.ts'
 import { X } from 'lucide-react'
 import { Suspense, useRef } from 'react'
 import type { MouseEvent } from 'react'
@@ -7,7 +8,7 @@ import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { useWalkthrough } from '../state/walkthrough.ts'
 import { IconButton } from './IconButton.tsx'
-import { WALKTHROUGH_OFFER, WALKTHROUGH_REFUSED, putTheWalkthroughAway, startOwnDiagramAfterWalkthrough, startWalkthrough } from './walkthrough.ts'
+import { WALKTHROUGH_OFFER, WALKTHROUGH_REFUSED, putTheWalkthroughAway, startOwnDiagramAfterWalkthrough, startWalkthrough } from './walkthroughOffer.ts'
 import { lazyPart } from './lazyPart.ts'
 import './walkthrough.css'
 
@@ -66,7 +67,7 @@ export function WalkthroughBar() {
         if (event.key === 'Escape') dismiss()
       }}
     >
-      {at === null ? <WalkthroughOffer refused={sampleRefused} dismiss={dismiss} /> : <Suspense fallback={null}><WalkthroughStep reached={at} dismiss={dismiss} /></Suspense>}
+      {at === null ? <WalkthroughOffer refused={sampleRefused} dismiss={dismiss} /> : <Suspense fallback={null}><WalkthroughStep reached={at} dismiss={dismiss} startOwn={startOwnDiagramAfterWalkthrough} openProperties={openFindingProperties} /></Suspense>}
     </section>
   )
 }

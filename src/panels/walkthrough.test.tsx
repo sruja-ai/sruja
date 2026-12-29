@@ -1,3 +1,4 @@
+import { openFindingProperties } from './reviewFocus.ts'
 import { jsxDEV } from 'react/jsx-dev-runtime'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,7 +17,8 @@ import { WALKTHROUGH_STAGES, useWalkthrough } from '../state/walkthrough.ts'
 import { model, node } from '../testing/fixtures.ts'
 import { TIPS } from './tips.ts'
 import { WalkthroughBar } from './WalkthroughBar.tsx'
-import { WALKTHROUGH_AWAY, WALKTHROUGH_REFUSED, showWalkthroughQuestion, showWalkthroughTimeoutField, walkthroughConnection, walkthroughQuestion, walkthroughStage, walkthroughWords } from './walkthrough.ts'
+import { WALKTHROUGH_REFUSED } from './walkthroughOffer.ts'
+import { WALKTHROUGH_AWAY, showWalkthroughQuestion, showWalkthroughTimeoutField, walkthroughConnection, walkthroughQuestion, walkthroughStage, walkthroughWords } from './walkthrough.ts'
 
 // Static rendering needs the active step synchronously.
 vi.mock('./lazyPart.ts', async () => {
@@ -251,7 +253,7 @@ describe('the walkthrough, chosen', () => {
   it('shows the Timeout field of the connection', async () => {
     await taken()
 
-    await showWalkthroughTimeoutField(true)
+    await showWalkthroughTimeoutField(true, openFindingProperties)
 
     expect(useUi.getState().tab).toBe('properties')
     expect(useUi.getState().reviewField).toBe('timeoutMs')
@@ -264,7 +266,7 @@ describe('the walkthrough, chosen', () => {
     await useDiagrams.getState().create('Mine')
     expect(useDiagrams.getState().id).not.toBe(sampleId)
 
-    await showWalkthroughTimeoutField(false)
+    await showWalkthroughTimeoutField(false, openFindingProperties)
 
     expect(useDiagrams.getState().id).toBe(sampleId)
     expect(useUi.getState().tab).toBe('properties')
@@ -276,7 +278,7 @@ describe('the walkthrough, chosen', () => {
     await taken()
     useUi.setState({ panelOpen: false })
 
-    await showWalkthroughTimeoutField(true)
+    await showWalkthroughTimeoutField(true, openFindingProperties)
 
     expect(useUi.getState().panelOpen).toBe(true)
     expect(useUi.getState().tab).toBe('properties')
