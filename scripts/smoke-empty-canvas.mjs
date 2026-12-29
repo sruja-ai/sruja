@@ -49,7 +49,7 @@ export async function checkEmptyCanvas(browser, url) {
       await button('GCP data lake').click({ trial: true })
       await more.press('Enter')
 
-      const search = page.getByRole('combobox', { name: 'Search for a block to add' })
+      const search = page.locator('#quick-add-name')
       if (width === 320 || !touch) {
         const viewing = page.locator('.canvas--viewing')
         const add = page.locator('#empty-add-block')
@@ -144,9 +144,10 @@ export async function checkEmptyCanvas(browser, url) {
       const add = page.locator('#empty-add-block')
       if (touch) await add.tap()
       else await add.press('Enter')
-      await search.fill('Service')
-      if (touch) await page.getByRole('option').first().tap()
+      await search.fill('Checkout')
+      if (touch) await page.locator('.quick-add__controls .button--primary').tap()
       else await search.press('Enter')
+      await page.locator('.react-flow__node').filter({ hasText: 'Checkout' }).waitFor()
       await page.locator('.react-flow__node').waitFor()
       await page.locator('.react-flow__controls').waitFor()
       assert.equal(await page.locator('.canvas--viewing').count(), 0)
@@ -155,10 +156,65 @@ export async function checkEmptyCanvas(browser, url) {
       await page.close()
     }
   }
+  await checkSketch(browser, url)
   await checkFirstExample(browser, url)
   await checkChosenPackKept(browser, url)
   await checkSharedSystemKept(browser, url)
   await checkImportExistingSystem(browser, url)
+}
+
+/** A first sketch can be named and connected before any decision about types. */
+async function checkSketch(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
+  page.setDefaultTimeout(7000)
+  const name = page.locator('#quick-add-name')
+  const nodes = page.locator('.react-flow__node')
+  const button = label => page.getByRole('button', { name: label, exact: true })
+  try {
+    await page.goto(url)
+    const title = page.locator('#draft-system-name')
+    await title.fill('Discard this title')
+    await title.press('Escape')
+    assert.equal(await title.inputValue(), '')
+    await title.fill('Checkout')
+    await title.press('Enter')
+    await page.keyboard.type('Orders')
+    assert.equal(await name.inputValue(), 'Orders')
+    await name.press('Enter')
+    await nodes.first().waitFor()
+    await page.locator('.react-flow__pane').dblclick({ position: { x: 100, y: 160 } })
+    await name.fill('Discard this block')
+    await name.press('Escape')
+    assert.equal(await nodes.count(), 1)
+    await nodes.first().click()
+    await page.keyboard.type('Ledger')
+    await name.press('Enter')
+    await nodes.nth(1).waitFor()
+    await page.locator('.link__hit').first().waitFor({ state: 'attached' })
+    await button('Undo').click()
+    await nodes.nth(1).waitFor({ state: 'detached' })
+    assert.equal(await page.locator('.link__hit').count(), 0)
+    await button('Redo').click()
+    const ledger = nodes.filter({ hasText: 'Ledger' })
+    await ledger.click()
+    const id = await ledger.getAttribute('data-id')
+    await page.locator('#block-type').selectOption('database')
+    await button('Apply type').click()
+    await page.waitForFunction(id => {
+      const saved = JSON.parse(localStorage.getItem('sruja'))
+      const diagram = saved.diagrams.find(item => item.name === 'Checkout')
+      return diagram && saved.systems[diagram.systemId].name === 'Checkout'
+        && diagram.model.nodes.some(node => node.id === id && node.type === 'database' && node.name === 'Ledger')
+        && diagram.model.edges.some(edge => edge.to === id)
+    }, id)
+    await page.reload()
+    await ledger.waitFor()
+    assert.equal(await ledger.getAttribute('data-id'), id)
+    assert.equal(await nodes.count(), 2)
+    await page.locator('.link__hit').first().waitFor({ state: 'attached' })
+  } finally {
+    await page.close()
+  }
 }
 
 /** A blank system with a share link stays beside an example after a reload, under the id Stop sharing finds the link by. */

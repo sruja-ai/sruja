@@ -11,6 +11,7 @@ import {
   SquareStack,
   WandSparkles,
 } from 'lucide-react'
+import { useT } from '../i18n/useT.ts'
 import type { LucideIcon } from 'lucide-react'
 import type { Align, Spread } from '../model/arrange.ts'
 import { useDiagram } from '../state/store.ts'
@@ -39,7 +40,23 @@ export function SelectionBar() {
   // Locked blocks stay where they are, so there have to be enough others to work with.
   const movable = model.nodes.filter((node) => selected.includes(node.id) && !node.locked).length
   // The diagram is only looked at: nothing is rearranged.
-  if (viewOnly || selected.length < 2) return null
+  const t = useT()
+  const showingProperties = useUi(state => state.panelOpen && state.tab === 'properties')
+  const busy = useUi(state => state.quickAdd || state.renaming || state.comparisonShown || state.selected.edges.length)
+  if (viewOnly) return null
+  if (selected.length === 1 && !showingProperties && !busy && model.nodes.some(node => node.id === selected[0] && node.type === 'unclassified')) {
+    return (
+      <div className="selection-bar">
+        <button type="button" className="button" onClick={() => {
+          const ui = useUi.getState()
+          ui.setTab('properties')
+          if (!ui.panelOpen) ui.togglePanel()
+          requestAnimationFrame(() => document.getElementById('block-type')?.focus())
+        }}>{t('quickAdd.setType')}</button>
+      </div>
+    )
+  }
+  if (selected.length < 2) return null
 
   return (
     <div className="selection-bar" role="toolbar" aria-label="Align and distribute">

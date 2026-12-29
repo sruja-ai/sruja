@@ -25,6 +25,9 @@ import { IconButton } from './IconButton.tsx'
 export type PaletteProps = {
   /** Initial search query carried over when switching from QuickAdd compact search. */
   initialQuery?: string
+  /** QuickAdd collects the name and type before committing the block. */
+  onPickType?: (type: string, beside?: string) => void
+  pickingType?: boolean
   /** Called when an item is inserted or dropped, or when the browse popover is dismissed. */
   onClose?: () => void
   /** Called when dismissing via Escape specifically (lets QuickAdd restore opener focus). */
@@ -49,6 +52,8 @@ export type PaletteProps = {
  */
 export function Palette({
   initialQuery = '',
+  onPickType,
+  pickingType,
   onClose,
   onDismiss,
   onBack,
@@ -67,8 +72,10 @@ export function Palette({
   const list = useRef<HTMLElement>(null)
   const header = useRef<HTMLElement>(null)
   const [query, setQuery] = useState(initialQuery)
-  const groups = useMemo(() => groupPalette(packs, recent), [packs, recent])
-  const matches = useMemo(() => searchPalette(packs, query), [packs, query])
+  const available = useMemo(() => (entry: PaletteEntry) => !connectFrom || (entry.type !== 'note' && !isGroup(entry)), [connectFrom])
+  const groups = useMemo(() => groupPalette(packs, recent).map(([title, entries]) => [title, entries.filter(available)] as const)
+    .filter(([, entries]) => entries.length), [packs, recent, available])
+  const matches = useMemo(() => searchPalette(packs, query).filter(available), [packs, query, available])
   const starters = useMemo(() => startersOf(packs), [packs])
   // Keep block search scoped to the open diagram.
   const openId = useDiagrams((state) => state.id)
@@ -81,13 +88,13 @@ export function Palette({
   // With one non-group block selected, list what usually comes after it after the categories.
   const next = useMemo(() => {
     const node = selected.length === 1 ? model.nodes.find((candidate) => candidate.id === selected[0]) : undefined
-    if (!node || isGroup(node)) return []
+    if (!node || isGroup(node) || (connectFrom && connectFrom !== node.id)) return []
     const suggestions = suggestionsFor(packs, node.type).flatMap((suggestion) => {
       const entry = paletteEntry(packs, suggestion.type)
       return entry ? [{ entry, reasons: suggestion.reasons }] : []
     })
     return suggestions.map((suggestion) => ({ ...suggestion, joinedTo: node.name }))
-  }, [model, selected, packs])
+  }, [model, selected, packs, connectFrom])
 
   const popover = onClose !== undefined || onDismiss !== undefined || onBack !== undefined
   useEffect(() => {
@@ -99,6 +106,7 @@ export function Palette({
   const packNames = packs.map((pack) => pack.name).join(', ')
 
   const add = (type: string) => {
+    if (onPickType) return onPickType(type)
     const current = useDiagram.getState().model
     const size = startSizeOf(current, packs, type)
     const inside = preferFrame ? defaultFrameSpot(current, size, connectFrom) : undefined
@@ -122,6 +130,7 @@ export function Palette({
 
   // A block that usually comes after the selected one lands beside it and joined to it.
   const addBeside = (type: string) => {
+    if (onPickType) return onPickType(type, selected[0])
     const current = useDiagram.getState().model
     const inside = preferFrame ? defaultFrameSpot(current, startSizeOf(current, packs, type), selected[0]) : undefined
     const at = inside ?? besideBlock(current, selected[0] ?? '', type, packs)
@@ -251,7 +260,7 @@ export function Palette({
           )
         ) : (
           <>
-            {starters.length > 0 && (
+            {!connectFrom && !pickingType && starters.length > 0 && (
               <section className="palette__group" aria-label={t('palette.startFromPiece')}>
                 <h3 className="palette__category">{t('palette.startFromPiece')}</h3>
                 <ul className="palette__items">

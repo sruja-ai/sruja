@@ -89,6 +89,7 @@ export function useLinkDragHandlers(flow: ReactFlowInstance) {
         x: spot.x,
         y: spot.y,
         query: '',
+        sketch: true,
         // Centred where it was let go.
         placeAt: flow.screenToFlowPosition(spot),
         connectFrom: connection.fromNode.id,

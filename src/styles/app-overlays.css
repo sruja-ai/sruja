@@ -547,6 +547,25 @@
     display: none;
   }
 
+  .topbar .topbar__named[data-naming] {
+    align-items: center;
+    flex-direction: row;
+  }
+
+  .topbar__named[data-naming] .topbar__logo {
+    display: block;
+    margin: auto;
+  }
+
+  .topbar .topbar__named[data-naming] button {
+    flex: 0 0 var(--space-44);
+  }
+
+  .topbar .topbar__draft {
+    flex: 1;
+    width: 0;
+  }
+
   .topbar .topbar__brand {
     gap: var(--space-2);
   }

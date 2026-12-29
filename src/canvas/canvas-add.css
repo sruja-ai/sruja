@@ -91,6 +91,58 @@
 }
 
 /* Browse categories action inside QuickAdd */
+.quick-add__new {
+  margin-top: var(--space-8);
+}
+
+.quick-add:not(.quick-add--browse) {
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+}
+
+.quick-add--name {
+  padding: var(--space-12);
+}
+
+.quick-add__name {
+  display: block;
+  margin-bottom: var(--space-6);
+  font-size: var(--text-m);
+  font-weight: var(--weight-semibold);
+}
+
+.quick-add__controls {
+  display: flex;
+  gap: var(--space-8);
+  justify-content: space-between;
+  margin-top: var(--space-10);
+}
+
+.quick-add__controls button:first-child {
+  min-width: 0;
+}
+
+.quick-add__controls span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quick-add--name .quick-add__note {
+  margin-inline: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse) {
+  .quick-add--name .quick-add__field input {
+    font-size: 16px;
+  }
+
+  .quick-add--name .button {
+    min-height: var(--space-44);
+  }
+}
+
 .quick-add__actions {
   display: flex;
   margin-top: var(--space-6);

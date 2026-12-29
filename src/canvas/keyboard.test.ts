@@ -243,10 +243,10 @@ describe('what a key does on the canvas', () => {
   it('the quick-add box is put away into the drawing: the canvas has the focus when it closes, not the body', () => {
     const [quickAdd] = Object.values(import.meta.glob<string>('./QuickAdd.tsx', { eager: true, query: '?raw', import: 'default' }))
 
-    expect(quickAdd).toMatch(/const close = \(\) => \{[\s\S]{0,460}?\.app__canvas'\)\?\.focus\(\)[\s\S]{0,160}setQuickAdd\(null\)/)
+    expect(quickAdd).toMatch(/function closeRequest[\s\S]{0,460}?\.app__canvas'\)\?\.focus\(\)[\s\S]{0,160}setQuickAdd\(null\)/)
     // The add itself goes out through the same door: an exit that skips close() would leave the
     // keys on the body again.
-    expect(quickAdd).toMatch(/const choose[\s\S]{0,700}?return close\(\)/)
+    expect(quickAdd).toMatch(/const place[\s\S]*?if \(!at\) return close\(\)/)
   })
 })
 

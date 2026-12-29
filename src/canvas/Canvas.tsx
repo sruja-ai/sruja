@@ -310,7 +310,11 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           onNodeClick={onNodeClick}
           onEdgeClick={onEdgeClick}
           // While presenting, a click on the canvas goes on to the next step, the way a click advances slides.
-          onPaneClick={presenting ? () => void stepPresentation('next') : undefined}
+          onPaneClick={presenting ? () => void stepPresentation('next') : (event) => {
+            if (event.detail !== 2 || viewOnly || recording || comparisonShown || tool !== 'select') return
+            const spot = { x: event.clientX, y: event.clientY }
+            useUi.getState().setQuickAdd({ ...spot, query: '', sketch: true, placeAt: flow.screenToFlowPosition(spot) })
+          }}
           onNodeContextMenu={(event, node) => openMenu(event, 'node', node.id)}
           onEdgeContextMenu={(event, edge) => openMenu(event, 'edge', edge.id)}
           onPaneContextMenu={(event) => openMenu(event, 'pane')}

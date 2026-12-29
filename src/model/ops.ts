@@ -36,17 +36,17 @@ const NUDGE = 28
  * its name and the line under it need, and it lands inside the group its middle is in, like a
  * block dropped there by hand. A group starts empty.
  */
-export function addBlock(model: Model, type: string, at: Point, packs: readonly PackManifest[]): Model {
-  if (type === 'group') return addGroup(model, at)
+export function addBlock(model: Model, type: string, at: Point, packs: readonly PackManifest[], name?: string): Model {
+  if (type === 'group') return addGroup(model, at, { name })
 
   const node: ModelNode = {
     id: nextId(model, idPrefix(packs, type)),
     type,
-    // A note starts with nothing in it. Any other block is named after its type, so that no two are called the same.
-    name: isNote({ type }) ? '' : uniqueName(model, typeLabel(packs, type)),
+    // A confirmed name belongs to the initial edit, including its size and any incoming connection.
+    name: name ?? (isNote({ type }) ? '' : uniqueName(model, typeLabel(packs, type))),
     props: freshBlockProps(packs, type),
   }
-  const added = { ...model, nodes: [...model.nodes, node], layout: { ...model.layout, [node.id]: { x: 0, y: 0, ...startSizeOf(model, packs, type) } } }
+  const added = { ...model, nodes: [...model.nodes, node], layout: { ...model.layout, [node.id]: { x: 0, y: 0, ...startSizeOf(model, packs, type, node.name) } } }
   return dropNode(added, node.id, freeSpot(model, at))
 }
 
