@@ -39,7 +39,7 @@ export async function checkConnections(browser, url) {
     await page.goto(url)
     const source = page.locator('.react-flow__node[data-id="p1"]')
     await source.waitFor()
-    const handle = source.locator('.block__connect')
+    const handle = source.locator('.block__connect--right')
     const badge = page.locator('[data-id="e2"] .link__badge')
     if (lowZoom) {
       await badge.waitFor({ state: 'hidden' })
@@ -47,8 +47,8 @@ export async function checkConnections(browser, url) {
       await badge.waitFor()
     }
     await page.waitForFunction(zoom => {
-      const rect = document.querySelector('.block__connect')?.getBoundingClientRect()
-      return rect !== undefined && Math.abs(rect.width - 13 * zoom) < 0.05
+      const rect = document.querySelector('.block__connect--right')?.getBoundingClientRect()
+      return rect !== undefined && Math.abs(rect.width - 12 * zoom) < 0.05
     }, zoom)
 
     // Hover alone must expose the extra hit area, before the block is selected.
