@@ -165,6 +165,20 @@ describe('one diagram per browser grant', () => {
     }
   })
 
+  it('lets a linked sign-in revoke the same owner’s grant without disclosing Workspace links', async () => {
+    const { pending, env, choices, call, read } = world()
+    const token = (await (await pending()).exchange()).body.access_token
+    env.verifyFirebase = async uid => ({ uid, personalGithub: true, signInProvider: 'github.com', authTime: start / 1000 })
+    const bob = { ...signed, Authorization: 'Bearer bob' }
+    expect((await call('/mcp/choices', undefined, bob)).body).toEqual({ links: [], active: false })
+    await call('/mcp/revoke', {}, bob)
+    expect((await read(token)).status).toBe(200)
+    expect((await choices()).body).toEqual({ links: [], active: true })
+    expect((await call('/mcp/diagrams?link=' + link, undefined, signed)).status).toBe(404)
+    await call('/mcp/revoke', {}, signed)
+    expect((await read(token)).status).toBe(401)
+  })
+
   it('caps codes and tokens by the remaining sign-in lifetime', async () => {
     const { pending, advance, choices, begin, env, call } = world()
     const { exchange } = await pending()

@@ -108,6 +108,7 @@
       </p>
       <ul>
         <li>You can draw without an account. Your diagrams stay in your browser unless you save or share them elsewhere.</li>
+        <li>Sending an optional AI question shares your question and diagram preview with OpenRouter and a model provider.</li>
         <li>
           <strong>Anyone with the link</strong> shares are encrypted in your browser. The share service cannot read them.
         </li>
@@ -125,6 +126,22 @@
         local storage. For a team link, this includes a copy of what you last published. Undo history and unsent
         discussion messages are kept in session storage for the open tab. A diagram is sent to Sruja's share service only
         when you share or publish it. Signing out does not remove diagrams from your browser.
+      </p>
+
+      <h2>Ask about this diagram (optional)</h2>
+      <p>
+        Connecting opens OpenRouter to authorize a key on your own account. The site host receives
+        a one-time code and state in the return URL. A separate page clears them from the address. Only the
+        browser tab with the matching verifier can exchange the code directly with OpenRouter.
+        Sruja keeps the key in tab memory until you disconnect, close the tab, reload, sign in, switch accounts
+        or sign out of Sruja. These actions leave
+        the key at OpenRouter. You can <a href="https://openrouter.ai/settings/keys" rel="noreferrer">revoke it there</a>.
+      </p>
+      <p>
+        Only when you choose Send does the browser send your question and the previewed block names, types and
+        connections directly to OpenRouter for processing by a model provider. OpenRouter charges your account.
+        Review the <a href="https://openrouter.ai/docs/guides/privacy/provider-logging" rel="noreferrer">provider policies</a>
+        before sending sensitive information. The editor does not save the questions or answers in your drawing.
       </p>
 
       <h2>Files on this computer</h2>
@@ -155,9 +172,11 @@
           logs. Closing or reloading the tab discards it.
         </li>
         <li>
-          <strong>How Google user data is used:</strong> Sruja reads and writes your chosen Drive diagram file solely so
-          you can open and save it back in the editor. Sruja does not sell, share, transfer, or use Google user data for
-          advertising or model training. Sruja's use of information received from Google APIs adheres to the
+          <strong>How Google user data is used:</strong> Sruja reads and writes your chosen Drive diagram file so you can
+          open and save it in the editor. For a diagram opened from Drive, choosing Send in Ask about this diagram
+          shares only your question and the displayed preview with OpenRouter and a model provider. The Drive file
+          itself, its file ID and your Google access token stay out of the request. Sruja does not sell Google user
+          data or use it for advertising or model training. Sruja's use of information received from Google APIs adheres to the
           <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
           including the Limited Use requirements.
         </li>
@@ -317,7 +336,7 @@
         address, without its query or fragment, the page you came from, the site the page was opened on, the browser
         and platform, the screen size, the browser language, and a rough country taken from your IP address; the
         address itself is not kept. On the app page the title is sent only as the site's name, so the names you give
-        your diagrams and systems never leave the browser; the home page sends its own public title. Umami sets no
+        your diagrams and systems stay out of Umami. The home page sends its own public title. Umami sets no
         cookies, stores nothing in your browser, and receives nothing that names you, so its records are counts of
         visits and feature use, not profiles of people. Your diagrams, files and sign-in are never part of what it
         sends, and the editor works the same if the script is blocked.
@@ -345,7 +364,7 @@
       </p>
 
       <footer>
-        <p>Last updated: 27 December 2026 · <a href="/terms.html">Terms of service</a> · <a href="/">Back to Sruja</a></p>
+        <p>Last updated: 29 December 2026 · <a href="/terms.html">Terms of service</a> · <a href="/">Back to Sruja</a></p>
       </footer>
     </main>
   </body>

@@ -182,6 +182,21 @@
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
+          },
+          {
+            "id": "openrouter",
+            "type": "externalSystem",
+            "name": "OpenRouter",
+            "props": {},
+            "notes": "Optional. Issues a key for this browser tab. Routes questions and the diagram preview to the selected model provider.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "src/io/openRouter.ts, public/openrouter/callback.js",
+                "at": "2026-12-29T10:09:54.260Z"
+              }
+            }
           }
         ],
         "edges": [
@@ -338,6 +353,30 @@
             }
           },
           {
+            "id": "ask-openrouter",
+            "from": "app",
+            "to": "openrouter",
+            "label": "Ask about diagram",
+            "line": "straight",
+            "props": {
+              "timeoutMs": 45000
+            },
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "src/io/openRouter.ts, public/openrouter/callback.js",
+                "at": "2026-12-29T10:09:54.260Z"
+              },
+              "timeoutMs": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "src/io/openRouter.ts, public/openrouter/callback.js",
+                "at": "2026-12-29T10:09:54.260Z"
+              }
+            }
+          },
+          {
             "id": "suggest",
             "from": "agent",
             "to": "cli",
@@ -450,6 +489,12 @@
           "cli": {
             "x": 50,
             "y": 289,
+            "w": 264,
+            "h": 120
+          },
+          "openrouter": {
+            "x": 1358,
+            "y": 50,
             "w": 264,
             "h": 120
           }
@@ -567,6 +612,43 @@
                 ]
               }
             ]
+          },
+          {
+            "id": "ask-ai",
+            "name": "Ask about this diagram",
+            "steps": [
+              {
+                "id": "ask-1",
+                "type": "message",
+                "caption": "Connect opens OpenRouter for consent. The browser allows two minutes for authorization and key exchange.",
+                "nodes": [
+                  "app",
+                  "openrouter"
+                ]
+              },
+              {
+                "id": "ask-2",
+                "type": "message",
+                "caption": "Choose a model and inspect the preview of block names, types and connections.",
+                "nodes": [
+                  "app"
+                ]
+              },
+              {
+                "id": "ask-3",
+                "type": "message",
+                "caption": "Send asks the model using the preview and question. The browser waits up to 45 seconds.",
+                "edge": "ask-openrouter"
+              },
+              {
+                "id": "ask-4",
+                "type": "message",
+                "caption": "The browser displays plain text. Disconnect clears the key from memory. Revoke the key at OpenRouter.",
+                "nodes": [
+                  "app"
+                ]
+              }
+            ]
           }
         ],
         "overview": {
@@ -669,6 +751,21 @@
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
+          },
+          {
+            "id": "ask-sheet",
+            "type": "component",
+            "name": "Ask about this diagram",
+            "props": {},
+            "notes": "Previews a limited snapshot before sending. The answer cannot edit the diagram.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "src/panels/OpenRouterAsk.tsx, src/io/openRouterPreview.ts",
+                "at": "2026-12-29T10:09:54.260Z"
+              }
+            }
           }
         ],
         "edges": [
@@ -751,6 +848,22 @@
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
+          },
+          {
+            "id": "preview-question",
+            "from": "editor",
+            "to": "ask-sheet",
+            "label": "Preview",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "src/panels/OpenRouterAsk.tsx, src/io/openRouterPreview.ts",
+                "at": "2026-12-29T10:09:54.260Z"
+              }
+            }
           }
         ],
         "layout": {
@@ -786,6 +899,12 @@
           },
           "proposal": {
             "x": 486,
+            "y": 528,
+            "w": 264,
+            "h": 120
+          },
+          "ask-sheet": {
+            "x": 50,
             "y": 528,
             "w": 264,
             "h": 120
