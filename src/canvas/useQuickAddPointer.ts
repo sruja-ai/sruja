@@ -84,12 +84,13 @@ export function useQuickAddPointer(joinsId: string | undefined, draft: string, s
 }
 
 /** Keep the popup inside the viewport when suggestions or the full catalogue load. */
-export function usePopupHeight(root: RefObject<HTMLDivElement | null>, enabled: boolean, setHeight: (height: number) => void) {
+export function usePopupHeight(root: RefObject<HTMLDivElement | null>, mode: 'name' | 'browse' | null, setHeight: (height: number) => void) {
   useLayoutEffect(() => {
+    // Browse and name each mount their own element, so switching between them must reattach.
     const box = root.current
-    if (!enabled || !box) return
+    if (!mode || !box) return
     const observer = new ResizeObserver(() => setHeight(box.offsetHeight))
     observer.observe(box)
     return () => observer.disconnect()
-  }, [enabled, root, setHeight])
+  }, [mode, root, setHeight])
 }

@@ -98,7 +98,7 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
   // before anything is painted.
   useLayoutEffect(() => setHeight(root.current?.offsetHeight ?? 0), [matches, existing, joins, browsing, naming, kind])
 
-  usePopupHeight(root, browsing || naming, setHeight)
+  usePopupHeight(root, naming ? 'name' : browsing ? 'browse' : null, setHeight)
 
   useEffect(() => {
     if (!activeOptionId) return
