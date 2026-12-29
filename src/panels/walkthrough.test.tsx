@@ -15,7 +15,7 @@ import { WALKTHROUGH_STAGES, useWalkthrough } from '../state/walkthrough.ts'
 import { model, node } from '../testing/fixtures.ts'
 import { TIPS } from './tips.ts'
 import { WalkthroughBar } from './WalkthroughBar.tsx'
-import { WALKTHROUGH_AWAY, WALKTHROUGH_REFUSED, showWalkthroughQuestion, showWalkthroughTimeoutField, walkthroughConnection, walkthroughQuestion, walkthroughStage, walkthroughWords } from './walkthrough.ts'
+import { WALKTHROUGH_AWAY, WALKTHROUGH_REFUSED, showWalkthroughQuestion, showWalkthroughTimeoutField, startWalkthrough, walkthroughConnection, walkthroughQuestion, walkthroughStage, walkthroughWords } from './walkthrough.ts'
 
 vi.mock('react/jsx-dev-runtime', { spy: true })
 // The bar is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
@@ -59,11 +59,10 @@ const connection = walkthroughConnection(sample)
 const card = connection === null ? null : walkthroughQuestion(asked, connection)
 const connectionName = 'Notification service → Email provider'
 
-/** Takes the offer: the walkthrough opens the sample and stands at its first step. */
+/** Takes the offer as the first screen's button does: the walkthrough opens the sample and stands at its first step. */
 async function taken() {
   useUi.setState({ tips: true })
-  panel.draw()
-  panel.click('Take the walkthrough')
+  await startWalkthrough()
   await vi.waitFor(() => expect(useWalkthrough.getState().at).toBe(0))
   return panel.draw()
 }
@@ -124,34 +123,43 @@ describe('what the walkthrough is about, in the sample', () => {
 })
 
 describe('the offer of the walkthrough', () => {
-  it('is shown on a first visit, and opens nothing until it is chosen', () => {
+  // The first screen carries the offer itself (canvas/EmptyCanvas.tsx); the bar offers only over the sample.
+  it('is shown on a first visit over the sample, and opens nothing until it is chosen', async () => {
+    await useDiagram.getState().open(sample)
     useUi.setState({ tips: true })
 
     const said = words(panel.draw())
 
     expect(said).toContain('Take the walkthrough')
     expect(said).toContain('Not now')
-    expect(useDiagram.getState().model.nodes).toHaveLength(0)
     expect(useDiagrams.getState().listing).toEqual([])
     expect(useWalkthrough.getState().at).toBeNull()
   })
 
-  it('is a plain button on an empty canvas, where Try a review is the primary one, and primary once blocks are drawn', async () => {
+  it('is not shown on an empty canvas, where the first screen carries the offer, and is primary over the sample', async () => {
     useUi.setState({ tips: true })
-    expect(panel.draw()).toContain('class="button walkthrough__action"')
+    expect(panel.draw()).toBe('')
 
     await useDiagram.getState().open(sample)
     expect(panel.draw()).toContain('class="button button--primary walkthrough__action"')
   })
 
-  it('is not shown on a returning visit, nor while a talk is on', () => {
+  it('is not shown over a diagram of the person’s own, even on a first visit, whatever way its first block arrived', async () => {
+    useUi.setState({ tips: true })
+    await useDiagram.getState().open(model([node('svc1', 'service')]))
+    expect(panel.draw()).toBe('')
+  })
+
+  it('is not shown on a returning visit, nor while a talk is on', async () => {
+    await useDiagram.getState().open(sample)
     expect(panel.draw()).toBe('')
 
     useUi.setState({ tips: true, presenting: { flowId: 'order', index: 0, away: null } })
     expect(panel.draw()).toBe('')
   })
 
-  it('goes for good with Not now: kept in the browser, and off the canvas', () => {
+  it('goes for good with Not now: kept in the browser, and off the canvas', async () => {
+    await useDiagram.getState().open(sample)
     useUi.setState({ tips: true })
     panel.draw()
 
@@ -182,6 +190,7 @@ describe('the walkthrough, chosen', () => {
   // Where the browser keeps nothing, the app cannot open a diagram of its own: the bar says so and stays on its offer.
   it('says where the sample could not be opened, and stays on the offer', async () => {
     useDiagramStorage(noStorage())
+    await useDiagram.getState().open(sample)
     useUi.setState({ tips: true })
     panel.draw()
     panel.click('Take the walkthrough')
@@ -191,7 +200,7 @@ describe('the walkthrough, chosen', () => {
     expect(said).toContain(WALKTHROUGH_REFUSED)
     expect(said).toContain('Take the walkthrough')
     expect(useWalkthrough.getState().at).toBeNull()
-    expect(useDiagram.getState().model.nodes).toHaveLength(0)
+    expect(useDiagram.getState().model.nodes).toHaveLength(sample.nodes.length)
   })
 
   it('leads the focus to its next action once the sample is open', async () => {

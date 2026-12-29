@@ -22,13 +22,18 @@ function restoreFocus(back: Element | null): void {
 
 /**
  * The bar of the first review (#243), in the row of the tips above the panels and the canvas, so it covers nothing and
- * nothing covers it. On a first visit it offers the walkthrough and opens nothing until it is chosen; chosen, it says one
- * step at a time how to resolve one question of the sample, moving on as the diagram shows a step done, and it can be put
- * away at any point. While a talk is on it is not on show, and it comes back as it was afterwards.
+ * nothing covers it. On an empty canvas the first screen carries the offer itself (canvas/EmptyCanvas.tsx); the bar offers
+ * only over the sample, where it is one press away from the guided route, and it says when the sample could not be opened.
+ * It never stands over a diagram of the person's own. Chosen, it says one step at a time how to resolve one question of the
+ * sample, moving on as the diagram shows a step done, and it can be put away at any point. While a talk is on it is not on
+ * show, and it comes back as it was afterwards.
  */
 export function WalkthroughBar() {
   const landscape = useLandscapeReview()
-  const hasDrawing = useDiagram(state => state.model.nodes.length > 0)
+  const model = useDiagram(state => state.model)
+  const hasDrawing = model.nodes.length > 0
+  // The offer stands over a drawing only when that drawing is the sample, told the way the running walkthrough tells it.
+  const overSample = walkthroughConnection(model) !== null
   const offered = useUi((state) => state.tips)
   const presenting = useUi((state) => state.presenting !== null)
   const at = useWalkthrough((state) => state.at)
@@ -44,7 +49,13 @@ export function WalkthroughBar() {
   }
 
   // Keep the drawing usable on a short screen. An active walkthrough or an error stays visible.
-  if (presenting || (at === null && (!offered || (landscape && hasDrawing && !sampleRefused)))) return null
+  if (presenting) return null
+  if (at === null) {
+    // An empty canvas: the first screen carries the offer, so the bar says only when the sample could not be opened.
+    if (!hasDrawing && !sampleRefused) return null
+    // A drawing: the offer over the sample alone, put away for good once, and off a short touch screen unless it says an error.
+    if (hasDrawing && (!offered || (landscape && !sampleRefused) || !(overSample || sampleRefused))) return null
+  }
   return (
     // The canvas leaves Escape to what is focused inside (canvas/keyboard.ts).
     <section
@@ -68,7 +79,7 @@ export function WalkthroughBar() {
 
 /** The offer: what the walkthrough is, the way to take it, and the way to put it away for good. */
 function WalkthroughOffer({ refused, dismiss }: { refused: boolean; dismiss: (event?: MouseEvent<HTMLButtonElement>) => void }) {
-  // An empty canvas has "Try a review" as its one primary button, so this one is plain there.
+  // On an empty canvas the bar says only that the sample could not be opened: that offer is plain, since the first screen's own buttons are the primary ones there.
   const isCanvasEmpty = useDiagram((state) => state.model.nodes.length === 0)
   return (
     <>
