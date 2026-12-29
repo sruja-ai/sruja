@@ -39,7 +39,7 @@
     },
     "edgeLayout": {
       "type": "object",
-      "description": "Manual routing overrides for connections, by edge id: chosen anchor sides, side offsets, and intermediate waypoints. Left out when every connection is auto-routed.",
+      "description": "Manual routing overrides for connections, by edge id: chosen anchor sides, side offsets, intermediate waypoints, and label position. Left out when every connection is auto-routed.",
       "additionalProperties": {
         "$ref": "#/$defs/edgeLayout"
       }
