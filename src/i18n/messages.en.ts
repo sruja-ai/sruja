@@ -29,6 +29,7 @@ export const enMessages = {
 
   'quickAdd.addBlock': 'Add a block',
   'quickAdd.searchLabel': 'Search for a block to add',
+  'quickAdd.existingBlocks': 'Existing blocks',
   'quickAdd.joinedFrom': 'Joined from',
   'quickAdd.noMatch': 'No block matches "{query}".',
   'quickAdd.blocks': 'Blocks',

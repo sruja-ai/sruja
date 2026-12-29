@@ -93,6 +93,21 @@ export async function checkConnections(browser, url) {
     await page.mouse.move(x, y)
     await page.mouse.down()
     const target = await page.locator('.react-flow__node[data-id="p3"]').boundingBox()
+    if (zoom === 1) {
+      for (const cancel of ['Escape', 'blur']) {
+        await page.mouse.move(target.x + 25, target.y + 25, { steps: 12 })
+        await page.locator('body.is-drawing-link').waitFor()
+        if (cancel === 'Escape') await page.keyboard.press('Escape')
+        else await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+        await page.locator('body.is-drawing-link').waitFor({ state: 'detached' })
+        await page.mouse.up()
+        await page.locator('.react-flow__node.selected[data-id="p1"]').waitFor()
+        assert.equal(await page.locator('.link__hit').count(), 1)
+        assert.equal(await page.locator('#quick-add-dialog').count(), 0)
+        await page.mouse.move(x, y)
+        await page.mouse.down()
+      }
+    }
     // Release where the enlarged source handle would otherwise intercept the drop.
     await page.mouse.move(target.x + target.width - 9, target.y + target.height / 2, { steps: 15 })
     assert.equal(await page.locator('.react-flow__node[data-id="p3"] .block__connect').count(), 0)

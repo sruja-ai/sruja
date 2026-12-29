@@ -124,6 +124,14 @@
   color: var(--ink-900);
 }
 
+/* The heading over the blocks already on the drawing, which the dot offers to join. */
+.quick-add__section {
+  margin: var(--space-10) var(--space-8) 0;
+  font-size: var(--text-s);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-500);
+}
+
 .quick-add__foot {
   margin: var(--space-8) var(--space-4) var(--space-2);
   font-size: var(--text-s);
