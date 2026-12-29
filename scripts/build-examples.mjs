@@ -581,6 +581,11 @@ ${cardsMarkup}
         <p class="ex-empty" id="gallery-empty" hidden>No examples match that category right now.</p>
       </section>
 
+      <section class="ex-catalog" aria-labelledby="retry-title">
+        <h2 id="retry-title">When services retry</h2>
+        <p>What happens when a payment succeeds but its reply gets lost? <a href="/examples/checkout-retries/">Follow one order through three services</a>.</p>
+      </section>
+
       <section class="start">
         <div>
           <h2>Ready to map your own system?</h2>

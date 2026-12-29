@@ -25,7 +25,8 @@ export async function drawingText(id: string): Promise<string | null> {
   if (!IS_A_FILE_NAME.test(id)) return null
   if (id.startsWith('system-')) return (await import('./systemDrawing.ts')).systemDrawing(id)
   if (id.startsWith('learn-')) return (await import('./lessonDrawing.ts')).lessonDrawing(id.slice(6))
-  // The homepage links to the same incident used by the CLI walkthrough.
+  if (id === 'shared-document') return (await import('../../docs/examples/editing-together.json?raw')).default
+  // The retry walkthrough links to the same incident used by the CLI walkthrough.
   if (id === 'checkout-incident') return (await import('../../docs/examples/checkout-incident.json?raw')).default
   const file = id === OWN_ARCHITECTURE ? ownArchitecture['../../architecture/system.json'] : files[`../../examples/${id}.json`]
   if (!file) return null

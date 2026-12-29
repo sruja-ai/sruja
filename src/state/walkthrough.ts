@@ -11,6 +11,8 @@ export const WALKTHROUGH_STAGES = ['question', 'properties', 'timeout', 'done'] 
 export type WalkthroughStage = (typeof WALKTHROUGH_STAGES)[number]
 
 type WalkthroughState = {
+  /** Only the local copy opened from the homepage gets the one-change prompt. */
+  quickReviewId: string | null
   /** The furthest step reached, as its place in `WALKTHROUGH_STAGES`. Null when no walkthrough is on. */
   at: number | null
   /** The diagram the walkthrough opened, so a step can bring the sample back when another is on screen. */
@@ -27,11 +29,12 @@ type WalkthroughState = {
 }
 
 export const useWalkthrough = create<WalkthroughState>()((set) => ({
+  quickReviewId: null,
   at: null,
   sampleId: null,
   sampleRefused: false,
 
-  start: (sampleId) => set({ at: 0, sampleId, sampleRefused: false }),
+  start: (sampleId) => set({ quickReviewId: null, at: 0, sampleId, sampleRefused: false }),
   reach: (stage) =>
     set((state) => {
       if (state.at === null) return state
@@ -40,5 +43,5 @@ export const useWalkthrough = create<WalkthroughState>()((set) => ({
       return at === state.at ? state : { at }
     }),
   refuseSample: () => set({ sampleRefused: true }),
-  end: () => set({ at: null, sampleId: null, sampleRefused: false }),
+  end: () => set({ quickReviewId: null, at: null, sampleId: null, sampleRefused: false }),
 }))
