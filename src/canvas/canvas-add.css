@@ -201,7 +201,7 @@
   pointer-events: none;
 }
 
-.quick-add__list li[draggable='true'] .quick-add__option {
+.quick-add__list .quick-add__option[draggable='true'] {
   cursor: grab;
 }
 
