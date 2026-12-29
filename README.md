@@ -73,7 +73,7 @@ on every pull request. Compare two saved versions to flag only new violations.
 npx @sruja/cli diff --gate base.json draft.json
 ```
 
-[Example workflow](docs/architecture-check.example.yml) · [Connect an MCP client](docs/cli.md#mcp-server) · [Review an AI draft](docs/ai-import.md)
+[How Sruja gates changes](.github/workflows/architecture-gate.yml) · [Connect an MCP client](docs/cli.md#mcp-server) · [Review an AI draft](docs/ai-import.md)
 
 </details>
 
