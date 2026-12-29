@@ -1,10 +1,11 @@
+import { Decisions, LinkOptions, ReaderAccess, RelatedDiagrams } from './DiagramAccess.tsx'
 import { TemporaryAccess } from './TemporaryAccess.tsx'
 import { PrivateDraft, TemporaryDraft, SampleDraft, type OpenDraft } from './DraftPreview.tsx'
 import { useEffect, useState } from 'react'
 import { firebaseAuth, ownerOf, type AuthApi, type SignedIn } from '../io/firebaseAuth.ts'
 import { shareServiceAddress, sharingOn } from '../io/shareRequest.ts'
 import { SignInButtons } from '../panels/SignInButtons.tsx'
-import { approvalFor, requestsFor, SignInNeeded, type Approval, type Choices, type Snapshot } from './request.ts'
+import { approvalFor, requestsFor, restrictsDrafts, SignInNeeded, type Approval, type Choices, type DiagramSelection, type Snapshot } from './request.ts'
 import './access.css'
 
 function Setup() {
@@ -31,8 +32,8 @@ function Scope({ approval }: { approval: Approval }) {
       <p>Only continue if you started this request. Sruja can’t verify which tool asked. If you approve, your browser will return to this address.</p>
       <code dir="ltr">{approval.callback}</code>
       <h2>Choose what to allow</h2>
-      <p>The Sruja service can read published team diagrams. You can let the tool read one selected diagram. It includes the diagram name, each block’s ID, name and type, and each connection’s ID, source ID, destination ID and label. You can also share individual accepted decisions.</p>
-      <p>The tool receives no notes, block properties, other diagrams, encrypted copies or local edits. The tool cannot edit your diagram.</p>
+      <p>The Sruja service can read published team diagrams. You choose a primary diagram and any related diagrams. For each, the tool receives its name, each block’s ID, name and type, and each connection’s ID, source ID, destination ID and label. For diagrams you own, you can also share individual accepted decisions.</p>
+      <p>The tool receives no notes, block properties, unselected diagrams, encrypted copies or local edits. The tool cannot edit your diagram.</p>
       <p>Access lasts up to one hour without renewal. It ends sooner if you publish a new version, transfer ownership, change sharing permissions, stop sharing or disconnect. The tool may keep data it has already read.</p>
     </>
   )
@@ -49,6 +50,16 @@ function Account({ user, auth, approval, deny, lock }: AccountProps) {
   const [snapshot, setSnapshot] = useState<Snapshot>()
   const [diagram, setDiagram] = useState('')
   const [decisionKeys, setDecisionKeys] = useState<string[]>([])
+  const [related, setRelated] = useState<DiagramSelection[]>([])
+  const [adding, setAdding] = useState(false)
+  const restricted = restrictsDrafts(snapshot, related)
+  const count = related.reduce((sum, item) => sum + item.decisionKeys.length, decisionKeys.length)
+  const resetSelection = (id = '') => {
+    setDiagram(id)
+    setDecisionKeys([])
+    setRelated([])
+    setAdding(false)
+  }
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState(false)
   const [disconnected, setDisconnected] = useState(false)
@@ -60,6 +71,9 @@ function Account({ user, auth, approval, deny, lock }: AccountProps) {
     const current = requestsFor(auth, user, session.signal)
     void current.choices().then(result => {
       if (session.signal.aborted) return
+      setSnapshot(undefined)
+      resetSelection()
+      setLink('')
       setApi(current)
       setChoices(result)
     }, error => {
@@ -71,26 +85,30 @@ function Account({ user, auth, approval, deny, lock }: AccountProps) {
   }, [auth, user])
 
   useEffect(() => {
-    if (!api || !link) return
+    if (!api || !link || !choices) return
     let current = true
     void api.diagrams(link).then(result => {
       if (current) {
-        setDecisionKeys([])
+        if (!!result.delegated !== !!choices.links.find(item => item.id === link)?.delegated) {
+          setProblem('Your access changed. Start a new request from your tool.')
+          return
+        }
+        resetSelection()
         setSnapshot(result)
       }
     }, () => {
       if (current) setProblem('Could not load this published version. Start a new request from your tool.')
     })
     return () => { current = false }
-  }, [api, link])
+  }, [api, link, choices])
 
   const allow = async () => {
-    if (!api || !approval || (link ? !snapshot || snapshot.link !== link || !diagram : !drafts) || busy) return
+    if (!api || !approval || adding || (drafts && restricted) || (link ? !snapshot || snapshot.link !== link || !diagram : !drafts) || busy) return
     setBusy(true)
     lock(true)
     setSubmitted(true)
     try {
-      const redirect = await api.approve(approval, snapshot, diagram, drafts, decisionKeys)
+      const redirect = await api.approve(approval, snapshot, diagram, drafts, decisionKeys, related)
       if (ownerOf(auth.current()) === ownerOf(user)) window.location.replace(redirect)
     } catch {
       setBusy(false)
@@ -142,65 +160,64 @@ function Account({ user, auth, approval, deny, lock }: AccountProps) {
           </>
         ) : <p role="status">{disconnected ? 'Tool disconnected.' : 'No tool has access.'}</p>
       )}
-      {approval && choices && !problem && (
+      {choices?.teamAccess === 'off' && <p>Your Workspace disables team diagrams for AI tools. You can still create private drafts or connect eligible personal diagrams.</p>}
+      {choices?.teamAccess === 'owners' && <p>Your Workspace allows only owners to connect team diagrams.</p>}
+      {choices?.teamAccess === 'readers' && <p>Your Workspace lets authorized readers connect diagrams listed in its directory. Each reader chooses what to share with a tool.</p>}
+      {!approval && choices && api && (!choices.teamAccess || choices.teamAccess === 'delegated') && <ReaderAccess api={api} links={choices.links} disabled={busy || signingOut} />}
+      {approval && choices && api && !problem && (
         <>
           {(!scopes || scopes.includes('draft:create')) && <>
-            <label><span><input id="allow-drafts" type="checkbox" checked={drafts} disabled={busy || signingOut} onChange={event => setDrafts(event.target.checked)} /> Create private drafts</span></label>
-            <p>With a selected diagram, the tool can also propose edits to that version. Sruja keeps each draft for up to 24 hours of access. Your account is required to open the preview. The Sruja service can read the draft. The tool cannot publish or approve it.</p>
+            <label><span><input id="allow-drafts" type="checkbox" checked={drafts} disabled={busy || signingOut || (restricted && !drafts)} onChange={event => setDrafts(event.target.checked)} /> Create private drafts</span></label>
+            <p>The tool can propose edits only to the primary diagram. Your proposals stay private to your account. Sruja keeps each draft for up to 24 hours of access. Your account is required to open the preview. The Sruja service can read the draft. The tool cannot publish or approve it.</p>
           </>}
           <p>Approval replaces any previous MCP connection for this account.</p>
           {(!scopes || scopes.includes('diagram:read')) && (choices.links.length === 0 ? (
             <p>No published diagrams are available for reading.</p>
           ) : (
             <>
-              <label>Team link you own
+              <label>Primary team link
                 <select id="mcp-link" disabled={busy || signingOut} value={link} onChange={event => {
                   setSnapshot(undefined)
-                  setDecisionKeys([])
-                  setDiagram('')
+                  resetSelection()
                   setLink(event.target.value)
                 }}>
                   <option value="">No diagram access</option>
-                  {choices.links.map(item => <option key={item.id} value={item.id}>{item.title} ({item.id})</option>)}
+                  <LinkOptions links={choices.links} />
                 </select>
               </label>
               {link && !snapshot && <p role="status">Loading diagrams…</p>}
               {snapshot && (
                 <>
-                  <label>Diagram in version {snapshot.version}
-                    <select id="mcp-diagram" disabled={busy || signingOut} value={diagram} onChange={event => {
-                      setDecisionKeys([])
-                      setDiagram(event.target.value)
-                    }}>
+                  <label>Primary diagram in version {snapshot.version}
+                    <select id="mcp-diagram" disabled={busy || signingOut} value={diagram} onChange={event => resetSelection(event.target.value)}>
                       <option value="">Choose one diagram</option>
                       {snapshot.diagrams.map(item => <option key={item.id} value={item.id}>{item.name} (#{Number(item.id) + 1})</option>)}
                     </select>
                   </label>
                   {selected && <p role="status"><strong><bdi>{selected.name}</bdi></strong> · {selected.blocks} blocks · {selected.connections} connections</p>}
-                  {selected?.decisions && <fieldset className="draft-checks" disabled={busy || signingOut}>
-                    <legend>Include accepted decisions</legend>
-                    <p>Optional. The tool receives the target and text of each decision you check. Leave out sensitive information.</p>
-                    {selected.decisions.map(({ key, target, label, statement }) => {
-                      const checked = decisionKeys.includes(key)
-                      return <label key={key}>
-                        <span><input name="share-decision" type="checkbox" checked={checked} disabled={!checked && decisionKeys.length >= 20}
-                          onChange={() => setDecisionKeys(keys => checked ? keys.filter(value => value !== key) : [...keys, key])} /> <bdi>{label} ({target})</bdi></span>
-                        <bdi className="draft-reason" style={{ whiteSpace: 'pre-wrap' }}>{statement}</bdi>
-                      </label>
-                    })}
-                    <p role="status">{decisionKeys.length} selected · up to 20</p>
-                  </fieldset>}
+                  {selected && snapshot.proposalsAllowed === false && <p>Team policy · Read only</p>}
+                  {selected && <>
+                    <Decisions selection={{ snapshot, diagram, decisionKeys }} count={count} disabled={busy || signingOut} change={setDecisionKeys} />
+                    <RelatedDiagrams access={{ api, links: choices.links, disabled: busy || signingOut }}
+                      primary={{ snapshot, diagram, decisionKeys }} related={related} count={count} change={setRelated} adding={adding} toggle={setAdding} />
+                  </>}
                 </>
               )}
             </>
           ))}
         </>
       )}
+      {approval && restricted && (!scopes || scopes.includes('draft:create')) && <p role="alert">
+        Team policy allows reading only for at least one selected diagram. {drafts
+          ? 'Uncheck Create private drafts or remove the restricted diagrams to continue.'
+          : 'Remove the restricted diagrams to enable drafts.'}
+      </p>}
       {approval && !(submitted && problem) && <div className="mcp-actions">
         <button type="button" className="button" disabled={busy || signingOut} onClick={deny}>Deny</button>
-        {!problem && <button type="button" className="button button--primary" disabled={busy || signingOut || (link ? !selected : !drafts)} onClick={() => void allow()}>
+        {!problem && <button type="button" className="button button--primary" disabled={busy || signingOut || adding || (drafts && restricted) || (link ? !selected : !drafts)} onClick={() => void allow()}>
           {busy ? 'Connecting…' : drafts ? selected ? 'Allow reading and drafts' : 'Allow drafts only' : 'Allow read access'}
-          {!busy && decisionKeys.length > 0 && ' · ' + decisionKeys.length + (decisionKeys.length === 1 ? ' decision' : ' decisions')}
+          {!busy && related.length > 0 && ' · ' + (related.length + 1) + ' diagrams'}
+          {!busy && count > 0 && ' · ' + count + (count === 1 ? ' decision' : ' decisions')}
         </button>}
       </div>}
     </section>

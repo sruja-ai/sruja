@@ -90,6 +90,77 @@ describe('MCP requests', () => {
     })
   })
 
+  it('binds selected diagrams and decisions to each version and flags reader access in either position', async () => {
+    shareServiceIs(issuer)
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ redirect })).mockResolvedValueOnce(Response.json({ redirect }))
+    vi.stubGlobal('fetch', fetch)
+    const api = requestsFor(auth(), user, new AbortController().signal)
+    const decisions = [{ key: 'k', target: 'diagram', statement: 'Private statement' }]
+    const owned = { ...snapshot, diagrams: [...snapshot.diagrams, { ...snapshot.diagrams[0]!, id: '1', decisions }] }
+    const reader = { ...snapshot, delegated: true, link: 'other', version: 4 }
+    const extra = { snapshot: owned, diagram: '1', decisionKeys: ['k'] }
+    await api.approve(approval, owned, '0', false, [], [extra, { snapshot: reader, diagram: '0', decisionKeys: [] }])
+    const delegated = { link: 'other', version: 4, createdAt: 123456, diagram: '0', delegated: true }
+    const related = { link: 'link', version: 2, createdAt: 123456, diagram: '1', decisionKeys: ['k'] }
+    expect(JSON.parse(fetch.mock.calls[0]![1].body)).toEqual({
+      request: params(callback), link: 'link', version: 2, createdAt: 123456, diagram: '0', related: [related, delegated],
+    })
+    await api.approve(approval, reader, '0', false, [], [extra])
+    expect(JSON.parse(fetch.mock.calls[1]![1].body)).toEqual({ request: params(callback), ...delegated, related: [related] })
+  })
+
+  it('refuses duplicate, stale or excessive context and reader decisions before submitting', async () => {
+    shareServiceIs(issuer)
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    const api = requestsFor(auth(), user, new AbortController().signal)
+    const decisions = Array.from({ length: 20 }, (_, index) => ({ key: String(index), target: 'diagram', statement: 'Decision' }))
+    const owned = { ...snapshot, diagrams: [...snapshot.diagrams, { ...snapshot.diagrams[0]!, id: '1', decisions }] }
+    const extra = { snapshot: owned, diagram: '1', decisionKeys: [] }
+    for (const related of [
+      [extra, extra], [{ ...extra, diagram: '0' }], [{ ...extra, snapshot: { ...owned, version: 3 } }],
+      [{ ...extra, decisionKeys: ['0'], snapshot: { ...owned, link: 'other', delegated: true } }],
+      Array.from({ length: 6 }, (_, index) => ({ ...extra, snapshot: { ...owned, link: String(index) } })),
+    ]) await expect(api.approve(approval, owned, '0', false, [], related)).rejects.toThrow()
+    await expect(api.approve(approval, undefined, '', true, [], [extra])).rejects.toThrow()
+    await expect(api.approve(approval, { ...owned, delegated: true }, '1', false, ['0'])).rejects.toThrow()
+    const more = { ...owned, link: 'other', diagrams: [{ ...snapshot.diagrams[0]!, decisions: [{ ...decisions[0]!, key: 'extra' }] }] }
+    await expect(api.approve(approval, more, '0', false, ['extra'], [{ ...extra, decisionKeys: decisions.map(d => d.key) }])).rejects.toThrow()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('honours restrictions on proposals for any selected diagram and still allows a private draft alone', async () => {
+    shareServiceIs(issuer)
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ redirect }))
+    vi.stubGlobal('fetch', fetch)
+    const api = requestsFor(auth(), user, new AbortController().signal)
+    const readOnly = { ...snapshot, link: 'other', proposalsAllowed: false }
+    await expect(api.approve(approval, readOnly, '0', true)).rejects.toThrow()
+    await expect(api.approve(approval, snapshot, '0', true, [], [{ snapshot: readOnly, diagram: '0', decisionKeys: [] }])).rejects.toThrow()
+    expect(fetch).not.toHaveBeenCalled()
+    await expect(api.approve(approval, undefined, '', true)).resolves.toBe(redirect)
+  })
+
+  it('sends the owner’s audience revision for enable and revoke and refuses ineligible diagrams', async () => {
+    shareServiceIs(issuer)
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ ok: true })).mockResolvedValueOnce(Response.json({ ok: true }))
+      .mockResolvedValueOnce(new Response(null, { status: 409 }))
+    vi.stubGlobal('fetch', fetch)
+    const api = requestsFor(auth(), user, new AbortController().signal)
+    const owned = { ...snapshot, accessRevision: 'audience', diagrams: [{ ...snapshot.diagrams[0]!, readersEnabled: false }] }
+    for (const version of [{ ...owned, delegated: true }, { ...owned, accessRevision: undefined }, { ...owned, diagrams: snapshot.diagrams }]) {
+      await expect(api.delegate(version, '0', true)).rejects.toThrow()
+    }
+    expect(fetch).not.toHaveBeenCalled()
+    for (const enabled of [true, false]) {
+      await api.delegate({ ...owned, diagrams: [{ ...owned.diagrams[0]!, readersEnabled: !enabled }] }, '0', enabled)
+      const [address, options] = fetch.mock.calls.at(-1)!
+      expect(address).toBe(issuer + '/mcp/delegation')
+      expect(JSON.parse(options.body)).toEqual({ link: 'link', version: 2, createdAt: 123456, diagram: '0', enabled, accessRevision: 'audience' })
+    }
+    await expect(api.delegate(owned, '0', true)).rejects.toThrow()
+  })
+
   it('stops when the account changes before token delivery or before receiving a callback', async () => {
     shareServiceIs(issuer)
     const account = auth()

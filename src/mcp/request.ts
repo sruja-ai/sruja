@@ -6,15 +6,55 @@ import { shareServiceAddress, sharingOn } from '../io/shareRequest.ts'
 export class SignInNeeded extends Error {}
 
 export type Approval = { request: string; callback: string; state: string }
-export type Choices = { links: { id: string; title: string }[]; active: boolean }
+export type Choices = {
+  links: { id: string; title: string; delegated?: boolean }[]
+  active: boolean
+  teamAccess?: 'off' | 'owners' | 'delegated' | 'readers'
+}
 export type Snapshot = {
+  proposalsAllowed?: boolean
+  accessRevision?: string
+  delegated?: boolean
   link: string
   version: number
   createdAt: number
   diagrams: {
     id: string; name: string; blocks: number; connections: number
+    readersEnabled?: boolean
     decisions?: { key: string; target: string; label?: string; statement: string }[]
   }[]
+}
+
+export type DiagramSelection = { snapshot: Snapshot; diagram: string; decisionKeys: string[] }
+export const MAX_RELATED = 5
+export const MAX_DECISIONS = 20
+
+export function restrictsDrafts(snapshot: Snapshot | undefined, related: DiagramSelection[]) {
+  return snapshot?.proposalsAllowed === false || related.some(item => item.snapshot.proposalsAllowed === false)
+}
+
+function reference({ snapshot, diagram, decisionKeys }: DiagramSelection) {
+  const { link, version, createdAt, delegated } = snapshot
+  const choice = snapshot.diagrams.find(item => item.id === diagram)
+  if (!choice) throw new Error('Choose a diagram')
+  if ((delegated && decisionKeys.length) || !decisionKeys.every(key => choice.decisions?.some(item => item.key === key))) {
+    throw new Error('Choose decisions from this diagram')
+  }
+  return { link, version, createdAt, diagram, ...(delegated && { delegated: true }), ...(decisionKeys.length && { decisionKeys }) }
+}
+
+function references(primary: DiagramSelection, related: DiagramSelection[]) {
+  const all = [primary, ...related]
+  const keys = all.flatMap(item => item.decisionKeys)
+  if (keys.length > MAX_DECISIONS || new Set(keys).size !== keys.length) throw new Error('Check selected decisions')
+  for (const [index, { snapshot, diagram }] of all.entries()) {
+    for (const other of all.slice(0, index)) {
+      if (other.snapshot.link !== snapshot.link) continue
+      if (other.diagram === diagram || other.snapshot.version !== snapshot.version || other.snapshot.createdAt !== snapshot.createdAt
+        || !!other.snapshot.delegated !== !!snapshot.delegated) throw new Error('Choose distinct diagrams from the same published version')
+    }
+  }
+  return { ...reference(primary), ...(related.length && { related: related.map(reference) }) }
 }
 
 const loopback = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):([1-9]\d{0,4})\/(?:oauth\/)?callback(?:\/[A-Za-z0-9_-]{1,128})?$/
@@ -80,16 +120,20 @@ export function requestsFor(auth: AuthApi, user: SignedIn, signal: AbortSignal) 
       if (!validDraft(draft)) throw new Error('Invalid draft')
       return draft
     },
-    async approve(approval: Approval, snapshot: Snapshot | undefined, diagram: string, drafts = false, decisionKeys: string[] = []) {
-      const { link, version, createdAt, diagrams } = snapshot ?? { diagrams: [] }
-      const choice = diagrams.find(item => item.id === diagram)
-      if (snapshot ? !choice : !drafts) throw new Error('Choose a diagram')
-      if (decisionKeys.length > 20 || new Set(decisionKeys).size !== decisionKeys.length || !decisionKeys.every(key => choice?.decisions?.some(item => item.key === key))) {
-        throw new Error('Choose decisions from this diagram')
+    async delegate(snapshot: Snapshot, diagram: string, enabled: boolean) {
+      const { link, version, createdAt, accessRevision } = snapshot
+      const current = snapshot.diagrams.find(item => item.id === diagram)?.readersEnabled
+      if (snapshot.delegated || typeof accessRevision !== 'string' || typeof current !== 'boolean' || current === enabled) throw new Error('Choose an eligible diagram you own')
+      const result = await request<{ ok: boolean }>('delegation', { link, version, createdAt, diagram, enabled, accessRevision })
+      if (result.ok !== true) throw new Error('Could not confirm access')
+    },
+    async approve(approval: Approval, snapshot: Snapshot | undefined, diagram: string, drafts = false, decisionKeys: string[] = [], related: DiagramSelection[] = []) {
+      if (drafts && restrictsDrafts(snapshot, related)) throw new Error('Team policy prevents drafts with this selection')
+      if (related.length > MAX_RELATED || (!snapshot && (!drafts || diagram || decisionKeys.length || related.length))) {
+        throw new Error('Choose a primary diagram')
       }
       const result = await request<{ redirect: string }>('approve', {
-        request: approval.request, ...(snapshot && { link, version, createdAt, diagram }), ...(drafts && { drafts }),
-        ...(decisionKeys.length && { decisionKeys }),
+        request: approval.request, ...(snapshot && references({ snapshot, diagram, decisionKeys }, related)), ...(drafts && { drafts }),
       })
       const url = approvedRedirect(approval, result.redirect, new URL(service).origin)
       if (!url) throw new Error('Unexpected destination')
