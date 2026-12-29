@@ -61,7 +61,13 @@ it('builds linked, indexable walkthroughs from the files available to the publis
         expect(page).toContain(`data-story="${flow.id}"`)
       }
     }
-    expect(await read('index.html')).toContain('href="/examples/"')
+    const home = await read('index.html')
+    expect(home).toContain('href="/examples/"')
+    expect(home).toContain('href="https://app.sruja.ai/?example=shared-document&amp;review=1"')
+    expect(home).not.toContain('checkout-incident')
+    expect(gallery).toContain('href="/examples/checkout-retries/"')
+    expect(await read('examples/checkout-retries/index.html')).toContain('href="https://app.sruja.ai/?example=checkout-incident"')
+    expect(sitemap).toContain('<loc>https://sruja.ai/examples/checkout-retries/</loc>')
     expect(sitemap).toContain('<loc>https://sruja.ai/</loc>')
     for (const slug of ['', ...lessons.map(item => item.slug)]) {
       const path = slug ? `examples/${slug}/` : 'examples/'

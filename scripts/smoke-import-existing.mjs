@@ -271,7 +271,10 @@ async function withTouch(browser, url, files) {
 
     await fromFirstScreen(browser, url, viewport, async (page, { opener, dialog, said, sheetReady }) => {
       assert(await uncovered(opener), `${at}: Import existing system is offscreen or covered on a phone`)
-      assert((await opener.boundingBox()).height >= TARGET, `${at}: Import existing system is too short for a finger`)
+      // Firefox can lose a fraction of a pixel when Playwright subtracts rounded corner coordinates.
+      // Read the rendered height directly, as for the controls in the sheet.
+      const openerHeight = await opener.evaluate(element => element.getBoundingClientRect().height)
+      assert(openerHeight >= TARGET, `${at}: Import existing system is ${openerHeight}px tall, too short for a finger`)
       const before = await kept(page)
       await opener.tap()
       await dialog.waitFor()

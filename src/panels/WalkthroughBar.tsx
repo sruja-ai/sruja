@@ -1,17 +1,20 @@
+import { openFindingProperties } from './reviewFocus.ts'
 import { X } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { Suspense, useRef } from 'react'
 import type { MouseEvent } from 'react'
 import { useLandscapeReview } from '../state/layout.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
-import { WALKTHROUGH_STAGES, useWalkthrough } from '../state/walkthrough.ts'
+import { useWalkthrough } from '../state/walkthrough.ts'
 import { IconButton } from './IconButton.tsx'
-import { tipsFor } from './tips.ts'
-import { putTheWalkthroughAway, showWalkthroughQuestion, showWalkthroughTimeoutField, startOwnDiagramAfterWalkthrough, startWalkthrough, walkthroughConnection, walkthroughConnectionName, walkthroughStage, walkthroughStep, walkthroughWords } from './walkthrough.ts'
+import { putTheWalkthroughAway, startOwnDiagramAfterWalkthrough, startWalkthrough } from './walkthroughOffer.ts'
+import { lazyPart } from './lazyPart.ts'
 import { useT } from '../i18n/useT.ts'
 import type { Translate } from '../i18n/catalog.ts'
 import './walkthrough.css'
+
+const WalkthroughStep = lazyPart(() => import('./WalkthroughStep.tsx').then(part => ({ default: part.WalkthroughStep })))
 
 /** Whether an activation came from the keys: a pointer's click has a count of its own, and the keys have none. Where nothing is given, the keys are assumed, as a sheet drawn plainly has no event to go by. */
 const byKeys = (event?: MouseEvent<HTMLButtonElement>) => (event?.detail ?? 0) === 0
@@ -34,13 +37,14 @@ export function WalkthroughBar() {
   const t = useT()
   const landscape = useLandscapeReview()
   const hasDrawing = useDiagram(state => state.model.nodes.length > 0)
-  // The sample, told by the id of the diagram opened as one: the person's own diagram is never read for names.
+  // The diagram on screen: the sample is told by the id of the diagram opened as one, never by reading a diagram's names.
   const openId = useDiagrams(state => state.id)
   const openedSample = useWalkthrough(state => state.openedSample)
   const overSample = openedSample !== null && openedSample === openId
   const offered = useUi((state) => state.tips)
   const presenting = useUi((state) => state.presenting !== null)
   const at = useWalkthrough((state) => state.at)
+  const quickReviewId = useWalkthrough(state => state.quickReviewId)
   const sampleRefused = useWalkthrough((state) => state.sampleRefused)
   const askedFor = useWalkthrough((state) => state.askedFor)
   // What had focus before the keys came into the bar, so a dismissal from the keys can send them back there.
@@ -53,6 +57,7 @@ export function WalkthroughBar() {
     backTo.current = null
   }
 
+  if (!presenting && quickReviewId !== null && openId === quickReviewId) return <QuickReview />
   // Keep the drawing usable on a short screen. An active walkthrough or an error stays visible.
   if (presenting) return null
   if (at === null) {
@@ -78,7 +83,37 @@ export function WalkthroughBar() {
         if (event.key === 'Escape') dismiss()
       }}
     >
-      {at === null ? <WalkthroughOffer refused={sampleRefused} canvasEmpty={!hasDrawing} dismiss={dismiss} t={t} /> : <WalkthroughStep reached={at} dismiss={dismiss} t={t} />}
+      {at === null ? <WalkthroughOffer refused={sampleRefused} canvasEmpty={!hasDrawing} dismiss={dismiss} t={t} /> : <Suspense fallback={null}><WalkthroughStep reached={at} dismiss={dismiss} startOwn={startOwnDiagramAfterWalkthrough} openProperties={openFindingProperties} t={t} /></Suspense>}
+    </section>
+  )
+}
+
+// Read the live finding and value so Undo and changes in Properties also update the prompt.
+function QuickReview() {
+  const edge = useDiagram(state => state.model.edges.find(e => e.id === 'save-edit' && e.from === 'session' && e.to === 'log'))
+  const missing = useDiagram(state => state.findings.some(f => f.targetId === 'save-edit' && f.ruleId === 'core-no-timeout'))
+  const viewOnly = useUi(state => state.viewOnly)
+  const done = !missing && Number(edge?.props.timeoutMs) > 0
+  if (!edge || (!missing && !done)) return null
+  return (
+    <section className="tips walkthrough" aria-label="Try a change">
+      <p className="walkthrough__text" role="status">
+        {done
+          ? 'Timeout question resolved. The session server now limits how long it waits for the edit log.'
+          : 'What if the edit log stops responding? Give the session server a time limit and watch the review change.'}
+      </p>
+      <div className="tips__end">
+        {done ? (
+          <button className="button button--primary" type="button" onClick={() => void startOwnDiagramAfterWalkthrough()}>Start my own diagram</button>
+        ) : viewOnly ? (
+          <button className="button button--primary" type="button" onClick={() => useUi.getState().toggleViewOnly()}>Enable editing</button>
+        ) : (
+          <button className="button button--primary" type="button" onClick={() => useDiagram.getState().updateEdge(edge.id, { props: { timeoutMs: 1500 } })}>Set a 1.5 s timeout</button>
+        )}
+        <IconButton label="Close the example tip" onClick={() => useWalkthrough.getState().end()}>
+          <X size={16} />
+        </IconButton>
+      </div>
     </section>
   )
 }
@@ -97,75 +132,6 @@ function WalkthroughOffer({ refused, canvasEmpty, dismiss, t }: { refused: boole
         <button type="button" className="button" onClick={dismiss}>
           {t('walkthrough.notNow')}
         </button>
-      </div>
-    </>
-  )
-}
-
-/** One step of the walkthrough: what to do, the way to be shown where, and the way out. */
-function WalkthroughStep({ reached, dismiss, t }: { reached: number; dismiss: (event?: MouseEvent<HTMLButtonElement>) => void; t: Translate }) {
-  const model = useDiagram((state) => state.model)
-  const findings = useDiagram((state) => state.findings)
-  const selected = useUi((state) => state.selected)
-  const tab = useUi((state) => state.tab)
-  const paletteOpen = useUi((state) => state.paletteOpen)
-  const viewOnly = useUi((state) => state.viewOnly)
-  const openId = useDiagrams((state) => state.id)
-  const sampleId = useWalkthrough((state) => state.sampleId)
-  // What the diagram says is read only on the sample: another diagram on screen is not a step backwards.
-  const connection = sampleId === openId ? walkthroughConnection(model) : null
-  const stage = connection === null ? WALKTHROUGH_STAGES[reached]! : walkthroughStep(reached, walkthroughStage(model, selected, tab, connection))
-  useEffect(() => useWalkthrough.getState().reach(stage), [stage])
-
-  const done = stage === 'done'
-  const said = done
-    ? walkthroughWords(t, 'done', '', connection === null ? null : findings.length)
-    : connection === null
-      ? t('walkthrough.away')
-      : walkthroughWords(t, stage, walkthroughConnectionName(model, connection), findings.length)
-  const steps = WALKTHROUGH_STAGES.length - 1
-
-  return (
-    <>
-      <p className="walkthrough__text" aria-live="polite">
-        <span className="walkthrough__step">{done ? t('walkthrough.done') : t('walkthrough.step', { step: WALKTHROUGH_STAGES.indexOf(stage) + 1, total: steps })}</span>
-        {said}
-      </p>
-      {done && (
-        <ul className="tips__list" aria-label={t('walkthrough.whereNext')}>
-          {tipsFor(t, paletteOpen, viewOnly).map(([name, text]) => (
-            <li key={name} className="tips__item">
-              <strong className="tips__name">{name}</strong> {text}
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="tips__end">
-        {done ? (
-          <>
-            <button type="button" className="button button--primary walkthrough__action" onClick={() => void startOwnDiagramAfterWalkthrough()}>
-              {t('walkthrough.startOwn')}
-            </button>
-            <button type="button" className="button" onClick={dismiss}>
-              {t('walkthrough.done')}
-            </button>
-          </>
-        ) : (
-          <>
-            {stage === 'timeout' ? (
-              <button type="button" className="button walkthrough__action" onClick={(event) => void showWalkthroughTimeoutField(byKeys(event))}>
-                {t('walkthrough.showTimeoutField')}
-              </button>
-            ) : (
-              <button type="button" className="button walkthrough__action" onClick={(event) => void showWalkthroughQuestion(byKeys(event))}>
-                {t('walkthrough.showQuestion')}
-              </button>
-            )}
-            <IconButton label={t('walkthrough.putAway')} onClick={dismiss}>
-              <X size={16} />
-            </IconButton>
-          </>
-        )}
       </div>
     </>
   )

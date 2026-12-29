@@ -236,3 +236,19 @@ for (const wrap of document.querySelectorAll('.terminal-wrap')) {
   }
   wrap.append(btn, status)
 }
+
+const preview = document.querySelector('.preview')
+if (preview) {
+  const controls = preview.querySelector('[role="group"]')
+  const buttons = controls.querySelectorAll('button')
+  const selectStep = selected => {
+    preview.dataset.step = selected.getAttribute('aria-controls')
+    for (const button of buttons) {
+      button.setAttribute('aria-pressed', String(button === selected))
+      byId(button.getAttribute('aria-controls')).hidden = button !== selected
+    }
+  }
+  for (const button of buttons) button.onclick = () => selectStep(button)
+  selectStep(buttons[0])
+  controls.hidden = false
+}

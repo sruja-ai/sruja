@@ -9,10 +9,15 @@ import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { useWalkthrough } from '../state/walkthrough.ts'
 import { WalkthroughBar } from '../panels/WalkthroughBar.tsx'
-import { startWalkthrough } from '../panels/walkthrough.ts'
+import { startWalkthrough } from '../panels/walkthroughOffer.ts'
 import { model } from '../testing/fixtures.ts'
 import { translate } from '../i18n/catalog.ts'
 
+// Static rendering needs the active step synchronously.
+vi.mock('../panels/lazyPart.ts', async () => {
+  const { WalkthroughStep: step } = await import('../panels/WalkthroughStep.tsx')
+  return { lazyPart: () => step }
+})
 vi.mock('react/jsx-dev-runtime', { spy: true })
 // Both are drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
@@ -75,7 +80,7 @@ beforeEach(() => {
   useDiagram.setState(createInitialState(), true)
   useDiagrams.setState(createDiagramsState(), true)
   useDiagramStorage(keptStorage())
-  useWalkthrough.setState({ at: null, sampleId: null, sampleRefused: false, askedFor: false, openedSample: null })
+  useWalkthrough.setState({ quickReviewId: null, at: null, sampleId: null, sampleRefused: false, askedFor: false, openedSample: null })
   useUi.setState({ tips: false, presenting: null, panelOpen: true, tab: 'review', quickAdd: null, describing: false, importing: false })
   vi.stubGlobal('HTMLElement', class {})
   vi.stubGlobal('requestAnimationFrame', (run: (time: number) => void) => {

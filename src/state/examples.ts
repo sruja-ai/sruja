@@ -15,9 +15,9 @@ import type { Offered } from '../packs/resolve.ts'
 import type { Example, PackManifest } from '../packs/types.ts'
 import { hasDiagramLink } from './diagramLink.ts'
 import { keptSave, localIdOf, useDiagrams } from './diagrams.ts'
-import { useWalkthrough } from './walkthrough.ts'
 import { useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
+import { useWalkthrough } from './walkthrough.ts'
 import { tellNotOpened, withInputWatched } from './watchForInput.ts'
 
 /*
@@ -119,6 +119,11 @@ export function openInPlaceOfBlank(): boolean {
   return diagrams.file === null && !hasDiagramLink(diagrams.id) && isUntouchedSystem({ id: diagrams.id, name: diagrams.name, model: diagram.model }, keptSave())
 }
 
+/** Whether a diagram opened as a sample, for the walkthrough's offer: told by the diagram's id, never by reading its names. */
+function noteOpenedSample(opened: 'in place' | 'new' | 'refused'): void {
+  if (opened !== 'refused') useWalkthrough.getState().noteSample(useDiagrams.getState().id)
+}
+
 /**
  * Opens an example. A blank system that was never named has nothing in it to keep, so the
  * example takes its place and names it. Any other diagram is left as it is, and the example
@@ -126,11 +131,6 @@ export function openInPlaceOfBlank(): boolean {
  * One from a challenge opens on its Challenge tab; other examples respect the review switch.
  * Once `isHeard` returns true it is refused, since text still in a field would be lost, and a toast says so.
  */
-/** Whether a diagram opened as a sample, for the walkthrough's offer: told by the diagram's id, never by reading its names. */
-function noteOpenedSample(opened: 'in place' | 'new' | 'refused'): void {
-  if (opened !== 'refused') useWalkthrough.getState().noteSample(useDiagrams.getState().id)
-}
-
 export async function openExample(sample: Pick<Sample, 'name' | 'model'> & { id?: string; others?: readonly ExampleBundleEntry[] }, isHeard: () => boolean = () => false): Promise<'in place' | 'new' | 'refused'> {
   const opened = await openOpened(sample, isHeard)
   noteOpenedSample(opened)
@@ -294,6 +294,11 @@ export async function openExampleLink(link: ExampleLink, { asked = false, confir
   // and keep the marks scoped to this landing without overwriting the user's saved preference.
   if (showReview && (where === 'in place' || where === 'new')) {
     useUi.setState({ tab: 'review', reviewMarks: true, reviewMarksFromLink: true, reviewField: undefined })
+  }
+  // Select the connection only after opening succeeds (including any unsaved-work confirmation).
+  if (link.id === 'shared-document' && link.review && !link.present && !link.diagram) {
+    useUi.getState().select({ edges: ['save-edit'] }, { keepTab: true, fromReview: true })
+    useWalkthrough.setState({ quickReviewId: useDiagrams.getState().id, at: null, sampleId: null, sampleRefused: false })
   }
   if (selectedBlock) {
     useUi.getState().select({ nodes: [selectedBlock] }, showReview ? { keepTab: true } : undefined)

@@ -1,8 +1,6 @@
-import { core } from '../packs/core/manifest.ts'
 import type { Model } from '../model/types.ts'
 import { mergeFindings, presentationKey } from '../rules/engine.ts'
 import type { Finding } from '../rules/types.ts'
-import { examplesFor, openExample } from '../state/examples.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import type { Tab } from '../state/uiTabs.ts'
@@ -10,8 +8,7 @@ import { useUi } from '../state/ui.ts'
 import { WALKTHROUGH_STAGES, useWalkthrough } from '../state/walkthrough.ts'
 import type { WalkthroughStage } from '../state/walkthrough.ts'
 import type { Translate } from '../i18n/catalog.ts'
-import { openFindingProperties } from './reviewFocus.ts'
-import { putTheTipsAway, startANewSystem } from './tips.ts'
+import type { openFindingProperties } from './reviewFocus.ts'
 
 /*
  * The walkthrough of a first review (#243), without its bar (WalkthroughBar.tsx): what it is about in the sample, which
@@ -86,33 +83,6 @@ export function walkthroughWords(t: Translate, stage: WalkthroughStage, connecti
   }
 }
 
-/** Leads the focus to the bar's next action, so the keys go on from there once the sheet that started it has closed. */
-function focusWalkthroughAction(): void {
-  requestAnimationFrame(() => document.querySelector<HTMLElement>('.walkthrough__action')?.focus())
-}
-
-/**
- * Opens the sample for the walkthrough, as any sample opens: as a diagram of its own beside what is kept, or in place of
- * an empty, unnamed one, never over a diagram with anything in it. Where the browser could not keep it, the bar says so.
- */
-export async function startWalkthrough(): Promise<void> {
-  // The core example alone, so that no pack is loaded for it.
-  const [orders] = examplesFor([core])
-  if (!orders) return
-  const opened = await openExample(orders)
-  if (opened === 'refused') {
-    useWalkthrough.getState().refuseSample()
-    // The bar now says so, and the keys go on from its own button: where the walkthrough was asked for from the first screen,
-    // the button that was pressed is gone by now.
-    focusWalkthroughAction()
-    return
-  }
-  // On show whatever the width of the window: the questions are what the sample is for.
-  useUi.getState().showReview()
-  useWalkthrough.getState().start(useDiagrams.getState().id)
-  focusWalkthroughAction()
-}
-
 /**
  * Brings the card of the question into view by the review's own mark, with the keys following to it when they were used.
  * The connection is left to be selected by the person, by pressing the card: that is the step.
@@ -130,7 +100,7 @@ export async function showWalkthroughQuestion(byKeys: boolean): Promise<void> {
 }
 
 /** Opens the properties of the connection at its Timeout field, the way the card's own link does once the connection is selected. */
-export async function showWalkthroughTimeoutField(byKeys: boolean): Promise<void> {
+export async function showWalkthroughTimeoutField(byKeys: boolean, openProperties: typeof openFindingProperties): Promise<void> {
   const { sampleId } = useWalkthrough.getState()
   if (sampleId !== null && useDiagrams.getState().id !== sampleId) await useDiagrams.getState().open(sampleId)
   const ui = useUi.getState()
@@ -141,21 +111,6 @@ export async function showWalkthroughTimeoutField(byKeys: boolean): Promise<void
   if (connection === null) return
   ui.select({ edges: [connection] }, { keepTab: true })
   const finding = findings.find((one) => one.ruleId === QUESTION_RULE && one.targetId === connection)
-  if (finding) openFindingProperties(finding, byKeys)
+  if (finding) openProperties(finding, byKeys)
   else ui.setTab('properties', TIMEOUT_FIELD)
-}
-
-/** Puts the walkthrough and its offer away for good: kept in the browser, and off the canvas. */
-export function putTheWalkthroughAway(): void {
-  putTheTipsAway()
-  useWalkthrough.getState().end()
-}
-
-/** Starts a blank system of the person's own once the walkthrough is done, keeping the sample, and puts both away for good. */
-export async function startOwnDiagramAfterWalkthrough(): Promise<void> {
-  // A phone starts with the diagram only looked at, and nothing is started in that mode: starting one of your own is the switch to drawing.
-  const ui = useUi.getState()
-  if (ui.viewOnly) ui.toggleViewOnly()
-  await startANewSystem()
-  useWalkthrough.getState().end()
 }
