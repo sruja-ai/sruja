@@ -33,7 +33,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "README.md#one-order-nine-payment-attempts, README.md#who-is-it-for, src/state/diagramShare.ts:247, src/state/diagramShare.ts:252, src/panels/AgentLinkBar.tsx:90",
+                "tool": "README.md#getting-started, README.md#who-is-it-for, src/state/diagramShare.ts:247, src/state/diagramShare.ts:252, src/panels/AgentLinkBar.tsx:90",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -196,7 +196,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "README.md#one-order-nine-payment-attempts, server/README.md:8, src/panels/AgentLinkBar.tsx:37",
+                "tool": "README.md#getting-started, server/README.md:8, src/panels/AgentLinkBar.tsx:37",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -574,7 +574,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "src/state/diagrams.ts:94, src/state/diagrams.ts:1071, README.md#one-order-nine-payment-attempts",
+                "tool": "src/state/diagrams.ts:94, src/state/diagrams.ts:1071, README.md#getting-started",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -604,7 +604,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "README.md#one-order-nine-payment-attempts",
+                "tool": "README.md#getting-started",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -683,7 +683,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "README.md#one-order-nine-payment-attempts",
+                "tool": "README.md#getting-started",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
