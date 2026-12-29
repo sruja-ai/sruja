@@ -17,6 +17,7 @@ import { hasDiagramLink } from './diagramLink.ts'
 import { keptSave, localIdOf, useDiagrams } from './diagrams.ts'
 import { useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
+import { useWalkthrough } from './walkthrough.ts'
 import { tellNotOpened, withInputWatched } from './watchForInput.ts'
 
 /*
@@ -281,6 +282,11 @@ export async function openExampleLink(link: ExampleLink, { asked = false, confir
   // and keep the marks scoped to this landing without overwriting the user's saved preference.
   if (showReview && (where === 'in place' || where === 'new')) {
     useUi.setState({ tab: 'review', reviewMarks: true, reviewMarksFromLink: true, reviewField: undefined })
+  }
+  // Select the connection only after opening succeeds (including any unsaved-work confirmation).
+  if (link.id === 'shared-document' && link.review && !link.present && !link.diagram) {
+    useUi.getState().select({ edges: ['save-edit'] }, { keepTab: true, fromReview: true })
+    useWalkthrough.setState({ quickReviewId: useDiagrams.getState().id, at: null, sampleId: null, sampleRefused: false })
   }
   if (selectedBlock) {
     useUi.getState().select({ nodes: [selectedBlock] }, showReview ? { keepTab: true } : undefined)

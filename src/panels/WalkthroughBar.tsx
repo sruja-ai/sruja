@@ -32,6 +32,8 @@ export function WalkthroughBar() {
   const offered = useUi((state) => state.tips)
   const presenting = useUi((state) => state.presenting !== null)
   const at = useWalkthrough((state) => state.at)
+  const quickReviewId = useWalkthrough(state => state.quickReviewId)
+  const currentId = useDiagrams(state => state.id)
   const sampleRefused = useWalkthrough((state) => state.sampleRefused)
   // What had focus before the keys came into the bar, so a dismissal from the keys can send them back there.
   const backTo = useRef<Element | null>(null)
@@ -43,6 +45,7 @@ export function WalkthroughBar() {
     backTo.current = null
   }
 
+  if (!presenting && quickReviewId !== null && currentId === quickReviewId) return <QuickReview />
   // Keep the drawing usable on a short screen. An active walkthrough or an error stays visible.
   if (presenting || (at === null && (!offered || (landscape && hasDrawing && !sampleRefused)))) return null
   return (
@@ -62,6 +65,36 @@ export function WalkthroughBar() {
       }}
     >
       {at === null ? <WalkthroughOffer refused={sampleRefused} dismiss={dismiss} /> : <WalkthroughStep reached={at} dismiss={dismiss} />}
+    </section>
+  )
+}
+
+// Read the live finding and value so Undo and changes in Properties also update the prompt.
+function QuickReview() {
+  const edge = useDiagram(state => state.model.edges.find(e => e.id === 'save-edit' && e.from === 'session' && e.to === 'log'))
+  const missing = useDiagram(state => state.findings.some(f => f.targetId === 'save-edit' && f.ruleId === 'core-no-timeout'))
+  const viewOnly = useUi(state => state.viewOnly)
+  const done = !missing && Number(edge?.props.timeoutMs) > 0
+  if (!edge || (!missing && !done)) return null
+  return (
+    <section className="tips walkthrough" aria-label="Try a change">
+      <p className="walkthrough__text" role="status">
+        {done
+          ? 'Timeout question resolved. The session server now limits how long it waits for the edit log.'
+          : 'What if the edit log stops responding? Give the session server a time limit and watch the review change.'}
+      </p>
+      <div className="tips__end">
+        {done ? (
+          <button className="button button--primary" type="button" onClick={() => void startOwnDiagramAfterWalkthrough()}>Start my own diagram</button>
+        ) : viewOnly ? (
+          <button className="button button--primary" type="button" onClick={() => useUi.getState().toggleViewOnly()}>Enable editing</button>
+        ) : (
+          <button className="button button--primary" type="button" onClick={() => useDiagram.getState().updateEdge(edge.id, { props: { timeoutMs: 1500 } })}>Set a 1.5 s timeout</button>
+        )}
+        <IconButton label="Close the example tip" onClick={() => useWalkthrough.getState().end()}>
+          <X size={16} />
+        </IconButton>
+      </div>
     </section>
   )
 }

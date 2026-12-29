@@ -63,7 +63,7 @@ it('builds linked, indexable walkthroughs from the files available to the publis
     }
     const home = await read('index.html')
     expect(home).toContain('href="/examples/"')
-    expect(home).toContain('href="https://app.sruja.ai/?example=collaborative-editor&amp;review=1"')
+    expect(home).toContain('href="https://app.sruja.ai/?example=shared-document&amp;review=1"')
     expect(home).not.toContain('checkout-incident')
     expect(gallery).toContain('href="/examples/checkout-retries/"')
     expect(await read('examples/checkout-retries/index.html')).toContain('href="https://app.sruja.ai/?example=checkout-incident"')

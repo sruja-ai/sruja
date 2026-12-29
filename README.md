@@ -2,23 +2,29 @@
 
 **Draw your architecture. See where it can fail.**
 
-Your app calls a service. The service reads a database. What does the person using
-your app see if the database never responds?
+You’re editing a document with a teammate. You type a sentence and the server
+tries to save it. The edit log never replies. How long should the server wait?
 
-Sruja helps you follow a request through your system, spot decisions you haven't
-made yet, and see how a change affects the rest of the design.
+Sruja reviews your architecture as you draw. It points to the connection
+that needs a decision and shows what changes when you make one.
 
-**[Open Sruja](https://app.sruja.ai/)** · [Explore examples](https://sruja.ai/examples/) · [Read the guide](docs/guide.md)
+**[Try the example in your browser](https://app.sruja.ai/?example=shared-document&review=1)** · [Explore other systems](https://sruja.ai/examples/)
 
-Free and open source. No installation or sign-in required to draw.
+Set a 1.5-second timeout on the highlighted connection. Watch one question
+disappear. The other two are still worth asking.
 
-## Getting started
+Free and open source. No installation or sign-in required.
 
-1. **Start with one request.** Pick something your app does every day. Add a service and a database, then connect them. Already have a design? Choose **Import existing system** and bring in a Mermaid flowchart, Docker Compose file or Kubernetes manifest.
-2. **Open Review.** Select a question to find the connection behind it. For a slow database, look at how long the caller waits.
-3. **Try a change.** Set a timeout on the connection and check the review again. Which question did you resolve? What still needs a decision?
+## Try your own design
 
-Prefer to explore first? [Follow a ride request](https://sruja.ai/examples/ride-matching/) from one phone to another, then open the diagram and change it.
+[Open Sruja](https://app.sruja.ai/) and pick one request your app handles.
+Connect a service to a database, or choose **Import existing system** to bring
+in a Mermaid flowchart, Docker Compose file or Kubernetes manifest.
+
+Open **Review** and select a question to see the connection behind it.
+What would you change before shipping?
+
+[Read the guide](docs/guide.md)
 
 ## What is Sruja?
 

@@ -52,7 +52,7 @@
           <h1 id="product-title">Map your system. <span class="hero-accent">Spot risks early.</span></h1>
           <p>Draw your software architecture or import a diagram. Sruja follows the connections and shows you which risks to review before you build.</p>
           <div class="actions">
-            <a class="button" href="https://app.sruja.ai/">Open Sruja</a>
+            <a class="button" href="https://app.sruja.ai/?example=shared-document&amp;review=1">Try the example</a>
             <a class="button button--quiet" href="/examples/">Explore examples</a>
           </div>
           <p class="note">Free and open source. Start without signing in.</p>
@@ -79,7 +79,7 @@
                 <path class="symbol" d="M55 13h24v10H55zM55 27h24v10H55zM59 18h2m-2 14h2"/>
                 <text x="67" y="55">Session server</text>
               </g>
-              <g transform="translate(361 9)" class="output">
+              <g transform="translate(361 9)" class="output edit-log">
                 <rect width="115" height="72" rx="11"/>
                 <path class="symbol" d="M47 17a11 4 0 1 0 22 0 11 4 0 1 0-22 0v16a11 4 0 0 0 22 0V17m-22 8a11 4 0 0 0 22 0"/>
                 <text x="57.5" y="55">Edit log</text>
@@ -94,15 +94,15 @@
           <div class="review-story">
             <div role="group" aria-label="Explore the diagram" hidden>
               <button type="button" aria-controls="edit" aria-pressed="true">You type</button>
-              <button type="button" aria-controls="restart-server" aria-pressed="false">Server stops</button>
+              <button type="button" aria-controls="slow-log" aria-pressed="false">Save stalls</button>
               <button type="button" aria-controls="lost-event" aria-pressed="false">Update lost</button>
             </div>
             <div aria-live="polite">
               <p id="edit"><strong>Two people are editing the same document.</strong> When you type, the server saves your change and sends an event so others can see it.</p>
-              <p id="restart-server"><strong>What survives a restart?</strong> If a server loses its session, can another one rebuild the document from the edit log when you reconnect?</p>
+              <p id="slow-log"><strong>What if the edit log stops responding?</strong> The server could wait forever. A timeout lets it stop waiting and tell you the save is uncertain.</p>
               <p id="lost-event"><strong>You saved the edit. Did anyone else see it?</strong> The edit reached the log, but the event never arrived. How will the other person catch up?</p>
             </div>
-            <a class="textlink" href="https://app.sruja.ai/?example=collaborative-editor&amp;review=1">Open the full diagram in Sruja</a>
+            <a class="textlink" href="https://app.sruja.ai/?example=shared-document&amp;review=1">Open this diagram in Sruja</a>
           </div>
         </section>
       </section>

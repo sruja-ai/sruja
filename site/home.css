@@ -335,9 +335,10 @@ footer a { display: inline-flex; align-items: center; min-height: 44px; min-widt
 .map text { font: 600 15px var(--display); text-anchor: middle; fill: var(--ink); }
 .symbol, .routes { fill: none; stroke: var(--indigo); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .routes { marker-end: url(#arrow); }
-.preview[data-step="restart-server"] .session rect,
+.preview[data-step="slow-log"] .session rect,
+.preview[data-step="slow-log"] .edit-log rect,
 .preview[data-step="lost-event"] .output rect { fill: var(--amber-soft); stroke: var(--amber-ink); stroke-width: 2; }
-.preview[data-step="restart-server"] .session .symbol,
+.preview[data-step="slow-log"] .session .symbol,
 .preview[data-step="lost-event"] .event-route { stroke: var(--amber-ink); }
 .preview[data-step="lost-event"] .event-route { stroke-dasharray: 5 4; }
 .review-story { padding: 18px 24px 12px; }

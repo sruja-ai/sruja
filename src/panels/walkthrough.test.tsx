@@ -9,6 +9,7 @@ import type { StorageLike } from '../io/storage.ts'
 import { core } from '../packs/core/manifest.ts'
 import { mergeFindings, presentationKey, runRules } from '../rules/engine.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
+import { openExampleLink } from '../state/examples.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { WALKTHROUGH_STAGES, useWalkthrough } from '../state/walkthrough.ts'
@@ -74,7 +75,7 @@ beforeEach(() => {
   useDiagram.setState(createInitialState(), true)
   useDiagrams.setState(createDiagramsState(), true)
   useDiagramStorage(keptStorage())
-  useWalkthrough.setState({ at: null, sampleId: null, sampleRefused: false })
+  useWalkthrough.getState().end()
   useUi.setState({ tips: false, presenting: null, panelOpen: true, tab: 'review', reviewField: undefined, selected: { nodes: [], edges: [] }, reviewFocus: null, viewOnly: false, morePage: null })
   vi.stubGlobal('HTMLElement', class {})
   vi.stubGlobal('requestAnimationFrame', (run: (time: number) => void) => {
@@ -89,6 +90,21 @@ afterEach(() => {
   panel.dispose()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+})
+
+describe('the homepage example', () => {
+  it('selects the save call, resolves its real question and follows undo', async () => {
+    await openExampleLink({ id: 'shared-document', present: false, review: true })
+    expect(useUi.getState().selected.edges).toEqual(['save-edit'])
+    expect(panel.draw()).toContain('Set a 1.5 s timeout')
+    panel.click('Set a 1.5 s timeout')
+    expect(useDiagram.getState().model.edges.find(edge => edge.id === 'save-edit')?.props.timeoutMs).toBe(1500)
+    expect(panel.draw()).toContain('Timeout question resolved')
+    useDiagram.getState().undo()
+    expect(panel.draw()).toContain('Set a 1.5 s timeout')
+    useDiagrams.setState({ id: 'another' })
+    expect(panel.draw()).not.toContain('Set a 1.5 s timeout')
+  })
 })
 
 describe('what the walkthrough is about, in the sample', () => {
