@@ -207,6 +207,7 @@ describe('edgeLayout in model ops, clipboard, and live snapshots', () => {
       labelAt: 0.3,
     })
     const extracted = extract(m, ['a', 'b'], { id: 'd1', name: 'Detail' }, { id: 'p1' }, [core])
+    if (!extracted) throw new Error('expected extract result')
     expect(extracted.detail.edgeLayout?.ab).toBeDefined()
     expect(extracted.detail.edgeLayout?.ab?.labelAt).toBe(0.3)
     expect(extracted.parent.edgeLayout?.ab).toBeUndefined()
