@@ -1,4 +1,15 @@
 /* Quiet edge markers for bound database access decisions (#1125). Shape + symbol + color. */
+.link__decision-markers {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 1;
+}
+
 .link__decision-marker {
   pointer-events: all;
   cursor: pointer;

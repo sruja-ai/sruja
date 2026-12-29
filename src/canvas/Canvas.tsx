@@ -44,7 +44,6 @@ import { useCanvasClicks } from './useCanvasClicks.ts'
 import { useCanvasDragHandlers } from './useCanvasDragHandlers.ts'
 import { useLinkDragHandlers } from './useLinkDragHandlers.ts'
 import { useDrawnDiagram } from './useDrawnDiagram.ts'
-import type { DecisionMarkerBuilder } from './decisionPopoverState.ts'
 import { useFitOptions } from './useFitOptions.ts'
 import { useKeptView } from './useKeptView.ts'
 import { usePresentationCamera } from './usePresentationCamera.ts'
@@ -100,8 +99,8 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const surface = useRef<HTMLDivElement>(null)
   const labelOverlay = useRef<HTMLDivElement>(null)
 
-  const [zoomedOut, setZoomedOut] = useState(false), [markerBuilder, setMarkerBuilder] = useState<DecisionMarkerBuilder | null>(null)
-  const { nodes, edges, words, cutAround, blockColours, comparisonShown, comparison, blockFocused, fadedAround } = useDrawnDiagram(zoomedOut, markerBuilder)
+  const [zoomedOut, setZoomedOut] = useState(false)
+  const { nodes, edges, words, cutAround, blockColours, comparisonShown, comparison, blockFocused, fadedAround } = useDrawnDiagram(zoomedOut)
   const announcement = useMemo(() => selectionAnnouncement(nodes, edges), [nodes, edges])
   useSelectionPrune(model)
   usePresentationCamera(flow)
@@ -380,7 +379,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       {recording && <RecordingBanner />}
       {comparisonShown && <ComparisonBanner shown={comparisonShown} marks={comparison} />}
       {/* The questions of a badge are listed beside it, over everything on the canvas. A talk shows the diagram and nothing else. */}
-      {!presenting && <QuestionTip />}{!presenting && Boolean(model.decisionBindings) && <Suspense fallback={null}><DecisionReturnSync flow={flow} onBuilder={setMarkerBuilder} /></Suspense>}
+      {!presenting && <QuestionTip />}{!presenting && Boolean(model.decisionBindings) && <Suspense fallback={null}><DecisionReturnSync flow={flow} /></Suspense>}
       {/* What the tool in use does next, floating over the canvas: the line under it keeps its one row. */}
       {presenting ? null : <ToolHint />}
       {/* A first fit stopped by the readable floor says so, and offers the whole drawing. A talk shows the diagram and nothing else. */}

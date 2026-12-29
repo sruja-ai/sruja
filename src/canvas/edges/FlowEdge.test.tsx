@@ -28,9 +28,6 @@ vi.mock('../../panels/lazyPart.ts', async () => {
   }
 })
 
-import { createElement } from 'react'
-import { DecisionMarkerButton } from './DecisionMarkerButton.tsx'
-import { decisionMarkerPoint, pairedMarkerHitRadius } from '../decisionMarkerSpot.ts'
 import { FlowEdge } from './FlowEdge.tsx'
 
 /** A connection between two blocks with 80 between them, drawn with the lines its words were set on, and with the questions asked about it. */
@@ -209,37 +206,5 @@ describe('interactive edge controls', () => {
     const viewOnlyHtml = renderToStaticMarkup(<FlowEdge {...({ id: 'ab', data, selected: true } as unknown as EdgeProps<LinkFlowEdge>)} />)
     expect(viewOnlyHtml).not.toContain('link__controls')
     useUi.setState({ viewOnly: false })
-  })
-})
-
-describe('quiet decision markers on a connection (#1125)', () => {
-  const withMarker = (decisionMarker: NonNullable<LinkFlowEdge['data']>['decisionMarker']) => {
-    const route: Route = {
-      d: 'M200 32L320 32',
-      points: [{ x: 200, y: 32 }, { x: 320, y: 32 }],
-      label: { x: 230, y: 22, w: 60, h: 20 },
-      lines: ['reads'],
-      whole: true,
-      badge: { x: 270, y: 48, w: 22, h: 22 },
-    }
-    const data: LinkFlowEdge['data'] = { call: 'sync', line: 'smooth', label: 'reads', derived: true, route, questions: null, decisionMarker }
-    return renderToStaticMarkup(<FlowEdge {...({ id: 'ab', data, selected: false } as unknown as EdgeProps<LinkFlowEdge>)} />)
-  }
-
-  it('renders distinct icon shapes, text symbols, and accessible labels for violated, unknown, and allowed markers', () => {
-    const violated = withMarker({ kind: 'violated', count: 1, place: decisionMarkerPoint, hitRadius: pairedMarkerHitRadius, render: (id, route, hasPairedBadge, badgeReach) => createElement(DecisionMarkerButton, { id, kind: 'violated', label: 'Violates a decision. Explain decision conflict.', route, hasPairedBadge, badgeReach }), label: 'Violates a decision. Explain decision conflict.' })
-    expect(violated).toContain('link__decision-marker is-violated')
-    expect(violated).toContain('role="button"')
-    expect(violated).toContain('tabindex="0"')
-    expect(violated).toContain('aria-label="Violates a decision. Explain decision conflict."')
-    expect(violated).toContain('>!</text>')
-
-    const unknown = withMarker({ kind: 'unknown', count: 1, place: decisionMarkerPoint, hitRadius: pairedMarkerHitRadius, render: (id, route, hasPairedBadge, badgeReach) => createElement(DecisionMarkerButton, { id, kind: 'unknown', label: 'Unknown · connection type not set. Explain decision check.', route, hasPairedBadge, badgeReach }), label: 'Unknown · connection type not set. Explain decision check.' })
-    expect(unknown).toContain('link__decision-marker is-unknown')
-    expect(unknown).toContain('>?</text>')
-
-    const allowed = withMarker({ kind: 'allowed', count: 1, place: decisionMarkerPoint, hitRadius: pairedMarkerHitRadius, render: (id, route, hasPairedBadge, badgeReach) => createElement(DecisionMarkerButton, { id, kind: 'allowed', label: 'No conflict in this drawing · 1 decision checked · code unverified. Inspect decision check.', route, hasPairedBadge, badgeReach }), label: 'No conflict in this drawing · 1 decision checked · code unverified. Inspect decision check.' })
-    expect(allowed).toContain('link__decision-marker is-allowed')
-    expect(allowed).toContain('>✓</text>')
   })
 })

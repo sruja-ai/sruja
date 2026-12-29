@@ -14,8 +14,6 @@ import { showMarks } from '../state/reviewMarks.ts'
 import { useUi } from '../state/ui.ts'
 import { blockFocusOf, fadesOutsideBlockFocus } from './blockFocus.ts'
 import { comparisonMarks } from './comparisonMarks.ts'
-import type { DecisionEdgeMarker } from './decisionEdgeStatus.ts'
-import type { DecisionMarkerBuilder } from './decisionPopoverState.ts'
 import { badgeReachesOf, routesOf } from './routing.ts'
 import type { Route } from './routing.ts'
 import { toFlowEdges, toFlowNodes } from './toFlow.ts'
@@ -44,7 +42,7 @@ function withoutUnspecifiedWords(routes: ReadonlyMap<string, Route>, model: Mode
  * of, and the colours of the small map.
  * `zoomedOut` says the view is below the low-zoom threshold. `fadedAround` is the block the rest is faded around, if any.
  */
-export function useDrawnDiagram(zoomedOut = false, builder?: DecisionMarkerBuilder | null) {
+export function useDrawnDiagram(zoomedOut = false) {
   const model = useDiagram((state) => state.model)
   const packs = useDiagram((state) => state.packs)
   const findings = useDiagram((state) => state.findings)
@@ -128,12 +126,6 @@ export function useDrawnDiagram(zoomedOut = false, builder?: DecisionMarkerBuild
   const overlapping = useOverlappingIds()
   // Filter only the canvas. Review cards and CI still include every unconfirmed value.
   const asked = useMemo(() => (marked ? designFindings(findings) : NO_QUESTIONS), [marked, findings])
-  const hasBindings = Boolean(model.decisionBindings)
-  const decisionMarkers = useMemo((): ReadonlyMap<string, DecisionEdgeMarker> | undefined => {
-    if (presenting || !hasBindings || !builder) return undefined
-    const map = builder(model, packs)
-    return map.size > 0 ? map : undefined
-  }, [presenting, hasBindings, builder, model, packs])
   // The connections with an open question about them carry a badge for it, as a block does, so the router finds each a place.
   const askedLinks = useMemo(() => new Set(asked.map((finding) => finding.targetId)), [asked])
   // Every connection's line is worked out from where the blocks sit: once for each change to the
@@ -149,8 +141,8 @@ export function useDrawnDiagram(zoomedOut = false, builder?: DecisionMarkerBuild
     [model, pickedNodes, asked, marked, marks, comparison, overlapping, packs, reaches],
   )
   const edges = useMemo(
-    () => toFlowEdges(model, pickedEdges, { dimmed: marks.edges, neighbour: marks.neighbourEdges, travelling: marks.travelling, playing: marks.playing, differing: comparison?.connections, decisionMarkers }, routes, asked),
-    [model, pickedEdges, marks, comparison, decisionMarkers, routes, asked],
+    () => toFlowEdges(model, pickedEdges, { dimmed: marks.edges, neighbour: marks.neighbourEdges, travelling: marks.travelling, playing: marks.playing, differing: comparison?.connections }, routes, asked),
+    [model, pickedEdges, marks, comparison, routes, asked],
   )
   // The words on the connections, and the piece of the canvas they may be cut out of the lines in.
   const words = useMemo(() => edges.flatMap((edge) => edge.data?.route?.label ?? []), [edges])
