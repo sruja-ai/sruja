@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.1](https://github.com/sruja-ai/sruja/compare/sruja-v0.19.0...sruja-v0.19.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **cli:** ship the npm README and runnable checkout examples ([#1267](https://github.com/sruja-ai/sruja/issues/1267)) ([7021cc4](https://github.com/sruja-ai/sruja/commit/7021cc4aa767b97fc37e15fcffaf331366053100))
+
 ## [0.19.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.18.0...sruja-v0.19.0) (2026-12-29)
 
 

@@ -174,7 +174,7 @@
   }
 }
 
-/* The start screen already includes Add. Its floating shortcut can cover Try a review. */
+/* The start screen already includes Add. Its floating shortcut can cover Import existing system. */
 @media (width < 900px) and (height < 500px) {
   .canvas:has(.canvas-empty) .canvas-add {
     display: none;

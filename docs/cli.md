@@ -40,10 +40,13 @@ run the following in a POSIX shell to verify the archive before installing it.
 
 ### Public npm installation
 
-Once the first public version is available, run `npm install --global --ignore-scripts @sruja/cli`
-and `sruja --help`. No npm account is needed to install a public package. For reproducible
-installs, append `@<version>` to the package name. Remove it with `npm uninstall -g @sruja/cli`.
-Until publication, use the signed download above.
+Run `npx @sruja/cli --help` or install [@sruja/cli](https://www.npmjs.com/package/@sruja/cli)
+globally with `npm install --global --ignore-scripts @sruja/cli`. No npm account is needed.
+For reproducible installs, append `@<version>` to the package name. Remove a global
+installation with `npm uninstall -g @sruja/cli`.
+
+The [npm quickstart](../cli/README.md) compares two diagrams included with the CLI
+after 0.19.0. For older versions, download the examples below.
 
 ### Maintainer setup for npm
 

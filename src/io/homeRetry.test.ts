@@ -1,5 +1,5 @@
 import { runRules } from '../rules/engine.ts'
-import page from '../../site/index.html?raw'
+import page from '../../site/examples/checkout-retries/index.html?raw'
 import { expect, it } from 'vitest'
 import incident from '../../docs/examples/checkout-incident.json?raw'
 import fixed from '../../docs/examples/checkout-fixed.json?raw'
@@ -9,7 +9,7 @@ import { checkedDraft, consequences, diagramProposal } from './proposedChange.ts
 import { core } from '../packs/core/manifest.ts'
 
 
-it('opens the same checkout incident as the homepage', async () => {
+it('opens the same checkout incident as the retry walkthrough', async () => {
   const id = page.match(/href="https:\/\/app\.sruja\.ai\/\?example=([^"&]+)/)?.[1]
   expect(JSON.parse((await drawingText(id ?? '')) ?? 'null')).toEqual(JSON.parse(incident))
 })

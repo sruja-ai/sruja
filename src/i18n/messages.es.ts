@@ -14,7 +14,7 @@ export const esMessages: Record<MessageKey, string> = {
   'startup.noscript.needsJs': 'Funciona en tu navegador y necesita JavaScript. Activa JavaScript para este sitio y vuelve a cargar la página.',
 
   'empty.title': 'Empieza un diagrama de sistema',
-  'empty.text': 'Empieza con el nombre de un bloque y elige su tipo después. Haz doble clic en el lienzo para añadir otro bloque.',
+  'empty.text': 'Conecta dos servicios o importa un sistema que ya tengas. «Probar una revisión» abre un diagrama de ejemplo.',
   'empty.tryReview': 'Probar una revisión',
   'empty.describeSystem': 'Describir tu sistema',
   'empty.addBlock': 'Añadir un bloque',
