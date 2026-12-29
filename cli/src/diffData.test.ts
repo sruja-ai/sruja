@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest'
+import { access, bindingFor, paymentsDrawing, withBindings } from '../../src/testing/decisionBindingsFixture.ts'
+import { addDecision } from '../../src/model/decisions.ts'
+import type { Model } from '../../src/model/types.ts'
+import { core } from '../../src/packs/core/manifest.ts'
+import { runRules } from '../../src/rules/engine.ts'
+import { mergeFindings } from '../../src/rules/engine.ts'
+import type { Finding } from '../../src/rules/types.ts'
+import { compareFiles } from './diffData.ts'
+import type { Review } from './review.ts'
+
+/*
+ * What one blocking finding is known by to the gate diff. A bound decision's finding is known apart
+ * from another decision's on the same connection, and a finding without a binding is named exactly
+ * as every release since v0.2.0 has named it.
+ */
+
+const reviewOf = (model: Model, blocking: Finding[] = []): Review => ({
+  file: { path: 'drawing.json', bytes: new TextEncoder().encode('{}'), revision: 'sha256:0' },
+  model,
+  packs: [core],
+  findings: blocking,
+  questions: mergeFindings(blocking),
+  blocking,
+})
+
+const reviewed = (model: Model): Review => {
+  const every = runRules(model, [core], { includeDismissed: true })
+  return reviewOf(model, every.filter((finding) => finding.kind === 'invariant'))
+}
+
+describe('the identity of a blocking finding in a diff', () => {
+  it('the same connection under two decisions is two invariants', () => {
+    const finance = access('svc-finance', 'db-payments', 'writes')
+    const before = reviewed(paymentsDrawing([finance]))
+    const decided = addDecision(paymentsDrawing([finance]), 'db-payments', { statement: 'Only Reporting may directly access the Payments DB.' })
+    const after = reviewed(withBindings({ ...decided, nodes: [...decided.nodes, { id: 'svc-finance', type: 'service', name: 'Finance', props: {} }] }, [bindingFor(), bindingFor({ decisionId: 'd2', serviceId: 'svc-reporting' })]))
+
+    expect(compareFiles([before], [after]).addedInvariants).toEqual([
+      'core-decision-database-access@svc-finance->db-payments:violated#d1',
+      'core-decision-database-access@svc-finance->db-payments:violated#d2',
+    ])
+  })
+
+  it('an invariant without a binding keeps its identity', () => {
+    const plain: Finding = { ruleId: 'core-timeout-budget', packId: 'core', severity: 'high', kind: 'invariant', outcome: 'violated', targetId: 'svc->db', question: 'What happens if this call takes longer than its caller waits?', why: 'w' }
+    const withProperty = { ...plain, propertyKey: 'timeoutMs' }
+    const model = paymentsDrawing()
+    expect(compareFiles([reviewOf(model)], [reviewOf(model, [plain, withProperty])]).addedInvariants.toSorted()).toEqual(['core-timeout-budget@svc->db:violated', 'core-timeout-budget@svc->db:violated:timeoutMs'])
+  })
+})
