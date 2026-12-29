@@ -281,7 +281,7 @@ describe('private hosted proposals', () => {
     expect((await w.read((await exchange()).body.access_token, 'tools/call', params)).body.error.code).toBe(-32602)
     const { request, approve } = await w.begin()
     const token = (await redeem(w, request, (await approve({ drafts: true })).body.redirect)).body.access_token
-    expect((await w.read(token, 'tools/list')).body.result.tools).toHaveLength(2)
+    expect((await w.read(token, 'tools/list')).body.result.tools).toHaveLength(3)
     expect((await w.read(token, 'tools/call', params)).body.result.content[0].text).toContain('#draft=')
     await w.publish(1)
     expect((await w.read(token, 'tools/call', params)).status).toBe(401)
