@@ -69,6 +69,19 @@ describe('the decision checks of the review', () => {
     }
   })
 
+  it('offers a way to stop duplicate bindings even when their decision is reachable', () => {
+    const previous = useDiagram.getState().model
+    const model = withBindings(paymentsDrawing(), [bindingFor(), bindingFor()])
+    useDiagram.setState({ model })
+    try {
+      const html = htmlOf(decisionCheckOf(model))
+      expect(html).toContain('View decision d1')
+      expect(html).toContain('Stop checking this decision')
+    } finally {
+      useDiagram.setState({ model: previous })
+    }
+  })
+
   it('offers to stop checking a decision whose recorded target was deleted, and hides it when view-only', () => {
     const previous = useDiagram.getState().model
     const deletedDb = withBindings({ ...paymentsDrawing(), nodes: paymentsDrawing().nodes.filter((one) => one.id !== 'db-payments') }, [bindingFor()])

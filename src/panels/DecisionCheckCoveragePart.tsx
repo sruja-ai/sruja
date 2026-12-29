@@ -26,7 +26,7 @@ export function DecisionCheckCoveragePart({
   onViewDecision?: (decisionId: string) => void
   /** Takes out the record of the list that does not read, by its place. One undo step. By default, the store's own action. */
   onRemoveRecord?: (at: number) => void
-  /** Stops checking a decision whose target is no longer in the drawing. One undo step. By default, the store's own action. */
+  /** Stops checking a decision with duplicate records or a missing target. One undo step. By default, the store's own action. */
   onStopDecision?: (decisionId: string) => void
 }) {
   const model = useDiagram((state) => state.model)
@@ -51,7 +51,7 @@ export function DecisionCheckCoveragePart({
             const decisionId = one.decisionId
             const place = one.at
             const reachable = decisionId !== undefined && decisionReachable(model, decisionId)
-            const canStop = decisionId !== undefined && !reachable && canRemove && hasReadableBinding(model, decisionId)
+            const canStop = decisionId !== undefined && (!reachable || one.reasons.includes('duplicate-record')) && canRemove && hasReadableBinding(model, decisionId)
             return (
               <li key={unresolvedKey(one, at)}>
                 {unresolvedWords(one)}

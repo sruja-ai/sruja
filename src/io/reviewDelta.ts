@@ -222,7 +222,7 @@ export function deltaBetween(before: BaselineModel, after: Model, packs: readonl
   // no longer asked.
   const target = laterTargetOf(before, after)
   const identityOf = (finding: Finding, id: string | null): string =>
-    JSON.stringify([finding.packId, finding.ruleId, id, isPolicyPack({ id: finding.packId }) ? null : finding.severity, finding.kind, finding.propertyKey])
+    JSON.stringify([finding.packId, finding.ruleId, id, isPolicyPack({ id: finding.packId }) ? null : finding.severity, finding.kind, finding.propertyKey, finding.decisionBinding?.decisionId])
   const earlierKey = (finding: Finding) => identityOf(finding, target(finding))
   const laterKey = (finding: Finding) => identityOf(finding, finding.targetId)
   const beforeFindings = runRules(before, sides.before)
@@ -264,12 +264,23 @@ export function deltaBetween(before: BaselineModel, after: Model, packs: readonl
 
 /** What changed about the decisions bound to the drawing (#1124): one line per decision bound, bound anew, unbound, or unread record added, removed, or changed. */
 function decisionBindingLines(before: Model, after: Model): string[] {
+  if (before.decisionBindings === undefined && after.decisionBindings === undefined) return []
   const was = new Map(readDecisionBindings(before.decisionBindings).bindings.map((one) => [one.decisionId, JSON.stringify(one)]))
   const now = new Map(readDecisionBindings(after.decisionBindings).bindings.map((one) => [one.decisionId, JSON.stringify(one)]))
+  // A binding may stop working without a conflict disappearing, even when every access was allowed.
+  const statuses = (model: Model) => {
+    const result = new Map<string, string>()
+    for (const { id, status } of model.decisions ?? []) result.set(id, result.has(id) ? 'duplicated' : status)
+    return result
+  }
+  const prior = statuses(before)
+  const current = statuses(after)
   const wasUnread = unreadBindingRecords(before.decisionBindings)
   const nowUnread = unreadBindingRecords(after.decisionBindings)
   return [
     ...[...now].filter(([id, record]) => was.get(id) !== record).map(([id]) => `decision ${id} is now checked against the drawing`),
+    ...[...now].filter(([id, record]) => was.get(id) === record && prior.get(id) !== current.get(id))
+      .map(([id]) => `bound decision ${id} is now ${current.get(id) ?? 'missing'}`),
     ...[...was.keys()].filter((id) => !now.has(id)).map((id) => `decision ${id} is no longer checked against the drawing`),
     ...[...nowUnread].filter(([at]) => !wasUnread.has(at)).map(([at]) => `decision binding record ${at} could not be read and was added`),
     ...[...nowUnread].filter(([at, raw]) => wasUnread.has(at) && !sameValue(wasUnread.get(at), raw)).map(([at]) => `decision binding record ${at} changed`),

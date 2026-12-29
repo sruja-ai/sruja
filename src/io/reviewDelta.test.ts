@@ -3,7 +3,8 @@ import { core } from '../packs/core/manifest.ts'
 import { manifest as componentDesign } from '../packs/componentDesign/manifest.ts'
 import { manifest as healthcare } from '../packs/healthcareIndia/manifest.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { bindingFor, paymentsDrawing, withBindings } from '../testing/decisionBindingsFixture.ts'
+import { supersedeDecision } from '../model/decisions.ts'
+import { access, bindingFor, paymentsDrawing, withBindings } from '../testing/decisionBindingsFixture.ts'
 import { addConnection, updateBlock, updateConnections } from '../model/ops.ts'
 import { parseModel } from '../model/validate.ts'
 import type { Model } from '../model/types.ts'
@@ -361,6 +362,13 @@ describe('the decision bindings in a snapshot (roadmap #1124)', () => {
     expect(delta.questions.new).toEqual([])
     expect(delta.questions.resolved).toEqual([])
     expect(deltaCountOf(delta)).toBe(0)
+  })
+
+  it('reports when an allowed binding becomes unresolved without a connection changing', () => {
+    const bound = withBindings(paymentsDrawing([access('svc-payments', 'db-payments', 'reads')]), [bindingFor()])
+    const changed = supersedeDecision(bound, 'd1', { statement: 'Allow Reporting too.' })
+    expect(deltaSince(structuralSnapshot(bound), changed, [core]).propertyEdits).toEqual(['bound decision d1 is now superseded'])
+    expect(deltaCountOf(deltaSince(structuralSnapshot(changed), changed, [core]))).toBe(0)
   })
 
   it('adding, editing, or removing an unread binding record counts as a change since review', () => {
