@@ -39,8 +39,9 @@ describe('the identity of a blocking finding in a diff', () => {
     expect(newUnresolved(reviewOf(model, [], [gone]), reviewOf(model, [], [gone, unread]))).toEqual([unread])
     expect(newUnresolved(undefined, reviewOf(model, [], [gone]))).toEqual([gone])
     expect(newUnresolved(reviewOf(model, [], [gone]), reviewOf(model))).toEqual([])
-    expect(unresolvedIdentity(gone)).toBe(JSON.stringify(['decision-binding', 'd1', null]))
-    expect(unresolvedIdentity(unread)).toBe(JSON.stringify(['decision-binding', null, 0]))
+    expect(unresolvedIdentity(gone)).toBe(JSON.stringify(['decision-binding', 'd1', null, null]))
+    expect(unresolvedIdentity(unread)).toBe(JSON.stringify(['decision-binding', null, 0, null]))
+    expect(unresolvedIdentity({ ...gone, edgeId: 'e1' })).not.toBe(unresolvedIdentity(gone))
   })
 
   it('the same connection under two decisions is two invariants', () => {

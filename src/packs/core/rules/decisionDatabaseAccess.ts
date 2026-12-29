@@ -20,6 +20,8 @@ export const decisionDatabaseAccess: Rule = {
   id,
   severity: 'high',
   kind: 'invariant',
+  // A line that says one block depends on the other reaches the database as far as the decision is concerned, so this rule asks about it too.
+  inside: true,
   question,
   why: 'A team decision says which service may reach straight into a database, usually to limit who touches its data. A connection from any other service contradicts it, and is cheapest to change while it is still only drawn.',
   suggestion,

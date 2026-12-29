@@ -81,6 +81,12 @@ describe('a proposal patch', () => {
     expect(() => applyPatch(base, patch([{ op: 'add', target: 'block', value: { id: 'svc', type: 'service', name: 'Again' } }]))).toThrow(/already used/)
   })
 
+  it('a drawing saved before it kept a dismissed list still takes an added block', () => {
+    const legacy = { version: 1, nodes: [node('svc-payments', 'service')], edges: [] }
+    const after = applyPatch(legacy as unknown as typeof base, patch([{ op: 'add', target: 'block', value: { id: 'db-payments', type: 'database', name: 'Payments DB' } }]))
+    expect(after.nodes.map((one) => one.id)).toEqual(['svc-payments', 'db-payments'])
+  })
+
   it('an added block cannot take the id a decision binding still names', () => {
     // The database is gone from the drawing, but a binding still names its id: a new block under it would silently become what the check guards.
     const bound = withBindings(model([node('svc-payments', 'service')], []), [bindingFor({ serviceId: 'svc-payments', databaseId: 'db-gone' })])

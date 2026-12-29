@@ -13,8 +13,8 @@ import type { UnresolvedReason } from './decisionBindingWords.ts'
  * result on the strength of nothing having been checked.
  */
 
-/** A bound decision that could not be checked as a whole: which decision, when it can be told, and why. `at` is the record's place in a list it does not read from. */
-export type UnresolvedCheck = { source: 'decision-binding'; decisionId?: string; at?: number; reasons: UnresolvedReason[] }
+/** A bound decision that could not be checked as a whole: which decision, when it can be told, and why. `at` is the record's place in a list it does not read from; `edgeId` names the connection the reason is about, when it is about one. */
+export type UnresolvedCheck = { source: 'decision-binding'; decisionId?: string; at?: number; edgeId?: string; reasons: UnresolvedReason[] }
 
 export type DecisionCheck = {
   /** The records that read. */
@@ -29,7 +29,7 @@ export type DecisionCheck = {
   violations: DatabaseAccessViolation[]
   /** The connections the check could not read, each with its decision, what that decision names, and its reason. */
   edgeUnknowns: (Omit<DatabaseAccessUnknown, 'edgeId'> & { edgeId: string; decisionId: string; serviceId: string; databaseId: string })[]
-  /** What could not be settled as a whole, one entry per record, and one per record that does not read. */
+  /** What could not be settled, one entry per record that could not be checked as a whole, one per connection that could not be read, and one per record that does not read. The gate blocks on each. */
   unresolved: UnresolvedCheck[]
   /** `violated` when a conflict is proven; `unresolved` while anything is open or nothing was read; `holds` only when something was checked and nothing is open. */
   standing: DatabaseAccessStanding
@@ -57,8 +57,10 @@ export function decisionCheckOf(model: Model, diagramId = ''): DecisionCheck {
     // A reason about a connection names it; one about a reference, or about there being nothing to check, is the record's as a whole.
     const aboutTheRecord = preview.unknowns.filter((one) => one.edgeId === undefined)
     if (aboutTheRecord.length > 0) check.unresolved.push({ source: 'decision-binding', decisionId: binding.decisionId, reasons: aboutTheRecord.map((one) => one.reason) })
+    // A reason about a connection names it, and is the connection's on a card wherever the card is asked for; it is an unresolved check of the record all the same, so the gate reads it whatever the engine asks about that line.
     const aboutAConnection = preview.unknowns.filter((one): one is DatabaseAccessUnknown & { edgeId: string } => one.edgeId !== undefined)
     check.edgeUnknowns.push(...aboutAConnection.map((one) => ({ reason: one.reason, edgeId: one.edgeId, referenceId: one.referenceId, decisionId: binding.decisionId, serviceId: binding.serviceId, databaseId: binding.databaseId })))
+    check.unresolved.push(...aboutAConnection.map((one) => ({ source: 'decision-binding' as const, decisionId: binding.decisionId, edgeId: one.edgeId, reasons: [one.reason] })))
   }
   const open = check.unresolved.length > 0 || check.edgeUnknowns.length > 0 || check.records === 0
   check.standing = check.violated > 0 ? 'violated' : open ? 'unresolved' : 'holds'

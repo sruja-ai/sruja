@@ -13,9 +13,11 @@ import type { UnresolvedCheck } from './decisionCheck.ts'
 /** A reason a bound decision could not be checked as a whole: the evaluator's, or one of the reader's for a record that does not read. */
 export type UnresolvedReason = DatabaseAccessUnknownReason | UnreadBindingReason
 
-/** The name of a block, or its id when the block is no longer in the drawing. */
+/** The name of a block, with its id beside it when another block carries the same name; or its id alone when the block is no longer in the drawing. */
 export function blockName(model: Pick<Model, 'nodes'>, id: string): string {
-  return model.nodes.find((node) => node.id === id)?.name ?? id
+  const node = model.nodes.find((one) => one.id === id)
+  if (node === undefined) return id
+  return model.nodes.filter((one) => one.name === node.name).length > 1 ? `${node.name} (${node.id})` : node.name
 }
 
 /** What a binding means, in one sentence: only the one service may reach straight into the database. */

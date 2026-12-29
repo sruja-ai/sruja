@@ -5,10 +5,10 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { structuralSnapshot } from '../../src/io/reviewDelta.ts'
+import { edge, model, node } from '../../src/testing/fixtures.ts'
 import { access, bindingFor, paymentsDrawing, withBindings } from '../../src/testing/decisionBindingsFixture.ts'
 import { parseModel } from '../../src/model/validate.ts'
 import { core } from '../../src/packs/core/manifest.ts'
-import { edge, model, node } from '../../src/testing/fixtures.ts'
 import { runCli } from './run.ts'
 import type { Io } from './run.ts'
 import { CUSTOM } from './testing/custom.ts'
@@ -244,6 +244,23 @@ describe('sruja on the command line', () => {
     const plain = recorder()
     expect(await runCli(['diff', '--gate', before, after], plain.io)).toBe(1)
     expect(plain.out.join('\n')).toContain('new unresolved decision check: decision d1 · The permitted service is not in this drawing.')
+  })
+
+  it('check and diff --gate exit 1 when a connection into the database cannot be read, even on a line no other rule asks about', async () => {
+    // A line that says one block depends on the other reaches into the database as far as the binding is concerned, and the check cannot say how.
+    const depends = edge('svc-reporting', 'db-payments', { interaction: 'depends' }, 'rpt-depends')
+    const before = join(dir, 'binding-plain.json')
+    const after = join(dir, 'binding-depends.json')
+    await writeFile(before, JSON.stringify(paymentsDrawing([access('svc-payments', 'db-payments', 'reads')])))
+    await writeFile(after, JSON.stringify(withBindings(paymentsDrawing([access('svc-payments', 'db-payments', 'reads'), depends]), [bindingFor()])))
+
+    const checked = recorder()
+    expect(await runCli(['check', after], checked.io)).toBe(1)
+    expect(checked.out.join('\n')).toContain('unresolved decision check: decision d1 · The connection does not say whether it reaches the data.')
+
+    const gated = recorder()
+    expect(await runCli(['diff', '--gate', before, after], gated.io)).toBe(1)
+    expect(gated.out.join('\n')).toContain('new unresolved decision check: decision d1')
   })
 
   it('blocks on an invariant a policy names in turnsOff, and says only what was not asked', async () => {

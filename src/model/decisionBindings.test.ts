@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { addDecision } from './decisions.ts'
 import { core } from '../packs/core/manifest.ts'
 import { LEDGER_DB, PAYMENTS, PAYMENTS_DB, bindingFor, paymentsDrawing, withBindings } from '../testing/decisionBindingsFixture.ts'
-import { bindDecision, boundElementIds, readDecisionBindings, unbindDecision } from './decisionBindings.ts'
+import { bindDecision, boundElementIds, readDecisionBindings, removeBindingRecord, unbindDecision } from './decisionBindings.ts'
 import { parseModel } from './validate.ts'
 
 /*
@@ -28,15 +29,22 @@ describe('reading the decision bindings of a diagram', () => {
   it('keeps what it cannot read', () => {
     expect(readDecisionBindings({})).toEqual({ bindings: [], unread: [{ at: 0, reason: 'malformed-record' }] })
     expect(readDecisionBindings('x')).toEqual({ bindings: [], unread: [{ at: 0, reason: 'malformed-record' }] })
+    // A null is written by hand, as a value that is not a list is: it is said, never read as "nothing to check".
+    expect(readDecisionBindings(null)).toEqual({ bindings: [], unread: [{ at: 0, reason: 'malformed-record' }] })
     expect(readDecisionBindings([])).toEqual({ bindings: [], unread: [] })
     expect(readDecisionBindings(undefined)).toEqual({ bindings: [], unread: [] })
-    expect(readDecisionBindings(null)).toEqual({ bindings: [], unread: [] })
   })
 
-  it('a second record for one decision', () => {
-    const first = bindingFor()
-    const second = bindingFor({ databaseId: LEDGER_DB })
-    expect(readDecisionBindings([first, second])).toEqual({ bindings: [first], unread: [{ at: 1, reason: 'duplicate-record' }] })
+  it('two records for one decision read neither, whichever comes first', () => {
+    const toLedger = bindingFor({ databaseId: LEDGER_DB })
+    const expected = { bindings: [], unread: [{ at: 0, reason: 'duplicate-record' }, { at: 1, reason: 'duplicate-record' }] }
+    expect(readDecisionBindings([bindingFor(), toLedger])).toEqual(expected)
+    expect(readDecisionBindings([toLedger, bindingFor()])).toEqual(expected)
+  })
+
+  it('reserves the ids of records it cannot read too', () => {
+    const future = { ...bindingFor({ decisionId: 'd9', serviceId: 'svc-x', databaseId: 'db-y' }), version: 2 }
+    expect(boundElementIds(withBindings(paymentsDrawing(), [future]))).toEqual(['svc-x', 'db-y'])
   })
 })
 
@@ -56,6 +64,23 @@ describe('binding a decision', () => {
     expect(drawing.decisionBindings).toBeUndefined()
   })
 
+  it('bind keeps a value that is not a list as a record of its own, so nothing is lost', () => {
+    expect(bindDecision(withBindings(paymentsDrawing(), {}), bindingFor()).decisionBindings).toEqual([{}, bindingFor()])
+    expect(bindDecision(withBindings(paymentsDrawing(), null), bindingFor()).decisionBindings).toEqual([null, bindingFor()])
+  })
+
+  it('a new decision never takes the id a binding names', () => {
+    const drawing = withBindings(paymentsDrawing(), [bindingFor({ decisionId: 'd2' }), { ...bindingFor({ decisionId: 'd3' }), version: 2 }])
+    expect(addDecision(drawing, LEDGER_DB, { statement: 'Later.' }).decisions?.map((one) => one.id)).toEqual(['d1', 'd4'])
+  })
+
+  it('removeBindingRecord takes out the record at a place and leaves the others', () => {
+    const drawing = paymentsDrawing()
+    expect(removeBindingRecord(withBindings(drawing, ['words', bindingFor()]), 0).decisionBindings).toEqual([bindingFor()])
+    expect('decisionBindings' in removeBindingRecord(withBindings(drawing, ['words']), 0)).toBe(false)
+    expect(removeBindingRecord(drawing, 0)).toBe(drawing)
+  })
+
   it('unbind removes the record and drops an empty list', () => {
     const drawing = paymentsDrawing()
     const bound = bindDecision(drawing, bindingFor())
@@ -64,9 +89,9 @@ describe('binding a decision', () => {
     expect(unbindDecision(drawing, 'd1')).toBe(drawing)
   })
 
-  it('boundElementIds names the service and database of readable records only', () => {
+  it('boundElementIds names the service and database of every record that names them', () => {
     const future = { ...bindingFor({ decisionId: 'd9', serviceId: 'svc-x', databaseId: 'db-y' }), version: 2 }
-    expect(boundElementIds(withBindings(paymentsDrawing(), [bindingFor(), future, 'words']))).toEqual([PAYMENTS, PAYMENTS_DB])
+    expect(boundElementIds(withBindings(paymentsDrawing(), [bindingFor(), future, 'words']))).toEqual([PAYMENTS, 'svc-x', PAYMENTS_DB, 'db-y'])
     expect(boundElementIds(paymentsDrawing())).toEqual([])
   })
 })

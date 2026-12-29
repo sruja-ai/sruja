@@ -41,9 +41,9 @@ const identityOf = (finding: Finding, target: string | null = finding.targetId):
 const saidInvariant = (finding: Finding): string =>
   `${finding.ruleId}@${finding.targetId}:${finding.outcome ?? 'violated'}${finding.propertyKey === undefined ? '' : `:${finding.propertyKey}`}${finding.decisionBinding === undefined ? '' : `#${finding.decisionBinding.decisionId}`}`
 
-/** What one unresolved decision check is known by to the gate diff: its source, the decision or the record it is about. */
+/** What one unresolved decision check is known by to the gate diff: its source, the decision or the record it is about, and the connection when it is about one. */
 export function unresolvedIdentity(check: UnresolvedCheck): string {
-  return JSON.stringify([check.source, check.decisionId ?? null, check.at ?? null])
+  return JSON.stringify([check.source, check.decisionId ?? null, check.at ?? null, check.edgeId ?? null])
 }
 
 /** The unresolved decision checks the later drawing has and the earlier one did not. One that was already there does not fail the gate. */

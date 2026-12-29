@@ -52,4 +52,11 @@ describe('the rule about who may reach straight into a database', () => {
   it('says nothing on a drawing without a binding', () => {
     expect(askedBy(RULE, paymentsDrawing([access('svc-reporting', 'db-payments', 'writes')]))).toEqual([])
   })
+
+  it('asks about a line into the database that no other rule asks about', () => {
+    // A line that says one block depends on the other reaches the database as far as the decision is concerned.
+    const depends = edge('svc-reporting', 'db-payments', { interaction: 'depends' }, 'rpt-depends')
+    const found = askedBy(RULE, withBindings(paymentsDrawing([access('svc-payments', 'db-payments', 'reads'), depends]), [bindingFor()]))
+    expect(found.map((finding) => [finding.targetId, finding.outcome])).toEqual([['rpt-depends', 'unverified']])
+  })
 })

@@ -88,7 +88,8 @@ export function recordTargets({ policyRecords }: Pick<Model, 'policyRecords'>): 
  */
 export function takenIds(model: Pick<Model, 'nodes' | 'edges' | 'dismissed' | 'comments' | 'resourceMatches' | 'policyRecords' | 'linkedSystems' | 'decisionBindings'>): Set<string> {
   const taken = new Set([...model.nodes, ...model.edges].map((element) => element.id))
-  for (const key of model.dismissed) taken.add(targetOf(key))
+  // A drawing saved before it kept a dismissed list has none: nothing of it is referred to.
+  for (const key of model.dismissed ?? []) taken.add(targetOf(key))
   for (const comment of model.comments ?? []) taken.add(comment.id)
   for (const { block } of model.resourceMatches ?? []) taken.add(block)
   // An older version keeps the entry of a block it deletes, and a new block must not take that link over.

@@ -13,7 +13,7 @@ function finding(over: Partial<Finding> = {}): Finding {
 }
 
 function review(over: Partial<Review> = {}): Review {
-  return { file: { path: 'x.json', bytes: new Uint8Array(), revision: '' }, model: model([node('svc', 'service')]), packs: [], findings: [], questions: [], blocking: [], unresolved: [], ...over }
+  return { file: { path: 'x.json', bytes: new Uint8Array(), revision: '' }, model: model([node('svc', 'service')]), packs: [], findings: [], questions: [], blocking: [], unresolved: [], decisionChecks: undefined, ...over }
 }
 
 describe('the gate summary', () => {
@@ -28,6 +28,11 @@ describe('the gate summary', () => {
     expect(text).toContain('unresolved decision check: record 2 · This record is not a binding this version can read.')
     expect(blockingText(review())).toEqual([])
     expect(reviewData(review({ unresolved }))).toMatchObject({ unresolved })
+  })
+
+  it('a review as data says how much the bound decisions checked, so an allowed access is told from no binding', () => {
+    expect(reviewData(review())).not.toHaveProperty('decisionChecks')
+    expect(reviewData(review({ decisionChecks: { records: 1, checked: 2, allowed: 1, violated: 0 } }))).toMatchObject({ decisionChecks: { records: 1, checked: 2, allowed: 1, violated: 0 } })
   })
 
   it('repeats a blocking finding hidden by a dismissal, saying why', () => {

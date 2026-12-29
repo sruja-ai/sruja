@@ -36,8 +36,8 @@ export function bindingFor(over: Partial<DatabaseAccessBinding> = {}): DatabaseA
   return { version: 1, decisionId: DECISION, serviceId: PAYMENTS, databaseId: PAYMENTS_DB, ...over }
 }
 
-/** The drawing with its list of decision bindings, exactly as a file would carry it. */
-export function withBindings(drawing: Model, records: unknown[]): Model {
+/** The drawing with its list of decision bindings, exactly as a file would carry it — a value that is not a list included, for what does not read. */
+export function withBindings(drawing: Model, records: unknown): Model {
   return { ...drawing, decisionBindings: records }
 }
 

@@ -32,8 +32,10 @@ export type Review = {
   questions: Question[]
   /** The findings the gate blocks on: decidable invariants, dismissed or not. */
   blocking: Finding[]
-  /** The bound decisions that could not be checked as a whole (#1124): a reference the drawing cannot settle, nothing to check, or a record that does not read. The gate blocks on these too. */
+  /** The bound decisions that could not be checked: a reference the drawing cannot settle, a connection it could not read, nothing to check, or a record that does not read. The gate blocks on each. */
   unresolved: UnresolvedCheck[]
+  /** How much the bound decisions were checked: said only when the drawing carries a binding, so an allowed access is told from no binding at all. */
+  decisionChecks?: { records: number; checked: number; allowed: number; violated: number }
 }
 
 /**
@@ -136,6 +138,7 @@ function reviewOfModel(model: Model, packs: PackManifest[], file: SourceFile, na
   // A question answered with a comment is hidden too, as the app hides it; neither answer nor dismissal
   // keeps a violation out of the gate, which reads every finding.
   const findings = unansweredFindings(model, everyFinding.filter((finding) => !dismissed.has(findingKey(finding))))
+  const check = decisionCheckOf(model, diagramId ?? '')
 
   return {
     file,
@@ -146,7 +149,8 @@ function reviewOfModel(model: Model, packs: PackManifest[], file: SourceFile, na
     findings,
     questions: mergeFindings(findings),
     blocking: everyFinding.filter((finding) => finding.kind === 'invariant'),
-    unresolved: decisionCheckOf(model, diagramId ?? '').unresolved,
+    unresolved: check.unresolved,
+    ...(check.records === 0 && check.unresolved.length === 0 ? {} : { decisionChecks: { records: check.records, checked: check.checked, allowed: check.allowed, violated: check.violated } }),
   }
 }
 

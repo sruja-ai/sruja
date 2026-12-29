@@ -55,11 +55,12 @@ describe('checking a drawing against its bound decisions', () => {
     expect(check).toMatchObject({ ...empty, unresolved: [{ source: 'decision-binding', decisionId: 'd1', reasons: ['decision-superseded'] }], standing: 'unresolved' })
   })
 
-  it('an edge it cannot read is named, and keeps the whole check unresolved', () => {
+  it('an edge it cannot read is named, keeps the whole check unresolved, and is one of its unresolved checks', () => {
     const takes = edge('svc-reporting', 'db-payments', { interaction: 'takes' }, 'rpt-takes')
     const check = decisionCheckOf(withBindings(paymentsDrawing([access('svc-payments', 'db-payments', 'reads'), takes]), [bindingFor()]))
-    expect(check).toMatchObject({ records: 1, checked: 1, allowed: 1, violated: 0, violations: [], unresolved: [], standing: 'unresolved' })
+    expect(check).toMatchObject({ records: 1, checked: 1, allowed: 1, violated: 0, violations: [], standing: 'unresolved' })
     expect(check.edgeUnknowns).toEqual([{ reason: 'direction-ambiguous', edgeId: 'rpt-takes', decisionId: 'd1', serviceId: 'svc-payments', databaseId: 'db-payments' }])
+    expect(check.unresolved).toEqual([{ source: 'decision-binding', decisionId: 'd1', edgeId: 'rpt-takes', reasons: ['direction-ambiguous'] }])
   })
 
   it('no binding, no check', () => {
