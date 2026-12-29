@@ -423,6 +423,30 @@ describe('QuickAdd', () => {
       expect(useDiagram.getState().model.nodes.length).toBe(3)
     })
 
+    it('resets to the first palette result when a hotkey filter is cleared', () => {
+      useDiagram.setState({ model: model([node('api', 'service'), node('db', 'database')]) })
+      useUi.setState({ quickAdd: { x: 16, y: 64, query: '', connectFrom: 'api' } })
+      findInput(renderQuickAdd().calls).onChange({ target: { value: 's' } })
+      const filtered = findInput(renderQuickAdd().calls)
+      expect(filtered['aria-activedescendant']).toBe('quick-add-option-0')
+      filtered.onChange({ target: { value: '' } })
+      findInput(renderQuickAdd().calls).onKeyDown({ key: 'Enter', preventDefault: vi.fn() })
+      expect(useDiagram.getState().model.nodes).toHaveLength(3)
+    })
+
+    it('announces the list as expanded when only an existing name matches', () => {
+      const view = askedFrom(model([node('api', 'service'), node('custom-db-42', 'database')]))
+      findInput(view.calls).onChange({ target: { value: 'custom-db-42' } })
+      expect(findInput(renderQuickAdd().calls)).toMatchObject({ 'aria-expanded': true, 'aria-activedescendant': 'quick-add-existing-0' })
+    })
+
+    it('adds a block from the dot when the only other block is a note', () => {
+      const view = askedFrom(model([node('api', 'service'), node('scrawl', NOTE_TYPE)]))
+      expect(findInput(view.calls)['aria-activedescendant']).toBe('quick-add-option-0')
+      findInput(view.calls).onKeyDown({ key: 'Enter', preventDefault: vi.fn() })
+      expect(useDiagram.getState().model.nodes).toHaveLength(3)
+    })
+
     it('never offers a note among the blocks to join', () => {
       const view = askedFrom(model([node('api', 'service'), node('db', 'database'), node('scrawl', NOTE_TYPE)]))
       const existing = findOptions(view.calls).filter((option) => String(option.id).startsWith('quick-add-existing'))

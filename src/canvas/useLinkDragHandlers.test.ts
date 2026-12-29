@@ -37,6 +37,7 @@ beforeEach(async () => {
     },
   })
   vi.stubGlobal('document', page)
+  vi.stubGlobal('window', new EventTarget())
   vi.stubGlobal('Element', class {})
   bodyClasses.clear()
   useUi.setState({ quickAdd: null })
@@ -92,4 +93,17 @@ it('leaves the first finger alone', () => {
   page.addEventListener('touchend', ended)
   page.dispatchEvent(touchStart(1))
   expect(ended).not.toHaveBeenCalled()
+})
+
+it.each(['Escape', 'blur'])('discards a cached target and the empty drop on %s', (reason) => {
+  handlers.onConnectStart()
+  const event = reason === 'blur' ? new Event('blur') : Object.assign(new Event('keydown', { cancelable: true }), { key: 'Escape' })
+  window.dispatchEvent(event)
+  if (reason === 'Escape') expect(event.defaultPrevented).toBe(true)
+  expect(bodyClasses.has('is-drawing-link')).toBe(false)
+  expect(joined()).toEqual([])
+  expect(useUi.getState().quickAdd).toBeNull()
+  handlers.onConnectStart()
+  finish()
+  expect(joined()).toEqual([['api', 'db']])
 })

@@ -30,7 +30,6 @@ const flowMock = vi.hoisted(() => {
     },
     flow: {
       getZoom: () => zoom,
-      cancelConnection: (...args: unknown[]) => calls.push({ method: 'cancelConnection', args }),
       zoomTo: (level: number) => {
         zoom = level
         calls.push({ method: 'zoomTo', args: [level] })
@@ -257,8 +256,6 @@ describe('what a key does on the canvas', () => {
  * asked (`querySelector`, `getElementById`) is set per test.
  */
 const documentListeners = new Map<string, (event: object) => void>()
-/** The classes said on the body of the stand-in page, where `is-drawing-link` says a link is being drawn. */
-const bodyClasses = new Set<string>()
 const windowListeners = new Map<string, (event: object) => void>()
 const documentFinds: Record<string, object> = {}
 const elementsById: Record<string, object> = {}
@@ -328,16 +325,7 @@ globalThis.document = {
   querySelector: (selector: string) => documentFinds[selector] ?? null,
   getElementById: (id: string) => elementsById[id] ?? null,
   createElement: () => ({ click: () => undefined, remove: () => undefined }),
-  body: {
-    append: () => undefined,
-    // The classes on the body say whether a link is being drawn, so Escape can cancel it. The set
-    // they live in is the test's own, cleared with the rest of the page before each test.
-    classList: {
-      add: (name: string) => bodyClasses.add(name),
-      remove: (name: string) => bodyClasses.delete(name),
-      contains: (name: string) => bodyClasses.has(name),
-    },
-  },
+  body: { append: () => undefined },
   documentElement: {},
   fullscreenElement: null,
   activeElement: null,
@@ -528,7 +516,6 @@ describe('the keys, pressed into the app itself', () => {
     focused.length = 0
     blurred.length = 0
     flowMock.calls.length = 0
-    bodyClasses.clear()
     flowMock.setZoom(1)
     reactMock.cleanups.length = 0
     page.activeElement = null
@@ -1152,17 +1139,6 @@ describe('the keys, pressed into the app itself', () => {
       expect(useUi.getState().comparisonShown).toBeNull()
       expect(useUi.getState().stepId).toBeNull()
       expect(useUi.getState().recording).toBe(false)
-    })
-
-    it('a link being drawn is cancelled whole, and the selection stands', () => {
-      useUi.setState({ selected: { nodes: ['b2'], edges: [] } })
-      bodyClasses.add('is-drawing-link')
-      const marks = press('Escape')
-      expect(marks.prevented).toBe(true)
-      expect(marks.stopped).toBe(true)
-      expect(flowMock.calls).toContainEqual({ method: 'cancelConnection', args: [] })
-      expect(bodyClasses.has('is-drawing-link')).toBe(false)
-      expect(useUi.getState().selected).toEqual({ nodes: ['b2'], edges: [] })
     })
 
     it('an inline editor cancels its draft before the canvas clears the selection', () => {

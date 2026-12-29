@@ -61,7 +61,7 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
       .filter((candidate) => candidate.id !== joinsId && canJoin(model, joinsId, candidate.id) && candidate.name.toLowerCase().includes(wanted))
       .toSorted((a, b) => (a.name.toLowerCase().startsWith(wanted) ? 0 : 1) - (b.name.toLowerCase().startsWith(wanted) ? 0 : 1) || a.name.localeCompare(b.name))
   }, [model, joinsId, query])
-  const [active, setActive] = useState(request.askExisting ? 0 : existing.length)
+  const [active, setActive] = useState<number | null>(null)
   const [height, setHeight] = useState(0)
   const [dragging, setDragging] = useState(false)
   const [browsing, setBrowsing] = useState(false)
@@ -77,17 +77,17 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
   // the drawing's own blocks, since joining one of them is what it asked about; every other opening
   // keeps the palette first, so Enter still adds a block.
   const whole = existing.length + matches.length
-  const safeActive = whole === 0 ? 0 : Math.min(active, whole - 1)
+  const safeActive = whole === 0 ? 0 : Math.min(active ?? (request.askExisting || !matches.length ? 0 : existing.length), whole - 1)
   const activeOptionId = whole > 0 ? (safeActive < existing.length ? `quick-add-existing-${safeActive}` : `quick-add-option-${safeActive - existing.length}`) : undefined
 
   // The box is as tall as its list, so it is measured again whenever the list, mode, or note changes,
   // before anything is painted.
-  useLayoutEffect(() => setHeight(root.current?.offsetHeight ?? 0), [matches, joins, browsing])
+  useLayoutEffect(() => setHeight(root.current?.offsetHeight ?? 0), [matches, existing, joins, browsing])
 
   useEffect(() => {
     if (!activeOptionId) return
     listRef.current?.querySelector<HTMLElement>(`#${activeOptionId}`)?.scrollIntoView?.({ block: 'nearest' })
-  }, [activeOptionId, matches.length])
+  }, [activeOptionId, matches.length, existing.length])
 
   useEffect(() => {
     return () => {
@@ -197,7 +197,8 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
   // The block the box was opened from is joined to the one chosen. Nothing is said when the two are
   // joined already: the store has said so, and the box stays for another choice.
   const joinExisting = (blockId: string) => {
-    const id = useDiagram.getState().addConnection(joinsId ?? '', blockId)
+    if (!joinsId) return
+    const id = useDiagram.getState().addConnection(joinsId, blockId)
     if (id === undefined) return
     useUi.getState().setFlashEdge(id)
     close()
@@ -206,10 +207,10 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'ArrowDown') {
       event.preventDefault()
-      setActive((index) => Math.min(Math.min(index, Math.max(whole - 1, 0)) + 1, Math.max(whole - 1, 0)))
+      setActive(Math.min(safeActive + 1, Math.max(whole - 1, 0)))
     } else if (event.key === 'ArrowUp') {
       event.preventDefault()
-      setActive((index) => Math.max(Math.min(index, Math.max(whole - 1, 0)) - 1, 0))
+      setActive(Math.max(safeActive - 1, 0))
     } else if (event.key === 'Home' && query === '' && whole > 0) {
       event.preventDefault()
       setActive(0)
@@ -282,7 +283,7 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
           type="text"
           role="combobox"
           aria-autocomplete="list"
-          aria-expanded={matches.length > 0}
+          aria-expanded={whole > 0}
           aria-controls="quick-add-list"
           aria-activedescendant={activeOptionId}
           value={query}
@@ -290,7 +291,7 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
           aria-label={t('quickAdd.searchLabel')}
           onChange={(event) => {
             setQuery(event.target.value)
-            setActive(request.askExisting ? 0 : existing.length)
+            setActive(null)
           }}
           onKeyDown={onKeyDown}
         />
