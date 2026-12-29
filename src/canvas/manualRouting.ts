@@ -163,7 +163,8 @@ export function orthogonalPath(a: Anchor, b: Anchor, fromBox?: Box, toBox?: Box)
 
   const candidates: Point[][] = []
   const propose = (raw: Point[]) => {
-    const clean = simplifyWaypoints(raw)
+    // Use near-exact collinearity so short adaptive stubs in tight gaps never collapse into diagonals.
+    const clean = simplifyWaypoints(raw, 0.01)
     if (clean.length >= 2) candidates.push(clean)
   }
 

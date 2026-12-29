@@ -197,17 +197,31 @@ describe('routing with manual edgeLayout', () => {
     }
   })
 
-  it('clears both endpoint blocks across all 16 side pairs even with a narrow 20px gap', () => {
+  it('clears both endpoint blocks across all 16 side pairs even with a narrow 20px or 8px gap, preserving exact orthogonality and entry direction', () => {
     const sides = ['top', 'right', 'bottom', 'left'] as const
     const aBox = { x: 0, y: 0, w: 160, h: 100 }
-    const bBox = { x: 180, y: 0, w: 160, h: 100 }
-    for (const fromSide of sides) {
-      for (const toSide of sides) {
-        let m = model([node('a', 'service'), node('b', 'service')], [edge('a', 'b', {}, 'ab')])
-        m.layout = { a: aBox, b: bBox }
-        m = setEdgeLayout(m, 'ab', { from: { side: fromSide, offset: 0.5 }, to: { side: toSide, offset: 0.5 } })
-        const pts = routesOf(m).get('ab')!.points
-        expect(pathClearsBoxes(pts, [aBox, bBox]), `${fromSide} -> ${toSide}`).toBe(true)
+    for (const gap of [20, 8]) {
+      const bBox = { x: 160 + gap, y: 0, w: 160, h: 100 }
+      for (const fromSide of sides) {
+        for (const toSide of sides) {
+          let m = model([node('a', 'service'), node('b', 'service')], [edge('a', 'b', {}, 'ab')])
+          m.layout = { a: aBox, b: bBox }
+          m = setEdgeLayout(m, 'ab', { from: { side: fromSide, offset: 0.5 }, to: { side: toSide, offset: 0.5 } })
+          const pts = routesOf(m).get('ab')!.points
+          expect(pathClearsBoxes(pts, [aBox, bBox]), `gap=${gap} ${fromSide} -> ${toSide}`).toBe(true)
+          for (let i = 1; i < pts.length; i++) {
+            const p0 = pts[i - 1]!
+            const p1 = pts[i]!
+            expect(Math.abs(p0.x - p1.x) < 0.01 || Math.abs(p0.y - p1.y) < 0.01, `axis-aligned gap=${gap} ${fromSide} -> ${toSide}`).toBe(true)
+          }
+          // Check entry direction approaches target block from outside.
+          const end = pts.at(-1)!
+          const prev = pts.at(-2)!
+          if (toSide === 'left') expect(prev.x).toBeLessThan(end.x)
+          if (toSide === 'right') expect(prev.x).toBeGreaterThan(end.x)
+          if (toSide === 'top') expect(prev.y).toBeLessThan(end.y)
+          if (toSide === 'bottom') expect(prev.y).toBeGreaterThan(end.y)
+        }
       }
     }
   })
