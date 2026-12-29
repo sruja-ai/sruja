@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { bindingFor, withBindings } from '../../src/testing/decisionBindingsFixture.ts'
 import { edge, model, node } from '../../src/testing/fixtures.ts'
-import { applyPatch, changedBetween, isPatch, PATCH_VERSION } from './proposal.ts'
+import { applyPatch, changedBetween, isPatch, OperationError, PATCH_VERSION } from './proposal.ts'
 
 const base = model(
   [node('caller', 'service', { instances: 2 }), node('svc', 'service', { instances: 2 }), node('db', 'database', { replicas: 2 })],
@@ -78,6 +79,19 @@ describe('a proposal patch', () => {
 
   it('refuses a second block with an id already used', () => {
     expect(() => applyPatch(base, patch([{ op: 'add', target: 'block', value: { id: 'svc', type: 'service', name: 'Again' } }]))).toThrow(/already used/)
+  })
+
+  it('an added block cannot take the id a decision binding still names', () => {
+    // The database is gone from the drawing, but a binding still names its id: a new block under it would silently become what the check guards.
+    const bound = withBindings(model([node('svc-payments', 'service')], []), [bindingFor({ serviceId: 'svc-payments', databaseId: 'db-gone' })])
+    const attempt = () => applyPatch(bound, patch([{ op: 'add', target: 'block', value: { id: 'db-gone', type: 'database', name: 'Payments DB' } }]))
+    expect(attempt).toThrow(/"db-gone" is already used or still referred to/)
+    expect(() => attempt()).toThrow(OperationError)
+    try {
+      attempt()
+    } catch (error) {
+      expect((error as OperationError).reason).toBe('duplicate_id')
+    }
   })
 
   it('refuses an add without what a block or connection needs', () => {

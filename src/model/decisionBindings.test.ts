@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest'
+import { core } from '../packs/core/manifest.ts'
+import { LEDGER_DB, PAYMENTS, PAYMENTS_DB, bindingFor, paymentsDrawing, withBindings } from '../testing/decisionBindingsFixture.ts'
+import { bindDecision, boundElementIds, readDecisionBindings, unbindDecision } from './decisionBindings.ts'
+import { parseModel } from './validate.ts'
+
+/*
+ * The decision bindings a drawing keeps (#1124): a list at the top of the file, read through this
+ * one place. What does not read stays in the file and is said here, so a check is never cleared by
+ * a record this version does not understand.
+ */
+
+describe('reading the decision bindings of a diagram', () => {
+  it('reads version-1 records and leaves other versions and shapes unread', () => {
+    const readable = bindingFor()
+    const later = bindingFor({ decisionId: 'd9', databaseId: LEDGER_DB })
+    expect(readDecisionBindings([readable, { ...later, version: 2 }, 'words', { decisionId: 'd2' }, null])).toEqual({
+      bindings: [readable],
+      unread: [
+        { at: 1, reason: 'unsupported-binding-version', version: 2 },
+        { at: 2, reason: 'malformed-record' },
+        { at: 3, reason: 'malformed-record' },
+        { at: 4, reason: 'malformed-record' },
+      ],
+    })
+  })
+
+  it('keeps what it cannot read', () => {
+    expect(readDecisionBindings({})).toEqual({ bindings: [], unread: [{ at: 0, reason: 'malformed-record' }] })
+    expect(readDecisionBindings('x')).toEqual({ bindings: [], unread: [{ at: 0, reason: 'malformed-record' }] })
+    expect(readDecisionBindings([])).toEqual({ bindings: [], unread: [] })
+    expect(readDecisionBindings(undefined)).toEqual({ bindings: [], unread: [] })
+    expect(readDecisionBindings(null)).toEqual({ bindings: [], unread: [] })
+  })
+
+  it('a second record for one decision', () => {
+    const first = bindingFor()
+    const second = bindingFor({ databaseId: LEDGER_DB })
+    expect(readDecisionBindings([first, second])).toEqual({ bindings: [first], unread: [{ at: 1, reason: 'duplicate-record' }] })
+  })
+})
+
+describe('binding a decision', () => {
+  it('replaces the record of the same decision and otherwise appends', () => {
+    const drawing = paymentsDrawing()
+    expect(drawing.decisionBindings).toBeUndefined()
+
+    const once = bindDecision(drawing, bindingFor())
+    expect(once.decisionBindings).toEqual([bindingFor()])
+
+    const moved = bindDecision(once, bindingFor({ databaseId: LEDGER_DB }))
+    expect(moved.decisionBindings).toEqual([bindingFor({ databaseId: LEDGER_DB })])
+
+    const other = bindDecision(moved, bindingFor({ decisionId: 'd2' }))
+    expect(other.decisionBindings).toEqual([bindingFor({ databaseId: LEDGER_DB }), bindingFor({ decisionId: 'd2' })])
+    expect(drawing.decisionBindings).toBeUndefined()
+  })
+
+  it('unbind removes the record and drops an empty list', () => {
+    const drawing = paymentsDrawing()
+    const bound = bindDecision(drawing, bindingFor())
+    const unbound = unbindDecision(bound, 'd1')
+    expect('decisionBindings' in unbound).toBe(false)
+    expect(unbindDecision(drawing, 'd1')).toBe(drawing)
+  })
+
+  it('boundElementIds names the service and database of readable records only', () => {
+    const future = { ...bindingFor({ decisionId: 'd9', serviceId: 'svc-x', databaseId: 'db-y' }), version: 2 }
+    expect(boundElementIds(withBindings(paymentsDrawing(), [bindingFor(), future, 'words']))).toEqual([PAYMENTS, PAYMENTS_DB])
+    expect(boundElementIds(paymentsDrawing())).toEqual([])
+  })
+})
+
+describe('the decision bindings of a file', () => {
+  const opened = async (file: unknown) => {
+    const read = await parseModel(JSON.parse(JSON.stringify(file)), [core])
+    if (!read.ok) throw new Error(read.errors.join('; '))
+    return read
+  }
+
+  it('opens, keeps the list as written and says nothing about it', async () => {
+    const records = [bindingFor(), { ...bindingFor({ decisionId: 'd9' }), version: 2 }, 'words']
+    const read = await opened(withBindings(paymentsDrawing(), records))
+    expect(read.model.decisionBindings).toEqual(records)
+    expect(read.warnings.filter((warning) => /decisionBindings/i.test(warning))).toEqual([])
+    // Saved again and reopened: the same list, still as written.
+    const again = await opened(read.model)
+    expect(again.model.decisionBindings).toEqual(records)
+  })
+
+  it('opens an older file that has no list as it did before', async () => {
+    const read = await opened(paymentsDrawing())
+    expect(read.model.decisionBindings).toBeUndefined()
+  })
+})
