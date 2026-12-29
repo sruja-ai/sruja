@@ -69,6 +69,7 @@ const nodeTypes = { block: BlockNode, group: GroupNode, note: NoteNode }
 const edgeTypes = { flow: FlowEdge }
 const SnapGuides = lazyPart(() => import('./SnapGuides.tsx').then((part) => ({ default: part.SnapGuides })))
 const SelectionBar = lazyPart(() => import('./SelectionBar.tsx').then((part) => ({ default: part.SelectionBar })))
+const DecisionReturnSync = lazyPart(() => import('./edges/DecisionMarkerButton.tsx').then((part) => ({ default: part.DecisionReturnSync })))
 
 export type CanvasProps = {
   /** Where the view was left last time, if it was saved. */
@@ -90,11 +91,8 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const draggingType = useUi((state) => state.dragging)
   const tool = useUi((state) => state.tool)
   const focusRequest = useUi((state) => state.focusRequest)
-  const nodesInitialized = useNodesInitialized()
-  const recording = useUi((state) => state.recording)
-  const viewOnly = useUi((state) => state.viewOnly)
-  const presenting = useUi((state) => state.presenting)
-  const legendShown = useUi((state) => state.legendShown)
+  const nodesInitialized = useNodesInitialized(), recording = useUi((state) => state.recording), viewOnly = useUi((state) => state.viewOnly)
+  const presenting = useUi((state) => state.presenting), legendShown = useUi((state) => state.legendShown)
   const miniMapShown = useUi((state) => state.miniMapShown), hasSnapGuides = useUi((state) => state.snapGuides.length > 0), hasSelection = useUi((state) => state.selected.nodes.length > 0 || state.selected.edges.length > 0)
   const highContrast = useHighContrast()
   const flow = useReactFlow()
@@ -381,7 +379,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       {recording && <RecordingBanner />}
       {comparisonShown && <ComparisonBanner shown={comparisonShown} marks={comparison} />}
       {/* The questions of a badge are listed beside it, over everything on the canvas. A talk shows the diagram and nothing else. */}
-      {!presenting && <QuestionTip />}
+      {!presenting && <QuestionTip />}{!presenting && Boolean(model.decisionBindings) && <Suspense fallback={null}><DecisionReturnSync flow={flow} /></Suspense>}
       {/* What the tool in use does next, floating over the canvas: the line under it keeps its one row. */}
       {presenting ? null : <ToolHint />}
       {/* A first fit stopped by the readable floor says so, and offers the whole drawing. A talk shows the diagram and nothing else. */}

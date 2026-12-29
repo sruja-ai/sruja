@@ -42,8 +42,10 @@ export function DecisionCheckCoveragePart({
   return (
     <section className="decision-check" aria-label="Decision checks">
       <p className="decision-check__summary">
+        {check.standing === 'holds' && 'No conflict in this drawing · '}
         {count(check.records, 'decision', 'decisions')} checked against the drawing · {count(check.checked, 'connection', 'connections')} checked
-        {unreadConnections > 0 && ` · ${count(unreadConnections, 'connection', 'connections')} could not be read`} · code is not checked
+        {unreadConnections > 0 && ` · ${count(unreadConnections, 'connection', 'connections')} could not be read`}
+        {check.standing === 'holds' ? ' · code unverified' : ' · code is not checked'}
       </p>
       {unsettled.length > 0 && (
         <ul className="decision-check__unresolved" aria-label={count(unsettled.length, 'unresolved decision check', 'unresolved decision checks')}>
