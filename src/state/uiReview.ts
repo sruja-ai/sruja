@@ -131,9 +131,10 @@ export type ReviewSlice = {
   leaveMarker: (block: string) => void
   /**
    * Shows the review at what a badge on the canvas is about, as `showReview` shows it, and picks that block or connection
-   * out with the tab kept. The cards it stands for are opened and marked.
+   * out with the tab kept. The cards it stands for are opened and marked. Use `openPanel: false` to keep a compact
+   * review drawer closed while highlighting the target on the diagram.
    */
-  showQuestions: (target: BadgeTarget, keys: readonly string[], byKeys?: boolean) => void
+  showQuestions: (target: BadgeTarget, keys: readonly string[], byKeys?: boolean, options?: { openPanel?: boolean }) => void
 }
 
 export const createReviewSlice: StateCreator<UiState, [], [], ReviewSlice> = (set) => ({
@@ -175,16 +176,23 @@ export const createReviewSlice: StateCreator<UiState, [], [], ReviewSlice> = (se
   leaveBadge: (target) => set((state) => ({ questionTip: state.questionTip?.target === target ? null : state.questionTip })),
   restOnMarker: (peekBlock) => set({ peekBlock }),
   leaveMarker: (block) => set((state) => ({ peekBlock: state.peekBlock === block ? null : state.peekBlock })),
-  showQuestions: (target, keys, byKeys = false) =>
-    set((state) => ({
-      panelOpen: true,
-      ...rememberMarks(true),
-      reviewMarksFromLink: false,
-      tab: 'review',
-      panelsChosen: state.panelOpen ? state.panelsChosen : { ...state.panelsChosen, panel: true },
-      selected: { nodes: 'node' in target ? [target.node] : [], edges: 'edge' in target ? [target.edge] : [] },
-      reviewOpen: [...state.reviewOpen, ...keys.filter((key) => !state.reviewOpen.includes(key))],
-      reviewFocus: { target: 'node' in target ? target.node : target.edge, keys: [...keys], byKeys, at: Date.now() },
-      toasts: toastsWhileInspecting(state.toasts),
-    })),
+  showQuestions: (target, keys, byKeys = false, options) =>
+    set((state) => {
+      const openPanel = options?.openPanel ?? true
+      const picked = { nodes: 'node' in target ? [target.node] : [], edges: 'edge' in target ? [target.edge] : [] }
+      const clearPreviews = !openPanel && state.presenting === null && !state.recording
+      return {
+        panelOpen: openPanel,
+        ...rememberMarks(true),
+        reviewMarksFromLink: false,
+        tab: 'review',
+        panelsChosen: openPanel && !state.panelOpen ? { ...state.panelsChosen, panel: true } : state.panelsChosen,
+        selected: picked,
+        ...(!openPanel ? { reviewSelection: picked } : {}),
+        ...(clearPreviews ? { stepId: null, layerFocus: null } : {}),
+        reviewOpen: [...state.reviewOpen, ...keys.filter((key) => !state.reviewOpen.includes(key))],
+        reviewFocus: { target: 'node' in target ? target.node : target.edge, keys: [...keys], byKeys, at: Date.now() },
+        toasts: toastsWhileInspecting(state.toasts),
+      }
+    }),
 })
