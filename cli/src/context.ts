@@ -7,6 +7,7 @@ import {
   unconfirmedFactsOf,
   type AcceptedDecisionRecord,
 } from '../../src/io/agentContext.ts'
+import { impactOf } from '../../src/io/impact.ts'
 import { resolveOpens } from '../../src/io/migrate.ts'
 import { parseDrawingValue } from '../../src/io/parseDrawing.ts'
 import { DEFAULT_VIEWPORT, type StoredDiagram } from '../../src/io/storage.ts'
@@ -220,17 +221,43 @@ function* overview(drawings: StoredDiagram[], registry: Registry) {
   }
 }
 
+function* impactItems(drawings: StoredDiagram[], home: StoredDiagram, id: string) {
+  const members = drawings.filter(d => d.systemId === home.systemId)
+  // The engine builds all shortest paths and cycles before we can paginate them.
+  const keys = new Set<string>()
+  let edges = 0
+  for (const drawing of members) {
+    edges += drawing.model.edges.length
+    if (keys.size + drawing.model.nodes.length > 256 || edges > 512) {
+      throw new InputError('impact supports up to 256 blocks and 512 connections per system; use component for direct neighbors')
+    }
+    for (const node of drawing.model.nodes) {
+      const key = drawing.id + ':' + node.id
+      if (keys.has(key)) throw new InputError('ambiguous diagram and block key for impact')
+      keys.add(key)
+    }
+  }
+  const result = impactOf(members, home.id, id)
+  yield { kind: 'impact-scope', scope: 'system-in-file', system: home.systemId, diagram: home.id, id }
+  for (const { diagramId, from } of result.missing) yield { kind: 'impact-missing', diagramId, from }
+  for (const names of result.cycles) yield { kind: 'impact-cycle', names }
+  for (const { steps } of result.dependents) yield { kind: 'dependent-path', steps }
+  for (const { steps } of result.dependencies) yield { kind: 'dependency-path', steps }
+}
+
 /** A scope selects exact IDs. Duplicate component or journey IDs need their diagram as well. */
 function select(drawings: StoredDiagram[], args: ContextArgs, registry: Registry) {
   const scope = drawings.filter(d => (!args.system || d.systemId === args.system) && (!args.diagram || d.id === args.diagram))
   if (!scope.length) throw new InputError('unknown system or diagram ID')
-  if (!args.component && !args.flow) return args.links ? contextLinks(scope, args.links) : overview(scope, registry)
+  const componentId = args.component ?? args.impact
+  if (!componentId && !args.flow) return args.links ? contextLinks(scope, args.links) : overview(scope, registry)
   const matches = scope.filter(d => args.flow
     ? flowsOf(d.model).some(flow => flow.id === args.flow)
-    : d.model.nodes.some(node => node.id === args.component))
+    : d.model.nodes.some(node => node.id === componentId))
   const [home] = matches
   if (!home) throw new InputError('unknown component or flow ID in this scope')
   if (matches.length > 1) throw new InputError('ambiguous ID, specify a diagram from: ' + matches.map(d => d.id).join(', '))
+  if (args.impact) return impactItems(drawings, home, args.impact)
   if (args.flow) {
     // Keep authored step references, but resolve their targets only in the flow's own system.
     const members = drawings.filter(d => d.systemId === home.systemId)
@@ -317,7 +344,7 @@ export async function systemContext(args: ContextArgs, registry: Registry) {
   }
   return {
     version: 1, trust: TRUST, revision: file.revision,
-    view: args.links ? 'links' : args.flow ? 'authored-flow' : args.component ? 'derived-neighborhood' : 'overview',
+    view: args.impact ? 'derived-impact' : args.links ? 'links' : args.flow ? 'authored-flow' : args.component ? 'derived-neighborhood' : 'overview',
     ...page(withWarnings(), args.offset ?? 0),
   }
 }

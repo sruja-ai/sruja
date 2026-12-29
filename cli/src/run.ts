@@ -59,7 +59,7 @@ Usage:
   sruja freshness [--json] [--gate] <file...>  What changed since the saved review in each file;
                                     --gate exits 1 when one has changed since it was reviewed
   sruja handoff [--json] <base> <task> <current>  Check proposal progress without applying it
-  sruja context [--json] <file> [--system ID] [--diagram ID] [--component ID | --flow ID]
+  sruja context [--json] <file> [--system ID] [--diagram ID] [--component ID | --flow ID | --impact ID]
                 [--links all|URL] [--offset N --revision SHA]  Read system context as JSON
   sruja library [--json] <library> [<diagram>]  Check a block library, or preview adding it to a
                                     diagram; exits 1 when it cannot be added, and writes nothing
