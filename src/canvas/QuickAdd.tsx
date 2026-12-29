@@ -14,7 +14,7 @@ import { startSizeOf } from '../model/blockText.ts'
 import { defaultFrameSpot } from './defaultFrameSpot.ts'
 import { besideBlock, clearAt } from '../model/overlaps.ts'
 import { iconOf, paletteEntry, searchPalette, suggestionsFor } from '../packs/resolve.ts'
-import { useCatalogueHeight, useQuickAddPointer } from './useQuickAddPointer.ts'
+import { usePopupHeight, useQuickAddPointer } from './useQuickAddPointer.ts'
 import { centreOfView, showAdded } from './focus.ts'
 import { useT } from '../i18n/useT.ts'
 import { useDiagram } from '../state/store.ts'
@@ -62,7 +62,8 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
   const [naming, setNaming] = useState(!!request.sketch)
   const [returnToName, setReturnToName] = useState(false)
   const [draft, setDraft] = useState(request.sketch ? request.query : '')
-  const [kind, setKind] = useState(request.droppedType ?? 'unclassified')
+  const [selectedKind, setKind] = useState(request.droppedType)
+  const kind = selectedKind ?? 'unclassified'
   const [query, setQuery] = useState(request.sketch ? '' : request.query)
   const filter = naming ? draft : query
   // The blocks already on the drawing that this one may join, best name match first. A note is not offered, and the
@@ -97,7 +98,7 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
   // before anything is painted.
   useLayoutEffect(() => setHeight(root.current?.offsetHeight ?? 0), [matches, existing, joins, browsing, naming, kind])
 
-  useCatalogueHeight(root, browsing, setHeight)
+  usePopupHeight(root, naming ? 'name' : browsing ? 'browse' : null, setHeight)
 
   useEffect(() => {
     if (!activeOptionId) return
@@ -188,7 +189,7 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
 
   const nameNewBlock = () => {
     setDraft(query)
-    setKind('unclassified')
+    setKind(undefined)
     setNaming(true)
   }
 
@@ -236,6 +237,7 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
     const label = kind === 'unclassified' ? t('quickAdd.chooseType') : paletteEntry(packs, kind)?.label ?? kind
     return (
       <QuickAddName root={root} position={{ left, top }} label={label} draft={draft} joins={joins}
+        acceptType={selectedKind ? undefined : setKind}
         existing={existing} setDraft={setDraft} place={name => place(kind, name)} joinExisting={joinExisting}
         dismiss={dismiss} pickType={() => {
           setQuery('')

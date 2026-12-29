@@ -1,3 +1,4 @@
+import { TypeHints } from './TypeHints.tsx'
 import { useT } from '../i18n/useT.ts'
 import { useRef, useState } from 'react'
 import { planBlockTypeChange, supportsTypeChange } from '../model/changeBlockType.ts'
@@ -56,6 +57,12 @@ export function ChangeBlockType({ node }: { node: ModelNode }) {
               ))}
             </select>
           </label>
+          {unclassified && type === null && (
+            <TypeHints name={node.name} nodeId={node.id} choose={selected => {
+              setType(selected)
+              picker.current?.focus()
+            }} />
+          )}
           <div role="status">
             {plan && plan.removed.length > 0 && (
               <p className="form__notice is-warning">These settings and their evidence will be removed — {plan.removed.join(', ')}.</p>

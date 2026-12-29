@@ -83,13 +83,14 @@ export function useQuickAddPointer(joinsId: string | undefined, draft: string, s
   return { dragging, carryName, onDragStart, onDragEnd, onListMouseDown, onOptionPointerMove, onPaletteDragState }
 }
 
-/** Keep the popup inside the viewport when the full catalogue loads or resizes. */
-export function useCatalogueHeight(root: RefObject<HTMLDivElement | null>, browsing: boolean, setHeight: (height: number) => void) {
+/** Keep the popup inside the viewport when suggestions or the full catalogue load. */
+export function usePopupHeight(root: RefObject<HTMLDivElement | null>, mode: 'name' | 'browse' | null, setHeight: (height: number) => void) {
   useLayoutEffect(() => {
+    // Browse and name each mount their own element, so switching between them must reattach.
     const box = root.current
-    if (!browsing || !box) return
+    if (!mode || !box) return
     const observer = new ResizeObserver(() => setHeight(box.offsetHeight))
     observer.observe(box)
     return () => observer.disconnect()
-  }, [browsing, root, setHeight])
+  }, [mode, root, setHeight])
 }
