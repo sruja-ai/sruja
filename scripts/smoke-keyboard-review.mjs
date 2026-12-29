@@ -111,8 +111,12 @@ export async function checkKeyboardReview(browser, url) {
       await page.locator('#quick-add-name:focus').waitFor()
       await press('Escape')
       await page.locator('#empty-add-block:focus').waitFor()
-      // Starting a diagram of your own puts the walkthrough's offer away for good, so its button leaves the sample route.
+      // Starting a diagram of your own puts the walkthrough's offer away for good, so its button leaves the sample route,
+      // and the caption above the unguided sample no longer promises a guided one.
       assert.equal(await button('Take the walkthrough').count(), 0)
+      const caption = await page.locator('.canvas-empty__sample-caption').innerText()
+      assert(!caption.includes('New to Sruja?'), `${width}px: the caption still offers the walkthrough: ${caption}`)
+      assert(caption.includes('Orders example'), `${width}px: the caption no longer names the sample: ${caption}`)
       await press(tab)
       await reach(button('Describe your system'), 'Describe your system', 0)
       await press(tab)
