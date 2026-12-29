@@ -44,7 +44,7 @@ If you work with coding agents, [give each agent a separate worktree](AGENTS.md#
 
 - For prose alone, read the changed text, check links and run `git diff --check` against the base.
 - For a bounded code change, add or update a regression test, run the affected tests and lint the changed files. Exercise the changed command or UI flow. For CI edits, lint the workflow and test its triggers and gates.
-- For shared contracts, storage, authorization, publishing, broad changes or uncertain impact, run `npm run check` and relevant integration checks. Run `npm run budget` after building when bundle size could change.
+- For shared contracts, storage, authorization, publishing, broad changes or uncertain impact, run `npm run check` and relevant integration checks. Run `npm run budget` and `npm run budget:editor` after building when bundle size could change.
 
 Open a PR for CI feedback. PRs run the build, both coverage gates and the Firestore tests. The Chromium browser tests run after the merge, and the site is only published when they pass. PRs that only edit `docs/testing-tips.md`, `CLAUDE.md` or `CONTRIBUTING.md` get lighter checks.
 
@@ -96,6 +96,7 @@ These write or check files a visitor never needs. The [README](README.md#run-it)
 | --- | --- |
 | `npm run schema` | Write `src/model/schema.json` again after a change to the core pack. |
 | `npm run icons` | Write `public/favicon.ico` and the phone's icon again, from the two drawings of the mark in `public/`: `favicon.svg`, and `favicon-16.svg` for 16 pixels. |
+| `npm run budget:editor` | Open a fresh editor in Chromium and cap first-party JS and CSS through idle at 520,000 gzip bytes. Run after building. Use `BUDGET_BROWSER=chrome` for installed Chrome. Only Export, Custom blocks and Import preload among the optional sheets. |
 | `npm run budget` | Hold the build in `dist/` to the byte budgets in `scripts/bundle-budget.json` — today's entry-chunk sizes plus ~15% headroom, and over it the run fails. Lazy-loaded elkjs sits under a warn-only budget: reported, never failed. CI runs it on the build its check made. |
 
 ## Adding a pack

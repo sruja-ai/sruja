@@ -162,6 +162,11 @@ jobs:
           echo "BUDGET_BASELINE=$base/dist" >> "$GITHUB_ENV"
       - if: env.DOCS_ONLY != 'true'
         run: npm run budget
+      # Use Chrome already installed on the Ubuntu runner for this one cold navigation.
+      - if: env.DOCS_ONLY != 'true'
+        run: npm run budget:editor
+        env:
+          BUDGET_BROWSER: chrome
       - if: env.DOCS_ONLY != 'true' && github.event_name == 'pull_request'
         name: Check startup size with team features enabled
         env: *site-build
@@ -172,6 +177,7 @@ jobs:
           (cd "$base" && node_modules/.bin/vite build --logLevel error --outDir dist-team)
           node_modules/.bin/vite build --logLevel error --outDir "$out"
           BUDGET_BASELINE="$base/dist-team" node scripts/bundle-budget.mjs "$out"
+          BUDGET_BROWSER=chrome node scripts/editor-budget.mjs "$out"
       # Each scope must reach 80% aggregate branch coverage (issue #322, OpenSSF). The coverage
       # artifact keeps both JSON summaries. The service's emulator-gated suites skip themselves
       # here because this job runs no emulator, so those branches count as untouched.

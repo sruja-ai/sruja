@@ -39,6 +39,7 @@
     "bench": "node scripts/benchmark-review.ts",
     "bench:canvas": "node scripts/benchmark-canvas.mjs",
     "lines": "node scripts/line-count.mjs",
+    "budget:editor": "node scripts/editor-budget.mjs",
     "budget": "node scripts/bundle-budget.mjs",
     "smoke:webkit": "node scripts/smoke-webkit.mjs",
     "smoke:chromium": "SMOKE_BROWSER=chromium node scripts/smoke-webkit.mjs",

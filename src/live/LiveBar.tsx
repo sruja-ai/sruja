@@ -12,7 +12,7 @@ import type { Model } from '../model/types.ts'
 import { signedInAs, useAccount } from '../state/account.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
-import { hasPublishBase, useTeamLinkRevision } from '../state/publishOffer.ts'
+import { hasPublishBase } from '../state/publishOffer.ts'
 import { bindOriginTo, originMadeAtOf, originOf, originTrustedHere, type Origin } from '../state/teamLinks.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from '../panels/Dialog.tsx'
@@ -65,7 +65,6 @@ async function offerFor(scope: Scope): Promise<Offer | null> {
 }
 
 export function LiveBar({ id }: { id: string }) {
-  useTeamLinkRevision()
   const { account } = useAccount()
   const who = signedInAs(account)
   const key = ownerOf(who)

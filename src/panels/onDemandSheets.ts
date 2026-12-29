@@ -2,21 +2,23 @@ import type { ComponentType } from 'react'
 import type { UiState } from '../state/ui.ts'
 
 /*
- * Sheets that are not part of the first load. Each is fetched once the page is idle, or when it is
- * opened before that. A sheet that stays open while something else is done belongs in App.tsx.
+ * Sheets that are not part of the first load. Fetch on open unless explicitly marked for idle loading.
+ * A sheet that stays open while something else is done belongs in App.tsx.
  */
 
 export type OnDemandSheet = {
   /** The title of the sheet, shown while it loads and in the message when it cannot be loaded. */
   name: string
+  /** Keep local tools available if the connection drops after startup. */
+  preload?: boolean
   load: () => Promise<ComponentType>
   isOpen: (ui: UiState) => boolean
   close: (ui: UiState) => void
 }
 
 export const ON_DEMAND_SHEETS: readonly OnDemandSheet[] = [
-  { name: 'Custom blocks', load: () => import('./CustomBlocksSheet.tsx').then((part) => part.CustomBlocksSheet), isOpen: (ui) => ui.customBlocks, close: (ui) => ui.setCustomBlocks(false) },
-  { name: 'Export', load: () => import('./ExportDialog.tsx').then(part => part.ExportDialog), isOpen: ui => ui.exporting, close: ui => ui.setExporting(false) },
+  { name: 'Custom blocks', preload: true, load: () => import('./CustomBlocksSheet.tsx').then((part) => part.CustomBlocksSheet), isOpen: (ui) => ui.customBlocks, close: (ui) => ui.setCustomBlocks(false) },
+  { name: 'Export', preload: true, load: () => import('./ExportDialog.tsx').then(part => part.ExportDialog), isOpen: ui => ui.exporting, close: ui => ui.setExporting(false) },
   {
     name: 'Share',
     load: () => import('./ShareDialog.tsx').then((part) => part.ShareDialog),
@@ -29,7 +31,7 @@ export const ON_DEMAND_SHEETS: readonly OnDemandSheet[] = [
   },
   { name: 'Check against a policy', load: () => import('./PolicySheet.tsx').then((part) => part.PolicySheet), isOpen: (ui) => Boolean(ui.checking), close: (ui) => ui.setChecking(false) },
   { name: 'Describe your system', load: () => import('./DescribeSheet.tsx').then((part) => part.DescribeSheet), isOpen: (ui) => ui.describing, close: (ui) => ui.setDescribing(false) },
-  { name: 'Import existing system', load: () => import('./ImportSheet.tsx').then((part) => part.ImportSheet), isOpen: (ui) => ui.importing, close: (ui) => ui.setImporting(false) },
+  { name: 'Import existing system', preload: true, load: () => import('./ImportSheet.tsx').then((part) => part.ImportSheet), isOpen: (ui) => ui.importing, close: (ui) => ui.setImporting(false) },
   { name: 'Import from Backstage', load: () => import('./BackstageSheet.tsx').then((part) => part.BackstageSheet), isOpen: (ui) => ui.backstage, close: (ui) => ui.setBackstage(false) },
   { name: 'System dossier', load: () => import('./DossierSheet.tsx').then((part) => part.DossierSheet), isOpen: (ui) => ui.dossier, close: (ui) => ui.setDossier(false) },
   { name: 'Needs attention', load: () => import('./NeedsAttention.tsx').then((part) => part.NeedsAttention), isOpen: (ui) => ui.needsAttention, close: (ui) => ui.setNeedsAttention(false) },
