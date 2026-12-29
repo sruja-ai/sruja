@@ -55,6 +55,8 @@ try {
     const button = name => page.getByRole('button', { name, exact: true })
     const open = async () => {
       await button('More').click()
+      const advanced = button('Advanced tools')
+      if (await advanced.getAttribute('aria-expanded') === 'false') await advanced.click()
       await page.getByRole('button', { name: /^Ask about this diagram/ }).click()
       await page.getByRole('dialog', { name: 'Ask about this diagram' }).waitFor()
     }
