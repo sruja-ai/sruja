@@ -234,6 +234,34 @@ describe('the offer of the walkthrough', () => {
     expect(useWalkthrough.getState().askedFor).toBe(false)
   })
 
+  // The homepage's one-change prompt has the bar while its diagram is on screen (#1273). Asked for by name, the offer takes
+  // its place: one bar, the one asked for.
+  it('takes the place of the homepage’s one-change prompt over its example when asked for from More', async () => {
+    await openExampleLink({ id: 'shared-document', present: false, review: true })
+    expect(panel.draw()).toContain('Set a 1.5 s timeout')
+
+    useUi.setState({ tips: true })
+    useWalkthrough.getState().ask()
+
+    const said = words(panel.draw())
+    expect(said).toContain('Take the walkthrough')
+    expect(said).toContain('Not now')
+    expect(said).not.toContain('Set a 1.5 s timeout')
+    expect(useWalkthrough.getState().quickReviewId).toBeNull()
+  })
+
+  // The prompt says nothing once its connection is gone, but it still held the bar: the offer asked for is shown all the same.
+  it('is offered over the homepage’s example once its connection is gone, when asked for from More', async () => {
+    await openExampleLink({ id: 'shared-document', present: false, review: true })
+    useDiagram.getState().removeElements([], ['save-edit'])
+    expect(panel.draw()).toBe('')
+
+    useUi.setState({ tips: true })
+    useWalkthrough.getState().ask()
+
+    expect(words(panel.draw())).toContain('Take the walkthrough')
+  })
+
   it('is not shown on a returning visit, nor while a talk is on', async () => {
     await openSample()
     expect(panel.draw()).toBe('')

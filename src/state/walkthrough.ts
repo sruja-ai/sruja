@@ -30,7 +30,7 @@ type WalkthroughState = {
   refuseSample: () => void
   /** Ends the walkthrough, wherever it is. */
   end: () => void
-  /** Notes that the walkthrough was asked for by name. */
+  /** Notes that the walkthrough was asked for by name, in place of the homepage's one-change prompt. */
   ask: () => void
   /** Notes the open diagram as one opened as a sample. */
   noteSample: (id: string) => void
@@ -54,6 +54,7 @@ export const useWalkthrough = create<WalkthroughState>()((set) => ({
     }),
   refuseSample: () => set({ sampleRefused: true }),
   end: () => set({ quickReviewId: null, at: null, sampleId: null, sampleRefused: false, askedFor: false }),
-  ask: () => set({ askedFor: true }),
+  // The homepage's one-change prompt gives way, since it has the bar while its diagram is on screen: the offer takes its place.
+  ask: () => set({ askedFor: true, quickReviewId: null }),
   noteSample: (id) => set({ openedSample: id }),
 }))
