@@ -68,7 +68,7 @@ export function WalkthroughBar() {
 
 /** The offer: what the walkthrough is, the way to take it, and the way to put it away for good. */
 function WalkthroughOffer({ refused, dismiss }: { refused: boolean; dismiss: (event?: MouseEvent<HTMLButtonElement>) => void }) {
-  // An empty canvas has "Try a review" as its one primary button, so this one is plain there.
+  // An empty canvas has "Import existing system" as its one primary button, so this one is plain there.
   const isCanvasEmpty = useDiagram((state) => state.model.nodes.length === 0)
   return (
     <>

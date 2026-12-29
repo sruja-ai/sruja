@@ -136,7 +136,7 @@ describe('the offer of the walkthrough', () => {
     expect(useWalkthrough.getState().at).toBeNull()
   })
 
-  it('is a plain button on an empty canvas, where Try a review is the primary one, and primary once blocks are drawn', async () => {
+  it('is a plain button on an empty canvas, where Import existing system is the primary one, and primary once blocks are drawn', async () => {
     useUi.setState({ tips: true })
     expect(panel.draw()).toContain('class="button walkthrough__action"')
 
