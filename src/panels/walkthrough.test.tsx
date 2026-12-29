@@ -18,6 +18,11 @@ import { TIPS } from './tips.ts'
 import { WalkthroughBar } from './WalkthroughBar.tsx'
 import { WALKTHROUGH_AWAY, WALKTHROUGH_REFUSED, showWalkthroughQuestion, showWalkthroughTimeoutField, walkthroughConnection, walkthroughQuestion, walkthroughStage, walkthroughWords } from './walkthrough.ts'
 
+// Static rendering needs the active step synchronously.
+vi.mock('./lazyPart.ts', async () => {
+  const { WalkthroughStep: step } = await import('./WalkthroughStep.tsx')
+  return { lazyPart: () => step }
+})
 vi.mock('react/jsx-dev-runtime', { spy: true })
 // The bar is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
