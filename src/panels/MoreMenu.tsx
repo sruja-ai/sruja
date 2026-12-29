@@ -79,9 +79,11 @@ export function MoreMenu() {
       )}
     </Popover>
     {OpenRouter && asking && createPortal(
-      <Dialog title={ASK} onClose={() => setAsking(false)}>
-        <Suspense fallback={<p role="status">Loading…</p>}><OpenRouter onClose={() => setAsking(false)} /></Suspense>
-      </Dialog>, document.body)}
+      <div className="open-router-dialog">
+        <Dialog title={ASK} onClose={() => setAsking(false)}>
+          <Suspense fallback={<p role="status">Loading…</p>}><OpenRouter onClose={() => setAsking(false)} /></Suspense>
+        </Dialog>
+      </div>, document.body)}
   </>
 }
 
