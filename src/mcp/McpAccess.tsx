@@ -1,4 +1,5 @@
 import { Decisions, LinkOptions, ReaderAccess, RelatedDiagrams } from './DiagramAccess.tsx'
+import { WorkspacePolicy } from './WorkspacePolicy.tsx'
 import { TemporaryAccess } from './TemporaryAccess.tsx'
 import { PrivateDraft, TemporaryDraft, SampleDraft, type OpenDraft } from './DraftPreview.tsx'
 import { useEffect, useState } from 'react'
@@ -65,6 +66,7 @@ function Account({ user, auth, approval, deny, lock }: AccountProps) {
   const [disconnected, setDisconnected] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
+  const [policyRefresh, setPolicyRefresh] = useState(0)
 
   useEffect(() => {
     const session = new AbortController()
@@ -142,6 +144,23 @@ function Account({ user, auth, approval, deny, lock }: AccountProps) {
     }
   }
 
+  const reloadChoices = () => {
+    if (!api) return
+    void api.choices().then(result => {
+      setSnapshot(undefined)
+      resetSelection()
+      setLink('')
+      setProblem('')
+      setChoices(result)
+      setPolicyRefresh(value => value + 1)
+    }, error => {
+      if (error instanceof Error && error.name === 'AbortError') return
+      setProblem(error instanceof SignInNeeded
+        ? 'Your session expired. Sign out and sign in again.'
+        : 'Could not refresh access status. Reload the page to check.')
+    })
+  }
+
   const selected = snapshot?.diagrams.find(item => item.id === diagram)
   return (
     <section>
@@ -163,7 +182,8 @@ function Account({ user, auth, approval, deny, lock }: AccountProps) {
       {choices?.teamAccess === 'off' && <p>Your Workspace disables team diagrams for AI tools. You can still create private drafts or connect eligible personal diagrams.</p>}
       {choices?.teamAccess === 'owners' && <p>Your Workspace allows only owners to connect team diagrams.</p>}
       {choices?.teamAccess === 'readers' && <p>Your Workspace lets authorized readers connect diagrams listed in its directory. Each reader chooses what to share with a tool.</p>}
-      {!approval && choices && api && (!choices.teamAccess || choices.teamAccess === 'delegated') && <ReaderAccess api={api} links={choices.links} disabled={busy || signingOut} />}
+      {!approval && choices?.teamAccess && api && <WorkspacePolicy api={api} disabled={busy || signingOut} onSaved={reloadChoices} />}
+      {!approval && choices && api && (!choices.teamAccess || choices.teamAccess === 'delegated') && <ReaderAccess key={policyRefresh} api={api} links={choices.links} disabled={busy || signingOut} />}
       {approval && choices && api && !problem && (
         <>
           {(!scopes || scopes.includes('draft:create')) && <>

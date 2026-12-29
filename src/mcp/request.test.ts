@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AuthApi, SignedIn } from '../io/firebaseAuth.ts'
 import { shareServiceIs } from '../io/shareRequest.ts'
-import { approvalFor, approvedRedirect, requestsFor, SignInNeeded } from './request.ts'
+import { approvalFor, approvedRedirect, ConflictError, requestsFor, SignInNeeded } from './request.ts'
 
 const issuer = 'https://share.example'
 const callback = 'http://127.0.0.1:45678/callback/8v8SZAfS_u2G'
@@ -211,5 +211,40 @@ describe('MCP requests', () => {
     controller.abort()
     await expect(api.revoke()).rejects.toThrow()
     expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('loads and updates workspace MCP policy with revision checks and conflict errors', async () => {
+    shareServiceIs(issuer)
+    const policy = { domain: 'example.org', access: 'delegated' as const, decisions: true, proposals: false, canManage: true, revision: 'rev-1' }
+    const updated = { ...policy, access: 'owners' as const, proposals: true, revision: 'rev-2' }
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json(policy))
+      .mockResolvedValueOnce(Response.json(updated))
+      .mockResolvedValueOnce(new Response(null, { status: 409 }))
+      .mockResolvedValueOnce(Response.json({ ...policy, access: 'invalid' }))
+    vi.stubGlobal('fetch', fetch)
+    const api = requestsFor(auth(), user, new AbortController().signal)
+    await expect(api.policy()).resolves.toEqual(policy)
+    const [getUrl, getOptions] = fetch.mock.calls[0]!
+    expect(getUrl).toBe(issuer + '/mcp/policy')
+    expect(getOptions).toMatchObject({
+      method: 'GET',
+      headers: { Authorization: 'Bearer test-token' },
+      referrerPolicy: 'no-referrer', credentials: 'omit', redirect: 'error', cache: 'no-store',
+    })
+    expect(getOptions.body).toBeUndefined()
+    await expect(api.updatePolicy({ ...updated, revision: policy.revision, domain: 'ignored', canManage: false } as typeof updated)).resolves.toEqual(updated)
+    const [postUrl, postOptions] = fetch.mock.calls[1]!
+    expect(postUrl).toBe(issuer + '/mcp/policy')
+    expect(postOptions).toMatchObject({
+      method: 'POST',
+      headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      referrerPolicy: 'no-referrer', credentials: 'omit', redirect: 'error', cache: 'no-store',
+    })
+    expect(JSON.parse(postOptions.body)).toEqual({ access: 'owners', decisions: true, proposals: true, revision: 'rev-1' })
+    await expect(api.updatePolicy({ access: 'off', decisions: false, proposals: false, revision: 'rev-1' })).rejects.toBeInstanceOf(ConflictError)
+    await expect(api.policy()).rejects.toThrow()
+    await expect(api.updatePolicy({ access: 'bad' as 'off', decisions: false, proposals: false, revision: 'rev-2' })).rejects.toThrow()
+    expect(fetch).toHaveBeenCalledTimes(4)
   })
 })

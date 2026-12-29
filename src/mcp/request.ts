@@ -4,12 +4,37 @@ import { ownerOf, type AuthApi, type SignedIn } from '../io/firebaseAuth.ts'
 import { shareServiceAddress, sharingOn } from '../io/shareRequest.ts'
 
 export class SignInNeeded extends Error {}
+export class ConflictError extends Error {}
 
 export type Approval = { request: string; callback: string; state: string }
+export type TeamAccess = 'off' | 'owners' | 'delegated' | 'readers'
 export type Choices = {
   links: { id: string; title: string; delegated?: boolean }[]
   active: boolean
-  teamAccess?: 'off' | 'owners' | 'delegated' | 'readers'
+  teamAccess?: TeamAccess
+}
+export type WorkspacePolicy = {
+  domain: string
+  access: TeamAccess
+  decisions: boolean
+  proposals: boolean
+  canManage: boolean
+  revision: string
+}
+export type PolicyUpdate = Pick<WorkspacePolicy, 'access' | 'decisions' | 'proposals' | 'revision'>
+
+const TEAM_ACCESS: readonly TeamAccess[] = ['off', 'owners', 'delegated', 'readers']
+const isTeamAccess = (value: unknown): value is TeamAccess => typeof value === 'string' && TEAM_ACCESS.includes(value as TeamAccess)
+
+function validPolicy(value: unknown): WorkspacePolicy {
+  if (!value || typeof value !== 'object') throw new Error('Policy unavailable')
+  const { domain, access, decisions, proposals, canManage, revision } = value as Record<string, unknown>
+  if (typeof domain !== 'string' || !domain.trim() || !isTeamAccess(access)
+    || typeof decisions !== 'boolean' || typeof proposals !== 'boolean'
+    || typeof canManage !== 'boolean' || typeof revision !== 'string') {
+    throw new Error('Policy unavailable')
+  }
+  return { domain, access, decisions, proposals, canManage, revision }
 }
 export type Snapshot = {
   proposalsAllowed?: boolean
@@ -98,6 +123,7 @@ export function requestsFor(auth: AuthApi, user: SignedIn, signal: AbortSignal) 
         credentials: 'omit', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer',
       })
       if (response.status === 401) throw new SignInNeeded()
+      if (response.status === 409) throw new ConflictError('Version conflict')
       if (!response.ok) throw new Error('Request unavailable')
       const result = await response.json() as T
       check()
@@ -142,6 +168,17 @@ export function requestsFor(auth: AuthApi, user: SignedIn, signal: AbortSignal) 
     async revoke() {
       const result = await request<{ ok: boolean }>('revoke', {})
       if (result.ok !== true) throw new Error('Disconnect unavailable')
+    },
+    async policy() {
+      return validPolicy(await request<unknown>('policy'))
+    },
+    async updatePolicy(update: PolicyUpdate) {
+      if (!isTeamAccess(update.access) || typeof update.decisions !== 'boolean'
+        || typeof update.proposals !== 'boolean' || typeof update.revision !== 'string') {
+        throw new Error('Invalid policy update')
+      }
+      const { access, decisions, proposals, revision } = update
+      return validPolicy(await request<unknown>('policy', { access, decisions, proposals, revision }))
     },
   }
 }
