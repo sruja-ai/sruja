@@ -46,6 +46,9 @@ Keep observations private and share only anonymized patterns. The owner handles 
    review, then clarity and sharing. Batch minor fixes weekly. Defer portfolio, governance,
    capacity and automation expansions until there is evidence of demand or measurable savings.
    Name the user problem and how you will tell whether the change helped.
+   During the [Sruja pilot](docs/evaluation/sruja-on-sruja.md), consult the model before changing
+   system boundaries, access, persistence or cross-component flows. Keep findings advisory.
+   Include the architecture evaluation in the PR or handoff.
 2. **Build** on a branch from main. Follow the [assignment limits](AGENTS.md#plan-the-work).
    Add tests for logic that would be hard to notice breaking.
 3. **Verify** with the [checks for the change](CONTRIBUTING.md#choose-local-checks-by-risk).

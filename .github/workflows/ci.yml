@@ -95,6 +95,10 @@ jobs:
           cache: npm
       - if: env.DOCS_ONLY != 'true'
         run: npm ci --prefer-offline --no-audit --no-fund
+      - name: Evaluate Sruja architecture (advisory)
+        if: github.event_name == 'pull_request' && env.DOCS_ONLY != 'true'
+        continue-on-error: true
+        run: node scripts/architecture-evaluation.mjs
       # The check type-checks the share service too, so its dependencies are installed here: the
       # server job installs them again for its own emulator run.
       - if: env.DOCS_ONLY != 'true'
