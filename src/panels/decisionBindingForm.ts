@@ -3,6 +3,7 @@ import { previewDatabaseAccess } from '../model/databaseAccess.ts'
 import type { Interaction } from '../model/connections.ts'
 import { bindingSentence, unknownReasonSentence } from '../io/decisionBindingSentences.ts'
 import type { Model } from '../model/types.ts'
+import type { PackManifest } from '../packs/types.ts'
 import { blockName } from '../rules/decisionBindingWords.ts'
 
 /*
@@ -30,8 +31,8 @@ function continued(sentence: string): string {
  * it affects and whether it is allowed or conflicts, then why any connection could not be read, then
  * what is not checked. A binding the drawing cannot settle says why instead of a connection.
  */
-export function bindingPreviewLines(model: Model, binding: DatabaseAccessBinding): string[] {
-  const preview = previewDatabaseAccess(model, '', binding)
+export function bindingPreviewLines(model: Model, binding: DatabaseAccessBinding, packs?: readonly PackManifest[]): string[] {
+  const preview = previewDatabaseAccess(model, '', binding, packs)
   const database = blockName(model, binding.databaseId)
   const lines = [bindingSentence(model, binding)]
   for (const one of preview.coverage) {
@@ -45,8 +46,8 @@ export function bindingPreviewLines(model: Model, binding: DatabaseAccessBinding
 }
 
 /** What a bound decision says about the drawing now: the sentence, how many connections were checked and how many conflict, or why none could be. */
-export function boundStatusLines(model: Model, binding: DatabaseAccessBinding): string[] {
-  const preview = previewDatabaseAccess(model, '', binding)
+export function boundStatusLines(model: Model, binding: DatabaseAccessBinding, packs?: readonly PackManifest[]): string[] {
+  const preview = previewDatabaseAccess(model, '', binding, packs)
   const lines = [bindingSentence(model, binding)]
   if (preview.coverage.length > 0) {
     const checked = preview.coverage.length

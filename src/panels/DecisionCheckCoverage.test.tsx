@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { access, bindingFor, paymentsDrawing, withBindings } from '../testing/decisionBindingsFixture.ts'
 import { decisionCheckOf } from '../rules/decisionCheck.ts'
+import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { DecisionCheckCoveragePart } from './DecisionCheckCoveragePart.tsx'
 
@@ -65,6 +66,24 @@ describe('the decision checks of the review', () => {
       expect(html).not.toContain('Remove this record')
     } finally {
       useUi.setState({ viewOnly: false })
+    }
+  })
+
+  it('offers to stop checking a decision whose recorded target was deleted, and hides it when view-only', () => {
+    const previous = useDiagram.getState().model
+    const deletedDb = withBindings({ ...paymentsDrawing(), nodes: paymentsDrawing().nodes.filter((one) => one.id !== 'db-payments') }, [bindingFor()])
+    useDiagram.setState({ model: deletedDb })
+    try {
+      const check = decisionCheckOf(deletedDb)
+      const html = renderToStaticMarkup(<DecisionCheckCoveragePart check={check} />)
+      expect(html).toContain('Stop checking this decision')
+      expect(html).not.toContain('View decision d1')
+
+      useUi.setState({ viewOnly: true })
+      expect(renderToStaticMarkup(<DecisionCheckCoveragePart check={check} />)).not.toContain('Stop checking this decision')
+    } finally {
+      useUi.setState({ viewOnly: false })
+      useDiagram.setState({ model: previous })
     }
   })
 })

@@ -138,7 +138,7 @@ function reviewOfModel(model: Model, packs: PackManifest[], file: SourceFile, na
   // A question answered with a comment is hidden too, as the app hides it; neither answer nor dismissal
   // keeps a violation out of the gate, which reads every finding.
   const findings = unansweredFindings(model, everyFinding.filter((finding) => !dismissed.has(findingKey(finding))))
-  const check = decisionCheckOf(model, diagramId ?? '')
+  const check = decisionCheckOf(model, diagramId ?? '', packs)
 
   return {
     file,

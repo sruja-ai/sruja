@@ -25,8 +25,8 @@ export const decisionDatabaseAccess: Rule = {
   question,
   why: 'A team decision says which service may reach straight into a database, usually to limit who touches its data. A connection from any other service contradicts it, and is cheapest to change while it is still only drawn.',
   suggestion,
-  evaluate: ({ model }) => {
-    const check = decisionCheckOf(model)
+  evaluate: ({ model, packs }) => {
+    const check = decisionCheckOf(model, '', packs)
     const violated: Finding[] = check.violations.map((violation) => ({
       ruleId: id,
       packId: 'core',

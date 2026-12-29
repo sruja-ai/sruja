@@ -263,6 +263,18 @@ describe('sruja on the command line', () => {
     expect(gated.out.join('\n')).toContain('new unresolved decision check: decision d1')
   })
 
+  it('diff --gate does not treat an existing unresolved check as new when a single diagram in a bundle is renamed', async () => {
+    const diagram = withBindings(paymentsDrawing([access('svc-payments', 'db-payments', 'reads')]), [bindingFor({ serviceId: 'svc-gone' })])
+    const before = join(dir, 'bundle-before.json')
+    const after = join(dir, 'bundle-after.json')
+    await writeFile(before, JSON.stringify({ version: 3, diagrams: [{ id: 'top', name: 'Old name', model: diagram }] }))
+    await writeFile(after, JSON.stringify({ version: 3, diagrams: [{ id: 'top', name: 'New name', model: diagram }] }))
+
+    const gated = recorder()
+    expect(await runCli(['diff', '--gate', '--json', before, after], gated.io)).toBe(0)
+    expect(JSON.parse(gated.out.join('')).newUnresolvedChecks).toEqual([])
+  })
+
   it('blocks on an invariant a policy names in turnsOff, and says only what was not asked', async () => {
     const rule = { id: 'who', severity: 'warn', appliesTo: ['database'], question: 'Who runs this?', why: 'Someone has to.' }
     const policy = { schemaVersion: 1, id: 'acme', name: 'Acme rules', version: '1.0.0', maintainer: 'Platform', description: '', rules: [rule], turnsOff: ['core-timeout-budget', 'core-no-cache'] }

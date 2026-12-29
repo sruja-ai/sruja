@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { bindingOptions } from '../model/bindingOptions.ts'
 import { supersedeDecision } from '../model/decisions.ts'
+import type { PackManifest } from '../packs/types.ts'
 import { access, bindingFor, paymentsDrawing, withBindings } from '../testing/decisionBindingsFixture.ts'
 import { edge } from '../testing/fixtures.ts'
 import { decisionCheckOf } from './decisionCheck.ts'
@@ -71,5 +73,33 @@ describe('checking a drawing against its bound decisions', () => {
     const check = decisionCheckOf(withBindings(paymentsDrawing(), [bindingFor(), bindingFor({ serviceId: 'svc-reporting' })]))
     expect(check.unresolved).toEqual([{ source: 'decision-binding', decisionId: 'd1', at: 0, reasons: ['duplicate-record'] }])
     expect(check.standing).toBe('unresolved')
+  })
+
+  it('recognizes services and databases supplied by active packs', () => {
+    const awsPack: PackManifest = {
+      id: 'aws',
+      name: 'AWS',
+      version: '1.0.0',
+      description: 'AWS blocks',
+      palette: [
+        { type: 'rds', label: 'RDS', extends: 'database', colour: 'slate', category: 'Data' },
+        { type: 'ecs', label: 'ECS', extends: 'service', colour: 'slate', category: 'Compute' },
+      ],
+    }
+    const base = paymentsDrawing()
+    const cloud = withBindings(
+      {
+        ...base,
+        nodes: [
+          { id: 'svc-payments', type: 'ecs', name: 'Payments', props: {} },
+          { id: 'db-payments', type: 'rds', name: 'Payments DB', props: {} },
+        ],
+        edges: [access('svc-payments', 'db-payments', 'reads')],
+      },
+      [bindingFor()],
+    )
+    expect(bindingOptions(cloud, 'database', [awsPack])).toEqual([{ id: 'db-payments', name: 'Payments DB' }])
+    expect(bindingOptions(cloud, 'service', [awsPack])).toEqual([{ id: 'svc-payments', name: 'Payments' }])
+    expect(decisionCheckOf(cloud, '', [awsPack])).toMatchObject({ checked: 1, allowed: 1, unresolved: [], standing: 'holds' })
   })
 })

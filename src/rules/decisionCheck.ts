@@ -2,6 +2,7 @@ import type { DatabaseAccessStanding, DatabaseAccessUnknown, DatabaseAccessViola
 import { previewDatabaseAccess } from '../model/databaseAccess.ts'
 import { readDecisionBindings } from '../model/decisionBindings.ts'
 import type { Model } from '../model/types.ts'
+import type { PackManifest } from '../packs/types.ts'
 import type { UnresolvedReason } from './decisionBindingWords.ts'
 
 /*
@@ -36,7 +37,7 @@ export type DecisionCheck = {
 }
 
 /** Checks the drawing against every bound decision it carries, for the diagram `diagramId` names. A drawing without a binding has nothing checked and nothing unresolved. */
-export function decisionCheckOf(model: Model, diagramId = ''): DecisionCheck {
+export function decisionCheckOf(model: Model, diagramId = '', packs?: readonly PackManifest[]): DecisionCheck {
   const { bindings, unread } = readDecisionBindings(model.decisionBindings)
   const check: DecisionCheck = {
     records: bindings.length,
@@ -49,7 +50,7 @@ export function decisionCheckOf(model: Model, diagramId = ''): DecisionCheck {
     standing: 'unresolved',
   }
   for (const binding of bindings) {
-    const preview = previewDatabaseAccess(model, diagramId, binding)
+    const preview = previewDatabaseAccess(model, diagramId, binding, packs)
     check.checked += preview.coverage.length
     check.allowed += preview.coverage.filter((one) => one.standing === 'allowed').length
     check.violations.push(...preview.violations)

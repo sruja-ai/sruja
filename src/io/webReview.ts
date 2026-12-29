@@ -22,7 +22,7 @@ function describe(model: Model) {
     connections: model.edges.map(({ id, from, to, label }) => ({ id, from, to, label })),
     questions: mergeFindings(findings).map(questionData),
     blocking: blockingData(all.filter(finding => finding.kind === 'invariant')),
-    unresolved: decisionCheckOf(model).unresolved,
+    unresolved: decisionCheckOf(model, '', packs).unresolved,
   }
 }
 

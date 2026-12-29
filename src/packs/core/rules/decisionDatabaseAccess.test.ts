@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { addDecision } from '../../../model/decisions.ts'
+import { unansweredFindings } from '../../../rules/answered.ts'
+import { mergeFindings, questionKey } from '../../../rules/engine.ts'
 import { access, bindingFor, paymentsDrawing, withBindings } from '../../../testing/decisionBindingsFixture.ts'
 import { askedBy, edge, node } from '../../../testing/fixtures.ts'
 
@@ -58,5 +60,15 @@ describe('the rule about who may reach straight into a database', () => {
     const depends = edge('svc-reporting', 'db-payments', { interaction: 'depends' }, 'rpt-depends')
     const found = askedBy(RULE, withBindings(paymentsDrawing([access('svc-payments', 'db-payments', 'reads'), depends]), [bindingFor()]))
     expect(found.map((finding) => [finding.targetId, finding.outcome])).toEqual([['rpt-depends', 'unverified']])
+  })
+
+  it('answering one of two conflicting decisions on the same connection leaves the other open', () => {
+    const decided = addDecision(paymentsDrawing([access('svc-payments', 'db-payments', 'reads'), access('svc-reporting', 'db-payments', 'reads')]), 'db-payments', { statement: 'Only Reporting may directly access the Payments DB.' })
+    const both = withBindings({ ...decided, nodes: [...decided.nodes, node('svc-finance', 'service')], edges: [...decided.edges, access('svc-finance', 'db-payments', 'writes')] }, [bindingFor(), bindingFor({ decisionId: 'd2', serviceId: 'svc-reporting' })])
+    const onFinance = askedBy(RULE, both).filter((finding) => finding.targetId === 'svc-finance->db-payments')
+    const d2Card = mergeFindings(onFinance).find((question) => question.decisionBinding?.decisionId === 'd2')!
+    const withAnswer = { ...both, comments: [{ id: 'c1', target: questionKey(d2Card), text: 'Tracked', author: 'A', at: '2026-12-29T00:00:00Z' }] }
+    const left = unansweredFindings(withAnswer, onFinance)
+    expect(left.map((finding) => finding.decisionBinding?.decisionId)).toEqual(['d1'])
   })
 })

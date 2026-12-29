@@ -19,6 +19,7 @@ import { bindingPreviewLines, boundStatusLines } from './decisionBindingForm.ts'
 export function DecisionBinding({ decision }: { decision: Decision }) {
   const bindings = useDiagram((state) => state.model.decisionBindings)
   const model = useDiagram((state) => state.model)
+  const packs = useDiagram((state) => state.packs)
   // While the diagram is only looked at, or presented, nothing here changes it; what is checked can still be read.
   const viewOnly = useUi((state) => state.viewOnly || state.presenting !== null)
   const binding = readDecisionBindings(bindings).bindings.find((one) => one.decisionId === decision.id)
@@ -54,7 +55,7 @@ export function DecisionBinding({ decision }: { decision: Decision }) {
         <p className="decisions__words decision-binding__title">Checked against the drawing</p>
       )}
       <ul className="decision-binding__lines">
-        {boundStatusLines(model, binding).map((line) => (
+        {boundStatusLines(model, binding, packs).map((line) => (
           <li key={line}>{line}</li>
         ))}
       </ul>
@@ -94,6 +95,7 @@ export function DecisionBinding({ decision }: { decision: Decision }) {
 
 function BindingForm({ decisionId, replaces, onDone }: { decisionId: string; replaces?: string; onDone: () => void }) {
   const model = useDiagram((state) => state.model)
+  const packs = useDiagram((state) => state.packs)
   const id = useId()
   const [databaseId, setDatabaseId] = useState('')
   const [serviceId, setServiceId] = useState('')
@@ -114,7 +116,7 @@ function BindingForm({ decisionId, replaces, onDone }: { decisionId: string; rep
         </label>
         <select id={`${id}-database`} className="text-input" aria-label="Database" value={databaseId} onChange={(event) => setDatabaseId(event.target.value)}>
           <option value="">Choose a database</option>
-          {bindingOptions(model, 'database').map((one) => (
+          {bindingOptions(model, 'database', packs).map((one) => (
             <option key={one.id} value={one.id}>
               {one.name}
             </option>
@@ -127,7 +129,7 @@ function BindingForm({ decisionId, replaces, onDone }: { decisionId: string; rep
         </label>
         <select id={`${id}-service`} className="text-input" aria-label="The one service permitted" value={serviceId} onChange={(event) => setServiceId(event.target.value)}>
           <option value="">Choose the one service permitted</option>
-          {bindingOptions(model, 'service').map((one) => (
+          {bindingOptions(model, 'service', packs).map((one) => (
             <option key={one.id} value={one.id}>
               {one.name}
             </option>
@@ -136,7 +138,7 @@ function BindingForm({ decisionId, replaces, onDone }: { decisionId: string; rep
       </div>
       {pending !== undefined && (
         <ul className="decision-binding__lines decision-binding__preview">
-          {bindingPreviewLines(model, pending).map((line) => (
+          {bindingPreviewLines(model, pending, packs).map((line) => (
             <li key={line}>{line}</li>
           ))}
         </ul>

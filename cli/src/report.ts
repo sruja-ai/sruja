@@ -4,7 +4,7 @@ import type { Question } from '../../src/rules/engine.ts'
 import { isPolicyPack } from '../../src/model/appliedPolicies.ts'
 import { controlFields } from '../../src/rules/policyControl.ts'
 import { unresolvedLine } from '../../src/io/decisionBindingSentences.ts'
-import { findingKey } from '../../src/rules/types.ts'
+import { findingCardKey, findingKey } from '../../src/rules/types.ts'
 import type { Finding } from '../../src/rules/types.ts'
 import { packVersionMismatches } from './packs.ts'
 import { otherRecordLines, questionRecordLines } from './policyRecordLines.ts'
@@ -96,8 +96,8 @@ export function blockingText(review: Review): string[] {
   const lines: string[] = []
   if (review.blocking.length > 0) {
     const dismissed = new Set(review.model.dismissed)
-    const visible = new Set(review.findings.map(findingKey))
-    const hidden = review.blocking.filter((finding) => !visible.has(findingKey(finding)))
+    const visible = new Set(review.findings.map(findingCardKey))
+    const hidden = review.blocking.filter((finding) => !visible.has(findingCardKey(finding)))
     const reasonOf = (finding: Finding) =>
       dismissed.has(findingKey(finding)) ? 'dismissed in the drawing' : 'answered with a comment in the drawing'
     lines.push(

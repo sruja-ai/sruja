@@ -197,8 +197,8 @@ async function diff(args: readonly string[], io: Io): Promise<number> {
   }
   const lockedIds = [...changed].sort()
   const { addedInvariants: added, unverifiedInvariants: unverified, ...diff } = compareFiles(oldReviews, newReviews)
-  // The unresolved decision checks the change made, matched by diagram name as the rest of the diff is.
-  const namedUnresolved = (review: (typeof newReviews)[number], check: UnresolvedCheck) => JSON.stringify([review.name ?? null, unresolvedIdentity(check)])
+  // The unresolved decision checks the change made, matched by diagram name as the rest of the diff is (ignoring names when both files have one diagram).
+  const namedUnresolved = (review: (typeof newReviews)[number], check: UnresolvedCheck) => JSON.stringify([key(review.name) ?? null, unresolvedIdentity(check)])
   const hadUnresolved = new Set(oldReviews.flatMap((review) => review.unresolved.map((check) => namedUnresolved(review, check))))
   const newUnresolvedChecks = newReviews.flatMap((review) => review.unresolved.filter((check) => !hadUnresolved.has(namedUnresolved(review, check))))
 

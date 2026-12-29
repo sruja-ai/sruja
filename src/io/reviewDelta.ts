@@ -1,9 +1,9 @@
 import { isPolicyPack } from '../model/appliedPolicies.ts'
-import { readDecisionBindings } from '../model/decisionBindings.ts'
+import { bindingOfRecord, readDecisionBindings } from '../model/decisionBindings.ts'
 import { withdrawnFindings, withdrawalLine } from './reviewCoverage.ts'
 import { ownershipOf } from './reviewOwnership.ts'
 import { reviewDiff, endsMoved, sameValue } from './designDiff.ts'
-import type { DiagramChecked, EvidenceRecord, Model, ModelNode } from '../model/types.ts'
+import type { Decision, DiagramChecked, EvidenceRecord, Model, ModelNode } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { laterTargetOf, lostRetryEvidenceTest } from './lostRetryEvidence.ts'
 import { runRules } from '../rules/engine.ts'
@@ -58,6 +58,8 @@ type Projection = {
   enabledRules?: string[]
   /** The decision bindings of a drawing that has them (#1124). Left out when there are none, so a snapshot of a drawing without them is as it always was. */
   decisionBindings?: unknown
+  /** The id and status of each decision when a drawing has bindings (#1124), so the baseline evaluates them the same way the live drawing does. */
+  decisions?: { id: string; status: Decision['status'] }[]
   /** The policies applied, each with a checksum, so a check changed under the same version is seen. */
   policies?: KeptPolicies
   packs: { id: string; version?: string }[]
@@ -120,6 +122,9 @@ export function structuralSnapshot(modelLike: Model): string {
     ...(modelLike.dismissalNotes !== undefined ? { dismissalNotes: modelLike.dismissalNotes } : {}),
     ...(modelLike.enabledRules !== undefined ? { enabledRules: [...modelLike.enabledRules].sort() } : {}),
     ...(modelLike.decisionBindings !== undefined ? { decisionBindings: modelLike.decisionBindings } : {}),
+    ...(modelLike.decisionBindings !== undefined && modelLike.decisions !== undefined
+      ? { decisions: modelLike.decisions.map(({ id, status }) => ({ id, status })).sort((a, b) => a.id.localeCompare(b.id) || a.status.localeCompare(b.status)) }
+      : {}),
     packs: modelLike.packs,
   }
   const policies = keepPolicies(modelLike, JSON.stringify(projection).length)
@@ -257,14 +262,47 @@ export function deltaBetween(before: BaselineModel, after: Model, packs: readonl
   return { additions, removals, renames, connections, propertyEdits, ownership, questions, ruleChanges }
 }
 
-/** What changed about the decisions bound to the drawing (#1124): one line per decision bound, bound anew, or unbound. */
+/** What changed about the decisions bound to the drawing (#1124): one line per decision bound, bound anew, unbound, or unread record added, removed, or changed. */
 function decisionBindingLines(before: Model, after: Model): string[] {
   const was = new Map(readDecisionBindings(before.decisionBindings).bindings.map((one) => [one.decisionId, JSON.stringify(one)]))
   const now = new Map(readDecisionBindings(after.decisionBindings).bindings.map((one) => [one.decisionId, JSON.stringify(one)]))
+  const wasUnread = unreadBindingRecords(before.decisionBindings)
+  const nowUnread = unreadBindingRecords(after.decisionBindings)
   return [
     ...[...now].filter(([id, record]) => was.get(id) !== record).map(([id]) => `decision ${id} is now checked against the drawing`),
     ...[...was.keys()].filter((id) => !now.has(id)).map((id) => `decision ${id} is no longer checked against the drawing`),
+    ...[...nowUnread].filter(([at]) => !wasUnread.has(at)).map(([at]) => `decision binding record ${at} could not be read and was added`),
+    ...[...nowUnread].filter(([at, raw]) => wasUnread.has(at) && wasUnread.get(at) !== raw).map(([at]) => `decision binding record ${at} changed`),
+    ...[...wasUnread.keys()].filter((at) => !nowUnread.has(at)).map((at) => `decision binding record ${at} was removed`),
   ]
+}
+
+/** A canonical JSON string for comparing raw binding records regardless of object key order. */
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`
+  if (value !== null && typeof value === 'object') {
+    const record = value as Record<string, unknown>
+    return `{${Object.keys(record).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`).join(',')}}`
+  }
+  return JSON.stringify(value)
+}
+
+/** Every unread record keyed by its place in `decisionBindings`, with its canonical JSON so edits inside an unread record are detected. */
+function unreadBindingRecords(raw: unknown): Map<number, string> {
+  const out = new Map<number, string>()
+  if (raw === undefined) return out
+  if (!Array.isArray(raw)) {
+    out.set(0, canonicalJson(raw))
+    return out
+  }
+  const parsed = raw.map((record) => bindingOfRecord(record))
+  const counts = new Map<string, number>()
+  for (const binding of parsed) if (binding !== undefined) counts.set(binding.decisionId, (counts.get(binding.decisionId) ?? 0) + 1)
+  raw.forEach((record, at) => {
+    const binding = parsed[at]
+    if (binding === undefined || (counts.get(binding.decisionId) ?? 0) > 1) out.set(at, canonicalJson(record))
+  })
+  return out
 }
 
 /** Whether the drawing was reviewed as it now stands: nothing to do when it matches its baseline. */
@@ -309,6 +347,7 @@ export function readSnapshot(snapshot: string, live?: Model): BaselineModel | un
       ...(read.dismissalNotes !== undefined ? { dismissalNotes: read.dismissalNotes } : {}),
       ...(read.enabledRules !== undefined ? { enabledRules: read.enabledRules } : {}),
       ...(read.decisionBindings !== undefined ? { decisionBindings: read.decisionBindings } : {}),
+      ...(read.decisions !== undefined ? { decisions: read.decisions.map(({ id, status }) => ({ id, status, statement: '', target: '' })) } : {}),
       ...kept,
       ...(read.level !== undefined ? { level: read.level as Model['level'] } : {}),
       ...(read.about !== undefined ? { about: read.about } : {}),

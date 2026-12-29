@@ -138,3 +138,8 @@ export type Rule = FunctionRule | ConditionRule
 export function findingKey(finding: Pick<Finding, 'ruleId' | 'targetId'>): string {
   return `${finding.ruleId}:${finding.targetId}`
 }
+
+/** The in-memory lookup key mapping a finding to its answer card, keeping two bound decisions on one connection apart. */
+export function findingCardKey(finding: Pick<Finding, 'ruleId' | 'targetId' | 'decisionBinding'>): string {
+  return JSON.stringify([finding.ruleId, finding.targetId, finding.decisionBinding?.decisionId ?? null])
+}
