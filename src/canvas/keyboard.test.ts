@@ -1037,6 +1037,16 @@ describe('the keys, pressed into the app itself', () => {
   })
 
   describe('the arrows outside the connect tool', () => {
+    it('leaves the whole Ask dialog in charge of its keys, including loading and Close', () => {
+      useUi.setState({ selected: { nodes: ['b1'], edges: [] } })
+      press('ArrowRight')
+      documentFinds['.open-router-dialog'] = {}
+      expect(press('z', { ctrl: true }).prevented).toBe(false)
+      expect(drawn().layout.b1?.x).toBe(1)
+      expect(press('ArrowRight').prevented).toBe(false)
+      expect(drawn().layout.b1?.x).toBe(1)
+    })
+
     it('keeps editing shortcuts out of live dialogs while other sheets retain their canvas shortcuts', () => {
       useUi.setState({ selected: { nodes: ['b1'], edges: [] } })
       documentFinds['[role="dialog"][aria-modal="true"]'] = {}
