@@ -26,11 +26,11 @@ export function ConnectDot({ id }: { id: string }) {
 
   // A press on a dot that is not a drag starts no link (the canvas library waits for movement),
   // so the dot opens the search box itself. The new block lands beside this one, joined to it.
-  const openQuickAdd = (event: MouseEvent<HTMLElement>) => {
+  const openQuickAdd = (event: MouseEvent<HTMLElement>, side: AnchorSide) => {
     // The block under the dot must not also take the click.
     event.stopPropagation()
     const rect = event.currentTarget.getBoundingClientRect()
-    useUi.getState().setQuickAdd({ x: rect.right, y: rect.top, query: '', connectFrom: id, askExisting: true })
+    useUi.getState().setQuickAdd({ x: rect.right, y: rect.top, query: '', connectFrom: id, connectFromSide: side, askExisting: true })
   }
 
   return (
@@ -47,7 +47,7 @@ export function ConnectDot({ id }: { id: string }) {
             style={drawing ? UNSEEN : undefined}
             isConnectableEnd={false}
             title="Drag to a block to join the two. Let go on empty canvas, or click, to add a block."
-            onClick={openQuickAdd}
+            onClick={(event) => openQuickAdd(event, side)}
             onDoubleClick={(event) => event.stopPropagation()}
             onTouchStart={() => setTouched(side)}
             onTouchEnd={() => setTouched(null)}

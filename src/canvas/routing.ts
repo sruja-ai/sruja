@@ -87,7 +87,9 @@ export function routeLinks(shapes: readonly Shape[], links: readonly Link[]): Ma
     if (orthogonalStyle && (link.manual?.from || link.manual?.to)) {
       const start = attachToOutline(from, a)
       const end = attachToOutline(to, b)
-      const turn = turnOut(start, end)
+      // turnOut assumes opposing facing sides; use side-aware orthogonalPath for arbitrary pinned combinations.
+      const facing = end.side === opposite(start.side)
+      const turn = facing ? turnOut(start, end) : undefined
       routes.set(link.id, turned(link, turn ? turn.corners(clamp(turn.stretch.at, turn.stretch.room[0], turn.stretch.room[1])) : orthogonalPath(start, end)))
       continue
     }

@@ -1,6 +1,7 @@
 import type { StateCreator } from 'zustand'
 import type { Design } from '../io/drawingDifferences.ts'
 import type { Point } from '../model/ops.ts'
+import type { AnchorSide } from '../model/types.ts'
 import type { SnapGuide } from '../canvas/snapGuides.ts'
 import type { UiState } from './ui.ts'
 
@@ -32,6 +33,8 @@ export type QuickAdd = {
   placeAt?: Point
   /** A block to join the new one to, from that one to this. With no point to land on, the new block lands beside it. */
   connectFrom?: string
+  /** Optional port side the user started from when opening Quick Add from a directional handle or wire drop. */
+  connectFromSide?: AnchorSide
   /** The dot's click: the box opens on the blocks already on the drawing, since joining one of them is what was asked. */
   askExisting?: boolean
 }

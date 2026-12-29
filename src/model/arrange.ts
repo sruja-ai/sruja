@@ -34,7 +34,7 @@ export function alignBlocks(model: Model, ids: readonly string[], how: Align): M
     deltas.set(node.id, { dx: at.x - rect.x, dy: at.y - rect.y })
     Object.assign(layout, { [node.id]: stored(model, node, at) })
   }
-  return translateSharedEdgeLayouts({ ...model, layout }, deltas)
+  return translateSharedEdgeLayouts({ ...model, layout }, withDescendantDeltas(model, deltas))
 }
 
 /** Spaces blocks evenly between the first and the last of them, keeping their order. */
@@ -61,7 +61,32 @@ export function distributeBlocks(model: Model, ids: readonly string[], how: Spre
     deltas.set(node.id, { dx: rect.x - prevX, dy: rect.y - prevY })
     Object.assign(layout, { [node.id]: stored(model, node, { x: rect.x, y: rect.y }) })
   }
-  return translateSharedEdgeLayouts({ ...model, layout }, deltas)
+  return translateSharedEdgeLayouts({ ...model, layout }, withDescendantDeltas(model, deltas))
+}
+
+/** Propagates each moved group's world delta to its descendants so internal edge waypoints move together. */
+function withDescendantDeltas(model: Model, moved: ReadonlyMap<string, { dx: number; dy: number }>): Map<string, { dx: number; dy: number }> {
+  const out = new Map(moved)
+  const childrenByParent = new Map<string, string[]>()
+  for (const node of model.nodes) {
+    if (!node.parent) continue
+    const list = childrenByParent.get(node.parent)
+    if (list) list.push(node.id)
+    else childrenByParent.set(node.parent, [node.id])
+  }
+  const queue = [...moved.keys()]
+  while (queue.length > 0) {
+    const parentId = queue.pop()!
+    const delta = out.get(parentId)!
+    const kids = childrenByParent.get(parentId)
+    if (!kids) continue
+    for (const kid of kids) {
+      if (out.has(kid)) continue
+      out.set(kid, delta)
+      queue.push(kid)
+    }
+  }
+  return out
 }
 
 /** Brings blocks in front of the others, sends them behind, or moves them one place. */

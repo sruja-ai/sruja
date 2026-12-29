@@ -40,6 +40,7 @@ type EdgeControlsProps = {
   points: readonly Point[]
   labelRect: Rect | null
   pickWidth: number
+  onDoubleClick?: (event: { stopPropagation: () => void }) => void
 }
 
 /** Hit-test the smallest connectable block/group containing `point` in world coordinates. */
@@ -67,7 +68,7 @@ function nodeAtPoint(model: Model, point: Point, fixedId: string, end: 'from' | 
  * - Drag either endpoint circle to reconnect to another block, pin a side (rim drop), or auto-anchor (body drop).
  * All drags keep a local preview and commit a single undo step on release; Escape/cancel discards cleanly.
  */
-export function EdgeControls({ id, line, points, labelRect, pickWidth }: EdgeControlsProps) {
+export function EdgeControls({ id, line, points, labelRect, pickWidth, onDoubleClick }: EdgeControlsProps) {
   const flow = useReactFlow()
   const zoom = useViewportStore((state) => state.transform[2])
   const scale = 1 / Math.max(zoom, 0.05)
@@ -251,6 +252,7 @@ export function EdgeControls({ id, line, points, labelRect, pickWidth }: EdgeCon
                 className={`link__segment-hit ${horizontal ? 'is-ns' : 'is-ew'}`}
                 d={segmentPath}
                 style={{ strokeWidth: pickWidth }}
+                onDoubleClick={onDoubleClick}
                 onPointerDown={(event) => beginSegmentDrag(event, index)}
                 onPointerMove={moveSegmentDrag}
                 onPointerUp={endSegmentDrag}
@@ -264,6 +266,7 @@ export function EdgeControls({ id, line, points, labelRect, pickWidth }: EdgeCon
                   r={segmentGripRadius}
                   style={{ strokeWidth: 1.5 * scale }}
                   aria-label="Drag to reroute this segment"
+                  onDoubleClick={onDoubleClick}
                   onPointerDown={(event) => beginSegmentDrag(event, index)}
                   onPointerMove={moveSegmentDrag}
                   onPointerUp={endSegmentDrag}

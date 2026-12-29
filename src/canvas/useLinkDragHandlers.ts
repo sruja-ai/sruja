@@ -108,6 +108,7 @@ export function useLinkDragHandlers(flow: ReactFlowInstance) {
       const spot = pointerOf(event)
       const overBlock = spot ? document.elementFromPoint(spot.x, spot.y)?.closest('.react-flow__node') : null
       if (!spot || connection.toNode || !connection.fromNode || overBlock) return
+      const chosenSide = connection.fromHandle?.id ? HANDLE_SIDES.get(connection.fromHandle.id) : undefined
       useUi.getState().setQuickAdd({
         x: spot.x,
         y: spot.y,
@@ -116,6 +117,7 @@ export function useLinkDragHandlers(flow: ReactFlowInstance) {
         // Centred where it was let go.
         placeAt: flow.screenToFlowPosition(spot),
         connectFrom: connection.fromNode.id,
+        ...(chosenSide ? { connectFromSide: chosenSide } : {}),
       })
     },
     [flow, dropping],

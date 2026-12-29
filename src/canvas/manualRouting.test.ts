@@ -1,6 +1,6 @@
 import { Position } from '@xyflow/react'
 import { describe, expect, it } from 'vitest'
-import { dragOrthogonalSegment, manualAnchor, orthogonalPath, simplifyWaypoints, snapAnchorOnBlock } from './manualRouting.ts'
+import { closestTOnCubic, dragOrthogonalSegment, manualAnchor, orthogonalPath, parseCubicPath, pointAlongCubic, simplifyWaypoints, snapAnchorOnBlock } from './manualRouting.ts'
 import { routeLinks, routesOf } from './routing.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { setEdgeLayout } from '../model/ops.ts'
@@ -149,9 +149,32 @@ describe('routing with manual edgeLayout', () => {
       b: { x: 400, y: 200, w: 120, h: 80 },
     }
     m = setEdgeLayout(m, 'ab', { labelAt: 0.25 })
-    const label = routesOf(m).get('ab')!.label!
+    const route = routesOf(m).get('ab')!
+    const label = route.label!
     const centerY = label.y + label.h / 2
     // Straight chord at t=0.25 would be ~104; cubic leaving horizontally from y=68 stays noticeably higher.
     expect(centerY).toBeLessThan(98)
+
+    // Drag preview helpers parse the exact rendered cubic path and match the saved position.
+    const controls = parseCubicPath(route.d)!
+    expect(controls).not.toBeNull()
+    const pt = pointAlongCubic(controls, 0.25)
+    expect(Math.abs(pt.y - centerY)).toBeLessThan(1)
+    expect(Math.abs(closestTOnCubic(controls, pt) - 0.25)).toBeLessThan(0.03)
+  })
+
+  it('uses side-aware orthogonalPath when both ends are pinned to non-opposing sides', () => {
+    let m = model([node('a', 'service'), node('b', 'service')], [edge('a', 'b', {}, 'ab')])
+    m.layout = {
+      a: { x: 0, y: 0, w: 120, h: 80 },
+      b: { x: 200, y: 160, w: 120, h: 80 },
+    }
+    m = setEdgeLayout(m, 'ab', { from: { side: 'right', offset: 0.5 }, to: { side: 'right', offset: 0.5 } })
+    const pts = routesOf(m).get('ab')!.points
+    expect(pts[0]).toEqual({ x: 120, y: 40 })
+    expect(pts.at(-1)).toEqual({ x: 320, y: 200 })
+    // Must leave rightward and approach target's right edge from outside (x > 320).
+    expect(pts[1]!.x).toBeGreaterThan(120)
+    expect(pts.at(-2)!.x).toBeGreaterThan(320)
   })
 })

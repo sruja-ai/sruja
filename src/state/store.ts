@@ -76,7 +76,7 @@ export type DiagramState = BlocksSlice &
      * Adds a block and returns its id, so the canvas can select it. With `connectFrom`, a connection from that block comes in the
      * same step. A new note opens for writing at once.
      */
-    addBlock: (type: string, at: Point, connectFrom?: string, name?: string) => string
+    addBlock: (type: string, at: Point, connectFrom?: string, name?: string, connectLayout?: import('../model/types.ts').EdgeLayout) => string
     /** Appends a connection and returns its id, so the canvas can light the new line up; nothing is appended when the two are already joined. */
     addConnection: (from: string, to: string, initialLayout?: import('../model/types.ts').EdgeLayout) => string | undefined
     changeBlockType: (id: string, type: string) => void
@@ -225,12 +225,12 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     ...createReviewSlice(core),
     ...createResourceMatchesSlice(core),
 
-    addBlock: (type, at, connectFrom, name) => {
+    addBlock: (type, at, connectFrom, name, connectLayout) => {
       const state = useDiagram.getState()
       const id = nextId(state.model, idPrefix(state.packs, type))
       change((model, packs) => {
         const added = ops.addBlock(model, type, at, packs, name?.trim() || undefined)
-        return banded(connectFrom ? ops.addConnection(added, connectFrom, id, packs) : added, id)
+        return banded(connectFrom ? ops.addConnection(added, connectFrom, id, packs, connectLayout) : added, id)
       })
       // A note arrives with nothing in it: it opens for writing, with the caret already in it.
       if (type === NOTE_TYPE) useUi.getState().setRenaming(id)

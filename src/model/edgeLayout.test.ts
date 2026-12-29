@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { clipboardText, readClipboard } from '../io/systemClipboard.ts'
 import { copyOf, pasted } from './clipboard.ts'
 import { alignBlocks, distributeBlocks } from './arrange.ts'
 import { extract } from './detail.ts'
@@ -138,9 +139,11 @@ describe('edgeLayout in model ops, clipboard, and live snapshots', () => {
     ])
   })
 
-  it('remaps edgeLayout IDs and shifts waypoints on copy/paste', () => {
+  it('remaps edgeLayout IDs and shifts waypoints on copy/paste (including full text round trip)', () => {
     const copied = copyOf(base(), ['a', 'b'])
-    const result = pasted(copied, base(), [core], { x: 100, y: 100 })
+    const roundTripped = readClipboard(clipboardText(copied))!
+    expect(roundTripped.edgeLayout).toEqual(copied.edgeLayout)
+    const result = pasted(roundTripped, base(), [core], { x: 100, y: 100 })
     const newEdgeId = result.edgeIds[0]!
     expect(result.model.edgeLayout?.[newEdgeId]).toEqual({
       from: { side: 'right', offset: 0.25 },
@@ -150,6 +153,22 @@ describe('edgeLayout in model ops, clipboard, and live snapshots', () => {
         { x: 320, y: 148 },
       ],
     })
+  })
+
+  it('translates internal group waypoints when aligning or distributing groups', () => {
+    const m = model(
+      [node('g1', 'group'), { ...node('a', 'service'), parent: 'g1' }, { ...node('b', 'service'), parent: 'g1' }, node('g2', 'group')],
+      [edge('a', 'b', {}, 'ab')],
+    )
+    m.layout = {
+      g1: { x: 0, y: 200, w: 400, h: 160 },
+      a: { x: 20, y: 40, w: 120, h: 64 },
+      b: { x: 240, y: 40, w: 120, h: 64 },
+      g2: { x: 500, y: 0, w: 200, h: 120 },
+    }
+    const withWp = setEdgeLayout(m, 'ab', { waypoints: [{ x: 190, y: 310 }] })
+    const aligned = alignBlocks(withWp, ['g1', 'g2'], 'top')
+    expect(aligned.edgeLayout?.ab?.waypoints).toEqual([{ x: 190, y: 110 }])
   })
 
   it('preserves sanitized edgeLayout in liveDrawing snapshots', () => {

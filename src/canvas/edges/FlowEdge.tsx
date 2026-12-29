@@ -10,7 +10,7 @@ import { useUi } from '../../state/ui.ts'
 import { useDiagram } from '../../state/store.ts'
 import { NO_FACT, edgeFactState } from '../factState.ts'
 import { pressBadge } from '../focus.ts'
-import { closestTOnPolyline, pointAlongPolyline } from '../manualRouting.ts'
+import { closestTOnCubic, closestTOnPolyline, parseCubicPath, pointAlongCubic, pointAlongPolyline } from '../manualRouting.ts'
 import { WORDS } from '../routing.ts'
 import type { LinkFlowEdge } from '../toFlow.ts'
 import { LinkWords } from './linkWords.ts'
@@ -99,9 +99,10 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
     active.moved = true
     event.stopPropagation()
     const target = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })
-    const t = closestTOnPolyline(data.route!.points, target)
+    const cubic = data.line === 'curved' ? parseCubicPath(data.route!.d) : null
+    const t = cubic ? closestTOnCubic(cubic, target) : closestTOnPolyline(data.route!.points, target)
     active.t = t
-    const at = pointAlongPolyline(data.route!.points, t)
+    const at = cubic ? pointAlongCubic(cubic, t) : pointAlongPolyline(data.route!.points, t)
     setLabelPreview({ x: at.x, y: at.y, t })
   }
 
@@ -130,7 +131,7 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
       </g>
       {/* Controls sit under the label so transparent segment hit strokes never intercept label dragging. */}
       {selected && canEdit && !renaming && (
-        <EdgeControls id={id} line={data.line} points={data.route.points} labelRect={label} pickWidth={pickWidth} />
+        <EdgeControls id={id} line={data.line} points={data.route.points} labelRect={label} pickWidth={pickWidth} onDoubleClick={startRename} />
       )}
       {/* The words are drawn outside the cut, in the same layer as their line, so a selected line cannot cover them. */}
       {label && !renaming && labelCenter && (
