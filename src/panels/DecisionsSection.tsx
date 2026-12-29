@@ -23,7 +23,7 @@ export function DecisionsSection({ target }: { target: string }) {
   const stored = useDiagram((state) => state.model.decisions)
   const edges = useDiagram((state) => state.model.edges)
   const decisionEdgeReturn = useUi((state) => state.decisionEdgeReturn)
-  const canReturnToEdge = decisionEdgeReturn !== null && edges.some((one) => one.id === decisionEdgeReturn.edgeId)
+  const canReturnToEdge = decisionEdgeReturn !== null && edges.some((one) => one.id === decisionEdgeReturn.edgeId && one.from === decisionEdgeReturn.from && one.to === decisionEdgeReturn.to)
   const decisions = useMemo(() => decisionsAbout({ decisions: stored } as Parameters<typeof decisionsAbout>[0], target), [stored, target])
   const [recording, setRecording] = useState(false)
   const [superseding, setSuperseding] = useState<string | null>(null)

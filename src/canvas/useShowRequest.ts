@@ -14,18 +14,25 @@ import { showMoved } from './focus.ts'
 export function useShowRequest(flow: ReactFlowInstance): void {
   const showRequest = useUi((state) => state.showRequest)
   const decisionEdgeReturn = useUi((state) => state.decisionEdgeReturn)
+  const edges = useDiagram((state) => state.model.edges)
   useEffect(() => {
     if (!showRequest) return
     showMoved(flow, showRequest)
     useUi.getState().setShowRequest(null)
   }, [showRequest, flow])
 
+  // Invalidate the saved return as soon as the original edge disappears so a reused ID can never hijack it.
+  useEffect(() => {
+    if (!decisionEdgeReturn) return
+    const stillThere = edges.some((edge) => edge.id === decisionEdgeReturn.edgeId && edge.from === decisionEdgeReturn.from && edge.to === decisionEdgeReturn.to)
+    if (!stillThere) useUi.getState().setDecisionEdgeReturn(null)
+  }, [decisionEdgeReturn, edges])
+
   useEffect(() => {
     if (!decisionEdgeReturn?.requested) return
     const target = decisionEdgeReturn
     useUi.getState().setDecisionEdgeReturn(null)
-    // Skip restoring a ghost edge if it was removed or undone while viewing the decision.
-    if (!useDiagram.getState().model.edges.some((edge) => edge.id === target.edgeId)) return
+    if (!useDiagram.getState().model.edges.some((edge) => edge.id === target.edgeId && edge.from === target.from && edge.to === target.to)) return
     useUi.getState().select({ edges: [target.edgeId] }, { keepTab: true })
     if (narrowWindow()) useUi.setState({ panelOpen: false })
     void flow.setViewport(target.viewport, { duration: cameraTime(200) })

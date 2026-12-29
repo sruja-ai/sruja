@@ -117,8 +117,11 @@ export function DecisionPopover({ getViewport = () => ({ x: 0, y: 0, zoom: 1 }) 
   const viewDecision = (decisionId: string) => {
     const target = model.decisions?.find((one) => one.id === decisionId)?.target
     const ui = useUi.getState()
-    const vp = getViewport()
-    ui.setDecisionEdgeReturn({ edgeId: detail.edgeId, viewport: { x: vp.x, y: vp.y, zoom: vp.zoom } })
+    const currentEdge = model.edges.find((one) => one.id === detail.edgeId)
+    if (currentEdge) {
+      const vp = getViewport()
+      ui.setDecisionEdgeReturn({ edgeId: detail.edgeId, from: currentEdge.from, to: currentEdge.to, viewport: { x: vp.x, y: vp.y, zoom: vp.zoom } })
+    }
     ui.closeDecisionPopover(detail.edgeId)
     if (target !== undefined && model.nodes.some((one) => one.id === target)) {
       ui.select({ nodes: [target] }, { fromReview: true })

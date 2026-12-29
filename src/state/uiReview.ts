@@ -78,6 +78,8 @@ export type DecisionPopoverState = { edgeId: string; anchor: Element }
 /** Saved connection and viewport so "View decision" can return to the exact same edge and zoom level. */
 export type DecisionEdgeReturn = {
   edgeId: string
+  from: string
+  to: string
   viewport: { x: number; y: number; zoom: number }
   requested?: boolean
 }
