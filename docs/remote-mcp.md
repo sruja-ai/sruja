@@ -39,6 +39,22 @@ The temporary session allows **three new drafts in 15 minutes**. It cannot read 
 
 Choose **End session** in [MCP connections](https://app.sruja.ai/?mcp=1) to disable the token and preview links early. Expiry also ends access. Copies you chose to keep remain in the browser. A [local example](https://app.sruja.ai/?mcp=1#try) works without a connected client. Where WebMCP is available, you can invite a browser agent to send one preview without reading your library.
 
+## Review suggestions that fit the design
+
+Ask the assistant to include a few specific checks when useful. For example, for a queue feeding a worker, it can include this field in the draft.
+
+```json
+{ "checks": [{
+  "blockType": "job",
+  "incoming": "takes",
+  "question": "Could a retry send two receipts?",
+  "why": "The worker could stop after sending the email but before acknowledging the event.",
+  "suggestion": "Replay the same order twice and count the emails."
+}] }
+```
+
+The preview shows matching blocks. Uncheck questions you do not want before opening the draft. Sruja keeps up to three matching suggestions as advisory rules in the new diagram. They apply to all blocks of the given type with matching incoming or outgoing interactions, including new blocks. They stop appearing when the match disappears. They cannot change team policies, switch off other rules or block CI. General questions in the canvas note stay visible until edited.
+
 ## Use an account
 
 Choose **Create private drafts** to enable `draw_diagram`. Leave the link selector empty to give the tool no read access. Each draft opens for the same signed-in owner for 24 hours. The limit is 20 drafts per account per UTC hour. Disconnecting stops new requests. Existing draft links remain available until they expire. Open a copy to edit, then choose the audience and request human review in Sruja. No tool publishes, approves or changes an existing diagram.

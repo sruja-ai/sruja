@@ -54,6 +54,8 @@ it('only admits small connected draft inputs without approval, access or publica
   expect(validDraft(draft)).toBe(true)
   expect(buildDraft(draft).nodes[0]?.evidence?.['']?.origin).toBe('generated')
   for (const extra of [
+    { checks: [{ blockType: 'database', question: 'Backups?', why: 'Recovery', turnsOff: ['core'] }] },
+    { checks: [{ blockType: 'database', question: 'Backups?', why: 'Recovery', kind: 'invariant' }] },
     { decisions: [] }, { owner: 'someone' }, { questions: Array(6).fill('why') },
     { blocks: [...draft.blocks, ...draft.blocks] }, { connections: [{ from: 'db', to: 'unknown' }] },
     { blocks: [{ ...draft.blocks[0], confirmedBy: 'someone' }] },

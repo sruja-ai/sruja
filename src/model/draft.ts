@@ -1,3 +1,5 @@
+import type { DraftCheck } from '../io/hostedDraft.ts'
+import type { Policy } from '../rules/policyFormat.ts'
 import { AI_DRAFT_SOURCE } from './evidence.ts'
 import { withCall } from './connections.ts'
 import { DEFAULT_SIZE, emptyModel } from './defaults.ts'
@@ -9,6 +11,7 @@ import { InputError } from '../io/inputError.ts'
 export type Draft = {
   proposal: string
   questions?: string[]
+  checks?: DraftCheck[]
   blocks: { id: string; name: string; type: string; source?: string; notes?: string; docsUrl?: string; schemaUrl?: string }[]
   connections: { from: string; to: string; source?: string; label?: string; interaction?: string }[]
 }
@@ -43,9 +46,45 @@ function arrange(model: Model, top: number) {
   }
 }
 
+export function matchingBlocks({ blocks, connections }: Draft, { blockType, incoming, outgoing }: DraftCheck) {
+  return blocks.filter(block => block.type === blockType
+    && (!incoming || connections.some(edge => edge.to === block.id && (edge.interaction ?? 'unspecified') === incoming))
+    && (!outgoing || connections.some(edge => edge.from === block.id && (edge.interaction ?? 'unspecified') === outgoing)))
+}
+
+// Do not seed a new review with unrelated or repeated questions.
+export function relevantChecks(draft: Draft): DraftCheck[] {
+  const seen = new Set<string>()
+  return (draft.checks ?? []).filter(check => {
+    const key = check.question.trim().toLowerCase()
+    if (seen.has(key) || !matchingBlocks(draft, check).length) return false
+    seen.add(key)
+    return true
+  })
+}
+
+// Compile only the small set of graph filters exposed to the assistant. No arbitrary
+// policy input, executable code, severity overrides, controls or rule suppression.
+function suggestedChecks(checks: DraftCheck[]): Policy {
+  return {
+    schemaVersion: 1, id: 'ai-draft', name: 'AI review suggestions', version: '1.0.0', maintainer: 'AI assistant',
+    description: 'Optional questions for this design. Review and remove any that are irrelevant.',
+    rules: checks.map(({ blockType, incoming, outgoing, question, why, suggestion }, index) => ({
+      id: 'question-' + (index + 1), appliesTo: [blockType], severity: 'info', kind: 'advisory',
+      question, why, ...(suggestion && { suggestion }),
+      ...((incoming || outgoing) && { when: {
+        ...(incoming && { hasIncoming: { prop: 'interaction', eq: incoming } }),
+        ...(outgoing && { hasOutgoing: { prop: 'interaction', eq: outgoing } }),
+      } }),
+    })),
+  }
+}
+
 export function buildDraft(args: Draft): Model {
   const model = emptyModel()
   model.overview = { purpose: 'AI draft for human review — ' + args.proposal }
+  const checks = relevantChecks(args)
+  if (checks.length) model.policies = [suggestedChecks(checks)]
   const ids = new Set<string>()
   for (const { id, type, name, source, notes, docsUrl, schemaUrl } of args.blocks) {
     if (ids.has(id) || Object.hasOwn(Object.prototype, id)) throw new InputError('Use unique, non-reserved block ids.')

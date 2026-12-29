@@ -28,6 +28,7 @@ const client = async (path, body, headers) => (await answer(new Request(issuer +
 const proposal = {
   title: 'Receipt delivery', proposal: 'Keep the checkout fast when email is unavailable.',
   blocks: [{ id: 'api', name: 'Orders', type: 'service' }, { id: 'queue', name: 'Receipts', type: 'queue' }],
+  checks: [{ blockType: 'queue', incoming: 'sends', question: 'Can a duplicate receipt be delivered?', why: 'The publisher may retry.' }],
   connections: [{ from: 'api', to: 'queue', interaction: 'sends', label: 'Send receipt' }],
 }
 const original = globalThis.fetch
@@ -73,11 +74,16 @@ try {
     await preview.goto(link)
     await preview.getByText(proposal.title).waitFor()
     assert.equal(new URL(preview.url()).hash, '')
+    const question = preview.getByRole('checkbox', { name: /duplicate receipt/ })
+    assert.equal(await question.isChecked(), true)
+    if (width === 390) await question.uncheck()
     await preview.screenshot({ path: '/tmp/sruja-temporary-' + width + '.png' })
     await preview.getByText('Open in Sruja').click()
     await preview.locator('.react-flow__node').filter({ hasText: 'Orders' }).first().waitFor()
     await preview.reload()
     await preview.locator('.react-flow__node').filter({ hasText: 'Receipts' }).first().waitFor()
+    const kept = await preview.evaluate(() => localStorage.getItem('sruja'))
+    assert.equal(kept.includes('Can a duplicate receipt be delivered?'), width !== 390)
     console.log('Temporary session, profile isolation, import and reload passed at width', width)
     await context.close()
   }

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { coloursOf } from '../io/exportFile.ts'
 import { svgOf } from '../io/exports.ts'
 import { validDraft, type HostedDraft } from '../io/hostedDraft.ts'
-import { buildDraft } from '../model/draft.ts'
+import { buildDraft, matchingBlocks, relevantChecks } from '../model/draft.ts'
 import { core } from '../packs/core/manifest.ts'
 import { firebaseAuth, ownerOf, type SignedIn } from '../io/firebaseAuth.ts'
 import { SignInButtons } from '../panels/SignInButtons.tsx'
@@ -15,7 +15,12 @@ export type OpenDraft = (draft: { title: string; model: ReturnType<typeof buildD
 const example: HostedDraft = {
   title: 'Order receipts',
   proposal: 'Queue receipts so a slow email provider cannot delay checkout.',
-  questions: ['How do we prevent duplicate receipts?'],
+  questions: ['How long should we retain undelivered receipts?'],
+  checks: [{
+    blockType: 'job', incoming: 'takes', question: 'Could a retry send a duplicate receipt?',
+    why: 'The worker could stop after sending email but before acknowledging the message.',
+    suggestion: 'Replay the same order event twice and check how many emails arrive.',
+  }],
   blocks: [
     { id: 'orders', type: 'service', name: 'Orders' },
     { id: 'events', type: 'queue', name: 'Order events' },
@@ -40,12 +45,25 @@ function parseGuest(text: string): HostedDraft | null {
 }
 
 function Preview({ draft, open }: { draft: HostedDraft; open: OpenDraft }) {
-  const model = buildDraft(draft)
+  const [excluded, setExcluded] = useState<number[]>([])
+  const checks = relevantChecks(draft)
+  const model = buildDraft({ ...draft, checks: checks.filter((_, index) => !excluded.includes(index)) })
   const svg = svgOf(model, [core], { look: 'light', scale: 1 }, coloursOf('light'))
   return <section>
     <h2>{draft.title}</h2>
     <p>{draft.proposal}</p>
     <img className="draft-preview" alt={draft.blocks.map(b => b.name).join(', ')} src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)} />
+    {checks.length > 0 && <fieldset className="draft-checks">
+      <legend>Suggested review questions</legend>
+      <p>Keep the checks that fit. They follow the diagram as it changes and never block approval.</p>
+      {checks.map((check, index) => <label key={index}>
+        <span><input name="draft-check" type="checkbox" checked={!excluded.includes(index)} onChange={event => {
+          setExcluded(event.target.checked ? excluded.filter(x => x !== index) : [...excluded, index])
+        }} /> {check.question}</span>
+        <small>Applies to {matchingBlocks(draft, check).map(block => block.name).join(', ')}</small>
+        <span className="draft-reason">{check.why} {check.suggestion}</span>
+      </label>)}
+    </fieldset>}
     <p>This AI draft needs review. Opening it adds a new system to this browser’s library. Nothing is published.</p>
     <button type="button" className="button button--primary" onClick={() => open({ title: draft.title, model })}>Open in Sruja</button>
   </section>
@@ -92,7 +110,7 @@ export function SampleDraft({ open }: { open: OpenDraft }) {
     <label>AI reply<textarea id="draft-reply" rows={5} placeholder="Paste JSON here" value={text} onChange={event => setText(event.target.value)} /></label>
     {text.trim() && !draft && <p role="alert">Check the JSON, block types and connection IDs against the sample. Keep the reply under 16,384 characters.</p>}
     </details>
-    {draft && <Preview draft={draft} open={open} />}
+    {draft && <Preview key={JSON.stringify(draft.checks)} draft={draft} open={open} />}
     <p>Sruja builds this preview in your browser. <a href="?mcp=1">Connect a tool for direct drafting</a></p>
   </>
 }
@@ -140,7 +158,7 @@ export function TemporaryDraft({ id, open }: { id: string; open: OpenDraft }) {
   return <>
     <h1>Review your temporary draft</h1>
     {unavailable ? <p role="alert">This draft is unavailable. Open the original link in the browser profile that started the session, within 15 minutes.</p>
-      : draft ? <Preview draft={draft} open={open} /> : <p role="status">Opening draft…</p>}
+      : draft ? <Preview key={JSON.stringify(draft.checks)} draft={draft} open={open} /> : <p role="status">Opening draft…</p>}
     <p><a href="?mcp=1">Manage session</a></p>
   </>
 }

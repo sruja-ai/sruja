@@ -18,6 +18,8 @@ Compare with permitted code, configuration and migrations. Cite sanitized file l
 - New system or no diagram yet — use `draw_diagram` if available. Describe the proposal and open questions. Save only `diagram` with client file tools when requested, exclusively to a new file under `architecture/<team>/proposals/`. Run `review_questions` and offer `open_editor` using the path relative to `architecture/`.
 - Existing design — use `review_open` and a revision-bound `review_preview` patch. Preserve IDs, layout and confirmed facts. On request use the live editor's `open_diagram` and `suggest_change` after consent.
 
+When `draw_diagram` supports `checks`, suggest up to three advisory questions tied to the architecture. Use a block type and relevant incoming or outgoing interaction. Explain the concrete risk and give a practical way to check it. Skip generic advice and invented limits. Leave checks empty if none add value. Never weaken a team policy or change a gate.
+
 Report what came from code, what Sruja records and what remains proposed. Leave confirmation, publishing and approval to people. For proposal requests stop here.
 
 ## Run the bundled tool

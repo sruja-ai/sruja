@@ -1,3 +1,4 @@
+import { draftChecks } from '../../../src/io/hostedDraft.ts'
 import { INTERACTIONS } from '../../../src/model/connections.ts'
 import type { SchemaObject } from 'ajv/dist/2020.js'
 import { buildModelSchema } from '../../../src/model/schema.ts'
@@ -62,6 +63,7 @@ const offset = { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER }
 const sourceRef = { ...filledText, description: 'Optional sanitized code location (repo path and line) or Sruja diagram path, revision and component ID. Omit for new design ideas. Never include credentials.' }
 const blockId = { type: 'string', pattern: '^[A-Za-z][A-Za-z0-9_-]{0,63}$' }
 export const drawInput = object({
+  checks: draftChecks,
   proposal: { ...filledText, description: 'Briefly state the proposed change and why it matters.' },
   questions: { ...list(filledText), maxItems: 5, description: 'Unresolved trade-offs or assumptions for human reviewers.' },
   blocks: {

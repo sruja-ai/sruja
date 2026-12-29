@@ -1,3 +1,4 @@
+import { shownReview } from '../../../src/rules/shown.ts'
 import { Ajv2020 } from 'ajv/dist/2020.js'
 import { projectTools } from './projectContext.ts'
 import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
@@ -102,5 +103,27 @@ it('discovers existing systems, preserves private code references locally and de
     expect((await callTool('project_context', {}, plain)).isError).toBe(true)
   } finally {
     await rm(dir, { recursive: true, force: true })
+  }
+})
+
+it('rechecks suggested questions as the design changes without changing blocking rules', async () => {
+  const check = {
+    blockType: 'database', incoming: 'writes',
+    question: 'Could the ledger record a replay twice?',
+    why: 'A client may retry after the first write succeeds.',
+    suggestion: 'Compare the recorded order IDs after a retry.',
+  }
+  const model = drawDiagram({ ...draft, checks: [check] })
+  expect(drawDiagram({ ...draft, checks: [check, check, { ...check, blockType: 'queue' }] }).policies?.[0]?.rules).toHaveLength(1)
+  const registry = nodeRegistry()
+  await registry.whenLoaded()
+  const findings = (diagram: typeof model) => shownReview(diagram, registry).findings
+  const ai = (diagram: typeof model) => findings(diagram).filter(f => f.packId === 'policy/ai-draft')
+  expect(ai(model)).toMatchObject([{ targetId: 'db', kind: 'advisory', severity: 'info', question: check.question, why: check.why }])
+  expect(ai({ ...model, edges: [] })).toEqual([])
+  expect(ai({ ...model, edges: model.edges.map(edge => ({ ...edge, props: { interaction: 'reads' } })) })).toEqual([])
+  expect(findings(model).filter(f => f.kind === 'invariant')).toEqual(findings(drawDiagram(draft)).filter(f => f.kind === 'invariant'))
+  for (const extra of [{ kind: 'invariant' }, { turnsOff: ['core'] }, { evaluate: 'run' }, { severity: 'high' }]) {
+    expect(() => drawDiagram({ ...draft, checks: [{ ...check, ...extra }] })).toThrow()
   }
 })

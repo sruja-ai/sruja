@@ -143,3 +143,21 @@
   vertical-align: middle;
   accent-color: var(--accent);
 }
+
+.draft-checks {
+  margin: var(--space-20) 0;
+  padding: var(--space-14);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  min-width: 0;
+}
+
+.draft-checks legend {
+  font-weight: var(--weight-semibold);
+  color: var(--ink-900);
+}
+
+.draft-checks .draft-reason {
+  font-weight: var(--weight-regular);
+  color: var(--ink-700);
+}
