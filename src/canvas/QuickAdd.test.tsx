@@ -19,6 +19,11 @@ const focusMock = vi.hoisted(() => ({
   showAdded: vi.fn(),
 }))
 
+// Synchronous server rendering exercises the loaded catalogue.
+vi.mock('../panels/lazyPart.ts', async () => {
+  const { Palette } = await import('../panels/Palette.tsx')
+  return { lazyPart: () => Palette }
+})
 vi.mock('react/jsx-dev-runtime', { spy: true })
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 vi.mock('react', async (original) => {

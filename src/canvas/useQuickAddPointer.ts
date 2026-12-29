@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import type { DragEvent, MouseEvent, PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { RefObject, DragEvent, MouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 import type { PaletteEntry } from '../packs/types.ts'
 import { useUi } from '../state/ui.ts'
 
@@ -81,4 +81,15 @@ export function useQuickAddPointer(joinsId: string | undefined, draft: string, s
   }
 
   return { dragging, carryName, onDragStart, onDragEnd, onListMouseDown, onOptionPointerMove, onPaletteDragState }
+}
+
+/** Keep the popup inside the viewport when the full catalogue loads or resizes. */
+export function useCatalogueHeight(root: RefObject<HTMLDivElement | null>, browsing: boolean, setHeight: (height: number) => void) {
+  useLayoutEffect(() => {
+    const box = root.current
+    if (!browsing || !box) return
+    const observer = new ResizeObserver(() => setHeight(box.offsetHeight))
+    observer.observe(box)
+    return () => observer.disconnect()
+  }, [browsing, root, setHeight])
 }

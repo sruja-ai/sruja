@@ -1,12 +1,12 @@
 import { QuickAddName } from './QuickAddName.tsx'
 import { ArrowLeft, LayoutGrid, Search } from 'lucide-react'
 import { useReactFlow } from '@xyflow/react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent } from 'react'
 import { useDiagrams } from '../state/diagrams.ts'
 import { NOTE_TYPE } from '../model/notes.ts'
 import { canJoin } from '../model/groups.ts'
-import { Palette } from '../panels/Palette.tsx'
+import { lazyPart } from '../panels/lazyPart.ts'
 import { CANVAS_ADD_BUTTON_ID, canvasAddRequests } from './CanvasAdd.tsx'
 
 import { BlockIcon } from './icons.tsx'
@@ -14,12 +14,14 @@ import { startSizeOf } from '../model/blockText.ts'
 import { defaultFrameSpot } from './defaultFrameSpot.ts'
 import { besideBlock, clearAt } from '../model/overlaps.ts'
 import { iconOf, paletteEntry, searchPalette, suggestionsFor } from '../packs/resolve.ts'
-import { useQuickAddPointer } from './useQuickAddPointer.ts'
+import { useCatalogueHeight, useQuickAddPointer } from './useQuickAddPointer.ts'
 import { showAdded } from './focus.ts'
 import { useT } from '../i18n/useT.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import type { QuickAdd } from '../state/ui.ts'
+
+const Palette = lazyPart(() => import('../panels/Palette.tsx').then(part => ({ default: part.Palette })))
 
 function closeRequest(request: QuickAdd): void {
   // A palette drop may have already opened the name field in a new request.
@@ -94,6 +96,8 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
   // The box is as tall as its list, so it is measured again whenever the list, mode, or note changes,
   // before anything is painted.
   useLayoutEffect(() => setHeight(root.current?.offsetHeight ?? 0), [matches, existing, joins, browsing, naming, kind])
+
+  useCatalogueHeight(root, browsing, setHeight)
 
   useEffect(() => {
     if (!activeOptionId) return
@@ -243,6 +247,11 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
   }
 
   if (browsing) {
+    const back = () => {
+      setBrowsing(false)
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => document.getElementById('quick-add-search')?.focus())
+    }
+    const backButton = <button type="button" className="button" autoFocus onClick={back}>{t('palette.backToSearch')}</button>
     return (
       <div
         id="quick-add-dialog"
@@ -253,32 +262,30 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
         role="dialog"
         aria-label={t('quickAdd.browseAria')}
       >
-        <Palette
-          initialQuery={query}
-          onPickType={choose}
-          pickingType={returnToName}
-          placeAt={request.placeAt}
-          preferFrame={request.preferFrame}
-          connectFrom={joinsId}
-          onDragStateChange={onPaletteDragState}
-          onBeforeAdd={() => {
-            const ui = useUi.getState()
-            if (request.fromEmptyCanvas && ui.viewOnly) ui.toggleViewOnly()
-          }}
-          onBack={() => {
-            setBrowsing(false)
-            if (typeof requestAnimationFrame === 'function') {
-              requestAnimationFrame(() => document.getElementById('quick-add-search')?.focus())
-            }
-          }}
-          onClose={close}
-          onDismiss={() => {
-            if (returnToName) {
-              setBrowsing(false)
-              setNaming(true)
-            } else dismiss()
-          }}
-        />
+        <Suspense fallback={backButton}>
+          <Palette
+            initialQuery={query}
+            onPickType={choose}
+            pickingType={returnToName}
+            placeAt={request.placeAt}
+            preferFrame={request.preferFrame}
+            connectFrom={joinsId}
+            onDragStateChange={onPaletteDragState}
+            onBeforeAdd={() => {
+              const ui = useUi.getState()
+              if (request.fromEmptyCanvas && ui.viewOnly) ui.toggleViewOnly()
+            }}
+            onBack={back}
+            renderUnavailable={notice => <>{notice}{backButton}</>}
+            onClose={close}
+            onDismiss={() => {
+              if (returnToName) {
+                setBrowsing(false)
+                setNaming(true)
+              } else dismiss()
+            }}
+          />
+        </Suspense>
       </div>
     )
   }

@@ -15,13 +15,15 @@ export function ChangeBlockType({ node }: { node: ModelNode }) {
   const [type, setType] = useState<string | null>(null)
   const choice = type ?? (unclassified ? node.type : null)
   const toggle = useRef<HTMLButtonElement>(null)
+  const picker = useRef<HTMLSelectElement>(null)
   if (!supportsTypeChange(node, packs)) return null
 
   const plan = type ? planBlockTypeChange(model, packs, node.id, type) : null
   const current = choice === null ? undefined : paletteEntry(packs, node.type)
   const close = () => {
     setType(null)
-    toggle.current?.focus()
+    // The first Apply replaces the picker with the Change type button.
+    requestAnimationFrame(() => (toggle.current ?? picker.current)?.focus())
   }
   return (
     <div
@@ -43,7 +45,7 @@ export function ChangeBlockType({ node }: { node: ModelNode }) {
         <>
           <label className="field">
             <span className="field__label">{unclassified ? t('quickAdd.setType') : 'New block type'}</span>
-            <select id="block-type" className="text-input" value={choice} onChange={event => setType(event.target.value)}>
+            <select ref={picker} id="block-type" className="text-input" value={choice} onChange={event => setType(event.target.value)}>
               {current?.baseOnly && <option value={current.type}>{current.label}</option>}
               {groupPalette(packs).map(([category, entries]) => (
                 <optgroup key={category} label={category}>
