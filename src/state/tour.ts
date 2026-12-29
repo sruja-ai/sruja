@@ -95,10 +95,3 @@ export function stepTour(): void {
   const step = tour.steps[next]
   if (step) void useDiagrams.getState().open(step.id)
 }
-
-/** Opens the diagram the tour is on. */
-export function tourHere(): void {
-  const tour = useUi.getState().tour
-  const step = tour?.steps[tour.at]
-  if (step) void useDiagrams.getState().open(step.id)
-}
