@@ -126,6 +126,17 @@
   overflow-wrap: anywhere;
 }
 
+.type-suggestions {
+  display: flex;
+  gap: var(--space-6);
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.type-suggestions .quick-add__suggestion {
+  margin-top: 0;
+}
+
 .quick-add__suggestion:hover {
   text-decoration: underline;
 }

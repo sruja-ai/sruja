@@ -24,6 +24,9 @@ vi.mock('../panels/lazyPart.ts', async () => {
   const { Palette } = await import('../panels/Palette.tsx')
   return { lazyPart: () => Palette }
 })
+vi.mock('../panels/TypeHints.tsx', async () => ({
+  TypeHints: (await import('../panels/TypeSuggestions.tsx')).TypeSuggestions,
+}))
 vi.mock('react/jsx-dev-runtime', { spy: true })
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 vi.mock('react', async (original) => {
@@ -244,6 +247,15 @@ describe('QuickAdd', () => {
     expect(renderQuickAdd().html).not.toContain('quick-add-suggestion')
     confirmName('Orders DB')
     expect(useDiagram.getState().model.nodes.at(-1)).toMatchObject({ name: 'Orders DB', type: 'queue' })
+  })
+
+  it('keeps weak and ambiguous matches quiet and honours custom labels', () => {
+    useUi.setState({ quickAdd: { x: 0, y: 0, query: 'Storefront', sketch: true, placeAt: { x: 200, y: 100 } } })
+    expect(renderQuickAdd().html).not.toContain('quick-add-suggestion')
+    nameInput().onChange({ target: { value: 'Redis' } })
+    expect(renderQuickAdd().html).not.toContain('quick-add-suggestion')
+    nameInput().onChange({ target: { value: 'Billing ledger' } })
+    expect(renderQuickAdd().html).toContain('Use Billing ledger')
   })
 
   it('filters out suggestions that the active packs cannot create', () => {

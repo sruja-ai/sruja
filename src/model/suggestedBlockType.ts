@@ -1,68 +1,113 @@
-/**
- * The word a name ends on is the thing the name names. When that word says the thing does the work
- * of the system itself, it decides alone, and every other word of the name is only what the thing is
- * for: "Payments service" is ours though it takes payment, "Email worker" ours though it sends email,
- * and a service in front of a vendor's name is still ours to draw. A worker whose name also says when
- * it runs — "Nightly worker" — is a job.
- */
-const OUR_HEADS: readonly string[] = ['service', 'api', 'worker', 'server', 'backend', 'handler']
+import { isKindOf } from '../packs/resolve.ts'
+import type { PackManifest, PaletteEntry } from '../packs/types.ts'
+import type { ModelEdge } from './types.ts'
 
-/** The words that say when a worker runs; with one of them in the name, the worker is a job. */
-const WHEN_WORDS: readonly string[] = ['cron', 'batch', 'scheduler', 'nightly']
+export type TypeHint = {
+  confidence: 'high' | 'medium'
+  choices: readonly PaletteEntry[]
+}
+type Context = { id: string; edges: readonly ModelEdge[] }
 
-/** Each word of the trade that names a kind, most particular first. */
-const WORDS: readonly { kind: string; words: readonly string[] }[] = [
-  { kind: 'apiGateway', words: ['api gateway', 'gateway'] },
-  { kind: 'loadBalancer', words: ['load balancer', 'balancer', 'edge'] },
-  { kind: 'searchIndex', words: ['elasticsearch', 'opensearch', 'search index', 'solr', 'algolia'] },
-  { kind: 'identityProvider', words: ['auth0', 'okta', 'cognito', 'keycloak', 'identity provider', 'idp', 'sso'] },
-  { kind: 'cdn', words: ['cdn', 'cloudfront', 'akamai', 'fastly'] },
-  { kind: 'eventLog', words: ['event log', 'kinesis', 'event store'] },
-  { kind: 'fileStore', words: ['file store', 'blob', 'bucket', 'object store', 'files'] },
-  { kind: 'database', words: ['database', 'db', 'store', 'postgres', 'mysql', 'sql', 'warehouse', 'dynamodb', 'mongo', 'mongodb', 'cassandra', 'spanner', 'bigquery', 'snowflake'] },
-  { kind: 'cache', words: ['cache', 'redis', 'memcache'] },
-  { kind: 'queue', words: ['queue', 'events', 'event bus', 'topic', 'kafka', 'sqs', 'pubsub', 'stream'] },
-  { kind: 'job', words: ['job', 'cron', 'batch', 'scheduler', 'nightly'] },
-  { kind: 'client', words: ['app', 'client', 'browser', 'mobile', 'web', 'dashboard'] },
-  { kind: 'user', words: ['user', 'customer', 'person', 'admin', 'team', 'everyone'] },
-  // The outside world only when a word says someone else runs it, or a third party by name. The words
-  // of what our things carry are not here: nothing of ours is outside for taking payment or email.
-  { kind: 'externalSystem', words: ['provider', 'vendor', 'partner', 'third-party', 'third party', 'external', 'stripe', 'twilio', 'sendgrid', 'mailgun', 'paypal', 'adyen'] },
-]
+// Unlike importing an outline, drawing a block never requires guessing a default type.
+// Explicit roles are stronger than the technology being used: "Redis Queue" is a queue.
+const roles: Readonly<Record<string, string>> = {
+  service: 'service', api: 'service', backend: 'service', database: 'database', db: 'database',
+  cache: 'cache', queue: 'queue', job: 'job', cdn: 'cdn', app: 'client', client: 'client',
+  'api gateway': 'apiGateway', 'load balancer': 'loadBalancer', 'search index': 'searchIndex',
+  'event log': 'eventLog', 'event store': 'eventLog', 'file store': 'fileStore', 'object store': 'fileStore',
+  'identity provider': 'identityProvider', 'external system': 'externalSystem', 'client app': 'client',
+  'software system': 'softwareSystem', 'sql server': 'database',
+}
 
-/** A keyword of this many letters and more may begin a word: PostgreSQL, queues, databases. A shorter one must be the whole word, or "Approval" would be an app and "Webhook" the browser. */
-const MAY_BEGIN = 5
+const technologies: Readonly<Record<string, string>> = {
+  postgres: 'database', postgresql: 'database', mysql: 'database', sqlite: 'database',
+  mariadb: 'database', mongodb: 'database', dynamodb: 'database', cassandra: 'database',
+  elasticsearch: 'searchIndex', opensearch: 'searchIndex', solr: 'searchIndex',
+  auth0: 'identityProvider', okta: 'identityProvider', keycloak: 'identityProvider',
+  cloudfront: 'cdn', memcached: 'cache', sqs: 'queue', rabbitmq: 'queue',
+}
 
-/**
- * Only suggest a type if the name itself contains a clue.
- *
- * The word the name ends on is heard first, and when it says the thing does the work of the system
- * itself, nothing else in the name is asked. After that, a keyword is heard when it is one of the
- * words of the name. A keyword of five letters or more is also heard beginning one, so "PostgreSQL"
- * is a database and "queues" are queues. The letters of a word inside another are not: "Feedback
- * service" holds the letters db, and is not a store.
- */
-export function typeInWords(name: string): string | undefined {
-  const said = name.toLowerCase()
-  const words = said.split(/[^a-z0-9]+/).filter((word) => word !== '')
-  const head = words[words.length - 1]
-  if (head !== undefined && OUR_HEADS.some((own) => head === own || (own.length >= MAY_BEGIN && head.startsWith(own)))) {
-    const runsWhen = head.startsWith('worker') && words.some((own) => WHEN_WORDS.includes(own))
-    return runsWhen ? 'job' : 'service'
+const ambiguous: Readonly<Record<string, readonly string[]>> = {
+  redis: ['cache', 'database'], kafka: ['eventLog', 'queue'], topic: ['eventLog', 'queue'],
+  gateway: ['apiGateway', 'externalSystem'], worker: ['service', 'job'], cron: ['job'],
+  stripe: ['externalSystem'], twilio: ['externalSystem'], paypal: ['externalSystem'],
+}
+
+function words(name: string) {
+  return name.normalize('NFKC').replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2')
+    .replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, '$1 $2').toLowerCase()
+    .match(/[\p{L}\p{N}]+/gu) ?? []
+}
+
+function lookup<T>(table: Readonly<Record<string, T>>, key: string): T | undefined {
+  return Object.hasOwn(table, key) ? table[key] : undefined
+}
+
+// Only stated interactions provide context. The default call and the mere presence of
+// a connection tell us nothing. "Takes" runs from the message source to its consumer.
+function connectionChoices({ id, edges }: Context): string[] | undefined {
+  let storage = false
+  let messaging = false
+  let sql = false
+  for (const edge of edges) {
+    const { interaction, protocol } = edge.props
+    if (edge.to === id) {
+      if (interaction === 'reads' || interaction === 'writes' || interaction === 'read-write') storage = true
+      if (protocol === 'sql') sql = true
+      if (interaction === 'sends') messaging = true
+    }
+    if (edge.from === id && interaction === 'takes') messaging = true
   }
-  for (const { kind, words: named } of WORDS) {
-    // A keyword with a space or a mark in it is heard anywhere in the name: "event store". A mark of
-    // the hyphen is heard the same way, so "third-party" is heard however the name spells it.
-    const held = named.some((word) =>
-      /[ -]/.test(word) ? said.includes(word) : words.some((own) => own === word || (word.length >= MAY_BEGIN && own.startsWith(word))),
-    )
-    if (held) return kind
-  }
+  if (messaging && (storage || sql)) return []
+  if (sql) return ['database']
+  if (storage) return ['database', 'fileStore', 'cache']
+  if (messaging) return ['queue', 'eventLog']
   return undefined
 }
 
-/** Let the suffix in CustomerService win, then try the intact product name for OpenSearch. */
-export function suggestedBlockType(name: string): string | undefined {
-  const spaced = name.replace(/([a-z])([A-Z])/g, '$1 $2')
-  return typeInWords(spaced) ?? (spaced === name ? undefined : typeInWords(name))
+/** Low confidence, unavailable types and conflicting evidence all produce no hint. */
+export function suggestedBlockType(name: string, packs: readonly PackManifest[], context?: Context): TypeHint | undefined {
+  const tokens = words(name)
+  if (!tokens.length) return
+  const related = context && connectionChoices(context)
+  const entries = packs.flatMap(pack => pack.palette ?? [])
+  const available = entries.filter(entry => !entry.baseOnly && !['group', 'note', 'unclassified'].includes(entry.type))
+  const hint = (confidence: TypeHint['confidence'], types: readonly string[]): TypeHint | undefined => {
+    const choices = types.flatMap(type => {
+      if (related && !related.some(base => isKindOf(packs, type, base))) return []
+      const matches = available.filter(entry => entry.type === type)
+      return matches.length === 1 ? matches : []
+    })
+    return choices.length ? { confidence, choices: choices.slice(0, 2) } : undefined
+  }
+
+  // Compare visible labels, never vendor-specific internal IDs shared by unrelated packs.
+  const normalized = tokens.join(' ')
+  const exact = available.filter(entry => words(entry.label).join(' ') === normalized)
+  if (exact.length) return exact.length === 1 ? hint('high', [exact[0]!.type]) : undefined
+
+  // A list of alternatives is not a role suffix. Keep the manual picker available.
+  if (/[/|]|\b(?:or|vs)\b/i.test(name)) return
+  const last = tokens.at(-1)!
+  const phrase = tokens.length > 1 ? lookup(roles, tokens.slice(-2).join(' ')) : undefined
+  const role = phrase ?? lookup(roles, last)
+  if (role) {
+    const preceding = tokens.slice(0, phrase ? -2 : -1)
+    for (const [index, word] of preceding.entries()) {
+      const other = lookup(roles, word) ?? lookup(roles, preceding.slice(index, index + 2).join(' '))
+      if (other && other !== role) return
+    }
+    return hint('high', [role])
+  }
+
+  // Retain product names like OpenSearch or PostgreSQL across case boundaries.
+  const products = name.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+  const product = products.at(-1)!
+  const tech = lookup(technologies, product) ?? lookup(technologies, last)
+  const possible = lookup(ambiguous, product) ?? lookup(ambiguous, last)
+  if ((tech || possible) && products.slice(0, -1).some(word =>
+    lookup(technologies, word) || lookup(ambiguous, word) || lookup(roles, word))) return
+  if (tech) return hint('high', [tech])
+
+  return hint('medium', possible ?? related ?? [])
 }

@@ -4,7 +4,6 @@ import { useReactFlow } from '@xyflow/react'
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent } from 'react'
 import { useDiagrams } from '../state/diagrams.ts'
-import { suggestedBlockType } from '../model/suggestedBlockType.ts'
 import { NOTE_TYPE } from '../model/notes.ts'
 import { canJoin } from '../model/groups.ts'
 import { lazyPart } from '../panels/lazyPart.ts'
@@ -15,7 +14,7 @@ import { startSizeOf } from '../model/blockText.ts'
 import { defaultFrameSpot } from './defaultFrameSpot.ts'
 import { besideBlock, clearAt } from '../model/overlaps.ts'
 import { iconOf, paletteEntry, searchPalette, suggestionsFor } from '../packs/resolve.ts'
-import { useCatalogueHeight, useQuickAddPointer } from './useQuickAddPointer.ts'
+import { usePopupHeight, useQuickAddPointer } from './useQuickAddPointer.ts'
 import { centreOfView, showAdded } from './focus.ts'
 import { useT } from '../i18n/useT.ts'
 import { useDiagram } from '../state/store.ts'
@@ -99,7 +98,7 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
   // before anything is painted.
   useLayoutEffect(() => setHeight(root.current?.offsetHeight ?? 0), [matches, existing, joins, browsing, naming, kind])
 
-  useCatalogueHeight(root, browsing, setHeight)
+  usePopupHeight(root, browsing || naming, setHeight)
 
   useEffect(() => {
     if (!activeOptionId) return
@@ -235,11 +234,10 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
   const top = Math.max(8, Math.min(y, maxH - height - 8))
 
   if (naming) {
-    const hint = selectedKind ? undefined : suggestedBlockType(draft)
     const label = kind === 'unclassified' ? t('quickAdd.chooseType') : paletteEntry(packs, kind)?.label ?? kind
     return (
       <QuickAddName root={root} position={{ left, top }} label={label} draft={draft} joins={joins}
-        suggestion={hint ? paletteEntry(packs, hint) : undefined} acceptType={setKind}
+        acceptType={selectedKind ? undefined : setKind}
         existing={existing} setDraft={setDraft} place={name => place(kind, name)} joinExisting={joinExisting}
         dismiss={dismiss} pickType={() => {
           setQuery('')
