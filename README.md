@@ -58,42 +58,6 @@ This incident is its own diagram, not the one **Try a review** opens. The walkth
 2. In **Review**, open **What happens when retries stack on retries?** and **Why this question** to see the calculation. Set **Retries** on **Orders → Payments** to **0** so only Checkout retries. The incident also embeds the [finance policy](docs/examples/finance-policy.json); its ledger warning is advisory. The [fixed diagram](docs/examples/checkout-fixed.json) removes the inner retries and assigns the ledger to Money, clearing both questions. [Adapt the policy](docs/policies.md) for your team.
 3. To watch the same repair stop a pull request, see [Check a diagram change in CI](#check-a-diagram-change-in-ci).
 
-## Run it
-
-To run a local copy, install Node.js 26 or newer and run these commands from the repository root.
-
-```sh
-npm install
-npm run dev        # opens http://localhost:5173
-```
-
-| Command | What it does |
-| --- | --- |
-| `npm run dev` | The app, with hot reload. |
-| `npm test` | The unit tests, once. `npm run test:watch` keeps them running. |
-| `npm run build` | Type-check, then build into `dist/`. `npm run preview` serves that build. |
-| `npm run check` | Lint, type-check, tests and build. What a change should satisfy before it is called done. |
-| `npm run cli -- check <file>` | The review without a browser: `check`, `questions`, `diff`, and an MCP server for agents. [docs/cli.md](docs/cli.md) says what each does and what the exit codes mean. |
-| `npm run schema` | Write `src/model/schema.json` again after a change to the core pack. |
-| `npm run icons` | Write `public/favicon.ico` and the phone's icon again, from the two drawings of the mark in `public/`: `favicon.svg`, and `favicon-16.svg` for 16 pixels. |
-| `npm run budget` | Hold the build in `dist/` to the byte budgets in `scripts/bundle-budget.json` — today's entry-chunk sizes plus ~15% headroom, and over it the run fails. Lazy-loaded elkjs sits under a warn-only budget: reported, never failed. CI runs it on the build its check made. |
-
-## Check a diagram change in CI
-
-The same review the browser makes can run on diagram files without a browser. Three tools cover the cases; the last bullet is how this repository uses the first.
-
-- **`npm run cli -- diff --gate before.json after.json`** — the gate. It exits **1** when the change adds an invariant the earlier drawing did not have, or loses the retry count behind one it did have; **2** when a file cannot be read. It names each finding `rule@target:outcome`. On the incident above, from the repository root:
-
-  ```sh
-  npm run cli -- diff --gate docs/examples/checkout-fixed.json docs/examples/checkout-incident.json
-  npm run cli -- diff --gate docs/examples/checkout-incident.json docs/examples/checkout-fixed.json
-  ```
-
-  The first reintroduces the incident, adds `core-retry-amplification@e2:violated`, and exits **1**. The second applies the repair, settles both questions, and exits **0**. The ownership question is advisory; only the retry invariant blocks. The gate checks diagram changes, not deployed services. [Walk through the same repair in the editor, CLI and MCP](docs/retry-walkthrough.md).
-- **`npm run compare -- --base a.json --head b.json`** — the summary. Two single diagrams, the core pack only. Advisory: it exits **0** even with findings. `--fail-on "rule:target"` exits **1** only for a named finding that is new since the base (note the colon: this tool writes the key differently from the gate). Exit **2** when a file cannot be read. It is the browser's review, not a second opinion; [docs/cli.md](docs/cli.md) has the full one.
-- **`npm run cli -- architecture-check origin/main`** — the report a pull request can carry. It scans the `*.json` files that changed since the merge base, a file of several diagrams by name. Exit **0** with differences, **1** when a drawing that was readable no longer is (or, with `--project`, the HEAD project is invalid), **2** when it cannot run. When no diagram changed it appends an advisory summary of the source changes. To run it as an optional pull-request check, copy [docs/architecture-check.example.yml](docs/architecture-check.example.yml) to `.github/workflows/architecture-check.yml`: the workflow pins a commit of the CLI, needs only read permission, and writes the report to the job summary. To move to a newer release, change the pinned commit to the one its release tag names; delete the file to remove the check.
-- **This repository's own gate.** [`.github/workflows/architecture-gate.yml`](.github/workflows/architecture-gate.yml) runs `sruja diff --gate` on each changed top-level `examples/*.json` (except `payments-platform.json`), checks that a new example parses with `questions`, and reports `sruja freshness` where a saved review exists. The commands and exit codes are in [docs/cli.md](docs/cli.md).
-
 ## Getting started
 
 Draw a small system and see what the review asks about it. Each row is the short version; [the full steps](docs/guide.md#getting-started) have every path and key. Everything else the app can do is under [Everything you can do](#everything-you-can-do).
@@ -112,6 +76,41 @@ Draw a small system and see what the review asks about it. Each row is the short
 | Undo, redo | Ctrl/Cmd+Z; Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y. |
 | Delete | Select, then press Delete or Backspace. |
 | Find a key or a guide | Press `?` or choose Help and shortcuts under **More**. A letter searches for a block; Shift and a letter picks a tool. |
+
+## Run it
+
+To run a local copy, install Node.js 26 or newer and run these commands from the repository root.
+
+```sh
+npm install
+npm run dev        # opens http://localhost:5173
+```
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | The app, with hot reload. |
+| `npm test` | The unit tests, once. `npm run test:watch` keeps them running. |
+| `npm run build` | Type-check, then build into `dist/`. `npm run preview` serves that build. |
+| `npm run check` | Lint, type-check (app, share service and CLI), tests and build. What a change should satisfy before it is called done. |
+| `npm run cli -- check <file>` | The review without a browser: `check`, `questions`, `diff`, and an MCP server for agents. [docs/cli.md](docs/cli.md) says what each does and what the exit codes mean. |
+
+The [maintainer scripts](CONTRIBUTING.md#maintainer-scripts) — `schema`, `icons` and `budget` — are in CONTRIBUTING.md.
+
+## Check a diagram change in CI
+
+The same review the browser makes can run on diagram files without a browser. Three tools cover the cases; the last bullet is how this repository uses the first.
+
+- **`npm run cli -- diff --gate before.json after.json`** — the gate. It exits **1** when the change adds an invariant the earlier drawing did not have, or loses the retry count behind one it did have; **2** when a file cannot be read. It names each finding `rule@target:outcome`. On the incident above, from the repository root:
+
+  ```sh
+  npm run cli -- diff --gate docs/examples/checkout-fixed.json docs/examples/checkout-incident.json
+  npm run cli -- diff --gate docs/examples/checkout-incident.json docs/examples/checkout-fixed.json
+  ```
+
+  The first reintroduces the incident, adds `core-retry-amplification@e2:violated`, and exits **1**. The second applies the repair, settles both questions, and exits **0**. The ownership question is advisory; only the retry invariant blocks. The gate checks diagram changes, not deployed services. [Walk through the same repair in the editor, CLI and MCP](docs/retry-walkthrough.md).
+- **`npm run compare -- --base a.json --head b.json`** — the summary. Two single diagrams, the core pack only. Advisory: it exits **0** even with findings. `--fail-on "rule:target"` exits **1** only for a named finding that is new since the base (note the colon: this tool writes the key differently from the gate). Exit **2** when a file cannot be read. It is the browser's review, not a second opinion; [docs/cli.md](docs/cli.md) has the full one.
+- **`npm run cli -- architecture-check origin/main`** — the report a pull request can carry. It scans the `*.json` files that changed since the merge base, a file of several diagrams by name. Exit **0** with differences, **1** when a drawing that was readable no longer is (or, with `--project`, the HEAD project is invalid), **2** when it cannot run. When no diagram changed it appends an advisory summary of the source changes. To run it as an optional pull-request check, copy [docs/architecture-check.example.yml](docs/architecture-check.example.yml) to `.github/workflows/architecture-check.yml`: the workflow pins a commit of the CLI, needs only read permission, and writes the report to the job summary. To move to a newer release, change the pinned commit to the one its release tag names; delete the file to remove the check.
+- **This repository's own gate.** [`.github/workflows/architecture-gate.yml`](.github/workflows/architecture-gate.yml) runs `sruja diff --gate` on each changed top-level `examples/*.json` (except `payments-platform.json`), checks that a new example parses with `questions`, and reports `sruja freshness` where a saved review exists. The commands and exit codes are in [docs/cli.md](docs/cli.md).
 
 ## More guides
 
