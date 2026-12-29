@@ -384,3 +384,9 @@ gcloud run services update sruja-share --region="$REGION" --project="$PROJECT_ID
 ```
 
 The `^;^` makes `;` the separator between settings, so the comma in the value stays in it.
+
+## Workspace connector policy
+
+Hosted MCP starts with Workspace diagrams disabled. Verify the administrator through a trusted Workspace contact and confirm their Firebase UID and Google Workspace domain independently. Using privileged server access, create the Firestore document `mcpPolicies/<domain>` with `admins` set to an array of verified Firebase UID strings. Use the bare domain from the verified Google hosted-domain claim. Keep this collection inaccessible to client writes. To change administrators, update only the array and preserve existing settings.
+
+Have an administrator sign in again at [MCP connections](https://app.sruja.ai/?mcp=1), review the [access modes](remote-mcp.md#who-controls-access) and confirm a policy. The server derives the domain from authentication and checks the current revision before saving. Every save rotates the policy generation. To suspend access, save **Off**. Removing an administrator alone leaves the current policy in force. Test with a separate reader account before enabling broad access.

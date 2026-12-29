@@ -6,7 +6,7 @@ type Access = { api: ReturnType<typeof requestsFor>; links: Choices['links']; di
 function useSnapshot({ api, links }: Access, selected: DiagramSelection[] = []) {
   const [link, setLink] = useState('')
   const [loaded, setLoaded] = useState<Snapshot>()
-  const [failed, setFailed] = useState(false)
+  const [unavailable, setUnavailable] = useState(false)
   const existing = selected.find(item => item.snapshot.link === link)?.snapshot
   const delegated = !!links.find(item => item.id === link)?.delegated
   useEffect(() => {
@@ -14,18 +14,18 @@ function useSnapshot({ api, links }: Access, selected: DiagramSelection[] = []) 
     let live = true
     void api.diagrams(link).then(snapshot => {
       if (!live) return
-      if (!!snapshot.delegated !== delegated) setFailed(true)
+      if (!!snapshot.delegated !== delegated) setUnavailable(true)
       else setLoaded(snapshot)
-    }, () => { if (live) setFailed(true) })
+    }, () => { if (live) setUnavailable(true) })
     return () => { live = false }
   }, [api, link, existing, delegated])
   const choose = (id: string) => {
     setLoaded(undefined)
-    setFailed(false)
+    setUnavailable(false)
     setLink(id)
   }
   const snapshot = existing ?? (loaded?.link === link ? loaded : undefined)
-  const status = failed ? <p role="alert">Access may have changed. Choose a different link or reload to try again.</p>
+  const status = unavailable ? <p role="alert">Access may have changed. Choose a different link or reload to try again.</p>
     : link && !snapshot && <p role="status">Loading diagrams…</p>
   return { link, choose, snapshot, status }
 }

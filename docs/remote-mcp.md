@@ -12,8 +12,8 @@ The assistant can include a sanitized `source` on blocks and connections, and ex
 
 ## What the service can read
 
-- **Encrypted share links** are encrypted in the browser. The hosted connector cannot open them. Never paste a link containing its decryption key into an AI chat.
-- **Published team diagrams** are readable by the Sruja service. An owner can grant the assistant the limited fields below for one version of one diagram.
+- **Encrypted share links** are encrypted in the browser. The hosted connector cannot open them. Never paste a link containing its decryption key into an AI chat. To share a small excerpt, [preview selected fields in the browser](private-context.md).
+- **Published team diagrams** are readable by the Sruja service. Workspace policy, current permissions and individual consent determine which fields reach the assistant.
 - **Hosted drafts**, including temporary ones, are readable by the service. The browser key authorizes retrieval of temporary drafts. It does not encrypt their contents. Expiry stops access before storage cleanup finishes.
 - **Local preview** builds the drawing in the browser. Any information you give Claude or Codex is still visible to that provider. A downloaded JSON file is readable by anyone with access to it.
 
@@ -72,20 +72,34 @@ The preview shows matching blocks. Uncheck questions you do not want before open
 
 ## Use an account
 
-Choose **Create private drafts** to enable `draw_diagram`. Leave the link selector empty to give the tool no read access. Each draft opens for the same signed-in owner for 24 hours. The limit is 20 drafts per account per UTC hour. Disconnecting stops new requests. Existing draft links remain available until they expire. Open a copy to edit, then choose the audience and request human review in Sruja. No tool publishes, approves or changes an existing diagram.
+Choose **Create private drafts** to enable `draw_diagram`. Leave the link selector empty to give the tool no read access. Each draft opens for the same signed-in owner for 24 hours. The limit is 20 drafts per account per UTC hour. Disconnecting stops new requests. Drafts made with team context also require continued access to the selected versions. Open a copy to edit, then choose the audience and request human review in Sruja. No tool publishes, approves or changes an existing diagram.
 
-### Include one published diagram
+### Who controls access?
+
+Personal links with a named audience allow only the owner to connect. For Workspace links, [a provisioned administrator](sharing-deploy.md#workspace-connector-policy) sets policy in **MCP connections**. The default is **Off**, including for owners. A folder or department name does not create an independent policy.
+
+| Workspace setting | Who can select a diagram |
+| --- | --- |
+| Owners | The link owner |
+| Delegated | The owner and existing readers of individual listed versions the owner enables |
+| Readers | The owner and existing readers of listed diagrams |
+
+Readers still need ordinary access. An invitation alone is insufficient. Unlisted diagrams remain owner-only when access is enabled. Admins separately control proposals and sharing accepted decisions. In Delegated mode readers get topology only. In Readers mode they can also select individual accepted statements if enabled. Changing policy cancels current team grants and owner delegations. Unlisting ends reader grants. Republishing requires fresh consent.
+
+These controls apply to hosted MCP. They cannot recall text sent to an assistant, enforce restrictions on exported files or prevent someone from pasting content into other tools.
+
+### Include published diagrams
 
 1. Only approve a request you started. Check the callback address in the browser. A local callback
    alone cannot prove which program made the request.
-2. Sign in to Sruja as the owner, pick the published link, then select one diagram. Check the
-   version, name and counts. Optionally select up to 20 accepted decisions. Review every word of the statements before sharing. Choose **Deny** to leave without granting access.
+2. Sign in, select a primary published diagram and optionally add up to five related diagrams. Check the
+   version, name and counts. Optionally select up to 20 accepted decisions across the selection. Review every word of the statements before sharing. Choose **Deny** to leave without granting access.
 3. Choose **Allow read access**. This replaces your previous connection. Return to the tool and
    ask “Use Sruja's read_diagram to list what connects to the orders database.”
 
 The tool receives the diagram name, block IDs, names and types, and connection IDs, endpoints
 and labels. When you select decisions the assistant also gets each selected target ID and statement. Decision metadata, ADR fields and superseded decisions stay out. Treat those fields as visible to the tool and its model provider. Notes, properties,
-other diagrams, encrypted links and local drafts stay out. Reading a published version does not grant draft creation. Review the
+unselected diagrams, encrypted links and local drafts stay out. Reading a published version does not grant draft creation. Review the
 answer against the diagram, especially if someone else contributed labels or names.
 
 [Disconnect](https://app.sruja.ai/?mcp=1) to end access. Data the tool has already seen may remain
@@ -93,15 +107,21 @@ in its history. Access expires after at most one hour, or earlier when the under
 or link expires, sharing permissions or ownership change, the link stops, or a new version is published.
 There is no automatic renewal. Reconnect from the tool to choose a version again.
 
+### Trace dependencies across systems
+
+With multiple diagrams, ask the assistant to call `architecture_context` to list the selection. Use `query` to find blocks, or `diagram` with an alias such as `d0` for the primary diagram. Add `focusBlock` to trace up to four hops in either direction. Follow `nextOffset` for additional results. Explicit stand-ins and linked block targets can connect diagrams. Navigation links alone do not establish a dependency. Missing links are unknown.
+
+> Trace receipt delivery from Orders into Messaging. Compare the paths with the authorized repository. Cite the code and selected decisions separately. Flag any gaps for the team to resolve.
+
 ### Propose a change to the selected version
 
 Select **Create private drafts** as well as the published diagram. Approve reading and drafts, then try this request in your assistant.
 
 > Read the selected checkout diagram. Check how the repository sends receipts, cite the relevant files and flag conflicts with any shared decisions. Propose moving delivery to a queue using propose_change. Include unresolved risks and send me the review link. Leave the published diagram untouched.
 
-1. `read_diagram` returns the selected graph. Pass `focusBlock` to limit the graph to two connections in either direction. Arrow direction alone does not establish runtime dependencies. All selected decisions remain visible. Missing decision data means unknown. The tool cannot search other systems.
+1. `read_diagram` returns the selected graph. Pass `focusBlock` to limit the graph to two connections in either direction. Arrow direction alone does not establish runtime dependencies. All selected decisions remain visible. Missing decision data means unknown. Use architecture_context for the other selected diagrams. Only the primary diagram is a change target.
 2. A connection with both permissions also gets a version and opaque `baseRevision`. Copy that value into `propose_change`. A new grant requires a fresh read. Add blocks or connections with new IDs and remove connections by existing ID. The assistant cannot remove blocks, edit policies or approve its own work. Include only sanitized sources. The browser adds them to a visible proposal note in the saved copy.
-3. In Sruja, inspect the original version number and choose which edits to keep. The preview recalculates blocking questions for the selection. Keep required endpoints together. The owner’s browser retrieves the original selected diagram, including its private fields. The AI client never receives that full model. Review all contents before sharing the resulting standalone copy.
+3. In Sruja, inspect the original version number and choose which edits to keep. The preview recalculates blocking questions for the selection. Keep required endpoints together. The signed-in reviewer’s browser retrieves the original selected diagram, including its private fields. The AI client never receives that full model. Review all contents before sharing the resulting standalone copy.
 4. Download JSON for a repository review or open as a separate system and request [team version review](team-links.md#version-review) through the existing sharing workflow. No published version is modified. Republishing, changing permissions or transferring ownership invalidates the proposal. Sruja checks again before saving. A new proposal uses the same quota and 24-hour limit as a private draft.
 
 For a bundled system whose diagram cannot be opened independently, use the [local workflow](architecture-proposals.md) to retain cross-diagram context.
@@ -116,12 +136,12 @@ and the exact resource URL. The supported scopes are `diagram:read` and `draft:c
 
 Temporary sessions require server-side Turnstile verification with the editor hostname and `mcp_temporary` action. The registration, authorization and tool endpoints have per-address limits. A failed limiter refuses MCP requests. Draft saves check the current grant and quota in a transaction and deduplicate repeated identical calls. Requests with draft access are capped at 192 KiB. Other OAuth and read requests are capped at 16 KiB. Temporary drafts and signed-in drafts live in `mcp/drafts/waiting`. The service checks access deadlines on each retrieval. TTL cleanup is asynchronous. Never rely on application limits alone for volumetric traffic protection.
 
-Signed-in owners approve through a Firebase-authenticated page. Each account has one document
+Signed-in users approve through a Firebase-authenticated page. Each account has one document
 under `mcp/grants/waiting`, isolated from notices. The existing Firestore collection group TTL on
 `waiting.expiresAt` removes expired records asynchronously. Authorization checks timestamps even
 before cleanup. A pending record holds a code digest for up to 60 seconds. A transaction replaces
 the code digest with a token digest and drops the callback and challenge. Neither record holds a
-diagram body. Every read checks the approved owner, link creation time, version, sharing revision,
+diagram body. Every read checks the approved account, applicable policy and delegation, link creation time, version, sharing revision,
 ownership generation and expiry against the current link.
 
 The deployment uses `SHARE_SERVICE_URL` as the HTTPS issuer via `MCP_ORIGIN`. The consent origin

@@ -47,7 +47,7 @@ function parseGuest(text: string): HostedDraft | null {
   }
 }
 
-function Preview({ draft, open, canKeep }: { draft: HostedDraft; open: OpenDraft; canKeep?: () => boolean }) {
+function Preview({ draft, open, canKeep }: { draft: HostedDraft; open: OpenDraft; canKeep?: () => Promise<boolean> }) {
   const references = [
     ...draft.blocks.flatMap(block => [
       block.source && [block.name, block.source],
@@ -84,11 +84,11 @@ function Preview({ draft, open, canKeep }: { draft: HostedDraft; open: OpenDraft
     <p>This AI draft needs review. Opening it adds a new system to this browser’s library. Nothing is published.</p>
     <p>For team review, download the diagram and save it in your team’s proposal folder.</p>
     <div className="mcp-actions">
-      <button type="button" className="button" onClick={() => {
-        if (!canKeep || canKeep()) downloadDiagram(model, draft.title)
+      <button type="button" className="button" onClick={async () => {
+        if (!canKeep || await canKeep()) downloadDiagram(model, draft.title)
       }}>Download JSON</button>
-      <button type="button" className="button button--primary" onClick={() => {
-        if (!canKeep || canKeep()) open({ title: draft.title, model })
+      <button type="button" className="button button--primary" onClick={async () => {
+        if (!canKeep || await canKeep()) open({ title: draft.title, model })
       }}>Open in Sruja</button>
     </div>
   </section>
@@ -151,6 +151,16 @@ function LoadDraft({ user, id, open }: { user: SignedIn; id: string; open: OpenD
     return () => session.abort()
   }, [user, auth, id])
   const canKeep = () => ownerOf(auth.current()) === ownerOf(user)
+  const verifyDrawing = async () => {
+    if (!canKeep() || !draft) return false
+    if (!('teamContext' in draft && draft.teamContext)) return true
+    try {
+      const current = await requestsFor(auth, user, new AbortController().signal).draft(id)
+      if (canKeep() && 'teamContext' in current && current.teamContext) return true
+    } catch { /* A changed publication or an unavailable service stops export. */ }
+    setError('Could not verify team access. Reopen the draft to try again.')
+    return false
+  }
   const recheck = async () => {
     const value = await requestsFor(auth, user, new AbortController().signal).draft(id)
     return canKeep() && 'change' in value && !!draft && 'change' in draft && value.change.baseRevision === draft.change.baseRevision
@@ -159,7 +169,7 @@ function LoadDraft({ user, id, open }: { user: SignedIn; id: string; open: OpenD
     <p>Signed in as <bdi>{user.email ?? user.uid}</bdi> <button className="link-button" type="button" onClick={() => void auth.signOut()}>Sign out</button></p>
     {error ? <p role="alert">{error}</p> : draft ? 'change' in draft
       ? <ChangePreview review={draft} recheck={recheck} open={open} />
-      : <Preview draft={draft} open={open} canKeep={canKeep} /> : <p role="status">Opening draft…</p>}
+      : <Preview draft={draft} open={open} canKeep={verifyDrawing} /> : <p role="status">Opening draft…</p>}
   </>
 }
 
