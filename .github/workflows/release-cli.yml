@@ -34,11 +34,9 @@ jobs:
         run: |
           npm run build:cli
           mkdir release
-          # Preserve the existing release URL when the registry scope changes.
           version=${GITHUB_REF_NAME#sruja-v}
           archive=$(npm pack ./dist-cli --silent --pack-destination release)
-          test "$archive" = "sruja-ai-cli-$version.tgz"
-          mv "release/$archive" "release/sruja-cli-$version.tgz"
+          test "$archive" = "sruja-cli-$version.tgz"
       - name: Verify the release archive installs offline with an empty cache
         run: node scripts/smoke-cli-package.mjs "release/sruja-cli-${GITHUB_REF_NAME#sruja-v}.tgz"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -105,17 +103,17 @@ jobs:
           gh release upload "$GITHUB_REF_NAME" "$PACKAGE.intoto.jsonl" --clobber --repo "$GITHUB_REPOSITORY"
           gh release upload "$GITHUB_REF_NAME" "$PACKAGE" --clobber --repo "$GITHUB_REPOSITORY"
 
-  github-packages:
+  npm:
     needs: publish
-    if: github.repository == 'sruja-ai/sruja' && startsWith(github.ref, 'refs/tags/sruja-v')
+    if: github.repository == 'sruja-ai/sruja' && vars.NPM_PUBLISH_ENABLED == 'true' && startsWith(github.ref, 'refs/tags/sruja-v')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
       attestations: read
-      packages: write
+      id-token: write
     steps:
-      # No checkout or dependency installation in the job with package write access.
+      # No checkout or dependency installation in the npm OIDC job.
       - name: Verify the signed asset from the latest stable release
         id: asset
         env:
@@ -134,8 +132,8 @@ jobs:
             --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-cli.yml" \
             --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA"
           tar -xOf "$archive" package/package.json | jq -e --arg v "$version" '
-            .name == "@sruja-ai/cli" and .version == $v and
-            .publishConfig == {"registry":"https://npm.pkg.github.com"} and
+            .name == "@sruja/cli" and .version == $v and
+            .publishConfig == {"registry":"https://registry.npmjs.org"} and
             .scripts == null and .private != true'
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - if: steps.asset.outputs.version != ''
@@ -143,25 +141,20 @@ jobs:
         with:
           node-version: '26'
           package-manager-cache: false
-          registry-url: https://npm.pkg.github.com
-          scope: '@sruja-ai'
+          registry-url: https://registry.npmjs.org
       - name: Publish once and compare the registry bytes with the signed archive
         if: steps.asset.outputs.version != ''
         env:
-          NODE_AUTH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.asset.outputs.version }}
         run: |
-          registry=https://npm.pkg.github.com
+          registry=https://registry.npmjs.org
           archive="sruja-cli-$VERSION.tgz"
-          status=$(curl -sS -o metadata.json -w '%{http_code}' \
-            -H "Authorization: Bearer $NODE_AUTH_TOKEN" "$registry/@sruja-ai%2fcli")
+          status=$(curl -sS -o metadata.json -w '%{http_code}' "$registry/@sruja%2fcli/$VERSION")
           case "$status" in
-            200) exists=$(jq -r --arg v "$VERSION" '.versions | has($v)' metadata.json) ;;
-            404) exists=false ;;
-            *) echo "::error::GitHub Packages lookup returned $status"; exit 1 ;;
+            200) echo "Checking existing version $VERSION" ;;
+            404) npm publish "./$archive" --access public --ignore-scripts --registry="$registry" ;;
+            *) echo "::error::npm lookup returned $status"; exit 1 ;;
           esac
-          if [[ "$exists" == false ]]; then
-            npm publish "./$archive" --ignore-scripts --registry="$registry"
-          fi
-          fetched=$(npm pack "@sruja-ai/cli@$VERSION" --registry="$registry" --ignore-scripts --prefer-online --silent)
-          cmp "$archive" "$fetched"
+          mkdir fetched
+          fetched=$(npm pack "@sruja/cli@$VERSION" --registry="$registry" --pack-destination fetched --ignore-scripts --prefer-online --silent)
+          cmp "$archive" "fetched/$fetched"

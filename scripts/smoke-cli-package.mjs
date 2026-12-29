@@ -18,13 +18,13 @@ try {
     'install', '--engine-strict', '--offline', '--cache', join(sandbox, 'cache'), '--ignore-scripts', '--no-audit', '--no-fund', '--no-update-notifier', archive,
   ], { cwd: sandbox, stdio: 'inherit' })
   const { packages } = JSON.parse(readFileSync(join(sandbox, 'package-lock.json'), 'utf8'))
-  assert.deepEqual(Object.keys(packages).sort(), ['', 'node_modules/@sruja-ai/cli'])
-  assert.equal(packages['node_modules/@sruja-ai/cli'].integrity, integrity)
+  assert.deepEqual(Object.keys(packages).sort(), ['', 'node_modules/@sruja/cli'])
+  assert.equal(packages['node_modules/@sruja/cli'].integrity, integrity)
 
-  const installed = join(sandbox, 'node_modules/@sruja-ai/cli')
+  const installed = join(sandbox, 'node_modules/@sruja/cli')
   const manifest = JSON.parse(readFileSync(join(installed, 'package.json'), 'utf8'))
-  assert.equal(manifest.name, '@sruja-ai/cli')
-  assert.equal(manifest.publishConfig.registry, 'https://npm.pkg.github.com')
+  assert.equal(manifest.name, '@sruja/cli')
+  assert.equal(manifest.publishConfig.registry, 'https://registry.npmjs.org')
   assert.equal(manifest.private, undefined)
   assert.equal(manifest.scripts, undefined)
   for (const file of ['LICENSE-MIT', 'LICENSE-APACHE']) {

@@ -38,33 +38,32 @@ run the following in a POSIX shell to verify the archive before installing it.
 )
 ```
 
-### GitHub Packages
+### Public npm installation
 
-Starting with the first stable release published to [GitHub Packages](https://github.com/orgs/sruja-ai/packages),
-the same archive is available as `@sruja-ai/cli`. Version 0.18.0 is download-only.
-Use the signed download above if you cannot see the package.
+Once the first public version is available, run `npm install --global --ignore-scripts @sruja/cli`
+and `sruja --help`. No npm account is needed to install a public package. For reproducible
+installs, append `@<version>` to the package name. Remove it with `npm uninstall -g @sruja/cli`.
+Until publication, use the signed download above.
 
-For registry installs, use your GitHub username and a [classic GitHub token with
-`read:packages`](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-npm-registry)
-as the password when prompted. No npmjs account is needed. This routes only the
-`@sruja-ai` scope to GitHub. Keep the token out of project files.
+### Maintainer setup for npm
 
-```sh
-npm login --scope=@sruja-ai --auth-type=legacy --registry=https://npm.pkg.github.com
-npm install --global --ignore-scripts @sruja-ai/cli@latest
-sruja --help
-```
-
-For a repeatable install, replace `latest` with the exact version shown on GitHub Packages.
-Remove it with `npm uninstall --global @sruja-ai/cli`.
-
-**Maintainers.** The tagged Release CLI workflow publishes the signed archive with
-its built-in GitHub token. The root project stays private. GitHub initially creates
-private packages. After first publication, review access and set the package visibility
-to public for external developers. Registry downloads still require authentication.
-If publication fails, check organization package permissions and rerun the workflow
-on the same latest stable tag. It compares existing bytes and never replaces a version.
-If the bytes differ, investigate the mismatch and release a corrected version under a new tag.
+1. Keep the GitHub Actions repository variable `NPM_PUBLISH_ENABLED` unset for the first
+   release. Use the signed download instructions above to verify the new archive. Check
+   its manifest for `@sruja/cli`, the release version, the public npm registry and no
+   `private: true`. The old 0.18.0 archive is private and cannot be used.
+2. As an authorized member of the npm organization `sruja`, enable two-factor authentication,
+   run `npm login`, then `npm whoami`. For the initial publication, run
+   `npm publish ./sruja-cli-<version>.tgz --access public --ignore-scripts --registry=https://registry.npmjs.org`
+   on the verified archive. Keep the root project private.
+3. When the next stable release is ready, open the npm package settings. Add GitHub Actions
+   as a [trusted publisher](https://docs.npmjs.com/trusted-publishers/) for GitHub owner
+   `sruja-ai`, repository `sruja`, workflow `release-cli.yml`. Leave the environment blank
+   and permit direct publishing. Enable the repository variable `NPM_PUBLISH_ENABLED` with
+   value `true`. Complete the first automated publish within two days of configuring trust.
+4. The workflow uses OIDC and needs no npm token. It verifies the latest signed stable
+   release, publishes that archive and compares the registry download byte for byte.
+   Rerun a failed workflow on the same latest tag. If the bytes differ, investigate and
+   release a corrected version under a new tag. Never overwrite an existing version.
 
 ## Try a review without cloning the repository
 
@@ -733,7 +732,7 @@ what it cannot protect against.
 The local CLI archive includes the [Sruja skill](../skills/sruja/SKILL.md) and its capability probe. Installing the CLI leaves your agent settings alone. After the clean install below, use the same shell and run these commands from the checkout.
 
 ```sh
-skill="$sandbox/node_modules/@sruja-ai/cli/skills/sruja"
+skill="$sandbox/node_modules/@sruja/cli/skills/sruja"
 export PATH="$sandbox/node_modules/.bin:$PATH"
 node "$skill/scripts/capabilities.mjs" --allow examples --require review_open --require review_preview
 ```

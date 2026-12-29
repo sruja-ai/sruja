@@ -28,9 +28,9 @@ for (const file of ['LICENSE-MIT', 'LICENSE-APACHE']) await copyFile(file, outDi
 await mkdir(outDir + '/skills/sruja/scripts', { recursive: true })
 for (const file of ['skills/sruja/SKILL.md', 'skills/sruja/scripts/capabilities.mjs']) await copyFile(file, outDir + '/' + file)
 const manifest = {
-  name: '@sruja-ai/cli',
+  name: '@sruja/cli',
   description: 'Review Sruja architecture diagrams, compare changes and serve local MCP tools.',
-  publishConfig: { registry: 'https://npm.pkg.github.com' },
+  publishConfig: { registry: 'https://registry.npmjs.org' },
   version: pkg.version,
   type: 'module',
   license: pkg.license,
