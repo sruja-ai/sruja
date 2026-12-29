@@ -466,6 +466,15 @@ describe('checking that a person asked', () => {
     expect(store.size).toBe(1)
   })
 
+  it('compares the required host without regard to case or surrounding space', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, hostname: 'sruja.ai' }))))
+
+    const made = await put({ headers: { 'X-Sruja-Proof': 'a-proof' } }, from('203.0.113.7', { ...checked(), TURNSTILE_HOSTNAME: ' SRUJA.AI ' }))
+
+    expect(made.status).toBe(201)
+    expect(store.size).toBe(1)
+  })
+
   it('does not ask which host the check names where no host is required', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, hostname: 'elsewhere.example' }))))
 

@@ -115,7 +115,8 @@ export async function proves(proof: string | null, from: string, secret: string,
   try {
     const response = await fetch(CHECK, { method: 'POST', body: asked, signal: AbortSignal.timeout(CHECK_WITHIN_MS) })
     const checked = (await response.json()) as { success?: unknown; hostname?: unknown }
-    return checked.success === true && (hostname === undefined || checked.hostname === hostname)
+    const wanted = hostname?.trim().toLowerCase()
+    return checked.success === true && (!wanted || (typeof checked.hostname === 'string' && checked.hostname.toLowerCase() === wanted))
   } catch {
     return false
   }
