@@ -56,7 +56,9 @@ export async function consent(request: Request, url: URL, env: Env, allowed: All
   if (request.method === 'GET' && url.pathname === '/mcp/choices') {
     const links = (await store.listFor(who.uid)).filter(link => eligible(link, who, at)).map(({ id, title }) => ({ id, title }))
     const grant = await connection(db, who.uid, at)
-    const active = grant && links.some(({ id }) => id === grant.link) && await selected(store, grant, at)
+    // A linked provider may be unable to publish this diagram, but the same owner
+    // must still be able to find and revoke an existing connection. Return no metadata.
+    const active = grant && await selected(store, grant, at)
     return reply(200, allowed, { links, active: Boolean(active) })
   }
   const list = request.method === 'GET' && url.pathname === '/mcp/diagrams'
