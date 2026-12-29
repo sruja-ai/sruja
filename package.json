@@ -49,6 +49,7 @@
     "smoke:badges": "vite build --emptyOutDir --outDir dist-badges && SMOKE_DIST=dist-badges SMOKE_BROWSER=chromium node scripts/smoke-badges.mjs",
     "smoke:firefox": "SMOKE_BROWSER=firefox node scripts/smoke-webkit.mjs",
     "smoke:perf": "vite build --minify false --emptyOutDir --outDir dist-perf && SMOKE_PERF=1 SMOKE_DIST=dist-perf SMOKE_BROWSER=chromium node scripts/smoke-webkit.mjs",
+    "simulate:drawing": "node scripts/smoke-drawing.mjs",
     "acceptance": "node scripts/phase3-acceptance.mjs",
     "acceptance:phase4": "node scripts/phase4-acceptance.mjs",
     "acceptance:phase5": "node scripts/phase5-acceptance.mjs",
