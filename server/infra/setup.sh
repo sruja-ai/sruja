@@ -195,15 +195,20 @@ index_across_links reviews waitingFor '"arrayConfig":"CONTAINS"'
 # The dependants list asks for live listed links that point at one system: an array-contains bound on `dependsOn`
 # together with a range bound on `expiresAt`. Firestore needs a composite index for that pair. Re-running leaves the
 # index that is already there alone.
-if gcloud firestore indexes composite list --project="${PROJECT_ID}" --format=json 2>/dev/null \
+index_state=$(gcloud firestore indexes composite list --project="${PROJECT_ID}" --format=json 2>/dev/null \
   | python3 -c 'import json,re,sys
-wanted={("dependsOn","CONTAINS"),("expiresAt","ASCENDING")}
+wanted=[("dependsOn","CONTAINS"),("expiresAt","ASCENDING")]
 def matches(index):
     collection = re.search(r"/collectionGroups/([^/]+)/indexes/", index.get("name", ""))
-    fields = {(f.get("fieldPath"), f.get("arrayConfig") or f.get("order")) for f in index.get("fields", []) if not str(f.get("fieldPath", "")).startswith("__")}
+    fields = [(f.get("fieldPath"), f.get("arrayConfig") or f.get("order")) for f in index.get("fields", []) if not str(f.get("fieldPath", "")).startswith("__")]
     return index.get("queryScope") == "COLLECTION" and collection is not None and collection.group(1) == "shares" and fields == wanted
-assert any(matches(index) for index in json.load(sys.stdin))'; then
+print(next((str(index.get("state", "READY")).upper() for index in json.load(sys.stdin) if matches(index)), ""))' 2>/dev/null || true)
+if [ "${index_state}" = "READY" ]; then
   echo "composite index on shares (dependsOn CONTAINS, expiresAt ASC) already there"
+elif [ "${index_state}" = "CREATING" ]; then
+  echo "composite index on shares (dependsOn CONTAINS, expiresAt ASC) is CREATING; wait until it is READY before enabling dependants"
+elif [ -n "${index_state}" ]; then
+  echo "composite index on shares (dependsOn CONTAINS, expiresAt ASC) is in state ${index_state}; repair or delete it, then run this script again" >&2
 else
   gcloud firestore indexes composite create \
     --project="${PROJECT_ID}" \

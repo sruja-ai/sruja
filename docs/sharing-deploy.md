@@ -69,7 +69,8 @@ after its year, makes Firestore in Native mode with a TTL on `uploadCounts.expir
 account with the least power it needs, makes an Artifact Registry repository, and makes the Cloud Run
 service. It also creates the Firestore indexes the service queries need, including the composite index
 on `shares` with `dependsOn` array-contains and `expiresAt` ascending for `GET /s/<name>/dependants`.
-It is safe to run again.
+Creation runs asynchronously; wait for that index to show `READY` before turning dependants on. It is safe
+to run again.
 
 It does **not** put any secret into a file. No service-account JSON key is made at any point.
 

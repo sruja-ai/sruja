@@ -247,7 +247,8 @@ rate limit. The first time a named reader sees a restricted link, tying the gran
 
 Off until the service environment has `DEPENDANTS=true`. Until then nothing is recorded, and the route returns the same 404 `unknown` as a path that does not
 exist. Turn it on in a later change, once this version, or a later one, serves all traffic. Make sure `server/infra/setup.sh`
-has created the composite index on `shares` (`dependsOn` array-contains, `expiresAt` ascending); no data migration is needed.
+has created the composite index on `shares` (`dependsOn` array-contains, `expiresAt` ascending) and that it is `READY`
+(`gcloud firestore indexes composite list --collection-group=shares`); no data migration is needed.
 A link listed before that is recorded at its next publish, or when it is unlisted and listed again. Until then it is missing from the answer.
 
 Turning it off, or rolling back to an earlier version, is safe. A publish then removes what was recorded, and an unlisted
