@@ -5,6 +5,7 @@ import { readDecisionBindings } from '../model/decisionBindings.ts'
 import type { Decision } from '../model/types.ts'
 import { blockName } from '../rules/decisionBindingWords.ts'
 import { useDiagram } from '../state/store.ts'
+import { useUi } from '../state/ui.ts'
 import { bindingPreviewLines, boundStatusLines } from './decisionBindingForm.ts'
 
 /*
@@ -18,12 +19,15 @@ import { bindingPreviewLines, boundStatusLines } from './decisionBindingForm.ts'
 export function DecisionBinding({ decision }: { decision: Decision }) {
   const bindings = useDiagram((state) => state.model.decisionBindings)
   const model = useDiagram((state) => state.model)
+  // While the diagram is only looked at, or presented, nothing here changes it; what is checked can still be read.
+  const viewOnly = useUi((state) => state.viewOnly || state.presenting !== null)
   const binding = readDecisionBindings(bindings).bindings.find((one) => one.decisionId === decision.id)
   const [form, setForm] = useState<'none' | 'new' | 'replace'>('none')
   const [stopping, setStopping] = useState(false)
 
   if (binding === undefined) {
     if (decision.status !== 'accepted') return null
+    if (viewOnly) return <p className="decisions__empty">This diagram is view-only. Switch to editing to check the decision against the drawing.</p>
     return form === 'none' ? (
       <button type="button" className="link-button decisions__supersede" onClick={() => setForm('new')}>
         Check this decision against the drawing
@@ -52,7 +56,7 @@ export function DecisionBinding({ decision }: { decision: Decision }) {
           <li key={line}>{line}</li>
         ))}
       </ul>
-      {form === 'none' ? (
+      {form === 'none' && !viewOnly && (
         <>
           <div className="decisions__actions">
             {successor !== undefined && (
@@ -80,9 +84,8 @@ export function DecisionBinding({ decision }: { decision: Decision }) {
             </div>
           )}
         </>
-      ) : (
-        <BindingForm decisionId={successor?.id ?? decision.id} replaces={decision.id} onDone={() => setForm('none')} />
       )}
+      {form !== 'none' && !viewOnly && <BindingForm decisionId={successor?.id ?? decision.id} replaces={decision.id} onDone={() => setForm('none')} />}
     </div>
   )
 }

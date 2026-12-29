@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { supersedeDecision } from '../model/decisions.ts'
 import type { Model } from '../model/types.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
+import { useUi } from '../state/ui.ts'
 import { access, bindingFor, paymentsDrawing, withBindings } from '../testing/decisionBindingsFixture.ts'
 import { jsxDEV } from 'react/jsx-dev-runtime'
 import { panelReactHooks, panelTest } from '../testing/panelTest.ts'
@@ -84,7 +85,7 @@ describe('checking a decision against the drawing', () => {
     expect(bound).toContain('Checked against the drawing')
     expect(bound).toContain('Only Payments may reach straight into Payments DB.')
     expect(bound).toContain('2 connections checked, 1 conflict')
-    expect(test.draw()).not.toContain('<select')
+    expect(test.draw()).not.toContain('Choose a database')
     useDiagram.getState().undo()
     expect(useDiagram.getState().model.decisionBindings).toBeUndefined()
   })
@@ -118,5 +119,20 @@ describe('checking a decision against the drawing', () => {
     const html = panel(withBindings(paymentsDrawing(), [bindingFor()])).draw()
     expect(html).toContain('Checked against the drawing')
     expect(html).toContain('No connection reaches straight into the database, so there is nothing to check yet.')
+  })
+
+  it('offers nothing to change while the diagram is only looked at, and still says what is checked', () => {
+    useUi.setState({ viewOnly: true })
+    try {
+      const looked = panel(paymentsDrawing()).draw()
+      expect(looked).toContain('This diagram is view-only.')
+      expect(looked).not.toContain('Check this decision against the drawing')
+      const bound = panel(withBindings(withAccess, [bindingFor()])).draw()
+      expect(bound).toContain('Checked against the drawing')
+      expect(bound).toContain('2 connections checked, 1 conflict')
+      expect(bound).not.toContain('Stop checking this decision')
+    } finally {
+      useUi.setState({ viewOnly: false })
+    }
   })
 })
