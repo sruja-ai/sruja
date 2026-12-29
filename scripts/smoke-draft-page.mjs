@@ -83,6 +83,8 @@ async function picked(s) {
 /** One field of the Load balancer's Properties. */
 export async function property(s, label) {
   await picked(s)
+  // The diagram also has a Name field. Verify the block was selected on both sides of a reload.
+  await s.page.locator(BLOCK + '.selected').waitFor({ state: 'attached' })
   await s.activate(s.page.locator('#tab-properties'))
   return panel(s).getByLabel(label, { exact: true })
 }

@@ -153,7 +153,7 @@ export async function checkKeyboardReview(browser, url) {
       // panel where the bar stands: every control that comes back into view on the way is brought to the panel's top, and
       // must be shown there, not under the bar (WCAG 2.2 2.4.11). The walk ends on the bar's own button, the form's first stop.
       // Its last control is the end of the way down: one more Tab leaves the panel, and WebKit scrolls to a control only after it has the focus.
-      const last = button('Delete connection')
+      const last = page.locator('#inspector-panel').getByRole('button', { name: 'Delete connection', exact: true })
       for (let tabs = 0; tabs < 40 && !(await last.evaluate(el => el === document.activeElement)); tabs++) await press(tab)
       assert(await last.evaluate(el => el === document.activeElement), `${width}px: Tab did not reach the panel's last control`)
       await focusedAndShown().catch(() => assert.fail(`${width}px: the panel's last control is off show`))
