@@ -1,5 +1,5 @@
 import { designFindings } from './designFindings.ts'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { boundsOf, groupKind, isGroup, rectOf } from '../model/groups.ts'
 import { spotOf } from '../model/playback.ts'
 import type { Travel } from '../model/playback.ts'
@@ -15,15 +15,7 @@ import { useUi } from '../state/ui.ts'
 import { blockFocusOf, fadesOutsideBlockFocus } from './blockFocus.ts'
 import { comparisonMarks } from './comparisonMarks.ts'
 import type { DecisionEdgeMarker } from './decisionEdgeStatus.ts'
-
-type DecisionMarkerModule = typeof import('./edges/decisionMarkersLoader.ts')
-let loadedDecisionMarkers: DecisionMarkerModule | null = null
-let loadingDecisionMarkers: Promise<DecisionMarkerModule> | null = null
-function loadDecisionMarkers(): Promise<DecisionMarkerModule> {
-  if (loadedDecisionMarkers) return Promise.resolve(loadedDecisionMarkers)
-  loadingDecisionMarkers ??= import('./edges/decisionMarkersLoader.ts').then((mod) => (loadedDecisionMarkers = mod))
-  return loadingDecisionMarkers
-}
+import { useDecisionPopover } from './decisionPopoverState.ts'
 import { badgeReachesOf, routesOf } from './routing.ts'
 import type { Route } from './routing.ts'
 import { toFlowEdges, toFlowNodes } from './toFlow.ts'
@@ -137,18 +129,12 @@ export function useDrawnDiagram(zoomedOut = false) {
   // Filter only the canvas. Review cards and CI still include every unconfirmed value.
   const asked = useMemo(() => (marked ? designFindings(findings) : NO_QUESTIONS), [marked, findings])
   const hasBindings = Boolean(model.decisionBindings)
-  const [markerMod, setMarkerMod] = useState<DecisionMarkerModule | null>(() => loadedDecisionMarkers)
-  useEffect(() => {
-    if (!hasBindings || markerMod) return
-    let active = true
-    void loadDecisionMarkers().then((mod) => { if (active) setMarkerMod(mod) })
-    return () => { active = false }
-  }, [hasBindings, markerMod])
+  const builder = useDecisionPopover((state) => (hasBindings ? state.builder : null))
   const decisionMarkers = useMemo((): ReadonlyMap<string, DecisionEdgeMarker> | undefined => {
-    if (presenting || !hasBindings || !markerMod) return undefined
-    const map = markerMod.buildDecisionMarkers(model, packs)
+    if (presenting || !hasBindings || !builder) return undefined
+    const map = builder(model, packs)
     return map.size > 0 ? map : undefined
-  }, [presenting, hasBindings, markerMod, model, packs])
+  }, [presenting, hasBindings, builder, model, packs])
   // The connections with an open question about them carry a badge for it, as a block does, so the router finds each a place.
   const askedLinks = useMemo(() => new Set(asked.map((finding) => finding.targetId)), [asked])
   // Every connection's line is worked out from where the blocks sit: once for each change to the

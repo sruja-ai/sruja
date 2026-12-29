@@ -4,11 +4,11 @@ import { decisionsAbout } from '../model/decisions.ts'
 import type { Decision, DecisionInput } from '../model/decisions.ts'
 import { safeHref } from '../model/about.ts'
 import { useDiagram } from '../state/store.ts'
-import { useDecisionPopover } from '../canvas/decisionPopoverState.ts'
 import { lazyPart } from './lazyPart.ts'
 import { FormSection, TextField, TextAreaField } from './fields.tsx'
 
 const DecisionBinding = lazyPart(() => import('./DecisionBinding.tsx').then((part) => ({ default: part.DecisionBinding })))
+const DecisionReturnLink = lazyPart(() => import('./DecisionReturnLink.tsx').then((part) => ({ default: part.DecisionReturnLink })))
 
 /*
  * The decisions kept beside what they are about (roadmap #172): one sentence, or a link to the ADR
@@ -21,9 +21,7 @@ export function DecisionsSection({ target }: { target: string }) {
   // The store is asked only for the list it holds; the filter runs beside the render. A selector that
   // filtered handed React a fresh array on every read, which never settles (the whole-branch review).
   const stored = useDiagram((state) => state.model.decisions)
-  const edges = useDiagram((state) => state.model.edges)
-  const decisionEdgeReturn = useDecisionPopover((state) => state.edgeReturn)
-  const canReturnToEdge = decisionEdgeReturn !== null && edges.some((one) => one.id === decisionEdgeReturn.edgeId && one.from === decisionEdgeReturn.from && one.to === decisionEdgeReturn.to)
+  const hasBindings = useDiagram((state) => Boolean(state.model.decisionBindings))
   const decisions = useMemo(() => decisionsAbout({ decisions: stored } as Parameters<typeof decisionsAbout>[0], target), [stored, target])
   const [recording, setRecording] = useState(false)
   const [superseding, setSuperseding] = useState<string | null>(null)
@@ -41,11 +39,7 @@ export function DecisionsSection({ target }: { target: string }) {
 
   return (
     <FormSection title="Decisions">
-      {canReturnToEdge && (
-        <button type="button" className="link-button decisions__return" onClick={() => useDecisionPopover.getState().requestReturn()}>
-          Return to connection
-        </button>
-      )}
+      {hasBindings && <Suspense fallback={null}><DecisionReturnLink /></Suspense>}
       {decisions.length === 0 && <p className="decisions__empty">Nothing decided here yet.</p>}
       <ul className="decisions">
         {decisions.map((decision) => (

@@ -6,14 +6,23 @@ import { useDiagram } from '../../state/store.ts'
 import { useUi } from '../../state/ui.ts'
 import type { DecisionEdgeKind } from '../decisionEdgeStatus.ts'
 import { decisionMarkerPoint, pairedMarkerHitRadius } from '../decisionMarkerSpot.ts'
+import { DecisionPopover } from '../DecisionPopover.tsx'
 import { useDecisionPopover } from '../decisionPopoverState.ts'
+import { buildDecisionMarkers } from './decisionMarkersLoader.ts'
+import { useViewportStore } from '@xyflow/react'
 import type { Route } from '../routing.ts'
 import './decision-marker.css'
 
 /** Keeps the saved Return-to-connection target valid and restores edge + viewport when requested. */
 export function DecisionReturnSync({ flow }: { flow: ReactFlowInstance }) {
+  const popoverOpen = useDecisionPopover((state) => state.popover !== null)
   const edgeReturn = useDecisionPopover((state) => state.edgeReturn)
   const edges = useDiagram((state) => state.model.edges)
+  useEffect(() => {
+    if (useDecisionPopover.getState().builder !== buildDecisionMarkers) {
+      useDecisionPopover.getState().setBuilder(buildDecisionMarkers)
+    }
+  }, [])
   useEffect(() => {
     if (!edgeReturn) return
     const matches = edges.some((edge) => edge.id === edgeReturn.edgeId && edge.from === edgeReturn.from && edge.to === edgeReturn.to)
@@ -28,7 +37,7 @@ export function DecisionReturnSync({ flow }: { flow: ReactFlowInstance }) {
     if (narrowWindow()) useUi.setState({ panelOpen: false })
     void flow.setViewport(target.viewport, { duration: cameraTime(200) })
   }, [edgeReturn, flow])
-  return null
+  return popoverOpen ? <DecisionPopover getViewport={flow.getViewport} /> : null
 }
 
 /** Quiet SVG marker button loaded lazily with bound-decision checks so FlowEdge stays small at startup (#1125). */
@@ -38,7 +47,6 @@ export function DecisionMarkerButton({
   label,
   route,
   hasPairedBadge,
-  zoom,
   badgeReach,
 }: {
   id: string
@@ -46,10 +54,10 @@ export function DecisionMarkerButton({
   label: string
   route: Route
   hasPairedBadge: boolean
-  zoom: number
   badgeReach: number
 }) {
   const open = useDecisionPopover((state) => state.popover?.edgeId === id)
+  const zoom = useViewportStore((state) => (hasPairedBadge ? state.transform[2] : 1))
   const spot = decisionMarkerPoint(route, hasPairedBadge, zoom)
   const hit = pairedMarkerHitRadius(badgeReach, hasPairedBadge, zoom)
   return (
