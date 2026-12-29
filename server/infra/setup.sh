@@ -196,7 +196,13 @@ index_across_links reviews waitingFor '"arrayConfig":"CONTAINS"'
 # together with a range bound on `expiresAt`. Firestore needs a composite index for that pair. Re-running leaves the
 # index that is already there alone.
 if gcloud firestore indexes composite list --project="${PROJECT_ID}" --format=json 2>/dev/null \
-  | python3 -c 'import json,sys; wanted={("dependsOn","CONTAINS"),("expiresAt","ASCENDING")}; assert any(i.get("queryScope")=="COLLECTION" and i.get("collectionGroup")=="shares" and {(f.get("fieldPath"), f.get("arrayConfig") or f.get("order")) for f in i.get("fields",[])}==wanted for i in json.load(sys.stdin))'; then
+  | python3 -c 'import json,re,sys
+wanted={("dependsOn","CONTAINS"),("expiresAt","ASCENDING")}
+def matches(index):
+    collection = re.search(r"/collectionGroups/([^/]+)/indexes/", index.get("name", ""))
+    fields = {(f.get("fieldPath"), f.get("arrayConfig") or f.get("order")) for f in index.get("fields", []) if not str(f.get("fieldPath", "")).startswith("__")}
+    return index.get("queryScope") == "COLLECTION" and collection is not None and collection.group(1) == "shares" and fields == wanted
+assert any(matches(index) for index in json.load(sys.stdin))'; then
   echo "composite index on shares (dependsOn CONTAINS, expiresAt ASC) already there"
 else
   gcloud firestore indexes composite create \
