@@ -91,6 +91,20 @@ describe('MCP requests', () => {
     expect(fetch).toHaveBeenCalledOnce()
   })
 
+  it('forwards cancellation without newer AbortSignal methods', async () => {
+    shareServiceIs(issuer)
+    const session = new AbortController()
+    vi.stubGlobal('AbortSignal', {})
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, { signal }: RequestInit) => {
+      expect(signal?.aborted).toBe(false)
+      session.abort()
+      expect(signal?.aborted).toBe(true)
+      return Response.json({ links: [], active: false })
+    }))
+    await expect(requestsFor(auth(), user, session.signal).choices()).rejects.toMatchObject({ name: 'AbortError' })
+    expect(fetch).toHaveBeenCalledOnce()
+  })
+
   it('tells the owner when a fresh sign-in is required', async () => {
     shareServiceIs(issuer)
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 401 })))

@@ -1,3 +1,4 @@
+import { checkActive, withDeadline } from '../io/requestDeadline.ts'
 import { ownerOf, type AuthApi, type SignedIn } from '../io/firebaseAuth.ts'
 import { shareServiceAddress, sharingOn } from '../io/shareRequest.ts'
 
@@ -36,7 +37,7 @@ export function approvedRedirect({ callback, state }: Approval, redirect: unknow
 export function requestsFor(auth: AuthApi, user: SignedIn, signal: AbortSignal) {
   const service = shareServiceAddress()
   const check = () => {
-    signal.throwIfAborted()
+    checkActive(signal)
     if (ownerOf(auth.current()) !== ownerOf(user) || !sharingOn(service)) throw new Error('Account unavailable')
   }
   const request = async <T>(path: string, body?: object): Promise<T> => {
@@ -44,18 +45,20 @@ export function requestsFor(auth: AuthApi, user: SignedIn, signal: AbortSignal) 
     const token = await auth.idToken()
     check()
     if (!token) throw new SignInNeeded()
-    const response = await fetch(service + '/mcp/' + path, {
-      method: body ? 'POST' : 'GET',
-      headers: { Authorization: 'Bearer ' + token, ...(body && { 'Content-Type': 'application/json' }) },
-      body: body && JSON.stringify(body),
-      signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
-      credentials: 'omit', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer',
+    return withDeadline(30_000, [signal], async timed => {
+      const response = await fetch(service + '/mcp/' + path, {
+        method: body ? 'POST' : 'GET',
+        headers: { Authorization: 'Bearer ' + token, ...(body && { 'Content-Type': 'application/json' }) },
+        body: body && JSON.stringify(body),
+        signal: timed,
+        credentials: 'omit', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer',
+      })
+      if (response.status === 401) throw new SignInNeeded()
+      if (!response.ok) throw new Error('Request unavailable')
+      const result = await response.json() as T
+      check()
+      return result
     })
-    if (response.status === 401) throw new SignInNeeded()
-    if (!response.ok) throw new Error('Request unavailable')
-    const result = await response.json() as T
-    check()
-    return result
   }
   return {
     choices: () => request<Choices>('choices'),
