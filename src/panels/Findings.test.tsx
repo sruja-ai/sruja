@@ -267,14 +267,25 @@ describe('the review', () => {
     const said = words(renderToStaticMarkup(<Findings />))
 
     expect(said).toContain('Add a few blocks and connect them.')
-    expect(said).not.toContain('Connect the blocks')
+    expect(said).not.toContain('Drag from the dot')
+  })
+
+  it('suggests adding a second block before asking for a connection', async () => {
+    await useDiagram.getState().open(model([node('svc1', 'service')]))
+    expect(words(renderToStaticMarkup(<Findings />))).toContain('Add a second block')
+    useUi.setState({ viewOnly: true })
+    try {
+      expect(words(renderToStaticMarkup(<Findings />))).not.toContain('Add a second block')
+    } finally {
+      useUi.setState({ viewOnly: false })
+    }
   })
 
   it('tells someone whose blocks are not joined to connect them', async () => {
     // Two services, which the rules ask nothing of while nothing calls them.
     await useDiagram.getState().open(model([node('svc1', 'service'), node('svc2', 'service')]))
 
-    expect(words(renderToStaticMarkup(<Findings />))).toContain('Connect the blocks so the rules have something to read.')
+    expect(words(renderToStaticMarkup(<Findings />))).toContain('Drag from the dot on one block to the other block.')
   })
 
   // Found with the trap drawing: eight blocks joined by ten connections, and a review that said to connect the blocks. The trap
@@ -286,7 +297,7 @@ describe('the review', () => {
     const said = words(renderToStaticMarkup(<Findings />))
 
     expect(useDiagram.getState().findings).toEqual([])
-    expect(said).not.toContain('Connect the blocks')
+    expect(said).not.toContain('Drag from the dot')
     expect(said).toContain('No questions from the current rules.')
     expect(said).toContain('They do not check everything.')
   })
@@ -298,7 +309,7 @@ describe('the review', () => {
     const said = words(renderToStaticMarkup(<Findings />))
 
     expect(question.length).toBeGreaterThan(0)
-    expect(said).not.toContain('Connect the blocks')
+    expect(said).not.toContain('Drag from the dot')
     expect(said).not.toContain('No questions from the current rules.')
     expect(said).toContain('Every question about this diagram has been put aside.')
   })
@@ -613,12 +624,23 @@ describe('answering a question with a comment', () => {
 
     const said = renderToStaticMarkup(<Findings />)
 
+    expect(said).not.toContain('All questions have been answered.')
     expect(said).toContain('Answered')
     expect(said).toContain('Accepted risk: the vendor guarantees failover.')
     expect(said).toContain('Take the answer away')
     // It is no longer among what is open.
     const openPart = said.split('Answered')[0]!
     expect(openPart).not.toContain(question.question)
+  })
+
+  it('acknowledges the last answer instead of saying the rules found nothing', async () => {
+    await openQuestion()
+    for (const question of mergeFindings(useDiagram.getState().findings)) {
+      useDiagram.getState().addComment(questionKey(question), 'Asha', 'Reviewed.')
+    }
+    const said = words(renderToStaticMarkup(<Findings />))
+    expect(said).toContain('All questions have been answered.')
+    expect(said).not.toContain('No questions from the current rules.')
   })
 
   it('says when the question was answered as a readable date, and keeps the stored value for machines', async () => {

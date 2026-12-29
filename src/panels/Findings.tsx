@@ -44,6 +44,7 @@ const MARK_HOLDS = 5000
  */
 export function Findings() {
   const model = useDiagram((state) => state.model)
+  const canEdit = useUi(state => !state.viewOnly && state.presenting === null)
   const reviewOpen = useUi((state) => state.reviewOpen)
   const packs = useDiagram((state) => state.packs)
   const open = useDiagram((state) => state.findings)
@@ -253,7 +254,7 @@ export function Findings() {
 
       {scope === 'diagram' && overlapped.length > 0 && <OverlapNote count={overlapped.length} ids={overlapped} fixable={fixable} />}
 
-      {scope === 'diagram' && open.length === 0 && <EmptyReview text={emptyReview(model, putAside.length)} />}
+      {scope === 'diagram' && open.length === 0 && <EmptyReview text={emptyReview(model, { putAside: putAside.length, answered: answered.length, canEdit })} />}
 
       {scope === 'diagram' && view === 'conceptual' && conceptualOpen.length === 0 && deploymentCards.length > 0 && (
         <EmptyReview text={`No design questions right now. ${deploymentCards.length} about running it ${deploymentCards.length === 1 ? 'is' : 'are'} grouped below.`} />
