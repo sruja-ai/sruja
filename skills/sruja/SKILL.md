@@ -50,7 +50,7 @@ The helper starts `mcp --allow <dir>`, sends `initialize` (expecting MCP revisio
 
 - Exit `0`: server started, answered `initialize` and `tools/list`, and includes every `--require` tool.
 - Exit `1`: executable is missing, handshake did not succeed, or one or more required tools are absent (`missingTools` lists them).
-- Exit `2`: invalid CLI usage.
+- Exit `2`: invalid CLI usage or an unsupported Node.js runtime.
 
 If you need a packaged `sruja` binary locally, run `npm run build:cli` and invoke `node dist-cli/sruja.js` (or install the packed archive).
 
