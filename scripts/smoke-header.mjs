@@ -211,8 +211,8 @@ async function checkPhoneEditing(browser, url) {
         if (local) await checkStorageCue(page, at)
         if (query === '') {
           await page.locator('#empty-add-block').tap()
-          await page.locator('#quick-add-search').fill('Service')
-          await page.getByRole('option').first().tap()
+          await page.locator('#quick-add-name').fill('Orders')
+          await page.locator('.quick-add__controls .button--primary').tap()
         } else {
           await page.getByRole('button', { name: 'More', exact: true }).tap()
           await page.getByRole('button', { name: 'Edit diagram' }).tap()
@@ -247,7 +247,8 @@ async function checkPhoneEditing(browser, url) {
           await library.getByText('Only in this browser', { exact: true }).first().waitFor()
           const [file] = await Promise.all([page.waitForEvent('download'), library.getByRole('button', { name: 'Back up this diagram' }).tap()])
           const diagram = JSON.parse(await readFile(await file.path(), 'utf8'))
-          assert.equal(diagram.nodes[0].type, 'service', at)
+          assert.equal(diagram.nodes[0].type, 'unclassified', at)
+          assert.equal(diagram.nodes[0].name, 'Orders', at)
         }
       } finally {
         await context.close()

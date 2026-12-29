@@ -1,18 +1,10 @@
-import { ArrowLeft, GripVertical, Layers, Search, X } from 'lucide-react'
-import { useReactFlow } from '@xyflow/react'
+import { PaletteItem, StarterItem } from './PaletteItems.tsx'
+import { ArrowLeft, Search, X } from 'lucide-react'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, DragEvent, KeyboardEvent } from 'react'
-import { BlockIcon } from '../canvas/icons.tsx'
-import { centreOfView, showAdded } from '../canvas/focus.ts'
-import { ShapeGlyph } from '../canvas/ShapeGlyph.tsx'
-import { shapeOf } from '../model/blockShapes.ts'
-import { startSizeOf } from '../model/blockText.ts'
+import type { DragEvent, KeyboardEvent } from 'react'
 import { isGroup } from '../model/groups.ts'
 import type { Point } from '../model/ops.ts'
-import { defaultFrameSpot } from '../canvas/defaultFrameSpot.ts'
-import { besideBlock, clearAt } from '../model/overlaps.ts'
-import type { Model } from '../model/types.ts'
-import { groupPalette, iconOf, paletteEntry, searchPalette, startersOf, suggestionsFor } from '../packs/resolve.ts'
+import { groupPalette, paletteEntry, searchPalette, startersOf, suggestionsFor } from '../packs/resolve.ts'
 import type { Offered } from '../packs/resolve.ts'
 import type { PaletteEntry, Starter } from '../packs/types.ts'
 import { useT } from '../i18n/useT.ts'
@@ -25,6 +17,9 @@ import { IconButton } from './IconButton.tsx'
 export type PaletteProps = {
   /** Initial search query carried over when switching from QuickAdd compact search. */
   initialQuery?: string
+  /** QuickAdd collects the name and type before committing the block. */
+  onPickType: (type: string, beside?: string) => void
+  pickingType?: boolean
   /** Called when an item is inserted or dropped, or when the browse popover is dismissed. */
   onClose?: () => void
   /** Called when dismissing via Escape specifically (lets QuickAdd restore opener focus). */
@@ -34,8 +29,7 @@ export type PaletteProps = {
   /** Called when dragging a block starts or ends so the host popover can fade for drop-through. */
   onDragStateChange?: (dragging: boolean) => void
   /** Preferred canvas position (in canvas units) for additions made from this browser. */
-  placeAt?: Point
-  preferFrame?: boolean
+  placeAt: Point
   /** Optional hook run before adding a block (e.g. leaving view-only mode from EmptyCanvas). */
   onBeforeAdd?: () => void
   /** Optional block to join additions to when opened from a connected QuickAdd request. */
@@ -45,30 +39,33 @@ export type PaletteProps = {
 /**
  * Full categorized block catalogue browser: starters, category groups, recently used blocks,
  * likely-next suggestions for the selected block, search, and packs shortcut. Rendered as a
- * popover inside QuickAdd (and usable standalone with no required props).
+ * popover inside QuickAdd. Only a complete starter can be placed without a name draft.
  */
 export function Palette({
   initialQuery = '',
+  onPickType,
+  pickingType,
   onClose,
   onDismiss,
   onBack,
   onDragStateChange,
   onBeforeAdd,
-  preferFrame,
   placeAt,
   connectFrom,
-}: PaletteProps = {}) {
+}: PaletteProps) {
   const t = useT()
   const packs = useDiagram((state) => state.packs)
   const model = useDiagram((state) => state.model)
   const recent = useUi((state) => state.recent)
   const selected = useUi((state) => state.selected.nodes)
-  const flow = useReactFlow()
+
   const list = useRef<HTMLElement>(null)
   const header = useRef<HTMLElement>(null)
   const [query, setQuery] = useState(initialQuery)
-  const groups = useMemo(() => groupPalette(packs, recent), [packs, recent])
-  const matches = useMemo(() => searchPalette(packs, query), [packs, query])
+  const available = useMemo(() => (entry: PaletteEntry) => !connectFrom || (entry.type !== 'note' && !isGroup(entry)), [connectFrom])
+  const groups = useMemo(() => groupPalette(packs, recent).map(([title, entries]) => [title, entries.filter(available)] as const)
+    .filter(([, entries]) => entries.length), [packs, recent, available])
+  const matches = useMemo(() => searchPalette(packs, query).filter(available), [packs, query, available])
   const starters = useMemo(() => startersOf(packs), [packs])
   // Keep block search scoped to the open diagram.
   const openId = useDiagrams((state) => state.id)
@@ -81,13 +78,13 @@ export function Palette({
   // With one non-group block selected, list what usually comes after it after the categories.
   const next = useMemo(() => {
     const node = selected.length === 1 ? model.nodes.find((candidate) => candidate.id === selected[0]) : undefined
-    if (!node || isGroup(node)) return []
+    if (!node || isGroup(node) || (connectFrom && connectFrom !== node.id)) return []
     const suggestions = suggestionsFor(packs, node.type).flatMap((suggestion) => {
       const entry = paletteEntry(packs, suggestion.type)
       return entry ? [{ entry, reasons: suggestion.reasons }] : []
     })
     return suggestions.map((suggestion) => ({ ...suggestion, joinedTo: node.name }))
-  }, [model, selected, packs])
+  }, [model, selected, packs, connectFrom])
 
   const popover = onClose !== undefined || onDismiss !== undefined || onBack !== undefined
   useEffect(() => {
@@ -98,45 +95,11 @@ export function Palette({
 
   const packNames = packs.map((pack) => pack.name).join(', ')
 
-  const add = (type: string) => {
-    const current = useDiagram.getState().model
-    const size = startSizeOf(current, packs, type)
-    const inside = preferFrame ? defaultFrameSpot(current, size, connectFrom) : undefined
-    const at = inside ?? (connectFrom
-      ? besideBlock(current, connectFrom, type, packs)
-      : (() => {
-          const middle = placeAt ?? centreOfView(flow)
-          return clearAt(current, { x: middle.x - size.w / 2, y: middle.y - size.h / 2 }, size)
-        })())
-    if (!at) {
-      onClose?.()
-      return
-    }
-    onBeforeAdd?.()
-    const id = useDiagram.getState().addBlock(type, at, connectFrom)
-    showAdded(flow, id, inside !== undefined)
-    useUi.getState().select({ nodes: [id] })
-    useUi.getState().noteUsed(type)
-    onClose?.()
-  }
-
-  // A block that usually comes after the selected one lands beside it and joined to it.
-  const addBeside = (type: string) => {
-    const current = useDiagram.getState().model
-    const inside = preferFrame ? defaultFrameSpot(current, startSizeOf(current, packs, type), selected[0]) : undefined
-    const at = inside ?? besideBlock(current, selected[0] ?? '', type, packs)
-    if (!at) return add(type)
-    onBeforeAdd?.()
-    const id = useDiagram.getState().addBlock(type, at, selected[0])
-    showAdded(flow, id, inside !== undefined)
-    useUi.getState().select({ nodes: [id] })
-    useUi.getState().noteUsed(type)
-    onClose?.()
-  }
-
+  const add = (type: string) => onPickType(type, connectFrom)
+  const addBeside = (type: string) => onPickType(type, selected[0])
   const addStarter = (starter: Offered<Starter>) => {
     onBeforeAdd?.()
-    dropIn(starter, placeAt ?? centreOfView(flow))
+    dropIn(starter, placeAt)
     onClose?.()
   }
 
@@ -251,7 +214,7 @@ export function Palette({
           )
         ) : (
           <>
-            {starters.length > 0 && (
+            {!connectFrom && !pickingType && starters.length > 0 && (
               <section className="palette__group" aria-label={t('palette.startFromPiece')}>
                 <h3 className="palette__category">{t('palette.startFromPiece')}</h3>
                 <ul className="palette__items">
@@ -323,77 +286,5 @@ export function Palette({
         </button>
       </footer>
     </aside>
-  )
-}
-
-/** One block type: its icon, its name, and what it is for on hover. Drag it onto the canvas, or click to add. */
-function PaletteItem({
-  entry,
-  model,
-  onAdd,
-  detail,
-  tip,
-  aria,
-  draggable,
-  onDragStart,
-  onDragEnd,
-}: {
-  entry: PaletteEntry
-  model: Model
-  onAdd: (type: string) => void
-  detail?: string
-  tip?: string
-  aria?: string
-  draggable: boolean
-  onDragStart: (event: DragEvent, type: string) => void
-  onDragEnd: (event: DragEvent, type: string) => void
-}) {
-  const t = useT()
-  const packs = useDiagram((state) => state.packs)
-  const shape = shapeOf(model, entry.type)
-  const hover = tip ?? (entry.description ? `${entry.label}: ${entry.description}` : t('palette.addGeneric', { name: entry.label.toLowerCase() }))
-  return (
-    <li
-      className="palette__item"
-      draggable={draggable}
-      onDragStart={(event: DragEvent) => onDragStart(event, entry.type)}
-      onDragEnd={(event: DragEvent) => onDragEnd(event, entry.type)}
-    >
-      <button type="button" className="palette__button" onClick={() => onAdd(entry.type)} title={hover} aria-label={aria ?? t('palette.addNamed', { name: entry.label })}>
-        <span className="palette__icon" style={{ '--block': entry.colour } as CSSProperties}>
-          {shape !== 'card' && <ShapeGlyph shape={shape} />}
-          {entry.type === 'searchIndex' ? <Search size={16} aria-hidden="true" /> : <BlockIcon icon={iconOf(packs, entry.type)} size={16} />}
-        </span>
-        <span className="palette__text">
-          <span className="palette__label">{entry.label}</span>
-          {detail && <span className="palette__detail">{detail}</span>}
-        </span>
-      </button>
-      <GripVertical className="palette__grip" size={14} aria-hidden="true" />
-    </li>
-  )
-}
-
-/** A piece of a diagram to drop in whole. Click to add it at the current target position. */
-function StarterItem({ starter, onAdd }: { starter: Offered<Starter>; onAdd: (starter: Offered<Starter>) => void }) {
-  const t = useT()
-  return (
-    <li className="palette__item">
-      <button
-        type="button"
-        className="palette__button"
-        onClick={() => onAdd(starter)}
-        title={`${starter.name}: ${starter.description ?? ''}`}
-        aria-label={t('palette.addNamed', { name: starter.name })}
-      >
-        <span className="palette__icon palette__icon--piece">
-          <Layers size={16} aria-hidden="true" />
-        </span>
-        <span className="palette__text">
-          <span className="palette__label">{starter.name}</span>
-          <span className="palette__detail">{t('palette.starterBlocks', { count: starter.diagram.nodes.length })}</span>
-        </span>
-      </button>
-    </li>
   )
 }

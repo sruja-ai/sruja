@@ -16,6 +16,10 @@ export type ContextMenu = { x: number; y: number; target: 'node' | 'edge' | 'pan
 
 /** The quick-add box on the canvas: where it sits on screen, what is typed, and where the block goes. */
 export type QuickAdd = {
+  /** Start with a name. The slash shortcut and connection dot open the catalogue directly. */
+  sketch?: boolean
+  /** A manual palette drop keeps its exact location until the name is confirmed. */
+  droppedType?: string
   /** Keyboard and Add button only. Explicit drops keep their chosen location. */
   preferFrame?: boolean
   /** Center the search box on the empty canvas instead of anchoring it to a click. */

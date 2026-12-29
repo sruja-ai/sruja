@@ -1,6 +1,8 @@
 import type { ReactFlowInstance } from '@xyflow/react'
 import { useCallback, useState } from 'react'
 import type { DragEvent } from 'react'
+import { NOTE_TYPE } from '../model/notes.ts'
+import { paletteEntry } from '../packs/resolve.ts'
 import { startSizeOf } from '../model/blockText.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { useDiagram } from '../state/store.ts'
@@ -32,14 +34,25 @@ export function useCanvasDragHandlers(flow: ReactFlowInstance, packs: readonly P
     setOverCanvas(false)
     useUi.getState().setDragging(null)
     const type = event.dataTransfer.getData('application/reactflow')
-    if (!type) return
+    const ui = useUi.getState()
+    if (!type || !paletteEntry(packs, type) || (ui.viewOnly && !ui.quickAdd?.fromEmptyCanvas) || ui.recording || ui.presenting || ui.comparisonShown) return
     // Whole canvas units, so a dropped block sits on the same crisp coordinates as one that was dragged there.
     const at = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })
     at.x = Math.round(at.x)
     at.y = Math.round(at.y)
-    // Centred where it was let go, in whatever size that kind of block starts at.
+    const draft = event.dataTransfer.getData('application/x-sruja-block-name')
+    if (type !== NOTE_TYPE) {
+      ui.setQuickAdd({
+        x: event.clientX, y: event.clientY, placeAt: at, droppedType: type, sketch: true,
+        query: draft,
+        fromEmptyCanvas: ui.quickAdd?.fromEmptyCanvas,
+      })
+      return
+    }
+    if (ui.viewOnly) ui.toggleViewOnly()
+    // Notes already open for writing on the canvas.
     const size = startSizeOf(useDiagram.getState().model, packs, type)
-    const id = useDiagram.getState().addBlock(type, { x: at.x - size.w / 2, y: at.y - size.h / 2 })
+    const id = useDiagram.getState().addBlock(type, { x: at.x - size.w / 2, y: at.y - size.h / 2 }, undefined, draft)
     useUi.getState().select({ nodes: [id] })
   }
 

@@ -206,10 +206,13 @@ async function walk(browser, url, { width, height }) {
 
     // Draw a block of the type and give it a value for each property.
     await act(phone, page.locator('#empty-add-block'))
+    await page.locator('#quick-add-types').click()
     const search = page.getByRole('combobox', { name: 'Search for a block to add' })
     await search.fill(TYPE)
     if (phone) await page.getByRole('option').first().tap()
     else await search.press('Enter')
+    await page.locator('#quick-add-name').fill(`${TYPE} 1`)
+    await page.locator('#quick-add-name').press('Enter')
     const block = page.locator('.react-flow__node.selected')
     await block.waitFor()
     const id = (await block.getAttribute('data-id')) ?? ''

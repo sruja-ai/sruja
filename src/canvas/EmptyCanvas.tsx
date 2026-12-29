@@ -72,7 +72,7 @@ export function EmptyCanvas() {
   const addBlock = () => {
     const ui = useUi.getState()
     const placeAt = centreOfView(flow)
-    ui.setQuickAdd({ ...flow.flowToScreenPosition(placeAt), fromEmptyCanvas: true, query: '', placeAt })
+    ui.setQuickAdd({ ...flow.flowToScreenPosition(placeAt), fromEmptyCanvas: true, sketch: true, query: '', placeAt })
   }
 
   return (

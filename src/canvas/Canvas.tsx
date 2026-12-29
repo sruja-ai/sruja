@@ -86,6 +86,7 @@ type SurfaceProps = { defaultViewport: Viewport; wasSaved: boolean; onViewportCh
 function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceProps) {
   const model = useDiagram((state) => state.model)
   const packs = useDiagram((state) => state.packs)
+  const viewFollows = useUi(state => state.viewFollows)
   const draggingType = useUi((state) => state.dragging)
   const tool = useUi((state) => state.tool)
   const focusRequest = useUi((state) => state.focusRequest)
@@ -288,7 +289,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
           defaultViewport={defaultViewport}
-          fitView={!wasSaved && !linkedPhone && !drewAtOpening && model.nodes.length > 0}
+          fitView={viewFollows && !wasSaved && !linkedPhone && !drewAtOpening && model.nodes.length > 0}
           // A diagram arrived at through a block while presenting is shown whole, with the room the caption bar needs.
           fitViewOptions={initialFitOptions}
           minZoom={ZOOM_LIMITS.min}
@@ -310,7 +311,11 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           onNodeClick={onNodeClick}
           onEdgeClick={onEdgeClick}
           // While presenting, a click on the canvas goes on to the next step, the way a click advances slides.
-          onPaneClick={presenting ? () => void stepPresentation('next') : undefined}
+          onPaneClick={presenting ? () => void stepPresentation('next') : (event) => {
+            if (event.detail !== 2 || viewOnly || recording || comparisonShown || tool !== 'select') return
+            const spot = { x: event.clientX, y: event.clientY }
+            useUi.getState().setQuickAdd({ ...spot, query: '', sketch: true, placeAt: flow.screenToFlowPosition(spot) })
+          }}
           onNodeContextMenu={(event, node) => openMenu(event, 'node', node.id)}
           onEdgeContextMenu={(event, edge) => openMenu(event, 'edge', edge.id)}
           onPaneContextMenu={(event) => openMenu(event, 'pane')}

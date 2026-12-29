@@ -345,9 +345,12 @@ async function withTouch(browser, url, files) {
 async function leavingKeepsWork(browser, url, files) {
   await fromFirstScreen(browser, url, { width: 1280, height: 800 }, async (page, { opener, dialog, sheetReady }) => {
     await page.locator('#empty-add-block').click()
+    await page.locator('#quick-add-types').click()
     const search = page.getByRole('combobox', { name: 'Search for a block to add' })
     await search.fill('Service')
     await search.press('Enter')
+    await page.locator('#quick-add-name').fill('Orders')
+    await page.locator('#quick-add-name').press('Enter')
     await page.locator('.react-flow__node').waitFor()
     // A new, blank system beside it: the one whose empty canvas offers the import.
     await page.getByRole('button', { name: /^Sruja — Library/ }).click()

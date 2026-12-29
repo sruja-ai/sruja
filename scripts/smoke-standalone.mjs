@@ -186,15 +186,12 @@ async function importBackups(page, url, backups) {
 
 async function createNamedBlock(page, kind, label) {
   await page.locator('#empty-add-block').press('Enter')
+  await page.locator('#quick-add-types').click()
   await page.getByRole('combobox', { name: 'Search for a block to add' }).fill(kind)
   await page.keyboard.press('Enter')
-  const node = page.locator('.react-flow__node').first()
-  await node.waitFor()
-  await node.click()
-  const name = page.locator('.form').getByLabel('Name', { exact: true })
-  await name.waitFor()
-  await name.fill(label)
-  await name.press('Enter')
+  await page.locator('#quick-add-name').fill(label)
+  await page.locator('#quick-add-name').press('Enter')
+  await page.locator('.react-flow__node').first().waitFor()
 }
 
 async function downloadCurrentDiagram(page) {

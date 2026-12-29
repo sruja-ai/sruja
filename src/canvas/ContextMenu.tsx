@@ -174,7 +174,7 @@ async function carryOut(action: MenuAction, flow: ReactFlowInstance, at: MenuAt)
       diagram.orderBlocks(nodes, argument as Order)
       break
     case 'add':
-      useUi.getState().setQuickAdd({ x: at.x, y: at.y, query: '', placeAt: flow.screenToFlowPosition({ x: at.x, y: at.y }) })
+      useUi.getState().setQuickAdd({ x: at.x, y: at.y, query: '', sketch: true, placeAt: flow.screenToFlowPosition({ x: at.x, y: at.y }) })
       break
     case 'paste-here':
       await pasteHere(at, flow)
