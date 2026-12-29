@@ -107,7 +107,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   usePresentationCamera(flow)
   const { onNodesChange, onEdgesChange } = useCanvasChangeHandlers()
   const { openMenu, onPointerDownCapture, onNodeClick, onEdgeClick } = useCanvasClicks(fadedAround)
-  const { onConnect, isValidConnection, onConnectEnd } = useLinkDragHandlers(flow)
+  const { onConnect, isValidConnection, onConnectEnd, onConnectStart } = useLinkDragHandlers(flow)
   const { overCanvas, onDragOver, onDragLeave, onDrop, onNodeDrag, onNodeDragStop, onNodeDragStart } = useCanvasDragHandlers(flow, packs)
   const { initialFitOptions, fitButtonOptions } = useFitOptions(presenting)
 
@@ -325,6 +325,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           onEdgesChange={onEdgesChange}
           onConnect={onConnect}
           onConnectEnd={onConnectEnd}
+          onConnectStart={onConnectStart}
           onBeforeDelete={onBeforeDelete}
           onNodeDragStart={onNodeDragStart}
           onNodeDrag={onNodeDrag}

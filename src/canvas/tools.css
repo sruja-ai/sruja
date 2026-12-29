@@ -50,6 +50,10 @@
 }
 
 .quick-add__option {
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
   display: flex;
   align-items: center;
   gap: var(--space-10);
@@ -122,6 +126,14 @@
 .quick-add__note strong {
   font-weight: var(--weight-semibold);
   color: var(--ink-900);
+}
+
+/* The heading over the blocks already on the drawing, which the dot offers to join. */
+.quick-add__section {
+  margin: var(--space-10) var(--space-8) 0;
+  font-size: var(--text-s);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-500);
 }
 
 .quick-add__foot {
