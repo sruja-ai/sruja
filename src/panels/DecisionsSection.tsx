@@ -21,7 +21,9 @@ export function DecisionsSection({ target }: { target: string }) {
   // The store is asked only for the list it holds; the filter runs beside the render. A selector that
   // filtered handed React a fresh array on every read, which never settles (the whole-branch review).
   const stored = useDiagram((state) => state.model.decisions)
+  const edges = useDiagram((state) => state.model.edges)
   const decisionEdgeReturn = useUi((state) => state.decisionEdgeReturn)
+  const canReturnToEdge = decisionEdgeReturn !== null && edges.some((one) => one.id === decisionEdgeReturn.edgeId)
   const decisions = useMemo(() => decisionsAbout({ decisions: stored } as Parameters<typeof decisionsAbout>[0], target), [stored, target])
   const [recording, setRecording] = useState(false)
   const [superseding, setSuperseding] = useState<string | null>(null)
@@ -39,7 +41,7 @@ export function DecisionsSection({ target }: { target: string }) {
 
   return (
     <FormSection title="Decisions">
-      {decisionEdgeReturn && (
+      {canReturnToEdge && (
         <button type="button" className="link-button decisions__return" onClick={() => useUi.getState().requestDecisionEdgeReturn()}>
           Return to connection
         </button>

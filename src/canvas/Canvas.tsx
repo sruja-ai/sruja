@@ -380,7 +380,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       {comparisonShown && <ComparisonBanner shown={comparisonShown} marks={comparison} />}
       {/* The questions of a badge are listed beside it, over everything on the canvas. A talk shows the diagram and nothing else. */}
       {!presenting && <QuestionTip />}
-      {!presenting && hasDecisionPopover && <Suspense fallback={null}><DecisionPopover /></Suspense>}
+      {!presenting && hasDecisionPopover && <Suspense fallback={null}><DecisionPopover getViewport={flow.getViewport} /></Suspense>}
       {/* What the tool in use does next, floating over the canvas: the line under it keeps its one row. */}
       {presenting ? null : <ToolHint />}
       {/* A first fit stopped by the readable floor says so, and offers the whole drawing. A talk shows the diagram and nothing else. */}

@@ -6,10 +6,6 @@ import { useUi } from '../state/ui.ts'
 import { access, bindingFor, paymentsDrawing, withBindings, PAYMENTS, PAYMENTS_DB, REPORTING } from '../testing/decisionBindingsFixture.ts'
 import { edge } from '../testing/fixtures.ts'
 
-vi.mock('@xyflow/react', () => ({
-  useViewport: () => ({ x: 40, y: 20, zoom: 1.5 }),
-}))
-
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
 import { DecisionPopover } from './DecisionPopover.tsx'
@@ -99,11 +95,11 @@ describe('DecisionPopover (#1125)', () => {
     expect(html).not.toContain('No conflict in this drawing')
   })
 
-  it('always opens Properties on View decision and guards Escape against stale or dialog-owned focus', () => {
+  it('explicitly opens Properties on View decision and guards Escape against stale, menu, dialog, or input focus', () => {
     const [source] = Object.values(import.meta.glob<string>('./DecisionPopover.tsx', { eager: true, query: '?raw', import: 'default' }))
-    expect(source).toContain('useUi.setState({ panelOpen: true, tab: \'properties\' })')
+    expect(source).toContain("useUi.setState({ panelOpen: true, tab: 'properties', panelsChosen: { ...ui.panelsChosen, panel: true } })")
     expect(source).toMatch(/if \(popover && !detail\) useUi\.getState\(\)\.closeDecisionPopover\(popover\.edgeId\)/)
-    expect(source).toContain('[role="dialog"]:not(#decision-popover)')
+    expect(source).toContain('[role="dialog"]:not(#decision-popover), [role="menu"], [role="listbox"]')
     expect(source).toContain('input, textarea, select, [contenteditable="true"]')
   })
 

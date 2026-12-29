@@ -1,4 +1,3 @@
-import { useViewport } from '@xyflow/react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, HelpCircle } from 'lucide-react'
 import { bindingSentence, unknownReasonSentence } from '../io/decisionBindingSentences.ts'
@@ -10,9 +9,30 @@ import { presentationKey, questionsAbout } from '../rules/engine.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { conflictEndpointsText, decisionEdgeDetailOf, shortUnknownLabel } from './decisionEdgeStatus.ts'
-import { beside } from './focus.ts'
-import { boxOnCanvas } from './overlays.ts'
 import './decision-popover.css'
+
+/** Places the popover centered below its marker (or above when near the bottom), clamped inside the canvas. */
+function placeBeside(
+  marker: { x: number; y: number; w: number; h: number },
+  canvas: { w: number; h: number },
+  size: { w: number; h: number },
+): { x: number; y: number } {
+  const edge = 8
+  const gap = 6
+  const maxX = Math.max(edge, canvas.w - edge - size.w)
+  const x = Math.min(maxX, Math.max(edge, marker.x + marker.w / 2 - size.w / 2))
+  const under = marker.y + marker.h + gap
+  const y = under + size.h > canvas.h - edge ? Math.max(edge, marker.y - gap - size.h) : under
+  return { x, y }
+}
+
+/** Measures an anchor element relative to the canvas surface. */
+function markerBox(canvas: HTMLElement, anchor: Element): { x: number; y: number; w: number; h: number } | null {
+  const c = canvas.getBoundingClientRect()
+  const a = anchor.getBoundingClientRect()
+  if (a.width === 0 && a.height === 0) return null
+  return { x: a.left - c.left, y: a.top - c.top, w: a.width, h: a.height }
+}
 
 /*
  * Small explanation anchored to a connection when an engineer selects its quiet decision marker
@@ -21,12 +41,11 @@ import './decision-popover.css'
  * waives the decision, opens a blocking modal, steals focus, or triggers any network/agent call.
  */
 
-export function DecisionPopover() {
+export function DecisionPopover({ getViewport = () => ({ x: 0, y: 0, zoom: 1 }) }: { getViewport?: () => { x: number; y: number; zoom: number } }) {
   const popover = useUi((state) => state.decisionPopover)
   const model = useDiagram((state) => state.model)
   const packs = useDiagram((state) => state.packs)
   const findings = useDiagram((state) => state.findings)
-  const viewport = useViewport()
   const box = useRef<HTMLDivElement>(null)
   const [exploringEdge, setExploringEdge] = useState<string | null>(null)
   const exploring = popover !== null && exploringEdge === popover.edgeId
@@ -42,15 +61,15 @@ export function DecisionPopover() {
     if (popover && !detail) useUi.getState().closeDecisionPopover(popover.edgeId)
   }, [popover, detail])
 
-  // Escape closes only this active explanation popover; let newer dialogs, menus, or editors keep their keys.
+  // Escape closes only this active explanation popover; let newer dialogs, menus, listboxes, or editors keep their keys.
   useEffect(() => {
     if (!popover || !detail) return
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       const ui = useUi.getState()
-      if (ui.overview || ui.contextMenu || ui.exporting || ui.removing || ui.deleting || ui.detail || ui.renaming || ui.renamingEdge) return
+      if (ui.overview || ui.contextMenu || ui.quickAdd || ui.exporting || ui.removing || ui.deleting || ui.detail || ui.renaming || ui.renamingEdge) return
+      if (document.querySelector('[role="dialog"]:not(#decision-popover), [role="menu"], [role="listbox"]')) return
       const target = event.target instanceof Element ? event.target : null
-      if (target?.closest('[role="dialog"]:not(#decision-popover)')) return
       if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
       event.stopPropagation()
       event.preventDefault()
@@ -71,13 +90,26 @@ export function DecisionPopover() {
     const canvas = anchor?.closest<HTMLElement>('.canvas')
     const el = box.current
     if (!anchor || !canvas || !el || !anchor.isConnected) return
-    const marker = boxOnCanvas(canvas, anchor)
-    if (!marker) return
-    const { x, y } = beside(marker, { w: canvas.clientWidth, h: canvas.clientHeight }, { w: el.offsetWidth, h: el.offsetHeight })
-    el.style.left = `${x}px`
-    el.style.top = `${y}px`
-    el.style.visibility = 'visible'
-  }, [popover, detail, exploring, viewport])
+    const position = () => {
+      if (!anchor.isConnected) return
+      const marker = markerBox(canvas, anchor)
+      if (!marker) return
+      const { x, y } = placeBeside(marker, { w: canvas.clientWidth, h: canvas.clientHeight }, { w: el.offsetWidth, h: el.offsetHeight })
+      el.style.left = `${x}px`
+      el.style.top = `${y}px`
+      el.style.visibility = 'visible'
+    }
+    position()
+    // Follow pans/zooms without importing @xyflow/react into this lazy chunk.
+    const vp = canvas.querySelector('.react-flow__viewport')
+    const observer = vp ? new MutationObserver(position) : null
+    if (vp && observer) observer.observe(vp, { attributes: true, attributeFilter: ['style'] })
+    window.addEventListener('resize', position)
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', position)
+    }
+  }, [popover, detail, exploring])
 
   if (!popover || !detail) return null
   const primaryDecisionId = detail.violations[0]?.decisionId ?? detail.unknowns[0]?.decisionId ?? detail.allowedDecisionIds[0]
@@ -85,7 +117,8 @@ export function DecisionPopover() {
   const viewDecision = (decisionId: string) => {
     const target = model.decisions?.find((one) => one.id === decisionId)?.target
     const ui = useUi.getState()
-    ui.setDecisionEdgeReturn({ edgeId: detail.edgeId, viewport: { x: viewport.x, y: viewport.y, zoom: viewport.zoom } })
+    const vp = getViewport()
+    ui.setDecisionEdgeReturn({ edgeId: detail.edgeId, viewport: { x: vp.x, y: vp.y, zoom: vp.zoom } })
     ui.closeDecisionPopover(detail.edgeId)
     if (target !== undefined && model.nodes.some((one) => one.id === target)) {
       ui.select({ nodes: [target] }, { fromReview: true })
@@ -94,8 +127,8 @@ export function DecisionPopover() {
     } else {
       ui.select({}, { fromReview: true })
     }
-    // Always open Properties so the decision rationale and Return to connection are visible immediately.
-    useUi.setState({ panelOpen: true, tab: 'properties' })
+    // Always open Properties explicitly so automatic desktop panels stay open for diagram decisions too.
+    useUi.setState({ panelOpen: true, tab: 'properties', panelsChosen: { ...ui.panelsChosen, panel: true } })
   }
 
   const openInProperties = () => {
