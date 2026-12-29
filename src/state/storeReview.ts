@@ -57,6 +57,8 @@ export type ReviewSlice = {
   bindDecision: (binding: DatabaseAccessBinding, replaces?: string) => void
   /** Stops checking a decision against the drawing. One undo step. */
   unbindDecision: (decisionId: string) => void
+  /** Takes out of the list the record at a place `at`, for one that does not read and names no decision. One undo step. */
+  removeBindingRecord: (at: number) => void
   /** Supersedes a decision with a new one; the old words stand. */
   supersedeDecision: (oldId: string, input: DecisionInput) => void
   /** Attaches a link to a record kept elsewhere. Nothing changes when the address is refused or already there. */
@@ -128,6 +130,7 @@ export function createReviewSlice(core: DiagramCore): ReviewSlice {
     bindDecision: (binding, replaces) =>
       change((model) => decisionBindings.bindDecision(replaces === undefined ? model : decisionBindings.unbindDecision(model, replaces), binding)),
     unbindDecision: (decisionId) => change((model) => decisionBindings.unbindDecision(model, decisionId)),
+    removeBindingRecord: (at) => change((model) => decisionBindings.removeBindingRecord(model, at)),
     addExternalLink: (target, link) => change((model) => externalLinks.addExternalLink(model, target, link)),
     removeExternalLink: (target, url) => change((model) => externalLinks.removeExternalLink(model, target, url)),
     setLinkedSystem: (block, link, target) => change((model) => setLinkedSystem(model, block, link, target)),

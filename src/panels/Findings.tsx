@@ -241,7 +241,7 @@ export function Findings() {
             confirmationAction={confirmationAction}
           />
         )}
-        {scope === 'diagram' && <DecisionCheckCoverage check={decisionCheck} onViewDecision={viewDecision} />}
+        {scope === 'diagram' && <DecisionCheckCoverage check={decisionCheck} onViewDecision={viewDecision} onRemoveRecord={(at) => useDiagram.getState().removeBindingRecord(at)} />}
         {scope === 'diagram' && <ResponsibleNames responsibilities={model.responsibilities} />}
         <ReviewToolbar asks={open.length > 0} offersNotes={scope === 'diagram'} />
       </header>

@@ -135,4 +135,27 @@ describe('checking a decision against the drawing', () => {
       useUi.setState({ viewOnly: false })
     }
   })
+
+  it('two blocks with one name are told apart by their ids in the picks and in the preview', () => {
+    const drawn = paymentsDrawing([access('svc-reporting', 'db-payments', 'writes')])
+    const sameNames = { ...drawn, nodes: drawn.nodes.map((one) => (one.id === 'svc-reporting' ? { ...one, name: 'Payments' } : one)) }
+    const test = panel(sameNames)
+    const form = test.click('Check this decision against the drawing')
+    expect(form).toContain('Payments (svc-payments)')
+    expect(form).toContain('Payments (svc-reporting)')
+    choose(test, 'Database', 'db-payments')
+    const preview = choose(test, 'The one service permitted', 'svc-payments')
+    expect(preview).toContain('Only Payments (svc-payments) may reach straight into Payments DB.')
+    expect(preview).toContain('Payments (svc-reporting) → Payments DB (writes) conflicts with this decision.')
+  })
+
+  it('binding the replacement from its own row takes the superseded decision’s record away', () => {
+    const superseded = supersedeDecision(withBindings(withAccess, [bindingFor()]), 'd1', { statement: 'Only Reporting may reach it.' })
+    const test = panel({ ...superseded, decisions: [...superseded.decisions!].toReversed() })
+    test.click('Check this decision against the drawing')
+    choose(test, 'Database', 'db-payments')
+    choose(test, 'The one service permitted', 'svc-reporting')
+    test.click('Confirm')
+    expect(useDiagram.getState().model.decisionBindings).toEqual([bindingFor({ decisionId: 'd2', serviceId: 'svc-reporting' })])
+  })
 })

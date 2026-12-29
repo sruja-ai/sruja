@@ -230,8 +230,8 @@ This is its shape, key by key.
   service or database names. Stopping a check removes its record; the history of what was bound is the file's own in
   Git. Superseding a decision leaves its binding unresolved until a person binds the decision that replaced it or
   stops the check. Omitted when there are none. App versions from before this list keep it and do not show it. To
-  recover a record this version cannot read, stop the check under **Decisions** or edit the list in a text editor;
-  a file is never rewritten when it opens.
+  recover a record this version cannot read, remove it under **Decision checks** in the review (one undo step) or
+  edit the list in a text editor; a file is never rewritten when it opens.
 - `externalLinks` lists links to records kept elsewhere, such as an issue in any tracker, on a block, a
   connection, a flow or the diagram itself: `[{ "url": "https://tracker.example.com/item/42", "label": "Retry the charge" }]`.
   `label` is optional. The address is kept exactly as it was pasted and is never fetched. One that is not

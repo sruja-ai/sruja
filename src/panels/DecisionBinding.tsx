@@ -28,12 +28,14 @@ export function DecisionBinding({ decision }: { decision: Decision }) {
   if (binding === undefined) {
     if (decision.status !== 'accepted') return null
     if (viewOnly) return <p className="decisions__empty">This diagram is view-only. Switch to editing to check the decision against the drawing.</p>
+    // Bound from its own row, a decision that replaced another takes that one's record away in the same change.
+    const replaced = model.decisions?.find((one) => one.id === decision.supersedes)?.id
     return form === 'none' ? (
       <button type="button" className="link-button decisions__supersede" onClick={() => setForm('new')}>
         Check this decision against the drawing
       </button>
     ) : (
-      <BindingForm decisionId={decision.id} onDone={() => setForm('none')} />
+      <BindingForm decisionId={decision.id} replaces={replaced} onDone={() => setForm('none')} />
     )
   }
 
