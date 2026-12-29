@@ -674,17 +674,16 @@ Check that the probe lists both tools. In your agent client, register the whole 
 Run [the Python example](../scripts/mcp-example.py) from a trusted checkout after installing the
 Node dependencies. It uses the Python standard library and grants access only to temporary
 fixtures. To try both the checkout and the installed executable, run the commands below in a
-POSIX shell. These commands build the package locally. Installation needs access to the npm
-dependencies or a populated cache.
+POSIX shell after running `npm ci` in the checkout. The build bundles the CLI dependencies and
+their license notices. The test installs the archive offline with an empty npm cache, verifies
+its SHA-512 digest and runs the CLI, MCP and skill checks.
 
 ```sh
 python3 scripts/mcp-example.py
 npm run build:cli
 sandbox=$(mktemp -d)
 archive=$(npm pack ./dist-cli --silent --pack-destination "$sandbox")
-npm install --prefix "$sandbox" --ignore-scripts "$sandbox/$archive"
-"$sandbox/node_modules/.bin/sruja" check examples/code-hosting-ci.json
-python3 scripts/mcp-example.py "$sandbox/node_modules/.bin/sruja"
+node scripts/smoke-cli-package.mjs "$sandbox/$archive"
 ```
 
 The example compares two saved diagrams. Adding a second instance settles one question.

@@ -77,7 +77,8 @@ export type DiagramState = BlocksSlice &
      * same step. A new note opens for writing at once.
      */
     addBlock: (type: string, at: Point, connectFrom?: string) => string
-    addConnection: (from: string, to: string) => void
+    /** Appends a connection and returns its id, so the canvas can light the new line up; nothing is appended when the two are already joined. */
+    addConnection: (from: string, to: string) => string | undefined
     changeBlockType: (id: string, type: string) => void
     updateBlock: (id: string, patch: BlockPatch) => void
     updateConnection: (id: string, props: Props, removeProps?: readonly string[]) => void
@@ -233,10 +234,12 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
       const state = useDiagram.getState()
       // Nothing that cannot be joined is joined, such as a note, and nothing is said: there is no such connection to make.
       if (!canJoin(state.model, from, to)) return
+      // The id of what is appended is said, so the canvas can light the new line up for a moment.
+      const before = new Set(state.model.edges.map((edge) => edge.id))
       const next = ops.addConnection(state.model, from, to, state.packs)
       if (next !== state.model) {
         commit(next)
-        return
+        return next.edges.find((edge) => !before.has(edge.id))?.id
       }
       // The two blocks are already joined just so. Say it, and show the connection that is there.
       const existing = state.model.edges.find((edge) => edge.from === from && edge.to === to)

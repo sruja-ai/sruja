@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, ChevronLeft, ChevronRight, CodeXml, Maximize, Minimize, Pause, Play, RotateCcw, Scan } from 'lucide-react'
 import { stepsOf } from '../model/flows.ts'
 import { frameAt, stepHoldMs } from '../model/playback.ts'
+import { plural } from '../model/summary.ts'
 import { exampleEmbedCode } from '../io/embed.ts'
 import { EmbedCode } from './EmbedCode.tsx'
 import { Drawing } from './Drawing.tsx'
@@ -99,7 +100,7 @@ export function Player({ drawing, app }: Source) {
     <footer>
       {flow && <>
         <div className="caption" aria-live="polite" aria-atomic="true">
-          {!started ? <><strong>{flow.name} · {count} steps</strong>{frame?.caption || route}</> :
+          {!started ? <><strong>{flow.name} · {plural(count, 'step')}</strong>{frame?.caption || route}</> :
             <><strong>{route || frame?.actor || flow.name}</strong>{frame?.caption || edge?.label}</>}
         </div>
         <input name="player-step" type="range" aria-label="Step" min={1} max={count} value={index + 1} onChange={event => seek(Number(event.target.value) - 1)} />
