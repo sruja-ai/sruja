@@ -43,7 +43,7 @@ function fakePage() {
       }
     }
     if (name === 'Advanced tools') return { press: async () => {} }
-    if (name === 'Try a review') return { click: async () => {} }
+    if (name === 'Orders example') return { click: async () => {} }
     if (name instanceof RegExp && name.source === '^More') return { first: () => ({ press: async () => {} }) }
     if (name instanceof RegExp && name.source === '^Fetch$') {
       return { tap: async () => startFetch(), evaluate: async (read) => read(ACTIVE) }
