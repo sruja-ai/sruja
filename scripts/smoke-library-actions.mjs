@@ -126,7 +126,6 @@ async function checkMakingOnPhone(browser, url) {
   const page = await context.newPage()
   page.setDefaultTimeout(5000)
   const button = (name) => page.getByRole('button', { name, exact: true })
-  const openName = () => page.locator('.topbar__diagram-name').innerText()
   const openLibrary = () => page.getByRole('button', { name: /^Library — / }).tap()
   const offers = async (label) => {
     await button('More').tap()
@@ -147,7 +146,12 @@ async function checkMakingOnPhone(browser, url) {
     await openLibrary()
     await button('New').tap()
     await page.getByRole('heading', { name: 'Start a system diagram' }).waitFor()
-    assert.match(await openName(), /^Untitled system/)
+    const title = page.getByRole('textbox', { name: 'Name your system', exact: true })
+    assert.equal(await title.inputValue(), '')
+    await title.tap()
+    await title.fill('Fulfilment')
+    await title.press('Enter')
+    await page.locator('.topbar__diagram-name').filter({ hasText: /^Fulfilment$/ }).waitFor()
     // Offered only while the diagram can be changed.
     await offers('View only')
   } finally {
