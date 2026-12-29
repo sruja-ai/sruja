@@ -105,7 +105,7 @@ export async function draw(page, scenario, log, step, shot) {
         await press('Escape')
       } else {
         await source.hover()
-        await drag(await point(source.locator('.block__connect')), await point(dest))
+        await drag(await point(source.locator('.block__connect--right')), await point(dest))
       }
       await edges.nth(index).waitFor({ state: 'attached' })
     })

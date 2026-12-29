@@ -38,7 +38,7 @@ export async function phone(page, log, step, shot) {
     const touch = (type, ...points) =>
       session.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], i) => ({ id: i, x, y })) })
     await step('Connect by touch', async () => {
-      const [x, y] = await point(nodes.first().locator('.block__connect'))
+      const [x, y] = await point(nodes.first().locator('.block__connect--right'))
       const [tx, ty] = await point(nodes.nth(1))
       await touch('touchStart', [x, y])
       for (let i = 1; i <= 10; i++) await touch('touchMove', [x + ((tx - x) * i) / 10, y + ((ty - y) * i) / 10])
