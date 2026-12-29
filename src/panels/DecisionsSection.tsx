@@ -4,7 +4,7 @@ import { decisionsAbout } from '../model/decisions.ts'
 import type { Decision, DecisionInput } from '../model/decisions.ts'
 import { safeHref } from '../model/about.ts'
 import { useDiagram } from '../state/store.ts'
-import { useUi } from '../state/ui.ts'
+import { useDecisionPopover } from '../canvas/decisionPopoverState.ts'
 import { lazyPart } from './lazyPart.ts'
 import { FormSection, TextField, TextAreaField } from './fields.tsx'
 
@@ -22,7 +22,7 @@ export function DecisionsSection({ target }: { target: string }) {
   // filtered handed React a fresh array on every read, which never settles (the whole-branch review).
   const stored = useDiagram((state) => state.model.decisions)
   const edges = useDiagram((state) => state.model.edges)
-  const decisionEdgeReturn = useUi((state) => state.decisionEdgeReturn)
+  const decisionEdgeReturn = useDecisionPopover((state) => state.edgeReturn)
   const canReturnToEdge = decisionEdgeReturn !== null && edges.some((one) => one.id === decisionEdgeReturn.edgeId && one.from === decisionEdgeReturn.from && one.to === decisionEdgeReturn.to)
   const decisions = useMemo(() => decisionsAbout({ decisions: stored } as Parameters<typeof decisionsAbout>[0], target), [stored, target])
   const [recording, setRecording] = useState(false)
@@ -42,7 +42,7 @@ export function DecisionsSection({ target }: { target: string }) {
   return (
     <FormSection title="Decisions">
       {canReturnToEdge && (
-        <button type="button" className="link-button decisions__return" onClick={() => useUi.getState().requestDecisionEdgeReturn()}>
+        <button type="button" className="link-button decisions__return" onClick={() => useDecisionPopover.getState().requestReturn()}>
           Return to connection
         </button>
       )}

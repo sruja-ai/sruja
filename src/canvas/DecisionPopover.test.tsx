@@ -2,12 +2,12 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { addDecision } from '../model/decisions.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
-import { useUi } from '../state/ui.ts'
 import { access, bindingFor, paymentsDrawing, withBindings, PAYMENTS, PAYMENTS_DB, REPORTING } from '../testing/decisionBindingsFixture.ts'
 import { edge } from '../testing/fixtures.ts'
 
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
+import { useDecisionPopover } from './decisionPopoverState.ts'
 import { DecisionPopover } from './DecisionPopover.tsx'
 
 const anchor = {
@@ -18,7 +18,7 @@ const anchor = {
 describe('DecisionPopover (#1125)', () => {
   beforeEach(() => {
     useDiagram.setState(createInitialState(), true)
-    useUi.setState({ decisionPopover: null, decisionEdgeReturn: null })
+    useDecisionPopover.setState({ popover: null, edgeReturn: null })
   })
 
   it('explains a violated decision with rationale, conflicting endpoints, ADR link, and next actions', async () => {
@@ -38,7 +38,7 @@ describe('DecisionPopover (#1125)', () => {
       { version: 1, decisionId: 'd9', serviceId: 'svc-gone', databaseId: PAYMENTS_DB },
     ])
     await useDiagram.getState().open(drawing)
-    useUi.setState({ decisionPopover: { edgeId: 'bad-edge', anchor } })
+    useDecisionPopover.setState({ popover: { edgeId: 'bad-edge', anchor } })
 
     const html = renderToStaticMarkup(<DecisionPopover />)
     expect(html).toContain('Violates a decision')
@@ -60,7 +60,7 @@ describe('DecisionPopover (#1125)', () => {
       [bindingFor()],
     )
     await useDiagram.getState().open(drawing)
-    useUi.setState({ decisionPopover: { edgeId: 'u-edge', anchor } })
+    useDecisionPopover.setState({ popover: { edgeId: 'u-edge', anchor } })
 
     const html = renderToStaticMarkup(<DecisionPopover />)
     expect(html).toContain('Unknown · connection type not set')
@@ -73,7 +73,7 @@ describe('DecisionPopover (#1125)', () => {
       [bindingFor()],
     )
     await useDiagram.getState().open(drawing)
-    useUi.setState({ decisionPopover: { edgeId: 'ok-edge', anchor } })
+    useDecisionPopover.setState({ popover: { edgeId: 'ok-edge', anchor } })
 
     const html = renderToStaticMarkup(<DecisionPopover />)
     expect(html).toContain('No conflict in this drawing · 1 decision checked · code unverified')
@@ -88,7 +88,7 @@ describe('DecisionPopover (#1125)', () => {
       [bindingFor()],
     )
     await useDiagram.getState().open(drawing)
-    useUi.setState({ decisionPopover: { edgeId: 'ok-edge', anchor } })
+    useDecisionPopover.setState({ popover: { edgeId: 'ok-edge', anchor } })
 
     const html = renderToStaticMarkup(<DecisionPopover />)
     expect(html).toContain('Allowed by decision · other checks open · code unverified')
@@ -98,7 +98,7 @@ describe('DecisionPopover (#1125)', () => {
   it('explicitly opens Properties on View decision and guards Escape against stale, menu, dialog, or input focus', () => {
     const [source] = Object.values(import.meta.glob<string>('./DecisionPopover.tsx', { eager: true, query: '?raw', import: 'default' }))
     expect(source).toContain("useUi.setState({ panelOpen: true, tab: 'properties', panelsChosen: { ...ui.panelsChosen, panel: true } })")
-    expect(source).toMatch(/if \(popover && !detail\) useUi\.getState\(\)\.closeDecisionPopover\(popover\.edgeId\)/)
+    expect(source).toMatch(/if \(popover && !detail\) useDecisionPopover\.getState\(\)\.close\(popover\.edgeId\)/)
     expect(source).toContain('[role="dialog"]:not(#decision-popover), [role="menu"], [role="listbox"]')
     expect(source).toContain('input, textarea, select, [contenteditable="true"]')
   })
@@ -115,16 +115,16 @@ describe('DecisionPopover (#1125)', () => {
       )
       await useDiagram.getState().open(drawing)
 
-      useUi.getState().openDecisionPopover('e1', anchor)
-      expect(useUi.getState().decisionPopover?.edgeId).toBe('e1')
+      useDecisionPopover.getState().open('e1', anchor)
+      expect(useDecisionPopover.getState().popover?.edgeId).toBe('e1')
 
       // Opening another edge replaces the open popover rather than stacking.
-      useUi.getState().openDecisionPopover('e2', anchor)
-      expect(useUi.getState().decisionPopover?.edgeId).toBe('e2')
+      useDecisionPopover.getState().open('e2', anchor)
+      expect(useDecisionPopover.getState().popover?.edgeId).toBe('e2')
 
       // Dismissal hides only the popover; model.dismissed and decisionBindings remain untouched.
-      useUi.getState().closeDecisionPopover('e2')
-      expect(useUi.getState().decisionPopover).toBeNull()
+      useDecisionPopover.getState().close('e2')
+      expect(useDecisionPopover.getState().popover).toBeNull()
       expect(useDiagram.getState().model.dismissed).toEqual([])
       expect(useDiagram.getState().model.decisionBindings).toEqual([bindingFor()])
       expect(fetchSpy).not.toHaveBeenCalled()

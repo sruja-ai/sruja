@@ -8,6 +8,7 @@ import { blockName } from '../rules/decisionBindingWords.ts'
 import { presentationKey, questionsAbout } from '../rules/engine.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { useDecisionPopover } from './decisionPopoverState.ts'
 import { conflictEndpointsText, decisionEdgeDetailOf, shortUnknownLabel } from './decisionEdgeStatus.ts'
 import './decision-popover.css'
 
@@ -42,7 +43,7 @@ function markerBox(canvas: HTMLElement, anchor: Element): { x: number; y: number
  */
 
 export function DecisionPopover({ getViewport = () => ({ x: 0, y: 0, zoom: 1 }) }: { getViewport?: () => { x: number; y: number; zoom: number } }) {
-  const popover = useUi((state) => state.decisionPopover)
+  const popover = useDecisionPopover((state) => state.popover)
   const model = useDiagram((state) => state.model)
   const packs = useDiagram((state) => state.packs)
   const findings = useDiagram((state) => state.findings)
@@ -58,7 +59,7 @@ export function DecisionPopover({ getViewport = () => ({ x: 0, y: 0, zoom: 1 }) 
 
   // Clear stale popover state if the connection stops matching a decision (removed, reconnected, or unbound).
   useEffect(() => {
-    if (popover && !detail) useUi.getState().closeDecisionPopover(popover.edgeId)
+    if (popover && !detail) useDecisionPopover.getState().close(popover.edgeId)
   }, [popover, detail])
 
   // Escape closes only this active explanation popover; let newer dialogs, menus, listboxes, or editors keep their keys.
@@ -73,7 +74,7 @@ export function DecisionPopover({ getViewport = () => ({ x: 0, y: 0, zoom: 1 }) 
       if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
       event.stopPropagation()
       event.preventDefault()
-      ui.closeDecisionPopover(popover.edgeId)
+      useDecisionPopover.getState().close(popover.edgeId)
     }
     window.addEventListener('keydown', onKeyDown, true)
     return () => window.removeEventListener('keydown', onKeyDown, true)
@@ -120,9 +121,9 @@ export function DecisionPopover({ getViewport = () => ({ x: 0, y: 0, zoom: 1 }) 
     const currentEdge = model.edges.find((one) => one.id === detail.edgeId)
     if (currentEdge) {
       const vp = getViewport()
-      ui.setDecisionEdgeReturn({ edgeId: detail.edgeId, from: currentEdge.from, to: currentEdge.to, viewport: { x: vp.x, y: vp.y, zoom: vp.zoom } })
+      useDecisionPopover.getState().setReturn({ edgeId: detail.edgeId, from: currentEdge.from, to: currentEdge.to, viewport: { x: vp.x, y: vp.y, zoom: vp.zoom } })
     }
-    ui.closeDecisionPopover(detail.edgeId)
+    useDecisionPopover.getState().close(detail.edgeId)
     if (target !== undefined && model.nodes.some((one) => one.id === target)) {
       ui.select({ nodes: [target] }, { fromReview: true })
     } else if (target !== undefined && model.edges.some((one) => one.id === target)) {
@@ -136,7 +137,7 @@ export function DecisionPopover({ getViewport = () => ({ x: 0, y: 0, zoom: 1 }) 
 
   const openInProperties = () => {
     const ui = useUi.getState()
-    ui.closeDecisionPopover(detail.edgeId)
+    useDecisionPopover.getState().close(detail.edgeId)
     ui.select({ edges: [detail.edgeId] })
     useUi.setState({ panelOpen: true, tab: 'properties' })
   }
@@ -144,12 +145,12 @@ export function DecisionPopover({ getViewport = () => ({ x: 0, y: 0, zoom: 1 }) 
   const showInReview = () => {
     const ui = useUi.getState()
     const keys = questionsAbout(findings, detail.edgeId).map(presentationKey)
-    ui.closeDecisionPopover(detail.edgeId)
+    useDecisionPopover.getState().close(detail.edgeId)
     ui.showQuestions({ edge: detail.edgeId }, keys, false)
   }
 
   const dismiss = () => {
-    useUi.getState().closeDecisionPopover(detail.edgeId)
+    useDecisionPopover.getState().close(detail.edgeId)
   }
 
   const Icon = detail.kind === 'violated' ? AlertTriangle : detail.kind === 'unknown' ? HelpCircle : CheckCircle2

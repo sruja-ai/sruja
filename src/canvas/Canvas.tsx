@@ -16,6 +16,7 @@ import { focusBlock } from './focusedItem.ts'
 import { markChromeOverContent } from './chromeOverContent.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { useDecisionPopover } from './decisionPopoverState.ts'
 import { BlockFocusPill } from './BlockFocusPill.tsx'
 import { FitAllPill } from './FitAllPill.tsx'
 import { FloatingConnectionLine } from './edges/FloatingConnectionLine.tsx'
@@ -90,7 +91,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const viewFollows = useUi(state => state.viewFollows)
   const draggingType = useUi((state) => state.dragging)
   const tool = useUi((state) => state.tool)
-  const focusRequest = useUi((state) => state.focusRequest), hasDecisionPopover = useUi((state) => state.decisionPopover !== null)
+  const focusRequest = useUi((state) => state.focusRequest), hasDecisionPopover = useDecisionPopover((state) => state.popover !== null)
   const nodesInitialized = useNodesInitialized(), recording = useUi((state) => state.recording), viewOnly = useUi((state) => state.viewOnly)
   const presenting = useUi((state) => state.presenting), legendShown = useUi((state) => state.legendShown)
   const miniMapShown = useUi((state) => state.miniMapShown), hasSnapGuides = useUi((state) => state.snapGuides.length > 0), hasSelection = useUi((state) => state.selected.nodes.length > 0 || state.selected.edges.length > 0)

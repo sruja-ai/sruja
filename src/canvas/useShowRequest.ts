@@ -4,6 +4,7 @@ import { narrowWindow } from '../state/layout.ts'
 import { cameraTime } from '../state/playback.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { useDecisionPopover } from './decisionPopoverState.ts'
 import { showMoved } from './focus.ts'
 
 /**
@@ -13,7 +14,7 @@ import { showMoved } from './focus.ts'
  */
 export function useShowRequest(flow: ReactFlowInstance): void {
   const showRequest = useUi((state) => state.showRequest)
-  const decisionEdgeReturn = useUi((state) => state.decisionEdgeReturn)
+  const decisionEdgeReturn = useDecisionPopover((state) => state.edgeReturn)
   const edges = useDiagram((state) => state.model.edges)
   useEffect(() => {
     if (!showRequest) return
@@ -25,13 +26,13 @@ export function useShowRequest(flow: ReactFlowInstance): void {
   useEffect(() => {
     if (!decisionEdgeReturn) return
     const stillThere = edges.some((edge) => edge.id === decisionEdgeReturn.edgeId && edge.from === decisionEdgeReturn.from && edge.to === decisionEdgeReturn.to)
-    if (!stillThere) useUi.getState().setDecisionEdgeReturn(null)
+    if (!stillThere) useDecisionPopover.getState().setReturn(null)
   }, [decisionEdgeReturn, edges])
 
   useEffect(() => {
     if (!decisionEdgeReturn?.requested) return
     const target = decisionEdgeReturn
-    useUi.getState().setDecisionEdgeReturn(null)
+    useDecisionPopover.getState().setReturn(null)
     if (!useDiagram.getState().model.edges.some((edge) => edge.id === target.edgeId && edge.from === target.from && edge.to === target.to)) return
     useUi.getState().select({ edges: [target.edgeId] }, { keepTab: true })
     if (narrowWindow()) useUi.setState({ panelOpen: false })

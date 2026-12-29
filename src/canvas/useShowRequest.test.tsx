@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
+import { useDecisionPopover } from './decisionPopoverState.ts'
 import { useShowRequest } from './useShowRequest.ts'
 
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
@@ -12,6 +13,7 @@ vi.mock('react', async (original) => ({ ...(await original<typeof import('react'
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  useDecisionPopover.setState({ popover: null, edgeReturn: null })
   useUi.setState(useUi.getInitialState(), true)
 })
 
@@ -40,15 +42,15 @@ it('invalidates saved decisionEdgeReturn when the edge disappears or its ID is r
   useDiagram.setState({ model: model([node('a', 'service'), node('b', 'database'), node('c', 'service')], []) })
 
   // Original edge gone: immediately cleared.
-  useUi.getState().setDecisionEdgeReturn({ edgeId: 'e1', from: 'a', to: 'b', viewport: { x: 10, y: 20, zoom: 1.5 } })
+  useDecisionPopover.getState().setReturn({ edgeId: 'e1', from: 'a', to: 'b', viewport: { x: 10, y: 20, zoom: 1.5 } })
   renderToStaticMarkup(<Shown />)
-  expect(useUi.getState().decisionEdgeReturn).toBeNull()
+  expect(useDecisionPopover.getState().edgeReturn).toBeNull()
 
   // Unrelated edge reuses e1 (c -> b): cleared and never selects or restores the old viewport.
   useDiagram.setState({ model: model([node('a', 'service'), node('b', 'database'), node('c', 'service')], [edge('c', 'b', {}, 'e1')]) })
-  useUi.getState().setDecisionEdgeReturn({ edgeId: 'e1', from: 'a', to: 'b', viewport: { x: 10, y: 20, zoom: 1.5 }, requested: true })
+  useDecisionPopover.getState().setReturn({ edgeId: 'e1', from: 'a', to: 'b', viewport: { x: 10, y: 20, zoom: 1.5 }, requested: true })
   renderToStaticMarkup(<Shown />)
-  expect(useUi.getState().decisionEdgeReturn).toBeNull()
+  expect(useDecisionPopover.getState().edgeReturn).toBeNull()
   expect(useUi.getState().selected.edges).toEqual([])
   expect(setViewport).not.toHaveBeenCalled()
 })
