@@ -29,7 +29,7 @@ test('registry retries compare bytes, never overwrite and fail closed on lookup 
       rmSync(join(dir, 'fetched'), { recursive: true, force: true })
       return spawnSync('bash', ['-euo', 'pipefail', '-c', `
         curl() { echo "$STATUS"; }
-        sleep() { :; }
+        sleep() { echo "$1" >> fetched/waits; }
         npm() {
           case "$1" in
             publish) echo published ;;
@@ -50,12 +50,15 @@ test('registry retries compare bytes, never overwrite and fail closed on lookup 
     const first = trial(404)
     assert.equal(first.status, 0, first.stderr)
     assert.equal(first.stdout, 'published\n')
-    const delayed = trial(404, 'signed', 2)
+    const delayed = trial(404, 'signed', 30)
     assert.equal(delayed.status, 0, delayed.stderr)
     assert.equal(delayed.stdout, 'published\n')
     const timeout = trial(404, 'signed', 100)
     assert.notEqual(timeout.status, 0)
     assert.equal(timeout.stdout, 'published\n')
+    assert.match(timeout.stderr, /Could not download @sruja\/cli@1\.2\.3 after 31 attempts/)
+    assert.equal(readFileSync(join(dir, 'fetched', 'attempts'), 'utf8'), 'attempt\n'.repeat(31))
+    assert.equal(readFileSync(join(dir, 'fetched', 'waits'), 'utf8'), '20\n'.repeat(30))
     const retry = trial(200)
     assert.equal(retry.status, 0, retry.stderr)
     assert.doesNotMatch(retry.stdout, /published/)
