@@ -12,7 +12,8 @@
 }
 
 .canvas-empty__content {
-  width: min(100%, 380px);
+  /* Wide enough for the three ways to start a diagram of your own on one row, and the sample route under it. */
+  width: min(100%, 560px);
   margin: auto;
   padding: var(--space-6);
   overflow-y: auto;
@@ -75,7 +76,8 @@
 }
 
 .canvas-empty__text {
-  margin: var(--space-8) 0 var(--space-20);
+  margin: var(--space-8) auto var(--space-20);
+  max-width: 52ch;
   font-size: var(--text-l);
   line-height: var(--leading-body);
   color: var(--ink-700);
