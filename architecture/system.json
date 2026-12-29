@@ -368,6 +368,22 @@
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
+          },
+          {
+            "id": "remote-read",
+            "from": "agent",
+            "to": "server",
+            "label": "Reads approved diagram",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "server/src/mcp/endpoint.ts, server/src/mcp/diagrams.ts, src/mcp/McpAccess.tsx",
+                "at": "2026-12-29T10:13:21.686Z"
+              }
+            }
           }
         ],
         "layout": {
