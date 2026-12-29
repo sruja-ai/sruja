@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { ask, connect, connected, disconnect, validModel } from './openRouter.ts'
+import { firebaseAuth, firebaseAuthIs } from './firebaseAuth.ts'
+import { accountChange, ask, connect, connected, disconnect, validModel } from './openRouter.ts'
 import { openRouterPreview } from './openRouterPreview.ts'
 
 const origin = 'https://app.example'
@@ -102,6 +103,42 @@ describe('browser OpenRouter', () => {
     exchange.message('code')
     await expect(exchange.pending).rejects.toThrow()
     expect(connected()).toBe(false)
+  })
+
+  it('forgets billing access on sign-out and switches, including changes while authorizing', async () => {
+    const original = firebaseAuth()
+    const switchTo = (uid: string | null) => firebaseAuthIs({
+      ...original, current: () => uid ? { uid, hd: null, email: null } : null,
+    })
+    try {
+      switchTo('one')
+      const first = setup()
+      const pending = await first.start()
+      const before = accountChange()
+      switchTo('two')
+      expect(before.aborted).toBe(true)
+      pending.message('late')
+      await expect(pending.pending).rejects.toThrow()
+      expect(first.post).not.toHaveBeenCalled()
+
+      const second = setup()
+      const login = await second.start()
+      login.message('code')
+      await login.pending
+      switchTo('two')
+      expect(connected()).toBe(true)
+      const signal = accountChange()
+      const question = ask('example/name', 'question', 'preview', second.controller.signal)
+      switchTo(null)
+      expect(signal.aborted).toBe(true)
+      expect(second.post.mock.calls[1]![1].signal.aborted).toBe(true)
+      expect(connected()).toBe(false)
+      await expect(question).rejects.toThrow()
+      await expect(ask('example/name', 'question', 'preview', second.controller.signal)).rejects.toThrow('invalid')
+      expect(second.post).toHaveBeenCalledTimes(2)
+    } finally {
+      firebaseAuthIs(original)
+    }
   })
 
   it('rejects a malformed exchange without surfacing a raw provider response', async () => {

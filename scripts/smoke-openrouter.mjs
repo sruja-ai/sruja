@@ -7,8 +7,8 @@ import { preview } from 'vite'
 const server = await preview({ preview: { host: '127.0.0.1', port: 0, open: false } })
 const browser = await chromium.launch()
 try {
-  for (const width of [1280, 375]) {
-    const context = await browser.newContext({ viewport: { width, height: 820 }, hasTouch: width < 600, reducedMotion: 'reduce' })
+  for (const width of [1280, 1920, 375]) {
+    const context = await browser.newContext({ viewport: { width, height: width === 1920 ? 1080 : 820 }, hasTouch: width < 600, reducedMotion: 'reduce' })
     const page = await context.newPage()
     page.setDefaultTimeout(6000)
     const url = new URL(server.resolvedUrls.local[0])

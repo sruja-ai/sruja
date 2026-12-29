@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ask, connect, connected, disconnect, validModel } from '../io/openRouter.ts'
+import { accountChange, ask, connect, connected, disconnect, validModel } from '../io/openRouter.ts'
 import { openRouterPreview } from '../io/openRouterPreview.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
@@ -17,7 +17,14 @@ function messageFor(error: unknown, connecting: boolean): string {
     : 'No answer received. Check the model ID, key and OpenRouter activity before retrying.'
 }
 
-export function OpenRouterAsk() {
+export function OpenRouterAsk({ onClose }: { onClose: () => void }) {
+  const [account] = useState(accountChange)
+  useEffect(() => {
+    if (account.aborted) onClose()
+    else account.addEventListener('abort', onClose, { once: true })
+    return () => account.removeEventListener('abort', onClose)
+  }, [account, onClose])
+
   // Preview a fixed snapshot. Edits, reloads or switching diagrams must never silently replace the data being sent.
   const [snapshot] = useState(() => {
     const model = useDiagram.getState().model
@@ -72,7 +79,7 @@ export function OpenRouterAsk() {
   }, [])
 
   const run = async (action: 'connect' | 'send') => {
-    if (request.current || (action === 'send' && (!ready || !connected() ||
+    if (account.aborted || request.current || (action === 'send' && (!ready || !connected() ||
         snapshot.diagram !== useDiagrams.getState().id || snapshot.model !== useDiagram.getState().model))) return
     const controller = new AbortController()
     request.current = controller
@@ -83,10 +90,10 @@ export function OpenRouterAsk() {
       if (action === 'connect') await connect(controller.signal)
       else {
         const response = await ask(modelId.trim(), question.trim(), snapshot.preview.text, controller.signal)
-        if (!controller.signal.aborted) setAnswer(response)
+        if (!account.aborted && !controller.signal.aborted) setAnswer(response)
       }
     } catch (error) {
-      if (!controller.signal.aborted) setNotice(messageFor(error, action === 'connect'))
+      if (!account.aborted && !controller.signal.aborted) setNotice(messageFor(error, action === 'connect'))
     } finally {
       if (request.current === controller) {
         request.current = null
@@ -109,7 +116,7 @@ export function OpenRouterAsk() {
         <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noreferrer">Revoke keys</a>
       </div>
       <p className="field__hint">
-        {active ? 'The key stays in this tab until you disconnect or reload.' : 'Approve a new key in the popup. Check the suggested $1 limit and one-hour expiry.'}
+        {active ? 'The key stays in this tab until you disconnect, reload or change Sruja accounts.' : 'Approve a new key in the popup. Check the suggested $1 limit and one-hour expiry.'}
         {' '}Disconnecting forgets the key here. You can delete it in OpenRouter.
       </p>
       <label className="field">

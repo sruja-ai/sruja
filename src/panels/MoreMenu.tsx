@@ -80,7 +80,7 @@ export function MoreMenu() {
     </Popover>
     {OpenRouter && asking && createPortal(
       <Dialog title={ASK} onClose={() => setAsking(false)}>
-        <Suspense fallback={<p role="status">Loading…</p>}><OpenRouter /></Suspense>
+        <Suspense fallback={<p role="status">Loading…</p>}><OpenRouter onClose={() => setAsking(false)} /></Suspense>
       </Dialog>, document.body)}
   </>
 }
