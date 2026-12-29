@@ -1,5 +1,7 @@
 import { ArrowLeft, Ellipsis } from 'lucide-react'
 import { Suspense, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Dialog } from './Dialog.tsx'
 import { challengeSample } from '../challenges/open.ts'
 import { useLocale } from '../i18n/localeStore.ts'
 import { useT } from '../i18n/useT.ts'
@@ -25,6 +27,8 @@ import { Popover } from './Popover.tsx'
 import { carryOut, moreItems } from './more.ts'
 import { usePopover } from './popover.ts'
 
+const OpenRouter = import.meta.env.MODE === 'standalone' ? null : lazyPart(() => import('./OpenRouterAsk.tsx').then(part => ({ default: part.OpenRouterAsk })))
+const ASK = 'Ask about this diagram'
 const BrowserReview = lazyPart(() => import('./BrowserReview.tsx').then(part => ({ default: part.BrowserReview })))
 
 /** What each page is called for someone who cannot see it. The rows are the sheet itself; the others are what they hold. */
@@ -34,6 +38,7 @@ const PAGE_NAMES = { 'file-links': 'Choose links for a copy', main: 'More', chal
  * The sheet under the top bar's More button: everything that was taken off the bar so that the bar stays quiet.
  */
 export function MoreMenu() {
+  const [asking, setAsking] = useState(false)
   const page = useUi((state) => state.morePage)
   const setPage = useUi((state) => state.setMorePage)
   const cleared = useUi((state) => state.cleared)
@@ -47,9 +52,9 @@ export function MoreMenu() {
     </button>
   )
 
-  return (
+  return <>
     <Popover popover={popover} label="More" sheetName={page ? PAGE_NAMES[page] : 'More'} icon={<Ellipsis size={16} />} wide={page !== 'main'}>
-      {page === 'main' && <MoreRows />}
+      {page === 'main' && <MoreRows ask={() => { setPage(null); setAsking(true) }} />}
       {page === 'file-links' && <FileLinks />}
       {page === 'challenges' && (
         <>
@@ -73,11 +78,15 @@ export function MoreMenu() {
         </>
       )}
     </Popover>
-  )
+    {OpenRouter && asking && createPortal(
+      <Dialog title={ASK} onClose={() => setAsking(false)}>
+        <Suspense fallback={<p role="status">Loading…</p>}><OpenRouter /></Suspense>
+      </Dialog>, document.body)}
+  </>
 }
 
 /** The rows of the sheet, worked out from what is on screen. */
-function MoreRows() {
+function MoreRows({ ask }: { ask: () => void }) {
   const t = useT()
   const hasLayers = useDiagram((state) => (state.model.layers?.length ?? 0) > 0)
   const openId = useDiagrams((state) => state.id)
@@ -146,6 +155,16 @@ function MoreRows() {
                   </button>
                 </li>
               ))}
+              {OpenRouter && section.key === 'tools' && (
+                <li>
+                  <button type="button" className="more__row" aria-haspopup="dialog" onClick={ask}>
+                    <span className="more__text">
+                      <span className="menu__label">{ASK}</span>
+                      <span className="menu__hint">Optional AI with your OpenRouter account</span>
+                    </span>
+                  </button>
+                </li>
+              )}
               {section.key === 'tools' && typeof document !== 'undefined' && 'modelContext' in document && (
                 <Suspense fallback={null}><BrowserReview /></Suspense>
               )}
