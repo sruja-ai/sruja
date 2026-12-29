@@ -149,6 +149,10 @@ export function OpenRouterAsk({ onClose }: { onClose: () => void }) {
         {pending === 'connect' ? 'Waiting for OpenRouter. If you closed the popup, choose Stop.' : pending === 'send' ? 'Waiting for an answer…' : notice}
         {answer && <section><strong>AI answer</strong><p className="open-router__answer">{answer}</p><p className="field__hint">Check the answer before acting on it. Your diagram is unchanged.</p></section>}
       </div>
+      <p className="field__hint">
+        <a href="https://app.sruja.ai/?mcp=1" target="_blank" rel="noreferrer">Manage Claude Code and Codex connections</a>
+        {' '}for a published diagram. This works without OpenRouter.
+      </p>
     </div>
   )
 }

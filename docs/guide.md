@@ -112,6 +112,8 @@ The web editor can send one question at a time using your own OpenRouter account
 
 **Stop** cancels the local request. An already sent request can still be billed. Closing the sheet discards the conversation and cancels pending work. The OpenRouter connection stays in this tab until you **Disconnect**, reload, close the tab or change your Sruja sign-in. Signing in, switching accounts or signing out cancels pending requests and closes the sheet. To disable the key at OpenRouter, [delete the Sruja key](https://openrouter.ai/settings/keys). Signing out of Sruja does not revoke the key at OpenRouter.
 
+To work in Claude Code or Codex, [connect to a published diagram](remote-mcp.md). The link at the bottom of the Ask window opens [MCP connections](https://app.sruja.ai/?mcp=1), where you can also revoke access. These tools work independently of OpenRouter.
+
 The [OpenRouter PKCE flow](https://openrouter.ai/docs/guides/overview/auth/oauth) requires HTTPS or local development on localhost, popups and a browser with BroadcastChannel. The site host receives a one-time code and state in the callback URL. The dedicated return page clears them from the address. Only the tab with the matching verifier can redeem the code. The verifier and key stay in memory. If you close or deny the popup, choose **Stop**. The browser waits up to two minutes to connect and 45 seconds for a response. If a request times out, check your OpenRouter activity before retrying.
 
 ## Review a proposed change
