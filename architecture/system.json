@@ -353,6 +353,30 @@
             }
           },
           {
+            "id": "ask-openrouter",
+            "from": "app",
+            "to": "openrouter",
+            "label": "Ask about diagram",
+            "line": "straight",
+            "props": {
+              "timeoutMs": 45000
+            },
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "src/io/openRouter.ts, public/openrouter/callback.js",
+                "at": "2026-12-29T10:09:54.260Z"
+              },
+              "timeoutMs": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "src/io/openRouter.ts, public/openrouter/callback.js",
+                "at": "2026-12-29T10:09:54.260Z"
+              }
+            }
+          },
+          {
             "id": "suggest",
             "from": "agent",
             "to": "cli",
@@ -381,30 +405,6 @@
                 "actor": "Codex",
                 "tool": "cli/src/link/serveLink.ts:189, src/state/agentLink.ts:90, src/panels/AgentLinkBar.tsx:54",
                 "at": "2026-12-27T16:19:40.452Z"
-              }
-            }
-          },
-          {
-            "id": "ask-openrouter",
-            "from": "app",
-            "to": "openrouter",
-            "label": "Ask about diagram",
-            "line": "straight",
-            "props": {
-              "timeoutMs": 45000
-            },
-            "evidence": {
-              "": {
-                "origin": "inferred",
-                "actor": "Codex",
-                "tool": "src/io/openRouter.ts, public/openrouter/callback.js",
-                "at": "2026-12-29T10:09:54.260Z"
-              },
-              "timeoutMs": {
-                "origin": "inferred",
-                "actor": "Codex",
-                "tool": "src/io/openRouter.ts, public/openrouter/callback.js",
-                "at": "2026-12-29T10:09:54.260Z"
               }
             }
           }

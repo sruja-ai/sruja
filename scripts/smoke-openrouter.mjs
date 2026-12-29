@@ -1,10 +1,15 @@
 // After vite build, run node scripts/smoke-openrouter.mjs. Every external request is intercepted.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { preview } from 'vite'
 
-const server = await preview({ preview: { host: '127.0.0.1', port: 0, open: false } })
+const { hosting } = JSON.parse(readFileSync(new URL('../firebase.json', import.meta.url), 'utf8'))
+const app = hosting.find(site => site.site === 'sruja-app')
+const headers = Object.fromEntries(app.headers.find(rule => rule.source === '**').headers.map(({ key, value }) => [key, value]))
+assert(headers['Content-Security-Policy'])
+const server = await preview({ preview: { headers, host: '127.0.0.1', port: 0, open: false } })
 const browser = await chromium.launch()
 try {
   for (const width of [1280, 1920, 375]) {
@@ -71,6 +76,8 @@ try {
     const popup = await opening
     await popup.waitForURL('https://openrouter.ai/auth?**')
     assert(await popup.evaluate(() => window.opener === null))
+    assert.equal(login.get('limit'), '1')
+    assert.equal(login.get('expiration'), '1-hour')
     assert.equal(login.get('code_challenge_method'), 'S256')
     assert.equal(login.get('callback_url'), url.origin + '/openrouter/callback.html')
     assert(!login.has('code_verifier'))
