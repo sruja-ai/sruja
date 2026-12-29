@@ -20,6 +20,7 @@ import { useT } from '../i18n/useT.ts'
 import type { LucideIcon } from 'lucide-react'
 import type { Align, Spread } from '../model/arrange.ts'
 import { callOf, interactionOf } from '../model/connections.ts'
+import { fitGroupToContents } from '../model/fitGroup.ts'
 import { blocksInside, isGroup } from '../model/groups.ts'
 import { DEFAULT_LINE, LINE_STYLES, lineOf } from '../model/lines.ts'
 import type { LineStyle } from '../model/types.ts'
@@ -135,7 +136,7 @@ export function SelectionBar() {
     if (!node || !isGroup(node) || node.locked || blocksInside(model, nodeId) === 0) return null
     return (
       <div className="selection-bar" role="toolbar" aria-label="Group actions">
-        <button type="button" className="selection-bar__pill" onClick={() => useDiagram.getState().fitGroup(nodeId)}>
+        <button type="button" className="selection-bar__pill" onClick={() => useDiagram.getState().edit((current) => fitGroupToContents(current, nodeId))}>
           <Shrink size={14} aria-hidden="true" />
           Fit to contents
         </button>

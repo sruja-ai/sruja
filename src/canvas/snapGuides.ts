@@ -1,5 +1,5 @@
 import type { Rect } from '../model/groups.ts'
-import { absPositionsOf, boundsOf, isGroup } from '../model/groups.ts'
+import { absPositionsOf, absoluteOf, boundsOf, isGroup, storedOf } from '../model/groups.ts'
 import type { Model } from '../model/types.ts'
 
 export type SnapGuide = {
@@ -18,6 +18,21 @@ export type SnapResult = {
 }
 
 const NO_SNAP: SnapResult = { dx: 0, dy: 0, guides: [] }
+
+/** Computes alignment snap guides for dragged React Flow nodes at the given zoom. */
+export function snapDraggedNodes(
+  model: Model,
+  dragged: readonly { id: string; parentId?: string; position: { x: number; y: number } }[],
+  zoom: number,
+  snapPixels = 6,
+): SnapResult {
+  const rects: Rect[] = dragged.map((node) => {
+    const size = storedOf(model, node.id)
+    const origin = node.parentId ? absoluteOf(model, node.parentId) : { x: 0, y: 0 }
+    return { x: node.position.x + origin.x, y: node.position.y + origin.y, w: size.w, h: size.h }
+  })
+  return computeSnapGuides(model, dragged.map((node) => node.id), rects, snapPixels / Math.max(zoom, 0.05))
+}
 
 /**
  * Computes draw.io/Excalidraw-style magnetic edge & center alignment guides between the dragged

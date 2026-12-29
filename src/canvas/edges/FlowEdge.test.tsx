@@ -17,6 +17,16 @@ vi.mock('@xyflow/react', () => ({
 
 // The edge is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../../testing/drawnOnce.ts')).drawnOnce(original))
+vi.mock('../../panels/lazyPart.ts', async () => {
+  const { EdgeControls } = await import('./EdgeControls.tsx')
+  const { EdgeLabelEditor } = await import('./EdgeLabelEditor.tsx')
+  return {
+    lazyPart: (load: () => Promise<{ default: unknown }>) => {
+      const text = load.toString()
+      return text.includes('EdgeLabelEditor') ? EdgeLabelEditor : EdgeControls
+    },
+  }
+})
 
 import { FlowEdge } from './FlowEdge.tsx'
 

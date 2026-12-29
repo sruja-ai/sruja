@@ -2,13 +2,10 @@ import { Position } from '@xyflow/react'
 import type { Point } from '../model/ops.ts'
 import type { AnchorSide, EdgeAnchor } from '../model/types.ts'
 import { clamp, CORNER, sideways, STUB } from './routeGeometry.ts'
-import type { Anchor, Box, Shape } from './routeGeometry.ts'
-
-/** Margin from the edge of a block where an endpoint drop pins a manual anchor instead of auto-routing. */
-const RIM_SNAP_PX = 20
+import type { Anchor, Box } from './routeGeometry.ts'
 
 /** Tolerance in canvas units for collapsing nearly duplicate or collinear bend points. */
-const COLLINEAR_TOL = 4
+export const COLLINEAR_TOL = 4
 
 export function sideToPosition(side: AnchorSide): Position {
   switch (side) {
@@ -53,33 +50,6 @@ export function manualAnchor(shape: Box, anchor: EdgeAnchor): Anchor {
   const high = shape.x + shape.w - CORNER
   const x = low <= high ? clamp(shape.x + shape.w * ratio, low, high) : shape.x + shape.w / 2
   return { x, y: side === Position.Top ? shape.y : shape.y + shape.h, side }
-}
-
-/**
- * Given a pointer position over a block, finds the nearest side anchor and whether the drop was
- * close enough to the rim to pin manually (dropping near the center leaves routing automatic).
- * Snaps `offset` to the exact midpoint (0.5) when close to center.
- */
-export function snapAnchorOnBlock(shape: Box, pointer: Point, rimPixels = RIM_SNAP_PX): { anchor: EdgeAnchor; point: Anchor; pinned: boolean } {
-  const leftDist = Math.abs(pointer.x - shape.x)
-  const rightDist = Math.abs(pointer.x - (shape.x + shape.w))
-  const topDist = Math.abs(pointer.y - shape.y)
-  const bottomDist = Math.abs(pointer.y - (shape.y + shape.h))
-  const minDist = Math.min(leftDist, rightDist, topDist, bottomDist)
-
-  const side: AnchorSide =
-    minDist === leftDist ? 'left' : minDist === rightDist ? 'right' : minDist === topDist ? 'top' : 'bottom'
-  const rawOffset =
-    side === 'left' || side === 'right'
-      ? shape.h > 0 ? clamp((pointer.y - shape.y) / shape.h, 0, 1) : 0.5
-      : shape.w > 0 ? clamp((pointer.x - shape.x) / shape.w, 0, 1) : 0.5
-  const offset = Math.abs(rawOffset - 0.5) < 0.08 ? 0.5 : Math.round(rawOffset * 1000) / 1000
-  const anchor: EdgeAnchor = { side, offset }
-  return {
-    anchor,
-    point: manualAnchor(shape, anchor),
-    pinned: minDist <= rimPixels,
-  }
 }
 
 /** True if any axis-aligned segment crosses strictly inside `box` (touching the outline at an anchor is allowed). */
@@ -129,20 +99,11 @@ function polylineLength(points: readonly Point[]): number {
 function adaptiveStub(anchor: Anchor, other: Box | undefined): number {
   if (!other) return STUB
   const out = outwardVector(anchor.side)
-  const inset = 1
-  if (out.x > 0 && anchor.y > other.y + inset && anchor.y < other.y + other.h - inset && other.x >= anchor.x) {
-    return Math.max(2, Math.min(STUB, (other.x - anchor.x) / 2))
-  }
-  if (out.x < 0 && anchor.y > other.y + inset && anchor.y < other.y + other.h - inset && other.x + other.w <= anchor.x) {
-    return Math.max(2, Math.min(STUB, (anchor.x - (other.x + other.w)) / 2))
-  }
-  if (out.y > 0 && anchor.x > other.x + inset && anchor.x < other.x + other.w - inset && other.y >= anchor.y) {
-    return Math.max(2, Math.min(STUB, (other.y - anchor.y) / 2))
-  }
-  if (out.y < 0 && anchor.x > other.x + inset && anchor.x < other.x + other.w - inset && other.y + other.h <= anchor.y) {
-    return Math.max(2, Math.min(STUB, (anchor.y - (other.y + other.h)) / 2))
-  }
-  return STUB
+  const inside = (v: number, lo: number, hi: number) => v > lo + 1 && v < hi - 1
+  const gap = out.x
+    ? inside(anchor.y, other.y, other.y + other.h) ? (out.x > 0 ? other.x - anchor.x : anchor.x - other.x - other.w) : -1
+    : inside(anchor.x, other.x, other.x + other.w) ? (out.y > 0 ? other.y - anchor.y : anchor.y - other.y - other.h) : -1
+  return gap >= 0 ? Math.max(2, Math.min(STUB, gap / 2)) : STUB
 }
 
 /**
@@ -201,22 +162,23 @@ export function orthogonalPath(a: Anchor, b: Anchor, fromBox?: Box, toBox?: Box)
 
   // Always offer outer-perimeter detour lanes (and horizontal/vertical corner escapes) when boxes are known.
   if (obstacles.length > 0) {
-    const minY = Math.min(...obstacles.map((box) => box.y)) - STUB
-    const maxY = Math.max(...obstacles.map((box) => box.y + box.h)) + STUB
-    const minX = Math.min(...obstacles.map((box) => box.x)) - STUB
-    const maxX = Math.max(...obstacles.map((box) => box.x + box.w)) + STUB
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+    for (const box of obstacles) {
+      if (box.x < minX) minX = box.x
+      if (box.y < minY) minY = box.y
+      if (box.x + box.w > maxX) maxX = box.x + box.w
+      if (box.y + box.h > maxY) maxY = box.y + box.h
+    }
+    minX -= STUB; minY -= STUB; maxX += STUB; maxY += STUB
     for (const laneY of [minY, maxY]) {
       propose([a, aOut, { x: aOut.x, y: laneY }, { x: bOut.x, y: laneY }, bOut, b])
-    }
-    for (const laneX of [minX, maxX]) {
-      propose([a, aOut, { x: laneX, y: aOut.y }, { x: laneX, y: bOut.y }, bOut, b])
-    }
-    // 6-point escapes for tight opposing or perpendicular gaps where direct stub->lane would cross a block.
-    for (const laneY of [minY, maxY]) {
       for (const laneX of [minX, maxX]) {
         propose([a, aOut, { x: aOut.x, y: laneY }, { x: laneX, y: laneY }, { x: laneX, y: bOut.y }, bOut, b])
         propose([a, aOut, { x: laneX, y: aOut.y }, { x: laneX, y: laneY }, { x: bOut.x, y: laneY }, bOut, b])
       }
+    }
+    for (const laneX of [minX, maxX]) {
+      propose([a, aOut, { x: laneX, y: aOut.y }, { x: laneX, y: bOut.y }, bOut, b])
     }
   }
 
@@ -249,96 +211,6 @@ export function simplifyWaypoints(points: readonly Point[], tolerance = COLLINEA
   return out
 }
 
-/**
- * Computes new interior waypoints after dragging segment `segmentIndex` (`points[i] -> points[i+1]`)
- * perpendicularly to `target`.
- * - For a single straight segment between aligned ends (`points.length === 2`), introduces a clean two-bend offset.
- * - For an interior horizontal/vertical segment, slides that segment while keeping endpoints anchored.
- * - For the first or last segment touching a block, adds a clean elbow so the segment can shift freely.
- * - Auto-collapses duplicate & collinear points; returns `null` when only the two endpoints remain.
- */
-export function dragOrthogonalSegment(
-  points: readonly Point[],
-  segmentIndex: number,
-  target: Point,
-  fromBox?: Box,
-  toBox?: Box,
-): Point[] | null {
-  if (points.length < 2 || segmentIndex < 0 || segmentIndex >= points.length - 1) return null
-  const start = points[segmentIndex]!
-  const end = points[segmentIndex + 1]!
-  const horizontal = Math.abs(end.x - start.x) >= Math.abs(end.y - start.y)
-  const working = points.map((p) => ({ x: p.x, y: p.y }))
-
-  const snapCoord = (value: number, refs: readonly number[]): number => {
-    for (const ref of refs) {
-      if (Math.abs(value - ref) <= 6) return ref
-    }
-    return value
-  }
-
-  if (horizontal) {
-    const refs = [working[0]!.y, working.at(-1)!.y]
-    const y = Math.round(snapCoord(target.y, refs))
-    if (working.length === 2) {
-      const a = working[0]!
-      const b = working[1]!
-      if (Math.abs(y - a.y) <= COLLINEAR_TOL && Math.abs(y - b.y) <= COLLINEAR_TOL) return null
-      // Symmetric U-detour keeping straight entry/exit stubs into both blocks and arrows.
-      const span = b.x - a.x
-      const stub = Math.min(Math.abs(span) / 4, STUB) * Math.sign(span || 1)
-      return simplifyWaypoints([a, { x: a.x + stub, y: a.y }, { x: a.x + stub, y }, { x: b.x - stub, y }, { x: b.x - stub, y: b.y }, b]).slice(1, -1)
-    }
-    if (segmentIndex === 0) {
-      const elbowX = start.x + (end.x >= start.x ? STUB : -STUB)
-      working.splice(1, 0, { x: elbowX, y: start.y }, { x: elbowX, y })
-      working[3]!.y = y
-    } else if (segmentIndex === working.length - 2) {
-      const elbowX = end.x + (start.x >= end.x ? STUB : -STUB)
-      working[segmentIndex]!.y = y
-      working.splice(segmentIndex + 1, 0, { x: elbowX, y }, { x: elbowX, y: end.y })
-    } else {
-      working[segmentIndex]!.y = y
-      working[segmentIndex + 1]!.y = y
-    }
-  } else {
-    const refs = [working[0]!.x, working.at(-1)!.x]
-    const x = Math.round(snapCoord(target.x, refs))
-    if (working.length === 2) {
-      const a = working[0]!
-      const b = working[1]!
-      if (Math.abs(x - a.x) <= COLLINEAR_TOL && Math.abs(x - b.x) <= COLLINEAR_TOL) return null
-      const span = b.y - a.y
-      const stub = Math.min(Math.abs(span) / 4, STUB) * Math.sign(span || 1)
-      return simplifyWaypoints([a, { x: a.x, y: a.y + stub }, { x, y: a.y + stub }, { x, y: b.y - stub }, { x: b.x, y: b.y - stub }, b]).slice(1, -1)
-    }
-    if (segmentIndex === 0) {
-      const elbowY = start.y + (end.y >= start.y ? STUB : -STUB)
-      working.splice(1, 0, { x: start.x, y: elbowY }, { x, y: elbowY })
-      working[3]!.x = x
-    } else if (segmentIndex === working.length - 2) {
-      const elbowY = end.y + (start.y >= end.y ? STUB : -STUB)
-      working[segmentIndex]!.x = x
-      working.splice(segmentIndex + 1, 0, { x, y: elbowY }, { x: end.x, y: elbowY })
-    } else {
-      working[segmentIndex]!.x = x
-      working[segmentIndex + 1]!.x = x
-    }
-  }
-
-  // Keep segments from ending right inside a block corner if boxes are supplied.
-  void fromBox
-  void toBox
-  const simplified = simplifyWaypoints(working)
-  const interior = simplified.slice(1, -1)
-  return interior.length > 0 ? interior : null
-}
-
-/** True when a segment between `a` and `b` is long enough to be worth dragging. */
-export function isHorizontalSegment(a: Point, b: Point): boolean {
-  return Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)
-}
-
 function outwardVector(side: Position): Point {
   switch (side) {
     case Position.Left:
@@ -352,9 +224,29 @@ function outwardVector(side: Position): Point {
   }
 }
 
-/** Infers which side of `shape` a connection point lies on. */
-export function inferSide(shape: Shape, point: Point): AnchorSide {
-  return snapAnchorOnBlock(shape, point, Infinity).anchor.side
+/** Returns the world point at normalized arc-length fraction `t` (0..1) along a polyline. */
+export function pointAlongPolyline(points: readonly Point[], t: number): Point {
+  if (points.length === 0) return { x: 0, y: 0 }
+  if (points.length === 1) return { ...points[0]! }
+  const clamped = clamp(t, 0, 1)
+  const lengths: number[] = []
+  let total = 0
+  for (let i = 1; i < points.length; i++) {
+    const len = Math.hypot(points[i]!.x - points[i - 1]!.x, points[i]!.y - points[i - 1]!.y)
+    lengths.push(len)
+    total += len
+  }
+  if (total === 0) return { ...points[0]! }
+  let remaining = clamped * total
+  for (let i = 0; i < lengths.length; i++) {
+    const segLen = lengths[i]!
+    if (remaining <= segLen || i === lengths.length - 1) {
+      const ratio = segLen === 0 ? 0 : remaining / segLen
+      const a = points[i]!
+      const b = points[i + 1]!
+      return { x: a.x + (b.x - a.x) * ratio, y: a.y + (b.y - a.y) * ratio }
+    }
+    remaining -= segLen
+  }
+  return { ...points.at(-1)! }
 }
-
-export { closestTOnCubic, closestTOnPolyline, parseCubicPath, pointAlongCubic, pointAlongPolyline } from './edgeCurves.ts'

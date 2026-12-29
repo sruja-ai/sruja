@@ -1,20 +1,26 @@
-import { BaseEdge, useReactFlow, useViewportStore } from '@xyflow/react'
+import { BaseEdge, EdgeLabelRenderer, useReactFlow, useViewportStore } from '@xyflow/react'
 import type { EdgeProps } from '@xyflow/react'
-import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { FocusEvent, PointerEvent } from 'react'
-import { EdgeControls } from './EdgeControls.tsx'
-import { EdgeLabelEditor } from './EdgeLabelEditor.tsx'
+import { lazyPart } from '../../panels/lazyPart.ts'
 import { TravelDot } from './TravelDot.tsx'
 import { showMarks } from '../../state/reviewMarks.ts'
 import { useUi } from '../../state/ui.ts'
 import { useDiagram } from '../../state/store.ts'
 import { NO_FACT, edgeFactState } from '../factState.ts'
 import { pressBadge } from '../focus.ts'
-import { closestTOnCubic, closestTOnPolyline, parseCubicPath, pointAlongCubic, pointAlongPolyline } from '../manualRouting.ts'
+import { finishEditing, focusStays } from '../focusedItem.ts'
 import { WORDS } from '../routing.ts'
+import { trace } from '../routeHelpers.ts'
 import type { LinkFlowEdge } from '../toFlow.ts'
 import { LinkWords } from './linkWords.ts'
 import '../fact-states.css'
+
+const EdgeControls = lazyPart(() => import('./EdgeControls.tsx').then((part) => ({ default: part.EdgeControls })))
+const EdgeLabelEditor = lazyPart(() => import('./EdgeLabelEditor.tsx').then((part) => ({ default: part.EdgeLabelEditor })))
+type EdgeCurves = typeof import('../edgeCurves.ts')
+let edgeCurves: EdgeCurves | null = null
+const loadEdgeCurves = () => import('../edgeCurves.ts').then((mod) => (edgeCurves = mod))
 
 /**
  * A connection between two blocks. A synchronous call is a solid line; an asynchronous call is a
@@ -68,6 +74,7 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
   }, [labelDragging])
   const edge = useDiagram((state) => state.model.edges.find((candidate) => candidate.id === id))
   const renaming = useUi((state) => state.renamingEdge === id)
+  const zoom = useViewportStore((state) => (selected || renaming ? state.transform[2] : 1))
   const canEdit = useUi((state) => !state.viewOnly && !state.presenting && !state.recording)
   const marked = useUi(showMarks)
   const fact = useMemo(() => (edge ? edgeFactState(edge) : NO_FACT), [edge])
@@ -106,6 +113,7 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
     labelCancelledRef.current = false
     event.currentTarget.setPointerCapture(event.pointerId)
     labelDragRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, moved: false, t: 0.5 }
+    if (!edgeCurves) void loadEdgeCurves()
     setLabelDragging(true)
   }
 
@@ -114,13 +122,17 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
     if (!active || active.pointerId !== event.pointerId || labelCancelledRef.current) return
     const dist = Math.hypot(event.clientX - active.startX, event.clientY - active.startY)
     if (!active.moved && dist < 4) return
+    if (!edgeCurves) {
+      void loadEdgeCurves()
+      return
+    }
     active.moved = true
     event.stopPropagation()
     const target = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })
-    const cubic = data.line === 'curved' ? parseCubicPath(data.route!.d) : null
-    const t = cubic ? closestTOnCubic(cubic, target) : closestTOnPolyline(data.route!.points, target)
+    const cubic = data.line === 'curved' ? edgeCurves.parseCubicPath(data.route!.d) : null
+    const t = cubic ? edgeCurves.closestTOnCubic(cubic, target) : edgeCurves.closestTOnPolyline(data.route!.points, target)
     active.t = t
-    const at = cubic ? pointAlongCubic(cubic, t) : pointAlongPolyline(data.route!.points, t)
+    const at = cubic ? edgeCurves.pointAlongCubic(cubic, t) : edgeCurves.pointAlongPolyline(data.route!.points, t)
     setLabelPreview({ x: at.x, y: at.y, t })
   }
 
@@ -153,7 +165,9 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
       </g>
       {/* Controls sit under the label so transparent segment hit strokes never intercept label dragging. */}
       {selected && canEdit && !renaming && (
-        <EdgeControls id={id} line={data.line} points={data.route.points} labelRect={label} pickWidth={pickWidth} onDoubleClick={startRename} />
+        <Suspense fallback={null}>
+          <EdgeControls id={id} line={data.line} points={data.route.points} labelRect={label} pickWidth={pickWidth} zoom={zoom} screenToFlowPosition={flow.screenToFlowPosition} tracePath={trace} onDoubleClick={startRename} />
+        </Suspense>
       )}
       {/* The words are drawn outside the cut, in the same layer as their line, so a selected line cannot cover them. */}
       {label && !renaming && labelCenter && (
@@ -287,7 +301,11 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
         </g>
       )}
       {renaming && edge && (
-        <EdgeLabelEditor id={id} explicitLabel={edge.label ?? ''} placeholder={data.label} labelRect={label} points={data.route.points} />
+        <EdgeLabelRenderer>
+          <Suspense fallback={null}>
+            <EdgeLabelEditor id={id} explicitLabel={edge.label ?? ''} placeholder={data.label} labelRect={label} points={data.route.points} zoom={zoom} onFinish={finishEditing} shouldStayOpen={focusStays} />
+          </Suspense>
+        </EdgeLabelRenderer>
       )}
     </>
   )

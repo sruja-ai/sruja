@@ -2,7 +2,7 @@ import { propertiesOf } from './connections.ts'
 import { cleanEdgeLayoutEntry, reverseEdgeLayout } from './edgeLayout.ts'
 import { evidenceAfterChange } from './evidence.ts'
 import { canJoin } from './groups.ts'
-import type { EdgeAnchor, EdgeLayout, LineStyle, Model, ModelEdge, Props } from './types.ts'
+import type { EdgeLayout, LineStyle, Model, ModelEdge, Props } from './types.ts'
 
 /**
  * What can be changed on a connection: which blocks it joins, how it is drawn, and its properties.
@@ -57,31 +57,6 @@ export function setEdgeLayout(model: Model, id: string, entry: EdgeLayout | null
     return rest
   }
   return { ...model, edgeLayout: nextLayout }
-}
-
-/**
- * Reconnects an edge to new endpoints and/or anchors in a single step.
- * Routes endpoint changes through `updateEdge` so retry evidence invalidation always applies,
- * preserves untouched anchors and distinguishes omitted (`undefined`) from explicit `null`.
- */
-export function reconnectEdge(
-  model: Model,
-  id: string,
-  target: { from: string; to: string; fromAnchor?: EdgeAnchor | null; toAnchor?: EdgeAnchor | null },
-): Model {
-  const edge = model.edges.find((candidate) => candidate.id === id)
-  if (!edge || !canJoin(model, target.from, target.to)) return model
-  const base = updateEdge(model, id, { from: target.from, to: target.to })
-  const current = base.edgeLayout?.[id]
-  const nextEntry: EdgeLayout = {
-    ...(current?.waypoints ? { waypoints: current.waypoints } : {}),
-    ...(current?.labelAt !== undefined ? { labelAt: current.labelAt } : {}),
-  }
-  const fromAnchor = target.fromAnchor === undefined ? current?.from : (target.fromAnchor ?? undefined)
-  const toAnchor = target.toAnchor === undefined ? current?.to : (target.toAnchor ?? undefined)
-  if (fromAnchor) nextEntry.from = fromAnchor
-  if (toAnchor) nextEntry.to = toAnchor
-  return setEdgeLayout(base, id, nextEntry)
 }
 
 function restyled(edge: ModelEdge, patch: EdgePatch): ModelEdge {

@@ -4,32 +4,14 @@ import type { DragEvent } from 'react'
 import { NOTE_TYPE } from '../model/notes.ts'
 import { paletteEntry } from '../packs/resolve.ts'
 import { startSizeOf } from '../model/blockText.ts'
-import { absoluteOf, storedOf } from '../model/groups.ts'
-import type { Rect } from '../model/groups.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { groupUnder, landed } from './dropping.ts'
-import { computeSnapGuides } from './snapGuides.ts'
 import type { DiagramFlowNode } from './toFlow.ts'
 
-/** Screen-pixel distance at which dragged blocks snap to sibling edges or centres. */
-const SNAP_PIXELS = 6
-
-function absoluteRectsOf(model: ReturnType<typeof useDiagram.getState>['model'], dragged: readonly DiagramFlowNode[]): Rect[] {
-  return dragged.map((node) => {
-    const size = storedOf(model, node.id)
-    const parent = node.parentId
-    let x = node.position.x
-    let y = node.position.y
-    if (parent) {
-      const origin = absoluteOf(model, parent)
-      x += origin.x
-      y += origin.y
-    }
-    return { x, y, w: size.w, h: size.h }
-  })
-}
+let snapGuidesMod: typeof import('./snapGuides.ts') | null = null
+const loadSnapGuides = () => import('./snapGuides.ts').then((mod) => (snapGuidesMod = mod))
 
 /**
  * What the drag of a block makes: where a block dragged on the canvas lands, what a block dragged in from the palette
@@ -83,12 +65,12 @@ export function useCanvasDragHandlers(flow: ReactFlowInstance, packs: readonly P
     const diagram = useDiagram.getState()
     const ui = useUi.getState()
     ui.setGroupOver(groupUnder(diagram.model, dragged) ?? null)
-    if (event.altKey) {
+    if (event.altKey || !snapGuidesMod) {
       if (ui.snapGuides.length > 0) ui.setSnapGuides([])
+      if (!event.altKey) void loadSnapGuides()
       return
     }
-    const threshold = SNAP_PIXELS / Math.max(flow.getZoom(), 0.05)
-    const snap = computeSnapGuides(diagram.model, dragged.map((node) => node.id), absoluteRectsOf(diagram.model, dragged), threshold)
+    const snap = snapGuidesMod.snapDraggedNodes(diagram.model, dragged, flow.getZoom())
     ui.setSnapGuides(snap.guides)
     if (snap.dx !== 0 || snap.dy !== 0) {
       diagram.gestureMove(
@@ -107,10 +89,9 @@ export function useCanvasDragHandlers(flow: ReactFlowInstance, packs: readonly P
     (event: { altKey?: boolean }, _node: DiagramFlowNode, dragged: DiagramFlowNode[]) => {
       const diagram = useDiagram.getState()
       const ui = useUi.getState()
-      const threshold = SNAP_PIXELS / Math.max(flow.getZoom(), 0.05)
-      const snap = event.altKey
+      const snap = event.altKey || !snapGuidesMod
         ? { dx: 0, dy: 0 }
-        : computeSnapGuides(diagram.model, dragged.map((node) => node.id), absoluteRectsOf(diagram.model, dragged), threshold)
+        : snapGuidesMod.snapDraggedNodes(diagram.model, dragged, flow.getZoom())
       ui.setGroupOver(null)
       ui.setDragged([])
       ui.setSnapGuides([])
@@ -124,6 +105,7 @@ export function useCanvasDragHandlers(flow: ReactFlowInstance, packs: readonly P
 
   // Which blocks are being dragged is kept for the layer bands, which leave those blocks out.
   const onNodeDragStart = useCallback((_event: unknown, _node: DiagramFlowNode, dragged: DiagramFlowNode[]) => {
+    if (!snapGuidesMod) void loadSnapGuides()
     useDiagram.getState().beginGesture()
     useUi.getState().setDragged(dragged.map((node) => node.id))
   }, [])

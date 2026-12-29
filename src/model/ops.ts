@@ -21,7 +21,7 @@ import type { BlockAbout, Comment, EdgeLayout, JsonValue, Model, ModelEdge, Mode
 // The block and edge-routing changes live in their own files to keep this module focused.
 export { updateBlock, updateBlocks } from './blockOps.ts'
 export type { BlockPatch } from './blockOps.ts'
-export { reconnectEdge, setEdgeLayout, updateEdge } from './edgeOps.ts'
+export { setEdgeLayout, updateEdge } from './edgeOps.ts'
 export type { EdgePatch } from './edgeOps.ts'
 
 export type Point = { x: number; y: number }

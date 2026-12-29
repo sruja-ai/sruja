@@ -1,15 +1,13 @@
-import { useReactFlow, useViewportStore } from '@xyflow/react'
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { absPositionsOf, isGroup, joinsLikeBlock, rectOf } from '../../model/groups.ts'
 import { EDGE_WAYPOINT_LIMIT } from '../../model/edgeLayout.ts'
+import { reconnectEdge } from '../../model/reconnectEdge.ts'
 import type { Rect } from '../../model/groups.ts'
 import type { Point } from '../../model/ops.ts'
 import type { EdgeAnchor, LineStyle, Model } from '../../model/types.ts'
 import { useDiagram } from '../../state/store.ts'
-import { dragOrthogonalSegment, isHorizontalSegment, snapAnchorOnBlock } from '../manualRouting.ts'
-import { pieces } from '../routeGeometry.ts'
-import { trace } from '../routeHelpers.ts'
+import { dragOrthogonalSegment, isHorizontalSegment, snapAnchorOnBlock } from '../edgeDrag.ts'
 
 type SegmentDrag = {
   kind: 'segment'
@@ -41,6 +39,9 @@ type EdgeControlsProps = {
   points: readonly Point[]
   labelRect: Rect | null
   pickWidth: number
+  zoom: number
+  screenToFlowPosition: (point: Point) => Point
+  tracePath: (points: readonly Point[], radius: number) => string
   onDoubleClick?: (event: { stopPropagation: () => void }) => void
 }
 
@@ -73,9 +74,7 @@ function nodeAtPoint(model: Model, point: Point, fixedId: string, _end: 'from' |
  * - Drag either endpoint circle to reconnect to another block, pin a side (rim drop), or auto-anchor (body drop).
  * All drags keep a local preview and commit a single undo step on release; Escape/cancel discards cleanly.
  */
-export function EdgeControls({ id, line, points, labelRect, pickWidth, onDoubleClick }: EdgeControlsProps) {
-  const flow = useReactFlow()
-  const zoom = useViewportStore((state) => state.transform[2])
+export function EdgeControls({ id, line, points, labelRect, pickWidth, zoom, screenToFlowPosition, tracePath, onDoubleClick }: EdgeControlsProps) {
   const scale = 1 / Math.max(zoom, 0.05)
   const [drag, setDrag] = useState<DragState | null>(null)
   const dragRef = useRef<DragState | null>(null)
@@ -106,7 +105,7 @@ export function EdgeControls({ id, line, points, labelRect, pickWidth, onDoubleC
   const orthogonal = line !== 'straight' && line !== 'curved'
   const start = points[0]!
   const end = points[points.length - 1]!
-  const segments = pieces(points)
+  const segments = points.slice(1).map((to, index) => [points[index]!, to] as const)
 
   const beginSegmentDrag = (event: ReactPointerEvent<SVGElement>, segmentIndex: number) => {
     if (event.button !== 0) return
@@ -132,7 +131,7 @@ export function EdgeControls({ id, line, points, labelRect, pickWidth, onDoubleC
     event.stopPropagation()
     const moved = active.moved || Math.hypot(event.clientX - active.startX, event.clientY - active.startY) >= 2
     if (!moved) return
-    const target = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })
+    const target = screenToFlowPosition({ x: event.clientX, y: event.clientY })
     const model = useDiagram.getState().model
     const edge = model.edges.find((candidate) => candidate.id === id)
     if (!edge) return
@@ -170,7 +169,7 @@ export function EdgeControls({ id, line, points, labelRect, pickWidth, onDoubleC
     cancelledRef.current = false
     suppressClickRef.current = true
     event.currentTarget.setPointerCapture(event.pointerId)
-    const cursor = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })
+    const cursor = screenToFlowPosition({ x: event.clientX, y: event.clientY })
     setDrag({
       kind: 'end',
       end: which,
@@ -187,7 +186,7 @@ export function EdgeControls({ id, line, points, labelRect, pickWidth, onDoubleC
     const active = dragRef.current
     if (!active || active.kind !== 'end' || active.pointerId !== event.pointerId) return
     event.stopPropagation()
-    const cursor = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })
+    const cursor = screenToFlowPosition({ x: event.clientX, y: event.clientY })
     const model = useDiagram.getState().model
     const edge = model.edges.find((candidate) => candidate.id === id)
     if (!edge) return
@@ -221,11 +220,14 @@ export function EdgeControls({ id, line, points, labelRect, pickWidth, onDoubleC
     if (!edge) return
     // Rim drop pins the chosen side/offset; body drop restores automatic side choice.
     const anchor = active.snap.pinned ? active.snap.anchor : null
-    diagram.reconnectEdge(id, {
-      from: active.end === 'from' ? active.hoveredNodeId : edge.from,
-      to: active.end === 'to' ? active.hoveredNodeId : edge.to,
-      ...(active.end === 'from' ? { fromAnchor: anchor } : { toAnchor: anchor }),
-    })
+    const targetId = active.hoveredNodeId
+    diagram.edit((model) =>
+      reconnectEdge(model, id, {
+        from: active.end === 'from' ? targetId : edge.from,
+        to: active.end === 'to' ? targetId : edge.to,
+        ...(active.end === 'from' ? { fromAnchor: anchor } : { toAnchor: anchor }),
+      }),
+    )
   }
 
   const swallowClick = (event: { stopPropagation: () => void }) => {
@@ -288,7 +290,7 @@ export function EdgeControls({ id, line, points, labelRect, pickWidth, onDoubleC
       {drag?.kind === 'segment' && (
         <path
           className="link__drag-preview"
-          d={trace(drag.previewPoints, line === 'angled' ? 0 : 14)}
+          d={tracePath(drag.previewPoints, line === 'angled' ? 0 : 14)}
           style={{ strokeWidth: 2.5 * scale }}
         />
       )}

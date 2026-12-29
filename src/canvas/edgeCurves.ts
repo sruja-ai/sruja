@@ -1,5 +1,6 @@
 import type { Point } from '../model/ops.ts'
-import { clamp } from './routeGeometry.ts'
+
+const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value))
 
 /** Returns the world point at normalized arc-length fraction `t` (0..1) along a polyline. */
 export function pointAlongPolyline(points: readonly Point[], t: number): Point {

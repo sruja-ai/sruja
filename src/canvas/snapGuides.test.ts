@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { computeSnapGuides } from './snapGuides.ts'
-import { closestTOnPolyline, pointAlongPolyline } from './manualRouting.ts'
+import { closestTOnPolyline, pointAlongPolyline } from './edgeCurves.ts'
 import { reverseEdgeLayout } from '../model/edgeLayout.ts'
-import { absoluteOf, fitGroupToContents } from '../model/groups.ts'
+import { fitGroupToContents } from '../model/fitGroup.ts'
+import { absoluteOf } from '../model/groups.ts'
 import { model, node } from '../testing/fixtures.ts'
 
 describe('computeSnapGuides', () => {
