@@ -20,7 +20,7 @@ vi.mock('react', async (original) => ({
   ...panelReactHooks(() => drawing.panel.slots()),
 }))
 vi.mock('../io/tips.ts', () => ({ putTipsAway: vi.fn() }))
-// Adding a block from the first screen asks the canvas where its middle is: nothing here has one, so the positions pass through.
+// Adding a block from the first screen asks the canvas where its middle is: nothing here has one, so the positions are returned as given.
 vi.mock('@xyflow/react', async (original) => ({
   ...(await original<typeof import('@xyflow/react')>()),
   useReactFlow: () => ({ screenToFlowPosition: (point: { x: number; y: number }) => point, flowToScreenPosition: (point: { x: number; y: number }) => point }),
