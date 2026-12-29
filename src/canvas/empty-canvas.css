@@ -83,7 +83,9 @@
   color: var(--ink-700);
 }
 
-.canvas-empty__actions {
+/* The ways to start a diagram of your own, and the sample's two routes under them: a centred row that wraps when narrow. */
+.canvas-empty__actions,
+.canvas-empty__sample-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -104,13 +106,6 @@
   font-size: var(--text-m);
   line-height: var(--leading-body);
   color: var(--ink-700);
-}
-
-.canvas-empty__sample-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-8);
 }
 
 .canvas-empty__more {

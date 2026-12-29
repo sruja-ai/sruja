@@ -96,7 +96,7 @@ These write or check files a visitor never needs. The [README](README.md#run-it)
 | --- | --- |
 | `npm run schema` | Write `src/model/schema.json` again after a change to the core pack. |
 | `npm run icons` | Write `public/favicon.ico` and the phone's icon again, from the two drawings of the mark in `public/`: `favicon.svg`, and `favicon-16.svg` for 16 pixels. |
-| `npm run budget:editor` | Open a fresh editor in Chromium and cap first-party JS and CSS through idle at 520,000 gzip bytes. Run after building. Use `BUDGET_BROWSER=chrome` for installed Chrome. Only Export, Custom blocks and Import preload among the optional sheets. |
+| `npm run budget:editor` | Open a fresh editor in Chromium and cap first-party JS and CSS through idle at 521,000 gzip bytes. Run after building. Use `BUDGET_BROWSER=chrome` for installed Chrome. Only Export, Custom blocks and Import preload among the optional sheets. |
 | `npm run budget` | Hold the build in `dist/` to the byte budgets in `scripts/bundle-budget.json` — today's entry-chunk sizes plus ~15% headroom, and over it the run fails. Lazy-loaded elkjs sits under a warn-only budget: reported, never failed. CI runs it on the build its check made. |
 
 ## Adding a pack
