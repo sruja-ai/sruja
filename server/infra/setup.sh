@@ -323,7 +323,8 @@ What is left for a person:
    GCP_SERVICE=${SERVICE}
    GCP_ARTIFACT_REPO=${REPO}
    SHARE_SERVICE_URL=https://${SERVICE}-xxxxx-uc.a.run.app   # after the first deploy prints the address
-   TURNSTILE_SITE_KEY=0x…   # the site key of the widget for sruja.ai
+   TURNSTILE_SITE_KEY=0x…   # the site key of the widget for app.sruja.ai
+   TURNSTILE_HOSTNAME=app.sruja.ai   # optional; same value passed to setup.sh, the page hosting the widget
    GOOGLE_CLIENT_ID=….apps.googleusercontent.com   # Firebase Google provider, not Drive
    ALLOWED_ORIGINS=https://app.sruja.ai\,https://sruja-ai.github.io   # \, : the deploy step splits values on commas
 
