@@ -311,6 +311,15 @@
         link, ask its owner.
       </p>
 
+      <h2>Remote MCP connections (optional)</h2>
+      <p>
+        If you approve a tool, it can read one published diagram for up to an hour. It receives the
+        diagram name, block IDs, names and types, and connection IDs, endpoints and labels. The tool
+        and its model provider may keep this data. Sruja stores the account and diagram reference,
+        expiry, and a credential digest in Firestore. Expired grants are scheduled for deletion.
+        <a href="/?mcp=1">Disconnect a tool</a> to stop future reads.
+      </p>
+
       <h2>Hosting and IP addresses</h2>
       <p>
         The site is served by Firebase Hosting, and the share service runs on Google Cloud. As with any website, Google

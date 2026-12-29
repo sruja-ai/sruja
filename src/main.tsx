@@ -9,29 +9,44 @@ import { useLocale } from './i18n/localeStore.ts'
 import { reportAppError, reportUncaughtErrors } from './io/errorReport.ts'
 import { pageStorage } from './io/storage.ts'
 
-reportUncaughtErrors(window)
-exposeStoresInDevelopment()
+const shell = window as Window & { __srujaMcp?: string | null; __srujaStartupFailed?: () => void }
+const request = shell.__srujaMcp
+delete shell.__srujaMcp
 
-// Resolve and load the active catalog before React mounts, so the static shell holds until the first
-// paint and a Spanish first load never flashes English. A Spanish catalog that does not arrive keeps
-// the static card on show in Spanish instead of mounting a half-translated app.
-const boot = resolveBoot(window.location.search, pageStorage())
-rememberBoot(boot)
-useLocale.setState({ locale: boot.locale })
+if (request !== undefined || new URLSearchParams(window.location.search).getAll('mcp').includes('1')) {
+  document.title = 'MCP connections · Sruja'
+  void import('./mcp/McpAccess.tsx').then(({ McpAccess }) => {
+    createRoot(document.getElementById('root')!).render(<McpAccess request={request ?? null} />)
+  }).catch(() => shell.__srujaStartupFailed?.())
+} else {
+  startEditor()
+}
 
-void loadCatalog(boot.locale).then(
-  () => {
-    createRoot(document.getElementById('root')!).render(
-      <StrictMode>
-        <CrashBoundary>
-          <App />
-        </CrashBoundary>
-      </StrictMode>,
-    )
-  },
-  (error: unknown) => {
-    reportAppError('startup-stopped', error)
-    const reveal = (window as Window & { __srujaStartupFailed?: () => void }).__srujaStartupFailed
-    if (typeof reveal === 'function') reveal()
-  },
-)
+function startEditor() {
+  reportUncaughtErrors(window)
+  exposeStoresInDevelopment()
+
+  // Resolve and load the active catalog before React mounts, so the static shell holds until the first
+  // paint and a Spanish first load never flashes English. A Spanish catalog that does not arrive keeps
+  // the static card on show in Spanish instead of mounting a half-translated app.
+  const boot = resolveBoot(window.location.search, pageStorage())
+  rememberBoot(boot)
+  useLocale.setState({ locale: boot.locale })
+
+  void loadCatalog(boot.locale).then(
+    () => {
+      createRoot(document.getElementById('root')!).render(
+        <StrictMode>
+          <CrashBoundary>
+            <App />
+          </CrashBoundary>
+        </StrictMode>,
+      )
+    },
+    (error: unknown) => {
+      reportAppError('startup-stopped', error)
+      const reveal = (window as Window & { __srujaStartupFailed?: () => void }).__srujaStartupFailed
+      if (typeof reveal === 'function') reveal()
+    },
+  )
+}

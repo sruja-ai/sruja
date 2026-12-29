@@ -13,6 +13,7 @@
 | [policies.md](policies.md) | Write design checks as JSON data, trace each check to its control owner, and keep evidence and decisions with the diagram |
 | [Retry walkthrough](retry-walkthrough.md) | Follow a checkout question from the editor to a failed CI check and verify the correction over MCP |
 | [cli.md](cli.md) | The headless review: `check`, `questions`, `diff` and the MCP server, their exit codes and what they may read |
+| [Remote MCP](remote-mcp.md) | Authorize Claude Code or Codex to read one published diagram in the browser. |
 | [agent-plugin.md](agent-plugin.md) | The plugin for coding agents: install it in Claude Code or Codex, then ask the agent to map this project into `architecture/` |
 | [core-pack-questions.md](core-pack-questions.md) | Every question the core pack asks, how strongly, and when |
 | [packs.md](packs.md) | How to write a pack, and the guidance-only note |

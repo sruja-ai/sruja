@@ -1,0 +1,120 @@
+.mcp-page {
+  height: 100%;
+  overflow-y: auto;
+  padding: var(--space-32) var(--space-14);
+  color: var(--ink-700);
+  font-size: var(--text-xl);
+}
+
+.mcp-page article {
+  max-width: 38rem;
+  margin: 0 auto;
+  padding: var(--space-24);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  overflow-wrap: anywhere;
+}
+
+.mcp-brand,
+.mcp-actions {
+  display: flex;
+  gap: var(--space-10);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.mcp-actions {
+  justify-content: flex-end;
+  margin-top: var(--space-20);
+}
+
+.mcp-brand,
+.mcp-page :is(h1, h2, h3, label) {
+  color: var(--ink-900);
+  font-weight: var(--weight-semibold);
+}
+
+.mcp-page h1 {
+  margin: var(--space-20) 0 var(--space-12);
+  font-size: var(--text-3xl);
+  line-height: var(--leading-tight);
+}
+
+.mcp-page :is(h2, h3) {
+  margin: var(--space-20) 0 var(--space-8);
+  font-size: var(--text-2xl);
+}
+
+.mcp-page p {
+  margin: var(--space-10) 0;
+}
+
+.mcp-page section {
+  margin-top: var(--space-20);
+  padding-top: var(--space-10);
+  border-top: 1px solid var(--line);
+}
+
+.mcp-page code {
+  display: block;
+  padding: var(--space-12);
+  background: var(--panel-quiet);
+  border-radius: var(--radius-s);
+  white-space: pre-wrap;
+  font: var(--text-m) / var(--leading-body) var(--font-mono);
+  user-select: all;
+}
+
+.mcp-page label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+  margin: var(--space-14) 0;
+}
+
+.mcp-page select {
+  width: 100%;
+  min-height: var(--space-44);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-s);
+  padding: 0 var(--space-8);
+  background: var(--panel);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-regular);
+}
+
+.mcp-page .button {
+  min-height: var(--space-44);
+}
+
+.mcp-page .button--primary {
+  background: var(--accent-strong);
+}
+
+.mcp-page .button:disabled {
+  background: var(--panel-quiet);
+  border-color: var(--line);
+  color: var(--ink-500);
+  cursor: default;
+}
+
+.mcp-page a {
+  color: var(--accent-strong);
+}
+
+.mcp-page [role='alert'] {
+  color: var(--high);
+}
+
+@media (max-width: 480px) {
+  .mcp-page {
+    padding: 0;
+    background: var(--panel);
+  }
+
+  .mcp-page article {
+    padding: var(--space-16);
+    border: 0;
+  }
+}

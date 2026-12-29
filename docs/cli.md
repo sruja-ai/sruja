@@ -463,6 +463,8 @@ separate from any operation's own `patchVersion`. `review_open` returns it. `rev
 requires it, reads the approved file again, refuses a mismatch and echoes the revision it
 verified with the preview. Every tool reads only; there is no apply operation.
 
+For a published team link, you can also [connect a tool in the browser](remote-mcp.md).
+
 ## MCP server
 
 `sruja mcp --allow <dir>` speaks newline-delimited JSON-RPC 2.0 over stdio. At least one
