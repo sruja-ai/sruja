@@ -28,7 +28,7 @@ The first steps, in full. The [README](../README.md#getting-started) keeps each 
 | --- | --- |
 | Add a block | Use **Add a block** on the canvas. Search for a name, drag a result to the canvas, or open **Browse categories** for starters, recent blocks and suggestions. |
 | Find a diagram | Open the Library and search by diagram or system name under **On this device**. Escape clears the search. |
-| Ask a model about the diagram | Open **More → Ask about this diagram**. [Choose a model, preview the data and send a question](#ask-about-this-diagram). |
+| Ask a model about the diagram | Open **More → Advanced tools → Ask about this diagram**. [Choose a model, preview the data and send a question](#ask-about-this-diagram). |
 | Copy context for an agent | Use **Copy context for an agent** on a block, scenario or review question. Check the copied names, decisions and owners before sharing them. |
 | Review a proposed change | Open **Changes → Proposed change**. [Check the impact and apply selected edits](#review-a-proposed-change) to your local draft. |
 | Count what the review has asked | **What the review has asked, counted**, at the foot of the review. For every diagram kept in this browser: how many questions were asked, how many were put aside, and how many a change settled. The counts are made in the browser and sent nowhere; a button downloads them as a JSON file, to send to whoever collects them by hand. |
@@ -104,7 +104,7 @@ shown twice over: the one that came later takes the first one's place.
 
 The web editor can send one question at a time using your own OpenRouter account. Sruja’s regular review runs locally and works without this connection. The standalone bundle omits this feature.
 
-1. Open a diagram, then choose **More → Ask about this diagram**.
+1. Open a diagram, then choose **More → Advanced tools → Ask about this diagram**.
 2. Choose **Connect OpenRouter**. In the popup, check the site, workspace, spending limit and expiry before authorizing. Sruja suggests a $1 limit and one hour. You can change both in OpenRouter. Connecting creates an API key without sending any diagram content.
 3. Copy an ID from [OpenRouter’s model list](https://openrouter.ai/models) into **OpenRouter model ID**. Use the format `provider/model` or a listed `:free` variant. Check the model’s price and [provider data policies](https://openrouter.ai/docs/guides/privacy/provider-logging).
 4. Write a question and review **Diagram preview**. It contains up to 30 block names and types, with up to 50 connections between those blocks. Numbers stand for blocks in the preview. Notes, groups, owner details, internal IDs, edge labels, history and previous answers are omitted. Names themselves can contain sensitive data. Only send what you have permission to share.

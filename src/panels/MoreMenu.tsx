@@ -157,7 +157,7 @@ function MoreRows({ ask }: { ask: () => void }) {
                   </button>
                 </li>
               ))}
-              {OpenRouter && section.key === 'tools' && (
+              {OpenRouter && section.key === 'advanced' && (
                 <li>
                   <button type="button" className="more__row" aria-haspopup="dialog" onClick={ask}>
                     <span className="more__text">
