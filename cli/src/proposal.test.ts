@@ -87,6 +87,12 @@ describe('a proposal patch', () => {
     expect(after.nodes.map((one) => one.id)).toEqual(['svc-payments', 'db-payments'])
   })
 
+  it('a block cannot take the id a record kept beside a binding names', () => {
+    // A value that was one record is kept inside { kept } when a binding is added beside it: what it names is still reserved.
+    const bound = withBindings(model([node('svc-payments', 'service')], []), [{ kept: bindingFor({ decisionId: 'd2', serviceId: 'svc3', databaseId: 'db2' }) }, bindingFor({ serviceId: 'svc-payments' })])
+    expect(() => applyPatch(bound, patch([{ op: 'add', target: 'block', value: { id: 'db2', type: 'database', name: 'Payments DB' } }]))).toThrow(/"db2" is already used or still referred to/)
+  })
+
   it('an added block cannot take the id a decision binding still names', () => {
     // The database is gone from the drawing, but a binding still names its id: a new block under it would silently become what the check guards.
     const bound = withBindings(model([node('svc-payments', 'service')], []), [bindingFor({ serviceId: 'svc-payments', databaseId: 'db-gone' })])

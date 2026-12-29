@@ -228,8 +228,9 @@ This is its shape, key by key.
   it cannot check. The list is kept exactly as it was written: a record of another version or shape, or a second record
   for one decision, stays in the file and is reported as unresolved, never dropped, and no new block gets the id its
   service or database names. A value that is not a list is one unread record, and when a binding is added beside
-  it, it is kept inside a record that cannot read, `{ "kept": … }`. Stopping a check removes its
-  record; the history of what was bound is the file's own in
+  it, it is kept inside a record that cannot read, `{ "kept": … }`. Stopping a check removes the record this version
+  reads for that decision; one of another version or shape for it stays, said where it is read, since stopping changes
+  nothing else. The history of what was bound is the file's own in
   Git. Superseding a decision leaves its binding unresolved until a person binds the decision that replaced it or
   stops the check. Omitted when there are none. App versions from before this list keep it and do not show it. To
   recover a record this version cannot read, remove it under **Decision checks** in the review (one undo step) or

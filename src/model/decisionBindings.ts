@@ -63,20 +63,16 @@ function readBinding(record: unknown): DatabaseAccessBinding | undefined {
   return { version: 1, decisionId, serviceId, databaseId }
 }
 
-/** The records a value carries: the elements of a list, a single object written where a list belongs, or none. */
-function recordsOf(raw: unknown): unknown[] {
-  if (Array.isArray(raw)) return raw
-  return isRecord(raw) ? [raw] : []
+/** The text a value carries in one field, in its own records and in whatever a `{ kept }` record holds, since even one this version cannot check still names what it names. */
+function textOf(value: unknown, field: 'decisionId' | 'serviceId' | 'databaseId'): string[] {
+  if (Array.isArray(value)) return value.flatMap((one) => textOf(one, field))
+  if (!isRecord(value)) return []
+  return [...(isText(value[field]) ? [value[field]] : []), ...('kept' in value ? textOf(value.kept, field) : [])]
 }
 
-/** The text the records carry in one field, whatever their version or shape, since even one this version cannot check still names what it names. */
-function textOf(raw: unknown, field: 'decisionId' | 'serviceId' | 'databaseId'): string[] {
-  return recordsOf(raw).flatMap((record) => (isRecord(record) && isText(record[field]) ? [record[field]] : []))
-}
-
-/** Whether a record names a decision, whatever its version or shape. */
-function namesDecision(record: unknown, decisionId: string): boolean {
-  return isRecord(record) && record.decisionId === decisionId
+/** Whether a record reads as a binding of a decision. A record of another version or shape for that decision does not, and is neither replaced nor stopped with it. */
+function readsAsDecision(record: unknown, decisionId: string): boolean {
+  return readBinding(record)?.decisionId === decisionId
 }
 
 /**
@@ -95,16 +91,16 @@ export function boundDecisionIds(model: Pick<Model, 'decisionBindings'>): string
 }
 
 /**
- * Binds a decision to the service and database the binding names, as a person confirmed it. The version-1
- * records that named the same decision, read or one of two, are replaced. A record of another version or
- * shape for that decision stays, since it may say more than this version reads. A value that is not a
- * list is kept beside the new record inside one that cannot read (`{ "kept": … }`), so a record written
- * by hand is never made a check by another decision being bound, and never lost.
+ * Binds a decision to the service and database the binding names, as a person confirmed it. The records
+ * that read as bindings of the same decision are replaced; one of another version or shape for it stays,
+ * since it may say more than this version reads. A value that is not a list is kept beside the new record
+ * inside one that cannot read (`{ "kept": … }`), so a record written by hand is never made a check by
+ * another decision being bound, and never lost.
  */
 export function bindDecision(model: Model, binding: DatabaseAccessBinding): Model {
   const raw = model.decisionBindings
   const kept = Array.isArray(raw)
-    ? raw.filter((record) => !(namesDecision(record, binding.decisionId) && isRecord(record) && record.version === 1))
+    ? raw.filter((record) => !readsAsDecision(record, binding.decisionId))
     : raw === undefined
       ? []
       : [{ kept: raw }]
@@ -112,14 +108,15 @@ export function bindDecision(model: Model, binding: DatabaseAccessBinding): Mode
 }
 
 /**
- * Stops checking a decision: every record for it leaves the list, read or not, and the list itself
- * goes when it was the last one. A drawing with no list, or no record for the decision, is returned
- * as it is.
+ * Stops checking a decision: the records that read as its binding leave the list, and the list itself
+ * goes when it was the last one. A record of another version or shape for the decision stays, and is
+ * said where it is read, since stopping a check changes nothing else. A drawing with no such record is
+ * returned as it is.
  */
 export function unbindDecision(model: Model, decisionId: string): Model {
   const raw = model.decisionBindings
   if (!Array.isArray(raw)) return model
-  return withRecords(model, raw.filter((record) => !namesDecision(record, decisionId)), raw)
+  return withRecords(model, raw.filter((record) => !readsAsDecision(record, decisionId)), raw)
 }
 
 /**

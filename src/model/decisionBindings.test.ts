@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { addDecision } from './decisions.ts'
 import { core } from '../packs/core/manifest.ts'
-import { LEDGER_DB, PAYMENTS, PAYMENTS_DB, bindingFor, paymentsDrawing, withBindings } from '../testing/decisionBindingsFixture.ts'
+import { LEDGER_DB, PAYMENTS, PAYMENTS_DB, DECISION, bindingFor, paymentsDrawing, withBindings } from '../testing/decisionBindingsFixture.ts'
 import { bindDecision, boundDecisionIds, boundElementIds, readDecisionBindings, removeBindingRecord, unbindDecision } from './decisionBindings.ts'
 import { parseModel } from './validate.ts'
 
@@ -51,6 +51,14 @@ describe('reading the decision bindings of a diagram', () => {
     expect(boundElementIds(withBindings(paymentsDrawing(), bindingFor({ serviceId: 'svc-x', databaseId: 'db2' })))).toEqual(['svc-x', 'db2'])
     expect(boundDecisionIds(withBindings(paymentsDrawing(), bindingFor({ decisionId: 'd7' })))).toEqual(['d7'])
   })
+
+  it('reserves the ids inside a kept record too, so wrapping a value on a bind loses nothing', () => {
+    const bare = bindingFor({ decisionId: 'd2', serviceId: 'svc3', databaseId: 'db2' })
+    const after = bindDecision(withBindings(paymentsDrawing(), bare), bindingFor())
+    expect(boundElementIds(after)).toEqual(['svc3', PAYMENTS, 'db2', PAYMENTS_DB])
+    expect(boundDecisionIds(after)).toEqual(['d2', DECISION])
+    expect(addDecision(after, LEDGER_DB, { statement: 'Later.' }).decisions?.map((one) => one.id)).toEqual(['d1', 'd3'])
+  })
 })
 
 describe('binding a decision', () => {
@@ -77,11 +85,21 @@ describe('binding a decision', () => {
     expect(bindDecision(withBindings(paymentsDrawing(), null), bindingFor()).decisionBindings).toEqual([{ kept: null }, bindingFor()])
   })
 
-  it('bind replaces the version-1 records of the decision and keeps one written for another version', () => {
+  it('bind replaces what reads for the decision and keeps a record of it that does not read', () => {
     const future = { ...bindingFor(), version: 2 }
     expect(bindDecision(withBindings(paymentsDrawing(), [future]), bindingFor({ databaseId: LEDGER_DB })).decisionBindings).toEqual([future, bindingFor({ databaseId: LEDGER_DB })])
+    const malformed = { version: 1, decisionId: DECISION, databaseId: PAYMENTS_DB }
+    expect(bindDecision(withBindings(paymentsDrawing(), [malformed]), bindingFor()).decisionBindings).toEqual([malformed, bindingFor()])
     const twice = [bindingFor(), bindingFor({ databaseId: LEDGER_DB })]
     expect(bindDecision(withBindings(paymentsDrawing(), twice), bindingFor()).decisionBindings).toEqual([bindingFor()])
+  })
+
+  it('unbind stops what reads for the decision and keeps a record of it that does not read', () => {
+    const future = { ...bindingFor(), version: 2 }
+    expect(unbindDecision(withBindings(paymentsDrawing(), [future, bindingFor()]), DECISION).decisionBindings).toEqual([future])
+    const malformed = { version: 1, decisionId: DECISION, databaseId: PAYMENTS_DB }
+    expect(unbindDecision(withBindings(paymentsDrawing(), [malformed, bindingFor()]), DECISION).decisionBindings).toEqual([malformed])
+    expect(unbindDecision(bindDecision(paymentsDrawing(), bindingFor()), DECISION).decisionBindings).toBeUndefined()
   })
 
   it('a new decision never takes the id a binding names', () => {
