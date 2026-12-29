@@ -36,12 +36,8 @@ jobs:
           mkdir release
           npm pack ./dist-cli --pack-destination release
           test -f "release/sruja-cli-${GITHUB_REF_NAME#sruja-v}.tgz"
-      - name: Try the package from a clean install
-        run: |
-          sandbox=$(mktemp -d)
-          npm install --prefix "$sandbox" --ignore-scripts --no-audit --no-fund ./release/*.tgz
-          "$sandbox/node_modules/.bin/sruja" check examples/code-hosting-ci.json
-          python3 scripts/mcp-example.py "$sandbox/node_modules/.bin/sruja"
+      - name: Verify the release archive installs offline with an empty cache
+        run: node scripts/smoke-cli-package.mjs "release/sruja-cli-${GITHUB_REF_NAME#sruja-v}.tgz"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cli-package

@@ -1,7 +1,7 @@
 import { LayoutGrid, Search } from 'lucide-react'
 import { useReactFlow } from '@xyflow/react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, DragEvent, KeyboardEvent } from 'react'
+import type { CSSProperties, DragEvent, KeyboardEvent, MouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { canJoin } from '../model/groups.ts'
 import { Palette } from '../panels/Palette.tsx'
 import { CANVAS_ADD_BUTTON_ID, canvasAddRequests } from './CanvasAdd.tsx'
@@ -50,6 +50,7 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
   const root = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
   const dragFrame = useRef<number | null>(null)
+  const lastPointer = useRef<{ x: number; y: number } | null>(null)
   const flow = useReactFlow()
   const [query, setQuery] = useState(request.query)
   // The blocks already on the drawing that this one may join, best name match first. A note is not offered, and the
@@ -168,7 +169,25 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
     if (event.dataTransfer?.dropEffect && event.dataTransfer.dropEffect !== 'none') {
       useUi.getState().noteUsed(entry.type)
       close()
+    } else {
+      // The press that began the drag took the focus from the search box.
+      document.getElementById('quick-add-search')?.focus()
     }
+  }
+
+  // Options cannot take focus, so a press would move it to the canvas, where arrows and Enter edit the
+  // selected block. A draggable option needs the default to start its drag; onDragEnd restores focus there.
+  const onListMouseDown = (event: MouseEvent<HTMLUListElement>) => {
+    if (request.connectFrom) event.preventDefault()
+  }
+
+  // Browsers also fire pointer events when the list scrolls under a still pointer. Only real movement
+  // may change the active option, or scrolling with the arrow keys would select the wrong one.
+  const onOptionPointerMove = (event: ReactPointerEvent<HTMLLIElement>, index: number) => {
+    const { clientX: x, clientY: y } = event
+    const last = lastPointer.current
+    lastPointer.current = { x, y }
+    if (last && (last.x !== x || last.y !== y)) setActive(index)
   }
 
   const onPaletteDragState = (activeDrag: boolean) => {
@@ -310,28 +329,24 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
       ) : (
         <>
           {existing.length > 0 && <p className="quick-add__section">{t('quickAdd.existingBlocks')}</p>}
-          <ul id="quick-add-list" ref={listRef} className="quick-add__list" role="listbox" aria-label={t('quickAdd.blocks')}>
+          <ul id="quick-add-list" ref={listRef} className="quick-add__list" role="listbox" aria-label={t('quickAdd.blocks')} onMouseDown={onListMouseDown}>
             {existing.map((block, index) => (
               <li
                 key={block.id}
                 id={`quick-add-existing-${index}`}
                 role="option"
+                className={index === safeActive ? 'quick-add__option is-active' : 'quick-add__option'}
+                title={block.name}
                 aria-selected={index === safeActive}
-                onPointerEnter={() => setActive(index)}
+                onClick={() => joinExisting(block.id)}
+                onPointerMove={(event) => onOptionPointerMove(event, index)}
               >
-                <button
-                  type="button"
-                  className={index === safeActive ? 'quick-add__option is-active' : 'quick-add__option'}
-                  onClick={() => joinExisting(block.id)}
-                  title={block.name}
-                >
-                  <span className="quick-add__icon" style={{ '--block': paletteEntry(packs, block.type)?.colour } as CSSProperties}>
-                    <BlockIcon icon={iconOf(packs, block.type)} size={16} />
-                  </span>
-                  <span className="quick-add__text">
-                    <span className="quick-add__label">{block.name}</span>
-                  </span>
-                </button>
+                <span className="quick-add__icon" style={{ '--block': paletteEntry(packs, block.type)?.colour } as CSSProperties}>
+                  <BlockIcon icon={iconOf(packs, block.type)} size={16} />
+                </span>
+                <span className="quick-add__text">
+                  <span className="quick-add__label">{block.name}</span>
+                </span>
               </li>
             ))}
             {matches.map((entry, index) => (
@@ -339,26 +354,22 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
                 key={entry.type}
                 id={`quick-add-option-${index}`}
                 role="option"
+                className={existing.length + index === safeActive ? 'quick-add__option is-active' : 'quick-add__option'}
+                title={entry.description}
                 aria-selected={existing.length + index === safeActive}
+                onClick={() => choose(entry)}
                 draggable={!request.connectFrom}
-                onPointerEnter={() => setActive(existing.length + index)}
+                onPointerMove={(event) => onOptionPointerMove(event, existing.length + index)}
                 onDragStart={(event) => onDragStart(event, entry)}
                 onDragEnd={(event) => onDragEnd(event, entry)}
               >
-                <button
-                  type="button"
-                  className={existing.length + index === safeActive ? 'quick-add__option is-active' : 'quick-add__option'}
-                  onClick={() => choose(entry)}
-                  title={entry.description}
-                >
-                  <span className="quick-add__icon" style={{ '--block': entry.colour } as CSSProperties}>
-                    <BlockIcon icon={iconOf(packs, entry.type)} size={16} />
-                  </span>
-                  <span className="quick-add__text">
-                    <span className="quick-add__label">{entry.label}</span>
-                    <span className="quick-add__category">{entry.category}</span>
-                  </span>
-                </button>
+                <span className="quick-add__icon" style={{ '--block': entry.colour } as CSSProperties}>
+                  <BlockIcon icon={iconOf(packs, entry.type)} size={16} />
+                </span>
+                <span className="quick-add__text">
+                  <span className="quick-add__label">{entry.label}</span>
+                  <span className="quick-add__category">{entry.category}</span>
+                </span>
               </li>
             ))}
           </ul>

@@ -100,17 +100,23 @@ function findOptions(calls: readonly MockElement[]) {
   return calls.filter((call) => call.tag === 'li' && call.props.role === 'option').map((call) => call.props as {
     id: string
     draggable: boolean
+    onClick: () => void
+    onPointerMove: (event: { clientX: number; clientY: number }) => void
     'aria-selected': boolean
     onDragStart: (event: { preventDefault: () => void; dataTransfer: { setData: (t: string, v: string) => void; effectAllowed: string } }) => void
     onDragEnd: (event: { dataTransfer: { dropEffect: string } }) => void
   })
 }
 
-function findButtons(calls: readonly MockElement[]) {
-  return calls.filter((call) => call.tag === 'button').map((call) => call.props as { onClick: () => void; title?: string })
+function pressList(calls: readonly MockElement[]) {
+  const preventDefault = vi.fn()
+  const list = calls.find((call) => call.tag === 'ul' && call.props.id === 'quick-add-list')
+  ;(list!.props as { onMouseDown: (event: { preventDefault: () => void }) => void }).onMouseDown({ preventDefault })
+  return preventDefault
 }
 
 describe('QuickAdd', () => {
+  const searchFocus = vi.fn()
   const addButtonFocus = vi.fn()
   const canvasFocus = vi.fn()
   const emptyButtonFocus = vi.fn()
@@ -121,6 +127,7 @@ describe('QuickAdd', () => {
     slots.current = hookSlots()
     addButtonFocus.mockClear()
     canvasFocus.mockClear()
+    searchFocus.mockClear()
     emptyButtonFocus.mockClear()
     focusMock.showAdded.mockClear()
     listeners.clear()
@@ -141,6 +148,7 @@ describe('QuickAdd', () => {
       removeEventListener: (type: string) => listeners.delete(type),
       getElementById: (id: string) => {
         if (id === CANVAS_ADD_BUTTON_ID) return { focus: addButtonFocus }
+        if (id === 'quick-add-search') return { focus: searchFocus }
         if (id === 'empty-add-block') return { focus: emptyButtonFocus }
         return null
       },
@@ -176,6 +184,7 @@ describe('QuickAdd', () => {
     const options = findOptions(first.calls)
     const expectedCount = (core.palette?.filter((e) => !e.baseOnly).length ?? 0) + 1
     expect(options).toHaveLength(expectedCount)
+    expect(first.html.split('role="listbox"')[1]?.split('</ul>')[0]).not.toContain('<button')
     expect(first.html).toContain('Billing ledger')
     expect(first.html).toContain('Custom')
 
@@ -260,7 +269,7 @@ describe('QuickAdd', () => {
     const emptyView = renderQuickAdd()
     expect(useUi.getState().quickAdd).toBe(emptyReq)
 
-    findButtons(emptyView.calls)[0]!.onClick()
+    findOptions(emptyView.calls)[0]!.onClick()
     expect(useUi.getState().viewOnly).toBe(false)
     expect(useDiagram.getState().model.nodes.length).toBe(2)
   })
@@ -299,8 +308,9 @@ describe('QuickAdd', () => {
     option.onDragEnd({ dataTransfer })
     expect(useUi.getState().dragging).toBeNull()
     expect(useUi.getState().quickAdd).toBeNull()
+    expect(searchFocus).not.toHaveBeenCalled()
 
-    // Cancelled drag leaves QuickAdd open.
+    // Cancelled drag leaves QuickAdd open, with the keys back in its search box.
     slots.current = hookSlots()
     frames.length = 0
     useUi.setState({ quickAdd: request, dragging: null })
@@ -310,6 +320,9 @@ describe('QuickAdd', () => {
     cancelOption.onDragEnd({ dataTransfer: { dropEffect: 'none' } })
     expect(useUi.getState().dragging).toBeNull()
     expect(useUi.getState().quickAdd).toBe(request)
+    expect(searchFocus).toHaveBeenCalledOnce()
+    // The browser starts a drag only when the press keeps its default.
+    expect(pressList(cancelView.calls)).not.toHaveBeenCalled()
 
     // Connected quick-add keeps drag disabled so connections are not silently lost.
     slots.current = hookSlots()
@@ -317,6 +330,20 @@ describe('QuickAdd', () => {
     const connected = renderQuickAdd()
     expect(findOptions(connected.calls)[0]?.draggable).toBe(false)
     expect(connected.html).toContain('Joined from')
+  })
+
+  it('changes the active option when the pointer moves, not when the list scrolls under it', () => {
+    useUi.setState({ quickAdd: { x: 16, y: 64, query: '', placeAt: { x: 300, y: 200 } } })
+    const activeId = () => findInput(renderQuickAdd().calls)['aria-activedescendant']
+    const moveOver = (index: number, clientY: number) => findOptions(renderQuickAdd().calls)[index]!.onPointerMove({ clientX: 40, clientY })
+
+    moveOver(2, 100)
+    expect(activeId()).toBe('quick-add-option-0')
+    moveOver(2, 101)
+    expect(activeId()).toBe('quick-add-option-2')
+    findInput(renderQuickAdd().calls).onKeyDown({ key: 'ArrowDown', preventDefault: vi.fn() })
+    moveOver(5, 101)
+    expect(activeId()).toBe('quick-add-option-3')
   })
 
   it('speaks Spanish when the language is, and keeps the blocks it lists as written', () => {
@@ -401,6 +428,18 @@ describe('QuickAdd', () => {
       expect(view.html).toContain('Existing blocks')
       expect(findOptions(view.calls).map((option) => option.id)).toContain('quick-add-existing-0')
       expect(findInput(view.calls)['aria-activedescendant']).toBe('quick-add-existing-0')
+    })
+
+    it('has no nested buttons, and a press on the list keeps the focus in the search box', () => {
+      const view = askedFrom()
+      expect(view.html.split('role="listbox"')[1]?.split('</ul>')[0]).not.toContain('<button')
+      expect(pressList(view.calls)).toHaveBeenCalledOnce()
+    })
+
+    it('joins the existing block that is clicked', () => {
+      findOptions(askedFrom().calls)[0]!.onClick()
+      expect(useDiagram.getState().model.edges[0]).toMatchObject({ from: 'api', to: 'db' })
+      expect(useUi.getState().quickAdd).toBeNull()
     })
 
     it('joins the block chosen, lights the new line, and closes', () => {

@@ -5,11 +5,11 @@
  *
  * Run `npm run build:plugins` from the repository root. The output lands in `dist-plugins/`.
  */
-import { chmod, cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { build } from 'vite'
+import { bundleTool } from './bundle-cli.mjs'
 import { buildEditorInto } from './package-standalone.mjs'
 import pkg from '../package.json' with { type: 'json' }
 
@@ -18,10 +18,6 @@ const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const SKILL_SOURCE = 'agent-plugin/skills/sruja'
 /** The files of the skill that ship. The launcher is written separately. */
 const SKILL_FILES = ['SKILL.md', 'templates/context.md']
-/** The root package's licence files, which the plugin's own code is under. */
-const ROOT_LICENCES = ['LICENSE-MIT', 'LICENSE-APACHE']
-/** The npm package the tool bundles, whose notice must travel with the copy. */
-const BUNDLED_PACKAGE = 'ajv'
 /** What people read in each client's plugin list. */
 const PLUGIN_DESCRIPTION = 'Map a project into an architecture diagram, review its risks and check design changes.'
 /** What the source launcher holds where the Node range goes, so the build can tell it has filled it in. */
@@ -35,65 +31,6 @@ export function readEnginesNode(packageJson) {
   const range = packageJson?.engines?.node
   if (typeof range !== 'string' || range === '') throw new Error(`${pkg.name}: package.json has no engines.node, so the plugin cannot say which Node it needs`)
   return range
-}
-
-/**
- * Every npm package the bundled tool carries besides the root package: `BUNDLED_PACKAGE` and, by
- * reading each one's own `dependencies`, everything it needs at run time. Returns each with the
- * SPDX licence its package.json names, so the list follows whichever version is installed.
- */
-export async function bundledPackages() {
-  const found = []
-  const pending = [BUNDLED_PACKAGE]
-  while (pending.length > 0) {
-    const name = pending.shift()
-    if (found.some((entry) => entry.name === name)) continue
-    const packageJson = JSON.parse(await readFile(join(ROOT, 'node_modules', name, 'package.json'), 'utf8'))
-    found.push({ name, version: packageJson.version, licence: packageJson.license })
-    pending.push(...Object.keys(packageJson.dependencies ?? {}))
-  }
-  return found
-}
-
-/** The file name of one package's licence notice, which tells its licence apart at a glance. */
-export function licenceFileName(entry) {
-  return `${entry.name.replaceAll('/', '-')}-${entry.licence}.txt`
-}
-
-/** Builds the command-line tool as one file with its npm dependencies inside it, into `outDir`. */
-async function bundleTool(outDir) {
-  const packages = await bundledPackages()
-  await build({
-    configFile: false,
-    publicDir: false,
-    // Bundled in, so the tool runs where no node_modules is: a package installed beside it is never reached for.
-    resolve: { noExternal: packages.map((entry) => entry.name) },
-    build: {
-      ssr: 'cli/src/main.ts',
-      target: 'node26',
-      outDir,
-      emptyOutDir: true,
-      rolldownOptions: { output: { entryFileNames: 'sruja.js', codeSplitting: false, banner: '#!/usr/bin/env node' } },
-    },
-  })
-  await chmod(join(outDir, 'sruja.js'), 0o755)
-  // Without this, a CommonJS package.json in a parent folder would make Node refuse the tool's imports.
-  await writeFile(join(outDir, 'package.json'), '{ "type": "module" }\n')
-  return packages
-}
-
-/** Copies each package's own licence text beside the tool, under a name that says what it is for. */
-async function copyLicences(plugin, packages) {
-  const dir = join(plugin, 'licences')
-  await mkdir(dir, { recursive: true })
-  for (const file of ROOT_LICENCES) await cp(join(ROOT, file), join(dir, file))
-  for (const entry of packages) {
-    const folder = join(ROOT, 'node_modules', entry.name)
-    // Packages differ in the case of this name, which matters on Linux and not on a Mac.
-    const file = (await readdir(folder)).find((name) => /^licen[cs]e(\.(md|txt))?$/i.test(name))
-    if (file === undefined) throw new Error(`${entry.name}: has no licence file to ship with the plugin`)
-    await cp(join(folder, file), join(dir, licenceFileName(entry)))
-  }
 }
 
 /**
@@ -121,7 +58,10 @@ async function writePlugin(outDir, host, manifest, filesOfHost, editor) {
   for (const file of SKILL_FILES) await cp(join(ROOT, SKILL_SOURCE, file), join(plugin, 'skills/sruja', file))
   await mkdir(join(plugin, 'skills/sruja/scripts'), { recursive: true })
   await writeFile(join(plugin, 'skills/sruja/scripts/sruja.mjs'), await launcherWithNodeRange(readEnginesNode(pkg)))
-  await copyLicences(plugin, await bundleTool(join(plugin, 'cli')))
+  await bundleTool(join(plugin, 'cli'), plugin)
+  // A CommonJS package.json in a parent folder must not change how Node loads the tool.
+  await writeFile(join(plugin, 'cli/package.json'), '{ "type": "module" }\n')
+  for (const file of ['LICENSE-MIT', 'LICENSE-APACHE']) await cp(join(ROOT, file), join(plugin, 'licences', file))
   // The tool finds the editor beside itself (cli/src/link/editorFiles.ts), so it sits next to cli/sruja.js.
   await cp(editor, join(plugin, 'cli/editor'), { recursive: true })
   for (const [name, contents] of Object.entries(filesOfHost)) await writeFile(join(plugin, name), JSON.stringify(contents, null, 2) + '\n')
