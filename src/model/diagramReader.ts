@@ -18,6 +18,7 @@ import { responsibilityWarnings, setResponsibilities } from './responsibilities.
 import { withNormalizedEvidenceKeys } from './evidence.ts'
 import { cleanDecisions } from './decisions.ts'
 import { cleanConcerns, type Concern } from './concerns.ts'
+import { cleanEdgeLayout } from './edgeLayout.ts'
 import { cleanExternalLinks } from './externalLinks.ts'
 import { cleanLinkedSystems } from './linkedSystems.ts'
 import { cleanDeployedMemory, cleanReviewBaseline } from './reviewMetadata.ts'
@@ -308,6 +309,8 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   }
   const policies = cleanAppliedPolicies(diagram.policies, warnings)
   if (policies) model.policies = policies
+  const edgeLayout = cleanEdgeLayout((diagram as { edgeLayout?: unknown }).edgeLayout, new Set(model.edges.map((edge) => edge.id)))
+  if (edgeLayout) model.edgeLayout = edgeLayout
   // Kept as written, so a record that does not read is not lost. `parseModel` warns about those.
   if (diagram.policyRecords !== undefined) model.policyRecords = diagram.policyRecords
   // The decision bindings (#1124) as the file carries them too: a record that does not read stays, and is said so where it is read.
@@ -322,7 +325,7 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   return withNormalizedEvidenceKeys({ ...model, ...newer })
 }
 
-const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'dismissed', 'dismissalNotes', 'comments', 'blocks', 'blockSources', 'blockShapes', 'packs', 'layers', 'flows', 'level', 'checked', 'enabledRules', 'policies', 'about', 'overview', 'decisions', 'decisionBindings', 'concerns', 'externalLinks', 'deployed', 'resourceMatches', 'reviewBaseline', 'responsibilities', 'policyRecords', 'linkedSystems'])
+const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'edgeLayout', 'dismissed', 'dismissalNotes', 'comments', 'blocks', 'blockSources', 'blockShapes', 'packs', 'layers', 'flows', 'level', 'checked', 'enabledRules', 'policies', 'about', 'overview', 'decisions', 'decisionBindings', 'concerns', 'externalLinks', 'deployed', 'resourceMatches', 'reviewBaseline', 'responsibilities', 'policyRecords', 'linkedSystems'])
 
 /** A layer with everything filled in: its place in the list when it says none, and drawn as a column when it says nothing. Keys this version does not know are kept. */
 function completeLayer({ order, orientation, ...rest }: LooseLayer, index: number): Layer {

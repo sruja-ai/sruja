@@ -567,22 +567,51 @@ button.block__badge {
   }
 }
 
-/* The dot on the right edge that a link is dragged from. */
+/* The four side dots that a link can be dragged from. */
 .block__connect.react-flow__handle {
-  top: 50%;
-  right: -7px;
-  width: 13px;
-  height: 13px;
+  width: 12px;
+  height: 12px;
   min-width: 0;
   min-height: 0;
   border-radius: 50%;
   border: 2px solid var(--accent);
   background: var(--panel);
-  transform: translateY(-50%);
   opacity: 0;
   transition:
     opacity var(--dur-fast) var(--ease),
     transform var(--dur-fast) var(--ease);
+}
+
+.block__connect--right.react-flow__handle {
+  top: 50%;
+  right: -7px;
+  left: auto;
+  bottom: auto;
+  transform: translateY(-50%);
+}
+
+.block__connect--left.react-flow__handle {
+  top: 50%;
+  left: -7px;
+  right: auto;
+  bottom: auto;
+  transform: translateY(-50%);
+}
+
+.block__connect--top.react-flow__handle {
+  top: -7px;
+  left: 50%;
+  right: auto;
+  bottom: auto;
+  transform: translateX(-50%);
+}
+
+.block__connect--bottom.react-flow__handle {
+  bottom: -7px;
+  left: 50%;
+  right: auto;
+  top: auto;
+  transform: translateX(-50%);
 }
 
 .block:hover .block__connect,
@@ -604,8 +633,14 @@ button.block__badge {
   translate: -50% -50%;
 }
 
-.block__connect.react-flow__handle:hover {
+.block__connect--right.react-flow__handle:hover,
+.block__connect--left.react-flow__handle:hover {
   transform: translateY(-50%) scale(1.3);
+}
+
+.block__connect--top.react-flow__handle:hover,
+.block__connect--bottom.react-flow__handle:hover {
+  transform: translateX(-50%) scale(1.3);
 }
 
 /* The whole block accepts a link. It is invisible and sits under the content. */
@@ -1000,6 +1035,109 @@ button.block__badge {
 .react-flow .react-flow__edge.selected .react-flow__edge-path {
   stroke: var(--accent);
   stroke-width: calc(var(--link-width) + 1px);
+}
+
+/* Interactive grips on a selected connection: draggable orthogonal segments and endpoint reconnect circles. */
+.link__controls {
+  pointer-events: all;
+}
+
+.link__segment-hit {
+  fill: none;
+  stroke: transparent;
+  pointer-events: stroke;
+}
+
+.link__segment-hit.is-ns,
+.link__segment-grip.is-ns {
+  cursor: ns-resize;
+}
+
+.link__segment-hit.is-ew,
+.link__segment-grip.is-ew {
+  cursor: ew-resize;
+}
+
+.link__segment-grip {
+  fill: var(--panel);
+  stroke: var(--accent);
+  opacity: 0.78;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+.link__segment-grip:hover {
+  opacity: 1;
+}
+
+.link__end-hit {
+  fill: transparent;
+  cursor: grab;
+}
+
+.link__end-hit:active {
+  cursor: grabbing;
+}
+
+.link__end-grip {
+  fill: var(--panel);
+  stroke: var(--accent);
+  pointer-events: none;
+}
+
+.link__drag-preview {
+  fill: none;
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.link__reconnect-box {
+  fill: color-mix(in srgb, var(--accent) 8%, transparent);
+  stroke: var(--accent);
+  pointer-events: none;
+}
+
+.link__reconnect-box.is-auto {
+  stroke-dasharray: 6 4;
+}
+
+.link__reconnect-snap {
+  fill: var(--accent);
+  stroke: var(--panel);
+  pointer-events: none;
+}
+
+.link__label.is-draggable {
+  cursor: grab;
+}
+
+.link__label.is-draggable:active {
+  cursor: grabbing;
+}
+
+.link__label-editor {
+  z-index: 1100;
+}
+
+.link__label-input {
+  min-width: 128px;
+  max-width: 260px;
+  padding: var(--space-4) var(--space-10);
+  border-radius: 999px;
+  border: 2px solid var(--accent);
+  background: var(--panel);
+  color: var(--ink-900);
+  font-family: inherit;
+  font-size: var(--text-link-words);
+  font-weight: var(--weight-medium);
+  text-align: center;
+  box-shadow: var(--shadow-m);
+  outline: none;
+}
+
+.canvas[data-zoom-detail='low'] .link__controls {
+  display: none;
 }
 
 /* The halo under a selected link. */

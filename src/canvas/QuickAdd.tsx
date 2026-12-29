@@ -5,14 +5,14 @@ import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import type { CSSProperties, KeyboardEvent } from 'react'
 import { useDiagrams } from '../state/diagrams.ts'
 import { NOTE_TYPE } from '../model/notes.ts'
-import { canJoin } from '../model/groups.ts'
+import { canJoin, rectOf } from '../model/groups.ts'
+import { layoutForPort, resolveQuickAddSpot } from './quickAddPort.ts'
 import { lazyPart } from '../panels/lazyPart.ts'
 import { CANVAS_ADD_BUTTON_ID, canvasAddRequests } from './CanvasAdd.tsx'
 
 import { BlockIcon } from './icons.tsx'
 import { startSizeOf } from '../model/blockText.ts'
 import { defaultFrameSpot } from './defaultFrameSpot.ts'
-import { besideBlock, clearAt } from '../model/overlaps.ts'
 import { iconOf, paletteEntry, searchPalette, suggestionsFor } from '../packs/resolve.ts'
 import { usePopupHeight, useQuickAddPointer } from './useQuickAddPointer.ts'
 import { centreOfView, showAdded } from './focus.ts'
@@ -132,10 +132,7 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
     // Centred where it was asked for, at the first clear place near it, or beside the block it joins.
     const inside = request.preferFrame ? defaultFrameSpot(diagram.model, size, joinsId) : undefined
     const centre = request.placeAt && { x: request.placeAt.x - size.w / 2, y: request.placeAt.y - size.h / 2 }
-    const at = inside ?? (request.droppedType ? centre
-      : centre && joinsId === request.connectFrom ? clearAt(diagram.model, centre, size)
-      : joinsId ? besideBlock(diagram.model, joinsId, type, packs, name)
-      : undefined)
+    const at = resolveQuickAddSpot(diagram.model, packs, type, name, size, request, joinsId, inside, centre)
     if (!at) return close()
 
     // Opening the empty canvas picker is reversible. Only a selection opts into editing.
@@ -143,7 +140,8 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
     // Preserve the release point when the first explicit placement opens Properties.
     const firstDrop = !diagram.model.nodes.length && (request.droppedType || (request.placeAt && !request.preferFrame && !request.fromEmptyCanvas))
     if (firstDrop) ui.setViewFollows(false)
-    const id = diagram.addBlock(type, at, joinsId, name)
+    const connectLayout = joinsId && joinsId === request.connectFrom ? layoutForPort(diagram.model, joinsId, { x: at.x, y: at.y, w: size.w, h: size.h }, request.connectFromSide) : undefined
+    const id = diagram.addBlock(type, at, joinsId, name, connectLayout)
     // Beside a block near the edge of the view, or under what it had to clear, it can land out of sight: the view moves to show it.
     if (firstDrop) {
       const drawing = useDiagram.getState().model
@@ -181,7 +179,9 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
     if (!joinsId) return
     const ui = useUi.getState()
     if (ui.quickAdd !== request || ui.viewOnly || ui.presenting || ui.recording || ui.comparisonShown || useDiagrams.getState().id !== openedFor.current) return
-    const id = useDiagram.getState().addConnection(joinsId, blockId)
+    const model = useDiagram.getState().model
+    const connectLayout = joinsId === request.connectFrom && model.nodes.some((n) => n.id === blockId) ? layoutForPort(model, joinsId, rectOf(model, blockId), request.connectFromSide) : undefined
+    const id = useDiagram.getState().addConnection(joinsId, blockId, connectLayout)
     if (id === undefined) return
     useUi.getState().setFlashEdge(id)
     close()

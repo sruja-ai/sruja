@@ -1,5 +1,6 @@
 import { DEFAULT_SIZE } from './defaults.ts'
-import { absoluteOf, boundsOf, rectOf } from './groups.ts'
+import { translateSharedEdgeLayouts } from './edgeLayout.ts'
+import { absPositionsOf, absoluteOf, boundsOf, rectOf } from './groups.ts'
 import type { Rect } from './groups.ts'
 import type { Model, ModelNode } from './types.ts'
 
@@ -31,7 +32,7 @@ export function alignBlocks(model: Model, ids: readonly string[], how: Align): M
     if (how === 'bottom') at.y = bounds.y + bounds.h - rect.h
     Object.assign(layout, { [node.id]: stored(model, node, at) })
   }
-  return { ...model, layout }
+  return translateSharedEdgeLayouts({ ...model, layout }, actualWorldDeltas(model, layout))
 }
 
 /** Spaces blocks evenly between the first and the last of them, keeping their order. */
@@ -54,7 +55,20 @@ export function distributeBlocks(model: Model, ids: readonly string[], how: Spre
     else rect.y = centre - rect.h / 2
     Object.assign(layout, { [node.id]: stored(model, node, { x: rect.x, y: rect.y }) })
   }
-  return { ...model, layout }
+  return translateSharedEdgeLayouts({ ...model, layout }, actualWorldDeltas(model, layout))
+}
+
+/** Computes exact world-coordinate deltas for every node between old and new layouts. */
+function actualWorldDeltas(model: Model, nextLayout: Model['layout']): Map<string, { dx: number; dy: number }> {
+  const before = absPositionsOf(model, model.layout)
+  const after = absPositionsOf(model, nextLayout)
+  const deltas = new Map<string, { dx: number; dy: number }>()
+  for (const node of model.nodes) {
+    const prev = before.get(node.id)!
+    const next = after.get(node.id)!
+    if (prev.x !== next.x || prev.y !== next.y) deltas.set(node.id, { dx: next.x - prev.x, dy: next.y - prev.y })
+  }
+  return deltas
 }
 
 /** Brings blocks in front of the others, sends them behind, or moves them one place. */

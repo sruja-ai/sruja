@@ -13,6 +13,7 @@ vi.mock('zustand', async (original) => (await import('../../testing/drawnOnce.ts
 vi.mock('@xyflow/react', async (original) => ({
   ...await original<typeof import('@xyflow/react')>(),
   BaseEdge: ({ path }: { path: string }) => <path d={path} />,
+  useReactFlow: () => ({ screenToFlowPosition: (point: { x: number; y: number }) => point }),
   useViewportStore: (selector: (state: { transform: number[] }) => unknown) => selector({ transform: [0, 0, 1] }),
 }))
 

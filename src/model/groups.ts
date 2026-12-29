@@ -33,7 +33,7 @@ export const GROUP_NAME_SIZE = 12
 export const GROUP_NAME_REACH = 28
 
 /** Space left between the edge of a group drawn round blocks and the blocks themselves. */
-const PADDING = 40
+export const PADDING = 40
 
 /** What a thing on the canvas is: a block of the system, a group that holds blocks, or a note beside them. */
 export type Kind = 'block' | 'group' | 'note'
@@ -102,6 +102,34 @@ function regionOfIndex(byId: ReadonlyMap<string, ModelNode>, id: string): ModelN
     at = byId.get(at)?.parent
   }
   return undefined
+}
+
+/**
+ * Computes world coordinates for every node in one memoized O(n) walk.
+ * Handles missing parents and cycles safely just like `absoluteOf`.
+ */
+export function absPositionsOf(model: Pick<Model, 'nodes'>, layout: Model['layout']): Map<string, Point> {
+  const byId = new Map<string, ModelNode>()
+  for (const node of model.nodes) byId.set(node.id, node)
+  const resolved = new Map<string, Point>()
+  const visiting = new Set<string>()
+
+  const resolve = (id: string): Point => {
+    const cached = resolved.get(id)
+    if (cached) return cached
+    if (visiting.has(id)) return { x: 0, y: 0 }
+    visiting.add(id)
+    const own = layout[id]
+    const parentId = byId.get(id)?.parent
+    const parent = parentId && byId.has(parentId) ? resolve(parentId) : { x: 0, y: 0 }
+    const point = { x: (own?.x ?? 0) + parent.x, y: (own?.y ?? 0) + parent.y }
+    visiting.delete(id)
+    resolved.set(id, point)
+    return point
+  }
+
+  for (const node of model.nodes) resolve(node.id)
+  return resolved
 }
 
 /** Where a block sits on the canvas, counting in the groups it is inside. */
