@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.18.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.17.1...sruja-v0.18.0) (2026-12-29)
+
+
+### Features
+
+* **canvas:** connect by asking which block; accept a drop anywhere on a block ([#1227](https://github.com/sruja-ai/sruja/issues/1227)) ([901b88d](https://github.com/sruja-ai/sruja/commit/901b88de7e5495136e662920bafc7e50498fa4a8))
+* **canvas:** inspect direct connections from a focused block ([#1215](https://github.com/sruja-ai/sruja/issues/1215)) ([4660a14](https://github.com/sruja-ai/sruja/commit/4660a14fde23655003a04725ccd7479eb37c1bf2))
+* **canvas:** name blocks before placing them and choose a type later ([#1250](https://github.com/sruja-ai/sruja/issues/1250)) ([c09b0ef](https://github.com/sruja-ai/sruja/commit/c09b0ef0a2f6a05f0173df507ff6b29e149bd453))
+* **model:** preview direct database access against an accepted decision ([#1214](https://github.com/sruja-ai/sruja/issues/1214)) ([bbe1ca3](https://github.com/sruja-ai/sruja/commit/bbe1ca363ef09a92db48df2d73891afc1c5e9218))
+* **share:** add people inline in Share and show who has access ([#1207](https://github.com/sruja-ai/sruja/issues/1207)) ([9a8d6e4](https://github.com/sruja-ai/sruja/commit/9a8d6e4fed717ea8854f7f5917c4d96fc8693e4a))
+
+
+### Bug Fixes
+
+* **a11y:** make QuickAdd results selectable without nested buttons ([#1226](https://github.com/sruja-ai/sruja/issues/1226)) ([b6826e4](https://github.com/sruja-ai/sruja/commit/b6826e48db38c9a40d110fc6956689e27d9dc969))
+* **canvas:** keep nested headers and band labels clear at low zoom ([#1205](https://github.com/sruja-ai/sruja/issues/1205)) ([32f84f4](https://github.com/sruja-ai/sruja/commit/32f84f40ba101105ef6d78cec52ce44a2b445297)), refs [#974](https://github.com/sruja-ai/sruja/issues/974)
+* **canvas:** make a drawing's first fit one move, with its top clear of the head of the canvas ([#1212](https://github.com/sruja-ai/sruja/issues/1212)) ([6002c64](https://github.com/sruja-ai/sruja/commit/6002c64a071e7e65123f2de177fdba7b39448713)), refs [#974](https://github.com/sruja-ai/sruja/issues/974)
+* **cli:** bundle locked dependencies and verify offline installs ([#1236](https://github.com/sruja-ai/sruja/issues/1236)) ([40691c3](https://github.com/sruja-ai/sruja/commit/40691c325f63147f16e6689028c31efb93fc0bc9))
+* **cli:** disclose unread project links in architecture context ([#1209](https://github.com/sruja-ai/sruja/issues/1209)) ([61df402](https://github.com/sruja-ai/sruja/commit/61df4027269fd0d90b8356a89ca3d2cb140f0f14)), refs [#1130](https://github.com/sruja-ai/sruja/issues/1130)
+* **history:** flag layout and comment changes in full timeline revisions ([#1210](https://github.com/sruja-ai/sruja/issues/1210)) ([ba2c6eb](https://github.com/sruja-ai/sruja/commit/ba2c6eb247da723dc8e62f6dcdf135208e2c5fcf))
+* **import:** skip empty normalized block names in Backstage matching ([#1235](https://github.com/sruja-ai/sruja/issues/1235)) ([4c853f4](https://github.com/sruja-ai/sruja/commit/4c853f44108baf0b18777713fbb31074981761b3))
+* **more:** call the theme section Theme rather than View ([61e0c54](https://github.com/sruja-ai/sruja/commit/61e0c54e06fba0db42ab657cf7bfba081df6faa8))
+* **player:** say "1 step" for a scenario with a single step ([#1237](https://github.com/sruja-ai/sruja/issues/1237)) ([5dabc4d](https://github.com/sruja-ai/sruja/commit/5dabc4df32e8296fc5646cb354660f9194ec7c55))
+* **review:** guide the first connection and label selected endpoints on phones ([#1252](https://github.com/sruja-ai/sruja/issues/1252)) ([473e65f](https://github.com/sruja-ai/sruja/commit/473e65f5eebe23658eebe80b00806cb42a8a3526))
+* **review:** reveal phone diagram jumps and clarify retry guidance ([#1253](https://github.com/sruja-ai/sruja/issues/1253)) ([d61e483](https://github.com/sruja-ai/sruja/commit/d61e483ff5668ab4b40b6cedc8a208bc9e74ac64))
+* **server:** bound the dependants query to live links ([#1242](https://github.com/sruja-ai/sruja/issues/1242)) ([e33abb3](https://github.com/sruja-ai/sruja/commit/e33abb3cc792a078b7c178e2d7bbbcb1993ec484))
+* **server:** bound Turnstile check with timeout and optional hostname match ([#1241](https://github.com/sruja-ai/sruja/issues/1241)) ([2585dcc](https://github.com/sruja-ai/sruja/commit/2585dcc1fc4e009cf5aa17d58e67bc0c56853a21))
+* **skill:** never report a successful MCP capability probe without running it ([#1243](https://github.com/sruja-ai/sruja/issues/1243)) ([e8f3fad](https://github.com/sruja-ai/sruja/commit/e8f3fad867d9b7410eddc4b900aba26a2a913d59))
+
 ## [0.17.1](https://github.com/sruja-ai/sruja/compare/sruja-v0.17.0...sruja-v0.17.1) (2026-12-28)
 
 
