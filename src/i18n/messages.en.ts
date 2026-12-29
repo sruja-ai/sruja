@@ -30,6 +30,8 @@ export const enMessages = {
   'quickAdd.newBlock': 'Name a new block',
   'quickAdd.name': 'Block name',
   'quickAdd.example': 'e.g. Payments',
+  'quickAdd.possibleTypes': 'Possible types',
+  'quickAdd.useType': 'Use {type}',
   'quickAdd.chooseType': 'Type (optional)',
   'quickAdd.add': 'Add',
   'quickAdd.shortSystemName': 'System',
