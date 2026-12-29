@@ -136,7 +136,7 @@ export type EdgeAnchor = { side: AnchorSide; offset?: number }
 export type EdgeLayout = {
   from?: EdgeAnchor
   to?: EdgeAnchor
-  /** Points the connection passes through between its two ends, in canvas units. */
+  /** Points the connection runs through between its two ends, in canvas units. */
   waypoints?: { x: number; y: number }[]
   /** Normalized distance (0..1) along the connection path where the label sits. */
   labelAt?: number

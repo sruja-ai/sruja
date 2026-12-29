@@ -105,7 +105,7 @@ function regionOfIndex(byId: ReadonlyMap<string, ModelNode>, id: string): ModelN
 }
 
 /**
- * Computes world coordinates for every node in one memoized O(n) pass.
+ * Computes world coordinates for every node in one memoized O(n) walk.
  * Handles missing parents and cycles safely just like `absoluteOf`.
  */
 export function absPositionsOf(model: Pick<Model, 'nodes'>, layout: Model['layout']): Map<string, Point> {

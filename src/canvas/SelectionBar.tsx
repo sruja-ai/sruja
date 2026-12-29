@@ -113,18 +113,18 @@ export function SelectionBar() {
         )}
         <span className="selection-bar__divider" />
         <IconButton label="Edit label" shortcut="F2" onClick={() => useUi.getState().setRenamingEdge(edgeId)}>
-          <Pencil size={15} />
+          <Pencil size={16} />
         </IconButton>
         <IconButton label="Swap direction" onClick={() => useDiagram.getState().updateEdge(edgeId, { from: edge.to, to: edge.from })}>
-          <ArrowLeftRight size={15} />
+          <ArrowLeftRight size={16} />
         </IconButton>
         {hasManualRoute && (
           <IconButton label="Reset route to automatic" onClick={() => useDiagram.getState().setEdgeLayout(edgeId, null)}>
-            <RotateCcw size={15} />
+            <RotateCcw size={16} />
           </IconButton>
         )}
         <IconButton label="Delete connection" shortcut="Del" onClick={() => requestRemoval([], [edgeId])}>
-          <Trash2 size={15} />
+          <Trash2 size={16} />
         </IconButton>
       </div>
     )

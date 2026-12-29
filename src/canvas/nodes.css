@@ -1123,13 +1123,13 @@ button.block__badge {
 .link__label-input {
   min-width: 128px;
   max-width: 260px;
-  padding: 4px 10px;
+  padding: var(--space-4) var(--space-10);
   border-radius: 999px;
   border: 2px solid var(--accent);
   background: var(--panel);
   color: var(--ink-900);
   font-family: inherit;
-  font-size: var(--text-link);
+  font-size: var(--text-link-words);
   font-weight: var(--weight-medium);
   text-align: center;
   box-shadow: var(--shadow-m);

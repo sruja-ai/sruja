@@ -412,7 +412,7 @@
   height: 100%;
   overflow: visible;
   pointer-events: none;
-  z-index: 15;
+  z-index: var(--z-floating-panel);
 }
 
 .snap-guide {
@@ -453,13 +453,13 @@
 }
 
 .canvas:has(.selection-bar) .canvas-fitall {
-  bottom: calc(var(--space-20) + 52px);
+  bottom: calc(var(--space-20) + var(--space-48) + var(--space-4));
 }
 
 .selection-bar__group {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--space-2);
 }
 
 .selection-bar__pill {
@@ -473,7 +473,7 @@
   background: transparent;
   color: var(--ink-700);
   font-family: inherit;
-  font-size: var(--text-label);
+  font-size: var(--text-s);
   font-weight: var(--weight-medium);
   cursor: pointer;
   white-space: nowrap;
@@ -481,7 +481,7 @@
 }
 
 .selection-bar__pill:hover {
-  background: var(--hover);
+  background: var(--panel-quiet);
   color: var(--ink-900);
 }
 

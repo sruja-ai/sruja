@@ -135,7 +135,7 @@ export function moveBlocks(model: Model, moves: readonly Move[]): Model {
   }
   const moved: Model = { ...model, layout }
   if (!model.edgeLayout || movedSet.size === 0) return moved
-  // Memoized O(n) world-coordinate passes keep deeply nested groups fast.
+  // Memoized O(n) world-coordinate walks keep deeply nested groups fast.
   const beforeAbs = absPositionsOf(model, model.layout)
   const afterAbs = absPositionsOf(moved, layout)
   const deltas = new Map<string, { dx: number; dy: number }>()
