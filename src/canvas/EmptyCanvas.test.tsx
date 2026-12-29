@@ -4,11 +4,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StoredDiagram } from '../io/storage.ts'
 import { installCatalog } from '../i18n/catalog.ts'
 import { esMessages } from '../i18n/messages.es.ts'
+import { WALKTHROUGH_OFFER } from '../panels/walkthrough.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
 import { BUNDLED_SAMPLES } from '../state/examples.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useLocale } from '../i18n/localeStore.ts'
 import { useUi } from '../state/ui.ts'
+import { useWalkthrough } from '../state/walkthrough.ts'
 import { model, node } from '../testing/fixtures.ts'
 
 // The empty canvas offers to open an example and to drop in a piece, which need a view to move. Nothing here has one.
@@ -51,22 +53,41 @@ describe('the empty canvas', () => {
   beforeEach(async () => {
     useDiagram.setState(createInitialState(), true)
     await useDiagram.getState().open(model([]))
-    useUi.setState({ paletteOpen: true })
+    useUi.setState({ paletteOpen: true, tips: false })
+    useWalkthrough.setState({ sampleRefused: false })
     useDiagramStorage(storage)
     useDiagrams.setState(createDiagramsState(), true)
     keepSystem()
   })
 
-  it('offers four first actions and keeps the rest behind a closed disclosure', () => {
+  it('puts Add a block first, then describe, import and the sample route, and keeps the rest behind a closed disclosure', () => {
+    useUi.setState({ tips: true })
     const [start, more] = draw().split('<details class="canvas-empty__more">')
-    expect(start?.match(/<button /g)).toHaveLength(4)
-    expect(start).toContain('Orders example')
-    expect(start).toContain('Describe your system')
-    expect(start).toContain('Add a block')
-    expect(start).toContain('Import existing system')
+    expect(start?.match(/<button /g)).toHaveLength(5)
+    const order = ['Add a block', 'Describe your system', 'Import existing system', 'Take the walkthrough', 'Orders example']
+    const positions = order.map(name => start?.indexOf(name) ?? -1)
+    expect(positions.every(position => position >= 0)).toBe(true)
+    expect(positions).toEqual([...positions].sort((a, b) => a - b))
+    expect(start?.match(/button--primary/g)).toHaveLength(1)
+    expect(start).toContain('id="empty-add-block"')
+    expect(start).toContain('id="empty-import"')
+    expect(start).toContain(WALKTHROUGH_OFFER)
+    expect(start).not.toContain('Not now')
     expect(more).toContain('<summary>More ways to start</summary>')
     expect(more).not.toContain('Describe your system')
     expect(more).not.toContain('Show diagrams')
+  })
+
+  it('offers the guided walkthrough on the first screen only while the offer is on show, and never beside a refusal the bar already explains', () => {
+    useUi.setState({ tips: false })
+    expect(draw()).not.toContain('Take the walkthrough')
+    expect(draw()).toContain('Orders example')
+
+    useUi.setState({ tips: true })
+    expect(draw()).toContain('Take the walkthrough')
+
+    useWalkthrough.setState({ sampleRefused: true })
+    expect(draw()).not.toContain('Take the walkthrough')
   })
 
   it('says the first screen in Spanish when the language is, and keeps the samples as written', () => {

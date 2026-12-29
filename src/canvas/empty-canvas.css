@@ -88,6 +88,29 @@
   gap: var(--space-8);
 }
 
+/* The sample route: one quiet line, then the guided walkthrough beside the same sample unguided. */
+.canvas-empty__sample-route {
+  margin-top: var(--space-20);
+  display: grid;
+  justify-items: center;
+  gap: var(--space-8);
+}
+
+.canvas-empty__sample-caption {
+  margin: 0;
+  max-width: 60ch;
+  font-size: var(--text-m);
+  line-height: var(--leading-body);
+  color: var(--ink-700);
+}
+
+.canvas-empty__sample-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-8);
+}
+
 .canvas-empty__more {
   margin-top: var(--space-12);
 }
@@ -147,11 +170,13 @@
 @container (height < 300px) {
   .canvas-empty__art,
   .canvas-empty__title,
-  .canvas-empty__text {
+  .canvas-empty__text,
+  .canvas-empty__sample-caption {
     display: none;
   }
 
-  .canvas-empty__more {
+  .canvas-empty__more,
+  .canvas-empty__sample-route {
     margin-top: var(--space-4);
   }
 }
@@ -174,7 +199,7 @@
   }
 }
 
-/* The start screen already includes Add. Its floating shortcut can cover Try a review. */
+/* The start screen already includes Add. Its floating shortcut can cover the sample route. */
 @media (width < 900px) and (height < 500px) {
   .canvas:has(.canvas-empty) .canvas-add {
     display: none;
