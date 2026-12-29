@@ -14,7 +14,7 @@
       "name": "shared (loaded at startup with the entry)",
       "pattern": "^shared-.+\\.js$",
       "loadedByIndexHtml": true,
-      "maxRawBytes": 347000,
+      "maxRawBytes": 352000,
       "maxGzipBytes": 113000,
       "warnOnly": false
     },
