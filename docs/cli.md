@@ -17,17 +17,54 @@ and excluded. Agent plugins still require Node 26+. Older archives may require N
 as well. Check the archive with `tar -xOf sruja-cli-<version>.tgz package/package.json`
 and look for `engines.node`.
 
-Releases after 0.14.0 include the package as `sruja-cli-<version>.tgz`, with signed build provenance in
-`sruja-cli-<version>.tgz.intoto.jsonl`. It is not on the npm registry. Download the package from
-[Releases](https://github.com/sruja-ai/sruja/releases), check that this repository built it, then install it:
+### Signed download
+
+For a first review, use the [release archive](https://github.com/sruja-ai/sruja/releases).
+This path needs no package registry account or package token. With GitHub CLI signed in,
+run the following in a POSIX shell to verify the archive before installing it.
 
 ```sh
-gh attestation verify sruja-cli-<version>.tgz --repo sruja-ai/sruja \
-  --signer-workflow sruja-ai/sruja/.github/workflows/release-cli.yml \
-  --source-ref refs/tags/sruja-v<version> &&
-  npm install --global --ignore-scripts ./sruja-cli-<version>.tgz
+(
+  set -e
+  repo=sruja-ai/sruja
+  tag=$(gh release view --repo "$repo" --json tagName --jq .tagName)
+  file="sruja-cli-${tag#sruja-v}.tgz"
+  cd "$(mktemp -d)"
+  gh release download "$tag" --repo "$repo" --pattern "$file"
+  gh attestation verify "$file" --repo "$repo" \
+    --signer-workflow "$repo/.github/workflows/release-cli.yml" --source-ref "refs/tags/$tag"
+  npm install --global --ignore-scripts "./$file"
+  sruja --help
+)
+```
+
+### GitHub Packages
+
+Starting with the first stable release published to [GitHub Packages](https://github.com/orgs/sruja-ai/packages),
+the same archive is available as `@sruja-ai/cli`. Version 0.18.0 is download-only.
+Use the signed download above if you cannot see the package.
+
+For registry installs, use your GitHub username and a [classic GitHub token with
+`read:packages`](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-npm-registry)
+as the password when prompted. No npmjs account is needed. This routes only the
+`@sruja-ai` scope to GitHub. Keep the token out of project files.
+
+```sh
+npm login --scope=@sruja-ai --auth-type=legacy --registry=https://npm.pkg.github.com
+npm install --global --ignore-scripts @sruja-ai/cli@latest
 sruja --help
 ```
+
+For a repeatable install, replace `latest` with the exact version shown on GitHub Packages.
+Remove it with `npm uninstall --global @sruja-ai/cli`.
+
+**Maintainers.** The tagged Release CLI workflow publishes the signed archive with
+its built-in GitHub token. The root project stays private. GitHub initially creates
+private packages. After first publication, review access and set the package visibility
+to public for external developers. Registry downloads still require authentication.
+If publication fails, check organization package permissions and rerun the workflow
+on the same latest stable tag. It compares existing bytes and never replaces a version.
+If the bytes differ, investigate the mismatch and release a corrected version under a new tag.
 
 ## Try a review without cloning the repository
 
@@ -696,7 +733,7 @@ what it cannot protect against.
 The local CLI archive includes the [Sruja skill](../skills/sruja/SKILL.md) and its capability probe. Installing the CLI leaves your agent settings alone. After the clean install below, use the same shell and run these commands from the checkout.
 
 ```sh
-skill="$sandbox/node_modules/@sruja/cli/skills/sruja"
+skill="$sandbox/node_modules/@sruja-ai/cli/skills/sruja"
 export PATH="$sandbox/node_modules/.bin:$PATH"
 node "$skill/scripts/capabilities.mjs" --allow examples --require review_open --require review_preview
 ```
