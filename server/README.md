@@ -233,17 +233,22 @@ left out before Firestore deletes it. A link records the first 300 different sys
 An id can be used again. A system that points here counts only if it was published after this link was made. If the
 link was made again under its id, publish the systems that point at it again.
 
-The query has no limit, so ended links cannot hide live ones. It reads one document for each listed link that points at the system,
-including expired ones until the TTL policy deletes them. Firestore indexes the array by itself: there is no index or TTL
-policy to add. It would fail if someone exempted `shares.dependsOn` from indexing.
+The query asks only for live links: `dependsOn` contains the system and `expiresAt` is later than now. Firestore needs a
+composite index on `shares` with `dependsOn` array-contains and `expiresAt` ascending; `setup.sh` creates it, and
+`docs/sharing-deploy.md` names it. The query has no limit, so ended links cannot hide live ones. It would fail if
+someone exempted `shares.dependsOn` or `shares.expiresAt` from indexing. Expired links need no TTL cleanup before they
+are left out.
 
-A directory holds 200 live links, so a system has 199 live dependants at most. The answer then costs about 201 document
-reads: one for the system, 199 for the query and one for the rate limit. The first time a named reader sees a restricted link, tying the grant to their account takes one more read and one write for that link.
+A directory holds 200 live links, so a system has 199 live dependants at most. The query reads at most 200 live
+documents, and the answer then costs about 201 document reads: one for the system, 199 for the query and one for the
+rate limit. The first time a named reader sees a restricted link, tying the grant to their account takes one more read and one write for that link.
 
 #### Turning dependants on
 
 Off until the service environment has `DEPENDANTS=true`. Until then nothing is recorded, and the route returns the same 404 `unknown` as a path that does not
-exist. Turn it on in a later change, once this version, or a later one, serves all traffic. No setup or migration is needed.
+exist. Turn it on in a later change, once this version, or a later one, serves all traffic. Make sure `server/infra/setup.sh`
+has created the composite index on `shares` (`dependsOn` array-contains, `expiresAt` ascending) and that it is `READY`
+(`gcloud firestore indexes composite list --collection-group=shares`); no data migration is needed.
 A link listed before that is recorded at its next publish, or when it is unlisted and listed again. Until then it is missing from the answer.
 
 Turning it off, or rolling back to an earlier version, is safe. A publish then removes what was recorded, and an unlisted
@@ -416,8 +421,9 @@ After that, do not roll back past the version that added feedback. Turn writing 
 Both keep the threads that exist.
 
 The setup script enables TTL on `versions.expiresAt`, `watchers.expiresAt`, `hooks.expiresAt`,
-`threads.expiresAt`, `reviews.expiresAt` and `waiting.expiresAt`. The script also creates the index on `watchers.uid` used to list watched links and
-the one on `reviews.waitingFor` used to list what waits for a reviewer. Neither feedback nor reviews need a migration. For an existing project, verify the TTL policies and indexes separately.
+`threads.expiresAt`, `reviews.expiresAt` and `waiting.expiresAt`. The script also creates the index on `watchers.uid` used to list watched links, the
+one on `reviews.waitingFor` used to list what waits for a reviewer, and the composite index on `shares` (`dependsOn`
+array-contains, `expiresAt` ascending) used by `GET /s/<name>/dependants`. Neither feedback nor reviews need a migration. For an existing project, verify the TTL policies and indexes separately.
 
 ### Notices of a discussion
 

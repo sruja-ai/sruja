@@ -416,14 +416,19 @@ describe('searching the directory', () => {
       ...collection(name),
       select: (...fields) => ({
         ...collection(name).select(...fields),
-        where: (...asked) => ({
-          async get() {
-            const found = await collection(name).select(...fields).where(...asked).get()
-            reads += 1
-            if (reads === 1) await held
-            return found
-          },
-        }),
+        where: (...asked) => {
+          const found = collection(name).select(...fields).where(...asked)
+          return {
+            ...found,
+            where: found.where.bind(found),
+            async get() {
+              const result = await found.get()
+              reads += 1
+              if (reads === 1) await held
+              return result
+            },
+          }
+        },
       }),
     })
 
