@@ -20,7 +20,7 @@
 
 ![Sruja highlights the Orders to Payments connection. Changing Retries from 2 to 0 clears the stacked retries question.](docs/images/review-demo.gif)
 
-Paste a Mermaid flowchart, **import a file** you already have, or choose **Try a review** for the **Orders system example** shown here.
+Paste a Mermaid flowchart, **import a file** you already have, or choose **Orders example** for the **Orders system example** shown here.
 Select a question in **Review** to find the block or connection it concerns. Change a setting and the review updates as you draw.
 
 ## What is Sruja?
@@ -50,7 +50,7 @@ That is an upper bound on calls, not a count of successful charges.
 
 ![Checkout incident in Sruja. The review explains how retries multiply across Checkout, Orders and Payments. The ledger has a separate ownership warning.](docs/images/checkout-incident.png)
 
-This incident is its own diagram, not the one **Try a review** opens. The walkthrough in
+This incident is its own diagram, not the one **Orders example** opens. The walkthrough in
 [docs/retry-walkthrough.md](docs/retry-walkthrough.md) follows a third, `checkout-retries.json`. The raw file is
 [docs/examples/checkout-incident.json](docs/examples/checkout-incident.json).
 
@@ -64,7 +64,7 @@ Draw a small system and see what the review asks about it. Each row is the short
 
 | To | Do this |
 | --- | --- |
-| Start from an example or import your own system | **Import existing system** for a file you already have, or choose **Try a review** for the Orders example. [Full steps](docs/guide.md#getting-started). |
+| Start from an example or import your own system | **Import existing system** for a file you already have, or choose **Orders example** for the Orders example. [Full steps](docs/guide.md#getting-started). |
 | Add a block | Drag it from the left panel, click it, or type on the canvas to search. To add one joined to another, take it from **Likely next**. |
 | Connect two blocks | Drag from the dot on a block's right edge onto the other block, or press `Shift+L` and click each. [Keyboard-only path](docs/guide.md#getting-started). |
 | Change a block | Click it. Its properties open on the right. |
