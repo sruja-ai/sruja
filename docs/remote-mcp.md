@@ -1,10 +1,14 @@
-# Connect Codex or Claude Code to a published diagram
+# Draw in Sruja from Claude or Codex
 
-Start at [MCP connections](https://app.sruja.ai/?mcp=1). Copy the command for your tool.
-You need a published team link that you own. If your diagram lives only on your computer,
-use [the local MCP server](cli.md#mcp-server) to keep it there.
+Connect to [Sruja’s hosted MCP service](https://app.sruja.ai/?mcp=1) without installing Sruja. Use a **temporary session** to try a new design without an email address. Sign in for longer-lived private drafts or to work from an approved diagram. Your AI client controls which source files it can inspect.
 
 ## Set up the tool
+
+For [Claude on the web](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp), add a custom connector named Sruja with the remote address below. Use OAuth and automatic client registration. Choose Connect to open Sruja in the browser.
+
+```text
+https://sruja-share-ksharmhuhq-el.a.run.app/mcp
+```
 
 For [Codex](https://developers.openai.com/codex/mcp), run the following in a terminal.
 If the first command already opens the browser, finish there. Use the second command to reconnect.
@@ -25,7 +29,21 @@ If you already use `sruja` for a local connection, choose another name such as `
 in these commands. Your tool handles its own model and billing. Sruja never receives the tool's
 account credentials.
 
-## Choose what to share
+## Draw without a Sruja account
+
+1. Start the connection in the AI client. Only continue if you started the request and recognize the callback. Under **Temporary session**, choose **Verify with Cloudflare**, then **Start a temporary session**. The option requires a configured human check and a client requesting draft access.
+2. Ask the assistant to “Use Sruja to draw checkout, an order queue and a receipt worker. Add two reliability questions and give me the preview link.”
+3. Open the returned link in the same browser profile that completed the check. Choose **Open in Sruja** to keep an editable copy in the local library. Review it before sharing. A different browser, private window or embedded viewer may not have the temporary key. Reopen the link in the original browser in that case.
+
+The temporary session allows **three new drafts in 15 minutes**. It cannot read team diagrams or publish. No key needs to be pasted. The AI client holds the OAuth token. A separate random key in this browser’s local storage opens the previews. URLs contain only a draft ID. Use sample data. Sruja processes and temporarily stores the draft, and the AI client may retain the conversation.
+
+Choose **End session** in [MCP connections](https://app.sruja.ai/?mcp=1) to disable the token and preview links early. Expiry also ends access. Copies you chose to keep remain in the browser. A [local example](https://app.sruja.ai/?mcp=1#try) works without a connected client. Where WebMCP is available, you can invite a browser agent to send one preview without reading your library.
+
+## Use an account
+
+Choose **Create private drafts** to enable `draw_diagram`. Leave the link selector empty to give the tool no read access. Each draft opens for the same signed-in owner for 24 hours. The limit is 20 drafts per account per UTC hour. Disconnecting stops new requests. Existing draft links remain available until they expire. Open a copy to edit, then choose the audience and request human review in Sruja. No tool publishes, approves or changes an existing diagram.
+
+### Include one published diagram
 
 1. Only approve a request you started. Check the callback address in the browser. A local callback
    alone cannot prove which program made the request.
@@ -36,7 +54,7 @@ account credentials.
 
 The tool receives the diagram name, block IDs, names and types, and connection IDs, endpoints
 and labels. Treat those fields as visible to the tool and its model provider. Notes, properties,
-other diagrams, encrypted links and local drafts stay out. There are no write tools. Review the
+other diagrams, encrypted links and local drafts stay out. Reading a published version does not grant draft creation. Review the
 answer against the diagram, especially if someone else contributed labels or names.
 
 [Disconnect](https://app.sruja.ai/?mcp=1) to end access. Data the tool has already seen may remain
@@ -50,9 +68,11 @@ The share service uses [MCP authorization](https://modelcontextprotocol.io/speci
 and stateless Streamable HTTP. A public client registers a single exact callback. The service
 accepts loopback callbacks on explicit ports and the hosted Claude callback. It never fetches
 a client metadata URL. Code exchange requires S256 PKCE, the registered client and callback,
-and the exact resource URL. Only the diagram:read scope is available.
+and the exact resource URL. The supported scopes are `diagram:read` and `draft:create`. The returned access token is limited to the capabilities selected at consent. Existing read-only grants remain read-only.
 
-The owner approves through a separate Firebase-authenticated page. Each account has one document
+Temporary sessions require server-side Turnstile verification with the editor hostname and `mcp_temporary` action. The registration, authorization and tool endpoints have per-address limits. A failed limiter refuses MCP requests. Draft saves check the current grant and quota in a transaction and deduplicate repeated identical calls. Requests with draft access are capped at 192 KiB. Other OAuth and read requests are capped at 16 KiB. Temporary drafts and signed-in drafts live in `mcp/drafts/waiting`. The service checks access deadlines on each retrieval. TTL cleanup is asynchronous. Never rely on application limits alone for volumetric traffic protection.
+
+Signed-in owners approve through a Firebase-authenticated page. Each account has one document
 under `mcp/grants/waiting`, isolated from notices. The existing Firestore collection group TTL on
 `waiting.expiresAt` removes expired records asynchronously. Authorization checks timestamps even
 before cleanup. A pending record holds a code digest for up to 60 seconds. A transaction replaces

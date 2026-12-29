@@ -118,3 +118,28 @@
     border: 0;
   }
 }
+
+.mcp-page textarea {
+  width: 100%;
+  padding: var(--space-12);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-s);
+  background: var(--panel-quiet);
+  color: var(--ink-900);
+  font: var(--text-m) / var(--leading-body) var(--font-mono);
+  resize: vertical;
+}
+
+.mcp-page .draft-preview {
+  display: block;
+  width: 100%;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--line);
+}
+
+.mcp-page input[type='checkbox'] {
+  width: 1.1em;
+  height: 1.1em;
+  vertical-align: middle;
+  accent-color: var(--accent);
+}

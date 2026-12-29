@@ -1,0 +1,146 @@
+import { temporaryPreview } from './temporary.ts'
+import { browserDraftApi, inviteDraft } from './browserDraft.ts'
+import { useEffect, useState } from 'react'
+import { coloursOf } from '../io/exportFile.ts'
+import { svgOf } from '../io/exports.ts'
+import { validDraft, type HostedDraft } from '../io/hostedDraft.ts'
+import { buildDraft } from '../model/draft.ts'
+import { core } from '../packs/core/manifest.ts'
+import { firebaseAuth, ownerOf, type SignedIn } from '../io/firebaseAuth.ts'
+import { SignInButtons } from '../panels/SignInButtons.tsx'
+import { requestsFor, SignInNeeded } from './request.ts'
+
+export type OpenDraft = (draft: { title: string; model: ReturnType<typeof buildDraft> }) => void
+
+const example: HostedDraft = {
+  title: 'Order receipts',
+  proposal: 'Queue receipts so a slow email provider cannot delay checkout.',
+  questions: ['How do we prevent duplicate receipts?'],
+  blocks: [
+    { id: 'orders', type: 'service', name: 'Orders' },
+    { id: 'events', type: 'queue', name: 'Order events' },
+    { id: 'worker', type: 'job', name: 'Email worker' },
+  ],
+  connections: [
+    { from: 'orders', to: 'events', interaction: 'sends', label: 'Order placed' },
+    { from: 'events', to: 'worker', interaction: 'takes', label: 'Send receipt' },
+  ],
+}
+
+const prompt = 'Draft the architecture I describe as one JSON object for Sruja. Return JSON only. Use this example shape, replacing the content. Use up to 40 blocks with short unique letter-first IDs, 80 connections between different IDs and 5 questions. Use types service, client, user, database, cache, queue, job or externalSystem. Omit interaction if uncertain. No secrets or personal data.\n' + JSON.stringify(example) + '\nMy system: '
+
+function parseGuest(text: string): HostedDraft | null {
+  if (text.length > 16384) return null
+  try {
+    const draft: unknown = JSON.parse(text.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, '$1'))
+    return validDraft(draft) ? draft : null
+  } catch {
+    return null
+  }
+}
+
+function Preview({ draft, open }: { draft: HostedDraft; open: OpenDraft }) {
+  const model = buildDraft(draft)
+  const svg = svgOf(model, [core], { look: 'light', scale: 1 }, coloursOf('light'))
+  return <section>
+    <h2>{draft.title}</h2>
+    <p>{draft.proposal}</p>
+    <img className="draft-preview" alt={draft.blocks.map(b => b.name).join(', ')} src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)} />
+    <p>This AI draft needs review. Opening it adds a new system to this browser’s library. Nothing is published.</p>
+    <button type="button" className="button button--primary" onClick={() => open({ title: draft.title, model })}>Open in Sruja</button>
+  </section>
+}
+
+export function SampleDraft({ open }: { open: OpenDraft }) {
+  const [text, setText] = useState('')
+  const [copied, setCopied] = useState(false)
+  const [manual, setManual] = useState(false)
+  const [invitation, setInvitation] = useState<AbortController>()
+  const [failed, setFailed] = useState(false)
+  const api = browserDraftApi()
+  useEffect(() => {
+    if (!invitation || !api) return
+    const stop = () => { invitation.abort(); setInvitation(undefined) }
+    window.addEventListener('pagehide', stop)
+    void inviteDraft(api, invitation, value => {
+      setText(JSON.stringify(value))
+      stop()
+    }).catch(() => {
+      if (!invitation.signal.aborted) { setFailed(true); stop() }
+    })
+    return () => { window.removeEventListener('pagehide', stop); invitation.abort() }
+  }, [api, invitation])
+  const draft = parseGuest(text)
+  return <>
+    <h1>Try an AI draft</h1>
+    <p>Preview a design without signing in. Try the order receipt example or use a browser agent that supports WebMCP.</p>
+    {api && !failed && <button type="button" className="button button--primary" onClick={() => setInvitation(invitation ? undefined : new AbortController())}>
+      {invitation ? 'Stop waiting for a draft' : 'Allow one browser agent draft'}
+    </button>}
+    {invitation && <p role="status">Ask your browser agent to draw a system in Sruja. It can send one preview and cannot read your library.</p>}
+    {failed && <p role="alert">Browser agent unavailable. Try the sample below.</p>}
+    <div className="mcp-actions">
+      <button type="button" className="button" onClick={() => setText(JSON.stringify(example, null, 2))}>Use sample</button>
+    </div>
+    <details>
+      <summary>Use a prompt in Claude or Codex</summary>
+      <p>Copy this prompt, add your description and paste the JSON reply below. Keep secrets out of the chat.</p>
+      <button type="button" className="button" onClick={async () => {
+        try { await navigator.clipboard.writeText(prompt); setCopied(true) } catch { setManual(true) }
+      }}>{copied ? 'Prompt copied' : 'Copy prompt'}</button>
+    {manual && <textarea aria-label="Prompt to copy" readOnly value={prompt} onFocus={event => event.target.select()} />}
+    <label>AI reply<textarea rows={5} placeholder="Paste JSON here" value={text} onChange={event => setText(event.target.value)} /></label>
+    {text.trim() && !draft && <p role="alert">Check the JSON, block types and connection IDs against the sample. Keep the reply under 16,384 characters.</p>}
+    </details>
+    {draft && <Preview draft={draft} open={open} />}
+    <p>Sruja builds this preview in your browser. <a href="?mcp=1">Connect a tool for direct drafting</a></p>
+  </>
+}
+
+function LoadDraft({ user, id, open }: { user: SignedIn; id: string; open: OpenDraft }) {
+  const [draft, setDraft] = useState<HostedDraft>()
+  const [error, setError] = useState('')
+  const auth = firebaseAuth()
+  useEffect(() => {
+    const session = new AbortController()
+    void requestsFor(auth, user, session.signal).draft(id).then(value => {
+      if (!session.signal.aborted) setDraft(value)
+    }, reason => {
+      if (!session.signal.aborted) setError(reason instanceof SignInNeeded ? 'Sign in again to open this draft.' : 'This draft is unavailable. Check your account and connection. Draft links expire after 24 hours.')
+    })
+    return () => session.abort()
+  }, [user, auth, id])
+  return <>
+    <p>Signed in as <bdi>{user.email ?? user.uid}</bdi> <button className="link-button" type="button" onClick={() => void auth.signOut()}>Sign out</button></p>
+    {error ? <p role="alert">{error}</p> : draft ? <Preview draft={draft} open={value => {
+      if (ownerOf(auth.current()) === ownerOf(user)) open(value)
+    }} /> : <p role="status">Opening draft…</p>}
+  </>
+}
+
+export function PrivateDraft({ id, open }: { id: string; open: OpenDraft }) {
+  const auth = firebaseAuth()
+  const [user, setUser] = useState(() => auth.current())
+  useEffect(() => auth.whenChanged(setUser), [auth])
+  return <>
+    <h1>Review your private draft</h1>
+    {user ? <LoadDraft key={ownerOf(user)} user={user} id={id} open={open} />
+      : <><p>Sign in with the account you connected. Only you can open this draft.</p><SignInButtons /></>}
+  </>
+}
+
+export function TemporaryDraft({ id, open }: { id: string; open: OpenDraft }) {
+  const [draft, setDraft] = useState<HostedDraft>()
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let live = true
+    void temporaryPreview(id).then(value => { if (live) setDraft(value) }, () => { if (live) setFailed(true) })
+    return () => { live = false }
+  }, [id])
+  return <>
+    <h1>Review your temporary draft</h1>
+    {failed ? <p role="alert">This draft is unavailable. Open the original link in the browser profile that started the session, within 15 minutes.</p>
+      : draft ? <Preview draft={draft} open={open} /> : <p role="status">Opening draft…</p>}
+    <p><a href="?mcp=1">Manage session</a></p>
+  </>
+}

@@ -1,0 +1,61 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { shareServiceIs } from '../io/shareRequest.ts'
+import { activeTemporarySession, startTemporarySession, stopTemporarySession, temporaryPreview } from './temporary.ts'
+import { validDraft } from '../io/hostedDraft.ts'
+import { buildDraft } from '../model/draft.ts'
+
+const issuer = 'https://share.example'
+const callback = 'http://localhost:1234/callback'
+const approval = { state: 'state', callback, request: 'request' }
+const redirect = callback + '?' + new URLSearchParams({ code: 'code', state: 'state', iss: issuer })
+const key = 'k'.repeat(43)
+const draft = { title: 'Billing', proposal: 'Record invoices', blocks: [{ id: 'db', name: 'Invoices', type: 'database' }], connections: [] }
+
+afterEach(() => {
+  shareServiceIs(null)
+  vi.unstubAllGlobals()
+})
+
+function setup() {
+  shareServiceIs(issuer)
+  const store = new Map<string, string>()
+  vi.stubGlobal('localStorage', { getItem: store.get.bind(store), setItem: store.set.bind(store), removeItem: store.delete.bind(store) })
+  const fetch = vi.fn()
+  vi.stubGlobal('fetch', fetch)
+  return fetch
+}
+
+it('keeps the browser key separate from the OAuth redirect and refuses further reads after stop', async () => {
+  const fetch = setup()
+  fetch.mockResolvedValueOnce(Response.json({ redirect, key, until: Date.now() + 60000 }))
+    .mockResolvedValueOnce(Response.json({ draft })).mockResolvedValueOnce(Response.json({ ok: true }))
+  expect(await startTemporarySession(approval, 'proof')).toBe(redirect)
+  expect(await temporaryPreview('id')).toEqual(draft)
+  await stopTemporarySession()
+  expect(activeTemporarySession()).toBeNull()
+  await expect(temporaryPreview('id')).rejects.toThrow()
+  expect(fetch).toHaveBeenCalledTimes(3)
+  for (const [url, options] of fetch.mock.calls) {
+    expect(url).not.toContain(key)
+    expect(options).toMatchObject({ method: 'POST', redirect: 'error', cache: 'no-store', credentials: 'omit' })
+  }
+})
+
+it('does not save an expired key or one returned with a mismatched callback', async () => {
+  const fetch = setup()
+  for (const reply of [{ redirect, until: Date.now() - 1 }, { redirect: redirect + '&next=bad', until: Date.now() + 10000 }]) {
+    fetch.mockResolvedValueOnce(Response.json({ ...reply, key }))
+    await expect(startTemporarySession(approval, 'proof')).rejects.toThrow()
+    expect(activeTemporarySession()).toBeNull()
+  }
+})
+
+it('only admits small connected draft inputs without approval, access or publication fields', () => {
+  expect(validDraft(draft)).toBe(true)
+  expect(buildDraft(draft).nodes[0]?.evidence?.['']?.origin).toBe('generated')
+  for (const extra of [
+    { decisions: [] }, { owner: 'someone' }, { questions: Array(6).fill('why') },
+    { blocks: [...draft.blocks, ...draft.blocks] }, { connections: [{ from: 'db', to: 'unknown' }] },
+    { blocks: [{ ...draft.blocks[0], confirmedBy: 'someone' }] },
+  ]) expect(validDraft({ ...draft, ...extra })).toBe(false)
+})

@@ -1,3 +1,4 @@
+import { validDraft } from '../io/hostedDraft.ts'
 import { checkActive, withDeadline } from '../io/requestDeadline.ts'
 import { ownerOf, type AuthApi, type SignedIn } from '../io/firebaseAuth.ts'
 import { shareServiceAddress, sharingOn } from '../io/shareRequest.ts'
@@ -68,9 +69,15 @@ export function requestsFor(auth: AuthApi, user: SignedIn, signal: AbortSignal) 
         || !Array.isArray(result.diagrams)) throw new Error('Snapshot unavailable')
       return result
     },
-    async approve(approval: Approval, { link, version, createdAt, diagrams }: Snapshot, diagram: string) {
-      if (!diagram || !diagrams.some(item => item.id === diagram)) throw new Error('Choose a diagram')
-      const result = await request<{ redirect: string }>('approve', { request: approval.request, link, version, createdAt, diagram })
+    async draft(id: string) {
+      const { draft } = await request<{ draft: unknown }>('draft?id=' + encodeURIComponent(id))
+      if (!validDraft(draft)) throw new Error('Invalid draft')
+      return draft
+    },
+    async approve(approval: Approval, snapshot: Snapshot | undefined, diagram: string, drafts = false) {
+      const { link, version, createdAt, diagrams } = snapshot ?? { diagrams: [] }
+      if ((!snapshot && !drafts) || (snapshot && !diagrams.some(item => item.id === diagram))) throw new Error('Choose a diagram')
+      const result = await request<{ redirect: string }>('approve', { request: approval.request, ...(snapshot && { link, version, createdAt, diagram }), ...(drafts && { drafts }) })
       const url = approvedRedirect(approval, result.redirect, new URL(service).origin)
       if (!url) throw new Error('Unexpected destination')
       return url

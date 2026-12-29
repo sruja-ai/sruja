@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { VERSION_HEADER } from '../../../src/io/shareProtocol.ts'
 import { aFakeDb } from '../../test/shareDb.ts'
 import { answer, type Env } from '../service.ts'
@@ -192,5 +192,101 @@ describe('one diagram per browser grant', () => {
     env.UPLOADS = { limit: async ({ key }) => ({ success: key.startsWith('mcp:revoke:') }) }
     expect((await call('/mcp')).status).toBe(429)
     expect((await call('/mcp/revoke', {}, signed)).status).toBe(401)
+  })
+})
+
+const proposal = {
+  title: 'Orders', proposal: 'Keep each receipt.',
+  blocks: [{ id: 'api', type: 'service', name: 'Orders' }, { id: 'db', type: 'database', name: 'Ledger' }],
+  connections: [{ from: 'api', to: 'db', interaction: 'writes' }],
+}
+
+async function redeem(w: ReturnType<typeof world>, request: string, redirect: string) {
+  const code = new URL(redirect).searchParams.get('code')!
+  return w.call('/mcp/token', new URLSearchParams({
+    grant_type: 'authorization_code', code, code_verifier: verifier, client_id: new URLSearchParams(request).get('client_id')!,
+    redirect_uri: client, resource,
+  }).toString(), form)
+}
+
+describe('private hosted proposals', () => {
+  it('permits a new account to create but never read team data, deduplicates and checks the owner', async () => {
+    const w = world()
+    const { request } = await w.begin()
+    const approve = (raw: string) => w.call('/mcp/approve', { request: raw, drafts: true }, signed)
+    const limited = new URLSearchParams(request)
+    limited.set('scope', 'diagram:read')
+    expect((await approve(limited.toString())).status).toBe(400)
+    const issued = await redeem(w, request, (await approve(request)).body.redirect)
+    expect(issued.body.scope).toBe('draft:create')
+    const token = issued.body.access_token
+    const draw = (input: unknown) => w.read(token, 'tools/call', { name: 'draw_diagram', arguments: input })
+    expect((await w.read(token)).body.error.code).toBe(-32602)
+    expect((await draw({ ...proposal, confirmed: true })).body.result.isError).toBe(true)
+    const answer = (await draw(proposal)).body.result.content[0].text
+    expect((await draw(proposal)).body.result.content[0].text).toBe(answer)
+    const path = '/mcp/draft?id=' + answer.split('#draft=')[1]
+    expect((await w.call(path, undefined, { ...signed, Authorization: 'Bearer bob' })).status).toBe(404)
+    expect((await w.call(path, undefined, signed)).body.draft).toEqual(proposal)
+    await w.call('/mcp/revoke', {}, signed)
+    expect((await draw(proposal)).status).toBe(401)
+    expect((await w.call(path, undefined, signed)).status).toBe(200)
+    w.advance(86400000)
+    w.env.verifyFirebase = async uid => ({ uid, hd: 'example.org', signInProvider: 'google.com', authTime: start / 1000 + 86400 })
+    expect((await w.call(path, undefined, signed)).status).toBe(404)
+  })
+
+  it('keeps read-only grants read-only and requires a live snapshot for combined access', async () => {
+    const w = world()
+    const { exchange } = await w.pending()
+    const params = { name: 'draw_diagram', arguments: proposal }
+    expect((await w.read((await exchange()).body.access_token, 'tools/call', params)).body.error.code).toBe(-32602)
+    const { request, approve } = await w.begin()
+    const token = (await redeem(w, request, (await approve({ drafts: true })).body.redirect)).body.access_token
+    expect((await w.read(token, 'tools/list')).body.result.tools).toHaveLength(2)
+    expect((await w.read(token, 'tools/call', params)).body.result.content[0].text).toContain('#draft=')
+    await w.publish(1)
+    expect((await w.read(token, 'tools/call', params)).status).toBe(401)
+  })
+
+  it('requires Turnstile on the editor host and enforces one browser, expiry, quota and early revocation', async () => {
+    const w = world()
+    const { request } = await w.begin()
+    const origin = { Origin: editor }
+    const open = () => w.call('/mcp/temporary', { request, proof: 'test' }, origin)
+    expect((await open()).status).toBe(503)
+    w.env.TURNSTILE_SECRET_KEY = 'test'
+    w.env.TURNSTILE_SITE_KEY = 'test'
+    w.env.UPLOADS = { limit: async () => ({ success: true }) }
+    const proof = { success: true, hostname: 'app.sruja.ai', action: 'mcp_temporary' }
+    const verify = vi.spyOn(globalThis, 'fetch')
+    try {
+      for (const failure of [{ success: false }, { hostname: 'elsewhere.example' }, { action: 'share' }]) {
+        verify.mockResolvedValueOnce(Response.json({ ...proof, ...failure }))
+        expect((await open()).status).toBe(403)
+      }
+      for (const end of ['stop', 'expire']) {
+        verify.mockResolvedValueOnce(Response.json(proof))
+        const { redirect, key } = (await open()).body
+        const token = (await redeem(w, request, redirect)).body.access_token
+        expect((await w.read(token)).body.error.code).toBe(-32602)
+        const draw = (title: string) => w.read(token, 'tools/call', { name: 'draw_diagram', arguments: { ...proposal, title } })
+        const text = (await draw('A')).body.result.content[0].text
+        expect(text).not.toContain(key)
+        expect(text).not.toContain(token)
+        const id = text.split('#temporary=')[1]
+        const load = (key: string) => w.call('/mcp/temporary/open', { key, id }, origin)
+        expect((await load(token)).status).toBe(404)
+        expect((await load(key)).body.draft.title).toBe('A')
+        expect((await draw('A')).body.result.content[0].text).toBe(text)
+        await draw('B')
+        await draw('C')
+        expect((await draw('D')).body.result.isError).toBe(true)
+        if (end === 'stop') await w.call('/mcp/temporary/stop', { key }, origin)
+        else w.advance(900000)
+        expect((await draw('A')).status).toBe(401)
+        expect((await load(key)).status).toBe(404)
+      }
+    } finally { verify.mockRestore() }
   })
 })

@@ -1,3 +1,4 @@
+import { readDraft } from './drafts.ts'
 import { fieldsOf, listOf, modelsOf } from '../../../src/io/directoryEntry.ts'
 import { SHARE_ID } from '../../../src/io/shareProtocol.ts'
 import { mayRead } from '../accessRules.ts'
@@ -47,6 +48,11 @@ export async function consent(request: Request, url: URL, env: Env, allowed: All
   if (allowed?.origin !== editor) return reply(403, null)
   const who = await signInForTeam(request, env, at)
   if (!who || who === 'refused') return reply(401, allowed, { error: 'sign-in' })
+  if (request.method === 'GET' && url.pathname === '/mcp/draft') {
+    if (!signInIsFresh(who, at)) return reply(401, allowed)
+    const draft = await readDraft(text(url.searchParams.get('id')), who.uid, context)
+    return draft ? reply(200, allowed, { draft }) : reply(404, allowed)
+  }
   const doc = ownerGrant(db, who.uid)
   const post = request.method === 'POST'
   if (post && url.pathname === '/mcp/revoke') {
@@ -58,13 +64,20 @@ export async function consent(request: Request, url: URL, env: Env, allowed: All
     const grant = await connection(db, who.uid, at)
     // A linked provider may be unable to publish this diagram, but the same owner
     // must still be able to find and revoke an existing connection. Return no metadata.
-    const active = grant && await selected(store, grant, at)
+    const active = grant && (grant.link ? await selected(store, grant, at) : grant.drafts)
     return reply(200, allowed, { links, active: Boolean(active) })
   }
   const list = request.method === 'GET' && url.pathname === '/mcp/diagrams'
   if (!list && !(post && url.pathname === '/mcp/approve')) return reply(405, allowed)
   const body = post ? await jsonOf(request) : {}
   const link = text(list ? url.searchParams.get('link') : body.link)
+  const drafts = body.drafts === true
+  if (post && drafts && !link) {
+    if (!signInIsFresh(who, at)) return reply(401, allowed)
+    const selection = { owner: who.uid, drafts, link: '', version: 0, createdAt: 0, diagram: '', revision: '' }
+    const redirect = await approve(text(body.request), selection, context, who.authTime! * 1000 + TEAM_SESSION_MS)
+    return redirect ? reply(200, allowed, { redirect }) : reply(400, allowed, { error: 'request' })
+  }
   const record = SHARE_ID.test(link) && await store.get(link)
   if (!record || !record.diagramJson || !eligible(record, who, at)) return reply(404, allowed, { error: 'link' })
   const version = record.version ?? 1
@@ -77,7 +90,7 @@ export async function consent(request: Request, url: URL, env: Env, allowed: All
   if (version !== body.version || createdAt !== body.createdAt || !choices.some(({ id }) => id === body.diagram)) {
     return reply(409, allowed, { error: 'changed' })
   }
-  const selection = { owner: who.uid, link, version, createdAt, diagram: text(body.diagram), revision: revision(record) }
+  const selection = { owner: who.uid, drafts, link, version, createdAt, diagram: text(body.diagram), revision: revision(record) }
   const deadline = Math.min(record.expiresAt.getTime(), who.authTime! * 1000 + TEAM_SESSION_MS)
   const redirect = await approve(text(body.request), selection, context, deadline)
   return redirect ? reply(200, allowed, { redirect }) : reply(400, allowed, { error: 'request' })

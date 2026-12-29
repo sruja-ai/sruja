@@ -1,6 +1,6 @@
 # The trust boundary of the MCP server
 
-This page covers the local server. See [remote MCP](../remote-mcp.md) for the hosted, read-only connection to one published diagram.
+This page covers the local server. See [remote MCP](../remote-mcp.md) for temporary sessions, private drafts and reading one approved published diagram.
 
 `sruja mcp --allow <dir>` lets an agent read diagram files and ask the review questions about
 them, over stdio. `sruja mcp --project <dir>` does the same for one project, reaching only its

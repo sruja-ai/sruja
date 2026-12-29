@@ -3,7 +3,8 @@ import { fieldsOf } from '../../../src/io/directoryEntry.ts'
 import { readToLimit, reply } from '../http.ts'
 import type { ShareDb } from '../shareDb.ts'
 
-export const scope = 'diagram:read'
+const scopes = ['diagram:read', 'draft:create']
+export const scope = scopes.join(' ')
 export const editor = 'https://app.sruja.ai'
 export const digest = (value: string) => createHash('sha256').update(value).digest('base64url')
 const secret = () => randomBytes(32).toString('base64url')
@@ -11,14 +12,14 @@ const key = /^[A-Za-z0-9_-]{43}$/
 const invalid = (error = 'invalid_request') => reply(400, null, { error })
 
 export type Context = { issuer: string; db: ShareDb; at: number }
-export type Selection = { owner: string; link: string; createdAt: number; version: number; revision: string; diagram: string }
-type Grant = Selection & { resource: string; until: number; digest: string }
+export type Selection = { temporary?: boolean; drafts?: boolean; owner: string; link: string; createdAt: number; version: number; revision: string; diagram: string }
+export type Grant = Selection & { resource: string; until: number; digest: string }
 type Pending = Grant & { challenge: string; client: string; redirect: string; exchangeBy: number }
 
 // The existing waiting.expiresAt TTL policy spans collection groups. This dedicated
 // path is isolated from notices/{uid}/waiting, including all queries.
 const grants = (db: ShareDb) => db.collection('mcp/grants/waiting')
-export const ownerGrant = (db: ShareDb, owner: string) => grants(db).doc(digest(owner))
+export const ownerGrant = (db: ShareDb, owner: string, temporary = false) => grants(db).doc((temporary ? 'temporary-' : '') + digest(owner))
 
 // Public clients have no secret. Their registration binds exactly the approved callback.
 // No caller-provided branding or metadata URL is ever trusted or fetched.
@@ -28,15 +29,15 @@ function clientId(uri: string): string | null {
   return digest('sruja-client:' + uri)
 }
 
-export async function bodyOf(request: Request, type = 'application/json') {
+export async function bodyOf(request: Request, type = 'application/json', limit = 16384) {
   if (request.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() !== type) return null
-  const body = await readToLimit(request, 16384)
+  const body = await readToLimit(request, limit)
   return body.ok ? new TextDecoder().decode(body.bytes) : null
 }
 
-export async function jsonOf(request: Request) {
+export async function jsonOf(request: Request, limit?: number) {
   try {
-    return fieldsOf(JSON.parse(await bodyOf(request) ?? 'null'))
+    return fieldsOf(JSON.parse(await bodyOf(request, 'application/json', limit) ?? 'null'))
   } catch {
     return {}
   }
@@ -59,21 +60,24 @@ function authorization(params: URLSearchParams, issuer: string) {
   const client = clientId(redirect)
   const challenge = params.get('code_challenge') ?? ''
   const state = params.get('state')
+  const requested = (params.get('scope') ?? scope).split(' ')
+  if (!requested.every(item => scopes.includes(item)) || new Set(requested).size !== requested.length) return null
   const resource = issuer + '/mcp'
   if (!client || !unique(params) || params.get('client_id') !== client || params.get('response_type') !== 'code'
       || !state || state.length > 1024 || params.get('code_challenge_method') !== 'S256' || !key.test(challenge)
-      || params.get('resource') !== resource || (params.get('scope') ?? scope) !== scope) return null
+      || params.get('resource') !== resource) return null
   return { client, redirect, challenge, state, resource }
 }
 
 export async function approve(raw: string, selection: Selection, { db, issuer, at }: Context, deadline: number) {
   const auth = authorization(new URLSearchParams(raw), issuer)
-  if (!auth) return null
+  const requested = (new URLSearchParams(raw).get('scope') ?? scope).split(' ')
+  if (!auth || (selection.drafts && !requested.includes('draft:create')) || (selection.link && !requested.includes('diagram:read'))) return null
   const { state, redirect, ...binding } = auth
   const code = secret()
   const until = Math.min(at + 3600_000, deadline)
   const grant: Pending = { ...selection, ...binding, redirect, digest: digest(code), exchangeBy: Math.min(at + 60_000, until), until }
-  await ownerGrant(db, selection.owner).set({ ...grant, expiresAt: new Date(grant.exchangeBy) })
+  await ownerGrant(db, selection.owner, selection.temporary).set({ ...grant, expiresAt: new Date(grant.exchangeBy) })
   const callback = new URL(redirect)
   callback.search = new URLSearchParams({ code, state, iss: issuer }).toString()
   return callback.href
@@ -108,30 +112,30 @@ async function exchange(request: Request, { db, at, issuer }: Context) {
   if (!row) return invalid('invalid_grant')
   const token = secret()
   // Re-read inside the transaction. Replays, replacement and concurrent disconnects must all lose.
-  const until = await db.runTransaction(async tx => {
+  const issued = await db.runTransaction(async tx => {
     const doc = grants(db).doc(row.id)
     const pending = (await tx.get(doc)).data?.() as Pending | undefined
     if (!pending || pending.digest !== digest(code) || pending.challenge !== digest(verifier)
         || pending.client !== params.get('client_id') || pending.redirect !== params.get('redirect_uri')
         || pending.resource !== params.get('resource') || pending.exchangeBy <= at) return null
-    const { owner, link, diagram, version, createdAt, revision, resource, until } = pending
-    await tx.set(doc, { owner, link, diagram, version, createdAt, revision, resource, until, digest: digest(token), expiresAt: new Date(until) })
-    return until
+    const { owner, link, diagram, version, createdAt, revision, resource, until, drafts = false, temporary = false } = pending
+    await tx.set(doc, { drafts, temporary, owner, link, diagram, version, createdAt, revision, resource, until, digest: digest(token), expiresAt: new Date(until) })
+    return { until, scope: [link && 'diagram:read', drafts && 'draft:create'].filter(Boolean).join(' ') }
   })
-  return until ? reply(200, null, { access_token: token, token_type: 'Bearer', expires_in: Math.floor((until - at) / 1000), scope }) : invalid('invalid_grant')
+  return issued ? reply(200, null, { access_token: token, token_type: 'Bearer', expires_in: Math.floor((issued.until - at) / 1000), scope: issued.scope }) : invalid('invalid_grant')
 }
 
 export function oauth(request: Request, url: URL, context: Context) {
   const { issuer } = context
   const get = request.method === 'GET'
   if (get && ['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'].includes(url.pathname)) {
-    return reply(200, null, { resource: issuer + '/mcp', authorization_servers: [issuer], scopes_supported: [scope], bearer_methods_supported: ['header'] })
+    return reply(200, null, { resource: issuer + '/mcp', authorization_servers: [issuer], scopes_supported: scopes, bearer_methods_supported: ['header'] })
   }
   if (get && url.pathname === '/.well-known/oauth-authorization-server') {
     return reply(200, null, {
       issuer, authorization_endpoint: issuer + '/mcp/authorize', token_endpoint: issuer + '/mcp/token',
       registration_endpoint: issuer + '/mcp/register', token_endpoint_auth_methods_supported: ['none'],
-      scopes_supported: [scope], response_types_supported: ['code'], grant_types_supported: ['authorization_code'],
+      scopes_supported: scopes, response_types_supported: ['code'], grant_types_supported: ['authorization_code'],
       code_challenge_methods_supported: ['S256'], authorization_response_iss_parameter_supported: true,
     })
   }

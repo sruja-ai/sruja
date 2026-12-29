@@ -1,0 +1,55 @@
+import { shareServiceAddress } from '../io/shareRequest.ts'
+import { approvedRedirect, type Approval } from './request.ts'
+import { validDraft } from '../io/hostedDraft.ts'
+
+const storageKey = 'sruja-mcp-temporary'
+type Session = { key: string; until: number }
+
+function valid(value: Partial<Session>): value is Session {
+  return typeof value.key === 'string' && /^[\w-]{43}$/.test(value.key)
+    && typeof value.until === 'number' && value.until > Date.now()
+}
+
+export function activeTemporarySession(): Session | null {
+  try {
+    const session = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
+    if (session && valid(session)) return session
+    localStorage.removeItem(storageKey)
+  } catch { /* No persistent storage. The temporary session cannot be started. */ }
+  return null
+}
+
+async function post(path: string, body: object) {
+  const result = await fetch(shareServiceAddress() + '/mcp/temporary' + path, {
+    method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' },
+    redirect: 'error', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
+    signal: AbortSignal.timeout(15000),
+  })
+  if (!result.ok) throw new Error('Session unavailable')
+  return result.json()
+}
+
+export async function startTemporarySession(approval: Approval, proof: string) {
+  if (activeTemporarySession()) throw new Error('Session active')
+  const result = await post('', { request: approval.request, proof })
+  const url = approvedRedirect(approval, result.redirect, new URL(shareServiceAddress()).origin)
+  if (!url || !valid(result) || activeTemporarySession()) throw new Error('Invalid session')
+  localStorage.setItem(storageKey, JSON.stringify({ key: result.key, until: result.until }))
+  return url
+}
+
+export async function stopTemporarySession() {
+  const session = activeTemporarySession()
+  if (session) {
+    await post('/stop', { key: session.key })
+    if (activeTemporarySession()?.key === session.key) localStorage.removeItem(storageKey)
+  }
+}
+
+export async function temporaryPreview(id: string) {
+  const session = activeTemporarySession()
+  if (!session) throw new Error('No temporary session')
+  const { draft } = await post('/open', { id, key: session.key })
+  if (!validDraft(draft) || activeTemporarySession()?.key !== session.key) throw new Error('Invalid draft')
+  return draft
+}
