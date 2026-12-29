@@ -142,9 +142,16 @@ jobs:
         run: |
           python3 scripts/mcp-example.py
           npm run build:cli
-          sandbox=$(mktemp -d)
-          archive=$(npm pack ./dist-cli --silent --pack-destination "$sandbox")
-          node scripts/smoke-cli-package.mjs "$sandbox/$archive"
+          mkdir -p "$RUNNER_TEMP/cli"
+          archive=$(npm pack ./dist-cli --silent --pack-destination "$RUNNER_TEMP/cli")
+          node scripts/smoke-cli-package.mjs "$RUNNER_TEMP/cli/$archive"
+      - if: env.DOCS_ONLY != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli-package
+          path: ${{ runner.temp }}/cli/*.tgz
+          if-no-files-found: error
+          retention-days: 1
       # Main runs can be superseded before they publish sizes. Build the test merge's
       # first parent with identical site settings, without repeating checks or tests.
       - if: env.DOCS_ONLY != 'true' && github.event_name == 'pull_request'
@@ -451,8 +458,13 @@ jobs:
           PROJECT: ${{ vars.GCP_PROJECT_ID }}
         run: '"$RUNNER_TEMP/firebase" deploy --only hosting --project "$PROJECT" --non-interactive --message "$GITHUB_SHA"'
 
+  verify-cli:
+    needs: [check, scope]
+    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.scope.result != 'success' || needs.scope.outputs.range == '') }}
+    uses: ./.github/workflows/verify-cli.yml
+
   release:
-    needs: [check, server, chromium]
+    needs: [check, server, chromium, verify-cli]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5

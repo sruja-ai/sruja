@@ -2,24 +2,92 @@
 
 The same review the browser runs, without a browser. The CLI and the MCP server import
 `src/`'s model, packs, rules and comparison directly, so a drawing is read and asked about
-the same way everywhere. Use Node 26 or later. The checkout runs TypeScript directly. The npm package
-contains a compiled JavaScript entry point for use outside the repository.
+the same way everywhere. Building and running from the checkout requires Node 26 or later
+because it runs TypeScript directly.
 
 This is the first slice of #198. What it does not do yet is listed at the end.
 
 ## Install from a release
 
-Releases after 0.14.0 include the package as `sruja-cli-<version>.tgz`, with signed build provenance in
-`sruja-cli-<version>.tgz.intoto.jsonl`. It is not on the npm registry. Download the package from
-[Releases](https://github.com/sruja-ai/sruja/releases), check that this repository built it, then install it:
+Check `node -v` first. The compiled CLI supports **22.18.0 or newer on 22.x**, **24.2.0 or
+newer on 24.x**, and **26.0.0 or newer**. CI installs the same archive at each of those
+three minimum versions. Use the latest patch on your line. Earlier 22.x and 24.x versions
+lack `import.meta.main` for MCP discovery. The interim 23.x and 25.x lines are untested
+and excluded. Agent plugins still require Node 26+. Older archives may require Node 26+
+as well. Check the archive with `tar -xOf sruja-cli-<version>.tgz package/package.json`
+and look for `engines.node`.
+
+### Signed download
+
+For a first review, use the [release archive](https://github.com/sruja-ai/sruja/releases).
+This path needs no package registry account or package token. With GitHub CLI signed in,
+run the following in a POSIX shell to verify the archive before installing it.
 
 ```sh
-gh attestation verify sruja-cli-<version>.tgz --repo sruja-ai/sruja \
-  --signer-workflow sruja-ai/sruja/.github/workflows/release-cli.yml \
-  --source-ref refs/tags/sruja-v<version> &&
-  npm install --global --ignore-scripts ./sruja-cli-<version>.tgz
-sruja --help
+(
+  set -e
+  repo=sruja-ai/sruja
+  tag=$(gh release view --repo "$repo" --json tagName --jq .tagName)
+  file="sruja-cli-${tag#sruja-v}.tgz"
+  cd "$(mktemp -d)"
+  gh release download "$tag" --repo "$repo" --pattern "$file"
+  gh attestation verify "$file" --repo "$repo" \
+    --signer-workflow "$repo/.github/workflows/release-cli.yml" --source-ref "refs/tags/$tag"
+  npm install --global --ignore-scripts "./$file"
+  sruja --help
+)
 ```
+
+### Public npm installation
+
+Once the first public version is available, run `npm install --global --ignore-scripts @sruja/cli`
+and `sruja --help`. No npm account is needed to install a public package. For reproducible
+installs, append `@<version>` to the package name. Remove it with `npm uninstall -g @sruja/cli`.
+Until publication, use the signed download above.
+
+### Maintainer setup for npm
+
+1. Keep the GitHub Actions repository variable `NPM_PUBLISH_ENABLED` unset for the first
+   release. Use the signed download instructions above to verify the new archive. Check
+   its manifest for `@sruja/cli`, the release version, the public npm registry and no
+   `private: true`. The old 0.18.0 archive is private and cannot be used.
+2. As an authorized member of the npm organization `sruja`, enable two-factor authentication,
+   run `npm login`, then `npm whoami`. For the initial publication, run
+   `npm publish ./sruja-cli-<version>.tgz --access public --ignore-scripts --registry=https://registry.npmjs.org`
+   on the verified archive. Keep the root project private.
+3. When the next stable release is ready, open the npm package settings. Add GitHub Actions
+   as a [trusted publisher](https://docs.npmjs.com/trusted-publishers/) for GitHub owner
+   `sruja-ai`, repository `sruja`, workflow `release-cli.yml`. Leave the environment blank
+   and permit direct publishing. Enable the repository variable `NPM_PUBLISH_ENABLED` with
+   value `true`. Complete the first automated publish within two days of configuring trust.
+4. The workflow uses OIDC and needs no npm token. It verifies the latest signed stable
+   release, publishes that archive and compares the registry download byte for byte.
+   Rerun a failed workflow on the same latest tag. If the bytes differ, investigate and
+   release a corrected version under a new tag. Never overwrite an existing version.
+
+## Try a review without cloning the repository
+
+After installing the CLI, run this in a POSIX shell with GitHub CLI. It downloads two
+small diagrams from the same commit into a temporary folder.
+
+```sh
+(
+  set -e
+  cd "$(mktemp -d)"
+  ref=142b7cfd8adfbf3f810b81f6dcf7c1421b6b563b
+  for name in fixed incident; do
+    gh api -H 'Accept: application/vnd.github.raw+json' \
+      "repos/sruja-ai/sruja/contents/docs/examples/checkout-$name.json?ref=$ref" > "$name.json"
+  done
+  sruja diff --gate fixed.json incident.json || test "$?" = 1
+  sruja diff --gate incident.json fixed.json
+)
+```
+
+The first comparison reports `core-retry-amplification` and exits 1. With two retries
+at both Checkout and Orders, one click can send up to nine requests to Payments.
+The second comparison removes retries from Orders, reports `no invariant was added`
+and exits 0. [Explore the incident in the editor](retry-walkthrough.md).
 
 ## Commands
 
