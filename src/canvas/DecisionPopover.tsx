@@ -31,24 +31,34 @@ export function DecisionPopover() {
   const [exploringEdge, setExploringEdge] = useState<string | null>(null)
   const exploring = popover !== null && exploringEdge === popover.edgeId
 
-  // Escape closes only the explanation popover without waiving or clearing unrelated UI.
-  useEffect(() => {
-    if (!popover) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      event.stopPropagation()
-      event.preventDefault()
-      useUi.getState().closeDecisionPopover(popover.edgeId)
-    }
-    window.addEventListener('keydown', onKeyDown, true)
-    return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [popover])
-
   const detail = useMemo(() => {
     if (!popover) return null
     const check = decisionCheckOf(model, '', packs)
     return decisionEdgeDetailOf(model, popover.edgeId, check, packs)
   }, [model, packs, popover])
+
+  // Clear stale popover state if the connection stops matching a decision (removed, reconnected, or unbound).
+  useEffect(() => {
+    if (popover && !detail) useUi.getState().closeDecisionPopover(popover.edgeId)
+  }, [popover, detail])
+
+  // Escape closes only this active explanation popover; let newer dialogs, menus, or editors keep their keys.
+  useEffect(() => {
+    if (!popover || !detail) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      const ui = useUi.getState()
+      if (ui.overview || ui.contextMenu || ui.exporting || ui.removing || ui.deleting || ui.detail || ui.renaming || ui.renamingEdge) return
+      const target = event.target instanceof Element ? event.target : null
+      if (target?.closest('[role="dialog"]:not(#decision-popover)')) return
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
+      event.stopPropagation()
+      event.preventDefault()
+      ui.closeDecisionPopover(popover.edgeId)
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [popover, detail])
 
   const bindingsById = useMemo(() => {
     const map = new Map<string, ReturnType<typeof readDecisionBindings>['bindings'][number]>()
@@ -83,8 +93,9 @@ export function DecisionPopover() {
       ui.select({ edges: [target] }, { fromReview: true })
     } else {
       ui.select({}, { fromReview: true })
-      useUi.setState({ panelOpen: true, tab: 'properties' })
     }
+    // Always open Properties so the decision rationale and Return to connection are visible immediately.
+    useUi.setState({ panelOpen: true, tab: 'properties' })
   }
 
   const openInProperties = () => {

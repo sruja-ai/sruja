@@ -1,4 +1,4 @@
-import { previewDatabaseAccess, type DatabaseAccessUnknownReason, type DatabaseAccessViolation } from '../model/databaseAccess.ts'
+import { previewDatabaseAccess, type DatabaseAccessStanding, type DatabaseAccessUnknownReason, type DatabaseAccessViolation } from '../model/databaseAccess.ts'
 import { readDecisionBindings } from '../model/decisionBindings.ts'
 import type { Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
@@ -62,18 +62,24 @@ export function cleanDecisionHeadline(decisionCount: number): string {
   return `No conflict in this drawing · ${decisionCount} ${decisionCount === 1 ? 'decision' : 'decisions'} checked · code unverified`
 }
 
+/** Label for an allowed edge: only claim the whole drawing is clean when `standing === 'holds'`. */
+export function allowedEdgeHeadline(standing: DatabaseAccessStanding, decisionCount: number): string {
+  return standing === 'holds' ? cleanDecisionHeadline(decisionCount) : 'Allowed by decision · other checks open · code unverified'
+}
+
 /** Computes the status headline for a single edge's decision popover. */
 export function decisionEdgeHeadline(
   kind: DecisionEdgeKind,
   unknowns: readonly DecisionEdgeUnknown[],
   checkedDecisions: number,
+  standing: DatabaseAccessStanding = 'holds',
 ): string {
   if (kind === 'violated') return 'Violates a decision'
   if (kind === 'unknown') {
     const first = unknowns[0]
     return `Unknown · ${first ? shortUnknownLabel(first.reason) : 'missing mapping'}`
   }
-  return cleanDecisionHeadline(checkedDecisions)
+  return allowedEdgeHeadline(standing, checkedDecisions)
 }
 
 /** Maps each edge that touches a readable bound decision to its quiet canvas marker. */
@@ -125,7 +131,7 @@ export function decisionEdgeMarkersOf(
         markers.set(one.edgeId, {
           kind: 'allowed',
           count: 1,
-          label: `${cleanDecisionHeadline(check.records)}. Inspect decision check.`,
+          label: `${allowedEdgeHeadline(check.standing, check.records)}. Inspect decision check.`,
         })
       }
     }
@@ -165,7 +171,7 @@ export function decisionEdgeDetailOf(
     allowedDecisionIds,
     otherUnresolvedCount,
     checkedDecisions: check.records,
-    headline: decisionEdgeHeadline(kind, unknowns, check.records),
+    headline: decisionEdgeHeadline(kind, unknowns, check.records, check.standing),
   }
 }
 
@@ -174,8 +180,18 @@ export function conflictEndpointsText(model: Pick<Model, 'nodes'>, violation: Da
   return `${blockName(model, violation.callerId)} → ${blockName(model, violation.databaseId)}`
 }
 
+/** Center-to-center spacing (in canvas units) so adjacent badge and decision marker hit targets never overlap at any zoom. */
+export function pairedMarkerOffset(zoom = 1): number {
+  return Math.max(26, Math.ceil(36 / Math.max(zoom, 0.25)))
+}
+
+/** Hit-circle radius capped below half the paired marker spacing so adjacent taps always hit the intended target. */
+export function pairedMarkerHitRadius(baseReach: number, hasPair: boolean, zoom = 1): number {
+  return hasPair ? Math.min(baseReach, Math.floor(pairedMarkerOffset(zoom) / 2) - 1) : baseReach
+}
+
 /** Picks a canvas position for the decision marker that stays clear of both endpoints and any existing question badge. */
-export function decisionMarkerPoint(route: Route, hasBadge: boolean): { x: number; y: number } {
+export function decisionMarkerPoint(route: Route, hasBadge: boolean, zoom = 1): { x: number; y: number } {
   const start = route.points[0]
   const end = route.points[route.points.length - 1]
   const mid = midpointOf(route.points)
@@ -193,9 +209,10 @@ export function decisionMarkerPoint(route: Route, hasBadge: boolean): { x: numbe
     const bx = route.badge.x + route.badge.w / 2
     const by = route.badge.y + route.badge.h / 2
     if (!hasBadge) return clearOfEnds({ x: bx, y: by })
-    // Place beside the existing badge on whichever side stays further from the endpoints.
-    const left = { x: bx - 26, y: by }
-    const right = { x: bx + 26, y: by }
+    // Place beside the existing badge in screen-aware units so hit regions never overlap.
+    const offset = pairedMarkerOffset(zoom)
+    const left = { x: bx - offset, y: by }
+    const right = { x: bx + offset, y: by }
     if (start && end) {
       const leftClear = Math.min(Math.hypot(left.x - start.x, left.y - start.y), Math.hypot(left.x - end.x, left.y - end.y))
       const rightClear = Math.min(Math.hypot(right.x - start.x, right.y - start.y), Math.hypot(right.x - end.x, right.y - end.y))

@@ -9,7 +9,7 @@ import { useUi } from '../../state/ui.ts'
 import { useDiagram } from '../../state/store.ts'
 import { NO_FACT, edgeFactState } from '../factState.ts'
 import { pressBadge } from '../focus.ts'
-import { decisionMarkerPoint } from '../decisionEdgeStatus.ts'
+import { decisionMarkerPoint, pairedMarkerHitRadius } from '../decisionEdgeStatus.ts'
 import { finishEditing, focusStays } from '../focusedItem.ts'
 import { WORDS } from '../routing.ts'
 import { trace } from '../routeHelpers.ts'
@@ -78,6 +78,7 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
   const edge = useDiagram((state) => state.model.edges.find((candidate) => candidate.id === id))
   const renaming = useUi((state) => state.renamingEdge === id)
   const zoom = useViewportStore((state) => (selected || renaming ? state.transform[2] : 1))
+  const markerZoom = useViewportStore((state) => (data?.decisionMarker && data.questions && data.route?.badge ? state.transform[2] : 1))
   const canEdit = useUi((state) => !state.viewOnly && !state.presenting && !state.recording)
   const marked = useUi(showMarks)
   const fact = useMemo(() => (edge ? edgeFactState(edge) : NO_FACT), [edge])
@@ -92,7 +93,9 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
   const { d, label, lines, whole, badge } = data.route
   const questions = data.questions
   const decisionMarker = data.decisionMarker
-  const decisionSpot = decisionMarker ? decisionMarkerPoint(data.route, Boolean(questions && badge)) : null
+  const hasPairedBadge = Boolean(decisionMarker && questions && badge)
+  const hitRadius = pairedMarkerHitRadius(badgeReach, hasPairedBadge, markerZoom)
+  const decisionSpot = decisionMarker ? decisionMarkerPoint(data.route, Boolean(questions && badge), markerZoom) : null
   // The questions of the badge are listed beside it while the pointer rests on it or the keys hold it.
   // Ignore touch pointerenter so tapping a badge on Safari/iOS goes straight to Review without a stuck hover card.
   const restOn = (event: FocusEvent<SVGGElement> | PointerEvent<SVGGElement>) => {
@@ -299,7 +302,7 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
           }}
         >
           {/* The room round the badge for a finger, on a screen that is touched (canvas.css says when it is drawn). */}
-          <circle className="link__badge-hit" r={badgeReach} />
+          <circle className="link__badge-hit" r={hitRadius} />
           <circle className="link__badge-ring" r="11" />
           <circle className="link__badge-disc" r="9" />
           <text>{questions.count}</text>
@@ -329,7 +332,7 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
             useUi.getState().openDecisionPopover(id, event.currentTarget)
           }}
         >
-          <circle className="link__badge-hit" r={badgeReach} />
+          <circle className="link__badge-hit" r={hitRadius} />
           <circle className="link__decision-ring" r="11" />
           {decisionMarker.kind === 'violated' ? (
             <>

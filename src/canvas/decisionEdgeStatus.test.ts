@@ -11,7 +11,7 @@ import { decisionCheckOf } from '../rules/decisionCheck.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { access, bindingFor, paymentsDrawing, withBindings, PAYMENTS, PAYMENTS_DB, REPORTING } from '../testing/decisionBindingsFixture.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { cleanDecisionHeadline, conflictEndpointsText, decisionEdgeDetailOf, decisionEdgeMarkersOf, decisionMarkerPoint } from './decisionEdgeStatus.ts'
+import { allowedEdgeHeadline, cleanDecisionHeadline, conflictEndpointsText, decisionEdgeDetailOf, decisionEdgeMarkersOf, decisionMarkerPoint, pairedMarkerHitRadius, pairedMarkerOffset } from './decisionEdgeStatus.ts'
 import type { Route } from './routing.ts'
 
 describe('quiet decision edge markers (#1125)', () => {
@@ -38,12 +38,19 @@ describe('quiet decision edge markers (#1125)', () => {
     expect(markers.get('takes-edge')?.label).toContain('Unknown · ambiguous direction')
 
     expect(markers.get('ok-edge')?.kind).toBe('allowed')
-    expect(markers.get('ok-edge')?.label).toContain(cleanDecisionHeadline(1))
+    // Another edge violates the decision, so this allowed edge must NOT claim the whole drawing is clean.
+    expect(markers.get('ok-edge')?.label).toContain(allowedEdgeHeadline('violated', 1))
+    expect(markers.get('ok-edge')?.label).not.toContain('No conflict in this drawing')
 
     expect(decisionEdgeDetailOf(drawing, 'bad-edge', check, [core])?.headline).toBe('Violates a decision')
     expect(decisionEdgeDetailOf(drawing, 'unclassified-edge', check, [core])?.headline).toBe('Unknown · connection type not set')
     expect(decisionEdgeDetailOf(drawing, 'takes-edge', check, [core])?.headline).toBe('Unknown · ambiguous direction')
-    expect(decisionEdgeDetailOf(drawing, 'ok-edge', check, [core])?.headline).toBe('No conflict in this drawing · 1 decision checked · code unverified')
+    expect(decisionEdgeDetailOf(drawing, 'ok-edge', check, [core])?.headline).toBe('Allowed by decision · other checks open · code unverified')
+
+    const cleanOnly = withBindings(paymentsDrawing([access(PAYMENTS, PAYMENTS_DB, 'reads', 'ok-edge')]), [bindingFor()])
+    const cleanCheck = decisionCheckOf(cleanOnly, '', [core])
+    expect(decisionEdgeMarkersOf(cleanOnly, cleanCheck, [core]).get('ok-edge')?.label).toContain(cleanDecisionHeadline(1))
+    expect(decisionEdgeDetailOf(cleanOnly, 'ok-edge', cleanCheck, [core])?.headline).toBe('No conflict in this drawing · 1 decision checked · code unverified')
   })
 
   it('shows unresolved coverage alongside known violations and combines multiple decisions on one edge', () => {
@@ -161,6 +168,15 @@ describe('quiet decision edge markers (#1125)', () => {
     expect(Math.hypot(alone.x - 100, alone.y - 100)).toBeGreaterThan(20)
     expect(Math.hypot(alone.x - 300, alone.y - 100)).toBeGreaterThan(20)
     expect(Math.hypot(beside.x - alone.x, beside.y - alone.y)).toBeGreaterThanOrEqual(24)
+
+    // At 75% zoom, badgeReach is 30 canvas units: paired spacing and hit radii stay strictly disjoint.
+    const zoom = 0.75
+    const badgeReach = Math.ceil(22 / zoom)
+    const offset = pairedMarkerOffset(zoom)
+    const hit = pairedMarkerHitRadius(badgeReach, true, zoom)
+    const besideZoomed = decisionMarkerPoint(route, true, zoom)
+    expect(Math.hypot(besideZoomed.x - alone.x, besideZoomed.y - alone.y)).toBe(offset)
+    expect(hit * 2).toBeLessThan(offset)
   })
 
   it('evaluates a large drawing synchronously with zero network calls', () => {

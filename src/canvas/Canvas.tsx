@@ -90,14 +90,9 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const viewFollows = useUi(state => state.viewFollows)
   const draggingType = useUi((state) => state.dragging)
   const tool = useUi((state) => state.tool)
-  const focusRequest = useUi((state) => state.focusRequest)
-  const hasDecisionPopover = useUi((state) => state.decisionPopover !== null)
-  const decisionEdgeReturn = useUi((state) => state.decisionEdgeReturn)
-  const nodesInitialized = useNodesInitialized()
-  const recording = useUi((state) => state.recording)
-  const viewOnly = useUi((state) => state.viewOnly)
-  const presenting = useUi((state) => state.presenting)
-  const legendShown = useUi((state) => state.legendShown)
+  const focusRequest = useUi((state) => state.focusRequest), hasDecisionPopover = useUi((state) => state.decisionPopover !== null)
+  const nodesInitialized = useNodesInitialized(), recording = useUi((state) => state.recording), viewOnly = useUi((state) => state.viewOnly)
+  const presenting = useUi((state) => state.presenting), legendShown = useUi((state) => state.legendShown)
   const miniMapShown = useUi((state) => state.miniMapShown), hasSnapGuides = useUi((state) => state.snapGuides.length > 0), hasSelection = useUi((state) => state.selected.nodes.length > 0 || state.selected.edges.length > 0)
   const highContrast = useHighContrast()
   const flow = useReactFlow()
@@ -142,15 +137,6 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
     })
     return () => cancelAnimationFrame(frame)
   }, [focusRequest, nodesInitialized, flow])
-
-  // Returning from "View decision" restores the exact edge and zoom level the engineer left.
-  useEffect(() => {
-    if (!decisionEdgeReturn?.requested) return
-    const target = decisionEdgeReturn
-    useUi.getState().setDecisionEdgeReturn(null)
-    useUi.getState().select({ edges: [target.edgeId] }, { keepTab: true })
-    void flow.setViewport(target.viewport, { duration: cameraTime(200) })
-  }, [decisionEdgeReturn, flow])
 
   // React Flow clamps the initial viewport to the manual zoom range. Restore smaller saved fits before checking visibility.
   // `fresh` says whether what opens has no view of its own, so it opens on a fit: asked once, at the arrival.

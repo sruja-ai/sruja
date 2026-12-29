@@ -83,6 +83,30 @@ describe('DecisionPopover (#1125)', () => {
     expect(html).toContain('No conflict in this drawing · 1 decision checked · code unverified')
   })
 
+  it('uses connection-specific wording when another connection conflicts with the same decision', async () => {
+    const drawing = withBindings(
+      paymentsDrawing([
+        access(PAYMENTS, PAYMENTS_DB, 'reads', 'ok-edge'),
+        access(REPORTING, PAYMENTS_DB, 'writes', 'bad-edge'),
+      ]),
+      [bindingFor()],
+    )
+    await useDiagram.getState().open(drawing)
+    useUi.setState({ decisionPopover: { edgeId: 'ok-edge', anchor } })
+
+    const html = renderToStaticMarkup(<DecisionPopover />)
+    expect(html).toContain('Allowed by decision · other checks open · code unverified')
+    expect(html).not.toContain('No conflict in this drawing')
+  })
+
+  it('always opens Properties on View decision and guards Escape against stale or dialog-owned focus', () => {
+    const [source] = Object.values(import.meta.glob<string>('./DecisionPopover.tsx', { eager: true, query: '?raw', import: 'default' }))
+    expect(source).toContain('useUi.setState({ panelOpen: true, tab: \'properties\' })')
+    expect(source).toMatch(/if \(popover && !detail\) useUi\.getState\(\)\.closeDecisionPopover\(popover\.edgeId\)/)
+    expect(source).toContain('[role="dialog"]:not(#decision-popover)')
+    expect(source).toContain('input, textarea, select, [contenteditable="true"]')
+  })
+
   it('never stacks popovers and dismissal hides the explanation without waiving the decision or calling the network', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
     try {
