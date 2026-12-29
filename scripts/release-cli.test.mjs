@@ -25,26 +25,37 @@ test('registry retries compare bytes, never overwrite and fail closed on lookup 
   try {
     writeFileSync(join(dir, 'sruja-cli-1.2.3.tgz'), 'signed')
     // Exercise the actual shell with local stand-ins for every network command.
-    function trial(status, bytes = 'signed') {
+    function trial(status, bytes = 'signed', delay = 0) {
       rmSync(join(dir, 'fetched'), { recursive: true, force: true })
       return spawnSync('bash', ['-euo', 'pipefail', '-c', `
         curl() { echo "$STATUS"; }
+        sleep() { :; }
         npm() {
           case "$1" in
             publish) echo published ;;
-            pack) printf %s "$BYTES" > fetched/fetched.tgz; echo fetched.tgz ;;
+            pack)
+              echo attempt >> fetched/attempts
+              if (( $(wc -l < fetched/attempts) <= DELAY )); then return 1; fi
+              printf %s "$BYTES" > fetched/fetched.tgz
+              echo fetched.tgz ;;
             *) exit 9 ;;
           esac
         }
         ${script}
       `], { cwd: dir, encoding: 'utf8', env: {
         PATH: process.env.PATH, VERSION: '1.2.3',
-        STATUS: String(status), BYTES: bytes,
+        STATUS: String(status), BYTES: bytes, DELAY: String(delay),
       } })
     }
     const first = trial(404)
     assert.equal(first.status, 0, first.stderr)
     assert.equal(first.stdout, 'published\n')
+    const delayed = trial(404, 'signed', 2)
+    assert.equal(delayed.status, 0, delayed.stderr)
+    assert.equal(delayed.stdout, 'published\n')
+    const timeout = trial(404, 'signed', 100)
+    assert.notEqual(timeout.status, 0)
+    assert.equal(timeout.stdout, 'published\n')
     const retry = trial(200)
     assert.equal(retry.status, 0, retry.stderr)
     assert.doesNotMatch(retry.stdout, /published/)
