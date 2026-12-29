@@ -55,6 +55,7 @@ function Menu({ at }: { at: MenuAt }) {
     // The copy-link wording is the one predicate's answer — the same `shareOf` the handler reads
     // (spec 19, N.2b).
     shared: shareOf(useDiagrams.getState().id) !== null,
+    hasManualRoute: selected.edges.length === 1 && selected.edges[0] !== undefined && model.edgeLayout?.[selected.edges[0]] !== undefined,
   })
 
   // Drawn where it was asked for, then moved back in when it would hang off the screen. The first
@@ -193,10 +194,20 @@ async function carryOut(action: MenuAction, flow: ReactFlowInstance, at: MenuAt)
     case 'move-diagram':
       if (nodes.length >= 2) useUi.getState().setDetail({ kind: 'move', blocks: nodes })
       break
-    // From a block, the link opens with that block chosen; from the canvas, the diagram alone.
     case 'copy-link':
       if (at.target === 'pane') void copyLinkToHere()
       else if (nodes.length === 1 && nodes[0]) void copyLinkToHere(nodes[0])
+      break
+    case 'edge-label':
+      if (edges.length === 1 && edges[0]) useUi.getState().setRenamingEdge(edges[0])
+      break
+    case 'edge-swap': {
+      const target = edges.length === 1 ? diagram.model.edges.find((edge) => edge.id === edges[0]) : undefined
+      if (target) diagram.updateEdge(target.id, { from: target.to, to: target.from })
+      break
+    }
+    case 'edge-reset-route':
+      if (edges.length === 1 && edges[0]) diagram.setEdgeLayout(edges[0], null)
       break
   }
 }

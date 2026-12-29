@@ -37,6 +37,13 @@
         "$ref": "#/$defs/position"
       }
     },
+    "edgeLayout": {
+      "type": "object",
+      "description": "Manual routing overrides for connections, by edge id: chosen anchor sides, side offsets, intermediate waypoints, and label position. Left out when every connection is auto-routed.",
+      "additionalProperties": {
+        "$ref": "#/$defs/edgeLayout"
+      }
+    },
     "dismissed": {
       "type": "array",
       "items": {
@@ -1482,6 +1489,70 @@
           "type": "number",
           "minimum": 0,
           "exclusiveMinimum": 0
+        }
+      }
+    },
+    "edgeAnchor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "side"
+      ],
+      "properties": {
+        "side": {
+          "type": "string",
+          "enum": [
+            "top",
+            "right",
+            "bottom",
+            "left"
+          ]
+        },
+        "offset": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "edgeLayout": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/edgeAnchor"
+        },
+        "to": {
+          "$ref": "#/$defs/edgeAnchor"
+        },
+        "waypoints": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "x",
+              "y"
+            ],
+            "properties": {
+              "x": {
+                "type": "number",
+                "minimum": -1000000,
+                "maximum": 1000000
+              },
+              "y": {
+                "type": "number",
+                "minimum": -1000000,
+                "maximum": 1000000
+              }
+            }
+          }
+        },
+        "labelAt": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
         }
       }
     },

@@ -23,7 +23,11 @@ export type MenuAction =
   | `spread:${Spread}`
   | `order:${Order}`
   | 'zoom-in'
-  | 'move-diagram' | 'copy-link'
+  | 'move-diagram'
+  | 'copy-link'
+  | 'edge-label'
+  | 'edge-swap'
+  | 'edge-reset-route'
 
 type MenuItem = { label: string; action: MenuAction; shortcut?: string }
 export type MenuSection = { title?: string; items: readonly MenuItem[] }
@@ -81,7 +85,7 @@ const ORDER: MenuItem[] = [
  */
 export function contextMenuItems(
   target: MenuTarget,
-  selection: { blocks: number; connections: number; locked: number; groups: number; notes?: number; opened?: string; shared: boolean },
+  selection: { blocks: number; connections: number; locked: number; groups: number; notes?: number; opened?: string; shared: boolean; hasManualRoute?: boolean },
 ): MenuSection[] {
   if (target === 'pane') {
     return [
@@ -99,8 +103,16 @@ export function contextMenuItems(
     ]
   }
 
-  // A connection on its own can only be removed: connections are copied along with their blocks.
-  if (target === 'edge') return [{ items: [{ label: 'Delete', action: 'delete', shortcut: 'Del' }] }]
+  if (target === 'edge') {
+    const edgeItems: MenuItem[] = []
+    if (selection.connections === 1) {
+      edgeItems.push({ label: 'Edit label', action: 'edge-label', shortcut: 'F2' })
+      edgeItems.push({ label: 'Swap direction', action: 'edge-swap' })
+      if (selection.hasManualRoute) edgeItems.push({ label: 'Reset route', action: 'edge-reset-route' })
+    }
+    edgeItems.push({ label: 'Delete', action: 'delete', shortcut: 'Del' })
+    return [{ items: edgeItems }]
+  }
 
   const notes = selection.notes ?? 0
   const sections: MenuSection[] = [{ items: [...(selection.blocks === 1 ? [notes === 1 ? WRITE : RENAME] : []), ...ACTIONS] }]

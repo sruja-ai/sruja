@@ -10,6 +10,9 @@ import { useUi } from '../state/ui.ts'
 import { groupUnder, landed } from './dropping.ts'
 import type { DiagramFlowNode } from './toFlow.ts'
 
+let snapGuidesMod: typeof import('./snapGuides.ts') | null = null
+const loadSnapGuides = () => import('./snapGuides.ts').then((mod) => (snapGuidesMod = mod))
+
 /**
  * What the drag of a block makes: where a block dragged on the canvas lands, what a block dragged in from the palette
  * becomes, and whether such a drag from outside is over the canvas just now.
@@ -57,27 +60,52 @@ export function useCanvasDragHandlers(flow: ReactFlowInstance, packs: readonly P
   }
 
   // A group lights up while the middle of a dragged block is over it, because that is the group
-  // the block will land in.
-  const onNodeDrag = useCallback((_event: unknown, _node: DiagramFlowNode, dragged: DiagramFlowNode[]) => {
-    useUi.getState().setGroupOver(groupUnder(useDiagram.getState().model, dragged) ?? null)
-  }, [])
+  // the block will land in. Alignment guides snap blocks to sibling edges/centres unless Alt is held.
+  const onNodeDrag = useCallback((event: { altKey?: boolean }, _node: DiagramFlowNode, dragged: DiagramFlowNode[]) => {
+    const diagram = useDiagram.getState()
+    const ui = useUi.getState()
+    ui.setGroupOver(groupUnder(diagram.model, dragged) ?? null)
+    if (event.altKey || !snapGuidesMod) {
+      if (ui.snapGuides.length > 0) ui.setSnapGuides([])
+      if (!event.altKey) void loadSnapGuides()
+      return
+    }
+    const snap = snapGuidesMod.snapDraggedNodes(diagram.model, dragged, flow.getZoom())
+    ui.setSnapGuides(snap.guides)
+    if (snap.dx !== 0 || snap.dy !== 0) {
+      diagram.gestureMove(
+        dragged.map((node) => ({
+          id: node.id,
+          x: Math.round(node.position.x + snap.dx),
+          y: Math.round(node.position.y + snap.dy),
+        })),
+      )
+    }
+  }, [flow])
 
   // The drag ends with each dragged block put where it is, in the group it landed in. That is part
   // of the same undo step as the move.
   const onNodeDragStop = useCallback(
-    (_event: unknown, _node: DiagramFlowNode, dragged: DiagramFlowNode[]) => {
+    (event: { altKey?: boolean }, _node: DiagramFlowNode, dragged: DiagramFlowNode[]) => {
       const diagram = useDiagram.getState()
       const ui = useUi.getState()
+      const snap = event.altKey || !snapGuidesMod
+        ? { dx: 0, dy: 0 }
+        : snapGuidesMod.snapDraggedNodes(diagram.model, dragged, flow.getZoom())
       ui.setGroupOver(null)
       ui.setDragged([])
-      for (const { id, at } of landed(diagram.model, dragged)) diagram.gestureDrop(id, at, ui.layersShown)
+      ui.setSnapGuides([])
+      for (const { id, at } of landed(diagram.model, dragged)) {
+        diagram.gestureDrop(id, { x: Math.round(at.x + snap.dx), y: Math.round(at.y + snap.dy) }, ui.layersShown)
+      }
       diagram.endGesture()
     },
-    [],
+    [flow],
   )
 
   // Which blocks are being dragged is kept for the layer bands, which leave those blocks out.
   const onNodeDragStart = useCallback((_event: unknown, _node: DiagramFlowNode, dragged: DiagramFlowNode[]) => {
+    if (!snapGuidesMod) void loadSnapGuides()
     useDiagram.getState().beginGesture()
     useUi.getState().setDragged(dragged.map((node) => node.id))
   }, [])

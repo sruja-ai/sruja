@@ -2,8 +2,9 @@ import { cleanBlockShapes } from './blockShapes.ts'
 import type { BlockShapes } from './blockShapes.ts'
 import { CUSTOM_BLOCK_LIMIT, DEFAULT_SIZE, freshId, idPrefix, takenIds } from './defaults.ts'
 import { absoluteOf, boundsOf, descendants } from './groups.ts'
+import { cleanEdgeLayout, translateEdgeWaypoints } from './edgeLayout.ts'
 import { linkedSystemEntries, linkedSystemsAmong, withLinkedSystems } from './linkedSystems.ts'
-import type { Layout, LinkedSystem, Model, ModelEdge, ModelNode } from './types.ts'
+import type { EdgeLayout, Layout, LinkedSystem, Model, ModelEdge, ModelNode } from './types.ts'
 import type { PackManifest, PaletteEntry } from '../packs/types.ts'
 import type { Point } from './ops.ts'
 
@@ -19,6 +20,8 @@ export type Clipboard = {
   nodes: ModelNode[]
   edges: ModelEdge[]
   layout: Record<string, Layout>
+  /** Manual routing for copied connections, keyed by the copied edge id. */
+  edgeLayout?: Record<string, EdgeLayout>
   /** The custom types of the copied blocks, so a paste into another diagram can bring them along. */
   blocks?: PaletteEntry[]
   blockShapes?: BlockShapes
@@ -61,7 +64,16 @@ export function copyOf(model: Model, nodeIds: readonly string[]): Clipboard {
   const blocks = typesForNodes(model.blocks ?? [], nodes)
   const blockShapes = cleanBlockShapes(model.blockShapes, blocks)
   const linkedSystems = linkedSystemsAmong(model, ids)
-  return { nodes, edges, layout, ...(linkedSystems.length && { linkedSystems }), ...(blocks.length && { blocks }), ...(blockShapes && { blockShapes }) }
+  const edgeLayout = cleanEdgeLayout(model.edgeLayout, new Set(edges.map((edge) => edge.id)))
+  return {
+    nodes,
+    edges,
+    layout,
+    ...(edgeLayout && { edgeLayout }),
+    ...(linkedSystems.length && { linkedSystems }),
+    ...(blocks.length && { blocks }),
+    ...(blockShapes && { blockShapes }),
+  }
 }
 
 /**
@@ -112,13 +124,25 @@ export function pasted(clipboard: Clipboard, model: Model, packs: readonly PackM
     return { copy, next }
   })
 
+  const edgeIdsMap = new Map<string, string>()
   const edges = clipboard.edges.flatMap((edge) => {
     const from = ids.get(edge.from)
     const to = ids.get(edge.to)
     // A connection whose end did not come along has nothing to join. A kept set keeps its own edge ids too, except one
     // that a connection drawn since the cut has taken.
-    return from && to ? [{ ...structuredClone(edge), id: safe && !inUse.has(edge.id) ? edge.id : id('e'), from, to }] : []
+    if (!from || !to) return []
+    const nextEdgeId = safe && !inUse.has(edge.id) ? edge.id : id('e')
+    edgeIdsMap.set(edge.id, nextEdgeId)
+    return [{ ...structuredClone(edge), id: nextEdgeId, from, to }]
   })
+
+  const nextEdgeLayout: Record<string, EdgeLayout> = { ...model.edgeLayout }
+  if (clipboard.edgeLayout) {
+    for (const [oldId, newId] of edgeIdsMap) {
+      const shifted = translateEdgeWaypoints(clipboard.edgeLayout[oldId], shift.x, shift.y)
+      if (shifted) nextEdgeLayout[newId] = shifted
+    }
+  }
 
   const layout = { ...model.layout }
   for (const { copy, next } of placed) {
@@ -135,6 +159,7 @@ export function pasted(clipboard: Clipboard, model: Model, packs: readonly PackM
   return {
     model: {
       ...withLinkedSystems(model, linkedSystems), nodes: [...model.nodes, ...nodes], edges: [...model.edges, ...edges], layout,
+      ...(Object.keys(nextEdgeLayout).length > 0 && { edgeLayout: nextEdgeLayout }),
       ...(added.length && { blocks: [...(model.blocks ?? []), ...added] }),
       ...(shapes && { blockShapes: { ...model.blockShapes, ...shapes } }),
     },
