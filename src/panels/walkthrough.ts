@@ -9,6 +9,7 @@ import type { Tab } from '../state/uiTabs.ts'
 import { useUi } from '../state/ui.ts'
 import { WALKTHROUGH_STAGES, useWalkthrough } from '../state/walkthrough.ts'
 import type { WalkthroughStage } from '../state/walkthrough.ts'
+import type { Translate } from '../i18n/catalog.ts'
 import { openFindingProperties } from './reviewFocus.ts'
 import { putTheTipsAway, startANewSystem } from './tips.ts'
 
@@ -17,15 +18,6 @@ import { putTheTipsAway, startANewSystem } from './tips.ts'
  * step the open diagram is at, what each step says, and what its buttons do. It changes no review panel: it reads the
  * review's state and calls the actions the panel already has.
  */
-
-/** The offer, on a first visit. Nothing opens until the walkthrough is chosen. */
-export const WALKTHROUGH_OFFER = 'New to Sruja? See how a review works: resolve one question in a small sample, step by step. Nothing opens until you choose it.'
-
-/** The offer, once the browser could not keep the sample: the app cannot open a diagram of its own there. */
-export const WALKTHROUGH_REFUSED = 'The sample could not be opened in this browser, so the walkthrough cannot start. You can still draw your own diagram on the canvas.'
-
-/** A step, while another diagram is on screen: the step's button brings the sample back. */
-export const WALKTHROUGH_AWAY = 'Another diagram is on screen. The button beside brings the sample back.'
 
 /** The two blocks of the sample whose connection the walkthrough is about, by the names the sample gives them. */
 const WALKTHROUGH_FROM = 'Notification service'
@@ -76,19 +68,21 @@ export function walkthroughStep(reached: number, stage: WalkthroughStage): Walkt
 }
 
 /**
- * What the bar says at a step. `remaining` is how many questions the sample still asks once the step is done, and null
- * where that is not known, as on another diagram: then the count is left out.
+ * What the bar says at a step, in the language of the screen. `remaining` is how many questions the sample still asks once
+ * the step is done, and null where that is not known, as on another diagram: then the count is left out.
  */
-export function walkthroughWords(stage: WalkthroughStage, connection: string, remaining: number | null): string {
+export function walkthroughWords(t: Translate, stage: WalkthroughStage, connection: string, remaining: number | null): string {
   switch (stage) {
     case 'question':
-      return `In Review, find the question about ${connection} and press its card: that selects the connection on the canvas.`
+      return t('walkthrough.words.question', { connection })
     case 'properties':
-      return `Press "Open the properties of ${connection}" on the card. Show the question brings the card back.`
+      return t('walkthrough.words.properties', { connection, showQuestion: t('walkthrough.showQuestion') })
     case 'timeout':
-      return 'Set Timeout (ms) to 1500. The question leaves the review once the call has a timeout.'
-    case 'done':
-      return `The question is gone: the call has a timeout now. That is a review: a question, the connection it is about, a change, and the result.${remaining === null ? '' : ` ${remaining} ${remaining === 1 ? 'question remains' : 'questions remain'} in the sample.`}`
+      return t('walkthrough.words.timeout')
+    case 'done': {
+      const said = t('walkthrough.words.done')
+      return remaining === null ? said : `${said} ${t('walkthrough.words.remaining', { count: remaining })}`
+    }
   }
 }
 

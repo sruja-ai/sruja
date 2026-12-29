@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StoredDiagram } from '../io/storage.ts'
 import { installCatalog } from '../i18n/catalog.ts'
 import { esMessages } from '../i18n/messages.es.ts'
-import { WALKTHROUGH_OFFER } from '../panels/walkthrough.ts'
+import { translate } from '../i18n/catalog.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
 import { BUNDLED_SAMPLES } from '../state/examples.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
@@ -71,7 +71,7 @@ describe('the empty canvas', () => {
     expect(start?.match(/button--primary/g)).toHaveLength(1)
     expect(start).toContain('id="empty-add-block"')
     expect(start).toContain('id="empty-import"')
-    expect(start).toContain(WALKTHROUGH_OFFER)
+    expect(start).toContain(translate('en', 'walkthrough.offer'))
     expect(start).not.toContain('Not now')
     expect(more).toContain('<summary>More ways to start</summary>')
     expect(more).not.toContain('Describe your system')
@@ -100,6 +100,12 @@ describe('the empty canvas', () => {
     for (const words of ['Ejemplo de Orders', 'Describir tu sistema', 'Añadir un bloque', 'Importar un sistema existente']) {
       expect(start).toContain(words)
     }
+    // The walkthrough's offer is said in the language too, not left in English beside translated buttons.
+    useUi.setState({ tips: true })
+    const offered = draw().split('<details class="canvas-empty__more">')[0]
+    expect(offered).toContain(esMessages['walkthrough.offer'])
+    expect(offered).toContain(esMessages['walkthrough.take'])
+    expect(offered).not.toContain('Take the walkthrough')
     expect(more).toContain('<summary>Más formas de empezar</summary>')
     expect(more).toContain('<h3>Diagramas de ejemplo</h3>')
     // The samples are the packs' own content, not chrome: their names stay as written.

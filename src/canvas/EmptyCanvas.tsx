@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { isUntouchedSystem } from '../io/untouchedSystem.ts'
 import { startersOf } from '../packs/resolve.ts'
 import { focusReview } from '../panels/reviewFocus.ts'
-import { putTheWalkthroughAway, startWalkthrough, WALKTHROUGH_OFFER } from '../panels/walkthrough.ts'
+import { putTheWalkthroughAway, startWalkthrough } from '../panels/walkthrough.ts'
 import { hasDiagramLink } from '../state/diagramLink.ts'
 import { useT } from '../i18n/useT.ts'
 import { useDiagrams, useDiagramsKept, useSystemsKept } from '../state/diagrams.ts'
@@ -111,11 +111,11 @@ export function EmptyCanvas() {
         {/* The offer of a first review stands here, once: guided, and beside it the same sample unguided. The bar above the canvas
             carries the offer only over the sample itself, or when the sample could not be opened (panels/WalkthroughBar.tsx). */}
         <div className="canvas-empty__sample-route">
-          <p className="canvas-empty__sample-caption">{WALKTHROUGH_OFFER}</p>
+          <p className="canvas-empty__sample-caption">{t('walkthrough.offer')}</p>
           <div className="canvas-empty__sample-actions">
             {offered && !sampleRefused && (
               <button type="button" className="button" onClick={() => void startWalkthrough()}>
-                Take the walkthrough
+                {t('walkthrough.take')}
               </button>
             )}
             <button type="button" className="button" disabled={!samples.length} onClick={event => void tryReview(event.detail === 0)}>

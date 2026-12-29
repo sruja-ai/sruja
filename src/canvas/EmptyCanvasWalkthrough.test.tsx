@@ -9,7 +9,7 @@ import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { useWalkthrough } from '../state/walkthrough.ts'
 import { WalkthroughBar } from '../panels/WalkthroughBar.tsx'
-import { WALKTHROUGH_REFUSED } from '../panels/walkthrough.ts'
+import { translate } from '../i18n/catalog.ts'
 
 vi.mock('react/jsx-dev-runtime', { spy: true })
 // Both are drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
@@ -135,7 +135,7 @@ describe('the walkthrough’s offer on the first screen', () => {
     await vi.waitFor(() => expect(useWalkthrough.getState().sampleRefused).toBe(true))
 
     const said = words(firstScreen.draw())
-    expect(said).toContain(WALKTHROUGH_REFUSED)
+    expect(said).toContain(translate('en', 'walkthrough.refused'))
     expect(said.match(/Take the walkthrough/g)).toHaveLength(1)
     expect(said).toContain('Not now')
     expect(said).toContain('Orders example')

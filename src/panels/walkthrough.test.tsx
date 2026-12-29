@@ -6,6 +6,9 @@ import { panelReactHooks, panelTest } from '../testing/panelTest.ts'
 import { exampleModel } from '../io/example.ts'
 import { putTipsAway } from '../io/tips.ts'
 import type { StorageLike } from '../io/storage.ts'
+import { translate, type Translate, installCatalog } from '../i18n/catalog.ts'
+import { esMessages } from '../i18n/messages.es.ts'
+import { useLocale } from '../i18n/localeStore.ts'
 import { core } from '../packs/core/manifest.ts'
 import { mergeFindings, presentationKey, runRules } from '../rules/engine.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
@@ -13,9 +16,12 @@ import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { WALKTHROUGH_STAGES, useWalkthrough } from '../state/walkthrough.ts'
 import { model, node } from '../testing/fixtures.ts'
-import { TIPS } from './tips.ts'
+import { tipsFor } from './tips.ts'
 import { WalkthroughBar } from './WalkthroughBar.tsx'
-import { WALKTHROUGH_AWAY, WALKTHROUGH_REFUSED, showWalkthroughQuestion, showWalkthroughTimeoutField, startWalkthrough, walkthroughConnection, walkthroughQuestion, walkthroughStage, walkthroughWords } from './walkthrough.ts'
+import { showWalkthroughQuestion, showWalkthroughTimeoutField, startWalkthrough, walkthroughConnection, walkthroughQuestion, walkthroughStage, walkthroughWords } from './walkthrough.ts'
+
+/** The words in English, as the bar says them on an English screen. */
+const en: Translate = (key, values) => translate('en', key, values)
 
 vi.mock('react/jsx-dev-runtime', { spy: true })
 // The bar is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
@@ -69,6 +75,7 @@ async function taken() {
 
 beforeEach(() => {
   panel.reset()
+  useLocale.setState({ locale: 'en' })
   vi.mocked(putTipsAway).mockClear()
   useDiagram.setState(createInitialState(), true)
   useDiagrams.setState(createDiagramsState(), true)
@@ -114,11 +121,34 @@ describe('what the walkthrough is about, in the sample', () => {
   })
 
   it('says what to do at each step, naming the connection as the card does', () => {
-    expect(walkthroughWords('question', connectionName, 9)).toBe(`In Review, find the question about ${connectionName} and press its card: that selects the connection on the canvas.`)
-    expect(walkthroughWords('properties', connectionName, 9)).toBe(`Press "Open the properties of ${connectionName}" on the card. Show the question brings the card back.`)
-    expect(walkthroughWords('timeout', connectionName, 9)).toBe('Set Timeout (ms) to 1500. The question leaves the review once the call has a timeout.')
-    expect(walkthroughWords('done', connectionName, 8)).toBe('The question is gone: the call has a timeout now. That is a review: a question, the connection it is about, a change, and the result. 8 questions remain in the sample.')
-    expect(walkthroughWords('done', connectionName, 1)).toContain('1 question remains in the sample')
+    expect(walkthroughWords(en, 'question', connectionName, 9)).toBe(`In Review, find the question about ${connectionName} and press its card: that selects the connection on the canvas.`)
+    expect(walkthroughWords(en, 'properties', connectionName, 9)).toBe(`Press "Open the properties of ${connectionName}" on the card. Show the question brings the card back.`)
+    expect(walkthroughWords(en, 'timeout', connectionName, 9)).toBe('Set Timeout (ms) to 1500. The question leaves the review once the call has a timeout.')
+    expect(walkthroughWords(en, 'done', connectionName, 8)).toBe('The question is gone: the call has a timeout now. That is a review: a question, the connection it is about, a change, and the result. 8 questions remain in the sample.')
+    expect(walkthroughWords(en, 'done', connectionName, 1)).toContain('1 question remains in the sample')
+  })
+})
+
+describe('the walkthrough in the language of the screen', () => {
+  const es: Translate = (key, values) => translate('es', key, values)
+
+  it('says its offer, its buttons and its steps in Spanish, with the one and the many told apart', async () => {
+    installCatalog('es', esMessages)
+    useLocale.setState({ locale: 'es' })
+    await useDiagram.getState().open(sample)
+    useUi.setState({ tips: true })
+
+    const offered = words(panel.draw())
+    expect(offered).toContain(esMessages['walkthrough.take'])
+    expect(offered).toContain(esMessages['walkthrough.notNow'])
+    expect(offered).not.toContain('Take the walkthrough')
+
+    expect(walkthroughWords(es, 'done', connectionName, 1)).toBe(`${esMessages['walkthrough.words.done']} ${translate('es', 'walkthrough.words.remaining', { count: 1 })}`)
+    expect(walkthroughWords(es, 'done', connectionName, 1)).not.toContain('#')
+
+    await taken()
+    expect(words(panel.draw())).toContain(translate('es', 'walkthrough.step', { step: 1, total: 3 }))
+    expect(words(panel.draw())).toContain(esMessages['walkthrough.showQuestion'])
   })
 })
 
@@ -197,7 +227,7 @@ describe('the walkthrough, chosen', () => {
     await vi.waitFor(() => expect(useWalkthrough.getState().sampleRefused).toBe(true))
 
     const said = words(panel.draw())
-    expect(said).toContain(WALKTHROUGH_REFUSED)
+    expect(said).toContain(en('walkthrough.refused'))
     expect(said).toContain('Take the walkthrough')
     expect(useWalkthrough.getState().at).toBeNull()
     expect(useDiagram.getState().model.nodes).toHaveLength(sample.nodes.length)
@@ -308,7 +338,7 @@ describe('the bar of the walkthrough', () => {
 
     const said = words(panel.draw())
 
-    expect(said).toContain(WALKTHROUGH_AWAY)
+    expect(said).toContain(en('walkthrough.away'))
     expect(said).toMatch(/Step 1 of 3/)
     expect(said).toContain('Show the question')
   })
@@ -321,7 +351,7 @@ describe('the bar of the walkthrough', () => {
 
     expect(said).toContain('The question is gone: the call has a timeout now.')
     expect(said).toContain('8 questions remain in the sample.')
-    for (const [name, text] of TIPS) expect(said).toContain(`${name} ${text}`)
+    for (const [name, text] of tipsFor(en, useUi.getState().paletteOpen, useUi.getState().viewOnly)) expect(said).toContain(`${name} ${text}`)
     expect(said).toContain('Start my own diagram')
     expect(said).toContain('Done')
   })

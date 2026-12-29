@@ -8,7 +8,9 @@ import { useUi } from '../state/ui.ts'
 import { WALKTHROUGH_STAGES, useWalkthrough } from '../state/walkthrough.ts'
 import { IconButton } from './IconButton.tsx'
 import { tipsFor } from './tips.ts'
-import { WALKTHROUGH_AWAY, WALKTHROUGH_OFFER, WALKTHROUGH_REFUSED, putTheWalkthroughAway, showWalkthroughQuestion, showWalkthroughTimeoutField, startOwnDiagramAfterWalkthrough, startWalkthrough, walkthroughConnection, walkthroughConnectionName, walkthroughStage, walkthroughStep, walkthroughWords } from './walkthrough.ts'
+import { putTheWalkthroughAway, showWalkthroughQuestion, showWalkthroughTimeoutField, startOwnDiagramAfterWalkthrough, startWalkthrough, walkthroughConnection, walkthroughConnectionName, walkthroughStage, walkthroughStep, walkthroughWords } from './walkthrough.ts'
+import { useT } from '../i18n/useT.ts'
+import type { Translate } from '../i18n/catalog.ts'
 import './walkthrough.css'
 
 /** Whether an activation came from the keys: a pointer's click has a count of its own, and the keys have none. Where nothing is given, the keys are assumed, as a sheet drawn plainly has no event to go by. */
@@ -29,6 +31,7 @@ function restoreFocus(back: Element | null): void {
  * show, and it comes back as it was afterwards.
  */
 export function WalkthroughBar() {
+  const t = useT()
   const landscape = useLandscapeReview()
   const model = useDiagram(state => state.model)
   const hasDrawing = model.nodes.length > 0
@@ -60,7 +63,7 @@ export function WalkthroughBar() {
     // The canvas leaves Escape to what is focused inside (canvas/keyboard.ts).
     <section
       className="tips walkthrough"
-      aria-label="Walkthrough of a first review"
+      aria-label={t('walkthrough.label')}
       data-handles-escape
       onFocusCapture={(event) => {
         if (backTo.current !== null) return
@@ -72,24 +75,24 @@ export function WalkthroughBar() {
         if (event.key === 'Escape') dismiss()
       }}
     >
-      {at === null ? <WalkthroughOffer refused={sampleRefused} dismiss={dismiss} /> : <WalkthroughStep reached={at} dismiss={dismiss} />}
+      {at === null ? <WalkthroughOffer refused={sampleRefused} dismiss={dismiss} t={t} /> : <WalkthroughStep reached={at} dismiss={dismiss} t={t} />}
     </section>
   )
 }
 
 /** The offer: what the walkthrough is, the way to take it, and the way to put it away for good. */
-function WalkthroughOffer({ refused, dismiss }: { refused: boolean; dismiss: (event?: MouseEvent<HTMLButtonElement>) => void }) {
+function WalkthroughOffer({ refused, dismiss, t }: { refused: boolean; dismiss: (event?: MouseEvent<HTMLButtonElement>) => void; t: Translate }) {
   // On an empty canvas the bar says only that the sample could not be opened: that offer is plain, since the first screen's own buttons are the primary ones there.
   const isCanvasEmpty = useDiagram((state) => state.model.nodes.length === 0)
   return (
     <>
-      <p className="walkthrough__text">{refused ? WALKTHROUGH_REFUSED : WALKTHROUGH_OFFER}</p>
+      <p className="walkthrough__text">{refused ? t('walkthrough.refused') : t('walkthrough.offer')}</p>
       <div className="tips__end">
         <button type="button" className={`button${isCanvasEmpty ? '' : ' button--primary'} walkthrough__action`} onClick={() => void startWalkthrough()}>
-          Take the walkthrough
+          {t('walkthrough.take')}
         </button>
         <button type="button" className="button" onClick={dismiss}>
-          Not now
+          {t('walkthrough.notNow')}
         </button>
       </div>
     </>
@@ -97,7 +100,7 @@ function WalkthroughOffer({ refused, dismiss }: { refused: boolean; dismiss: (ev
 }
 
 /** One step of the walkthrough: what to do, the way to be shown where, and the way out. */
-function WalkthroughStep({ reached, dismiss }: { reached: number; dismiss: (event?: MouseEvent<HTMLButtonElement>) => void }) {
+function WalkthroughStep({ reached, dismiss, t }: { reached: number; dismiss: (event?: MouseEvent<HTMLButtonElement>) => void; t: Translate }) {
   const model = useDiagram((state) => state.model)
   const findings = useDiagram((state) => state.findings)
   const selected = useUi((state) => state.selected)
@@ -113,21 +116,21 @@ function WalkthroughStep({ reached, dismiss }: { reached: number; dismiss: (even
 
   const done = stage === 'done'
   const said = done
-    ? walkthroughWords('done', '', connection === null ? null : findings.length)
+    ? walkthroughWords(t, 'done', '', connection === null ? null : findings.length)
     : connection === null
-      ? WALKTHROUGH_AWAY
-      : walkthroughWords(stage, walkthroughConnectionName(model, connection), findings.length)
+      ? t('walkthrough.away')
+      : walkthroughWords(t, stage, walkthroughConnectionName(model, connection), findings.length)
   const steps = WALKTHROUGH_STAGES.length - 1
 
   return (
     <>
       <p className="walkthrough__text" aria-live="polite">
-        <span className="walkthrough__step">{done ? 'Done' : `Step ${WALKTHROUGH_STAGES.indexOf(stage) + 1} of ${steps}`}</span>
+        <span className="walkthrough__step">{done ? t('walkthrough.done') : t('walkthrough.step', { step: WALKTHROUGH_STAGES.indexOf(stage) + 1, total: steps })}</span>
         {said}
       </p>
       {done && (
-        <ul className="tips__list" aria-label="Where to go next">
-          {tipsFor(paletteOpen, viewOnly).map(([name, text]) => (
+        <ul className="tips__list" aria-label={t('walkthrough.whereNext')}>
+          {tipsFor(t, paletteOpen, viewOnly).map(([name, text]) => (
             <li key={name} className="tips__item">
               <strong className="tips__name">{name}</strong> {text}
             </li>
@@ -138,24 +141,24 @@ function WalkthroughStep({ reached, dismiss }: { reached: number; dismiss: (even
         {done ? (
           <>
             <button type="button" className="button button--primary walkthrough__action" onClick={() => void startOwnDiagramAfterWalkthrough()}>
-              Start my own diagram
+              {t('walkthrough.startOwn')}
             </button>
             <button type="button" className="button" onClick={dismiss}>
-              Done
+              {t('walkthrough.done')}
             </button>
           </>
         ) : (
           <>
             {stage === 'timeout' ? (
               <button type="button" className="button walkthrough__action" onClick={(event) => void showWalkthroughTimeoutField(byKeys(event))}>
-                Show the Timeout field
+                {t('walkthrough.showTimeoutField')}
               </button>
             ) : (
               <button type="button" className="button walkthrough__action" onClick={(event) => void showWalkthroughQuestion(byKeys(event))}>
-                Show the question
+                {t('walkthrough.showQuestion')}
               </button>
             )}
-            <IconButton label="Put the walkthrough away" onClick={dismiss}>
+            <IconButton label={t('walkthrough.putAway')} onClick={dismiss}>
               <X size={16} />
             </IconButton>
           </>
