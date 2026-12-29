@@ -2,12 +2,20 @@
 
 The same review the browser runs, without a browser. The CLI and the MCP server import
 `src/`'s model, packs, rules and comparison directly, so a drawing is read and asked about
-the same way everywhere. Use Node 26 or later. The checkout runs TypeScript directly. The npm package
-contains a compiled JavaScript entry point for use outside the repository.
+the same way everywhere. Building and running from the checkout requires Node 26 or later
+because it runs TypeScript directly.
 
 This is the first slice of #198. What it does not do yet is listed at the end.
 
 ## Install from a release
+
+Check `node -v` first. The compiled CLI supports **22.18.0 or newer on 22.x**, **24.2.0 or
+newer on 24.x**, and **26.0.0 or newer**. CI installs the same archive at each of those
+three minimum versions. Use the latest patch on your line. Earlier 22.x and 24.x versions
+lack `import.meta.main` for MCP discovery. The interim 23.x and 25.x lines are untested
+and excluded. Agent plugins still require Node 26+. Older archives may require Node 26+
+as well. Check the archive with `tar -xOf sruja-cli-<version>.tgz package/package.json`
+and look for `engines.node`.
 
 Releases after 0.14.0 include the package as `sruja-cli-<version>.tgz`, with signed build provenance in
 `sruja-cli-<version>.tgz.intoto.jsonl`. It is not on the npm registry. Download the package from
@@ -20,6 +28,30 @@ gh attestation verify sruja-cli-<version>.tgz --repo sruja-ai/sruja \
   npm install --global --ignore-scripts ./sruja-cli-<version>.tgz
 sruja --help
 ```
+
+## Try a review without cloning the repository
+
+After installing the CLI, run this in a POSIX shell with GitHub CLI. It downloads two
+small diagrams from the same commit into a temporary folder.
+
+```sh
+(
+  set -e
+  cd "$(mktemp -d)"
+  ref=142b7cfd8adfbf3f810b81f6dcf7c1421b6b563b
+  for name in fixed incident; do
+    gh api -H 'Accept: application/vnd.github.raw+json' \
+      "repos/sruja-ai/sruja/contents/docs/examples/checkout-$name.json?ref=$ref" > "$name.json"
+  done
+  sruja diff --gate fixed.json incident.json || test "$?" = 1
+  sruja diff --gate incident.json fixed.json
+)
+```
+
+The first comparison reports `core-retry-amplification` and exits 1. With two retries
+at both Checkout and Orders, one click can send up to nine requests to Payments.
+The second comparison removes retries from Orders, reports `no invariant was added`
+and exits 0. [Explore the incident in the editor](retry-walkthrough.md).
 
 ## Commands
 

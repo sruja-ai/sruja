@@ -44,8 +44,12 @@ jobs:
           path: release/*.tgz
           if-no-files-found: error
 
-  publish:
+  verify-cli:
     needs: build
+    uses: ./.github/workflows/verify-cli.yml
+
+  publish:
+    needs: [build, verify-cli]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

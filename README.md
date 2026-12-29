@@ -56,7 +56,7 @@ This incident is its own diagram, not the one **Try a review** opens. The walkth
 
 1. Open [the incident in Sruja](https://app.sruja.ai/?example=checkout-incident); its review opens with it. In **Flows**, select **Lost payment response** and press its play button. Step through both retry loops, then press **Esc** to return.
 2. In **Review**, open **What happens when retries stack on retries?** and **Why this question** to see the calculation. Set **Retries** on **Orders → Payments** to **0** so only Checkout retries. The incident also embeds the [finance policy](docs/examples/finance-policy.json); its ledger warning is advisory. The [fixed diagram](docs/examples/checkout-fixed.json) removes the inner retries and assigns the ledger to Money, clearing both questions. [Adapt the policy](docs/policies.md) for your team.
-3. To see CI catch the regression and accept the repair, see [Check a diagram change in CI](#check-a-diagram-change-in-ci).
+3. [Try both comparisons in the CLI without cloning the repository](docs/cli.md#try-a-review-without-cloning-the-repository). To see CI catch the regression and accept the repair, see [Check a diagram change in CI](#check-a-diagram-change-in-ci).
 
 ## Getting started
 

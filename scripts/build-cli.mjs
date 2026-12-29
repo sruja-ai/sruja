@@ -11,7 +11,18 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url))
 // is packaged beside it for the local link to serve (`sruja mcp --link <file>`).
 const outDir = 'dist-cli'
 // Keep the registry out of installs. The CLI and plugins ship the same locked code and notices.
-await bundleTool(outDir)
+// The compiled package runs on older LTS lines. Keep plugin and source requirements independent.
+const engines = { node: '^22.18.0 || ^24.2.0 || >=26' }
+// npm normally only warns about unsupported engines. Fail before starting a stdio server.
+const guard = `
+{
+  const [major, minor] = process.versions.node.split('.').map(Number)
+  if (!(major === 22 && minor >= 18 || major === 24 && minor >= 2 || major >= 26)) {
+    console.error('Sruja CLI requires Node.js ${engines.node}. Found ' + process.version)
+    process.exit(2)
+  }
+}`
+await bundleTool(outDir, outDir, { target: 'node22', guard })
 for (const file of ['LICENSE-MIT', 'LICENSE-APACHE']) await copyFile(file, outDir + '/' + file)
 // Only the skill and its runtime helper belong in the installed package.
 await mkdir(outDir + '/skills/sruja/scripts', { recursive: true })
@@ -23,7 +34,7 @@ const manifest = {
   type: 'module',
   license: pkg.license,
   repository: pkg.repository,
-  engines: pkg.engines,
+  engines,
   bin: { sruja: 'sruja.js' },
 }
 await writeFile(outDir + '/package.json', JSON.stringify(manifest, null, 2) + '\n')

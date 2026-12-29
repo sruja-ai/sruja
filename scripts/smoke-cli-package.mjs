@@ -1,7 +1,9 @@
 // Install exactly the archive produced by npm pack, outside the checkout. A fresh cache
 // and offline mode make a new registry dependency fail even on a warm CI runner.
 import assert from 'node:assert/strict'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
+import { createInterface } from 'node:readline'
 import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -13,7 +15,7 @@ const integrity = 'sha512-' + createHash('sha512').update(readFileSync(archive))
 const sandbox = mkdtempSync(join(tmpdir(), 'sruja-cli-'))
 try {
   execFileSync('npm', [
-    'install', '--offline', '--cache', join(sandbox, 'cache'), '--ignore-scripts', '--no-audit', '--no-fund', '--no-update-notifier', archive,
+    'install', '--engine-strict', '--offline', '--cache', join(sandbox, 'cache'), '--ignore-scripts', '--no-audit', '--no-fund', '--no-update-notifier', archive,
   ], { cwd: sandbox, stdio: 'inherit' })
   const { packages } = JSON.parse(readFileSync(join(sandbox, 'package-lock.json'), 'utf8'))
   assert.deepEqual(Object.keys(packages).sort(), ['', 'node_modules/@sruja/cli'])
@@ -24,11 +26,29 @@ try {
     assert.ok(readFileSync(join(installed, 'licences', notice)).length > 0)
   }
   const cli = join(sandbox, 'node_modules/.bin/sruja')
-  execFileSync(cli, ['check', 'examples/code-hosting-ci.json'], { stdio: 'inherit' })
+  function run(command, args, status = 0) {
+    const result = spawnSync(command, args, { cwd: sandbox, encoding: 'utf8', timeout: 30000 })
+    if (result.error) throw result.error
+    assert.equal(result.status, status, result.stderr || result.stdout)
+    return result
+  }
+  assert.match(run(cli, ['--help']).stdout, /Usage:/)
+  assert.match(run(cli, ['check', resolve('examples/code-hosting-ci.json')]).stdout, /core-no-timeout/)
+  const fixed = resolve('docs/examples/checkout-fixed.json')
+  const incident = resolve('docs/examples/checkout-incident.json')
+  assert.match(run(cli, ['diff', '--gate', fixed, incident], 1).stdout, /new invariant: core-retry-amplification/)
+  assert.match(run(cli, ['diff', '--gate', incident, fixed]).stdout, /no invariant was added/)
+  await checkEditor(cli, sandbox, fixed)
   execFileSync('python3', ['scripts/mcp-example.py', cli], { stdio: 'inherit' })
   const skill = join(installed, 'skills/sruja')
   assert.deepEqual(readFileSync(join(skill, 'SKILL.md')), readFileSync('skills/sruja/SKILL.md'))
   const capabilities = join(skill, 'scripts/capabilities.mjs')
+  const missing = run(process.execPath, [capabilities, '--allow', '.', '--bin', join(sandbox, 'missing')], 1)
+  assert.match(JSON.parse(missing.stdout).error, /not found/)
+  const invalid = run(process.execPath, [capabilities, '--invalid'], 2)
+  assert.match(invalid.stderr, /Unknown option/)
+  const unavailable = run(process.execPath, [capabilities, '--allow', '.', '--bin', cli, '--require', 'absent_tool'], 1)
+  assert.deepEqual(JSON.parse(unavailable.stdout).missingTools, ['absent_tool'])
   const probe = execFileSync(process.execPath, [
     capabilities, '--allow', 'examples', '--require', 'review_open', '--require', 'review_preview', '--bin', cli,
   ], { encoding: 'utf8' })
@@ -55,4 +75,28 @@ registerHooks({
   assert.match(absent.stderr, /import\.meta\.main/)
 } finally {
   rmSync(sandbox, { recursive: true, force: true })
+}
+
+// Exercise the bundled editor without opening a browser or logging the one-time code.
+async function checkEditor(cli, cwd, file) {
+  const server = spawn(cli, ['mcp', '--allow', resolve('docs/examples'), '--link', file, '--no-open'], {
+    cwd, timeout: 15000,
+  })
+  const closed = once(server, 'close')
+  try {
+    for await (const line of createInterface({ input: server.stderr })) {
+      const address = line.match(/http:\/\/127\.0\.0\.1:\d+\/#link=\S+/)
+      if (!address) continue
+      const response = await fetch(new URL(address[0]).origin, { signal: AbortSignal.timeout(5000) })
+      assert.equal(response.status, 200)
+      assert.match(await response.text(), /<div id="root">/)
+      server.stdin.end()
+      const [status] = await closed
+      assert.equal(status, 0)
+      return
+    }
+    assert.fail('No editor link received')
+  } finally {
+    server.kill()
+  }
 }
