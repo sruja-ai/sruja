@@ -25,7 +25,7 @@ Select a question in **Review** to find the block or connection it concerns. Cha
 
 ## What is Sruja?
 
-Bring the system you already have — a Mermaid flowchart, a Compose file, a Kubernetes manifest — or draw it block by block, then read what the review asks about it. Each block and connection has a type and settings, so Sruja can ask what happens when one part fails; a picture alone cannot. Use Mermaid or Excalidraw when a picture is all you need. Add [the check](docs/cli.md) to CI and it stops a pull request that adds a problem the rules can prove, such as stacked retries. Already have a Mermaid flowchart? Paste it in, check the types it guessed, and start from there. The [import steps](docs/guide.md#getting-started) take a minute.
+Bring the system you already have — [import it](docs/guide.md#getting-started) from a Mermaid flowchart, a Compose file or a Kubernetes manifest — or draw it block by block, then read what the review asks about it. Each block and connection has a type and settings, so Sruja can ask what happens when one part fails; a picture alone cannot. Use Mermaid or Excalidraw when a picture is all you need. Add [the check](docs/cli.md) to CI and it exits 1 on a pull request that adds a problem the rules can prove, such as stacked retries.
 
 The words the app and these docs use are in [docs/concepts.md](docs/concepts.md). Four you will meet here:
 
@@ -56,7 +56,7 @@ This incident is its own diagram, not the one **Try a review** opens. The walkth
 
 1. Open [the incident in Sruja](https://app.sruja.ai/?example=checkout-incident); its review opens with it. In **Flows**, select **Lost payment response** and press its play button. Step through both retry loops, then press **Esc** to return.
 2. In **Review**, open **What happens when retries stack on retries?** and **Why this question** to see the calculation. Set **Retries** on **Orders → Payments** to **0** so only Checkout retries. The incident also embeds the [finance policy](docs/examples/finance-policy.json); its ledger warning is advisory. The [fixed diagram](docs/examples/checkout-fixed.json) removes the inner retries and assigns the ledger to Money, clearing both questions. [Adapt the policy](docs/policies.md) for your team.
-3. To watch the same repair stop a pull request, see [Check a diagram change in CI](#check-a-diagram-change-in-ci).
+3. To see CI catch the regression and accept the repair, see [Check a diagram change in CI](#check-a-diagram-change-in-ci).
 
 ## Getting started
 
@@ -64,7 +64,7 @@ Draw a small system and see what the review asks about it. Each row is the short
 
 | To | Do this |
 | --- | --- |
-| Start from an example or import your own system | Choose **Try a review** for the Orders example, or **Import existing system** for a file you already have. [Full steps](docs/guide.md#getting-started). |
+| Start from an example or import your own system | **Import existing system** for a file you already have, or choose **Try a review** for the Orders example. [Full steps](docs/guide.md#getting-started). |
 | Add a block | Drag it from the left panel, click it, or type on the canvas to search. To add one joined to another, take it from **Likely next**. |
 | Connect two blocks | Drag from the dot on a block's right edge onto the other block, or press `Shift+L` and click each. [Keyboard-only path](docs/guide.md#getting-started). |
 | Change a block | Click it. Its properties open on the right. |
@@ -92,7 +92,7 @@ npm run dev        # opens http://localhost:5173
 | `npm test` | The unit tests, once. `npm run test:watch` keeps them running. |
 | `npm run build` | Type-check, then build into `dist/`. `npm run preview` serves that build. |
 | `npm run check` | Lint, type-check (app, share service and CLI), tests and build. What a change should satisfy before it is called done. |
-| `npm run cli -- check <file>` | The review without a browser: `check`, `questions`, `diff`, and an MCP server for agents. [docs/cli.md](docs/cli.md) says what each does and what the exit codes mean. |
+| `npm run cli -- check <file>` | The review without a browser: `check`, `questions`, `diff` and an MCP server. [docs/cli.md](docs/cli.md). |
 
 The [maintainer scripts](CONTRIBUTING.md#maintainer-scripts) — `schema`, `icons` and `budget` — are in CONTRIBUTING.md.
 
@@ -100,7 +100,7 @@ The [maintainer scripts](CONTRIBUTING.md#maintainer-scripts) — `schema`, `icon
 
 The same review the browser makes can run on diagram files without a browser. Three tools cover the cases; the last bullet is how this repository uses the first.
 
-- **`npm run cli -- diff --gate before.json after.json`** — the gate. It exits **1** when the change adds an invariant the earlier drawing did not have, or loses the retry count behind one it did have; **2** when a file cannot be read. It names each finding `rule@target:outcome`. On the incident above, from the repository root:
+- **`npm run cli -- diff --gate before.json after.json`** — the gate. It exits **1** when the change adds an invariant the earlier drawing did not have, or loses the retry count behind one it did have; **2** when a file cannot be read. It names each finding by rule, target and outcome; the incident's is `core-retry-amplification@e2:violated`. On the incident above, from the repository root:
 
   ```sh
   npm run cli -- diff --gate docs/examples/checkout-fixed.json docs/examples/checkout-incident.json
@@ -108,9 +108,9 @@ The same review the browser makes can run on diagram files without a browser. Th
   ```
 
   The first reintroduces the incident, adds `core-retry-amplification@e2:violated`, and exits **1**. The second applies the repair, settles both questions, and exits **0**. The ownership question is advisory; only the retry invariant blocks. The gate checks diagram changes, not deployed services. [Walk through the same repair in the editor, CLI and MCP](docs/retry-walkthrough.md).
-- **`npm run compare -- --base a.json --head b.json`** — the summary. Two single diagrams, the core pack only. Advisory: it exits **0** even with findings. `--fail-on "rule:target"` exits **1** only for a named finding that is new since the base (note the colon: this tool writes the key differently from the gate). Exit **2** when a file cannot be read. It is the browser's review, not a second opinion; [docs/cli.md](docs/cli.md) has the full one.
-- **`npm run cli -- architecture-check origin/main`** — the report a pull request can carry. It scans the `*.json` files that changed since the merge base, a file of several diagrams by name. Exit **0** with differences, **1** when a drawing that was readable no longer is (or, with `--project`, the HEAD project is invalid), **2** when it cannot run. When no diagram changed it appends an advisory summary of the source changes. To run it as an optional pull-request check, copy [docs/architecture-check.example.yml](docs/architecture-check.example.yml) to `.github/workflows/architecture-check.yml`: the workflow pins a commit of the CLI, needs only read permission, and writes the report to the job summary. To move to a newer release, change the pinned commit to the one its release tag names; delete the file to remove the check.
-- **This repository's own gate.** [`.github/workflows/architecture-gate.yml`](.github/workflows/architecture-gate.yml) runs `sruja diff --gate` on each changed top-level `examples/*.json` (except `payments-platform.json`), checks that a new example parses with `questions`, and reports `sruja freshness` where a saved review exists. The commands and exit codes are in [docs/cli.md](docs/cli.md).
+- **`npm run compare -- --base a.json --head b.json`** — the summary. Two single diagrams, the core pack only. Advisory: it exits **0** even with findings. `--fail-on "rule:target"` exits **1** only for a named finding that is new since the base (note the colon: this tool writes the key differently from the gate). Exit **2** when a file cannot be read. A finding from another pack is not in it. [docs/cli.md](docs/cli.md) documents the CLI's review, which covers every pack, policies and files of several diagrams.
+- **`npm run cli -- architecture-check origin/main`** — the report a pull request can carry. It scans the `*.json` files that changed since the merge base, a file of several diagrams by name. Exit **0** with differences, **1** when a drawing that was readable no longer is (or, with `--project`, the HEAD project is invalid), **2** when it cannot run. The current command also appends an advisory summary of source changes when no diagram changed. To run it as an optional pull-request check, copy [docs/architecture-check.example.yml](docs/architecture-check.example.yml) to `.github/workflows/architecture-check.yml`: it runs on pull requests that change a JSON file, pins a commit of the CLI (which may predate that summary), needs only read permission, and writes the report to the job summary. To move to a newer release, change the pinned commit to the one its release tag names; delete the file to remove the check.
+- **This repository's own gate.** [`.github/workflows/architecture-gate.yml`](.github/workflows/architecture-gate.yml) runs `sruja diff --gate` on each changed JSON diagram under `examples/` (except `payments-platform.json`; deletions are skipped), checks that a new example parses with `questions`, and reports `sruja freshness` where a saved review exists. The commands and exit codes are in [docs/cli.md](docs/cli.md).
 
 ## More guides
 
