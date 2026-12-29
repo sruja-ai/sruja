@@ -24,6 +24,12 @@ const guard = `
 }`
 await bundleTool(outDir, outDir, { target: 'node22', guard })
 for (const file of ['LICENSE-MIT', 'LICENSE-APACHE']) await copyFile(file, outDir + '/' + file)
+// Ship the npm quickstart and both sides of its retry comparison.
+await copyFile('cli/README.md', outDir + '/README.md')
+await mkdir(outDir + '/examples', { recursive: true })
+for (const file of ['checkout-fixed.json', 'checkout-incident.json']) {
+  await copyFile('docs/examples/' + file, outDir + '/examples/' + file)
+}
 // Only the skill and its runtime helper belong in the installed package.
 await mkdir(outDir + '/skills/sruja/scripts', { recursive: true })
 for (const file of ['skills/sruja/SKILL.md', 'skills/sruja/scripts/capabilities.mjs']) await copyFile(file, outDir + '/' + file)

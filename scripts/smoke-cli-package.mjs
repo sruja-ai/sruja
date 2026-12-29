@@ -7,7 +7,7 @@ import { createInterface } from 'node:readline'
 import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 
 assert.equal(process.argv.length, 3, 'Expected one CLI archive')
 const archive = resolve(process.argv[2])
@@ -22,6 +22,9 @@ try {
   assert.equal(packages['node_modules/@sruja/cli'].integrity, integrity)
 
   const installed = join(sandbox, 'node_modules/@sruja/cli')
+  const readme = readFileSync(join(installed, 'README.md'), 'utf8')
+  assert.equal(readme, readFileSync('cli/README.md', 'utf8'))
+  assert.match(readme, /npx @sruja\/cli --help/)
   const manifest = JSON.parse(readFileSync(join(installed, 'package.json'), 'utf8'))
   assert.equal(manifest.name, '@sruja/cli')
   assert.equal(manifest.publishConfig.registry, 'https://registry.npmjs.org')
@@ -42,8 +45,8 @@ try {
   }
   assert.match(run(cli, ['--help']).stdout, /Usage:/)
   assert.match(run(cli, ['check', resolve('examples/code-hosting-ci.json')]).stdout, /core-no-timeout/)
-  const fixed = resolve('docs/examples/checkout-fixed.json')
-  const incident = resolve('docs/examples/checkout-incident.json')
+  const fixed = join(installed, 'examples/checkout-fixed.json')
+  const incident = join(installed, 'examples/checkout-incident.json')
   assert.match(run(cli, ['diff', '--gate', fixed, incident], 1).stdout, /new invariant: core-retry-amplification/)
   assert.match(run(cli, ['diff', '--gate', incident, fixed]).stdout, /no invariant was added/)
   await checkEditor(cli, sandbox, fixed)
@@ -87,7 +90,7 @@ registerHooks({
 
 // Exercise the bundled editor without opening a browser or logging the one-time code.
 async function checkEditor(cli, cwd, file) {
-  const server = spawn(cli, ['mcp', '--allow', resolve('docs/examples'), '--link', file, '--no-open'], {
+  const server = spawn(cli, ['mcp', '--allow', dirname(file), '--link', file, '--no-open'], {
     cwd, timeout: 15000,
   })
   const closed = once(server, 'close')
