@@ -17,7 +17,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "README.md:17, README.md:57, src/panels/SingleChangeReview.tsx:65",
+                "tool": "README.md#what-is-sruja, README.md#who-is-it-for, src/panels/SingleChangeReview.tsx:65",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -33,7 +33,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "README.md:23, README.md:57, src/state/diagramShare.ts:247, src/state/diagramShare.ts:252, src/panels/AgentLinkBar.tsx:90",
+                "tool": "README.md#one-order-nine-payment-attempts, README.md#who-is-it-for, src/state/diagramShare.ts:247, src/state/diagramShare.ts:252, src/panels/AgentLinkBar.tsx:90",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -132,7 +132,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "README.md:133",
+                "tool": "README.md#google-drive",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -196,7 +196,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "README.md:23, server/README.md:8, src/panels/AgentLinkBar.tsx:37",
+                "tool": "README.md#one-order-nine-payment-attempts, server/README.md:8, src/panels/AgentLinkBar.tsx:37",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -316,7 +316,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "README.md:133",
+                "tool": "README.md#google-drive",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -574,7 +574,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "src/state/diagrams.ts:94, src/state/diagrams.ts:1071, README.md:23",
+                "tool": "src/state/diagrams.ts:94, src/state/diagrams.ts:1071, README.md#one-order-nine-payment-attempts",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -589,7 +589,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "src/state/diagrams.ts:35, README.md:57",
+                "tool": "src/state/diagrams.ts:35, README.md#who-is-it-for",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -604,7 +604,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "README.md:23",
+                "tool": "README.md#one-order-nine-payment-attempts",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -667,7 +667,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "src/state/diagrams.ts:35, README.md:57",
+                "tool": "src/state/diagrams.ts:35, README.md#who-is-it-for",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -683,7 +683,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "README.md:24",
+                "tool": "README.md#one-order-nine-payment-attempts",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
