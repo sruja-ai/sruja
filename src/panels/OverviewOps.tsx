@@ -168,7 +168,7 @@ function Questions({ dossier, rows, counts, members }: { dossier: Dossier; rows:
                         <button
                           type="button"
                           className="overview__choose"
-                          onClick={() => void jumpTo(row.diagramId, target.targetId, target.key, members)}
+                          onClick={(event) => void jumpTo(row.diagramId, target.targetId, target.key, members, event.detail > 0)}
                         >
                           {target.name}
                         </button>

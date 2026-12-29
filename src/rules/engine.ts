@@ -8,7 +8,7 @@ import { test } from './conditions.ts'
 import type { Condition } from './conditions.ts'
 import { readableControl, type CheckControl } from './policyControl.ts'
 import type { ConditionRule } from './types.ts'
-import { findingKey, originalReason } from './types.ts'
+import { findingKey, originalReason, originalSuggestion } from './types.ts'
 import type { Finding, Rule, RuleContext, Severity, Target } from './types.ts'
 import { isStandIn } from '../model/standIn.ts'
 
@@ -34,7 +34,7 @@ export function questionKey(question: Question): string {
   // The key is saved in the diagram: dismissal notes and comment targets are pinned to it. It stays
   // as it was, without the classification, so those still find their question; a rule's own words
   // (`why`, `suggestion`) already keep an invariant and an advisory apart.
-  return `${question.packId}:${question.ruleId}:${question.severity}:${question[originalReason] ?? question.why}:${question.suggestion ?? ''}`
+  return `${question.packId}:${question.ruleId}:${question.severity}:${question[originalReason] ?? question.why}:${question[originalSuggestion] ?? question.suggestion ?? ''}`
 }
 
 /** The control of a question as part of the name of its card: nothing where it has none, so a question of a policy without one keeps the name it had. */
@@ -72,6 +72,7 @@ export function mergeFindings(findings: readonly Finding[]): Question[] {
         question.why === finding.why &&
         (question[originalReason] ?? question.why) === (finding[originalReason] ?? finding.why) &&
         question.suggestion === finding.suggestion &&
+        question[originalSuggestion] === finding[originalSuggestion] &&
         // Where a question comes from is its rule's own, so the findings of one rule carry the same control. One that
         // carries another is not read as the same question: a card never says a control that is not its own.
         (question.control === finding.control || JSON.stringify(question.control) === JSON.stringify(finding.control)),
