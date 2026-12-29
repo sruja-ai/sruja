@@ -412,14 +412,14 @@
             "id": "remote-read",
             "from": "agent",
             "to": "server",
-            "label": "Reads approved diagram or creates private drafts",
+            "label": "Reads selected diagram and decisions, proposes private changes",
             "line": "straight",
             "props": {},
             "evidence": {
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/src/mcp/endpoint.ts, server/src/mcp/diagrams.ts, server/src/mcp/drafts.ts, server/src/mcp/trial.ts, src/mcp/McpAccess.tsx",
+                "tool": "server/src/mcp/endpoint.ts, server/src/mcp/diagrams.ts, server/src/mcp/drafts.ts, server/src/mcp/temporary.ts, server/src/mcp/changes.ts, src/mcp/McpAccess.tsx",
                 "at": "2026-12-29T10:13:21.686Z"
               }
             }
@@ -1196,12 +1196,12 @@
             "type": "interface",
             "name": "Agent tools",
             "props": {},
-            "notes": "With a project grant the agent can discover diagrams under architecture/. It can read system context, draw an unconfirmed proposal in memory, ask for a review or use the local editor link. The client saves new drafts separately.",
+            "notes": "With a project grant the agent can discover diagrams under architecture/. It can trace dependencies in one saved system, read system context, draw an unconfirmed proposal in memory, ask for a review or use the local editor link. The client saves new drafts separately.",
             "evidence": {
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/mcp/projectContext.ts, cli/src/mcp/draw.ts, cli/src/mcp/tools.ts, cli/src/mcp/linkTools.ts",
+                "tool": "cli/src/context.ts, cli/src/mcp/projectContext.ts, cli/src/mcp/draw.ts, cli/src/mcp/tools.ts, cli/src/mcp/linkTools.ts",
                 "at": "2026-12-29T17:08:32.413Z"
               }
             }
