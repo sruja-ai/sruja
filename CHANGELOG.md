@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.19.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.18.0...sruja-v0.19.0) (2026-12-29)
+
+
+### Features
+
+* **ai:** add optional browser sign-in and diagram questions with OpenRouter ([#1256](https://github.com/sruja-ai/sruja/issues/1256)) ([8735942](https://github.com/sruja-ai/sruja/commit/87359421b822af301d61d042b236fcaacfbbf76d))
+* **canvas:** add draggable edges, 4-side ports, snap guides, and quick toolbar ([#1257](https://github.com/sruja-ai/sruja/issues/1257)) ([f4890a1](https://github.com/sruja-ai/sruja/commit/f4890a17ced18208d6d82ac21abdb1689b550430))
+* **cli:** support Node LTS and publish signed releases to npm with OIDC ([#1265](https://github.com/sruja-ai/sruja/issues/1265)) ([9e129d6](https://github.com/sruja-ai/sruja/commit/9e129d65cb3ba7a730b98c11d82e312d1954219a))
+* **decisions:** make an accepted database access decision checkable ([#1124](https://github.com/sruja-ai/sruja/issues/1124)) ([#1261](https://github.com/sruja-ai/sruja/issues/1261)) ([1593dec](https://github.com/sruja-ai/sruja/commit/1593dec43bed18e1f6faa5c43ad88c7d0a659b47))
+* **mcp:** connect agents to one approved diagram through browser sign-in ([#1255](https://github.com/sruja-ai/sruja/issues/1255)) ([efb3af3](https://github.com/sruja-ai/sruja/commit/efb3af3ea1b05362cead1a6600b0fa8c6fc5925a))
+
+
+### Bug Fixes
+
+* **canvas:** keep connection handles clear of block selection and drill-down targets ([#1264](https://github.com/sruja-ai/sruja/issues/1264)) ([91af94e](https://github.com/sruja-ai/sruja/commit/91af94e236395b5e5cd7e6bbab1a16d4b8ed5796))
+* **search:** match uppercase letters decoded from runbook URLs ([#1260](https://github.com/sruja-ai/sruja/issues/1260)) ([ca6ed6c](https://github.com/sruja-ai/sruja/commit/ca6ed6c0f69179ccbb57c760d9f96f6bd29ca146))
+* **ui:** keep More compact by folding optional AI into Advanced tools ([#1258](https://github.com/sruja-ai/sruja/issues/1258)) ([ebb40f5](https://github.com/sruja-ai/sruja/commit/ebb40f5550d149db94f51b0585303571088737f6))
+
+
+### Performance Improvements
+
+* **editor:** preload local tools selectively and cap cold downloads at 520 KB ([#1263](https://github.com/sruja-ai/sruja/issues/1263)) ([142b7cf](https://github.com/sruja-ai/sruja/commit/142b7cfd8adfbf3f810b81f6dcf7c1421b6b563b))
+
 ## [0.18.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.17.1...sruja-v0.18.0) (2026-12-29)
 
 
