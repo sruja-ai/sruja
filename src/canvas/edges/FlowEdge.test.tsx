@@ -56,6 +56,15 @@ describe('the words on a connection, as the canvas draws them', () => {
   })
 })
 
+describe('the light on a connection just made', () => {
+  it('carries is-flash while it is the one just made, and not while another is', () => {
+    useUi.setState({ flashEdge: 'ab' })
+    expect(drawn(['sends'], true)).toMatch(/<path id="ab"[^>]*class="[^"]*is-flash/)
+    useUi.setState({ flashEdge: 'zz' })
+    expect(drawn(['sends'], true)).not.toContain('is-flash')
+  })
+})
+
 describe('the count of questions on a connection', () => {
   const badge = { isConnected: true } as Element
   /** A connection carrying one open question, drawn while the list of a badge's questions is beside the badge named, or beside none. */

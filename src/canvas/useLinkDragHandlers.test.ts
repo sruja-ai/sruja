@@ -21,16 +21,30 @@ const joined = () => useDiagram.getState().model.edges.map(({ from, to }) => [fr
 
 let page: EventTarget
 let finish: () => void
+let handlers: ReturnType<typeof useLinkDragHandlers>
+/** The classes said on the body of the stand-in page, where `is-drawing-link` says a link is being drawn. */
+const bodyClasses = new Set<string>()
 
 beforeEach(async () => {
-  page = Object.assign(new EventTarget(), { elementFromPoint: () => null })
+  page = Object.assign(new EventTarget(), {
+    elementFromPoint: () => null,
+    body: {
+      classList: {
+        add: (name: string) => bodyClasses.add(name),
+        remove: (name: string) => bodyClasses.delete(name),
+        contains: (name: string) => bodyClasses.has(name),
+      },
+    },
+  })
   vi.stubGlobal('document', page)
+  vi.stubGlobal('window', new EventTarget())
   vi.stubGlobal('Element', class {})
+  bodyClasses.clear()
   useUi.setState({ quickAdd: null })
   useDiagram.setState(createInitialState(), true)
   await useDiagram.getState().open(model([node('api', 'service'), node('db', 'database')]))
   hooks = hookSlots()
-  const handlers = useLinkDragHandlers({ screenToFlowPosition: (at: object) => at } as ReactFlowInstance)
+  handlers = useLinkDragHandlers({ screenToFlowPosition: (at: object) => at } as ReactFlowInstance)
   hooks.commit()
   // The canvas library joins the two, or says where the link was let go, when it hears a touchend.
   finish = () => {
@@ -50,6 +64,13 @@ it('joins the two, or asks for a block, when the finger is lifted', () => {
   page.dispatchEvent(new Event('touchend'))
   expect(joined()).toEqual([['api', 'db']])
   expect(useUi.getState().quickAdd).toMatchObject({ connectFrom: 'api' })
+})
+
+it('marks the drawing while a link is dragged and clears it when it ends', () => {
+  handlers.onConnectStart()
+  expect(bodyClasses.has('is-drawing-link')).toBe(true)
+  handlers.onConnectEnd({ clientX: 5, clientY: 5 } as MouseEvent, ON_NOTHING)
+  expect(bodyClasses.has('is-drawing-link')).toBe(false)
 })
 
 it.each([
@@ -72,4 +93,17 @@ it('leaves the first finger alone', () => {
   page.addEventListener('touchend', ended)
   page.dispatchEvent(touchStart(1))
   expect(ended).not.toHaveBeenCalled()
+})
+
+it.each(['Escape', 'blur'])('discards a cached target and the empty drop on %s', (reason) => {
+  handlers.onConnectStart()
+  const event = reason === 'blur' ? new Event('blur') : Object.assign(new Event('keydown', { cancelable: true }), { key: 'Escape' })
+  window.dispatchEvent(event)
+  if (reason === 'Escape') expect(event.defaultPrevented).toBe(true)
+  expect(bodyClasses.has('is-drawing-link')).toBe(false)
+  expect(joined()).toEqual([])
+  expect(useUi.getState().quickAdd).toBeNull()
+  handlers.onConnectStart()
+  finish()
+  expect(joined()).toEqual([['api', 'db']])
 })
