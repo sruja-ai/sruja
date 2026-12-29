@@ -42,17 +42,7 @@ That is an upper bound on calls, not a count of successful charges.
    its ledger warning is advisory. The [fixed diagram](docs/examples/checkout-fixed.json)
    removes the inner retries and assigns the ledger to Money, clearing both questions.
    [Adapt the policy](docs/policies.md) for your team.
-3. Try the CI gate after [installing Sruja](#run-it). From the repository root:
-
-```sh
-npm run cli -- diff --gate docs/examples/checkout-fixed.json docs/examples/checkout-incident.json
-npm run cli -- diff --gate docs/examples/checkout-incident.json docs/examples/checkout-fixed.json
-```
-
-The first comparison reintroduces the incident, adds `core-retry-amplification@e2`, and exits **1**.
-The second applies the repair, settles both questions, and exits **0**. The ownership question is
-advisory; only the retry invariant blocks. The gate checks diagram changes, not deployed services.
-[Walk through the same repair in the editor, CLI and MCP](docs/retry-walkthrough.md).
+3. To watch the same repair stop a pull request, see [Check a diagram change in CI](#check-a-diagram-change-in-ci).
 
 - **Working on your own?** Draw without signing in. Sruja saves your work in the browser.
   Download a JSON file to keep a separate copy or save to [Google Drive](#google-drive) where configured.
@@ -88,6 +78,22 @@ npm run dev        # opens http://localhost:5173
 | `npm run schema` | Write `src/model/schema.json` again after a change to the core pack. |
 | `npm run icons` | Write `public/favicon.ico` and the phone's icon again, from the two drawings of the mark in `public/`: `favicon.svg`, and `favicon-16.svg` for 16 pixels. |
 | `npm run budget` | Hold the build in `dist/` to the byte budgets in `scripts/bundle-budget.json` — today's entry-chunk sizes plus ~15% headroom, and over it the run fails. Lazy-loaded elkjs sits under a warn-only budget: reported, never failed. CI runs it on the build its check made. |
+
+## Check a diagram change in CI
+
+The same review the browser makes can run on diagram files without a browser. Three tools cover the cases; the last bullet is how this repository uses the first.
+
+- **`npm run cli -- diff --gate before.json after.json`** — the gate. It exits **1** when the change adds an invariant the earlier drawing did not have, or loses the retry count behind one it did have; **2** when a file cannot be read. It names each finding `rule@target:outcome`. On the incident above, from the repository root:
+
+  ```sh
+  npm run cli -- diff --gate docs/examples/checkout-fixed.json docs/examples/checkout-incident.json
+  npm run cli -- diff --gate docs/examples/checkout-incident.json docs/examples/checkout-fixed.json
+  ```
+
+  The first reintroduces the incident, adds `core-retry-amplification@e2:violated`, and exits **1**. The second applies the repair, settles both questions, and exits **0**. The ownership question is advisory; only the retry invariant blocks. The gate checks diagram changes, not deployed services. [Walk through the same repair in the editor, CLI and MCP](docs/retry-walkthrough.md).
+- **`npm run compare -- --base a.json --head b.json`** — the summary. Two single diagrams, the core pack only. Advisory: it exits **0** even with findings. `--fail-on "rule:target"` exits **1** only for a named finding that is new since the base (note the colon: this tool writes the key differently from the gate). Exit **2** when a file cannot be read. It is the browser's review, not a second opinion; [docs/cli.md](docs/cli.md) has the full one.
+- **`npm run cli -- architecture-check origin/main`** — the report a pull request can carry. It scans the `*.json` files that changed since the merge base, a file of several diagrams by name. Exit **0** with differences, **1** when a drawing that was readable no longer is (or, with `--project`, the HEAD project is invalid), **2** when it cannot run. When no diagram changed it appends an advisory summary of the source changes. To run it as an optional pull-request check, copy [docs/architecture-check.example.yml](docs/architecture-check.example.yml) to `.github/workflows/architecture-check.yml`: the workflow pins a commit of the CLI, needs only read permission, and writes the report to the job summary. To move to a newer release, change the pinned commit to the one its release tag names; delete the file to remove the check.
+- **This repository's own gate.** [`.github/workflows/architecture-gate.yml`](.github/workflows/architecture-gate.yml) runs `sruja diff --gate` on each changed top-level `examples/*.json` (except `payments-platform.json`), checks that a new example parses with `questions`, and reports `sruja freshness` where a saved review exists. The commands and exit codes are in [docs/cli.md](docs/cli.md).
 
 ## Getting started
 
@@ -150,20 +156,6 @@ and it can be undone. Switching one off never removes a block. A block of a type
 stays, drawn as a plain block with a warning.
 
 ![A block's properties, with the section the healthcare pack adds](docs/images/pack-properties.png)
-
-### The architecture comparison on your own machine and in CI
-
-The same comparison the browser makes can run as a local command, on two diagram files (roadmap #177):
-
-```sh
-npm run compare -- --base main.json --head branch.json
-```
-
-It prints the change summary a pull request would carry, and lists the findings that are new since the base. Findings are advisory: the command never blocks a merge on its own. To make named findings block, pass them: `--fail-on "core-db-no-backup:db1"`. A file that cannot be read is exit code 2 — a different thing from a question worth answering.
-
-To run it as an optional pull-request check, copy [docs/architecture-check.example.yml](docs/architecture-check.example.yml) to `.github/workflows/architecture-check.yml`. The workflow fetches the pinned release of the CLI from this public repository when it runs and installs only its runtime dependencies in the runner's temporary directory, so your repository adds no install step and needs only read permission; its summary lands in the job summary. The tool decides which changed files hold a diagram it can read. A changed diagram is shown, not made to fail. A file that held no diagram on the base branch, including invalid JSON, a commented `tsconfig.json` or JSON from another tool, is listed as skipped with the reason. A Sruja file that holds several diagrams is listed as not compared, not an error. A file that held a diagram on the base branch and can no longer be read as one is reported as an error, as are a failed fetch, a failed install and a file the tool cannot classify. A diagram that had no readable base version is noted as having no readable earlier version to compare with. To move to a newer release, change the pinned commit in the workflow to the commit its release tag names. Delete the file to remove the check. Limitations: the command reads the two files you give it, compares one drawing per file, and is the browser's review, not a second opinion.
-
-This repository runs the stricter comparison itself: [.github/workflows/architecture-gate.yml](.github/workflows/architecture-gate.yml) compares each changed diagram under `examples/` with its version at the PR’s merge base using `sruja diff --gate`, and fails the pull request when the change adds an invariant. Where a diagram carries a saved review, the workflow also runs `sruja freshness` and writes what changed since that review to the summary. The command and the exit codes are in [docs/cli.md](docs/cli.md).
 
 How to write a pack is in [docs/packs.md](docs/packs.md), with the guidance-only note. How to write a policy — a rule pack that is only data — is in [docs/policies.md](docs/policies.md), and the ones the app ships with are under **More → Check against a policy**.
 
