@@ -85,3 +85,44 @@ export function validDraft(value: unknown): value is HostedDraft {
     && optional(edge.label, 80) && optional(edge.source, 200)
     && (edge.interaction === undefined || (typeof edge.interaction === 'string' && interactions.includes(edge.interaction))))
 }
+
+// Changes name only visible endpoints. The service binds the actual base, and the
+// browser converts the selected edits to the editor's existing review format.
+export const changeInput = object({
+  baseRevision: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$' },
+  title: words(80), proposal: words(400),
+  sources: { type: 'array', maxItems: 5, items: source },
+  questions: { type: 'array', maxItems: 5, items: words(180) },
+  addBlocks: { type: 'array', maxItems: 20, items: object({ id, name: words(80), type: { type: 'string', enum: kinds } }, ['id', 'name', 'type']) },
+  addConnections: { type: 'array', maxItems: 40, items: object({
+    id, from: words(200), to: words(200), label: words(80), interaction,
+  }, ['id', 'from', 'to', 'interaction']) },
+  removeConnections: { type: 'array', maxItems: 20, items: words(200) },
+}, ['baseRevision', 'title', 'proposal', 'addBlocks', 'addConnections', 'removeConnections'])
+
+export type HostedChange = {
+  baseRevision: string
+  title: string
+  proposal: string
+  sources?: string[]
+  questions?: string[]
+  addBlocks: { id: string; name: string; type: string }[]
+  addConnections: { id: string; from: string; to: string; label?: string; interaction: string }[]
+  removeConnections: string[]
+}
+
+export function validChange(input: unknown): input is HostedChange {
+  if (!fields(input, Object.keys(changeInput.properties))) return false
+  const { baseRevision, title, proposal, sources, questions, addBlocks, addConnections, removeConnections } = input
+  const added = (v: unknown) => typeof v === 'string' && validId.test(v) && !Object.hasOwn(Object.prototype, v)
+  const list = (v: unknown, max: number, length: number) => Array.isArray(v) && v.length <= max && v.every(item => text(item, length))
+  return typeof baseRevision === 'string' && /^[\w-]{43}$/.test(baseRevision) && text(title, 80) && text(proposal, 400)
+    && (sources === undefined || list(sources, 5, 200)) && (questions === undefined || list(questions, 5, 180))
+    && Array.isArray(addBlocks) && addBlocks.length <= 20 && addBlocks.every(b =>
+      fields(b, ['id', 'name', 'type']) && added(b.id) && text(b.name, 80) && typeof b.type === 'string' && kinds.includes(b.type))
+    && Array.isArray(addConnections) && addConnections.length <= 40 && addConnections.every(e =>
+      fields(e, ['id', 'from', 'to', 'label', 'interaction']) && added(e.id) && text(e.from, 200) && text(e.to, 200)
+      && e.from !== e.to && optional(e.label, 80) && typeof e.interaction === 'string' && interactions.includes(e.interaction))
+    && Array.isArray(removeConnections) && list(removeConnections, 20, 200)
+    && addBlocks.length + addConnections.length + removeConnections.length > 0
+}

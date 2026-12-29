@@ -1,5 +1,7 @@
-import { hostedInput, validDraft } from '../../../src/io/hostedDraft.ts'
-import { digest, editor, ownerGrant, type Context, type Grant } from './oauth.ts'
+import { fitsSnapshot, snapshotOf } from './changes.ts'
+import type { selected } from './diagrams.ts'
+import { hostedInput, validDraft, validChange } from '../../../src/io/hostedDraft.ts'
+import { digest, editor, ownerGrant, type Context, type Grant, type Selection } from './oauth.ts'
 
 export const drawTool = {
   name: 'draw_diagram',
@@ -12,8 +14,9 @@ const lifetime = 24 * 3600_000
 const drafts = ({ db }: Context) => db.collection('mcp/drafts/waiting')
 const failure = (text: string) => ({ isError: true, content: [{ type: 'text', text }] })
 
-export async function createDraft(input: unknown, grant: Grant, context: Context) {
-  if (!grant.drafts || !validDraft(input)) return failure('Check block IDs, connection endpoints, text lengths and supported fields.')
+export async function createDraft(input: unknown, grant: Grant, context: Context, base?: NonNullable<Awaited<ReturnType<typeof selected>>>) {
+  if (base && !fitsSnapshot(input, base, grant)) return failure('Check baseRevision, new IDs and visible connection endpoints. Read the diagram again before proposing a change.')
+  if (!grant.drafts || (!base && !validDraft(input))) return failure('Check block IDs, connection endpoints, text lengths and supported fields.')
   const { db, at } = context
   const body = JSON.stringify(input)
   // Retries in this connection return the same owner-only draft. No agent can replace a draft.
@@ -29,7 +32,7 @@ export async function createDraft(input: unknown, grant: Grant, context: Context
     if (count >= (grant.temporary ? 3 : 20)) return false
     const until = grant.temporary ? grant.until : at + lifetime
     await tx.set(quota, { count: count + 1, expiresAt: new Date(until) })
-    await tx.set(doc, { owner: grant.owner, temporary: !!grant.temporary, body, until, expiresAt: new Date(until) })
+    await tx.set(doc, { owner: grant.owner, temporary: !!grant.temporary, body, ...(base && { snapshot: snapshotOf(grant) }), until, expiresAt: new Date(until) })
     return true
   })
   if (grant.temporary) return ok
@@ -44,5 +47,9 @@ export async function readDraft(id: string, owner: string, context: Context, tem
   const row = (await drafts(context).doc(id).get()).data?.()
   if (row?.owner !== owner || row.temporary !== temporary || typeof row.until !== 'number' || row.until <= context.at || typeof row.body !== 'string') return null
   const draft: unknown = JSON.parse(row.body)
+  if (!temporary && row.snapshot && validChange(draft)) {
+    const snapshot = row.snapshot as Selection
+    return snapshot.owner === owner ? { change: draft, snapshot } : null
+  }
   return validDraft(draft) ? draft : null
 }

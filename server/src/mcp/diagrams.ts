@@ -51,6 +51,16 @@ export async function consent(request: Request, url: URL, env: Env, allowed: All
   if (request.method === 'GET' && url.pathname === '/mcp/draft') {
     if (!signInIsFresh(who, at)) return reply(401, allowed)
     const draft = await readDraft(text(url.searchParams.get('id')), who.uid, context)
+    if (draft && 'change' in draft) {
+      // Fetch the original only for the signed-in owner, never for the MCP client.
+      const { snapshot, change } = draft
+      const record = await store.get(snapshot.link)
+      if (!record?.diagramJson || !eligible(record, who, at) || revision(record) !== snapshot.revision
+        || record.createdAt.getTime() !== snapshot.createdAt || (record.version ?? 1) !== snapshot.version) return reply(409, allowed)
+      const entry = modelsOf(JSON.parse(record.diagramJson))[Number(snapshot.diagram)]
+      if (!entry?.model) return reply(409, allowed)
+      return reply(200, allowed, { change, base: entry.model, version: snapshot.version, name: text(entry.name) || 'Diagram ' + (Number(snapshot.diagram) + 1) })
+    }
     return draft ? reply(200, allowed, { draft }) : reply(404, allowed)
   }
   const doc = ownerGrant(db, who.uid)
