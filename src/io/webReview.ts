@@ -3,6 +3,7 @@ import type { Model } from '../model/types.ts'
 import { parseModel } from '../model/validate.ts'
 import { packRegistry } from '../packs/appRegistry.ts'
 import { mergeFindings, runRules } from '../rules/engine.ts'
+import { decisionCheckOf } from '../rules/decisionCheck.ts'
 import { shownReview } from '../rules/shown.ts'
 import { shapeProblems } from './drawingLimits.ts'
 import { applyPatch, changedBetween } from './proposal.ts'
@@ -21,6 +22,7 @@ function describe(model: Model) {
     connections: model.edges.map(({ id, from, to, label }) => ({ id, from, to, label })),
     questions: mergeFindings(findings).map(questionData),
     blocking: blockingData(all.filter(finding => finding.kind === 'invariant')),
+    unresolved: decisionCheckOf(model).unresolved,
   }
 }
 

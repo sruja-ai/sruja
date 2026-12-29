@@ -10,6 +10,7 @@ import type { PackManifest } from '../../src/packs/types.ts'
 import { unansweredFindings } from '../../src/rules/answered.ts'
 import { mergeFindings, runRules } from '../../src/rules/engine.ts'
 import type { Question } from '../../src/rules/engine.ts'
+import { decisionCheckOf, type UnresolvedCheck } from '../../src/rules/decisionCheck.ts'
 import { findingKey } from '../../src/rules/types.ts'
 import type { Finding } from '../../src/rules/types.ts'
 import { diagramsOf } from './diagramFile.ts'
@@ -31,6 +32,8 @@ export type Review = {
   questions: Question[]
   /** The findings the gate blocks on: decidable invariants, dismissed or not. */
   blocking: Finding[]
+  /** The bound decisions that could not be checked as a whole (#1124): a reference the drawing cannot settle, nothing to check, or a record that does not read. The gate blocks on these too. */
+  unresolved: UnresolvedCheck[]
 }
 
 /**
@@ -99,8 +102,9 @@ export async function reviewsOfSource(file: SourceFile, registry: Registry, comm
 
 export async function reviewsForDiff(file: SourceFile, registry: Registry): Promise<Review[]> {
   const reviews: Review[] = []
-  for (const { diagram, name } of diagramInputs(file, true)) {
-    reviews.push(await reviewDiagram(diagram, registry, file, name))
+  for (const { diagram, name, id } of diagramInputs(file, true)) {
+    // The saved id goes with the review, so a check of a file of several diagrams names its own.
+    reviews.push(await reviewDiagram(diagram, registry, file, name, id))
   }
   return reviews
 }
@@ -119,9 +123,9 @@ export async function readDiagramSource(file: SourceFile, registry: Registry): P
  * the diagram does not hold together. `file` is what the errors and the review are labelled with;
  * its bytes are not read again.
  */
-export async function reviewDiagram(diagram: Record<string, unknown>, registry: Registry, file: SourceFile, name?: string): Promise<Review> {
+export async function reviewDiagram(diagram: Record<string, unknown>, registry: Registry, file: SourceFile, name?: string, diagramId?: string): Promise<Review> {
   const { model, packs } = await readDiagramModel(diagram, registry, file.path)
-  return reviewOfModel(model, packs, file, name)
+  return reviewOfModel(model, packs, file, name, diagramId)
 }
 
 function reviewOfModel(model: Model, packs: PackManifest[], file: SourceFile, name?: string, diagramId?: string): Review {
@@ -142,6 +146,7 @@ function reviewOfModel(model: Model, packs: PackManifest[], file: SourceFile, na
     findings,
     questions: mergeFindings(findings),
     blocking: everyFinding.filter((finding) => finding.kind === 'invariant'),
+    unresolved: decisionCheckOf(model, diagramId ?? '').unresolved,
   }
 }
 

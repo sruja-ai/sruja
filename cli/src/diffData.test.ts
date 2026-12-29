@@ -6,7 +6,8 @@ import { core } from '../../src/packs/core/manifest.ts'
 import { runRules } from '../../src/rules/engine.ts'
 import { mergeFindings } from '../../src/rules/engine.ts'
 import type { Finding } from '../../src/rules/types.ts'
-import { compareFiles } from './diffData.ts'
+import type { UnresolvedCheck } from '../../src/rules/decisionCheck.ts'
+import { compareFiles, newUnresolved, unresolvedIdentity } from './diffData.ts'
 import type { Review } from './review.ts'
 
 /*
@@ -15,13 +16,14 @@ import type { Review } from './review.ts'
  * as every release since v0.2.0 has named it.
  */
 
-const reviewOf = (model: Model, blocking: Finding[] = []): Review => ({
+const reviewOf = (model: Model, blocking: Finding[] = [], unresolved: UnresolvedCheck[] = []): Review => ({
   file: { path: 'drawing.json', bytes: new TextEncoder().encode('{}'), revision: 'sha256:0' },
   model,
   packs: [core],
   findings: blocking,
   questions: mergeFindings(blocking),
   blocking,
+  unresolved,
 })
 
 const reviewed = (model: Model): Review => {
@@ -30,6 +32,17 @@ const reviewed = (model: Model): Review => {
 }
 
 describe('the identity of a blocking finding in a diff', () => {
+  it('an unresolved check the later drawing has and the earlier one did not is new, by identity', () => {
+    const model = paymentsDrawing()
+    const gone: UnresolvedCheck = { source: 'decision-binding', decisionId: 'd1', reasons: ['service-not-found'] }
+    const unread: UnresolvedCheck = { source: 'decision-binding', at: 0, reasons: ['malformed-record'] }
+    expect(newUnresolved(reviewOf(model, [], [gone]), reviewOf(model, [], [gone, unread]))).toEqual([unread])
+    expect(newUnresolved(undefined, reviewOf(model, [], [gone]))).toEqual([gone])
+    expect(newUnresolved(reviewOf(model, [], [gone]), reviewOf(model))).toEqual([])
+    expect(unresolvedIdentity(gone)).toBe(JSON.stringify(['decision-binding', 'd1', null]))
+    expect(unresolvedIdentity(unread)).toBe(JSON.stringify(['decision-binding', null, 0]))
+  })
+
   it('the same connection under two decisions is two invariants', () => {
     const finance = access('svc-finance', 'db-payments', 'writes')
     const before = reviewed(paymentsDrawing([finance]))

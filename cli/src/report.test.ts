@@ -13,10 +13,23 @@ function finding(over: Partial<Finding> = {}): Finding {
 }
 
 function review(over: Partial<Review> = {}): Review {
-  return { file: { path: 'x.json', bytes: new Uint8Array(), revision: '' }, model: model([node('svc', 'service')]), packs: [], findings: [], questions: [], blocking: [], ...over }
+  return { file: { path: 'x.json', bytes: new Uint8Array(), revision: '' }, model: model([node('svc', 'service')]), packs: [], findings: [], questions: [], blocking: [], unresolved: [], ...over }
 }
 
 describe('the gate summary', () => {
+  it('lists unresolved decision checks with their reasons, and says nothing when there are none', () => {
+    const unresolved = [
+      { source: 'decision-binding' as const, decisionId: 'd1', reasons: ['service-not-found' as const] },
+      { source: 'decision-binding' as const, at: 2, reasons: ['malformed-record' as const] },
+    ]
+    const text = blockingText(review({ unresolved })).join('\n')
+    expect(text).toContain('blocked by 2 unresolved decision checks')
+    expect(text).toContain('unresolved decision check: decision d1 · The permitted service is not in this drawing.')
+    expect(text).toContain('unresolved decision check: record 2 · This record is not a binding this version can read.')
+    expect(blockingText(review())).toEqual([])
+    expect(reviewData(review({ unresolved }))).toMatchObject({ unresolved })
+  })
+
   it('repeats a blocking finding hidden by a dismissal, saying why', () => {
     const hidden = finding()
     const text = blockingText(review({ model: { ...model([node('svc', 'service')]), dismissed: ['asks:svc'] }, blocking: [hidden] })).join('\n')

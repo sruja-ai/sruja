@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { structuralSnapshot } from '../../src/io/reviewDelta.ts'
+import { access, bindingFor, paymentsDrawing, withBindings } from '../../src/testing/decisionBindingsFixture.ts'
 import { parseModel } from '../../src/model/validate.ts'
 import { core } from '../../src/packs/core/manifest.ts'
 import { edge, model, node } from '../../src/testing/fixtures.ts'
@@ -194,6 +195,55 @@ describe('sruja on the command line', () => {
     expect(await runCli(['check', join(dir, 'blocking.json')], io)).toBe(1)
     expect(out.join('\n')).toContain('core/core-timeout-budget')
     expect(out.join('\n')).toContain('invariant')
+  })
+
+  it('check exits 1 for a violated decision binding, for an unresolved one, and 0 without a binding', async () => {
+    const edges = [access('svc-payments', 'db-payments', 'reads'), access('svc-reporting', 'db-payments', 'writes')]
+    const violated = join(dir, 'binding-violated.json')
+    const unresolved = join(dir, 'binding-unresolved.json')
+    const unbound = join(dir, 'binding-unbound.json')
+    await writeFile(violated, JSON.stringify(withBindings(paymentsDrawing(edges), [bindingFor()])))
+    await writeFile(unresolved, JSON.stringify(withBindings(paymentsDrawing(edges), [bindingFor({ serviceId: 'svc-gone' })])))
+    await writeFile(unbound, JSON.stringify(paymentsDrawing(edges)))
+
+    const conflicted = recorder()
+    expect(await runCli(['check', violated], conflicted.io)).toBe(1)
+    expect(conflicted.out.join('\n')).toContain('core/core-decision-database-access')
+
+    const open = recorder()
+    expect(await runCli(['check', unresolved], open.io)).toBe(1)
+    expect(open.out.join('\n')).toContain('blocked by 1 unresolved decision check')
+    expect(open.out.join('\n')).toContain('The permitted service is not in this drawing.')
+
+    expect(await runCli(['check', unbound], recorder().io)).toBe(0)
+  })
+
+  it('a conflict with a bound decision dismissed in the drawing still blocks, and the summary says why', async () => {
+    const path = join(dir, 'binding-dismissed.json')
+    const drawn = withBindings(paymentsDrawing([access('svc-reporting', 'db-payments', 'writes')]), [bindingFor()])
+    await writeFile(path, JSON.stringify({ ...drawn, dismissed: ['core-decision-database-access:svc-reporting->db-payments'] }))
+    const { io, out } = recorder()
+    expect(await runCli(['check', path], io)).toBe(1)
+    expect(out.join('\n')).toContain('core-decision-database-access')
+    expect(out.join('\n')).toContain('(dismissed in the drawing)')
+  })
+
+  it('diff --gate exits 1 when the change leaves a decision check unresolved', async () => {
+    const before = join(dir, 'binding-before.json')
+    const after = join(dir, 'binding-after.json')
+    await writeFile(before, JSON.stringify(paymentsDrawing([access('svc-payments', 'db-payments', 'reads')])))
+    // The change binds the decision and removes the permitted service: nothing is contradicted, but nothing can be checked either.
+    const drawn = paymentsDrawing([access('svc-payments', 'db-payments', 'reads')])
+    const removed = { ...drawn, nodes: drawn.nodes.filter((one) => one.id !== 'svc-payments'), edges: [] }
+    await writeFile(after, JSON.stringify(withBindings(removed, [bindingFor()])))
+
+    const gated = recorder()
+    expect(await runCli(['diff', '--gate', '--json', before, after], gated.io)).toBe(1)
+    expect(JSON.parse(gated.out.join('')).newUnresolvedChecks).toEqual([{ source: 'decision-binding', decisionId: 'd1', reasons: ['service-not-found'] }])
+
+    const plain = recorder()
+    expect(await runCli(['diff', '--gate', before, after], plain.io)).toBe(1)
+    expect(plain.out.join('\n')).toContain('new unresolved decision check: decision d1 · The permitted service is not in this drawing.')
   })
 
   it('blocks on an invariant a policy names in turnsOff, and says only what was not asked', async () => {

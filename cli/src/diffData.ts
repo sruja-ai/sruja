@@ -1,5 +1,6 @@
 import { compareDesigns, reviewDiff, summarizeChanges } from '../../src/io/compare.ts'
 import { laterTargetOf, lostRetryEvidenceTest } from '../../src/io/lostRetryEvidence.ts'
+import type { UnresolvedCheck } from '../../src/rules/decisionCheck.ts'
 import type { Finding } from '../../src/rules/types.ts'
 import type { Review } from './review.ts'
 import { retryBoundChanges, retryBoundLine, type RetryBoundChange } from './retryBounds.ts'
@@ -39,6 +40,17 @@ const identityOf = (finding: Finding, target: string | null = finding.targetId):
  */
 const saidInvariant = (finding: Finding): string =>
   `${finding.ruleId}@${finding.targetId}:${finding.outcome ?? 'violated'}${finding.propertyKey === undefined ? '' : `:${finding.propertyKey}`}${finding.decisionBinding === undefined ? '' : `#${finding.decisionBinding.decisionId}`}`
+
+/** What one unresolved decision check is known by to the gate diff: its source, the decision or the record it is about. */
+export function unresolvedIdentity(check: UnresolvedCheck): string {
+  return JSON.stringify([check.source, check.decisionId ?? null, check.at ?? null])
+}
+
+/** The unresolved decision checks the later drawing has and the earlier one did not. One that was already there does not fail the gate. */
+export function newUnresolved(before: Review | undefined, after: Review): UnresolvedCheck[] {
+  const had = new Set((before?.unresolved ?? []).map(unresolvedIdentity))
+  return after.unresolved.filter((check) => !had.has(unresolvedIdentity(check)))
+}
 
 function newInvariants(before: Review | undefined, after: Review): string[] {
   // The gate reads only what the change made worse: an invariant the later drawing has and the
