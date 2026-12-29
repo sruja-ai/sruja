@@ -137,15 +137,9 @@ export function Findings() {
   const { blockerAction, confirmationAction, blockerJump, isBlockerMarked } = useBlockerJump({
     broken, toConfirm, where, deploymentKeys, scope, view, deploymentShown, asideShown, openAside, nameOf,
   })
-  // What the bound decisions were checked against the drawing (#1124). A check the drawing could not settle blocks the CLI as an invariant does.
-  const decisionCheck = useMemo(() => decisionCheckOf(model), [model])
+  const decisionCheck = useMemo(() => decisionCheckOf(model), [model]) // The bound decisions (#1124): a check the drawing could not settle blocks the CLI as an invariant does.
   const quietAdvisory = broken + toConfirm + decisionCheck.unresolved.length === 0
   const showSummary = open.length > 0 || !quietAdvisory || (quietAdvisory && said?.kind === 'cleared' && said.blocking === true)
-  // The decision a check names is read where it was recorded: its block or connection is selected, or nothing is when it was about the drawing.
-  const viewDecision = (decisionId: string) => {
-    const target = model.decisions?.find((one) => one.id === decisionId)?.target
-    useUi.getState().select(target !== undefined && model.nodes.some((one) => one.id === target) ? { nodes: [target] } : target !== undefined && model.edges.some((one) => one.id === target) ? { edges: [target] } : {}, { fromReview: true })
-  }
   const wordsFor = (key: string, section: ReviewSection) => (said?.landed === key && said.section === section ? said : undefined)
   const focusInDeployment = focus !== null && focus.keys.some((key) => deploymentKeys.has(key))
   const returnInDeployment = useMemo(() => {
@@ -234,14 +228,12 @@ export function Findings() {
             summary={questionWords(reviewCounts(openCards))}
             findings={displayedOpen}
             deploymentCount={view === 'conceptual' ? deploymentCards.length : 0}
-            broken={broken}
-            toConfirm={toConfirm}
-            unresolved={decisionCheck.unresolved.length}
-            blockerAction={blockerAction}
+            broken={broken} toConfirm={toConfirm}
+            unresolved={decisionCheck.unresolved.length} blockerAction={blockerAction}
             confirmationAction={confirmationAction}
           />
         )}
-        {scope === 'diagram' && <DecisionCheckCoverage check={decisionCheck} onViewDecision={viewDecision} onRemoveRecord={(at) => useDiagram.getState().removeBindingRecord(at)} />}
+        {scope === 'diagram' && <DecisionCheckCoverage check={decisionCheck} />}
         {scope === 'diagram' && <ResponsibleNames responsibilities={model.responsibilities} />}
         <ReviewToolbar asks={open.length > 0} offersNotes={scope === 'diagram'} />
       </header>

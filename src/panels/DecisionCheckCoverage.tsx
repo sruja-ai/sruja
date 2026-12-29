@@ -1,6 +1,8 @@
 import type { DecisionCheck, UnresolvedCheck } from '../rules/decisionCheck.ts'
 import { unknownReasonSentence } from '../rules/decisionBindingWords.ts'
+import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { viewDecisionOf } from './decisionCheckNavigation.ts'
 
 /*
  * What the review says about the bound decisions of a drawing (#1124): how many decisions were
@@ -16,12 +18,16 @@ export function DecisionCheckCoverage({
   onRemoveRecord,
 }: {
   check: DecisionCheck
-  onViewDecision: (decisionId: string) => void
-  /** Takes out the record of the list that does not read, by its place. One undo step. */
-  onRemoveRecord: (at: number) => void
+  /** Opens the decision where it was recorded. By default, the review's own way to it. */
+  onViewDecision?: (decisionId: string) => void
+  /** Takes out the record of the list that does not read, by its place. One undo step. By default, the store's own action. */
+  onRemoveRecord?: (at: number) => void
 }) {
+  const model = useDiagram((state) => state.model)
   // While the diagram is only looked at, or presented, nothing here changes it; what is checked can still be read.
   const canRemove = useUi((state) => !state.viewOnly && state.presenting === null)
+  const view = onViewDecision ?? ((decisionId: string) => viewDecisionOf(model, decisionId))
+  const remove = onRemoveRecord ?? ((at: number) => useDiagram.getState().removeBindingRecord(at))
   if (check.records === 0 && check.unresolved.length === 0) return null
   const unreadConnections = check.unresolved.filter((one) => one.edgeId !== undefined).length
   const unsettled = check.unresolved.filter((one) => one.edgeId === undefined)
@@ -40,12 +46,12 @@ export function DecisionCheckCoverage({
               <li key={unresolvedKey(one, at)}>
                 {unresolvedWords(one)}
                 {decisionId !== undefined && (
-                  <button type="button" className="link-button decision-check__view" onClick={() => onViewDecision(decisionId)}>
+                  <button type="button" className="link-button decision-check__view" onClick={() => view(decisionId)}>
                     View decision {decisionId}
                   </button>
                 )}
                 {decisionId === undefined && place !== undefined && canRemove && (
-                  <button type="button" className="link-button decision-check__view" onClick={() => onRemoveRecord(place)}>
+                  <button type="button" className="link-button decision-check__view" onClick={() => remove(place)}>
                     Remove this record
                   </button>
                 )}

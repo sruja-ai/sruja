@@ -214,12 +214,7 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
       policies: {
         description: 'The policies applied to this diagram: a list of policy files, each kept whole. Their questions are part of the review. One that does not read is left out with a warning.',
       },
-      // Not checked here either, so a record this version does not read is kept, read as unresolved, and does not refuse the diagram.
-      decisionBindings: {
-        description:
-          'Decisions bound to the pair of stable ids they speak about: which one service may reach straight into which one database. Each record has "version" 1 and the "decisionId", "serviceId" and "databaseId" of the diagram. Only a person binds a decision, in the Decisions section, after a preview of what it means for the drawing. The review asks about every other service’s direct access into that database. A record of another version or shape, or a second record for one decision, is kept and read as unresolved, never dropped.',
-        examples: [[{ version: 1, decisionId: 'd1', serviceId: 'svc-payments', databaseId: 'db-payments' }]],
-      },
+      decisionBindings: { description: 'Decisions bound to the pair of stable ids they speak about: which one service may reach straight into which one database. Each record has "version" 1 and the "decisionId", "serviceId" and "databaseId" of the diagram. Only a person binds a decision, under Decisions, after a preview of what it means for the drawing. The review asks about every other service’s direct access into that database. A record of another version or shape, or a second record for one decision, is kept and read as unresolved, never dropped, and does not refuse the diagram.', examples: [[{ version: 1, decisionId: 'd1', serviceId: 'svc-payments', databaseId: 'db-payments' }]] },
       // Not checked here, so a record that is written wrong is kept with a warning and does not refuse the diagram.
       policyRecords: {
         description:
