@@ -137,7 +137,7 @@ function Account({ user, auth, approval, deny }: AccountProps) {
           ) : (
             <>
               <label>Team link you own
-                <select disabled={busy || signingOut} value={link} onChange={event => {
+                <select id="mcp-link" disabled={busy || signingOut} value={link} onChange={event => {
                   setSnapshot(undefined)
                   setDiagram('')
                   setLink(event.target.value)
@@ -150,7 +150,7 @@ function Account({ user, auth, approval, deny }: AccountProps) {
               {snapshot && (
                 <>
                   <label>Diagram in version {snapshot.version}
-                    <select disabled={busy || signingOut} value={diagram} onChange={event => setDiagram(event.target.value)}>
+                    <select id="mcp-diagram" disabled={busy || signingOut} value={diagram} onChange={event => setDiagram(event.target.value)}>
                       <option value="">Choose one diagram</option>
                       {snapshot.diagrams.map(item => <option key={item.id} value={item.id}>{item.name} (#{Number(item.id) + 1})</option>)}
                     </select>
