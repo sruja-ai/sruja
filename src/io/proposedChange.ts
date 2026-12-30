@@ -197,7 +197,7 @@ export async function checkedDraft(plan: ProposedChange, selected: ReadonlySet<n
   return { ...next, nodes: read.model.nodes, edges: read.model.edges, layout: read.model.layout }
 }
 
-function worse(before: Finding, after: Finding) {
+export function worse(before: Finding, after: Finding) {
   const rank = { info: 0, warn: 1, high: 2 }
   return rank[after.severity] > rank[before.severity] ||
     (after.outcome !== before.outcome) ||
