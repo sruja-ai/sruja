@@ -246,40 +246,24 @@
   border-top: 2px dashed var(--line-strong);
 }
 
-.mcp-summary {
+.mcp-page .mcp-summary {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-20);
+  gap: var(--space-10);
   margin: var(--space-20) 0;
-}
-
-.mcp-page .mcp-summary h2 {
-  margin: 0 0 var(--space-10);
-  font-size: var(--text-l);
-}
-
-.mcp-summary ul {
-  display: grid;
-  gap: var(--space-8);
-  margin: 0;
   padding: 0;
   list-style: none;
-  font-size: var(--text-l);
 }
 
-.mcp-summary li {
+.mcp-page .mcp-summary li {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--space-8);
+  gap: var(--space-10);
+  margin: 0;
 }
 
 .mcp-summary svg {
   margin-top: var(--space-2);
   color: var(--ink-500);
-}
-
-.mcp-summary .mcp-summary__can {
-  color: var(--accent-strong);
 }
 
 .mcp-terms > summary {
@@ -366,10 +350,4 @@
 
 .mcp-page .share__google {
   min-height: var(--space-44);
-}
-
-@media (width < 600px) {
-  .mcp-summary {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }

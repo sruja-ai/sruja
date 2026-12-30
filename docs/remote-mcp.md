@@ -53,11 +53,11 @@ account credentials.
 
 ## Draw without a Sruja account
 
-1. Start the connection in the AI client. Only continue if you started the request and recognize the callback. Under **Try with sample diagrams**, select **Create up to three private drafts**, then **Verify with Cloudflare**, then **Start a temporary session**. The option requires a configured human check and a client requesting draft access.
+1. Start the connection in the AI client. Only continue if you started the request and recognize the callback. Under **Try it with samples**, choose **Allow and try with samples** and complete the Cloudflare check. The connection then starts by itself. The option requires a configured human check and a client requesting draft access.
 2. Ask the assistant to “Use Sruja to draw checkout, an order queue and a receipt worker. Add two reliability questions and give me the preview link.”
 3. Open the returned link in the same browser profile that completed the check. Choose **Open in Sruja** to keep an editable copy in the local library. Review it before sharing. A different browser, private window or embedded viewer may not have the temporary key. Reopen the link in the original browser in that case.
 
-For a read-only example, select **Checkout** (Orders writes to Store) or **Shipping** (Dispatch writes to Shipments) and leave drafts unchecked. Select both for cross-diagram questions. Checkout is then primary. If your client requests both permissions, you can also enable drafts to propose changes to a separate copy of the primary sample. Only permissions requested by your client appear. To change permissions, end the session and reconnect.
+The same session can read two samples, **Checkout** (Orders writes to Store) and **Shipping** (Dispatch writes to Shipments), so you can ask questions across them. Checkout is primary, and proposed changes go to a separate copy of it. The session allows only what your client requested: one that asks only to read gets no drafts, and one that asks only for drafts gets no samples. To change permissions, reconnect with a client that requests different ones.
 
 The temporary session allows **three new drafts in 15 minutes** when enabled, including proposals. It cannot read team diagrams or publish. No key needs to be pasted. The AI client holds the OAuth token. A separate random key in this browser’s local storage opens the previews. URLs contain only a draft ID. Use sample data. Sruja processes and temporarily stores the draft, and the AI client may retain the conversation.
 
@@ -101,7 +101,7 @@ These controls apply to hosted MCP. They cannot recall text sent to an assistant
 
 1. Only approve a request you started. Check the callback address in the browser. A local callback
    alone cannot prove which program made the request.
-2. Sign in, select a primary published diagram and optionally add up to five related diagrams. Check the
+2. Sign in and select a published diagram. Under **More options**, you can add up to five related diagrams. Check the
    version, name and counts. Optionally select up to 20 accepted decisions across the selection. Review every word of the statements before sharing. Choose **Deny** to leave without granting access.
 3. Choose **Allow read access**. This replaces your previous connection. Return to the tool and
    ask “Use Sruja's read_diagram to list what connects to the orders database.”

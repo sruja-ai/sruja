@@ -51,8 +51,27 @@ it('names the assistant only by where the approval goes', () => {
 it('offers only what the connection request asked for and keeps the full terms on the page', () => {
   shareServiceIs('https://share.example')
   const readOnly = page(approval)
-  expect(readOnly).toContain('Read the diagrams and decisions you choose')
-  expect(readOnly).not.toContain('Create private drafts')
+  expect(readOnly).toContain('Reads only what you choose')
+  expect(readOnly).not.toContain('private drafts')
   expect(readOnly).toContain('each connection’s ID, source ID, destination ID and label')
   expect(readOnly).toContain('It ends sooner if you publish a new version')
+})
+
+it('does not promise changes to a diagram when the request cannot read one', () => {
+  shareServiceIs('https://share.example')
+  const draftsOnly = page(approval.replace('diagram%3Aread', 'draft%3Acreate'))
+  expect(draftsOnly).toContain('Creates private drafts, if you allow it')
+  expect(draftsOnly).not.toContain('Reads only')
+  expect(draftsOnly).not.toContain('primary diagram')
+})
+
+it('leaves sign-in alone on pages that do not use it', () => {
+  shareServiceIs('https://share.example')
+  const current = vi.fn(() => null)
+  firebaseAuthIs({ ...signIn, available: true, current })
+  current.mockClear()
+  for (const request of ['setup', 'draft=short', null]) page(request)
+  expect(current).not.toHaveBeenCalled()
+  page(approval)
+  expect(current).toHaveBeenCalled()
 })

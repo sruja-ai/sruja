@@ -1,4 +1,4 @@
-import { Check, MessageCircle, Terminal, X } from 'lucide-react'
+import { Check, Clock, MessageCircle, Terminal, X } from 'lucide-react'
 import { returnsTo, type Approval } from './request.ts'
 
 /** The two ends of the connection, named by where the approval goes. */
@@ -12,35 +12,40 @@ export function ConnectionMark({ approval }: { approval: Approval }) {
   </div>
 }
 
-/** Who is asking, where approval leads and what it can and cannot allow. The full terms stay one press away. */
+/** What approval allows, in a few lines. The full terms and the exact return address stay one press away. */
 export function ConsentIntro({ approval }: { approval: Approval }) {
   const app = returnsTo(approval)
   const scopes = new URLSearchParams(approval.request).get('scope')?.split(' ')
-  const can = [
-    ...(!scopes || scopes.includes('diagram:read') ? ['Read the diagrams and decisions you choose'] : []),
-    ...(!scopes || scopes.includes('draft:create') ? ['Create private drafts for you to review'] : []),
-  ]
-  const cannot = ['Edit, publish or approve your diagrams', 'See notes, block properties or diagrams you don’t choose']
+  const read = !scopes || scopes.includes('diagram:read')
+  const create = !scopes || scopes.includes('draft:create')
+  const address = <code dir="ltr">{approval.callback}</code>
   return <>
-    <p>Only continue if you started this request{app && ' in ' + app}. Sruja can’t verify which tool asked. If you approve, your browser will return to this address.</p>
-    <code dir="ltr">{approval.callback}</code>
-    <div className="mcp-summary">
-      <div>
-        <h2>If you allow it, {app ?? 'the tool'} can</h2>
-        <ul>{can.map(text => <li key={text}><Check className="mcp-summary__can" size={16} aria-hidden="true" />{text}</li>)}</ul>
-      </div>
-      <div>
-        <h2>It can’t</h2>
-        <ul>{cannot.map(text => <li key={text}><X size={16} aria-hidden="true" />{text}</li>)}</ul>
-      </div>
-    </div>
-    <p>Access lasts up to one hour. The tool may keep data it has already read.</p>
+    <p>Only continue if you started this request{app && ' in ' + app}.</p>
+    {!app && <>
+      <p>Sruja can’t verify which tool asked. If you approve, your browser will return to this address.</p>
+      {address}
+    </>}
+    <ul className="mcp-summary">
+      {read && <li><Check size={16} aria-hidden="true" />Reads only what you choose</li>}
+      {create && <li><Check size={16} aria-hidden="true" />Creates private drafts, if you allow it</li>}
+      <li><X size={16} aria-hidden="true" />Can’t edit or publish your diagrams</li>
+      <li><Clock size={16} aria-hidden="true" />Access ends within an hour. The tool may keep what it has read.</li>
+    </ul>
     <details className="mcp-terms">
-      <summary>See exactly what is shared</summary>
-      <p>The Sruja service can read published team diagrams. You choose a primary diagram and any related diagrams. For each, the tool receives its name, each block’s ID, name and type, and each connection’s ID, source ID, destination ID and label. Where policy permits, you can also share individual accepted decisions.</p>
+      <summary>What is shared, exactly</summary>
+      {app && <>
+        <p>Sruja can’t verify which tool asked. If you approve, your browser will return to this address.</p>
+        {address}
+      </>}
+      {read && <p>The Sruja service can read published team diagrams. You choose a primary diagram and any related diagrams. For each, the tool receives its name, each block’s ID, name and type, and each connection’s ID, source ID, destination ID and label. Where policy permits, you can also share individual accepted decisions.</p>}
+      {read && <p>With samples, the tool can read and search Checkout (Orders writes to Store) and Shipping (Dispatch writes to Shipments). Checkout is primary{create && ', so suggested changes go to a copy of it'}.</p>}
       <p>The tool receives no notes, block properties, unselected diagrams, encrypted copies or local edits. The tool cannot edit your diagram.</p>
-      <p>Access is not renewed. It ends sooner if you publish a new version, transfer ownership, change sharing permissions, stop sharing or disconnect.</p>
-      {(!scopes || scopes.includes('draft:create')) && <p>The tool can propose edits only to the primary diagram. If you sign in, your proposals stay private to your account, which is required to open the preview. Sruja keeps each draft for up to 24 hours of access. The Sruja service can read the draft. The tool cannot publish or approve it.</p>}
+      <p>Access is not renewed. It lasts up to one hour, or 15 minutes with samples. It ends sooner if you publish a new version, transfer ownership, change sharing permissions, stop sharing or disconnect.</p>
+      {create && <>
+        {read && <p>The tool can propose edits only to the primary diagram you choose.</p>}
+        <p>Drafts made through your account stay private to it, and it is required to open the preview. Sruja keeps each one for up to 24 hours of access. Drafts from a sample session open only in this browser profile and end with the session.</p>
+        <p>The Sruja service can read drafts. The tool cannot publish or approve them.</p>
+      </>}
     </details>
   </>
 }

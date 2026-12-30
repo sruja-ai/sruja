@@ -32,7 +32,8 @@ function useSnapshot({ api, links }: Access, selected: DiagramSelection[] = []) 
 }
 
 export function LinkOptions({ links }: Pick<Access, 'links'>) {
-  return links.map(item => <option key={item.id} value={item.id}>{item.title} ({item.id}){item.delegated ? ' · Reader' : ''}</option>)
+  // The ID tells apart links that share a title.
+  return links.map(item => <option key={item.id} value={item.id}>{item.title}{links.some(other => other !== item && other.title === item.title) && ' (' + item.id + ')'}{item.delegated ? ' · Reader' : ''}</option>)
 }
 
 export function Decisions({ selection, count, disabled, change }: {

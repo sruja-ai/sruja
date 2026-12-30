@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react'
-import { OptionRow } from './OptionRow.tsx'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { askShareService } from '../io/share.ts'
 import { PersonCheck } from '../panels/PersonCheck.tsx'
 import { activeTemporarySession, startTemporarySession, stopTemporarySession, temporaryStatus } from './temporary.ts'
@@ -12,16 +11,13 @@ export function TemporaryAccess({ approval, lock, secondary = false }: { seconda
   const [expired, setExpired] = useState(false)
   const [site, setSite] = useState('')
   const [asked, setAsked] = useState(false)
-  const [proof, setProof] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [checkout, setCheckout] = useState(false)
-  const [shipping, setShipping] = useState(false)
-  const [drafts, setDrafts] = useState(false)
+  const starting = useRef(false)
+  const [expanded, setExpanded] = useState(false)
   const scope = approval && new URLSearchParams(approval.request).get('scope')
   const read = !scope || scope.split(' ').includes('diagram:read')
   const create = !scope || scope.split(' ').includes('draft:create')
-  const selected = (read && (checkout || shipping)) || (create && drafts)
   useEffect(() => {
     const sync = () => {
       const next = activeTemporarySession()
@@ -77,20 +73,22 @@ export function TemporaryAccess({ approval, lock, secondary = false }: { seconda
     } catch { setError('Could not end the session. Try again.') }
     finally { setBusy(false) }
   }
-  const start = async () => {
-    if (!approval || !proof || busy || !selected) return
+  // Stable, because the check starts again when its callback changes.
+  const start = useCallback(async (proof: string | null) => {
+    if (!approval || !proof || starting.current) return
+    starting.current = true
     lock?.(true)
     setBusy(true)
     try {
-      window.location.replace(await startTemporarySession(approval, proof, { checkout: read && checkout, shipping: read && shipping, drafts: create && drafts }))
+      window.location.replace(await startTemporarySession(approval, proof, { checkout: read, shipping: read, drafts: create }))
     } catch {
+      starting.current = false
       lock?.(false)
-      setProof(null)
       setAsked(false)
       setBusy(false)
       setError('Could not start. Allow browser storage, check your connection and try again.')
     }
-  }
+  }, [approval, lock, read, create])
   if (session) return <section>
     <h2>{phase === 'connected' ? 'Temporary session active until ' + new Date(session.until).toLocaleTimeString() : 'Temporary session'}</h2>
     <p role="status">{phase === 'checking' ? 'Checking the connection…'
@@ -105,33 +103,18 @@ export function TemporaryAccess({ approval, lock, secondary = false }: { seconda
   </section>
   if (!approval) return expired ? <p role="status">The previous session expired or the tool never finished connecting. Start login again in your tool.</p> : null
   if (!site) return null
-  const choices = <>
+  const allowed = [read && 'read two sample diagrams', create && 'create up to three private drafts'].filter(Boolean).join(' and ')
+  const offer = <>
     {expired && <p role="status">The previous connection expired. You can use this new request now.</p>}
-    <p>Try Sruja for 15 minutes without an account. No team access or publishing.</p>
-    <fieldset className="mcp-options" disabled={busy}>
-      <legend>Allow this tool to</legend>
-      {read && <>
-        <OptionRow name="temporary-checkout" title="Read Checkout sample" checked={checkout} onChange={e => setCheckout(e.target.checked)}>Orders writes to Store</OptionRow>
-        <OptionRow name="temporary-shipping" title="Read Shipping sample" checked={shipping} onChange={e => setShipping(e.target.checked)}>Dispatch writes to Shipments</OptionRow>
-      </>}
-      {create && <OptionRow name="temporary-drafts" title="Create up to three private drafts" checked={drafts} onChange={e => setDrafts(e.target.checked)}>
-        {read && (checkout || shipping) ? 'New drawings and changes to a copy of ' + (checkout ? 'Checkout' : 'Shipping') : 'New drawings to open in this browser'}
-      </OptionRow>}
-    </fieldset>
-    {read && checkout && shipping && <p>Checkout is primary. The tool can search both samples.</p>}
-    {read && create && drafts && !checkout && !shipping && <p role="status">No diagram is selected. The tool can create new drafts but cannot read an existing diagram or propose changes to it.</p>}
-    {create && drafts && <p>Open previews in this browser profile. The service can read drafts. Use sample data and leave out secrets.</p>}
-    {!asked ? <>
-      <button className="button button--primary" disabled={!selected} onClick={() => { setAsked(true); setError('') }}>Verify with Cloudflare</button>
-      {!selected && <p className="mcp-hint">Choose at least one to continue.</p>}
-    </> : <>
-      <PersonCheck site={site} action="mcp_temporary" onProof={setProof} askAgain={0} />
-      <button className="button button--primary" disabled={busy || !proof || !selected} onClick={() => void start()}>Start a temporary session</button>
-    </>}
+    <p>No account needed. For 15 minutes, the tool can {allowed}.{create && ' Open drafts in this browser and leave out secrets, because the service can read them.'}</p>
+    {asked ? <>
+      <p role="status">{busy ? 'Connecting…' : 'Checking that you are a person…'}</p>
+      <PersonCheck site={site} action="mcp_temporary" onProof={start} askAgain={0} />
+    </> : <button className={secondary ? 'button' : 'button button--primary'} onClick={() => { setAsked(true); setExpanded(true); setError('') }}>Allow and try with samples</button>}
     {error && <p role="alert">{error}</p>}
   </>
   return <section>
-    {secondary ? <details className="mcp-terms" open={asked || undefined}><summary>Try with sample diagrams instead</summary>{choices}</details>
-      : <><h2>Try with sample diagrams</h2>{choices}</>}
+    {secondary ? <details className="mcp-terms" open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}><summary>Use samples instead</summary>{offer}</details>
+      : <><h2>Try it with samples</h2>{offer}</>}
   </section>
 }
