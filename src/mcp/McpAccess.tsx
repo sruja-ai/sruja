@@ -1,58 +1,64 @@
+import { ConnectAssistant } from './ConnectAssistant.tsx'
+import { Decisions, LinkOptions, ReaderAccess, RelatedDiagrams } from './DiagramAccess.tsx'
+import { WorkspacePolicy } from './WorkspacePolicy.tsx'
+import { TemporaryAccess } from './TemporaryAccess.tsx'
+import { PrivateDraft, TemporaryDraft, SampleDraft, type OpenDraft } from './DraftPreview.tsx'
 import { useEffect, useState } from 'react'
 import { firebaseAuth, ownerOf, type AuthApi, type SignedIn } from '../io/firebaseAuth.ts'
-import { shareServiceAddress, sharingOn } from '../io/shareRequest.ts'
+import { sharingOn } from '../io/shareRequest.ts'
 import { SignInButtons } from '../panels/SignInButtons.tsx'
-import { approvalFor, requestsFor, SignInNeeded, type Approval, type Choices, type Snapshot } from './request.ts'
+import { approvalFor, requestsFor, restrictsDrafts, SignInNeeded, type Approval, type Choices, type DiagramSelection, type Snapshot } from './request.ts'
 import './access.css'
-
-function Setup() {
-  const endpoint = shareServiceAddress() + '/mcp'
-  return (
-    <section>
-      <h2>Connect a tool</h2>
-      <p>Use this remote MCP address in a tool you trust.</p>
-      <code>{endpoint}</code>
-      <h3>Codex</h3>
-      <code>{`codex mcp add sruja --url ${endpoint}\ncodex mcp login sruja`}</code>
-      <h3>Claude Code</h3>
-      <code>{`claude mcp add --transport http sruja ${endpoint}`}</code>
-      <p>Then run <kbd>/mcp</kbd> in Claude Code and choose Sruja to sign in.</p>
-    </section>
-  )
-}
 
 function Scope({ approval }: { approval: Approval }) {
   return (
     <>
       <p>Only continue if you started this request. Sruja can’t verify which tool asked. If you approve, your browser will return to this address.</p>
       <code dir="ltr">{approval.callback}</code>
-      <h2>What the tool can read</h2>
-      <p>The tool can read one published snapshot. It includes the diagram name, each block’s ID, name and type, and each connection’s ID, source ID, destination ID and label.</p>
-      <p>Notes, block properties, other diagrams and local edits stay private. The tool cannot edit your diagram.</p>
+      <h2>Choose what to allow</h2>
+      <p>The Sruja service can read published team diagrams. You choose a primary diagram and any related diagrams. For each, the tool receives its name, each block’s ID, name and type, and each connection’s ID, source ID, destination ID and label. Where policy permits, you can also share individual accepted decisions.</p>
+      <p>The tool receives no notes, block properties, unselected diagrams, encrypted copies or local edits. The tool cannot edit your diagram.</p>
       <p>Access lasts up to one hour without renewal. It ends sooner if you publish a new version, transfer ownership, change sharing permissions, stop sharing or disconnect. The tool may keep data it has already read.</p>
     </>
   )
 }
 
-type AccountProps = { user: SignedIn; auth: AuthApi; approval: Approval | null; deny: () => void }
+type AccountProps = { user: SignedIn; auth: AuthApi; approval: Approval | null; deny: () => void; lock: (busy: boolean) => void }
 
-function Account({ user, auth, approval, deny }: AccountProps) {
+function Account({ user, auth, approval, deny, lock }: AccountProps) {
   const [api, setApi] = useState<ReturnType<typeof requestsFor>>()
   const [choices, setChoices] = useState<Choices>()
+  const scopes = new URLSearchParams(approval?.request).get('scope')?.split(' ')
+  const [drafts, setDrafts] = useState(false)
   const [link, setLink] = useState('')
   const [snapshot, setSnapshot] = useState<Snapshot>()
   const [diagram, setDiagram] = useState('')
+  const [decisionKeys, setDecisionKeys] = useState<string[]>([])
+  const [related, setRelated] = useState<DiagramSelection[]>([])
+  const [adding, setAdding] = useState(false)
+  const restricted = restrictsDrafts(snapshot, related)
+  const count = related.reduce((sum, item) => sum + item.decisionKeys.length, decisionKeys.length)
+  const resetSelection = (id = '') => {
+    setDiagram(id)
+    setDecisionKeys([])
+    setRelated([])
+    setAdding(false)
+  }
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState(false)
   const [disconnected, setDisconnected] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
+  const [policyRefresh, setPolicyRefresh] = useState(0)
 
   useEffect(() => {
     const session = new AbortController()
     const current = requestsFor(auth, user, session.signal)
     void current.choices().then(result => {
       if (session.signal.aborted) return
+      setSnapshot(undefined)
+      resetSelection()
+      setLink('')
       setApi(current)
       setChoices(result)
     }, error => {
@@ -64,25 +70,34 @@ function Account({ user, auth, approval, deny }: AccountProps) {
   }, [auth, user])
 
   useEffect(() => {
-    if (!api || !link) return
+    if (!api || !link || !choices) return
     let current = true
     void api.diagrams(link).then(result => {
-      if (current) setSnapshot(result)
+      if (current) {
+        if (!!result.delegated !== !!choices.links.find(item => item.id === link)?.delegated) {
+          setProblem('Your access changed. Start a new request from your tool.')
+          return
+        }
+        resetSelection()
+        setSnapshot(result)
+      }
     }, () => {
       if (current) setProblem('Could not load this published version. Start a new request from your tool.')
     })
     return () => { current = false }
-  }, [api, link])
+  }, [api, link, choices])
 
   const allow = async () => {
-    if (!api || !approval || !snapshot || snapshot.link !== link || !diagram || busy) return
+    if (!api || !approval || adding || (drafts && restricted) || (link ? !snapshot || snapshot.link !== link || !diagram : !drafts) || busy) return
     setBusy(true)
+    lock(true)
     setSubmitted(true)
     try {
-      const redirect = await api.approve(approval, snapshot, diagram)
+      const redirect = await api.approve(approval, snapshot, diagram, drafts, decisionKeys, related)
       if (ownerOf(auth.current()) === ownerOf(user)) window.location.replace(redirect)
     } catch {
       setBusy(false)
+      lock(false)
       setProblem('Could not complete the connection. Check your access before starting a new request.')
     }
   }
@@ -112,6 +127,23 @@ function Account({ user, auth, approval, deny }: AccountProps) {
     }
   }
 
+  const reloadChoices = () => {
+    if (!api) return
+    void api.choices().then(result => {
+      setSnapshot(undefined)
+      resetSelection()
+      setLink('')
+      setProblem('')
+      setChoices(result)
+      setPolicyRefresh(value => value + 1)
+    }, error => {
+      if (error instanceof Error && error.name === 'AbortError') return
+      setProblem(error instanceof SignInNeeded
+        ? 'Your session expired. Sign out and sign in again.'
+        : 'Could not refresh access status. Reload the page to check.')
+    })
+  }
+
   const selected = snapshot?.diagrams.find(item => item.id === diagram)
   return (
     <section>
@@ -123,87 +155,122 @@ function Account({ user, auth, approval, deny }: AccountProps) {
       {!approval && choices && (
         choices.active && !disconnected ? (
           <>
-            <p>A tool has read access to one published diagram. Disconnect to stop future reads.</p>
+            <p>A tool is connected. Disconnect to stop future requests. Private drafts expire after 24 hours. Team access or version changes may end access earlier.</p>
             <button type="button" className="button button--danger" disabled={busy || signingOut} onClick={() => void disconnect()}>
               {busy ? 'Disconnecting…' : 'Disconnect tool'}
             </button>
           </>
         ) : <p role="status">{disconnected ? 'Tool disconnected.' : 'No tool has access.'}</p>
       )}
-      {approval && choices && !problem && (
+      {choices?.teamAccess === 'off' && <p>Your Workspace disables team diagrams for AI tools. You can still create private drafts or connect eligible personal diagrams.</p>}
+      {choices?.teamAccess === 'owners' && <p>Your Workspace allows only owners to connect team diagrams.</p>}
+      {choices?.teamAccess === 'readers' && <p>Your Workspace lets authorized readers connect diagrams listed in its directory. Each reader chooses what to share with a tool.</p>}
+      {!approval && choices?.teamAccess && api && <WorkspacePolicy api={api} disabled={busy || signingOut} onSaved={reloadChoices} />}
+      {!approval && choices && api && (!choices.teamAccess || choices.teamAccess === 'delegated') && <ReaderAccess key={policyRefresh} api={api} links={choices.links} disabled={busy || signingOut} />}
+      {approval && choices && api && !problem && (
         <>
-          {choices.links.length === 0 ? (
-            <p>There are no eligible links. Publish a team link you own in Sruja, then restart the connection.</p>
+          {(!scopes || scopes.includes('draft:create')) && <>
+            <label><span><input id="allow-drafts" type="checkbox" checked={drafts} disabled={busy || signingOut || (restricted && !drafts)} onChange={event => setDrafts(event.target.checked)} /> Create private drafts</span></label>
+            <p>The tool can propose edits only to the primary diagram. Your proposals stay private to your account. Sruja keeps each draft for up to 24 hours of access. Your account is required to open the preview. The Sruja service can read the draft. The tool cannot publish or approve it.</p>
+          </>}
+          <p>Approval replaces any previous MCP connection for this account.</p>
+          {(!scopes || scopes.includes('diagram:read')) && (choices.links.length === 0 ? (
+            <p>No published diagrams are available for reading.</p>
           ) : (
             <>
-              <label>Team link you own
+              <label>Primary team link
                 <select id="mcp-link" disabled={busy || signingOut} value={link} onChange={event => {
                   setSnapshot(undefined)
-                  setDiagram('')
+                  resetSelection()
                   setLink(event.target.value)
                 }}>
-                  <option value="">Choose a published link</option>
-                  {choices.links.map(item => <option key={item.id} value={item.id}>{item.title} ({item.id})</option>)}
+                  <option value="">No diagram access</option>
+                  <LinkOptions links={choices.links} />
                 </select>
               </label>
               {link && !snapshot && <p role="status">Loading diagrams…</p>}
               {snapshot && (
                 <>
-                  <label>Diagram in version {snapshot.version}
-                    <select id="mcp-diagram" disabled={busy || signingOut} value={diagram} onChange={event => setDiagram(event.target.value)}>
+                  <label>Primary diagram in version {snapshot.version}
+                    <select id="mcp-diagram" disabled={busy || signingOut} value={diagram} onChange={event => resetSelection(event.target.value)}>
                       <option value="">Choose one diagram</option>
                       {snapshot.diagrams.map(item => <option key={item.id} value={item.id}>{item.name} (#{Number(item.id) + 1})</option>)}
                     </select>
                   </label>
                   {selected && <p role="status"><strong><bdi>{selected.name}</bdi></strong> · {selected.blocks} blocks · {selected.connections} connections</p>}
+                  {selected && snapshot.proposalsAllowed === false && <p>Team policy · Read only</p>}
+                  {selected && <>
+                    <Decisions selection={{ snapshot, diagram, decisionKeys }} count={count} disabled={busy || signingOut} change={setDecisionKeys} />
+                    <RelatedDiagrams access={{ api, links: choices.links, disabled: busy || signingOut }}
+                      primary={{ snapshot, diagram, decisionKeys }} related={related} count={count} change={setRelated} adding={adding} toggle={setAdding} />
+                  </>}
                 </>
               )}
-              <p>Approval replaces any previous MCP connection for this account.</p>
             </>
-          )}
+          ))}
         </>
       )}
+      {approval && restricted && (!scopes || scopes.includes('draft:create')) && <p role="alert">
+        Team policy allows reading only for at least one selected diagram. {drafts
+          ? 'Uncheck Create private drafts or remove the restricted diagrams to continue.'
+          : 'Remove the restricted diagrams to enable drafts.'}
+      </p>}
       {approval && !(submitted && problem) && <div className="mcp-actions">
         <button type="button" className="button" disabled={busy || signingOut} onClick={deny}>Deny</button>
-        {!problem && <button type="button" className="button button--primary" disabled={busy || signingOut || !selected} onClick={() => void allow()}>
-          {busy ? 'Connecting…' : 'Allow read access'}
+        {!problem && <button type="button" className="button button--primary" disabled={busy || signingOut || adding || (drafts && restricted) || (link ? !selected : !drafts)} onClick={() => void allow()}>
+          {busy ? 'Connecting…' : drafts ? selected ? 'Allow reading and drafts' : 'Allow drafts only' : 'Allow read access'}
+          {!busy && related.length > 0 && ' · ' + (related.length + 1) + ' diagrams'}
+          {!busy && count > 0 && ' · ' + count + (count === 1 ? ' decision' : ' decisions')}
         </button>}
       </div>}
     </section>
   )
 }
 
-function Session({ approval, deny }: Pick<AccountProps, 'approval' | 'deny'>) {
+function Session({ approval, deny, lock }: Pick<AccountProps, 'approval' | 'deny' | 'lock'>) {
   const auth = firebaseAuth()
   const [user, setUser] = useState(() => auth.current())
   useEffect(() => auth.whenChanged(setUser), [auth])
-  if (user) return <Account key={ownerOf(user)} user={user} auth={auth} approval={approval} deny={deny} />
+  if (user) return <Account key={ownerOf(user)} user={user} auth={auth} approval={approval} deny={deny} lock={lock} />
   return (
     <section>
-      <p>Sign in with the Sruja account that owns the team link.</p>
+      <p>Sign in to connect your tool to Sruja.</p>
       <SignInButtons />
       {approval && <button type="button" className="button" onClick={deny}>Deny</button>}
     </section>
   )
 }
 
-export function McpAccess({ request }: { request: string | null }) {
+export function McpAccess({ request, open }: { request: string | null; open: OpenDraft }) {
+  const [temporaryBusy, setTemporaryBusy] = useState(false)
+  const [accountBusy, setAccountBusy] = useState(false)
   const [denied, setDenied] = useState(false)
+  const temporary = /^temporary=([\w-]{43})$/.exec(request ?? '')?.[1]
+  const id = /^draft=([\w-]{43})$/.exec(request ?? '')?.[1]
+  if (request === 'setup' || request === 'try' || (temporary && sharingOn()) || (id && sharingOn() && firebaseAuth().available)) {
+    return <main className="mcp-page"><article>
+      <div className="mcp-brand"><img src={import.meta.env.BASE_URL + 'favicon.svg'} width="24" height="24" alt="" /> Sruja</div>
+      {request === 'setup' ? <ConnectAssistant /> : temporary ? <TemporaryDraft id={temporary} open={open} /> : id ? <PrivateDraft id={id} open={open} /> : <SampleDraft open={open} />}
+    </article></main>
+  }
   const approval = request ? approvalFor(request) : null
   const invalid = request !== '' && !approval
-  const enabled = !invalid && sharingOn() && firebaseAuth().available
+  const enabled = !invalid && sharingOn()
   return (
     <main className="mcp-page">
       <article>
         <div className="mcp-brand"><img src={import.meta.env.BASE_URL + 'favicon.svg'} width="24" height="24" alt="" /> Sruja</div>
-        <h1>{denied ? 'Request denied' : approval ? 'Share one diagram with a tool?' : 'MCP connections'}</h1>
+        <h1>{denied ? 'Request denied' : approval ? 'Connect a tool to Sruja?' : 'MCP connections'}</h1>
+        {request === '' && <p><a href="?mcp=1&connect=1#setup">Connect your AI assistant</a></p>}
+        {request === '' && <p><a href="?mcp=1&temporary=1#try">Try a sample without signing in</a></p>}
         {denied ? <p>You can close this tab. No new access was granted.</p>
           : invalid ? <p role="alert">This request is invalid or embedded in another page. Start again from your tool.</p>
           : !enabled ? <p role="alert">Remote connections are unavailable in this build of Sruja.</p>
           : <>
               {approval && <Scope approval={approval} />}
-              <Session approval={approval} deny={() => setDenied(true)} />
-              {!approval && <Setup />}
+              {!accountBusy && <TemporaryAccess approval={approval} lock={setTemporaryBusy} />}
+              {!temporaryBusy && firebaseAuth().available && <Session approval={approval} deny={() => setDenied(true)} lock={setAccountBusy} />}
+              {!temporaryBusy && !firebaseAuth().available && approval && <button className="button" onClick={() => setDenied(true)}>Deny</button>}
             </>}
       </article>
     </main>

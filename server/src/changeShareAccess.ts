@@ -31,6 +31,8 @@ export function changeShareAccess(db: ShareDb, clock: () => Date, clear: Clear):
         tx.update(doc, {
           ownerUid: outcome.ownerUid,
           access: JSON.stringify(outcome.access),
+          ...((ownerChanged || outcome.access.revision !== current.access?.revision) && data.mcpReaders !== undefined
+            ? { mcpReaders: db.deleteField } : {}),
           ...(ownerChanged ? {
             slack: db.deleteField,
             slackPending: db.deleteField,

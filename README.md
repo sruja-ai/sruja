@@ -81,6 +81,8 @@ npx @sruja/cli diff --gate base.json draft.json
 
 [How Sruja gates changes](.github/workflows/architecture-gate.yml) · [Connect an MCP client](docs/cli.md#mcp-server) · [Review an AI draft](docs/ai-import.md)
 
+[Connect coding agents](docs/coding-agents.md) · [Try hosted MCP](docs/remote-mcp.md) · [Draft an architecture proposal](docs/architecture-proposals.md)
+
 </details>
 
 <details>

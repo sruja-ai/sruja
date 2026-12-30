@@ -1,3 +1,4 @@
+import type { Model } from './model/types.ts'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App.tsx'
@@ -16,13 +17,18 @@ delete shell.__srujaMcp
 if (request !== undefined || new URLSearchParams(window.location.search).getAll('mcp').includes('1')) {
   document.title = 'MCP connections · Sruja'
   void import('./mcp/McpAccess.tsx').then(({ McpAccess }) => {
-    createRoot(document.getElementById('root')!).render(<McpAccess request={request ?? null} />)
+    const root = createRoot(document.getElementById('root')!)
+    root.render(<McpAccess request={request ?? null} open={draft => {
+      window.history.replaceState(null, '', window.location.pathname)
+      document.title = 'Sruja'
+      startEditor(root, draft)
+    }} />)
   }).catch(() => shell.__srujaStartupFailed?.())
 } else {
   startEditor()
 }
 
-function startEditor() {
+function startEditor(root = createRoot(document.getElementById('root')!), draft?: { title: string; model: Model }) {
   reportUncaughtErrors(window)
   exposeStoresInDevelopment()
 
@@ -35,10 +41,10 @@ function startEditor() {
 
   void loadCatalog(boot.locale).then(
     () => {
-      createRoot(document.getElementById('root')!).render(
+      root.render(
         <StrictMode>
           <CrashBoundary>
-            <App />
+            <App draft={draft} />
           </CrashBoundary>
         </StrictMode>,
       )

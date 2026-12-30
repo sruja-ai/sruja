@@ -19,6 +19,10 @@ type WalkthroughState = {
   sampleId: string | null
   /** The browser could not keep the sample, so the walkthrough could not start. */
   sampleRefused: boolean
+  /** The walkthrough was asked for by name (More → Walkthrough), so its offer stands over any diagram until it is put away or taken. */
+  askedFor: boolean
+  /** The diagram opened as a sample, wherever it was opened from, so the bar offers over it by its id and never by reading a diagram's names. */
+  openedSample: string | null
   /** Starts the walkthrough at its first step, on the diagram named. */
   start: (sampleId: string) => void
   /** Reaches a step. An earlier one is never gone back to. */
@@ -26,6 +30,10 @@ type WalkthroughState = {
   refuseSample: () => void
   /** Ends the walkthrough, wherever it is. */
   end: () => void
+  /** Notes that the walkthrough was asked for by name, in place of the homepage's one-change prompt. */
+  ask: () => void
+  /** Notes the open diagram as one opened as a sample. */
+  noteSample: (id: string) => void
 }
 
 export const useWalkthrough = create<WalkthroughState>()((set) => ({
@@ -33,8 +41,10 @@ export const useWalkthrough = create<WalkthroughState>()((set) => ({
   at: null,
   sampleId: null,
   sampleRefused: false,
+  askedFor: false,
+  openedSample: null,
 
-  start: (sampleId) => set({ quickReviewId: null, at: 0, sampleId, sampleRefused: false }),
+  start: (sampleId) => set({ quickReviewId: null, at: 0, sampleId, sampleRefused: false, askedFor: false }),
   reach: (stage) =>
     set((state) => {
       if (state.at === null) return state
@@ -43,5 +53,8 @@ export const useWalkthrough = create<WalkthroughState>()((set) => ({
       return at === state.at ? state : { at }
     }),
   refuseSample: () => set({ sampleRefused: true }),
-  end: () => set({ quickReviewId: null, at: null, sampleId: null, sampleRefused: false }),
+  end: () => set({ quickReviewId: null, at: null, sampleId: null, sampleRefused: false, askedFor: false }),
+  // The homepage's one-change prompt gives way, since it has the bar while its diagram is on screen: the offer takes its place.
+  ask: () => set({ askedFor: true, quickReviewId: null }),
+  noteSample: (id) => set({ openedSample: id }),
 }))

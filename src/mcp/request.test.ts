@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AuthApi, SignedIn } from '../io/firebaseAuth.ts'
 import { shareServiceIs } from '../io/shareRequest.ts'
-import { approvalFor, approvedRedirect, requestsFor, SignInNeeded } from './request.ts'
+import { approvalFor, approvedRedirect, ConflictError, requestsFor, SignInNeeded } from './request.ts'
 
 const issuer = 'https://share.example'
 const callback = 'http://127.0.0.1:45678/callback/8v8SZAfS_u2G'
@@ -73,6 +73,94 @@ describe('MCP requests', () => {
     expect(fetch.mock.calls[3]![1].body).toBe('{}')
   })
 
+  it('submits only chosen decision keys and rejects selections outside the current diagram', async () => {
+    shareServiceIs(issuer)
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ redirect }))
+    vi.stubGlobal('fetch', fetch)
+    const api = requestsFor(auth(), user, new AbortController().signal)
+    const decisions = [{ key: 'one', target: 'diagram', statement: 'Run in one region.' }]
+    const version = { ...snapshot, diagrams: [{ ...snapshot.diagrams[0]!, decisions }, { ...snapshot.diagrams[0]!, id: '1' }] }
+    await expect(api.approve(approval, version, '0', false, ['one', 'one'])).rejects.toThrow()
+    await expect(api.approve(approval, version, '1', false, ['one'])).rejects.toThrow()
+    await expect(api.approve(approval, undefined, '', true, ['one'])).rejects.toThrow()
+    await expect(api.approve(approval, version, '0', false, ['one'])).resolves.toBe(redirect)
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(JSON.parse(fetch.mock.calls[0]![1].body)).toEqual({
+      request: params(callback), link: 'link', version: 2, createdAt: 123456, diagram: '0', decisionKeys: ['one'],
+    })
+  })
+
+  it('binds selected diagrams and decisions to each version and flags reader access in either position', async () => {
+    shareServiceIs(issuer)
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ redirect })).mockResolvedValueOnce(Response.json({ redirect }))
+    vi.stubGlobal('fetch', fetch)
+    const api = requestsFor(auth(), user, new AbortController().signal)
+    const decisions = [{ key: 'k', target: 'diagram', statement: 'Private statement' }]
+    const owned = { ...snapshot, diagrams: [...snapshot.diagrams, { ...snapshot.diagrams[0]!, id: '1', decisions }] }
+    const reader = { ...snapshot, delegated: true, link: 'other', version: 4 }
+    const extra = { snapshot: owned, diagram: '1', decisionKeys: ['k'] }
+    await api.approve(approval, owned, '0', false, [], [extra, { snapshot: reader, diagram: '0', decisionKeys: [] }])
+    const delegated = { link: 'other', version: 4, createdAt: 123456, diagram: '0', delegated: true }
+    const related = { link: 'link', version: 2, createdAt: 123456, diagram: '1', decisionKeys: ['k'] }
+    expect(JSON.parse(fetch.mock.calls[0]![1].body)).toEqual({
+      request: params(callback), link: 'link', version: 2, createdAt: 123456, diagram: '0', related: [related, delegated],
+    })
+    await api.approve(approval, reader, '0', false, [], [extra])
+    expect(JSON.parse(fetch.mock.calls[1]![1].body)).toEqual({ request: params(callback), ...delegated, related: [related] })
+  })
+
+  it('refuses duplicate, stale or excessive context and reader decisions before submitting', async () => {
+    shareServiceIs(issuer)
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    const api = requestsFor(auth(), user, new AbortController().signal)
+    const decisions = Array.from({ length: 20 }, (_, index) => ({ key: String(index), target: 'diagram', statement: 'Decision' }))
+    const owned = { ...snapshot, diagrams: [...snapshot.diagrams, { ...snapshot.diagrams[0]!, id: '1', decisions }] }
+    const extra = { snapshot: owned, diagram: '1', decisionKeys: [] }
+    for (const related of [
+      [extra, extra], [{ ...extra, diagram: '0' }], [{ ...extra, snapshot: { ...owned, version: 3 } }],
+      [{ ...extra, decisionKeys: ['0'], snapshot: { ...owned, link: 'other', delegated: true } }],
+      Array.from({ length: 6 }, (_, index) => ({ ...extra, snapshot: { ...owned, link: String(index) } })),
+    ]) await expect(api.approve(approval, owned, '0', false, [], related)).rejects.toThrow()
+    await expect(api.approve(approval, undefined, '', true, [], [extra])).rejects.toThrow()
+    await expect(api.approve(approval, { ...owned, delegated: true }, '1', false, ['0'])).rejects.toThrow()
+    const more = { ...owned, link: 'other', diagrams: [{ ...snapshot.diagrams[0]!, decisions: [{ ...decisions[0]!, key: 'extra' }] }] }
+    await expect(api.approve(approval, more, '0', false, ['extra'], [{ ...extra, decisionKeys: decisions.map(d => d.key) }])).rejects.toThrow()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('honours restrictions on proposals for any selected diagram and still allows a private draft alone', async () => {
+    shareServiceIs(issuer)
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ redirect }))
+    vi.stubGlobal('fetch', fetch)
+    const api = requestsFor(auth(), user, new AbortController().signal)
+    const readOnly = { ...snapshot, link: 'other', proposalsAllowed: false }
+    await expect(api.approve(approval, readOnly, '0', true)).rejects.toThrow()
+    await expect(api.approve(approval, snapshot, '0', true, [], [{ snapshot: readOnly, diagram: '0', decisionKeys: [] }])).rejects.toThrow()
+    expect(fetch).not.toHaveBeenCalled()
+    await expect(api.approve(approval, undefined, '', true)).resolves.toBe(redirect)
+  })
+
+  it('sends the owner’s audience revision for enable and revoke and refuses ineligible diagrams', async () => {
+    shareServiceIs(issuer)
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ ok: true })).mockResolvedValueOnce(Response.json({ ok: true }))
+      .mockResolvedValueOnce(new Response(null, { status: 409 }))
+    vi.stubGlobal('fetch', fetch)
+    const api = requestsFor(auth(), user, new AbortController().signal)
+    const owned = { ...snapshot, accessRevision: 'audience', diagrams: [{ ...snapshot.diagrams[0]!, readersEnabled: false }] }
+    for (const version of [{ ...owned, delegated: true }, { ...owned, accessRevision: undefined }, { ...owned, diagrams: snapshot.diagrams }]) {
+      await expect(api.delegate(version, '0', true)).rejects.toThrow()
+    }
+    expect(fetch).not.toHaveBeenCalled()
+    for (const enabled of [true, false]) {
+      await api.delegate({ ...owned, diagrams: [{ ...owned.diagrams[0]!, readersEnabled: !enabled }] }, '0', enabled)
+      const [address, options] = fetch.mock.calls.at(-1)!
+      expect(address).toBe(issuer + '/mcp/delegation')
+      expect(JSON.parse(options.body)).toEqual({ link: 'link', version: 2, createdAt: 123456, diagram: '0', enabled, accessRevision: 'audience' })
+    }
+    await expect(api.delegate(owned, '0', true)).rejects.toThrow()
+  })
+
   it('stops when the account changes before token delivery or before receiving a callback', async () => {
     shareServiceIs(issuer)
     const account = auth()
@@ -123,5 +211,40 @@ describe('MCP requests', () => {
     controller.abort()
     await expect(api.revoke()).rejects.toThrow()
     expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('loads and updates workspace MCP policy with revision checks and conflict errors', async () => {
+    shareServiceIs(issuer)
+    const policy = { domain: 'example.org', access: 'delegated' as const, decisions: true, proposals: false, canManage: true, revision: 'rev-1' }
+    const updated = { ...policy, access: 'owners' as const, proposals: true, revision: 'rev-2' }
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json(policy))
+      .mockResolvedValueOnce(Response.json(updated))
+      .mockResolvedValueOnce(new Response(null, { status: 409 }))
+      .mockResolvedValueOnce(Response.json({ ...policy, access: 'invalid' }))
+    vi.stubGlobal('fetch', fetch)
+    const api = requestsFor(auth(), user, new AbortController().signal)
+    await expect(api.policy()).resolves.toEqual(policy)
+    const [getUrl, getOptions] = fetch.mock.calls[0]!
+    expect(getUrl).toBe(issuer + '/mcp/policy')
+    expect(getOptions).toMatchObject({
+      method: 'GET',
+      headers: { Authorization: 'Bearer test-token' },
+      referrerPolicy: 'no-referrer', credentials: 'omit', redirect: 'error', cache: 'no-store',
+    })
+    expect(getOptions.body).toBeUndefined()
+    await expect(api.updatePolicy({ ...updated, revision: policy.revision, domain: 'ignored', canManage: false } as typeof updated)).resolves.toEqual(updated)
+    const [postUrl, postOptions] = fetch.mock.calls[1]!
+    expect(postUrl).toBe(issuer + '/mcp/policy')
+    expect(postOptions).toMatchObject({
+      method: 'POST',
+      headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      referrerPolicy: 'no-referrer', credentials: 'omit', redirect: 'error', cache: 'no-store',
+    })
+    expect(JSON.parse(postOptions.body)).toEqual({ access: 'owners', decisions: true, proposals: true, revision: 'rev-1' })
+    await expect(api.updatePolicy({ access: 'off', decisions: false, proposals: false, revision: 'rev-1' })).rejects.toBeInstanceOf(ConflictError)
+    await expect(api.policy()).rejects.toThrow()
+    await expect(api.updatePolicy({ access: 'bad' as 'off', decisions: false, proposals: false, revision: 'rev-2' })).rejects.toThrow()
+    expect(fetch).toHaveBeenCalledTimes(4)
   })
 })

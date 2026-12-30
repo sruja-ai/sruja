@@ -8,8 +8,10 @@ import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { useWalkthrough } from '../state/walkthrough.ts'
 import { IconButton } from './IconButton.tsx'
-import { WALKTHROUGH_OFFER, WALKTHROUGH_REFUSED, putTheWalkthroughAway, startOwnDiagramAfterWalkthrough, startWalkthrough } from './walkthroughOffer.ts'
+import { putTheWalkthroughAway, startOwnDiagramAfterWalkthrough, startWalkthrough } from './walkthroughOffer.ts'
 import { lazyPart } from './lazyPart.ts'
+import { useT } from '../i18n/useT.ts'
+import type { Translate } from '../i18n/catalog.ts'
 import './walkthrough.css'
 
 const WalkthroughStep = lazyPart(() => import('./WalkthroughStep.tsx').then(part => ({ default: part.WalkthroughStep })))
@@ -25,19 +27,26 @@ function restoreFocus(back: Element | null): void {
 
 /**
  * The bar of the first review (#243), in the row of the tips above the panels and the canvas, so it covers nothing and
- * nothing covers it. On a first visit it offers the walkthrough and opens nothing until it is chosen; chosen, it says one
- * step at a time how to resolve one question of the sample, moving on as the diagram shows a step done, and it can be put
- * away at any point. While a talk is on it is not on show, and it comes back as it was afterwards.
+ * nothing covers it. On an empty canvas the first screen carries the offer itself (canvas/EmptyCanvas.tsx); the bar offers
+ * only over the sample, where it is one press away from the guided route, and it says when the sample could not be opened.
+ * It never stands over a diagram of the person's own. Chosen, it says one step at a time how to resolve one question of the
+ * sample, moving on as the diagram shows a step done, and it can be put away at any point. While a talk is on it is not on
+ * show, and it comes back as it was afterwards.
  */
 export function WalkthroughBar() {
+  const t = useT()
   const landscape = useLandscapeReview()
   const hasDrawing = useDiagram(state => state.model.nodes.length > 0)
+  // The diagram on screen: the sample is told by the id of the diagram opened as one, never by reading a diagram's names.
+  const openId = useDiagrams(state => state.id)
+  const openedSample = useWalkthrough(state => state.openedSample)
+  const overSample = openedSample !== null && openedSample === openId
   const offered = useUi((state) => state.tips)
   const presenting = useUi((state) => state.presenting !== null)
   const at = useWalkthrough((state) => state.at)
   const quickReviewId = useWalkthrough(state => state.quickReviewId)
-  const currentId = useDiagrams(state => state.id)
   const sampleRefused = useWalkthrough((state) => state.sampleRefused)
+  const askedFor = useWalkthrough((state) => state.askedFor)
   // What had focus before the keys came into the bar, so a dismissal from the keys can send them back there.
   const backTo = useRef<Element | null>(null)
   const dismiss = (event?: MouseEvent<HTMLButtonElement>) => {
@@ -48,14 +57,22 @@ export function WalkthroughBar() {
     backTo.current = null
   }
 
-  if (!presenting && quickReviewId !== null && currentId === quickReviewId) return <QuickReview />
+  if (!presenting && quickReviewId !== null && openId === quickReviewId) return <QuickReview />
   // Keep the drawing usable on a short screen. An active walkthrough or an error stays visible.
-  if (presenting || (at === null && (!offered || (landscape && hasDrawing && !sampleRefused)))) return null
+  if (presenting) return null
+  if (at === null) {
+    // An empty canvas: the first screen carries the offer, so the bar says only when the sample could not be opened.
+    if (!hasDrawing && !sampleRefused) return null
+    // A drawing: the offer over the sample, or where it was asked for from More, or after a refusal; put away for good once.
+    if (hasDrawing && (!offered || !(overSample || askedFor || sampleRefused))) return null
+    // Off a short touch screen unless it says an error or was asked for by name: what was asked for is wanted, as a running step is.
+    if (hasDrawing && landscape && !sampleRefused && !askedFor) return null
+  }
   return (
     // The canvas leaves Escape to what is focused inside (canvas/keyboard.ts).
     <section
       className="tips walkthrough"
-      aria-label="Walkthrough of a first review"
+      aria-label={t('walkthrough.label')}
       data-handles-escape
       onFocusCapture={(event) => {
         if (backTo.current !== null) return
@@ -67,7 +84,7 @@ export function WalkthroughBar() {
         if (event.key === 'Escape') dismiss()
       }}
     >
-      {at === null ? <WalkthroughOffer refused={sampleRefused} dismiss={dismiss} /> : <Suspense fallback={null}><WalkthroughStep reached={at} dismiss={dismiss} startOwn={startOwnDiagramAfterWalkthrough} openProperties={openFindingProperties} /></Suspense>}
+      {at === null ? <WalkthroughOffer refused={sampleRefused} canvasEmpty={!hasDrawing} dismiss={dismiss} t={t} /> : <Suspense fallback={null}><WalkthroughStep reached={at} dismiss={dismiss} startOwn={startOwnDiagramAfterWalkthrough} openProperties={openFindingProperties} t={t} /></Suspense>}
     </section>
   )
 }
@@ -103,18 +120,18 @@ function QuickReview() {
 }
 
 /** The offer: what the walkthrough is, the way to take it, and the way to put it away for good. */
-function WalkthroughOffer({ refused, dismiss }: { refused: boolean; dismiss: (event?: MouseEvent<HTMLButtonElement>) => void }) {
-  // An empty canvas has "Import existing system" as its one primary button, so this one is plain there.
-  const isCanvasEmpty = useDiagram((state) => state.model.nodes.length === 0)
+function WalkthroughOffer({ refused, canvasEmpty, dismiss, t }: { refused: boolean; canvasEmpty: boolean; dismiss: (event?: MouseEvent<HTMLButtonElement>) => void; t: Translate }) {
   return (
     <>
-      <p className="walkthrough__text">{refused ? WALKTHROUGH_REFUSED : WALKTHROUGH_OFFER}</p>
+      {/* A refusal is said as it arrives, since the first screen's button that was pressed is gone and the keys follow to the bar. */}
+      <p className="walkthrough__text" aria-live={refused ? 'polite' : undefined}>{refused ? t('walkthrough.refused') : t('walkthrough.offer')}</p>
       <div className="tips__end">
-        <button type="button" className={`button${isCanvasEmpty ? '' : ' button--primary'} walkthrough__action`} onClick={() => void startWalkthrough()}>
-          Take the walkthrough
+        {/* Plain on an empty canvas, where the bar says only that the sample could not be opened and the first screen's own buttons are the primary ones. */}
+        <button type="button" className={`button${canvasEmpty ? '' : ' button--primary'} walkthrough__action`} onClick={() => void startWalkthrough()}>
+          {t('walkthrough.take')}
         </button>
         <button type="button" className="button" onClick={dismiss}>
-          Not now
+          {t('walkthrough.notNow')}
         </button>
       </div>
     </>
