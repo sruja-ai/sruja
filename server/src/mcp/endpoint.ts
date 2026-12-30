@@ -18,7 +18,7 @@ export const readTool = {
 }
 
 // A connection approved for drafts only has no reading tool, so the assistant has no other way to learn why.
-const NO_DIAGRAM_SELECTED = 'This connection has no diagram selected, so it cannot read a diagram or propose changes to one. The user can choose a diagram, and whether to allow drafts, when reconnecting Sruja.'
+const NO_DIAGRAM_SELECTED = 'This connection has no diagram selected, so it cannot read a diagram or propose changes to one. When reconnecting Sruja with diagram read access, the user can choose a diagram and whether to allow drafts.'
 
 const rateLimited = (allowed: Allowed) => reply(429, allowed, { error: 'rate_limit' }, { 'Retry-After': '60' })
 
