@@ -1037,6 +1037,19 @@ describe('the keys, pressed into the app itself', () => {
   })
 
   describe('the arrows outside the connect tool', () => {
+    it('leaves shortcuts inside the modeless assistant while the canvas stays editable', async () => {
+      const target = new StubElement(['dialog.assistant'])
+      useUi.setState({ selected: { nodes: ['b1'], edges: [] } })
+      press('ArrowRight')
+      expect(press('z', { ctrl: true, target }).prevented).toBe(false)
+      expect(press('z', { meta: true, shift: true, target }).prevented).toBe(false)
+      expect(press('ArrowRight', { target }).prevented).toBe(false)
+      await settle()
+      expect(drawn().layout.b1?.x).toBe(1)
+      press('ArrowRight')
+      expect(drawn().layout.b1?.x).toBe(2)
+    })
+
     it('leaves the whole Ask dialog in charge of its keys, including loading and Close', () => {
       useUi.setState({ selected: { nodes: ['b1'], edges: [] } })
       press('ArrowRight')
