@@ -42,12 +42,25 @@ export function noteAuthored(saved: Saved, written: string | null = null, replac
   const foreign = replaced !== null && replaced !== lastWritten
   const previous = foreign ? parseSaved(replaced).saved ?? null : baseline
   if (foreign) noteChangedElsewhere(previous ?? undefined)
-  if (replaced !== null) {
-    // Loaded on the first save. A static import would put the IndexedDB version store in the shared startup chunk.
+  // Loaded on the first save that has something to record. A static import would put the IndexedDB
+  // version store in the shared startup chunk, and a save that moved only `open` or a timestamp
+  // would still download it on a cold start.
+  if (replaced !== null && diagramContentChanged(previous, saved)) {
     void import('../io/localVersions.ts').then(({ trackVersions }) => trackVersions(previous, saved))
   }
   lastWritten = written
   baseline = saved
+}
+
+/** True when a save changed a diagram's model or the set of diagrams, so version tracking has work to do. */
+function diagramContentChanged(previous: Saved | null, saved: Saved): boolean {
+  if (!previous) return false
+  if (previous.diagrams.length !== saved.diagrams.length) return true
+  const byId = new Map(saved.diagrams.map(diagram => [diagram.id, diagram]))
+  return previous.diagrams.some(diagram => {
+    const next = byId.get(diagram.id)
+    return !next || (next.model !== diagram.model && JSON.stringify(next.model) !== JSON.stringify(diagram.model))
+  })
 }
 
 /** Marks every diagram and system of `fresh` that differs from what this tab last knew. */
