@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { isMcpCallback } from '../../../src/io/shareProtocol.ts'
 import { fieldsOf } from '../../../src/io/directoryEntry.ts'
 import { readToLimit, reply } from '../http.ts'
 import type { ShareDb } from '../shareDb.ts'
@@ -25,9 +26,7 @@ export const ownerGrant = (db: ShareDb, owner: string, temporary = false) => gra
 // Public clients have no secret. Their registration binds exactly the approved callback.
 // No caller-provided branding or metadata URL is ever trusted or fetched.
 function clientId(uri: string): string | null {
-  const callback = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):[1-9]\d{0,4}\/(?:oauth\/)?callback(?:\/[\w-]{1,128})?$/
-  if (uri !== 'https://claude.ai/api/mcp/auth_callback' && !(callback.test(uri) && URL.canParse(uri) && new URL(uri).href === uri)) return null
-  return digest('sruja-client:' + uri)
+  return isMcpCallback(uri) ? digest('sruja-client:' + uri) : null
 }
 
 export async function bodyOf(request: Request, type = 'application/json', limit = 16384) {
