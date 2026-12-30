@@ -154,6 +154,10 @@ describe('a flowchart as it is found on other pages', () => {
     expect(linksOf(['A[API] --> B[Worker]', 'B <--> A'].join('\n'))).toEqual(['API->Worker', 'Worker->API'])
   })
 
+  it('keeps the explicit label on the return path of a bidirectional link', () => {
+    expect(linksOf('A[API] <--> B[Worker]\nB -->|replies| A')).toEqual(['API->Worker', 'Worker->API (replies)'])
+  })
+
   it('leaves out a piece it cannot read, rather than draw a block nobody named', () => {
     expect(drawn(['A[Web app]', 'A ~~> B[Orders API]', 'A --> C[Cache]'].join('\n'))).toEqual({ blocks: ['Web app:client', 'Cache:cache'], links: ['Web app->Cache'] })
   })
