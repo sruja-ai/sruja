@@ -1,5 +1,6 @@
 import { History, RotateCcw } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { changedBetween } from '../io/proposal.ts'
 import {
   buildLocalRevisions,
   collectTimelineDecisions,
@@ -148,6 +149,12 @@ function TimelineContent() {
   // Review baselines are partial. Only local snapshots and exact matches from team versions are complete.
   const candidate = effectiveFromId === 'current' ? toRevision : effectiveToId === 'current' ? fromRevision : null
   const snapshot = (candidate?.teamVersion || candidate?.source === 'local') && comparison && !awayFromPresent ? modelOf(candidate) : null
+  const hasProposalChanges = useMemo(() => {
+    if (!snapshot || !editable) return false
+    const changed = changedBetween(model, snapshot)
+    return changed.blocksAdded.length > 0 || changed.blocksRemoved.length > 0 || changed.blocksChanged.length > 0 ||
+      changed.connectionsAdded.length > 0 || changed.connectionsRemoved.length > 0 || changed.connectionsChanged.length > 0
+  }, [snapshot, editable, model])
   const close = () => useUi.getState().setTimeline(false)
   const chooseFrom = (id: string) => {
     const next = selectTimelineEndpoint(id, effectiveFromId, loadError)
@@ -317,7 +324,7 @@ function TimelineContent() {
           {candidate && snapshot && editable && (
             <RestoreVersion key={candidate.id} id={openId} model={model} snapshot={snapshot} label={candidate.label + ' · ' + formatTimelineDate(candidate.at)} />
           )}
-          {candidate && snapshot && editable && !!comparison?.items.length && (
+          {candidate && snapshot && editable && hasProposalChanges && (
             reviewId === candidate.id
               ? <DiagramProposal key={candidate.id} mine={model} other={snapshot} name={candidate.label} packs={packs} />
               : <button type="button" className="button" onClick={() => setReviewId(candidate.id)}>Choose individual changes</button>
