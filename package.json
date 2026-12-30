@@ -68,6 +68,7 @@
     "zustand": "^5.1.1"
   },
   "devDependencies": {
+    "@babel/parser": "7.29.21",
     "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
