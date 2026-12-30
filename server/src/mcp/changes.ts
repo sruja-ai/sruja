@@ -1,3 +1,4 @@
+import { sampleBase } from './sample.ts'
 import { changeInput, validChange } from '../../../src/io/hostedDraft.ts'
 import type { selected } from './diagrams.ts'
 import { digest, type Grant, type Selection } from './oauth.ts'
@@ -7,7 +8,7 @@ type Diagram = NonNullable<Awaited<ReturnType<typeof selected>>>
 export const changeTool = {
   name: 'propose_change',
   title: 'Propose a change for review',
-  description: 'Propose edits to the selected published diagram. Read it first. Compare authorized code with selected decisions, cite sanitized source locations, flag conflicts and unknowns. Add blocks or connections and remove connections by ID. Use new IDs for additions. Return the private human review link. Never publishes or approves.',
+  description: 'Proposes edits to the published diagram the user selected, and returns a private review link. Use it when the user wants to change that design. It can add blocks and connections, and remove connections by ID. Requires the baseRevision returned by read_diagram, and IDs that are new to the diagram for additions. Accepts sanitized source locations as evidence. A person chooses what to keep. Nothing is published or approved.',
   inputSchema: changeInput,
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 }
@@ -21,7 +22,7 @@ export function revisionOf(grant: Grant) {
 }
 
 export function fitsSnapshot(input: unknown, diagram: Diagram, grant: Grant) {
-  if (!grant.link || !grant.drafts || grant.temporary || !validChange(input) || input.baseRevision !== revisionOf(grant)) return false
+  if (!grant.link || !grant.drafts || (grant.temporary && !sampleBase(grant)) || !validChange(input) || input.baseRevision !== revisionOf(grant)) return false
   const nodes = new Set(diagram.blocks.map(b => b.id))
   const edges = new Set(diagram.connections.map(e => e.id))
   const used = new Set([...nodes, ...edges])

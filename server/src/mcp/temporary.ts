@@ -1,8 +1,10 @@
+import { sampleBase, sampleSelection } from './sample.ts'
+import { revisionOf } from './changes.ts'
 import { randomBytes } from 'node:crypto'
 import { proves, reply, type Allowed } from '../http.ts'
 import type { Env } from '../service.ts'
 import { readDraft } from './drafts.ts'
-import { approve, digest, jsonOf, ownerGrant, type Context } from './oauth.ts'
+import { approve, digest, jsonOf, ownerGrant, type Grant, type Context } from './oauth.ts'
 
 const temporaryMs = 15 * 60_000
 
@@ -12,16 +14,19 @@ export async function temporary(request: Request, url: URL, env: Env, allowed: A
   const { editor } = context
   if (request.method !== 'POST' || allowed?.origin !== editor) return reply(403, null)
   const body = await jsonOf(request)
-  if (url.pathname === '/mcp/temporary') {
+  const sample = url.pathname === '/mcp/temporary/sample'
+  if (sample || url.pathname === '/mcp/temporary') {
     if (!env.TURNSTILE_SITE_KEY || !env.TURNSTILE_SECRET_KEY || !env.UPLOADS) return reply(503, allowed)
     if (typeof body.request !== 'string' || body.request.length > 6000 || typeof body.proof !== 'string' || body.proof.length > 2048
       || !await proves(body.proof, env.clientAddress(request), env.TURNSTILE_SECRET_KEY, new URL(editor).hostname, 'mcp_temporary')) return reply(403, allowed)
     const key = randomBytes(32).toString('base64url')
     const owner = digest(key)
     const until = context.at + temporaryMs
-    const redirect = await approve(body.request, {
-      owner, temporary: true, drafts: true, link: '', version: 0, createdAt: 0, diagram: '', revision: '',
-    }, context, until)
+    // Older editors only offered drafts. A new route makes read-only requests
+    // fail closed against an older service that would ignore these choices.
+    const selection = sampleSelection(owner, sample ? body.permissions : { checkout: false, shipping: false, drafts: true })
+    if (!selection) return reply(400, allowed)
+    const redirect = await approve(body.request, selection, context, until)
     return redirect ? reply(200, allowed, { redirect, key, until }) : reply(400, allowed)
   }
   if (typeof body.key !== 'string' || !/^[\w-]{43}$/.test(body.key)) return reply(404, allowed)
@@ -50,5 +55,11 @@ export async function temporary(request: Request, url: URL, env: Env, allowed: A
   const grant = (await access.get()).data?.()
   if (grant?.temporary !== true || typeof grant.until !== 'number' || grant.until <= context.at || 'challenge' in grant) return reply(404, allowed)
   const draft = await readDraft(body.id, owner, context, true)
+  if (draft && 'sampleChange' in draft && draft.sampleChange) {
+    const session = grant as Grant
+    const entry = sampleBase(session)
+    if (!entry || !session.drafts || session.owner !== owner || draft.sampleChange.baseRevision !== revisionOf(session)) return reply(404, allowed)
+    return reply(200, allowed, { change: draft.sampleChange, base: entry.model, name: entry.name, version: session.version })
+  }
   return draft ? reply(200, allowed, { draft }) : reply(404, allowed)
 }

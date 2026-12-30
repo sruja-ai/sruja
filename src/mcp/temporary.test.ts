@@ -118,3 +118,21 @@ it('accepts a connector address of its own while still calling the share service
     vi.unstubAllEnvs()
   }
 })
+
+it('sends sample permissions explicitly and discards a proposal if its browser session changes', async () => {
+  const fetch = setup()
+  const permissions = { checkout: true, shipping: false, drafts: true }
+  const change = { title: 'Receipt queue', proposal: 'Store receipts', baseRevision: 'b'.repeat(43),
+    addBlocks: [{ id: 'queue', type: 'queue', name: 'Receipts' }], addConnections: [], removeConnections: [] }
+  const review = { name: 'Checkout', version: 1, change, base: {} }
+  fetch.mockResolvedValueOnce(Response.json({ redirect, key, until: Date.now() + 60000 }))
+    .mockResolvedValueOnce(Response.json(review)).mockResolvedValueOnce(Response.json(review))
+    .mockResolvedValueOnce(Response.json({ ok: true }))
+  await startTemporarySession(approval, 'proof', permissions)
+  expect(fetch.mock.calls[0]![0]).toBe(issuer + '/mcp/temporary/sample')
+  expect(JSON.parse(fetch.mock.calls[0]![1].body).permissions).toEqual(permissions)
+  expect(await temporaryPreview('id')).toEqual(review)
+  const pending = temporaryPreview('id')
+  localStorage.removeItem('sruja-mcp-temporary')
+  await expect(pending).rejects.toThrow()
+})

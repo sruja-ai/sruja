@@ -171,7 +171,7 @@ export function PrivateDraft({ id, open }: { id: string; open: OpenDraft }) {
 }
 
 export function TemporaryDraft({ id, open }: { id: string; open: OpenDraft }) {
-  const [draft, setDraft] = useState<HostedDraft>()
+  const [draft, setDraft] = useState<HostedDraft | ChangeReview>()
   const [unavailable, setUnavailable] = useState(false)
   useEffect(() => {
     let live = true
@@ -181,6 +181,10 @@ export function TemporaryDraft({ id, open }: { id: string; open: OpenDraft }) {
   return <>
     <h1>Review your temporary draft</h1>
     {unavailable ? <p role="alert">This draft is unavailable. Open the original link in the browser profile that started the session, within 15 minutes.</p>
+      : draft && 'change' in draft ? <ChangePreview review={draft} open={open} recheck={async () => {
+        const current = await temporaryPreview(id)
+        return 'change' in current && current.change.baseRevision === draft.change.baseRevision
+      }} />
       : draft ? <Preview key={JSON.stringify(draft.checks)} draft={draft} open={open} /> : <p role="status">Opening draft…</p>}
     <p><a href="?mcp=1">Manage session</a></p>
   </>

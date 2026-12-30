@@ -1,3 +1,4 @@
+import { sampleBase, sampleRecord } from './sample.ts'
 import { managePolicy, personalPolicy, workspaceOf, workspacePolicy, type Policy } from './policy.ts'
 import { eligible, accessRevision, delegate, delegationFor, listed, revision, serves } from './delegation.ts'
 import { readDraft } from './drafts.ts'
@@ -13,7 +14,7 @@ const text = (value: unknown) => typeof value === 'string' ? value : ''
 
 // Use position as an opaque selector within this immutable version. Published files may
 // have missing or duplicate diagram IDs. Never spread a stored object into a tool result.
-function diagrams(record: ShareRecord) {
+function diagrams(record: Pick<ShareRecord, 'id' | 'createdAt' | 'version' | 'diagramJson'>) {
   return modelsOf(JSON.parse(record.diagramJson!)).map(({ name, model }, index) => {
     const { nodes, edges, decisions } = fieldsOf(model)
     const blocks = listOf(nodes).flatMap(({ id, type, name }) =>
@@ -43,6 +44,7 @@ function diagrams(record: ShareRecord) {
 // even when the caller only asks about the primary diagram.
 export async function authorized(store: ShareStore, grant: Selection, { db, at }: Context, who?: Who) {
   const scopes = [grant, ...grant.related ?? []]
+  if (grant.temporary) return sampleBase(grant) ? scopes.map(scope => ({ record: sampleRecord, scope })) : null
   const records = new Map<string, ShareRecord>()
   const policies = new Map<string, Policy>()
   const result = []
@@ -105,7 +107,7 @@ export async function consent(request: Request, url: URL, env: Env, allowed: All
   if (request.method === 'GET' && url.pathname === '/mcp/draft') {
     if (!signInIsFresh(who, at)) return reply(401, allowed)
     const draft = await readDraft(text(url.searchParams.get('id')), who.uid, context)
-    if (draft && 'snapshot' in draft) {
+    if (draft && 'snapshot' in draft && draft.snapshot) {
       // Fetch the original only for the signed-in owner, never for the MCP client.
       const { snapshot } = draft
       const record = (await authorized(store, snapshot, context, who))?.[0]?.record

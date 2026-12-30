@@ -70,6 +70,7 @@ try {
     await stale.getByText('Is your tool still waiting for this request?').waitFor()
     assert.equal(await stale.getByText('Verify with Cloudflare', { exact: true }).isVisible(), false)
     await stale.getByText('My tool is still waiting').click()
+    await stale.getByRole('checkbox', { name: /Create up to three private drafts/ }).check()
     await stale.getByText('Verify with Cloudflare', { exact: true }).click()
     await stale.getByText('Start a temporary session').click()
     await stale.waitForURL(callback + '**')
@@ -83,6 +84,11 @@ try {
     const page = await context.newPage()
     page.on('pageerror', error => console.error(error.message))
     await page.goto(url + '/?mcp=1#' + params)
+    await page.getByRole('checkbox', { name: /Read Checkout sample/ }).check()
+    await page.getByRole('checkbox', { name: /Read Shipping sample/ }).check()
+    const drafts = page.getByRole('checkbox', { name: /Create up to three private drafts/ })
+    assert.equal(await drafts.isChecked(), false)
+    await drafts.check()
     await page.getByText('Verify with Cloudflare').click()
     await page.getByText('Start a temporary session').click()
     await page.waitForURL(callback + '**')
@@ -125,6 +131,27 @@ try {
     await preview.locator('.react-flow__node').filter({ hasText: 'Receipts' }).first().waitFor()
     const kept = await preview.evaluate(() => localStorage.getItem('sruja'))
     assert.equal(kept.includes('Can a duplicate receipt be delivered?'), width !== 390)
+    await preview.close()
+    const invoke = async (name, input) => (await client('/mcp', JSON.stringify({
+      jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: input },
+    }), { 'Content-Type': 'application/json', Authorization: 'Bearer ' + access_token })).result.content[0].text
+    const graph = JSON.parse(await invoke('read_diagram', {}))
+    assert.equal(graph.name, 'Checkout')
+    const change = await invoke('propose_change', {
+      title: 'Add receipts', proposal: 'Queue receipts', baseRevision: graph.baseRevision,
+      addBlocks: [{ id: 'queue', type: 'queue', name: 'Sample receipts' }],
+      addConnections: [{ id: 'send', from: 'orders', to: 'queue', interaction: 'sends' }], removeConnections: [],
+    })
+    const review = await context.newPage()
+    await review.goto(change.split(' ').at(-1).replace(editor, url))
+    await review.getByRole('button', { name: 'Open as a copy' }).click()
+    const resume = review.getByRole('button', { name: 'Resume diagram' })
+    const queue = review.locator('.react-flow__node').filter({ hasText: 'Sample receipts' }).first()
+    await resume.or(queue).first().waitFor()
+    if (await resume.isVisible()) await resume.click()
+    await queue.waitFor()
+    await review.close()
+    assert.deepEqual(JSON.parse(await invoke('read_diagram', {})), graph)
     console.log('Temporary session, profile isolation, import and reload passed at width', width)
     await checkChanges(context, width)
     await context.close()
