@@ -27,7 +27,10 @@ import { useWhereItLives } from './whereItLives.ts'
  * The Library: the one list of every diagram, opened from the name on the bar. Starting and opening
  * live at the head — New, Open a file, Drive — and the sections follow: the discussions and the
  * versions that wait for this person; the diagrams kept on this device, most recently used first; My links
- * and Watching, moved here from Share; the examples.
+ * and Watching, moved here from Share; the examples. On a wide window the sheet shows two columns, the
+ * device rows on the left and Workspace, My links and the examples on the right, so the examples are
+ * found without scrolling; the order of the sections themselves does not move, so the keyboard order
+ * stays the one narrow windows show.
  * Saving and exporting the open diagram are More's to offer, and marking one as checked is the
  * diagram's Properties: none of them are copied here.
  */
@@ -116,7 +119,7 @@ function LibrarySheet() {
   }
 
   return (
-    <Dialog title="Library" onClose={close} opener={openerOf}>
+    <Dialog title="Library" wide onClose={close} opener={openerOf}>
       <div className="library">
         <div className="library__head">
           <NewActions create={create} />
@@ -138,61 +141,67 @@ function LibrarySheet() {
           </div>
         </div>
 
-        {WaitingDiscussions && <Suspense fallback={null}><WaitingDiscussions /></Suspense>}
-        {teamLinksOn && WaitingReviews && <Suspense fallback={null}><WaitingReviews /></Suspense>}
+        <div className="library__columns">
+          <div className="library__main">
+            {WaitingDiscussions && <Suspense fallback={null}><WaitingDiscussions /></Suspense>}
+            {teamLinksOn && WaitingReviews && <Suspense fallback={null}><WaitingReviews /></Suspense>}
 
-        {summary && <p role="status" className="dialog__text">{summary}</p>}
-        <div className="library__opens">
-          <button id="library-portfolio" type="button" className="library__action button" onClick={() => setPortfolio(true)}>System portfolio</button>
-          <button id="library-needs-attention" type="button" className="library__action button" onClick={() => useUi.getState().setNeedsAttention(true)}>
-            Needs attention<Suspense fallback={null}><NeedsAttentionCount onSummary={setSummary} /></Suspense>
-          </button>
+            {summary && <p role="status" className="dialog__text">{summary}</p>}
+            <div className="library__opens">
+              <button id="library-portfolio" type="button" className="library__action button" onClick={() => setPortfolio(true)}>System portfolio</button>
+              <button id="library-needs-attention" type="button" className="library__action button" onClick={() => useUi.getState().setNeedsAttention(true)}>
+                Needs attention<Suspense fallback={null}><NeedsAttentionCount onSummary={setSummary} /></Suspense>
+              </button>
+            </div>
+
+            <OnThisDevice onDone={close} />
+          </div>
+
+          <div className="library__side">
+            {teamLinksOn && (
+              <section className="library__section">
+                <h3 className="help__heading">Workspace</h3>
+                <WorkspaceDirectory watchingChanges={watchingChanges} onWatchingChanged={onWatchingChanged} />
+              </section>
+            )}
+
+            {teamLinksOn && (
+              <section className="library__section">
+                <h3 className="help__heading" id="library-my-links" tabIndex={-1}>My links</h3>
+                <MyLinks
+                  watchingChanges={watchingChanges}
+                  onWatchingChanged={onWatchingChanged}
+                  onOpen={(one: MyShare) => {
+                    // A team link opens by its id, so its link can be copied from a row. An anonymous one
+                    // opens by its key, which only the browser that made it has: its settings stand in.
+                    if (one.mode === 'team') void copyText(linkTo(window.location.href, { id: one.id, key: null }))
+                    else useUi.getState().setLinkSettings({ id: one.id, mode: one.mode, title: one.title || one.id, expiresAt: one.expiresAt })
+                  }}
+                />
+              </section>
+            )}
+
+            {samples && samples.length > 0 && (
+              <section className="library__section">
+                <h3 className="help__heading">Examples</h3>
+                <SampleList
+                  samples={samples}
+                  onOpen={(sample) => {
+                    void openExample(sample)
+                    close()
+                  }}
+                />
+              </section>
+            )}
+
+            {!teamLinksOn && (
+              <section className="library__section">
+                <h3 className="help__heading">Workspace</h3>
+                <p className="share__note">Team links are not set up on this site, so there is no Workspace directory.</p>
+              </section>
+            )}
+          </div>
         </div>
-
-        <OnThisDevice onDone={close} />
-
-        {teamLinksOn && (
-          <section className="library__section">
-            <h3 className="help__heading">Workspace</h3>
-            <WorkspaceDirectory watchingChanges={watchingChanges} onWatchingChanged={onWatchingChanged} />
-          </section>
-        )}
-
-        {teamLinksOn && (
-          <section className="library__section">
-            <h3 className="help__heading" id="library-my-links" tabIndex={-1}>My links</h3>
-            <MyLinks
-              watchingChanges={watchingChanges}
-              onWatchingChanged={onWatchingChanged}
-              onOpen={(one: MyShare) => {
-                // A team link opens by its id, so its link can be copied from a row. An anonymous one
-                // opens by its key, which only the browser that made it has: its settings stand in.
-                if (one.mode === 'team') void copyText(linkTo(window.location.href, { id: one.id, key: null }))
-                else useUi.getState().setLinkSettings({ id: one.id, mode: one.mode, title: one.title || one.id, expiresAt: one.expiresAt })
-              }}
-            />
-          </section>
-        )}
-
-        {samples && samples.length > 0 && (
-          <section className="library__section">
-            <h3 className="help__heading">Examples</h3>
-            <SampleList
-              samples={samples}
-              onOpen={(sample) => {
-                void openExample(sample)
-                close()
-              }}
-            />
-          </section>
-        )}
-
-        {!teamLinksOn && (
-          <section className="library__section">
-            <h3 className="help__heading">Workspace</h3>
-            <p className="share__note">Team links are not set up on this site, so there is no Workspace directory.</p>
-          </section>
-        )}
 
         <p className="popover__foot">
           {linkedFile
@@ -236,7 +245,7 @@ function NewActions({ create }: { create: (name?: string, samePacks?: boolean) =
       <button
         type="button"
         className="library__action button library__arrow"
-        title="For the new diagram, switches on the packs this one has"
+        title="New with the same packs"
         aria-label="New with the same packs"
         aria-expanded={moreAsked}
         onClick={() => setMoreAsked((asked) => !asked)}

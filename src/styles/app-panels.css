@@ -1339,6 +1339,37 @@ button.topbar__line:focus-visible {
   border-bottom: 1px solid var(--line);
 }
 
+/* On a window wide enough for two columns the lists stand side by side: starting, opening and the
+   diagrams on this device on the left, and Workspace, My links and the examples on the right, so
+   the examples are found without scrolling past the account and device sections. The columns keep
+   the sheet's one order — the keyboard order does not move — and under 720px they stack back into
+   the single column narrow windows show. */
+.library__columns {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  /* A column gap, not a plain gap: stacked windows keep the sections' own margins alone. */
+  column-gap: var(--space-24);
+}
+
+.library__main,
+.library__side {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+@media (width < 720px) {
+  .library__columns {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .library__main,
+  .library__side {
+    flex: none;
+  }
+}
+
 .library__new {
   display: flex;
   flex-wrap: wrap;

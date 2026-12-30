@@ -34,6 +34,7 @@ type Control = {
   id?: string
   className?: string
   children?: ReactNode
+  value?: string
   onClick?: () => void
   onChange?: (event: { target: { value: string; files?: File[]; checked?: boolean } }) => void
   ref?: RefObject<{ click: () => void } | null>
@@ -75,6 +76,13 @@ function openPanel(mine: Model) {
     return { change: found.onChange, ref: found.ref }
   }
 
+  /** What an input holds as the page is drawn now, without working it. */
+  function value(id: string) {
+    const found = controls('input').find((props) => props.id === id)
+    if (!found) throw new Error(`Missing input ${id}`)
+    return found.value ?? ''
+  }
+
   function rowButtons(row: string) {
     const found = controls('li').find((props) =>
       props.className === 'compare__diff-row' && words(props.children).startsWith(row),
@@ -110,7 +118,7 @@ function openPanel(mine: Model) {
     return useDiagram.getState().model
   }
 
-  return { draw, input, click, rowButtons, selectFile, environment, afterEdit }
+  return { draw, input, value, click, rowButtons, selectFile, environment, afterEdit }
 }
 
 const apiOnly = 'services:\n  api: {}'
@@ -431,5 +439,21 @@ describe('comparing a deployed snapshot', () => {
     const rechecked = panel.draw()
     expect(rechecked).not.toContain('The base diagram changed.')
     expect(rechecked).toContain('Orders worker renamed externally')
+  })
+
+  // The whole-PR review reads a file that already names where it was taken from, so the environment
+  // must not take that name twice over: the field starts empty, and starts over for a second file.
+  it('starts the environment empty, and starts it over for a second file', async () => {
+    const panel = openPanel(model([node('api', 'service')]))
+    panel.draw()
+    await panel.selectFile('compose.yml', apiOnly, 'This diagram matches everything compose.yml says.')
+    // Empty, and not the source's own word: the scope reads `compose:production` once named, not `compose:compose`.
+    expect(panel.value('compare-deployed-scope')).toBe('')
+
+    panel.environment('production')
+    expect(panel.value('compare-deployed-scope')).toBe('production')
+
+    await panel.selectFile('other.yml', apiOnly, 'This diagram matches everything other.yml says.')
+    expect(panel.value('compare-deployed-scope')).toBe('')
   })
 })
