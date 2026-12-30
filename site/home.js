@@ -252,3 +252,27 @@ if (preview) {
   selectStep(buttons[0])
   controls.hidden = false
 }
+
+/* The GitHub star count, asked at most once a day and kept on this device. Without an
+   answer the link simply says Star, so the page needs no third-party request to work. */
+const stars = document.getElementById('github-stars')
+if (stars && window.fetch) {
+  let cached = null
+  try {
+    cached = JSON.parse(localStorage.getItem('sruja-stars') || 'null')
+  } catch {
+    cached = null
+  }
+  if (cached && typeof cached.count === 'number' && Date.now() - cached.when < 86400000) {
+    stars.textContent = cached.count.toLocaleString('en-US')
+  } else {
+    fetch('https://api.github.com/repos/sruja-ai/sruja', { headers: { Accept: 'application/vnd.github+json' } })
+      .then(response => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
+      .then(repo => {
+        if (typeof repo.stargazers_count !== 'number') return
+        stars.textContent = repo.stargazers_count.toLocaleString('en-US')
+        try { localStorage.setItem('sruja-stars', JSON.stringify({ count: repo.stargazers_count, when: Date.now() })) } catch {}
+      })
+      .catch(() => {})
+  }
+}
