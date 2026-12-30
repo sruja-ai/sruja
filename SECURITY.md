@@ -19,7 +19,7 @@ Report files or links that cause the app to lose work, expose data or stop respo
 
 ### Credit
 
-We publicly credit reporters in the published GitHub Security Advisory and release notes unless the reporter asks to remain anonymous.
+Going forward, we publicly credit reporters in the published GitHub Security Advisory and release notes unless the reporter asks to remain anonymous. (As of 2026-12-30, no public security advisories have been published in this repository.)
 
 ## Security architecture
 
@@ -27,12 +27,12 @@ See the [security assurance case](docs/security/assurance-case.md) for the trust
 
 ## Who can read a diagram
 
-You can work locally in the browser or open a file. Optional features contact other services, including Google Drive for files and Firebase and Google for sign-in.
+You can work locally in the browser or open a file. Optional features contact other services, including Google Drive for files, Firebase and Google (or enabled GitHub sign-in) for authentication, configured AI providers for selected assistant context, and the share service for links and remote MCP drafts.
 
-- **Anyone with the link** shares a snapshot encrypted in the browser. The key stays in the URL fragment (after `#`), which browsers omit from HTTP requests. The [share service](server/README.md) stores encrypted bytes. Anyone with the complete link can decrypt the snapshot.
-- **My team** requires Google Workspace sign-in. The service can read the diagram and keeps version history in Firestore. People in the publisher’s Workspace who have the link can open it.
+- **Anyone with the link** shares a snapshot encrypted in the browser. The key stays in the URL fragment (after `#`), which browsers omit from HTTP requests. The [share service](server/README.md) stores encrypted bytes plus metadata (`edit` fingerprint, optional owner, and timestamps). Anyone with the complete link can decrypt the snapshot.
+- **My team** requires sign-in and keeps version history readable by the service in Firestore. Workspace-wide links allow the publisher's Google Workspace; named Workspace links restrict access to named colleagues; personal named links allow verified personal Google or enabled GitHub accounts.
 
-The [local MCP server](docs/security/mcp.md) reads files the operator grants. It does not write files or access the network.
+The base stdio [local MCP server](docs/security/mcp.md) reads files the operator grants without writing files or accessing the network. Optional `--link <file>` starts a loopback (`127.0.0.1`) editor that saves that one granted file on the user's Save; see [remote MCP](docs/remote-mcp.md) for service-readable hosted drafts.
 
 ## Supported versions
 

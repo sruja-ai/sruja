@@ -40,7 +40,7 @@ If you work with coding agents, [give each agent a separate worktree](AGENTS.md#
 
 ## Before a change is called done
 
-Functional changes and bug fixes must include automated tests (unit, property-based, or integration tests) covering the new or corrected behavior, unless the change is prose-only or a test is genuinely impractical (in which case state why in the pull request).
+Major new functionality and bug fixes must include automated tests (unit, property-based, or integration tests) covering the new or corrected behavior. Prose-only changes do not require tests.
 
 ### Choose local checks by risk
 
