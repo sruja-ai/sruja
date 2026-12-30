@@ -389,19 +389,20 @@ The `^;^` makes `;` the separator between settings, so the comma in the value st
 
 AI clients connect to `https://mcp.sruja.ai/mcp`. Firebase Hosting serves that name and forwards only the MCP and OAuth paths to Cloud Run, because Cloud Run domain mapping does not cover `asia-south1`. The app keeps calling the share service directly for consent, sharing and live sessions.
 
-The site is configured in `server/infra/mcp-hosting/firebase.json`. It rarely changes, so it is published by hand and the website publisher needs no access to Cloud Run:
+The site is configured in `server/infra/mcp-hosting/firebase.json`. It rarely changes, so it is published by hand and the website publisher needs no access to Cloud Run. Create the site once, with your own site ID in `firebase.json` if this is another project:
 
 ```sh
 cd server/infra/mcp-hosting
+firebase hosting:sites:create sruja-mcp --project "$PROJECT_ID"   # first time only
 firebase deploy --only hosting --project "$PROJECT_ID"
 ```
 
 1. In the Firebase console, add the custom domain to the `sruja-mcp` site and create the DNS records it shows. Wait until `https://mcp.sruja.ai/.well-known/oauth-protected-resource/mcp` answers over HTTPS.
 2. Set the repository variable `MCP_ORIGIN` to `https://mcp.sruja.ai`, without a path or trailing slash.
-3. Run **Deploy share service** and **Check** on `main`. The service and the app must use the same address, so new connections can fail until both have finished.
-4. Check that the address above names `https://mcp.sruja.ai/mcp` as its resource, then sign in from Claude.
+3. Re-run the latest **Deploy share service** and **Check** runs that a push to `main` started. A **Check** started by hand does not publish the app. The service and the app must use the same address, so new connections fail until both are published.
+4. Check that the address above names `https://mcp.sruja.ai/mcp` as its resource, and that [Connect your AI assistant](https://app.sruja.ai/?mcp=1#setup) shows the same address. Then sign in from Claude.
 
-Clients that were added with the earlier address must be added again. To go back, delete the variable and run both workflows again.
+Clients that were added with the earlier address must be added again. To go back, delete the variable, then repeat steps 3 and 4 with the share service's address.
 
 Requests through Hosting reach the service from Google's addresses, so do not add a limit per client address to a forwarded path.
 

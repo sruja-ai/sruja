@@ -150,5 +150,5 @@ diagram body. Every read checks the approved account, applicable policy and dele
 ownership generation and expiry against the current link.
 
 The deployment uses the `MCP_ORIGIN` repository variable as the HTTPS issuer, or `SHARE_SERVICE_URL` when it is not set. Sruja's own is `https://mcp.sruja.ai`, a [Firebase Hosting site that only forwards](sharing-deploy.md#give-the-connector-its-own-address) to the share service. The consent origin
-defaults to `https://app.sruja.ai`. [Self-hosted deployments](sharing-deploy.md#self-host-the-connector) set `APP_ORIGIN` to their own allowed HTTPS editor origin. Omit `MCP_ORIGIN` to disable the hosted routes. Keep the
+defaults to `https://app.sruja.ai`. [Self-hosted deployments](sharing-deploy.md#self-host-the-connector) set `APP_ORIGIN` to their own allowed HTTPS editor origin. To disable the hosted routes, remove `MCP_ORIGIN` from the running service's environment. Deleting only the repository variable falls back to `SHARE_SERVICE_URL`. Keep the
 [Firestore TTL policies](sharing-deploy.md) enabled. This deployment is separate from local stdio MCP.
