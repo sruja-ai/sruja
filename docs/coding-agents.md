@@ -37,6 +37,7 @@ OpenCode 2.6.7 and Codex completed OAuth against a local test service with simul
 
 Sruja's hosted OAuth server uses S256 PKCE and dynamic client registration without fetching client metadata URLs. It accepts only:
 
+- `https://chatgpt.com/connector_platform_oauth_redirect` for [OpenAI clients using issuer identification](https://developers.openai.com/plugins/build/auth). The authorization response includes the exact issuer in `iss`. Callback support alone does not indicate a published plugin or a verified production connection.
 - `https://claude.ai/api/mcp/auth_callback`
 - Loopback callbacks on an explicit port matching `http://localhost:<port>/callback`, `http://127.0.0.1:<port>/callback`, or `http://[::1]:<port>/callback` (with an optional `/oauth/callback` path or `/<id>` suffix, and no query string or fragment).
 
