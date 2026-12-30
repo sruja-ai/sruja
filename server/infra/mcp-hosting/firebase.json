@@ -1,0 +1,15 @@
+{
+  "hosting": {
+    "site": "sruja-mcp",
+    "public": "public",
+    "redirects": [
+      { "source": "/", "destination": "https://app.sruja.ai/?mcp=1", "type": 302 }
+    ],
+    "rewrites": [
+      { "source": "/mcp", "run": { "serviceId": "sruja-share", "region": "asia-south1" } },
+      { "source": "/mcp/@(authorize|register|token)", "run": { "serviceId": "sruja-share", "region": "asia-south1" } },
+      { "source": "/.well-known/oauth-*", "run": { "serviceId": "sruja-share", "region": "asia-south1" } },
+      { "source": "/.well-known/oauth-*/mcp", "run": { "serviceId": "sruja-share", "region": "asia-south1" } }
+    ]
+  }
+}

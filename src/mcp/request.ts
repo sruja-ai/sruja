@@ -3,7 +3,7 @@ import type { ChangeReview } from './changeReview.ts'
 import { validChange, validDraft, type HostedDraft } from '../io/hostedDraft.ts'
 import { checkActive, withDeadline } from '../io/requestDeadline.ts'
 import { ownerOf, type AuthApi, type SignedIn } from '../io/firebaseAuth.ts'
-import { shareServiceAddress, sharingOn } from '../io/shareRequest.ts'
+import { mcpServiceAddress, shareServiceAddress, sharingOn } from '../io/shareRequest.ts'
 
 export class SignInNeeded extends Error {}
 export class ConflictError extends Error {}
@@ -161,7 +161,7 @@ export function requestsFor(auth: AuthApi, user: SignedIn, signal: AbortSignal) 
       const result = await request<{ redirect: string }>('approve', {
         request: approval.request, ...(snapshot && references({ snapshot, diagram, decisionKeys }, related)), ...(drafts && { drafts }),
       })
-      const url = approvedRedirect(approval, result.redirect, new URL(service).origin)
+      const url = approvedRedirect(approval, result.redirect, new URL(mcpServiceAddress()).origin)
       if (!url) throw new Error('Unexpected destination')
       return url
     },

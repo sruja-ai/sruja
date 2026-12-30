@@ -101,3 +101,20 @@ it('clears only an expired handoff, preserving active sessions and replacements 
   await expect(stopTemporarySession(key)).rejects.toThrow()
   expect(activeTemporarySession()?.key).toBe(replacement)
 })
+
+it('accepts a connector address of its own while still calling the share service', async () => {
+  vi.stubEnv('VITE_MCP_ORIGIN', 'https://mcp.example/')
+  try {
+    const fetch = setup()
+    const answer = (iss: string) => Response.json({
+      key, until: Date.now() + 60000, redirect: callback + '?' + new URLSearchParams({ code: 'code', state: 'state', iss }),
+    })
+    fetch.mockResolvedValueOnce(answer(issuer))
+    await expect(startTemporarySession(approval, 'human')).rejects.toThrow('Invalid session')
+    fetch.mockResolvedValueOnce(answer('https://mcp.example'))
+    expect(await startTemporarySession(approval, 'human')).toContain('iss=https%3A%2F%2Fmcp.example')
+    expect(fetch.mock.calls.map(call => call[0])).toEqual([issuer + '/mcp/temporary', issuer + '/mcp/temporary'])
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})

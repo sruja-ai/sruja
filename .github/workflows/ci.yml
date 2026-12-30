@@ -118,6 +118,8 @@ jobs:
         run: npm run check:build
         env: &site-build
           VITE_SHARE_SERVICE: ${{ vars.SHARE_SERVICE_URL }}
+          # Where AI clients connect, when that is not the share service's own address (docs/sharing-deploy.md).
+          VITE_MCP_ORIGIN: ${{ vars.MCP_ORIGIN }}
           VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
           VITE_GOOGLE_API_KEY: ${{ vars.VITE_GOOGLE_API_KEY }}
           VITE_GOOGLE_APP_ID: ${{ vars.VITE_GOOGLE_APP_ID }}
