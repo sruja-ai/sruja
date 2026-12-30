@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { VERSION_HEADER } from '../../../src/io/shareProtocol.ts'
 import type { Who } from '../http.ts'
-import { ownerGrant } from './oauth.ts'
+import { digest, ownerGrant } from './oauth.ts'
 import { diagram, link, redeem, signed, start, world } from '../../test/mcpWorld.ts'
 
 /* Consent to a personal diagram, and the checks made again before each read and proposal. */
@@ -150,6 +150,24 @@ describe('proposal commit rechecks', () => {
     expect((await w.publish()).status).toBe(201)
     const { reply } = await raced(w, 'shares/' + link, () => w.call('/mcp/revoke', {}, signed))
     expect(reply.body.result.isError).toBe(true)
+    expect((await draftsOf(w)).docs).toHaveLength(0)
+  })
+
+  // The recheck has passed here and only the commit is held, so this fails if the recheck reads outside the transaction.
+  it.each([
+    ['diagram was replaced', async (w: ReturnType<typeof world>) => w.db.collection('shares').doc(link).set({ ...w.db.snapshotOf('shares/' + link)!.data!, version: 2 })],
+    ['Workspace turned access off', async (w: ReturnType<typeof world>) => w.db.collection('mcpPolicies').doc('example.org').set({ ...w.db.snapshotOf('mcpPolicies/example.org')!.data!, access: 'off' })],
+  ])('writes no draft when the %s between the recheck and the commit', async (_case, change) => {
+    const w = world()
+    expect((await w.publish()).status).toBe(201)
+    const { propose } = await consented(w)
+    const gate = w.db.holdCommitsOf('mcp/draftCounts/waiting/' + digest('alice:' + Math.floor(start / 3600_000)))
+    const pending = propose()
+    try {
+      await vi.waitFor(() => expect(gate.asked).toBe(1))
+      await change(w)
+    } finally { gate.release() }
+    expect((await pending).body.result.isError).toBe(true)
     expect((await draftsOf(w)).docs).toHaveLength(0)
   })
 
