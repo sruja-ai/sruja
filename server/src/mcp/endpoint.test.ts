@@ -215,7 +215,12 @@ describe('private hosted proposals', () => {
     expect(issued.body.scope).toBe('draft:create')
     const token = issued.body.access_token
     const draw = (input: unknown) => w.read(token, 'tools/call', { name: 'draw_diagram', arguments: input })
-    expect((await w.read(token)).body.error.code).toBe(-32602)
+    const refused = (await w.read(token)).body.error
+    expect(refused.code).toBe(-32602)
+    expect(refused.message).toContain('no diagram selected')
+    const { tools } = (await w.read(token, 'tools/list', {})).body.result
+    expect(tools.map((tool: { name: string }) => tool.name)).toEqual(['draw_diagram'])
+    expect(tools[0].description).toContain('reconnects Sruja and selects a diagram')
     expect((await draw({ ...proposal, confirmed: true })).body.result.isError).toBe(true)
     const answer = (await draw(proposal)).body.result.content[0].text
     expect((await draw(proposal)).body.result.content[0].text).toBe(answer)

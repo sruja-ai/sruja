@@ -17,6 +17,9 @@ export const readTool = {
   annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 }
 
+// A connection approved for drafts only has no reading tool, so the assistant has no other way to learn why.
+const NO_DIAGRAM_SELECTED = 'This connection has no diagram selected, so existing diagrams cannot be read or changed. That becomes possible after the user reconnects Sruja and selects a diagram on the approval page.'
+
 const rateLimited = (allowed: Allowed) => reply(429, allowed, { error: 'rate_limit' }, { 'Retry-After': '60' })
 
 // Claude's hosted apps call these from addresses shared by all of their users, so a limit per address would let a few
@@ -52,10 +55,9 @@ async function rpc(request: Request, env: Env, context: Context) {
       const tools = []
       if (grant.link) tools.push(readTool)
       if (grant.related?.length) tools.push(architectureTool)
-      if (grant.drafts) tools.push(grant.temporary ? {
-        ...drawTool,
-        description: 'Creates a temporary Sruja architecture preview from the given blocks and connections, and returns a link the user opens in the browser that started the session. Use it when the user wants to sketch a design. Allows three drafts in a 15-minute session. Nothing is published. For sample data only, not credentials or confidential data.',
-      } : drawTool)
+      const temporaryDraw = 'Creates a temporary Sruja architecture preview from the given blocks and connections, and returns a link the user opens in the browser that started the session. Use it when the user wants to sketch a design. Allows three drafts in a 15-minute session. Nothing is published. For sample data only, not credentials or confidential data.'
+      const drawing = grant.temporary ? temporaryDraw : drawTool.description
+      if (grant.drafts) tools.push({ ...drawTool, description: grant.link ? drawing : drawing + ' ' + NO_DIAGRAM_SELECTED })
       if (grant.link && grant.drafts) tools.push(grant.temporary ? {
         ...changeTool,
         description: 'Proposes a change to the primary sample diagram in a separate preview, and returns its link. Use it when the user wants to change the sample. Requires the baseRevision returned by read_diagram. Counts toward the three-draft limit. Nothing is published, and the sample stays unchanged.',
@@ -80,7 +82,8 @@ async function rpc(request: Request, env: Env, context: Context) {
         if (!diagram) return unauthorized()
         return result(await createDraft(input, grant, context, diagram))
       }
-      if (!grant.link || args.name !== readTool.name) return error(-32602, 'Tool unavailable for this connection')
+      if (!grant.link) return error(-32602, 'Tool unavailable for this connection. ' + NO_DIAGRAM_SELECTED)
+      if (args.name !== readTool.name) return error(-32602, 'Tool unavailable for this connection')
       const { focusBlock } = fieldsOf(input)
       if ((input !== undefined && (fieldsOf(input) !== input || Object.keys(input).some(key => key !== 'focusBlock')))
           || (focusBlock !== undefined && (typeof focusBlock !== 'string' || !focusBlock || focusBlock.length > 200))) {

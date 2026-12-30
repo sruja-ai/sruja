@@ -117,6 +117,7 @@ export function TemporaryAccess({ approval, lock }: { approval: Approval | null;
       </>}
       {create && <label><input name="temporary-drafts" type="checkbox" checked={drafts} onChange={e => setDrafts(e.target.checked)} /> Create up to three private drafts{read && (checkout || shipping) ? ' including changes to a copy of ' + (checkout ? 'Checkout' : 'Shipping') : ''}</label>}
     </fieldset>
+    {read && create && drafts && !checkout && !shipping && <p role="status">No diagram is selected. The tool can create new drafts but cannot read or change existing diagrams.</p>}
     {create && drafts && <p>Open previews in this browser profile. The service can read drafts. Use sample data and leave out secrets.</p>}
     {!asked ? <button className="button" disabled={!selected} onClick={() => { setAsked(true); setError('') }}>Verify with Cloudflare</button> : <>
       <PersonCheck site={site} action="mcp_temporary" onProof={setProof} askAgain={0} />

@@ -223,7 +223,10 @@ async function checkChanges(context, width) {
   user.uid = owner
   await page.goto(url + '/?mcp=1&connect=1#' + params)
   await page.locator('#allow-drafts').check()
+  const draftsOnly = page.getByText('No diagram is selected.')
+  await draftsOnly.waitFor()
   await page.locator('#mcp-link').selectOption(link)
+  await draftsOnly.waitFor({ state: 'detached' })
   await page.locator('#mcp-diagram').selectOption('0')
   const decision = page.getByRole('checkbox', { name: /Avoid synchronous/ })
   assert.equal(await decision.isChecked(), false)
