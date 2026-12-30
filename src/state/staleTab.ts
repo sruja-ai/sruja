@@ -1,5 +1,6 @@
 import { parseSaved, watchSaved } from '../io/storage.ts'
 import type { Saved, StoredDiagram } from '../io/storage.ts'
+import { markVersionMissed } from '../io/versionMissed.ts'
 import { stableText } from '../model/stableText.ts'
 import type { Model } from '../model/types.ts'
 import { nextSeq } from './editClock.ts'
@@ -42,25 +43,34 @@ export function noteAuthored(saved: Saved, written: string | null = null, replac
   const foreign = replaced !== null && replaced !== lastWritten
   const previous = foreign ? parseSaved(replaced).saved ?? null : baseline
   if (foreign) noteChangedElsewhere(previous ?? undefined)
-  // Loaded on the first save that has something to record. A static import would put the IndexedDB
-  // version store in the shared startup chunk, and a save that moved only `open` or a timestamp
-  // would still download it on a cold start.
-  if (replaced !== null && diagramContentChanged(previous, saved)) {
-    void import('../io/localVersions.ts').then(({ trackVersions }) => trackVersions(previous, saved))
+  if (replaced !== null && previous) {
+    const changed = changedDiagramIds(previous, saved)
+    if (changed.length || diagramSetChanged(previous, saved)) {
+      // Loaded on the first save that has something to record. A static import would put the IndexedDB
+      // version store in the shared startup chunk, and a save that moved only `open` or a timestamp
+      // would still download it on a cold start. After a deployment the old chunk address is gone:
+      // say so, as a refused IndexedDB write does, instead of skipping the version without a word.
+      void import('../io/localVersions.ts').then(({ trackVersions }) => trackVersions(previous, saved)).catch(() => {
+        for (const id of changed) markVersionMissed(id)
+      })
+    }
   }
   lastWritten = written
   baseline = saved
 }
 
-/** True when a save changed a diagram's model or the set of diagrams, so version tracking has work to do. */
-function diagramContentChanged(previous: Saved | null, saved: Saved): boolean {
-  if (!previous) return false
-  if (previous.diagrams.length !== saved.diagrams.length) return true
+/** The diagrams whose model a save changed, in the order of the previous save. A model that is the same by content is not changed. */
+function changedDiagramIds(previous: Saved, saved: Saved): string[] {
   const byId = new Map(saved.diagrams.map(diagram => [diagram.id, diagram]))
-  return previous.diagrams.some(diagram => {
+  return previous.diagrams.flatMap(diagram => {
     const next = byId.get(diagram.id)
-    return !next || (next.model !== diagram.model && JSON.stringify(next.model) !== JSON.stringify(diagram.model))
+    return next && next.model !== diagram.model && JSON.stringify(next.model) !== JSON.stringify(diagram.model) ? [diagram.id] : []
   })
+}
+
+/** True when a save removed a diagram or added one, so version tracking must update what it keeps for deleted diagrams. */
+function diagramSetChanged(previous: Saved, saved: Saved): boolean {
+  return previous.diagrams.length !== saved.diagrams.length || previous.diagrams.some(diagram => !saved.diagrams.some(one => one.id === diagram.id))
 }
 
 /** Marks every diagram and system of `fresh` that differs from what this tab last knew. */

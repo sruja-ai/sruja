@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { localVersions, missedAutomaticVersion } from '../io/localVersions.ts'
+import { localVersions } from '../io/localVersions.ts'
 import type { LocalVersion } from '../io/localVersions.ts'
+import { missedAutomaticVersion } from '../io/versionMissed.ts'
 import type { TimelineRevision } from '../io/timeline.ts'
 
 export function revision(row: LocalVersion): TimelineRevision {

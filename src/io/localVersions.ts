@@ -1,4 +1,5 @@
 import type { Model } from '../model/types.ts'
+import { clearVersionMissed, markVersionMissed } from './versionMissed.ts'
 import type { Saved, StoredDiagram } from './storage.ts'
 
 export type LocalVersion = {
@@ -12,10 +13,10 @@ export type LocalVersion = {
 const interval = 10 * 60 * 1000
 const recent = new Map<string, number>()
 const storeName = 'diagrams'
-const missed = new Set<string>()
 
-export function missedAutomaticVersion(id: string) {
-  return missed.has(id)
+/** Puts a diagram's versions back as they were, after a restore that wrote a backup and then did not happen. */
+export function restoreVersions(id: string, rows: LocalVersion[]) {
+  return historyFor(id, () => rows)
 }
 
 /** Named versions never age out. Backups bypass the autosave interval, even during a burst of restores. */
@@ -105,7 +106,7 @@ export async function saveVersion(id: string, model: Model, kind: LocalVersion['
   const at = Date.now()
   const entry = { id: 'local:' + at.toString(36) + '-' + Math.random().toString(36).slice(2), at, kind, label, model }
   const rows = await historyFor(id, before => withVersion(before, entry))
-  missed.delete(id)
+  clearVersionMissed(id)
   if (rows[0]) recent.set(id, rows[0].at)
   return rows
 }
@@ -115,7 +116,7 @@ function recordChange(before: StoredDiagram, next: StoredDiagram) {
   if (JSON.stringify(before.model) === JSON.stringify(next.model)) return
   // The normal save stays independent of history storage.
   void saveVersion(before.id, before.model, 'automatic').catch(() => {
-    missed.add(before.id)
+    markVersionMissed(before.id)
     recent.set(before.id, Date.now())
   })
 }
