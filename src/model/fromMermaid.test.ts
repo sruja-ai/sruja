@@ -143,6 +143,31 @@ describe('a flowchart as it is found on other pages', () => {
     }
   })
 
+  it('writes on the one connection what two arrows the same way say, in the order said', () => {
+    expect(linksOf(['A[API] -->|reads| B[DB]', 'A -->|writes| B'].join('\n'))).toEqual(['API->DB (reads; writes)'])
+    expect(linksOf(['A[API] -->|writes| B[DB]', 'A -->|reads| B'].join('\n'))).toEqual(['API->DB (writes; reads)'])
+  })
+
+  it('does not say an arrow again, and takes a word from an arrow that follows one without it', () => {
+    expect(linksOf(['A[API] -->|reads| B[DB]', 'A -->|reads| B'].join('\n'))).toEqual(['API->DB (reads)'])
+    expect(linksOf(['A[API] --> B[DB]', 'A --> B'].join('\n'))).toEqual(['API->DB'])
+    expect(linksOf(['A[API] --> B[DB]', 'A -->|writes| B'].join('\n'))).toEqual(['API->DB (writes)'])
+    expect(linksOf(['A[API] -->|writes| B[DB]', 'A --> B'].join('\n'))).toEqual(['API->DB (writes)'])
+  })
+
+  it('says a word only once, even when other words were said between its two arrows', () => {
+    expect(linksOf(['A[API] -->|reads| B[DB]', 'A -->|writes| B', 'A -->|reads| B'].join('\n'))).toEqual(['API->DB (reads; writes)'])
+    expect(linksOf(['A[API] -->|writes| B[DB]', 'A -->|reads| B', 'A -->|writes| B'].join('\n'))).toEqual(['API->DB (writes; reads)'])
+  })
+
+  it('keeps a label with a semicolon whole, and says it once when an arrow repeats it', () => {
+    expect(linksOf(['A[API] -->|"step 1; step 2"| B[DB]', 'A -->|"step 1; step 2"| B'].join('\n'))).toEqual(['API->DB (step 1; step 2)'])
+  })
+
+  it('keeps what an arrow the other way says apart from the arrows one way', () => {
+    expect(linksOf(['A[API] -->|reads| B[DB]', 'A -->|writes| B', 'B -->|acks| A'].join('\n'))).toEqual(['API->DB (reads; writes)', 'DB->API (acks)'])
+  })
+
   it('leaves out a piece it cannot read, rather than draw a block nobody named', () => {
     expect(drawn(['A[Web app]', 'A ~~> B[Orders API]', 'A --> C[Cache]'].join('\n'))).toEqual({ blocks: ['Web app:client', 'Cache:cache'], links: ['Web app->Cache'] })
   })
