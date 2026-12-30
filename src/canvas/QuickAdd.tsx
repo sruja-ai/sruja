@@ -18,6 +18,7 @@ import { usePopupHeight, useQuickAddPointer } from './useQuickAddPointer.ts'
 import { centreOfView, showAdded } from './focus.ts'
 import { useT } from '../i18n/useT.ts'
 import { useDiagram } from '../state/store.ts'
+import { editingLocked, useEditingLocked, viewOnlyChrome } from '../state/editingLock.ts'
 import { useUi } from '../state/ui.ts'
 import type { QuickAdd } from '../state/ui.ts'
 
@@ -50,7 +51,7 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
   const t = useT()
   const packs = useDiagram((state) => state.packs)
   const model = useDiagram((state) => state.model)
-  const viewOnly = useUi((state) => state.viewOnly)
+  const locked = useEditingLocked()
   // The block the new one is joined to, when there is one.
   const [joinsId, setJoinsId] = useState(request.connectFrom)
   const joins = useDiagram((state) => (joinsId ? (state.model.nodes.find((node) => node.id === joinsId)?.name ?? null) : null))
@@ -119,13 +120,13 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
   }, [request])
 
   useEffect(() => {
-    if ((viewOnly && !request.fromEmptyCanvas) || diagramId !== openedFor.current || (joinsId && joins === null)) closeRequest(request)
-  }, [viewOnly, request, diagramId, joinsId, joins])
+    if ((locked && !request.fromEmptyCanvas) || diagramId !== openedFor.current || (joinsId && joins === null)) closeRequest(request)
+  }, [locked, request, diagramId, joinsId, joins])
 
   const place = (type: string, name: string) => {
     const diagram = useDiagram.getState()
     const ui = useUi.getState()
-    if (ui.quickAdd !== request || (ui.viewOnly && !request.fromEmptyCanvas) || useDiagrams.getState().id !== openedFor.current) return
+    if (ui.quickAdd !== request || (editingLocked(ui) && !request.fromEmptyCanvas) || useDiagrams.getState().id !== openedFor.current) return
     if (ui.presenting || ui.recording || ui.comparisonShown || !paletteEntry(diagram.packs, type)) return close()
     if (joinsId && !diagram.model.nodes.some(node => node.id === joinsId)) return close()
     const size = startSizeOf(diagram.model, packs, type, name)
@@ -136,7 +137,7 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
     if (!at) return close()
 
     // Opening the empty canvas picker is reversible. Only a selection opts into editing.
-    if (request.fromEmptyCanvas && ui.viewOnly) ui.toggleViewOnly()
+    if (request.fromEmptyCanvas && viewOnlyChrome(ui)) ui.toggleViewOnly()
     // Preserve the release point when the first explicit placement opens Properties.
     const firstDrop = !diagram.model.nodes.length && (request.droppedType || (request.placeAt && !request.preferFrame && !request.fromEmptyCanvas))
     if (firstDrop) ui.setViewFollows(false)
@@ -178,7 +179,7 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
   const joinExisting = (blockId: string) => {
     if (!joinsId) return
     const ui = useUi.getState()
-    if (ui.quickAdd !== request || ui.viewOnly || ui.presenting || ui.recording || ui.comparisonShown || useDiagrams.getState().id !== openedFor.current) return
+    if (ui.quickAdd !== request || editingLocked(ui) || ui.presenting || ui.recording || ui.comparisonShown || useDiagrams.getState().id !== openedFor.current) return
     const model = useDiagram.getState().model
     const connectLayout = joinsId === request.connectFrom && model.nodes.some((n) => n.id === blockId) ? layoutForPort(model, joinsId, rectOf(model, blockId), request.connectFromSide) : undefined
     const id = useDiagram.getState().addConnection(joinsId, blockId, connectLayout)
@@ -274,7 +275,7 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
             onDragStateChange={onPaletteDragState}
             onBeforeAdd={() => {
               const ui = useUi.getState()
-              if (request.fromEmptyCanvas && ui.viewOnly) ui.toggleViewOnly()
+              if (request.fromEmptyCanvas && viewOnlyChrome(ui)) ui.toggleViewOnly()
             }}
             onBack={back}
             renderUnavailable={notice => <>{notice}{backButton}</>}

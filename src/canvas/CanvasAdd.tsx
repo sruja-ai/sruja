@@ -2,6 +2,7 @@ import { Plus } from 'lucide-react'
 import { useReactFlow } from '@xyflow/react'
 import { useRef } from 'react'
 import { useT } from '../i18n/useT.ts'
+import { useEditingLocked } from '../state/editingLock.ts'
 import { useUi } from '../state/ui.ts'
 import type { QuickAdd } from '../state/ui.ts'
 import { centreOfView } from './focus.ts'
@@ -21,13 +22,13 @@ export function CanvasAdd() {
   const flow = useReactFlow()
   const t = useT()
   const buttonRef = useRef<HTMLButtonElement>(null)
-  const viewOnly = useUi((state) => state.viewOnly)
+  const locked = useEditingLocked()
   const presenting = useUi((state) => state.presenting)
   const recording = useUi((state) => state.recording)
   const comparisonShown = useUi((state) => state.comparisonShown)
   const quickAdd = useUi((state) => state.quickAdd)
 
-  if (viewOnly || presenting !== null || recording || comparisonShown !== null) return null
+  if (locked || presenting !== null || recording || comparisonShown !== null) return null
 
   const open = quickAdd !== null && canvasAddRequests.has(quickAdd)
 

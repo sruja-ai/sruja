@@ -11,6 +11,7 @@ import { childOfBlock } from '../io/systems.ts'
 import { joinsLikeBlock } from '../model/groups.ts'
 import { useDiagram } from '../state/store.ts'
 import { copiedInTab, forgetCut, markCut } from '../state/copied.ts'
+import { editingLocked } from '../state/editingLock.ts'
 import { useUi } from '../state/ui.ts'
 import { focusMapFilter } from '../panels/mapFilter.ts'
 import { deferToFocusedItem, focusBlock, keepItemFocus } from './focusedItem.ts'
@@ -216,7 +217,7 @@ export function useShortcuts(): void {
       // A menu or a dialog that is open handles the keys itself.
       if (ui.contextMenu || ui.exporting || ui.removing || ui.deleting || ui.detail) return
       // While the diagram is only looked at, no key changes it. The keys that move the view and open a sheet go on.
-      if (ui.viewOnly && editsTheDiagram(event)) return
+      if (editingLocked(ui) && editsTheDiagram(event)) return
       if (deferToFocusedItem(event, ui)) return
       // What the key does from here is the table's to say: the first handler whose key it is takes it, the way the first
       // matching branch of the chain this table came from did, and a key none of them takes is left to the browser.
@@ -235,7 +236,7 @@ export function useShortcuts(): void {
       // Nothing is pasted while the overview is on show: there is no canvas on show to paste into.
       if (useUi.getState().overview) return
       // Nothing is pasted while the diagram is only looked at.
-      if (useUi.getState().viewOnly) return
+      if (editingLocked(useUi.getState())) return
       // Reading the clipboard can throw — a paste nested past any bound once did — and a throw must
       // not reach the canvas: a toast says why nothing arrived, and the browser keeps its own paste.
       let clipboard: Clipboard | null = null
@@ -367,19 +368,19 @@ function onCommandKey(event: KeyboardEvent, key: string, flow: ReactFlowInstance
 
   // While a sheet, a menu or a dialog is in front it has the keys: a chord pressed there changes nothing behind it.
   if (isTyping(event.target) || useUi.getState().renaming !== null || aSheetIsOpen()) return
-  const { selected, viewOnly } = useUi.getState()
+  const { selected } = useUi.getState(), locked = editingLocked(useUi.getState())
   if (key === 'enter') {
     event.preventDefault()
     present()
   } else if (key === 'c') copySelection()
   // While the diagram is only looked at, a chord may copy and choose, and may not cut, double or group.
-  else if (key === 'x' && !viewOnly) {
+  else if (key === 'x' && !locked) {
     cutSelection()
-  } else if (key === 'd' && !viewOnly) {
+  } else if (key === 'd' && !locked) {
     event.preventDefault()
     const result = useDiagram.getState().duplicate(selected.nodes)
     showPasted(flow, result.nodeIds, result.edgeIds)
-  } else if (key === 'g' && !viewOnly) {
+  } else if (key === 'g' && !locked) {
     event.preventDefault()
     if (event.shiftKey) requestUngroup(selected.nodes)
     else useDiagram.getState().group(selected.nodes)

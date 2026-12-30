@@ -15,6 +15,7 @@ import { blockSummary } from '../../model/summary.ts'
 import { iconOf, isKindOf, paletteEntry } from '../../packs/resolve.ts'
 import { useDiagram } from '../../state/store.ts'
 import { showMarks } from '../../state/reviewMarks.ts'
+import { useEditingLocked } from '../../state/editingLock.ts'
 import { useUi } from '../../state/ui.ts'
 import { BlockIcon } from '../icons.tsx'
 import { NO_FACT, nodeFactState } from '../factState.ts'
@@ -54,7 +55,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
   const connection = useConnection()
   // Renaming is asked for from anywhere: a double-click here, or Enter with the block selected.
   const renaming = useUi((state) => state.renaming === id)
-  const viewOnly = useUi((state) => state.viewOnly)
+  const locked = useEditingLocked()
   // Whether the questions of the badge are listed beside it just now.
   const listed = useUi((state) => state.questionTip?.target === id)
   const toolLinkFrom = useUi((state) => state.linkFrom)
@@ -103,7 +104,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
   const doublePress = () => {
     if (renaming) return
     if (hasInside) openFromMarker(id)
-    else if (!viewOnly) useUi.getState().setRenaming(id)
+    else if (!locked) useUi.getState().setRenaming(id)
   }
 
   const openEvidence = () => {
@@ -135,7 +136,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
       title={shown.text || undefined}
     >
       {shaped && <BlockOutline shape={shape} {...box} />}
-      <ResizeGesture id={id} visible={selected && !node.locked && !viewOnly} minWidth={140} minHeight={52} />
+      <ResizeGesture id={id} visible={selected && !node.locked && !locked} minWidth={140} minHeight={52} />
 
       {/* The whole block accepts a link. It sits underneath everything else. */}
       {acceptsLink && (

@@ -5,6 +5,7 @@ import type { FocusEvent, PointerEvent } from 'react'
 import { lazyPart } from '../../panels/lazyPart.ts'
 import { TravelDot } from './TravelDot.tsx'
 import { showMarks } from '../../state/reviewMarks.ts'
+import { editingLocked } from '../../state/editingLock.ts'
 import { useUi } from '../../state/ui.ts'
 import { useDiagram } from '../../state/store.ts'
 import { NO_FACT, edgeFactState } from '../factState.ts'
@@ -75,7 +76,7 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
   const edge = useDiagram((state) => state.model.edges.find((candidate) => candidate.id === id))
   const renaming = useUi((state) => state.renamingEdge === id)
   const zoom = useViewportStore((state) => (selected || renaming ? state.transform[2] : 1))
-  const canEdit = useUi((state) => !state.viewOnly && !state.presenting && !state.recording)
+  const canEdit = useUi((state) => !editingLocked(state) && !state.presenting && !state.recording)
   const marked = useUi(showMarks)
   const fact = useMemo(() => (edge ? edgeFactState(edge) : NO_FACT), [edge])
   // A connection whose block is missing, or has not been given a size yet, has no line to draw.

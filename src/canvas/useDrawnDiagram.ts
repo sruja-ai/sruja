@@ -11,6 +11,7 @@ import { useOverlappingIds } from '../state/overlaps.ts'
 import { useStage } from '../state/playback.ts'
 import { useDiagram } from '../state/store.ts'
 import { showMarks } from '../state/reviewMarks.ts'
+import { useViewOnlyChrome } from '../state/editingLock.ts'
 import { useUi } from '../state/ui.ts'
 import { blockFocusOf, fadesOutsideBlockFocus } from './blockFocus.ts'
 import { comparisonMarks } from './comparisonMarks.ts'
@@ -51,7 +52,7 @@ export function useDrawnDiagram(zoomedOut = false) {
   const marked = useUi(showMarks)
   const presenting = useUi((state) => state.presenting)
   const recording = useUi((state) => state.recording)
-  const viewOnly = useUi((state) => state.viewOnly)
+  const viewOnly = useViewOnlyChrome()
   const layerFocus = useUi((state) => state.layerFocus)
   const tool = useUi((state) => state.tool)
   const linkFrom = useUi((state) => state.linkFrom)

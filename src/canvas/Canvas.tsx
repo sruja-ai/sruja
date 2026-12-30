@@ -15,6 +15,7 @@ import { compactReviewWindow, useHighContrast } from '../state/layout.ts'
 import { focusBlock } from './focusedItem.ts'
 import { markChromeOverContent } from './chromeOverContent.ts'
 import { useDiagram } from '../state/store.ts'
+import { useEditingLocked, useViewOnlyChrome } from '../state/editingLock.ts'
 import { useUi } from '../state/ui.ts'
 import { BlockFocusPill } from './BlockFocusPill.tsx'
 import { ConnectionFocusPill } from './ConnectionFocusPill.tsx'
@@ -92,7 +93,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const draggingType = useUi((state) => state.dragging)
   const tool = useUi((state) => state.tool)
   const focusRequest = useUi((state) => state.focusRequest)
-  const nodesInitialized = useNodesInitialized(), recording = useUi((state) => state.recording), viewOnly = useUi((state) => state.viewOnly)
+  const nodesInitialized = useNodesInitialized(), recording = useUi((state) => state.recording), locked = useEditingLocked(), viewOnly = useViewOnlyChrome()
   const presenting = useUi((state) => state.presenting), legendShown = useUi((state) => state.legendShown)
   const miniMapShown = useUi((state) => state.miniMapShown)
   const hasSnapGuides = useUi((state) => state.snapGuides.length > 0), hasSelection = useUi((state) => state.selected.nodes.length > 0 || state.selected.edges.length > 0)
@@ -294,12 +295,12 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           fitViewOptions={initialFitOptions}
           minZoom={ZOOM_LIMITS.min}
           maxZoom={ZOOM_LIMITS.max}
-          deleteKeyCode={presenting || viewOnly ? null : ['Backspace', 'Delete']}
+          deleteKeyCode={presenting || locked ? null : ['Backspace', 'Delete']}
           multiSelectionKeyCode={['Meta', 'Control', 'Shift']}
           // While presenting nothing can be picked up or chosen: the diagram is only watched. In view-friendly mode
           // (default below 600px) blocks stay put so finger-panning never moves them by mistake, while tapping still inspects.
-          nodesDraggable={tool === 'select' && !presenting && !recording && !viewOnly}
-          nodesConnectable={!presenting && !recording && !viewOnly}
+          nodesDraggable={tool === 'select' && !presenting && !recording && !locked}
+          nodesConnectable={!presenting && !recording && !locked}
           elementsSelectable={!presenting && !recording}
           // With the box tool, a drag on empty canvas draws a box round blocks instead of moving the view.
           selectionOnDrag={tool === 'box'}
@@ -312,7 +313,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           onEdgeClick={onEdgeClick}
           // While presenting, a click on the canvas goes on to the next step, the way a click advances slides.
           onPaneClick={presenting ? () => void stepPresentation('next') : (event) => {
-            if (event.detail !== 2 || viewOnly || recording || comparisonShown || tool !== 'select') return
+            if (event.detail !== 2 || locked || recording || comparisonShown || tool !== 'select') return
             const spot = { x: event.clientX, y: event.clientY }
             useUi.getState().setQuickAdd({ ...spot, query: '', sketch: true, placeAt: flow.screenToFlowPosition(spot) })
           }}

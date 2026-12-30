@@ -13,6 +13,7 @@ import { plural } from '../model/summary.ts'
 import { forgetFileWrite } from './fileWrites.ts'
 import { pushStep } from './structural.ts'
 import { useDiagram } from './store.ts'
+import { editingLocked } from './editingLock.ts'
 import { useUi } from './ui.ts'
 import { diagramsKept, moveIntoSystem, systemsKept, useDiagrams } from './diagrams.ts'
 import type { DiagramsContext, DiagramsState, MoveRefusal } from './diagrams.ts'
@@ -212,7 +213,7 @@ export function stepActions(
         if (current().id !== origin || useDiagram.getState().model !== initialModel) return false
         // Nothing changes in what is only looked at, and nothing in a talk.
         const ui = useUi.getState()
-        if (ui.viewOnly || ui.presenting !== null) return false
+        if (editingLocked(ui) || ui.presenting !== null) return false
         const live = useDiagram.getState()
         const block = live.model.nodes.find((node) => node.id === blockId)
         if (!block) return false
@@ -280,7 +281,7 @@ export function stepActions(
       const wanted = name.trim() || diagram.model.nodes.find((node) => nodeIds.includes(node.id))?.name || UNTITLED_DIAGRAM
       const id = newDiagramId()
       const tools = await loadDetail()
-      if (!tools || current().id !== from.id || useDiagram.getState().model !== diagram.model || useUi.getState().viewOnly || useUi.getState().presenting !== null) return
+      if (!tools || current().id !== from.id || useDiagram.getState().model !== diagram.model || editingLocked(useUi.getState()) || useUi.getState().presenting !== null) return
       const moved = tools.extract(diagram.model, nodeIds, { id, name: wanted }, { id: from.id }, diagram.packs)
       if (!moved) return
       // Refuse before changing the diagram if moving any block (including group contents or emptied groups) would orphan an inner diagram.
@@ -316,7 +317,7 @@ export function stepActions(
 
     deleteDiagrams: async (ids) => {
       const ui = useUi.getState()
-      if (ui.viewOnly || ui.presenting !== null) return
+      if (editingLocked(ui) || ui.presenting !== null) return
       // A root is never among them: the overview goes with its system, or not at all.
       const kept = diagramsKept()
       const keptSystems = systemsKept().systems
@@ -332,7 +333,7 @@ export function stepActions(
 
     removeBlocksCascade: async (nodeIds, edgeIds) => {
       const ui = useUi.getState()
-      if (ui.viewOnly || ui.presenting !== null) return
+      if (editingLocked(ui) || ui.presenting !== null) return
       const { id } = current()
       const live = useDiagram.getState()
       const saved = settled()

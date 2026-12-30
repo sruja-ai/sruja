@@ -59,6 +59,7 @@ import { isStale, keptEquals, markStale, noteLoaded, takenOverBy } from './stale
 import { navActions } from './diagramNav.ts'
 import { shareActions } from './diagramShare.ts'
 import { fileActions } from './diagramFiles.ts'
+import { editingLocked, viewOnlyChrome } from './editingLock.ts'
 import { useUi } from './ui.ts'
 import { withInputWatched } from './watchForInput.ts'
 import { stepActions } from './diagramSteps.ts'
@@ -925,7 +926,7 @@ export function createDiagramsState(): DiagramsState {
 
     deleteSystem: async (systemId) => {
       const ui = useUi.getState()
-      if (ui.viewOnly || ui.presenting !== null) return
+      if (editingLocked(ui) || ui.presenting !== null) return
       const saved = settled()
       const openId = current().id
       const going = withoutSystem(saved, systemId)
@@ -1013,7 +1014,7 @@ export function createDiagramsState(): DiagramsState {
       if (!write(made.saved)) return
       if (!(await show(made.diagram.model, made.diagram, made.saved, { history: 'push' }))) return
       // An empty diagram is made to be drawn in. Only once it is on screen, so the one looked at is never open to a change.
-      if (useUi.getState().viewOnly) useUi.getState().toggleViewOnly()
+      if (viewOnlyChrome(useUi.getState())) useUi.getState().toggleViewOnly()
     },
 
     ...steps,

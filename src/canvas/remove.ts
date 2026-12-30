@@ -4,6 +4,7 @@ import { removeBlockType as planRemoveBlockType } from '../model/ops.ts'
 import { blocksWithInsides, hangingWithBlocks } from '../io/systems.ts'
 import { diagramsKept, useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
+import { editingLocked } from '../state/editingLock.ts'
 import { useUi } from '../state/ui.ts'
 
 /**
@@ -16,7 +17,7 @@ import { useUi } from '../state/ui.ts'
 export function requestRemoval(nodes: readonly string[], edges: readonly string[], options: { withContents?: boolean; cutting?: boolean } = {}): void {
   const ui = useUi.getState()
   // Nothing changes in what is only looked at, and nothing in a talk.
-  if (ui.viewOnly || ui.presenting !== null) return
+  if (editingLocked(ui) || ui.presenting !== null) return
   const { model } = useDiagram.getState()
   // Everything the removal would take: the blocks named, and, when the contents go with them, everything inside a named group.
   const taken = options.withContents ? [...nodes, ...nodes.flatMap((id) => descendants(model, id))] : [...nodes]
@@ -56,7 +57,7 @@ export function requestRemoval(nodes: readonly string[], edges: readonly string[
  */
 export function requestUngroup(ids: readonly string[]): void {
   const ui = useUi.getState()
-  if (ui.viewOnly || ui.presenting !== null) return
+  if (editingLocked(ui) || ui.presenting !== null) return
   const { model } = useDiagram.getState()
   const groups = model.nodes.filter((node) => ids.includes(node.id) && isGroup(node)).map((node) => node.id)
   const withInside = blocksWithInsides(useDiagrams.getState().id, groups, diagramsKept())
@@ -78,7 +79,7 @@ export function requestUngroup(ids: readonly string[]): void {
  */
 export function requestRemoveBlockType(type: string, withBlocks: 'plain' | 'blocks'): string | null {
   const ui = useUi.getState()
-  if (ui.viewOnly || ui.presenting !== null) return 'This diagram is read-only right now.'
+  if (editingLocked(ui) || ui.presenting !== null) return 'This diagram is read-only right now.'
   if (withBlocks === 'blocks') {
     const { model } = useDiagram.getState()
     const next = planRemoveBlockType(model, type, 'blocks')
