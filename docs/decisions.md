@@ -479,6 +479,15 @@ The brief asked for the simplest option, recorded here.
   motion asks nothing of it, and its buttons meet the same target size the tips' did. Every storage call is
   guarded, and a source test holds that `localStorage` and `sessionStorage` are reached nowhere outside the
   guarded helpers.
+- **The walkthrough's offer stands on the first screen, and its bar never stands over a diagram of the person's own, since 29
+  December.** The empty canvas puts **Add a block** first, as its words always taught, with **Describe your system** and
+  **Import existing system** beside it; the sample is one quiet route under one caption, the guided **Take the walkthrough**
+  beside the same sample unguided, named **Orders example** for what it is. The full-width bar no longer stands above a
+  blank canvas. Over a drawing it offers only over a diagram opened as a sample — told by the diagram's id, set when an
+  example opens and never by reading a diagram's names — when asked for by name from More → Learn → Walkthrough, or when
+  the sample could not be opened. Starting a diagram of your own from the first screen (Add, Describe, Import) puts the
+  offer away for good, as Not now did; a refusal stays for the bar to explain, with the keys following to its button, and
+  a walkthrough running elsewhere is left as it is. The whole walkthrough is said in the language of the screen.
 - **A selected connection is drawn in the accent colour with a halo.** A thin grey line was hard to
   pick out from the others.
 - **Nothing moves along a connection at rest.** The pulse that travelled along every synchronous

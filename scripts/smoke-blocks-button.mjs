@@ -18,7 +18,7 @@ export async function checkBlocksButton(browser, url) {
     const sidebar = page.locator('.diagram-sidebar')
     try {
       await page.goto(url)
-      await activate(button('Try a review'))
+      await activate(button('Orders example'))
       await resumeIfLanded(page)
       await page.locator('.react-flow__node').nth(6).waitFor()
       // Every one of these widths is too narrow for panels beside the drawing, so the diagrams stand hidden until asked.

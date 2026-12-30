@@ -78,8 +78,6 @@ export async function placement(page, log, step, shot) {
     [975, 230],
     [760, 520],
   ]
-  const skip = page.getByRole('button', { name: 'Not now', exact: true })
-  if (await skip.isVisible()) await skip.click()
   for (const [i, kind] of log.blocks.entries())
     await step('Drop ' + kind + ' at ' + targets[i], async () => {
       await page.locator('#canvas-add-button').click()
