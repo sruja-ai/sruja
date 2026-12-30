@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpRight, ChevronLeft, ChevronRight, CodeXml, Maximize, Minimize, Pause, Play, RotateCcw, Scan } from 'lucide-react'
+import { ArrowUpRight, ChevronLeft, ChevronRight, CodeXml, Maximize, Minimize, Network, Pause, Play, RotateCcw } from 'lucide-react'
 import type { Model } from '../model/types.ts'
 import { stepsOf } from '../model/flows.ts'
 import { frameAt, stepHoldMs } from '../model/playback.ts'
@@ -152,7 +152,7 @@ export function Player({ drawing, app }: Source) {
           <button aria-label="Show whole diagram" title="Show whole diagram" aria-pressed={overview} onClick={() => {
             setPlaying(false)
             setOverview(!overview)
-          }}><Scan size={18} /></button>
+          }}><Network size={18} /></button>
         </>}
         {example && <button title="Embed this example" aria-label="Embed this example" onClick={() => {
           setPlaying(false)
