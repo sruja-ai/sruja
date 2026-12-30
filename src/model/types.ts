@@ -17,6 +17,8 @@ export type EvidenceOrigin = 'human' | 'imported' | 'inferred' | 'generated'
  * an inferred value leaves it inferred.
  */
 export type Evidence = {
+  certainty?: 'unknown' | 'assumed' | 'verified'
+  reviewHistory?: EvidenceEvent[]
   origin: EvidenceOrigin
   /** The person or agent that supplied the value. */
   actor?: string
@@ -36,7 +38,16 @@ export type Evidence = {
   confirmed?: boolean
 }
 
-/** Evidence by property key, or under '' for the block or connection itself. */
+export type EvidenceEvent = {
+  state: 'unknown' | 'assumed' | 'verified'
+  count?: number
+  note?: string
+  source?: string
+  at: string
+  by: string
+}
+
+/** Evidence by property key, '' for the whole element, or @question/N for an investigation. */
 export type EvidenceRecord = Record<string, Evidence>
 
 /** Where a block sits on the canvas, in flow units. Kept apart from what the block means. */
@@ -114,6 +125,22 @@ export type StandInRef = { diagram: string; block: string }
 
 /** How a connection is drawn. One that says nothing is drawn "smooth". */
 export type LineStyle = 'smooth' | 'straight' | 'curved' | 'angled'
+
+/** Which side of a block a connection attaches to when chosen by hand. */
+export type AnchorSide = 'top' | 'right' | 'bottom' | 'left'
+
+/** Manual anchor on one side of a block. `offset` runs from 0 (start of the edge) to 1 (end). */
+export type EdgeAnchor = { side: AnchorSide; offset?: number }
+
+/** Manual drawing adjustments for one connection. Kept apart from semantics, like `layout`. */
+export type EdgeLayout = {
+  from?: EdgeAnchor
+  to?: EdgeAnchor
+  /** Points the connection runs through between its two ends, in canvas units. */
+  waypoints?: { x: number; y: number }[]
+  /** Normalized distance (0..1) along the connection path where the label sits. */
+  labelAt?: number
+}
 
 export type ModelEdge = {
   id: string
@@ -224,6 +251,8 @@ export type Model = {
   nodes: ModelNode[]
   edges: ModelEdge[]
   layout: Record<string, Layout>
+  /** Manual routing adjustments for connections, by edge id. Left out when every connection is auto-routed. */
+  edgeLayout?: Record<string, EdgeLayout>
   /** Dismissed findings, each written as "ruleId:targetId". */
   dismissed: string[]
   /** Why each question was put aside, by the question's key. Left out until a reason is given. */
@@ -263,6 +292,13 @@ export type Model = {
   overview?: OverviewMeta
   /** Architecture decisions kept beside what they were about (roadmap #172). Left out when there are none. */
   decisions?: Decision[]
+  /**
+   * The bindings of accepted decisions to the pairs of stable ids they speak about (#1124): which one service
+   * may reach straight into which one database. Kept exactly as the file carries them; read them only through
+   * `readDecisionBindings`, since a record this version does not read stays here so its check is never cleared.
+   * Left out until a person binds a decision.
+   */
+  decisionBindings?: unknown
   /** Links from the diagram itself to records kept elsewhere. Left out when there are none. */
   externalLinks?: ExternalLink[]
   /** What the last import of a deployed snapshot confirmed (roadmap #171): the scope, the renames it

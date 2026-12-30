@@ -1,7 +1,7 @@
 {
   "name": "sruja",
   "private": true,
-  "version": "0.15.0",
+  "version": "0.22.0",
   "type": "module",
   "description": "Draw a cloud backend system from building blocks and get the design-review questions worth answering before the design meeting.",
   "license": "MIT OR Apache-2.0",
@@ -39,6 +39,7 @@
     "bench": "node scripts/benchmark-review.ts",
     "bench:canvas": "node scripts/benchmark-canvas.mjs",
     "lines": "node scripts/line-count.mjs",
+    "budget:editor": "node scripts/editor-budget.mjs",
     "budget": "node scripts/bundle-budget.mjs",
     "smoke:webkit": "node scripts/smoke-webkit.mjs",
     "smoke:chromium": "SMOKE_BROWSER=chromium node scripts/smoke-webkit.mjs",
@@ -49,6 +50,7 @@
     "smoke:badges": "vite build --emptyOutDir --outDir dist-badges && SMOKE_DIST=dist-badges SMOKE_BROWSER=chromium node scripts/smoke-badges.mjs",
     "smoke:firefox": "SMOKE_BROWSER=firefox node scripts/smoke-webkit.mjs",
     "smoke:perf": "vite build --minify false --emptyOutDir --outDir dist-perf && SMOKE_PERF=1 SMOKE_DIST=dist-perf SMOKE_BROWSER=chromium node scripts/smoke-webkit.mjs",
+    "simulate:drawing": "node scripts/smoke-drawing.mjs",
     "acceptance": "node scripts/phase3-acceptance.mjs",
     "acceptance:phase4": "node scripts/phase4-acceptance.mjs",
     "acceptance:phase5": "node scripts/phase5-acceptance.mjs",
@@ -76,7 +78,7 @@
     "oxlint": "^1.99.0",
     "playwright": "^1.66.1",
     "typescript": "~7.1.2",
-    "vite": "^8.4.5",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   }
 }

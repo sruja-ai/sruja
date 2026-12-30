@@ -1,7 +1,7 @@
 import { parseIsoDate } from '../model/isoDate.ts'
 import { safeHref } from '../model/about.ts'
 import type { Decision, Model } from '../model/types.ts'
-import { changedKeysOfBlock, diffDesigns, endsMoved } from './designDiff.ts'
+import { changedKeysOfBlock, diffDesigns, endsMoved, sameValue } from './designDiff.ts'
 import type { DesignDiff, Landing } from './designDiff.ts'
 import type { ImportResult } from './parseDrawing.ts'
 import { comparisonUnavailableOf, readSnapshot, reviewBaselineOf } from './reviewDelta.ts'
@@ -10,7 +10,7 @@ import { policyChanges } from './policyBaseline.ts'
 import { decisionHistory, type DecisionChange } from './decisionHistory.ts'
 
 /** Where a milestone in the architecture timeline came from. */
-export type TimelineSource = 'current' | 'review-baseline' | 'team-version'
+export type TimelineSource = 'local' | 'current' | 'review-baseline' | 'team-version'
 
 /** What the milestone covers: the single open diagram or the published team link. */
 export type TimelineScope = 'diagram' | 'team-link'
@@ -88,6 +88,7 @@ export function formatTimelineDate(at: string | null | undefined): string {
 
 /** Human label for a revision's source. */
 export function sourceLabelOf(source: TimelineSource): string {
+  if (source === 'local') return 'This browser'
   if (source === 'current') return 'Current copy'
   if (source === 'review-baseline') return 'Review baseline'
   return 'Team version'
@@ -294,6 +295,17 @@ export function diffTimelineRevisions(
   if (counts.removed > 0) parts.push(`${counts.removed} removed`)
   if (counts.renamed > 0) parts.push(`${counts.renamed} renamed`)
   if (counts.changed > 0) parts.push(`${counts.changed} changed`)
+  const layoutChanged = baseline === null && before.nodes.some((node) => {
+    if (!afterNames.has(node.id)) return false
+    const previous = before.layout[node.id]
+    const next = after.layout[node.id]
+    return previous !== undefined && next !== undefined && (
+      previous.x !== next.x || previous.y !== next.y || previous.w !== next.w || previous.h !== next.h
+    )
+  })
+  if (layoutChanged) parts.push('Layout changed')
+  const commentsChanged = baseline === null && !sameValue(before.comments ?? [], after.comments ?? [])
+  if (commentsChanged) parts.push('Comments changed')
   const summaryText = parts.length === 0 ? 'No structural changes between these revisions.' : parts.join(', ')
 
   const changedIds = new Set(items.map((item) => item.id))

@@ -12,7 +12,15 @@ import type { Anchor, Shape } from './routeGeometry.ts'
  */
 
 /** A connection and the two places its usual line attaches at. */
-export type AttachedLine = { link: { id: string; line: LineStyle }; from: Shape; to: Shape; a: Anchor; b: Anchor }
+export type AttachedLine = {
+  link: { id: string; line: LineStyle; manual?: { waypoints?: readonly Point[]; from?: unknown; to?: unknown } }
+  from: Shape
+  to: Shape
+  a: Anchor
+  b: Anchor
+  pinFrom?: boolean
+  pinTo?: boolean
+}
 
 /** Another way to draw a connection: where it leaves and arrives, and the corners between. */
 export type Way = { a: Anchor; b: Anchor; corners: Point[] }
@@ -58,7 +66,8 @@ function waysAround(near: BlockFinder, attached: readonly AttachedLine[], drawn:
   const runs = new Map([...drawn].map(([id, { points }]) => [id, runsOf(points)] as const))
   const crossing = lines.flatMap((line) => {
     const { link, from, to } = line
-    if (link.line === 'straight' || link.line === 'curved' || staying.has(link.id)) return []
+    // Manual waypoints stay pinned where the user dragged them; their segments stay in `runs` as obstacles for others.
+    if (link.line === 'straight' || link.line === 'curved' || staying.has(link.id) || (link.manual?.waypoints && link.manual.waypoints.length > 0)) return []
     const crossed = pieces(drawn.get(link.id)!.points).flatMap(([start, end]) => near(thin(start, end), 0).filter((block) => block !== from && block !== to && crosses(start, end, block)))
     if (crossed.length === 0) return []
     // The usual line of one that is about to move is not in the way of the others.
@@ -86,12 +95,14 @@ function waysAround(near: BlockFinder, attached: readonly AttachedLine[], drawn:
           !touching(run, isFlat(run) ? flat : upright, LINK_GAP / 2),
       )
 
-    const anchorsOn = (shape: Shape, other: Shape, now: Anchor) => {
+    const anchorsOn = (shape: Shape, other: Shape, now: Anchor, pinned: boolean) => {
+      // Never move a manually pinned anchor to another side when avoiding obstacles.
+      if (pinned) return [now]
       const taken = lines.flatMap((one) => (one === line ? [] : one.from === shape ? one.a : one.to === shape ? one.b : []))
       const sides = [Position.Top, Position.Right, Position.Bottom, Position.Left]
       return sides.flatMap((side) => (side === now.side ? now : (freeAnchor(shape, anchorOn(shape, side, other), taken.filter((anchor) => anchor.side === side)) ?? [])))
     }
-    const found = shortestWay(anchorsOn(from, to, line.a), anchorsOn(to, from, line.b), boundsOf(crossed)!, clear)
+    const found = shortestWay(anchorsOn(from, to, line.a, Boolean(line.pinFrom)), anchorsOn(to, from, line.b, Boolean(line.pinTo)), boundsOf(crossed)!, clear)
     if (found) {
       line.a = found.a
       line.b = found.b

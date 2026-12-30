@@ -5,9 +5,10 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { structuralSnapshot } from '../../src/io/reviewDelta.ts'
+import { edge, model, node } from '../../src/testing/fixtures.ts'
+import { access, bindingFor, paymentsDrawing, withBindings } from '../../src/testing/decisionBindingsFixture.ts'
 import { parseModel } from '../../src/model/validate.ts'
 import { core } from '../../src/packs/core/manifest.ts'
-import { edge, model, node } from '../../src/testing/fixtures.ts'
 import { runCli } from './run.ts'
 import type { Io } from './run.ts'
 import { CUSTOM } from './testing/custom.ts'
@@ -196,6 +197,84 @@ describe('sruja on the command line', () => {
     expect(out.join('\n')).toContain('invariant')
   })
 
+  it('check exits 1 for a violated decision binding, for an unresolved one, and 0 without a binding', async () => {
+    const edges = [access('svc-payments', 'db-payments', 'reads'), access('svc-reporting', 'db-payments', 'writes')]
+    const violated = join(dir, 'binding-violated.json')
+    const unresolved = join(dir, 'binding-unresolved.json')
+    const unbound = join(dir, 'binding-unbound.json')
+    await writeFile(violated, JSON.stringify(withBindings(paymentsDrawing(edges), [bindingFor()])))
+    await writeFile(unresolved, JSON.stringify(withBindings(paymentsDrawing(edges), [bindingFor({ serviceId: 'svc-gone' })])))
+    await writeFile(unbound, JSON.stringify(paymentsDrawing(edges)))
+
+    const conflicted = recorder()
+    expect(await runCli(['check', violated], conflicted.io)).toBe(1)
+    expect(conflicted.out.join('\n')).toContain('core/core-decision-database-access')
+
+    const open = recorder()
+    expect(await runCli(['check', unresolved], open.io)).toBe(1)
+    expect(open.out.join('\n')).toContain('blocked by 1 unresolved decision check')
+    expect(open.out.join('\n')).toContain('The permitted service is not in this drawing.')
+
+    expect(await runCli(['check', unbound], recorder().io)).toBe(0)
+  })
+
+  it('a conflict with a bound decision dismissed in the drawing still blocks, and the summary says why', async () => {
+    const path = join(dir, 'binding-dismissed.json')
+    const drawn = withBindings(paymentsDrawing([access('svc-reporting', 'db-payments', 'writes')]), [bindingFor()])
+    await writeFile(path, JSON.stringify({ ...drawn, dismissed: ['core-decision-database-access:svc-reporting->db-payments'] }))
+    const { io, out } = recorder()
+    expect(await runCli(['check', path], io)).toBe(1)
+    expect(out.join('\n')).toContain('core-decision-database-access')
+    expect(out.join('\n')).toContain('(dismissed in the drawing)')
+  })
+
+  it('diff --gate exits 1 when the change leaves a decision check unresolved', async () => {
+    const before = join(dir, 'binding-before.json')
+    const after = join(dir, 'binding-after.json')
+    await writeFile(before, JSON.stringify(paymentsDrawing([access('svc-payments', 'db-payments', 'reads')])))
+    // The change binds the decision and removes the permitted service: nothing is contradicted, but nothing can be checked either.
+    const drawn = paymentsDrawing([access('svc-payments', 'db-payments', 'reads')])
+    const removed = { ...drawn, nodes: drawn.nodes.filter((one) => one.id !== 'svc-payments'), edges: [] }
+    await writeFile(after, JSON.stringify(withBindings(removed, [bindingFor()])))
+
+    const gated = recorder()
+    expect(await runCli(['diff', '--gate', '--json', before, after], gated.io)).toBe(1)
+    expect(JSON.parse(gated.out.join('')).newUnresolvedChecks).toEqual([{ source: 'decision-binding', decisionId: 'd1', reasons: ['service-not-found'] }])
+
+    const plain = recorder()
+    expect(await runCli(['diff', '--gate', before, after], plain.io)).toBe(1)
+    expect(plain.out.join('\n')).toContain('new unresolved decision check: decision d1 · The permitted service is not in this drawing.')
+  })
+
+  it('check and diff --gate exit 1 when a connection into the database cannot be read, even on a line no other rule asks about', async () => {
+    // A line that says one block depends on the other reaches into the database as far as the binding is concerned, and the check cannot say how.
+    const depends = edge('svc-reporting', 'db-payments', { interaction: 'depends' }, 'rpt-depends')
+    const before = join(dir, 'binding-plain.json')
+    const after = join(dir, 'binding-depends.json')
+    await writeFile(before, JSON.stringify(paymentsDrawing([access('svc-payments', 'db-payments', 'reads')])))
+    await writeFile(after, JSON.stringify(withBindings(paymentsDrawing([access('svc-payments', 'db-payments', 'reads'), depends]), [bindingFor()])))
+
+    const checked = recorder()
+    expect(await runCli(['check', after], checked.io)).toBe(1)
+    expect(checked.out.join('\n')).toContain('unresolved decision check: decision d1 · The connection does not say whether it reaches the data.')
+
+    const gated = recorder()
+    expect(await runCli(['diff', '--gate', before, after], gated.io)).toBe(1)
+    expect(gated.out.join('\n')).toContain('new unresolved decision check: decision d1')
+  })
+
+  it('diff --gate does not treat an existing unresolved check as new when a single diagram in a bundle is renamed', async () => {
+    const diagram = withBindings(paymentsDrawing([access('svc-payments', 'db-payments', 'reads')]), [bindingFor({ serviceId: 'svc-gone' })])
+    const before = join(dir, 'bundle-before.json')
+    const after = join(dir, 'bundle-after.json')
+    await writeFile(before, JSON.stringify({ version: 3, diagrams: [{ id: 'top', name: 'Old name', model: diagram }] }))
+    await writeFile(after, JSON.stringify({ version: 3, diagrams: [{ id: 'top', name: 'New name', model: diagram }] }))
+
+    const gated = recorder()
+    expect(await runCli(['diff', '--gate', '--json', before, after], gated.io)).toBe(0)
+    expect(JSON.parse(gated.out.join('')).newUnresolvedChecks).toEqual([])
+  })
+
   it('blocks on an invariant a policy names in turnsOff, and says only what was not asked', async () => {
     const rule = { id: 'who', severity: 'warn', appliesTo: ['database'], question: 'Who runs this?', why: 'Someone has to.' }
     const policy = { schemaVersion: 1, id: 'acme', name: 'Acme rules', version: '1.0.0', maintainer: 'Platform', description: '', rules: [rule], turnsOff: ['core-timeout-budget', 'core-no-cache'] }
@@ -248,11 +327,213 @@ describe('sruja on the command line', () => {
     expect(out.join('\n')).toContain('core/core-timeout-budget')
   })
 
-  it('reviews a save that holds one diagram, and refuses one that holds several', async () => {
-    expect(await runCli(['check', join(dir, 'one-of-two.json')], recorder().io)).toBe(0)
-    const { io, err } = recorder()
-    expect(await runCli(['check', join(dir, 'two.json')], io)).toBe(2)
-    expect(err.join('\n')).toContain('holds 2 diagrams')
+  it('reviews a save that holds one diagram with unchanged output, and reviews every diagram in a bundle', async () => {
+    const single = recorder()
+    expect(await runCli(['check', '--json', join(dir, 'one-of-two.json')], single.io)).toBe(0)
+    const [only] = JSON.parse(single.out.join('\n')) as Record<string, unknown>[]
+    expect(only).toHaveProperty('name', 'A')
+    expect(only).not.toHaveProperty('diagram')
+
+    const singleStandalone = recorder()
+    expect(await runCli(['check', '--json', join(dir, 'advisory.json')], singleStandalone.io)).toBe(0)
+    const [standalone] = JSON.parse(singleStandalone.out.join('\n')) as Record<string, unknown>[]
+    expect(standalone).not.toHaveProperty('name')
+    expect(standalone).not.toHaveProperty('diagram')
+
+    const singleText = recorder()
+    expect(await runCli(['check', join(dir, 'advisory.json')], singleText.io)).toBe(0)
+    expect(singleText.out[0]).toMatch(new RegExp(`^${join(dir, 'advisory.json').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} · \\d+ questions?$`))
+
+    const bundle = recorder()
+    expect(await runCli(['check', join(dir, 'two.json')], bundle.io)).toBe(0)
+    expect(bundle.out.join('\n')).toContain(`${join(dir, 'two.json')}#a (A) ·`)
+    expect(bundle.out.join('\n')).toContain(`${join(dir, 'two.json')}#b (B) ·`)
+
+    const bundleJson = recorder()
+    expect(await runCli(['check', '--json', join(dir, 'two.json')], bundleJson.io)).toBe(0)
+    const entries = JSON.parse(bundleJson.out.join('\n')) as { file: string; name: string; diagram: string; blocking: unknown[] }[]
+    expect(entries.map(({ name, diagram }) => ({ name, diagram }))).toEqual([
+      { name: 'A', diagram: 'a' },
+      { name: 'B', diagram: 'b' },
+    ])
+
+    // Single-diagram-only commands still refuse multi-diagram files and name the commands that work.
+    const stale = recorder()
+    expect(await runCli(['freshness', join(dir, 'two.json')], stale.io)).toBe(2)
+    expect(stale.err.join('\n')).toContain('holds 2 diagrams')
+    expect(stale.err.join('\n')).toContain('check, questions, diff or context')
+  })
+
+  it('exits 1 for check and 0 for questions when only an inner diagram has a blocking finding, naming that diagram', async () => {
+    const path = join(dir, 'inner-blocking.json')
+    await writeFile(
+      path,
+      JSON.stringify({
+        documentId: 'doc',
+        diagrams: [
+          {
+            id: 'overview',
+            name: 'Overview',
+            model: {
+              ...ADVISORY,
+              nodes: ADVISORY.nodes.map((one) => (one.id === 'svc' ? { ...one, opens: 'inside' } : one)),
+            },
+          },
+          { id: 'inside', name: 'Service inside', model: BLOCKING },
+        ],
+      }),
+    )
+
+    const checked = recorder()
+    expect(await runCli(['check', path], checked.io)).toBe(1)
+    const text = checked.out.join('\n')
+    expect(text).toContain(`${path}#overview (Overview) ·`)
+    expect(text).toContain(`${path}#inside (Service inside) ·`)
+    expect(text).toContain('core/core-timeout-budget')
+
+    const checkedJson = recorder()
+    expect(await runCli(['check', '--json', path], checkedJson.io)).toBe(1)
+    const data = JSON.parse(checkedJson.out.join('\n')) as { diagram: string; name: string; blocking: { ruleId: string }[] }[]
+    expect(data).toHaveLength(2)
+    expect(data[0]).toMatchObject({ diagram: 'overview', name: 'Overview', blocking: [] })
+    expect(data[1]).toMatchObject({ diagram: 'inside', name: 'Service inside' })
+    expect(data[1]?.blocking).toContainEqual(expect.objectContaining({ ruleId: 'core-timeout-budget' }))
+
+    const asked = recorder()
+    expect(await runCli(['questions', path], asked.io)).toBe(0)
+    expect(asked.out.join('\n')).toContain(`${path}#inside (Service inside) ·`)
+    expect(asked.out.join('\n')).toContain('core/core-timeout-budget')
+  })
+
+  it('exits 2 and names the broken inner diagram even when another diagram has a blocking finding', async () => {
+    const brokenCases: [string, unknown, string][] = [
+      [
+        'broken-inner-edge.json',
+        {
+          diagrams: [
+            { id: 'overview', name: 'Overview', model: BLOCKING },
+            { id: 'inside', name: 'Inside', model: { ...ADVISORY, edges: [{ id: 'e1', from: 'svc', to: 'ghost', props: {} }] } },
+          ],
+        },
+        '#inside (Inside)',
+      ],
+      [
+        'broken-inner-schema.json',
+        {
+          diagrams: [
+            { id: 'overview', name: 'Overview', model: BLOCKING },
+            { id: 'inside', name: 'Inside', model: { version: 1, nodes: [{ id: 'a' }] } },
+          ],
+        },
+        '#inside (Inside)',
+      ],
+      [
+        'broken-inner-missing-model.json',
+        {
+          diagrams: [
+            { id: 'overview', name: 'Overview', model: BLOCKING },
+            { id: 'inside', name: 'Inside' },
+          ],
+        },
+        'diagram 2',
+      ],
+      [
+        'broken-inner-missing-id.json',
+        {
+          diagrams: [
+            { id: 'overview', name: 'Overview', model: BLOCKING },
+            { name: 'Inside', model: ADVISORY },
+          ],
+        },
+        'non-empty ID',
+      ],
+      [
+        'broken-inner-duplicate-id.json',
+        {
+          diagrams: [
+            { id: 'same', name: 'Overview', model: BLOCKING },
+            { id: 'same', name: 'Inside', model: ADVISORY },
+          ],
+        },
+        'duplicate id "same"',
+      ],
+      [
+        'broken-inner-flow.json',
+        {
+          diagrams: [
+            {
+              id: 'overview',
+              name: 'Overview',
+              model: {
+                ...ADVISORY,
+                flows: [{ id: 'f1', name: 'Flow', steps: [{ id: 's1', type: 'message', caption: 'Jump', diagram: 'missing', nodes: ['x'] }] }],
+              },
+            },
+            { id: 'inside', name: 'Inside', model: ADVISORY },
+          ],
+        },
+        'missing',
+      ],
+    ]
+    for (const [name, content, expected] of brokenCases) {
+      const path = join(dir, name)
+      await writeFile(path, JSON.stringify(content))
+      for (const command of ['check', 'questions'] as const) {
+        const result = recorder()
+        expect(await runCli([command, path], result.io), `${command} ${name}`).toBe(2)
+        expect(result.err.join('\n'), `${command} ${name}`).toContain(expected)
+      }
+    }
+  })
+
+  it('enforces whole-file limits across diagrams in check and questions', async () => {
+    const many = join(dir, 'too-many-diagrams.json')
+    await writeFile(
+      many,
+      JSON.stringify({ diagrams: Array.from({ length: 101 }, (_, i) => ({ id: `d${i}`, name: `D${i}`, model: { version: 1, nodes: [], edges: [] } })) }),
+    )
+    const manyResult = recorder()
+    expect(await runCli(['check', many], manyResult.io)).toBe(2)
+    expect(manyResult.err.join('\n')).toContain('100 diagrams')
+
+    const tooManyBlocks = join(dir, 'too-many-blocks.json')
+    const nodesOf = (count: number, prefix: string) =>
+      Array.from({ length: count }, (_, i) => ({ id: `${prefix}${i}`, type: 'service', name: `${prefix}${i}`, props: {} }))
+    await writeFile(
+      tooManyBlocks,
+      JSON.stringify({
+        diagrams: [
+          { id: 'a', name: 'A', model: { version: 1, nodes: nodesOf(5001, 'a'), edges: [] } },
+          { id: 'b', name: 'B', model: { version: 1, nodes: nodesOf(5000, 'b'), edges: [] } },
+        ],
+      }),
+    )
+    const blocksResult = recorder()
+    expect(await runCli(['check', tooManyBlocks], blocksResult.io)).toBe(2)
+    expect(blocksResult.err.join('\n')).toContain('block or connection limit')
+
+    const badMeta = join(dir, 'bad-bundle-meta.json')
+    await writeFile(badMeta, JSON.stringify({ documentId: 'bad\u0000id', diagrams: [{ id: 'a', name: 'A', model: ADVISORY }, { id: 'b', name: 'B', model: ADVISORY }] }))
+    const metaResult = recorder()
+    expect(await runCli(['questions', badMeta], metaResult.io)).toBe(2)
+    expect(metaResult.err.join('\n')).toContain('control character')
+  })
+
+  it('escapes control-like newlines in multi-diagram headings', async () => {
+    const path = join(dir, 'newline-heading.json')
+    await writeFile(
+      path,
+      JSON.stringify({
+        diagrams: [
+          { id: 'a', name: 'One\n  fake line', model: ADVISORY },
+          { id: 'b', name: 'Two', model: ADVISORY },
+        ],
+      }),
+    )
+    const result = recorder()
+    expect(await runCli(['check', path], result.io)).toBe(0)
+    expect(result.out).not.toContain('  fake line')
+    expect(result.out.join('\n')).toContain('\\u000a')
   })
 
   it('blocks an otherwise valid generated value until it is confirmed', async () => {
@@ -675,6 +956,38 @@ describe('sruja on the command line', () => {
       const blank = recorder()
       expect(await runCli(['mcp', '--project', project, '--link', broken], blank.io)).toBe(2)
       expect(blank.err.join('\n')).toContain('packed command')
+    } finally {
+      await rm(project, { recursive: true, force: true })
+    }
+  })
+
+  it('names --ask in the usage text, takes only codex and only with --project, and passes it with --link to the editor check', async () => {
+    const { io, out } = recorder()
+    expect(await runCli(['--help'], io)).toBe(0)
+    expect(out.join('\n')).toContain('--ask codex')
+
+    const project = await mkdtemp(join(tmpdir(), 'sruja-mcp-ask-'))
+    try {
+      await mkdir(join(project, 'architecture'))
+      const file = join(project, 'architecture', 'system.json')
+      await writeFile(file, JSON.stringify(ADVISORY))
+      // A client it does not have, none named, twice, without a project, or with --allow instead.
+      for (const args of [
+        ['mcp', '--project', project, '--ask'],
+        ['mcp', '--project', project, '--ask', 'claude'],
+        ['mcp', '--project', project, '--ask', 'codex', '--ask', 'codex'],
+        ['mcp', '--ask', 'codex'],
+        ['mcp', '--allow', dir, '--ask', 'codex'],
+      ]) {
+        const { io, err } = recorder()
+        expect(await runCli(args, io), args.join(' ')).toBe(2)
+        expect(err.length, args.join(' ')).toBeGreaterThan(0)
+      }
+      // Accepted with --project, and the client is only made where a link starts: from a checkout that fails, as --link does, on the missing editor.
+      const accepted = recorder()
+      expect(await runCli(['mcp', '--project', project, '--link', file, '--ask', 'codex'], accepted.io)).toBe(2)
+      expect(accepted.err.join('\n')).toContain('packed command')
+      expect(accepted.err.join('\n')).not.toContain('--ask')
     } finally {
       await rm(project, { recursive: true, force: true })
     }

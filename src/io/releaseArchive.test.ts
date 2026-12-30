@@ -49,6 +49,11 @@ const FROZEN_FILES = [
   { release: 'sruja-v0.2.0', path: 'examples/video-meeting.json', blob: 'e93bd8850d10460735b690d7ad470bd1fb977157' },
   { release: 'sruja-v0.2.0', path: 'examples/video-platform.json', blob: '691cd0cb4f6bae5e7ce7ccc9f1657581c72afc2d' },
   { release: 'sruja-v0.2.0', path: 'examples/web-search.json', blob: '92f0c217c5e9fed7ddfd89856591f84b9538b325' },
+  { release: 'sruja-v0.12.0', path: 'docs/examples/checkout-concerns.json', blob: '30c18609c31113e15ce219f2537450c2cb3fd8b5' },
+  { release: 'sruja-v0.12.0', path: 'docs/examples/workflow-api.json', blob: '8ef15fd6d5e27304b97de29d3f41efd4b35f6936' },
+  { release: 'sruja-v0.12.0', path: 'docs/examples/workflow-migration.json', blob: 'caf7686e760f28f377da081791495a78216a6663' },
+  { release: 'sruja-v0.14.0', path: 'docs/examples/checkout-fixed.json', blob: '7f2e75f69be0b16c15ebe7f1ca7824bb4dad0efa' },
+  { release: 'sruja-v0.14.0', path: 'docs/examples/checkout-incident.json', blob: '3a20d223b99c5a2e274ecbd424ad7e954c8e2085' },
 ] as const
 
 type Opened = Extract<ImportResult, { ok: true }>
@@ -104,7 +109,14 @@ describe('the files the releases shipped', () => {
   })
 
   it.each(FROZEN_FILES)('$release $path opens, saves and reopens with nothing lost', async ({ release, path }) => {
-    const original: unknown = JSON.parse(textOf(release, path))
+    const file = JSON.parse(textOf(release, path))
+    // These minimal workflow drawings shipped without the editor's initial view and pack defaults.
+    const blockId = path === 'docs/examples/workflow-api.json' ? 'api'
+      : path === 'docs/examples/workflow-migration.json' ? 'migration' : undefined
+    const original: unknown = release === 'sruja-v0.12.0' && blockId ? {
+      layout: { [blockId]: { x: 40, y: 40, w: 200, h: 64 } },
+      packs: [{ id: 'core', version: '1.0.0' }], dismissed: [], ...file,
+    } : file
 
     const first = await open(textOf(release, path))
     expect(first.warnings).toEqual([])

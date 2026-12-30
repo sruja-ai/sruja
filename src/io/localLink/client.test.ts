@@ -67,7 +67,7 @@ describe('the page side of the local link', () => {
   it('reads the file, saves it with the revision it opened with, shares what is open, and stops', async () => {
     const { fetch, asked } = link((path, init) => {
       if (path === '/link/file') return init.method === 'PUT' ? { status: 200, body: { revision: 'sha256:new' } } : { status: 200, body: { name: 'orders.json', path: '/p/orders.json', revision: 'sha256:old', text: '{}' } }
-      if (path === '/link/open') return init.method === 'DELETE' ? { status: 200, body: { revision: null } } : { status: 200, body: { revision: 'sha256:open', suggestion: null } }
+      if (path === '/link/open') return init.method === 'DELETE' ? { status: 200, body: { revision: null } } : { status: 200, body: { revision: 'sha256:open', suggestion: null, client: null } }
       if (path === '/link/stop') return { status: 200, body: { stopped: true } }
       return { status: 404, body: {} }
     })
@@ -80,12 +80,54 @@ describe('the page side of the local link', () => {
     const shared = { name: 'orders', diagram: { version: 1, nodes: [], edges: [] }, selection: { nodes: ['a'], edges: [] } }
     expect(await client.shareOpen(shared)).toEqual({ revision: 'sha256:open' })
     expect(asked.at(-1)).toMatchObject({ path: '/link/open', method: 'PUT', body: shared })
-    expect(await client.readOpen()).toEqual({ revision: 'sha256:open', suggestion: null })
+    expect(await client.readOpen()).toEqual({ revision: 'sha256:open', suggestion: null, client: null })
     // Taking back what was shared carries nothing of what is open now: not even its name.
     await client.unshareOpen()
     expect(asked.at(-1)).toEqual({ path: '/link/open', method: 'DELETE', headers: { authorization: `Bearer ${SECRET}` }, body: undefined })
     await client.stop()
     expect(asked.at(-1)).toMatchObject({ path: '/link/stop', method: 'POST' })
+  })
+
+  it('names the client of an Ask with what is open, and sends one question, reads its turn and cancels it, behind the secret', async () => {
+    const turn = { requestId: 'ask-1', baseRevision: `sha256:${'a'.repeat(64)}`, state: 'running', progress: [], answer: null, reason: null, usage: null }
+    const { fetch, asked } = link((path, init) => {
+      if (path === '/link/open') return { status: 200, body: { revision: 'sha256:open', suggestion: null, client: { name: 'Codex', access: 'Codex runs in /p.' } } }
+      if (path === '/link/ask') {
+        if (init.method === 'POST') return { status: 200, body: { accepted: true, requestId: 'ask-1' } }
+        return init.method === 'GET' ? { status: 200, body: { turn } } : { status: 200, body: { cancelled: true } }
+      }
+      return { status: 404, body: { error: 'no such request' } }
+    })
+    const client = localLinkClient(SECRET, ORIGIN, fetch)
+
+    expect(await client.readOpen()).toEqual({ revision: 'sha256:open', suggestion: null, client: { name: 'Codex', access: 'Codex runs in /p.' } })
+
+    const request = { requestId: 'ask-1', question: 'How?', baseRevision: `sha256:${'a'.repeat(64)}`, selection: { nodes: [], edges: ['read'] } }
+    expect(await client.askTurn(request)).toEqual({ requestId: 'ask-1' })
+    expect(asked.at(-1)).toMatchObject({ path: '/link/ask', method: 'POST', body: request, headers: { authorization: `Bearer ${SECRET}` } })
+    expect(await client.readTurn()).toEqual(turn)
+    expect(asked.at(-1)).toMatchObject({ path: '/link/ask', method: 'GET' })
+    await client.cancelTurn('ask-1')
+    expect(asked.at(-1)).toMatchObject({ path: '/link/ask', method: 'DELETE', body: { requestId: 'ask-1' } })
+  })
+
+  it.each([{ cancelled: false }, {}])('requires an explicit stop confirmation from the link (%j)', async body => {
+    const { fetch } = link(() => ({ status: 200, body }))
+    const client = localLinkClient(SECRET, ORIGIN, fetch)
+    await expect(client.cancelTurn('ask-1')).rejects.toBeInstanceOf(LinkRefused)
+  })
+
+  it('says why a question could not be sent, with the status and reason the link gives, and takes a turn that is not whole as no link', async () => {
+    const { fetch } = link((path, init) => {
+      if (path === '/link/ask' && init.method === 'POST') return { status: 409, body: { error: 'stale', reason: 'the diagram changed since you looked' } }
+      if (path === '/link/ask' && init.method === 'GET') return { status: 200, body: { turn: { state: 'running' } } }
+      return { status: 404, body: { error: 'no such request' } }
+    })
+    const client = localLinkClient(SECRET, ORIGIN, fetch)
+    await expect(client.askTurn({ requestId: 'ask-1', question: 'How?', baseRevision: `sha256:${'a'.repeat(64)}`, selection: { nodes: [], edges: ['read'] } })).rejects.toMatchObject({ status: 409, error: 'stale', reason: 'the diagram changed since you looked' })
+    await expect(client.readTurn()).rejects.toMatchObject({ status: 410 })
+    // A link without an Ask has no request to send to.
+    await expect(client.cancelTurn('ask-1')).rejects.toMatchObject({ status: 404 })
   })
 
   it('refuses with the status and the reason the link gives, and never reads a body that is not JSON', async () => {

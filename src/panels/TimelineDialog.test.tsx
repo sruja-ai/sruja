@@ -7,7 +7,9 @@ import { fetchTeamVersion, fetchTeamVersions } from '../io/share.ts'
 import { collectTimelineDecisions, diffTimelineRevisions } from '../io/timeline.ts'
 import type { TimelineRevision } from '../io/timeline.ts'
 import type { Model } from '../model/types.ts'
-import { adoptFileIds, createDiagramsState, useDiagrams } from '../state/diagrams.ts'
+import { saveSaved } from '../io/storage.ts'
+import type { StorageLike } from '../io/storage.ts'
+import { adoptFileIds, createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
@@ -27,6 +29,9 @@ vi.mock('../io/importExport.ts', async (original) => ({
   importDiagram: vi.fn(),
 }))
 vi.mock('./linkOpen.ts', () => ({ openVersionAt: vi.fn() }))
+vi.mock('./useLocalVersions.ts', () => ({ useLocalVersions: vi.fn(() => ({ rows: [], setRows: () => {}, error: '' })) }))
+
+import { useLocalVersions } from './useLocalVersions.ts'
 
 import { TimelineDialog } from './TimelineDialog.tsx'
 import { TimelineDiffPanel } from './TimelineDiffPanel.tsx'
@@ -51,6 +56,7 @@ const stubAuth = (
 describe('TimelineDialog (#281)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(useLocalVersions).mockReturnValue({ rows: [], setRows: () => {}, error: '' })
     adoptFileIds({ version: 3, open: null, prefs: {}, diagrams: [], systems: {} })
     useDiagram.setState(createInitialState(), true)
     useDiagrams.setState(createDiagramsState(), true)
@@ -74,11 +80,11 @@ describe('TimelineDialog (#281)', () => {
 
     const html = renderToStaticMarkup(<TimelineDialog />)
     const text = words(html)
-    expect(text).toContain('Architecture timeline')
+    expect(text).toContain('Version history')
     expect(text).toContain('Current working copy')
     expect(text).toContain('Current copy')
     expect(text).toContain('This diagram')
-    expect(text).toContain('Team version history is unavailable')
+    expect(text).toContain('This browser keeps named versions')
     expect(text).toContain('No earlier revisions are recorded yet.')
   })
 
@@ -126,7 +132,7 @@ describe('TimelineDialog (#281)', () => {
 
     const html = renderToStaticMarkup(<TimelineDialog />)
     const text = words(html)
-    expect(text).toContain('Milestones (2)')
+    expect(text).toContain('Versions (2)')
     expect(text).toContain('Last reviewed baseline')
     expect(text).toContain('Review baseline')
     expect(text).toContain('by Asha')
@@ -279,6 +285,130 @@ describe('TimelineDialog (#281)', () => {
 
     const absent = await loadTeamVersionSnapshots([rev], 'unrelated-local-id')
     expect(absent.loaded['team:2']).toEqual({ model: rootModel, matchedId: false })
+  })
+
+  it('maps published diagram references in a team snapshot to this copy’s local IDs', async () => {
+    const store = new Map<string, string>()
+    const storage: StorageLike = {
+      getItem: (key) => store.get(key) ?? null,
+      setItem: (key, value) => { store.set(key, value) },
+      removeItem: (key) => { store.delete(key) },
+    }
+    useDiagramStorage(storage)
+    const rootModel: Model = {
+      ...model([
+        { ...node('svc1', 'service'), name: 'Root', opens: 'pub-child', views: [{ label: 'Detail', diagram: 'pub-child' }] },
+        { ...node('ref1', 'service'), name: 'Stand-in', standIn: { diagram: 'pub-child', block: 'b1' } },
+      ], []),
+      flows: [{
+        id: 'f1',
+        name: 'Checkout',
+        steps: [{
+          id: 's1',
+          type: 'process',
+          diagram: 'pub-child',
+          caption: 'Child step',
+          parallel: [{ id: 's2', type: 'process', diagram: 'pub-root', caption: 'Root step' }],
+        }],
+      }],
+      overview: {
+        journeys: [{ diagram: 'pub-child', flow: 'f1' }],
+      },
+    }
+    const childModel = model([{ ...node('b1', 'database'), name: 'Child DB' }], [])
+    vi.mocked(firebaseAuth).mockReturnValue(stubAuth(TEST_USER, async () => 'tok'))
+    vi.mocked(fetchTeamVersion).mockResolvedValue({ ok: true, value: { diagram: { stub: true } } } as Awaited<ReturnType<typeof fetchTeamVersion>>)
+    vi.mocked(importDiagram).mockResolvedValue({
+      ok: true,
+      id: 'pub-root',
+      name: 'Root',
+      model: rootModel,
+      others: [{ id: 'pub-child', name: 'Child', model: childModel }],
+      leftOut: [],
+      warnings: [],
+    })
+
+    const saved = {
+      version: 3 as const,
+      open: 'local-root-1',
+      prefs: {
+        // fileIds points at the newer second copy; restoring the first copy must keep the first copy's local IDs.
+        fileIds: { 'pub-root': 'local-root-2', 'pub-child': 'local-child-2' },
+        sourceIds: {
+          'local-root-1': 'pub-root',
+          'local-child-1': 'pub-child',
+          'local-root-2': 'pub-root',
+          'local-child-2': 'pub-child',
+        },
+      },
+      diagrams: [
+        { id: 'local-root-1', name: 'Root 1', model: model([node('svc1', 'service')]), viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 1, systemId: 'sys-1', parent: null },
+        { id: 'local-child-1', name: 'Child 1', model: childModel, viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 1, systemId: 'sys-1', parent: { diagramId: 'local-root-1', blockId: 'svc1' } },
+        { id: 'local-root-2', name: 'Root 2', model: model([node('svc1', 'service')]), viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 2, systemId: 'sys-2', parent: null },
+        { id: 'local-child-2', name: 'Child 2', model: childModel, viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 2, systemId: 'sys-2', parent: { diagramId: 'local-root-2', blockId: 'svc1' } },
+      ],
+      systems: {
+        'sys-1': { id: 'sys-1', name: 'System 1', rootDiagramId: 'local-root-1', createdAt: '', updatedAt: '' },
+        'sys-2': { id: 'sys-2', name: 'System 2', rootDiagramId: 'local-root-2', createdAt: '', updatedAt: '' },
+      },
+    }
+    saveSaved(saved, storage)
+    adoptFileIds(saved)
+
+    const rev: TimelineRevision = {
+      id: 'team:2',
+      source: 'team-version',
+      scope: 'team-link',
+      label: 'Version 2',
+      at: '2026-12-20T10:00:00Z',
+      summaryLines: [],
+      teamVersion: { n: 2, share: 'share-1' },
+      openable: true,
+    }
+    const result = await loadTeamVersionSnapshots([rev], 'local-root-1')
+    const mapped = result.loaded['team:2']?.model
+    expect(result.loaded['team:2']?.matchedId).toBe(true)
+    expect(mapped?.nodes[0]?.opens).toBe('local-child-1')
+    expect(mapped?.nodes[0]?.views).toEqual([{ label: 'Detail', diagram: 'local-child-1' }])
+    expect(mapped?.nodes[1]?.standIn).toEqual({ diagram: 'local-child-1', block: 'b1' })
+    expect(mapped?.flows?.[0]?.steps[0]?.diagram).toBe('local-child-1')
+    expect(mapped?.flows?.[0]?.steps[0]?.parallel?.[0]?.diagram).toBe('local-root-1')
+    expect(mapped?.overview?.journeys?.[0]?.diagram).toBe('local-child-1')
+  })
+
+  it('offers Choose individual changes for locked, parent and line edits omitted from timeline items', async () => {
+    const base = model(
+      [{ ...node('g1', 'group'), name: 'Zone' }, { ...node('a', 'service'), name: 'A' }, { ...node('b', 'service'), name: 'B' }],
+      [{ ...edge('a', 'b', {}, 'e1'), line: 'smooth' }],
+    )
+    const variants: { label: string; next: Model }[] = [
+      { label: 'locked', next: { ...base, nodes: base.nodes.map((one) => one.id === 'a' ? { ...one, locked: true } : one) } },
+      { label: 'parent', next: { ...base, nodes: base.nodes.map((one) => one.id === 'a' ? { ...one, parent: 'g1' } : one) } },
+      { label: 'line', next: { ...base, edges: base.edges.map((one) => one.id === 'e1' ? { ...one, line: 'straight' } : one) } },
+    ]
+    await useDiagram.getState().open(base)
+    useDiagrams.setState({ id: 'open-copy' })
+    useUi.setState({ timeline: true, viewOnly: false, presenting: null, staleTab: null })
+
+    for (const { label, next } of variants) {
+      vi.mocked(useLocalVersions).mockReturnValue({
+        rows: [{
+          id: `local:${label}`,
+          source: 'local',
+          scope: 'diagram',
+          label: `Changed ${label}`,
+          at: '2026-12-20T10:00:00Z',
+          summaryLines: [],
+          model: next,
+          openable: false,
+        }],
+        setRows: () => {},
+        error: '',
+      })
+      const text = words(renderToStaticMarkup(<TimelineDialog />))
+      expect(text, label).toContain('No structural changes between these revisions.')
+      expect(text, label).toContain('Choose individual changes')
+    }
   })
 
   it('settles rejected token and team fetch requests to error instead of hanging', async () => {

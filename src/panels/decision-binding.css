@@ -1,0 +1,43 @@
+/* The check of a decision against the drawing (#1124), beside the decision in the Decisions section. */
+.decision-binding {
+  margin: 0 0 var(--space-8);
+}
+.decision-binding__title {
+  margin: 0 0 var(--space-2);
+  color: var(--ink-500);
+  font-size: var(--text-s);
+}
+.decision-binding__lines {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+  padding: 0 0 0 var(--space-12);
+  color: var(--ink-700);
+  font-size: var(--text-s);
+}
+.decision-binding__preview {
+  margin-bottom: 0;
+}
+
+/* What the review says about the bound decisions: how much was checked, and each check it could not settle. */
+.decision-check {
+  margin: 0 0 var(--space-8);
+}
+.decision-check__summary {
+  margin: 0 0 var(--space-4);
+  color: var(--ink-500);
+  font-size: var(--text-s);
+}
+.decision-check__unresolved {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0 0 0 var(--space-12);
+  color: var(--ink-700);
+  font-size: var(--text-s);
+}
+.decision-check__view {
+  margin-left: var(--space-8);
+  font-size: var(--text-s);
+  color: var(--ink-500);
+}

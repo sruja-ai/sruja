@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { updateConnection } from '../model/ops.ts'
 import { core } from '../packs/core/manifest.ts'
 import { node, model, edge } from '../testing/fixtures.ts'
 import { acceptRest, allItems, checkedDraft, consequences, diagramProposal, draftRevision, handoffProposal } from './proposedChange.ts'
@@ -15,6 +16,30 @@ const retries = (a: number, b: number) => model(['a', 'b', 'c'].map(id => node(i
 ])
 
 describe('proposals against a frozen local draft', () => {
+  it('keeps a cleared timeout investigation when the only proposal edit is a block rename', async () => {
+    const reviewHistory = [{ state: 'assumed' as const, note: 'Check provider', by: 'Sam', at: '2026-01-02' }]
+    const timeoutMs = { origin: 'human' as const, certainty: 'assumed' as const, reviewHistory }
+    const original = model(base.nodes, [{ ...edge('api', 'db', { timeoutMs: 500 }, 'e1'), evidence: { timeoutMs } }])
+    const cleared = updateConnection(original, 'e1', {}, ['timeoutMs'])
+    const plan = await handoffProposal(cleared, task([rename]), { model: cleared, value: 'snapshot' })
+    const next = await checkedDraft(plan, allItems(plan), packs)
+    expect(next.nodes[0]!.name).toBe('Orders')
+    expect(next.edges[0]!.evidence?.timeoutMs).toEqual({ ...timeoutMs, certainty: 'unknown' })
+  })
+
+  it.each([
+    { edit: { changes: { props: { timeoutMs: 750 } } }, certainty: 'assumed' },
+    { edit: { removeProps: ['timeoutMs'] }, certainty: 'unknown' },
+  ])('reopens a proposed timeout edit as $certainty without losing history', async ({ edit, certainty }) => {
+    const reviewHistory = [{ state: 'verified' as const, source: 'Contract', by: 'Sam', at: '2026-01-02' }]
+    const timeoutMs = { origin: 'human' as const, certainty: 'verified' as const, confirmedBy: 'Sam', reviewHistory }
+    const original = model(base.nodes, [{ ...edge('api', 'db', { timeoutMs: 500 }, 'e1'), evidence: { timeoutMs } }])
+    const operation = { target: 'connection', op: 'update', id: 'e1', ...edit }
+    const plan = await handoffProposal(original, task([operation]), { model: original, value: 'snapshot' })
+    const next = await checkedDraft(plan, allItems(plan), packs)
+    expect(next.edges[0]!.evidence?.timeoutMs).toEqual({ origin: 'generated', tool: 'agent proposal', certainty, reviewHistory })
+  })
+
   it('binds a browser grant to the actual model', async () => {
     await expect(handoffProposal({ ...base }, task([rename]), { model: base, value: 'snapshot' })).rejects.toThrow('Stale')
   })

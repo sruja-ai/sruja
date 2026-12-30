@@ -17,7 +17,15 @@ function checked(env: Env): boolean {
 
 export function answerConfig(request: Request, env: Env, allowed: Allowed): Response {
   return request.method === 'GET'
-    ? reply(200, allowed, { turnstile: checked(env) ? env.TURNSTILE_SITE_KEY : null, maxBytes: SHARE_MAX_BYTES, days: daysIn(env), personalTeams: true, ...(env.GITHUB_SIGN_IN ? { githubSignIn: true } : {}) })
+    ? reply(200, allowed, {
+        turnstile: checked(env) ? env.TURNSTILE_SITE_KEY : null,
+        maxBytes: SHARE_MAX_BYTES,
+        days: daysIn(env),
+        personalTeams: true,
+        ...(env.GITHUB_SIGN_IN ? { githubSignIn: true } : {}),
+        // The page offers live sessions only where the service has them.
+        ...(env.LIVE_SESSIONS && env.LIVE ? { liveSessions: true } : {}),
+      })
     : reply(404, allowed, { error: 'unknown' })
 }
 

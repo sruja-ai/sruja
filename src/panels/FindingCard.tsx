@@ -1,3 +1,4 @@
+import { currentAgentContext } from './currentAgentContext.ts'
 import { openProperties, showOnCanvas } from './findingActions.ts'
 import { BookOpen, ChevronDown, ChevronRight, Lightbulb, MessageCircleQuestionMark, RotateCcw, X } from 'lucide-react'
 import { Suspense, useEffect, useRef, useState } from 'react'
@@ -156,11 +157,15 @@ export function FindingCard({
       >
         <span className="finding__top">
           <span className="finding__severity">{severityLabel(question.severity)}</span>
-          <span className="finding__target">
-            {pack ? <span className="finding__block">{about}</span> : about}
-            {pack && <span className="finding__pack"> · {pack}</span>}
+          {/* What it is about, and the chevron of a card that opens, are one part: beside the severity where they fit on
+              its line, and under it where they do not, never squeezed into the corner beside it. */}
+          <span className="finding__subject">
+            <span className="finding__target">
+              {pack ? <span className="finding__block">{about}</span> : about}
+              {pack && <span className="finding__pack"> · {pack}</span>}
+            </span>
+            {several && (shown ? <ChevronDown size={14} className="finding__chevron" aria-hidden="true" /> : <ChevronRight size={14} className="finding__chevron" aria-hidden="true" />)}
           </span>
-          {several && (shown ? <ChevronDown size={14} className="finding__chevron" aria-hidden="true" /> : <ChevronRight size={14} className="finding__chevron" aria-hidden="true" />)}
         </span>
         <span className="finding__kind" title={label}>{impact}</span>
         <span className="finding__question">{question.question}</span>
@@ -186,9 +191,10 @@ export function FindingCard({
           <div className="finding__actions">
             {link !== null && <FindingLink link={link} label="Copy link to this finding" />}
             <CopyAgentContext
+              words="Copy context"
               gather={async () => {
-                const { questionAgentContext } = await import('../io/agentContext.ts')
-                return questionAgentContext(model, packs, question)
+                const current = await currentAgentContext(model)
+                return current ? current.context.questionAgentContext(model, packs, question, current.above) : null
               }}
             />
             {putAside ? (

@@ -12,7 +12,7 @@ export const DAY = 24 * 60 * 60 * 1000
 /** The page that asked, if it is one that was named. Nothing when it is not, or when nothing asked from a page. */
 export type Allowed = { origin: string } | null
 
-export type Who = { uid: string; hd?: string; personalGoogle?: boolean; personalGithub?: boolean; needsSession?: boolean; authTime?: number; signInProvider?: string; email?: string; emailVerified?: boolean }
+export type Who = { uid: string; displayName?: string; hd?: string; personalGoogle?: boolean; personalGithub?: boolean; needsSession?: boolean; authTime?: number; signInProvider?: string; email?: string; emailVerified?: boolean; /** When the ID token runs out, in seconds since the epoch. */ tokenExp?: number }
 
 export type Read = { ok: true; bytes: Uint8Array<ArrayBuffer> } | { ok: false; reason: 'size' | 'empty' }
 
@@ -61,7 +61,7 @@ export async function signedIn(request: Request, env: Env): Promise<Who | 'refus
  * much is coming, or say too little, so what is read is counted and the rest of the request is cut off: it is never
  * read into memory.
  */
-export async function readToLimit(request: Request, max: number = SHARE_MAX_BYTES): Promise<Read> {
+export async function readToLimit(request: Pick<Request, 'body'>, max: number = SHARE_MAX_BYTES): Promise<Read> {
   const reader = request.body?.getReader()
   if (!reader) return { ok: false, reason: 'empty' }
   const pieces: Uint8Array[] = []
@@ -99,6 +99,9 @@ export function counted(from: string): string {
   return groups.slice(0, 4).join(':')
 }
 
+/** How long Cloudflare's Turnstile check may take before the proof is refused. */
+const CHECK_WITHIN_MS = 5000
+
 /**
  * How many read requests one account may make a minute, under the key `read:<uid>`: the team head, the history and
  * one version, opening a link, the access answer, watching and the watching list, and the `standing`, `assignments`
@@ -119,17 +122,19 @@ export const withinReadBudget = async (env: Pick<Env, 'UPLOADS'>, uid: string): 
 
 /**
  * Asks Cloudflare's Turnstile whether the proof was made by a person in a browser. No proof, no answer, or an answer
- * that will not read, is no proof.
+ * that will not read, is no proof. With `hostname`, the proof must also name that host as the page that asked.
  */
-export async function proves(proof: string | null, from: string, secret: string): Promise<boolean> {
+export async function proves(proof: string | null, from: string, secret: string, hostname?: string, action?: string): Promise<boolean> {
   if (!proof) return false
   const asked = new FormData()
   asked.set('secret', secret)
   asked.set('response', proof)
   asked.set('remoteip', from)
   try {
-    const response = await fetch(CHECK, { method: 'POST', body: asked })
-    return ((await response.json()) as { success?: unknown }).success === true
+    const response = await fetch(CHECK, { method: 'POST', body: asked, signal: AbortSignal.timeout(CHECK_WITHIN_MS) })
+    const checked = (await response.json()) as { success?: unknown; hostname?: unknown; action?: unknown }
+    const wanted = hostname?.trim().toLowerCase()
+    return response.ok && checked.success === true && (!action || checked.action === action) && (!wanted || (typeof checked.hostname === 'string' && checked.hostname.toLowerCase() === wanted))
   } catch {
     return false
   }

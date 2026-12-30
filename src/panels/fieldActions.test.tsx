@@ -2,6 +2,7 @@ import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { jsxDEV } from 'react/jsx-dev-runtime'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, expect, it, vi } from 'vitest'
+import { copyText } from '../io/systemClipboard.ts'
 import { saveSaved } from '../io/storage.ts'
 import { interactionOf } from '../model/connections.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
@@ -16,6 +17,7 @@ import { PropertyField, TextAreaField, TextField } from './fields.tsx'
 
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 vi.mock('react/jsx-dev-runtime', { spy: true })
+vi.mock('../io/systemClipboard.ts', () => ({ copyText: vi.fn() }))
 
 let active: ReturnType<typeof hookSlots> | undefined
 vi.mock('react', async (original) => {
@@ -104,6 +106,8 @@ function storage() {
 }
 
 beforeEach(() => {
+  vi.mocked(copyText).mockReset()
+  vi.mocked(copyText).mockResolvedValue(true)
   useDiagramStorage(storage())
   useDiagram.setState(createInitialState(), true)
   useDiagram.setState({ model: model() })
@@ -293,6 +297,27 @@ it('asks before removing an inside diagram and counts its descendants', () => {
   expect(block.click('Remove inside diagram')).not.toContain('Remove inside diagram')
   expect(useUi.getState().deleting).toMatchObject({ diagramId: 'inside', diagrams: 2 })
   expect(block.draw()).toContain('Service details')
+})
+
+it('copies the decisions recorded on the enclosing group and on the diagrams above, saying where each was recorded', async () => {
+  const kept = storage()
+  const decided = (id: string, target: string, statement: string) => ({ id, target, status: 'accepted' as const, statement, date: '2026-05-01' })
+  const root = stored('root', 'Orders', [node('api', 'service')], { systemId: 'orders' })
+  root.model = { ...root.model, decisions: [decided('d-open', 'api', 'Queue the fulfilment.'), decided('d-top', 'diagram', 'One write path per region.')] }
+  const inside = stored('inside', 'Service details', [{ ...node('team', 'group'), name: 'EU' }, { ...node('db', 'database'), parent: 'team' }],
+    { systemId: 'orders', parent: { diagramId: 'root', blockId: 'api' } })
+  inside.model = { ...inside.model, decisions: [decided('d-group', 'team', 'Never send data outside the EU.')] }
+  saveSaved(savedWith([root, inside], { systems: { orders: systemRecord('orders', 'Orders', 'root') } }), kept)
+  useDiagramStorage(kept)
+  useDiagrams.setState({ id: inside.id, name: inside.name, listing: [root, inside] })
+  useDiagram.setState({ model: inside.model })
+  const block = page(() => <BlockForm id="db" />)
+  block.click('Copy context for an agent')
+  await vi.waitFor(() => expect(vi.mocked(copyText)).toHaveBeenCalledTimes(1))
+  const text = vi.mocked(copyText).mock.calls[0]![0]
+  expect(text).toContain('- Recorded on the enclosing group "EU": Never send data outside the EU. (2026-05-01)')
+  expect(text).toContain('- Recorded on block "api" in the parent diagram "Orders": Queue the fulfilment. (2026-05-01)')
+  expect(text).toContain('- Recorded on the parent diagram "Orders": One write path per region. (2026-05-01)')
 })
 
 it('draws the confirmed outline, including an explicit unspecified connection', async () => {

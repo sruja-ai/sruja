@@ -1,7 +1,8 @@
 import { EDIT_HEADER, PROOF_HEADER, SHARE_ID, VERSION_HEADER } from '../../src/io/shareProtocol.ts'
+import type { LiveStatus } from '../../src/io/liveSession.ts'
 import type { SlackProvider } from './slackProvider.ts'
 import type { TeamsServiceProvider } from './teamsReviewAuth.ts'
-import type { ShareStore } from './records.ts'
+import type { ShareRecord, ShareStore } from './records.ts'
 import { allowedFrom, reply } from './http.ts'
 import { teamAccess } from './routes/access.ts'
 import { cancelTeam } from './routes/cancel.ts'
@@ -9,6 +10,7 @@ import { teamDependants } from './routes/dependants.ts'
 import { searchDirectory, teamListing } from './routes/directory.ts'
 import { teamFeedback } from './routes/feedback.ts'
 import { teamHooks } from './routes/hooks.ts'
+import { teamLive } from './routes/live.ts'
 import { answerConfig } from './routes/session.ts'
 import { markNoticesRead, myNotices } from './routes/notices.ts'
 import { reviewsWaiting, teamReview } from './routes/review.ts'
@@ -33,6 +35,8 @@ export type ObjectStore = {
 }
 
 export type Env = {
+  ASSISTANT?: (request: Request, env: Env, allowed: ReturnType<typeof allowedFrom>, at: number) => Promise<Response>
+  MCP?: { issuer: string; db: import('./shareDb.ts').ShareDb; handle: (request: Request, env: Env, allowed: ReturnType<typeof allowedFrom>, at: number) => Promise<Response> }
   SHARES: ObjectStore
   /** Counts the shares made from one address, where one is bound. `max` is where a key of the caller's stops; without it, twenty. */
   UPLOADS?: { limit(options: { key: string; max?: number }): Promise<{ success: boolean }> }
@@ -45,6 +49,8 @@ export type Env = {
    */
   TURNSTILE_SITE_KEY?: string
   TURNSTILE_SECRET_KEY?: string
+  /** When set, a proof must name this host as the page that asked; when unset, any host the site key is used on counts. */
+  TURNSTILE_HOSTNAME?: string
   /**
    * The address a request came from, as the running platform sees it. On Cloud Run the front end appends the real
    * client to the right end of `X-Forwarded-For`; anything earlier can be named by the caller. Checked against the
@@ -85,8 +91,13 @@ export type Env = {
   TEAMS_NOTIFY?: boolean
   /** Single-tenant Teams delivery transport and OIDC/PKCE auth provider. Unset until maintainer provisions credentials. */
   TEAMS?: TeamsServiceProvider
+  verifyTeamsRecipientAddress?: (uid: string, email: string) => Promise<boolean>
   /** Clean HTTPS origin for `/teams/callback`. Without it no Teams connect or bind starts. */
   TEAMS_CALLBACK_ORIGIN?: string
+  /** Whether an owner may stream their live diagram to readers of a team link. Off by default: the `/live` path is a path that is not there. */
+  LIVE_SESSIONS?: boolean
+  /** What the `/live` route asks of the live sessions of this instance. The whole of them is `live/liveHub.ts`, which `main.ts` wires with `LIVE_SESSIONS`; this file is type-checked with the page, which has no Node types. */
+  LIVE?: { status(record: ShareRecord): Promise<LiveStatus> }
 }
 
 // Helpers the routes answer with, kept importable from here where they were first defined.
@@ -107,6 +118,10 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   }
 
   const { pathname } = new URL(request.url)
+  if (pathname === '/assistant' && env.ASSISTANT) return env.ASSISTANT(request, env, allowed, now())
+  if (env.MCP && (pathname === '/mcp' || pathname.startsWith('/mcp/') || pathname.startsWith('/.well-known/oauth-'))) {
+    return env.MCP.handle(request, env, allowed, now())
+  }
   if (pathname === '/config') return answerConfig(request, env, allowed)
   if (pathname === '/directory' && request.method === 'GET') return searchDirectory(request, env, allowed, now)
   if (pathname === '/reviews' && request.method === 'GET') return reviewsWaiting(request, env, allowed, now())
@@ -118,12 +133,12 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   if (pathname === '/slack/callback') return env.SLACK_NOTIFY ? slackCallback(request, env, allowed, now()) : reply(404, allowed, { error: 'unknown' })
   if (pathname === '/teams/callback') return env.TEAMS_NOTIFY ? teamsCallback(request, env, allowed, now()) : reply(404, allowed, { error: 'unknown' })
 
-  const route = /^\/s\/([^/]+)(\/(head|versions|watch|hooks|listing|access|feedback|review|cancel|dependants|slack|teams)|\/versions\/(\d+)|\/hooks\/(\d+))?$/.exec(pathname)
+  const route = /^\/s\/([^/]+)(\/(head|versions|watch|hooks|listing|access|feedback|review|cancel|dependants|slack|teams|live)|\/versions\/(\d+)|\/hooks\/(\d+))?$/.exec(pathname)
   const name = route?.[1]
   const sub = route?.[3]
   const old = route?.[4] ? Number(route[4]) : null
   const hookN = route?.[5] ? Number(route[5]) : null
-  if (!name || (sub === 'dependants' && !env.DEPENDANTS) || (sub === 'slack' && !env.SLACK_NOTIFY) || (sub === 'teams' && !env.TEAMS_NOTIFY)) return reply(404, allowed, { error: 'unknown' })
+  if (!name || (sub === 'dependants' && !env.DEPENDANTS) || (sub === 'slack' && !env.SLACK_NOTIFY) || (sub === 'teams' && !env.TEAMS_NOTIFY) || (sub === 'live' && !env.LIVE_SESSIONS)) return reply(404, allowed, { error: 'unknown' })
   if (!SHARE_ID.test(name)) return reply(400, allowed, { error: 'name' })
   // A browser is written through only from a page that was named. A request from nowhere in particular is not one.
   if (request.method !== 'GET' && request.headers.has('Origin') && !allowed) return reply(403, null, { error: 'origin' })
@@ -133,7 +148,7 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   // look in Firestore — a write without a token would otherwise cost 401 on a live team link against 404 on an id
   // that is not there. The bare gets of head and the version list are answered that way further down, each with
   // their own look (or none).
-  if ((sub === 'watch' || sub === 'hooks' || sub === 'listing' || sub === 'access' || sub === 'feedback' || sub === 'review' || sub === 'cancel' || sub === 'dependants' || sub === 'slack' || sub === 'teams' || old !== null || hookN !== null) && !request.headers.has('Authorization')) {
+  if ((sub === 'watch' || sub === 'hooks' || sub === 'listing' || sub === 'access' || sub === 'feedback' || sub === 'review' || sub === 'cancel' || sub === 'dependants' || sub === 'slack' || sub === 'teams' || sub === 'live' || old !== null || hookN !== null) && !request.headers.has('Authorization')) {
     return reply(404, allowed, { error: 'none' })
   }
 
@@ -171,6 +186,8 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   if (sub === 'slack') return teamSlack(request, env, name, record, gone, allowed, now())
 
   if (sub === 'teams') return teamTeams(request, env, name, record, gone, allowed, now())
+
+  if (sub === 'live' && request.method === 'GET') return teamLive(request, env, record, gone, allowed, now)
 
   if (sub === 'feedback') return teamFeedback(request, env, record, gone, allowed, now())
 

@@ -45,6 +45,7 @@ export type ShareSheet = {
   personalTeam?: boolean
   mode: 'link' | 'team'
   teamAudience?: Audience
+  readerEmails?: string
   teamTitle?: string
   teamDays?: 30 | 90 | 365
   /** The team link this sheet is its own of (the owner's), with what a publish of the next version is doing. */
@@ -85,6 +86,7 @@ export type ShareActions = {
   make: () => void
   makeTeam: (input: { title: string; days: 30 | 90 | 365 }) => void
   setMode: (mode: 'link' | 'team') => void
+  setReaderEmails: (emails: string) => void
   setTeamAudience: (choice: Audience) => void
   setTeamTitle: (title: string) => void
   setTeamDays: (days: 30 | 90 | 365) => void
@@ -161,8 +163,10 @@ export function teamBlockerNote(sheet: Pick<ShareSheet, 'teamReady' | 'teamBlock
 /** Returns why the button that makes or updates a link is disabled, or null when it is enabled, already sending, or explained by `teamBlockerNote`. */
 export function makeLinkWaitReason(sheet: ShareSheet): string | null {
   if (sheet.doing !== 'nothing') return null
+  // Nothing is made while the service's answer is on its way, and the choice of a team link stands closed with it.
+  if (sheet.check === 'asking') return 'Getting ready to make a link…'
   if (sheet.mode === 'team' ? sheet.teamReady || teamBlockerNote(sheet) !== null : sheet.ready) return null
-  return sheet.check === 'asking' || sheet.mode === 'team' ? 'Getting ready to make a link…' : 'This will be ready once the check above is done.'
+  return sheet.mode === 'team' ? 'Getting ready to make a link…' : 'This will be ready once the check above is done.'
 }
 
 /** When a link stops working, in words: when it will, or that it has. */
@@ -174,6 +178,17 @@ export function worksUntil(until: string, now: number = Date.now()): string {
 }
 
 export const PUBLISH_ACCESS_LOST = 'You can no longer publish to this team link. Your copy and its changes are still here.'
+
+/** Returns the URL Copy link puts on the clipboard, falling back to the team link when a sheet has no public link. */
+export function shareCopyUrl(sheet: Pick<ShareSheet, 'mode' | 'link' | 'team'>): string | null {
+  if (sheet.mode === 'team') return sheet.team?.url ?? null
+  return sheet.link?.url ?? sheet.team?.url ?? null
+}
+
+/** Returns the pre-publish reader draft only for a newly created named team link. */
+export function pendingReaderDraft(sheet: Pick<ShareSheet, 'madeTeamHere' | 'teamAudience' | 'readerEmails'>): string | undefined {
+  return sheet.madeTeamHere && sheet.teamAudience === 'named' ? sheet.readerEmails : undefined
+}
 
 /** Describes only the access the service has confirmed for this link. */
 export function whoCanOpen(audience?: Audience): string {

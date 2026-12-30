@@ -744,9 +744,8 @@
   border-color: var(--accent);
 }
 
+/* A destination, not a lens: drawn like About and Changes beside it, so the Questions count is the one active cue (#971). */
 .lens-switch .all-systems-link {
-  color: var(--accent-strong);
-  font-weight: var(--weight-semibold);
   white-space: nowrap;
 }
 
@@ -761,6 +760,20 @@
 
   .topbar .topbar__diagram {
     padding-inline: var(--space-4);
+  }
+}
+
+/* The diagram's name needs the room more than the count, which the status line also shows. */
+@media (width < 1180px) {
+  .lens-switch__count {
+    display: none;
+  }
+}
+
+/* Below 980px the switch has a row of its own, with room for the count. */
+@media (width < 980px) {
+  .lens-switch__count {
+    display: inline;
   }
 }
 

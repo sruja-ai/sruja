@@ -40,7 +40,7 @@ export async function checkMoreScroll(browser, url) {
       await sheet.waitFor()
 
       // The Overview is still loading when the sheet opens on a first visit. Its arrival leaves the focus in the sheet.
-      const rows = page.locator('.popover__body button')
+      const rows = sheet.locator('.popover__body button, .popover__body a[href]')
       await rows.first().focus()
       await page.locator('.ovpage').waitFor()
       await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
@@ -50,7 +50,9 @@ export async function checkMoreScroll(browser, url) {
       const advanced = sheet.getByRole('button', { name: 'Advanced tools' })
       assert.equal(await advanced.getAttribute('aria-expanded'), 'false')
       await advanced.press('Enter')
-      await sheet.getByRole('button', { name: 'View', exact: true }).press('Space')
+      await sheet.getByRole('link', { name: /Connect your AI assistant/ }).waitFor()
+      await sheet.getByRole('button', { name: /Choose context for AI/ }).waitFor()
+      await sheet.getByRole('button', { name: 'Theme', exact: true }).press('Space')
       await sheet.getByRole('button', { name: /^Custom blocks/ }).waitFor()
       await sheet.getByRole('radio', { name: 'Dark', exact: true }).waitFor()
       await scrollTo(0)

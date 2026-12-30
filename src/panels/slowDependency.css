@@ -1,0 +1,37 @@
+.slow-hop {
+  display: grid;
+  gap: var(--space-12);
+  overflow-wrap: anywhere;
+  font-size: var(--text-m);
+  line-height: var(--leading-body);
+}
+.slow-hop p, .slow-hop__steps { margin: 0; padding: 0; }
+.slow-hop__total, .slow-hop__steps li, .slow-hop__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+.slow-hop__total strong { font-size: 1.6rem; }
+.slow-hop__steps li {
+  padding: var(--space-8);
+  border-radius: var(--radius-xs);
+  font-variant-numeric: tabular-nums;
+}
+.slow-hop__steps [aria-current] {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  font-weight: var(--weight-semibold);
+}
+.slow-hop > p:last-child { color: var(--ink-500); font-size: var(--text-s); }
+.slow-hop > details > summary {
+  cursor: pointer;
+  font-weight: var(--weight-semibold);
+  padding-block: var(--space-8);
+}
+.slow-hop section {
+  display: grid;
+  gap: var(--space-8);
+  margin-top: var(--space-12);
+}

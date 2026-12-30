@@ -101,7 +101,10 @@ export function blockForComponent(component: BackstageComponent, modelLike: Mode
   if (wanted === '') return undefined
   return (
     modelLike.nodes.find((node) => normalizeResourceName(node.name) === wanted) ??
-    modelLike.nodes.find((node) => normalizeResourceName(node.name).includes(wanted) || wanted.includes(normalizeResourceName(node.name)))
+    modelLike.nodes.find((node) => {
+      const nodeNormalized = normalizeResourceName(node.name)
+      return nodeNormalized !== '' && (nodeNormalized.includes(wanted) || wanted.includes(nodeNormalized))
+    })
   )
 }
 

@@ -10,4 +10,13 @@
 .article li::marker { color: var(--indigo); font-weight: 700; font-size: 1.15rem; }
 .article li p { margin-top: 8px; color: var(--ink-soft); }
 .article .good { padding: 12px 16px; border-radius: 10px; background: var(--green-soft); color: var(--green-ink); }
+.jump-nav { display: flex; flex-wrap: wrap; gap: 8px; }
+.jump-nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--canvas); color: var(--indigo-deep); font-weight: 600; font-size: 0.92rem; text-decoration: none; }
+.jump-nav a:hover { border-color: var(--indigo); background: var(--indigo-soft); }
 .close p { max-width: 40rem; color: var(--ink-soft); }
+@media print {
+  .bar, .skip, .jump-nav, .actions, .close, footer { display: none !important; }
+  .article { max-width: none; padding: 0; gap: 24px; }
+  .article section { break-inside: avoid; }
+  .article .good { border: 1px solid #14684a; background: none; }
+}

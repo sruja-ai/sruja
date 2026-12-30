@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { resumeIfLanded } from './smoke-landing.mjs'
+import { addCanvasBlock, resumeIfLanded } from './smoke-landing.mjs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -108,11 +108,7 @@ async function checkDialog(browser, url, mode, width, dismissals = ['Escape', 'C
       }
       const dismiss = page.getByRole('button', { name: 'Dismiss diagrams' })
       if ((await dismiss.count()) > 0 && (await page.locator('.diagram-sidebar').isVisible())) await dismiss.click()
-      await add.click()
-      const search = page.locator('#quick-add-search')
-      await search.waitFor()
-      await search.fill('Database')
-      await page.locator('#quick-add-list [role="option"]').first().click()
+      await addCanvasBlock(page, 'Database')
       await page.waitForFunction((n) => document.querySelectorAll('.react-flow__node').length === n, wanted)
     }
     await addBlock(count + 1)

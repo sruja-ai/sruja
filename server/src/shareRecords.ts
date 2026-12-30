@@ -67,7 +67,7 @@ const CANCELLED = 'cancelledPublishes'
 const CANCELLED_FOR = 24 * 60 * 60 * 1000
 
 /** What a directory search reads. The diagram body is never asked for. */
-const DIRECTORY_FIELDS = ['access', 'ownerUid', 'createdAt', 'mode', 'title', 'teamDomain', 'version', 'publishedAt', 'expiresAt', 'directoryEntry']
+const DIRECTORY_FIELDS = ['mcpReaders', 'ownershipEpoch', 'listingId', 'access', 'ownerUid', 'createdAt', 'mode', 'title', 'teamDomain', 'version', 'publishedAt', 'expiresAt', 'directoryEntry']
 
 export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()): ShareStore {
   // Starts update the shared thread index. Other writes update one thread. Avoid competing
@@ -309,7 +309,7 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         await touchDirectory(tx, domain)
         const live = (await listedDocs(domain, 'expiresAt')).filter((one) => isLive(one.data(), now))
         if (live.length >= limit) return 'full'
-        await tx.set(doc, withListing(data, recordDependencies))
+        await tx.set(doc, { ...withListing(data, recordDependencies), listingId: crypto.randomUUID() })
         return 'ok'
       })
     },
@@ -320,7 +320,7 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
     },
     changeAccess: changeShareAccess(db, clock, clear),
     listedIn,
-    dependantsOf: (id, domain) => readDependants(db, id, domain),
+    dependantsOf: (id, domain) => readDependants(db, id, domain, clock()),
     async deleteTeam(id, link) {
       // The link goes first: a publish, a watch or a channel that lands later finds none and writes nothing. What was
       // written before is deleted here and not left to the TTL policy, which may lag a day.

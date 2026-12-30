@@ -3,9 +3,11 @@ import type { Env } from '../service.ts'
 import { isAcceptedSignIn, isPersonalAccount, signedIn, type Who } from '../http.ts'
 import type { LinkIdentity, ShareRecord, ShareStore } from '../records.ts'
 
+export const TEAM_SESSION_MS = 7 * 24 * 60 * 60 * 1000
+
 /** A refresh token can keep an old Workspace claim after someone leaves the company. */
 export function signInIsFresh(who: Who, now: number): boolean {
-  return typeof who.authTime === 'number' && now - who.authTime * 1000 <= 7 * 24 * 60 * 60 * 1000
+  return typeof who.authTime === 'number' && now - who.authTime * 1000 <= TEAM_SESSION_MS
 }
 
 type ReadableLink = LinkIdentity & Pick<ShareRecord, 'id' | 'access' | 'expiresAt'>

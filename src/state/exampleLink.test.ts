@@ -1,11 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import lessons from '../../site/examples/lessons.json'
+import { overlapsOf } from '../model/overlaps.ts'
+import { importDiagram } from '../io/importExport.ts'
 import { drawingIds, drawingText, titleOf } from '../io/drawings.ts'
 import type { StorageLike } from '../io/storage.ts'
 import { UNTITLED_DIAGRAM } from '../io/storage.ts'
-import { model, node } from '../testing/fixtures.ts'
+import { askedBy, model, node } from '../testing/fixtures.ts'
 import { createDiagramsState, diagramsKept, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { openExampleLink } from './examples.ts'
 import { fillScreen, presentFromLink } from './playback.ts'
+import { rememberedMarks } from './reviewMarks.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
 import { useUndoStorage } from './undoKeeper.ts'
@@ -28,7 +32,7 @@ beforeEach(() => {
 })
 
 describe('a link to an example', () => {
-  it.each(drawingIds)('opens the drawing "%s" by the name of its file', async (id) => {
+  it.each([...drawingIds, 'sruja', 'checkout-incident'])('opens the drawing "%s" by the name of its file', async (id) => {
     useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
     const file = JSON.parse((await drawingText(id)) ?? '{}') as {
       nodes: unknown[]
@@ -46,7 +50,88 @@ describe('a link to an example', () => {
     expect(useDiagrams.getState().name).toBe(titleOf(id))
     expect(useDiagram.getState().model.nodes).toHaveLength(top.nodes.length)
     expect(useDiagram.getState().model.edges).toHaveLength(top.edges.length)
-    expect(useUi.getState().tab).toBe('review')
+    expect(useUi.getState()).toMatchObject(
+      id === 'checkout-incident'
+        ? { tab: 'review', reviewMarks: true, reviewMarksFromLink: true }
+        : { tab: 'properties', reviewMarks: false },
+    )
+  })
+
+  it('scopes review=1 and checkout-incident review marks to the landing without persisting them', async () => {
+    const saved = standIn()
+    saved.setItem('sruja:review-marks', 'off')
+    useUi.setState({ tab: 'properties', reviewMarks: false, reviewMarksFromLink: false })
+    useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
+    const origStorage = globalThis.localStorage
+    vi.stubGlobal('localStorage', saved)
+    try {
+      const opened = await openExampleLink({ id: 'checkout-incident', present: false, review: true })
+      expect(opened).toBe('in place')
+      expect(useUi.getState()).toMatchObject({ tab: 'review', reviewMarks: true, reviewMarksFromLink: true })
+      expect(rememberedMarks()).toBe(false)
+      expect(saved.getItem('sruja:review-marks')).toBe('off')
+
+      // A subsequent ordinary example restores the saved off preference.
+      expect(await openExampleLink({ id: 'orders', present: false })).toBe('new')
+      expect(useUi.getState()).toMatchObject({ tab: 'properties', reviewMarks: false, reviewMarksFromLink: false })
+      expect(saved.getItem('sruja:review-marks')).toBe('off')
+    } finally {
+      vi.stubGlobal('localStorage', origStorage)
+    }
+  })
+
+  it('keeps the Review tab when a review=1 link also selects a diagram and block', async () => {
+    useUi.setState({ tab: 'properties', reviewMarks: false, reviewMarksFromLink: false })
+    useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
+    const opened = await openExampleLink({
+      id: 'payments-platform',
+      present: false,
+      diagram: 'pay-top',
+      block: 'merchantStore',
+      review: true,
+    })
+    expect(opened).toBe('in place')
+    expect(useUi.getState()).toMatchObject({ tab: 'review', reviewMarks: true, reviewMarksFromLink: true })
+    expect(useUi.getState().selected.nodes).toEqual(['merchantStore'])
+  })
+
+  it('keeps the Review tab when a review=1 link lands on a child diagram and block', async () => {
+    useUi.setState({ tab: 'properties', reviewMarks: false, reviewMarksFromLink: false })
+    useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
+    const opened = await openExampleLink({
+      id: 'payments-platform',
+      present: false,
+      diagram: 'pay-containers',
+      block: 'browser',
+      review: true,
+    })
+    expect(opened).toBe('in place')
+    expect(useUi.getState()).toMatchObject({ tab: 'review', reviewMarks: true, reviewMarksFromLink: true })
+    expect(useUi.getState().selected.nodes).toEqual(['browser'])
+  })
+
+  it('keeps temporary review marks scoped after switching to Diagram settings and opening a child diagram', async () => {
+    const saved = standIn()
+    saved.setItem('sruja:review-marks', 'off')
+    useUi.setState({ tab: 'properties', reviewMarks: false, reviewMarksFromLink: false })
+    useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
+    const origStorage = globalThis.localStorage
+    vi.stubGlobal('localStorage', saved)
+    try {
+      expect(await openExampleLink({ id: 'payments-platform', present: false, review: true })).toBe('in place')
+      expect(useUi.getState()).toMatchObject({ tab: 'review', reviewMarks: true, reviewMarksFromLink: true })
+
+      // Switching to Diagram settings (properties) keeps the temporary flag so navigating restores saved off.
+      useUi.getState().setTab('properties')
+      expect(useUi.getState()).toMatchObject({ tab: 'properties', reviewMarks: true, reviewMarksFromLink: true })
+
+      const containers = useDiagrams.getState().listing.find((one) => one.name.includes('containers'))!
+      await useDiagrams.getState().open(containers.id)
+      expect(useUi.getState()).toMatchObject({ tab: 'properties', reviewMarks: false, reviewMarksFromLink: false })
+      expect(saved.getItem('sruja:review-marks')).toBe('off')
+    } finally {
+      vi.stubGlobal('localStorage', origStorage)
+    }
   })
 
   it('ships the twenty drawings of the evaluation, and the testers’ payments platform beside them', () => {
@@ -162,6 +247,36 @@ describe('a link to an example', () => {
 })
 
 describe('a link that opens straight into a talk', () => {
+  it.each(lessons)('plays the same $slug steps as the gallery', async lesson => {
+    const id = `learn-${lesson.slug}`
+    const imported = await importDiagram((await drawingText(id)) ?? '')
+    if (!imported.ok) throw new Error(imported.errors.join(', '))
+    expect(imported.warnings).toEqual([])
+    expect(overlapsOf(imported.model)).toEqual([])
+    expect(askedBy('core-call-loop', imported.model)).toEqual([])
+    useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
+    expect(await openExampleLink({ id, present: true })).toBe('in place')
+    presentFromLink()
+    expect(useUi.getState().flowId).toBe(lesson.slug)
+    expect(useUi.getState().presenting).not.toBeNull()
+    const drawing = useDiagram.getState().model
+    expect(drawing.nodes.map(node => node.name)).toEqual(lesson.nodes.map(node => node.name))
+    const messages = drawing.flows?.[0]?.steps.map(step => {
+      const edge = drawing.edges.find(item => item.id === step.edge)
+      const [from, to] = step.type === 'response' ? [edge?.to, edge?.from] : [edge?.from, edge?.to]
+      return { from, to, caption: step.caption }
+    })
+    expect(messages).toEqual(lesson.steps.map(({ from, to, caption }) => ({ from, to, caption })))
+    expect(drawing.edges.map(edge => edge.label)).toEqual(
+      lesson.steps.filter(step => step.kind !== 'response' && step.kind !== 'repeat').map(step => step.label),
+    )
+    if (lesson.slug === 'kafka') expect(drawing.edges.filter(edge => edge.to === 'topic').map(edge => edge.from)).toEqual(['producer'])
+  })
+
+  it('declines unknown lesson names', async () => {
+    expect(await drawingText('learn-unknown')).toBeNull()
+  })
+
   it('starts the talk of the example opened, in the window', async () => {
     // A page that has just loaded is never allowed the whole screen, since nothing was clicked, so it is not asked for.
     const requestFullscreen = vi.fn(() => Promise.resolve())

@@ -1,4 +1,5 @@
 import { blockerWords, type ReviewCounts } from '../io/reviewCounts.ts'
+import { plural } from '../model/summary.ts'
 
 export const CAPACITY_FLAGS = new Set(['More instances needed', 'No recorded services', 'Unknown service load'])
 
@@ -135,6 +136,14 @@ export function reviewNeedLabel(count: number): string {
 
 export function portfolioScopeLabel(workspace: boolean, total: number): string {
   return workspace ? (total === 1 ? 'link' : 'links') : (total === 1 ? 'system' : 'systems')
+}
+
+export function appliedPolicyOptionLabel(
+  policy: { name: string; id: string; version: string; diagrams: number; conflict: boolean },
+  totalDiagrams: number,
+): string {
+  const conflict = policy.conflict ? ' · conflicting definitions' : ''
+  return `${policy.name} · ${policy.id} v${policy.version} · ${policy.diagrams}/${plural(totalDiagrams, 'diagram')}${conflict}`
 }
 
 export function maintenanceScopeNote(workspace: boolean): string {

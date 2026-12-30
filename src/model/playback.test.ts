@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { edge, model, node } from '../testing/fixtures.ts'
 import type { Flow, Model, Step } from './types.ts'
-import { frameAt, frameOf, MAX_INTO_DEPTH, traceOf } from './playback.ts'
+import { frameAt, frameOf, MAX_INTO_DEPTH, stepHoldMs, traceOf } from './playback.ts'
+import type { Travel } from './playback.ts'
 
 const hop = (id: string, edgeId: string, type: Step['type'] = 'message'): Step => ({ id, type, caption: `Step ${id}`, edge: edgeId })
 
@@ -321,5 +322,30 @@ describe('multi-level trace across diagrams', () => {
 
     const frame = frameOf(home, scenario, 0)
     expect(frame.lit.size).toBe(0)
+  })
+})
+
+describe('stepHoldMs', () => {
+  const hold = (caption: string, travelling: readonly Travel[] = []) => stepHoldMs({ caption, travelling })
+
+  it('reads the caption at 2.5 words a second', () => {
+    expect(hold('The collector gathers the files.')).toBe(2000)
+  })
+
+  it('caps a long caption at six seconds', () => {
+    expect(hold('The stock service never answers the reserve call after eight seconds the timeout trips and the saga starts to compensate')).toBe(6000)
+  })
+
+  it("holds a step with a dot for the dot's one run", () => {
+    expect(hold('Ledger records it.', [{ edge: 'e1', back: false, kind: 'call' }])).toBe(1600)
+  })
+
+  it('reads a parallel group as one caption', () => {
+    expect(hold('A sends the order now.\nB saves the order now.')).toBe(4000)
+  })
+
+  it('never shows a step for less than the floor', () => {
+    expect(hold('')).toBe(800)
+    expect(hold('Go.')).toBe(800)
   })
 })

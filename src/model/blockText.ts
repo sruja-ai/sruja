@@ -56,8 +56,17 @@ export function wordsHeight(lines: BlockLines): number {
 
 /** How tall a block has to be to show these lines. Never less than the smallest a block is. */
 export function blockHeight(lines: BlockLines, shape: BlockShape = 'card', locked = false): number {
-  const inset = shape !== 'card' && (locked || shape === 'cylinder') ? CYLINDER_RIM : 0
-  return Math.max(DEFAULT_SIZE.h, Math.ceil((2 * PADDING + wordsHeight(lines)) / 2) * 2 + 2 * inset)
+  return Math.max(DEFAULT_SIZE.h, Math.ceil((2 * PADDING + wordsHeight(lines)) / 2) * 2 + 2 * insetOf(shape, locked))
+}
+
+/** How many lines fit under the name in a block of this height without making it taller. */
+export function linesUnderName(name: readonly string[], height: number, shape: BlockShape = 'card', locked = false): number {
+  const room = height - 2 * insetOf(shape, locked) - 2 * PADDING - name.length * NAME.line - BETWEEN
+  return Math.min(SUMMARY.most, Math.max(0, Math.floor(room / SUMMARY.line)))
+}
+
+function insetOf(shape: BlockShape, locked: boolean): number {
+  return shape !== 'card' && (locked || shape === 'cylinder') ? CYLINDER_RIM : 0
 }
 
 /** The width a new block starts at: wide enough for its longest line on one line, and no wider than the widest. */
@@ -77,11 +86,11 @@ export function sizeFor(name: string, summary: string, shape: BlockShape = 'card
  * The size a new block of a type starts at. A group and a note are always the same; a block has
  * room for the name it is given and for the line under it.
  */
-export function startSizeOf(model: Model, packs: readonly PackManifest[], type: string): { w: number; h: number } {
+export function startSizeOf(model: Model, packs: readonly PackManifest[], type: string, name?: string): { w: number; h: number } {
   if (type === 'group') return GROUP_SIZE
   // A note starts empty, and is made tall enough for its words as they are written.
   if (type === NOTE_TYPE) return NOTE_SIZE
-  return sizeFor(uniqueName(model, typeLabel(packs, type)), blockSummary(packs, type, freshBlockProps(packs, type)), shapeOf(model, type))
+  return sizeFor(name ?? uniqueName(model, typeLabel(packs, type)), blockSummary(packs, type, freshBlockProps(packs, type)), shapeOf(model, type))
 }
 
 /** The outline’s box, including the room for text in a custom shape before the canvas has measured it. */

@@ -184,3 +184,45 @@ spec:
     expect(declined).toEqual([])
   })
 })
+
+describe('sruja#1228: stop Backstage components matching blocks named in another script', () => {
+  const catalogWithPayments = `
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: payments-api
+  annotations:
+    github.com/project-slug: acme/payments-api
+spec:
+  owner: team-payments
+`
+
+  it('a component should not match a block whose name normalizes to empty when only in another script (注文)', () => {
+    const blocks = model([
+      { ...node('svc1', 'service'), name: '注文' },
+    ])
+
+    const result = readBackstageCatalog(catalogWithPayments)
+    if (!result.ok) throw new Error('catalog failed')
+    const component = result.components[0]!
+
+    const matches = matchBackstage(component, blocks)
+    expect(matches.blockId).toBeUndefined()
+    expect(matches.conflicts).toEqual([])
+  })
+
+  it('a component should match the first block with an exact/partial match, not a later block that normalizes to empty', () => {
+    const blocks = model([
+      { ...node('svc1', 'service'), name: '注文' },
+      { ...node('svc2', 'service'), name: 'Payments' },
+    ])
+
+    const result = readBackstageCatalog(catalogWithPayments)
+    if (!result.ok) throw new Error('catalog failed')
+    const component = result.components[0]!
+
+    const matches = matchBackstage(component, blocks)
+    expect(matches.blockId).toBe('svc2')
+    expect(matches.conflicts).toEqual([])
+  })
+})

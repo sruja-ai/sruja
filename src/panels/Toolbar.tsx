@@ -1,6 +1,8 @@
 import { closeDiagrams } from './diagramSidebarState.ts'
 import { focusNextFrame } from './focusNextFrame.ts'
 import { ArrowLeft, ArrowUp, ChevronDown, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Pencil, Redo2, Share2, Telescope, Undo2, Upload } from 'lucide-react'
+import { useT } from '../i18n/useT.ts'
+import { isUntitledSystemName } from '../io/untouchedSystem.ts'
 import { useEffect, useMemo, useRef } from 'react'
 import type { RefObject } from 'react'
 import { useDiagram } from '../state/store.ts'
@@ -128,7 +130,9 @@ export function Toolbar() {
         {!overviewOpen && (
           <IconButton label="Review panel" pressed={panelOpen} onClick={event => {
             const keyboard = !panelOpen && event.detail === 0
-            useUi.getState().togglePanel()
+            const ui = useUi.getState()
+            if (!panelOpen && ui.tab === 'properties' && !ui.selected.nodes.length && !ui.selected.edges.length) ui.showReview()
+            else ui.togglePanel()
             if (keyboard) focusNextFrame(() => document.querySelector<HTMLElement>('.inspector [aria-selected="true"][role="tab"]'))
           }}>
             {panelOpen ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}
@@ -310,28 +314,52 @@ function PhoneStorage() {
 function NameBlock({ nameButton, isPhone, news }: { nameButton: RefObject<HTMLButtonElement | null>; isPhone: boolean; news: LibraryNews }) {
   const name = useDiagrams((state) => state.name)
   const level = useDiagram((state) => state.model.level)
+  const id = useDiagrams(state => state.id)
+  const system = useOpenSystem()
+  const t = useT()
   const viewOnly = useUi((state) => state.viewOnly)
 
+  const prompt = !viewOnly && system?.rootDiagramId === id && isUntitledSystemName(system.name) && name === `${system.name} overview`
   return (
-    <div className="topbar__named">
+    <div className="topbar__named" data-naming={prompt || undefined}>
       {isPhone ? (
         <button type="button" ref={nameButton} className="topbar__diagram" aria-haspopup="dialog" aria-label={nameButtonLabel(name, news)} aria-describedby={viewOnly ? 'phone-storage' : undefined} onClick={() => useUi.getState().setLibrary(true)}>
           <Logo />
-          <span className="topbar__title">
+          {!prompt && <span className="topbar__title">
             <span className="topbar__diagram-name">{name}</span>
             {viewOnly && <PhoneStorage />}
-          </span>
+          </span>}
           {/* The level the diagram is drawn at, from C4 (spec 12), when it is at one. */}
           {level !== undefined && <span className="topbar__level">{LEVEL_LABEL[level]}</span>}
           {hasNews(news) && <span className="topbar__dot" aria-hidden="true" />}
           <ChevronDown size={14} aria-hidden="true" />
         </button>
-      ) : (
+      ) : !prompt && (
         <div className="topbar__diagram">
           <span className="topbar__diagram-name">{name}</span>
           {/* The level the diagram is drawn at, from C4 (spec 12), when it is at one. */}
           {level !== undefined && <span className="topbar__level">{LEVEL_LABEL[level]}</span>}
         </div>
+      )}
+      {prompt && (
+        <input key={id} id="draft-system-name" type="text" className="topbar__diagram topbar__diagram-name topbar__draft"
+          placeholder={t(isPhone ? 'quickAdd.shortSystemName' : 'quickAdd.systemName')} aria-label={t('quickAdd.systemName')}
+          onKeyDown={event => {
+            if (event.nativeEvent.isComposing) return
+            if (event.key === 'Escape') event.currentTarget.value = ''
+            if (event.key === 'Escape' || event.key === 'Enter') {
+              event.preventDefault()
+              event.stopPropagation()
+              event.currentTarget.blur()
+              document.querySelector<HTMLElement>('.app__canvas')?.focus()
+            }
+          }}
+          onBlur={event => {
+            const next = event.currentTarget.value.trim()
+            event.currentTarget.value = ''
+            const current = useDiagrams.getState()
+            if (next && current.id === id && current.name === name && !useUi.getState().viewOnly) current.rename(next, id)
+          }} />
       )}
       {!isPhone && <WhereItLivesLine />}
     </div>
