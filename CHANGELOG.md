@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.23.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.22.0...sruja-v0.23.0) (2026-12-30)
+
+
+### Features
+
+* **cli:** compare confirmed retry settings across mapped revisions ([#1322](https://github.com/sruja-ai/sruja/issues/1322)) ([7108a38](https://github.com/sruja-ai/sruja/commit/7108a3830308b60375ad747efb54e529c7ff8aac))
+* **library:** show examples beside local diagrams on wide screens ([#1315](https://github.com/sruja-ai/sruja/issues/1315)) ([260fb1f](https://github.com/sruja-ai/sruja/commit/260fb1f1ad4411ef38bddf2c7f3666d9d99e181b))
+* **mcp:** accept the exact OpenAI OAuth callback in registration and consent ([#1333](https://github.com/sruja-ai/sruja/issues/1333)) ([56355d4](https://github.com/sruja-ai/sruja/commit/56355d499e4462c675bfa22271fa36d64f25deb8))
+* **mcp:** serve the hosted connector from mcp.sruja.ai ([#1337](https://github.com/sruja-ai/sruja/issues/1337)) ([21b0ff1](https://github.com/sruja-ai/sruja/commit/21b0ff118967ebd83c0de26f9ce062cd4f5bad36))
+* **mcp:** try selected sample diagrams and private proposals without an account ([#1340](https://github.com/sruja-ai/sruja/issues/1340)) ([4e53e12](https://github.com/sruja-ai/sruja/commit/4e53e12b9034f65d92dca35a88e3fd5b71029416))
+
+
+### Bug Fixes
+
+* **canvas:** show an exit for focused review connections ([#1321](https://github.com/sruja-ai/sruja/issues/1321)) ([8f4c6e9](https://github.com/sruja-ai/sruja/commit/8f4c6e90fea0a9360964e83ac6a9f0abd54ada63))
+* **history:** identify versions and show what a restore will do ([#1335](https://github.com/sruja-ai/sruja/issues/1335)) ([5c1c91d](https://github.com/sruja-ai/sruja/commit/5c1c91dcd8e1db03bb4c717f1808439cfac97dc2))
+* **import:** preserve both directions of Mermaid connections ([#1326](https://github.com/sruja-ai/sruja/issues/1326)) ([9dba8ea](https://github.com/sruja-ai/sruja/commit/9dba8ea804e755f30da95b0cb1175e9df42546cc))
+* **import:** retain distinct Mermaid labels on repeated connections ([#1324](https://github.com/sruja-ai/sruja/issues/1324)) ([723e394](https://github.com/sruja-ai/sruja/commit/723e394ace37e46dd3c1cbe0cbc786bb2281fbe6)), refs [#1312](https://github.com/sruja-ai/sruja/issues/1312)
+* **import:** stop losing Mermaid arrows with semicolons, edge ids or unspaced labels ([#1334](https://github.com/sruja-ai/sruja/issues/1334)) ([ecb2857](https://github.com/sruja-ai/sruja/commit/ecb285748e0721e46fa5ca4c60bcaf58ee958aaa))
+* **mcp:** allow the exact ChatGPT callback assigned to Sruja ([#1348](https://github.com/sruja-ai/sruja/issues/1348)) ([8aed2b5](https://github.com/sruja-ai/sruja/commit/8aed2b5ac8ba97ca8958b215fd5328ebe5d01b6d))
+* **mcp:** limit tool calls per account so hosted Claude users do not share one limit ([#1336](https://github.com/sruja-ai/sruja/issues/1336)) ([69b874d](https://github.com/sruja-ai/sruja/commit/69b874dd8b180b1b56cdf60dcbc72f41c7b33208))
+* **mcp:** open AI drafts with a readable diagram and optional review marks ([#1347](https://github.com/sruja-ai/sruja/issues/1347)) ([18fcd6c](https://github.com/sruja-ai/sruja/commit/18fcd6c5cc169b2f10bb0a4c8938de6f478f90af))
+* **mcp:** open review links with trailing punctuation and explain damaged ones ([#1345](https://github.com/sruja-ai/sruja/issues/1345)) ([ae99241](https://github.com/sruja-ai/sruja/commit/ae99241ea1639e28689e13dd6e616ffa33e761a5))
+* **mcp:** recheck related diagrams before keeping a proposal ([#1342](https://github.com/sruja-ai/sruja/issues/1342)) ([936b1c7](https://github.com/sruja-ai/sruja/commit/936b1c75308c0b5c5290b110c1a53fd240fbfbb5)), refs [#1300](https://github.com/sruja-ai/sruja/issues/1300)
+* **mcp:** recheck the diagram and its policy before keeping a proposal ([#1329](https://github.com/sruja-ai/sruja/issues/1329)) ([127ec70](https://github.com/sruja-ai/sruja/commit/127ec7078677f873b0e40313319427d4339b5ea8))
+* **review:** guide a first sketch from a block name to type-specific checks ([#1320](https://github.com/sruja-ai/sruja/issues/1320)) ([9ba273c](https://github.com/sruja-ai/sruja/commit/9ba273c3c49ec3b66c8da368e114bf31e1d6bca6)), refs [#848](https://github.com/sruja-ai/sruja/issues/848)
+* **server:** answer a live team link and a missing id the same to a bare delete or put ([#1330](https://github.com/sruja-ai/sruja/issues/1330)) ([e944d64](https://github.com/sruja-ai/sruja/commit/e944d64c728b54d3420300a834f2e5e3ec2b7225)), refs [#1059](https://github.com/sruja-ai/sruja/issues/1059)
+* **server:** limit team reads per account ([#1332](https://github.com/sruja-ai/sruja/issues/1332)) ([9c4ce5d](https://github.com/sruja-ai/sruja/commit/9c4ce5d834c4aedadfb4df584330da8c9ee05295))
+* **server:** trust only the current Google address and refuse old sign-ins in My links ([#1331](https://github.com/sruja-ai/sruja/issues/1331)) ([25ec9b1](https://github.com/sruja-ai/sruja/commit/25ec9b1496b1e2ea93177e32a98912511d24c12f))
+
 ## [0.22.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.21.0...sruja-v0.22.0) (2026-12-30)
 
 
