@@ -50,6 +50,33 @@ describe(`upload limiter ${noted}`, () => {
     await db.terminate()
   })
 
+  // A hundred asks at once all count themselves in the same document. One that kept losing to the others was never
+  // counted, so it must not go through: before the refusal, a burst like this one was allowed whole. A hundred is
+  // enough to contend, and few enough not to starve the other emulator tests that run beside this one: four hundred
+  // timed one of them out in CI.
+  it.runIf(on)('lets no more than twenty through when a hundred shares are asked for at once', async () => {
+    const db = new Firestore({ projectId: 'sruja-share-test' })
+    const limiter = firestoreLimiter(db, () => Date.UTC(2026, 11, 12, 9, 30), KEY)
+    const key = `test-rush-${Date.now()}`
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const answers = await Promise.all(Array.from({ length: 100 }, () => limiter.limit({ key })))
+
+      const allowed = answers.filter((answer) => answer.success).length
+      expect(allowed).toBeLessThanOrEqual(LIMIT)
+      // What is kept says the same as the answers: every request that went through was counted, and nothing else was.
+      // How many got through is the emulator's doing, so it is not pinned; that the count matches is.
+      const minute = Math.floor(Date.UTC(2026, 11, 12, 9, 30) / 60_000)
+      const count = await db.collection('uploadCounts').doc(`${createHmac('sha256', KEY).update(key).digest('hex')}-${minute}`).get()
+      expect(count.data()?.count ?? 0).toBe(allowed)
+      // Every refusal was a count that lost to other writers. None was allowed through a fault.
+      expect(log.mock.calls.filter(([message]) => message !== 'upload limiter contention, refusing the request')).toEqual([])
+    } finally {
+      log.mockRestore()
+      await db.terminate()
+    }
+  }, 60_000)
+
   it.runIf(on)('names the count with an HMAC of the address, not the address itself', async () => {
     const db = new Firestore({ projectId: 'sruja-share-test' })
     const limiter = firestoreLimiter(db, () => Date.UTC(2026, 11, 12, 9, 30), KEY)
@@ -108,5 +135,38 @@ describe('when the count cannot be read', () => {
     )
 
     expect((await limiter.limit({ key: 'anything' })).success).toBe(true)
+  })
+
+  // Firestore gives up on a write that kept losing to other writers: gRPC ABORTED (10), and the 409 the client lists
+  // beside it. That share was never counted, so letting it through would let a burst outrun the limit.
+  it.each([10, 409])('refuses a share whose count lost a contention race (code %i), so an uncounted request never goes through', async (code) => {
+    const db = {
+      collection: () => ({ doc: () => ({}) }),
+      runTransaction: async () => {
+        throw Object.assign(new Error('Too much contention on these documents. Please try again.'), { code })
+      },
+    } as unknown as Firestore
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect(await firestoreLimiter(db, Date.now, KEY).limit({ key: 'anything' })).toEqual({ success: false })
+      expect(log.mock.calls).toEqual([['upload limiter contention, refusing the request', `${code} Too much contention on these documents. Please try again.`]])
+    } finally {
+      log.mockRestore()
+    }
+  })
+
+  it('still allows a share through an outage, which is any other fault', async () => {
+    const db = {
+      collection: () => ({ doc: () => ({}) }),
+      runTransaction: async () => {
+        throw Object.assign(new Error('The service is currently unavailable.'), { code: 14 })
+      },
+    } as unknown as Firestore
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect((await firestoreLimiter(db, Date.now, KEY).limit({ key: 'anything' })).success).toBe(true)
+    } finally {
+      log.mockRestore()
+    }
   })
 })
