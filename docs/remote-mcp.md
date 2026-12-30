@@ -116,6 +116,9 @@ in its history. Access expires after at most one hour, or earlier when the under
 or link expires, sharing permissions or ownership change, the link stops, or a new version is published.
 There is no automatic renewal. Reconnect from the tool to choose a version again.
 
+If your assistant says it can only create drafts, the connection has no diagram selected. Reconnect Sruja in
+your assistant and select a published diagram, or a sample in a temporary session, before approving.
+
 ### Trace dependencies across systems
 
 With multiple diagrams, ask the assistant to call `architecture_context` to list the selection. Use `query` to find blocks, or `diagram` with an alias such as `d0` for the primary diagram. Add `focusBlock` to trace up to four hops in either direction. Follow `nextOffset` for additional results. Explicit stand-ins and linked block targets can connect diagrams. Navigation links alone do not establish a dependency. Missing links are unknown.
