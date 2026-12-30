@@ -226,6 +226,29 @@ describe('a flowchart as it is found on other pages', () => {
     expect(linksOf('A[API] --x|fails| B[DB]')).toEqual(['API->DB (fails)'])
   })
 
+  it('reads a circle or cross head before the next box, not as the words of one longer link', () => {
+    expect(drawn('A[Web app] --x B[Orders API] --> C[Cache]')).toEqual({
+      blocks: ['Web app:client', 'Orders API:service', 'Cache:cache'],
+      links: ['Web app->Orders API', 'Orders API->Cache'],
+    })
+    expect(drawn('A[Web app] --o B[Orders API] --> C[Cache]')).toEqual({
+      blocks: ['Web app:client', 'Orders API:service', 'Cache:cache'],
+      links: ['Web app->Orders API', 'Orders API->Cache'],
+    })
+  })
+
+  it('reads a chain of links said tight against their words', () => {
+    expect(drawn('A[Web app] --reads--> B[Orders API] --writes--> C[Orders DB]')).toEqual({
+      blocks: ['Web app:client', 'Orders API:service', 'Orders DB:database'],
+      links: ['Web app->Orders API (reads)', 'Orders API->Orders DB (writes)'],
+    })
+  })
+
+  it('reads words said apart from the dashes as a label, even when they start with x or o', () => {
+    expect(linksOf('A[API] -- x marks --> B[DB]')).toEqual(['API->DB (x marks)'])
+    expect(linksOf('A[API] -- o clock --> B[DB]')).toEqual(['API->DB (o clock)'])
+  })
+
   it('steps over the id said before an edge, and still reads the arrow and its words', () => {
     expect(drawn('A[Orders API] e1@-->|reads| B[Orders DB]')).toEqual({
       blocks: ['Orders API:service', 'Orders DB:database'],

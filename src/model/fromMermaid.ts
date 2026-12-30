@@ -38,10 +38,10 @@ const NOT_OURS = /^end\s*$|^subgraph\b|^classDef\b|^class\b|^style\b|^linkStyle\
  * said before a link (`e1@-->`) is stepped over. Every link a flowchart draws is one: arrows, lines, dotted and
  * thick ones, either way round, and the ones ending in a circle or a cross, its label between pipes standing
  * behind the head. A head at each end (`<-->`) says the link goes both ways, and is heard as the two arrows a
- * person would have written one on a line each. A dash, equals or arrow head said tight after the opening says
- * the link itself continues, so the words of the next link are not taken for a label.
+ * person would have written one on a line each. A dash, equals, arrow head, or a circle or cross head said
+ * tight after the opening says the link itself continues, so the words of the next link are not taken for a label.
  */
-const LINK = /\s*(?:[A-Za-z0-9_-]+@)?(?:(?:--|==|-\.)(?![-=>])\s*(?<inside>[^|\s][^|]*?)\s*(?:-{2,}>|={2,}>|\.-*->|-{3,}|={3,}|\.-)|(?<left><|(?<=\s)[ox])?(?:-{2,}|={2,}|-\.+-)(?<right>>|[ox](?=\s|\||$)|-|=)?)\s*(?:\|(?<pipes>[^|]*)\|)?\s*/g
+const LINK = /\s*(?:[A-Za-z0-9_-]+@)?(?:(?:--|==|-\.)(?![-=>]|[ox](?=\s|\||$))\s*(?<inside>[^|\s][^|]*?)\s*(?:-{2,}>|={2,}>|\.-*->|-{3,}|={3,}|\.-)|(?<left><|(?<=\s)[ox])?(?:-{2,}|={2,}|-\.+-)(?<right>>|[ox](?=\s|\||$)|-|=)?)\s*(?:\|(?<pipes>[^|]*)\|)?\s*/g
 
 /** What a line says, once its words are heard. */
 type Said = { boxes: { id: string; label?: string }[]; arrows: { from: string; to: string; label?: string }[] }
