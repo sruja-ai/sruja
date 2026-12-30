@@ -99,6 +99,27 @@ describe('the block catalogue browser', () => {
     expect(html).not.toContain('draggable="true"')
   })
 
+  it('announces zero, one, and multiple search matches without speaking when empty', () => {
+    const statusOf = (html: string) => [...html.matchAll(/<p\b[^>]*role="status"[^>]*>([^<]*)<\/p>/g)].map((match) => match[1])
+
+    expect(statusOf(draw({ initialQuery: '' }))).toEqual([''])
+    expect(statusOf(draw({ initialQuery: '   ' }))).toEqual([''])
+
+    const none = draw({ initialQuery: 'zzznomatch' })
+    expect(statusOf(none)).toEqual(['No block matches &quot;zzznomatch&quot;.'])
+    expect(none).toContain('class="palette__empty" role="status"')
+
+    const one = draw({ initialQuery: 'Cache' })
+    expect(statusOf(one)).toEqual(['1 block matches'])
+    expect(one).toContain('class="visually-hidden" role="status"')
+
+    const many = draw({ initialQuery: 'a' })
+    const listed = [...many.matchAll(/<li\b/g)].length
+    expect(listed).toBeGreaterThan(1)
+    expect(statusOf(many)).toEqual([`${listed} blocks match`])
+    expect(many).toContain('class="visually-hidden" role="status"')
+  })
+
   it('says its chrome in Spanish while the pack words stay as written', () => {
     installCatalog('es', esMessages)
     useLocale.setState({ locale: 'es' })
