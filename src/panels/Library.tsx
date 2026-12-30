@@ -16,7 +16,6 @@ import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { MyLinks } from './MyLinks.tsx'
 import { lazyPart } from './lazyPart.ts'
-import { WorkspaceDirectory } from './WorkspaceDirectory.tsx'
 import { SampleList } from './SampleList.tsx'
 import { focusLibraryPlace } from './focusLibraryPlace.ts'
 import { DiagramRow } from './LibraryDiagramRow.tsx'
@@ -35,6 +34,7 @@ import { useWhereItLives } from './whereItLives.ts'
  * diagram's Properties: none of them are copied here.
  */
 
+const WorkspaceDirectory = lazyPart(() => import('./WorkspaceDirectory.tsx').then((part) => ({ default: part.WorkspaceDirectory })))
 const PortfolioSheet = lazyPart(() => import('./PortfolioSheet.tsx').then(part => ({ default: part.PortfolioSheet })))
 const ProjectBrowser = lazyPart(() => import('./ProjectBrowser.tsx').then(part => ({ default: part.ProjectBrowser })))
 
@@ -161,7 +161,9 @@ function LibrarySheet() {
             {teamLinksOn && (
               <section className="library__section">
                 <h3 className="help__heading">Workspace</h3>
-                <WorkspaceDirectory watchingChanges={watchingChanges} onWatchingChanged={onWatchingChanged} />
+                <Suspense fallback={<p role="status">Loading directory…</p>}>
+                  <WorkspaceDirectory watchingChanges={watchingChanges} onWatchingChanged={onWatchingChanged} />
+                </Suspense>
               </section>
             )}
 

@@ -13,7 +13,11 @@ import type { FileProvider, FileRef, Opened, Problem, SaveAsOptions, Written } f
 export type DriveConfig = { clientId: string; apiKey: string; appId: string }
 
 /** Reads Google Drive build-time settings. Returns null unless all three are set and non-blank. */
-export function driveConfig(env: Record<string, string | undefined> = import.meta.env): DriveConfig | null {
+export function driveConfig(env: Record<string, string | undefined> = {
+  VITE_GOOGLE_CLIENT_ID: import.meta.env.VITE_GOOGLE_CLIENT_ID,
+  VITE_GOOGLE_API_KEY: import.meta.env.VITE_GOOGLE_API_KEY,
+  VITE_GOOGLE_APP_ID: import.meta.env.VITE_GOOGLE_APP_ID,
+}): DriveConfig | null {
   const clientId = env.VITE_GOOGLE_CLIENT_ID?.trim() ?? ''
   const apiKey = env.VITE_GOOGLE_API_KEY?.trim() ?? ''
   const appId = env.VITE_GOOGLE_APP_ID?.trim() ?? ''

@@ -39,6 +39,7 @@ try {
     for (const name of ['CustomBlocksSheet', 'ExportDialog', 'ImportSheet']) {
       assert(requests.some(request => request.url().includes('/' + name + '-')), 'Missing idle preload for ' + name)
     }
+    assert(!requests.some(request => request.url().includes('/WorkspaceDirectory-')), 'Workspace directory loaded before opening the Library')
     console.log('Cold editor JS + CSS through idle:', total, '/', maxEditorGzipBytes, 'gzip bytes')
     assert(total <= maxEditorGzipBytes, 'Editor exceeds its gzip budget by ' + (total - maxEditorGzipBytes) + ' bytes')
   } finally {
