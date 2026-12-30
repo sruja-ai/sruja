@@ -1,5 +1,7 @@
+import { useReactFlow } from '@xyflow/react'
 import { MessageCircleQuestionMark } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { revealTarget } from '../canvas/focus.ts'
 import { useT } from '../i18n/useT.ts'
 import { supportsTypeChange } from '../model/changeBlockType.ts'
 import type { Model } from '../model/types.ts'
@@ -16,13 +18,15 @@ export function EmptyDiagramReview({ model, packs, ...status }: {
   canEdit: boolean
 }) {
   const t = useT()
+  const flow = useReactFlow()
   const block = status.canEdit && !status.answered && !status.putAside
     ? model.nodes.find(node => node.type === 'unclassified' && supportsTypeChange(node, packs))
     : undefined
   if (!block) return <EmptyReview text={emptyReview(model, status)} />
 
   const chooseType = () => {
-    useUi.getState().select({ nodes: [block.id] }, { fromReview: true })
+    revealTarget(block.id, flow, model, { fromReview: true })
+    useUi.getState().setTab('properties')
     requestAnimationFrame(() => document.getElementById('block-type')?.focus())
   }
   return (
