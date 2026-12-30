@@ -1,4 +1,4 @@
-import type { Model } from './model/types.ts'
+import type { EditorDraft } from './mcp/draftView.ts'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App.tsx'
@@ -28,7 +28,7 @@ if (request !== undefined || new URLSearchParams(window.location.search).getAll(
   startEditor()
 }
 
-function startEditor(root = createRoot(document.getElementById('root')!), draft?: { title: string; model: Model }) {
+function startEditor(root = createRoot(document.getElementById('root')!), draft?: EditorDraft) {
   reportUncaughtErrors(window)
   exposeStoresInDevelopment()
 

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { rememberBoot } from '../i18n/boot.ts'
 import { useLocale } from '../i18n/localeStore.ts'
-import { draftView, prefsOf, uiPrefsOf } from './prefs.ts'
+import { draftView } from '../mcp/draftView.ts'
+import { prefsOf, uiPrefsOf } from './prefs.ts'
 import { startupPrefs } from './startupPrefs.ts'
 import { useUi } from './ui.ts'
 
