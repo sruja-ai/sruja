@@ -41,10 +41,12 @@ is a plain JSON file in your repository.
 ### Why the Codex plugin has no MCP server
 
 Claude Code replaces `${CLAUDE_PLUGIN_ROOT}` and `${CLAUDE_PROJECT_DIR}` in a
-plugin's `.mcp.json` args, so a server there can be pointed at your project.
-Codex never tells a plugin server which project it is in, so a Codex MCP server
-could not find your `architecture/` folder. The Codex plugin therefore ships no
-MCP server. The skill and its script do the work in both clients.
+plugin's `.mcp.json` args, and Gemini CLI replaces `${extensionPath}`, `${/}`
+and `${workspacePath}` in `gemini-extension.json`, so a server there can be
+pointed at your project. Codex never tells a plugin server which project it is
+in, so a Codex MCP server could not find your `architecture/` folder. The Codex
+plugin therefore ships no MCP server. The skill and its script do the work in
+all three clients.
 
 In Claude Code and Gemini CLI you can also ask the agent to open your diagram in the Sruja editor and suggest
 changes there. For Codex this needs one command:
@@ -145,6 +147,10 @@ Claude Code applies the update after a restart. Codex has no plugin update
 command: refresh a Git marketplace with `codex plugin marketplace upgrade`, then
 reinstall with `codex plugin remove sruja@sruja` followed by
 `codex plugin add sruja@sruja`.
+
+```sh
+gemini extensions update sruja
+```
 
 ## Remove
 
