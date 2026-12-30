@@ -30,7 +30,7 @@ export function DecisionBinding({ decision }: { decision: Decision }) {
 
   if (binding === undefined) {
     if (decision.status !== 'accepted') return null
-    if (viewOnly) return <p className="decisions__empty">This diagram is view-only. Switch to editing to check the decision against the drawing.</p>
+    if (locked) return viewOnly ? <p className="decisions__empty">This diagram is view-only. Switch to editing to check the decision against the drawing.</p> : null
     // Bound from its own row, a decision that replaced another takes that one's record away in the same change — only when the other is marked superseded, since a file edited by hand can claim a replacement the team has not made.
     const replaced = model.decisions?.find((one) => one.id === decision.supersedes && one.status === 'superseded')?.id
     return form === 'none' ? (
