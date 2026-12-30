@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.22.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.21.0...sruja-v0.22.0) (2026-12-30)
+
+
+### Features
+
+* **agents:** reference accepted architecture decisions in proposal previews ([#1306](https://github.com/sruja-ai/sruja/issues/1306)) ([beba532](https://github.com/sruja-ai/sruja/commit/beba532ea194db48ef31b74bd494a860ed698966))
+* **agents:** trace impact across explicitly linked systems in one file ([#1307](https://github.com/sruja-ai/sruja/issues/1307)) ([d36ebac](https://github.com/sruja-ai/sruja/commit/d36ebac08be9f381b1fdd4ede65237acb7b91349))
+* **site:** add architecture guides and show system context before playback ([#1309](https://github.com/sruja-ai/sruja/issues/1309)) ([a99a522](https://github.com/sruja-ai/sruja/commit/a99a5228c689ba1fe33048287478e9685782ea3c))
+
 ## [0.21.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.20.0...sruja-v0.21.0) (2026-12-30)
 
 
