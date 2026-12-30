@@ -206,32 +206,51 @@ export function worse(before: Finding, after: Finding) {
     (after[retryBound]?.unconfirmed === true && before[retryBound]?.unconfirmed !== true)
 }
 
-export function consequences(base: Model, next: Model, packs: readonly PackManifest[]) {
-  const match = laterTargetOf(base, next)
-  const key = (f: Finding, target: string | null) => JSON.stringify([f.packId, f.ruleId, target, f.propertyKey])
-  const blockers = (m: Model) => runRules(m, packs, { includeDismissed: true }).filter(f => f.kind === 'invariant')
+/** What a finding is matched by between two snapshots: the pack and rule that ask, the block or connection asked about, and the property. */
+export function matchKeyOf(f: Finding, target: string | null): string {
+  return JSON.stringify([f.packId, f.ruleId, target, f.propertyKey])
+}
+
+/**
+ * The findings of `nextFindings` that are added and those that are worse, matched against `baseFindings` by `keyOf`.
+ * A finding of the base is keyed by the target `laterTarget` gives it in the later snapshot, so a connection an import
+ * numbered afresh is still the same one; a finding of the next list by its own target. Each previous finding can
+ * account for only one current finding.
+ */
+export function matchedFindings(
+  baseFindings: readonly Finding[],
+  nextFindings: readonly Finding[],
+  keyOf: (finding: Finding, target: string | null) => string,
+  laterTarget: (finding: Finding) => string | null,
+): { added: Finding[]; worsened: Finding[] } {
   const previous = new Map<string, Finding[]>()
-  for (const f of blockers(base)) {
-    const id = key(f, match(f))
+  for (const f of baseFindings) {
+    const id = keyOf(f, laterTarget(f))
     const bucket = previous.get(id) ?? []
     bucket.push(f)
     previous.set(id, bucket)
   }
-  let added = 0
-  let worsened = 0
-  for (const f of blockers(next)) {
-    const old = previous.get(key(f, f.targetId))
-    if (!old?.length) added++
+  const added: Finding[] = []
+  const worsened: Finding[] = []
+  for (const f of nextFindings) {
+    const old = previous.get(keyOf(f, f.targetId))
+    if (!old?.length) added.push(f)
     else {
       // Each previous finding can account for only one current finding.
       const same = old.findIndex(before => !worse(before, f) && !worse(f, before))
       const at = same >= 0 ? same : old.findIndex(before => !worse(before, f))
-      if (at < 0) worsened++
+      if (at < 0) worsened.push(f)
       old.splice(Math.max(0, at), 1)
     }
   }
+  return { added, worsened }
+}
+
+export function consequences(base: Model, next: Model, packs: readonly PackManifest[]) {
+  const blockers = (m: Model) => runRules(m, packs, { includeDismissed: true }).filter(f => f.kind === 'invariant')
+  const { added, worsened } = matchedFindings(blockers(base), blockers(next), matchKeyOf, laterTargetOf(base, next))
   const review = compareDesigns(base, next, packs, packs)
-  return { settled: review.settled.length, added, worsened, unverified: review.unverified.length + (review.withdrawn?.length ?? 0) }
+  return { settled: review.settled.length, added: added.length, worsened: worsened.length, unverified: review.unverified.length + (review.withdrawn?.length ?? 0) }
 }
 
 /** Check the cumulative selection. Two individually harmless edits may interact. */
