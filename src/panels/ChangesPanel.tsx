@@ -4,9 +4,11 @@ import { useDiagrams } from '../state/diagrams.ts'
 import { teamOriginOf } from '../state/teamOrigin.ts'
 import { useUi } from '../state/ui.ts'
 
+const MaturityDialog = lazyPart(() => import('./MaturityDialog.tsx').then(part => ({ default: part.MaturityDialog })))
 const CodeCheckDialog = lazyPart(() => import('./CodeCheckDialog.tsx').then(part => ({ default: part.CodeCheckDialog })))
 
 export function ChangesPanel() {
+  const [assessing, setAssessing] = useState(false)
   const [checking, setChecking] = useState(false)
   const id = useDiagrams(state => state.id)
   const name = useDiagrams(state => state.name)
@@ -38,6 +40,11 @@ export function ChangesPanel() {
         Check against code
         <span>Ask your coding agent to compare blocks and connections with source files.</span>
       </button>
+      <button type="button" aria-haspopup="dialog" onClick={() => setAssessing(true)}>
+        Architecture maturity
+        <span>See evidence, gaps and next steps for this diagram.</span>
+      </button>
+      {assessing && <Suspense fallback="Opening assessment…"><MaturityDialog close={() => setAssessing(false)} /></Suspense>}
       {checking && <Suspense fallback="Opening code check…"><CodeCheckDialog close={() => setChecking(false)} /></Suspense>}
       {canReview && <button type="button" onClick={() => useUi.getState().setVersionReview(true)}>
         Version review

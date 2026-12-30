@@ -88,6 +88,7 @@ The [README](../README.md#getting-started) walks through a first review. Here ar
 | Link to a record in another tool | Select a block or a connection, or nothing for the diagram itself, and press **Add a link** under **Links** in the inspector. A scenario open in the **Flows** tab has the same section. Any HTTP or HTTPS address works, including an internal one, and its host is always shown. Sruja never opens or reads the address by itself. When the same address is linked from other places in the diagram, they are listed under it: press one to go there, or **Show all on the diagram** to select the blocks and connections together. **What this link touches** lists every place in the system with that link, in any of its diagrams, and apart from them what depends on those blocks and connections. Links stay in your own files and are left out of shared copies. |
 | Show that a block is another team's system | Select the block and press **Link to a published system** under **Another team’s system**, then choose from your Workspace directory. The block keeps its own name and shows the team on its top edge. Click that mark, or **Open system** in the inspector, to open a copy of what the team published; the message that follows takes you back. On a touch screen, use **Open system**. Someone without access sees that the system cannot be opened, and never its name. **Change** and **Remove link** are in the same place. |
 | Mark a diagram as checked | In the inspector, with nothing selected, press **Mark as checked** to record who checked the diagram and when. |
+| Assess architecture maturity | Open **Changes → Architecture maturity** and [check the evidence for each area](#architecture-maturity). |
 | Plan a target architecture | In **Changes → Current vs target**, choose a saved diagram. Use **Swap roles** if the open drawing is your target. [Compare the two designs](#current-vs-target) without applying edits. |
 | See how two designs differ | Choose **More → Compare designs**, pick the other diagram, then **Show on the diagram**. To try a change, duplicate the diagram in the **Library** first and change the copy. The diagrams above and inside the open one are not offered, because they show another level of the same design. Solid outlines are only in this design, dashed ones are set differently, and the rest is dimmed. |
 | Compare or start from what is deployed | Choose **More → Compare with what is deployed…**, or to start a diagram from it take the **Deployed file** tab of **Import existing system** on an empty canvas (or the **From deployed file** tab in **Describe a system**), and pick a `docker-compose.yml`, Kubernetes manifest, or `terraform show -json` file. Everything is read in the browser and nothing changes until you accept a difference. A file that only says one service depends on another, or gives it the other's address in an environment setting such as `CART_ADDR: cart:7070`, gives an unspecified connection: click it to say what it does. Only the name of the service is taken from a setting, never its value, and settings kept in a Secret, a ConfigMap or an env file are not read. A value the file gives differently, such as 3 instances against 1, is listed with a button to take it. **Add all missing** only adds: these files often leave connections out, so renames and removals are accepted one at a time. |
@@ -143,6 +144,22 @@ For personal diagrams outside managed workspaces, the web editor can send one qu
 To work in Claude Code or Codex, [connect to a published diagram](remote-mcp.md). The link at the bottom of the Ask window opens [MCP connections](https://app.sruja.ai/?mcp=1), where you can also revoke access. These tools work independently of OpenRouter.
 
 The [OpenRouter PKCE flow](https://openrouter.ai/docs/guides/overview/auth/oauth) requires HTTPS or local development on localhost, popups and a browser with BroadcastChannel. The site host receives a one-time code and state in the callback URL. The dedicated return page clears them from the address. Only the tab with the matching verifier can redeem the code. The verifier and key stay in memory. If you close or deny the popup, choose **Stop**. The browser waits up to two minutes to connect and 45 seconds for a response. If a request times out, check your OpenRouter activity before retrying.
+
+## Architecture maturity
+
+Open **Changes → Architecture maturity** for the current diagram. Assess components, connections and scenarios separately. Inspect the listed items and sources to see which claims still need confirmation. Item counts can overlap when a block has both an assumption and an unknown setting.
+
+| Stage | What supports it |
+| --- | --- |
+| Concept | No component, connection between components or scenario with steps is drawn for that area. |
+| Designed | At least one example is drawn. This says nothing about completeness or implementation. |
+| Reviewed | You cite who reviewed the design, when and with what outcome. |
+| Validated | You also cite a passing test or source check with the revision and result. |
+| Operationally verified | You also cite a dated observation in a named running environment and its outcome. |
+
+For example, the Sruja sharing flow describes how a link is created. A reviewer could check who encrypts the snapshot. A test could check that the browser sends ciphertext. To make a claim about a deployed environment, the reviewer would still need evidence from that environment.
+
+The last three stages are self-reported. Record evidence that covers the area under review and describe any limits. A citation does not resolve a question, confirm a fact or approve a version. Use **Undo last stage** to correct an entry and **Copy assessment** to keep a summary with the references you submitted. Closing the dialog discards the assessment. Keep secrets out of references.
 
 ## Current vs target
 

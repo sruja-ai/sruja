@@ -1,0 +1,49 @@
+.maturity,
+.maturity article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-8);
+  font-size: var(--text-m);
+  overflow-wrap: anywhere;
+}
+
+.maturity article {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  padding: var(--space-12);
+}
+
+.maturity p,
+.maturity h3 {
+  margin: 0;
+  font-size: inherit;
+}
+
+.maturity h3 {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.maturity summary {
+  cursor: pointer;
+  padding-block: var(--space-8);
+}
+
+.maturity textarea {
+  display: block;
+  width: 100%;
+  margin-block: var(--space-8);
+  resize: vertical;
+}
+
+.maturity ul {
+  padding-left: var(--space-16);
+  max-height: 30vh;
+  overflow: auto;
+}
+
+.maturity li {
+  margin-bottom: var(--space-8);
+}
