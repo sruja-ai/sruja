@@ -34,7 +34,16 @@ describe('POST /me/session', () => {
     const back = await ask(FIREBASE_TOKEN, GOOGLE_TOKEN, deps)
 
     expect(back).toEqual({ ok: true, value: { uid: 'user-1', hd: 'example.com' } })
-    expect(deps.claims.get('user-1')).toEqual({ hd: 'example.com', hdSub: 'google-sub-1' })
+    expect(deps.claims.get('user-1')).toEqual({ hd: 'example.com', hdSub: 'google-sub-1', googleEmail: '' })
+  })
+
+  it('records the address Google verified for the linked account, in place of an earlier one', async () => {
+    const deps = fakeDeps({
+      verifyGoogle: async () => ({ sub: 'google-sub-1', email: 'ana@home.example' }),
+      findUser: async () => ({ email: 'ana@work.example', emailVerified: true, providerData: [{ providerId: 'google.com', uid: 'google-sub-1' }], customClaims: { hd: 'work.example', hdSub: 'work-sub', googleEmail: 'ana@work.example' } }),
+    })
+    expect((await ask(FIREBASE_TOKEN, GOOGLE_TOKEN, deps)).ok).toBe(true)
+    expect(deps.claims.get('user-1')).toEqual({ personalGoogle: true, personalGoogleSub: 'google-sub-1', googleEmail: 'ana@home.example' })
   })
 
   it('leaves a personal Google account with no domain', async () => {
@@ -42,7 +51,7 @@ describe('POST /me/session', () => {
     const back = await ask(FIREBASE_TOKEN, GOOGLE_TOKEN, deps)
 
     expect(back).toEqual({ ok: true, value: { uid: 'user-1', hd: null } })
-    expect(deps.claims.get('user-1')).toEqual({ personalGoogle: true, personalGoogleSub: 'google-sub-1' })
+    expect(deps.claims.get('user-1')).toEqual({ personalGoogle: true, personalGoogleSub: 'google-sub-1', googleEmail: '' })
   })
 
   it('tells the owner when Google opens an account that GitHub opened before, once', async () => {
@@ -126,7 +135,7 @@ describe('POST /me/session', () => {
     })
 
     await ask(FIREBASE_TOKEN, GOOGLE_TOKEN, deps)
-    expect(deps.claims.get('user-1')).toEqual({ role: 'reviewer', hd: 'example.com', hdSub: 'google-sub-1' })
+    expect(deps.claims.get('user-1')).toEqual({ role: 'reviewer', hd: 'example.com', hdSub: 'google-sub-1', googleEmail: '' })
 
     // A personal account clears hd and hdSub, records personalGoogle with its sub, and leaves the rest alone.
     deps.findUser = async () => ({
@@ -135,7 +144,7 @@ describe('POST /me/session', () => {
     })
     deps.verifyGoogle = async () => ({ sub: 'google-sub-1' })
     await ask(FIREBASE_TOKEN, GOOGLE_TOKEN, deps)
-    expect(deps.claims.get('user-1')).toEqual({ role: 'reviewer', personalGoogle: true, personalGoogleSub: 'google-sub-1' })
+    expect(deps.claims.get('user-1')).toEqual({ role: 'reviewer', personalGoogle: true, personalGoogleSub: 'google-sub-1', googleEmail: '' })
   })
 })
 
@@ -148,7 +157,7 @@ it('marks a confirmed personal sign-in and clears the mark on Workspace sign-in'
     verifyGoogle: async () => ({ sub: 'google-sub-1' }),
   })
   await startSession({ bearer: FIREBASE_TOKEN, googleIdToken: GOOGLE_TOKEN }, deps)
-  expect(deps.claims.get('user-1')).toEqual({ personalGoogle: true, personalGoogleSub: 'google-sub-1' })
+  expect(deps.claims.get('user-1')).toEqual({ personalGoogle: true, personalGoogleSub: 'google-sub-1', googleEmail: '' })
   const work = fakeDeps({
     findUser: async () => ({
       providerData: [{ providerId: 'google.com', uid: 'google-sub-1' }],
@@ -156,7 +165,7 @@ it('marks a confirmed personal sign-in and clears the mark on Workspace sign-in'
     }),
   })
   await startSession({ bearer: FIREBASE_TOKEN, googleIdToken: GOOGLE_TOKEN }, work)
-  expect(work.claims.get('user-1')).toEqual({ hd: 'example.com', hdSub: 'google-sub-1' })
+  expect(work.claims.get('user-1')).toEqual({ hd: 'example.com', hdSub: 'google-sub-1', googleEmail: '' })
 })
 
 it('refreshes claims when verifyFirebase marks a legacy token with needsSession', async () => {
@@ -169,5 +178,5 @@ it('refreshes claims when verifyFirebase marks a legacy token with needsSession'
   })
   const back = await startSession({ bearer: FIREBASE_TOKEN, googleIdToken: GOOGLE_TOKEN }, deps)
   expect(back).toEqual({ ok: true, value: { uid: 'user-1', hd: 'example.com' } })
-  expect(deps.claims.get('user-1')).toEqual({ role: 'reviewer', hd: 'example.com', hdSub: 'google-sub-1' })
+  expect(deps.claims.get('user-1')).toEqual({ role: 'reviewer', hd: 'example.com', hdSub: 'google-sub-1', googleEmail: '' })
 })
