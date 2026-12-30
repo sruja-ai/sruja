@@ -61,8 +61,12 @@ describe(`upload limiter ${noted}`, () => {
       const answers = await Promise.all(Array.from({ length: 400 }, () => limiter.limit({ key })))
 
       const allowed = answers.filter((answer) => answer.success).length
-      expect(allowed).toBeGreaterThan(0)
       expect(allowed).toBeLessThanOrEqual(LIMIT)
+      // What is kept says the same as the answers: every request that went through was counted, and nothing else was.
+      // How many got through is the emulator's doing, so it is not pinned; that the count matches is.
+      const minute = Math.floor(Date.UTC(2026, 11, 12, 9, 30) / 60_000)
+      const count = await db.collection('uploadCounts').doc(`${createHmac('sha256', KEY).update(key).digest('hex')}-${minute}`).get()
+      expect(count.data()?.count ?? 0).toBe(allowed)
       // Every refusal was a count that lost to other writers. None was allowed through a fault.
       expect(log.mock.calls.filter(([message]) => message !== 'upload limiter contention, refusing the request')).toEqual([])
     } finally {
@@ -131,8 +135,8 @@ describe('when the count cannot be read', () => {
     expect((await limiter.limit({ key: 'anything' })).success).toBe(true)
   })
 
-  // Firestore gives up on a write that kept losing to other writers: gRPC ABORTED (10), which its REST transport reports as
-  // HTTP 409. That share was never counted, so letting it through would let a burst outrun the limit.
+  // Firestore gives up on a write that kept losing to other writers: gRPC ABORTED (10), and the 409 the client lists
+  // beside it. That share was never counted, so letting it through would let a burst outrun the limit.
   it.each([10, 409])('refuses a share whose count lost a contention race (code %i), so an uncounted request never goes through', async (code) => {
     const db = {
       collection: () => ({ doc: () => ({}) }),

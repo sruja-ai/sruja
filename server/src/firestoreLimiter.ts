@@ -54,9 +54,9 @@ export function firestoreLimiter(db: Firestore, now: () => number = Date.now, ha
 }
 
 /**
- * Whether Firestore gave up on the count because other writers kept winning: gRPC ABORTED, which its REST transport
- * reports as HTTP 409. The client retries both before it gives up, so this is contention that outlasted the retries —
- * not an outage, which still lets sharing through.
+ * Whether Firestore gave up on the count because other writers kept winning: gRPC ABORTED (10). The client lists 409
+ * beside it as the same condition, so both are named. The client retries both before it gives up, so this is
+ * contention that outlasted the retries — not an outage, which still lets sharing through.
  */
 function isFirestoreContention(error: unknown): boolean {
   const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined
