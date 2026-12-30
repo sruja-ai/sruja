@@ -27,7 +27,7 @@ afterEach(() => {
 describe('MCP callback', () => {
   it.each([
     callback, 'http://localhost:1280/callback', 'http://[::1]:65535/oauth/callback',
-    'https://claude.ai/api/mcp/auth_callback',
+    'https://claude.ai/api/mcp/auth_callback', 'https://chatgpt.com/connector_platform_oauth_redirect',
   ])('displays only an approved callback %s and keeps the original query', url => {
     expect(approvalFor(params(url))).toEqual({ request: params(url), callback: url, state })
   })
@@ -36,6 +36,8 @@ describe('MCP callback', () => {
     'http://localhost/callback', 'http://127.1:8080/callback', 'http://127.0.0.1:0/callback', 'http://localhost:65536/callback',
     'http://localhost.example.com:1280/callback', 'http://other@localhost:1280/callback', 'http://[::2]:1280/callback',
     'https://claude.ai/api/mcp/auth_callback/', 'https://claude.ai@example.org/api/mcp/auth_callback', callback + '?return=other',
+    'https://chatgpt.com/connector_platform_oauth_redirect/', 'https://chatgpt.com/connector_platform_oauth_redirect?x',
+    'https://chatgpt.com.example/connector_platform_oauth_redirect', 'https://chatgpt.com/connector/oauth/other',
     callback + '#fragment', callback + '/extra', 'http://localhost:1280/../callback',
   ])('rejects a different address %s', url => expect(approvalFor(params(url))).toBeNull())
 

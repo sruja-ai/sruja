@@ -1,3 +1,4 @@
+import { isMcpCallback } from '../io/shareProtocol.ts'
 import type { ChangeReview } from './changeReview.ts'
 import { validChange, validDraft, type HostedDraft } from '../io/hostedDraft.ts'
 import { checkActive, withDeadline } from '../io/requestDeadline.ts'
@@ -84,16 +85,13 @@ function references(primary: DiagramSelection, related: DiagramSelection[]) {
   return { ...reference(primary), ...(related.length && { related: related.map(reference) }) }
 }
 
-const loopback = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):([1-9]\d{0,4})\/(?:oauth\/)?callback(?:\/[A-Za-z0-9_-]{1,128})?$/
-
 /** Use exactly the destination displayed to the owner, without URL normalization or a preexisting query. */
 export function approvalFor(request: string): Approval | null {
   const params = new URLSearchParams(request)
   const callback = params.get('redirect_uri')
   const state = params.get('state')
   if (!callback || !state?.trim() || state.length > 1024 || params.getAll('state').length !== 1 || params.getAll('redirect_uri').length !== 1) return null
-  const port = loopback.exec(callback)?.[1]
-  if (callback !== 'https://claude.ai/api/mcp/auth_callback' && (!port || Number(port) > 65535 || new URL(callback).href !== callback)) return null
+  if (!isMcpCallback(callback)) return null
   return { request, callback, state }
 }
 

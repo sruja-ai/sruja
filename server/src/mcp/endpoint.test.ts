@@ -11,7 +11,7 @@ describe('one diagram per browser grant', () => {
     expect(probe.status).toBe(401)
     expect(probe.headers.get('WWW-Authenticate')).toContain(issuer + '/.well-known/oauth-protected-resource/mcp')
     expect((await call('/.well-known/oauth-protected-resource/mcp')).body).toMatchObject({ resource, authorization_servers: [issuer] })
-    expect((await call('/.well-known/oauth-authorization-server')).body).toMatchObject({ issuer, code_challenge_methods_supported: ['S256'] })
+    expect((await call('/.well-known/oauth-authorization-server')).body).toMatchObject({ issuer, code_challenge_methods_supported: ['S256'], authorization_response_iss_parameter_supported: true })
     expect((await call('/mcp', {}, signed)).status).toBe(401)
     expect((await call('/mcp', {}, { Origin: 'https://unknown.example' })).status).toBe(403)
   })
@@ -31,6 +31,32 @@ describe('one diagram per browser grant', () => {
       }
       expect((await call('/mcp/authorize?' + request + '&state=b')).status).toBe(400)
     }
+  })
+
+  it('binds the OpenAI callback to its client, issuer and approved read-only grant', async () => {
+    const callback = 'https://chatgpt.com/connector_platform_oauth_redirect'
+    const w = world()
+    for (const other of [callback + '/', callback + '?next=x', callback + '#x', callback.replace('.com', '.com.example'), 'https://chatgpt.com/connector/oauth/other']) {
+      expect((await w.register(other)).status).toBe(400)
+    }
+    await w.publish()
+    const { params, request, approve } = await w.begin(callback)
+    expect((await w.call('/mcp/authorize?' + request)).status).toBe(302)
+    const switched = new URLSearchParams({ ...params, redirect_uri: client })
+    expect((await w.call('/mcp/authorize?' + switched)).status).toBe(400)
+    const redirect = new URL((await approve()).body.redirect)
+    expect(redirect.origin + redirect.pathname).toBe(callback)
+    expect(redirect.searchParams.get('iss')).toBe(issuer)
+    expect(redirect.searchParams.get('state')).toBe(params.state)
+    const exchange = (redirect_uri: string) => w.call('/mcp/token', new URLSearchParams({
+      grant_type: 'authorization_code', code: redirect.searchParams.get('code')!, code_verifier: verifier,
+      client_id: params.client_id, redirect_uri, resource,
+    }).toString(), form)
+    expect((await exchange(client)).status).toBe(400)
+    const { access_token, scope } = (await exchange(callback)).body
+    expect(scope).toBe('diagram:read')
+    expect((await w.read(access_token, 'tools/list')).body.result.tools).toMatchObject([{ name: 'read_diagram' }])
+    expect((await exchange(callback)).status).toBe(400)
   })
 
   it('asks a signed-in owner for the exact version and diagram, excluding other accounts', async () => {
