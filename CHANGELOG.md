@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.21.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.20.0...sruja-v0.21.0) (2026-12-30)
+
+
+### Features
+
+* **editor:** ask AI beside the canvas and review architecture proposals ([#1291](https://github.com/sruja-ai/sruja/issues/1291)) ([05659e1](https://github.com/sruja-ai/sruja/commit/05659e1ab1f021349d443ac435a5d680bf62bb90))
+* **editor:** connect existing coding agents to architecture proposals and human review ([#1295](https://github.com/sruja-ai/sruja/issues/1295)) ([92bf5f4](https://github.com/sruja-ai/sruja/commit/92bf5f49182eae71e60b2567a5f9b79390d174cb))
+* **site:** link the Slack invite and LinkedIn page from the footer ([#1290](https://github.com/sruja-ai/sruja/issues/1290)) ([49f47f8](https://github.com/sruja-ai/sruja/commit/49f47f86d3a8b8b40fac719b0805761068fd4587))
+* **site:** show the Review panel, keep the CTA on mobile, and add proof signals ([#1293](https://github.com/sruja-ai/sruja/issues/1293)) ([ca8dd02](https://github.com/sruja-ai/sruja/commit/ca8dd029714d07966561c7628cf88890613e1980))
+
+
+### Bug Fixes
+
+* **editor:** prevent Ask AI from crowding the diagram header ([#1294](https://github.com/sruja-ai/sruja/issues/1294)) ([e580360](https://github.com/sruja-ai/sruja/commit/e580360272452671817995ea29eb64978db2a6d5))
+* **mcp:** explain queue-to-consumer direction in drawing tools ([#1284](https://github.com/sruja-ai/sruja/issues/1284)) ([0510035](https://github.com/sruja-ai/sruja/commit/0510035c50116d014e5e81ee63f55c0b27387bbc))
+* **mcp:** recover timed-out logins without a local launcher ([#1289](https://github.com/sruja-ai/sruja/issues/1289)) ([e254806](https://github.com/sruja-ai/sruja/commit/e254806bd8a16ad4e10b78c48ac472e3ac92dfc7))
+* **server:** refuse a limited request whose count lost to Firestore contention ([#1286](https://github.com/sruja-ai/sruja/issues/1286)) ([11d25d4](https://github.com/sruja-ai/sruja/commit/11d25d4ba51e83e71613fb2f014039fb297ddc7f)), refs [#995](https://github.com/sruja-ai/sruja/issues/995)
+* **server:** refuse an account's feedback, review, notice and access requests when the limiter cannot count ([#1287](https://github.com/sruja-ai/sruja/issues/1287)) ([0939efd](https://github.com/sruja-ai/sruja/commit/0939efdc7b83324a0ae211641b2f469977810b73)), refs [#995](https://github.com/sruja-ai/sruja/issues/995)
+
 ## [0.20.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.19.1...sruja-v0.20.0) (2026-12-30)
 
 
