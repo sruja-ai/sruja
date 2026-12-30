@@ -14,13 +14,20 @@ jobs:
   smoke:
     name: ${{ matrix.browser }}
     runs-on: ubuntu-latest
-    # apt-get for Playwright's system packages took 9 to 10 minutes on slow mirrors (#565); every
-    # other step here stays under about 3.5 minutes.
-    timeout-minutes: 20
+    # smoke:webkit takes about 11.5 to 15 minutes on main, and a slow apt mirror can push the
+    # cache-hit install-deps step from ~30 seconds to about 11.5 minutes (#565; 11m34s measured in
+    # run 52741290864). The worst measured combination needs about 27 minutes, so webkit gets 30
+    # for roughly 3 minutes of headroom; firefox finishes in under about 14 minutes and keeps 20.
+    timeout-minutes: ${{ matrix.job-timeout-minutes }}
     strategy:
       fail-fast: false
       matrix:
         browser: [webkit, firefox]
+        include:
+          - browser: webkit
+            job-timeout-minutes: 30
+          - browser: firefox
+            job-timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
