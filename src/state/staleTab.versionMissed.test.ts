@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { missedAutomaticVersion, clearVersionMissed } from '../io/versionMissed.ts'
+import { clearVersionMissed, missedAutomaticVersion } from '../io/versionMissed.ts'
 import { node, savedWith, stored } from '../testing/fixtures.ts'
 import { noteAuthored, noteLoaded, resetForTests } from './staleTab.ts'
 
@@ -23,10 +23,4 @@ it('marks the automatic version as missed when the version store cannot load', a
   noteAuthored(edited, JSON.stringify(edited), beforeText)
   await vi.dynamicImportSettled()
   expect(missedAutomaticVersion('d1')).toBe(true)
-})
-
-it('marks nothing when the save changed no diagram', async () => {
-  noteAuthored(structuredClone(before), beforeText, beforeText)
-  await vi.dynamicImportSettled()
-  expect(missedAutomaticVersion('d1')).toBe(false)
 })

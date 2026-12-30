@@ -1,22 +1,25 @@
 import { describe, expect, it } from 'vitest'
 import { model, node } from '../testing/fixtures.ts'
 import type { LocalVersion } from './localVersions.ts'
-import { saveVersion, withVersion } from './localVersions.ts'
+import { saveVersion, trimmedBackups, withVersion } from './localVersions.ts'
 
 function version(at: number, kind: LocalVersion['kind'] = 'automatic'): LocalVersion {
   return { id: String(at), at, kind, label: 'Test', model: model([node(String(at), 'service')]) }
 }
 
 describe('local version history', () => {
-  it('keeps named versions and protects restore backups from automatic saves', () => {
+  it('gives up no backup until its restore has happened, then keeps the newest five and the named versions', () => {
     const first = version(1, 'named')
     let rows = [first]
     for (let i = 2; i < 50; i++) rows = withVersion(rows, version(i, 'backup'))
+    // Writing a backup is not a restore: until the restore has happened, nothing older goes.
+    expect(rows.filter(row => row.kind === 'backup')).toHaveLength(48)
     for (let i = 1; i <= 25; i++) rows = withVersion(rows, version(i * 700000))
-    expect(rows).toHaveLength(26)
-    expect(rows.filter(row => row.kind === 'backup')).toHaveLength(5)
-    expect(rows.at(-1)).toBe(first)
-    expect(rows.find(row => row.kind === 'backup')?.at).toBe(49)
+    const kept = trimmedBackups(rows)
+    expect(kept).toHaveLength(26)
+    expect(kept.filter(row => row.kind === 'backup')).toHaveLength(5)
+    expect(kept.at(-1)).toBe(first)
+    expect(kept.find(row => row.kind === 'backup')?.at).toBe(49)
   })
   it('does not consume a second backup slot on retry', () => {
     const rows = [version(1, 'backup')]

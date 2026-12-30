@@ -11,12 +11,19 @@ export type LocalVersion = {
 }
 
 const interval = 10 * 60 * 1000
+const automaticsKept = 20
+const backupsKept = 5
 const recent = new Map<string, number>()
 const storeName = 'diagrams'
 
-/** Puts a diagram's versions back as they were, after a restore that wrote a backup and then did not happen. */
-export function restoreVersions(id: string, rows: LocalVersion[]) {
-  return historyFor(id, () => rows)
+/** Takes one version out of a diagram's history by id and leaves every other row as it is. */
+export function removeVersion(id: string, versionId: string) {
+  return historyFor(id, rows => rows.some(row => row.id === versionId) ? rows.filter(row => row.id !== versionId) : rows)
+}
+
+/** Keeps the newest backups now that a restore has happened. */
+export function trimBackups(id: string) {
+  return historyFor(id, trimmedBackups)
 }
 
 /** Named versions never age out. Backups bypass the autosave interval, even during a burst of restores. */
@@ -26,8 +33,16 @@ export function withVersion(rows: LocalVersion[], entry: LocalVersion): LocalVer
   if (entry.kind === 'automatic' && rows[0] && (
     entry.at - rows[0].at < interval || JSON.stringify(rows[0].model) === JSON.stringify(entry.model)
   )) return rows
-  const counts = { automatic: 0, backup: 0 }
-  return [entry, ...rows].filter(row => row.kind === 'named' || ++counts[row.kind] <= (row.kind === 'backup' ? 5 : 20))
+  // A backup is trimmed only once its restore has happened (trimBackups). Until then nothing older goes,
+  // so a restore that does not happen costs no version.
+  let automatics = 0
+  return [entry, ...rows].filter(row => row.kind !== 'automatic' || ++automatics <= automaticsKept)
+}
+
+/** The newest backups and every other row, once a restore has happened. */
+export function trimmedBackups(rows: LocalVersion[]): LocalVersion[] {
+  let backups = 0
+  return rows.filter(row => row.kind !== 'backup' || ++backups <= backupsKept)
 }
 
 const recoveryPeriod = 7 * 24 * 60 * 60 * 1000

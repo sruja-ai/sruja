@@ -1,4 +1,4 @@
-import { localVersions, restoreVersions, saveVersion } from '../io/localVersions.ts'
+import { removeVersion, saveVersion, trimBackups } from '../io/localVersions.ts'
 import type { LocalVersion } from '../io/localVersions.ts'
 import { loadSaved, saveSaved } from '../io/storage.ts'
 import { treeProblems } from '../io/systems.ts'
@@ -62,15 +62,12 @@ export async function restoreVersion(id: string, base: Model, snapshot: Model, s
     throw new Error('This version cannot be restored without losing information. Your drawing is unchanged.')
   }
   checkCurrent(id, base, snapshot, signal)
-  let prior: LocalVersion[] = []
+  let backup: LocalVersion | undefined
   try {
-    prior = await localVersions(id)
-    await saveVersion(id, base, 'backup')
+    backup = (await saveVersion(id, base, 'backup'))[0]
   } catch {
     throw new Error('Could not save a backup in this browser. Nothing was restored. Check available storage.')
   }
-  // The backup kept five and trimmed the oldest, which may be the version the person chose. Until the restore
-  // has happened, anything going wrong puts the list back, so a restore that did not happen costs no version.
   try {
     // Flush uses the last render. Write the exact validated snapshot instead, before publishing success.
     const candidate = checkCurrent(id, base, snapshot, signal)
@@ -79,10 +76,13 @@ export async function restoreVersion(id: string, base: Model, snapshot: Model, s
     })
     if (!committed) throw new Error('Could not restore this version. Reopen version history.')
   } catch (error) {
-    // The error being reported is the one to show; a second one here would only hide it.
-    await restoreVersions(id, prior).catch(() => undefined)
+    // Nothing was trimmed when the backup was written, so the only trace of a restore that did not happen is
+    // that row. The error being reported is the one to show; a second one here would only hide it.
+    if (backup) await removeVersion(id, backup.id).catch(() => undefined)
     throw error
   }
+  // The restore happened: keep the newest backups, as many as before. A refusal here leaves one extra, which costs nothing.
+  void trimBackups(id).catch(() => undefined)
   useUi.getState().select({ nodes: [], edges: [] })
   useUi.getState().setTimeline(false)
   useUi.getState().toast('info', 'Version restored locally. Your previous drawing is in Version history.')
