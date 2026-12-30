@@ -96,6 +96,12 @@ export function approvalFor(request: string): Approval | null {
   return { request, callback, state }
 }
 
+/** The hosted assistant that receives the approval, or null for a tool on this computer. It does not prove who asked. */
+export function returnsTo({ callback }: Approval): 'Claude' | 'ChatGPT' | null {
+  const { origin } = new URL(callback)
+  return origin === 'https://claude.ai' ? 'Claude' : origin === 'https://chatgpt.com' ? 'ChatGPT' : null
+}
+
 export function approvedRedirect({ callback, state }: Approval, redirect: unknown, issuer: string): string | null {
   if (typeof redirect !== 'string' || !redirect.startsWith(callback + '?') || redirect.includes('#')) return null
   const params = new URL(redirect).searchParams
