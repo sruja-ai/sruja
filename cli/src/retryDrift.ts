@@ -304,6 +304,12 @@ export function retryDriftLine(finding: RetryDriftFinding): string {
     // A 'new' finding is only produced when the base side was known, so its fields are present.
     // Unknown base fields fall back to the head values, leaving the comparison sentence unstated.
     const base = { expected: finding.baseExpected ?? finding.expected, observed: finding.baseObserved ?? finding.observed }
+    // A moved mapping is reported as the mapping's move, comparing the two observations only.
+    // No sentence claims that the PR edited a configured value at either location.
+    if (finding.basePath !== undefined || finding.basePointer !== undefined) {
+      const from = at(finding.basePath ?? finding.path, finding.basePointer ?? finding.pointer)
+      return `New drift · ${label} — The design specifies ${retryWord(finding.expected)}. The mapping moved from ${from} (value ${base.observed}) to ${at(finding.path, finding.pointer)} (value ${finding.observed}).`
+    }
     const designChanged = base.expected !== finding.expected
     const configChanged = base.observed !== finding.observed
     let change: string
@@ -316,10 +322,7 @@ export function retryDriftLine(finding: RetryDriftFinding): string {
     } else {
       change = `The configured value is ${finding.observed} ${placeText}.`
     }
-    // When the mapping itself moved, say so: the value sentence must not imply the head file was edited.
-    const moved = finding.basePath !== undefined || finding.basePointer !== undefined
-    const move = moved ? ` The mapping moved from ${at(finding.basePath ?? finding.path, finding.basePointer ?? finding.pointer)} to ${at(finding.path, finding.pointer)}.` : ''
-    return `New drift · ${label} — The design specifies ${retryWord(finding.expected)}. ${change}${move}`
+    return `New drift · ${label} — The design specifies ${retryWord(finding.expected)}. ${change}`
   }
   if (finding.status === 'existing') {
     return `Existing drift · ${label} — The design specifies ${retryWord(finding.expected)}, but the configured value is ${finding.observed} ${placeText}; the base was also mismatched.`

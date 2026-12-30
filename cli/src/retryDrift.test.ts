@@ -87,7 +87,7 @@ describe('retry drift between a confirmed design and repository configuration', 
     expect(retryDriftLines(result)[0]).toBe(`New drift · ${LABEL} — The design specifies 1 retry. The PR changes the design from 0 retries to 1 retry; the configured value stays 0 in \`${ORDERS}\` at \`${POINTER}\`.`)
   })
 
-  it('names both locations when the pointer moved, without implying the head file was edited', () => {
+  it('names both locations when the pointer moved, with observations only and no claim of an edit', () => {
     const head = revision(2, 0, {
       mappings: [{ edge: 'e1', path: ORDERS, pointer: '/payments/maxRetries', semantics: 'retries-after-initial', label: LABEL }],
       files: { [ORDERS]: { payments: { maxRetries: 2 } } },
@@ -96,10 +96,13 @@ describe('retry drift between a confirmed design and repository configuration', 
     expect(statuses(result)).toEqual(['new'])
     expect(result.drift[0]).toMatchObject({ baseExpected: 0, baseObserved: 0, observed: 2, basePointer: POINTER })
     expect(result.drift[0]).not.toHaveProperty('basePath')
-    expect(retryDriftLines(result)[0]).toBe(`New drift · ${LABEL} — The design specifies 0 retries. The PR changes the configured value from 0 to 2 in \`${ORDERS}\` at \`/payments/maxRetries\`. The mapping moved from \`${ORDERS}\` at \`${POINTER}\` to \`${ORDERS}\` at \`/payments/maxRetries\`.`)
+    const line = retryDriftLines(result)[0]!
+    expect(line).toBe(`New drift · ${LABEL} — The design specifies 0 retries. The mapping moved from \`${ORDERS}\` at \`${POINTER}\` (value 0) to \`${ORDERS}\` at \`/payments/maxRetries\` (value 2).`)
+    expect(line).not.toContain('The PR changes the configured value')
+    expect(line).not.toContain('the configured value stays')
   })
 
-  it('names both locations when the file moved and only the design changed', () => {
+  it('names both locations when the file moved and only the design changed, again without claiming an edit', () => {
     const base = revision(0, 0, {
       mappings: [{ edge: 'e1', path: 'config/old/orders.json', pointer: POINTER, semantics: 'retries-after-initial', label: LABEL }],
       files: { 'config/old/orders.json': { payments: { retries: 0 } } },
@@ -108,7 +111,11 @@ describe('retry drift between a confirmed design and repository configuration', 
     expect(statuses(result)).toEqual(['new'])
     expect(result.drift[0]?.basePath).toBe('config/old/orders.json')
     expect(result.drift[0]).not.toHaveProperty('basePointer')
-    expect(retryDriftLines(result)[0]).toBe(`New drift · ${LABEL} — The design specifies 1 retry. The PR changes the design from 0 retries to 1 retry; the configured value stays 0 in \`${ORDERS}\` at \`${POINTER}\`. The mapping moved from \`config/old/orders.json\` at \`${POINTER}\` to \`${ORDERS}\` at \`${POINTER}\`.`)
+    const line = retryDriftLines(result)[0]!
+    expect(line).toBe(`New drift · ${LABEL} — The design specifies 1 retry. The mapping moved from \`config/old/orders.json\` at \`${POINTER}\` (value 0) to \`${ORDERS}\` at \`${POINTER}\` (value 0).`)
+    expect(line).not.toContain('The PR changes the configured value')
+    expect(line).not.toContain('The PR changes the design')
+    expect(line).not.toContain('the configured value stays')
   })
 
   it('renders untrusted text on one line, so labels and pointers cannot forge reviewer lines', () => {
