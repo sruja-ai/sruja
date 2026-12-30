@@ -21,13 +21,13 @@ import { choicesOf } from '../state/fileChoices.ts'
 import { AccountPage } from './AccountMenu.tsx'
 import { FileLinks } from './FileLinks.tsx'
 import { lazyPart } from './lazyPart.ts'
-import { HelpSheet } from './HelpSheet.tsx'
 import { ChallengeList } from './ChallengeList.tsx'
 import { Popover } from './Popover.tsx'
 import { carryOut, moreItems } from './more.ts'
 import { usePopover } from './popover.ts'
 
 const OpenRouter = import.meta.env.MODE === 'standalone' ? null : lazyPart(() => import('./OpenRouterAsk.tsx').then(part => ({ default: part.OpenRouterAsk })))
+const HelpSheet = lazyPart(() => import('./HelpSheet.tsx').then(part => ({ default: part.HelpSheet })))
 const PrivateContext = lazyPart(() => import('./PrivateContext.tsx').then(part => ({ default: part.PrivateContext })))
 const CHOOSE = 'Choose context for AI'
 const ASK = 'Ask about this diagram'
@@ -77,7 +77,7 @@ export function MoreMenu() {
           />
         </>
       )}
-      {page === 'shortcuts' && <HelpSheet />}
+      {page === 'shortcuts' && <Suspense fallback={<p role="status">Loading…</p>}><HelpSheet /></Suspense>}
       {page === 'account' && (
         <>
           {back}

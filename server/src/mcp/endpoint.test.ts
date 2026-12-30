@@ -578,3 +578,25 @@ it('binds consent and draft links to the configured self-hosted editor only', as
     expect((await w.call('/mcp/authorize?' + request)).status).toBe(503)
   }
 })
+
+it.each([{ ownershipEpoch: 2 }, { listingId: 'new-listing' }])('ignores preserved reader permissions after %o', async change => {
+  const w = world()
+  await w.publish()
+  await w.call('/s/' + link + '/listing', {}, signed, 'PUT')
+  const { accessRevision } = (await w.call(diagramPath, undefined, signed)).body
+  expect((await w.call('/mcp/delegation', { ...selectedDiagram, enabled: true, accessRevision }, signed)).status).toBe(200)
+  const choices = async () => (await w.call('/mcp/choices', undefined, bob)).body.links
+  expect(await choices()).toHaveLength(1)
+  const doc = w.db.collection('shares').doc(link)
+  await doc.set({ ...(await doc.get()).data?.(), ...change })
+  expect(await choices()).toEqual([])
+  expect((await w.call(diagramPath, undefined, bob)).status).toBe(404)
+})
+
+it('keeps pending code exchange available when registration is rate limited', async () => {
+  const w = world()
+  const { exchange } = await w.pending()
+  w.env.UPLOADS = { limit: async ({ key }) => ({ success: key.startsWith('mcp:token:') }) }
+  expect((await w.register(client)).status).toBe(429)
+  expect((await exchange()).status).toBe(200)
+})

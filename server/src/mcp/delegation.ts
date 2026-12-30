@@ -6,14 +6,14 @@ import { mayRead } from '../accessRules.ts'
 import type { Who } from '../http.ts'
 import type { ShareRecord } from '../records.ts'
 import { matchesTeam, signInIsFresh } from '../routes/reader.ts'
-import { fromData, readJson } from '../shareDocs.ts'
+import { fromData, readerBinding, readJson } from '../shareDocs.ts'
 import { digest, type Context } from './oauth.ts'
 
 export const revision = (record: ShareRecord, rules: Policy) => JSON.stringify([rules.revision, record.ownershipEpoch ?? 0, record.access?.revision ?? ''])
 export const listed = (record: ShareRecord) => !record.personalTeam && !!record.teamDomain && record.listedDomain === record.teamDomain
 function permissions(record: ShareRecord, rules: Policy) {
   const data = fieldsOf(readJson(record.mcpReaders))
-  return data.revision === rules.revision ? fieldsOf(data.diagrams) : {}
+  return data.revision === rules.revision && data.binding === readerBinding(record) ? fieldsOf(data.diagrams) : {}
 }
 export const accessRevision = (record: ShareRecord, rules: Policy) => digest(JSON.stringify([revision(record, rules), record.listingId, record.mcpReaders ?? '']))
 
@@ -46,7 +46,7 @@ export async function delegate(body: Record<string, unknown>, who: Who, { db, at
     const readers = permissions(record, rules)
     if (enabled) readers[diagram] = randomUUID()
     else delete readers[diagram]
-    tx.update(doc, { mcpReaders: Object.keys(readers).length ? JSON.stringify({ revision: rules.revision, diagrams: readers }) : db.deleteField })
+    tx.update(doc, { mcpReaders: Object.keys(readers).length ? JSON.stringify({ revision: rules.revision, binding: readerBinding(record), diagrams: readers }) : db.deleteField })
     return true
   })
 }

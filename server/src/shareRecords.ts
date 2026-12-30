@@ -67,7 +67,7 @@ const CANCELLED = 'cancelledPublishes'
 const CANCELLED_FOR = 24 * 60 * 60 * 1000
 
 /** What a directory search reads. The diagram body is never asked for. */
-const DIRECTORY_FIELDS = ['mcpReaders', 'access', 'ownerUid', 'createdAt', 'mode', 'title', 'teamDomain', 'version', 'publishedAt', 'expiresAt', 'directoryEntry']
+const DIRECTORY_FIELDS = ['mcpReaders', 'ownershipEpoch', 'listingId', 'access', 'ownerUid', 'createdAt', 'mode', 'title', 'teamDomain', 'version', 'publishedAt', 'expiresAt', 'directoryEntry']
 
 export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()): ShareStore {
   // Starts update the shared thread index. Other writes update one thread. Avoid competing

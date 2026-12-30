@@ -36,11 +36,18 @@ export function readJson(text: unknown): unknown {
   }
 }
 
+// Reject stale reader opt-ins even if a previous service version preserved the field.
+export function readerBinding(record: ShareRecord) {
+  return JSON.stringify([record.ownerUid, record.ownershipEpoch ?? 0, record.access?.revision ?? '',
+    record.listingId, record.version ?? 1, record.createdAt.getTime()])
+}
+
 export function listedShareOf(id: string, data: Record<string, unknown>): ListedShare {
-  const { mode, title, teamDomain, version, publishedAt, expiresAt, createdAt, ownerUid, access } = fromData(id, data)
+  const record = fromData(id, data)
+  const { mode, title, teamDomain, version, publishedAt, expiresAt, createdAt, ownerUid, access } = record
   const entry = readJson(data.directoryEntry) as ListedShare['entry'] | null
-  const { revision } = fieldsOf(readJson(data.mcpReaders))
-  return { id, mode, createdAt, ownerUid, access, ...(typeof revision === 'string' && { mcpPolicyRevision: revision }), title: directoryText(title, TITLE_LIMIT), teamDomain, version: version ?? 1, publishedAt, expiresAt, entry: entry ?? directoryEntryOf(null) }
+  const { revision, binding } = fieldsOf(readJson(data.mcpReaders))
+  return { id, mode, createdAt, ownerUid, access, ...(typeof revision === 'string' && binding === readerBinding(record) && { mcpPolicyRevision: revision }), title: directoryText(title, TITLE_LIMIT), teamDomain, version: version ?? 1, publishedAt, expiresAt, entry: entry ?? directoryEntryOf(null) }
 }
 
 /** Marks a version, watcher or channel with the link it is made for, since an id can be used again once its link has stopped. */

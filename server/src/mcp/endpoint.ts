@@ -96,7 +96,9 @@ export async function mcp(request: Request, env: Env, allowed: Allowed, at: numb
   if (request.headers.has('Origin') && allowed?.origin !== origin) return reply(403, null)
   const context = { ...config, at, editor: origin }
   const publicRoute = url.pathname.startsWith('/.well-known/')
-  const bucket = url.pathname === '/mcp/temporary' ? 'temporary' : url.pathname === '/mcp/revoke' ? 'revoke' : url.pathname === '/mcp' ? 'tools' : 'authorization'
+  const bucket = url.pathname === '/mcp' ? 'tools'
+    : ['/mcp/register', '/mcp/token', '/mcp/temporary', '/mcp/revoke'].includes(url.pathname)
+      ? url.pathname.slice('/mcp/'.length) : 'authorization'
   if (!publicRoute && env.UPLOADS && !(await env.UPLOADS.limit({ key: 'mcp:' + bucket + ':' + counted(env.clientAddress(request)) })).success) {
     return reply(429, allowed, { error: 'rate_limit' }, { 'Retry-After': '60' })
   }
