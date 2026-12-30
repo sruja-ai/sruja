@@ -1,4 +1,3 @@
-import { trackVersions } from '../io/localVersions.ts'
 import { parseSaved, watchSaved } from '../io/storage.ts'
 import type { Saved, StoredDiagram } from '../io/storage.ts'
 import { stableText } from '../model/stableText.ts'
@@ -43,7 +42,10 @@ export function noteAuthored(saved: Saved, written: string | null = null, replac
   const foreign = replaced !== null && replaced !== lastWritten
   const previous = foreign ? parseSaved(replaced).saved ?? null : baseline
   if (foreign) noteChangedElsewhere(previous ?? undefined)
-  if (replaced !== null) trackVersions(previous, saved)
+  if (replaced !== null) {
+    // Loaded on the first save. A static import would put the IndexedDB version store in the shared startup chunk.
+    void import('../io/localVersions.ts').then(({ trackVersions }) => trackVersions(previous, saved))
+  }
   lastWritten = written
   baseline = saved
 }
