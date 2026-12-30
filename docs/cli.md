@@ -582,6 +582,16 @@ network requests. Its tools are:
   itself is dropped, so a proposal cannot pass for a person's decision. Values it left exactly
   as the file has them keep the file's evidence. The policies, evidence and decisions are always those of the file. Nothing is written.
 
+When a proposed edit touches an accepted decision, the local preview includes
+`decisionContext.references` with up to 20 pairs of decision ID (`id`) and
+`target` from the base file. For example, rerouting a payment connection includes
+decisions on the connection, its previous and proposed endpoints, their enclosing
+groups and the whole diagram. `decisionContext.omitted` counts additional matches.
+Read `system_context` with the same path and returned `revision` to look up the
+decisions, following `nextOffset` as needed. These references identify constraints
+to review. They do not establish compliance or approval. The preview omits
+`decisionContext` when there are no matches and does not search other files.
+
 ### Propose evidence as an agent
 
 Pass `evidence` to `review_preview`, with or without a `proposal`. It is a list of 1 to 100 entries:
