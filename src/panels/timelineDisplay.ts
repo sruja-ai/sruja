@@ -1,7 +1,9 @@
 import type { Translate } from '../i18n/catalog.ts'
 import type { MessageKey } from '../i18n/messages.en.ts'
-import { formatTimelineDate, parseTimelineDate, sourceLabelOf } from '../io/timeline.ts'
-import type { TimelineDiffResult, TimelineRevision, TimelineTeamStatus } from '../io/timeline.ts'
+import { sameValue } from '../io/designDiff.ts'
+import { NO_STRUCTURAL_CHANGES, diffTimelineRevisions, formatTimelineDate, parseTimelineDate, sourceLabelOf } from '../io/timeline.ts'
+import type { Model } from '../model/types.ts'
+import type { TimelineRevision, TimelineTeamStatus } from '../io/timeline.ts'
 
 export type RevisionDisplay = {
   /** Human label, numbered chronologically when another revision shares the same source and label. */
@@ -120,16 +122,29 @@ export function singleVersionHintKey(state: {
   return 'history.single.unavailable'
 }
 
+/** The parts of a diagram that `restoreEffectText` names on their own, plus the file format version. */
+const REPORTED: ReadonlySet<string> = new Set([
+  'version', 'nodes', 'edges', 'layout', 'edgeLayout', 'comments', 'dismissed', 'dismissalNotes', 'checked',
+  'reviewBaseline', 'enabledRules', 'decisionBindings', 'policyRecords', 'decisions', 'policies', 'flows',
+])
+
+/** A detail that was never set and one that is set to nothing are the same to a person. */
+const settled = (value: unknown): unknown =>
+  value === undefined || value === null || value === '' || (typeof value === 'object' && Object.keys(value).length === 0) ? null : value
+
 /**
- * Concise summary shown inside the restore confirmation, combining the structural/layout/comment/review-record
- * summary with decision and policy changes so nothing a full restore replaces is hidden.
+ * What restoring `snapshot` does to the current copy, in a few words. Compared from the current copy to the snapshot, so
+ * a block added since counts as removed. A difference with no words of its own is reported as "other details".
  */
-export function restoreSummaryText(comparison: TimelineDiffResult | null, t: Translate): string | undefined {
-  if (!comparison) return undefined
-  const extras: string[] = []
-  if (comparison.decisionChanges && comparison.decisionChanges.length > 0) extras.push(t('history.restore.decisionsChanged'))
-  if (comparison.policyChanges.length > 0) extras.push(t('history.restore.policiesChanged'))
-  if (extras.length === 0) return comparison.summaryText
-  const base = comparison.summaryText === 'No structural changes between these revisions.' ? '' : comparison.summaryText
-  return [base, ...extras].filter(Boolean).join(', ')
+export function restoreEffectText(current: Model, snapshot: Model, t: Translate): string {
+  const comparison = diffTimelineRevisions(current, snapshot, current)
+  const differs = (key: keyof Model) => !sameValue(settled(current[key]), settled(snapshot[key]))
+  const parts = comparison.summaryText === NO_STRUCTURAL_CHANGES ? [] : [comparison.summaryText]
+  if (differs('flows')) parts.push(t('history.restore.flowsChanged'))
+  if (differs('decisions')) parts.push(t('history.restore.decisionsChanged'))
+  if (differs('policies')) parts.push(t('history.restore.policiesChanged'))
+  const keys = [...new Set([...Object.keys(current), ...Object.keys(snapshot)])] as (keyof Model)[]
+  const unnamed = keys.filter((key) => (parts.length === 0 || !REPORTED.has(String(key))) && differs(key))
+  if (unnamed.length > 0) parts.push(t('history.restore.otherChanged'))
+  return parts.length > 0 ? parts.join(', ') : t('history.restore.nothingChanges')
 }

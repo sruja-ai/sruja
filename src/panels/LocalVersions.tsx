@@ -5,6 +5,7 @@ import { saveVersion } from '../io/localVersions.ts'
 import type { TimelineRevision } from '../io/timeline.ts'
 import type { Model } from '../model/types.ts'
 import { restoreVersion, RestoreWriteError } from '../state/restoreVersion.ts'
+import { restoreEffectText } from './timelineDisplay.ts'
 import { revision } from './useLocalVersions.ts'
 
 export function NameVersion({ id, model, saved }: {
@@ -60,9 +61,8 @@ export function NameVersion({ id, model, saved }: {
   )
 }
 
-export function RestoreVersion({ id, model, snapshot, label, fromLabel, toLabel, changeSummary }: {
+export function RestoreVersion({ id, model, snapshot, label }: {
   id: string; model: Model; snapshot: Model; label: string
-  fromLabel?: string; toLabel?: string; changeSummary?: string
 }) {
   const t = useT()
   const attempt = useRef<AbortController | null>(null)
@@ -83,10 +83,8 @@ export function RestoreVersion({ id, model, snapshot, label, fromLabel, toLabel,
   return (
     <div className="timeline__notice">
       <p>{t('history.restore.confirmTitle', { label })}</p>
-      {fromLabel && toLabel && (
-        <p className="timeline__pair">{t('history.restore.comparing', { from: fromLabel, to: toLabel })}</p>
-      )}
-      {changeSummary && <p className="timeline__restore-summary">{changeSummary}</p>}
+      <p className="timeline__pair">{t('history.restore.effect')}</p>
+      <p className="timeline__restore-summary">{restoreEffectText(model, snapshot, t)}</p>
       <p>{t('history.restore.note')}</p>
       {error && <p role="alert">{error.message}</p>}
       <div className="timeline__actions">

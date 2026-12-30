@@ -220,6 +220,9 @@ export function isConfirmedEmptyHistory(
   return !state.legacyCheckedWithoutBaseline && !state.baselineSnapshotUnavailable
 }
 
+/** The summary of a comparison that found nothing it reports. */
+export const NO_STRUCTURAL_CHANGES = 'No structural changes between these revisions.'
+
 /**
  * Compares two revision models and links recorded decisions whose targets changed or apply to the
  * whole diagram. Pure; never infers architectural events that are not present in either revision.
@@ -321,7 +324,7 @@ export function diffTimelineRevisions(
     !sameValue(before.policyRecords ?? null, after.policyRecords ?? null)
   )
   if (reviewRecordsChanged) parts.push('Review records changed')
-  const summaryText = parts.length === 0 ? 'No structural changes between these revisions.' : parts.join(', ')
+  const summaryText = parts.length === 0 ? NO_STRUCTURAL_CHANGES : parts.join(', ')
 
   const changedIds = new Set(items.map((item) => item.id))
   const currentIds = new Set([

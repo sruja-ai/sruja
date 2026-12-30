@@ -18,7 +18,7 @@ import { originOf } from '../state/teamLinks.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { loadTeamVersionList, loadTeamVersionSnapshots, openTeamRevision, returnFromTimeline, selectTimelineEndpoint } from './timelineActions.ts'
-import { buildRevisionDisplays, editRouteMessageKey, restoreSummaryText, singleVersionHintKey } from './timelineDisplay.ts'
+import { buildRevisionDisplays, editRouteMessageKey, singleVersionHintKey } from './timelineDisplay.ts'
 import { DiagramProposal } from './ProposedChange.tsx'
 import { TimelineDiffPanel } from './TimelineDiffPanel.tsx'
 import { TimelineRevisionList } from './TimelineRevisionList.tsx'
@@ -314,9 +314,6 @@ function TimelineContent() {
                 model={model}
                 snapshot={snapshot}
                 label={candidateDisplay?.withDate ?? candidate.label}
-                fromLabel={fromDisplay?.accessibleName ?? fromRevision?.label}
-                toLabel={toDisplay?.accessibleName ?? toRevision?.label}
-                changeSummary={restoreSummaryText(comparison, t)}
               />
             )}
             {candidate && snapshot && editable && hasProposalChanges && (

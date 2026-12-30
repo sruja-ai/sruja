@@ -7,7 +7,7 @@ import { createInitialState, useDiagram } from '../state/store.ts'
 import { createDiagramsState, useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
 import { model, node } from '../testing/fixtures.ts'
-import { buildRevisionDisplays, editRouteMessageKey, restoreSummaryText, singleVersionHintKey } from './timelineDisplay.ts'
+import { buildRevisionDisplays, editRouteMessageKey, restoreEffectText, singleVersionHintKey } from './timelineDisplay.ts'
 import { RestoreVersion } from './LocalVersions.tsx'
 import { TimelineRevisionList } from './TimelineRevisionList.tsx'
 
@@ -164,19 +164,36 @@ describe('timelineDisplay (#983 and #984)', () => {
     expect(text).not.toContain('Choose two available versions to compare them.')
   })
 
-  it('includes decision and policy changes in restoreSummaryText without losing layout or review flags', () => {
-    const baseComparison = {
-      diff: { blocksAdded: [], blocksRemoved: [], blocksRenamed: [], connectionsAdded: [], connectionsRemoved: [], connectionsChanged: [], diagramsBeneathAdded: [], blocksChanged: [], linkedSystemsChanged: [], commentsAdded: [], commentsRemoved: [], commentsChanged: [], flowsAdded: [], flowsRemoved: [], flowsChanged: [] },
-      items: [],
-      counts: { added: 0, removed: 0, renamed: 0, changed: 0 },
-      summaryText: 'No structural changes between these revisions.',
-      decisions: [],
-      decisionChanges: [{ kind: 'Added' as const, targetName: 'Service', decision: { id: 'd1', target: 'svc1', statement: 'Use queue', status: 'accepted' as const }, changed: [] }],
-      policyChanges: ['policy Data 1 applied'],
-    }
-    expect(restoreSummaryText(baseComparison, en)).toBe('Decisions changed, Policies changed')
-    expect(restoreSummaryText({ ...baseComparison, summaryText: 'Layout changed, Comments changed' }, en))
-      .toBe('Layout changed, Comments changed, Decisions changed, Policies changed')
+  it('says what restoring does to the current copy, so a block added since is one it removes', () => {
+    const saved = model([node('a', 'service')])
+    const now = model([node('a', 'service'), node('b', 'cache'), node('c', 'database')])
+    expect(restoreEffectText(now, saved, en)).toBe('2 removed')
+    expect(restoreEffectText(saved, now, en)).toBe('2 added')
+  })
+
+  it.each([
+    ['a decision', { decisions: [{ id: 'd1', target: 'a', statement: 'Use queue', status: 'accepted' as const }] }, 'Decisions changed', 'Cambiaron las decisiones'],
+    ['a flow', { flows: [{ id: 'f1', name: 'Pay', steps: [] }] }, 'Flows changed', 'Cambiaron los flujos'],
+    ['the challenge', { challenge: 'Handle a sale' }, 'Other details changed', 'Cambiaron otros detalles'],
+    ['a layer', { layers: [{ id: 'l1', name: 'Edge' }] }, 'Other details changed', 'Cambiaron otros detalles'],
+  ])('never hides that a restore replaces %s', (_case, extra, english, spanish) => {
+    const saved = model([node('a', 'service')])
+    const now = { ...saved, ...extra } as typeof saved
+    expect(restoreEffectText(now, saved, en)).toBe(english)
+    expect(restoreEffectText(now, saved, es)).toBe(spanish)
+  })
+
+  it('does not report a detail that is only unset in one copy and empty in the other', () => {
+    const saved = model([node('a', 'service')])
+    expect(restoreEffectText({ ...model([node('b', 'service')]), flows: [], challenge: '' }, saved, en)).not.toMatch(/Flows|Other/)
+  })
+
+  it('says so when the version already matches the current copy', () => {
+    const saved = model([node('a', 'service')])
+    expect(restoreEffectText(saved, { ...saved, flows: [] }, en)).toBe('Nothing. It matches this version.')
+  })
+
+  it('offers the restore from its own button', () => {
     expect(renderToStaticMarkup(
       <RestoreVersion id="d1" model={model([node('a', 'service')])} snapshot={model([node('b', 'service')])} label="Checkpoint (#2)" />,
     )).toContain('Restore this version')
