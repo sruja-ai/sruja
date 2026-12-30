@@ -41,6 +41,9 @@ describe('connection setup', () => {
     })
     expect(stepsFor('Ollama via OpenCode 2', endpoint).map(s => s.value)).toContain('ollama launch opencode')
     expect(stepsFor('Codex', endpoint).map(s => s.value)).toEqual(['codex mcp add sruja --url ' + endpoint, 'codex mcp login sruja'])
-    expect(stepsFor('Claude Code', endpoint)[0]!.value).toBe('claude mcp add --transport http sruja ' + endpoint)
+    expect(stepsFor('Claude Code', endpoint).map(s => s.value)).toEqual([
+      'claude mcp add --transport http sruja ' + endpoint, 'claude mcp login sruja',
+    ])
+    expect(stepsFor('Claude Code')).toHaveLength(1)
   })
 })

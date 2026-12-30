@@ -73,7 +73,7 @@ claude mcp add --transport http sruja <MCP_URL>
 claude mcp add --transport stdio sruja -- sruja mcp --project /path/to/project
 ```
 
-Run `/mcp` inside Claude Code to inspect status and complete OAuth for a remote server. Pass `-s user` for global scope or `-s project` for `.mcp.json` (the default is `local`).
+When ready, run `claude mcp login sruja` in the same project. Keep the terminal open and approve the new browser request promptly. If localhost refuses the connection, repeat the login command and use only the new tab. You can also use `/mcp` inside Claude Code. Pass `-s user` for global scope or `-s project` for `.mcp.json` (the default is `local`).
 
 ## OpenCode 2 (including Ollama)
 
