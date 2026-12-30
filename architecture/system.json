@@ -17,7 +17,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "README.md#what-is-sruja, README.md#who-is-it-for, src/panels/SingleChangeReview.tsx:65",
+                "tool": "README.md#getting-started, src/rules/shown.ts",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -33,7 +33,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "README.md#getting-started, README.md#who-is-it-for, src/state/diagramShare.ts:247, src/state/diagramShare.ts:252, src/panels/AgentLinkBar.tsx:90",
+                "tool": "src/state/diagrams.ts:561, src/rules/shown.ts, src/state/diagramShare.ts:247",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -49,7 +49,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/src/main.ts:118, server/src/main.ts:128, server/README.md:8, server/src/session.ts:18",
+                "tool": "server/src/main.ts:157, server/src/main.ts:166, server/src/routes/team.ts, server/src/routes/share.ts",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -64,7 +64,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Claude",
-                "tool": "public/privacy.html, server/src/session.ts",
+                "tool": "src/io/confirmSignIn.ts:134, server/src/firebaseSession.ts:69",
                 "at": "2026-12-27T18:00:00.000Z"
               }
             }
@@ -79,7 +79,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/README.md:8, server/src/main.ts:67",
+                "tool": "server/src/main.ts:96, server/src/routes/share.ts:105",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -91,18 +91,18 @@
             "props": {
               "backups": true
             },
-            "notes": "Versions that teammates can review. They are kept in Firestore and backed up daily; each backup is kept for 7 days.",
+            "notes": "Firestore stores team versions for review. If no backup schedule exists, setup creates daily backups with seven-day retention. Check the active schedule and restore history separately.",
             "evidence": {
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/README.md:9, server/src/main.ts:75",
+                "tool": "server/src/main.ts:76, server/src/routes/team.ts:85",
                 "at": "2026-12-27T16:19:40.452Z"
               },
               "backups": {
                 "origin": "inferred",
                 "actor": "Claude",
-                "tool": "docs/sharing-deploy.md",
+                "tool": "server/infra/setup.sh:106, docs/sharing-deploy.md#restore-team-links-from-a-backup",
                 "at": "2026-12-27T18:00:00.000Z"
               }
             }
@@ -112,12 +112,12 @@
             "type": "externalSystem",
             "name": "Messages",
             "props": {},
-            "notes": "Google SMTP sends an email when a sign-in is added. Slack and Teams review notices are optional.",
+            "notes": "When configured, the service emails sign-in notices through Google SMTP and can send Slack review notices. The server entry point provides no Teams client.",
             "evidence": {
               "": {
                 "origin": "inferred",
                 "actor": "Claude",
-                "tool": "server/src/signInNotice.ts, server/README.md",
+                "tool": "server/src/main.ts:63, server/src/mailer.ts:17, server/src/signInNotice.ts, server/src/main.ts:126",
                 "at": "2026-12-27T18:00:00.000Z"
               }
             }
@@ -132,7 +132,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "README.md#google-drive",
+                "tool": "src/io/files/googleDrive.ts",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -142,12 +142,12 @@
             "type": "externalSystem",
             "name": "Sentry & Umami",
             "props": {},
-            "notes": "Crash reports and cookieless visit counts from the hosted app. Sentry receives the crashes and Umami counts the visits.",
+            "notes": "The hosted app can send crash reports to Sentry and count visits with Umami.",
             "evidence": {
               "": {
                 "origin": "inferred",
                 "actor": "Claude",
-                "tool": "public/privacy.html, src/io/errorReport.ts",
+                "tool": "src/io/errorReport.ts:56, index.html:274",
                 "at": "2026-12-27T18:00:00.000Z"
               }
             }
@@ -162,7 +162,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/mcp/linkTools.ts:20, src/mcp/setup.ts, server/src/mcp/endpoint.ts, server/src/mcp/oauth.ts",
+                "tool": "cli/src/mcp/tools.ts, src/panels/AgentLinkBar.tsx:38, src/mcp/setup.ts, server/src/mcp/diagrams.ts:53",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -178,7 +178,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/run.ts:46, cli/src/run.ts:267, cli/src/mcp/linkTools.ts:201",
+                "tool": "cli/src/run.ts:152, cli/src/run.ts:337, cli/src/mcp/linkTools.ts:154",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -203,7 +203,7 @@
             "type": "externalSystem",
             "name": "Hosted AI provider",
             "props": {},
-            "notes": "Optional Anthropic or OpenAI inference. Only the approved prompt and selected context leave the service. Operator credentials, audience policy and daily limits are required.",
+            "notes": "For an optional hosted answer or draft, the service sends a system prompt, the question and selected context to Anthropic or OpenAI. Operator credentials, audience policy and daily limits are required.",
             "evidence": {
               "": {
                 "origin": "inferred",
@@ -226,7 +226,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "README.md#getting-started, server/README.md:8, src/panels/AgentLinkBar.tsx:37",
+                "tool": "README.md#getting-started, src/state/store.ts",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -250,7 +250,7 @@
               "timeoutMs": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "src/io/share.ts:59, src/io/shareRequest.ts:101",
+                "tool": "src/io/share.ts:66, src/io/shareRequest.ts:101",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -282,7 +282,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/src/firebaseSession.ts:60, server/src/firebaseSession.ts:95, server/src/firebaseSession.ts:115",
+                "tool": "server/src/firebaseSession.ts:69, server/src/firebaseSession.ts:105",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -314,7 +314,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/README.md:9",
+                "tool": "server/src/routes/team.ts:85, server/src/main.ts:76",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -330,7 +330,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/README.md:61, server/README.md:103",
+                "tool": "server/src/main.ts:63, server/src/main.ts:121, server/src/main.ts:126",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -346,7 +346,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "README.md#google-drive",
+                "tool": "src/io/files/googleDrive.ts:85, src/io/files/googleDrive.ts:116",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -362,7 +362,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "src/io/errorReport.ts:56",
+                "tool": "src/io/errorReport.ts:90, index.html:274",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -402,7 +402,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/mcp/linkTools.ts:203, cli/src/mcp/linkTools.ts:150, cli/src/link/session.ts:224",
+                "tool": "cli/src/mcp/linkTools.ts:138, cli/src/link/session.ts:233",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -418,7 +418,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/link/serveLink.ts:189, src/state/agentLink.ts:90, src/panels/AgentLinkBar.tsx:54",
+                "tool": "cli/src/link/serveLink.ts:210, src/state/agentLink.ts:106, src/panels/AgentLinkBar.tsx:38",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -741,7 +741,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "src/state/diagrams.ts:94, src/state/diagrams.ts:1071, README.md#getting-started",
+                "tool": "src/state/store.ts, src/state/diagrams.ts:94",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -756,7 +756,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "src/state/diagrams.ts:35, README.md#who-is-it-for",
+                "tool": "src/state/diagrams.ts:561",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -771,7 +771,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "README.md#getting-started",
+                "tool": "src/rules/shown.ts",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -801,7 +801,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "src/io/confirmSignIn.ts:100, src/io/confirmSignIn.ts:147, src/io/confirmSignIn.ts:161",
+                "tool": "src/io/confirmSignIn.ts:141, src/io/confirmSignIn.ts:147, src/io/confirmSignIn.ts:161",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -849,7 +849,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "src/state/diagrams.ts:35, README.md#who-is-it-for",
+                "tool": "src/state/diagrams.ts:561",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -865,7 +865,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "README.md#getting-started",
+                "tool": "src/state/store.ts:179, src/rules/shown.ts",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -897,7 +897,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "src/state/diagramShare.ts:103",
+                "tool": "src/state/diagramShare.ts:76, src/io/confirmSignIn.ts:147",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -913,7 +913,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "src/panels/AgentLinkBar.tsx:90",
+                "tool": "src/panels/SingleChangeReview.tsx, src/panels/AgentLinkBar.tsx:92",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1009,7 +1009,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/src/main.ts:118, server/src/main.ts:128",
+                "tool": "server/src/main.ts:157, server/src/main.ts:166",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1024,7 +1024,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/src/routes/session.ts:189, server/src/session.ts:102, server/src/session.ts:129",
+                "tool": "server/src/routes/session.ts:197, server/src/session.ts, server/src/firebaseSession.ts:125",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1039,7 +1039,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/src/service.ts:137, server/src/service.ts:165, server/src/service.ts:191, server/src/service.ts:194",
+                "tool": "server/src/service.ts:161, server/src/service.ts:193, server/src/service.ts:219, server/src/service.ts:222",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1069,7 +1069,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/src/main.ts:75, server/README.md:9",
+                "tool": "server/src/main.ts:76, server/src/routes/team.ts:85",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1079,12 +1079,12 @@
             "type": "component",
             "name": "Team reviews",
             "props": {},
-            "notes": "Review requests require the review feature to be enabled. Private Slack messages require setup.",
+            "notes": "Creating review requests requires review writes to be enabled. Private Slack messages require separate setup.",
             "evidence": {
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/src/service.ts:165, server/src/main.ts:80, server/README.md:530",
+                "tool": "server/src/routes/review.ts:35, server/src/main.ts:113, server/src/main.ts:121",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1102,7 +1102,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/src/main.ts:119",
+                "tool": "server/src/main.ts:157",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1118,7 +1118,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/src/main.ts:128",
+                "tool": "server/src/main.ts:166",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1134,7 +1134,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/src/service.ts:194",
+                "tool": "server/src/service.ts:222",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1150,7 +1150,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/src/service.ts:137",
+                "tool": "server/src/service.ts:161",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1166,7 +1166,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/src/service.ts:165",
+                "tool": "server/src/service.ts:193",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1240,7 +1240,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/run.ts:46, cli/src/run.ts:316",
+                "tool": "cli/src/run.ts:114, cli/src/run.ts:120",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1250,12 +1250,12 @@
             "type": "component",
             "name": "File review",
             "props": {},
-            "notes": "Reads a single drawing and runs its review rules.",
+            "notes": "Runs review rules on each diagram in a file. MCP review previews take one diagram at a time.",
             "evidence": {
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/review.ts:35, cli/src/review.ts:79",
+                "tool": "cli/src/review.ts:73, cli/src/review.ts:101",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1285,7 +1285,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/link/linkHost.ts:37, cli/src/link/serveLink.ts:17",
+                "tool": "cli/src/link/linkHost.ts:41, cli/src/link/serveLink.ts:140",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1300,7 +1300,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/link/session.ts:224, cli/src/link/session.ts:232",
+                "tool": "cli/src/link/session.ts:233, cli/src/link/session.ts:241",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1315,7 +1315,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/mcp/linkTools.ts:147, cli/src/mcp/linkTools.ts:164",
+                "tool": "cli/src/mcp/linkTools.ts:128, cli/src/mcp/linkTools.ts:135, cli/src/mcp/suggestionCheck.ts",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1333,7 +1333,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/run.ts:125",
+                "tool": "cli/src/run.ts:152",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1349,7 +1349,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/run.ts:316",
+                "tool": "cli/src/run.ts:342",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1365,7 +1365,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/mcp/linkTools.ts:201",
+                "tool": "cli/src/mcp/linkTools.ts:154",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1381,7 +1381,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/mcp/linkTools.ts:210",
+                "tool": "cli/src/mcp/linkTools.ts:135",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1397,7 +1397,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/link/session.ts:228",
+                "tool": "cli/src/mcp/linkTools.ts:138, cli/src/link/session.ts:233",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1413,7 +1413,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/link/serveLink.ts:189",
+                "tool": "cli/src/link/serveLink.ts:210, src/state/agentLink.ts:106",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
