@@ -1,10 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { askShareService } from '../io/share.ts'
 import { PersonCheck } from '../panels/PersonCheck.tsx'
 import { activeTemporarySession, startTemporarySession, stopTemporarySession, temporaryStatus } from './temporary.ts'
 import type { Approval } from './request.ts'
 
-export function TemporaryAccess({ approval, lock, secondary = false }: { secondary?: boolean; approval: Approval | null; lock?: (busy: boolean) => void }) {
+type TemporaryAccessProps = {
+  approval: Approval | null
+  secondary?: boolean
+  lock?: (busy: boolean) => void
+  /** Told when a person check starts and ends, so that no other choice is offered during it. */
+  onChecking?: (checking: boolean) => void
+}
+
+export function TemporaryAccess({ approval, lock, onChecking, secondary = false }: TemporaryAccessProps) {
   const [session, setSession] = useState(activeTemporarySession)
   const [phase, setPhase] = useState<'checking' | 'pending' | 'connected' | 'unknown'>('checking')
   const [retry, setRetry] = useState(0)
@@ -13,7 +21,8 @@ export function TemporaryAccess({ approval, lock, secondary = false }: { seconda
   const [asked, setAsked] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const starting = useRef(false)
+  // True from the Allow click until it is used or withdrawn. A person check answers later, and connects only while it is true.
+  const consent = useRef(false)
   const [expanded, setExpanded] = useState(false)
   const scope = approval && new URLSearchParams(approval.request).get('scope')
   const read = !scope || scope.split(' ').includes('diagram:read')
@@ -22,6 +31,8 @@ export function TemporaryAccess({ approval, lock, secondary = false }: { seconda
     const sync = () => {
       const next = activeTemporarySession()
       if (next?.key === session?.key) return
+      consent.current = false
+      setAsked(false)
       setPhase('checking')
       setExpired(false)
       setSession(next)
@@ -73,16 +84,25 @@ export function TemporaryAccess({ approval, lock, secondary = false }: { seconda
     } catch { setError('Could not end the session. Try again.') }
     finally { setBusy(false) }
   }
+  const withdraw = () => {
+    consent.current = false
+    if (!busy) setAsked(false)
+  }
+  useLayoutEffect(() => () => { consent.current = false }, [])
+  const checking = asked && !session
+  useLayoutEffect(() => {
+    onChecking?.(checking)
+    return () => onChecking?.(false)
+  }, [checking, onChecking])
   // Stable, because the check starts again when its callback changes.
   const start = useCallback(async (proof: string | null) => {
-    if (!approval || !proof || starting.current) return
-    starting.current = true
+    if (!approval || !proof || !consent.current) return
+    consent.current = false
     lock?.(true)
     setBusy(true)
     try {
       window.location.replace(await startTemporarySession(approval, proof, { checkout: read, shipping: read, drafts: create }))
     } catch {
-      starting.current = false
       lock?.(false)
       setAsked(false)
       setBusy(false)
@@ -110,12 +130,12 @@ export function TemporaryAccess({ approval, lock, secondary = false }: { seconda
     {asked ? <>
       <p role="status">{busy ? 'Connecting…' : 'Checking that you are a person…'}</p>
       <PersonCheck site={site} action="mcp_temporary" onProof={start} askAgain={0} />
-      {!busy && <button className="button" onClick={() => setAsked(false)}>Cancel</button>}
-    </> : <button className={secondary ? 'button' : 'button button--primary'} onClick={() => { setAsked(true); setExpanded(true); setError('') }}>Allow and try with samples</button>}
+      {!busy && <button className="button" onClick={withdraw}>Cancel</button>}
+    </> : <button className={secondary ? 'button' : 'button button--primary'} onClick={() => { consent.current = true; setAsked(true); setExpanded(true); setError('') }}>Allow and try with samples</button>}
     {error && <p role="alert">{error}</p>}
   </>
   return <section>
-    {secondary ? <details className="mcp-terms" open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}><summary>Use samples instead</summary>{offer}</details>
+    {secondary ? <details className="mcp-terms" open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}><summary onClick={withdraw}>Use samples instead</summary>{offer}</details>
       : <><h2>Try it with samples</h2>{offer}</>}
   </section>
 }

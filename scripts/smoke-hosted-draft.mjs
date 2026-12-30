@@ -36,6 +36,29 @@ const proposal = {
   checks: [{ blockType: 'queue', incoming: 'sends', question: 'Can a duplicate receipt be delivered?', why: 'The publisher may retry.' }],
   connections: [{ from: 'api', to: 'queue', interaction: 'sends', label: 'Send receipt' }],
 }
+/** Opens a consent page whose person check answers only when told to, even after it was taken off the page. */
+const openPendingCheck = async (context, state) => {
+  const page = await context.newPage()
+  const sessions = []
+  page.on('request', request => { if (request.method() === 'POST' && request.url().startsWith(issuer + '/mcp/temporary')) sessions.push(request.url()) })
+  await page.route('https://challenges.cloudflare.com/**', route => route.fulfill({
+    contentType: 'application/javascript', body: 'window.proofs=[];window.turnstile={render(el,o){window.proofs.push(()=>o.callback("test"));return "id"},remove(){}}',
+  }))
+  await page.clock.install()
+  await page.goto(url + '/?mcp=1#' + new URLSearchParams({ ...Object.fromEntries(params), state }))
+  const start = async () => {
+    const before = await page.evaluate(() => window.proofs?.length ?? 0)
+    await page.getByText('Allow and try with samples').click()
+    await page.waitForFunction(count => window.proofs?.length > count, before)
+  }
+  const answersAreIgnored = async () => {
+    await page.evaluate(() => window.proofs.forEach(prove => prove()))
+    await page.evaluate(() => new Promise(done => { const { port1, port2 } = new MessageChannel(); port1.onmessage = done; port2.postMessage(0) }))
+    assert.deepEqual(sessions, [])
+    assert.match(page.url(), /mcp=1/)
+  }
+  return { page, start, answersAreIgnored }
+}
 const original = globalThis.fetch
 try {
   globalThis.fetch = async address => {
@@ -68,25 +91,21 @@ try {
     await stale.getByText('Allow and try with samples').waitFor()
     await stale.clock.fastForward(91000)
     await stale.getByText('Is your tool still waiting for this request?').waitFor()
-    // A person check that finishes behind the notice must not connect.
-    const checking = await context.newPage()
-    await checking.clock.install()
-    await checking.route('https://challenges.cloudflare.com/turnstile/v0/api.js*', route => route.fulfill({
-      contentType: 'application/javascript', body: 'window.turnstile={render(el,o){window.prove=()=>o.callback("test");return "id"},remove(){window.prove=()=>{}}}',
-    }))
-    await checking.goto(url + '/?mcp=1#' + new URLSearchParams({ ...Object.fromEntries(params), state: 'paused' }))
-    await checking.getByText('Allow and try with samples').click()
-    await checking.waitForFunction(() => window.prove)
-    await checking.getByText('Cancel', { exact: true }).click()
-    await checking.getByText('Allow and try with samples').click()
-    await checking.getByText('Checking that you are a person…').waitFor()
-    await checking.clock.fastForward(91000)
-    await checking.getByText('Is your tool still waiting for this request?').waitFor()
-    await checking.evaluate(() => window.prove())
-    await checking.getByText('My tool is still waiting').click()
-    await checking.getByText('Allow and try with samples').waitFor()
-    assert.match(checking.url(), /mcp=1/)
-    await checking.close()
+    // A person check that answers after a pause, Cancel or Deny must not connect.
+    const checking = await openPendingCheck(context, 'pending')
+    await checking.start()
+    await checking.page.getByText('Cancel', { exact: true }).click()
+    await checking.answersAreIgnored()
+    await checking.start()
+    await checking.page.clock.fastForward(91000)
+    await checking.page.getByText('Is your tool still waiting for this request?').waitFor()
+    await checking.answersAreIgnored()
+    await checking.page.getByText('My tool is still waiting').click()
+    await checking.start()
+    await checking.page.getByText('Deny', { exact: true }).click()
+    await checking.page.getByText('Request denied').waitFor()
+    await checking.answersAreIgnored()
+    await checking.page.close()
     assert.equal(await stale.getByText('Allow and try with samples').isVisible(), false)
     await stale.getByText('My tool is still waiting').click()
     await stale.getByText('Allow and try with samples').click()
@@ -233,6 +252,19 @@ async function checkChanges(context, width) {
   await page.getByText('Allow all current readers to connect this version').click()
   await page.getByText('Readers can now connect this diagram.').waitFor()
   user.uid = owner
+  // Closing the samples ends their person check, so it cannot replace a choice made below it.
+  await page.evaluate(() => localStorage.clear())
+  const samples = await openPendingCheck(context, 'samples')
+  await samples.page.getByText('Use samples instead').click()
+  await samples.start()
+  assert.equal(await samples.page.locator('#allow-drafts').isVisible(), false)
+  // Answer inside the closing click, before the page has redrawn.
+  await samples.page.evaluate(() => window.addEventListener('click', () => window.proofs.forEach(prove => prove()), { once: true }))
+  await samples.page.getByText('Use samples instead').click()
+  await samples.page.getByText('Checking that you are a person…').waitFor({ state: 'detached' })
+  await samples.page.locator('#allow-drafts').check()
+  await samples.answersAreIgnored()
+  await samples.page.close()
   await page.goto(url + '/?mcp=1&connect=1#' + params)
   await page.locator('#allow-drafts').check()
   const draftsOnly = page.getByText('No diagram is selected.')
@@ -243,6 +275,11 @@ async function checkChanges(context, width) {
   const decision = page.getByRole('checkbox', { name: /Avoid synchronous/ })
   assert.equal(await decision.isChecked(), false)
   await decision.check()
+  await page.getByText('Add related diagram').click()
+  // Closing More options drops the unfinished diagram, which would otherwise keep Allow off.
+  await page.getByText('More options').click()
+  await page.getByRole('button', { name: 'Allow reading and drafts · 1 decision' }).and(page.locator(':enabled')).waitFor()
+  await page.getByText('More options').click()
   await page.getByText('Add related diagram').click()
   await page.locator('#mcp-related-link').selectOption(partner)
   await page.locator('#mcp-related-diagram').selectOption('0')

@@ -3,7 +3,7 @@ import { Decisions, LinkOptions, ReaderAccess, RelatedDiagrams } from './Diagram
 import { WorkspacePolicy } from './WorkspacePolicy.tsx'
 import { TemporaryAccess } from './TemporaryAccess.tsx'
 import { PrivateDraft, TemporaryDraft, SampleDraft, type OpenDraft } from './DraftPreview.tsx'
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { firebaseAuth, ownerOf, type AuthApi, type SignedIn } from '../io/firebaseAuth.ts'
 import { sharingOn } from '../io/shareRequest.ts'
 import { SignInButtons } from '../panels/SignInButtons.tsx'
@@ -30,7 +30,7 @@ function LocalRequest({ children, busy, onPause }: { children: ReactNode; busy: 
     }
   }, [checked])
   const waiting = paused && !busy
-  useEffect(() => { if (waiting) onPause() }, [waiting, onPause])
+  useLayoutEffect(() => { if (waiting) onPause() }, [waiting, onPause])
   return <>
     {waiting ? <section role="alert">
       <h2>Is your tool still waiting for this request?</h2>
@@ -216,7 +216,7 @@ function Account({ user, auth, approval, deny, lock }: AccountProps) {
                   </label>}
                   {selected && <p role="status"><strong><bdi>{selected.name}</bdi></strong> · {selected.blocks} blocks · {selected.connections} connections</p>}
                   {selected && snapshot.proposalsAllowed === false && <p>Team policy · Read only</p>}
-                  {selected && <details className="mcp-terms">
+                  {selected && <details className="mcp-terms" onToggle={event => { if (!event.currentTarget.open) setAdding(false) }}>
                     <summary>More options</summary>
                     <Decisions selection={{ snapshot, diagram, decisionKeys }} count={count} disabled={busy || signingOut} change={setDecisionKeys} />
                     <RelatedDiagrams access={{ api, links: choices.links, disabled: busy || signingOut }}
@@ -271,17 +271,18 @@ function Session({ user, auth, approval, deny, lock }: Omit<AccountProps, 'user'
 function Controls({ approval, deny }: Pick<AccountProps, 'approval' | 'deny'>) {
   const [temporaryBusy, setTemporaryBusy] = useState(false)
   const [accountBusy, setAccountBusy] = useState(false)
+  const [checking, setChecking] = useState(false)
   // A person check left running behind the pause notice would connect without asking, so a pause restarts the samples.
   const [pauses, setPauses] = useState(0)
   const restartSamples = useCallback(() => setPauses(count => count + 1), [])
   const auth = firebaseAuth()
   const [user, setUser] = useState(() => auth.current())
   useEffect(() => auth.available ? auth.whenChanged(setUser) : undefined, [auth])
-  const samples = !accountBusy && <TemporaryAccess key={'samples ' + pauses + (approval?.request ?? '')} approval={approval} lock={setTemporaryBusy} secondary={!!user} />
-  const account = !temporaryBusy && auth.available && <Session key="account" user={user} auth={auth} approval={approval} deny={deny} lock={setAccountBusy} />
+  const samples = !accountBusy && <TemporaryAccess key={'samples ' + pauses + (user ? ownerOf(user) : '') + (approval?.request ?? '')} approval={approval} lock={setTemporaryBusy} onChecking={setChecking} secondary={!!user} />
+  const account = !temporaryBusy && auth.available && <div key="account" hidden={checking}><Session user={user} auth={auth} approval={approval} deny={deny} lock={setAccountBusy} /></div>
   const controls = <>
     {user ? [account, samples] : [samples, account]}
-    {!temporaryBusy && !auth.available && approval && <button className="button" onClick={deny}>Deny</button>}
+    {!temporaryBusy && (checking || !auth.available) && approval && <button className="button" onClick={deny}>Deny</button>}
   </>
   return approval?.callback.startsWith('http://') ? <LocalRequest busy={accountBusy || temporaryBusy} onPause={restartSamples}>{controls}</LocalRequest> : controls
 }
