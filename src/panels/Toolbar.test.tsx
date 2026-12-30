@@ -160,7 +160,7 @@ describe('the top bar', () => {
     shareServiceIs('https://share.example')
     useUi.getState().setMorePage('main')
     const html = renderToStaticMarkup(<Toolbar />)
-    const offered = moreItems({ hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: false, file: null }, translatorFor('en'))
+    const offered = moreItems({ hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: false, file: null, viewOnly: false }, translatorFor('en'))
 
     const shown = offered.filter((section) => !section.fold)
     expect(html).toContain('>Advanced tools</button>')

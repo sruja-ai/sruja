@@ -6,6 +6,7 @@ import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useResourceMatchConflicts } from '../state/resourceMatchConflicts.ts'
 import { useUi } from '../state/ui.ts'
+import { editingLocked } from '../state/editingLock.ts'
 import type { ResourceComparisonReport } from '../io/resources/resourceComparison.ts'
 
 export type ResourcePair = ResourceComparisonReport['matched'][number]
@@ -31,7 +32,7 @@ export function resourceEdits(
   const isCurrent = (): boolean => {
     const state = useDiagram.getState()
     const ui = useUi.getState()
-    if (!ui.comparing || ui.compareMode !== 'resources' || ui.viewOnly || ui.presenting !== null) return false
+    if (!ui.comparing || ui.compareMode !== 'resources' || editingLocked(ui) || ui.presenting !== null) return false
     if (useDiagrams.getState().id !== diagramId || state.model !== model || state.packs !== packs || !filesAreCurrent()) {
       say('The comparison changed. Review the current result before editing.')
       return false

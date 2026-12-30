@@ -4,6 +4,7 @@ import { sameValue } from '../io/designDiff.ts'
 import { NO_STRUCTURAL_CHANGES, diffTimelineRevisions, formatTimelineDate, parseTimelineDate, sourceLabelOf } from '../io/timeline.ts'
 import type { Model } from '../model/types.ts'
 import type { TimelineRevision, TimelineTeamStatus } from '../io/timeline.ts'
+import { viewOnlyChrome } from '../state/editingLock.ts'
 
 export type RevisionDisplay = {
   /** Human label, numbered chronologically when another revision shares the same source and label. */
@@ -99,7 +100,7 @@ export function editRouteMessageKey(state: {
   phone: boolean
   overviewOpen: boolean
 }): MessageKey | null {
-  if (!state.viewOnly || state.presenting || state.staleTab) return null
+  if (!viewOnlyChrome(state) || state.presenting || state.staleTab) return null
   if (state.phone) return state.overviewOpen ? 'history.editRoute.phoneOverview' : 'history.editRoute.phoneCanvas'
   return state.overviewOpen ? 'history.editRoute.desktopOverview' : 'history.editRoute.desktopCanvas'
 }
@@ -119,7 +120,7 @@ export function singleVersionHintKey(state: {
   if (state.teamStatus === 'loading') return 'history.single.loading'
   if (state.teamStatus === 'error' || state.teamStatus === 'signed-out') return 'history.single.publishedUnknown'
   if (state.editable && !state.awayFromPresent) return 'history.single.editable'
-  if (state.viewOnly && !state.presenting && !state.staleTab) return 'history.single.viewOnly'
+  if (viewOnlyChrome(state) && !state.presenting && !state.staleTab) return 'history.single.viewOnly'
   return 'history.single.unavailable'
 }
 

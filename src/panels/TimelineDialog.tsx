@@ -16,6 +16,7 @@ import { usePhoneWindow } from '../state/layout.ts'
 import { useDiagram } from '../state/store.ts'
 import { originOf } from '../state/teamLinks.ts'
 import { useUi } from '../state/ui.ts'
+import { useEditingLocked, useViewOnlyChrome } from '../state/editingLock.ts'
 import { Dialog } from './Dialog.tsx'
 import { loadTeamVersionList, loadTeamVersionSnapshots, openTeamRevision, returnFromTimeline, selectTimelineEndpoint } from './timelineActions.ts'
 import { buildRevisionDisplays, editRouteMessageKey, singleVersionHintKey } from './timelineDisplay.ts'
@@ -42,11 +43,12 @@ function TimelineContent() {
   const phone = usePhoneWindow()
   const openId = useDiagrams((state) => state.id)
   const history = useLocalVersions(openId)
-  const viewOnly = useUi(s => s.viewOnly)
+  const locked = useEditingLocked()
+  const viewOnly = useViewOnlyChrome()
   const overviewOpen = useUi(s => s.overview)
   const presenting = useUi(s => s.presenting !== null)
   const staleTab = useUi(s => s.staleTab !== null)
-  const editable = !viewOnly && !presenting && !staleTab
+  const editable = !locked && !presenting && !staleTab
   const kept = useDiagramsKept()
   const model = useDiagram((state) => state.model)
   const packs = useDiagram(state => state.packs)

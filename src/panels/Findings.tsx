@@ -13,6 +13,7 @@ import { useOverlaps } from '../state/overlaps.ts'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
+import { editingLocked } from '../state/editingLock.ts'
 import { Segmented } from './fields.tsx'
 import { useSystemReview } from '../state/systemReview.ts'
 import type { ReviewScope, ReviewView } from '../state/ui.ts'
@@ -46,7 +47,7 @@ const MARK_HOLDS = 5000
  */
 export function Findings() {
   const model = useDiagram((state) => state.model)
-  const canEdit = useUi(state => !state.viewOnly && state.presenting === null)
+  const canEdit = useUi(state => !editingLocked(state) && state.presenting === null)
   const reviewOpen = useUi((state) => state.reviewOpen)
   const packs = useDiagram((state) => state.packs)
   const open = useDiagram((state) => state.findings)

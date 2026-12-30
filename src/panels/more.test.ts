@@ -16,7 +16,7 @@ const en = translatorFor('en')
 const moreItems = (view: MoreView) => moreItemsWith(view, en)
 const labels = (sections: ReturnType<typeof moreItems>) => sections.flatMap((section) => section.items.map((item) => item.label))
 /** A diagram with layers, with everything that can be shown on show, on a page that can share, with nothing unseen. */
-const everything: MoreView = { hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: true, file: null, hasDriveProvider: true }
+const everything: MoreView = { hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: true, file: null, hasDriveProvider: true, viewOnly: false }
 const items = (view: MoreView) => moreItems(view).flatMap((section) => section.items)
 
 describe('what the More sheet offers', () => {

@@ -17,6 +17,7 @@ import { useNarrowWindow, useNoRoomForPanels, usePhoneWindow } from '../state/la
 import { LensSwitch } from './LensSwitch.tsx'
 import { resumeDiagram, visitOverview } from '../state/overviewNavigation.ts'
 import { useUi } from '../state/ui.ts'
+import { editingLocked, useEditingLocked, useViewOnlyChrome } from '../state/editingLock.ts'
 import { SystemSwitcher } from './SystemSwitcher.tsx'
 import { useWhereItLives } from './whereItLives.ts'
 import { WhereItLivesLine } from './WhereItLivesLine.tsx'
@@ -36,7 +37,8 @@ import { brandButtonLabel, hasNews, nameButtonLabel, type LibraryNews } from './
  */
 export function Toolbar() {
   const panelOpen = useUi((state) => state.panelOpen)
-  const viewOnly = useUi((state) => state.viewOnly)
+  const locked = useEditingLocked()
+  const viewOnly = useViewOnlyChrome()
   const diagramsOpen = useUi(state => state.paletteOpen)
   const overviewOpen = useUi((state) => state.overview)
   const phone = usePhoneWindow()
@@ -92,7 +94,7 @@ export function Toolbar() {
 
       <LensSwitch />
       <div className="topbar__actions">
-        {!overviewOpen && !viewOnly && !phone && (
+        {!overviewOpen && !locked && !phone && (
           <>
             {steps}
             <span className="topbar__divider" />
@@ -151,7 +153,7 @@ export function Toolbar() {
       </div>
 
       {/* A phone has no room for these beside the name, so they take a second row, and only while the diagram is drawn in. */}
-      {phone && !overviewOpen && !viewOnly && (
+      {phone && !overviewOpen && !locked && (
         <div className="topbar__second">
           <Crumbs focusAfterRemoval={nameButton} />
           <WhereItLivesLine compact />
@@ -317,9 +319,10 @@ function NameBlock({ nameButton, isPhone, news }: { nameButton: RefObject<HTMLBu
   const id = useDiagrams(state => state.id)
   const system = useOpenSystem()
   const t = useT()
-  const viewOnly = useUi((state) => state.viewOnly)
+  const locked = useEditingLocked()
+  const viewOnly = useViewOnlyChrome()
 
-  const prompt = !viewOnly && system?.rootDiagramId === id && isUntitledSystemName(system.name) && name === `${system.name} overview`
+  const prompt = !locked && system?.rootDiagramId === id && isUntitledSystemName(system.name) && name === `${system.name} overview`
   return (
     <div className="topbar__named" data-naming={prompt || undefined}>
       {isPhone ? (
@@ -358,7 +361,7 @@ function NameBlock({ nameButton, isPhone, news }: { nameButton: RefObject<HTMLBu
             const next = event.currentTarget.value.trim()
             event.currentTarget.value = ''
             const current = useDiagrams.getState()
-            if (next && current.id === id && current.name === name && !useUi.getState().viewOnly) current.rename(next, id)
+            if (next && current.id === id && current.name === name && !editingLocked(useUi.getState())) current.rename(next, id)
           }} />
       )}
       {!isPhone && <WhereItLivesLine />}

@@ -63,7 +63,7 @@ describe('the viewOnly read checker', () => {
   })
   // narrowed and enabled in Task 3; widened in Task 4
   it('no file outside the allowlist reads viewOnly directly', async () => {
-    const paths = await sources(['src/canvas', 'src/state'])
+    const paths = await sources(['src', 'cli/src'])
     expect(paths).toContain('src/state/uiCanvas.ts') // a known allowlisted file: the roots matched something, so an empty result below is a real pass
     const offenders: string[] = []
     for (const path of paths) {

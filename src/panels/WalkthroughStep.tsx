@@ -6,6 +6,7 @@ import type { MouseEvent } from 'react'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { useViewOnlyChrome } from '../state/editingLock.ts'
 import { WALKTHROUGH_STAGES, useWalkthrough } from '../state/walkthrough.ts'
 import { IconButton } from './IconButton.tsx'
 import { tipsFor } from './tips.ts'
@@ -25,7 +26,7 @@ export function WalkthroughStep({ reached, dismiss, startOwn, openProperties, t 
   const selected = useUi((state) => state.selected)
   const tab = useUi((state) => state.tab)
   const paletteOpen = useUi((state) => state.paletteOpen)
-  const viewOnly = useUi((state) => state.viewOnly)
+  const viewOnly = useViewOnlyChrome()
   const openId = useDiagrams((state) => state.id)
   const sampleId = useWalkthrough((state) => state.sampleId)
   // What the diagram says is read only on the sample: another diagram on screen is not a step backwards.

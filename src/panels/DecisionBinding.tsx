@@ -6,6 +6,7 @@ import type { Decision } from '../model/types.ts'
 import { blockName } from '../rules/decisionBindingWords.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { editingLocked, viewOnlyChrome } from '../state/editingLock.ts'
 import { bindingPreviewLines, boundStatusLines } from './decisionBindingForm.ts'
 
 /*
@@ -21,7 +22,8 @@ export function DecisionBinding({ decision }: { decision: Decision }) {
   const model = useDiagram((state) => state.model)
   const packs = useDiagram((state) => state.packs)
   // While the diagram is only looked at, or presented, nothing here changes it; what is checked can still be read.
-  const viewOnly = useUi((state) => state.viewOnly || state.presenting !== null)
+  const locked = useUi((state) => editingLocked(state) || state.presenting !== null)
+  const viewOnly = useUi((state) => viewOnlyChrome(state) || state.presenting !== null)
   const binding = readDecisionBindings(bindings).bindings.find((one) => one.decisionId === decision.id)
   const [form, setForm] = useState<'none' | 'new' | 'replace'>('none')
   const [stopping, setStopping] = useState(false)
@@ -59,7 +61,7 @@ export function DecisionBinding({ decision }: { decision: Decision }) {
           <li key={line}>{line}</li>
         ))}
       </ul>
-      {form === 'none' && !viewOnly && (
+      {form === 'none' && !locked && (
         <>
           <div className="decisions__actions">
             {successor !== undefined && (
@@ -88,7 +90,7 @@ export function DecisionBinding({ decision }: { decision: Decision }) {
           )}
         </>
       )}
-      {form !== 'none' && !viewOnly && <BindingForm decisionId={successor?.id ?? decision.id} replaces={decision.id} onDone={() => setForm('none')} />}
+      {form !== 'none' && !locked && <BindingForm decisionId={successor?.id ?? decision.id} replaces={decision.id} onDone={() => setForm('none')} />}
     </div>
   )
 }
