@@ -14,6 +14,10 @@ export function ChangesPanel() {
   return (
     <section className="changes-panel" aria-label="Changes">
       <h3>Changes to {name}</h3>
+      <button type="button" onClick={() => useUi.getState().setComparing(true, 'target')}>
+        Current vs target
+        <span>Plan additions, removals and changes. Compare review questions without applying edits.</span>
+      </button>
       <button type="button" onClick={() => useUi.getState().setComparing(true, 'proposal')}>
         Proposed change
         <span>Review a handoff, another design or a deployed file. Apply selected changes locally.</span>

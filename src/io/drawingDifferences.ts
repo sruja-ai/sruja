@@ -1,3 +1,5 @@
+import { needsConfirmation } from '../model/evidence.ts'
+import { isFromPartialSource, isUnknownSetting } from '../model/serviceSettings.ts'
 import { ABOUT_FIELDS } from '../model/about.ts'
 import { interactionOf, without } from '../model/connections.ts'
 import { linkedSystemEntries } from '../model/linkedSystems.ts'
@@ -46,14 +48,14 @@ export function differenceCount(differences: DrawingDifferences): number {
 }
 
 /** The blocks, connections and settings that differ between two diagrams. Positions, line styles and notes beside the diagram are not compared. */
-export function drawingDifferences(mine: Design, other: Design): DrawingDifferences {
+export function drawingDifferences(mine: Design, other: Design, showSources = false): DrawingDifferences {
   const mineBlocks = mine.model.nodes.filter((node) => !isNote(node))
   const otherBlocks = other.model.nodes.filter((node) => !isNote(node))
   const blocks = pairBlocks(mineBlocks, otherBlocks)
   const otherIdOf = new Map(blocks.map((pair) => [pair.mine.id, pair.other.id]))
   const connections = pairConnections(mine, other, otherIdOf)
 
-  const changedBlocks = blocks.map((pair) => ({ kind: 'block' as const, id: pair.other.id, mineId: pair.mine.id, what: pair.other.name, changes: blockChanges(pair, mine, other, otherIdOf) }))
+  const changedBlocks = blocks.map((pair) => ({ kind: 'block' as const, id: pair.other.id, mineId: pair.mine.id, what: pair.other.name, changes: blockChanges(pair, mine, other, otherIdOf, showSources) }))
   const nameInOther = namesIn(other.model)
   const changedConnections = connections.map((pair) => ({
     kind: 'connection' as const,
@@ -61,7 +63,7 @@ export function drawingDifferences(mine: Design, other: Design): DrawingDifferen
     mineId: pair.mine.id,
     // A label both have says which connection this is when several join the same blocks. A changed label is a change of its own.
     what: `${nameInOther(pair.other.from)} → ${nameInOther(pair.other.to)}${pair.other.label && pair.other.label === pair.mine.label ? ` “${pair.other.label}”` : ''}`,
-    changes: connectionChanges(pair, mine.packs, other.packs),
+    changes: connectionChanges(pair, mine.packs, other.packs, showSources),
   }))
 
   return {
@@ -162,7 +164,7 @@ function unmatched(design: Design, blocks: readonly ModelNode[], matchedBlocks: 
   }
 }
 
-function blockChanges({ mine, other }: Pair<ModelNode>, mineDesign: Design, otherDesign: Design, otherIdOf: ReadonlyMap<string, string>): SettingChange[] {
+function blockChanges({ mine, other }: Pair<ModelNode>, mineDesign: Design, otherDesign: Design, otherIdOf: ReadonlyMap<string, string>, showSources: boolean): SettingChange[] {
   const changes: SettingChange[] = []
   const add = (label: string, before: string | undefined, after: string | undefined) => {
     if ((before ?? '') !== (after ?? '')) changes.push({ label, before: before || NOT_SET, after: after || NOT_SET })
@@ -179,8 +181,8 @@ function blockChanges({ mine, other }: Pair<ModelNode>, mineDesign: Design, othe
   // Another type brings other defaults with it. The change of type says that, so only what was written down is compared.
   changes.push(
     ...propChanges(
-      { props: sameType ? { ...defaultsOfNode(mineDesign.packs, mine.type), ...mine.props } : mine.props, fields: fieldsOfNode(mineDesign.packs, mine.type) },
-      { props: sameType ? { ...defaultsOfNode(otherDesign.packs, other.type), ...other.props } : other.props, fields: fieldsOfNode(otherDesign.packs, other.type) },
+      { props: sameType ? { ...defaultsOfNode(mineDesign.packs, mine.type), ...mine.props } : mine.props, fields: fieldsOfNode(mineDesign.packs, mine.type), source: showSources ? { item: mine, packs: mineDesign.packs } : undefined },
+      { props: sameType ? { ...defaultsOfNode(otherDesign.packs, other.type), ...other.props } : other.props, fields: fieldsOfNode(otherDesign.packs, other.type), source: showSources ? { item: other, packs: otherDesign.packs } : undefined },
     ),
   )
   add('Owner', mine.about?.owner, other.about?.owner)
@@ -197,10 +199,10 @@ function blockChanges({ mine, other }: Pair<ModelNode>, mineDesign: Design, othe
   return changes
 }
 
-function connectionChanges({ mine, other }: Pair<ModelEdge>, minePacks: readonly PackManifest[], otherPacks: readonly PackManifest[]): SettingChange[] {
+function connectionChanges({ mine, other }: Pair<ModelEdge>, minePacks: readonly PackManifest[], otherPacks: readonly PackManifest[], showSources = false): SettingChange[] {
   const changes = propChanges(
-    { props: connectionProps(mine, minePacks), fields: fieldsOfEdge(minePacks), ...unrecordedIn(mine) },
-    { props: connectionProps(other, otherPacks), fields: fieldsOfEdge(otherPacks), ...unrecordedIn(other) },
+    { props: connectionProps(mine, minePacks), fields: fieldsOfEdge(minePacks), ...unrecordedIn(mine), source: showSources ? { item: mine, packs: minePacks } : undefined },
+    { props: connectionProps(other, otherPacks), fields: fieldsOfEdge(otherPacks), ...unrecordedIn(other), source: showSources ? { item: other, packs: otherPacks } : undefined },
   )
   if ((mine.label ?? '') !== (other.label ?? '')) changes.push({ label: 'Label', before: mine.label || NOT_SET, after: other.label || NOT_SET })
   return changes
@@ -214,7 +216,22 @@ function connectionProps(edge: ModelEdge, packs: readonly PackManifest[]): Props
 /** Names the retry count when the connection stores none. It still compares as its default, 0, but the row must not show a 0 nobody entered. */
 const unrecordedIn = (edge: ModelEdge): Pick<Settings, 'unrecorded'> => (hasRecordedRetries(edge) ? {} : { unrecorded: 'retries' })
 
-type Settings = { props: Props; fields: readonly PropField[]; unrecorded?: string }
+type Settings = { props: Props; fields: readonly PropField[]; unrecorded?: string; source?: { item: ModelNode | ModelEdge; packs: readonly PackManifest[] } }
+
+/** Qualify values only after matching, so provenance cannot turn a connection into a different one. */
+function describedValue({ props, source, unrecorded }: Settings, key: string, field?: PropField) {
+  const value = unrecorded === key ? NOT_SET : valueText(props[key], field)
+  if (!source) return value
+  const { item, packs } = source
+  const evidence = item.evidence?.[key]
+  if (evidence?.certainty === 'unknown') return 'unknown'
+  if (value === NOT_SET) return value
+  if (item.props[key] === undefined) {
+    if ('from' in item ? isFromPartialSource(item.evidence) : isUnknownSetting(packs, item, key)) return 'unknown'
+    return value + (key === 'interaction' ? ' (derived)' : ' (default)')
+  }
+  return evidence && needsConfirmation(evidence) ? value + ' (unconfirmed)' : value
+}
 
 function propChanges(mine: Settings, other: Settings): SettingChange[] {
   const keys = new Set([...Object.keys(mine.props), ...Object.keys(other.props)])
@@ -223,7 +240,7 @@ function propChanges(mine: Settings, other: Settings): SettingChange[] {
     const before = mine.props[key]
     const after = other.props[key]
     if (sameValue(before ?? null, after ?? null)) return []
-    return [{ label: field?.label ?? key, before: mine.unrecorded === key ? NOT_SET : valueText(before, field), after: other.unrecorded === key ? NOT_SET : valueText(after, field) }]
+    return [{ label: field?.label ?? key, before: describedValue(mine, key, field), after: describedValue(other, key, field) }]
   })
 }
 

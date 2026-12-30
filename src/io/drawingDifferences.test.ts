@@ -227,3 +227,17 @@ it('flags a service change inside one publication without disclosing IDs', () =>
   expect(differenceCount(diff)).toBe(1)
   expect(JSON.stringify(diff)).not.toMatch(/private1|private2|sensitive|abcdefghijklmnop/)
 })
+
+it('distinguishes a default, an unknown setting and an inferred value in a transition plan', () => {
+  const current = orders()
+  const target = orders()
+  const service = current.nodes[1]!
+  const next = target.nodes[1]!
+  next.props.instances = 2
+  next.evidence = { instances: { origin: 'inferred' } }
+  const plan = () => drawingDifferences({ model: current, packs: [core] }, { model: target, packs: [core] }, true)
+  expect(plan().changed[0]?.changes[0]).toMatchObject({ before: '1 (default)', after: '2 (unconfirmed)' })
+  service.evidence = { '': { origin: 'imported', tool: 'outline import' } }
+  expect(plan().changed[0]?.changes[0]).toMatchObject({ before: 'unknown', after: '2 (unconfirmed)' })
+  expect(compare(current, target).changed[0]?.changes[0]).toMatchObject({ before: '1', after: '2' })
+})

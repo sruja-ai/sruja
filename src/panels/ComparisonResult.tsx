@@ -7,6 +7,8 @@ import type { PackManifest } from '../packs/types.ts'
 import { severityLabel } from '../rules/severity.ts'
 import { presentationKey } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
+import type { PlanLabel } from '../state/uiCanvas.ts'
+import { TargetPlan } from './TargetPlan.tsx'
 import { DrawingDifferences } from './DrawingDifferences.tsx'
 
 /*
@@ -48,11 +50,12 @@ type ComparisonResultProps = {
   otherName: string
   /** Lists the blocks and connections that differ above the questions. Left off for deployed files, which have a list of their own to accept from. */
   withDrawing?: boolean
+  evolution?: { openName: string; reverse: boolean; labels?: readonly PlanLabel[] }
   /** Marks the differences on the open diagram. It is given the packs the other design was read with. */
-  onShow?: (otherPacks: readonly PackManifest[]) => void
+  onShow?: (otherPacks: readonly PackManifest[], labels?: readonly PlanLabel[]) => void
 }
 
-export function ComparisonResult({ mine, other, packs, otherName, withDrawing = false, onShow }: ComparisonResultProps) {
+export function ComparisonResult({ mine, other, packs, otherName, withDrawing = false, onShow, evolution }: ComparisonResultProps) {
   // The other design is asked with the packs it reads — those of its list, and one made up for the block types it
   // defines. The packs of the build are read the first time something asks for one, so they are asked for here: the
   // drawing on screen may never have asked, and the other design is still read as it lists its packs.
@@ -70,10 +73,18 @@ export function ComparisonResult({ mine, other, packs, otherName, withDrawing = 
       live = false
     }
   }, [other])
-  const said = useMemo(() => compareDesigns(mine, other, packs, otherPacks), [mine, other, packs, otherPacks])
+  const reverse = evolution?.reverse
+  const current = reverse ? other : mine
+  const target = reverse ? mine : other
+  const currentPacks = reverse ? otherPacks : packs
+  const targetPacks = reverse ? packs : otherPacks
+  const said = useMemo(() => compareDesigns(current, target, currentPacks, targetPacks), [current, target, currentPacks, targetPacks])
   return (
     <div className="compare__result">
-      {withDrawing && <DrawingDifferences mine={mine} other={other} packs={packs} otherPacks={otherPacks} otherName={otherName} onShow={onShow && (() => onShow(otherPacks))} />}
+      {evolution && <TargetPlan current={{ model: current, packs: currentPacks }} target={{ model: target, packs: targetPacks }}
+        currentName={reverse ? otherName : evolution.openName} targetName={reverse ? evolution.openName : otherName}
+        reverse={evolution.reverse} labels={evolution.labels} onShow={onShow && (labels => onShow(otherPacks, labels))} />}
+      {withDrawing && !evolution && <DrawingDifferences mine={mine} other={other} packs={packs} otherPacks={otherPacks} otherName={otherName} onShow={onShow && (() => onShow(otherPacks))} />}
       {withDrawing && said.decisions && <DecisionChanges changes={said.decisions} />}
       {withDrawing && said.policies && (
         <section className="compare__group" aria-label="Policy changes">
@@ -85,16 +96,18 @@ export function ComparisonResult({ mine, other, packs, otherName, withDrawing = 
       )}
       {said.withdrawn && (
         <>
-          <ComparisonGroup title="Hidden by review changes" questions={said.withdrawn} names={mine} empty="" />
+          <ComparisonGroup title="Hidden by review changes" questions={said.withdrawn} names={current} empty="" />
           <p className="compare__about">These questions still apply under the earlier settings. Check for removed policies, changed rules or dismissals.</p>
         </>
       )}
-      <ComparisonGroup title={`Settled by ${otherName}`} questions={said.settled} names={mine} empty={said.unverified.length > 0 || said.withdrawn ? 'Nothing is settled.' : 'Nothing is settled: every question this design is asked, the other is asked too.'} />
+      {evolution && <ComparisonGroup title="New in target" questions={said.added} names={target} empty="No new questions." />}
       {said.unverified.length > 0 && (
-        <ComparisonGroup title={`Unverified in ${otherName}: a retry count is not recorded`} questions={said.unverified} names={mine} empty="" />
+        <ComparisonGroup title={evolution ? 'Unverified in target · retry count missing' : `Unverified in ${otherName}: a retry count is not recorded`} questions={said.unverified} names={current} empty="" />
       )}
-      <ComparisonGroup title="Asked by both designs" questions={said.kept} names={mine} empty="The change answers none of the questions that stay." />
-      <ComparisonGroup title={`Added by ${otherName}`} questions={said.added} names={other} empty="The change asks nothing new." />
+      <ComparisonGroup title={evolution ? 'No longer raised in target' : `Settled by ${otherName}`} questions={said.settled} names={current}
+        empty={evolution ? 'No questions in this group.' : said.unverified.length > 0 || said.withdrawn ? 'Nothing is settled.' : 'Nothing is settled: every question this design is asked, the other is asked too.'} />
+      <ComparisonGroup title="Asked by both designs" questions={said.kept} names={current} empty={evolution ? 'No shared questions.' : 'The change answers none of the questions that stay.'} />
+      {!evolution && <ComparisonGroup title={`Added by ${otherName}`} questions={said.added} names={other} empty="The change asks nothing new." />}
     </div>
   )
 }

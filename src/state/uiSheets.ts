@@ -38,7 +38,7 @@ export type DetailRequest = { kind: 'move'; blocks: string[] }
 /** One thread of the discussion of a team link, which can be another link than that of the open diagram. */
 export type DiscussionThreadPlace = { share: string; title: string; thread: string }
 
-export type CompareMode = 'diagrams' | 'deployed' | 'resources' | 'proposal'
+export type CompareMode = 'target' | 'diagrams' | 'deployed' | 'resources' | 'proposal'
 
 /** The deletion the dialog asks about: blocks with their insides, one diagram with what is beneath it, or a whole system. */
 export type DeleteRequest =
