@@ -1,89 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { VERSION_HEADER } from '../../../src/io/shareProtocol.ts'
-import { aFakeDb } from '../../test/shareDb.ts'
-import { answer, type Env } from '../service.ts'
-import { shareRecords } from '../shareRecords.ts'
 import { TEAM_SESSION_MS } from '../routes/reader.ts'
-import { digest, editor, ownerGrant, scope } from './oauth.ts'
-import { mcp } from './endpoint.ts'
-
-const issuer = 'https://share.example'
-const resource = issuer + '/mcp'
-const link = 'link000000000001'
-const verifier = 'a'.repeat(43)
-const start = Date.UTC(2026, 11, 29)
-const client = 'http://127.0.0.1:4567/callback/nEMKfb-uUN4'
-const form = { 'Content-Type': 'application/x-www-form-urlencoded' }
-const signed = { Origin: editor, Authorization: 'Bearer alice' }
-const diagram = { diagrams: [
-  { id: 'first', name: 'Private', model: { nodes: [{ id: 'other', type: 'service', name: 'Secret' }] } },
-  { id: 'second', name: 'Checkout', model: {
-    nodes: [
-      { id: 'a', type: 'service', name: 'Orders', props: { token: 'Secret' } },
-      { id: 'b', type: 'database', name: 'Store', notes: 'Secret' },
-      { id: 'c', type: 'note', name: 'Secret' },
-    ],
-    decisions: [
-      { id: 'd1', target: 'a', status: 'accepted', statement: 'Use a queue.', link: 'https://private.example', context: 'Secret' },
-      { id: 'd2', target: 'ab', status: 'accepted', statement: 'Read the replica.', tradeoffs: 'Secret' },
-      { id: 'd3', target: 'diagram', status: 'accepted', statement: 'Run in one region.' },
-      { id: 'd4', target: 'c', status: 'accepted', statement: 'Secret note' },
-      { id: 'd5', target: 'ac', status: 'accepted', statement: 'Secret edge' },
-      { id: 'd6', target: 'removed', status: 'accepted', statement: 'Secret old target' },
-      { id: 'd7', target: 'a', status: 'superseded', statement: 'Secret old choice' },
-      { id: 'd8', target: 'diagram', status: 'accepted', statement: 'See https://private.example' },
-    ],
-    edges: [{ id: 'ab', from: 'a', to: 'b', label: 'reads', props: { team: 'Secret' } }, { id: 'ac', from: 'a', to: 'c' }],
-  } },
-] }
-
-function world() {
-  let at = start
-  const db = aFakeDb()
-  const setup = db.collection('mcpPolicies').doc('example.org').set({
-    admins: ['admin'], access: 'delegated', generation: 'first', decisions: true, proposals: true,
-  })
-  const env: Env = {
-    SHARES: { head: async () => null, get: async () => null, put: async () => {}, delete: async () => {} },
-    MCP: { db, issuer, handle: mcp }, ALLOWED_ORIGINS: editor, RECORDS: shareRecords(db, () => new Date(at)),
-    verifyFirebase: async uid => ({ uid, hd: 'example.org', signInProvider: 'google.com', authTime: start / 1000 }),
-    clientAddress: () => '192.0.2.1',
-  }
-  async function call(path: string, body?: unknown, headers: Record<string, string> = {}, method = body === undefined ? 'GET' : 'POST') {
-    await setup
-    const request = new Request(issuer + path, {
-      method, headers: { 'Content-Type': 'application/json', ...headers },
-      body: typeof body === 'string' ? body : JSON.stringify(body),
-    })
-    const response = await answer(request, env, () => at)
-    const value = await response.text()
-    return { status: response.status, headers: response.headers, body: value ? JSON.parse(value) : null }
-  }
-  const publish = (version?: number) => call('/s/' + link, { title: 'Shop', days: 30, diagram },
-    { ...signed, ...(version ? { [VERSION_HEADER]: String(version) } : {}) }, 'PUT')
-  const register = (uri: string) => call('/mcp/register', { redirect_uris: [uri] })
-  const choices = () => call('/mcp/choices', undefined, signed)
-  const read = (token: string, method = 'tools/call', params: unknown = { name: 'read_diagram' }) =>
-    call('/mcp', { method, id: 5, params, jsonrpc: '2.0' }, { Authorization: 'Bearer ' + token })
-  async function begin(redirect_uri = client) {
-    const { client_id } = (await register(redirect_uri)).body
-    const params = { client_id, redirect_uri, response_type: 'code', resource, scope, state: 'state value', code_challenge_method: 'S256', code_challenge: digest(verifier) }
-    const request = new URLSearchParams(params).toString()
-    const approve = (changes = {}) => call('/mcp/approve', { request, link, version: 1, createdAt: start, diagram: '1', ...changes }, signed)
-    return { params, request, approve }
-  }
-  async function pending() {
-    expect((await publish()).status).toBe(201)
-    const { params, approve } = await begin()
-    const callback = new URL((await approve()).body.redirect)
-    const code = callback.searchParams.get('code')!
-    const exchange = (changes = {}) => call('/mcp/token', new URLSearchParams({
-      grant_type: 'authorization_code', code, code_verifier: verifier, client_id: params.client_id, redirect_uri: client, resource, ...changes,
-    }).toString(), form)
-    return { callback, code, exchange }
-  }
-  return { env, db, call, publish, register, choices, read, begin, pending, advance: (ms: number) => { at += ms } }
-}
+import { digest, editor, ownerGrant } from './oauth.ts'
+import { diagram, form, issuer, link, proposal, redeem, resource, signed, start, client, verifier, world } from '../../test/mcpWorld.ts'
 
 describe('one diagram per browser grant', () => {
   it('advertises a canonical resource, issuer, public registration and S256', async () => {
@@ -92,7 +11,7 @@ describe('one diagram per browser grant', () => {
     expect(probe.status).toBe(401)
     expect(probe.headers.get('WWW-Authenticate')).toContain(issuer + '/.well-known/oauth-protected-resource/mcp')
     expect((await call('/.well-known/oauth-protected-resource/mcp')).body).toMatchObject({ resource, authorization_servers: [issuer] })
-    expect((await call('/.well-known/oauth-authorization-server')).body).toMatchObject({ issuer, code_challenge_methods_supported: ['S256'] })
+    expect((await call('/.well-known/oauth-authorization-server')).body).toMatchObject({ issuer, code_challenge_methods_supported: ['S256'], authorization_response_iss_parameter_supported: true })
     expect((await call('/mcp', {}, signed)).status).toBe(401)
     expect((await call('/mcp', {}, { Origin: 'https://unknown.example' })).status).toBe(403)
   })
@@ -112,6 +31,32 @@ describe('one diagram per browser grant', () => {
       }
       expect((await call('/mcp/authorize?' + request + '&state=b')).status).toBe(400)
     }
+  })
+
+  it('binds the OpenAI callback to its client, issuer and approved read-only grant', async () => {
+    const callback = 'https://chatgpt.com/connector_platform_oauth_redirect'
+    const w = world()
+    for (const other of [callback + '/', callback + '?next=x', callback + '#x', callback.replace('.com', '.com.example'), 'https://chatgpt.com/connector/oauth/other']) {
+      expect((await w.register(other)).status).toBe(400)
+    }
+    await w.publish()
+    const { params, request, approve } = await w.begin(callback)
+    expect((await w.call('/mcp/authorize?' + request)).status).toBe(302)
+    const switched = new URLSearchParams({ ...params, redirect_uri: client })
+    expect((await w.call('/mcp/authorize?' + switched)).status).toBe(400)
+    const redirect = new URL((await approve()).body.redirect)
+    expect(redirect.origin + redirect.pathname).toBe(callback)
+    expect(redirect.searchParams.get('iss')).toBe(issuer)
+    expect(redirect.searchParams.get('state')).toBe(params.state)
+    const exchange = (redirect_uri: string) => w.call('/mcp/token', new URLSearchParams({
+      grant_type: 'authorization_code', code: redirect.searchParams.get('code')!, code_verifier: verifier,
+      client_id: params.client_id, redirect_uri, resource,
+    }).toString(), form)
+    expect((await exchange(client)).status).toBe(400)
+    const { access_token, scope } = (await exchange(callback)).body
+    expect(scope).toBe('diagram:read')
+    expect((await w.read(access_token, 'tools/list')).body.result.tools).toMatchObject([{ name: 'read_diagram' }])
+    expect((await exchange(callback)).status).toBe(400)
   })
 
   it('asks a signed-in owner for the exact version and diagram, excluding other accounts', async () => {
@@ -246,20 +191,6 @@ describe('one diagram per browser grant', () => {
     expect((await call('/mcp/revoke', {}, signed)).status).toBe(401)
   })
 })
-
-const proposal = {
-  title: 'Orders', proposal: 'Keep each receipt.',
-  blocks: [{ id: 'api', type: 'service', name: 'Orders' }, { id: 'db', type: 'database', name: 'Ledger' }],
-  connections: [{ from: 'api', to: 'db', interaction: 'writes' }],
-}
-
-async function redeem(w: ReturnType<typeof world>, request: string, redirect: string) {
-  const code = new URL(redirect).searchParams.get('code')!
-  return w.call('/mcp/token', new URLSearchParams({
-    grant_type: 'authorization_code', code, code_verifier: verifier, client_id: new URLSearchParams(request).get('client_id')!,
-    redirect_uri: client, resource,
-  }).toString(), form)
-}
 
 describe('private hosted proposals', () => {
   it('permits a new account to create but never read team data, deduplicates and checks the owner', async () => {

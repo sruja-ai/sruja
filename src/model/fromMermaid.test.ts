@@ -138,9 +138,24 @@ describe('a flowchart as it is found on other pages', () => {
   }
 
   it('reads every link a flowchart draws, and never makes a block of two boxes and a link between them', () => {
-    for (const link of ['-->', '---', '==>', '===', '-.->', '-.-', '<-->', '--o', '--x', '---->']) {
+    for (const link of ['-->', '---', '==>', '===', '-.->', '-.-', '--o', '--x', '---->']) {
       expect(drawn(`A[Web app] ${link} B[Orders API]`), link).toEqual({ blocks: ['Web app:client', 'Orders API:service'], links: ['Web app->Orders API'] })
     }
+  })
+
+  it('reads an arrow with a head at both ends as both arrows', () => {
+    for (const link of ['<-->', '<==>', '<-.->']) {
+      expect(drawn(`A[API] ${link} B[Worker]`), link).toEqual({ blocks: ['API:service', 'Worker:service'], links: ['API->Worker', 'Worker->API'] })
+    }
+  })
+
+  it('does not draw the return path again when an arrow of its own says it too', () => {
+    expect(linksOf(['A[API] <--> B[Worker]', 'B --> A'].join('\n'))).toEqual(['API->Worker', 'Worker->API'])
+    expect(linksOf(['A[API] --> B[Worker]', 'B <--> A'].join('\n'))).toEqual(['API->Worker', 'Worker->API'])
+  })
+
+  it('keeps the explicit label on the return path of a bidirectional link', () => {
+    expect(linksOf('A[API] <--> B[Worker]\nB -->|replies| A')).toEqual(['API->Worker', 'Worker->API (replies)'])
   })
 
   it('leaves out a piece it cannot read, rather than draw a block nobody named', () => {
@@ -167,6 +182,31 @@ describe('a flowchart as it is found on other pages', () => {
     expect(linksOf('A[Orders API] == writes ==> B[Orders DB]')).toEqual(['Orders API->Orders DB (writes)'])
     expect(linksOf('A[Orders API] -. publishes .-> B[Events queue]')).toEqual(['Orders API->Events queue (publishes)'])
     expect(linksOf('A[Web app] -->|"calls (sync)"| B[Orders API]')).toEqual(['Web app->Orders API (calls (sync))'])
+  })
+
+  it('writes on the one connection what two arrows the same way say, in the order said', () => {
+    expect(linksOf(['A[API] -->|reads| B[DB]', 'A -->|writes| B'].join('\n'))).toEqual(['API->DB (reads; writes)'])
+    expect(linksOf(['A[API] -->|writes| B[DB]', 'A -->|reads| B'].join('\n'))).toEqual(['API->DB (writes; reads)'])
+  })
+
+  it('does not say an arrow again, and takes a word from an arrow that follows one without it', () => {
+    expect(linksOf(['A[API] -->|reads| B[DB]', 'A -->|reads| B'].join('\n'))).toEqual(['API->DB (reads)'])
+    expect(linksOf(['A[API] --> B[DB]', 'A --> B'].join('\n'))).toEqual(['API->DB'])
+    expect(linksOf(['A[API] --> B[DB]', 'A -->|writes| B'].join('\n'))).toEqual(['API->DB (writes)'])
+    expect(linksOf(['A[API] -->|writes| B[DB]', 'A --> B'].join('\n'))).toEqual(['API->DB (writes)'])
+  })
+
+  it('says a word only once, even when other words were said between its two arrows', () => {
+    expect(linksOf(['A[API] -->|reads| B[DB]', 'A -->|writes| B', 'A -->|reads| B'].join('\n'))).toEqual(['API->DB (reads; writes)'])
+    expect(linksOf(['A[API] -->|writes| B[DB]', 'A -->|reads| B', 'A -->|writes| B'].join('\n'))).toEqual(['API->DB (writes; reads)'])
+  })
+
+  it('keeps a label with a semicolon whole, and says it once when an arrow repeats it', () => {
+    expect(linksOf(['A[API] -->|"step 1; step 2"| B[DB]', 'A -->|"step 1; step 2"| B'].join('\n'))).toEqual(['API->DB (step 1; step 2)'])
+  })
+
+  it('keeps what an arrow the other way says apart from the arrows one way', () => {
+    expect(linksOf(['A[API] -->|reads| B[DB]', 'A -->|writes| B', 'B -->|acks| A'].join('\n'))).toEqual(['API->DB (reads; writes)', 'DB->API (acks)'])
   })
 
   it('reads every shape a box is drawn in, without its marks in the name', () => {
