@@ -45,9 +45,12 @@ async function world() {
   let at = NOW
   const db = aFakeDb()
   const records = shareRecords(db, () => new Date(at))
+  // Live sessions are on, as they are where a database of their own is given: the status answer reads that database alone.
+  const liveStatus = vi.fn(async () => ({ live: null }))
   const env: Env = {
-    RECORDS: records, REVIEW_WRITES: true, FEEDBACK_WRITES: true, clientAddress: () => '192.0.2.1',
+    RECORDS: records, REVIEW_WRITES: true, FEEDBACK_WRITES: true, DEPENDANTS: true, clientAddress: () => '192.0.2.1',
     SHARES: { head: async () => null, get: async () => null, put: async () => {}, delete: async () => {} },
+    LIVE_SESSIONS: true, LIVE: { status: liveStatus },
   }
   /** Asks the service as `who` would, over the same `answer` main.ts uses; `/me/watching` goes through its own handler as in main.ts. */
   const call = async (who: Who | null, method = 'GET', path = LINK, body?: unknown, version?: number) => {
@@ -73,7 +76,7 @@ async function world() {
     call(who, 'PUT', '/s/' + name, { title, days: 30, diagram: file, ...(version ? {} : { audience: 'workspace' }) }, version)
   expect((await publish(ana)).status).toBe(201)
   expect((await publish(ana, ID, { ...diagram, nodes: [...diagram.nodes, { id: 'q', name: 'Queue', type: 'service', props: {} }] }, 1)).status).toBe(200)
-  return { env, records, call, publish, advance: (days: number) => (at += days * DAY_MS) }
+  return { env, records, liveStatus, call, publish, advance: (days: number) => (at += days * DAY_MS) }
 }
 
 /** Every route that takes the read budget, as [what it is, method, path, the status it answers within budget]. */
@@ -86,6 +89,7 @@ const READS = [
   ['access', 'GET', '/access', 200],
   ['starting to watch', 'PUT', '/watch', 200],
   ['stopping watching', 'DELETE', '/watch', 204],
+  ['the live status', 'GET', '/live', 200],
   ['the standing projection', 'GET', '/review?view=standing', 200],
   ['the assignments projection', 'GET', '/review?view=assignments', 200],
   ['the tasks projection', 'GET', '/feedback?view=tasks', 200],
@@ -138,6 +142,16 @@ describe('the read budget of an account', () => {
     for (const asked of keys) expect(asked).not.toHaveProperty('max')
   })
 
+  it('leaves the routes with a limit of their own on it, and never asks the read budget for them', async () => {
+    const { env, call } = await world()
+    const limit = vi.fn(async (_asked: { key: string; max?: number }) => ({ success: true }))
+    env.UPLOADS = { limit }
+    // A dependants question, a directory search, the waiting reviews and the notices each stop at twenty on a key of their own.
+    expect((await call(ana, 'GET', LINK + '/dependants')).status).toBe(200)
+    for (const path of ['/directory', '/reviews', '/me/notices']) expect((await call(ana, 'GET', path)).status, path).toBe(200)
+    expect(limit.mock.calls.map(([asked]) => asked)).toEqual([{ key: 'directory:ana' }, { key: 'directory:ana' }, { key: 'reviews:ana' }, { key: 'notices:ana' }])
+  })
+
   it('is asked only after the caller is admitted to a link, so a refusal is never hidden behind a 429', async () => {
     const { env, call } = await world()
     const limit = vi.fn(async () => ({ success: false }))
@@ -161,8 +175,25 @@ describe('the read budget of an account', () => {
     expect(limit).not.toHaveBeenCalled()
   })
 
+  it('answers a link that is not there, and a link the caller may not open, the same with the budget spent, so a 429 never says a link exists', async () => {
+    const { env, call } = await world()
+    // A link made for named people, with its owner alone on it: Ben is of the Workspace and may not open it.
+    const NAMED = 'fedcba9876543210'
+    expect((await call(ana, 'PUT', '/s/' + NAMED, { title: 'Private', days: 30, diagram, audience: 'named' })).status).toBe(201)
+    const limit = vi.fn(async () => ({ success: false }))
+    env.UPLOADS = { limit }
+    for (const [route, method, path] of READS) {
+      if (path === '/me/watching') continue
+      // A name nothing was kept under is 404 none to a valid sign-in, whether or not the budget is spent.
+      expect(await call(ana, method, '/s/0000000000000000' + path), route).toEqual({ status: 404, body: { error: 'none' } })
+      // Ben's part is refused the same way: the answer is 403 restricted, never 429, and nothing of the link is read.
+      expect(await call(ben, method, '/s/' + NAMED + path), route).toEqual({ status: 403, body: { error: 'restricted' } })
+    }
+    expect(limit).not.toHaveBeenCalled()
+  })
+
   it('does no further store read once the budget is spent', async () => {
-    const { env, records, call } = await world()
+    const { env, records, liveStatus, call } = await world()
     const limit = vi.fn(async () => ({ success: false }))
     env.UPLOADS = { limit }
     const further = [
@@ -178,8 +209,10 @@ describe('the read budget of an account', () => {
       const target = path === '/me/watching' ? path : LINK + path
       expect((await call(ana, method, target)).status, route).toBe(429)
     }
-    // In particular the watch transaction, which a publisher's own would contend with, is never opened.
+    // In particular the watch transaction, which a publisher's own would contend with, is never opened, and no live
+    // session document is read.
     for (const [name, spy] of further) expect(spy, name).not.toHaveBeenCalled()
+    expect(liveStatus).not.toHaveBeenCalled()
   })
 
   it('keeps the anonymous paths away from the limiter, which only ever counts a signed-in account', async () => {
@@ -310,5 +343,22 @@ describe('what the usual round trips cost', () => {
     // Reading one exact version, as a finding link does, is one more.
     expect((await call(ana, 'GET', LINK + '/versions/2')).status).toBe(200)
     expect(limiter.spent('read:ana')).toBe(5)
+  })
+
+  it('a page with live sessions on asks nine reads a minute, so ten open pages still fit after two full scans', async () => {
+    const { call, names, limiter } = await listedWorld(200)
+    expect(await scanOfTasksAndReviews(call, names)).toBe(0)
+    expect(await scanOfTasksAndReviews(call, names)).toBe(0)
+    // A page left open on a link for a minute asks its head once and, every fifteen seconds, the live status and, while
+    // no session runs, the access answer beside it: nine a minute for each of ten pages.
+    let refused = 0
+    for (const name of names.slice(0, 10)) {
+      for (let quarterMinute = 0; quarterMinute < 4; quarterMinute++) {
+        for (const path of ['/live', '/access']) if ((await call(ana, 'GET', '/s/' + name + path)).status !== 200) refused++
+      }
+      if ((await call(ana, 'GET', '/s/' + name + '/head')).status !== 200) refused++
+    }
+    expect(refused).toBe(0)
+    expect(limiter.spent('read:ana')).toBe(1200 + 10 * 9)
   })
 })

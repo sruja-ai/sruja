@@ -186,17 +186,24 @@ gets 403 `restricted`. Neither answer includes details about the link.
 #### Reads are counted
 
 Opening a team link, its head, its history, one version, the access answer (including the renewal answer of a stopped
-link), starting or stopping a watch, the watching list, and the `tasks`, `standing` and `assignments` projections each
-count as one read against 1500 reads per account per minute, under the key `read:<uid>` of the same limiter the
-writes use. The limit counts requests, not billable reads: a request is one count whatever it goes on to read, and
-the sign-in check and the link's own record are read before the count, so a request refused with 429 has already
-cost both. The count is taken after the caller is admitted and before any further document is read, so a refusal
-(401, 403 or 404) is never hidden behind a 429 and is never counted, and a refused watch never opens the transaction
-a publisher's own would contend with. A page asks its link's head at most once a minute, a portfolio scan makes one
-request per listed link (three with tasks and reviews), and an access scan one per link owned (two with review
-assignments). Two full scans of a directory of 200 links with tasks and reviews are 1200 requests, and leave room to
-open links in the same minute; an access scan with assignments is 400. Past the budget the answer is 429 `often`.
-`GET /me/shares`, `GET /s/<name>/hooks` and `GET /s/<name>/listing` are not counted. (#1002)
+link), starting or stopping a watch, the watching list, the live status, and the `tasks`, `standing` and `assignments`
+projections each count as one read against 1500 reads per account per minute, under the key `read:<uid>` of the same
+limiter the writes use. The limit counts requests, not billable reads: a request is one count whatever it goes on to
+read, and the sign-in check and the link's own record are read before the count, so a request refused with 429 has
+already cost both. The count is taken after the caller is admitted and before any further document is read, so a
+refusal (401, 403 or 404) is never hidden behind a 429 and is never counted, and a refused watch never opens the
+transaction a publisher's own would contend with. A page asks its link's head at most once a minute; with live
+sessions on it also asks the live status every fifteen seconds, and the access answer beside it while no session runs,
+so nine reads a minute in all. A portfolio scan makes one request per listed link (three with tasks and reviews), and
+an access scan one per link owned (two with review assignments). Two full scans of a directory of 200 links with tasks
+and reviews are 1200 requests, and leave room for open pages and to open links in the same minute; an access scan with
+assignments is 400. Past the budget the answer is 429 `often`.
+
+A route with a limit of its own is not counted twice. A dependants question and a directory search stop at twenty on
+`directory:<uid>`, the waiting reviews on `reviews:<uid>`, the notices on `notices:<uid>`, and each MCP and assistant
+request on a key per address. `GET /me/shares`, `GET /s/<name>/hooks`, `GET /s/<name>/listing`, `GET /s/<name>/slack`
+and `GET /s/<name>/teams` are not counted: they are asked for one link by its owner or a publisher, outside any scan,
+and cost at most one small document read beyond the link's own record. (#1002)
 
 | Request | Result |
 | --- | --- |
@@ -223,6 +230,7 @@ open links in the same minute; an access scan with assignments is 400. Past the 
 | `POST /me/notices/read` | Mark discussions as read. Returns `{"ok":true}` whether or not they were waiting. |
 | `GET /directory?q=&team=&cursor=` | Search the listed links of the caller’s Workspace by title, team or block name, 20 at a time. `team` keeps only the links of that team, and the answer names every team there is to choose from. |
 | `GET /s/<name>/dependants` | The listed systems whose published version points at this one. Answers only with `DEPENDANTS` on. See below. |
+| `GET /s/<name>/live` | For someone who may open the link: the live session running on it now, or that none is. Answers only with live sessions on. Counts against the read budget, like opening the link. |
 | `PUT /s/<name>/hooks` | Let the link owner configure publication notifications for Google Chat, Slack, Teams or Logic Apps. |
 | `GET /s/<name>/slack` | For people who may ask for a review: the Slack workspace the owner connected to this link, or that none is. Never its token. |
 | `POST /s/<name>/slack` | `{"action":"connect"}` (owner): the page of Slack's own where the workspace is picked. `{"action":"notify","linkMadeAt":"…","version":2,"reviewer":"ben@acme.example"}`: tell that one reviewer privately. See below. |

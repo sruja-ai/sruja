@@ -104,11 +104,12 @@ const CHECK_WITHIN_MS = 5000
 
 /**
  * How many read requests one account may make a minute, under the key `read:<uid>`: the team head, the history and
- * one version, opening a link, the access answer, watching and the watching list, and the `standing`, `assignments`
- * and `tasks` projections. The write routes stop at twenty. This is 1500, sized from what the editor asks: the
- * heaviest portfolio scan, with tasks and reviews, makes three requests per link, so two full scans of a directory
- * of 200 links take 1200 and leave room to open links in the same minute. A page asking its link's head once a
- * minute spends a fifteen-hundredth of it.
+ * one version, opening a link, the access answer (with the renewal answer of a stopped link), watching and the
+ * watching list, the live status, and the `standing`, `assignments` and `tasks` projections. The write routes stop at
+ * twenty. This is 1500, sized from what the editor asks: the heaviest portfolio scan, with tasks and reviews, makes
+ * three requests per link, so two full scans of a directory of 200 links take 1200 and leave room to open links in the
+ * same minute. A page asking its link's head once a minute spends a fifteen-hundredth of it; with live sessions on,
+ * a page asks the live status every fifteen seconds, and the access answer beside it while no session runs.
  *
  * The count is of requests, not of billable reads: one request is one count whatever it goes on to read, and the
  * sign-in check and the link's own record are read before the count, so a request refused with 429 has already
