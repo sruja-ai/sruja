@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { rememberBoot } from '../i18n/boot.ts'
 import { useLocale } from '../i18n/localeStore.ts'
-import { prefsOf, uiPrefsOf } from './prefs.ts'
+import { draftView, prefsOf, uiPrefsOf } from './prefs.ts'
 import { startupPrefs } from './startupPrefs.ts'
 import { useUi } from './ui.ts'
 
@@ -144,4 +144,11 @@ describe('the name of whoever comments', () => {
     useUi.setState(uiPrefsOf({ ...kept }, false))
     expect(useUi.getState().author).toBe('Asha')
   })
+})
+
+it.each([true, false, undefined])('preserves panel choices (%s) when opening an AI draft', open => {
+  const ui = { ...useUi.getState(), ...uiPrefsOf({ panelOpen: open, paletteOpen: open }), reviewMarks: true }
+  const view = { ...ui, ...draftView(ui) }
+  expect(view).toMatchObject({ reviewMarks: false, reviewMarksFromLink: true, panelOpen: open ?? false, paletteOpen: open ?? false })
+  expect(prefsOf(view)).toEqual(prefsOf(ui))
 })

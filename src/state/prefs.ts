@@ -63,3 +63,12 @@ export function uiPrefsOf(
     mapFolded: mapFoldedOf(prefs.mapFolded),
   }
 }
+
+/** Show the drawing first. Keep explicit panel choices and restore marks on the next diagram. */
+export function draftView({ panelsChosen }: UiState): Partial<UiState> {
+  return {
+    reviewMarks: false, reviewMarksFromLink: true, tab: 'properties',
+    ...(!panelsChosen.panel && { panelOpen: false }),
+    ...(!panelsChosen.palette && { paletteOpen: false }),
+  }
+}
