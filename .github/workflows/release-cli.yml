@@ -11,8 +11,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-cli-${{ github.ref }}
-  cancel-in-progress: false
+  # Serialize across tags through npm so retries cannot race a newer publication.
+  group: release-cli
+  queue: max
 
 jobs:
   # Installed dependencies run here, without permission to sign or to change a release.
@@ -106,7 +107,15 @@ jobs:
           cp "$BUNDLE" "$PACKAGE.intoto.jsonl"
           gh release upload "$GITHUB_REF_NAME" "$PACKAGE.intoto.jsonl" --clobber --repo "$GITHUB_REPOSITORY"
           gh release upload "$GITHUB_REF_NAME" "$PACKAGE" --clobber --repo "$GITHUB_REPOSITORY"
-          gh release edit "$GITHUB_REF_NAME" --draft=false --verify-tag --repo "$GITHUB_REPOSITORY"
+          # GitHub otherwise promotes a retried older draft to Latest.
+          latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          promote=$(jq -nr --arg current "$GITHUB_REF_NAME" --arg latest "$latest" '
+            def version:
+              if test("^sruja-v[0-9]+[.][0-9]+[.][0-9]+$") then
+                ltrimstr("sruja-v") | split(".") | map(tonumber)
+              else error("Unexpected stable release tag: " + .) end;
+            ($current | version) > ($latest | version)')
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest="$promote" --verify-tag --repo "$GITHUB_REPOSITORY"
 
   npm:
     needs: publish
