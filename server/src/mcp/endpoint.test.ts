@@ -572,6 +572,7 @@ it('lets a client connect when others have used up the limit for its address', a
   w.env.UPLOADS = { limit: async ({ key }) => ({ success: !key.includes('192.0.2.1') }) }
   expect((await w.call('/mcp', {})).status).toBe(401)
   expect((await w.register(client)).status).toBe(201)
+  expect((await w.call('/mcp/token', undefined, signed)).status).toBe(429)
   const { access_token } = (await exchange()).body
   expect((await w.read(access_token)).status).toBe(200)
 })

@@ -22,7 +22,7 @@ const rateLimited = (allowed: Allowed) => reply(429, allowed, { error: 'rate_lim
 // Claude's hosted apps call these from addresses shared by all of their users, so a limit per address would let a few
 // people lock out the rest. Discovery, registration and the consent redirect store nothing. The token exchange looks up
 // one random single-use code, and `rpc` limits each account once its token is known.
-const UNLIMITED_BY_ADDRESS = ['/mcp', '/mcp/register', '/mcp/authorize', '/mcp/token']
+const UNLIMITED_BY_ADDRESS = ['POST /mcp/register', 'GET /mcp/authorize', 'POST /mcp/token']
 
 async function rpc(request: Request, env: Env, context: Context) {
   const unauthorized = () => reply(401, null, { error: 'invalid_token' }, {
@@ -104,7 +104,8 @@ export async function mcp(request: Request, env: Env, allowed: Allowed, at: numb
       || !env.ALLOWED_ORIGINS?.split(',').some(value => value.trim() === origin)) return reply(503, null)
   if (request.headers.has('Origin') && allowed?.origin !== origin) return reply(403, null)
   const context = { ...config, at, editor: origin }
-  const limitedByAddress = !url.pathname.startsWith('/.well-known/') && !UNLIMITED_BY_ADDRESS.includes(url.pathname)
+  const limitedByAddress = url.pathname !== '/mcp' && !url.pathname.startsWith('/.well-known/')
+    && !UNLIMITED_BY_ADDRESS.includes(request.method + ' ' + url.pathname)
   const bucket = ['/mcp/temporary', '/mcp/revoke'].includes(url.pathname) ? url.pathname.slice('/mcp/'.length) : 'authorization'
   if (limitedByAddress && env.UPLOADS && !(await env.UPLOADS.limit({ key: 'mcp:' + bucket + ':' + counted(env.clientAddress(request)) })).success) {
     return rateLimited(allowed)
