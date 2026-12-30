@@ -73,6 +73,8 @@ button { font: inherit; cursor: pointer; }
 .intro p { max-width: 46ch; margin-top: 22px; font-size: 1.12rem; }
 .hero-actions { align-self: start; }
 .note { color: var(--ink-soft); font-size: 0.95rem; margin-top: 12px; }
+.proof { margin-top: 10px; color: var(--ink-soft); font-size: 0.92rem; }
+.proof a { font-weight: 600; }
 
 .demo { grid-column: 2; grid-row: 1 / 3; container-type: inline-size; }
 .demo, .change { overflow-wrap: anywhere; border: 1px solid var(--line); border-radius: 22px; background: var(--panel); box-shadow: 0 12px 42px #25225a0d; }
@@ -197,6 +199,26 @@ button { font: inherit; cursor: pointer; }
 .tools .textlink { display: inline-flex; align-items: center; margin-top: 6px; }
 .tools details { margin-top: 6px; }
 .tools summary { display: list-item; min-height: 44px; cursor: pointer; font-weight: 600; color: var(--indigo-deep); padding-block: 6px; }
+/* The Review panel as the example above earns it: real questions from the built-in pack, in the words the app asks them. */
+.panel-demo { container-type: inline-size; margin: 2px 0 18px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); box-shadow: 0 12px 32px #25225a0c; overflow: hidden; }
+.panel-demo__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 14px 18px 12px; border-bottom: 1px solid var(--line); }
+.panel-demo__head b { font: 700 1.05rem var(--display); letter-spacing: -0.01em; }
+.panel-demo__head span { color: var(--ink-soft); font-size: 0.88rem; }
+.finding { padding: 14px 18px; }
+.finding + .finding { border-top: 1px solid var(--line); }
+.finding__severity { display: inline-block; padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--canvas); color: var(--ink-soft); font: 700 0.78rem var(--display); }
+.finding--warn .finding__severity { border-color: #e6b45c; background: var(--amber-soft); color: var(--amber-ink); }
+.finding__question { margin-top: 8px; font: 700 1.02rem/1.35 var(--display); letter-spacing: -0.01em; }
+.finding__why { margin-top: 6px; font-size: 0.95rem; line-height: 1.5; color: var(--ink-soft); }
+.finding__target { display: inline-block; margin-top: 10px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--canvas); color: var(--ink-soft); font: 600 0.78rem var(--display); }
+.panel-demo__foot { padding: 0 18px 14px; }
+.panel-demo__foot .textlink { margin-top: 0; }
+@container (width < 30rem) {
+  .panel-demo__head { padding: 12px 14px 10px; }
+  .finding { padding: 12px 14px; }
+  .finding__question { font-size: 0.95rem; }
+  .panel-demo__foot { padding: 0 14px 12px; }
+}
 .textlink { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 0; font-weight: 600; }
 .terminal-wrap { position: relative; margin: 14px 0 8px; }
 .terminal { margin: 0; min-height: 60px; padding: 18px 96px 18px 18px; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 10px; color: white; background: var(--ink); font: 0.92rem/1.5 ui-monospace, monospace; }
@@ -361,10 +383,10 @@ footer a { display: inline-flex; align-items: center; min-height: 44px; min-widt
   .preview { max-width: 680px; }
 }
 @media (max-width: 36rem) {
-  .bar--home .button, .bar--home .bar__checklist { display: none; }
+  .bar--home .bar__checklist { display: none; }
   .product { padding-top: 20px; gap: 26px; }
   .product .intro .actions { margin-top: 18px; }
-  .product .intro .note { font-size: 0.84rem; }
+  .product .intro .note, .product .intro .proof { font-size: 0.84rem; }
   .preview h2 { font-size: 1rem; padding: 14px 16px; }
   .map { padding: 12px 2%; }
   .map text { font-size: 17px; }
