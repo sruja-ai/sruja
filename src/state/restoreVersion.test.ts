@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { loadSaved, saveSaved } from '../io/storage.ts'
+import type { LocalVersion } from '../io/localVersions.ts'
 import { saveVersion, trimBackups } from '../io/localVersions.ts'
 import { model, node, savedWith, stored } from '../testing/fixtures.ts'
 import { useDiagrams } from './diagrams.ts'
@@ -16,6 +17,7 @@ vi.mock('../io/storage.ts', async original => ({
 const base = model([node('orders', 'service')])
 const past = model([{ ...node('orders', 'service'), name: 'Earlier' }])
 const saved = savedWith([stored('d', 'Design', base.nodes)])
+const backup: LocalVersion = { id: 'local:b6', kind: 'backup', label: 'Before restore', at: 6, model: base }
 
 beforeEach(() => {
   resetForTests()
@@ -25,7 +27,7 @@ beforeEach(() => {
   useUi.setState({ toasts: [], timeline: true, viewOnly: false, presenting: null, staleTab: null, timelineVisits: {} })
   vi.mocked(saveSaved).mockReset().mockReturnValue(true)
   vi.mocked(loadSaved).mockReturnValue({ saved })
-  vi.mocked(saveVersion).mockReset().mockResolvedValue([])
+  vi.mocked(saveVersion).mockReset().mockResolvedValue([backup])
   vi.mocked(trimBackups).mockReset().mockResolvedValue([])
 })
 
@@ -117,7 +119,7 @@ it('keeps the backup it wrote on library refusal, and trims only once the restor
   expect(useDiagram.getState().model).toEqual(past)
   expect(saveVersion).toHaveBeenCalledTimes(2)
   expect(trimBackups).toHaveBeenCalledTimes(1)
-  expect(trimBackups).toHaveBeenCalledWith('d')
+  expect(trimBackups).toHaveBeenCalledWith('d', 'local:b6')
 })
 
 it('refuses a competing write that lands during the backup', async () => {

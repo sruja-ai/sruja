@@ -61,8 +61,10 @@ export async function restoreVersion(id: string, base: Model, snapshot: Model, s
     throw new Error('This version cannot be restored without losing information. Your drawing is unchanged.')
   }
   checkCurrent(id, base, snapshot, signal)
+  let backupId: string | undefined
   try {
-    await saveVersion(id, base, 'backup')
+    const rows = await saveVersion(id, base, 'backup')
+    backupId = rows[0]?.id
   } catch {
     throw new Error('Could not save a backup in this browser. Nothing was restored. Check available storage.')
   }
@@ -75,8 +77,8 @@ export async function restoreVersion(id: string, base: Model, snapshot: Model, s
     if (!saveSaved(candidate)) throw new RestoreWriteError()
   })
   if (!committed) throw new Error('Could not restore this version. Reopen version history.')
-  // The restore happened: keep the newest backups, as many as before. A refusal here leaves one extra, which costs nothing.
-  void trimBackups(id).catch(() => undefined)
+  // The restore happened: trim older backups relative to this attempt's backup so newer attempts cannot evict it.
+  if (backupId) void trimBackups(id, backupId).catch(() => undefined)
   useUi.getState().select({ nodes: [], edges: [] })
   useUi.getState().setTimeline(false)
   useUi.getState().toast('info', 'Version restored locally. Your previous drawing is in Version history.')

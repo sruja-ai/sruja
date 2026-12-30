@@ -16,9 +16,9 @@ const backupsKept = 5
 const recent = new Map<string, number>()
 const storeName = 'diagrams'
 
-/** Keeps the newest backups now that a restore has happened. */
-export function trimBackups(id: string) {
-  return historyFor(id, trimmedBackups)
+/** Keeps the newest backups now that a restore has happened, anchored at the backup that restore wrote or reused. */
+export function trimBackups(id: string, anchorId: string) {
+  return historyFor(id, rows => trimmedBackups(rows, anchorId))
 }
 
 /** Named versions never age out. Backups bypass the autosave interval, even during a burst of restores. */
@@ -35,10 +35,12 @@ export function withVersion(rows: LocalVersion[], entry: LocalVersion): LocalVer
   return [entry, ...rows].filter(row => row.kind !== 'automatic' || ++automatics <= automaticsKept)
 }
 
-/** The newest backups and every other row, once a restore has happened. */
-export function trimmedBackups(rows: LocalVersion[]): LocalVersion[] {
+/** Keeps every row newer than the anchored backup, that backup plus four older ones, and every non-backup row. */
+export function trimmedBackups(rows: LocalVersion[], anchorId: string): LocalVersion[] {
+  const start = rows.findIndex(row => row.id === anchorId && row.kind === 'backup')
+  if (start < 0) return rows
   let backups = 0
-  return rows.filter(row => row.kind !== 'backup' || ++backups <= backupsKept)
+  return rows.filter((row, index) => index < start || row.kind !== 'backup' || ++backups <= backupsKept)
 }
 
 const recoveryPeriod = 7 * 24 * 60 * 60 * 1000
