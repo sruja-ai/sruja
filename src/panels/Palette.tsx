@@ -191,12 +191,15 @@ export function Palette({
       </header>
 
       <Fragment key={openId}>
+        <p className={searching && matches.length === 0 ? 'palette__empty' : 'visually-hidden'} role="status">
+          {searching
+            ? matches.length === 0
+              ? t('palette.noMatch', { query: query.trim() })
+              : t('palette.matchCount', { count: matches.length })
+            : ''}
+        </p>
         {searching ? (
-          matches.length === 0 ? (
-            <p className="palette__empty" role="status">
-              {t('palette.noMatch', { query: query.trim() })}
-            </p>
-          ) : (
+          matches.length > 0 && (
             <ul className="palette__items">
               {matches.map((entry) => (
                 <PaletteItem
