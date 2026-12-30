@@ -173,6 +173,12 @@ export function App({ draft }: { draft?: { title: string; model: Model } } = {})
       // that pairs and saves loads only there, so the hosted site carries none of it.
       const openedLinked = localLink === null ? false : await (await import('./state/localLinkMode.ts')).openLinkedFile(localLink.code)
       if (draft && !await useDiagrams.getState().importModel(draft.model, draft.title)) throw new Error('Unable to open draft')
+      // Start on the drawing. Review restores the evidence overlay, and switching
+      // diagrams restores this browser's preference just like a landing link.
+      if (draft) useUi.setState(state => ({
+        reviewMarks: false, reviewMarksFromLink: true, tab: 'properties', panelOpen: false,
+        ...(!state.panelsChosen.palette && { paletteOpen: false }),
+      }))
       useUi.getState().setTips(await welcome(first, followed.opened || openedLinked || !!draft))
       // A system opened from a link for the first time offers a tour of what is beneath it.
       if (followed.opened) offerTourIfNew()
