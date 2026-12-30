@@ -276,7 +276,9 @@ export function McpAccess({ request, open }: { request: string | null; open: Ope
   const [temporaryBusy, setTemporaryBusy] = useState(false)
   const [accountBusy, setAccountBusy] = useState(false)
   const [denied, setDenied] = useState(false)
-  const review = reviewLinkIn(request ?? '')
+  // A connection request can carry extra parameters, so it is recognized before a review link.
+  const approval = request ? approvalFor(request) : null
+  const review = approval ? null : reviewLinkIn(request ?? '')
   const damaged = review === 'damaged'
   const temporary = !damaged && review?.kind === 'temporary' ? review.id : undefined
   const id = !damaged && review?.kind === 'draft' ? review.id : undefined
@@ -286,9 +288,9 @@ export function McpAccess({ request, open }: { request: string | null; open: Ope
       {request === 'setup' ? <ConnectAssistant /> : temporary ? <TemporaryDraft id={temporary} open={open} /> : id ? <PrivateDraft id={id} open={open} /> : <SampleDraft open={open} />}
     </article></main>
   }
-  const approval = request ? approvalFor(request) : null
-  const invalid = request !== '' && !approval
-  const enabled = !invalid && sharingOn()
+  const invalid = request !== '' && !approval && !review
+  // A sound review link that reaches here could not open because sharing or sign-in is off.
+  const enabled = !invalid && !review && sharingOn()
   const controls = <>
     {!accountBusy && <TemporaryAccess key={approval?.request} approval={approval} lock={setTemporaryBusy} />}
     {!temporaryBusy && firebaseAuth().available && <Session approval={approval} deny={() => setDenied(true)} lock={setAccountBusy} />}
