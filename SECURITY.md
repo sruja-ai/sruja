@@ -12,10 +12,18 @@ Report files or links that cause the app to lose work, expose data or stop respo
 
 ### What happens next
 
-Maintainers acknowledge the report in the private thread, check the impact and ask for any
-missing details. Follow up there if you have not heard back within a week. Fix timing depends
-on severity and the work needed to verify the fix. Please agree on a disclosure date with the
-maintainers before publishing details so users have time to update.
+1. **Acknowledge:** Maintainers acknowledge the report in the private GitHub advisory thread and confirm whether they can reproduce it. Follow up there if you have not heard back within a week.
+2. **Assess:** We determine impact across the affected components (editor, CLI, local/remote MCP, or share service) and ask for any missing details.
+3. **Fix and verify:** Fixes are developed with regression tests covering the failure mode. If the issue affects a hosted service or published CLI release, we verify the fix in CI before release or redeployment.
+4. **Disclose:** Fix timing depends on severity and verification effort. We coordinate a disclosure date with the reporter before publishing details so users have time to update. Once fixed, we publish a GitHub Security Advisory and include the fix in the release notes.
+
+### Credit
+
+We publicly credit reporters in the published GitHub Security Advisory and release notes unless the reporter asks to remain anonymous.
+
+## Security architecture
+
+See the [security assurance case](docs/security/assurance-case.md) for the trust boundaries, threat model, and mitigations across the browser app, CLI, MCP server, and share service.
 
 ## Who can read a diagram
 

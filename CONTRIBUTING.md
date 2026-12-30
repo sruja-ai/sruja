@@ -40,6 +40,8 @@ If you work with coding agents, [give each agent a separate worktree](AGENTS.md#
 
 ## Before a change is called done
 
+Functional changes and bug fixes must include automated tests (unit, property-based, or integration tests) covering the new or corrected behavior, unless the change is prose-only or a test is genuinely impractical (in which case state why in the pull request).
+
 ### Choose local checks by risk
 
 - For prose alone, read the changed text, check links and run `git diff --check` against the base.
@@ -111,6 +113,9 @@ Open a pull request from that branch to `sruja-ai/sruja` on `main`. Keep it to o
 - Use a Conventional Commit title such as `fix(map): keep the tree open at narrow widths` or `docs(cli): say what exit 1 means`.
 - Link the issue, describe the change and list the checks you ran or could not run. For a UI change, say what you saw in the browser.
 - If you changed what a diagram file can hold, update [docs/diagram-file.md](docs/diagram-file.md). If you changed the core pack, run `npm run schema` to regenerate the schema.
+- Reviews check correctness, regressions in access control, saved data, or deletion, test coverage of the changed behavior, adherence to repo rules, and green CI checks.
+
+See [GOVERNANCE.md](GOVERNANCE.md) for roles and how decisions are made.
 
 If GitHub says your branch is behind, update it before merging. In the fork setup above,
 run these commands from your change branch with a clean working tree.
