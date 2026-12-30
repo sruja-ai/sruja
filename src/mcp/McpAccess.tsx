@@ -3,7 +3,7 @@ import { Decisions, LinkOptions, ReaderAccess, RelatedDiagrams } from './Diagram
 import { WorkspacePolicy } from './WorkspacePolicy.tsx'
 import { TemporaryAccess } from './TemporaryAccess.tsx'
 import { PrivateDraft, TemporaryDraft, SampleDraft, type OpenDraft } from './DraftPreview.tsx'
-import { useEffect, useState, type ReactNode, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { firebaseAuth, ownerOf, type AuthApi, type SignedIn } from '../io/firebaseAuth.ts'
 import { sharingOn } from '../io/shareRequest.ts'
 import { SignInButtons } from '../panels/SignInButtons.tsx'
@@ -15,7 +15,7 @@ import './access.css'
 
 // Clients choose their own listener timeout. A long pause is a reason to
 // recheck the terminal, never proof of expiry or permission to reconnect.
-function LocalRequest({ children, busy }: { children: ReactNode; busy: boolean }) {
+function LocalRequest({ children, busy, onPause }: { children: ReactNode; busy: boolean; onPause: () => void }) {
   const [checked, setChecked] = useState(Date.now)
   const [paused, setPaused] = useState(false)
   useEffect(() => {
@@ -30,6 +30,7 @@ function LocalRequest({ children, busy }: { children: ReactNode; busy: boolean }
     }
   }, [checked])
   const waiting = paused && !busy
+  useEffect(() => { if (waiting) onPause() }, [waiting, onPause])
   return <>
     {waiting ? <section role="alert">
       <h2>Is your tool still waiting for this request?</h2>
@@ -229,7 +230,7 @@ function Account({ user, auth, approval, deny, lock }: AccountProps) {
       )}
       {approval && choices && !problem && (!scopes || scopes.includes('draft:create')) && <>
         <OptionRow id="allow-drafts" title="Create private drafts" checked={drafts} disabled={busy || signingOut || (restricted && !drafts)} onChange={event => setDrafts(event.target.checked)}>
-          The tool can draw something new{(!scopes || scopes.includes('diagram:read')) && ' or suggest changes to the primary diagram you choose'}. Only your account can open its drafts.
+          The tool can draw something new{(!scopes || scopes.includes('diagram:read')) && ' or suggest changes to the diagram you share'}. Only your account can open its drafts.
         </OptionRow>
         {drafts && !link && (!scopes || scopes.includes('diagram:read')) && <p role="status">No diagram is selected. The tool can create new drafts but cannot read an existing diagram or propose changes to it.</p>}
       </>}
@@ -252,11 +253,14 @@ function Account({ user, auth, approval, deny, lock }: AccountProps) {
 }
 
 function Session({ user, auth, approval, deny, lock }: Omit<AccountProps, 'user'> & { user: SignedIn | null }) {
+  const scopes = approval && new URLSearchParams(approval.request).get('scope')?.split(' ')
+  const read = !scopes || scopes.includes('diagram:read')
+  const create = !scopes || scopes.includes('draft:create')
   if (user) return <Account key={ownerOf(user)} user={user} auth={auth} approval={approval} deny={deny} lock={lock} />
   return (
     <section>
-      {approval && <h2>Use your own diagrams</h2>}
-      {approval ? <p>Sign in to choose a published diagram or keep drafts longer.</p> : <p>Sign in for private drafts or access to existing diagrams.</p>}
+      {approval && <h2>{read ? 'Use your own diagrams' : 'Use your account'}</h2>}
+      {approval ? <p>Sign in to {[read && 'choose a published diagram', create && 'keep drafts longer'].filter(Boolean).join(' or ')}.</p> : <p>Sign in for private drafts or access to existing diagrams.</p>}
       <SignInButtons />
       {approval && <div className="mcp-actions"><button type="button" className="button" onClick={deny}>Deny</button></div>}
     </section>
@@ -267,16 +271,19 @@ function Session({ user, auth, approval, deny, lock }: Omit<AccountProps, 'user'
 function Controls({ approval, deny }: Pick<AccountProps, 'approval' | 'deny'>) {
   const [temporaryBusy, setTemporaryBusy] = useState(false)
   const [accountBusy, setAccountBusy] = useState(false)
+  // A person check left running behind the pause notice would connect without asking, so a pause restarts the samples.
+  const [pauses, setPauses] = useState(0)
+  const restartSamples = useCallback(() => setPauses(count => count + 1), [])
   const auth = firebaseAuth()
   const [user, setUser] = useState(() => auth.current())
   useEffect(() => auth.available ? auth.whenChanged(setUser) : undefined, [auth])
-  const samples = !accountBusy && <TemporaryAccess key={'samples ' + (approval?.request ?? '')} approval={approval} lock={setTemporaryBusy} secondary={!!user} />
+  const samples = !accountBusy && <TemporaryAccess key={'samples ' + pauses + (approval?.request ?? '')} approval={approval} lock={setTemporaryBusy} secondary={!!user} />
   const account = !temporaryBusy && auth.available && <Session key="account" user={user} auth={auth} approval={approval} deny={deny} lock={setAccountBusy} />
   const controls = <>
     {user ? [account, samples] : [samples, account]}
     {!temporaryBusy && !auth.available && approval && <button className="button" onClick={deny}>Deny</button>}
   </>
-  return approval?.callback.startsWith('http://') ? <LocalRequest busy={accountBusy || temporaryBusy}>{controls}</LocalRequest> : controls
+  return approval?.callback.startsWith('http://') ? <LocalRequest busy={accountBusy || temporaryBusy} onPause={restartSamples}>{controls}</LocalRequest> : controls
 }
 
 export function McpAccess({ request, open }: { request: string | null; open: OpenDraft }) {

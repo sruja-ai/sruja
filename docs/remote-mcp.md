@@ -102,7 +102,7 @@ These controls apply to hosted MCP. They cannot recall text sent to an assistant
 1. Only approve a request you started. Check the callback address in the browser. A local callback
    alone cannot prove which program made the request.
 2. Sign in and select a published diagram. Under **More options**, you can add up to five related diagrams. Check the
-   version, name and counts. Optionally select up to 20 accepted decisions across the selection. Review every word of the statements before sharing. Choose **Deny** to leave without granting access.
+   name and counts. Optionally select up to 20 accepted decisions across the selection. Review every word of the statements before sharing. Choose **Deny** to leave without granting access.
 3. Choose **Allow read access**. This replaces your previous connection. Return to the tool and
    ask “Use Sruja's read_diagram to list what connects to the orders database.”
 
@@ -117,7 +117,7 @@ or link expires, sharing permissions or ownership change, the link stops, or a n
 There is no automatic renewal. Reconnect from the tool to choose a version again.
 
 If your assistant says it can only create drafts, the connection has no diagram selected. Reconnect Sruja in
-your assistant and select a published diagram, or a sample in a temporary session, before approving.
+your assistant and select a published diagram before approving, or choose **Allow and try with samples**.
 
 ### Trace dependencies across systems
 

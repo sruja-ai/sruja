@@ -39,7 +39,7 @@ export function PersonCheck({ site, onProof, askAgain, action }: { action?: stri
 
   return couldNotLoad ? (
     <p className="share__note is-warning" role="status">
-      The check that a person is here could not be loaded. Check the connection, then close this sheet and open it again.
+      The check that a person is here could not be loaded. Check the connection, close or cancel this, then try again.
     </p>
   ) : (
     <div className="share__check" ref={holder} />

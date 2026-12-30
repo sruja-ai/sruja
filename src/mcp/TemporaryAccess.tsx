@@ -110,6 +110,7 @@ export function TemporaryAccess({ approval, lock, secondary = false }: { seconda
     {asked ? <>
       <p role="status">{busy ? 'Connecting…' : 'Checking that you are a person…'}</p>
       <PersonCheck site={site} action="mcp_temporary" onProof={start} askAgain={0} />
+      {!busy && <button className="button" onClick={() => setAsked(false)}>Cancel</button>}
     </> : <button className={secondary ? 'button' : 'button button--primary'} onClick={() => { setAsked(true); setExpanded(true); setError('') }}>Allow and try with samples</button>}
     {error && <p role="alert">{error}</p>}
   </>
