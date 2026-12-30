@@ -4,7 +4,7 @@ What the app can do, how sharing works and how to set up Google Drive. New here?
 
 ## Getting started
 
-The first steps, in full. The [README](../README.md#getting-started) keeps each to two lines.
+The [README](../README.md#getting-started) walks through a first review. Here are the controls for each step.
 
 | To | Do this |
 | --- | --- |

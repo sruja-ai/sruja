@@ -196,7 +196,7 @@ button { font: inherit; cursor: pointer; }
 .format-chips li { padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--canvas); color: var(--ink); font: 600 0.84rem var(--display); }
 .tools .textlink { display: inline-flex; align-items: center; margin-top: 6px; }
 .tools details { margin-top: 6px; }
-.tools summary { display: inline-flex; align-items: center; min-height: 44px; cursor: pointer; font-weight: 600; color: var(--indigo-deep); padding-block: 6px; }
+.tools summary { display: list-item; min-height: 44px; cursor: pointer; font-weight: 600; color: var(--indigo-deep); padding-block: 6px; }
 .textlink { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 0; font-weight: 600; }
 .terminal-wrap { position: relative; margin: 14px 0 8px; }
 .terminal { margin: 0; min-height: 60px; padding: 18px 96px 18px 18px; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 10px; color: white; background: var(--ink); font: 0.92rem/1.5 ui-monospace, monospace; }
@@ -321,3 +321,57 @@ footer a { display: inline-flex; align-items: center; min-height: 44px; min-widt
   .bar .button { padding: 0 12px; }
 }
 .show__words, .change, .change > * { min-width: 0; overflow-wrap: anywhere; }
+/* The overview reads as a short walkthrough even without JavaScript. */
+.product { padding-block: clamp(40px, 6vw, 98px); }
+.product .intro { align-self: center; }
+.product .intro h1 { font-size: clamp(2.5rem, 4.35vw, 4.7rem); }
+.product .intro .actions { margin-top: 28px; }
+.product .intro .note { font-size: 0.92rem; margin-top: 12px; }
+.preview { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 12px 32px #25225a0c; }
+.preview h2 { padding: 18px 24px; font-size: 1.12rem; letter-spacing: -0.01em; }
+.map { background: var(--canvas) radial-gradient(#cfd3e2 1px, transparent 1.3px) center / 18px 18px; border-block: 1px solid var(--line); padding: 16px 4%; }
+.map svg { display: block; width: 100%; max-width: 620px; margin: auto; }
+.map rect { fill: var(--panel); stroke: #9095b2; stroke-width: 1.5; }
+.map text { font: 600 15px var(--display); text-anchor: middle; fill: var(--ink); }
+.symbol, .routes { fill: none; stroke: var(--indigo); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.routes { marker-end: url(#arrow); }
+.preview[data-step="slow-log"] .session rect,
+.preview[data-step="slow-log"] .edit-log rect,
+.preview[data-step="lost-event"] .output rect { fill: var(--amber-soft); stroke: var(--amber-ink); stroke-width: 2; }
+.preview[data-step="slow-log"] .session .symbol,
+.preview[data-step="lost-event"] .event-route { stroke: var(--amber-ink); }
+.preview[data-step="lost-event"] .event-route { stroke-dasharray: 5 4; }
+.review-story { padding: 18px 24px 12px; }
+.review-story [role="group"]:not([hidden]) { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: -8px 0 14px; border-bottom: 1px solid var(--line); }
+.review-story button { min-height: 44px; padding: 6px 0; background: none; color: var(--ink-soft); border: 0; border-bottom: 3px solid transparent; font-size: 0.94rem; font-weight: 600; }
+.review-story button:hover { color: var(--indigo-deep); }
+.review-story button[aria-pressed="true"] { color: var(--indigo-deep); border-color: currentColor; }
+.review-story [aria-live] { display: grid; }
+.review-story p { font-size: 1rem; line-height: 1.5; color: var(--ink-soft); }
+.review-story strong { display: block; color: var(--ink); margin-bottom: 4px; }
+.review-story p + p { margin-top: 1em; }
+.preview[data-step] .review-story p { grid-area: 1/1; margin: 0; }
+.preview[data-step] .review-story p[hidden] { display: block !important; visibility: hidden; }
+.review-story a { margin-top: 4px; font-size: 0.95rem; }
+.tools__words > p { margin-bottom: 16px; }
+.tools__words details { border-top: 1px solid var(--line); padding: 5px 0; }
+@media (max-width: 64rem) {
+  .product { padding-block: 36px; }
+  .product .intro h1 { font-size: clamp(2.15rem, 6vw, 3.65rem); }
+  .preview { max-width: 680px; }
+}
+@media (max-width: 36rem) {
+  .bar--home .button, .bar--home .bar__checklist { display: none; }
+  .product { padding-top: 20px; gap: 26px; }
+  .product .intro .actions { margin-top: 18px; }
+  .product .intro .note { font-size: 0.84rem; }
+  .preview h2 { font-size: 1rem; padding: 14px 16px; }
+  .map { padding: 12px 2%; }
+  .map text { font-size: 17px; }
+  .map .session text { font-size: 16px; }
+  .review-story { padding: 10px 14px 6px; }
+  .review-story [role="group"]:not([hidden]) { gap: 0 12px; margin: -6px 0 12px; }
+  .review-story button { font-size: 0.82rem; }
+  .product .intro h1 { font-size: clamp(1.9rem, 8.7vw, 2.6rem); }
+  .review-story p { font-size: 0.94rem; }
+}

@@ -12,7 +12,7 @@ export const enMessages = {
   'startup.noscript.needsJs': 'It runs in your browser and needs JavaScript. Turn JavaScript on for this site, then reload the page.',
 
   'empty.title': 'Start a system diagram',
-  'empty.text': 'Start with a block name and choose its type later. Double-click the canvas to add another block.',
+  'empty.text': 'Connect two services or import your system. Choose “Try a review” to explore a sample diagram.',
   'empty.tryReview': 'Try a review',
   'empty.describeSystem': 'Describe your system',
   'empty.addBlock': 'Add a block',

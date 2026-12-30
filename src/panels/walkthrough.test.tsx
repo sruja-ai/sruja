@@ -9,14 +9,22 @@ import type { StorageLike } from '../io/storage.ts'
 import { core } from '../packs/core/manifest.ts'
 import { mergeFindings, presentationKey, runRules } from '../rules/engine.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
+import { openExampleLink } from '../state/examples.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { WALKTHROUGH_STAGES, useWalkthrough } from '../state/walkthrough.ts'
 import { model, node } from '../testing/fixtures.ts'
+import { openFindingProperties } from './reviewFocus.ts'
 import { TIPS } from './tips.ts'
 import { WalkthroughBar } from './WalkthroughBar.tsx'
-import { WALKTHROUGH_AWAY, WALKTHROUGH_REFUSED, showWalkthroughQuestion, showWalkthroughTimeoutField, walkthroughConnection, walkthroughQuestion, walkthroughStage, walkthroughWords } from './walkthrough.ts'
+import { WALKTHROUGH_REFUSED } from './walkthroughOffer.ts'
+import { WALKTHROUGH_AWAY, showWalkthroughQuestion, showWalkthroughTimeoutField, walkthroughConnection, walkthroughQuestion, walkthroughStage, walkthroughWords } from './walkthrough.ts'
 
+// Static rendering needs the active step synchronously.
+vi.mock('./lazyPart.ts', async () => {
+  const { WalkthroughStep: step } = await import('./WalkthroughStep.tsx')
+  return { lazyPart: () => step }
+})
 vi.mock('react/jsx-dev-runtime', { spy: true })
 // The bar is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
@@ -74,7 +82,7 @@ beforeEach(() => {
   useDiagram.setState(createInitialState(), true)
   useDiagrams.setState(createDiagramsState(), true)
   useDiagramStorage(keptStorage())
-  useWalkthrough.setState({ at: null, sampleId: null, sampleRefused: false })
+  useWalkthrough.getState().end()
   useUi.setState({ tips: false, presenting: null, panelOpen: true, tab: 'review', reviewField: undefined, selected: { nodes: [], edges: [] }, reviewFocus: null, viewOnly: false, morePage: null })
   vi.stubGlobal('HTMLElement', class {})
   vi.stubGlobal('requestAnimationFrame', (run: (time: number) => void) => {
@@ -89,6 +97,21 @@ afterEach(() => {
   panel.dispose()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+})
+
+describe('the homepage example', () => {
+  it('selects the save call, resolves its real question and follows undo', async () => {
+    await openExampleLink({ id: 'shared-document', present: false, review: true })
+    expect(useUi.getState().selected.edges).toEqual(['save-edit'])
+    expect(panel.draw()).toContain('Set a 1.5 s timeout')
+    panel.click('Set a 1.5 s timeout')
+    expect(useDiagram.getState().model.edges.find(edge => edge.id === 'save-edit')?.props.timeoutMs).toBe(1500)
+    expect(panel.draw()).toContain('Timeout question resolved')
+    useDiagram.getState().undo()
+    expect(panel.draw()).toContain('Set a 1.5 s timeout')
+    useDiagrams.setState({ id: 'another' })
+    expect(panel.draw()).not.toContain('Set a 1.5 s timeout')
+  })
 })
 
 describe('what the walkthrough is about, in the sample', () => {
@@ -136,7 +159,7 @@ describe('the offer of the walkthrough', () => {
     expect(useWalkthrough.getState().at).toBeNull()
   })
 
-  it('is a plain button on an empty canvas, where Try a review is the primary one, and primary once blocks are drawn', async () => {
+  it('is a plain button on an empty canvas, where Import existing system is the primary one, and primary once blocks are drawn', async () => {
     useUi.setState({ tips: true })
     expect(panel.draw()).toContain('class="button walkthrough__action"')
 
@@ -230,7 +253,7 @@ describe('the walkthrough, chosen', () => {
   it('shows the Timeout field of the connection', async () => {
     await taken()
 
-    await showWalkthroughTimeoutField(true)
+    await showWalkthroughTimeoutField(true, openFindingProperties)
 
     expect(useUi.getState().tab).toBe('properties')
     expect(useUi.getState().reviewField).toBe('timeoutMs')
@@ -243,7 +266,7 @@ describe('the walkthrough, chosen', () => {
     await useDiagrams.getState().create('Mine')
     expect(useDiagrams.getState().id).not.toBe(sampleId)
 
-    await showWalkthroughTimeoutField(false)
+    await showWalkthroughTimeoutField(false, openFindingProperties)
 
     expect(useDiagrams.getState().id).toBe(sampleId)
     expect(useUi.getState().tab).toBe('properties')
@@ -255,7 +278,7 @@ describe('the walkthrough, chosen', () => {
     await taken()
     useUi.setState({ panelOpen: false })
 
-    await showWalkthroughTimeoutField(true)
+    await showWalkthroughTimeoutField(true, openFindingProperties)
 
     expect(useUi.getState().panelOpen).toBe(true)
     expect(useUi.getState().tab).toBe('properties')
