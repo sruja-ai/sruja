@@ -67,7 +67,10 @@ export REGION=us-central1
 That script turns on the APIs, makes the private bucket with a lifecycle rule that deletes each share
 after its year, makes Firestore in Native mode with a TTL on `uploadCounts.expireAt`, makes a service
 account with the least power it needs, makes an Artifact Registry repository, and makes the Cloud Run
-service. It is safe to run again.
+service. It also creates the Firestore indexes the service queries need, including the composite index
+on `shares` with `dependsOn` array-contains and `expiresAt` ascending for `GET /s/<name>/dependants`.
+Creation runs asynchronously; wait for that index to show `READY` before turning dependants on. It is safe
+to run again.
 
 It does **not** put any secret into a file. No service-account JSON key is made at any point.
 
@@ -136,9 +139,14 @@ path and any trailing slash. Retry after the change takes effect.
 ### 5. Make the Turnstile widget
 
 In [Cloudflare Turnstile](https://dash.cloudflare.com/?to=/:account/turnstile), add a widget for the
-hostname `sruja.ai`. It gives a site key and a secret key. For anonymous snapshot uploads, the service
-checks the Turnstile token before storing the snapshot. A publisher who signs in with a verified
-Google account can upload a snapshot without a Turnstile token.
+hostname `app.sruja.ai`. It gives a site key and a secret key. For anonymous snapshot uploads, the service
+checks the Turnstile token before storing the snapshot. A publisher who signs in with a verified Google
+account can upload a snapshot without a Turnstile token. Set the optional `TURNSTILE_HOSTNAME` to the
+hostname of the page hosting the widget, for example `app.sruja.ai`, to refuse tokens made for another host.
+It is compared exactly with the hostname Turnstile reports, not with the widget's parent domain. If the app
+is served from more than one hostname (for example the GitHub Pages origin in `ALLOWED_ORIGINS`), leave
+`TURNSTILE_HOSTNAME` unset. Cloudflare's test keys always report `example.com`; use real keys to exercise
+hostname matching. The service gives each check five seconds to answer.
 
 The production rate limiter checks anonymous uploads by client address. For signed-in snapshot
 uploads it checks the user ID first, then the address. Either limit can stop the upload (HTTP 429).
@@ -198,7 +206,12 @@ In the GitHub repository, under **Settings → Secrets and variables → Actions
 | Variable | `GCP_ARTIFACT_REPO` | `sruja-share` |
 | Variable | `ALLOWED_ORIGINS` | `https://app.sruja.ai\,https://sruja-ai.github.io` (the deploy step splits values on commas, so a comma in a value is written `\,`) |
 | Variable | `TURNSTILE_SITE_KEY` | the site key from step 5 |
+| Variable | `TURNSTILE_HOSTNAME` | optional; the page hosting the widget from step 5 (for example `app.sruja.ai`), matching the value passed to `setup.sh` |
 | Variable | `GOOGLE_CLIENT_ID` | OAuth client id of Firebase's Google provider (for `POST /me/session`) |
+
+`TURNSTILE_HOSTNAME` is optional, but if you set it, set it in both places: the deploy workflow applies
+the GitHub variable on every deploy, so leaving it unset there clears the value used by `setup.sh` on the
+next deploy.
 
 Mind the two spellings of that value. The GitHub variable takes `\,` — but the `ALLOWED_ORIGINS`
 environment variable handed to `setup.sh` from the shell takes a plain comma. An escaped comma there
@@ -345,6 +358,7 @@ to check the publishers and chat channels.
 | The Cloud Run service | the same | `GCP_SERVICE` |
 | The Artifact Registry repository | the same | `GCP_ARTIFACT_REPO` |
 | The Turnstile site key | the same | `TURNSTILE_SITE_KEY` |
+| The Turnstile page hostname (optional) | the same | `TURNSTILE_HOSTNAME` (must match the value passed to `setup.sh`) |
 | Where the app looks for the service | the same | `SHARE_SERVICE_URL` |
 | The Workload Identity provider | repository → Settings → Actions → Secrets | `GCP_WORKLOAD_IDENTITY_PROVIDER` |
 | The deployer service account | the same | `GCP_DEPLOY_SERVICE_ACCOUNT` |
@@ -370,3 +384,27 @@ gcloud run services update sruja-share --region="$REGION" --project="$PROJECT_ID
 ```
 
 The `^;^` makes `;` the separator between settings, so the comma in the value stays in it.
+
+## Workspace connector policy
+
+Hosted MCP starts with Workspace diagrams disabled. Verify the administrator through a trusted Workspace contact and confirm their Firebase UID and Google Workspace domain independently. Using privileged server access, create the Firestore document `mcpPolicies/<domain>` with `admins` set to an array of verified Firebase UID strings. Use the bare domain from the verified Google hosted-domain claim. Keep this collection inaccessible to client writes. To change administrators, update only the array and preserve existing settings.
+
+Have an administrator sign in again at [MCP connections](https://app.sruja.ai/?mcp=1), review the [access modes](remote-mcp.md#who-controls-access) and confirm a policy. The server derives the domain from authentication and checks the current revision before saving. Every save rotates the policy generation. To suspend access, save **Off**. Removing an administrator alone leaves the current policy in force. Test with a separate reader account before enabling broad access.
+
+## Self-host the connector
+
+Run the editor and share service under your organization's control. This uses the existing Firebase, Firestore and Cloud Storage deployment above. It requires those services even when an assistant runs a local model. For filesystem-only use, choose [local stdio](coding-agents.md) instead.
+
+1. Provision a dedicated project following this guide. Use its own storage bucket, OAuth client, secrets, database and TTL policies, including `waiting.expiresAt`. Keep the request limiter and edge protection enabled. Restrict access to the project's records and logs. The operator can read hosted drafts and team publications.
+2. Serve the API and editor at HTTPS origins. For example, configure the share service with the following environment, in addition to the existing `BUCKET`, `GOOGLE_CLIENT_ID` and `LIMIT_HASH_KEY` settings. Do not include paths or trailing slashes.
+
+   ```dotenv
+   MCP_ORIGIN=https://share.example.org
+   APP_ORIGIN=https://design.example.org
+   ALLOWED_ORIGINS=https://design.example.org
+   ```
+
+   Set these values on the running service. If using the repository deployment workflow, supply `APP_ORIGIN` as well as the share-service URL and allowed origins. Omitting the editor setting defaults to the public Sruja editor. An invalid or unlisted editor disables MCP requests. The editor host must be authorized by Firebase. To allow temporary sessions, configure Turnstile for that host and provision its site and secret keys on the server.
+3. Build the web app with `VITE_SHARE_SERVICE=https://share.example.org` and the matching Firebase project's `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_PROJECT_ID` and `VITE_FIREBASE_AUTH_DOMAIN`. Serve the resulting `dist` at the editor origin. When adapting firebase.json, change the hosting site and replace the production auth frame and collaboration WebSocket hosts in the content security policy. Review optional analytics and external services before enabling them.
+4. Check `https://share.example.org/.well-known/oauth-protected-resource/mcp` for the exact resource `https://share.example.org/mcp`. At `https://design.example.org/?mcp=1#setup`, select **Self-hosted** and supply that resource. The setup field only generates client configuration. It never switches the running editor to another backend.
+5. With sample data, confirm that browser authorization and both signed-in and enabled temporary preview links stay on the chosen editor. Check that a second account cannot open the draft. Enable Workspace access separately using the preceding policy instructions.

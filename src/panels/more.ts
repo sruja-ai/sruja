@@ -5,6 +5,7 @@ import { LOCALES, type Locale } from '../i18n/locales.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import type { Theme, UiState } from '../state/ui.ts'
 import { useUi } from '../state/ui.ts'
+import { useWalkthrough } from '../state/walkthrough.ts'
 
 /*
  * What the More sheet offers, worked out from what is on screen. It is plain data, like the menu of a right click on
@@ -165,7 +166,7 @@ export function moreItems(view: MoreView, t: Translate): MoreSection[] {
         // Tidying lays out the drawing, which is not on show under the overview.
         ...(view.overviewOpen ? [] : [{ label: 'Tidy diagram', action: 'tidy' as const, hint: 'Lay it out left to right, along its connections' }]),
         { label: 'Compare designs', action: 'compare', hint: 'What a change settles, keeps and adds' },
-        { label: 'Architecture timeline', action: 'timeline', hint: 'Dated revisions and changes over time' },
+        { label: 'Version history', action: 'timeline', hint: 'Save, compare and restore versions' },
         ...(view.discussion ? [{ label: 'Team discussion', action: 'discussion' as const, hint: 'What the readers of its team link ask and answer' }] : []),
         ...(view.versionReview ? [{ label: 'Version review', action: 'version-review' as const, hint: 'Which version of its team link is approved, and by whom' }] : []),
       ],
@@ -192,8 +193,8 @@ export function moreItems(view: MoreView, t: Translate): MoreSection[] {
       ],
     },
     {
-      key: 'view',
-      title: 'View',
+      key: 'theme',
+      title: 'Theme',
       // One row that opens its four choices where it stands, so the menu is short.
       fold: true,
       choices: true,
@@ -259,9 +260,11 @@ export function carryOut(action: MoreAction): void {
     ui.setMorePage('shortcuts')
     return
   }
-  // The walkthrough's offer comes back, even where it was put away: the row is the way to find it again.
+  // The walkthrough's offer comes back, even where it was put away: the row is the way to find it again. Asked for by name,
+  // the offer stands over any diagram, not only over a sample (panels/WalkthroughBar.tsx), until it is put away or taken.
   if (action === 'walkthrough') {
     ui.setTips(true)
+    useWalkthrough.getState().ask()
     ui.setMorePage(null)
     return
   }

@@ -10,7 +10,7 @@ import { policyChanges } from './policyBaseline.ts'
 import { decisionHistory, type DecisionChange } from './decisionHistory.ts'
 
 /** Where a milestone in the architecture timeline came from. */
-export type TimelineSource = 'current' | 'review-baseline' | 'team-version'
+export type TimelineSource = 'local' | 'current' | 'review-baseline' | 'team-version'
 
 /** What the milestone covers: the single open diagram or the published team link. */
 export type TimelineScope = 'diagram' | 'team-link'
@@ -88,6 +88,7 @@ export function formatTimelineDate(at: string | null | undefined): string {
 
 /** Human label for a revision's source. */
 export function sourceLabelOf(source: TimelineSource): string {
+  if (source === 'local') return 'This browser'
   if (source === 'current') return 'Current copy'
   if (source === 'review-baseline') return 'Review baseline'
   return 'Team version'

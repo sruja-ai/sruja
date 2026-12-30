@@ -145,10 +145,19 @@ it('lets layer focus and comparison win over single-block focus', () => {
 })
 
 it('keeps the Review connection and both endpoints at full strength until selection is cleared', () => {
+  let fadedConnection: string | null = null
+  function Diagram() {
+    fadedConnection = useDrawnDiagram().fadedConnection
+    return null
+  }
   useUi.getState().select({ edges: ['api->db'] }, { keepTab: true, fromReview: true })
   expect(marks()).toEqual({ nodes: ['worker'], edges: ['worker->db'] })
+  renderToStaticMarkup(<Diagram />)
+  expect(fadedConnection).toBe('api->db')
   useUi.getState().select({})
   expect(marks()).toEqual({ nodes: [], edges: [] })
+  renderToStaticMarkup(<Diagram />)
+  expect(fadedConnection).toBeNull()
 })
 
 it.each(['projector', 'forced-colors', 'prefers-contrast'] as const)(

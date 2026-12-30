@@ -12,16 +12,6 @@ import type { PaletteProps } from './Palette.tsx'
 
 vi.mock('react/jsx-dev-runtime', { spy: true })
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
-vi.mock('@xyflow/react', async (original) => ({
-  ...(await original<typeof import('@xyflow/react')>()),
-  useReactFlow: () => ({
-    screenToFlowPosition: () => ({ x: 800, y: 500 }),
-    getNode: () => ({ id: 'new', position: { x: 0, y: 0 }, measured: { width: 160, height: 60 } }),
-    getViewport: () => ({ x: 0, y: 0, zoom: 1 }),
-    setCenter: vi.fn(),
-  }),
-}))
-
 let active: ReturnType<typeof hookSlots> | undefined
 vi.mock('react', async (original) => {
   const react = await original<typeof import('react')>()
@@ -56,7 +46,7 @@ type Control = {
   onDragEnd?: (event: { dataTransfer: { dropEffect: string } }) => void
 }
 
-function palette(props: PaletteProps = {}) {
+function palette(props: Partial<PaletteProps> = {}) {
   const hooks = hookSlots()
   const draw = () => {
     vi.mocked(jsxDEV).mockClear()
@@ -64,7 +54,7 @@ function palette(props: PaletteProps = {}) {
       hooks.reset()
       active = hooks
       try {
-        return Palette(props)
+        return Palette({ placeAt: { x: 800, y: 500 }, onPickType: vi.fn(), ...props })
       } finally {
         active = undefined
       }
@@ -117,9 +107,10 @@ beforeEach(async () => {
 
 afterEach(() => vi.unstubAllGlobals())
 
-it('recovers from an empty search, adds the result through its named button, and closes the popover', () => {
+it('recovers from an empty search, sends the result to the name field and leaves the model unchanged', () => {
   const onClose = vi.fn()
-  const panel = palette({ onClose })
+  const onPickType = vi.fn()
+  const panel = palette({ onClose, onPickType })
   panel.draw()
   const empty = panel.search('  no-such-block  ')
   expect(empty).toContain('role="status"')
@@ -130,11 +121,10 @@ it('recovers from an empty search, adds the result through its named button, and
   expect(results).toContain('aria-label="Add Database"')
   expect(results).not.toContain('aria-label="Add Service"')
   panel.activate('Add Database')
-  const added = useDiagram.getState().model.nodes.find((block) => block.type === 'database')
-  expect(added).toBeDefined()
-  expect(useUi.getState().selected.nodes).toEqual([added?.id])
+  expect(onPickType).toHaveBeenCalledWith('database', undefined)
+  expect(useDiagram.getState().model.nodes).toEqual([source])
   expect(useDiagram.getState().model.edges).toEqual([])
-  expect(onClose).toHaveBeenCalledOnce()
+  expect(onClose).not.toHaveBeenCalled()
 })
 
 it('clears the filter when opening another diagram', () => {
@@ -161,19 +151,17 @@ it('opens pack properties, clears the block selection, and closes the popover', 
   expect(onClose).toHaveBeenCalledOnce()
 })
 
-it('offers a joined addition, selects the new block once connected, and closes', () => {
-  const onClose = vi.fn()
-  const panel = palette({ onClose })
+it('offers a joined addition and keeps the source while naming', () => {
+  const onPickType = vi.fn()
+  const panel = palette({ onPickType })
   useUi.setState({ selected })
   expect(panel.draw()).toContain('aria-label="Likely next"')
   panel.activate('Add Database, joined to api')
 
-  const updated = useDiagram.getState().model
-  const database = updated.nodes.find((block) => block.type === 'database')
-  expect(database).toBeDefined()
-  expect(updated.edges).toEqual([expect.objectContaining({ from: source.id, to: database?.id })])
-  expect(useUi.getState().selected.nodes).toEqual([database?.id])
-  expect(onClose).toHaveBeenCalledOnce()
+  expect(onPickType).toHaveBeenCalledWith('database', source.id)
+  expect(useDiagram.getState().model.nodes).toEqual([source])
+  expect(useDiagram.getState().model.edges).toEqual([])
+  expect(useUi.getState().selected).toEqual(selected)
 
   useDiagram.setState({ model: model([node('boundary', 'group')]) })
   useUi.setState({ selected: { nodes: ['boundary'], edges: [] } })
@@ -276,16 +264,13 @@ it('supports dragging blocks via application/reactflow, notifies host drag state
   expect(onClose).toHaveBeenCalledOnce()
 })
 
-it('joins additions and disables drag when connectFrom is provided', () => {
-  const onClose = vi.fn()
-  const panel = palette({ connectFrom: source.id, onClose })
+it('forwards the connection source and disables drag when connectFrom is provided', () => {
+  const onPickType = vi.fn()
+  const panel = palette({ connectFrom: source.id, onPickType })
   panel.draw()
   expect(panel.control('li').draggable).toBe(false)
-
   panel.activate('Add Database')
-  const updated = useDiagram.getState().model
-  const db = updated.nodes.find((block) => block.type === 'database')
-  expect(db).toBeDefined()
-  expect(updated.edges).toEqual([expect.objectContaining({ from: source.id, to: db?.id })])
-  expect(onClose).toHaveBeenCalledOnce()
+  expect(onPickType).toHaveBeenCalledWith('database', source.id)
+  expect(useDiagram.getState().model.edges).toEqual([])
+  expect(useDiagram.getState().model.nodes).toEqual([source])
 })

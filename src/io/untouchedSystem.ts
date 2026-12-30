@@ -13,7 +13,7 @@ const nothingWritten = (model: Model): boolean =>
   besidesCore(model.packs).length === 0 && Object.entries(model).every(([key, value]) => GIVEN.has(key) || isEmpty(value))
 
 /** A second blank system is numbered: "Untitled system (2)". */
-const isUntitledSystemName = (name: string): boolean => name.replace(/ \(\d+\)$/, '') === UNTITLED_SYSTEM
+export const isUntitledSystemName = (name: string): boolean => name.replace(/ \(\d+\)$/, '') === UNTITLED_SYSTEM
 
 const isUntitled = (name: string): boolean => {
   const base = name.replace(/ \(\d+\)$/, '').toLowerCase()

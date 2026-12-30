@@ -22,10 +22,15 @@ export async function resumeIfLanded(page, ready = '.react-flow__node') {
  */
 export async function addCanvasBlock(page, label, activate) {
   await (activate ?? ((control) => control.click()))(page.locator('#canvas-add-button'))
+  await (activate ?? ((control) => control.click()))(page.locator('#quick-add-types'))
   const search = page.locator('#quick-add-search')
   await search.waitFor()
   await search.fill(label)
   await page.locator('#quick-add-list [role="option"]').filter({ hasText: label }).first().click()
+  if (label !== 'Note') {
+    await page.locator('#quick-add-name').fill('Orders ' + label)
+    await page.locator('#quick-add-name').press('Enter')
+  }
 }
 
 /** Opens the diagrams sidebar if it is hidden, by the bar's own toggle, and returns the toggle. */

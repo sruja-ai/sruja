@@ -3,12 +3,13 @@ import { cleanConcerns } from '../model/concerns.ts'
 import { cleanAbout } from '../model/about.ts'
 import type { Clipboard } from '../model/clipboard.ts'
 import { CUSTOM_BLOCK_LIMIT } from '../model/defaults.ts'
+import { cleanEdgeLayout } from '../model/edgeLayout.ts'
 import { cleanExternalLinks } from '../model/externalLinks.ts'
 import { asProps, isRecord, isNumber, isText } from '../model/guards.ts'
 import { cleanLinkedSystems } from '../model/linkedSystems.ts'
 import { LINE_STYLES } from '../model/lines.ts'
 import { checkedRetries, reviewRecords } from '../model/retryReview.ts'
-import { evidenceSchema } from '../model/schemaElementMetadata.ts'
+import { EVIDENCE_ORIGINS } from '../model/evidence.ts'
 import type { Evidence, EvidenceRecord, Layout, ModelEdge, ModelNode } from '../model/types.ts'
 
 /*
@@ -17,7 +18,6 @@ import type { Evidence, EvidenceRecord, Layout, ModelEdge, ModelNode } from '../
  */
 
 const MARKER = 'sruja:blocks'
-const EVIDENCE_ORIGINS = evidenceSchema.additionalProperties.properties.origin.enum
 
 /** The text to put on the system clipboard for what was copied. */
 export function clipboardText(clipboard: Clipboard): string {
@@ -36,6 +36,8 @@ export function readClipboard(text: string): Clipboard | null {
   if (!isRecord(parsed) || parsed.app !== MARKER || parsed.version !== 1) return null
 
   const nodes = Array.isArray(parsed.nodes) ? parsed.nodes.flatMap(asNode) : []
+  const edges = Array.isArray(parsed.edges) ? parsed.edges.flatMap(asEdge) : []
+  const edgeLayout = cleanEdgeLayout(parsed.edgeLayout, new Set(edges.map((edge) => edge.id)))
   const linkedSystems = cleanLinkedSystems(parsed.linkedSystems, nodes)
   return {
     ...(linkedSystems && { linkedSystems }),
@@ -43,8 +45,9 @@ export function readClipboard(text: string): Clipboard | null {
       uncheckedTypes: { blocks: parsed.blocks.slice(0, CUSTOM_BLOCK_LIMIT), blockShapes: parsed.blockShapes },
     }),
     nodes,
-    edges: Array.isArray(parsed.edges) ? parsed.edges.flatMap(asEdge) : [],
+    edges,
     layout: isRecord(parsed.layout) ? asLayout(parsed.layout) : {},
+    ...(edgeLayout && { edgeLayout }),
   }
 }
 

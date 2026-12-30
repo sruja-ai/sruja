@@ -37,12 +37,12 @@ export function TimelineDiffPanel({
       <h3 className="timeline__heading">Changes</h3>
       {!hasHistory && confirmedEmpty && (
         <p className="timeline__note">
-          Choose two revisions once a review baseline or published team version exists to see added, removed, renamed, and changed blocks and connections.
+          Select From and To on two versions to see changes to blocks and connections.
         </p>
       )}
       {!hasHistory && !confirmedEmpty && (
         <p className="timeline__note">
-          Revision comparison is unavailable until a readable baseline or published team version is loaded.
+          Choose two available versions to compare them.
         </p>
       )}
       {hasHistory && fromRevision && toRevision && (

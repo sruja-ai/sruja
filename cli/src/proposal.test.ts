@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { bindingFor, withBindings } from '../../src/testing/decisionBindingsFixture.ts'
 import { edge, model, node } from '../../src/testing/fixtures.ts'
-import { applyPatch, changedBetween, isPatch, PATCH_VERSION } from './proposal.ts'
+import { applyPatch, changedBetween, isPatch, OperationError, PATCH_VERSION } from './proposal.ts'
 
 const base = model(
   [node('caller', 'service', { instances: 2 }), node('svc', 'service', { instances: 2 }), node('db', 'database', { replicas: 2 })],
@@ -78,6 +79,31 @@ describe('a proposal patch', () => {
 
   it('refuses a second block with an id already used', () => {
     expect(() => applyPatch(base, patch([{ op: 'add', target: 'block', value: { id: 'svc', type: 'service', name: 'Again' } }]))).toThrow(/already used/)
+  })
+
+  it('a drawing saved before it kept a dismissed list still takes an added block', () => {
+    const legacy = { version: 1, nodes: [node('svc-payments', 'service')], edges: [] }
+    const after = applyPatch(legacy as unknown as typeof base, patch([{ op: 'add', target: 'block', value: { id: 'db-payments', type: 'database', name: 'Payments DB' } }]))
+    expect(after.nodes.map((one) => one.id)).toEqual(['svc-payments', 'db-payments'])
+  })
+
+  it('a block cannot take the id a record kept beside a binding names', () => {
+    // A value that was one record is kept inside { kept } when a binding is added beside it: what it names is still reserved.
+    const bound = withBindings(model([node('svc-payments', 'service')], []), [{ kept: bindingFor({ decisionId: 'd2', serviceId: 'svc3', databaseId: 'db2' }) }, bindingFor({ serviceId: 'svc-payments' })])
+    expect(() => applyPatch(bound, patch([{ op: 'add', target: 'block', value: { id: 'db2', type: 'database', name: 'Payments DB' } }]))).toThrow(/"db2" is already used or still referred to/)
+  })
+
+  it('an added block cannot take the id a decision binding still names', () => {
+    // The database is gone from the drawing, but a binding still names its id: a new block under it would silently become what the check guards.
+    const bound = withBindings(model([node('svc-payments', 'service')], []), [bindingFor({ serviceId: 'svc-payments', databaseId: 'db-gone' })])
+    const attempt = () => applyPatch(bound, patch([{ op: 'add', target: 'block', value: { id: 'db-gone', type: 'database', name: 'Payments DB' } }]))
+    expect(attempt).toThrow(/"db-gone" is already used or still referred to/)
+    expect(() => attempt()).toThrow(OperationError)
+    try {
+      attempt()
+    } catch (error) {
+      expect((error as OperationError).reason).toBe('duplicate_id')
+    }
   })
 
   it('refuses an add without what a block or connection needs', () => {

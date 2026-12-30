@@ -1,0 +1,159 @@
+/* Anchored explanation popover for a bound database access decision marker (#1125).
+   Sits above React Flow edges/nodes and docks cleanly at the bottom on narrow viewports. */
+
+.decision-popover {
+  position: absolute;
+  z-index: var(--z-popover);
+  width: min(392px, calc(100% - 2 * var(--space-8)));
+  max-height: min(460px, calc(100% - 2 * var(--space-8)));
+  overflow-y: auto;
+  padding: var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--raised);
+  box-shadow: var(--shadow-m);
+  font-size: var(--text-s);
+  line-height: var(--leading-body);
+  color: var(--ink-700);
+}
+
+.decision-popover .decisions__link {
+  color: var(--accent-strong);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+}
+
+.decision-popover .decisions__link:hover,
+.decision-popover .decisions__link:focus-visible {
+  text-decoration: underline;
+}
+
+.decision-popover__status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin: 0 0 var(--space-8);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.02em;
+}
+
+.decision-popover__status.is-violated {
+  color: var(--high);
+}
+
+.decision-popover__status.is-unknown {
+  color: var(--warn);
+}
+
+.decision-popover__status.is-allowed {
+  color: var(--ink-700);
+}
+
+.decision-popover__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+
+.decision-popover__item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-top: var(--space-8);
+  border-top: 1px solid var(--line);
+}
+
+.decision-popover__item:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+
+.decision-popover__statement {
+  margin: 0;
+  color: var(--ink-900);
+  font-weight: var(--weight-semibold);
+}
+
+.decision-popover__meta {
+  margin: 0;
+  color: var(--ink-700);
+}
+
+.decision-popover__endpoints {
+  margin: 0;
+  font-weight: var(--weight-medium);
+  color: var(--ink-900);
+}
+
+.decision-popover__coverage {
+  margin: var(--space-10) 0 0;
+  padding-top: var(--space-8);
+  border-top: 1px solid var(--line);
+  font-size: var(--text-xs);
+  color: var(--ink-500);
+}
+
+.decision-popover__alt {
+  margin: var(--space-10) 0 0;
+  padding: var(--space-8);
+  border-radius: var(--radius-s);
+  background: var(--surface, var(--canvas));
+  border: 1px solid var(--line);
+  font-size: var(--text-xs);
+  color: var(--ink-700);
+}
+
+.decision-popover__alt p {
+  margin: 0 0 var(--space-6);
+}
+
+.decision-popover__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  margin-top: var(--space-10);
+}
+
+.decision-popover__actions .button,
+.decision-popover__alt .button {
+  min-height: 30px;
+  padding: var(--space-4) var(--space-10);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.decision-popover__item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  margin-top: var(--space-2);
+}
+
+/* Narrow viewports: anchor at the bottom edge of the canvas so endpoints remain unobstructed and controls are easy to tap. */
+@media (width < 600px) {
+  .decision-popover {
+    left: var(--space-8) !important;
+    right: var(--space-8);
+    bottom: var(--space-8);
+    top: auto !important;
+    width: auto;
+    max-width: none;
+    max-height: min(60vh, 420px);
+    visibility: visible !important;
+  }
+
+  .decision-popover__actions .button,
+  .decision-popover__alt .button {
+    min-height: 40px;
+  }
+
+  /* Keep the bottom-docked phone explanation clear of an active toast banner. */
+  .app:has(.toast) .decision-popover {
+    bottom: calc(var(--space-48) + var(--space-28));
+  }
+}

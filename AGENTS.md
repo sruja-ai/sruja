@@ -9,9 +9,27 @@ All agents must communicate with users and each other in English only. Display a
 ## Plan the work
 
 - Follow the [product priorities and validation targets](CLAUDE.md#what-to-validate-next). When choosing work, ask what prevents a new user from finding a useful risk in their own architecture within two minutes.
-- Check the backlog, open PRs and live Orca assignments before filing an issue or starting work. Reuse an existing issue where possible. Keep one owner, one implementation branch and one PR per issue. Send new evidence to the owner.
+- For changes to system boundaries, access, persistence or cross-component flows, follow the [two-week Sruja pilot](docs/evaluation/sruja-on-sruja.md). Record the architecture evaluation in the PR or handoff. Skip routine edits.
+- Use the [Sruja GitHub project](https://github.com/orgs/sruja-ai/projects/1/views/1?system_template=kanban) for planning and status. This replaces Todo Kanso for Sruja. Keep one owner, one implementation branch and one PR per issue.
 - When delegation is authorized, one coordinator sets priorities, tracks integration and checks cleanup. Normally assign one builder to the main problem and a second to independent work. Limit the project to **three simultaneous implementation tasks**, including any implementation by the coordinator. Leave spare capacity unused when there is no clear priority. Bring in an independent reviewer on demand for risky changes.
 - Track live assignments in Orca. Record the intended outcome, owner and verification plan at handoff. Keep durable decisions on the issue or PR when posting is authorized.
+
+### Keep the GitHub board current
+
+Start on the [Daily board](https://github.com/orgs/sruja-ai/projects/1/views/1). Check main and urgent risks to access or saved work first. Then clear reviews, unblock owners and finish active work before taking another Ready issue. Read the [cycle plan](https://github.com/orgs/sruja-ai/projects/1) for decision criteria. The project is public. Keep private research, session IDs and agent assignments in the private handoff.
+
+```sh
+gh project item-list 1 --owner sruja-ai --query 'status:Ready,"In progress","In review"' --limit 100 --format json --jq '.items[] | [.status, .horizon, .content.number, .title] | @tsv'
+gh pr list --repo sruja-ai/sruja
+```
+
+- **Intake.** Reuse the issue. When authorized, add missing issues with `gh project item-add 1 --owner sruja-ai --url "$ISSUE_URL"`. Start in **Backlog**. Move to **Ready** when the next step is unblocked and the user outcome and acceptance check are clear. Use P0–P3 labels for urgency, Horizon for sequencing and project Status for execution. Older status labels may be stale.
+- **Claim.** Check comments, linked PRs, worktrees and live Orca assignments. Respect the existing owner. The coordinator moves a claimed issue to **In progress** and confirms the change before dispatch. For research the owner handles invitations. Agent walkthroughs cannot satisfy external validation.
+- **Review.** Move to **In review** with a linked PR or sanitized result and checks. Return fixes to **In progress**. Use `Closes #N` only for the full issue and `Refs #N` for partial work. Leave **Done** to the maintainer or existing automation. Verify main after merge and report failures immediately.
+- **Pause.** Record the dependency, who can clear it and the prior Horizon. Move paused work to **Backlog** with Horizon **Blocked**. Preserve ownership and the branch. Once cleared, restore the Horizon and return to **Ready**. For **Reconcile**, verify existing changes against acceptance criteria before starting another implementation.
+- **Maintain.** Weekly, check [All items](https://github.com/orgs/sruja-ai/projects/1/views/3) for missing horizons and resolve three older [pending decisions](https://github.com/orgs/sruja-ai/projects/1/views/6), starting with risk to users. Every two weeks review results with the owner and refresh [This cycle](https://github.com/orgs/sruja-ai/projects/1/views/2) from Next. Keep deferred ideas in Later.
+
+For authorized updates, get the project, item and field IDs with `gh project view`, `gh project item-list` and `gh project field-list` using `1 --owner sruja-ai --format json`. Match the repository and issue number before using `gh project item-edit`. Re-read the item in the unfiltered project after a move. If access fails, report the issue URL and pending update.
 
 ## Use one worktree per agent
 

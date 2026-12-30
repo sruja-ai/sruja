@@ -159,5 +159,17 @@ export function useDrawnDiagram(zoomedOut = false) {
     [model, packs],
   )
 
-  return { nodes, edges, words, cutAround, blockColours, comparisonShown, comparison, blockFocused: marks.blockFocused === true, fadedAround: marks.fadedAround ?? null }
+  const fadedConnection = reviewFocus?.edges.find((id) => model.edges.some((edge) => edge.id === id))
+  return {
+    nodes,
+    edges,
+    words,
+    cutAround,
+    blockColours,
+    comparisonShown,
+    comparison,
+    blockFocused: marks.blockFocused === true,
+    fadedAround: marks.fadedAround ?? null,
+    fadedConnection: fadedConnection && (marks.nodes.size > 0 || marks.edges.size > 0) ? fadedConnection : null,
+  }
 }

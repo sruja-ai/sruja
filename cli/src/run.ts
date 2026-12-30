@@ -7,7 +7,8 @@ import { handoff } from './handoff.ts'
 import { systemContext } from './context.ts'
 import { parseContextCommand } from './contextArgs.ts'
 import { architectureCheck } from './architectureCheck.ts'
-import { compareFiles } from './diffData.ts'
+import { compareFiles, unresolvedIdentity } from './diffData.ts'
+import type { UnresolvedCheck } from '../../src/rules/decisionCheck.ts'
 import { allowedRoots, projectRoot } from './mcp/paths.ts'
 import type { GrantedRoot } from './mcp/paths.ts'
 import { serveMcp } from './mcp/server.ts'
@@ -24,6 +25,7 @@ import { projectCheck } from './projectCheck.ts'
 import { policyRecordsData } from './policyRecordsData.ts'
 import { InputError, readSourceFile } from './readInput.ts'
 import { blockingText, diffPackWarningLines, reviewText } from './report.ts'
+import { unresolvedLine } from '../../src/io/decisionBindingSentences.ts'
 import { diffPackWarningsData, reviewData } from './reviewData.ts'
 import { resourcesCommand } from './resources.ts'
 import { reviewsForDiff, reviewsOfSource, reviewSource } from './review.ts'
@@ -49,14 +51,15 @@ Usage:
   sruja questions [--json] <file...> Review every diagram in the files and always exit 0 when the review completed
   sruja diff [--json] [--gate] [--lock-policies] [--gate-retry-growth] <before> <after>  What changed between two versions of a drawing;
                                     --gate exits 1 when the change adds an invariant,
-                                    or loses the retry count that proved one
+                                    or loses the retry count that proved one,
+                                    or leaves a bound decision that cannot be checked
                                     --lock-policies exits 1 for changed policy definitions
                                     --gate-retry-growth exits 1 for increased or lost retry bounds
   sruja diff --base <ref> [--json] [--gate] [--lock-policies] [--gate-retry-growth] [<old-path>] <file>  Compare a local Git revision with a working file
   sruja freshness [--json] [--gate] <file...>  What changed since the saved review in each file;
                                     --gate exits 1 when one has changed since it was reviewed
   sruja handoff [--json] <base> <task> <current>  Check proposal progress without applying it
-  sruja context [--json] <file> [--system ID] [--diagram ID] [--component ID | --flow ID]
+  sruja context [--json] <file> [--system ID] [--diagram ID] [--component ID | --flow ID | --impact ID [--scope file]]
                 [--links all|URL] [--offset N --revision SHA]  Read system context as JSON
   sruja library [--json] <library> [<diagram>]  Check a block library, or preview adding it to a
                                     diagram; exits 1 when it cannot be added, and writes nothing
@@ -73,7 +76,7 @@ Usage:
                                      Codex (codex exec), which runs in the project, read-only
   sruja --help                      This text
 
-Exit codes for check: 0 no blocking finding, 1 an invariant is violated, 2 the check could not run.
+Exit codes for check: 0 no blocking finding, 1 an invariant is violated or a bound decision cannot be checked, 2 the check could not run.
 Input errors take precedence over rule evaluation.
 `
 
@@ -148,7 +151,8 @@ async function check(args: readonly string[], io: Io): Promise<number> {
   if (files.length === 0) throw new InputError('check: name at least one diagram file')
   const reviews = await reviewsOf(files, 'check')
   writeReviews(reviews, json, io)
-  return reviews.some((review) => review.blocking.length > 0) ? 1 : 0
+  // A bound decision that could not be checked blocks as a violated invariant does: nothing checked is not a clean result.
+  return reviews.some((review) => review.blocking.length > 0 || review.unresolved.length > 0) ? 1 : 0
 }
 
 async function questions(args: readonly string[], io: Io, today: string): Promise<number> {
@@ -193,6 +197,10 @@ async function diff(args: readonly string[], io: Io): Promise<number> {
   }
   const lockedIds = [...changed].sort()
   const { addedInvariants: added, unverifiedInvariants: unverified, ...diff } = compareFiles(oldReviews, newReviews)
+  // The unresolved decision checks the change made, matched by diagram name as the rest of the diff is (ignoring names when both files have one diagram).
+  const namedUnresolved = (review: (typeof newReviews)[number], check: UnresolvedCheck) => JSON.stringify([key(review.name) ?? null, unresolvedIdentity(check)])
+  const hadUnresolved = new Set(oldReviews.flatMap((review) => review.unresolved.map((check) => namedUnresolved(review, check))))
+  const newUnresolvedChecks = newReviews.flatMap((review) => review.unresolved.filter((check) => !hadUnresolved.has(namedUnresolved(review, check))))
 
   if (json) {
     io.out(
@@ -202,7 +210,7 @@ async function diff(args: readonly string[], io: Io): Promise<number> {
           after: { file: after.path, revision: after.revision, ...diffPackWarningsData(newReviews) },
           ...diff,
           ...(lock >= 0 ? { changedPolicyIds: lockedIds } : {}),
-          ...(gate ? { addedInvariants: added, unverifiedInvariants: unverified } : {}),
+          ...(gate ? { addedInvariants: added, unverifiedInvariants: unverified, newUnresolvedChecks } : {}),
         },
         null,
         2,
@@ -218,10 +226,11 @@ async function diff(args: readonly string[], io: Io): Promise<number> {
       if (added.length === 0) io.out('  no invariant was added')
       for (const finding of added) io.out(`  new invariant: ${finding}`)
       for (const finding of unverified) io.out(`  unverified invariant: ${finding}`)
+      for (const check of newUnresolvedChecks) io.out(`  new ${unresolvedLine(check)}`)
     }
   }
   if (lockedIds.length || (growth >= 0 && diff.retryBounds.length)) return 1
-  return gate && added.length + unverified.length > 0 ? 1 : 0
+  return gate && added.length + unverified.length + newUnresolvedChecks.length > 0 ? 1 : 0
 }
 
 /**

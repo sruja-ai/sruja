@@ -93,6 +93,11 @@ export function useTightWindow(): boolean {
   return useWindowQuery(TIGHT_WINDOW)
 }
 
+// Reserve room for a long diagram name plus Share, Review and the account menu.
+export function useRoomForAssistant(): boolean {
+  return useWindowQuery('(min-width: 1600px)')
+}
+
 /** True when the system forces its own colours or asks for more contrast. */
 export function useHighContrast(): boolean {
   return useWindowQuery('(forced-colors: active), (prefers-contrast: more)')

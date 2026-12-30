@@ -38,7 +38,7 @@ export async function checkCanvasFocus(browser, url) {
 
     try {
       await page.goto(url)
-      await page.getByRole('button', { name: 'Try a review', exact: true }).click()
+      await page.getByRole('button', { name: 'Orders example', exact: true }).click()
       // The example opens as the system overview on a phone-sized screen (#932), as it does again after a reload
       // that kept no view of its own; the walk resumes the drawing from there.
       await resumeIfLanded(page)
@@ -234,10 +234,10 @@ async function checkLayerJump(browser, url) {
     try {
       if (mode === 'forced colors') await page.emulateMedia({ forcedColors: 'active' })
       await page.goto(url)
-      await page.getByRole('button', { name: 'Try a review', exact: true }).click()
+      await page.getByRole('button', { name: 'Orders example', exact: true }).click()
       if (mode === 'projector') {
         await page.getByRole('button', { name: 'More', exact: true }).click()
-        await page.getByRole('button', { name: 'View', exact: true }).click()
+        await page.getByRole('button', { name: 'Theme', exact: true }).click()
         await page.getByRole('radio', { name: /^Projector/ }).click()
         await page.locator('html[data-theme="projector"]').waitFor()
         await page.keyboard.press('Escape')

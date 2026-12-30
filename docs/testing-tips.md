@@ -27,6 +27,46 @@ which edits occurred.
 - The page saves as it closes. Go to an empty page on the same origin before replacing its storage.
 - On a Mac run Firefox through `npm run smoke:firefox`, which sets up and removes its temporary profile.
 
+## Optional drawing simulations
+
+Run these only when investigating drawing, layout or review behavior. They are separate from npm test,
+the standard smoke groups and CI. Build the version you want to check first. The runner serves the local
+build on loopback and creates a fresh Playwright context for each case. It uses the visible UI and never
+seeds a drawing, signs in or shares anything.
+
+```sh
+npm run build
+# Install missing Playwright engines once, if needed.
+npx playwright install chromium firefox webkit
+# One desktop case on one engine
+BROWSERS=chromium npm run simulate:drawing -- checkout
+# A few cases on two engines
+BROWSERS=firefox,webkit npm run simulate:drawing -- placement hospital
+# All cases on all three engines
+npm run simulate:drawing
+```
+
+| Case | What to watch |
+| --- | --- |
+| checkout, agent | Cancel a search, draw the flow and correct stacked retries |
+| payments, streaming | Connect services and stores. Payments also checks the nine-call explanation and repair |
+| shortener | Add, name and link with keys, undo and redo |
+| chat, auth | Fast typing and shorter pointer paths |
+| delivery, events | Pan, zoom, resize, edit a nested drawing and group blocks |
+| hospital | Edit a reopened drawing and reload again |
+| placement | Drop three spaced blocks without rearranging them. Check for viewport jumps and overlap (#1222) |
+| phone | Tap to edit and review at 390 × 844. Chromium also sends a touch drag and two-finger pinch |
+
+The command prints its local output folder under `docs/superpowers/drawing/`. Read `results.json`
+first. Each engine and case has a WebM recording, PNG milestones, a Playwright trace and a
+`session.json` with action timings, pointer positions, findings when captured and errors.
+Run `npx playwright show-trace path/to/trace.zip` to inspect a gesture. A failed check adds
+`failure.txt` and the command exits nonzero after the other cases finish. Review the trace before
+reporting a defect. A stale locator or missing browser is a test problem.
+
+Keep recordings local and remove old run folders when finished. Script timings include automation and
+capture overhead. Use [outside testing](evaluation/outside-testing.md) for human discovery and usefulness.
+
 ## Loading and size
 
 - The entry budget is measured on Linux, where the build is slightly larger than on a Mac. Leave some room.

@@ -104,3 +104,14 @@ async function architectureBounds(root: GrantedRoot): Promise<GrantedRoot> {
   if (!contains(root.real, real)) throw new InputError(`${folder}: is outside the directories this server was allowed`)
   return { given: folder, real, project: true }
 }
+
+/** Discovery is limited to the architecture directory of an explicit project grant. */
+export async function discoveryRoot(root: GrantedRoot): Promise<string | null> {
+  if (!root.project) throw new InputError('Project discovery requires --project.')
+  try {
+    return (await architectureBounds(root)).real
+  } catch (error) {
+    if (error instanceof MissingArchitectureFolder) return null
+    throw error
+  }
+}

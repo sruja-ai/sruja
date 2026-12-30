@@ -162,6 +162,19 @@ describe('search by owner, runbook or docs (roadmap #167)', () => {
     expect(hits[0]?.why).toContain('runbook:')
   })
 
+  it('matches uppercase letters that percent-decoding brings back', () => {
+    const encoded = [
+      diagram('encoded', 'Encoded', [
+        { ...node('svc1', 'service'), name: 'Orders API', about: { runbook: 'https://wiki.example.com/runbooks/%43heckout-recovery' } },
+        { ...node('svc2', 'service'), name: 'Billing API', about: { runbook: 'https://wiki.example.com/runbooks/%C3%89quipe' } },
+        { ...node('svc3', 'service'), name: 'Replay store', about: { runbook: 'https://wiki.example.com/runbooks/checkout%zzrecovery' } },
+      ], 'components'),
+    ]
+
+    expect(searchSystem(encoded, 'checkout').hits.map((hit) => hit.name)).toEqual(['Orders API', 'Replay store'])
+    expect(searchSystem(encoded, 'équipe').hits.map((hit) => hit.name)).toEqual(['Billing API'])
+  })
+
   it('a name hit carries no why', () => {
     const { hits } = searchSystem(owned, 'billing api')
     expect(hits.map((hit) => hit.name)).toEqual(['Billing API'])

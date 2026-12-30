@@ -59,6 +59,127 @@ describe('read-only system context', () => {
     expect(result.items.filter((item: { kind: string }) => item.kind === 'dependency')).toHaveLength(7)
   })
 
+  it('traces impact through a stand-in and keeps unrelated systems and namesakes separate', async () => {
+    const path = join(dir, 'impact.json')
+    const node = (id: string) => ({ id, type: 'service', name: id, props: {} })
+    const edge = (from: string, to: string) => ({ id: from + to, from, to, props: {} })
+    const diagrams = [
+      { id: 'top', name: 'Top', model: { version: 1,
+        nodes: [node('svc'), { ...node('inside'), opens: 'sub' }, { ...node('db'), opens: 'gone' }],
+        edges: [edge('svc', 'db'), edge('db', 'svc')] } },
+      { id: 'sub', name: 'Sub', model: { version: 1,
+        nodes: [node('api'), node('client'), { ...node('proxy'), standIn: { diagram: 'top', block: 'svc' } }, { ...node('other'), name: 'svc' }],
+        edges: [edge('api', 'proxy'), edge('client', 'api'), edge('other', 'other')] } },
+      { id: 'outside', name: 'Other', model: { version: 1, nodes: [node('svc'), node('unrelated')], edges: [edge('svc', 'unrelated')] } },
+    ]
+    await writeFile(path, JSON.stringify({ diagrams }))
+    expect((await call(path, { impact: 'svc' })).structuredContent.error).toContain('ambiguous')
+    const args = { impact: 'svc', diagram: 'top' }
+    const result = await read(path, args)
+    expect(result.view).toBe('derived-impact')
+    expect(result.items).toContainEqual({ kind: 'impact-scope', scope: 'system-in-file', system: 'top', diagram: 'top', id: 'svc' })
+    expect(result.items).toContainEqual({ kind: 'impact-missing', diagramId: 'gone', from: 'db' })
+    expect(result.items).toContainEqual({ kind: 'impact-cycle', names: ['svc', 'db'] })
+    expect(result.items).toContainEqual({ kind: 'dependent-path', steps: [
+      expect.objectContaining({ diagramId: 'sub', blockId: 'client', edgeId: 'clientapi' }),
+      expect.objectContaining({ diagramId: 'sub', blockId: 'api', edgeId: 'apiproxy' }),
+    ] })
+    expect(result.items).toContainEqual({ kind: 'dependency-path', steps: [expect.objectContaining({ blockId: 'db' })] })
+    expect(JSON.stringify(result.items)).not.toMatch(/unrelated|other/)
+    const out: string[] = []
+    expect(await runCli(['context', path, '--diagram', 'top', '--impact', 'svc'], { out: s => out.push(s), err: s => { throw Error(s) } })).toBe(0)
+    expect(JSON.parse(out.join(''))).toEqual(result)
+    await writeFile(path, JSON.stringify({ diagrams }, null, 2))
+    expect((await call(path, { ...args, revision: result.revision })).structuredContent.code).toBe('stale_revision')
+  })
+
+  it('opts into both directions across explicit stand-ins in one file and identifies affected owners', async () => {
+    const path = join(dir, 'linked-payments.json')
+    const block = (id: string) => ({ id, name: id, type: 'service', props: {} })
+    const proxy = { ...block('proxy'), standIn: { diagram: 'payments', block: 'queue' } }
+    const diagrams = [
+      { id: 'payments', name: 'Payments', model: { version: 1, nodes: [{ ...block('queue'), type: 'queue', about: { owner: 'Platform' } }], edges: [],
+        decisions: [{ id: 'd-queue', target: 'queue', status: 'accepted', statement: 'Use the shared broker.' }] } },
+      { id: 'orders', name: 'Orders', model: { version: 1, nodes: [proxy, { ...block('publisher'), about: { owner: 'Orders team' } }],
+        edges: [{ id: 'send', from: 'publisher', to: 'proxy', props: {} }] } },
+      { id: 'reports', name: 'Reports', model: { version: 1, nodes: [proxy, block('reader')],
+        edges: [{ id: 'read', from: 'proxy', to: 'reader', props: {} }] } },
+      { id: 'other', name: 'Other', model: { version: 1, nodes: [block('queue'), block('unrelated')],
+        edges: [{ id: 'send', from: 'queue', to: 'unrelated', props: {} }] } },
+    ]
+    await writeFile(path, JSON.stringify({ diagrams }))
+    const start = { diagram: 'payments', impact: 'queue' }
+    expect(JSON.stringify((await read(path, start)).items)).not.toMatch(/publisher|reader/)
+    const args = { ...start, scope: 'file' }
+    const result = await read(path, args)
+    expect(result.items).toContainEqual(expect.objectContaining({ kind: 'impact-scope', scope: 'file' }))
+    expect(result.items).toContainEqual({ kind: 'dependent-path', steps: [expect.objectContaining({ diagramId: 'orders', blockId: 'publisher' })] })
+    expect(result.items).toContainEqual({ kind: 'dependency-path', steps: [expect.objectContaining({ diagramId: 'reports', blockId: 'reader' })] })
+    expect(result.items).toContainEqual(expect.objectContaining({ kind: 'owner', id: 'publisher', system: 'orders', owner: 'Orders team' }))
+    expect(result.items).toContainEqual(expect.objectContaining({ kind: 'owner', id: 'reader', owner: 'unknown' }))
+    expect(JSON.stringify(result.items)).not.toMatch(/unrelated|other/)
+    const out: string[] = []
+    expect(await runCli(['context', path, '--diagram', 'payments', '--impact', 'queue', '--scope', 'file'], {
+      out: s => out.push(s), err: s => { throw Error(s) },
+    })).toBe(0)
+    expect(JSON.parse(out.join(''))).toEqual(result)
+    const fromProxy = await read(path, { diagram: 'orders', impact: 'proxy', scope: 'file' })
+    expect(fromProxy.items).toContainEqual(expect.objectContaining({ kind: 'owner', id: 'queue', owner: 'Platform' }))
+    expect(fromProxy.items).toContainEqual(expect.objectContaining({ kind: 'decision', id: 'd-queue', diagram: 'payments' }))
+    for (const bad of [{ scope: 'file' }, { ...start, scope: 'project' }, { ...args, system: 'payments' }]) {
+      expect((await call(path, bad)).isError).toBe(true)
+    }
+    await writeFile(path, JSON.stringify({ diagrams: diagrams.slice(0, 1) }))
+    expect((await call(path, { ...args, revision: result.revision })).structuredContent.code).toBe('stale_revision')
+  })
+
+  it('keeps evidence and decisions on the diagram that drew a cross-system connection', async () => {
+    const path = join(dir, 'route.json')
+    const block = (id: string) => ({ id, name: id, type: 'service', props: {} })
+    const ref = (id: string) => ({ ...block(id), standIn: { diagram: id, block: id } })
+    const edge = { id: 'send', from: 'orders', to: 'payments', props: { call: 'async' },
+      evidence: { call: { origin: 'generated' } } }
+    const decision = { id: 'delivery', target: 'send', status: 'accepted', statement: 'Require a receipt.' }
+    const diagrams = [
+      { id: 'orders', name: 'Orders', model: { version: 1, nodes: [block('orders')], edges: [] } },
+      { id: 'payments', name: 'Payments', model: { version: 1, nodes: [block('payments')], edges: [] } },
+      { id: 'route', name: 'Route', model: { version: 1, nodes: [ref('orders'), ref('payments')], edges: [edge], decisions: [decision] } },
+      { id: 'unrelated', name: 'Other', model: { version: 1, nodes: [block('orders'), block('payments')], edges: [edge], decisions: [decision] } },
+    ]
+    await writeFile(path, JSON.stringify({ diagrams }))
+    for (const id of ['orders', 'payments']) {
+      const result = await read(path, { diagram: id, impact: id, scope: 'file' })
+      expect(result.items).toContainEqual(expect.objectContaining({ steps: [expect.objectContaining({ edgeDiagramId: 'route', edgeId: 'send' })] }))
+      expect(result.items).toContainEqual(expect.objectContaining({ kind: 'unconfirmed', diagram: 'route', target: 'send', property: 'call', origin: 'generated' }))
+      expect(result.items).toContainEqual(expect.objectContaining({ kind: 'decision', diagram: 'route', id: 'delivery' }))
+      expect(JSON.stringify(result.items)).not.toContain('unrelated')
+    }
+  })
+
+  it('warns when a reached stand-in has no original without exposing the missing reference', async () => {
+    const path = join(dir, 'orphan.json')
+    const orphan = { id: 'orphan', type: 'service', name: 'Orphan', props: {}, standIn: { diagram: 'missing-private', block: 'hidden' } }
+    await writeFile(path, JSON.stringify({ version: 1, nodes: [orphan], edges: [] }))
+    const result = await read(path, { impact: 'orphan', scope: 'file' })
+    expect(result.items).toContainEqual({ kind: 'warning', message: 'unresolved stand-in: impact may be incomplete' })
+    expect(JSON.stringify(result.items)).not.toMatch(/missing-private|hidden/)
+  })
+
+  it('pages impact paths and refuses excessive graph work and incompatible selectors', async () => {
+    const path = join(dir, 'impact-limit.json')
+    const nodes = Array.from({ length: 257 }, (_, i) => ({ id: 'n' + i, type: 'service', name: 'service', props: {} }))
+    const edges = nodes.slice(1, 52).map(node => ({ id: 'e' + node.id, from: 'n0', to: node.id, props: {} }))
+    await writeFile(path, JSON.stringify({ version: 1, nodes: nodes.slice(0, 52), edges }))
+    const first = await read(path, { impact: 'n0' })
+    expect(first.nextOffset).toBe(50)
+    expect((await read(path, { impact: 'n0', offset: first.nextOffset, revision: first.revision })).items).toHaveLength(2)
+    for (const arg of [{ component: 'n0' }, { flow: 'f' }, { links: 'all' }]) {
+      expect((await call(path, { impact: 'n0', ...arg })).isError).toBe(true)
+    }
+    await writeFile(path, JSON.stringify({ version: 1, nodes, edges }))
+    expect((await call(path, { impact: 'n0' })).structuredContent.error).toContain('256 blocks')
+  })
+
   it('finds exact URLs with stable IDs and separates inferred downstream connections', async () => {
     const path = join(dir, 'linked.json')
     const url = 'http://tracker.intra/issue?project=A%20B#changes'

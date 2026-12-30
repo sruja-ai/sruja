@@ -7,7 +7,7 @@ src/
   model/     The diagram as plain JSON: its types, defaults, schema, validation, and the operations that change a diagram.
   rules/     The rule engine: what a rule and a finding are, and how a condition is evaluated. No rule lives here.
   packs/     Everything that can differ between domains.
-    core/             The built-in pack: the common blocks of a system, the software system, the group, the note, their properties, and its thirty-eight rules, one file each.
+    core/             The built-in pack: the common blocks of a system, the software system, the group, the note, their properties, and its thirty-nine rules, one file each.
     aws/              The AWS pack: sixteen services, each named as Amazon's documentation names it, with the page beside it, and a sample diagram.
     azure/            The Azure pack: sixteen services, each named as Microsoft's documentation names it, with the page beside it, and a sample diagram.
     healthcareIndia/  The healthcare pack, and its tests.
