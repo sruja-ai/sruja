@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -10,7 +10,7 @@ const script = fileURLToPath(new URL('./bundle-budget.mjs', import.meta.url))
 
 // A repeatable stream that gzip stores without compression at these sizes.
 let seed = 42
-const bytes = Buffer.from(Array.from({ length: 6000 }, () => {
+const bytes = Buffer.from(Array.from({ length: 8000 }, () => {
   seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
   return seed >>> 24
 }))
@@ -31,11 +31,14 @@ it('limits growth per startup chunk and ignores growth in lazy code', () => {
   })
   try {
     build(base)
-    expect(gzipSync(bytes.subarray(0, 5024)).length - gzipSync(bytes.subarray(0, 4000)).length).toBe(1024)
-    build(root, { index: 5024, shared: 5024, 'elk.bundled': 6000 })
+    // The limit a startup chunk may grow per pull request, read from the budget so the test follows it.
+    const growth = JSON.parse(readFileSync(new URL('./bundle-budget.json', import.meta.url), 'utf8')).maxGzipGrowthBytes
+    const atLimit = 4000 + growth
+    expect(gzipSync(bytes.subarray(0, atLimit)).length - gzipSync(bytes.subarray(0, 4000)).length).toBe(growth)
+    build(root, { index: atLimit, shared: atLimit, 'elk.bundled': 6000 })
     expect(check(base).status).toBe(0)
     for (const name of ['index', 'shared']) {
-      build(root, { [name]: 5025 })
+      build(root, { [name]: atLimit + 1 })
       expect(check('').status).toBe(0)
       const result = check(base)
       expect(result.status).toBe(1)

@@ -24,9 +24,13 @@ export function severalOf(findings: readonly Finding[], model: Model): string {
  * joined and asked nothing, because the rules do not check everything, or it can have had every question put aside.
  * Saying "connect the blocks" to a joined drawing sent someone looking for a fault that was not there.
  */
-export function emptyReview(model: Model, putAside: number): string {
-  if (model.nodes.length === 0) return 'Add a few blocks and connect them. The questions a design review should raise appear here.'
+export function emptyReview(model: Model, { putAside, answered, canEdit }: { putAside: number; answered: number; canEdit: boolean }): string {
+  if (answered > 0) return putAside > 0 ? 'All questions have been answered or put aside.' : 'All questions have been answered.'
   if (putAside > 0) return 'Every question about this diagram has been put aside.'
-  if (model.edges.length === 0) return 'Nothing to ask about yet. Connect the blocks so the rules have something to read.'
+  if (canEdit && model.nodes.length === 0) return 'Add a few blocks and connect them. The questions a design review should raise appear here.'
+  if (canEdit && model.edges.length === 0) {
+    if (model.nodes.length === 1) return 'Add a second block to show what this block connects to.'
+    return 'Drag from the dot on one block to the other block. Review updates as you draw.'
+  }
   return 'No questions from the current rules. They do not check everything.'
 }

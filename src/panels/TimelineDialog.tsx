@@ -1,5 +1,6 @@
 import { History, RotateCcw } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { changedBetween } from '../io/proposal.ts'
 import {
   buildLocalRevisions,
   collectTimelineDecisions,
@@ -21,6 +22,8 @@ import { Dialog } from './Dialog.tsx'
 import { loadTeamVersionList, loadTeamVersionSnapshots, openTeamRevision, returnFromTimeline, selectTimelineEndpoint } from './timelineActions.ts'
 import { DiagramProposal } from './ProposedChange.tsx'
 import { TimelineDiffPanel } from './TimelineDiffPanel.tsx'
+import { useLocalVersions } from './useLocalVersions.ts'
+import { NameVersion, RestoreVersion } from './LocalVersions.tsx'
 import './timeline.css'
 
 /**
@@ -36,6 +39,9 @@ export function TimelineDialog() {
 
 function TimelineContent() {
   const openId = useDiagrams((state) => state.id)
+  const history = useLocalVersions(openId)
+  const viewOnly = useUi(s => s.viewOnly)
+  const editable = useUi(s => !s.viewOnly && !s.presenting && !s.staleTab)
   const kept = useDiagramsKept()
   const model = useDiagram((state) => state.model)
   const packs = useDiagram(state => state.packs)
@@ -87,8 +93,8 @@ function TimelineContent() {
   }, [shareId])
 
   const revisions = useMemo(
-    () => mergeTimelineRevisions(localRevisions, effectiveTeamRevisions),
-    [localRevisions, effectiveTeamRevisions],
+    () => mergeTimelineRevisions([...localRevisions, ...history.rows], effectiveTeamRevisions),
+    [localRevisions, history.rows, effectiveTeamRevisions],
   )
 
   const effectiveFromId = useMemo(() => {
@@ -140,9 +146,15 @@ function TimelineContent() {
     return diffTimelineRevisions(fromModel, toModel, model, collectTimelineDecisions(fromModel, toModel, model), baseline)
   }, [fromModel, toModel, effectiveFromId, effectiveToId, scopeMismatch, model])
 
-  // Only a full, exact-id published diagram can be used as the other side of a local edit.
+  // Review baselines are partial. Only local snapshots and exact matches from team versions are complete.
   const candidate = effectiveFromId === 'current' ? toRevision : effectiveToId === 'current' ? fromRevision : null
-  const snapshot = candidate?.teamVersion && comparison && !awayFromPresent ? modelOf(candidate) : null
+  const snapshot = (candidate?.teamVersion || candidate?.source === 'local') && comparison && !awayFromPresent ? modelOf(candidate) : null
+  const hasProposalChanges = useMemo(() => {
+    if (!snapshot || !editable) return false
+    const changed = changedBetween(model, snapshot)
+    return changed.blocksAdded.length > 0 || changed.blocksRemoved.length > 0 || changed.blocksChanged.length > 0 ||
+      changed.connectionsAdded.length > 0 || changed.connectionsRemoved.length > 0 || changed.connectionsChanged.length > 0
+  }, [snapshot, editable, model])
   const close = () => useUi.getState().setTimeline(false)
   const chooseFrom = (id: string) => {
     const next = selectTimelineEndpoint(id, effectiveFromId, loadError)
@@ -184,11 +196,11 @@ function TimelineContent() {
   }
 
   return (
-    <Dialog title="Architecture timeline" onClose={close} wide>
+    <Dialog title="Version history" onClose={close} wide>
       <div className="timeline">
         <div className="timeline__intro">
           <p className="timeline__note">
-            Dated milestones from recorded revisions of this diagram and its published team link.
+            This browser keeps named versions, 20 automatic saves and 5 backups made before restores. Clearing site data removes them.
           </p>
           {awayFromPresent && (
             <button type="button" className="button" onClick={returnToPresent} data-first>
@@ -198,10 +210,14 @@ function TimelineContent() {
           )}
         </div>
 
-        {shareId === null && (
-          <p className="timeline__notice">
-            Team version history is unavailable because this diagram is not linked to a published team link.
-          </p>
+        {viewOnly && <p className="timeline__note">To save or restore a version, choose Edit diagram from the diagram’s More menu.</p>}
+        {history.error && <p role="alert" className="timeline__notice">{history.error}</p>}
+        {editable && !awayFromPresent && openId && (
+          <NameVersion id={openId} model={model} saved={rows => {
+            history.setRows(rows)
+            setFromId(rows[0]!.id)
+            setToId('current')
+          }} />
         )}
         {effectiveTeamStatus === 'loading' && (
           <p className="timeline__notice" role="status">Loading published team versions…</p>
@@ -226,15 +242,15 @@ function TimelineContent() {
             This diagram has a review baseline record, but its snapshot is empty or unreadable and cannot be compared.
           </p>
         )}
-        {confirmedEmpty && (
+        {confirmedEmpty && !history.error && (
           <p className="timeline__notice">
-            <History size={14} aria-hidden="true" /> No earlier revisions are recorded yet. Mark the diagram as checked in Review to save a baseline, or publish a team link version to build history over time.
+            <History size={14} aria-hidden="true" /> No earlier revisions are recorded yet. Save a version before trying a change, or edit the drawing to start automatic history.
           </p>
         )}
 
         <div className="timeline__layout">
-          <section aria-label="Revision milestones">
-            <h3 className="timeline__heading">Milestones ({revisions.length})</h3>
+          <section aria-label="Versions">
+            <h3 className="timeline__heading">Versions ({revisions.length})</h3>
             <ol className="timeline__list">
               {revisions.map((rev) => {
                 const isFrom = rev.id === effectiveFromId
@@ -245,7 +261,7 @@ function TimelineContent() {
                     <div className="timeline__milestone-head">
                       <span className="timeline__label">{rev.label}</span>
                       <span className="timeline__badge">{sourceLabelOf(rev.source)}</span>
-                      <span className="timeline__badge">{scopeLabelOf(rev.scope)}</span>
+                      {rev.source !== 'local' && <span className="timeline__badge">{scopeLabelOf(rev.scope)}</span>}
                     </div>
                     <div className="timeline__meta">
                       {validDate && rev.at ? (
@@ -305,10 +321,13 @@ function TimelineContent() {
           </section>
 
           <div>
-          {candidate && snapshot && (
+          {candidate && snapshot && editable && (
+            <RestoreVersion key={candidate.id} id={openId} model={model} snapshot={snapshot} label={candidate.label + ' · ' + formatTimelineDate(candidate.at)} />
+          )}
+          {candidate && snapshot && editable && hasProposalChanges && (
             reviewId === candidate.id
               ? <DiagramProposal key={candidate.id} mine={model} other={snapshot} name={candidate.label} packs={packs} />
-              : <button type="button" className="button" onClick={() => setReviewId(candidate.id)}>Review changes from {candidate.label} for this draft</button>
+              : <button type="button" className="button" onClick={() => setReviewId(candidate.id)}>Choose individual changes</button>
           )}
           <TimelineDiffPanel
             hasHistory={hasHistory}

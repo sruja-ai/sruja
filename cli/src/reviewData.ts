@@ -36,6 +36,9 @@ export function reviewData(review: Review, records?: PolicyRecordsData): Record<
     ...packWarningsData(review),
     questions: review.questions.map(questionData),
     blocking: blockingData(review.blocking),
+    // Said only when there is one, so a review without bound decisions reads as it always did.
+    ...(review.unresolved.length === 0 ? {} : { unresolved: review.unresolved }),
+    ...(review.decisionChecks === undefined ? {} : { decisionChecks: review.decisionChecks }),
     ...(records && { policyRecords: records }),
   }
 }

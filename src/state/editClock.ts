@@ -86,13 +86,6 @@ export function releaseContentSeq(diagramId: string): void {
   if (undoable !== undefined) undoSeqs.set(diagramId, undoable)
 }
 
-/** The diagram on screen changed for a fresh one: its own numbers mean nothing now. */
-export function forgetDiagramSeqs(diagramId: string): void {
-  undoSeqs.delete(diagramId)
-  redoSeqs.delete(diagramId)
-  lastTouch.delete(diagramId)
-}
-
 /**
  * The diagram came back on screen with the steps its tab kept: they are given places at the end of
  * the order, as the newest things. Their numbers before the visit are gone, so nothing older can be

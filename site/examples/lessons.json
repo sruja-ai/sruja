@@ -1,6 +1,7 @@
 [
   {
     "slug": "ride-matching",
+    "pageTitle": "Ride-sharing system design and matching diagram",
     "title": "Uber-style ride matching",
     "category": "Everyday systems",
     "question": "Who gets the first chance to pick you up?",
@@ -93,6 +94,7 @@
   },
   {
     "slug": "kafka",
+    "pageTitle": "Apache Kafka architecture diagram and event flow",
     "title": "Kafka event streaming",
     "category": "Infrastructure",
     "question": "How can one order trigger an email and update a sales chart?",
@@ -178,6 +180,7 @@
   },
   {
     "slug": "ai-automation",
+    "pageTitle": "AI customer support architecture and human review",
     "title": "AI support automation",
     "category": "AI",
     "question": "Who checks an AI reply before it reaches a customer?",
@@ -264,6 +267,7 @@
   },
   {
     "slug": "multi-agent",
+    "pageTitle": "Multi-agent AI architecture diagram and research workflow",
     "title": "Multi-agent research",
     "category": "AI",
     "question": "How do two AI agents write a brief together?",
@@ -357,6 +361,7 @@
   },
   {
     "slug": "coding-assistant",
+    "pageTitle": "AI coding agent architecture and test workflow",
     "title": "A Codex-style coding agent",
     "category": "AI",
     "question": "What happens between reporting a bug and merging a fix?",
@@ -449,6 +454,7 @@
   },
   {
     "slug": "multi-cloud",
+    "pageTitle": "Multi-cloud architecture diagram and failover example",
     "title": "Multi-cloud failover",
     "category": "Infrastructure",
     "question": "Can the app keep running if one cloud goes offline?",
@@ -534,6 +540,7 @@
   },
   {
     "slug": "hybrid-cloud",
+    "pageTitle": "Hybrid cloud architecture diagram for offline checkout",
     "title": "Hybrid cloud checkout",
     "category": "Infrastructure",
     "question": "How does a shop record sales when its internet goes down?",
@@ -619,6 +626,7 @@
   },
   {
     "slug": "banking",
+    "pageTitle": "Banking system architecture and payment retry risks",
     "title": "Banking transfers and retries",
     "category": "Everyday systems",
     "question": "A transfer went through, but the receipt never arrived. Is it safe to retry?",
@@ -711,6 +719,7 @@
   },
   {
     "slug": "healthcare",
+    "pageTitle": "Appointment reminder system design and stale messages",
     "title": "Clinic appointment reminders",
     "category": "Everyday systems",
     "question": "An appointment moves from 9 to 11. Which time will the reminder show?",

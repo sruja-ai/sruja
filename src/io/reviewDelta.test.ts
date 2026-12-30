@@ -3,6 +3,8 @@ import { core } from '../packs/core/manifest.ts'
 import { manifest as componentDesign } from '../packs/componentDesign/manifest.ts'
 import { manifest as healthcare } from '../packs/healthcareIndia/manifest.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
+import { supersedeDecision } from '../model/decisions.ts'
+import { access, bindingFor, paymentsDrawing, withBindings } from '../testing/decisionBindingsFixture.ts'
 import { addConnection, updateBlock, updateConnections } from '../model/ops.ts'
 import { parseModel } from '../model/validate.ts'
 import type { Model } from '../model/types.ts'
@@ -328,5 +330,67 @@ describe('deltaCountOf (PR-200 review: one count, two readers)', () => {
   it('answers an empty delta with zero', () => {
     const m = reviewed()
     expect(deltaCountOf(deltaBetween(m, m, [core]))).toBe(0)
+  })
+})
+
+describe('the decision bindings in a snapshot (roadmap #1124)', () => {
+  it('a snapshot without bindings is as it was, and one with bindings keeps them', () => {
+    const drawing = paymentsDrawing()
+    expect(structuralSnapshot(drawing)).not.toContain('decisionBindings')
+    const bound = withBindings(drawing, [bindingFor()])
+    const read = readSnapshot(structuralSnapshot(bound))
+    expect(read?.decisionBindings).toEqual([bindingFor()])
+  })
+
+  it('binding a decision changes the snapshot and counts as a change since the review', () => {
+    const drawing = paymentsDrawing()
+    const before = readSnapshot(structuralSnapshot(drawing), drawing)!
+    const bound = withBindings(drawing, [bindingFor()])
+    const delta = deltaBetween(before, bound, [core])
+    expect(delta.propertyEdits).toContain('decision d1 is now checked against the drawing')
+    expect(deltaCountOf(delta)).toBeGreaterThan(0)
+    expect(deltaBetween(readSnapshot(structuralSnapshot(bound), bound)!, drawing, [core]).propertyEdits).toContain('decision d1 is no longer checked against the drawing')
+  })
+
+  it('an unchanged reviewed drawing with a bound conflict reports no changes since review', () => {
+    const bound = withBindings(paymentsDrawing([
+      { id: 'svc-payments->db-payments', from: 'svc-payments', to: 'db-payments', props: { interaction: 'reads' } },
+      { id: 'svc-reporting->db-payments', from: 'svc-reporting', to: 'db-payments', props: { interaction: 'writes' } },
+    ]), [bindingFor()])
+    const before = readSnapshot(structuralSnapshot(bound), bound)!
+    const delta = deltaBetween(before, bound, [core])
+    expect(delta.questions.new).toEqual([])
+    expect(delta.questions.resolved).toEqual([])
+    expect(deltaCountOf(delta)).toBe(0)
+  })
+
+  it('reports when an allowed binding becomes unresolved without a connection changing', () => {
+    const bound = withBindings(paymentsDrawing([access('svc-payments', 'db-payments', 'reads')]), [bindingFor()])
+    const changed = supersedeDecision(bound, 'd1', { statement: 'Allow Reporting too.' })
+    expect(deltaSince(structuralSnapshot(bound), changed, [core]).propertyEdits).toEqual(['bound decision d1 is now superseded'])
+    expect(deltaCountOf(deltaSince(structuralSnapshot(changed), changed, [core]))).toBe(0)
+  })
+
+  it('adding, editing, or removing an unread binding record counts as a change since review', () => {
+    const drawing = paymentsDrawing()
+    const base = readSnapshot(structuralSnapshot(drawing), drawing)!
+    const v2 = withBindings(drawing, [{ ...bindingFor(), version: 2 }])
+    const added = deltaBetween(base, v2, [core])
+    expect(added.propertyEdits).toContain('decision binding record 0 could not be read and was added')
+    expect(deltaCountOf(added)).toBeGreaterThan(0)
+
+    const v2Snap = readSnapshot(structuralSnapshot(v2), v2)!
+    const v2Edited = withBindings(drawing, [{ ...bindingFor({ serviceId: 'svc-reporting' }), version: 2 }])
+    const changed = deltaBetween(v2Snap, v2Edited, [core])
+    expect(changed.propertyEdits).toContain('decision binding record 0 changed')
+    expect(deltaCountOf(changed)).toBeGreaterThan(0)
+
+    const removed = deltaBetween(v2Snap, drawing, [core])
+    expect(removed.propertyEdits).toContain('decision binding record 0 was removed')
+    expect(deltaCountOf(removed)).toBeGreaterThan(0)
+
+    // Key-order changes alone inside an unread record are not a change.
+    const reordered = withBindings(drawing, [{ databaseId: 'db-payments', serviceId: 'svc-payments', decisionId: 'd1', version: 2 }])
+    expect(deltaCountOf(deltaBetween(v2Snap, reordered, [core]))).toBe(0)
   })
 })

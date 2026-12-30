@@ -5,7 +5,6 @@ import type { PackManifest } from '../packs/types.ts'
 import { mermaidOf, svgOf } from './exports.ts'
 import type { ExportColours, ExportOptions } from './exports.ts'
 import type { SequenceScope } from '../model/sequence.ts'
-import { mermaidSequenceOf, sequenceSvgOf } from './sequence.ts'
 import type { SequenceNames } from './sequence.ts'
 import { downloadBlob, fileStem } from './importExport.ts'
 
@@ -105,6 +104,8 @@ export async function exportSequence(
   names?: SequenceNames,
   scope?: SequenceScope,
 ): Promise<void> {
+  // Only the sequence sheet needs this renderer. Keep it out of ordinary export preloading.
+  const { mermaidSequenceOf, sequenceSvgOf } = await import('./sequence.ts')
   const filename = `${fileStem(name)}-sequence.${EXTENSIONS[format]}`
   if (format === 'mermaid') {
     downloadBlob(new Blob([mermaidSequenceOf(model, flow, names, scope)], { type: TYPES.mermaid }), filename)

@@ -51,6 +51,26 @@ async function pageWithSlowSheet(browser, url, [width, height]) {
 
 /** A sheet opened before its code is here can be dismissed, stays closed when the code arrives, and opens in place when it was kept. */
 export async function checkSheetLoading(browser, url) {
+  // A disconnect after idle must still allow a local export. Policy stays on demand.
+  const offline = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  try {
+    const loaded = offline.waitForResponse(/\/ExportDialog-[^/]*\.js$/)
+    const requests = []
+    offline.on('request', request => requests.push(request.url()))
+    await offline.goto(url + '?example=orders')
+    await resumeIfLanded(offline)
+    await (await loaded).finished()
+    await offline.waitForLoadState('networkidle')
+    assert(!requests.some(path => CODE.test(path)), 'Policy loaded before it was opened')
+    await offline.context().setOffline(true)
+    await offline.getByRole('button', { name: /^More/ }).first().click()
+    await offline.getByRole('button', { name: /^Export/ }).first().click()
+    const download = offline.waitForEvent('download')
+    await offline.getByRole('button', { name: 'Download .svg' }).click()
+    assert.equal(await (await download).failure(), null)
+  } finally {
+    await offline.close()
+  }
   for (const size of [[1440, 900], [390, 844]]) {
     const at = `sheet loading at ${size[0]}px`
 
@@ -125,7 +145,7 @@ function pressWhenReplaced(loading) {
   }).observe(document.body, { childList: true, subtree: true })
 }
 
-const ROWS = ['Export', 'Describe a system', 'Tidy diagram', 'Compare designs', 'Architecture timeline', 'Compare with what is deployed', 'System dossier', 'Import from Backstage', SHEET, 'Custom blocks']
+const ROWS = ['Export', 'Describe a system', 'Tidy diagram', 'Compare designs', 'Version history', 'Compare with what is deployed', 'System dossier', 'Import from Backstage', SHEET, 'Custom blocks']
 
 /** Closing a sheet that was opened from More by mouse or touch gives the focus back to More, and a press beside the sheet leaves it open with the focus in it. */
 export async function checkSheetFocus(browser, url) {

@@ -182,6 +182,111 @@ describe('architecture evolution timeline (#281)', () => {
     ])
   })
 
+  it('summarizes layout changes for shared nodes without changing structural results', () => {
+    const positioned = (id: string, name = 'Service') => ({ ...node(id, 'service'), name })
+    const before = {
+      ...model([positioned('svc1'), positioned('old1', 'Old')], []),
+      layout: {
+        svc1: { x: 10, y: 20, w: 100, h: 60 },
+        old1: { x: 5, y: 6, w: 70, h: 40 },
+      },
+    }
+    const moved = {
+      ...before,
+      layout: {
+        svc1: { x: 30, y: 20, w: 100, h: 60 },
+        old1: { x: 5, y: 6, w: 70, h: 40 },
+      },
+    }
+
+    const layoutOnly = diffTimelineRevisions(before, moved, moved)
+    expect(layoutOnly.summaryText).toBe('Layout changed')
+    expect(layoutOnly.counts).toEqual({ added: 0, removed: 0, renamed: 0, changed: 0 })
+    expect(layoutOnly.items).toEqual([])
+
+    const resized = {
+      ...before,
+      layout: {
+        svc1: { x: 10, y: 20, w: 120, h: 60 },
+        old1: { x: 5, y: 6, w: 70, h: 40 },
+      },
+    }
+    expect(diffTimelineRevisions(before, resized, resized).summaryText).toBe('Layout changed')
+
+    const renamedAndMoved = {
+      ...model([positioned('svc1', 'Service API'), positioned('old1', 'Old')], []),
+      layout: {
+        svc1: { x: 30, y: 20, w: 100, h: 60 },
+        old1: { x: 5, y: 6, w: 70, h: 40 },
+      },
+    }
+    const mixed = diffTimelineRevisions(before, renamedAndMoved, renamedAndMoved)
+    expect(mixed.summaryText).toBe('1 renamed, Layout changed')
+    expect(mixed.counts).toEqual({ added: 0, removed: 0, renamed: 1, changed: 0 })
+    expect(mixed.items).toEqual([{ id: 'svc1', targetType: 'block', kind: 'renamed', name: 'Service → Service API' }])
+
+    const sameValuesDifferentOrder = {
+      ...before,
+      layout: {
+        svc1: { h: 60, w: 100, y: 20, x: 10 },
+        old1: { h: 40, w: 70, y: 6, x: 5 },
+      },
+    }
+    expect(diffTimelineRevisions(before, sameValuesDifferentOrder, sameValuesDifferentOrder).summaryText)
+      .toBe('No structural changes between these revisions.')
+
+    const addedAndRemoved = {
+      ...model([positioned('svc1'), positioned('new1', 'New')], []),
+      layout: {
+        svc1: { x: 10, y: 20, w: 100, h: 60 },
+        new1: { x: 50, y: 60, w: 90, h: 50 },
+      },
+    }
+    const membership = diffTimelineRevisions(before, addedAndRemoved, addedAndRemoved)
+    expect(membership.summaryText).toBe('1 added, 1 removed')
+    expect(membership.counts).toEqual({ added: 1, removed: 1, renamed: 0, changed: 0 })
+  })
+
+  it('summarizes comments only for full revisions and ignores compact baseline omissions', () => {
+    const plain = model([node('svc1', 'service')], [])
+    const commented = {
+      ...plain,
+      comments: [{ id: 'c1', target: 'svc1', author: 'Ari', at: '2026-12-20', text: 'Private comment body.' }],
+    }
+    const commentsOnly = diffTimelineRevisions(plain, commented, commented)
+    expect(commentsOnly.summaryText).toBe('Comments changed')
+    expect(commentsOnly.counts).toEqual({ added: 0, removed: 0, renamed: 0, changed: 0 })
+    expect(commentsOnly.items).toEqual([])
+    expect(commentsOnly.summaryText).not.toContain('Private comment body.')
+
+    const explicitlyEmpty = { ...plain, comments: [] }
+    expect(diffTimelineRevisions(plain, explicitlyEmpty, explicitlyEmpty).summaryText)
+      .toBe('No structural changes between these revisions.')
+
+    const earlier = {
+      ...model([{ ...node('svc1', 'service'), name: 'Service' }], []),
+      layout: { svc1: { x: 12, y: 22, w: 110, h: 65 } },
+    }
+    const later = {
+      ...model([{ ...node('svc1', 'service'), name: 'Service API' }], []),
+      layout: { svc1: { x: 32, y: 42, w: 150, h: 75 } },
+      comments: [{ id: 'c2', target: 'svc1', author: 'Ari', at: '2026-12-21', text: 'Another private body.' }],
+    }
+    const compactEarlier = buildLocalRevisions({
+      ...earlier,
+      reviewBaseline: { snapshot: structuralSnapshot(earlier), by: 'Ari', at: '2026-12-20' },
+    }).revisions.find((revision) => revision.source === 'review-baseline')!.model!
+    const forward = diffTimelineRevisions(compactEarlier, later, later, undefined, 'before')
+    expect(forward.summaryText).toBe('1 renamed')
+    expect(forward.counts).toEqual({ added: 0, removed: 0, renamed: 1, changed: 0 })
+    expect(forward.items).toEqual([{ id: 'svc1', targetType: 'block', kind: 'renamed', name: 'Service → Service API' }])
+
+    const reverse = diffTimelineRevisions(later, compactEarlier, later, undefined, 'after')
+    expect(reverse.summaryText).toBe('1 renamed')
+    expect(reverse.counts).toEqual({ added: 0, removed: 0, renamed: 1, changed: 0 })
+    expect(reverse.items).toEqual([{ id: 'svc1', targetType: 'block', kind: 'renamed', name: 'Service API → Service' }])
+  })
+
   it('rejects malformed dates cleanly and formats valid ISO dates for display', () => {
     expect(parseTimelineDate('0')).toBeNull()
     expect(parseTimelineDate('2026-02-30')).toBeNull()

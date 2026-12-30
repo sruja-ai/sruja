@@ -1,5 +1,6 @@
 import { compareDesigns, reviewDiff, summarizeChanges } from '../../src/io/compare.ts'
 import { laterTargetOf, lostRetryEvidenceTest } from '../../src/io/lostRetryEvidence.ts'
+import type { UnresolvedCheck } from '../../src/rules/decisionCheck.ts'
 import type { Finding } from '../../src/rules/types.ts'
 import type { Review } from './review.ts'
 import { retryBoundChanges, retryBoundLine, type RetryBoundChange } from './retryBounds.ts'
@@ -24,19 +25,32 @@ export function diffData(before: Review, after: Review): { lines: string[]; sett
 /**
  * What one blocking finding is known by to the gate diff: its rule, its subject and its property,
  * kept apart however their names read — an id may carry a colon, so a joined text would call two
- * different findings the same. Its outcome is left out, so a change that only confirms a number is
+ * different findings the same — and the bound decision it speaks for, so two decisions about one
+ * connection are two. Its outcome is left out, so a change that only confirms a number is
  * not read as a new invariant: the invariant was already there, waiting to be proven.
  */
-const identityOf = (finding: Finding, target: string | null = finding.targetId): string => JSON.stringify([finding.ruleId, target, finding.propertyKey ?? null])
+const identityOf = (finding: Finding, target: string | null = finding.targetId): string => JSON.stringify([finding.ruleId, target, finding.propertyKey ?? null, finding.decisionBinding?.decisionId ?? null])
 
 /**
  * The same invariant as the gate names it, in the text of a diff and in `addedInvariants`: the rule, what
  * it is about, how it came out, and which property it is about when it is about one — as every release
- * since v0.2.0 has named it. The name is for reading, and for a CI that matches it; which invariants are
+ * since v0.2.0 has named it — then, after a #, the bound decision it speaks for when it speaks for one.
+ * The name is for reading, and for a CI that matches it; which invariants are
  * new is decided by `identityOf`, which leaves the outcome out.
  */
 const saidInvariant = (finding: Finding): string =>
-  `${finding.ruleId}@${finding.targetId}:${finding.outcome ?? 'violated'}${finding.propertyKey === undefined ? '' : `:${finding.propertyKey}`}`
+  `${finding.ruleId}@${finding.targetId}:${finding.outcome ?? 'violated'}${finding.propertyKey === undefined ? '' : `:${finding.propertyKey}`}${finding.decisionBinding === undefined ? '' : `#${finding.decisionBinding.decisionId}`}`
+
+/** What one unresolved decision check is known by to the gate diff: its source, the decision or the record it is about, and the connection when it is about one. */
+export function unresolvedIdentity(check: UnresolvedCheck): string {
+  return JSON.stringify([check.source, check.decisionId ?? null, check.at ?? null, check.edgeId ?? null])
+}
+
+/** The unresolved decision checks the later drawing has and the earlier one did not. One that was already there does not fail the gate. */
+export function newUnresolved(before: Review | undefined, after: Review): UnresolvedCheck[] {
+  const had = new Set((before?.unresolved ?? []).map(unresolvedIdentity))
+  return after.unresolved.filter((check) => !had.has(unresolvedIdentity(check)))
+}
 
 function newInvariants(before: Review | undefined, after: Review): string[] {
   // The gate reads only what the change made worse: an invariant the later drawing has and the

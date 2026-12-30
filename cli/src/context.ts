@@ -7,6 +7,7 @@ import {
   unconfirmedFactsOf,
   type AcceptedDecisionRecord,
 } from '../../src/io/agentContext.ts'
+import { impactOf } from '../../src/io/impact.ts'
 import { resolveOpens } from '../../src/io/migrate.ts'
 import { parseDrawingValue } from '../../src/io/parseDrawing.ts'
 import { DEFAULT_VIEWPORT, type StoredDiagram } from '../../src/io/storage.ts'
@@ -130,11 +131,12 @@ function* neighbors(home: StoredDiagram, node: ModelNode, drawings: readonly Sto
   yield* unconfirmedItems(home, [node], incident)
 }
 
+type Touched = Map<string, { blocks: Set<string>; edges: Set<string> }>
+
 function* journey(home: StoredDiagram, id: string, drawings: StoredDiagram[]) {
   const flow = flowsOf(home.model).find(item => item.id === id)!
-  const byId = new Map(drawings.map(d => [d.id, d]))
   const edges = new Map(drawings.map(d => [d.id, new Map(d.model.edges.map(edge => [edge.id, edge]))]))
-  const touched = new Map<string, { blocks: Set<string>; edges: Set<string> }>([[home.id, { blocks: new Set(), edges: new Set() }]])
+  const touched: Touched = new Map([[home.id, { blocks: new Set<string>(), edges: new Set<string>() }]])
   function record(step: Step): Record<string, unknown> {
     const diagram = step.diagram ?? home.id
     const scope = touched.get(diagram) ?? { blocks: new Set<string>(), edges: new Set<string>() }
@@ -151,7 +153,12 @@ function* journey(home: StoredDiagram, id: string, drawings: StoredDiagram[]) {
   for (const step of stepsOf(home.model, flow)) {
     yield record(step)
   }
-  // A flow can visit both a diagram and its parent. Prefer the direct record in that case.
+  yield* affectedContext(home, drawings, touched)
+}
+
+function* affectedContext(home: StoredDiagram, drawings: StoredDiagram[], touched: Touched) {
+  const byId = new Map(drawings.map(d => [d.id, d]))
+  // A selection can visit both a diagram and its parent. Prefer the direct record in that case.
   const direct = new Set<string>()
   const inherited = new Map<string, ReturnType<typeof decisionItem>>()
   for (const [diagramId, scope] of touched) {
@@ -220,17 +227,72 @@ function* overview(drawings: StoredDiagram[], registry: Registry) {
   }
 }
 
+function* impactItems(drawings: StoredDiagram[], home: StoredDiagram, id: string, scope: 'file' | 'system-in-file' = 'system-in-file') {
+  const members = scope === 'file' ? drawings : drawings.filter(d => d.systemId === home.systemId)
+  // The engine builds all shortest paths and cycles before we can paginate them.
+  const keys = new Set<string>()
+  let edges = 0
+  for (const drawing of members) {
+    edges += drawing.model.edges.length
+    if (keys.size + drawing.model.nodes.length > 256 || edges > 512) {
+      throw new InputError('impact supports up to 256 blocks and 512 connections in the selected scope; use component for direct neighbors')
+    }
+    for (const node of drawing.model.nodes) {
+      const key = drawing.id + ':' + node.id
+      if (keys.has(key)) throw new InputError('ambiguous diagram and block key for impact')
+      keys.add(key)
+    }
+  }
+  const result = impactOf(members, home.id, id, { includeEdgeDiagram: scope === 'file' })
+  yield { kind: 'impact-scope', scope, system: home.systemId, diagram: home.id, id }
+  for (const { diagramId, from } of result.missing) yield { kind: 'impact-missing', diagramId, from }
+  for (const names of result.cycles) yield { kind: 'impact-cycle', names }
+  for (const { steps } of result.dependents) yield { kind: 'dependent-path', steps }
+  for (const { steps } of result.dependencies) yield { kind: 'dependency-path', steps }
+  if (scope === 'file') {
+    const touched: Touched = new Map()
+    function include(diagram: string, kind: 'blocks' | 'edges', target: string) {
+      const entry = touched.get(diagram) ?? { blocks: new Set<string>(), edges: new Set<string>() }
+      entry[kind].add(target)
+      touched.set(diagram, entry)
+    }
+    include(home.id, 'blocks', id)
+    // The graph collapses the starting stand-in into its original and omits it from every path.
+    const start = home.model.nodes.find(node => node.id === id)!
+    function originalOf(node: ModelNode) {
+      const ref = standInRef(node)
+      if (ref && members.some(d => d.id === ref.diagram && d.model.nodes.some(n => n.id === ref.block))) return ref
+    }
+    const original = originalOf(start)
+    if (original) {
+      include(original.diagram, 'blocks', original.block)
+    }
+    for (const { steps } of [...result.dependents, ...result.dependencies]) {
+      for (const step of steps) {
+        include(step.diagramId, 'blocks', step.blockId)
+        if (step.edgeDiagramId && step.edgeId) include(step.edgeDiagramId, 'edges', step.edgeId)
+      }
+    }
+    const unresolved = members.some(d => d.model.nodes.some(node =>
+      node.standIn && touched.get(d.id)?.blocks.has(node.id) && !originalOf(node)))
+    if (unresolved) yield { kind: 'warning', message: 'unresolved stand-in: impact may be incomplete' }
+    yield* affectedContext(home, members, touched)
+  }
+}
+
 /** A scope selects exact IDs. Duplicate component or journey IDs need their diagram as well. */
 function select(drawings: StoredDiagram[], args: ContextArgs, registry: Registry) {
   const scope = drawings.filter(d => (!args.system || d.systemId === args.system) && (!args.diagram || d.id === args.diagram))
   if (!scope.length) throw new InputError('unknown system or diagram ID')
-  if (!args.component && !args.flow) return args.links ? contextLinks(scope, args.links) : overview(scope, registry)
+  const componentId = args.component ?? args.impact
+  if (!componentId && !args.flow) return args.links ? contextLinks(scope, args.links) : overview(scope, registry)
   const matches = scope.filter(d => args.flow
     ? flowsOf(d.model).some(flow => flow.id === args.flow)
-    : d.model.nodes.some(node => node.id === args.component))
+    : d.model.nodes.some(node => node.id === componentId))
   const [home] = matches
   if (!home) throw new InputError('unknown component or flow ID in this scope')
   if (matches.length > 1) throw new InputError('ambiguous ID, specify a diagram from: ' + matches.map(d => d.id).join(', '))
+  if (args.impact) return impactItems(drawings, home, args.impact, args.scope)
   if (args.flow) {
     // Keep authored step references, but resolve their targets only in the flow's own system.
     const members = drawings.filter(d => d.systemId === home.systemId)
@@ -283,8 +345,13 @@ export async function systemContext(args: ContextArgs, registry: Registry) {
     for (const { top, members } of systemsOf(drawings)) for (const d of members) d.systemId = top.id
   }
   const { warnings } = result
+  // A context read covers one file: project links to other documents are not followed here, so a file
+  // that declares any says once that what they point at stays unknown.
+  const hasProjectLinks = isRecord(raw) && Array.isArray(raw.projectLinks) && raw.projectLinks.length > 0
   const records = select(drawings, args, registry)
   function* withWarnings() {
+    // Said first, so a page full of parser warnings cannot push it past the first page.
+    if (hasProjectLinks) yield { kind: 'warning', message: 'linked files were not read: external dependencies remain unknown' }
     for (const message of warnings) {
       // Parser messages may quote a full user-supplied string. Keep the next record reachable.
       const truncated = message.length > 1024
@@ -312,7 +379,7 @@ export async function systemContext(args: ContextArgs, registry: Registry) {
   }
   return {
     version: 1, trust: TRUST, revision: file.revision,
-    view: args.links ? 'links' : args.flow ? 'authored-flow' : args.component ? 'derived-neighborhood' : 'overview',
+    view: args.impact ? 'derived-impact' : args.links ? 'links' : args.flow ? 'authored-flow' : args.component ? 'derived-neighborhood' : 'overview',
     ...page(withWarnings(), args.offset ?? 0),
   }
 }

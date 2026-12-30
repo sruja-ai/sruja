@@ -39,8 +39,14 @@ async function walk(engine) {
         const res = await service.request(SERVICE + path, { method: req.method(), headers: { Authorization: req.headers().authorization ?? '' } })
         await route.fulfill({ status: res.status, contentType: 'application/json', body: await res.text() })
       })
+      let requestedLiveBar = false
+      page.on('request', request => {
+        if (new URL(request.url()).pathname.endsWith('/live/LiveBar.tsx')) requestedLiveBar = true
+      })
       await page.goto(url + '?example=orders')
       await resumeIfLanded(page)
+      await page.getByRole('button', { name: /^More/ }).first().waitFor()
+      assert.equal(requestedLiveBar, false, 'A local drawing loaded live sessions before it had a team link')
       await page.evaluate(name => {
         window.discussionSmoke.signIn(name)
         window.discussionSmoke.cameFromLink()

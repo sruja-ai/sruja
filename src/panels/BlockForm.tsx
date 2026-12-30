@@ -102,6 +102,7 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
       {node.evidence?.[''] && <EvidenceLine entry={node.evidence['']} what="the block itself" onConfirm={() => confirmEvidence(id, '')} />}
 
       <TextField label="Name" value={node.name} onChange={(name) => updateBlock(id, { name })} />
+      <ChangeBlockType key={`change-type:${id}`} node={node} />
       <InsideSection id={id} standIn={isStandIn(node)} listing={listing} current={openId} thing={group ? 'group' : 'block'} menuShown={insideMenuShown} />
       <OpenQuestions targetId={id} />
       <BlockProperties key={`properties:${node.type}`} node={node} packs={packs} reviewField={reviewField} />
@@ -146,7 +147,6 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
           <span className="field__hint" id="block-outline-hint">Review questions still follow the block type.</span>
         </div>
       )}
-      <ChangeBlockType key={`change-type:${id}`} node={node} />
 
       {(layerList.length > 0 || node.layer !== undefined) && (
         <label className="field">

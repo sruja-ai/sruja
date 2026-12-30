@@ -137,6 +137,18 @@ describe('the diagram store', () => {
     expect(now().addBlock('database', { x: 300, y: 0 })).toBe('db2')
   })
 
+  it('says which connection it appended, and nothing when the two are already joined', () => {
+    now().addBlock('service', { x: 0, y: 0 })
+    now().addBlock('database', { x: 300, y: 0 })
+    const id = now().addConnection('svc1', 'db1')
+    expect(id).toBeTypeOf('string')
+    expect(now().model.edges.some((edge) => edge.id === id)).toBe(true)
+    expect(now().addConnection('svc1', 'db1')).toBeUndefined()
+    // The refused second join has said its piece into the ui store the file shares, and an identical message
+    // later would stand in its place instead of being added. Nothing here reads it, so it is taken back.
+    useUi.setState({ toasts: [] })
+  })
+
   it('undoes and redoes adding a block', () => {
     now().addBlock('service', { x: 0, y: 0 })
 

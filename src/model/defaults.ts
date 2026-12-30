@@ -8,6 +8,7 @@ import { isServiceSetting } from './serviceSettings.ts'
 import { NOTE_SIZE, NOTE_TYPE } from './notes.ts'
 import { isRecord, isText } from './guards.ts'
 import { linkedSystemEntries } from './linkedSystems.ts'
+import { boundElementIds } from './decisionBindings.ts'
 
 /** Maximum number of custom block types kept when a diagram reopens. */
 export const CUSTOM_BLOCK_LIMIT = 20
@@ -85,14 +86,17 @@ export function recordTargets({ policyRecords }: Pick<Model, 'policyRecords'>): 
  * Ids that must not be given to anything new: those in use, and those something in the diagram
  * still refers to, such as a question dismissed, or a resource match or policy record, for a block that is gone.
  */
-export function takenIds(model: Pick<Model, 'nodes' | 'edges' | 'dismissed' | 'comments' | 'resourceMatches' | 'policyRecords' | 'linkedSystems'>): Set<string> {
+export function takenIds(model: Pick<Model, 'nodes' | 'edges' | 'dismissed' | 'comments' | 'resourceMatches' | 'policyRecords' | 'linkedSystems' | 'decisionBindings'>): Set<string> {
   const taken = new Set([...model.nodes, ...model.edges].map((element) => element.id))
-  for (const key of model.dismissed) taken.add(targetOf(key))
+  // A drawing saved before it kept a dismissed list has none: nothing of it is referred to.
+  for (const key of model.dismissed ?? []) taken.add(targetOf(key))
   for (const comment of model.comments ?? []) taken.add(comment.id)
   for (const { block } of model.resourceMatches ?? []) taken.add(block)
   // An older version keeps the entry of a block it deletes, and a new block must not take that link over.
   for (const { block } of linkedSystemEntries(model)) taken.add(block)
   for (const { target } of recordTargets(model)) if (isText(target)) taken.add(target)
+  // A decision binding names its service and database by id, so a new block under a deleted one's id would silently become what the check guards (#1124).
+  for (const id of boundElementIds(model)) taken.add(id)
   return taken
 }
 

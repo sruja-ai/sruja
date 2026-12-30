@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "packs": [{ "id": "core", "version": "1.0.0" }],
+  "nodes": [
+    { "id": "gateway", "type": "service", "name": "Gateway", "props": { "instances": 3, "stateless": true } },
+    { "id": "session", "type": "service", "name": "Session server", "props": { "instances": 3, "stateless": false } },
+    { "id": "log", "type": "database", "name": "Edit log", "props": { "replicas": 2, "backups": true } },
+    { "id": "events", "type": "queue", "name": "Events", "props": { "durable": true } }
+  ],
+  "edges": [
+    { "id": "edit", "from": "gateway", "to": "session", "props": { "call": "sync", "interaction": "call", "timeoutMs": 3000, "retries": 0 } },
+    { "id": "save-edit", "from": "session", "to": "log", "props": { "call": "sync", "interaction": "writes", "timeoutMs": null, "retries": 0 } },
+    { "id": "notify", "from": "session", "to": "events", "props": { "call": "async", "interaction": "sends", "retries": 0 } }
+  ],
+  "layout": {
+    "gateway": { "x": 0, "y": 140, "w": 180, "h": 76 },
+    "session": { "x": 300, "y": 140, "w": 200, "h": 76 },
+    "log": { "x": 620, "y": 20, "w": 180, "h": 76 },
+    "events": { "x": 620, "y": 260, "w": 180, "h": 76 }
+  },
+  "flows": [],
+  "dismissed": []
+}

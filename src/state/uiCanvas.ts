@@ -1,6 +1,8 @@
 import type { StateCreator } from 'zustand'
 import type { Design } from '../io/drawingDifferences.ts'
 import type { Point } from '../model/ops.ts'
+import type { AnchorSide } from '../model/types.ts'
+import type { SnapGuide } from '../canvas/snapGuides.ts'
 import type { UiState } from './ui.ts'
 
 /*
@@ -16,6 +18,10 @@ export type ContextMenu = { x: number; y: number; target: 'node' | 'edge' | 'pan
 
 /** The quick-add box on the canvas: where it sits on screen, what is typed, and where the block goes. */
 export type QuickAdd = {
+  /** Start with a name. The slash shortcut and connection dot open the catalogue directly. */
+  sketch?: boolean
+  /** A manual palette drop keeps its exact location until the name is confirmed. */
+  droppedType?: string
   /** Keyboard and Add button only. Explicit drops keep their chosen location. */
   preferFrame?: boolean
   /** Center the search box on the empty canvas instead of anchoring it to a click. */
@@ -27,6 +33,10 @@ export type QuickAdd = {
   placeAt?: Point
   /** A block to join the new one to, from that one to this. With no point to land on, the new block lands beside it. */
   connectFrom?: string
+  /** Optional port side the user started from when opening Quick Add from a directional handle or wire drop. */
+  connectFromSide?: AnchorSide
+  /** The dot's click: the box opens on the blocks already on the drawing, since joining one of them is what was asked. */
+  askExisting?: boolean
 }
 
 /** The design whose differences are marked on the open diagram, as it was read when the comparison was made. */
@@ -45,6 +55,8 @@ export type FocusRequest = {
 export type CanvasSlice = {
   /** The block whose name is being typed on the canvas, if any. */
   renaming: string | null
+  /** The connection whose label is being typed inline on the canvas, if any. */
+  renamingEdge: string | null
   tool: Tool
   contextMenu: ContextMenu | null
   /** With the connect tool, the block a link is being drawn from after it was clicked. */
@@ -54,8 +66,12 @@ export type CanvasSlice = {
   dragging: string | null
   /** The group a dragged block will land in, if any, so that group can be lit up. */
   groupOver: string | null
+  /** The connection just made, lit for a moment so the eye finds it, or none. */
+  flashEdge: string | null
   /** The blocks being dragged on the canvas just now. */
   dragged: string[]
+  /** Alignment guide lines shown while dragging blocks. */
+  snapGuides: SnapGuide[]
   /** Whether the bands of the diagram's layers are drawn. */
   layersShown: boolean
   /** The layer being highlighted: everything else on the canvas is dimmed while one is named. */
@@ -89,13 +105,16 @@ export type CanvasSlice = {
   viewFollows: boolean
 
   setRenaming: (id: string | null) => void
+  setRenamingEdge: (id: string | null) => void
   setTool: (tool: Tool) => void
   setLinkFrom: (id: string | null) => void
   setContextMenu: (menu: ContextMenu | null) => void
   setQuickAdd: (request: QuickAdd | null) => void
   setDragging: (type: string | null) => void
   setGroupOver: (id: string | null) => void
+  setFlashEdge: (id: string | null) => void
   setDragged: (ids: readonly string[]) => void
+  setSnapGuides: (guides: SnapGuide[]) => void
   setLayersShown: (shown: boolean) => void
   setLayerFocus: (id: string | null) => void
   /** Marks a comparison on the canvas in place of a highlighted layer, a previewed step or a Review jump. Null ends it. */
@@ -116,15 +135,21 @@ export type CanvasSlice = {
   setViewFollows: (follows: boolean) => void
 }
 
+/** The timer that dims the light on the connection just made, so a new light can replace it cleanly. */
+let flashTimer: ReturnType<typeof setTimeout> | null = null
+
 export const createCanvasSlice: StateCreator<UiState, [], [], CanvasSlice> = (set) => ({
   renaming: null,
+  renamingEdge: null,
   tool: 'select',
   contextMenu: null,
   linkFrom: null,
   quickAdd: null,
   dragging: null,
   groupOver: null,
+  flashEdge: null,
   dragged: [],
+  snapGuides: [],
   layersShown: true,
   layerFocus: null,
   comparisonShown: null,
@@ -141,6 +166,7 @@ export const createCanvasSlice: StateCreator<UiState, [], [], CanvasSlice> = (se
   viewFollows: true,
 
   setRenaming: (renaming) => set({ renaming }),
+  setRenamingEdge: (renamingEdge) => set({ renamingEdge }),
   // Changing the tool gives up a link that was being drawn.
   setTool: (tool) => set((state) => ({ tool, linkFrom: tool === 'connect' ? state.linkFrom : null })),
   setLinkFrom: (linkFrom) => set({ linkFrom }),
@@ -148,7 +174,17 @@ export const createCanvasSlice: StateCreator<UiState, [], [], CanvasSlice> = (se
   setQuickAdd: (quickAdd) => set({ quickAdd }),
   setDragging: (type) => set({ dragging: type }),
   setGroupOver: (groupOver) => set({ groupOver }),
+  // The light goes out by itself, and a new light replaces the timer of the one before it, so a fast pair of joins cannot leave an old light burning.
+  setFlashEdge: (id) => {
+    if (flashTimer !== null) clearTimeout(flashTimer)
+    flashTimer = id === null ? null : setTimeout(() => {
+      flashTimer = null
+      set({ flashEdge: null })
+    }, 1200)
+    set({ flashEdge: id })
+  },
   setDragged: (dragged) => set({ dragged: [...dragged] }),
+  setSnapGuides: (snapGuides) => set({ snapGuides }),
   setLayersShown: (layersShown) => set({ layersShown }),
   setLayerFocus: (layerFocus) => set({ layerFocus }),
   setComparisonShown: (comparisonShown) => set(comparisonShown ? { comparisonShown, layerFocus: null, stepId: null, reviewSelection: null } : { comparisonShown }),

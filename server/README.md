@@ -12,6 +12,31 @@ Both modes use `/s/<name>`. [The request handler](src/service.ts) routes request
 [snapshot](src/routes/share.ts) or [team](src/routes/team.ts) handlers. The browser and service share
 [protocol constants](../src/io/shareProtocol.ts). Firestore also tracks upload rates.
 
+## Optional hosted architecture assistant
+
+The share service offers no paid models by default. Its runtime service account needs access to the provider secrets you enable. Keep keys in Secret Manager and bind them to the Cloud Run service. Never set them as browser build variables. Use dedicated API projects, choose text models supported by [Anthropic Messages](https://platform.claude.com/docs/en/api/messages/create) or [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create), and set spend controls with each provider.
+
+1. Configure the exact HTTPS editor origin in `APP_ORIGIN` and include it in `ALLOWED_ORIGINS`. Confirm the trusted client address, the Firestore TTL on `uploadCounts.expireAt`, and a secret `LIMIT_HASH_KEY`.
+2. For each enabled provider, bind `ASSISTANT_ANTHROPIC_KEY` or `ASSISTANT_OPENAI_KEY` and set the corresponding `ASSISTANT_ANTHROPIC_MODEL` or `ASSISTANT_OPENAI_MODEL` to its model ID. Requests cannot override the model or URL.
+3. Set `ASSISTANT_POLICY` to a JSON object like the one below. Omit `temporary` to disable public requests. Omit `workspaces` to disable organization-funded requests. Unsupported providers, missing provider credentials or invalid budgets disable the assistant.
+4. Test `GET /assistant` from the editor using the intended account. It returns the permitted model IDs, mode and, when needed, the public Turnstile site key. Remove `ASSISTANT_POLICY` and retire old service revisions to stop new paid calls.
+
+```json
+{
+  "daily": 100,
+  "temporary": { "providers": ["openai"], "daily": 12, "perAddress": 3 },
+  "workspaces": {
+    "example.org": { "providers": ["anthropic"], "daily": 50, "perAddress": 10 }
+  }
+}
+```
+
+A temporary POST requires a fresh Turnstile proof for the editor host and the `assistant` action. This public option is available to anyone who passes that check. It requires both Turnstile keys. Workspace POSTs require a Firebase Google sign-in within seven days and an exact verified Workspace domain listed in the policy. A bearer request never falls back to the public budget. Use a separate deployment for organizations requiring isolated provider credentials.
+
+The top-level daily limit covers all provider calls. Each audience also has its own daily limit and a daily per-address limit shared across its providers. Use positive integers. Quotas reset at UTC midnight. Every request is subject to a separate 20-per-minute address limit. Daily reservations are atomic and remain spent on upstream failures or cancellation. A limiter failure blocks the call. Counts use the existing TTL collection with keyed hashes for addresses and audiences. Rotating the hash key resets the scoped counts, so plan rotation at the UTC day boundary. These are request quotas, not currency limits.
+
+The service sends the submitted question (up to 2,000 characters), context (up to 16,000 characters) and Sruja’s instructions to one provider. It cannot retrieve a diagram through this route. Answers have a 1,200-token limit and drafts a 3,200-token limit, with a 35-second upstream deadline. The service does not save prompts or answers. Provider data and billing policies apply, even if the browser cancels. Only send material approved for that provider.
+
 ## Configuring optional team features
 
 Set the following service environment variables to `true` only after the prerequisites below are met. The setup script accepts `true` or `false` and defaults each to `false` on every run. Pass the chosen values again on subsequent runs. The site build accepts the matching repository variables set to `1`. Leaving them unset keeps the controls hidden.
@@ -233,17 +258,22 @@ left out before Firestore deletes it. A link records the first 300 different sys
 An id can be used again. A system that points here counts only if it was published after this link was made. If the
 link was made again under its id, publish the systems that point at it again.
 
-The query has no limit, so ended links cannot hide live ones. It reads one document for each listed link that points at the system,
-including expired ones until the TTL policy deletes them. Firestore indexes the array by itself: there is no index or TTL
-policy to add. It would fail if someone exempted `shares.dependsOn` from indexing.
+The query asks only for live links: `dependsOn` contains the system and `expiresAt` is later than now. Firestore needs a
+composite index on `shares` with `dependsOn` array-contains and `expiresAt` ascending; `setup.sh` creates it, and
+`docs/sharing-deploy.md` names it. The query has no limit, so ended links cannot hide live ones. It would fail if
+someone exempted `shares.dependsOn` or `shares.expiresAt` from indexing. Expired links need no TTL cleanup before they
+are left out.
 
-A directory holds 200 live links, so a system has 199 live dependants at most. The answer then costs about 201 document
-reads: one for the system, 199 for the query and one for the rate limit. The first time a named reader sees a restricted link, tying the grant to their account takes one more read and one write for that link.
+A directory holds 200 live links, so a system has 199 live dependants at most. The query reads at most 200 live
+documents, and the answer then costs about 201 document reads: one for the system, 199 for the query and one for the
+rate limit. The first time a named reader sees a restricted link, tying the grant to their account takes one more read and one write for that link.
 
 #### Turning dependants on
 
 Off until the service environment has `DEPENDANTS=true`. Until then nothing is recorded, and the route returns the same 404 `unknown` as a path that does not
-exist. Turn it on in a later change, once this version, or a later one, serves all traffic. No setup or migration is needed.
+exist. Turn it on in a later change, once this version, or a later one, serves all traffic. Make sure `server/infra/setup.sh`
+has created the composite index on `shares` (`dependsOn` array-contains, `expiresAt` ascending) and that it is `READY`
+(`gcloud firestore indexes composite list --collection-group=shares`); no data migration is needed.
 A link listed before that is recorded at its next publish, or when it is unlisted and listed again. Until then it is missing from the answer.
 
 Turning it off, or rolling back to an earlier version, is safe. A publish then removes what was recorded, and an unlisted
@@ -416,8 +446,9 @@ After that, do not roll back past the version that added feedback. Turn writing 
 Both keep the threads that exist.
 
 The setup script enables TTL on `versions.expiresAt`, `watchers.expiresAt`, `hooks.expiresAt`,
-`threads.expiresAt`, `reviews.expiresAt` and `waiting.expiresAt`. The script also creates the index on `watchers.uid` used to list watched links and
-the one on `reviews.waitingFor` used to list what waits for a reviewer. Neither feedback nor reviews need a migration. For an existing project, verify the TTL policies and indexes separately.
+`threads.expiresAt`, `reviews.expiresAt` and `waiting.expiresAt`. The script also creates the index on `watchers.uid` used to list watched links, the
+one on `reviews.waitingFor` used to list what waits for a reviewer, and the composite index on `shares` (`dependsOn`
+array-contains, `expiresAt` ascending) used by `GET /s/<name>/dependants`. Neither feedback nor reviews need a migration. For an existing project, verify the TTL policies and indexes separately.
 
 ### Notices of a discussion
 
@@ -846,6 +877,7 @@ export ALLOWED_ORIGINS=http://localhost:5173
 export SHARE_DAYS=365
 export TURNSTILE_SITE_KEY=1x00000000000000000000AA
 export TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+export TURNSTILE_HOSTNAME=example.com        # optional: the test pair always reports example.com
 npm run dev                                 # http://localhost:8080
 ```
 

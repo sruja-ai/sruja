@@ -3,7 +3,8 @@ import { namesOfTargets } from '../../src/io/targetName.ts'
 import type { Question } from '../../src/rules/engine.ts'
 import { isPolicyPack } from '../../src/model/appliedPolicies.ts'
 import { controlFields } from '../../src/rules/policyControl.ts'
-import { findingKey } from '../../src/rules/types.ts'
+import { unresolvedLine } from '../../src/io/decisionBindingSentences.ts'
+import { findingCardKey, findingKey } from '../../src/rules/types.ts'
 import type { Finding } from '../../src/rules/types.ts'
 import { packVersionMismatches } from './packs.ts'
 import { otherRecordLines, questionRecordLines } from './policyRecordLines.ts'
@@ -77,19 +78,33 @@ function blockingLine(finding: Finding): string {
   return `  ${SEVERITY_MARK[finding.severity]}  ${finding.packId}/${finding.ruleId} · ${finding.targetId} · ${finding.question}`
 }
 
+/** The unresolved decision checks of a review under a heading with their count: each blocks the gate as an invariant does. */
+export function unresolvedText(review: Review): string[] {
+  if (review.unresolved.length === 0) return []
+  return [
+    `  → blocked by ${plural(review.unresolved.length, 'unresolved decision check', 'unresolved decision checks')}`,
+    ...review.unresolved.map((check) => `  ${unresolvedLine(check)}`),
+  ]
+}
+
 /**
  * The gate's own summary: every invariant finding blocks, including those hidden from the
- * visible review by a dismissal or an answer, so each hidden one is repeated here with why.
+ * visible review by a dismissal or an answer, so each hidden one is repeated here with why; and
+ * every unresolved decision check is listed with its reasons.
  */
 export function blockingText(review: Review): string[] {
-  if (review.blocking.length === 0) return []
-  const dismissed = new Set(review.model.dismissed)
-  const visible = new Set(review.findings.map(findingKey))
-  const hidden = review.blocking.filter((finding) => !visible.has(findingKey(finding)))
-  const reasonOf = (finding: Finding) =>
-    dismissed.has(findingKey(finding)) ? 'dismissed in the drawing' : 'answered with a comment in the drawing'
-  return [
-    `  → blocked by ${plural(review.blocking.length, 'invariant finding', 'invariant findings')}`,
-    ...hidden.map((finding) => `${blockingLine(finding)} (${reasonOf(finding)})`),
-  ]
+  const lines: string[] = []
+  if (review.blocking.length > 0) {
+    const dismissed = new Set(review.model.dismissed)
+    const visible = new Set(review.findings.map(findingCardKey))
+    const hidden = review.blocking.filter((finding) => !visible.has(findingCardKey(finding)))
+    const reasonOf = (finding: Finding) =>
+      dismissed.has(findingKey(finding)) ? 'dismissed in the drawing' : 'answered with a comment in the drawing'
+    lines.push(
+      `  → blocked by ${plural(review.blocking.length, 'invariant finding', 'invariant findings')}`,
+      ...hidden.map((finding) => `${blockingLine(finding)} (${reasonOf(finding)})`),
+    )
+  }
+  lines.push(...unresolvedText(review))
+  return lines
 }
