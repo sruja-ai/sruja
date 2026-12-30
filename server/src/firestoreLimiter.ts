@@ -36,7 +36,11 @@ export function firestoreLimiter(db: Firestore, now: () => number = Date.now, ha
           return { success: true }
         })
       } catch (error) {
-        // The limiter is a brake, not the lock on the door. Sharing continues without it.
+        // MCP requires a working limiter. Existing share uploads retain their Turnstile fallback.
+        if (key.startsWith('mcp:')) {
+          console.error('MCP limiter unavailable, blocking the request', faultText(error))
+          return { success: false }
+        }
         console.error('upload limiter unavailable, allowing the share', faultText(error))
         return { success: true }
       }

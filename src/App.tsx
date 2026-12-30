@@ -1,3 +1,4 @@
+import type { Model } from './model/types.ts'
 import { ReactFlowProvider } from '@xyflow/react'
 import { Suspense, useEffect, useState } from 'react'
 import { SkipNavigation } from './panels/ReviewNavigation.tsx'
@@ -85,11 +86,11 @@ const following = sharedLinkIn(window.location.hash) !== null
 const requestedExample = exampleLinkIn(window.location.search)
 // The address the page arrived at, read once: the landing that follows writes the address of where
 // it actually stood, and the local route in the address has to be read before that can happen.
-const incomingSearch = window.location.search
+const incomingSearch = new URLSearchParams(window.location.search).getAll('mcp').includes('1') ? '' : window.location.search
 // Whether the local link's command served this page, and the one-time code its address carries. Null on every other page.
 const localLink = localLinkIn({ hash: window.location.hash }, document)
 
-export function App() {
+export function App({ draft }: { draft?: { title: string; model: Model } } = {}) {
   const [ready, setReady] = useState(false)
   // Why the page could not finish starting, if it could not. It then never becomes ready, so nothing is saved over what is kept.
   const [startFailure, setStartFailure] = useState<'not loaded' | 'saves kept changing' | null>(null)
@@ -171,7 +172,8 @@ export function App() {
       // A page the local link served opens the one file its command was started with, before anything is shown. The code
       // that pairs and saves loads only there, so the hosted site carries none of it.
       const openedLinked = localLink === null ? false : await (await import('./state/localLinkMode.ts')).openLinkedFile(localLink.code)
-      useUi.getState().setTips(await welcome(first, followed.opened || openedLinked))
+      if (draft && !await useDiagrams.getState().importModel(draft.model, draft.title)) throw new Error('Unable to open draft')
+      useUi.getState().setTips(await welcome(first, followed.opened || openedLinked || !!draft))
       // A system opened from a link for the first time offers a tour of what is beneath it.
       if (followed.opened) offerTourIfNew()
       offerRefusedVersion()
@@ -188,7 +190,7 @@ export function App() {
     return () => {
       live = false
     }
-  }, [])
+  }, [draft])
 
   // The report a migration left to be shown once, read after the startup and the links have settled,
   // and held back while a talk is on show or a sheet has the focus (the change, phase 5B) — read when neither is.

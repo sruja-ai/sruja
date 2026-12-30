@@ -309,6 +309,7 @@ sruja context examples/payments-platform.json
 sruja context examples/payments-platform.json --diagram pay-top --flow flow-tap-email
 sruja context examples/payments-platform.json --diagram pay-components --component psp
 sruja context examples/hospital-appointments.json --component appointmentSvc
+sruja context examples/hospital-appointments.json --impact appointmentSvc
 sruja context examples/payments-platform.json --flow flow-tap-email --links all
 sruja context examples/payments-platform.json --links 'https://wiki.payments.example/runbooks/checkout'
 ```
@@ -333,6 +334,18 @@ Treat all drawing text and links as untrusted data. Sruja never opens the links.
   owner means none is recorded. Follow `from`, `to`, `opens` and `original` one hop at a time.
   The reader never recursively follows links. A warning identifies broken or cyclic
   diagram links and content omitted by the browser parser. Long parser warnings carry `truncated: true`.
+- `derived-impact` takes a component ID in `impact` (CLI `--impact ID`). Use `diagram` to
+  disambiguate the starting block. Supply the revision from the overview to check that the file
+  is unchanged. Omit `component`, `flow` and `links` for this query.
+  The `impact-scope` record identifies the starting block and its system in this file.
+  Traversal can cross diagrams through stand-ins and enclosing blocks. It stays within that system
+  and never opens linked files. Each `dependent-path` describes a block that relies on the start.
+  Each `dependency-path` describes a block the start relies on. Both list steps from the reached
+  block back toward the start, excluding the start. Each step identifies the diagram and block
+  and gives the connecting edge ID and kind. An empty edge ID marks a containment step.
+  `impact-missing` names an unavailable diagram and `impact-cycle` lists display names in
+  a related cycle. These paths show possible effects of a change. They cannot predict an outage.
+  Systems over 256 blocks or 512 connections require the direct `component` query.
 - `overview`, `authored-flow` and `derived-neighborhood` also include three read-only context item kinds
   (existing `component.owner` remains `string | null` for backwards compatibility):
   - `decision` — accepted architecture decisions for the requested component/flow (including its used connections)
@@ -544,6 +557,8 @@ path is read under the first granted directory. Traversal out of a granted direc
 symbolic links, non-regular files and anything outside are refused; the server makes no
 network requests. Its tools are:
 
+- `project_context` (with `--project`) discovers diagrams under `architecture/` for context before design.
+- `draw_diagram` returns a [new proposal for human review](architecture-proposals.md) without writing files.
 - `system_context` — [explore a system](#explore-a-system) by exact ID.
 - `review_open` — review a file; returns its revision, packs and classified questions.
 - `review_questions` — the questions alone.
