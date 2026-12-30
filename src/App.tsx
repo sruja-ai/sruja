@@ -1,4 +1,4 @@
-import type { Model } from './model/types.ts'
+import type { EditorDraft } from './mcp/draftView.ts'
 import { ReactFlowProvider } from '@xyflow/react'
 import { Suspense, useEffect, useState } from 'react'
 import { SkipNavigation } from './panels/ReviewNavigation.tsx'
@@ -90,7 +90,7 @@ const incomingSearch = new URLSearchParams(window.location.search).getAll('mcp')
 // Whether the local link's command served this page, and the one-time code its address carries. Null on every other page.
 const localLink = localLinkIn({ hash: window.location.hash }, document)
 
-export function App({ draft }: { draft?: { title: string; model: Model } } = {}) {
+export function App({ draft }: { draft?: EditorDraft } = {}) {
   const [ready, setReady] = useState(false)
   // Why the page could not finish starting, if it could not. It then never becomes ready, so nothing is saved over what is kept.
   const [startFailure, setStartFailure] = useState<'not loaded' | 'saves kept changing' | null>(null)
@@ -173,6 +173,7 @@ export function App({ draft }: { draft?: { title: string; model: Model } } = {})
       // that pairs and saves loads only there, so the hosted site carries none of it.
       const openedLinked = localLink === null ? false : await (await import('./state/localLinkMode.ts')).openLinkedFile(localLink.code)
       if (draft && !await useDiagrams.getState().importModel(draft.model, draft.title)) throw new Error('Unable to open draft')
+      if (draft?.view) useUi.setState(draft.view)
       useUi.getState().setTips(await welcome(first, followed.opened || openedLinked || !!draft))
       // A system opened from a link for the first time offers a tour of what is beneath it.
       if (followed.opened) offerTourIfNew()

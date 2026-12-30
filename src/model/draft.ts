@@ -33,16 +33,22 @@ function reference(label: string, address: string) {
 // Place each layer after its predecessors. Break cycles in input order so each iteration makes progress.
 function arrange(model: Model, top: number) {
   const remaining = new Set(model.nodes.map(node => node.id))
-  let x = 0
+  const layers: string[][] = []
   while (remaining.size) {
     const blocked = new Set(model.edges.filter(edge => remaining.has(edge.from)).map(edge => edge.to))
     const layer = [...remaining].filter(id => !blocked.has(id))
     if (!layer.length) layer.push([...remaining][0]!)
+    layers.push(layer)
+    for (const id of layer) remaining.delete(id)
+  }
+  // Centre fan-outs around the request path and leave space for labelled branches.
+  const rows = Math.max(...layers.map(layer => layer.length))
+  for (const [column, layer] of layers.entries()) {
+    const x = column * (DEFAULT_SIZE.w + 180)
     for (const [row, id] of layer.entries()) {
-      model.layout[id] = { x, y: top + row * (DEFAULT_SIZE.h + 64), ...DEFAULT_SIZE }
-      remaining.delete(id)
+      const y = top + (row + (rows - layer.length) / 2) * (DEFAULT_SIZE.h + 96)
+      model.layout[id] = { x, y, ...DEFAULT_SIZE }
     }
-    x += DEFAULT_SIZE.w + 140
   }
 }
 
@@ -98,7 +104,7 @@ export function buildDraft(args: Draft): Model {
     if (!ids.has(from) || !ids.has(to) || from === to) throw new InputError('Connection ' + (index + 1) + ' needs two distinct block ids from blocks.')
     model.edges.push({ id: 'edge:' + (index + 1), from, to, props: withCall({ interaction }), evidence: evidence(source), ...(label && { label }) })
   }
-  const name = ['AI draft for human review', args.proposal, ...(args.questions ?? []).map(q => '• ' + q)].join('\n')
+  const name = ['AI draft for human review', ...(args.questions ?? []).map(q => '• ' + q)].join('\n')
   const w = 480
   const h = noteHeight(noteLines(name, w))
   arrange(model, h + 48)
