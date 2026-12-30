@@ -1,3 +1,4 @@
+import { safeLabel } from '../io/assistantLabel.ts'
 import { assistantContext } from '../io/assistantContext.ts'
 import type { StoredDiagram } from '../io/storage.ts'
 import type { Model } from '../model/types.ts'
@@ -38,7 +39,9 @@ export function capture(options: Options, saved?: StoredDiagram[]) {
       if (!other || !personal(other.id, other.model, library)) return null
       const preview = assistantContext(other.model, [], 'diagram', options.references)
       if (!preview.text) return null
-      parts.push('Related diagram ' + JSON.stringify(other.name.slice(0, 120)) + '\n' + preview.text)
+      const title = safeLabel(other.name) ? other.name.slice(0, 120) : ''
+      partial ||= title !== other.name
+      parts.push('Related diagram ' + JSON.stringify(title) + '\n' + preview.text)
       partial ||= preview.partial
     }
   }

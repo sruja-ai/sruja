@@ -67,7 +67,7 @@ it('drops rejected URLs whole and never reveals rejected data or arbitrary link 
 
 it('limits preview size, omits edges to truncated blocks and keeps arrows ahead of optional URLs', () => {
   const nodes = Array.from({ length: 31 }, (_, n) => ({
-    id: String(n), name: 'a'.repeat(121), type: 'service', props: {}, about: { docs: 'https://example.com/' + 'x'.repeat(450) },
+    id: String(n), name: 'a '.repeat(61), type: 'service', props: {}, about: { docs: 'https://example.com/' + 'x'.repeat(450) },
   }))
   const edges = Array.from({ length: 51 }, (_, n) => ({ id: 'e' + n, from: '0', to: '1', props: {} }))
   edges.unshift({ id: 'excluded', from: '0', to: '30', props: {} })
@@ -77,4 +77,11 @@ it('limits preview size, omits edges to truncated blocks and keeps arrows ahead 
   expect(preview.text.match(/\("service"\)/g)).toHaveLength(30)
   expect(preview.text.match(/1 → 2 \(call\)/g)).toHaveLength(50)
   expect(preview.text).not.toContain('→ 31')
+})
+
+it('omits pasted links and fragment keys before shortening labels', () => {
+  for (const name of ['https://example.com/#k=secret', 'Block #k=secret', 'x'.repeat(43), 'Orders '.repeat(25) + '#key']) {
+    const nodes = [{ ...model.nodes[0]!, name }, model.nodes[1]!]
+    expect(assistantContext({ ...model, nodes }, [], 'diagram', false)).toEqual({ text: '1. "Worker" ("job")', partial: true })
+  }
 })

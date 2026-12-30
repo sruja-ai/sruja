@@ -74,6 +74,40 @@ try {
     await page.locator('.react-flow__node').filter({ hasText: 'Receipts queue' }).waitFor()
     assert.deepEqual(errors, [])
     console.log('Assistant chat, follow-up, review and separate import passed at', width)
+    const checkLegacy = async () => {
+      await button('More').click()
+      const advanced = button('Advanced tools')
+      if (await advanced.getAttribute('aria-expanded') === 'false') await advanced.click()
+      await page.getByRole('button', { name: /^Ask about this diagram/ }).click()
+      await page.getByText(/Personal OpenRouter access is unavailable/).waitFor()
+      assert.equal(await button('Connect OpenRouter').count(), 0)
+      await page.keyboard.press('Escape')
+    }
+    await page.evaluate(async () => {
+      const { useDiagrams } = await import('/src/state/diagrams.ts')
+      const { setOrigin } = await import('/src/state/teamLinks.ts')
+      setOrigin(useDiagrams.getState().id, { share: 'a'.repeat(16), version: 1 })
+    })
+    await open('Ask AI')
+    await panel.getByText(/Team-linked diagrams/).waitFor()
+    await button('End chat').click()
+    await checkLegacy()
+    await page.route('**/src/io/firebaseAuth.ts*', async route => {
+      const response = await route.fetch()
+      const body = await response.text() + '\nconst testUser = {uid:"user",email:"user@example.org",hd:"example.org"}; api = {available:true,current:()=>testUser,whenChanged:()=>()=>{},idToken:async()=>testUser.uid};'
+      await route.fulfill({ response, body })
+    })
+    await page.route('https://share.example/assistant', route => route.fulfill({
+      headers: { ...headers, 'access-control-allow-headers': 'Authorization' }, json: { mode: 'workspace', providers: [] },
+    }))
+    await page.reload()
+    await open('Ask AI')
+    await panel.getByText(/No model is enabled/).waitFor()
+    assert.equal(await button('Connect OpenRouter').count(), 0)
+    await button('End chat').click()
+    await checkLegacy()
+    assert.deepEqual(errors, [])
+    console.log('Team and Workspace restrictions passed at', width)
     await page.close()
   }
 } finally { await browser.close() }

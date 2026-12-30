@@ -211,7 +211,7 @@ function Conversation({ user, visible, close }: { user: SignedIn | null; visible
       {!loaded ? <p role="status">Checking available models…</p> : !provider ?
         <p role="status">No model is enabled for this workspace. Ask an administrator to configure a provider.</p> : <>
         <label>Model
-          <select value={provider} onChange={e => { reset(false); setProvider(e.target.value) }}>
+          <select name="assistant-model" value={provider} onChange={e => { reset(false); setProvider(e.target.value) }}>
             {service?.providers.map(p => <option key={p.id} value={p.id}>{p.id === 'openai' ? 'OpenAI' : 'Claude'} · {p.model}</option>)}
             {!workspace && <optgroup label="Your OpenRouter account">
               {models.map(([value, name]) => <option key={value} value={value}>{name} · OpenRouter</option>)}
@@ -220,7 +220,7 @@ function Conversation({ user, visible, close }: { user: SignedIn | null; visible
           </select>
         </label>
         {router ? <>
-          {provider === 'custom' && <label>OpenRouter model ID<input placeholder="provider/model" maxLength={150} value={custom} onChange={e => { reset(false); setCustom(e.target.value) }} /></label>}
+          {provider === 'custom' && <label>OpenRouter model ID<input name="assistant-custom" placeholder="provider/model" maxLength={150} value={custom} onChange={e => { reset(false); setCustom(e.target.value) }} /></label>}
           <div className="assistant__row">
             <span>Uses your OpenRouter credits. Your key stays in this tab.</span>
             <button type="button" className="button" onClick={() => {
@@ -234,29 +234,29 @@ function Conversation({ user, visible, close }: { user: SignedIn | null; visible
           <button type="button" aria-pressed={intent === 'draft'} onClick={() => setIntent('draft')}>Draft a diagram</button>
         </div>
         <label>{intent === 'draft' ? 'What should we design?' : 'Your question'}
-          <textarea rows={3} maxLength={2000} autoComplete="off" value={question} onChange={e => setQuestion(e.target.value)}
+          <textarea name="assistant-question" rows={3} maxLength={2000} autoComplete="off" value={question} onChange={e => setQuestion(e.target.value)}
             placeholder={intent === 'draft' ? 'An order service that queues receipts for an email worker' : 'Where could this design lose a message?'} />
         </label>
         {eligible ? <>
           <label>Diagram context
-            <select value={options.scope} onChange={e => choose({ ...options, scope: e.target.value as Scope })}>
+            <select name="assistant-scope" value={options.scope} onChange={e => choose({ ...options, scope: e.target.value as Scope })}>
               <option value="none">No current diagram</option>
               <option value="selection">Selected blocks ({selected.length})</option>
               <option value="diagram">Current diagram</option>
             </select>
           </label>
           {other.length > 0 && <label>Compare with
-            <select value={options.related} onChange={e => choose({ ...options, related: e.target.value })}>
+            <select name="assistant-related" value={options.related} onChange={e => choose({ ...options, related: e.target.value })}>
               <option value="">No other diagram</option>
               {other.map(d => <option value={d.id} key={d.id}>{d.name}</option>)}
             </select>
           </label>}
           {(options.scope !== 'none' || options.related) && <label className="assistant__check">
-            <input type="checkbox" checked={options.references} onChange={e => choose({ ...options, references: e.target.checked })} />
+            <input name="assistant-references" type="checkbox" checked={options.references} onChange={e => choose({ ...options, references: e.target.checked })} />
             Include documentation and schema URLs. Check paths for secrets.
           </label>}
         </> : <p>Team-linked diagrams aren’t shared here. Use the <a href="?mcp=1#setup" target="_blank" rel="noreferrer">approved MCP connection</a> for team context.</p>}
-        {previous && <label className="assistant__check"><input type="checkbox" checked={history} onChange={e => setHistory(e.target.checked)} />Include the last question and answer</label>}
+        {previous && <label className="assistant__check"><input name="assistant-history" type="checkbox" checked={history} onChange={e => setHistory(e.target.checked)} />Include the last question and answer</label>}
         {!fresh ? <div role="alert">
           <p>{preview ? 'Your selection or diagram changed.' : 'No eligible blocks. Select blocks or change the context.'}</p>
           <button type="button" className="button" onClick={() => choose(eligible ? options : empty)}>Refresh preview</button>

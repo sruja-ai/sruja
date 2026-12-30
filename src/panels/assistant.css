@@ -11,11 +11,11 @@ dialog.assistant {
   color: var(--ink-900);
   border: 1px solid var(--line);
   border-radius: var(--radius-l);
-  box-shadow: 0 8px 32px #10182824;
+  box-shadow: var(--shadow-l);
   overflow-wrap: anywhere;
   font-size: var(--text-l);
-  line-height: 1.45;
-  z-index: 40;
+  line-height: var(--leading-body);
+  z-index: var(--z-popover);
 }
 .assistant[open] { display: flex; flex-direction: column; }
 .assistant > header, .assistant__row, .assistant footer {
@@ -31,7 +31,7 @@ dialog.assistant {
 .assistant__body label { gap: var(--space-4); font-weight: var(--weight-semibold); }
 .assistant__body p { margin: 0; }
 .assistant__body label.assistant__check { display: flex; align-items: start; gap: var(--space-8); font-weight: var(--weight-regular); }
-.assistant__body input[type=checkbox] { flex: none; margin-top: 4px; }
+.assistant__body input[type=checkbox] { flex: none; margin-top: var(--space-4); }
 .assistant__body :is(select, textarea, input:not([type=checkbox])) {
   background: var(--panel);
   color: var(--ink-900);
@@ -47,7 +47,7 @@ dialog.assistant {
 .assistant__body textarea { resize: vertical; }
 .assistant__row, .assistant footer { color: var(--ink-700); font-size: var(--text-m); }
 .assistant__row .button { flex: none; }
-.assistant__tabs { display: flex; background: var(--panel-quiet); padding: 3px; border-radius: var(--radius-s); }
+.assistant__tabs { display: flex; background: var(--panel-quiet); padding: var(--space-4); border-radius: var(--radius-s); }
 .assistant__tabs button { flex: 1; padding: var(--space-8) 0; background: transparent; color: var(--ink-700); border: 1px solid transparent; border-radius: var(--radius-s); font: inherit; cursor: pointer; }
 .assistant__tabs button[aria-pressed=true] { color: var(--accent-strong); background: var(--panel); border-color: var(--line); font-weight: var(--weight-semibold); }
 .assistant__preview pre, .assistant__answer { margin: 0; padding: var(--space-12); background: var(--panel-quiet); border-radius: var(--radius-s); }

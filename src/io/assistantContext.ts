@@ -1,3 +1,4 @@
+import { safeLabel } from './assistantLabel.ts'
 import { interactionOf } from '../model/connections.ts'
 import { readExternalUrl } from '../model/externalLinks.ts'
 import type { Model } from '../model/types.ts'
@@ -34,6 +35,10 @@ export function assistantContext(model: Model, selectedIds: string[], scope: 'no
   }
   for (const node of model.nodes) {
     if (node.type === 'note' || node.type === 'group' || (scope === 'selection' && !selected.has(node.id))) continue
+    if (!safeLabel(node.name) || !safeLabel(node.type)) {
+      partial = true
+      continue
+    }
     if (numbers.size >= 30) {
       partial = true
       break
