@@ -106,13 +106,26 @@ shown twice over: the one that came later takes the first one's place.
 
 Open **Ask AI** in the web editor, or **More → Ask AI** on a smaller screen. Choose **Try sample draft** to explore the review flow without connecting an account or sending a request.
 
-1. Choose a model. Personal users can connect OpenRouter and pay with their own credits. Workspace accounts see only models enabled by the [service operator](../server/README.md#optional-hosted-architecture-assistant). If temporary hosted access is enabled, use sample data and complete the Cloudflare check.
+1. Choose how to use AI. Personal users can copy a prompt to their existing Claude or Codex session, or connect OpenRouter and pay with their own credits. Workspace accounts see only models enabled by the [service operator](../server/README.md#optional-hosted-architecture-assistant). If temporary hosted access is enabled, use sample data and complete the Cloudflare check.
 2. Ask a question such as “What happens if the receipt worker fails?” or choose **Draft a diagram** and describe a new system.
 3. Start with just the prompt, or add selected blocks, the current diagram or a related local diagram. Check the preview before sending. Documentation and schema URLs are optional and the assistant does not fetch their contents. Team-linked diagrams stay out of this picker. Use an [approved MCP connection](remote-mcp.md) for team context.
-4. Choose **Send question** or **Generate proposal**. The selected provider receives readable text, including any context you chose. Hosted requests also pass through the Sruja service. Remove secrets first. Check assumptions with your team before acting on an answer.
+4. For a connected model, choose **Send question** or **Generate proposal**. The selected provider receives readable text, including any context you chose. Hosted requests also pass through the Sruja service. Remove secrets first. Check assumptions with your team before acting on an answer.
 5. Review the proposal, download it or choose **Open in Sruja** to create a separate diagram. Your original stays intact. Publish the new diagram yourself when it is ready for review.
 
 Minimize to continue editing. Reopen the panel to resume. Including the last question and answer in a follow-up is optional. **End chat** clears the conversation from the panel. Provider billing and retention policies still apply.
+
+### Use your existing Claude or Codex session
+
+Choose **Use Claude or Codex by copy and paste**. For a new system, start without diagram context. For an existing system, select the relevant blocks and use **Compare with** to include one related local diagram. Sruja describes explicit links between visible blocks and diagrams, including blocks that stand in for a block in the other diagram. Matching names alone do not establish a link.
+
+Choose **Include accepted decisions in scope** to include eligible decision statements. Selected blocks include only their decisions. A whole diagram can also include diagram-wide decisions. Check the preview for sensitive information or omitted details.
+
+1. Choose **Draft a diagram** and describe the change. For example, “Check how our checkout code sends receipts and propose a design that still works when the email provider fails.”
+2. Expand **Preview full prompt**, then choose **Copy prompt**. Your clipboard may sync across devices. Paste into an authorized coding agent session with the appropriate repository open. The agent can cite files it has inspected. Sruja does not upload your repository. For a question alone, read the response in your agent.
+3. Paste the JSON response in **Paste proposal JSON**. Review the proposed drawing and verify code references against the intended revision. If the preview changes, regenerate the prompt and response.
+4. Keep the relevant checks. Download the JSON and choose **Download review notes** for the companion Markdown checklist. Commit both files to the team’s proposal folder and request review. The notes start with a pending decision and leave ownership, verification and approval to the team.
+
+For a direct agent connection or approved team diagrams, use [Sruja MCP](remote-mcp.md). The copy workflow is available for personal use outside managed workspaces.
 
 ## Ask about this diagram
 
