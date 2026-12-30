@@ -5,13 +5,15 @@ export type ContextArgs = {
   system?: string
   diagram?: string
   component?: string
+  impact?: string
+  scope?: 'file'
   flow?: string
   links?: string
   offset?: number
   revision?: string
 }
 
-const options = ['system', 'diagram', 'component', 'flow', 'links', 'offset', 'revision']
+const options = ['system', 'diagram', 'component', 'impact', 'scope', 'flow', 'links', 'offset', 'revision']
 
 /** Only absolute HTTP(S) URLs without credentials qualify for link lookup. */
 export function webLink(value: string): boolean {
@@ -35,6 +37,10 @@ export function contextArgs(input: Record<string, unknown>): ContextArgs {
     }
   }
   if (!input.path) throw new InputError('context needs a file path')
+  if (input.scope !== undefined && (input.scope !== 'file' || !input.impact || input.system)) {
+    throw new InputError('scope must be file and requires impact without a system filter')
+  }
+  if (input.impact && (input.component || input.flow || input.links)) throw new InputError('impact takes a component ID and cannot be combined with component, flow or links')
   if (input.component && input.flow) throw new InputError('choose one component or flow')
   if (input.offset && !input.revision) throw new InputError('continue with the revision of the first page')
   if (input.revision && !/^sha256:[0-9a-f]{64}$/.test(String(input.revision))) throw new InputError('invalid source revision')

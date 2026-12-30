@@ -10,6 +10,7 @@
  * Run from smoke-draft-reload.mjs.
  */
 import assert from 'node:assert/strict'
+import { addCanvasBlock } from './smoke-landing.mjs'
 import { readFile } from 'node:fs/promises'
 import { checkDraftDialog } from './smoke-draft-dialog.mjs'
 import { BLOCK, KEPT, blocksOn, hasFocus, kept, libraryName, mapName, noteBox, openedOrSaysWhy, outOfSight, property, purpose, renameBox, reloaded, renamedByFirst, says, secondTab, session, switchedAwayAndBack } from './smoke-draft-page.mjs'
@@ -178,11 +179,7 @@ async function undoAfterNewerSave(browser, url) {
   await session(browser, url, false, async (s) => {
     const second = await secondTab(s)
     const addDatabase = async () => {
-      await second.locator('#canvas-add-button').click()
-      const search = second.locator('#quick-add-search')
-      await search.waitFor()
-      await search.fill('Database')
-      await second.locator('#quick-add-list [role="option"]').first().click()
+      await addCanvasBlock(second, 'Database')
     }
     const undo = () => second.keyboard.press('ControlOrMeta+z')
     await second.bringToFront()
@@ -282,11 +279,7 @@ async function editedAfterSecondOpened(browser, url) {
     const before = (await kept(s.page)).nodes
     await secondTab(s)
     await s.page.bringToFront()
-    await s.page.locator('#canvas-add-button').click()
-    const search = s.page.locator('#quick-add-search')
-    await search.waitFor()
-    await search.fill('Database')
-    await s.page.locator('#quick-add-list [role="option"]').first().click()
+    await addCanvasBlock(s.page, 'Database')
     await s.page.waitForTimeout(700)
     assert.equal((await kept(s.page)).nodes, before + 1, 'the block added in the first tab was not saved after a second tab opened the same diagram')
     assert.equal(await s.page.locator('.dialog').count(), 0, 'the first tab was held apart though the second changed nothing')

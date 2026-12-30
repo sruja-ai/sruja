@@ -88,8 +88,10 @@ export function bannerBox(): Rect | null {
   return canvas ? boxOnCanvas(canvas, canvas.querySelector(':scope > .comparison-banner')) : null
 }
 
-/** How far the banner reaches down from the top of the canvas, with a gap under it. Nothing while there is none. */
+// On a portrait canvas a fitted frame can fill the width. Keep the title below Add.
 export function headStand(): number {
-  const banner = bannerBox()
-  return banner && banner.h > 0 ? banner.y + banner.h + FOOT_GAP : 0
+  const canvas = canvasElement()
+  const add = canvas && canvas.clientHeight > canvas.clientWidth ? boxOnCanvas(canvas, canvas.querySelector(':scope > .canvas-add')) : null
+  const bottom = (box: Rect | null) => box && box.h > 0 ? box.y + box.h + FOOT_GAP : 0
+  return Math.max(bottom(bannerBox()), bottom(add))
 }

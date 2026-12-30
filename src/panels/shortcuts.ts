@@ -64,7 +64,8 @@ export const SHORTCUTS: readonly ShortcutGroup[] = [
     title: 'Present a scenario',
     items: [
       { chords: [[CMD, 'Enter']], action: 'Present a scenario' },
-      { chords: [['Click'], ['Space'], ['Enter'], ['→']], action: 'Next step' },
+      { chords: [['Space']], action: 'Play or pause' },
+      { chords: [['Click'], ['Enter'], ['→']], action: 'Next step' },
       { chords: [['←']], action: 'Step back' },
       { chords: [['Home'], ['End']], action: 'The first step, or the last' },
       { chords: [['F']], action: 'Have the view follow each step, or stay still' },

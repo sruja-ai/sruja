@@ -23,7 +23,7 @@ const groups = (html: string) => [...html.matchAll(/<h3 class="palette__category
 /** The accessible label of every button offered in the list, in the order drawn. */
 const offered = (html: string) => [...html.matchAll(/<button\b[^>]*aria-label="([^"]*)"/g)].map((match) => match[1])
 
-const draw = (props?: Parameters<typeof Palette>[0]) => renderToStaticMarkup(<Palette {...props} />)
+const draw = (props?: Partial<Parameters<typeof Palette>[0]>) => renderToStaticMarkup(<Palette onPickType={vi.fn()} placeAt={{ x: 0, y: 0 }} {...props} />)
 
 describe('the block catalogue browser', () => {
   beforeEach(async () => {
@@ -97,6 +97,27 @@ describe('the block catalogue browser', () => {
   it('disables dragging when opened from a connected request', () => {
     const html = draw({ connectFrom: 'svc' })
     expect(html).not.toContain('draggable="true"')
+  })
+
+  it('announces zero, one, and multiple search matches without speaking when empty', () => {
+    const statusOf = (html: string) => [...html.matchAll(/<p\b[^>]*role="status"[^>]*>([^<]*)<\/p>/g)].map((match) => match[1])
+
+    expect(statusOf(draw({ initialQuery: '' }))).toEqual([''])
+    expect(statusOf(draw({ initialQuery: '   ' }))).toEqual([''])
+
+    const none = draw({ initialQuery: 'zzznomatch' })
+    expect(statusOf(none)).toEqual(['No block matches &quot;zzznomatch&quot;.'])
+    expect(none).toContain('class="palette__empty" role="status"')
+
+    const one = draw({ initialQuery: 'Cache' })
+    expect(statusOf(one)).toEqual(['1 block matches'])
+    expect(one).toContain('class="visually-hidden" role="status"')
+
+    const many = draw({ initialQuery: 'a' })
+    const listed = [...many.matchAll(/<li\b/g)].length
+    expect(listed).toBeGreaterThan(1)
+    expect(statusOf(many)).toEqual([`${listed} blocks match`])
+    expect(many).toContain('class="visually-hidden" role="status"')
   })
 
   it('says its chrome in Spanish while the pack words stay as written', () => {

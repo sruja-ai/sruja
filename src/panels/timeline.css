@@ -214,3 +214,42 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.timeline__save {
+  display: flex;
+  gap: var(--space-8);
+  align-items: center;
+}
+
+.timeline__save .text-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.timeline__layout > div {
+  display: grid;
+  gap: var(--space-10);
+  justify-items: start;
+  min-width: 0;
+}
+
+.timeline {
+  overflow-wrap: anywhere;
+}
+
+.timeline__list {
+  max-height: 48vh;
+  overflow-y: auto;
+  padding: var(--space-4);
+}
+
+@media (width < 720px) {
+  .timeline__list {
+    max-height: 35vh;
+  }
+
+  .timeline .button, .timeline__save .text-input {
+    min-height: 44px;
+    white-space: normal;
+  }
+}

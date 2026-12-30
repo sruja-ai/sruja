@@ -6,7 +6,7 @@ import { plural } from '../model/summary.ts'
 import type { DirectorySystem } from '../io/workspaceDirectory.ts'
 import { useDirectorySearch } from '../state/directorySearch.ts'
 import { keepDialogFocus } from './keepDialogFocus.ts'
-import { SignInWithGoogle } from './MyLinks.tsx'
+import { SignInButtons } from './SignInButtons.tsx'
 import { resultIdOf } from './openDirectorySystem.ts'
 import './workspace-directory.css'
 
@@ -113,7 +113,7 @@ function SearchTrouble({ refusal, onRetry }: { refusal: Refusal; onRetry: () => 
         <p className="share__note is-warning" role="status">
           Your sign-in is too old to search. Sign in again.
         </p>
-        <SignInWithGoogle then={onRetry} />
+        <SignInButtons googleOnly then={onRetry} />
       </div>
     )
   }

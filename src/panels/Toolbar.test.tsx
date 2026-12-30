@@ -30,6 +30,7 @@ import { Toolbar } from './Toolbar.tsx'
 /** A stand-in of the sign-in, as the My links tests keep one. */
 const as = (over: Partial<AuthApi> = {}): AuthApi => ({
   available: true,
+  signInWithGithub: async () => null,
   async signInWithGoogle() {
     return null
   },
@@ -163,8 +164,9 @@ describe('the top bar', () => {
 
     const shown = offered.filter((section) => !section.fold)
     expect(html).toContain('>Advanced tools</button>')
-    expect(rowLabels(html)).toEqual(shown.flatMap((section) => section.items.map((item) => item.label)))
-    expect(html).toContain('>View</button>')
+    expect(rowLabels(html)).toEqual(['Ask AI', ...shown.flatMap(section => section.items.map(item => item.label))])
+    expect(rowLabels(html)).not.toContain('Ask about this diagram')
+    expect(html).toContain('>Theme</button>')
     expect(html).toContain('aria-expanded="false"')
 
     // With none, there is nothing to share through, and the row is not there to lead to nothing.

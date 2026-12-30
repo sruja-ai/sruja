@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { firebaseAuth, firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
 import type { FeedbackRequest, FeedbackThread } from '../io/linkFeedback.ts'
-import { sendTeamShare, shareFetchIs, shareServiceIs } from '../io/share.ts'
+import { sendTeamShare } from '../io/teamPublish.ts'
+import { shareFetchIs, shareServiceIs } from '../io/share.ts'
 import { fetchLinkFeedback } from '../io/teamFeedback.ts'
 import { emptyModel } from '../model/defaults.ts'
 import { useNotices } from '../state/notices.ts'
@@ -71,7 +72,7 @@ beforeEach(async () => {
   })
   signedIn = null
   firebaseAuthIs({
-    available: true, current: () => signedIn, idToken: async () => signedIn?.uid ?? null, signInWithGoogle: async () => null, signOut: async () => {},
+    available: true, current: () => signedIn, idToken: async () => signedIn?.uid ?? null, signInWithGithub: async () => null, signInWithGoogle: async () => null, signOut: async () => {},
     whenChanged: (listen) => { listeners.add(listen); listen(signedIn); return () => listeners.delete(listen) },
   })
   signIn('ana')

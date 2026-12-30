@@ -1,3 +1,4 @@
+import type { Model } from './model/types.ts'
 import { ReactFlowProvider } from '@xyflow/react'
 import { Suspense, useEffect, useState } from 'react'
 import { SkipNavigation } from './panels/ReviewNavigation.tsx'
@@ -8,6 +9,8 @@ import { exampleLinkIn } from './io/exampleLink.ts'
 import { sharedLinkIn } from './io/share.ts'
 import { localLinkIn } from './io/localLink/asked.ts'
 import { firstVisit, followPageLinks, restore, welcome } from './io/startup.ts'
+import type { SlackFinishOutcome } from './io/linkSlack.ts'
+import type { TeamsFinishOutcome } from './io/linkTeams.ts'
 import { SaveChangedError } from './io/startupStorage.ts'
 import { requireStartupStyles } from './io/startupStyles.ts'
 import { pageStorage, pendingMigrationReport } from './io/storage.ts'
@@ -21,9 +24,12 @@ import { lazyPart } from './panels/lazyPart.ts'
 import { MoveDialog } from './panels/MoveDialog.tsx'
 import { offerRefusedVersion } from './state/refusedVersion.ts'
 import { StaleTabDialog } from './panels/StaleTabDialog.tsx'
+const SlackFinishNotice = lazyPart(() => import('./panels/SlackFinishNotice.tsx').then((part) => ({ default: part.SlackFinishNotice })))
+const TeamsFinishNotice = lazyPart(() => import('./panels/TeamsFinishNotice.tsx').then((part) => ({ default: part.TeamsFinishNotice })))
 import { DetailDialog } from './panels/DetailDialog.tsx'
 // The overview is the one page-sized part of the shell, and it is not needed until it is asked
 // for: it loads when the reader first opens it, so the drawing's first paint carries none of it.
+const AgentLinkBar = lazyPart(() => import('./panels/AgentLinkBar.tsx').then((part) => ({ default: part.AgentLinkBar })))
 const SystemOverview = lazyPart(() => import('./panels/SystemOverview.tsx').then((part) => ({ default: part.SystemOverview })))
 import { TidySheet } from './panels/TidySheet.tsx'
 import { Inspector } from './panels/Inspector.tsx'
@@ -65,6 +71,7 @@ import './styles/app-bar.css'
 import './styles/app-panels.css'
 import './styles/app-overlays.css'
 import './panels/inspector.css'
+import './panels/decision-binding.css'
 import './panels/flows.css'
 import './panels/sheets.css'
 import './panels/map.css'
@@ -79,16 +86,19 @@ const following = sharedLinkIn(window.location.hash) !== null
 const requestedExample = exampleLinkIn(window.location.search)
 // The address the page arrived at, read once: the landing that follows writes the address of where
 // it actually stood, and the local route in the address has to be read before that can happen.
-const incomingSearch = window.location.search
+const incomingSearch = new URLSearchParams(window.location.search).getAll('mcp').includes('1') ? '' : window.location.search
 // Whether the local link's command served this page, and the one-time code its address carries. Null on every other page.
 const localLink = localLinkIn({ hash: window.location.hash }, document)
 
-export function App() {
+export function App({ draft }: { draft?: { title: string; model: Model } } = {}) {
   const [ready, setReady] = useState(false)
   // Why the page could not finish starting, if it could not. It then never becomes ready, so nothing is saved over what is kept.
   const [startFailure, setStartFailure] = useState<'not loaded' | 'saves kept changing' | null>(null)
   // Whether a talk is to start as soon as the diagram a link opened is on screen.
   const [talkOfLink, setTalkOfLink] = useState(false)
+  // What came of finishing a Slack connect from the window Slack sent back, if this page arrived with one.
+  const [slackFinish, setSlackFinish] = useState<SlackFinishOutcome | null>(null)
+  const [teamsFinish, setTeamsFinish] = useState<TeamsFinishOutcome | null>(null)
   const t = useT()
   const model = useDiagram((state) => state.model)
   const viewport = useDiagrams((state) => state.viewport)
@@ -162,11 +172,14 @@ export function App() {
       // A page the local link served opens the one file its command was started with, before anything is shown. The code
       // that pairs and saves loads only there, so the hosted site carries none of it.
       const openedLinked = localLink === null ? false : await (await import('./state/localLinkMode.ts')).openLinkedFile(localLink.code)
-      useUi.getState().setTips(await welcome(first, followed.opened || openedLinked))
+      if (draft && !await useDiagrams.getState().importModel(draft.model, draft.title)) throw new Error('Unable to open draft')
+      useUi.getState().setTips(await welcome(first, followed.opened || openedLinked || !!draft))
       // A system opened from a link for the first time offers a tour of what is beneath it.
       if (followed.opened) offerTourIfNew()
       offerRefusedVersion()
       setTalkOfLink(followed.talk)
+      if (followed.slack) setSlackFinish(followed.slack)
+      if (followed.teams) setTeamsFinish(followed.teams)
       setReady(true)
     }
     start().catch((error: unknown) => {
@@ -177,7 +190,7 @@ export function App() {
     return () => {
       live = false
     }
-  }, [])
+  }, [draft])
 
   // The report a migration left to be shown once, read after the startup and the links have settled,
   // and held back while a talk is on show or a sheet has the focus (the change, phase 5B) — read when neither is.
@@ -192,12 +205,18 @@ export function App() {
   }, [ready, talkOfLink])
 
   // Leave starter actions unobstructed until a person explicitly asks for a panel.
+  // The panel follows the selection only beside the canvas. Over it, clearing a selection must not close the panel in use.
+  const picked = useUi(state => state.selected.nodes.length + state.selected.edges.length > 0) && !noRoom
   const blank = model.nodes.length === 0 && !model.challenge
   useEffect(() => {
     // Opening properties by touch clears the saved preference. Only a layout or content
     // transition should apply the default again, or it closes the panel just opened.
-    if (ready && !useUi.getState().panelsChosen.panel) useUi.setState({ panelOpen: !blank && !noRoom })
-  }, [blank, noRoom, ready])
+    const ui = useUi.getState()
+    const inspecting = noRoom && ui.selected.nodes.length + ui.selected.edges.length > 0
+    if (ready && !ui.panelsChosen.panel && !inspecting) {
+      useUi.setState({ panelOpen: !blank && !noRoom && (ui.reviewMarks || picked || Boolean(model.challenge)) })
+    }
+  }, [blank, noRoom, ready, model.challenge, picked])
 
   useTheme(theme)
   useEffect(() => {
@@ -265,6 +284,7 @@ export function App() {
         )}
         {/* In the shell's footer track, so the canvas body and the overview always shrink above it. */}
         <AppFoot />
+        {localLink && !presenting && <Suspense fallback={null}><AgentLinkBar /></Suspense>}
         {presenting && <PresentBar />}
         <Shortcuts />
         {dialogProbe && <DialogProbe />}
@@ -281,6 +301,16 @@ export function App() {
         {/* Last, so it is drawn over any open dialog and takes the focus from it. */}
         <StaleTabDialog />
         <RecoveryCopyDialog />
+        {slackFinish && (
+          <Suspense fallback={null}>
+            <SlackFinishNotice outcome={slackFinish} onOutcome={setSlackFinish} onClose={() => setSlackFinish(null)} />
+          </Suspense>
+        )}
+        {import.meta.env.VITE_TEAMS_NOTIFY === '1' && teamsFinish && (
+          <Suspense fallback={null}>
+            <TeamsFinishNotice outcome={teamsFinish} onOutcome={setTeamsFinish} onClose={() => setTeamsFinish(null)} />
+          </Suspense>
+        )}
         <Toasts />
       </div>
       {fileOver && (

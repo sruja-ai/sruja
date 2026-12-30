@@ -29,9 +29,12 @@ The share service runs separately. For server setup and tests, see [server/READM
 
 ## Where to start
 
-If you work with coding agents, [give each agent a separate worktree](AGENTS.md#use-one-worktree-per-agent). See [who to ask for a second opinion or review](AGENTS.md#who-to-ask) and check existing assignments before starting another review. In an Orca chat, preview a question with `npm run ask -- 'What test would reproduce this failure?' --dry-run`. See [Ask for advice in Orca](AGENTS.md#ask-for-advice-in-orca) for model selection and follow-ups.
+If you work with coding agents, [give each agent a separate worktree](AGENTS.md#use-one-worktree-per-agent). See [who to ask for a second opinion or review](AGENTS.md#who-to-ask) and check existing assignments before starting another review.
 
-- Open the app and choose **Try a review** on the empty canvas. [docs/concepts.md](docs/concepts.md) has the words the app, the CLI and these docs use.
+- To assign an issue to a specific GLM model, see [OpenCode in native Orca Chat](docs/opencode-in-orca.md).
+- To [ask for advice in Orca](AGENTS.md#ask-for-advice-in-orca), preview a question with `npm run ask -- 'What test would reproduce this failure?' --dry-run`.
+
+- Open the app and choose **Orders example** on the empty canvas. [docs/concepts.md](docs/concepts.md) has the words the app, the CLI and these docs use.
 - Read [the code map](docs/development.md#how-the-code-is-arranged), then [what is built and what is not](docs/build-status.md).
 - Everyone taking part is held to the [Code of Conduct](CODE_OF_CONDUCT.md). Report a security problem privately as [the security policy](SECURITY.md) says, never in a public issue.
 
@@ -41,12 +44,12 @@ If you work with coding agents, [give each agent a separate worktree](AGENTS.md#
 
 - For prose alone, read the changed text, check links and run `git diff --check` against the base.
 - For a bounded code change, add or update a regression test, run the affected tests and lint the changed files. Exercise the changed command or UI flow. For CI edits, lint the workflow and test its triggers and gates.
-- For shared contracts, storage, authorization, publishing, broad changes or uncertain impact, run `npm run check` and relevant integration checks. Run `npm run budget` after building when bundle size could change.
+- For shared contracts, storage, authorization, publishing, broad changes or uncertain impact, run `npm run check` and relevant integration checks. Run `npm run budget` and `npm run budget:editor` after building when bundle size could change.
 
 Open a PR for CI feedback. PRs run the build, both coverage gates and the Firestore tests. The Chromium browser tests run after the merge, and the site is only published when they pass. PRs that only edit `docs/testing-tips.md`, `CLAUDE.md` or `CONTRIBUTING.md` get lighter checks.
 
 ```sh
-npm run check      # lint, type-check, tests, the share service type-check, and build
+npm run check      # lint, type-check (app, share service and CLI), tests, and build
 ```
 
 Here’s how to run a single test file and lint it with Oxlint. Replace the example paths with your test and the files you changed.
@@ -84,6 +87,17 @@ A change to what is on screen also answers these five, in its pull request:
 ## Where things are
 
 [The developer notes](docs/development.md#how-the-code-is-arranged) describe the layout. In short: `src/model`, `src/rules` and `src/packs` are plain TypeScript with no React in them, `src/state` holds the stores, `src/canvas` and `src/panels` are the interface, `src/io` is what is kept and sent, and `server` is the share service. The choices behind the code are in [docs/decisions.md](docs/decisions.md), and what is not built yet is in [docs/build-status.md](docs/build-status.md).
+
+### Maintainer scripts
+
+These write or check files a visitor never needs. The [README](README.md#run-it) keeps the commands a first-time visitor needs.
+
+| Command | What it does |
+| --- | --- |
+| `npm run schema` | Write `src/model/schema.json` again after a change to the core pack. |
+| `npm run icons` | Write `public/favicon.ico` and the phone's icon again, from the two drawings of the mark in `public/`: `favicon.svg`, and `favicon-16.svg` for 16 pixels. |
+| `npm run budget:editor` | Open a fresh editor in Chromium and cap first-party JS and CSS through idle at 521,000 gzip bytes. Run after building. Use `BUDGET_BROWSER=chrome` for installed Chrome. Only Export, Custom blocks and Import preload among the optional sheets. |
+| `npm run budget` | Hold the build in `dist/` to the byte budgets in `scripts/bundle-budget.json` — today's entry-chunk sizes plus ~15% headroom, and over it the run fails. Lazy-loaded elkjs sits under a warn-only budget: reported, never failed. CI runs it on the build its check made. |
 
 ## Adding a pack
 

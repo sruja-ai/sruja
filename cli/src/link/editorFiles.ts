@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { access, readFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isRecord } from '../../../src/model/guards.ts'
@@ -98,7 +98,7 @@ export function contentSecurityPolicy(html: string): string {
   // An end tag is `</script` followed by whitespace, a slash or `>`, as the HTML tokenizer reads it: whitespace and even attributes may come before the `>`,
   // while `</scripting>` is text inside the script and does not end it.
   const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script(?:[\s/][^>]*>|>)/gi)]
-    .filter(([attrs]) => !/\bsrc\s*=/i.test(attrs ?? ''))
+    .filter(([, attrs]) => !/\bsrc\s*=/i.test(attrs ?? ''))
     .map(([, , body]) => hash(body ?? ''))
   return [
     "default-src 'self'",
@@ -119,3 +119,7 @@ export function contentSecurityPolicy(html: string): string {
 export async function packagedEditor(base: URL = new URL(import.meta.url)): Promise<EditorFiles> {
   return await loadEditorFiles(fileURLToPath(new URL(`./${EDITOR_FOLDER}/`, base)))
 }
+
+/** Whether an editor is packaged beside the command that runs, which a checkout does not have. */
+export const hasPackagedEditor = (base: URL = new URL(import.meta.url)): Promise<boolean> =>
+  access(new URL(`./${EDITOR_FOLDER}/`, base)).then(() => true, () => false)

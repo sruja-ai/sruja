@@ -1,9 +1,11 @@
+import { endTeamShare } from '../io/ownedShares.ts'
 import type { DependencyList, EffectCallback } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { firebaseAuth, firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
-import { endTeamShare, fetchTeamShare, sendTeamShare, shareFetchIs, shareServiceIs } from '../io/share.ts'
+import { sendTeamShare } from '../io/teamPublish.ts'
+import { fetchTeamShare, shareFetchIs, shareServiceIs } from '../io/share.ts'
 import { changeLinkAccess, fetchLinkAccess } from '../io/teamAccess.ts'
 import { emptyModel } from '../model/defaults.ts'
 import { useDiagrams } from '../state/diagrams.ts'
@@ -731,4 +733,100 @@ it.each(['account', 'diagram', 'sign-out'])('shows no answer to an offer after a
   release()
   await new Promise<void>((resolve) => setTimeout(resolve, 0))
   expect(draw()).not.toContain('ben@acme.example')
+})
+
+it('previews addresses in Share only for the owner of a named link', async () => {
+  const share = () => renderToStaticMarkup(
+    <LinkAccessControl state={state} onManage={vi.fn()} readerEmails="ben@acme.example, cam@acme.example" />,
+  )
+  await see('Named readers')
+  expect(share()).not.toContain('ben@acme.example')
+  state.change({ action: 'set-audience', audience: 'named' })
+  await see('Open to Workspace')
+  expect(share()).toContain('Add 2 readers')
+  expect(share()).toContain('Confirm who will gain access')
+  expect(share()).toContain('No email is sent')
+  expect(state.access?.owned?.readers).toEqual([])
+  state.change({ action: 'add-readers', emails: ['ben@acme.example', 'cam@acme.example'] })
+  await see('2 of 100 readers')
+  signIn('ben')
+  await vi.waitFor(() => {
+    draw()
+    expect(state.access?.part).toBe('reader')
+  })
+  expect(share()).not.toContain('cam@acme.example')
+})
+
+const shareOf = () => renderToStaticMarkup(<LinkAccessControl state={state} onManage={vi.fn()} />)
+
+it('lists the current named readers for the owner in Share, and for nobody else', async () => {
+  expect((await changeLinkAccess(ID, { action: 'set-audience', audience: 'named' }, 'ana')).ok).toBe(true)
+  for (const uid of ['ben', 'cam']) expect((await changeLinkAccess(ID, { action: 'add-reader', email: `${uid}@acme.example` }, 'ana')).ok).toBe(true)
+  draw()
+  await see('Remove reader ben@acme.example')
+  expect(shareOf()).toMatch(/Named readers<\/h4>[\s\S]*ben@acme\.example[\s\S]*cam@acme\.example/)
+  // Taking a reader off stays in Link settings: Share only says who is on the link.
+  expect(shareOf()).not.toContain('Remove reader')
+  signIn('ben')
+  await vi.waitFor(() => {
+    draw()
+    expect(state.access?.part).toBe('reader')
+  })
+  expect(shareOf()).not.toMatch(/Named readers|cam@acme\.example|Find a person|Add members as readers/)
+})
+
+it('keeps the list in Share short, and says how many more stand in Link settings', async () => {
+  expect((await changeLinkAccess(ID, { action: 'set-audience', audience: 'named' }, 'ana')).ok).toBe(true)
+  for (let at = 0; at < 9; at++) expect((await changeLinkAccess(ID, { action: 'add-reader', email: `p${at}@acme.example` }, 'ana')).ok).toBe(true)
+  draw()
+  await see('Remove reader p8@acme.example')
+  const html = shareOf()
+  expect(html).toContain('p0@acme.example')
+  expect(html).toContain('p7@acme.example')
+  expect(html).not.toContain('p8@acme.example')
+  expect(html).toContain('and 1 more in Link settings')
+  expect(html).toContain('aria-label="Find a person"')
+})
+
+it('says in Share when a named link has no readers yet, and lists none while the link is open to the Workspace', async () => {
+  expect((await changeLinkAccess(ID, { action: 'add-reader', email: 'ben@acme.example' }, 'ana')).ok).toBe(true)
+  draw()
+  await see('Remove reader ben@acme.example')
+  expect(shareOf()).not.toContain('Named readers')
+  expect((await changeLinkAccess(ID, { action: 'set-audience', audience: 'named' }, 'ana')).ok).toBe(true)
+  state.retry()
+  await vi.waitFor(() => {
+    draw()
+    expect(shareOf()).toContain('ben@acme.example')
+  })
+  expect((await changeLinkAccess(ID, { action: 'remove-reader', email: 'ben@acme.example' }, 'ana')).ok).toBe(true)
+  state.retry()
+  await vi.waitFor(() => {
+    draw()
+    expect(shareOf()).toContain('No readers named yet')
+  })
+  expect(shareOf()).not.toContain('ben@acme.example')
+})
+
+it('shows pending and accepted publishers to owners only, and keeps review assignment separate', async () => {
+  expect((await changeLinkAccess(ID, { action: 'set-audience', audience: 'named' }, 'ana')).ok).toBe(true)
+  expect((await changeLinkAccess(ID, { action: 'add-reader', email: 'ben@acme.example' }, 'ana')).ok).toBe(true)
+  expect((await changeLinkAccess(ID, { action: 'add-reader', email: 'cam@acme.example' }, 'ana')).ok).toBe(true)
+  expect((await changeLinkAccess(ID, { action: 'invite', email: 'ben@acme.example' }, 'ana')).ok).toBe(true)
+  expect((await changeLinkAccess(ID, { action: 'accept-invitation' }, 'ben')).ok).toBe(true)
+  expect((await changeLinkAccess(ID, { action: 'invite', email: 'cam@acme.example' }, 'ana')).ok).toBe(true)
+  draw()
+  await see('Remove ben@acme.example')
+  const ownerHtml = shareOf()
+  expect(ownerHtml).toMatch(/Publishers<\/h4>[\s\S]*ben@acme\.example[\s\S]*Accepted/)
+  expect(ownerHtml).toMatch(/Publishers<\/h4>[\s\S]*cam@acme\.example[\s\S]*Invited/)
+  expect(ownerHtml).toContain('Review assignment is separate from publishing rights.')
+  expect(ownerHtml).toContain('aria-label="Find a person"')
+  signIn('ben')
+  await vi.waitFor(() => {
+    draw()
+    expect(state.access?.part).toBe('publisher')
+  })
+  const pubHtml = shareOf()
+  expect(pubHtml).not.toMatch(/Publishers|cam@acme\.example|Find a person|Add members as readers/)
 })

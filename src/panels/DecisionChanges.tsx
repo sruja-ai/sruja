@@ -10,7 +10,7 @@ export function DecisionChanges({ changes }: { changes: readonly DecisionChange[
           const { decision, previous, changed } = change
           const href = safeHref(decision.link)
           return (
-            <li key={decision.id} className="compare__difference">
+            <li key={`${change.kind}:${decision.id}`} className="compare__difference">
               <strong>{decisionLine(change)}</strong>
               <div>{decision.statement}</div>
               {decision.date && <div>{decision.date}</div>}

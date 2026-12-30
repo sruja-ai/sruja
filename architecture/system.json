@@ -1,0 +1,1475 @@
+{
+  "documentId": "sruja-system",
+  "diagrams": [
+    {
+      "id": "home",
+      "name": "How Sruja works",
+      "model": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "person",
+            "type": "user",
+            "name": "You",
+            "props": {},
+            "notes": "You can draw and review a diagram without signing in.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "README.md#what-is-sruja, README.md#who-is-it-for, src/panels/SingleChangeReview.tsx:65",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "app",
+            "type": "client",
+            "name": "Web app",
+            "props": {},
+            "notes": "Draw, check risks and keep a local copy. The browser encrypts a snapshot before sharing it with anyone who has the link.",
+            "opens": "browser",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "README.md#getting-started, README.md#who-is-it-for, src/state/diagramShare.ts:247, src/state/diagramShare.ts:252, src/panels/AgentLinkBar.tsx:90",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "server",
+            "type": "service",
+            "name": "Share service",
+            "props": {},
+            "notes": "Handles sign-in and sharing. It can read team versions. For an encrypted copy, the key stays in the link.",
+            "opens": "sharing",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "server/src/main.ts:118, server/src/main.ts:128, server/README.md:8, server/src/session.ts:18",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "auth",
+            "type": "externalSystem",
+            "name": "Sign-in",
+            "props": {},
+            "notes": "Google and GitHub sign-in go through Firebase. Drawing needs no sign-in.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Claude",
+                "tool": "public/privacy.html, server/src/session.ts",
+                "at": "2026-12-27T18:00:00.000Z"
+              }
+            }
+          },
+          {
+            "id": "files",
+            "type": "fileStore",
+            "name": "Shared copies",
+            "props": {},
+            "notes": "Encrypted copies for anyone with the complete link. They are kept in Cloud Storage.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "server/README.md:8, server/src/main.ts:67",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "team",
+            "type": "database",
+            "name": "Team versions",
+            "props": {
+              "backups": true
+            },
+            "notes": "Versions that teammates can review. They are kept in Firestore and backed up daily; each backup is kept for 7 days.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "server/README.md:9, server/src/main.ts:75",
+                "at": "2026-12-27T16:19:40.452Z"
+              },
+              "backups": {
+                "origin": "inferred",
+                "actor": "Claude",
+                "tool": "docs/sharing-deploy.md",
+                "at": "2026-12-27T18:00:00.000Z"
+              }
+            }
+          },
+          {
+            "id": "alerts",
+            "type": "externalSystem",
+            "name": "Messages",
+            "props": {},
+            "notes": "Google SMTP sends an email when a sign-in is added. Slack and Teams review notices are optional.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Claude",
+                "tool": "server/src/signInNotice.ts, server/README.md",
+                "at": "2026-12-27T18:00:00.000Z"
+              }
+            }
+          },
+          {
+            "id": "drive",
+            "type": "externalSystem",
+            "name": "Google Drive",
+            "props": {},
+            "notes": "An optional place to open and save diagrams.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "README.md#google-drive",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "errors",
+            "type": "externalSystem",
+            "name": "Sentry & Umami",
+            "props": {},
+            "notes": "Crash reports and cookieless visit counts from the hosted app. Sentry receives the crashes and Umami counts the visits.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Claude",
+                "tool": "public/privacy.html, src/io/errorReport.ts",
+                "at": "2026-12-27T18:00:00.000Z"
+              }
+            }
+          },
+          {
+            "id": "agent",
+            "type": "externalSystem",
+            "name": "Coding agent",
+            "props": {},
+            "notes": "With consent, an MCP client can use a local project, a linked editor, or a hosted or self-hosted service to read selected context and suggest changes.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "cli/src/mcp/linkTools.ts:20, src/mcp/setup.ts, server/src/mcp/endpoint.ts, server/src/mcp/oauth.ts",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "cli",
+            "type": "client",
+            "name": "Command line",
+            "props": {},
+            "notes": "Checks saved diagrams and links a coding agent to the local editor.",
+            "opens": "tools",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "cli/src/run.ts:46, cli/src/run.ts:267, cli/src/mcp/linkTools.ts:201",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "openrouter",
+            "type": "externalSystem",
+            "name": "OpenRouter",
+            "props": {},
+            "notes": "Optional. Issues a key for this browser tab. Routes questions and the diagram preview to the selected model provider.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "src/io/openRouter.ts, public/openrouter/callback.js",
+                "at": "2026-12-29T10:09:54.260Z"
+              }
+            }
+          },
+          {
+            "id": "ai-provider",
+            "type": "externalSystem",
+            "name": "Hosted AI provider",
+            "props": {},
+            "notes": "Optional Anthropic or OpenAI inference. Only the approved prompt and selected context leave the service. Operator credentials, audience policy and daily limits are required.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "server/src/assistant.ts",
+                "at": "2026-12-30T06:36:29.809Z"
+              }
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "draw",
+            "from": "person",
+            "to": "app",
+            "label": "Edits",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "README.md#getting-started, server/README.md:8, src/panels/AgentLinkBar.tsx:37",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "upload",
+            "from": "app",
+            "to": "server",
+            "label": "Uploads",
+            "line": "straight",
+            "props": {
+              "timeoutMs": 60000
+            },
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "src/state/diagramShare.ts:247, src/state/diagramShare.ts:248",
+                "at": "2026-12-27T16:19:40.452Z"
+              },
+              "timeoutMs": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "src/io/share.ts:59, src/io/shareRequest.ts:101",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "login",
+            "from": "app",
+            "to": "auth",
+            "label": "Signs in",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "src/io/confirmSignIn.ts:107, src/io/confirmSignIn.ts:147, src/io/confirmSignIn.ts:161",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "verify",
+            "from": "server",
+            "to": "auth",
+            "label": "Checks ID",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "server/src/firebaseSession.ts:60, server/src/firebaseSession.ts:95, server/src/firebaseSession.ts:115",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "store",
+            "from": "server",
+            "to": "files",
+            "label": "Saves copy",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "server/src/routes/share.ts:105",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "versions",
+            "from": "server",
+            "to": "team",
+            "label": "Versions",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "server/README.md:9",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "notify",
+            "from": "server",
+            "to": "alerts",
+            "label": "Notices",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "server/README.md:61, server/README.md:103",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "save",
+            "from": "app",
+            "to": "drive",
+            "label": "Files",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "README.md#google-drive",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "report",
+            "from": "app",
+            "to": "errors",
+            "label": "Reports",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "src/io/errorReport.ts:56",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "ask-openrouter",
+            "from": "app",
+            "to": "openrouter",
+            "label": "Ask about diagram",
+            "line": "straight",
+            "props": {
+              "timeoutMs": 45000
+            },
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "src/io/openRouter.ts, public/openrouter/callback.js",
+                "at": "2026-12-29T10:09:54.260Z"
+              },
+              "timeoutMs": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "src/io/openRouter.ts, public/openrouter/callback.js",
+                "at": "2026-12-29T10:09:54.260Z"
+              }
+            }
+          },
+          {
+            "id": "suggest",
+            "from": "agent",
+            "to": "cli",
+            "label": "Suggests",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "cli/src/mcp/linkTools.ts:203, cli/src/mcp/linkTools.ts:150, cli/src/link/session.ts:224",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "link",
+            "from": "app",
+            "to": "cli",
+            "label": "Local link",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "cli/src/link/serveLink.ts:189, src/state/agentLink.ts:90, src/panels/AgentLinkBar.tsx:54",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "remote-read",
+            "from": "agent",
+            "to": "server",
+            "label": "Traces approved diagrams under Workspace policy and proposes private drafts",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "server/src/mcp/endpoint.ts, server/src/mcp/policy.ts, server/src/mcp/architecture.ts, server/src/mcp/diagrams.ts, server/src/mcp/drafts.ts, server/src/mcp/temporary.ts, server/src/mcp/changes.ts, src/mcp/McpAccess.tsx",
+                "at": "2026-12-29T10:13:21.686Z"
+              }
+            }
+          },
+          {
+            "id": "assistant-question",
+            "from": "app",
+            "to": "server",
+            "label": "Ask or draft",
+            "line": "straight",
+            "props": {
+              "timeoutMs": 50000
+            },
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "src/io/portalAssistant.ts",
+                "at": "2026-12-30T06:36:29.811Z"
+              },
+              "timeoutMs": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "src/io/portalAssistant.ts",
+                "at": "2026-12-30T06:36:29.811Z"
+              }
+            }
+          },
+          {
+            "id": "assistant-inference",
+            "from": "server",
+            "to": "ai-provider",
+            "label": "Bounded model request",
+            "line": "straight",
+            "props": {
+              "timeoutMs": 35000
+            },
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "server/src/assistant.ts",
+                "at": "2026-12-30T06:36:29.809Z"
+              },
+              "timeoutMs": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "server/src/assistant.ts",
+                "at": "2026-12-30T06:36:29.809Z"
+              }
+            }
+          }
+        ],
+        "layout": {
+          "person": {
+            "x": 486,
+            "y": 50,
+            "w": 264,
+            "h": 120
+          },
+          "app": {
+            "x": 486,
+            "y": 289,
+            "w": 264,
+            "h": 120
+          },
+          "server": {
+            "x": 486,
+            "y": 528,
+            "w": 264,
+            "h": 120
+          },
+          "auth": {
+            "x": 922,
+            "y": 289,
+            "w": 264,
+            "h": 120
+          },
+          "files": {
+            "x": 922,
+            "y": 528,
+            "w": 264,
+            "h": 120
+          },
+          "team": {
+            "x": 486,
+            "y": 767,
+            "w": 264,
+            "h": 120
+          },
+          "alerts": {
+            "x": 922,
+            "y": 767,
+            "w": 264,
+            "h": 120
+          },
+          "drive": {
+            "x": 922,
+            "y": 50,
+            "w": 264,
+            "h": 120
+          },
+          "errors": {
+            "x": 50,
+            "y": 528,
+            "w": 264,
+            "h": 120
+          },
+          "agent": {
+            "x": 50,
+            "y": 50,
+            "w": 264,
+            "h": 120
+          },
+          "cli": {
+            "x": 50,
+            "y": 289,
+            "w": 264,
+            "h": 120
+          },
+          "openrouter": {
+            "x": 1358,
+            "y": 50,
+            "w": 264,
+            "h": 120
+          },
+          "ai-provider": {
+            "x": 50,
+            "y": 767,
+            "w": 264,
+            "h": 120
+          }
+        },
+        "dismissed": [],
+        "packs": [
+          {
+            "id": "core",
+            "version": "1.0.0"
+          }
+        ],
+        "flows": [
+          {
+            "id": "share",
+            "name": "Share a diagram",
+            "steps": [
+              {
+                "id": "share-1",
+                "type": "message",
+                "caption": "Choose Anyone with the link to share a snapshot.",
+                "edge": "draw"
+              },
+              {
+                "id": "share-2",
+                "type": "message",
+                "caption": "The browser encrypts the diagram and sends the encrypted copy.",
+                "edge": "upload"
+              },
+              {
+                "id": "share-3",
+                "type": "message",
+                "caption": "The service saves that copy in Cloud Storage.",
+                "edge": "store"
+              },
+              {
+                "id": "share-4",
+                "type": "message",
+                "caption": "The browser makes a link containing the key. Anyone with the full link can open the copy.",
+                "nodes": [
+                  "app"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "sign-in",
+            "name": "Sign in",
+            "steps": [
+              {
+                "id": "sign-in-1",
+                "type": "message",
+                "caption": "Choose Google in the browser. Firebase handles the sign-in window.",
+                "edge": "login"
+              },
+              {
+                "id": "sign-in-2",
+                "type": "message",
+                "caption": "The app sends the Firebase token and Google proof to the share service.",
+                "nodes": [
+                  "server"
+                ]
+              },
+              {
+                "id": "sign-in-3",
+                "type": "message",
+                "caption": "The service checks both and updates the account details in Firebase.",
+                "edge": "verify"
+              },
+              {
+                "id": "sign-in-4",
+                "type": "message",
+                "caption": "The app refreshes its token. An ordinary sign-in sends no email.",
+                "nodes": [
+                  "app"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "accept",
+            "name": "Accept a coding agent suggestion",
+            "steps": [
+              {
+                "id": "accept-1",
+                "type": "message",
+                "caption": "In the linked editor, choose Allow to share the open diagram with the agent.",
+                "edge": "draw"
+              },
+              {
+                "id": "accept-2",
+                "type": "message",
+                "caption": "The agent reads the current revision and proposes a change with a reason and source.",
+                "edge": "suggest"
+              },
+              {
+                "id": "accept-3",
+                "type": "message",
+                "caption": "The browser checks for a waiting suggestion. Choose Review to see the change.",
+                "edge": "link"
+              },
+              {
+                "id": "accept-4",
+                "type": "message",
+                "caption": "For a single change, choose Accept to apply it to the draft.",
+                "nodes": [
+                  "person"
+                ]
+              },
+              {
+                "id": "accept-5",
+                "type": "message",
+                "caption": "Save writes the change to the linked file. Undo can take it back in the editor.",
+                "nodes": [
+                  "app"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "ask-ai",
+            "name": "Ask about this diagram",
+            "steps": [
+              {
+                "id": "ask-1",
+                "type": "message",
+                "caption": "Connect opens OpenRouter for consent. The browser allows two minutes for authorization and key exchange.",
+                "nodes": [
+                  "app",
+                  "openrouter"
+                ]
+              },
+              {
+                "id": "ask-2",
+                "type": "message",
+                "caption": "Choose a model and inspect the preview of block names, types and connections.",
+                "nodes": [
+                  "app"
+                ]
+              },
+              {
+                "id": "ask-3",
+                "type": "message",
+                "caption": "Send asks the model using the preview and question. The browser waits up to 45 seconds.",
+                "edge": "ask-openrouter"
+              },
+              {
+                "id": "ask-4",
+                "type": "message",
+                "caption": "The browser displays plain text. Disconnect clears the key from memory. Revoke the key at OpenRouter.",
+                "nodes": [
+                  "app"
+                ]
+              }
+            ]
+          }
+        ],
+        "overview": {
+          "purpose": "Lets a team draw, review and maintain its software architecture together."
+        }
+      }
+    },
+    {
+      "id": "browser",
+      "name": "Browser app · src/",
+      "model": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "editor",
+            "type": "component",
+            "name": "Editor",
+            "props": {},
+            "notes": "Keeps the open drawing in memory while you edit.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "src/state/diagrams.ts:94, src/state/diagrams.ts:1071, README.md#getting-started",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "local",
+            "type": "adapter",
+            "name": "Local copies",
+            "props": {},
+            "notes": "Keeps saved diagrams in this browser.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "src/state/diagrams.ts:35, README.md#who-is-it-for",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "risk",
+            "type": "component",
+            "name": "Risk review",
+            "props": {},
+            "notes": "Updates the questions as you change the drawing.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "README.md#getting-started",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "sharing-ui",
+            "type": "adapter",
+            "name": "Share links",
+            "props": {},
+            "notes": "Encrypts an open-link copy, uploads it and builds the link with its key.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "src/state/diagramShare.ts:247, src/state/diagramShare.ts:252",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "identity",
+            "type": "adapter",
+            "name": "Sign-in window",
+            "props": {},
+            "notes": "Sends the sign-in proof to the service and refreshes the Firebase token on success.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "src/io/confirmSignIn.ts:100, src/io/confirmSignIn.ts:147, src/io/confirmSignIn.ts:161",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "proposal",
+            "type": "component",
+            "name": "Agent review",
+            "props": {},
+            "notes": "Shows the suggested edit and its effect on the review. Accept changes the draft. Save writes the file.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "src/panels/AgentLinkBar.tsx:74, src/panels/SingleChangeReview.tsx:65, src/panels/AgentLinkBar.tsx:90",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "ask-sheet",
+            "type": "component",
+            "name": "Ask about this diagram",
+            "props": {},
+            "notes": "Previews a limited snapshot before sending. The answer cannot edit the diagram.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "src/panels/OpenRouterAsk.tsx, src/io/openRouterPreview.ts",
+                "at": "2026-12-29T10:09:54.260Z"
+              }
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "keep",
+            "from": "editor",
+            "to": "local",
+            "label": "Saves",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "src/state/diagrams.ts:35, README.md#who-is-it-for",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "inspect",
+            "from": "editor",
+            "to": "risk",
+            "label": "Checks",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "README.md#getting-started",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "make",
+            "from": "editor",
+            "to": "sharing-ui",
+            "label": "Snapshot",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "src/state/diagramShare.ts:37, src/state/diagramShare.ts:247",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "account",
+            "from": "sharing-ui",
+            "to": "identity",
+            "label": "Team links",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "src/state/diagramShare.ts:103",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "apply",
+            "from": "proposal",
+            "to": "editor",
+            "label": "Applies edit",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "src/panels/AgentLinkBar.tsx:90",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "preview-question",
+            "from": "editor",
+            "to": "ask-sheet",
+            "label": "Preview",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "src/panels/OpenRouterAsk.tsx, src/io/openRouterPreview.ts",
+                "at": "2026-12-29T10:09:54.260Z"
+              }
+            }
+          }
+        ],
+        "layout": {
+          "editor": {
+            "x": 486,
+            "y": 289,
+            "w": 264,
+            "h": 120
+          },
+          "local": {
+            "x": 50,
+            "y": 289,
+            "w": 264,
+            "h": 120
+          },
+          "risk": {
+            "x": 486,
+            "y": 50,
+            "w": 264,
+            "h": 120
+          },
+          "sharing-ui": {
+            "x": 922,
+            "y": 289,
+            "w": 264,
+            "h": 120
+          },
+          "identity": {
+            "x": 922,
+            "y": 50,
+            "w": 264,
+            "h": 120
+          },
+          "proposal": {
+            "x": 486,
+            "y": 528,
+            "w": 264,
+            "h": 120
+          },
+          "ask-sheet": {
+            "x": 50,
+            "y": 528,
+            "w": 264,
+            "h": 120
+          }
+        },
+        "dismissed": [],
+        "packs": [
+          {
+            "id": "core",
+            "version": "1.0.0"
+          },
+          {
+            "id": "component-design",
+            "version": "0.1.0"
+          }
+        ],
+        "level": "components"
+      }
+    },
+    {
+      "id": "sharing",
+      "name": "Share service · server/",
+      "model": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "routes",
+            "type": "interface",
+            "name": "Requests",
+            "props": {},
+            "notes": "Routes account requests separately from diagram requests.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "server/src/main.ts:118, server/src/main.ts:128",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "session",
+            "type": "component",
+            "name": "Account check",
+            "props": {},
+            "notes": "Checks Firebase and Google proof and updates the account. GitHub requires separate configuration.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "server/src/routes/session.ts:189, server/src/session.ts:102, server/src/session.ts:129",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "links",
+            "type": "component",
+            "name": "Links",
+            "props": {},
+            "notes": "Distinguishes encrypted copies from team versions and routes review requests.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "server/src/service.ts:137, server/src/service.ts:165, server/src/service.ts:191, server/src/service.ts:194",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "bucket",
+            "type": "adapter",
+            "name": "Encrypted copies",
+            "props": {},
+            "notes": "Reads and writes encrypted bytes in Cloud Storage.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "server/src/routes/share.ts:23, server/src/routes/share.ts:105",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "records",
+            "type": "adapter",
+            "name": "Team data",
+            "props": {},
+            "notes": "Keeps team versions in Firestore.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "server/src/main.ts:75, server/README.md:9",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "review",
+            "type": "component",
+            "name": "Team reviews",
+            "props": {},
+            "notes": "Review requests require the review feature to be enabled. Private Slack messages require setup.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "server/src/service.ts:165, server/src/main.ts:80, server/README.md:530",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "identify",
+            "from": "routes",
+            "to": "session",
+            "label": "Sign-in",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "server/src/main.ts:119",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "route",
+            "from": "routes",
+            "to": "links",
+            "label": "Diagram",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "server/src/main.ts:128",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "seal",
+            "from": "links",
+            "to": "bucket",
+            "label": "Copy",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "server/src/service.ts:194",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "lookup",
+            "from": "links",
+            "to": "records",
+            "label": "Looks up",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "server/src/service.ts:137",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "request",
+            "from": "links",
+            "to": "review",
+            "label": "Review",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "server/src/service.ts:165",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          }
+        ],
+        "layout": {
+          "routes": {
+            "x": 486,
+            "y": 50,
+            "w": 264,
+            "h": 120
+          },
+          "session": {
+            "x": 50,
+            "y": 50,
+            "w": 264,
+            "h": 120
+          },
+          "links": {
+            "x": 486,
+            "y": 289,
+            "w": 264,
+            "h": 120
+          },
+          "bucket": {
+            "x": 50,
+            "y": 289,
+            "w": 264,
+            "h": 120
+          },
+          "records": {
+            "x": 922,
+            "y": 289,
+            "w": 264,
+            "h": 120
+          },
+          "review": {
+            "x": 486,
+            "y": 528,
+            "w": 264,
+            "h": 120
+          }
+        },
+        "dismissed": [],
+        "packs": [
+          {
+            "id": "core",
+            "version": "1.0.0"
+          },
+          {
+            "id": "component-design",
+            "version": "0.1.0"
+          }
+        ],
+        "level": "components"
+      }
+    },
+    {
+      "id": "tools",
+      "name": "Command line · cli/",
+      "model": {
+        "version": 1,
+        "nodes": [
+          {
+            "id": "commands",
+            "type": "interface",
+            "name": "Commands",
+            "props": {},
+            "notes": "Run checks or start a tool server for a coding agent.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "cli/src/run.ts:46, cli/src/run.ts:316",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "checks",
+            "type": "component",
+            "name": "File review",
+            "props": {},
+            "notes": "Reads a single drawing and runs its review rules.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "cli/src/review.ts:35, cli/src/review.ts:79",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "mcp",
+            "type": "interface",
+            "name": "Agent tools",
+            "props": {},
+            "notes": "With a project grant the agent can discover diagrams under architecture/. It can trace dependencies in one saved system, read system context, draw an unconfirmed proposal in memory, ask for a review or use the local editor link. The client saves new drafts separately.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "cli/src/context.ts, cli/src/mcp/projectContext.ts, cli/src/mcp/draw.ts, cli/src/mcp/tools.ts, cli/src/mcp/linkTools.ts",
+                "at": "2026-12-29T17:08:32.413Z"
+              }
+            }
+          },
+          {
+            "id": "host",
+            "type": "adapter",
+            "name": "Local editor",
+            "props": {},
+            "notes": "Opens a file from an allowed folder. The page can save it and share the current draft.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "cli/src/link/linkHost.ts:37, cli/src/link/serveLink.ts:17",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "pending",
+            "type": "inMemoryState",
+            "name": "Link session",
+            "props": {},
+            "notes": "Holds one suggestion for the shared revision until the person accepts or discards it.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "cli/src/link/session.ts:224, cli/src/link/session.ts:232",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "patch",
+            "type": "component",
+            "name": "Change check",
+            "props": {},
+            "notes": "Checks the revision and tries the edit in memory before offering it to the person.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "cli/src/mcp/linkTools.ts:147, cli/src/mcp/linkTools.ts:164",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "run",
+            "from": "commands",
+            "to": "checks",
+            "label": "Checks",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "cli/src/run.ts:125",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "serve",
+            "from": "commands",
+            "to": "mcp",
+            "label": "Starts",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "cli/src/run.ts:316",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "open",
+            "from": "mcp",
+            "to": "host",
+            "label": "Opens",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "cli/src/mcp/linkTools.ts:201",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "test",
+            "from": "mcp",
+            "to": "patch",
+            "label": "Suggestion",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "cli/src/mcp/linkTools.ts:210",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "queue",
+            "from": "patch",
+            "to": "pending",
+            "label": "Holds edit",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "cli/src/link/session.ts:228",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "poll",
+            "from": "host",
+            "to": "pending",
+            "label": "Reads",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "cli/src/link/serveLink.ts:189",
+                "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          }
+        ],
+        "layout": {
+          "commands": {
+            "x": 50,
+            "y": 50,
+            "w": 264,
+            "h": 120
+          },
+          "checks": {
+            "x": 50,
+            "y": 289,
+            "w": 264,
+            "h": 120
+          },
+          "mcp": {
+            "x": 486,
+            "y": 50,
+            "w": 264,
+            "h": 120
+          },
+          "host": {
+            "x": 922,
+            "y": 50,
+            "w": 264,
+            "h": 120
+          },
+          "pending": {
+            "x": 922,
+            "y": 289,
+            "w": 264,
+            "h": 120
+          },
+          "patch": {
+            "x": 486,
+            "y": 289,
+            "w": 264,
+            "h": 120
+          }
+        },
+        "dismissed": [],
+        "packs": [
+          {
+            "id": "core",
+            "version": "1.0.0"
+          },
+          {
+            "id": "component-design",
+            "version": "0.1.0"
+          }
+        ],
+        "level": "components"
+      }
+    }
+  ]
+}

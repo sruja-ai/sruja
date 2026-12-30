@@ -74,9 +74,14 @@ it('leaves out what names sruja.ai as the address of the site', async () => {
     expect(page).not.toContain('sruja.ai')
     expect(page).toContain('<noscript>')
     expect(page).toContain('name="twitter:description"')
+    // The measurement blocks went, and nothing around them went with them.
+    expect(page).toContain('<title>')
+    expect(page).toContain('<style>')
+    expect(page).toContain('__srujaStartupFailed')
+    expect(/umami/i.test(page)).toBe(false)
     const names = await readdir(unpacked)
     expect(names).toContain('favicon.svg')
-    expect(names.filter((name) => ['robots.txt', 'sitemap.xml', '.well-known', 'slack'].includes(name))).toEqual([])
+    expect(names.filter((name) => ['robots.txt', 'sitemap.xml', '.well-known', 'slack', 'openrouter'].includes(name))).toEqual([])
   } finally {
     await rm(bundle, { recursive: true, force: true })
     await rm(where.root, { recursive: true, force: true })

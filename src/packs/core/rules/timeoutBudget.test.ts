@@ -135,6 +135,17 @@ describe(rule, () => {
     expect(findings[0]?.why).not.toContain('outline import')
   })
 
+  it('keeps unrelated timeout findings proven when a person assumes a retry count', () => {
+    const findings = askedBy(rule, model(
+      ['a', 'b', 'c', 'd'].map(id => node(id, 'service')),
+      [edge('a', 'b', { timeoutMs: 100 }),
+        { ...edge('b', 'c', { timeoutMs: 60, retries: 3 }), evidence: { retries: { origin: 'human', certainty: 'assumed' } } },
+        edge('b', 'd', { timeoutMs: 200, retries: 0 })],
+    ))
+    expect(findings).toContainEqual(expect.objectContaining({ targetId: 'b->c', outcome: 'unverified' }))
+    expect(findings).toContainEqual(expect.objectContaining({ targetId: 'b->d', outcome: 'violated' }))
+  })
+
   it('returns unverified when the wait it compares against was generated', () => {
     const findings = askedBy(rule, model(
       [node('a', 'service'), node('b', 'service'), node('c', 'service')],

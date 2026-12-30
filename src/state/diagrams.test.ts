@@ -17,6 +17,8 @@ import { guardTree } from './diagrams.ts'
 import { useUi } from './ui.ts'
 import { createDiagramsState, currentSystemId, diagramsWithLive, keptSaved, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { stepBackAny, stepForwardAny } from './structural.ts'
+import { defaultFrameSpot } from '../canvas/defaultFrameSpot.ts'
+import { startSizeOf } from '../model/blockText.ts'
 import { requestRemoval } from '../canvas/remove.ts'
 import { NOT_KEPT } from '../io/storage.ts'
 import { saveOpen } from './saving.ts'
@@ -42,6 +44,7 @@ const savedNow = () => loadSaved(storage).saved as Saved
 function auth(over: Partial<AuthApi> = {}): AuthApi {
   return {
     available: true,
+    signInWithGithub: async () => null,
     async signInWithGoogle() {
       return { uid: 'user-1', email: 'a@example.com', hd: 'example.com' }
     },
@@ -455,6 +458,28 @@ describe('zooming into a block', () => {
     expect(savedNow().diagrams.find((diagram) => diagram.id === from)?.model.nodes.find((block) => block.id === 'svc1')?.opens).toBe(now().id)
     // The packs the parent runs with are the packs the child runs with.
     expect(made?.model.packs).toEqual(savedNow().diagrams.find((diagram) => diagram.id === from)?.model.packs)
+  })
+
+  it('keeps default keyboard additions in the child frame across undo and reopening', async () => {
+    await lake()
+    await now().zoomIn('svc1')
+    const frame = useDiagram.getState().model.nodes[0]!.id
+    const add = (type: string, from?: string) => {
+      const state = useDiagram.getState()
+      const at = defaultFrameSpot(state.model, startSizeOf(state.model, state.packs, type), from)
+      expect(at).toBeDefined()
+      return state.addBlock(type, at!, from)
+    }
+    const orders = add('service')
+    const database = add('database', orders)
+    useDiagram.getState().undo()
+    expect(useDiagram.getState().model.nodes.map((item) => item.id)).toEqual([frame, orders])
+    useDiagram.getState().redo()
+    await now().back()
+    await now().zoomIn('svc1')
+    const reopened = useDiagram.getState().model
+    expect(reopened.nodes.filter((item) => item.parent === frame).map((item) => item.id)).toEqual([orders, database])
+    expect(reopened.edges).toMatchObject([{ from: orders, to: database }])
   })
 
   it('opens the inside a block already has rather than making a second one', async () => {
@@ -1065,6 +1090,16 @@ describe('moving blocks to a diagram of their own', () => {
     return now().id
   }
 
+  it.each(['move', 'zoomIn'])('keeps an edit made while %s loads the diagram tools', async action => {
+    const from = await lake()
+    const pending = action === 'move' ? now().move(['svc1'], 'Inside') : now().zoomIn('svc1')
+    useDiagram.getState().updateBlock('svc1', { name: 'Updated' })
+    await pending
+    expect(now().id).toBe(from)
+    expect(useDiagram.getState().model.nodes.find(node => node.id === 'svc1')?.name).toBe('Updated')
+    expect(savedNow().diagrams.some(diagram => diagram.parent?.diagramId === from)).toBe(false)
+  })
+
   it('leaves a group that opens the new diagram where the blocks were, joined as they were, and opens the new diagram', async () => {
     const from = await lake()
 
@@ -1324,7 +1359,7 @@ describe('the tab that is open after another diagram goes on screen', () => {
   }
 
   beforeEach(async () => {
-    useUi.setState({ toasts: [], stepId: null, recording: false })
+    useUi.setState({ toasts: [], stepId: null, recording: false, reviewMarks: true })
     await now().create('First')
     await now().create('Second')
     useUi.getState().setTab('flows')
@@ -1467,7 +1502,7 @@ describe('a copy opened from a team link', () => {
   /** Answers the team share asked for, with the version named, and nothing else. */
   const servingVersion = (version?: number) =>
     shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
-      if (init?.method === 'GET' && String(url).endsWith(`/s/${LINK}`)) {
+      if (init?.method === 'GET' && String(url).endsWith(`/s/${LINK}?view=portfolio`)) {
         const said = { diagram: model([node('svc1', 'service')]), expiresAt: '2099-01-01T00:00:00.000Z', title: 'Orders', ...(version === undefined ? {} : { version }) }
         return new Response(JSON.stringify(said), { status: 200, headers: { 'Content-Type': 'application/json' } })
       }

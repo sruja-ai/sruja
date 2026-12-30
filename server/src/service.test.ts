@@ -424,6 +424,66 @@ describe('checking that a person asked', () => {
     expect(store.size).toBe(0)
   })
 
+  it('gives the check five seconds to answer, and keeps nothing when it does not', async () => {
+    const stop = new AbortController()
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+      setTimeout(() => stop.abort(new Error('The check took too long')), 0)
+      return stop.signal
+    })
+    const asked = vi.fn((_url: string, init: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      init.signal?.addEventListener('abort', () => reject(init.signal?.reason ?? new Error('stopped')))
+    }))
+    vi.stubGlobal('fetch', asked)
+    try {
+      const made = await put({ headers: { 'X-Sruja-Proof': 'a-proof' } }, checked())
+
+      expect(timeout).toHaveBeenCalledWith(5000)
+      expect((asked.mock.calls[0] as unknown as [string, RequestInit])[1].signal).toBe(stop.signal)
+      expect(made.status).toBe(403)
+      expect(await made.json()).toEqual({ error: 'proof' })
+      expect(store.size).toBe(0)
+    } finally {
+      timeout.mockRestore()
+    }
+  })
+
+  it('refuses the proof when the check names another host than the one required', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, hostname: 'elsewhere.example' }))))
+
+    const made = await put({ headers: { 'X-Sruja-Proof': 'a-proof' } }, from('203.0.113.7', { ...checked(), TURNSTILE_HOSTNAME: 'sruja.ai' }))
+
+    expect(made.status).toBe(403)
+    expect(await made.json()).toEqual({ error: 'proof' })
+    expect(store.size).toBe(0)
+  })
+
+  it('keeps the share when the check names the host that is required', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, hostname: 'sruja.ai' }))))
+
+    const made = await put({ headers: { 'X-Sruja-Proof': 'a-proof' } }, from('203.0.113.7', { ...checked(), TURNSTILE_HOSTNAME: 'sruja.ai' }))
+
+    expect(made.status).toBe(201)
+    expect(store.size).toBe(1)
+  })
+
+  it('compares the required host without regard to case or surrounding space', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, hostname: 'sruja.ai' }))))
+
+    const made = await put({ headers: { 'X-Sruja-Proof': 'a-proof' } }, from('203.0.113.7', { ...checked(), TURNSTILE_HOSTNAME: ' SRUJA.AI ' }))
+
+    expect(made.status).toBe(201)
+    expect(store.size).toBe(1)
+  })
+
+  it('does not ask which host the check names where no host is required', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, hostname: 'elsewhere.example' }))))
+
+    const made = await put({ headers: { 'X-Sruja-Proof': 'a-proof' } }, from('203.0.113.7', checked()))
+
+    expect(made.status).toBe(201)
+    expect(store.size).toBe(1)
+  })
+
   it('takes a share away on the word alone, where a check is set up', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true }))))
     await put({ headers: { 'X-Sruja-Proof': 'a-proof' } }, checked())
@@ -823,6 +883,51 @@ describe('a team link', () => {
       if (!kept) return false
       hookDocs.set(key, apply({ ...kept }) as Hook)
       return true
+    },
+    // No Slack here: every ask is refused the way a link without one is.
+    async pendingSlackConnect() {
+      return null
+    },
+    async beginSlackConnect() {
+      return 'gone' as const
+    },
+    async claimSlackPending() {
+      return 'gone' as const
+    },
+    async clearSlackPending() {},
+    async finishSlackConnect() {
+      return 'gone' as const
+    },
+    async clearSlack() {
+      return 'gone' as const
+    },
+    async claimSlackNotice() {
+      return false as const
+    },
+    async recheckSlackNotice() {
+      return false as const
+    },
+    async settleSlackNotice() {},
+    async revokeSlack() {},
+    async pendingTeamsCallback() { return null },
+    async beginTeamsConnect() { return 'gone' as const },
+    async claimTeamsPending() { return 'gone' as const },
+    async clearTeamsPending() {},
+    async finishTeamsConnect() { return 'gone' as const },
+    async disconnectTeams() { return 'gone' as const },
+    async beginTeamsBind() { return 'gone' as const },
+    async claimTeamsBindPending() { return 'gone' as const },
+    async clearTeamsBindPending() {},
+    async finishTeamsBind() { return 'refused' as const },
+    async clearTeamsBinding() { return 'gone' as const },
+    async teamsBindingFor() { return null },
+    async teamsNotifyContext() { return false as const },
+    teamsDeliveryDeps() {
+      return {
+        claimStore: { claim: async () => ({ ok: false as const, reason: 'review-not-live' as const }), settle: async () => ({ ok: false as const, reason: 'not-found' as const }) },
+        preSendGuard: { verifyStillAuthorized: async () => ({ ok: false as const, reason: 'authorization-revoked' as const }) },
+        lifecycle: { markRevoked: async () => {} },
+      }
     },
   }
   // What the channels were told: one row per post, in the order they were asked for. Cleared at the start of a test
@@ -1238,6 +1343,7 @@ describe('a team link', () => {
     expect(await back.json()).toEqual({
       diagram: { name: 'first' },
       version: 1,
+      linkMadeAt: new Date(made).toISOString(),
       note: '',
       publishedAt: new Date(made).toISOString(),
       publishedBy: 'maker@example.com',
@@ -1252,6 +1358,31 @@ describe('a team link', () => {
     const zero = await teamPut(null, as(), 'GET', `${id}/versions/0`)
     expect(zero.status).toBe(404)
     expect(await zero.json()).toEqual({ error: 'none' })
+  })
+
+  it('one version reports the current link identity after a stopped id is reused', async () => {
+    const id = 'teamreuse0000001'
+    const firstMade = made
+    await teamPut({ title: 'First', diagram: { name: 'first' } }, as(), 'PUT', id)
+    const firstVersion = await (await teamPut(null, as(), 'GET', `${id}/versions/1`)).json()
+    expect(firstVersion.linkMadeAt).toBe(new Date(firstMade).toISOString())
+
+    await teamPut(null, as(), 'DELETE', id)
+    const secondMade = firstMade + 60_000
+    const headers = { Authorization: 'Bearer firebase', 'Content-Type': 'application/json' }
+    const recreate = await answer(
+      new Request(`https://share.example/s/${id}`, { method: 'PUT', headers, body: JSON.stringify({ title: 'Second', diagram: { name: 'second' } }) }),
+      as(),
+      () => secondMade,
+    )
+    expect(recreate.status).toBe(201)
+
+    const secondVersion = await (
+      await answer(new Request(`https://share.example/s/${id}/versions/1`, { headers: { Authorization: 'Bearer firebase' } }), as(), () => secondMade)
+    ).json()
+    expect(secondVersion.linkMadeAt).toBe(new Date(secondMade).toISOString())
+    expect(secondVersion.linkMadeAt).not.toBe(firstVersion.linkMadeAt)
+    expect(secondVersion.diagram).toEqual({ name: 'second' })
   })
 
   it('every new path refuses an expired link', async () => {

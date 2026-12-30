@@ -1,9 +1,9 @@
 import { SHARE_MAX_BYTES } from '../../../src/io/shareProtocol.ts'
-import { daysIn, readToLimit, reply, type Allowed, type Who } from '../http.ts'
+import { counted as countedAddress, daysIn, isAcceptedSignIn, readToLimit, reply, type Allowed, type Who } from '../http.ts'
 import type { Landing, ShareStore } from '../records.ts'
 import { mayOpen } from './reader.ts'
 import { belongsTo } from '../shareDocs.ts'
-import { startSession, type SessionDeps } from '../session.ts'
+import { joinGithub, startSession, type SessionDeps } from '../session.ts'
 import type { Env } from '../service.ts'
 
 /*
@@ -17,7 +17,15 @@ function checked(env: Env): boolean {
 
 export function answerConfig(request: Request, env: Env, allowed: Allowed): Response {
   return request.method === 'GET'
-    ? reply(200, allowed, { turnstile: checked(env) ? env.TURNSTILE_SITE_KEY : null, maxBytes: SHARE_MAX_BYTES, days: daysIn(env), personalTeams: true })
+    ? reply(200, allowed, {
+        turnstile: checked(env) ? env.TURNSTILE_SITE_KEY : null,
+        maxBytes: SHARE_MAX_BYTES,
+        days: daysIn(env),
+        personalTeams: true,
+        ...(env.GITHUB_SIGN_IN ? { githubSignIn: true } : {}),
+        // The page offers live sessions only where the service has them.
+        ...(env.LIVE_SESSIONS && env.LIVE ? { liveSessions: true } : {}),
+      })
     : reply(404, allowed, { error: 'unknown' })
 }
 
@@ -88,9 +96,9 @@ function meAnswers(request: Request, res: MeRes, env: MeEnv, session: SessionDep
   const bearer = async (): Promise<Who | null> => {
     const token = (request.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
     if (!session) return null
-    // The owner paths take Google sign-ins only; signedIn in http.ts holds the same rule.
+    // signedIn in http.ts applies the same rule.
     const who = token ? await session.verifyFirebase(token) : null
-    return who?.signInProvider === 'google.com' ? who : null
+    return who && isAcceptedSignIn(who) ? who : null
   }
   return { reply, preflight, bearer }
 }
@@ -148,8 +156,10 @@ export async function meWatching(request: Request, res: MeRes, env: MeEnv, sessi
   reply(200, { watching })
 }
 
+const textOf = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined)
+
 // A browser asks what it may do before it sends the session post.
-export async function meSession(request: Request, res: MeRes, env: MeEnv, session: SessionDeps | null): Promise<void> {
+export async function meSession(request: Request, res: MeRes, env: MeEnv, session: SessionDeps | null, from = ''): Promise<void> {
   const { reply, preflight } = meAnswers(request, res, env, session, 'POST, OPTIONS')
   if (request.method === 'OPTIONS') return preflight()
   if (request.method !== 'POST' || !session) {
@@ -168,18 +178,26 @@ export async function meSession(request: Request, res: MeRes, env: MeEnv, sessio
     reply(read.reason === 'size' ? 413 : 400, { error: read.reason === 'size' ? 'size' : 'word' })
     return
   }
-  let body: { googleIdToken?: string } | null = null
+  let body: { googleIdToken?: unknown; githubAccessToken?: unknown } | null = null
   try {
-    body = JSON.parse(new TextDecoder().decode(read.bytes)) as { googleIdToken?: string } | null
+    body = JSON.parse(new TextDecoder().decode(read.bytes)) as { googleIdToken?: unknown; githubAccessToken?: unknown } | null
   } catch {
     reply(400, { error: 'word' })
     return
   }
   const bearer = (request.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '') || null
-  const back = await startSession({ bearer, googleIdToken: body?.googleIdToken }, session)
+  const githubAccessToken = textOf(body?.githubAccessToken)
+  // Firebase signed nobody in, because the address belongs to a Google user. Nobody has proved who they are yet, so the
+  // tries are counted by address before GitHub is asked.
+  if (!bearer && githubAccessToken) {
+    if (env.UPLOADS && !(await env.UPLOADS.limit({ key: `github-join:${countedAddress(from)}` })).success) return reply(429, { error: 'often' })
+    const joined = await joinGithub(githubAccessToken, session)
+    return joined.ok ? reply(200, { joined: true }) : reply(joined.error === 'email' ? 403 : 401, { error: joined.error })
+  }
+  const back = await startSession({ bearer, googleIdToken: textOf(body?.googleIdToken), githubAccessToken }, session)
   if (!back.ok) {
     // A token that does not verify is 401; the word is the same one the share routes use.
-    reply(401, { error: back.error })
+    reply(back.error === 'email' ? 403 : 401, { error: back.error })
     return
   }
   reply(200, back.value)

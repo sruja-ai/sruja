@@ -25,7 +25,8 @@ beforeEach(() => {
   vi.stubGlobal('cancelIdleCallback', vi.fn())
   load.mockReset()
   panel.reset()
-  useUi.setState({ customBlocks: false, toasts: [] })
+  // Every sheet starts closed, including the team sheets, which "closes the sheet it opens" opens in every build.
+  useUi.setState({ customBlocks: false, toasts: [], discussion: false, versionReview: false })
 })
 afterEach(() => vi.unstubAllGlobals())
 
@@ -70,7 +71,8 @@ describe('a sheet that is not in the first load', () => {
 
 it('closes the sheet it opens, for every sheet', async () => {
   const { ALL } = (await import('./onDemandSheets.ts')) as unknown as { ALL: typeof ON_DEMAND_SHEETS }
-  useUi.setState({ customBlocks: true, exporting: true, sharing: true, checking: true, describing: true, importing: true, backstage: true, dossier: true, needsAttention: true, impact: { diagramId: 'd', blockId: 'b' }, linkImpact: { url: 'https://tracker.example.com/1', name: 'PAY-1' }, linkingSystem: 'b', timeline: true, comparing: true, sequencing: true })
+  // Team discussion and Version review are sheets only in a build with their switch on (onDemandSheets.ts).
+  useUi.setState({ customBlocks: true, exporting: true, sharing: true, checking: true, describing: true, importing: true, backstage: true, dossier: true, needsAttention: true, impact: { diagramId: 'd', blockId: 'b' }, linkImpact: { url: 'https://tracker.example.com/1', name: 'PAY-1' }, linkingSystem: 'b', timeline: true, comparing: true, sequencing: true, discussion: true, versionReview: true })
   for (const sheet of ALL) {
     expect(sheet.isOpen(useUi.getState()), sheet.name).toBe(true)
     sheet.close(useUi.getState())
@@ -100,4 +102,11 @@ it('dismisses only the active Share dialog while its code loads', async () => {
   expect(share.isOpen(useUi.getState())).toBe(true)
   share.close(useUi.getState())
   expect(share.isOpen(useUi.getState())).toBe(false)
+})
+
+it('only preloads Custom blocks, Export and Import before interaction', async () => {
+  const { ALL } = (await import('./onDemandSheets.ts')) as unknown as { ALL: typeof ON_DEMAND_SHEETS }
+  expect(ALL.filter(sheet => sheet.preload).map(sheet => sheet.name)).toEqual([
+    'Custom blocks', 'Export', 'Import existing system',
+  ])
 })

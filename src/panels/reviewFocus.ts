@@ -136,6 +136,7 @@ export function useBlockerJump({
       label,
       ariaLabel,
       onJump: () => {
+        useUi.getState().showReview()
         if (firstBlocker.inDeployment && !useUi.getState().reviewDeploymentOpen) useUi.getState().setReviewDeploymentOpen(true)
         if (firstBlocker.section === 'aside') openAside()
         if (firstBlocker.question.findings.length > 1 && !useUi.getState().reviewOpen.includes(firstBlocker.key)) {

@@ -228,11 +228,11 @@ describe('the MCP trust boundary', () => {
     expect(answer.text).toContain('not-here')
   })
 
-  it('offers exactly the five read-only tools, and no apply', async () => {
+  it('offers exactly the seven read-only tools, and no apply', async () => {
     const answer = JSON.parse((await handleMessage(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }), context)) ?? '') as {
       result: { tools: { name: string }[] }
     }
-    expect(answer.result.tools.map((tool) => tool.name)).toEqual(['system_context', 'review_open', 'review_questions', 'review_diff', 'review_preview', 'resource_compare'])
+    expect(answer.result.tools.map((tool) => tool.name)).toEqual(['draw_diagram', 'system_context', 'review_open', 'review_questions', 'review_diff', 'review_preview', 'resource_compare'])
   })
 
   it('makes no network request, by fetch or by socket', async () => {
@@ -257,7 +257,7 @@ describe('the MCP trust boundary', () => {
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
-  it('serves all six tools over the real stdio process', async () => {
+  it('serves all seven tools over the real stdio process', async () => {
     await writeFile(join(root, 'mapping.json'), JSON.stringify({
       schemaVersion: 'sruja.resource-mapping/1', id: 'local', name: 'Local', version: '1', resources: [{ resource: 'db', block: 'database' }],
     }))
@@ -276,6 +276,7 @@ describe('the MCP trust boundary', () => {
       { jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'review_preview', arguments: { path: 'diagram.json', baseRevision: 'sha256:00', proposal: DIAGRAM } } },
       { jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'system_context', arguments: { path: 'diagram.json' } } },
       { jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: 'resource_compare', arguments: { mappingPath: 'mapping.json', inventoryPath: 'inventory.json', diagramPath: 'diagram.json' } } },
+      { jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'draw_diagram', arguments: { proposal: 'Receive orders', blocks: [{ id: 'api', name: 'Orders', type: 'service' }], connections: [] } } },
     ]
       .map((message) => JSON.stringify(message))
       .join('\n')
@@ -296,12 +297,13 @@ describe('the MCP trust boundary', () => {
     const answers = run.stdout.trim().split('\n').map((line) => JSON.parse(line) as Answer)
     expect(answers[0]?.result?.protocolVersion).toBe(PROTOCOL_VERSION)
     const listed = answers[1]?.result?.tools
-    expect(Array.isArray(listed) ? listed.length : 0).toBe(6)
+    expect(Array.isArray(listed) ? listed.length : 0).toBe(7)
     expect(answers[2]?.result?.content?.[0]?.text).toContain('"revision"')
     expect(answers[3]?.result?.content?.[0]?.text).toContain('"questions"')
     expect(answers[4]?.result?.content?.[0]?.text).toContain('"lines"')
     // The revision is made up, so the preview is refused, which still proves the tool is wired in.
     expect(answers[6]?.result?.content?.[0]?.text).toContain('"overview"')
+    expect(answers[8]?.result?.content?.[0]?.text).toContain('AI draft for human review')
     expect(answers[7]?.result?.content?.[0]?.text).toContain('"database-1"')
     expect(answers[5]?.result?.isError).toBe(true)
     expect(answers[5]?.result?.content?.[0]?.text).toContain('stale revision')

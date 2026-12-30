@@ -84,3 +84,24 @@ it('sends nothing when another account signs in while the token is on its way', 
   expect(request).not.toHaveBeenCalled()
   expect(await sendDiscussionChange('abcdefghijklmnop', change)).toEqual(SENT)
 })
+
+const google = { uid: 'ana', email: null, hd: 'example.com' }
+const github = { uid: 'ana', email: null, hd: null, provider: 'github' } as const
+
+it.each([['Google to GitHub', google, github], ['GitHub to Google', github, google]])('keeps a send and its draft with the sign-in that made it when the account goes from %s', async (_label, before, after) => {
+  let who: typeof google | typeof github = before
+  const request = vi.fn<typeof fetch>(async () => Response.json({ id: 't' }))
+  shareServiceIs('https://share.example')
+  shareFetchIs(request)
+  firebaseAuthIs({ ...ORIGINAL, current: () => who, idToken: async () => { await gate.promise; return 'token' } })
+  keepDiscussionDraft(PLACE, 'Yes')
+  const sending = sendDraft(PLACE, 'Yes', (text) => sendDiscussionChange('abcdefghijklmnop', { action: 'reply', id: 't', text }))
+  who = after
+  expect(runningSend(PLACE)).toBeNull()
+  expect(discussionDraft(PLACE)).toBe('')
+  gate.resolve()
+  expect(await sending).toBeNull()
+  expect(request).not.toHaveBeenCalled()
+  who = before
+  expect(discussionDraft(PLACE)).toBe('Yes')
+})

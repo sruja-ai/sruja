@@ -105,7 +105,7 @@ it('continues with a different scenario and restores the original editor selecti
   expect(requestFullscreen).toHaveBeenCalledOnce()
   await stepPresentation('next')
   await stepPresentation('first')
-  presentFlow(refunds.id)
+  await presentFlow(refunds.id)
   expect(visibleStage()?.frame.caption).toBe('Send the refund')
   page.fullscreenElement = surface
   await stopPresenting()

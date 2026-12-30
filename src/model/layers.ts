@@ -2,7 +2,7 @@ import { boundsOf, rectOf } from './groups.ts'
 import type { Rect } from './groups.ts'
 import { isNote } from './notes.ts'
 import type { Point } from './ops.ts'
-import type { Layer, Model } from './types.ts'
+import type { Layer, Model, ModelNode } from './types.ts'
 
 /*
  * Layers: the stages or concerns of the system, drawn as bands behind the diagram. A layer is a
@@ -115,6 +115,11 @@ function withoutKey<T extends object>(value: T, key: keyof T): T {
 /** Where a layer's band goes on the canvas. */
 export type Band = { layer: Layer; x: number; y: number; w: number; h: number; blocks: number }
 
+/** The nodes the bands are drawn around: every one but a note, which is beside the diagram rather than in a stage of it, and those in `except`, which are being dragged. */
+export function nodesInBands(model: Model, except: ReadonlySet<string> = new Set()): ModelNode[] {
+  return model.nodes.filter((node) => !except.has(node.id) && !isNote(node))
+}
+
 /**
  * The band of each layer: round the blocks in it along the way the band runs, and across the
  * whole diagram the other way, so the bands of a diagram cover it edge to edge. A layer with no
@@ -132,8 +137,7 @@ export type Band = { layer: Layer; x: number; y: number; w: number; h: number; b
  * it was, across the whole diagram, and the two overlap there as they always did.
  */
 export function bandsOf(model: Model, except: ReadonlySet<string> = new Set()): Band[] {
-  // A note is beside the diagram, not in a stage of it: it is in no band, and no band is stretched to reach it.
-  const kept = model.nodes.filter((node) => !except.has(node.id) && !isNote(node))
+  const kept = nodesInBands(model, except)
   const everything = boundsOf(kept.map((node) => rectOf(model, node.id)))
   if (!everything) return []
 

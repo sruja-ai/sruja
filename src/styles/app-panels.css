@@ -331,6 +331,11 @@
   overflow: hidden;
 }
 
+/* It takes the focus only so that the next Tab goes to its first control. */
+.popover:focus {
+  outline: none;
+}
+
 .popover__scroll {
   --scroll-cue-surface: var(--raised);
   display: flex;
@@ -1048,6 +1053,22 @@ kbd {
 
 button.topbar__diagram:hover {
   background: var(--panel-quiet);
+}
+
+input.topbar__draft {
+  width: 16ch;
+  border: 1px dashed var(--line-strong);
+  cursor: text;
+}
+
+.topbar__draft::placeholder {
+  color: var(--ink-700);
+}
+
+.topbar__draft:focus {
+  border-color: var(--accent);
+  border-style: solid;
+  background: var(--panel);
 }
 
 .topbar__diagram-name {

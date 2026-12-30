@@ -145,10 +145,17 @@ function readBlockName(block: HTMLElement): string {
     : (nameEl.textContent ?? '')).trim()
 }
 
+export type FloatingLabelEdge = {
+  id?: string
+  source: string
+  target: string
+}
+
 export type FloatingLabelState = {
   detail: 'full' | 'low'
   hoveredId: string | null
   keyFocusId: string | null
+  edges?: readonly FloatingLabelEdge[]
 }
 
 /**
@@ -169,10 +176,32 @@ export function syncFloatingLabels(
   const bounds = { w: surfaceRect.width, h: surfaceRect.height }
   const blockFocused = surface.hasAttribute('data-block-focus')
   const candidateNodes = new Set<HTMLElement>()
+  const edgeEndpointIds = new Set<string>()
 
+  for (const el of surface.querySelectorAll<HTMLElement>('.react-flow__node.selected')) {
+    candidateNodes.add(el)
+  }
   if (blockFocused) {
-    for (const el of surface.querySelectorAll<HTMLElement>('.react-flow__node.selected, .react-flow__node.is-focus-neighbour')) {
+    for (const el of surface.querySelectorAll<HTMLElement>('.react-flow__node.is-focus-neighbour')) {
       candidateNodes.add(el)
+    }
+  }
+  // When a single connection is selected (such as a review jump to a call), keep its hidden-name
+  // endpoint blocks labelled so the highlighted arrow does not connect anonymous icons.
+  if (state.edges) {
+    const selectedEdges = surface.querySelectorAll<HTMLElement | SVGElement>('.react-flow__edge.selected[data-id]')
+    if (selectedEdges.length === 1) {
+      const edgeId = selectedEdges[0]?.getAttribute('data-id')
+      const match = edgeId ? state.edges.find((edge) => edge.id === edgeId) : undefined
+      if (match) {
+        for (const nodeId of [match.source, match.target]) {
+          const el = surface.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(nodeId)}"]`)
+          if (el) {
+            candidateNodes.add(el)
+            edgeEndpointIds.add(nodeId)
+          }
+        }
+      }
     }
   }
   for (const id of [state.hoveredId, state.keyFocusId]) {
@@ -193,6 +222,20 @@ export function syncFloatingLabels(
   // Keep floating block names clear of visible group titles (e.g. "Booking core" at 12%).
   for (const titleEl of surface.querySelectorAll<HTMLElement>('.group:not([data-name-hidden="true"]) .group__title')) {
     const rawRect = titleEl.getBoundingClientRect()
+    if (rawRect.width <= 0 || rawRect.height <= 0) continue
+    obstacles.push({
+      x: rawRect.left - surfaceRect.left,
+      y: rawRect.top - surfaceRect.top,
+      w: rawRect.width,
+      h: rawRect.height,
+    })
+  }
+
+  // Keep floating pills clear of blocks whose in-box names remain shown.
+  for (const shownBlock of surface.querySelectorAll<HTMLElement>('.react-flow__node > .block[data-name-shown="true"]')) {
+    const nodeEl = shownBlock.parentElement
+    if (!nodeEl || candidateNodes.has(nodeEl)) continue
+    const rawRect = nodeEl.getBoundingClientRect()
     if (rawRect.width <= 0 || rawRect.height <= 0) continue
     obstacles.push({
       x: rawRect.left - surfaceRect.left,
@@ -225,7 +268,7 @@ export function syncFloatingLabels(
       rect,
       labelW,
       labelH,
-      primary: nodeEl.classList.contains('selected') || id === state.hoveredId || id === state.keyFocusId,
+      primary: nodeEl.classList.contains('selected') || edgeEndpointIds.has(id) || id === state.hoveredId || id === state.keyFocusId,
     })
   }
 
@@ -262,12 +305,13 @@ function blockIdFromTarget(target: EventTarget | null): string | null {
 export function createLowZoomController(
   surface: HTMLElement,
   overlay: HTMLElement,
-  getEdges: () => readonly { source: string; target: string }[],
+  getEdges: () => readonly FloatingLabelEdge[],
 ) {
   let detail: 'full' | 'low' = 'full'
   let bucket = -1
-  let hoveredId: string | null = null
-  let keyFocusId: string | null = null
+  let hoveredId: string | null = blockIdFromTarget(surface.querySelector('.react-flow__node[data-id]:hover'))
+  const active = document.activeElement
+  let keyFocusId: string | null = active && surface.contains(active) ? blockIdFromTarget(active) : null
 
   const connectionCounts = () => {
     const counts = new Map<string, number>()
@@ -278,7 +322,7 @@ export function createLowZoomController(
     return counts
   }
 
-  const sync = () => syncFloatingLabels(surface, overlay, { detail, hoveredId, keyFocusId })
+  const sync = () => syncFloatingLabels(surface, overlay, { detail, hoveredId, keyFocusId, edges: getEdges() })
 
   const onPointerOver = (event: PointerEvent) => {
     if (event.pointerType === 'touch') return

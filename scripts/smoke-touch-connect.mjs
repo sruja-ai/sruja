@@ -83,7 +83,7 @@ export async function checkTouchConnect(browser, url) {
     return [x + width / 2, y + height / 2]
   }
   const dotOf = async (id) => {
-    const { x, y, width, height } = await node(id).locator('.block__connect').boundingBox()
+    const { x, y, width, height } = await node(id).locator('.block__connect--right').boundingBox()
     return [x + width / 2, y + height / 2]
   }
   const move = async ([fromX, fromY], [toX, toY]) => {
@@ -101,7 +101,7 @@ export async function checkTouchConnect(browser, url) {
     await page.waitForTimeout(700)
     assert.equal(await saved(), edges, what)
     assert.equal(await page.locator('.react-flow__connection').count(), 0, `${what}: a line was left behind`)
-    assert.equal(await node('p1').locator('.block__connect').evaluate((dot) => getComputedStyle(dot).opacity), '1', `${what}: the dot did not come back`)
+    assert.equal(await node('p1').locator('.block__connect--right').evaluate((dot) => getComputedStyle(dot).opacity), '1', `${what}: the dot did not come back`)
   }
 
   try {
@@ -146,6 +146,19 @@ export async function checkTouchConnect(browser, url) {
       await page.locator('#inspector-panel').waitFor()
       await page.getByRole('button', { name: 'Review panel', exact: true }).tap()
       await page.locator('#inspector-panel').waitFor({ state: 'hidden' })
+      // The four ports must stay reachable without taking taps meant for the block.
+      const hits = await node('p3').evaluate(block => {
+        const { x, y, width, height } = block.getBoundingClientRect()
+        const portAt = (left, top) => document.elementFromPoint(left, top)?.closest('.block__connect')?.dataset.handlepos
+        return {
+          ports: [...block.querySelectorAll('.block__connect')].map(dot => {
+            const box = dot.getBoundingClientRect()
+            return portAt(box.x + box.width / 2, box.y + box.height / 2)
+          }).sort(),
+          body: [0.25, 0.5, 0.75].some(part => portAt(x + width / 2, y + height * part)),
+        }
+      })
+      assert.deepEqual(hits, { ports: ['bottom', 'left', 'right', 'top'], body: false })
     }
 
     await touch('touchStart', [dot])
@@ -174,6 +187,13 @@ export async function checkTouchConnect(browser, url) {
 
 /** One finger on empty canvas still moves the view, and two still zoom it. */
 async function checkPanAndPinch(page, touch, drag, centre) {
+  // On a phone the fitted diagram can fall below the focus threshold, putting Show all over the drag.
+  const focus = page.locator('.canvas-block-focus')
+  if (await focus.isVisible()) {
+    await focus.getByRole('button', { name: 'Show all', exact: true }).tap()
+    await focus.waitFor({ state: 'detached' })
+  }
+  assert(await page.evaluate(() => document.elementFromPoint(200, 640)?.matches('.react-flow__pane')), 'the pan must start on empty canvas')
   const [before] = await centre('p1')
   await drag([200, 640], [240, 640])
   await page.waitForTimeout(300)

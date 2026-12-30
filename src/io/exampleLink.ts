@@ -6,6 +6,8 @@ export type ExampleLink = {
   diagram?: string
   /** The block to choose there (`&b=`). */
   block?: string
+  /** Whether to open the Review panel and canvas risk marks on arrival (`&review=1`). */
+  review?: boolean
 }
 
 /**
@@ -19,11 +21,13 @@ export function exampleLinkIn(search: string): ExampleLink | null {
   if (!id) return null
   const diagram = asked.get('d')?.trim()
   const block = asked.get('b')?.trim()
+  const review = asked.get('review') === '1'
   return {
     id,
     present: asked.get('present') === '1',
     ...(diagram ? { diagram } : {}),
     ...(block ? { block } : {}),
+    ...(review ? { review: true } : {}),
   }
 }
 
@@ -33,6 +37,7 @@ export function withoutExample(search: string): string {
   const had = rest.get('example')
   rest.delete('example')
   rest.delete('present')
+  rest.delete('review')
   // `d` and `b` name a diagram and block of the example; they go only when the example did.
   if (had) {
     rest.delete('d')

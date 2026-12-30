@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { clipboardText, clipboardToPaste } from '../io/systemClipboard.ts'
 import type { Clipboard } from '../model/clipboard.ts'
 import { fitWhole, withFootRoom, FIT_ROOM, ZOOM_LIMITS } from './focus.ts'
+import { toggleAutoPlay } from '../state/autoPlay.ts'
 import { openSelected, peekSelected, present, stepPresentation, stopPresenting } from '../state/playback.ts'
 import { useDiagrams, diagramsKept } from '../state/diagrams.ts'
 import { childOfBlock } from '../io/systems.ts'
@@ -139,7 +140,12 @@ export function useShortcuts(): void {
   const flow = useReactFlow()
 
   useEffect(() => {
+    // The local editor remains mounted while the reader views the remote drawing.
+    const liveSurfaceOpen = () => !!document.querySelector('.app__body > .live-view') || document.querySelector('.live-strip [role="dialog"][aria-modal="true"]') !== null
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.target instanceof Element && event.target.closest('dialog.assistant')) return
+      if (document.querySelector('.open-router-dialog')) return
+      if (liveSurfaceOpen() && !((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's')) return
       // While presenting no key changes the diagram: the keys belong to the presentation.
       if (useUi.getState().presenting) {
         if (!event.metaKey && !event.ctrlKey) onPresentKey(event)
@@ -223,8 +229,7 @@ export function useShortcuts(): void {
 
     // Pasting goes through the browser's own paste event, so no permission is asked for.
     const onPaste = (event: ClipboardEvent) => {
-      // A paste whose target is inside the tree, a menu or the rail is that surface's to take or
-      // leave: the canvas pastes no blocks from it, whatever the clipboard holds.
+      if (liveSurfaceOpen()) return
       if (inManagedSurface(event.target)) return
       if (isTyping(event.target)) return
       // Nothing is pasted while the overview is on show: there is no canvas on show to paste into.
@@ -277,10 +282,10 @@ export function useShortcuts(): void {
 }
 
 /**
- * The keys of a presentation. Right, Space and Enter go on, as does a click on the canvas (in
- * `Canvas`); Left goes back; Home and End go to the first and the last step; Escape leaves. The
- * scenario picker keeps its own arrow keys, and a button that has the focus, such as Next,
- * handles Space and Enter itself.
+ * The keys of a presentation. Right and Enter go on, as does a click on the canvas (in
+ * `Canvas`); Space plays or pauses; Left goes back; Home and End go to the first and the last
+ * step; Escape leaves. The scenario picker keeps its own arrow keys, and a button that has the
+ * focus, such as Next, handles Space and Enter itself.
  */
 function onPresentKey(event: KeyboardEvent): void {
   const key = event.key
@@ -304,6 +309,11 @@ function onPresentKey(event: KeyboardEvent): void {
       void stepPresentation('back')
       break
     case ' ':
+      event.preventDefault()
+      // Space held down is one press, as it is on the canvas: the talk does not flicker between playing and paused.
+      if (event.repeat) return
+      void toggleAutoPlay()
+      break
     case 'Enter':
       event.preventDefault()
       void stepPresentation('next')
@@ -326,9 +336,10 @@ function onPresentKey(event: KeyboardEvent): void {
 /** The keys held with Ctrl or Cmd. */
 function onCommandKey(event: KeyboardEvent, key: string, flow: ReactFlowInstance): void {
   if (key === 'z' || key === 'y') {
+    // An uncommitted name has its own text history. Blurring it could commit a title or undo the source block.
+    if (event.target instanceof Element && event.target.closest('#quick-add-name, #draft-system-name, #quick-add-search, #palette-search')) return
     event.preventDefault()
-    // Undo always means "the last change", never "the last letter I typed": the newer of the
-    // diagram's own history and a structural step answers (the change, undo).
+    // For a committed field the newer of the diagram and structural histories answers.
     finishEditing()
     if (key === 'y' || event.shiftKey) void stepForwardAny()
     else void stepBackAny()
@@ -445,8 +456,9 @@ function openQuickAdd(flow: ReactFlowInstance, seed: string): void {
   const spot = pointer ?? (canvas ? { x: canvas.left + canvas.width / 2, y: canvas.top + canvas.height / 2 } : { x: 0, y: 0 })
   // With one block selected, the new one is joined to it. Otherwise it goes where the pointer is.
   const chosen = useUi.getState().selected.nodes
-  const connectFrom = chosen.length === 1 ? chosen[0] : undefined
-  useUi.getState().setQuickAdd({ x: spot.x, y: spot.y, query: seed, placeAt: connectFrom ? undefined : flow.screenToFlowPosition(spot), connectFrom })
+  const source = chosen.length === 1 ? useDiagram.getState().model.nodes.find(node => node.id === chosen[0]) : undefined
+  const connectFrom = source && joinsLikeBlock(source) ? source.id : undefined
+  useUi.getState().setQuickAdd({ x: spot.x, y: spot.y, query: seed, sketch: seed !== '', preferFrame: true, placeAt: connectFrom ? undefined : flow.screenToFlowPosition(spot), connectFrom })
 }
 
 function zoomBy(flow: ReactFlowInstance, factor: number): void {
@@ -541,8 +553,16 @@ const KEY_HANDLERS: KeyHandler[] = [
       if (key === 'Enter' || key === 'F2') {
         // Enter on a button, a menu item or a tab is for that control.
         const { nodes, edges } = ui.selected
+        if (event.repeat || isControl(event.target)) return
+        // F2 with one connection selected edits its label inline on the canvas.
+        if (key === 'F2' && nodes.length === 0 && edges.length === 1 && edges[0] !== undefined) {
+          event.preventDefault()
+          event.stopPropagation()
+          ui.setRenamingEdge(edges[0])
+          return
+        }
         const [only] = nodes
-        if (only === undefined || nodes.length !== 1 || edges.length !== 0 || event.repeat || isControl(event.target)) return
+        if (only === undefined || nodes.length !== 1 || edges.length !== 0) return
         event.preventDefault()
         event.stopPropagation()
         // F2 always names. Enter goes in when the block has an inside, and names one that has none,

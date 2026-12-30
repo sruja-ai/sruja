@@ -32,8 +32,9 @@ service, and each is fixed in a pull request of its own. Nothing has been put ou
   not open (`src/io/shareCrypto.ts`).
 - **The key goes nowhere but the link.** The app asks for a share by its name alone. Once the
   diagram is open, the link is taken out of the page's address with `history.replaceState`. The two
-  links out of the status bar carry `rel="noopener noreferrer"`. There is no analytics and no error
-  reporting in `src`.
+  links out of the status bar carry `rel="noopener noreferrer"`. The measurement never sees the
+  address of a share — its query and fragment are stripped from whatever is sent — and error reports
+  carry no page address and no share links. Both are documented on the privacy page.
 - **A link preview cannot reach the sealed bytes.** A chat or mail program that looks at the link
   asks for the page, `https://sruja-ai.github.io/`, and never for the service. Only the app's own code asks
   the service, and only with the name from after the `#`.
@@ -180,10 +181,11 @@ December. If that is longer than was meant, `SHARE_DAYS` is the one setting.
 
 ## Worth knowing, and not changed
 
-- **No `Referrer-Policy`, and no Content Security Policy, on the page.** No leak was found: browsers
-  never put what is after the `#` into `Referer`. The service is sent `Referer: https://sruja-ai.github.io/`,
-  the page with no key. Both would be one line each, and a policy for the page is a change of its
-  own, with the check's script and the canvas's styles to allow.
+- **Keep the share key after the `#`.** Browsers omit this fragment from the `Referer` header.
+  [Firebase Hosting](../../firebase.json) sets a Content Security Policy and uses
+  `strict-origin-when-cross-origin` for the app. Requests to another HTTPS origin can send
+  the app’s origin, while requests to the same origin can also send the path and query.
+  Keep keys out of both.
 - **A link that opens nothing stays in the address**, so it can be tried again. That was chosen, for
   a service that did not answer. After a link that was stopped, or a key that does not open it, the
   key stays too until the tab is closed.
@@ -201,14 +203,40 @@ December. If that is longer than was meant, `SHARE_DAYS` is the one setting.
   limit is the right-most `X-Forwarded-For` entry, which Google's front end appends.
 - **Addresses of the older kind written in the newer one are counted together** by the limit, as
   `::ffff:203.0.113.7` is. Where it was, it would limit more and not less.
+- **A Slack notification carries a bot token, and a page with no sign-in (27 December, #1078).** The
+  token Slack issues for a link's workspace is kept on the link's Firestore document, read only by
+  the service account, as a channel's webhook address is; no answer, log or browser storage carries
+  it. The fixed callback page Slack sends the browser back to, `/slack/callback`, exchanges nothing:
+  it checks the one-time `state` the service wrote for the link's owner (good for ten minutes,
+  counted by address as an anonymous put is) and redirects the code and state to the app in the URL
+  fragment alone. The app strips the fragment immediately and completes the connect with an
+  authenticated `POST /s/<name>/slack` (`action: 'finish'`) from the owner's verified session.
+  Before exchanging the code, the service atomically claims the pending state (`finishId`) so
+  concurrent or replayed finishes exchange nothing, then confirms Slack's `authed_user.id` matches
+  the owner's verified email as a full member of that workspace (and matches `expectedTeamId` when
+  provided or when reconnecting a revoked installation). Changing link ownership deletes both
+  `slack` and `slackPending` in the same transaction, and any stale grant from a previous owner is
+  refused. Each notice revalidates the claim, installation, reviewer, decision and access in a
+  transaction immediately before posting (a tiny window remains once handed to Slack), and settles
+  or revokes only the matching claim, generation, installation and workspace. The app asks for three
+  scopes alone: `chat:write`, `users:read.email`, and `users:read`, which Slack's own page says must
+  be requested at the same time as `users:read.email` and which the service never calls a method of,
+  so the install screen's *View people in a workspace* buys nothing but the address lookup; the
+  person told is found by the address the review already names, and refused unless Slack returns a
+  full member (`U…` or `W…` id) of that exact workspace (`team_id` required) holding exactly that
+  address. The scopes Slack says it granted are kept with the installation, and a token held back
+  one tells nobody. Nothing in it changes who may open a link. Off until a Slack app exists.
+  [The service's notes](../../server/README.md#private-slack-notification-of-a-review) say the rest;
+  an independent access review and a maintainer's approval of the credential are required before it
+  is turned on.
 
 ## What could not be told from the code
 
 - Whether the two keys of the check are set where the service is put out.
 - The bucket's settings: a lifecycle rule, whether versions are kept, whether it is public.
 - What Cloud Run's front end keeps of a request, and for how long.
-- The headers GitHub Pages sends with the page.
-- Whether the check insists on a token being used once, and on the hostname it was made for.
+- Whether the check insists on a token being used once; and on the hostname it was made for only when the service is
+  given `TURNSTILE_HOSTNAME`. Without it, any host the site key is used on counts and must be reviewed.
 - Whether the right-most `X-Forwarded-For` entry really is the real client on the deployed service.
   `server/scripts/smoke.ts` checks that a spoofed chain does not change the rate-limit key.
 

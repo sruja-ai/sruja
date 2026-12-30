@@ -25,3 +25,35 @@ export const MAX_LINK_BODY_BYTES = 2 * MAX_FILE_BYTES + 1024
 /** The most characters a suggestion's reason and its source file name may hold. */
 export const MAX_REASON_CHARS = 500
 export const MAX_SOURCE_FILE_CHARS = 500
+
+/** How long a linked page may stay silent before the agent can no longer read what it shared. A browser lets a hidden tab ask only once a minute. */
+export const PAGE_SILENT_MS = 150_000
+
+/** How many times an agent may open the editor within the window. */
+export const MAX_LAUNCHES = 3
+export const LAUNCH_WINDOW_MS = 5 * 60_000
+
+/*
+ * The limits of an Ask: one question the person sends from the page to a client the command
+ * runs, such as Codex. Each turn is billable and sends diagram text to the provider, so what
+ * goes in and what comes back are both bounded.
+ */
+
+/** The most characters a question may hold. */
+export const MAX_QUESTION_CHARS = 1000
+
+/** The most blocks and connections one question may name. */
+export const MAX_ASKED = 10
+
+/** How long one turn may take before it is ended and said to have timed out. */
+export const MAX_ASK_MS = 180_000
+
+/** How long a cancelled process is given to end before it is killed. */
+export const CANCEL_GRACE_MS = 5_000
+
+/** The most bytes of the client's final message that are read, before it is parsed. */
+export const MAX_ASK_MESSAGE_BYTES = 64 * 1024
+
+/** How many lines of what a turn did are kept, and how long each may be. */
+export const MAX_PROGRESS_LINES = 10
+export const MAX_PROGRESS_CHARS = 200

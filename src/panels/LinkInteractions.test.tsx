@@ -2,7 +2,7 @@ import type { DependencyList, EffectCallback, ReactNode } from 'react'
 import { jsxDEV } from 'react/jsx-dev-runtime'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { firebaseAuth, firebaseAuthIs } from '../io/firebaseAuth.ts'
+import { firebaseAuth, ownerOf, firebaseAuthIs } from '../io/firebaseAuth.ts'
 import { shareFetchIs, shareServiceIs } from '../io/share.ts'
 import { noteShare, shareOf } from '../io/shareRecords.ts'
 import { useDiagrams } from '../state/diagrams.ts'
@@ -74,7 +74,7 @@ function settings(initial = row, access: LinkAccess | null = null) {
       hooks.reset()
       active = hooks
       try {
-        return LinkSettingsBody({ row: current, onClose, access: { uid: firebaseAuth().current()?.uid ?? null, access, busy: false, trouble: null, retryable: false, change: () => {}, retry: () => {} } })
+        return LinkSettingsBody({ row: current, onClose, access: { uid: firebaseAuth().current()?.uid ?? null, signIn: ownerOf(firebaseAuth().current()), access, busy: false, trouble: null, retryable: false, change: () => {}, retry: () => {} } })
       } finally {
         active = undefined
       }
@@ -183,7 +183,7 @@ it('selects the team URL, recovers from a clipboard refusal and resets the copie
 })
 
 it.each([
-  { name: 'current team link', mode: 'team', own: true, missing: 'Sign in with Google to stop a team link' },
+  { name: 'current team link', mode: 'team', own: true, missing: 'Sign in to stop this team link' },
   { name: 'other team link', mode: 'team', own: false, missing: 'Sign in to stop this link' },
   { name: 'public link', mode: 'link', own: false, missing: 'Sign in to stop this link' },
 ] as const)('preserves the record through failures and removes it on retry for the $name', async ({ mode, own, missing }) => {
@@ -226,6 +226,76 @@ it.each([
   expect(request).toHaveBeenLastCalledWith(service + path, expect.objectContaining({
     method: 'DELETE', headers: { Authorization: 'Bearer test-token' },
   }))
+})
+
+it('undoes Stopping… and says so when the check of the sign-in throws while stopping', async () => {
+  const request = stubService(() => json(null))
+  const idToken = signIn()
+  const sheet = settings(row, owner)
+  sheet.draw()
+  // The first read of the token went to the load of the details; the stop’s own check is the one that rejects.
+  idToken.mockRejectedValueOnce(new Error('offline'))
+  expect(sheet.click('Stop sharing')).toContain('Stop this team link?')
+  expect(sheet.click('Stop the link')).toContain('Stopping…')
+  await vi.waitFor(() => expect(sheet.draw()).toContain('Your sign-in could not be checked, so this link was not stopped. Check the connection, then try again.'))
+  expect(sheet.button('Stop the link').disabled).toBe(false)
+  expect(request.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toEqual([])
+  expect(sheet.onClose).not.toHaveBeenCalled()
+})
+
+it('shows no stop error and sends no DELETE when the account switches while idToken is in flight', async () => {
+  const request = stubService(() => json(null))
+  let current: typeof who | null = who
+  let rejectToken!: (error: Error) => void
+  let resolveToken!: (token: string | null) => void
+  const idToken = vi.fn<() => Promise<string | null>>().mockResolvedValue('ana-token')
+  firebaseAuthIs({
+    ...originalAuth,
+    available: true,
+    current: () => current,
+    idToken,
+    whenChanged: (listener) => { listener(current); return () => {} },
+  })
+  const sheet = settings(row, owner)
+  sheet.draw()
+  await settle()
+
+  // Rejection path after account switch: no error shown to ben, and ana's button resets.
+  sheet.click('Stop sharing')
+  idToken.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectToken = reject }))
+  expect(sheet.click('Stop the link')).toContain('Stopping…')
+  current = { uid: 'ben', email: 'ben@work.example', hd: 'work.example' }
+  rejectToken(new Error('offline'))
+  await settle()
+  expect(sheet.draw()).not.toContain('Your sign-in could not be checked')
+  current = who
+  expect(sheet.draw()).not.toContain('Stopping…')
+  expect(sheet.button('Stop the link').disabled).toBe(false)
+  await settle()
+
+  // Resolution path after account switch: DELETE is never sent with ben's token, and ana's button resets.
+  idToken.mockImplementationOnce(() => new Promise((resolve) => { resolveToken = resolve }))
+  expect(sheet.click('Stop the link')).toContain('Stopping…')
+  current = { uid: 'ben', email: 'ben@work.example', hd: 'work.example' }
+  resolveToken('ben-token')
+  await settle()
+  current = who
+  expect(sheet.draw()).not.toContain('Stopping…')
+  expect(sheet.button('Stop the link').disabled).toBe(false)
+  expect(request.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toEqual([])
+  expect(sheet.onClose).not.toHaveBeenCalled()
+  await settle()
+
+  // Sign-out path while idToken is pending: reset Stopping… and ask to sign in instead of returning silently.
+  idToken.mockImplementationOnce(() => new Promise((resolve) => { resolveToken = resolve }))
+  expect(sheet.click('Stop the link')).toContain('Stopping…')
+  current = null
+  resolveToken(null)
+  await settle()
+  const afterSignOut = sheet.draw()
+  expect(afterSignOut).toContain('Sign in to stop this link.')
+  expect(afterSignOut).not.toContain('Stopping…')
+  expect(request.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toEqual([])
 })
 
 it('keeps the row expiry when the service refuses a request and shows the next link’s service expiry and version', async () => {
@@ -308,7 +378,7 @@ it('edits the owner’s defaults and recovers from channel add, test and removal
   expect(sheet.control('select', 'settings-days').value).toBe('')
   field('title').onChange({ target: { value: 'New title' } })
   sheet.control('select', 'settings-days').onChange({ target: { value: '365' } })
-  await vi.waitFor(() => expect(sheet.draw()).toContain('A hook that misses three times in a row is switched off.'))
+  await vi.waitFor(() => expect(sheet.draw()).toContain('Turned off after three missed updates. Remove and add a working URL again to turn it back on.'))
   expect(field('title').value).toBe('New title')
   expect(sheet.control('select', 'settings-days').value).toBe(365)
 

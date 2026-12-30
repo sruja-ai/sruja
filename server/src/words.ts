@@ -69,6 +69,22 @@ export function noticeLink(origin: string, name: string, landing?: Landing): str
   return `${base}&d=${encodeURIComponent(landing.diagram)}${landing.block !== undefined ? `&b=${encodeURIComponent(landing.block)}` : ''}`
 }
 
+/**
+ * The link a reviewer is told of: the exact version of one link instance, `#s=<id>&v=<version>&m=<linkMadeAt>`, in the same
+ * shape the app's own version links take, so what it opens is checked against the time the link was made before anything is imported.
+ */
+export function reviewNoticeLink(origin: string, name: string, version: number, linkMadeAt: string): string {
+  return `${origin}/#s=${encodeURIComponent(name)}&v=${version}&m=${encodeURIComponent(linkMadeAt)}`
+}
+
+/**
+ * What a reviewer is told of one version, wherever they are told: the version number and the link, and nothing else — no diagram
+ * data, note or address. Decisions are made in Sruja, never in reply to this.
+ */
+export function reviewNoticeMessage(version: number, link: string): string {
+  return `Please review version ${version} in Sruja: ${link}`
+}
+
 const LANDING_ID = /^[A-Za-z0-9_-]{1,100}$/
 
 /** Keeps only landings whose ids match plain diagram/block ids; anything else is dropped rather than failing publish. */

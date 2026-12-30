@@ -3,6 +3,7 @@ import type { Watching } from '../io/share.ts'
 import { createDiagramsState, useDiagrams } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { useWalkthrough } from '../state/walkthrough.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { installCatalog, resetCatalogs, translatorFor } from '../i18n/catalog.ts'
 import { useLocale } from '../i18n/localeStore.ts'
@@ -27,7 +28,7 @@ describe('what the More sheet offers', () => {
       'Describe a system',
       'Tidy diagram',
       'Compare designs',
-      'Architecture timeline',
+      'Version history',
       'Compare with what is deployed…',
       'System dossier',
       'Import from Backstage…',
@@ -52,14 +53,23 @@ describe('what the More sheet offers', () => {
   it('folds advanced tools and themes independently', () => {
     const sections = moreItems(everything)
 
-    expect(sections.map((section) => section.title)).toEqual(['File', 'Tools', 'Advanced tools', 'Learn', 'View', 'Language', undefined])
+    expect(sections.map((section) => section.title)).toEqual(['File', 'Tools', 'Advanced tools', 'Learn', 'Theme', 'Language', undefined])
     expect(labels([sections[0]!])).toEqual(['Download', 'Save to Google Drive…', 'Export'])
-    expect(labels([sections[1]!])).toEqual(['Describe a system', 'Tidy diagram', 'Compare designs', 'Architecture timeline'])
+    expect(labels([sections[1]!])).toEqual(['Describe a system', 'Tidy diagram', 'Compare designs', 'Version history'])
     expect(labels([sections[2]!])).toEqual(['Compare with what is deployed…', 'System dossier', 'Import from Backstage…', 'Check against a policy', 'Custom blocks'])
     expect(labels([sections[3]!])).toEqual(['Challenges', 'Walkthrough', 'Help and shortcuts'])
     expect(labels([sections[5]!])).toEqual(['English', 'Español'])
-    expect(sections.filter((section) => section.fold).map((section) => section.key)).toEqual(['advanced', 'view', 'language'])
+    expect(sections.filter((section) => section.fold).map((section) => section.key)).toEqual(['advanced', 'theme', 'language'])
     expect(sections[6]!.title).toBeUndefined()
+  })
+
+  it('has an account row last among what the bar has no room for, and opens it as a page', () => {
+    const account = { label: 'Sign in' }
+    expect(moreItems({ ...everything, account })[0]!.items).toEqual([{ label: 'Sign in', action: 'account' }])
+    expect(labels(moreItems({ ...everything, phone: true }))).not.toContain('Sign in')
+    expect(moreItems({ ...everything, phone: true, account })[0]!.items.at(-1)).toEqual({ label: 'Sign in', action: 'account' })
+    carryOut('account')
+    expect(useUi.getState().morePage).toBe('account')
   })
 
   it('leaves nothing out: every action of the sheet is still on it', () => {
@@ -267,10 +277,13 @@ describe('doing what a row of the More sheet says', () => {
 
   it('brings the walkthrough back, and closes the sheet so the offer and the diagram are in view', () => {
     useUi.setState({ tips: false, morePage: 'main' })
+    useWalkthrough.getState().end()
 
     carryOut(row('walkthrough').action)
 
     expect(useUi.getState()).toMatchObject({ tips: true, morePage: null })
+    // Asked for by name, so the bar offers over any diagram, not only over the sample.
+    expect(useWalkthrough.getState().askedFor).toBe(true)
   })
 
   it('downloads the open diagram as a file, and closes the sheet', () => {

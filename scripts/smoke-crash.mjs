@@ -11,6 +11,7 @@
  * Chromium unless `SMOKE_BROWSER` names another (`npx playwright install chromium`).
  */
 import assert from 'node:assert/strict'
+import { addCanvasBlock as addBlock } from './smoke-landing.mjs'
 import { execFile } from 'node:child_process'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -109,15 +110,6 @@ async function arrived(page, url) {
   }
   assert.equal(await nameOn(page), 'Orders', 'the page did not open on the seeded "Orders" diagram')
   return wrong
-}
-
-/** Adds one block of the named kind, by a click in the blocks panel. */
-const addBlock = async (page, label) => {
-  await page.locator('#canvas-add-button').click()
-  const search = page.locator('#quick-add-search')
-  await search.waitFor()
-  await search.fill(label)
-  await page.locator('#quick-add-list [role="option"]').filter({ hasText: label }).first().click()
 }
 
 // The engine the run speaks, and the name of it that every line of the summary says.

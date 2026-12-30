@@ -1,6 +1,7 @@
+import { currentAgentContext } from './currentAgentContext.ts'
 import { openProperties, showOnCanvas } from './findingActions.ts'
 import { BookOpen, ChevronDown, ChevronRight, Lightbulb, MessageCircleQuestionMark, RotateCcw, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { useReactFlow } from '@xyflow/react'
 import type { Comment } from '../model/types.ts'
 import type { TargetInputs } from '../packs/core/deployment.ts'
@@ -10,15 +11,32 @@ import { findingKey, type Finding } from '../rules/types.ts'
 import { blockingLabel, severityLabel } from '../rules/severity.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { AnswerForm } from './AnswerForm.tsx'
+import { answeredButBlocking } from './answerEffect.ts'
 import { CommentTime } from './CommentTime.tsx'
-import { TextAreaField, TextField } from './fields.tsx'
+import { TextField } from './fields.tsx'
 import { FindingInputsList } from './FindingInputsList.tsx'
 import { QuestionRecords } from './QuestionRecords.tsx'
 import { PolicyControl } from './PolicyControl.tsx'
 import { accountWords } from './reviewReturn.ts'
 import { CopyAgentContext } from './CopyAgentContext.tsx'
+import { lazyPart } from './lazyPart.ts'
+import type { LinkToFinding } from './useFindingLinks.ts'
 import type { ReturnAccount } from '../state/uiReview.ts'
 import './finding-details.css'
+
+// Fetched with the links it copies: a card draws it only where the version asks the finding, so the review of a diagram
+// that came from no link, or of one whose version says nothing, never loads it.
+const CopyFindingLink = lazyPart(() => import('./CopyFindingLink.tsx').then(({ CopyFindingLink }) => ({ default: CopyFindingLink })))
+
+/** The way to copy a link to one finding of the published version. Nothing stands in its place until it is there, nor where it could not be fetched: a row of actions has no room for the notice. */
+function FindingLink({ link, label, compact = false }: { link: string; label: string; compact?: boolean }) {
+  return (
+    <Suspense fallback={null}>
+      <CopyFindingLink link={link} label={label} compact={compact} renderUnavailable={() => null} />
+    </Suspense>
+  )
+}
 
 export function FindingCard({
   open,
@@ -37,6 +55,7 @@ export function FindingCard({
   answer,
   leave,
   account,
+  linkTo,
 }: {
   /** Whether the list of what it is about is open. */
   open: boolean
@@ -68,6 +87,8 @@ export function FindingCard({
   leave: (finding: Finding) => void
   /** What is said at the head of the card of what became of the question the review left from, where the review lands on this card. */
   account?: ReturnAccount
+  /** The link to one finding of the published version the diagram came from: given for a finding the version asks, null for one it does not. Left out where the diagram came from no team link. */
+  linkTo?: LinkToFinding
 }) {
   const flow = useReactFlow()
   const model = useDiagram((state) => state.model)
@@ -82,22 +103,15 @@ export function FindingCard({
   // A question asked of several things opens to list them. One put aside starts open, so each can be brought back.
   const several = question.findings.length > 1
   const shown = putAside || open
-  const { setDismissed, setDismissalNote, addComment, removeComment } = useDiagram.getState()
+  // The link to this finding of the published version: a card about several things offers it on each row instead, for a link names one.
+  const link = several ? null : linkTo?.(question.findings[0]!) ?? null
+  const stillBlocks = answeredButBlocking(question)
+  const { setDismissed, setDismissalNote, removeComment } = useDiagram.getState()
   const { toast } = useUi.getState()
-  // The words being written are kept in the review's store, by the key the comment would be kept under: in a phone window
-  // the review of a card's own press goes away while the words are still unsaid, and they are to come back with it, not
-  // to be lost without warning. They are given up when the answer is saved, or drawn back out of the form.
+  // The answer being written is kept in the review's store, so it survives the review closing on a phone and the form closing.
   const draft = useUi((state) => state.reviewDrafts[questionKey(question)])
   const answering = draft?.answering ?? false
-  const answerWords = draft?.words ?? ''
-  const remembered = useUi((state) => state.author)
-  const answerWho = draft?.who ?? remembered
-  const answerForm = useRef<HTMLDivElement>(null)
-  // Opening the form puts the focus in the answer, where the words go. It is done when the form opens and not on every draw, so
-  // the focus stays where the person carries it in the form: to their name, or to the button that saves.
-  useEffect(() => {
-    if (answering) answerForm.current?.querySelector('textarea')?.focus()
-  }, [answering])
+  const hasDraft = !answering && (draft?.words ?? '').trim() !== ''
   // The why and the suggestion of the question, opened on demand and put away again.
   const [localOpen, setLocalOpen] = useState(revealReason !== undefined)
   const whyOpen = reason?.open ?? localOpen
@@ -119,26 +133,9 @@ export function FindingCard({
   // about: the reason is read, and the properties are the next thing asked of. A question about several things is not
   // about the first of them, so there the ways wait in its why, one for each of them by name — the picked one among them
   // keeps its own way on the card, and the why offers the rest, so any of them is reached from here and not by a detour
-  // over the canvas.
-  const propertiesOf = picked ?? (!several && whyOpen ? question.findings[0] : undefined)
+  // over the canvas. An answer does not change the design, so the way to change it is also offered beside one.
+  const propertiesOf = picked ?? (!several && (whyOpen || (answering && !putAside) || answer) ? question.findings[0] : undefined)
   const whyOffers = several && whyOpen ? question.findings.filter((finding) => finding !== picked) : []
-  // The words go into the kept draft as they are written; drawing the form back out of the row gives them up.
-  const writeDraft = (words: string, who: string, open: boolean) =>
-    useUi.getState().setReviewDraft(questionKey(question), open || words !== '' || who !== '' ? { words, who, answering: open } : undefined)
-
-  // The words answer the question: they are kept as a comment pinned to it, so the question leaves
-  // the open ones, sits under Answered, and its answer goes with the file, the design notes, the map
-  // and the block's own panel. An answer belongs to the question, however the card came out.
-  const saveAnswer = () => {
-    // Read from the fields: they update the draft on blur, and a tap in Firefox does not blur them before the click.
-    const said = (answerForm.current?.querySelector('textarea')?.value ?? answerWords).trim()
-    const who = (answerForm.current?.querySelector('input')?.value ?? answerWho).trim()
-    if (said === '') return
-    addComment(questionKey(question), who === '' ? 'Someone' : who, said)
-    useUi.getState().setAuthor(who)
-    useUi.getState().setReviewDraft(questionKey(question), undefined)
-  }
-
   // Putting the whole question aside is one step, so one undo brings the whole of it back.
   const putAsideAll = () => {
     setDismissed(keys, true)
@@ -160,11 +157,15 @@ export function FindingCard({
       >
         <span className="finding__top">
           <span className="finding__severity">{severityLabel(question.severity)}</span>
-          <span className="finding__target">
-            {pack ? <span className="finding__block">{about}</span> : about}
-            {pack && <span className="finding__pack"> · {pack}</span>}
+          {/* What it is about, and the chevron of a card that opens, are one part: beside the severity where they fit on
+              its line, and under it where they do not, never squeezed into the corner beside it. */}
+          <span className="finding__subject">
+            <span className="finding__target">
+              {pack ? <span className="finding__block">{about}</span> : about}
+              {pack && <span className="finding__pack"> · {pack}</span>}
+            </span>
+            {several && (shown ? <ChevronDown size={14} className="finding__chevron" aria-hidden="true" /> : <ChevronRight size={14} className="finding__chevron" aria-hidden="true" />)}
           </span>
-          {several && (shown ? <ChevronDown size={14} className="finding__chevron" aria-hidden="true" /> : <ChevronRight size={14} className="finding__chevron" aria-hidden="true" />)}
         </span>
         <span className="finding__kind" title={label}>{impact}</span>
         <span className="finding__question">{question.question}</span>
@@ -188,10 +189,12 @@ export function FindingCard({
         </button>
         {!answer && (
           <div className="finding__actions">
+            {link !== null && <FindingLink link={link} label="Copy link to this finding" />}
             <CopyAgentContext
+              words="Copy context"
               gather={async () => {
-                const { questionAgentContext } = await import('../io/agentContext.ts')
-                return questionAgentContext(model, packs, question)
+                const current = await currentAgentContext(model)
+                return current ? current.context.questionAgentContext(model, packs, question, current.above) : null
               }}
             />
             {putAside ? (
@@ -210,17 +213,18 @@ export function FindingCard({
                 <button
                   type="button"
                   className="finding__action finding__action--answer"
-                  aria-label={several ? 'Answer these with a comment' : 'Answer with a comment'}
-                  title="Answer"
+                  aria-label={hasDraft ? 'Continue your answer' : several ? 'Answer these with a comment' : 'Answer with a comment'}
+                  title={hasDraft ? 'Continue answer' : 'Answer'}
                   aria-expanded={answering}
                   onClick={() => {
-                    // Drawing the form back out of the row gives the words up: nothing is left half-kept without the form.
-                    if (answering) useUi.getState().setReviewDraft(questionKey(question), undefined)
-                    else writeDraft(answerWords, answerWho, true)
+                    // Closing the form keeps the words. Only Cancel gives them up.
+                    const kept = useUi.getState().reviewDrafts[questionKey(question)]
+                    const { author, setReviewDraft } = useUi.getState()
+                    setReviewDraft(questionKey(question), { words: kept?.words ?? '', who: kept?.who ?? author, answering: !answering })
                   }}
                 >
                   <MessageCircleQuestionMark size={14} aria-hidden="true" />
-                  Answer
+                  {hasDraft ? 'Continue answer' : 'Answer'}
                 </button>
                 <button
                   type="button"
@@ -239,15 +243,7 @@ export function FindingCard({
       </div>
       {/* The answer is written where Answer stands: the form opens under the row, and the why and what else the card
           holds follow it. */}
-      {!answer && answering && !putAside && (
-        <div className="finding__answer-form" ref={answerForm}>
-          <TextAreaField label="The answer" value={answerWords} placeholder="The decision, for the design notes" onChange={(said) => writeDraft(said, answerWho, true)} />
-          <TextField label="Your name" value={answerWho} placeholder="Who is answering" onChange={(said) => writeDraft(answerWords, said, true)} />
-          <button type="button" className="link-button" onClick={saveAnswer}>
-            Save answer
-          </button>
-        </div>
-      )}
+      {!answer && answering && !putAside && <AnswerForm question={question} />}
       {whyOpen && (
         <div className="finding__details">
           <span className="finding__kind-detail">{label}</span>
@@ -278,7 +274,7 @@ export function FindingCard({
         </div>
       )}
       <QuestionRecords question={question} />
-      {several && shown && <QuestionTargets question={question} nameOf={nameOf} putAside={putAside} marked={marked ? markedRow : undefined} leave={leave} />}
+      {several && shown && <QuestionTargets question={question} nameOf={nameOf} putAside={putAside} marked={marked ? markedRow : undefined} leave={leave} linkTo={linkTo} />}
       {putAside && (
         <TextField
           label="Why was this put aside?"
@@ -302,23 +298,26 @@ export function FindingCard({
       )}
       {answer && (
         <div className="finding__answer">
+          {stillBlocks !== null && <p className="finding__answer-blocks">{stillBlocks}</p>}
           <p className="finding__answer-words">{answer.text}</p>
           <span className="comments__meta">
             <span className="comments__author">{answer.author}</span>
             <CommentTime at={answer.at} />
           </span>
-          <button type="button" className="link-button" onClick={() => removeComment(answer.id)}>
-            Take the answer away
-          </button>
-          {!several && question.findings[0] !== undefined && (
-            <button
-              type="button"
-              className="link-button"
-              onClick={() => useDiagram.getState().addDecision(question.findings[0]!.targetId, { statement: answer.text, context: question.question })}
-            >
-              Keep this answer as a decision
+          <div className="finding__answer-actions">
+            <button type="button" className="link-button" onClick={() => removeComment(answer.id)}>
+              Take the answer away
             </button>
-          )}
+            {!several && question.findings[0] !== undefined && (
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => useDiagram.getState().addDecision(question.findings[0]!.targetId, { statement: answer.text, context: question.question })}
+              >
+                Keep this answer as a decision
+              </button>
+            )}
+          </div>
         </div>
       )}
     </li>
@@ -334,7 +333,7 @@ export function AccountStatus({ account }: { account: ReturnAccount }) {
  * The things a question is about when there are several: each by name, to be chosen on the canvas,
  * and each with its own way to be put aside, or brought back.
  */
-export function QuestionTargets({ question, nameOf, putAside, marked, leave }: { question: Question; nameOf: (id: string) => string; putAside: boolean; marked?: string; leave: (finding: Finding) => void }) {
+export function QuestionTargets({ question, nameOf, putAside, marked, leave, linkTo }: { question: Question; nameOf: (id: string) => string; putAside: boolean; marked?: string; leave: (finding: Finding) => void; linkTo?: LinkToFinding }) {
   const flow = useReactFlow()
   const model = useDiagram((state) => state.model)
   const { setDismissed } = useDiagram.getState()
@@ -345,6 +344,7 @@ export function QuestionTargets({ question, nameOf, putAside, marked, leave }: {
       {question.findings.map((finding) => {
         const name = nameOf(finding.targetId)
         const key = findingKey(finding)
+        const link = linkTo?.(finding) ?? null
         return (
           <li key={finding.targetId} className={marked === finding.targetId ? 'finding__target-row is-marked' : 'finding__target-row'}>
             <button
@@ -355,6 +355,7 @@ export function QuestionTargets({ question, nameOf, putAside, marked, leave }: {
             >
               {name}
             </button>
+            {link !== null && <FindingLink link={link} label={`Copy link to the question about ${name}`} compact />}
             {putAside ? (
               <button
                 type="button"

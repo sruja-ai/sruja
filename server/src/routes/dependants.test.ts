@@ -4,7 +4,7 @@ import { aFakeDb } from '../../test/shareDb.ts'
 import type { Who } from '../http.ts'
 import { answer } from '../service.ts'
 import type { Env } from '../service.ts'
-import type { ShareDoc } from '../shareDb.ts'
+import type { ShareDoc, ShareProjection } from '../shareDb.ts'
 import { shareRecords } from '../shareRecords.ts'
 
 const NOW = Date.UTC(2026, 11, 20)
@@ -225,13 +225,36 @@ describe('a link that ends', () => {
   })
 
   it('never hides a live one, however many ended before it', async () => {
-    const { add, titles, wait } = world()
+    const db = aFakeDb()
+    const { add, titles, wait } = world(db)
+    const asked: [string, string, unknown][] = []
+    const collection = db.collection.bind(db)
+    db.collection = (name) => {
+      const base = collection(name)
+      if (name !== 'shares') return base
+      const select = base.select.bind(base)
+      return {
+        ...base,
+        select: (...fields: string[]) => {
+          const wrap = (query: ShareProjection): ShareProjection => ({
+            get: () => query.get(),
+            where: (field, op, value) => {
+              if (field === 'expiresAt') asked.push([field, op, value])
+              return wrap(query.where(field, op, value))
+            },
+          })
+          return wrap(select(...fields))
+        },
+      }
+    }
     for (let n = 1; n <= 200; n += 1) await add(ana, n, [TARGET])
     wait(31)
     await add(ana, TARGET)
     // The system asked about takes one of the 200 places in the directory.
     for (let n = 301; n < 500; n += 1) await add(ana, n, [TARGET])
     expect(await titles(ben)).toHaveLength(199)
+    // The expired ones are left out by the query itself, not fetched and dropped afterwards.
+    expect(asked).toEqual([['expiresAt', '>', new Date(NOW + 31 * DAY)]])
   })
 })
 

@@ -1,6 +1,6 @@
 import { PERSONAL_LINK_LIMIT, VERSION_HEADER, SHARE_MAX_BYTES } from '../../../src/io/shareProtocol.ts'
 import type { Audience } from '../../../src/io/linkAccess.ts'
-import { DAY, counted, readToLimit, reply, type Allowed, type Who } from '../http.ts'
+import { DAY, counted, isPersonalAccount, readToLimit, reply, type Allowed, type Who } from '../http.ts'
 import { hookHostOk, hookMessage, hostOf, landingOf, noticeLink } from '../words.ts'
 import type { Landing, LinkIdentity, OwnerWrite, ShareRecord, TeamPublish } from '../records.ts'
 import type { Env } from '../service.ts'
@@ -52,11 +52,12 @@ export async function admitWithoutTelling(request: Request, env: Env, record: Sh
 
 /** Like `admitTeammate`, but requires the caller to be the link's owner. */
 export async function admitOwner(request: Request, env: Env, record: ShareRecord | null, expired: boolean, at: number, allowed: Allowed): Promise<TeamAccess> {
-  if (!record) return reply(404, allowed, { error: 'none' })
-  if (expired) return reply(404, allowed, { error: 'none' })
+  if (!record || expired) return reply(404, allowed, { error: 'none' })
   const who = await signInForTeam(request, env, at)
   if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
   if (who.uid !== record.ownerUid) return reply(403, allowed, { error: 'word' })
+  // One Firebase user can hold both sign-ins. A Workspace link is still managed only through Google.
+  if (!record.personalTeam && who.signInProvider !== 'google.com') return reply(403, allowed, { error: 'team' })
   return { record, who }
 }
 
@@ -100,7 +101,6 @@ export async function teamOneVersion(request: Request, env: Env, name: string, o
   if (access instanceof Response) return access
   if (old > (access.record.version ?? 1)) return reply(404, allowed, { error: 'none' })
   const published = (await env.RECORDS!.versions(name, access.record)).find((version) => version.n === old)
-  // A version number the service never stored is answered as missing, like the link itself.
   if (!published) return reply(404, allowed, { error: 'none' })
   let diagram: unknown = null
   try {
@@ -111,6 +111,7 @@ export async function teamOneVersion(request: Request, env: Env, name: string, o
   return reply(200, allowed, {
     diagram,
     version: published.n,
+    linkMadeAt: access.record.createdAt.toISOString(),
     note: published.note,
     publishedAt: published.publishedAt.toISOString(),
     publishedBy: published.publishedBy,
@@ -266,7 +267,7 @@ export async function putTeam(
   const who = await signInForTeam(request, env, at)
   if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
   const personal = existing ? existing.personalTeam === true : !who.hd
-  if (personal && !existing && !(who.personalGoogle && verifiedPerson(who).email && signInIsFresh(who, at))) return reply(403, allowed, { error: 'team' })
+  if (personal && !existing && !(isPersonalAccount(who) && verifiedPerson(who).email && signInIsFresh(who, at))) return reply(403, allowed, { error: 'team' })
   if (existing && existing.mode === 'team' && !mayPublish(existing, who.uid, new Date(at))) return reply(403, allowed, { error: 'word' })
   if (existing && existing.mode !== 'team') return reply(400, allowed, { error: 'word' })
   // The link keeps its history, watchers and channels, and all of them belong to the Workspace it was made in. An owner

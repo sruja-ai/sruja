@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
 import { scanAccess, type ReviewedLink } from '../io/scanAccess.ts'
 import type { MyShare } from '../io/share.ts'
 
@@ -13,7 +13,7 @@ function assignment({ roles, versions }: ReviewedLink) {
   ].filter(Boolean).join(' · ')
 }
 
-export function AccessReview({ uid, settings }: { uid: string; settings: (link: MyShare) => void }) {
+export function AccessReview({ owner, settings }: { owner: string | null; settings: (link: MyShare) => void }) {
   const [includeReviews, setIncludeReviews] = useState(false)
   const [email, setEmail] = useState('')
   const [rows, setRows] = useState<ReviewedLink[] | null>(null)
@@ -31,7 +31,7 @@ export function AccessReview({ uid, settings }: { uid: string; settings: (link: 
   async function check() {
     reset()
     const run = generation.current
-    const current = () => run === generation.current && firebaseAuth().current()?.uid === uid
+    const current = () => run === generation.current && ownerOf(firebaseAuth().current()) === owner
     setBusy(true)
     setStatus('Looking up your team links…')
     try {

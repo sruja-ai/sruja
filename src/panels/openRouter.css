@@ -1,0 +1,56 @@
+.open-router {
+  font-size: var(--text-l);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+}
+
+.open-router p {
+  margin: 0;
+}
+
+.open-router__account {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.open-router a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.open-router pre {
+  background: var(--panel-quiet);
+  border-radius: var(--radius-s);
+  padding: var(--space-8);
+  margin: var(--space-6) 0 0;
+  max-height: 16dvh;
+  overflow: auto;
+  font-size: var(--text-m);
+}
+
+.open-router pre,
+.open-router__answer {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.open-router textarea {
+  resize: vertical;
+  min-height: 4.5em;
+}
+
+.open-router [role='status']:empty {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .open-router .text-input {
+    font-size: 16px;
+  }
+
+  .open-router .button {
+    min-height: var(--space-44);
+  }
+}

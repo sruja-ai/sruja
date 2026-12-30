@@ -2,8 +2,9 @@
 // the server cannot claim a version the package has already left behind.
 import pkg from '../../../package.json' with { type: 'json' }
 import { isRecord } from '../../../src/model/guards.ts'
+import { projectTools } from './projectContext.ts'
 import { TOOLS } from './contract.ts'
-import { LINK_TOOLS, callLinkTool } from './linkTools.ts'
+import { callLinkTool, linkToolsFor } from './linkTools.ts'
 import { callTool } from './tools.ts'
 import type { McpContext } from './tools.ts'
 
@@ -38,13 +39,13 @@ async function dispatch(method: string, params: unknown, context: McpContext): P
     case 'ping':
       return {}
     case 'tools/list':
-      return { tools: context.link === undefined ? TOOLS : [...TOOLS, ...LINK_TOOLS] }
+      return { tools: [...projectTools(context), ...TOOLS, ...linkToolsFor(context)] }
     case 'tools/call': {
       const name = isRecord(params) && typeof params.name === 'string' ? params.name : ''
       if (name === '') throw new RpcError(-32602, 'Invalid params: a tool call needs a name')
-      // The link's tools exist only while the link is on; without it, their names are unknown, as they always were.
-      const linked = context.link !== undefined && LINK_TOOLS.some((tool) => tool.name === name)
-      if (!linked && !TOOLS.some((tool) => tool.name === name)) throw new RpcError(-32602, `Invalid params: there is no tool named "${name}"`)
+      // The link's tools exist only where a link is on or can be opened. Elsewhere their names are unknown.
+      const linked = linkToolsFor(context).some((tool) => tool.name === name)
+      if (!linked && ![...projectTools(context), ...TOOLS].some((tool) => tool.name === name)) throw new RpcError(-32602, `Invalid params: there is no tool named "${name}"`)
       const args = isRecord(params) && isRecord(params.arguments) ? params.arguments : {}
       return linked ? await callLinkTool(name, args, context) : await callTool(name, args, context)
     }

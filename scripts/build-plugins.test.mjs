@@ -5,7 +5,8 @@ import { delimiter, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { buildPlugins, bundledPackages, readEnginesNode } from './build-plugins.mjs'
+import { bundledPackages } from './bundle-cli.mjs'
+import { buildPlugins, readEnginesNode } from './build-plugins.mjs'
 import pkg from '../package.json' with { type: 'json' }
 
 const run = promisify(execFile)

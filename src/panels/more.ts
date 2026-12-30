@@ -5,6 +5,7 @@ import { LOCALES, type Locale } from '../i18n/locales.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import type { Theme, UiState } from '../state/ui.ts'
 import { useUi } from '../state/ui.ts'
+import { useWalkthrough } from '../state/walkthrough.ts'
 
 /*
  * What the More sheet offers, worked out from what is on screen. It is plain data, like the menu of a right click on
@@ -33,6 +34,7 @@ export type MoreAction =
   | 'share'
   | 'publish'
   | 'edit-mode'
+  | 'account'
   | 'toggle-bands'
   | 'toggle-blocks-panel'
   | 'toggle-review-panel'
@@ -93,6 +95,8 @@ export type MoreView = {
   discussion?: boolean
   /** The open diagram came from a team link, whose versions can be reviewed. */
   versionReview?: boolean
+  /** What the account row says, where the bar has no room for the account button. */
+  account?: { label: string; hint?: string }
   /** The active interface language. */
   locale?: Locale
 }
@@ -127,11 +131,12 @@ export function moreItems(view: MoreView, t: Translate): MoreSection[] {
     ? { label: 'Save', action: 'download', shortcut: `${CMD}+S`, hint: `To "${view.file.name}" on ${view.file.label}` }
     : { label: 'Download', action: 'download', shortcut: `${CMD}+S`, hint: 'The diagram as a file' }
 
-  const phoneItems: MoreItem[] = [
-    ...(view.sharing ? [view.publishOffer
+  const offTheBar: MoreItem[] = [
+    ...(view.phone && view.sharing ? [view.publishOffer
       ? { label: 'Publish', action: 'publish' as const }
       : { label: 'Share', action: 'share' as const }] : []),
-    ...(!view.overviewOpen ? [{ label: view.viewOnly ? 'Edit diagram' : 'View only', action: 'edit-mode' as const }] : []),
+    ...(view.phone && !view.overviewOpen ? [{ label: view.viewOnly ? 'Edit diagram' : 'View only', action: 'edit-mode' as const }] : []),
+    ...(view.account ? [{ ...view.account, action: 'account' as const }] : []),
   ]
 
   // Keep advanced tools and themes folded until requested. Starting and opening are the Library's,
@@ -141,7 +146,7 @@ export function moreItems(view: MoreView, t: Translate): MoreSection[] {
   return [
     // On a phone the bar has no room to name Share, and Publish has no other opener, so Share/Publish stays
     // in this sheet on both Diagram and Overview. The switch between looking and drawing belongs only to the drawing.
-    ...(view.phone && phoneItems.length > 0 ? [{ key: 'phone', items: phoneItems }] : []),
+    ...(offTheBar.length > 0 ? [{ key: 'phone', items: offTheBar }] : []),
     {
       key: 'file',
       title: 'File',
@@ -161,7 +166,7 @@ export function moreItems(view: MoreView, t: Translate): MoreSection[] {
         // Tidying lays out the drawing, which is not on show under the overview.
         ...(view.overviewOpen ? [] : [{ label: 'Tidy diagram', action: 'tidy' as const, hint: 'Lay it out left to right, along its connections' }]),
         { label: 'Compare designs', action: 'compare', hint: 'What a change settles, keeps and adds' },
-        { label: 'Architecture timeline', action: 'timeline', hint: 'Dated revisions and changes over time' },
+        { label: 'Version history', action: 'timeline', hint: 'Save, compare and restore versions' },
         ...(view.discussion ? [{ label: 'Team discussion', action: 'discussion' as const, hint: 'What the readers of its team link ask and answer' }] : []),
         ...(view.versionReview ? [{ label: 'Version review', action: 'version-review' as const, hint: 'Which version of its team link is approved, and by whom' }] : []),
       ],
@@ -188,8 +193,8 @@ export function moreItems(view: MoreView, t: Translate): MoreSection[] {
       ],
     },
     {
-      key: 'view',
-      title: 'View',
+      key: 'theme',
+      title: 'Theme',
       // One row that opens its four choices where it stands, so the menu is short.
       fold: true,
       choices: true,
@@ -239,8 +244,8 @@ export function carryOut(action: MoreAction): void {
     ui.setMorePage('file-links')
     return
   }
-  if (action === 'challenges') {
-    ui.setMorePage('challenges')
+  if (action === 'challenges' || action === 'account') {
+    ui.setMorePage(action)
     return
   }
   const openSheet = SHEETS[action]
@@ -255,9 +260,11 @@ export function carryOut(action: MoreAction): void {
     ui.setMorePage('shortcuts')
     return
   }
-  // The walkthrough's offer comes back, even where it was put away: the row is the way to find it again.
+  // The walkthrough's offer comes back, even where it was put away: the row is the way to find it again. Asked for by name,
+  // the offer stands over any diagram, not only over a sample (panels/WalkthroughBar.tsx), until it is put away or taken.
   if (action === 'walkthrough') {
     ui.setTips(true)
+    useWalkthrough.getState().ask()
     ui.setMorePage(null)
     return
   }

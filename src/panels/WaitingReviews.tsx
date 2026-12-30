@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { WaitingReview } from '../io/linkReview.ts'
 import { CommentTime } from './CommentTime.tsx'
-import { SignInWithGoogle } from './MyLinks.tsx'
+import { SignInButtons } from './SignInButtons.tsx'
 import { useWaitingReviews } from './useLinkReview.ts'
 import { openWaitingReview } from './versionReviewOpen.ts'
 import { queueRefusalWords } from './versionReviewWords.ts'
@@ -20,7 +20,7 @@ export function WaitingReviews() {
       <p className={refusal === null ? 'share__note' : 'share__note is-warning'} role="status">
         {refusal !== null ? queueRefusalWords(refusal) : heard === null ? 'Looking…' : heard.waiting.length === 0 ? 'No version waits for your review.' : ''}
       </p>
-      {refusal === 'word' ? <SignInWithGoogle then={refresh} /> : refusal !== null && <button type="button" className="button" onClick={refresh}>Try again</button>}
+      {refusal === 'word' ? <SignInButtons then={refresh} /> : refusal !== null && <button type="button" className="button" onClick={refresh}>Try again</button>}
       {heard !== null && heard.waiting.length > 0 && (
         <ul className="share__list">
           {heard.waiting.map((one) => (

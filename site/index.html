@@ -3,8 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Sruja: see how your software works and spot the risks early</title>
-    <meta name="description" content="Draw how your software works, get the questions a careful reviewer would ask, and agree on changes with your whole team. Free and open source." />
+    <title>Software Architecture Diagram &amp; Design Review Tool | Sruja</title>
+    <meta name="description" content="Draw or import a software architecture diagram and review failure risks, retries and dependencies in your browser. Free and open source. No sign-up required." />
     <link rel="canonical" href="https://sruja.ai/" />
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -12,8 +12,8 @@
     <meta name="theme-color" content="#4F46E5" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://sruja.ai/" />
-    <meta property="og:title" content="Sruja: see how your software works and spot the risks early" />
-    <meta property="og:description" content="Draw how your software works, get the questions a careful reviewer would ask, and agree on changes with your whole team." />
+    <meta property="og:title" content="Software Architecture Diagram &amp; Design Review Tool | Sruja" />
+    <meta property="og:description" content="Draw or import a software architecture diagram and review failure risks with your team." />
     <meta property="og:image" content="https://sruja.ai/og-image.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -21,133 +21,204 @@
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preload" href="/fonts/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/home.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          { "@type": "Organization", "@id": "https://sruja.ai/#organization", "name": "Sruja", "url": "https://sruja.ai/", "sameAs": "https://github.com/sruja-ai" },
+          { "@type": "WebSite", "name": "Sruja", "url": "https://sruja.ai/", "publisher": { "@id": "https://sruja.ai/#organization" } },
+          {
+            "@type": "SoftwareApplication", "name": "Sruja", "url": "https://app.sruja.ai/",
+            "applicationCategory": "DeveloperApplication", "operatingSystem": "Web browser",
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+          }
+        ]
+      }
+    </script>
     <script src="/home.js" defer></script>
+    <!-- Cookieless counts of page views, served by Umami. The query and the fragment are left out of what is sent,
+         and the privacy page describes what is recorded. The domain list keeps pages of other sites from sending
+         junk to these numbers. -->
+    <script
+      defer
+      src="https://cloud.umami.is/script.js"
+      data-website-id="21412c6d-e3a3-4c99-b254-11083611381c"
+      data-domains="sruja.ai,www.sruja.ai,app.sruja.ai"
+      data-exclude-search="true"
+      data-exclude-hash="true"
+    ></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
-    <header class="bar">
+    <header class="bar bar--home">
       <a class="bar__logo" href="/"><img src="/images/sruja-logo.svg" alt="Sruja" width="106" height="40" /></a>
       <nav aria-label="Main">
-        <a class="bar__link" href="https://github.com/sruja-ai/sruja/blob/main/docs/README.md">Docs</a>
-        <a class="bar__link" href="https://github.com/sruja-ai/sruja">GitHub</a>
+        <a class="bar__link" href="/features/">Features</a>
+        <a class="bar__link" href="/examples/">Examples</a>
+        <a class="bar__link bar__checklist" href="/system-design-review-checklist/">Checklist</a>
+        <a class="bar__link" href="/docs/">Docs</a>
         <a class="button button--small" href="https://app.sruja.ai/">Open Sruja</a>
       </nav>
     </header>
 
     <main id="main" tabindex="-1">
-      <section class="hero">
-        <h1>See how your software works. Spot the risks before they ship.</h1>
-        <div class="hero__side">
-          <p>
-            Draw your system as blocks and connections. Sruja asks the questions a careful reviewer would, and your whole
-            team can follow the answers.
-          </p>
+      <section class="hero product" aria-labelledby="product-title">
+        <div class="intro">
+          <h1 id="product-title">Map your system. <span class="hero-accent">Spot risks early.</span></h1>
+          <p>Draw or import a software architecture diagram. Sruja follows the connections and shows where a failure could spread before you build.</p>
           <div class="actions">
-            <a class="button" href="https://app.sruja.ai/?example=orders">Try an example</a>
-            <a class="button button--quiet" href="https://app.sruja.ai/">Draw your own</a>
+            <a class="button" href="https://app.sruja.ai/?example=shared-document&amp;review=1">Try the example</a>
+            <a class="button button--quiet" href="https://app.sruja.ai/">Open Sruja</a>
           </div>
-          <p class="note">Free and open source. No account needed to draw.</p>
+          <p class="note">Free and open source. Start without signing in.</p>
+          <p class="proof"><a class="proof__stars" href="https://github.com/sruja-ai/sruja/stargazers">★ <span id="github-stars">Star</span> on GitHub</a><span aria-hidden="true"> · </span><a href="https://github.com/sruja-ai/sruja">MIT or Apache-2.0</a></p>
         </div>
-      </section>
-
-      <section class="demo" aria-labelledby="demo-title">
-        <div class="demo__words">
-          <h2 id="demo-title">One order. <span id="attempts-words">Nine</span> payment attempts.</h2>
-          <p>
-            A customer clicks Buy and the payment reply gets lost. Checkout tries again, and so does Orders, so the
-            retries multiply. Turn one of them off.
-          </p>
-        </div>
-
-        <div class="flow">
-          <div class="block"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h18M5 4h14l2 5v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9z" /></svg><b>Checkout</b><span>starts the order</span></div>
-          <div class="wire"><span class="wire__label">2 retries</span></div>
-          <div class="block"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" /></svg><b>Orders</b><span>asks for the money</span></div>
-          <div class="wire" id="retry-wire">
-            <button class="switch" id="retry" type="button" role="switch" aria-checked="true" aria-describedby="demo-result">
-              <span class="switch__track" aria-hidden="true"></span><span>Retries <span id="retry-state">on</span></span>
-            </button>
+        <section class="preview" aria-labelledby="preview-title">
+          <h2 id="preview-title">How a shared document works</h2>
+          <div class="map">
+            <svg viewBox="0 0 480 200" role="img" aria-label="The gateway sends each edit to a session server. The server writes to the operations log and publishes a change event.">
+              <defs>
+                <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 8 4 0 8Z" fill="context-stroke"/></marker>
+              </defs>
+              <g class="routes">
+                <path d="M116 100H164"/>
+                <path class="out" d="M300 100H321Q331 100 331 90V55Q331 45 341 45H359"/>
+                <path class="out event-route" d="M300 100H321Q331 100 331 110V145Q331 155 341 155H359"/>
+              </g>
+              <g transform="translate(4 64)">
+                <rect width="112" height="72" rx="11"/>
+                <path class="symbol" d="M44 21h24m-5-5 5 5-5 5m5 4H44l5-5m-5 5 5 5"/>
+                <text x="56" y="55">Gateway</text>
+              </g>
+              <g transform="translate(166 64)" class="session">
+                <rect width="134" height="72" rx="11"/>
+                <path class="symbol" d="M55 13h24v10H55zM55 27h24v10H55zM59 18h2m-2 14h2"/>
+                <text x="67" y="55">Session server</text>
+              </g>
+              <g transform="translate(361 9)" class="output edit-log">
+                <rect width="115" height="72" rx="11"/>
+                <path class="symbol" d="M47 17a11 4 0 1 0 22 0 11 4 0 1 0-22 0v16a11 4 0 0 0 22 0V17m-22 8a11 4 0 0 0 22 0"/>
+                <text x="57.5" y="55">Edit log</text>
+              </g>
+              <g transform="translate(361 119)" class="output">
+                <rect width="115" height="72" rx="11"/>
+                <path class="symbol" d="M45 17h6v16h-6zM55 17h6v16h-6zM65 17h6v16h-6z"/>
+                <text x="57.5" y="55">Events</text>
+              </g>
+            </svg>
           </div>
-          <div class="block block--pay"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM3 10h18M7 15h3" /></svg><b>Payments</b><span>called up to <span id="attempts-count">9</span> times</span>
-            <div class="tally" id="tally" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="review-story">
+            <div role="group" aria-label="Example story steps" hidden>
+              <button type="button" aria-controls="edit" aria-pressed="true">You type</button>
+              <button type="button" aria-controls="slow-log" aria-pressed="false">Save stalls</button>
+              <button type="button" aria-controls="lost-event" aria-pressed="false">Update lost</button>
+            </div>
+            <div aria-live="polite">
+              <p id="edit"><strong>Two people are editing the same document.</strong> When you type, the server saves your change and sends an event so others can see it.</p>
+              <p id="slow-log"><strong>What if the edit log stops responding?</strong> The server could wait forever. A timeout lets it stop waiting and tell you the save is uncertain.</p>
+              <p id="lost-event"><strong>You saved the edit. Did anyone else see it?</strong> The edit reached the log, but the event never arrived. How will the other person catch up?</p>
+            </div>
+            <a class="textlink" href="https://app.sruja.ai/?example=shared-document&amp;review=1">Open this diagram in Sruja</a>
           </div>
-        </div>
-
-        <div class="question" id="question">
-          <p class="question__state"><span id="question-tag">Question from Sruja</span></p>
-          <p class="question__ask" id="question-ask">What happens when retries stack on retries?</p>
-          <p id="demo-result" aria-live="polite">Checkout makes up to 3 attempts, and Orders makes up to 3 for each one. One click can reach Payments 9 times.</p>
-        </div>
+        </section>
       </section>
 
-      <section class="show">
-        <div class="show__words">
-          <h2>The review happens while you draw</h2>
-          <p>
-            Every block and connection has a type and settings, so Sruja can ask what happens when one of them breaks.
-            Each question points to the exact place, says why it matters and suggests a fix.
-          </p>
-        </div>
-        <img src="/images/review.webp" width="1920" height="1200" alt="An orders system drawn in Sruja. The review panel lists nine questions, starting with: What happens when the downstream hangs?" />
-      </section>
-
-      <section class="team">
-        <div class="team__words">
-          <h2>One picture everyone can follow</h2>
-          <p>
-            The same system opens as a plain overview: who uses it, what it relies on and how people move through it.
-            Product managers, clinicians, researchers and field staff can read it without knowing the code.
-          </p>
-          <ul>
-            <li><b>Share a link</b> to an encrypted copy that anyone can open.</li>
-            <li><b>Publish to your team</b> and keep a history of versions.</li>
-            <li><b>See what changed</b> between two versions, block by block.</li>
-          </ul>
-          <a class="button button--light" href="https://app.sruja.ai/?example=hospital-appointments">Open the hospital example</a>
-        </div>
-        <img src="/images/overview.webp" width="1920" height="1200" loading="lazy" alt="The overview of a hospital appointments system, showing patients and staff who use it and the services it relies on." />
-      </section>
-
-      <section class="tools">
+      <section class="tools" aria-labelledby="tools-title">
+        <h2 id="tools-title">Start with one connection.</h2>
         <div class="tools__words">
-          <h2>The same review, inside your tools</h2>
-          <p>
-            Sruja is also an engine. It runs without a browser, so the question you settled in a meeting stays settled in
-            the next pull request.
-          </p>
-          <dl>
-            <div><dt>In CI</dt><dd>Stop a change that brings a proven problem back.</dd></div>
-            <div><dt>With coding agents</dt><dd>Give them your architecture and its review over MCP.</dd></div>
-            <div><dt>From what you have</dt><dd>Import Mermaid, Docker Compose, Kubernetes manifests or Terraform’s JSON output.</dd></div>
-          </dl>
-          <a class="textlink" href="https://github.com/sruja-ai/sruja/blob/main/docs/cli.md">Read the CLI and MCP guide</a>
+          <p>Pick a request your system handles every day. Draw the service that receives it and the database it reads. Connect them, then open <strong>Review</strong>, the panel that turns your connections into the questions worth answering.</p>
+          <p>“What happens if the database stops responding?” You have already met that one — press <strong>Save stalls</strong> in the example above and watch it light up the exact nodes it is about. Review asks questions like it about the connections you draw, so the answer gets decided before the outage, not during it.</p>
+          <div class="panel-demo" role="group" aria-label="The Review panel, with the example's own review of the diagram above">
+            <div class="panel-demo__head"><b>Review</b><span>3 questions about this example</span></div>
+            <article class="finding finding--warn">
+              <span class="finding__severity">Consider</span>
+              <p class="finding__question">What happens when the downstream hangs?</p>
+              <p class="finding__why">No timeout has been chosen for this call yet. Until one is, it waits as long as the downstream takes.</p>
+              <span class="finding__target">Session server → Edit log</span>
+            </article>
+            <article class="finding finding--warn">
+              <span class="finding__severity">Consider</span>
+              <p class="finding__question">What happens to its state when an instance dies?</p>
+              <p class="finding__why">This service keeps state of its own: sessions, local files or data held in memory. A request that lands on another instance does not find it, and what one instance held is gone when that instance goes.</p>
+              <span class="finding__target">Session server</span>
+            </article>
+            <article class="finding finding--info">
+              <span class="finding__severity">Info</span>
+              <p class="finding__question">What happens if the write and the event disagree?</p>
+              <p class="finding__why">Session server writes to Edit log and sends to Events. If the write holds and the send does not, whatever takes the event never hears of the change. If the send holds and the write does not, it hears of one that never happened.</p>
+              <span class="finding__target">Session server</span>
+            </article>
+            <p class="panel-demo__foot"><a class="textlink" href="https://app.sruja.ai/?example=shared-document&amp;review=1">Open Review on the example</a></p>
+          </div>
+          <details>
+            <summary>Already have a diagram or configuration?</summary>
+            <p>Choose <strong>Import existing system</strong> in the editor. Paste a Mermaid flowchart or import Docker Compose, Kubernetes manifests or Terraform JSON. Check the connections Sruja inferred.</p>
+            <a class="textlink" href="https://app.sruja.ai/">Open Sruja</a>
+          </details>
+          <details>
+            <summary>Want to try it before drawing?</summary>
+            <p>Try a <a href="/architecture-review/">payment architecture review</a> or explore failover in a <a href="/cloud-architecture-diagram/">cloud backend diagram</a>. Step through the flow, then edit the diagram.</p>
+            <a class="textlink" href="/examples/">Choose a walkthrough</a>
+          </details>
+          <a class="textlink" href="/features/">Explore all features →</a>
         </div>
-        <pre class="terminal" tabindex="0" aria-label="Output of the sruja diff command"><code><span class="cmd">$ sruja diff --gate fixed.json changed.json</span>
-
-  Orders → Payments: retries
-  Payment ledger: owner
-  0 settled · 2 new: "Who owns recovery
-    for this database?"
-  <span class="bad">new invariant:
-    core-retry-amplification@e2:violated</span>
-
-<span class="cmd">$ echo $?</span>
-1</code></pre>
       </section>
 
-      <section class="close">
-        <h2>Start with a system you know</h2>
-        <p>Your drawing stays in your browser until you choose to share it or save it elsewhere.</p>
-        <div class="actions">
-          <a class="button" href="https://app.sruja.ai/">Open Sruja</a>
-          <a class="button button--quiet" href="https://github.com/sruja-ai/sruja">View on GitHub</a>
+      <section class="close" id="architecture" aria-labelledby="architecture-title">
+        <div class="close__words">
+          <h2 id="architecture-title">Walk your team through a design.</h2>
+          <p>Play a request one step at a time so everyone can follow it. Here’s how Sruja shares a diagram, drawn in Sruja itself.</p>
+          <div class="actions">
+            <a class="button" href="https://app.sruja.ai/?example=sruja">Explore the diagram</a>
+            <a class="button button--quiet" href="https://app.sruja.ai/?example=sruja&amp;present=1">Play the walkthrough</a>
+          </div>
         </div>
+
+        <div class="share-flow" id="share-flow">
+          <p class="share-flow__title">What happens when you share with “Anyone with the link”</p>
+          <div class="share-flow__picture" aria-hidden="true">
+            <div class="share-boundary" id="share-boundary">
+              <span class="share-boundary__label">Your browser</span>
+              <div class="share-block" id="share-you"><b>You</b></div>
+              <div class="share-wire" data-edge="draw"></div>
+              <div class="share-block" id="share-app"><b>Web app</b><span class="share-key" id="share-key"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 10a4 4 0 1 0-4 4c1 0 2-.4 2.7-1L21 21M18 18l2-2M15 15l2-2"/></svg>key</span></div>
+            </div>
+            <div class="share-wire share-wire--cross" data-edge="upload"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3M5 10h14v10H5z"/></svg>encrypted copy</span></div>
+            <div class="share-block" id="share-service"><b>Share service</b></div>
+            <div class="share-wire" data-edge="store"><span>saves</span></div>
+            <div class="share-block" id="share-files"><b>Shared copies</b></div>
+          </div>
+          <ol class="share-flow__steps" id="share-steps">
+            <li data-edge="draw">Choose Anyone with the link to share a snapshot.</li>
+            <li data-edge="upload">The browser encrypts the diagram and sends the encrypted copy.</li>
+            <li data-edge="store">The service saves that copy in Cloud Storage.</li>
+            <li data-node="app">The browser makes a link containing the key. Anyone with the full link can open the copy.</li>
+          </ol>
+          <p class="share-flow__claim">For these links, the service never gets the key.</p>
+          <p class="share-flow__claim share-flow__claim--team">With team links, you can compare versions, and the service can read those diagrams.</p>
+          <button id="share-replay" type="button" hidden>Play the share flow</button>
+          <a class="textlink" href="https://github.com/sruja-ai/sruja/blob/main/architecture/system.json">View the diagram source</a>
+        </div>
+      </section>
+      <section class="start">
+        <div>
+          <h2>Ready to sketch your system?</h2>
+          <p>Start with two services and one connection. Your drawing stays in this browser until you share it or save it elsewhere.</p>
+        </div>
+        <a class="button button--light" href="https://app.sruja.ai/">Open Sruja</a>
       </section>
     </main>
 
     <footer>
       <p>Sruja means creation. Open source under MIT or Apache 2.0.</p>
       <nav aria-label="Footer">
+        <a href="/whats-new/">What’s new</a>
+        <a href="https://github.com/sruja-ai/sruja">GitHub</a>
+        <a href="/slack">Join Slack</a>
+        <a href="https://www.linkedin.com/company/sruja">LinkedIn</a>
+        <a href="https://github.com/sruja-ai/sruja/blob/main/docs/cli.md">Automate reviews</a>
+        <a href="/architecture-review/">Architecture review</a>
+        <a href="/cloud-architecture-diagram/">Cloud architecture diagram</a>
         <a href="/system-design-review-checklist/">Design review checklist</a>
         <a href="https://github.com/sruja-ai/sruja/issues">Report a problem</a>
         <a href="/privacy.html">Privacy</a>

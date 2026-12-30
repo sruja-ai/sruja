@@ -34,22 +34,23 @@ jobs:
         run: |
           npm run build:cli
           mkdir release
-          npm pack ./dist-cli --pack-destination release
-          test -f "release/sruja-cli-${GITHUB_REF_NAME#sruja-v}.tgz"
-      - name: Try the package from a clean install
-        run: |
-          sandbox=$(mktemp -d)
-          npm install --prefix "$sandbox" --ignore-scripts --no-audit --no-fund ./release/*.tgz
-          "$sandbox/node_modules/.bin/sruja" check examples/code-hosting-ci.json
-          python3 scripts/mcp-example.py "$sandbox/node_modules/.bin/sruja"
+          version=${GITHUB_REF_NAME#sruja-v}
+          archive=$(npm pack ./dist-cli --silent --pack-destination release)
+          test "$archive" = "sruja-cli-$version.tgz"
+      - name: Verify the release archive installs offline with an empty cache
+        run: node scripts/smoke-cli-package.mjs "release/sruja-cli-${GITHUB_REF_NAME#sruja-v}.tgz"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cli-package
           path: release/*.tgz
           if-no-files-found: error
 
-  publish:
+  verify-cli:
     needs: build
+    uses: ./.github/workflows/verify-cli.yml
+
+  publish:
+    needs: [build, verify-cli]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -101,3 +102,71 @@ jobs:
           cp "$BUNDLE" "$PACKAGE.intoto.jsonl"
           gh release upload "$GITHUB_REF_NAME" "$PACKAGE.intoto.jsonl" --clobber --repo "$GITHUB_REPOSITORY"
           gh release upload "$GITHUB_REF_NAME" "$PACKAGE" --clobber --repo "$GITHUB_REPOSITORY"
+
+  npm:
+    needs: publish
+    if: github.repository == 'sruja-ai/sruja' && vars.NPM_PUBLISH_ENABLED == 'true' && startsWith(github.ref, 'refs/tags/sruja-v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      attestations: read
+      id-token: write
+    steps:
+      # No checkout or dependency installation in the npm OIDC job.
+      - name: Verify the signed asset from the latest stable release
+        id: asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^sruja-v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 0
+          latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          if [[ "$latest" != "$GITHUB_REF_NAME" ]]; then
+            echo "::notice::Skipping registry publication for an older release"
+            exit 0
+          fi
+          version=${GITHUB_REF_NAME#sruja-v}
+          archive="sruja-cli-$version.tgz"
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern "$archive"
+          gh attestation verify "$archive" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-cli.yml" \
+            --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA"
+          tar -xOf "$archive" package/package.json | jq -e --arg v "$version" '
+            .name == "@sruja/cli" and .version == $v and
+            .publishConfig == {"registry":"https://registry.npmjs.org"} and
+            .scripts == null and .private != true'
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - if: steps.asset.outputs.version != ''
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          package-manager-cache: false
+          registry-url: https://registry.npmjs.org
+      - name: Publish once and compare the registry bytes with the signed archive
+        if: steps.asset.outputs.version != ''
+        env:
+          VERSION: ${{ steps.asset.outputs.version }}
+        run: |
+          registry=https://registry.npmjs.org
+          archive="sruja-cli-$VERSION.tgz"
+          status=$(curl -sS -o metadata.json -w '%{http_code}' "$registry/@sruja%2fcli/$VERSION")
+          case "$status" in
+            200) echo "Checking existing version $VERSION" ;;
+            404) npm publish "./$archive" --access public --ignore-scripts --registry="$registry" ;;
+            *) echo "::error::npm lookup returned $status"; exit 1 ;;
+          esac
+          mkdir fetched
+          # npm can accept a publish minutes before the tarball is downloadable.
+          # Retry only the read. A byte mismatch must fail immediately.
+          for attempt in {1..31}; do
+            if fetched=$(npm pack "@sruja/cli@$VERSION" --registry="$registry" --pack-destination fetched --ignore-scripts --prefer-online --silent); then
+              break
+            fi
+            if (( attempt == 31 )); then
+              echo "::error::Could not download @sruja/cli@$VERSION after 31 attempts" >&2
+              exit 1
+            fi
+            echo "Waiting for npm to serve @sruja/cli@$VERSION (attempt $attempt)" >&2
+            sleep 20
+          done
+          cmp "$archive" "fetched/$fetched"

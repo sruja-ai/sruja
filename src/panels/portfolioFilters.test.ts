@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   FOLLOW_UP_NOTES,
+  appliedPolicyOptionLabel,
   blockerSummary,
   groupFollowUpOptions,
   maintenanceScopeNote,
@@ -59,6 +60,18 @@ describe('portfolioFilters', () => {
     expect(portfolioScopeLabel(false, 2)).toBe('systems')
     expect(portfolioScopeLabel(true, 1)).toBe('link')
     expect(portfolioScopeLabel(true, 3)).toBe('links')
+  })
+
+  it('formats Applied policy options with singular and plural diagram counts', () => {
+    expect(
+      appliedPolicyOptionLabel({ name: 'Baseline security', id: 'sec-base', version: '1.0', diagrams: 1, conflict: false }, 1),
+    ).toBe('Baseline security · sec-base v1.0 · 1/1 diagram')
+    expect(
+      appliedPolicyOptionLabel({ name: 'Baseline security', id: 'sec-base', version: '1.0', diagrams: 1, conflict: false }, 2),
+    ).toBe('Baseline security · sec-base v1.0 · 1/2 diagrams')
+    expect(
+      appliedPolicyOptionLabel({ name: 'Baseline security', id: 'sec-base', version: '2.0', diagrams: 1, conflict: true }, 1),
+    ).toBe('Baseline security · sec-base v2.0 · 1/1 diagram · conflicting definitions')
   })
 
   it('groups follow-up options by topic and respects active mode and loaded data', () => {

@@ -5,6 +5,7 @@ import type { AuthApi } from '../io/firebaseAuth.ts'
 import { shareFetchIs, shareServiceIs } from '../io/share.ts'
 import type { StorageLike } from '../io/storage.ts'
 import { createDiagramsState, useDiagramStorage, useDiagrams } from '../state/diagrams.ts'
+import { READER_LIMIT } from '../io/shareProtocol.ts'
 import { TEAM_LINKS_KEY, originOf, ownedRecordOf, restoredTeamState, setTeamLinkRecord, teamLinkRecordOf } from '../state/teamLinks.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useTeamHead } from '../state/teamHead.ts'
@@ -20,14 +21,14 @@ import { PublishSheet } from './PublishSheet.tsx'
 import { HooksBlock } from './LinkSettings.tsx'
 import { withAuth, activeUrlOf, publishTeamUpdate, reloadLatestTeam, loadTeamHooks, addChannel, removeChannel, testChannel } from './shareFlows.ts'
 import type { ShareSheet as Sheet, TeamHooks } from './share.ts'
-import { worksUntil } from './share.ts'
+import { pendingReaderDraft, shareCopyUrl, worksUntil } from './share.ts'
 
 /*
  * The sheet is drawn once, the way a server draws a page, in each state it can be in. What it says and what it offers
  * is read from the markup; what it does when pressed is asked of the store, and is tried out there.
  */
 
-const actions = { make: () => undefined, makeTeam: () => undefined, setMode: () => undefined, setTeamAudience: () => undefined, setTeamTitle: () => undefined, setTeamDays: () => undefined, setTeamNote: () => undefined, publishTeam: () => undefined, reloadLatest: () => undefined, toggleCopyWatch: () => undefined, setHookUrl: () => undefined, addHook: () => undefined, removeHook: () => undefined, testHook: () => undefined, copy: () => undefined, setIncludeEvidence: () => undefined, askToStop: () => undefined, keep: () => undefined, stop: () => undefined, download: () => undefined, linkSettings: () => undefined, shareCopy: () => undefined, close: () => undefined }
+const actions = { make: () => undefined, makeTeam: () => undefined, setMode: () => undefined, setReaderEmails: () => undefined, setTeamAudience: () => undefined, setTeamTitle: () => undefined, setTeamDays: () => undefined, setTeamNote: () => undefined, publishTeam: () => undefined, reloadLatest: () => undefined, toggleCopyWatch: () => undefined, setHookUrl: () => undefined, addHook: () => undefined, removeHook: () => undefined, testHook: () => undefined, copy: () => undefined, setIncludeEvidence: () => undefined, askToStop: () => undefined, keep: () => undefined, stop: () => undefined, download: () => undefined, linkSettings: () => undefined, shareCopy: () => undefined, close: () => undefined }
 const LINK = 'https://sruja-ai.github.io/#s=abcdefghijklmnop&k=kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk'
 const UNTIL = '2027-12-12T09:30:00.000Z'
 const NOW = Date.UTC(2026, 11, 12, 9)
@@ -36,6 +37,7 @@ const standing: Sheet = { check: 'none', link: null, tooLarge: false, doing: 'no
 
 const signedOutAuth = (): AuthApi => ({
   available: false,
+  signInWithGithub: async () => null,
   async signInWithGoogle() {
     return null
   },
@@ -139,6 +141,28 @@ describe('the sheet for sharing a diagram', () => {
       ['Cancel', false],
       ['Make a link', true],
     ])
+  })
+
+  it.each<[string, Partial<Sheet>, string]>([
+    ['the service has not answered', { check: 'asking', ready: false }, 'Getting ready to make a link…'],
+    ['the check of a person is not done', { check: '0x4AAA', ready: false }, 'This will be ready once the check above is done.'],
+    ['the check is not done for an update', { check: '0x4AAA', ready: false, link: { url: LINK, until: UNTIL, changed: true } }, 'This will be ready once the check above is done.'],
+  ])('says why the button is disabled while %s', (_name, sheet, reason) => {
+    const html = draw(sheet, true)
+    expect(html).toContain(`<p id="share-wait-reason" class="share__note share__wait" role="status">${reason}</p>`)
+    expect(html).toMatch(/<button[^>]*button--primary[^>]*disabled=""[^>]*aria-describedby="share-wait-reason"/)
+  })
+
+  it('points to the sign-in note when a team link is what cannot be made', () => {
+    const html = draw({ mode: 'team', teamReady: false, teamBlocker: 'check-unfinished' })
+    expect(html).toMatch(/<button[^>]*button--primary[^>]*disabled=""[^>]*aria-describedby="share-team-note"/)
+    expect(html).toContain('role="status"></p>')
+  })
+
+  it('keeps an empty line for the reason once the button is ready', () => {
+    const html = draw({})
+    expect(html).toContain('<p id="share-wait-reason" class="share__note share__wait" role="status"></p>')
+    expect(html).not.toContain('aria-describedby="share-wait-reason"')
   })
 
   it('shows a link once made, and offers to copy it', () => {
@@ -295,25 +319,31 @@ describe('the two modes', () => {
     expect(withAuth(personal, { hd: null, personalGoogle: true, sessionFailed: true }, true).teamReady).toBe(false)
   })
 
-  it('asks a personal account signed in before the service took them to sign in again', () => {
-    const early = (personalEnabled: boolean) => words(draw({ ...withAuth({ ...standing, personalEnabled }, { hd: null }, true) }))
-    expect(early(true)).toContain('Sign in again to make team links with your personal Google account.')
-    expect(early(false)).toContain('requires a Google Workspace account')
+  it.each<[string, Parameters<typeof withAuth>[1], Partial<Sheet>, string]>([
+    ['nobody signed in', null, {}, 'Sign in with Google to make team links.'],
+    ['a sign-in with no account check', { hd: null }, {}, 'You are signed in, but we cannot tell yet whether this account can make team links. Sign in again to check it.'],
+    ['a sign-in with no account check, before the service answers', { hd: null }, { check: 'asking', personalEnabled: undefined }, 'You are signed in, but we cannot tell yet whether this account can make team links. Sign in again to check it.'],
+    ['a check that did not finish', { hd: null, sessionFailed: true }, {}, 'You are signed in, but we could not finish checking your account. Sign in again to make team links.'],
+    ['a service without personal team links', { hd: null, personalGoogle: true }, { personalEnabled: false }, 'This service requires a Google Workspace account for new team links.'],
+  ])('says why My team is off for %s, with the sign-in outside the label', (_name, who, service, note) => {
+    const html = draw(withAuth({ ...standing, personalEnabled: true, ...service }, who, true))
+    expect(html).toContain(`<p id="share-team-note" class="share__note">${note}</p>`)
+    expect(html.match(/<input id="share-mode-team"[^>]*>/)?.[0]).toMatch(/disabled="".*aria-describedby="share-team-note"/)
+    expect(html).toContain('data-testid="sign-in"')
+    for (const [label] of html.matchAll(/<label\b.*?<\/label>/gs)) expect(label).not.toContain('<button')
+    // An anonymous link needs no sign-in.
+    expect(offered(html)).toContainEqual(['Make a link', false])
   })
 
-  it('asks for sign-in before assuming which accounts the service supports', () => {
-    const personal = draw({ canTeam: true, teamReady: false })
-    expect(personal).toContain('share-mode-team')
-    expect(personal).toContain('Sign in with Google to check')
-    expect(personal).toContain('disabled')
-  })
-
-  // A Workspace whose confirm did not go through is not a personal account: what is said under the
-  // choice is what became of the confirm, and where the try again stands.
-  it('say what became of a confirm that did not go through, and not that personal accounts cannot', () => {
-    const unsure = draw({ canTeam: true, teamReady: false, workspaceUnsure: true })
-    expect(unsure).toContain('could not confirm your Workspace')
-    expect(unsure).not.toContain('Personal accounts cannot')
+  it.each<[string, Parameters<typeof withAuth>[1], Partial<Sheet>]>([
+    ['a Workspace account', { hd: 'example.com' }, {}],
+    ['a checked personal account', { hd: null, personalGoogle: true }, {}],
+    ['a checked personal account, before the service answers', { hd: null, personalGoogle: true }, { check: 'asking', personalEnabled: undefined }],
+  ])('asks for no sign-in from %s', (_name, who, service) => {
+    const html = draw(withAuth({ ...standing, personalEnabled: true, ...service }, who, true))
+    expect(html).toContain('share-mode-team')
+    expect(html).not.toContain('share-team-note')
+    expect(html).not.toContain('data-testid="sign-in"')
   })
 
   it('asks for a title and a lifetime when the mode is team', () => {
@@ -380,10 +410,9 @@ describe('following the sign-in', () => {
 
   it('says where the confirm did not go through, and not where the claims know the Workspace', () => {
     const sheet = { ...standing, canTeam: true, teamReady: false }
-    expect(withAuth(sheet, { hd: null, sessionFailed: true }, true).workspaceUnsure).toBe(true)
+    expect(withAuth(sheet, { hd: null, sessionFailed: true }, true).teamBlocker).toBe('check-unfinished')
     // A Workspace the claims still know is not doubted: team links work with it.
-    expect(withAuth(sheet, { hd: 'example.com', sessionFailed: true }, true).workspaceUnsure).toBe(false)
-    expect(withAuth(sheet, { hd: null }, true).workspaceUnsure).toBe(false)
+    expect(withAuth(sheet, { hd: 'example.com', sessionFailed: true }, true).teamBlocker).toBeNull()
   })
 
   // How the sheet comes to hear of a sign-in at all — the sheet may be open before Firebase has brought the user
@@ -420,15 +449,25 @@ describe('the owner\u2019s publish of the next version', () => {
   })
 
   it('offers a Workspace default and explains the first restricted version', () => {
-    expect(draw({ mode: 'team' })).toMatch(/name="share-access"[^>]*checked=""[^>]*>Everyone in my Workspace/)
+    const workspace = draw({ mode: 'team' })
+    expect(workspace).toMatch(/name="share-access"[^>]*checked=""[^>]*>Everyone in my Workspace/)
+    expect(workspace).toContain('Anyone signed in to your Workspace can open this link.')
+    expect(workspace).toContain('Starts with you alone.')
+    expect(workspace).not.toContain('id="share-members"')
     const restricted = draw({ mode: 'team', teamAudience: 'named' })
     expect(restricted).toMatch(/name="share-access"[^>]*checked=""[^>]*>Only people I name/)
     expect(restricted).toContain('Only you can open it at first')
+    expect(restricted).toContain('Add members by email')
+    expect(restricted).toContain('No email is sent')
+    const invalidDraft = draw({ mode: 'team', teamAudience: 'named', readerEmails: 'not-an-email, ben@acme.example' })
+    expect(invalidDraft).toContain('Check these addresses · not-an-email')
+    const validDraft = draw({ mode: 'team', teamAudience: 'named', readerEmails: 'ben@acme.example, ben@acme.example' })
+    expect(validDraft).toContain('1 address ready to confirm after you make the link · 1 repeated')
   })
 
   it('shows who can open a link before publishing and hides the title after access is lost', () => {
     const sheet = { ...standing, teamTitle: 'Orders', team: TEAM_LINK }
-    const state = { uid: 'ben', busy: false, trouble: null, retryable: false, retry: vi.fn(), change: vi.fn() }
+    const state = { uid: 'ben', signIn: 'ben', busy: false, trouble: null, retryable: false, retry: vi.fn(), change: vi.fn() }
     const publish = (access: import('../io/linkAccess.ts').LinkAccess | null, denied = false) =>
       renderToStaticMarkup(<PublishSheet sheet={sheet} actions={actions} access={{ ...state, access, denied }} />)
     expect(publish({ part: 'owner', owned: { readers: [], publishers: [], changes: [], audience: 'workspace' } })).toContain('Everyone in your Workspace')
@@ -485,6 +524,79 @@ describe('the owner\u2019s publish of the next version', () => {
     expect(renderToStaticMarkup(<ShareSheet sheet={{ ...standing, canTeam: true, teamReady: true, mode: 'team', team: TEAM_LINK, madeTeamHere: true }} actions={actions} />)).toContain(
       `value="${TEAM_URL}"`,
     )
+    expect(renderToStaticMarkup(<ShareSheet sheet={{ ...standing, canTeam: true, teamReady: true, mode: 'team', team: TEAM_LINK, madeTeamHere: true }} actions={actions} />)).toContain(
+      'Copy link',
+    )
+  })
+})
+
+describe('the members the sheet names before the link is made', () => {
+  const asAccount = (who: ReturnType<AuthApi['current']>): AuthApi => ({ ...signedOutAuth(), available: true, current: () => who })
+  const workspace = { uid: 'one', email: 'ana@example.com', hd: 'example.com' }
+  const personal = { uid: 'one', email: 'ana@example.com', hd: null, personalGoogle: true as const }
+  const named = { canTeam: true, teamReady: true, mode: 'team' as const, teamAudience: 'named' as const }
+  const namedWith = (readerEmails: string, more: Partial<Sheet> = {}) => draw({ ...named, readerEmails, ...more })
+
+  afterEach(() => {
+    firebaseAuthIs(signedOutAuth())
+  })
+
+  it('refuses the owner\u2019s own address, as the readers form will after the link is made', () => {
+    firebaseAuthIs(asAccount(workspace))
+    const html = namedWith('ana@example.com, ben@example.com')
+    expect(html).toContain('Check these addresses · ana@example.com')
+    expect(html).not.toContain('ready to confirm')
+  })
+
+  it('refuses an address outside the Workspace, so a mixed list never looks ready', () => {
+    firebaseAuthIs(asAccount(workspace))
+    const html = namedWith('ben@example.com, zoe@other.example')
+    expect(html).toContain('Check these addresses · zoe@other.example')
+    expect(html).not.toContain('ready to confirm')
+  })
+
+  it('counts a ready Workspace address once, repeated or not', () => {
+    firebaseAuthIs(asAccount(workspace))
+    expect(namedWith('ben@example.com')).toContain('1 address ready to confirm after you make the link')
+    expect(namedWith('ben@example.com, ben@example.com')).toContain('1 address ready to confirm after you make the link · 1 repeated')
+    // A list that can be confirmed whole leaves the link open to make.
+    expect(offered(namedWith('ben@example.com'))).toContainEqual(['Make the link', false])
+  })
+
+  it('leaves the link open to make while the optional list names nobody', () => {
+    expect(offered(draw({ ...named }))).toContainEqual(['Make the link', false])
+    expect(offered(namedWith('   '))).toContainEqual(['Make the link', false])
+  })
+
+  it('holds the link back while the list holds a refused entry, and points the button at the reason', () => {
+    firebaseAuthIs(asAccount(workspace))
+    const own = namedWith('ana@example.com')
+    expect(offered(own)).toContainEqual(['Make the link', true])
+    expect(own).toMatch(/aria-describedby="share-members-note"/)
+    expect(offered(namedWith('zoe@other.example'))).toContainEqual(['Make the link', true])
+    expect(offered(namedWith('ben@example.com, not-an-email'))).toContainEqual(['Make the link', true])
+  })
+
+  it('holds the link back while the list takes more than a link holds, and says so', () => {
+    const many = Array.from({ length: READER_LIMIT + 1 }, (_, n) => `reader${n}@acme.example`).join(' ')
+    const html = namedWith(many)
+    expect(offered(html)).toContainEqual(['Make the link', true])
+    expect(html).toContain(`A link can have up to ${READER_LIMIT} readers. Remove some addresses.`)
+  })
+
+  it('leaves the anonymous link to its own readiness, whatever the named list holds', () => {
+    const anonymous = draw({ canTeam: true, teamReady: true, mode: 'link', teamAudience: 'named', readerEmails: 'not-an-email' })
+    expect(offered(anonymous)).toContainEqual(['Make a link', false])
+  })
+
+  it('takes any verified address on a personal link, and still refuses the owner\u2019s own', () => {
+    firebaseAuthIs(asAccount(personal))
+    const other = namedWith('ben@other.example', { personalTeam: true })
+    expect(other).toContain('1 address ready to confirm after you make the link')
+    expect(other).not.toContain('Check these addresses')
+    const own = namedWith('ana@example.com', { personalTeam: true })
+    expect(own).toContain('Check these addresses · ana@example.com')
+    expect(own).not.toContain('ready to confirm')
   })
 })
 
@@ -514,6 +626,19 @@ describe('keeping public and team links apart', () => {
   it('picks the active URL for Copy link and keeps the public link when a team link is made', () => {
     expect(activeUrlOf({ mode: 'team', link: { url: LINK, until: UNTIL, changed: false }, team: TEAM_LINK })).toBe(TEAM_URL)
     expect(activeUrlOf({ mode: 'link', link: { url: LINK, until: UNTIL, changed: false }, team: TEAM_LINK })).toBe(LINK)
+  })
+
+  it('selects the copy URL across both modes and falls back to the team link on a team-only sheet', () => {
+    const publicOnly = { url: LINK, until: UNTIL, changed: false }
+    expect(shareCopyUrl({ mode: 'team', link: publicOnly, team: TEAM_LINK })).toBe(TEAM_URL)
+    expect(shareCopyUrl({ mode: 'link', link: publicOnly, team: TEAM_LINK })).toBe(LINK)
+    expect(shareCopyUrl({ mode: 'link', link: null, team: TEAM_LINK })).toBe(TEAM_URL)
+    expect(shareCopyUrl({ mode: 'team', link: null, team: TEAM_LINK })).toBe(TEAM_URL)
+    expect(shareCopyUrl({ mode: 'team', link: publicOnly, team: undefined })).toBeNull()
+    expect(shareCopyUrl({ mode: 'link', link: null, team: undefined })).toBeNull()
+    expect(pendingReaderDraft({ madeTeamHere: true, teamAudience: 'named', readerEmails: 'ben@acme.example' })).toBe('ben@acme.example')
+    expect(pendingReaderDraft({ madeTeamHere: true, teamAudience: 'workspace', readerEmails: 'ben@acme.example' })).toBeUndefined()
+    expect(pendingReaderDraft({ madeTeamHere: false, teamAudience: 'named', readerEmails: 'ben@acme.example' })).toBeUndefined()
   })
 })
 
@@ -610,11 +735,11 @@ describe('the channels the owner tells', () => {
     expect(html).not.toContain('services/T0000')
   })
 
-  it('says of a switched-off channel why it is off', () => {
+  it('says of a switched-off channel why it is off and what brings it back', () => {
     const off = block({ ...HOOKS, list: [{ ...HOOK, disabled: true }] })
 
-    expect(words(off.html)).toContain('A hook that misses three times in a row is switched off.')
-    expect(words(block(HOOKS).html)).not.toContain('switched off')
+    expect(words(off.html)).toContain('Turned off after three missed updates. Remove and add a working URL again to turn it back on.')
+    expect(words(block(HOOKS).html)).not.toContain('Turned off')
   })
 
   it('says where an ask of the channels came to nothing', () => {
@@ -644,7 +769,7 @@ describe('the channels the owner tells', () => {
     // The newest ask is the one whose answer lands: an answer to an ask another ask has got past
     // says nothing, so a slow load cannot set down a list older than a mutation just applied.
     expect(settings).toMatch(/const at = \+\+asks\.current/)
-    expect(settings).toMatch(/if \(at !== asks\.current \|\| forUid !== firebaseAuth\(\)\.current\(\)\?\.uid\) return/)
+    expect(settings).toMatch(/if \(at !== asks\.current \|\| signIn !== ownerOf\(firebaseAuth\(\)\.current\(\)\)\) return/)
     // The field is cleared only while it still holds what the ask sent: typing that landed while the
     // ask was out is kept.
     expect(settings).toMatch(/said\.url === '' && current\.url !== '' \? current\.url : said\.url/)
@@ -674,6 +799,7 @@ describe('the publish flow', () => {
 
   const asInApp = (over: Partial<AuthApi> = {}): AuthApi => ({
     available: true,
+    signInWithGithub: async () => null,
     async signInWithGoogle() {
       return null
     },
@@ -999,7 +1125,7 @@ describe('the publish flow', () => {
   it('brings the latest back, and clears the conflict', async () => {
     await openOrders()
     shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
-      if (init?.method === 'GET' && String(url).endsWith(`/s/${TEAM_ID}`)) {
+      if (init?.method === 'GET' && String(url).endsWith(`/s/${TEAM_ID}?view=portfolio`)) {
         const headers = new Headers(init.headers)
         expect(headers.get('Authorization')).toContain('a-token')
         return new Response(JSON.stringify({ diagram: JSON.parse(asSent(queuedDrawing())), expiresAt: UNTIL, title: 'Orders', version: 2 }), { status: 200 })
@@ -1029,7 +1155,7 @@ describe('the publish flow', () => {
       },
     })
     shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
-      if (init?.method === 'GET' && String(url).endsWith(`/s/${TEAM_ID}`)) {
+      if (init?.method === 'GET' && String(url).endsWith(`/s/${TEAM_ID}?view=portfolio`)) {
         return new Response(JSON.stringify({ diagram: JSON.parse(asSent(queuedDrawing())), expiresAt: UNTIL, title: 'Orders', version: 2 }), { status: 200 })
       }
       return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
@@ -1230,6 +1356,7 @@ describe('the channel flow', () => {
 
   const asHooked = (over: Partial<AuthApi> = {}): AuthApi => ({
     available: true,
+    signInWithGithub: async () => null,
     async signInWithGoogle() {
       return null
     },

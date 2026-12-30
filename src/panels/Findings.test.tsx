@@ -14,6 +14,7 @@ import type { Rule } from '../rules/types.ts'
 import { blockingLabel } from '../rules/severity.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { access, bindingFor, paymentsDrawing, withBindings } from '../testing/decisionBindingsFixture.ts'
 import { edge, model, node, openedTrap } from '../testing/fixtures.ts'
 import { coreFindings, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
 import { summariesOf } from '../io/diagrams.ts'
@@ -28,6 +29,8 @@ vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import
 
 // The review is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
+// The decision checks' part stands in at once, so the review is drawn the way a server draws a page.
+vi.mock('./DecisionCheckCoverage.tsx', async () => ({ DecisionCheckCoverage: (await import('./DecisionCheckCoveragePart.tsx')).DecisionCheckCoveragePart }))
 
 import { commentDate } from './commentDate.ts'
 import { Findings } from './Findings.tsx'
@@ -267,14 +270,25 @@ describe('the review', () => {
     const said = words(renderToStaticMarkup(<Findings />))
 
     expect(said).toContain('Add a few blocks and connect them.')
-    expect(said).not.toContain('Connect the blocks')
+    expect(said).not.toContain('Drag from the dot')
+  })
+
+  it('suggests adding a second block before asking for a connection', async () => {
+    await useDiagram.getState().open(model([node('svc1', 'service')]))
+    expect(words(renderToStaticMarkup(<Findings />))).toContain('Add a second block')
+    useUi.setState({ viewOnly: true })
+    try {
+      expect(words(renderToStaticMarkup(<Findings />))).not.toContain('Add a second block')
+    } finally {
+      useUi.setState({ viewOnly: false })
+    }
   })
 
   it('tells someone whose blocks are not joined to connect them', async () => {
     // Two services, which the rules ask nothing of while nothing calls them.
     await useDiagram.getState().open(model([node('svc1', 'service'), node('svc2', 'service')]))
 
-    expect(words(renderToStaticMarkup(<Findings />))).toContain('Connect the blocks so the rules have something to read.')
+    expect(words(renderToStaticMarkup(<Findings />))).toContain('Drag from the dot on one block to the other block.')
   })
 
   // Found with the trap drawing: eight blocks joined by ten connections, and a review that said to connect the blocks. The trap
@@ -286,7 +300,7 @@ describe('the review', () => {
     const said = words(renderToStaticMarkup(<Findings />))
 
     expect(useDiagram.getState().findings).toEqual([])
-    expect(said).not.toContain('Connect the blocks')
+    expect(said).not.toContain('Drag from the dot')
     expect(said).toContain('No questions from the current rules.')
     expect(said).toContain('They do not check everything.')
   })
@@ -298,7 +312,7 @@ describe('the review', () => {
     const said = words(renderToStaticMarkup(<Findings />))
 
     expect(question.length).toBeGreaterThan(0)
-    expect(said).not.toContain('Connect the blocks')
+    expect(said).not.toContain('Drag from the dot')
     expect(said).not.toContain('No questions from the current rules.')
     expect(said).toContain('Every question about this diagram has been put aside.')
   })
@@ -613,12 +627,23 @@ describe('answering a question with a comment', () => {
 
     const said = renderToStaticMarkup(<Findings />)
 
+    expect(said).not.toContain('All questions have been answered.')
     expect(said).toContain('Answered')
     expect(said).toContain('Accepted risk: the vendor guarantees failover.')
     expect(said).toContain('Take the answer away')
     // It is no longer among what is open.
     const openPart = said.split('Answered')[0]!
     expect(openPart).not.toContain(question.question)
+  })
+
+  it('acknowledges the last answer instead of saying the rules found nothing', async () => {
+    await openQuestion()
+    for (const question of mergeFindings(useDiagram.getState().findings)) {
+      useDiagram.getState().addComment(questionKey(question), 'Asha', 'Reviewed.')
+    }
+    const said = words(renderToStaticMarkup(<Findings />))
+    expect(said).toContain('All questions have been answered.')
+    expect(said).not.toContain('No questions from the current rules.')
   })
 
   it('says when the question was answered as a readable date, and keeps the stored value for machines', async () => {
@@ -1231,5 +1256,35 @@ describe('conceptual review view (#226)', () => {
     const html = renderToStaticMarkup(<Findings />)
     expect(words(html)).toContain('No design questions right now. 1 about running it is grouped below.')
     expect(html).toContain('Show 1 question about running it')
+  })
+})
+
+describe('the decision checks of the review', () => {
+  /** Opens the drawing with the core pack, as the app opens the file, and reads the review. */
+  const openBound = async (drawing: Model) => {
+    useDiagram.setState(createInitialState(), true)
+    await useDiagram.getState().open(drawing)
+    useUi.setState({ toasts: [], reviewOpen: [], reviewFocus: null, questionTip: null, reviewScope: 'diagram', reviewView: 'full' })
+    return renderToStaticMarkup(<Findings />)
+  }
+
+  it('does not say there are no blockers while a check is unresolved', async () => {
+    const html = await openBound(withBindings(paymentsDrawing(), [bindingFor({ serviceId: 'svc-gone' })]))
+    expect(html).not.toContain('No blockers in this diagram’s checks')
+    expect(html).toContain('1 unresolved decision check')
+    expect(html).toContain('Decision d1 cannot be checked: The permitted service is not in this drawing.')
+  })
+
+  it('says how many decisions were checked beside the counts of the review', async () => {
+    const html = await openBound(withBindings(paymentsDrawing([access('svc-payments', 'db-payments', 'reads')]), [bindingFor()]))
+    expect(html).toContain('1 decision checked against the drawing')
+    expect(html).toContain('1 connection checked')
+    expect(html).toContain('No blockers in this diagram’s checks')
+  })
+
+  it('says nothing about decision checks on a drawing without a binding', async () => {
+    const html = await openBound(paymentsDrawing([access('svc-reporting', 'db-payments', 'writes')]))
+    expect(html).not.toContain('decision checked')
+    expect(html).not.toContain('unresolved decision check')
   })
 })

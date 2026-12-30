@@ -3,8 +3,16 @@
  * (more.ts), it is plain data: the sheet only has to draw it, and the part that asks the service keeps it up to date.
  */
 
+import { isGithubSignInOn } from '../io/githubSignIn.ts'
 import type { Audience } from '../io/linkAccess.ts'
 import type { TeamHook } from '../io/share.ts'
+
+/**
+ * Why this person cannot make a team link yet. `account-unchecked`: signed in, but the sign-in carries no result of the
+ * service's account check, because it is older than personal team links, the check never ran, or it could not be read. `check-unfinished`: the
+ * check was tried at the last sign-in and did not complete. `service-not-asked`: the service has not said what it allows.
+ */
+export type TeamLinkBlocker = 'signed-out' | 'account-unchecked' | 'check-unfinished' | 'workspace-required' | 'service-not-asked'
 
 export type ShareSheet = {
   /**
@@ -29,15 +37,15 @@ export type ShareSheet = {
   includeEvidence: boolean
   /** Whether Firebase sign-in is set up in this build, so team mode is real. */
   canTeam: boolean
-  /** True while the person can make a team link (signed in to a Workspace). */
+  /** True while the person can make a team link. */
   teamReady: boolean
+  /** Why `teamReady` is false. Null when it is true. */
+  teamBlocker?: TeamLinkBlocker | null
   personalEnabled?: boolean
-  personalUnsupported?: boolean
   personalTeam?: boolean
-  /** True while the person is signed in with a Workspace whose confirm did not go through: the reason team links are off is said differently, and not as if the account were personal. */
-  workspaceUnsure?: boolean
   mode: 'link' | 'team'
   teamAudience?: Audience
+  readerEmails?: string
   teamTitle?: string
   teamDays?: 30 | 90 | 365
   /** The team link this sheet is its own of (the owner's), with what a publish of the next version is doing. */
@@ -78,6 +86,7 @@ export type ShareActions = {
   make: () => void
   makeTeam: (input: { title: string; days: 30 | 90 | 365 }) => void
   setMode: (mode: 'link' | 'team') => void
+  setReaderEmails: (emails: string) => void
   setTeamAudience: (choice: Audience) => void
   setTeamTitle: (title: string) => void
   setTeamDays: (days: 30 | 90 | 365) => void
@@ -135,6 +144,31 @@ export const NOTHING_ASKED: ShareSheet = {
   teamDays: 90,
 }
 
+const TEAM_BLOCKER_NOTES: Record<TeamLinkBlocker, string | null> = {
+  'signed-out': 'Sign in with Google to make team links.',
+  'account-unchecked': 'You are signed in, but we cannot tell yet whether this account can make team links. Sign in again to check it.',
+  'check-unfinished': 'You are signed in, but we could not finish checking your account. Sign in again to make team links.',
+  'workspace-required': 'This service requires a Google Workspace account for new team links.',
+  // The answer takes a moment, and may be that nothing more is needed.
+  'service-not-asked': null,
+}
+
+/** Returns why My team cannot be chosen and what to do about it, or null when it can be or there is nothing to do but wait. */
+export function teamBlockerNote(sheet: Pick<ShareSheet, 'teamReady' | 'teamBlocker'>): string | null {
+  if (sheet.teamReady) return null
+  const blocker = sheet.teamBlocker ?? 'signed-out'
+  return blocker === 'signed-out' && isGithubSignInOn() ? 'Sign in to make team links.' : TEAM_BLOCKER_NOTES[blocker]
+}
+
+/** Returns why the button that makes or updates a link is disabled, or null when it is enabled, already sending, or explained by `teamBlockerNote`. */
+export function makeLinkWaitReason(sheet: ShareSheet): string | null {
+  if (sheet.doing !== 'nothing') return null
+  // Nothing is made while the service's answer is on its way, and the choice of a team link stands closed with it.
+  if (sheet.check === 'asking') return 'Getting ready to make a link…'
+  if (sheet.mode === 'team' ? sheet.teamReady || teamBlockerNote(sheet) !== null : sheet.ready) return null
+  return sheet.mode === 'team' ? 'Getting ready to make a link…' : 'This will be ready once the check above is done.'
+}
+
 /** When a link stops working, in words: when it will, or that it has. */
 export function worksUntil(until: string, now: number = Date.now()): string {
   const at = Date.parse(until)
@@ -144,6 +178,17 @@ export function worksUntil(until: string, now: number = Date.now()): string {
 }
 
 export const PUBLISH_ACCESS_LOST = 'You can no longer publish to this team link. Your copy and its changes are still here.'
+
+/** Returns the URL Copy link puts on the clipboard, falling back to the team link when a sheet has no public link. */
+export function shareCopyUrl(sheet: Pick<ShareSheet, 'mode' | 'link' | 'team'>): string | null {
+  if (sheet.mode === 'team') return sheet.team?.url ?? null
+  return sheet.link?.url ?? sheet.team?.url ?? null
+}
+
+/** Returns the pre-publish reader draft only for a newly created named team link. */
+export function pendingReaderDraft(sheet: Pick<ShareSheet, 'madeTeamHere' | 'teamAudience' | 'readerEmails'>): string | undefined {
+  return sheet.madeTeamHere && sheet.teamAudience === 'named' ? sheet.readerEmails : undefined
+}
 
 /** Describes only the access the service has confirmed for this link. */
 export function whoCanOpen(audience?: Audience): string {

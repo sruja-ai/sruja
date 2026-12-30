@@ -1,18 +1,26 @@
+import { assistant } from './assistant.ts'
+import { mcp } from './mcp/endpoint.ts'
 import { createServer } from 'node:http'
 import { Storage } from '@google-cloud/storage'
 import { Firestore } from '@google-cloud/firestore'
 import { onThisMachine } from '../../src/io/shareProtocol.ts'
 import { answer } from './service.ts'
 import type { Env } from './service.ts'
+import { firestoreLiveDb } from './firestoreLiveDb.ts'
 import { gcsStore } from './gcsStore.ts'
-import { firestoreLimiter } from './firestoreLimiter.ts'
-import { firestoreShareDb } from './firestoreShareDb.ts'
 import { faultText } from './http.ts'
+import { liveSessions } from './live/liveHub.ts'
+import { liveStorage } from './live/liveStorage.ts'
 import { addressOf, toRequest, writeResponse } from './nodeAdapter.ts'
 import { meSession, meShares, meWatching } from './routes/session.ts'
 import { shareRecords } from './shareRecords.ts'
+import { firestoreLimiter } from './firestoreLimiter.ts'
+import { firestoreShareDb } from './firestoreShareDb.ts'
 import { sessionDeps } from './firebaseSession.ts'
 import { chatPoster } from './notify.ts'
+import { slackProvider } from './slackProvider.ts'
+import { googleMailer } from './mailer.ts'
+import { signInNotice } from './signInNotice.ts'
 
 /*
  * The share service on Cloud Run: one process, one bucket, and the Firestore count that keeps one address to twenty
@@ -41,25 +49,64 @@ if (!hashKey && !onlyThisMachine) {
   process.exit(1)
 }
 
+// Turn on only once GitHub is set up as a provider in Firebase. See the README.
+const GITHUB_SIGN_IN = process.env.GITHUB_SIGN_IN === 'true'
+
 // Firebase's Google provider client id: the audience of the Google ID token the session takes. Not the Drive client.
 const googleClientId = process.env.GOOGLE_CLIENT_ID ?? ''
-const session = googleClientId ? sessionDeps(googleClientId) : null
+// Notices require both SMTP credentials. GOOGLE_SMTP_FROM is optional.
+const mailer = googleMailer({
+  user: process.env.GOOGLE_SMTP_USER,
+  appPassword: process.env.GOOGLE_SMTP_APP_PASSWORD,
+  from: process.env.GOOGLE_SMTP_FROM,
+})
+const session = googleClientId ? { ...sessionDeps(googleClientId, GITHUB_SIGN_IN, process.env.GITHUB_CLIENT_ID), ...(mailer ? { noticeSignInAdded: signInNotice(mailer) } : {}) } : null
+
+// The Slack app the service installs into a Workspace. Both halves or none: with one, nothing is connected or sent, and the
+// routes say `setup` rather than half-do it. The secret stays in this environment and goes to Slack alone.
+const slackClientId = process.env.SLACK_CLIENT_ID ?? ''
+const slackSecret = process.env.SLACK_CLIENT_SECRET ?? ''
+const SLACK = slackClientId && slackSecret ? slackProvider({ clientId: slackClientId, clientSecret: slackSecret }) : undefined
 
 // The poster the chat channels are told with, which `notify.ts` keeps apart from the server so it can be tried.
 const NOTIFY = chatPoster()
 
 const port = Number(process.env.PORT ?? 8080)
+const firestore = new Firestore()
+const records = shareRecords(firestoreShareDb(firestore))
+// Off by default, and on only with a database of their own to keep sessions in: never the one the links and their
+// backups are in (live/liveStorage.ts). Read the deployment notes in the README before turning it on.
+const storage = liveStorage(process.env)
+if (process.env.LIVE_SESSIONS === 'true' && !storage.enabled) console.error(storage.trouble)
+// Without a session to verify a sign-in, every socket is refused.
+const live = storage.enabled
+  ? liveSessions({
+      db: firestoreLiveDb(new Firestore({ databaseId: storage.database })),
+      linkDb: firestoreLiveDb(firestore),
+      records,
+      verifyFirebase: session?.verifyFirebase ?? (async () => null),
+      allowedOrigins: allowed,
+    })
+  : undefined
+const issuer = process.env.MCP_ORIGIN
 const env: Omit<Env, 'clientAddress'> = {
+  ASSISTANT: assistant(firestoreShareDb(firestore), process.env),
+  MCP: session && issuer && URL.canParse(issuer) && issuer.startsWith('https://') && new URL(issuer).origin === issuer
+    ? { issuer, db: firestoreShareDb(firestore), handle: mcp } : undefined,
   SHARES: gcsStore(new Storage().bucket(bucketName)),
-  UPLOADS: firestoreLimiter(new Firestore(), Date.now, hashKey),
+  UPLOADS: firestoreLimiter(firestore, Date.now, hashKey),
   ALLOWED_ORIGINS: allowed,
   SHARE_DAYS: process.env.SHARE_DAYS,
   TURNSTILE_SITE_KEY: process.env.TURNSTILE_SITE_KEY,
   TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY,
+  TURNSTILE_HOSTNAME: process.env.TURNSTILE_HOSTNAME || undefined,
   // Without this the owner path never runs: every Authorization is refused.
   verifyFirebase: session?.verifyFirebase,
-  RECORDS: shareRecords(firestoreShareDb(new Firestore())),
+  RECORDS: records,
   NOTIFY,
+  // Live sessions answer no socket and no `/live` path until they run: the switch alone is not enough.
+  LIVE_SESSIONS: storage.enabled,
+  LIVE: live,
   // Do not roll back past the revision that added feedback: an earlier one drops `threadIds`. See the README.
   FEEDBACK_WRITES: true,
   // Turn on only once no revision from before reviews can run, and the TTL and the index on reviews are active. See the README.
@@ -68,7 +115,17 @@ const env: Omit<Env, 'clientAddress'> = {
   NOTICE_WRITES: process.env.NOTICE_WRITES === 'true',
   // Turn on only once no revision from before this one takes publishes, or their systems go unrecorded. See the README.
   DEPENDANTS: process.env.DEPENDANTS === 'true',
+  GITHUB_SIGN_IN: GITHUB_SIGN_IN && session !== null,
   APP_ORIGIN: process.env.APP_ORIGIN ?? 'https://app.sruja.ai',
+  // Turn on only after the Slack app exists with its three scopes and its redirect URL. See the README.
+  SLACK_NOTIFY: process.env.SLACK_NOTIFY === 'true',
+  SLACK,
+  SLACK_CALLBACK_ORIGIN: process.env.SLACK_CALLBACK_ORIGIN ?? '',
+  // Off by default and unprovisioned until maintainer approves Entra app, Azure Bot, and secret storage. See docs/teams-review-notifications.md.
+  TEAMS_NOTIFY: process.env.TEAMS_NOTIFY === 'true',
+  TEAMS: undefined,
+  verifyTeamsRecipientAddress: session?.verifyTeamsRecipientAddress,
+  TEAMS_CALLBACK_ORIGIN: process.env.TEAMS_CALLBACK_ORIGIN ?? '',
 }
 
 const server = createServer((req, res) => {
@@ -97,7 +154,7 @@ const server = createServer((req, res) => {
 
     // A browser asks what it may do before it sends the session post.
     if (req.url === '/me/session') {
-      await meSession(toRequest(req), res, env, session)
+      await meSession(toRequest(req), res, env, session, addressOf(req))
       return
     }
 
@@ -128,12 +185,23 @@ const server = createServer((req, res) => {
   })
 })
 
+// A live session's socket is an upgrade of the service. Only where the sessions run is an upgrade answered at all:
+// elsewhere Node ends such a socket itself, and nothing of live sessions is said to it.
+if (live) server.on('upgrade', (req, socket, head) => live.upgrade(req, socket, head))
+
 server.listen(port, () => {
   console.log(`share service on port ${port}`)
 })
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.on(signal, () => {
-    server.close(() => process.exit(0))
+    // The live sockets go first, each told why, or `close` would wait on them for good.
+    const lived = live ? live.close() : Promise.resolve()
+    void lived
+      .catch(() => {})
+      .then(() => new Promise<void>((resolve) => server.close(() => resolve())))
+      .then(() => process.exit(0))
+    // Cloud Run gives an instance ten seconds; do not wait on a socket that will not go.
+    setTimeout(() => process.exit(0), 8000).unref()
   })
 }

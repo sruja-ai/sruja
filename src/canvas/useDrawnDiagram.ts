@@ -1,6 +1,6 @@
+import { designFindings } from './designFindings.ts'
 import { useMemo } from 'react'
 import { boundsOf, groupKind, isGroup, rectOf } from '../model/groups.ts'
-import { isNote } from '../model/notes.ts'
 import { spotOf } from '../model/playback.ts'
 import type { Travel } from '../model/playback.ts'
 import type { Model } from '../model/types.ts'
@@ -10,7 +10,9 @@ import { useHighContrast } from '../state/layout.ts'
 import { useOverlappingIds } from '../state/overlaps.ts'
 import { useStage } from '../state/playback.ts'
 import { useDiagram } from '../state/store.ts'
+import { showMarks } from '../state/reviewMarks.ts'
 import { useUi } from '../state/ui.ts'
+import { blockFocusOf, fadesOutsideBlockFocus } from './blockFocus.ts'
 import { comparisonMarks } from './comparisonMarks.ts'
 import { badgeReachesOf, routesOf } from './routing.ts'
 import type { Route } from './routing.ts'
@@ -38,15 +40,18 @@ function withoutUnspecifiedWords(routes: ReadonlyMap<string, Route>, model: Mode
  * The diagram as the canvas draws it: its blocks and connections with what is picked out on them, dimmed and lit as the
  * layer and the step on show make them, the words on the connections, the piece of the canvas their lines may be cut out
  * of, and the colours of the small map.
+ * `zoomedOut` says the view is below the low-zoom threshold. `fadedAround` is the block the rest is faded around, if any.
  */
-export function useDrawnDiagram() {
+export function useDrawnDiagram(zoomedOut = false) {
   const model = useDiagram((state) => state.model)
   const packs = useDiagram((state) => state.packs)
   const findings = useDiagram((state) => state.findings)
   const selectedNodes = useUi((state) => state.selected.nodes)
   const selectedEdges = useUi((state) => state.selected.edges)
+  const marked = useUi(showMarks)
   const presenting = useUi((state) => state.presenting)
   const recording = useUi((state) => state.recording)
+  const viewOnly = useUi((state) => state.viewOnly)
   const layerFocus = useUi((state) => state.layerFocus)
   const tool = useUi((state) => state.tool)
   const linkFrom = useUi((state) => state.linkFrom)
@@ -66,6 +71,8 @@ export function useDrawnDiagram() {
   // Worked out again as the diagram is edited, so a mark goes once its difference does.
   const comparison = useMemo(() => (compared ? comparisonMarks({ model, packs }, compared.other) : null), [compared, model, packs])
   const reviewFocus = shown || stage || projector || highContrast ? null : reviewSelection
+  // Read only while one block is picked, so crossing the zoom threshold otherwise redraws no block.
+  const fadesRest = pickedNodes.size === 1 && fadesOutsideBlockFocus({ viewOnly, zoomedOut })
   // Dimming precedence: presentation/recording playback > review jump > comparison > layer focus > single-block focus.
   const marks = useMemo(() => {
     if (reviewFocus) {
@@ -76,6 +83,7 @@ export function useDrawnDiagram() {
         return {
           nodes: new Set(model.nodes.filter((node) => !keptNodes.includes(node.id)).map((node) => node.id)),
           edges: new Set(model.edges.filter((item) => item !== edge).map((item) => item.id)),
+          fadedAround: !edge && target && reviewFocus.nodes.length === 1 ? target.id : null,
         }
       }
     }
@@ -97,21 +105,15 @@ export function useDrawnDiagram() {
     // Single-block focus: highlight the selected block, its direct connections and the blocks they reach.
     if (!shown && !reviewSelection && !comparison && tool !== 'connect' && linkFrom === null && pickedNodes.size === 1 && pickedEdges.size === 0) {
       const [focusId] = pickedNodes
-      const target = focusId === undefined ? undefined : model.nodes.find((node) => node.id === focusId)
-      if (target && !isNote(target)) {
-        const touching = model.edges.filter((edge) => edge.from === target.id || edge.to === target.id)
-        // Regular groups contain children rather than edges; only focus a group that carries direct connections.
-        if (!isGroup(target) || touching.length > 0) {
-          const keptEdges = new Set(touching.map((edge) => edge.id))
-          const keptNodes = new Set([target.id, ...touching.flatMap((edge) => [edge.from, edge.to])])
-          const neighbourNodes = new Set([...keptNodes].filter((id) => id !== target.id))
-          return {
-            nodes: new Set(model.nodes.filter((node) => !keptNodes.has(node.id)).map((node) => node.id)),
-            edges: new Set(model.edges.filter((edge) => !keptEdges.has(edge.id)).map((edge) => edge.id)),
-            neighbourNodes,
-            neighbourEdges: keptEdges,
-            blockFocused: true,
-          }
+      const focus = focusId === undefined ? null : blockFocusOf(model, focusId)
+      if (focus && focusId !== undefined) {
+        return {
+          nodes: fadesRest ? focus.outsideNodes : NOTHING,
+          edges: fadesRest ? focus.outsideEdges : NOTHING,
+          neighbourNodes: focus.neighbourNodes,
+          neighbourEdges: focus.neighbourEdges,
+          blockFocused: true,
+          fadedAround: fadesRest ? focusId : null,
         }
       }
     }
@@ -119,25 +121,24 @@ export function useDrawnDiagram() {
       nodes: NOTHING,
       edges: NOTHING,
     }
-  }, [model, layerFocus, stage, reviewFocus, reviewSelection, comparison, projector, highContrast, shown, tool, linkFrom, pickedNodes, pickedEdges])
+  }, [model, layerFocus, stage, reviewFocus, reviewSelection, comparison, projector, highContrast, shown, tool, linkFrom, pickedNodes, pickedEdges, fadesRest])
   // What sits on top of something else is outlined, so it can be found and moved.
   const overlapping = useOverlappingIds()
-  // While an audience is watching, no question is counted on a block or a connection: the counts are for the people
-  // drawing, and a talk shows the diagram and nothing else.
-  const asked = useMemo(() => (presenting ? NO_QUESTIONS : findings), [presenting, findings])
+  // Filter only the canvas. Review cards and CI still include every unconfirmed value.
+  const asked = useMemo(() => (marked ? designFindings(findings) : NO_QUESTIONS), [marked, findings])
   // The connections with an open question about them carry a badge for it, as a block does, so the router finds each a place.
   const askedLinks = useMemo(() => new Set(asked.map((finding) => finding.targetId)), [asked])
   // Every connection's line is worked out from where the blocks sit: once for each change to the
   // diagram, and not again when only the selection changes.
-  const drawnRoutes = useMemo(() => routesOf(model, askedLinks, packs, !presenting), [model, askedLinks, packs, presenting])
-  const routes = useMemo(() => (presenting ? withoutUnspecifiedWords(drawnRoutes, model, marks.travelling) : drawnRoutes), [presenting, drawnRoutes, model, marks.travelling])
+  const drawnRoutes = useMemo(() => routesOf(model, askedLinks, packs, marked), [model, askedLinks, packs, marked])
+  const routes = useMemo(() => (!marked ? withoutUnspecifiedWords(drawnRoutes, model, marks.travelling) : drawnRoutes), [marked, drawnRoutes, model, marks.travelling])
   // The question badges that stand where a block's bottom-edge mark hangs, so the mark steps
   // aside for them: once for each change to the diagram or the questions on the connections,
   // like the lines the badges stand on.
   const reaches = useMemo(() => badgeReachesOf(model, routes), [model, routes])
   const nodes = useMemo(
-    () => toFlowNodes(model, pickedNodes, asked, { dimmed: marks.nodes, neighbour: marks.neighbourNodes, overlapping, lit: marks.lit, down: marks.down, differing: comparison?.blocks }, packs, reaches),
-    [model, pickedNodes, asked, marks, comparison, overlapping, packs, reaches],
+    () => toFlowNodes(model, pickedNodes, asked, { statedOnly: !marked, dimmed: marks.nodes, neighbour: marks.neighbourNodes, overlapping, lit: marks.lit, down: marks.down, differing: comparison?.blocks }, packs, reaches),
+    [model, pickedNodes, asked, marked, marks, comparison, overlapping, packs, reaches],
   )
   const edges = useMemo(
     () => toFlowEdges(model, pickedEdges, { dimmed: marks.edges, neighbour: marks.neighbourEdges, travelling: marks.travelling, playing: marks.playing, differing: comparison?.connections }, routes, asked),
@@ -158,5 +159,5 @@ export function useDrawnDiagram() {
     [model, packs],
   )
 
-  return { nodes, edges, words, cutAround, blockColours, comparisonShown, comparison, blockFocused: marks.blockFocused === true }
+  return { nodes, edges, words, cutAround, blockColours, comparisonShown, comparison, blockFocused: marks.blockFocused === true, fadedAround: marks.fadedAround ?? null }
 }

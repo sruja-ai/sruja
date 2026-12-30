@@ -97,10 +97,18 @@ export async function packageStandalone(options = {}) {
  * invitation an offline bundle cannot keep alive.
  */
 export async function removeSiteAddress(stage) {
-  for (const name of ['.well-known', 'slack']) await rm(join(stage, name), { recursive: true, force: true })
+  for (const name of ['.well-known', 'slack', 'openrouter']) await rm(join(stage, name), { recursive: true, force: true })
   const page = join(stage, 'index.html')
   const html = await readFile(page, 'utf8')
-  await writeFile(page, html.replace(/^[ \t]*<(?:link|meta)\b[^>]*"https:\/\/(?:app\.)?sruja\.ai\/[^>]*>\r?\n/gm, ''))
+  const stripped = html
+    .replace(/^[ \t]*<(?:link|meta)\b[^>]*"https:\/\/(?:app\.)?sruja\.ai\/[^>]*>\r?\n/gm, '')
+    // Each measurement block is a comment over its script, and names the service it counts for. The comment match
+    // cannot cross the end of its own comment, or it would run from the first comment of the page to the script it
+    // is looking for and strip everything between. A block about anything else is left alone.
+    .replace(/^[ \t]*<!--(?:(?!-->)[\s\S])*-->[ \t]*\r?\n[ \t]*<script\b[^>]*>[\s\S]*?<\/script>[ \t]*\r?\n/gm, (block) =>
+      /umami/i.test(block) ? '' : block,
+    )
+  await writeFile(page, stripped)
 }
 
 /** What a build carries for a static host or an administrator, which a browser is never served. */
@@ -138,7 +146,7 @@ async function buildBundle(root, stage) {
   // environment covers the exported settings, which Vite would otherwise compile in.
   const envDir = await mkdtemp(join(tmpdir(), 'sruja-standalone-env-'))
   try {
-    await build({ root, envDir, build: { outDir: stage, emptyOutDir: true } })
+    await build({ root, envDir, mode: 'standalone', build: { outDir: stage, emptyOutDir: true } })
   } finally {
     await rm(envDir, { recursive: true, force: true })
   }
