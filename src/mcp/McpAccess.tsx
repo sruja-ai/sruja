@@ -241,6 +241,7 @@ function Account({ user, auth, approval, deny, lock }: AccountProps) {
           ))}
         </>
       )}
+      {approval && choices && !problem && drafts && !link && (!scopes || scopes.includes('diagram:read')) && <p role="status">No diagram is selected. The tool can create new drafts but cannot read an existing diagram or propose changes to it.</p>}
       {approval && restricted && (!scopes || scopes.includes('draft:create')) && <p role="alert">
         Team policy allows reading only for at least one selected diagram. {drafts
           ? 'Uncheck Create private drafts or remove the restricted diagrams to continue.'
