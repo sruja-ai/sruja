@@ -53,7 +53,7 @@ account credentials.
 
 ## Draw without a Sruja account
 
-1. Start the connection in the AI client. Only continue if you started the request and recognize the callback. Under **Try it with samples**, choose **Allow and try with samples** and complete the Cloudflare check. The connection then starts by itself. The option requires a configured human check and a client requesting draft access.
+1. Start the connection in the AI client. Only continue if you started the request and recognize the callback. Under **Try it with samples**, choose **Allow and try with samples** and complete the Cloudflare check. The connection then starts by itself. The option requires a configured human check. To draw, the client must request draft access.
 2. Ask the assistant to “Use Sruja to draw checkout, an order queue and a receipt worker. Add two reliability questions and give me the preview link.”
 3. Open the returned link in the same browser profile that completed the check. Choose **Open in Sruja** to keep an editable copy in the local library. Review it before sharing. A different browser, private window or embedded viewer may not have the temporary key. Reopen the link in the original browser in that case.
 
