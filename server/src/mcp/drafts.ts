@@ -7,7 +7,7 @@ import { digest, ownerGrant, type Context, type Grant, type Selection } from './
 export const drawTool = {
   name: 'draw_diagram',
   title: 'Draw a private draft',
-  description: 'Create a separate private Sruja architecture draft for the signed-in owner. Use sanitized facts only. Never include credentials or personal data. Return the review URL to the user. Nothing is published or approved.',
+  description: 'Creates a private Sruja architecture draft from the given blocks and connections, and returns a review link for the signed-in user. Use it when the user wants a new diagram. The draft expires after 24 hours. Nothing is published or approved, and existing diagrams stay unchanged. Not for credentials or personal data.',
   inputSchema: hostedInput,
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 }
