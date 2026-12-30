@@ -152,6 +152,22 @@ export async function checkEmptyCanvas(browser, url) {
       await page.locator('.react-flow__controls').waitFor()
       assert.equal(await page.locator('.canvas--viewing').count(), 0)
       assert.equal(await page.locator('.canvas-empty').count(), 0)
+
+      if (width === 320 || width === 1440) {
+        // A name alone gives no type-specific checks. Review leads back to this block without changing it.
+        const activate = control => touch ? control.tap() : control.press('Enter')
+        const reviewButton = page.locator('#review-trigger')
+        await activate(reviewButton)
+        const panel = page.locator('#inspector-panel')
+        await activate(panel.getByRole('button', { name: 'Set type', exact: true }))
+        const picker = page.locator('#block-type:focus')
+        assert.equal(await picker.inputValue(), 'unclassified')
+        await picker.selectOption('database')
+        await activate(button('Apply type'))
+        await activate(reviewButton)
+        await panel.locator('.finding').filter({ hasText: 'Checkout' }).first().waitFor()
+        assert.equal(await page.locator('.react-flow__node').count(), 1)
+      }
     } finally {
       await page.close()
     }
