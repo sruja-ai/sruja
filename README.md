@@ -104,7 +104,7 @@ Open [localhost:5173](http://localhost:5173). Run `npm test` for unit tests.
 
 </details>
 
-[All documentation](docs/README.md) · [Join Slack](https://app.sruja.ai/slack) · [Report a problem](https://github.com/sruja-ai/sruja/issues)
+[All documentation](docs/README.md) · [Join Slack](https://sruja.ai/slack) · [Report a problem](https://github.com/sruja-ai/sruja/issues)
 
 ## Licence
 
