@@ -12,6 +12,7 @@ on:
       # Keep test-only pushes in Check and out of Cloud Run.
       - '!server/src/**/*.test.ts'
       - '!server/test/**'
+      - 'src/io/hostedDraft.ts'
       - 'src/io/shareProtocol.ts'
       - 'src/io/directoryEntry.ts'
       - 'src/io/linkNotices.ts'
@@ -103,6 +104,7 @@ jobs:
           # A comma inside a value must be written \, : the deploy step splits values on commas.
           env_vars: |
             BUCKET=${{ vars.GCP_BUCKET || format('sruja-shares-{0}', vars.GCP_PROJECT_ID) }}
+            APP_ORIGIN=${{ vars.APP_ORIGIN || 'https://app.sruja.ai' }}
             MCP_ORIGIN=${{ vars.SHARE_SERVICE_URL }}
             ALLOWED_ORIGINS=${{ vars.ALLOWED_ORIGINS || 'https://app.sruja.ai\,https://sruja-ai.github.io' }}
             SHARE_DAYS=${{ vars.SHARE_DAYS || '365' }}

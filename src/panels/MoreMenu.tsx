@@ -21,13 +21,15 @@ import { choicesOf } from '../state/fileChoices.ts'
 import { AccountPage } from './AccountMenu.tsx'
 import { FileLinks } from './FileLinks.tsx'
 import { lazyPart } from './lazyPart.ts'
-import { HelpSheet } from './HelpSheet.tsx'
 import { ChallengeList } from './ChallengeList.tsx'
 import { Popover } from './Popover.tsx'
 import { carryOut, moreItems } from './more.ts'
 import { usePopover } from './popover.ts'
 
 const OpenRouter = import.meta.env.MODE === 'standalone' ? null : lazyPart(() => import('./OpenRouterAsk.tsx').then(part => ({ default: part.OpenRouterAsk })))
+const HelpSheet = lazyPart(() => import('./HelpSheet.tsx').then(part => ({ default: part.HelpSheet })))
+const PrivateContext = lazyPart(() => import('./PrivateContext.tsx').then(part => ({ default: part.PrivateContext })))
+const CHOOSE = 'Choose context for AI'
 const ASK = 'Ask about this diagram'
 const BrowserReview = lazyPart(() => import('./BrowserReview.tsx').then(part => ({ default: part.BrowserReview })))
 
@@ -38,6 +40,7 @@ const PAGE_NAMES = { 'file-links': 'Choose links for a copy', main: 'More', chal
  * The sheet under the top bar's More button: everything that was taken off the bar so that the bar stays quiet.
  */
 export function MoreMenu() {
+  const [choosing, choose] = useState<import('./selectedContext.ts').Snapshot | null>(null)
   const [asking, setAsking] = useState(false)
   const page = useUi((state) => state.morePage)
   const setPage = useUi((state) => state.setMorePage)
@@ -54,7 +57,11 @@ export function MoreMenu() {
 
   return <>
     <Popover popover={popover} label="More" sheetName={page ? PAGE_NAMES[page] : 'More'} icon={<Ellipsis size={16} />} wide={page !== 'main'}>
-      {page === 'main' && <MoreRows ask={() => { setPage(null); setAsking(true) }} />}
+      {page === 'main' && <MoreRows choose={() => {
+        document.querySelector<HTMLButtonElement>('button[aria-label="More"]')?.focus()
+        choose({ id: useDiagrams.getState().id, model: useDiagram.getState().model })
+        setPage(null)
+      }} ask={() => { setPage(null); setAsking(true) }} />}
       {page === 'file-links' && <FileLinks />}
       {page === 'challenges' && (
         <>
@@ -70,7 +77,7 @@ export function MoreMenu() {
           />
         </>
       )}
-      {page === 'shortcuts' && <HelpSheet />}
+      {page === 'shortcuts' && <Suspense fallback={<p role="status">Loading…</p>}><HelpSheet /></Suspense>}
       {page === 'account' && (
         <>
           {back}
@@ -78,6 +85,10 @@ export function MoreMenu() {
         </>
       )}
     </Popover>
+    {choosing && createPortal(
+      <Dialog title={CHOOSE} wide onClose={() => choose(null)}>
+        <Suspense fallback={<p role="status">Loading…</p>}><PrivateContext snapshot={choosing} close={choose} /></Suspense>
+      </Dialog>, document.body)}
     {OpenRouter && asking && createPortal(
       <div className="open-router-dialog">
         <Dialog title={ASK} onClose={() => setAsking(false)}>
@@ -88,7 +99,7 @@ export function MoreMenu() {
 }
 
 /** The rows of the sheet, worked out from what is on screen. */
-function MoreRows({ ask }: { ask: () => void }) {
+function MoreRows({ ask, choose }: { ask: () => void; choose: () => void }) {
   const t = useT()
   const hasLayers = useDiagram((state) => (state.model.layers?.length ?? 0) > 0)
   const openId = useDiagrams((state) => state.id)
@@ -167,6 +178,24 @@ function MoreRows({ ask }: { ask: () => void }) {
                   </button>
                 </li>
               )}
+              {section.key === 'tools' && <>
+                <li>
+                  <a className="more__row" href="?mcp=1#setup" target="_blank" rel="noreferrer">
+                    <span className="more__text">
+                      <span className="menu__label">Connect your AI assistant ↗</span>
+                      <span className="menu__hint">Set up a local project or remote MCP server</span>
+                    </span>
+                  </a>
+                </li>
+                <li>
+                  <button type="button" className="more__row" aria-haspopup="dialog" onClick={choose}>
+                    <span className="more__text">
+                      <span className="menu__label">{CHOOSE}…</span>
+                      <span className="menu__hint">Preview selected details for your assistant</span>
+                    </span>
+                  </button>
+                </li>
+              </>}
               {section.key === 'tools' && typeof document !== 'undefined' && 'modelContext' in document && (
                 <Suspense fallback={null}><BrowserReview /></Suspense>
               )}

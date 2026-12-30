@@ -58,7 +58,7 @@ describe('the contract a client discovers over MCP', () => {
     const request = { jsonrpc: '2.0', id: 1, method: 'tools/list' }
     const listed = await handleMessage(JSON.stringify(request), context)
     const tools: typeof TOOLS = JSON.parse(listed!).result.tools
-    expect(tools).toHaveLength(6)
+    expect(tools).toHaveLength(7)
     for (const tool of tools) {
       const validInput = ajv.compile(tool.inputSchema)
       const validOutput = ajv.compile(tool.outputSchema)
@@ -66,6 +66,7 @@ describe('the contract a client discovers over MCP', () => {
       expect(validOutput({})).toBe(false)
       const inputs = tool.name === 'review_preview'
         ? [source, patch].map((proposal) => ({ path, baseRevision, proposal }))
+        : tool.name === 'draw_diagram' ? [{ proposal: 'Receive orders', blocks: [{ id: 'svc', type: 'service', name: 'Orders' }], connections: [] }]
         : tool.name === 'review_diff' ? [{ beforePath: path, afterPath: path }]
         : tool.name === 'resource_compare' ? [{ mappingPath: 'map.json', inventoryPath: 'inventory.json', diagramPath: path }]
         : tool.name === 'system_context' ? [{ path }, { path, links: 'all' }] : [{ path }]

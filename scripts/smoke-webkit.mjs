@@ -99,7 +99,7 @@ async function arrived(page, url) {
     await page.getByRole('button', { name: /Resume diagram/ }).click()
     await page.locator('.ovpage').waitFor({ state: 'detached' })
   }
-  if ((await page.locator('.react-flow__node').count()) === 0) await page.getByRole('button', { name: 'Try a review' }).click()
+  if ((await page.locator('.react-flow__node').count()) === 0) await page.getByRole('button', { name: 'Orders example' }).click()
   await page.locator('.react-flow__node').nth(6).waitFor()
   return wrong
 }
