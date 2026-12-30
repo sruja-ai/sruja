@@ -273,6 +273,20 @@ describe('the review', () => {
     expect(said).not.toContain('Drag from the dot')
   })
 
+  it('offers a type picker for an editable sketch before suggesting more blocks', async () => {
+    await useDiagram.getState().open(model([node('Checkout', 'unclassified')]))
+    const review = () => words(renderToStaticMarkup(<Findings />))
+    expect(review()).toContain('What is “Checkout”?')
+    expect(review()).toContain('Set type')
+    expect(review()).not.toContain('Add a second block')
+    useUi.setState({ viewOnly: true })
+    try {
+      expect(review()).not.toContain('Set type')
+    } finally {
+      useUi.setState({ viewOnly: false })
+    }
+  })
+
   it('suggests adding a second block before asking for a connection', async () => {
     await useDiagram.getState().open(model([node('svc1', 'service')]))
     expect(words(renderToStaticMarkup(<Findings />))).toContain('Add a second block')
