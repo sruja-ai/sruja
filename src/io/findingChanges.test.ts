@@ -45,3 +45,16 @@ it('a finding made worse is in worsened, not added', () => {
   expect(added.map(f => f.ruleId)).not.toContain('core-timeout-budget')
   expect(worsened.find(f => f.ruleId === 'core-timeout-budget')).toMatchObject({ targetId: 'svc->db', severity: 'warn', kind: 'invariant', outcome: 'violated' })
 })
+
+it('a finding made better is settled, not worsened or added', () => {
+  // The same drawing reversed: three retries let the call take 4 s, past every caller, a proven invariant.
+  const base = budgetDrawing(3)
+  expect(askedBy('core-timeout-budget', base)[0]).toMatchObject({ targetId: 'svc->db', severity: 'warn', kind: 'invariant', outcome: 'violated' })
+  // Lowered to one retry it can take 2 s, within what the patient caller waits: the same question is asked gently.
+  const next = applyPatch(base, { patchVersion: 1, operations: [{ target: 'connection', op: 'update', id: 'svc->db', changes: { props: { retries: 1 } } }] })
+  expect(askedBy('core-timeout-budget', next)[0]).toMatchObject({ severity: 'info', kind: 'advisory' })
+  const { settled, added, worsened } = findingChanges(base, next, packs)
+  expect(worsened.map(f => f.ruleId)).not.toContain('core-timeout-budget')
+  expect(added.map(f => f.ruleId)).not.toContain('core-timeout-budget')
+  expect(settled.find(f => f.ruleId === 'core-timeout-budget')).toMatchObject({ targetId: 'svc->db', kind: 'invariant', outcome: 'violated' })
+})

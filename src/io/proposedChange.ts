@@ -200,7 +200,8 @@ export async function checkedDraft(plan: ProposedChange, selected: ReadonlySet<n
 export function worse(before: Finding, after: Finding) {
   const rank = { info: 0, warn: 1, high: 2 }
   return rank[after.severity] > rank[before.severity] ||
-    (after.outcome !== before.outcome) ||
+    // Only two invariants have an outcome to compare: an advisory has none, so a question that turns from one into the other is read by its severity alone.
+    (before.kind === 'invariant' && after.kind === 'invariant' && after.outcome !== before.outcome) ||
     (after[retryBound]?.calls ?? 0) > (before[retryBound]?.calls ?? 0) ||
     (after[retryBound]?.unconfirmed === true && before[retryBound]?.unconfirmed !== true)
 }
