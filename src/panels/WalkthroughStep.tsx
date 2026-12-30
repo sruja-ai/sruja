@@ -1,4 +1,5 @@
 import type { openFindingProperties } from './reviewFocus.ts'
+import type { Translate } from '../i18n/catalog.ts'
 import { X } from 'lucide-react'
 import { useEffect } from 'react'
 import type { MouseEvent } from 'react'
@@ -8,14 +9,13 @@ import { useUi } from '../state/ui.ts'
 import { WALKTHROUGH_STAGES, useWalkthrough } from '../state/walkthrough.ts'
 import { IconButton } from './IconButton.tsx'
 import { tipsFor } from './tips.ts'
-import { WALKTHROUGH_AWAY, showWalkthroughQuestion, showWalkthroughTimeoutField, walkthroughConnection, walkthroughConnectionName, walkthroughStage, walkthroughStep, walkthroughWords } from './walkthrough.ts'
-
+import { showWalkthroughQuestion, showWalkthroughTimeoutField, walkthroughConnection, walkthroughConnectionName, walkthroughStage, walkthroughStep, walkthroughWords } from './walkthrough.ts'
 
 /** Whether an activation came from the keys: a pointer's click has a count of its own, and the keys have none. Where nothing is given, the keys are assumed, as a sheet drawn plainly has no event to go by. */
 const byKeys = (event?: MouseEvent<HTMLButtonElement>) => (event?.detail ?? 0) === 0
 
-/** One step of the walkthrough: what to do, the way to be shown where, and the way out. */
-export function WalkthroughStep({ reached, dismiss, startOwn, openProperties }: { openProperties: typeof openFindingProperties; startOwn: () => Promise<void>; reached: number; dismiss: (event?: MouseEvent<HTMLButtonElement>) => void }) {
+/** One step of the walkthrough, in the language of the screen: what to do, the way to be shown where, and the way out. */
+export function WalkthroughStep({ reached, dismiss, startOwn, openProperties, t }: { openProperties: typeof openFindingProperties; startOwn: () => Promise<void>; reached: number; dismiss: (event?: MouseEvent<HTMLButtonElement>) => void; t: Translate }) {
   // The action only exists once this part has loaded.
   useEffect(() => {
     requestAnimationFrame(() => document.querySelector<HTMLElement>('.walkthrough__action')?.focus())
@@ -35,21 +35,21 @@ export function WalkthroughStep({ reached, dismiss, startOwn, openProperties }: 
 
   const done = stage === 'done'
   const said = done
-    ? walkthroughWords('done', '', connection === null ? null : findings.length)
+    ? walkthroughWords(t, 'done', '', connection === null ? null : findings.length)
     : connection === null
-      ? WALKTHROUGH_AWAY
-      : walkthroughWords(stage, walkthroughConnectionName(model, connection), findings.length)
+      ? t('walkthrough.away')
+      : walkthroughWords(t, stage, walkthroughConnectionName(model, connection), findings.length)
   const steps = WALKTHROUGH_STAGES.length - 1
 
   return (
     <>
       <p className="walkthrough__text" aria-live="polite">
-        <span className="walkthrough__step">{done ? 'Done' : `Step ${WALKTHROUGH_STAGES.indexOf(stage) + 1} of ${steps}`}</span>
+        <span className="walkthrough__step">{done ? t('walkthrough.done') : t('walkthrough.step', { step: WALKTHROUGH_STAGES.indexOf(stage) + 1, total: steps })}</span>
         {said}
       </p>
       {done && (
-        <ul className="tips__list" aria-label="Where to go next">
-          {tipsFor(paletteOpen, viewOnly).map(([name, text]) => (
+        <ul className="tips__list" aria-label={t('walkthrough.whereNext')}>
+          {tipsFor(t, paletteOpen, viewOnly).map(([name, text]) => (
             <li key={name} className="tips__item">
               <strong className="tips__name">{name}</strong> {text}
             </li>
@@ -60,24 +60,24 @@ export function WalkthroughStep({ reached, dismiss, startOwn, openProperties }: 
         {done ? (
           <>
             <button type="button" className="button button--primary walkthrough__action" onClick={() => void startOwn()}>
-              Start my own diagram
+              {t('walkthrough.startOwn')}
             </button>
             <button type="button" className="button" onClick={dismiss}>
-              Done
+              {t('walkthrough.done')}
             </button>
           </>
         ) : (
           <>
             {stage === 'timeout' ? (
               <button type="button" className="button walkthrough__action" onClick={(event) => void showWalkthroughTimeoutField(byKeys(event), openProperties)}>
-                Show the Timeout field
+                {t('walkthrough.showTimeoutField')}
               </button>
             ) : (
               <button type="button" className="button walkthrough__action" onClick={(event) => void showWalkthroughQuestion(byKeys(event))}>
-                Show the question
+                {t('walkthrough.showQuestion')}
               </button>
             )}
-            <IconButton label="Put the walkthrough away" onClick={dismiss}>
+            <IconButton label={t('walkthrough.putAway')} onClick={dismiss}>
               <X size={16} />
             </IconButton>
           </>

@@ -1,6 +1,6 @@
 # The trust boundary of the MCP server
 
-This page covers the local server. See [remote MCP](../remote-mcp.md) for the hosted, read-only connection to one published diagram.
+This page covers the local server. See [remote MCP](../remote-mcp.md) for temporary sessions, private drafts and tracing selected diagrams under Workspace policy.
 
 `sruja mcp --allow <dir>` lets an agent read diagram files and ask the review questions about
 them, over stdio. `sruja mcp --project <dir>` does the same for one project, reaching only its
@@ -14,7 +14,11 @@ protect against. The tests it names are in `cli/src/mcp/`, `cli/src/link/` and `
 It is a local process the operator starts, speaking newline-delimited JSON-RPC 2.0 on stdin and
 stdout. It reads local files without writing them. Drawing URLs are untrusted data and are never fetched.
 
-Its tools are `system_context`, `review_open`, `review_questions`, `review_diff`, `review_preview` and `resource_compare`.
+With `--project`, `project_context` can enumerate local Sruja diagrams under `architecture/`, including team drafts. It returns relative paths, revisions, diagram summaries and component names. Keep unrelated confidential drawings outside this grant. A missing architecture folder gives an empty result. It skips hidden entries and symbolic links, and stops at 1,000 directory entries, 100 JSON files or 25 MiB of file sizes. An incomplete result cannot establish that a system is absent. There is no discovery with `--allow`. The agent inspects code separately under its client's permissions.
+
+`draw_diagram` returns an unconfirmed draft in memory. References are data and do not grant access. The client controls any file it creates. See the [proposal workflow](../architecture-proposals.md).
+
+Its base tools are `draw_diagram`, `system_context`, `review_open`, `review_questions`, `review_diff`, `review_preview` and `resource_compare`.
 There is no apply operation, by design. With the local link on, three tools are added, and the
 editor page the link serves may save the one file on the person's Save; see the link's section.
 
@@ -62,7 +66,7 @@ The rules are exact:
 - The project folder must exist when the server starts. If it does not, the server exits with
   code 2 before serving anything.
 - The `architecture` folder may be missing when the server starts, because an agent creates it
-  after asking for the project. The server starts anyway. A request made before it exists is
+  after asking for the project. The server starts anyway. A request to read a file before it exists is
   refused with an `input_error` that says the project has no `architecture` folder yet.
 - The server never creates the folder. Once something else creates it, a request reads it without
   a restart, because the folder is looked at again on every request rather than once at start.
@@ -130,7 +134,7 @@ JSON-RPC `error` object instead: it names the caller's own method, never text fr
 person can draw while their agent reads the open diagram. The file must be inside the grants and
 is held to the same path checks as an agent's request, on every read and save: a link swapped in
 later, or a path that no longer comes to the file that was opened, is refused. With `--allow`
-and no `--link` nothing of this section exists: the server has its six tools, opens no port and
+and no `--link` nothing of this section exists: the server has its seven tools, opens no port and
 prints nothing. The same holds for a checkout, which packages no editor.
 
 With `--project` and no `--link`, the packed command lists `open_editor` and the link's three tools.
@@ -218,7 +222,7 @@ client already approved the tool.
 
 ### What the agent reads and sends through the link
 
-With the link on, the server offers these three tools beside its six. Each labels what it returns as
+With the link on, the server offers these three tools beside its seven. Each labels what it returns as
 untrusted diagram text, and none writes a file.
 
 - `open_diagram` returns the diagram the person has open as it is now, **with their unsaved
@@ -415,7 +419,7 @@ outside this server.
 - `cli/src/mcp/server.test.ts` - the protocol, labelled output, revisions, stale refusals.
 - `cli/src/mcp/security.test.ts` - the boundary end to end: refused paths without a filesystem
   call, refused sizes, labelled refusals, no writes, no network, no apply tool, and the real
-  stdio process serving all six tools.
+  stdio process serving all seven base tools.
 - `cli/src/link/session.test.ts` - the one-time code (used, expired, wrong), the secret compared
   without leaking, two sessions kept apart, one pending suggestion, what a page takes back, and a
   stop that ends everything.

@@ -4,11 +4,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StoredDiagram } from '../io/storage.ts'
 import { installCatalog } from '../i18n/catalog.ts'
 import { esMessages } from '../i18n/messages.es.ts'
+import { translate } from '../i18n/catalog.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
 import { BUNDLED_SAMPLES } from '../state/examples.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useLocale } from '../i18n/localeStore.ts'
 import { useUi } from '../state/ui.ts'
+import { useWalkthrough } from '../state/walkthrough.ts'
 import { model, node } from '../testing/fixtures.ts'
 
 // The empty canvas offers to open an example and to drop in a piece, which need a view to move. Nothing here has one.
@@ -51,23 +53,48 @@ describe('the empty canvas', () => {
   beforeEach(async () => {
     useDiagram.setState(createInitialState(), true)
     await useDiagram.getState().open(model([]))
-    useUi.setState({ paletteOpen: true })
+    useUi.setState({ paletteOpen: true, tips: false })
+    useWalkthrough.setState({ sampleRefused: false, at: null })
     useDiagramStorage(storage)
     useDiagrams.setState(createDiagramsState(), true)
     keepSystem()
   })
 
-  it('offers four first actions and keeps the rest behind a closed disclosure', () => {
+  it('puts Add a block first, then describe, import and the sample route, and keeps the rest behind a closed disclosure', () => {
+    useUi.setState({ tips: true })
     const [start, more] = draw().split('<details class="canvas-empty__more">')
-    expect(start?.match(/<button /g)).toHaveLength(4)
-    expect(start).toContain('id="empty-import" class="button button--primary"')
-    expect(start).toContain('Try a review')
-    expect(start).toContain('Describe your system')
-    expect(start).toContain('Add a block')
-    expect(start).toContain('Import existing system')
+    expect(start?.match(/<button /g)).toHaveLength(5)
+    const order = ['Add a block', 'Describe your system', 'Import existing system', 'Take the walkthrough', 'Orders example']
+    const positions = order.map(name => start?.indexOf(name) ?? -1)
+    expect(positions.every(position => position >= 0)).toBe(true)
+    expect(positions).toEqual([...positions].sort((a, b) => a - b))
+    expect(start?.match(/button--primary/g)).toHaveLength(1)
+    expect(start).toContain('id="empty-add-block"')
+    expect(start).toContain('id="empty-import"')
+    expect(start).toContain(translate('en', 'walkthrough.offer'))
+    expect(start).not.toContain('Not now')
     expect(more).toContain('<summary>More ways to start</summary>')
     expect(more).not.toContain('Describe your system')
     expect(more).not.toContain('Show diagrams')
+  })
+
+  it('offers the guided walkthrough on the first screen only while the offer is on show and the walkthrough idle, and never beside a refusal the bar already explains', () => {
+    useUi.setState({ tips: false })
+    expect(draw()).not.toContain('Take the walkthrough')
+    expect(draw()).toContain('Orders example')
+    // The caption then names the sample alone, and promises no guided route.
+    expect(draw()).toContain(translate('en', 'walkthrough.sampleOnly'))
+    expect(draw()).not.toContain(translate('en', 'walkthrough.offer'))
+
+    useUi.setState({ tips: true })
+    expect(draw()).toContain('Take the walkthrough')
+    expect(draw()).toContain(translate('en', 'walkthrough.offer'))
+
+    useWalkthrough.setState({ sampleRefused: true })
+    expect(draw()).not.toContain('Take the walkthrough')
+
+    useWalkthrough.setState({ sampleRefused: false, at: 0 })
+    expect(draw()).not.toContain('Take the walkthrough')
   })
 
   it('says the first screen in Spanish when the language is, and keeps the samples as written', () => {
@@ -76,10 +103,16 @@ describe('the empty canvas', () => {
     const [start, more] = draw().split('<details class="canvas-empty__more">')
 
     expect(start).toContain('Empieza un diagrama de sistema')
-    expect(start).toContain('Conecta dos servicios')
-    for (const words of ['Probar una revisión', 'Describir tu sistema', 'Añadir un bloque', 'Importar un sistema existente']) {
+    expect(start).toContain('Empieza con el nombre de un bloque')
+    for (const words of ['Ejemplo de Orders', 'Describir tu sistema', 'Añadir un bloque', 'Importar un sistema existente']) {
       expect(start).toContain(words)
     }
+    // The walkthrough's offer is said in the language too, not left in English beside translated buttons.
+    useUi.setState({ tips: true })
+    const offered = draw().split('<details class="canvas-empty__more">')[0]
+    expect(offered).toContain(esMessages['walkthrough.offer'])
+    expect(offered).toContain(esMessages['walkthrough.take'])
+    expect(offered).not.toContain('Take the walkthrough')
     expect(more).toContain('<summary>Más formas de empezar</summary>')
     expect(more).toContain('<h3>Diagramas de ejemplo</h3>')
     // The samples are the packs' own content, not chrome: their names stay as written.

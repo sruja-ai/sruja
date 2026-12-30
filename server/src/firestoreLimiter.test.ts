@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Firestore } from '@google-cloud/firestore'
 import { LIMIT, firestoreLimiter } from './firestoreLimiter.ts'
 
@@ -83,6 +83,20 @@ describe(`upload limiter ${noted}`, () => {
 })
 
 describe('when the count cannot be read', () => {
+  it('logs the storage fault and blocks MCP without logging the request key', async () => {
+    const db = {
+      collection: () => ({ doc: () => ({}) }),
+      runTransaction: async () => { throw new Error('storage unavailable') },
+    } as unknown as Firestore
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect(await firestoreLimiter(db, Date.now, KEY).limit({ key: 'mcp:tools:192.0.2.1' })).toEqual({ success: false })
+      expect(log.mock.calls).toEqual([['MCP limiter unavailable, blocking the request', 'storage unavailable']])
+    } finally {
+      log.mockRestore()
+    }
+  })
+
   it('allows a share rather than stop sharing', async () => {
     const limiter = firestoreLimiter(
       {

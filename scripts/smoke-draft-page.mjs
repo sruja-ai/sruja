@@ -35,7 +35,7 @@ export async function settled(s, page) {
   // The page comes back where it was left, and the overview stands in place of the drawing.
   if (await page.locator('.ovpage').isVisible()) await s.activate(page.getByRole('button', { name: /Resume diagram/ }))
   await page.locator('.react-flow__node, .canvas-empty').first().waitFor()
-  if ((await page.locator('.react-flow__node').count()) === 0) await s.activate(page.getByRole('button', { name: 'Try a review' }))
+  if ((await page.locator('.react-flow__node').count()) === 0) await s.activate(page.getByRole('button', { name: 'Orders example' }))
   if (s.phone) await resumeIfLanded(page, BLOCK)
   else await page.locator(BLOCK).waitFor()
   // A phone only looks at the diagram until someone asks to draw in it.

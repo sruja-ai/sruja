@@ -5,11 +5,16 @@ import { useUi } from '../state/ui.ts'
 import { useWalkthrough } from '../state/walkthrough.ts'
 import { putTheTipsAway, startANewSystem } from './tips.ts'
 
-/** The offer, on a first visit. Nothing opens until the walkthrough is chosen. */
-export const WALKTHROUGH_OFFER = 'New to Sruja? See how a review works: resolve one question in a small sample, step by step. Nothing opens until you choose it.'
+/*
+ * What starts the walkthrough of a first review, and what ends it (panels/walkthrough.ts says what each step is about, and
+ * WalkthroughBar.tsx draws it). The offer itself is said in the language of the screen: `walkthrough.offer` and
+ * `walkthrough.refused` in the catalog (i18n/), never as words written here.
+ */
 
-/** The offer, once the browser could not keep the sample: the app cannot open a diagram of its own there. */
-export const WALKTHROUGH_REFUSED = 'The sample could not be opened in this browser, so the walkthrough cannot start. You can still draw your own diagram on the canvas.'
+/** Leads the focus to the bar's next action, so the keys go on from there once the sheet that started it has closed. */
+function focusWalkthroughAction(): void {
+  requestAnimationFrame(() => document.querySelector<HTMLElement>('.walkthrough__action')?.focus())
+}
 
 /**
  * Opens the sample for the walkthrough, as any sample opens: as a diagram of its own beside what is kept, or in place of
@@ -22,11 +27,15 @@ export async function startWalkthrough(): Promise<void> {
   const opened = await openExample(orders)
   if (opened === 'refused') {
     useWalkthrough.getState().refuseSample()
+    // The bar now says so, and the keys go on from its own button: where the walkthrough was asked for from the first screen,
+    // the button that was pressed is gone by now.
+    focusWalkthroughAction()
     return
   }
   // On show whatever the width of the window: the questions are what the sample is for.
   useUi.getState().showReview()
   useWalkthrough.getState().start(useDiagrams.getState().id)
+  // The step's own part leads the focus to its action once it has loaded (WalkthroughStep.tsx).
 }
 
 /** Puts the walkthrough and its offer away for good: kept in the browser, and off the canvas. */

@@ -59,6 +59,55 @@ describe('read-only system context', () => {
     expect(result.items.filter((item: { kind: string }) => item.kind === 'dependency')).toHaveLength(7)
   })
 
+  it('traces impact through a stand-in and keeps unrelated systems and namesakes separate', async () => {
+    const path = join(dir, 'impact.json')
+    const node = (id: string) => ({ id, type: 'service', name: id, props: {} })
+    const edge = (from: string, to: string) => ({ id: from + to, from, to, props: {} })
+    const diagrams = [
+      { id: 'top', name: 'Top', model: { version: 1,
+        nodes: [node('svc'), { ...node('inside'), opens: 'sub' }, { ...node('db'), opens: 'gone' }],
+        edges: [edge('svc', 'db'), edge('db', 'svc')] } },
+      { id: 'sub', name: 'Sub', model: { version: 1,
+        nodes: [node('api'), node('client'), { ...node('proxy'), standIn: { diagram: 'top', block: 'svc' } }, { ...node('other'), name: 'svc' }],
+        edges: [edge('api', 'proxy'), edge('client', 'api'), edge('other', 'other')] } },
+      { id: 'outside', name: 'Other', model: { version: 1, nodes: [node('svc'), node('unrelated')], edges: [edge('svc', 'unrelated')] } },
+    ]
+    await writeFile(path, JSON.stringify({ diagrams }))
+    expect((await call(path, { impact: 'svc' })).structuredContent.error).toContain('ambiguous')
+    const args = { impact: 'svc', diagram: 'top' }
+    const result = await read(path, args)
+    expect(result.view).toBe('derived-impact')
+    expect(result.items).toContainEqual({ kind: 'impact-scope', scope: 'system-in-file', system: 'top', diagram: 'top', id: 'svc' })
+    expect(result.items).toContainEqual({ kind: 'impact-missing', diagramId: 'gone', from: 'db' })
+    expect(result.items).toContainEqual({ kind: 'impact-cycle', names: ['svc', 'db'] })
+    expect(result.items).toContainEqual({ kind: 'dependent-path', steps: [
+      expect.objectContaining({ diagramId: 'sub', blockId: 'client', edgeId: 'clientapi' }),
+      expect.objectContaining({ diagramId: 'sub', blockId: 'api', edgeId: 'apiproxy' }),
+    ] })
+    expect(result.items).toContainEqual({ kind: 'dependency-path', steps: [expect.objectContaining({ blockId: 'db' })] })
+    expect(JSON.stringify(result.items)).not.toMatch(/unrelated|other/)
+    const out: string[] = []
+    expect(await runCli(['context', path, '--diagram', 'top', '--impact', 'svc'], { out: s => out.push(s), err: s => { throw Error(s) } })).toBe(0)
+    expect(JSON.parse(out.join(''))).toEqual(result)
+    await writeFile(path, JSON.stringify({ diagrams }, null, 2))
+    expect((await call(path, { ...args, revision: result.revision })).structuredContent.code).toBe('stale_revision')
+  })
+
+  it('pages impact paths and refuses excessive graph work and incompatible selectors', async () => {
+    const path = join(dir, 'impact-limit.json')
+    const nodes = Array.from({ length: 257 }, (_, i) => ({ id: 'n' + i, type: 'service', name: 'service', props: {} }))
+    const edges = nodes.slice(1, 52).map(node => ({ id: 'e' + node.id, from: 'n0', to: node.id, props: {} }))
+    await writeFile(path, JSON.stringify({ version: 1, nodes: nodes.slice(0, 52), edges }))
+    const first = await read(path, { impact: 'n0' })
+    expect(first.nextOffset).toBe(50)
+    expect((await read(path, { impact: 'n0', offset: first.nextOffset, revision: first.revision })).items).toHaveLength(2)
+    for (const arg of [{ component: 'n0' }, { flow: 'f' }, { links: 'all' }]) {
+      expect((await call(path, { impact: 'n0', ...arg })).isError).toBe(true)
+    }
+    await writeFile(path, JSON.stringify({ version: 1, nodes, edges }))
+    expect((await call(path, { impact: 'n0' })).structuredContent.error).toContain('256 blocks')
+  })
+
   it('finds exact URLs with stable IDs and separates inferred downstream connections', async () => {
     const path = join(dir, 'linked.json')
     const url = 'http://tracker.intra/issue?project=A%20B#changes'
