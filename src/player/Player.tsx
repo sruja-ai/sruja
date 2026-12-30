@@ -26,15 +26,18 @@ export function Player({ drawing, app }: Source) {
   const [index, setIndex] = useState(0)
   const [started, setStarted] = useState(false)
   const [playing, setPlaying] = useState(false)
-  const [overview, setOverview] = useState(false)
+  const open = new URL(app)
+  const example = open.searchParams.get('example')
+  const walkthrough = Boolean(example?.startsWith('learn-') || example?.startsWith('system-'))
+  const [overview, setOverview] = useState(walkthrough)
+  const preview = walkthrough && overview && !started
+  const position = preview ? 0 : index + 1
   const [fullscreen, setFullscreen] = useState(false)
   const flow = flows[choice]
   const count = flow ? stepsOf(drawing.model, flow).length : 0
   const frame = useMemo(() => flow && frameAt(drawing.id, diagrams, flow, index), [drawing, diagrams, flow, index])
   const model = diagrams.get(frame?.diagramId ?? drawing.id) ?? drawing.model
   const done = index === count - 1
-  const open = new URL(app)
-  const example = open.searchParams.get('example')
   if (example?.startsWith('system-') && flow && flows[0]) {
     const suffix = example.endsWith('-changed') ? '-changed' : ''
     const prefix = example.slice(0, -flows[0].id.length - suffix.length)
@@ -61,7 +64,7 @@ export function Player({ drawing, app }: Source) {
   }, [])
   function seek(step: number) {
     setPlaying(false)
-    setOverview(false)
+    setOverview(walkthrough && step < 0)
     setStarted(step >= 0)
     setIndex(Math.max(0, Math.min(count - 1, step)))
   }
@@ -81,36 +84,37 @@ export function Player({ drawing, app }: Source) {
     if (!flow || !(event.target instanceof HTMLElement) || event.target.closest('select, input, a, dialog')) return
     if (event.key === ' ' && event.target.closest('button')) return
     if (event.key === ' ') toggle()
-    else if (event.key === 'ArrowRight') seek(index + 1)
-    else if (event.key === 'ArrowLeft') seek(index - 1)
+    else if (event.key === 'ArrowRight') seek(position)
+    else if (event.key === 'ArrowLeft' && !preview) seek(index - 1)
     else return
     event.preventDefault()
   }}>
     <header>
       {flows.length > 1 ? <select name="scenario" aria-label="Choose a scenario" value={choice} onChange={event => {
         setChoice(Number(event.target.value))
-        seek(-1)
+        seek(walkthrough ? 0 : -1)
       }}>{flows.map((item, i) => <option key={item.id} value={i}>{item.name}</option>)}</select>
         : <strong>{flow?.name || drawing.name || 'Diagram'}</strong>}
       <a href={open.href} target="_blank" rel="noopener noreferrer">Open in Sruja <ArrowUpRight size={16} /></a>
     </header>
     <section className="drawing" aria-label="Architecture diagram">
-      <Drawing example={Boolean(example?.startsWith('learn-') || example?.startsWith('system-'))} model={model} frame={frame} overview={overview} moving={playing} />
+      <Drawing example={walkthrough} model={model} frame={frame} overview={overview} moving={playing} />
     </section>
     <footer>
       {flow && <>
         <div className="caption" aria-live="polite" aria-atomic="true">
-          {!started ? <><strong>{flow.name} · {plural(count, 'step')}</strong>{frame?.caption || route}</> :
+          {preview ? <><strong>System overview</strong>Press Play to follow “{flow.name}” in {plural(count, 'step')}.</> :
+            !started ? <><strong>{flow.name} · {plural(count, 'step')}</strong>{frame?.caption || route}</> :
             <><strong>{route || frame?.actor || flow.name}</strong>{frame?.caption || edge?.label}</>}
         </div>
-        <input name="player-step" type="range" aria-label="Step" min={1} max={count} value={index + 1} onChange={event => seek(Number(event.target.value) - 1)} />
+        <input name="player-step" type="range" aria-label="Step" min={walkthrough ? 0 : 1} max={count} value={position} aria-valuetext={preview ? 'System overview' : undefined} onChange={event => seek(Number(event.target.value) - 1)} />
       </>}
       <div className="controls">
         {flow && <>
           <button ref={play} className="primary" aria-label={action} onClick={toggle}><Action size={18} /><span>{action}</span></button>
-          <button aria-label="Previous step" disabled={index === 0} onClick={() => seek(index - 1)}><ChevronLeft /></button>
-          <span>{index + 1} / {count}</span>
-          <button aria-label="Next step" disabled={done} onClick={() => seek(index + 1)}><ChevronRight /></button>
+          <button aria-label="Previous step" disabled={preview || (!walkthrough && index === 0)} onClick={() => seek(index - 1)}><ChevronLeft /></button>
+          <span>{position} / {count}</span>
+          <button aria-label="Next step" disabled={done && !preview} onClick={() => seek(position)}><ChevronRight /></button>
           <button aria-label="Show whole diagram" title="Show whole diagram" aria-pressed={overview} onClick={() => {
             setPlaying(false)
             setOverview(!overview)

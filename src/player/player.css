@@ -100,3 +100,8 @@
   .controls button.primary { width:42px; }
   .controls .primary span { display:none; }
 }
+@media (min-width: 308px) and (max-width: 345px) {
+  .controls button.primary { width: 72px; gap: 3px; }
+  .controls .primary span { display: inline; }
+  .controls button:not(.primary) { width: 36px; }
+}

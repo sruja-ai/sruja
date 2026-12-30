@@ -92,6 +92,7 @@ function validateLesson(lesson, index) {
     throw new Error(`Lesson at index ${index}: invalid slug "${slug}".`)
   }
   const title = assertText(lesson.title, 'title', slug)
+  const pageTitle = assertText(lesson.pageTitle ?? title, 'pageTitle', slug)
   const category = assertText(lesson.category, 'category', slug)
   if (!CATEGORIES.includes(category)) {
     throw new Error(`Lesson "${slug}": unknown category "${category}". Expected one of: ${CATEGORIES.join(', ')}.`)
@@ -166,7 +167,7 @@ function validateLesson(lesson, index) {
     return { from, to, label, caption, fromNode, toNode }
   })
 
-  return { slug, title, category, question, summary, concept, challenge, answer, nodes, steps }
+  return { slug, title, pageTitle, category, question, summary, concept, challenge, answer, nodes, steps }
 }
 
 function validateLessons(lessons) {
@@ -452,7 +453,7 @@ function structuredData(title, description, url, article) {
   return JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replaceAll('<', '\\u003c')
 }
 
-function renderDocument({ title, description, canonicalUrl, ogType, body }) {
+function renderDocument({ title, description, canonicalUrl, ogType, body, resource = false }) {
   const safeTitle = escapeHtml(title)
   const safeDesc = escapeHtml(description)
   const safeCanonical = escapeHtml(canonicalUrl)
@@ -480,10 +481,10 @@ function renderDocument({ title, description, canonicalUrl, ogType, body }) {
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preload" href="/fonts/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/home.css" />
-    <link rel="stylesheet" href="/examples/gallery.css" />
+    ${resource ? '<link rel="stylesheet" href="/resources.css" />' : `<link rel="stylesheet" href="/examples/gallery.css" />
     <script src="/examples/gallery.js" defer></script>
     <link rel="stylesheet" href="/examples/systems.css" />
-    <script src="/examples/systems.js" defer></script>
+    <script src="/examples/systems.js" defer></script>`}
   </head>
   <body>
 ${body}
@@ -498,9 +499,10 @@ function renderHeader(activeSection) {
     <header class="bar ex-bar">
       <a class="bar__logo" href="/"><img src="/images/sruja-logo.svg" alt="Sruja" width="106" height="40" /></a>
       <nav aria-label="Main">
+        <a class="bar__link" href="/features/"${activeSection === 'features' ? ' aria-current="page"' : ''}>Features</a>
         <a class="bar__link" href="${GALLERY_PATH}"${examplesCurrent}>Examples</a>
         <a class="bar__link" href="/system-design-review-checklist/">Checklist</a>
-        <a class="bar__link" href="https://github.com/sruja-ai/sruja/blob/main/docs/README.md">Docs</a>
+        <a class="bar__link" href="/docs/"${activeSection === 'docs' ? ' aria-current="page"' : ''}>Docs</a>
         <a class="button button--small" href="${APP_ORIGIN}/">Open Sruja</a>
       </nav>
     </header>`
@@ -510,6 +512,7 @@ function renderFooter() {
   return `    <footer>
       <p>Sruja means creation. Open source under MIT or Apache 2.0.</p>
       <nav aria-label="Footer">
+        <a href="/whats-new/">What’s new</a>
         <a href="${GALLERY_PATH}">Examples</a>
         <a href="https://github.com/sruja-ai/sruja">GitHub</a>
         <a href="/system-design-review-checklist/">Design review checklist</a>
@@ -712,7 +715,7 @@ export function renderLesson(rawLesson, rawLessons = []) {
     )
   }
 
-  const title = `${lesson.pageTitle ?? lesson.title} | Sruja`
+  const title = `${lesson.pageTitle} | Sruja`
   const description = lesson.summary
 
   const body = `${renderHeader('lesson')}
@@ -813,12 +816,14 @@ function featuredSystems() {
     <div class="sys-wrap">
       <div class="sys-panel">
         <div>
-          <h1>Architecture in motion</h1>
+          <h1>Interactive architecture examples</h1>
           <nav class="sys-tabs" aria-label="Featured examples">
             ${systems.map(system => `<a href="${systemPath(system)}" data-example="system-${system.slug}-${system.incident}">${escapeHtml(system.short)}</a>`).join('')}
           </nav>
           ${systems.map((system, index) => `<article class="sys-copy" ${index ? 'hidden' : ''}>
-            <h2>${escapeHtml(system.intro)}</h2>
+            <h2>${escapeHtml(system.title)}</h2>
+            <p>${escapeHtml(system.summary)}</p>
+            <p class="sys-question">${escapeHtml(system.intro)}</p>
             <a href="${systemPath(system)}">Explore all ${system.flows.length} scenarios →</a>
             <a href="/examples/${system.slug}/">Start with the basics</a>
           </article>`).join('')}
@@ -860,7 +865,8 @@ export function renderSystem(system) {
       <div class="sys-wrap">
         <nav class="sys-breadcrumb" aria-label="Examples"><a href="/examples/">All examples</a> / <a href="${lessonUrl}">Beginner walkthrough</a></nav>
         <header class="sys-heading"><h1>${escapeHtml(title)}</h1>
-          <p>${escapeHtml(intro)}</p>
+          <p>${escapeHtml(system.summary)}</p>
+          <p class="sys-question">${escapeHtml(intro)}</p>
         </header>
         ${player('system-' + slug + '-' + incident.id, title)}
         <p class="sys-note">These are scripted scenarios. No live services are involved. ${escapeHtml(illustrativeNote(system) ?? '')}</p>
@@ -956,5 +962,20 @@ export function renderGuides(lessons) {
     </main>
 ${renderFooter()}`
     return [path, renderDocument({ title: heading + ' | Sruja', description, canonicalUrl: SITE_ORIGIN + '/' + path, ogType: 'article', body })]
+  })
+}
+
+export function renderResource(slug, title, description, content) {
+  return renderDocument({
+    title: title + ' | Sruja',
+    description,
+    canonicalUrl: SITE_ORIGIN + '/' + slug + '/',
+    ogType: 'website',
+    resource: true,
+    body: `${renderHeader(slug)}
+    <main class="resource" id="main" tabindex="-1">
+${content}
+    </main>
+${renderFooter()}`,
   })
 }

@@ -56,7 +56,10 @@ it('builds linked, indexable walkthroughs from the files available to the publis
       } else {
         const crumbs = graph.find(node => node['@type'] === 'BreadcrumbList')
         expect(crumbs.itemListElement.at(-1).item).toBe(url)
-        if (path !== 'examples/') expect(types).toContain('Article')
+        if (!['examples/', 'features/', 'docs/', 'whats-new/'].includes(path)) expect(types).toContain('Article')
+        expect(html).toContain('href="/features/"')
+        expect(html).toContain('href="/docs/"')
+        expect(html).toContain('href="/whats-new/"')
       }
     }
     const gallery = await read('examples/index.html')
@@ -81,6 +84,14 @@ it('builds linked, indexable walkthroughs from the files available to the publis
       }
     }
     const home = await read('index.html')
+    for (const slug of ['features', 'docs', 'whats-new']) {
+      expect(urls).toContain('https://sruja.ai/' + slug + '/')
+      expect(await read(slug + '/index.html')).toContain('<h1>')
+    }
+    for (const system of systems) {
+      expect(gallery).toContain(system.summary)
+      expect(await read('examples/' + system.slug + '/system/index.html')).toContain(system.summary)
+    }
     const checklist = await read('system-design-review-checklist/index.html')
     expect(checklist).toContain('href="/examples/checkout-retries/"')
     for (const [path, slug] of [['architecture-review/', 'banking'], ['cloud-architecture-diagram/', 'multi-cloud']]) {
@@ -106,6 +117,7 @@ it('builds linked, indexable walkthroughs from the files available to the publis
       expect(html).toContain(`rel="canonical" href="${url}"`)
       expect(html).toContain('name="description"')
       if (!slug) continue
+      expect(html).toContain('<title>' + lessons.find(item => item.slug === slug).pageTitle + ' | Sruja</title>')
       expect(gallery).toContain(`href="/${path}"`)
       expect(html).toContain(`src="https://app.sruja.ai/embed.html?example=learn-${slug}" allowfullscreen`)
       const app = `https://app.sruja.ai/?example=learn-${slug}`

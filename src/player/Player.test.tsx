@@ -6,7 +6,7 @@ import { Player } from './Player.tsx'
 
 vi.mock('./Drawing.tsx', () => ({ Drawing: () => null }))
 
-function renderPlayer(steps: Step[]): string {
+function renderPlayer(steps: Step[], query = ''): string {
   vi.stubGlobal('document', { fullscreenEnabled: false })
   const base = model([node('a', 'service'), node('b', 'service')], [edge('a', 'b')])
   return renderToStaticMarkup(
@@ -20,7 +20,7 @@ function renderPlayer(steps: Step[]): string {
         leftOut: [],
         warnings: [],
       }}
-      app={new URL('https://app.sruja.ai/')}
+      app={new URL('https://app.sruja.ai/' + query)}
     />,
   )
 }
@@ -44,4 +44,12 @@ describe('Player scenario step count caption', () => {
     ])
     expect(html).toContain('<strong>Ping · 2 steps</strong>')
   })
+})
+
+it.each(['system-ride-matching-late', 'learn-banking'])('introduces %s with the complete diagram', example => {
+  const html = renderPlayer([{ id: 's1', type: 'message', caption: 'Send ping', edge: 'a->b' }], '?example=' + example)
+  expect(html).toContain('System overview')
+  expect(html).toContain('aria-pressed="true"')
+  expect(html).toContain('Press Play to follow')
+  expect(html).not.toContain('Send ping')
 })
