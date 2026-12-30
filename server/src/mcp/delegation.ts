@@ -51,15 +51,24 @@ export function serves(record: ShareRecord, grant: Selection, scope: DiagramScop
 }
 
 /**
- * Reads the primary diagram and its rules again inside `tx`, so a proposal is never kept against a version that a
- * publish, a policy change or a withdrawn delegation had already replaced when it committed.
+ * Reads every diagram the grant covers and their rules again inside `tx`, so a proposal is never kept when a publish,
+ * a policy change or a withdrawn delegation had already replaced any of them when it committed.
  */
 export async function stillConsented(tx: ShareTransaction, grant: Selection, db: ShareDb, at: number) {
-  const data = (await tx.get(db.collection('shares').doc(grant.link))).data?.()
-  const record = data && fromData(grant.link, data)
-  if (!record) return false
-  const rules = record.personalTeam ? personalPolicy : policy((await tx.get(policyDoc(db, record.teamDomain ?? ''))).data?.() ?? {})
-  return serves(record, grant, grant, rules, at)
+  // Several scopes can name diagrams of one link, so each link is read once.
+  const records = new Map<string, ShareRecord>()
+  for (const scope of [grant, ...grant.related ?? []]) {
+    let record = records.get(scope.link)
+    if (!record) {
+      const data = (await tx.get(db.collection('shares').doc(scope.link))).data?.()
+      if (!data) return false
+      record = fromData(scope.link, data)
+      records.set(scope.link, record)
+    }
+    const rules = record.personalTeam ? personalPolicy : policy((await tx.get(policyDoc(db, record.teamDomain ?? ''))).data?.() ?? {})
+    if (!serves(record, grant, scope, rules, at)) return false
+  }
+  return true
 }
 
 // The owner enables only topology for a single listed version. Never bind a pending

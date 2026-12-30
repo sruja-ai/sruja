@@ -25,9 +25,9 @@ function personalWorld(signIn = personal) {
 const change = { title: 'Receipts', proposal: 'Queue delivery', addBlocks: [{ id: 'events', name: 'Receipts', type: 'queue' }],
   addConnections: [{ id: 'send', from: 'a', to: 'events', interaction: 'sends' }], removeConnections: ['ab'], sources: ['checkout.ts:12'] }
 
-async function consented(w: Pick<ReturnType<typeof world>, 'begin' | 'call' | 'read'>, drafts = true) {
+async function consented(w: Pick<ReturnType<typeof world>, 'begin' | 'call' | 'read'>, drafts = true, related?: object[]) {
   const { request, approve } = await w.begin()
-  const token = (await redeem(w, request, (await approve({ drafts })).body.redirect)).body.access_token as string
+  const token = (await redeem(w, request, (await approve({ drafts, ...(related && { related }) })).body.redirect)).body.access_token as string
   const graph = JSON.parse((await w.read(token)).body.result.content[0].text)
   return { token, propose: () => w.read(token, 'tools/call', { name: 'propose_change', arguments: { ...change, baseRevision: graph.baseRevision } }) }
 }
@@ -111,8 +111,8 @@ describe('proposal commit rechecks', () => {
   const draftsOf = (w: ReturnType<typeof world>) => w.db.collection('mcp/drafts/waiting').get()
 
   /** Holds the proposal on its read of one document, changes that document behind the hold, and lets the proposal finish. */
-  async function raced(w: ReturnType<typeof world>, path: string, change: () => Promise<unknown>) {
-    const { token, propose } = await consented(w)
+  async function raced(w: ReturnType<typeof world>, path: string, change: () => Promise<unknown>, related?: object[]) {
+    const { token, propose } = await consented(w, true, related)
     const gate = w.db.holdReadsOf(path)
     const pending = propose()
     try {
@@ -169,6 +169,62 @@ describe('proposal commit rechecks', () => {
     } finally { gate.release() }
     expect((await pending).body.result.isError).toBe(true)
     expect((await draftsOf(w)).docs).toHaveLength(0)
+  })
+
+  describe('with a related diagram', () => {
+    const other = 'link000000000002'
+    const path = 'shares/' + other
+    const kept = (w: ReturnType<typeof world>) => w.db.snapshotOf(path)!.data!
+
+    /** Alice's published diagram, and Bob's, which he lets her include. */
+    async function withRelated() {
+      const w = world()
+      expect((await w.publish()).status).toBe(201)
+      expect((await w.call('/s/' + other, { title: 'Billing', days: 30, diagram }, bob, 'PUT')).status).toBe(201)
+      await w.call('/s/' + other + '/listing', {}, bob, 'PUT')
+      const delegation = async (enabled: boolean) => {
+        const { accessRevision } = (await w.call('/mcp/diagrams?link=' + other, undefined, bob)).body
+        return async () => (await w.call('/mcp/delegation', { ...selected, link: other, enabled, accessRevision }, bob)).status
+      }
+      expect(await (await delegation(true))()).toBe(200)
+      // Prepared now, because a test holds the reads that preparing it takes.
+      return { w, withdraw: await delegation(false), related: [{ ...selected, link: other, delegated: true }] }
+    }
+    type Related = Awaited<ReturnType<typeof withRelated>>
+    const changes: [string, (setup: Related) => Promise<unknown>][] = [
+      ['replaced', ({ w }) => w.db.collection('shares').doc(other).set({ ...kept(w), version: 2 })],
+      ['deleted', ({ w }) => w.db.collection('shares').doc(other).delete()],
+      ['no longer shared with the proposer', async ({ withdraw }) => expect(await withdraw()).toBe(200)],
+    ]
+
+    it.each(changes)('writes no draft when it was %s while the proposal was made', async (_case, change) => {
+      const setup = await withRelated()
+      const { reply } = await raced(setup.w, path, () => change(setup), setup.related)
+      expect(reply.body.result.isError).toBe(true)
+      expect(reply.body.result.content[0].text).toContain('Read the diagram again')
+      expect((await draftsOf(setup.w)).docs).toHaveLength(0)
+    })
+
+    it.each(changes)('writes no draft when it was %s between the recheck and the commit', async (_case, change) => {
+      const setup = await withRelated()
+      const { w } = setup
+      const { propose } = await consented(w, true, setup.related)
+      const gate = w.db.holdCommitsOf('mcp/draftCounts/waiting/' + digest('alice:' + Math.floor(start / 3600_000)))
+      const pending = propose()
+      try {
+        await vi.waitFor(() => expect(gate.asked).toBe(1))
+        await change(setup)
+      } finally { gate.release() }
+      expect((await pending).body.result.isError).toBe(true)
+      expect((await draftsOf(w)).docs).toHaveLength(0)
+    })
+
+    it('keeps the proposal when nothing it was granted has changed', async () => {
+      const { w, related } = await withRelated()
+      const { reply } = await raced(w, path, () => w.db.collection('shares').doc(other).set({ ...kept(w), note: 'Unrelated' }), related)
+      expect(reply.body.result.content[0].text).toContain('#draft=')
+      expect((await draftsOf(w)).docs).toHaveLength(1)
+    })
   })
 
   it('keeps a proposal made against the diagram that is still current', async () => {
