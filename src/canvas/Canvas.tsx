@@ -17,6 +17,7 @@ import { markChromeOverContent } from './chromeOverContent.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { BlockFocusPill } from './BlockFocusPill.tsx'
+import { ConnectionFocusPill } from './ConnectionFocusPill.tsx'
 import { FitAllPill } from './FitAllPill.tsx'
 import { FloatingConnectionLine } from './edges/FloatingConnectionLine.tsx'
 import { FlowEdge } from './edges/FlowEdge.tsx'
@@ -93,14 +94,15 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const focusRequest = useUi((state) => state.focusRequest)
   const nodesInitialized = useNodesInitialized(), recording = useUi((state) => state.recording), viewOnly = useUi((state) => state.viewOnly)
   const presenting = useUi((state) => state.presenting), legendShown = useUi((state) => state.legendShown)
-  const miniMapShown = useUi((state) => state.miniMapShown), hasSnapGuides = useUi((state) => state.snapGuides.length > 0), hasSelection = useUi((state) => state.selected.nodes.length > 0 || state.selected.edges.length > 0)
+  const miniMapShown = useUi((state) => state.miniMapShown)
+  const hasSnapGuides = useUi((state) => state.snapGuides.length > 0), hasSelection = useUi((state) => state.selected.nodes.length > 0 || state.selected.edges.length > 0)
   const highContrast = useHighContrast()
   const flow = useReactFlow()
   const surface = useRef<HTMLDivElement>(null)
   const labelOverlay = useRef<HTMLDivElement>(null)
 
   const [zoomedOut, setZoomedOut] = useState(false)
-  const { nodes, edges, words, cutAround, blockColours, comparisonShown, comparison, blockFocused, fadedAround } = useDrawnDiagram(zoomedOut)
+  const { nodes, edges, words, cutAround, blockColours, comparisonShown, comparison, blockFocused, fadedAround, fadedConnection } = useDrawnDiagram(zoomedOut)
   const announcement = useMemo(() => selectionAnnouncement(nodes, edges), [nodes, edges])
   useSelectionPrune(model)
   usePresentationCamera(flow)
@@ -385,6 +387,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       {/* A first fit stopped by the readable floor says so, and offers the whole drawing. A talk shows the diagram and nothing else. */}
       {fitAllShown && presenting === null && <FitAllPill flow={flow} onPutAway={() => setFitAllShown(false)} />}
       {fadedAround !== null && <BlockFocusPill blockId={fadedAround} />}
+      {fadedAround === null && fadedConnection && !presenting && !recording && !highContrast && <ConnectionFocusPill edgeId={fadedConnection} />}
       {/* The way into a talk is on the canvas, but not while an audience is watching or a scenario is being recorded. */}
       {!presenting && !recording && !comparison && (
         <>
