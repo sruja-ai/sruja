@@ -35,6 +35,7 @@ describe('connection setup', () => {
     expect(config('VS Code Copilot', endpoint)).toEqual({ servers: { sruja: { type: 'http', url: endpoint } } })
     expect(config('VS Code Copilot').servers.sruja.type).toBe('stdio')
     expect(config('OpenCode 2', endpoint).mcp.servers.sruja).toEqual({ type: 'remote', url: endpoint })
+    expect(config('Ollama via OpenCode 2', endpoint).mcp.servers.sruja).toEqual({ type: 'remote', url: endpoint })
     expect(config('Ollama via OpenCode 2').mcp.servers.sruja).toEqual({
       type: 'local', command: ['sruja', 'mcp', '--project', '/path/to/project'],
     })
