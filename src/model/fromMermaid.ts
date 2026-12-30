@@ -8,9 +8,11 @@ import type { EvidenceRecord, Model, ModelEdge, ModelNode } from './types.ts'
 /**
  * A flowchart in Mermaid's words, as a starter drawing: the boxes become blocks of the kinds the
  * same words name in an outline, and the arrows become connections, with what an arrow says written
- * on the connection. Only what a flowchart says about shapes and links is read — the directions, the
- * styles and the classes are not ours to draw — and a line that cannot be read is left out, so a
- * chart from a page that says other things too still gives what it has.
+ * on the connection. Arrows repeated between the same two boxes in the same direction are drawn as
+ * one connection, with everything they say written on it, in the order first said. Only what a
+ * flowchart says about shapes and links is read — the directions, the styles and the classes are
+ * not ours to draw — and a line that cannot be read is left out, so a chart from a page that says
+ * other things too still gives what it has.
  */
 
 /**
@@ -181,15 +183,30 @@ export function systemFromMermaid(text: string, packs: readonly PackManifest[], 
     nodeOf.set(box.id, node)
   })
 
-  const drawn = new Set<string>()
+  const drawn = new Map<string, ModelEdge>()
+  const words = new Map<string, Set<string>>()
   for (const arrow of said.arrows) {
     const from = nodeOf.get(arrow.from)
     const to = nodeOf.get(arrow.to)
     if (!from || !to) continue
     const id = `${from.id}->${to.id}`
-    if (drawn.has(id)) continue
-    drawn.add(id)
-    edges.push({ id, from: from.id, to: to.id, props: {}, ...(arrow.label ? { label: arrow.label } : {}) })
+    const same = drawn.get(id)
+    if (!same) {
+      const edge: ModelEdge = { id, from: from.id, to: to.id, props: {}, ...(arrow.label ? { label: arrow.label } : {}) }
+      edges.push(edge)
+      drawn.set(id, edge)
+      if (arrow.label) words.set(id, new Set([arrow.label]))
+      continue
+    }
+    // An arrow repeated between the same two blocks in the same direction adds its words to the one
+    // connection. Each exact label is written once, in the order first said; a label is never split at
+    // a semicolon to compare it. A wordless repeat changes nothing, and an arrow the other way is its
+    // own connection.
+    const heard = words.get(id)
+    if (!arrow.label || heard?.has(arrow.label)) continue
+    if (heard) heard.add(arrow.label)
+    else words.set(id, new Set([arrow.label]))
+    same.label = heard ? `${same.label}; ${arrow.label}` : arrow.label
   }
 
   const model: Model = { version: 1, nodes, edges, layout: {}, dismissed: [], packs: [{ id: 'core', version: corePackVersion(packs) }] }
