@@ -1,5 +1,4 @@
-import { removeVersion, saveRestoreBackup, trimBackups } from '../io/localVersions.ts'
-import type { LocalVersion } from '../io/localVersions.ts'
+import { saveVersion, trimBackups } from '../io/localVersions.ts'
 import { loadSaved, saveSaved } from '../io/storage.ts'
 import { treeProblems } from '../io/systems.ts'
 import { shapeProblems } from '../io/drawingLimits.ts'
@@ -62,25 +61,20 @@ export async function restoreVersion(id: string, base: Model, snapshot: Model, s
     throw new Error('This version cannot be restored without losing information. Your drawing is unchanged.')
   }
   checkCurrent(id, base, snapshot, signal)
-  let backup: LocalVersion | undefined
   try {
-    backup = await saveRestoreBackup(id, base)
+    await saveVersion(id, base, 'backup')
   } catch {
     throw new Error('Could not save a backup in this browser. Nothing was restored. Check available storage.')
   }
-  try {
-    // Flush uses the last render. Write the exact validated snapshot instead, before publishing success.
-    const candidate = checkCurrent(id, base, snapshot, signal)
-    const committed = useDiagram.getState().commitDraft(base, snapshot, () => {
-      if (!saveSaved(candidate)) throw new RestoreWriteError()
-    })
-    if (!committed) throw new Error('Could not restore this version. Reopen version history.')
-  } catch (error) {
-    // Nothing was trimmed when the backup was written, so the only trace of a restore that did not happen is
-    // that row. The error being reported is the one to show; a second one here would only hide it.
-    if (backup) await removeVersion(id, backup.id).catch(() => undefined)
-    throw error
-  }
+  // Nothing was trimmed when the backup was written, so a refused restore leaves every older version in place.
+  // The new row stays as a valid snapshot of the drawing before the attempt; a retry reuses it, and no overlap
+  // order can delete a row another tab relies on.
+  // Flush uses the last render. Write the exact validated snapshot instead, before publishing success.
+  const candidate = checkCurrent(id, base, snapshot, signal)
+  const committed = useDiagram.getState().commitDraft(base, snapshot, () => {
+    if (!saveSaved(candidate)) throw new RestoreWriteError()
+  })
+  if (!committed) throw new Error('Could not restore this version. Reopen version history.')
   // The restore happened: keep the newest backups, as many as before. A refusal here leaves one extra, which costs nothing.
   void trimBackups(id).catch(() => undefined)
   useUi.getState().select({ nodes: [], edges: [] })

@@ -16,11 +16,6 @@ const backupsKept = 5
 const recent = new Map<string, number>()
 const storeName = 'diagrams'
 
-/** Takes one version out of a diagram's history by id and leaves every other row as it is. */
-export function removeVersion(id: string, versionId: string) {
-  return historyFor(id, rows => rows.some(row => row.id === versionId) ? rows.filter(row => row.id !== versionId) : rows)
-}
-
 /** Keeps the newest backups now that a restore has happened. */
 export function trimBackups(id: string) {
   return historyFor(id, trimmedBackups)
@@ -29,7 +24,7 @@ export function trimBackups(id: string) {
 /** Named versions never age out. Backups bypass the autosave interval, even during a burst of restores. */
 export function withVersion(rows: LocalVersion[], entry: LocalVersion): LocalVersion[] {
   // The newest backup already holding this drawing, no row is written again: a retry after a refused library
-  // write, or an Undo back to that drawing, adds nothing, and the restore then has nothing of its own to take out.
+  // write, or an Undo back to that drawing, reuses it.
   if (entry.kind === 'backup' && rows[0]?.kind === 'backup' && JSON.stringify(rows[0].model) === JSON.stringify(entry.model)) return rows
   if (entry.kind === 'automatic' && rows[0] && (
     entry.at - rows[0].at < interval || JSON.stringify(rows[0].model) === JSON.stringify(entry.model)
@@ -116,35 +111,15 @@ export function localVersions(id: string) {
   return historyFor(id)
 }
 
-/** Writes one version and returns the diagram's versions, the new one first when it was written. */
-async function write(id: string, entry: LocalVersion): Promise<LocalVersion[]> {
-  const rows = await historyFor(id, before => withVersion(before, entry))
-  clearVersionMissed(id)
-  if (rows[0]) recent.set(id, rows[0].at)
-  return rows
-}
-
 export async function saveVersion(id: string, model: Model, kind: LocalVersion['kind'], name = '') {
   const label = kind === 'named' ? name.trim() : kind === 'backup' ? 'Before restore' : 'Automatic save'
   if (!id || !label || label.length > 80) throw new Error('Enter a version name of up to 80 characters.')
   const at = Date.now()
-  return write(id, { id: newVersionId(at), at, kind, label, model })
-}
-
-/**
- * The backup a restore takes before it changes anything. Returns the row it wrote, or undefined when the newest
- * backup already holds this drawing, so the restore knows whether there is a row of its own to take back out.
- */
-export async function saveRestoreBackup(id: string, model: Model): Promise<LocalVersion | undefined> {
-  if (!id) throw new Error('A version needs its diagram.')
-  const at = Date.now()
-  const entry: LocalVersion = { id: newVersionId(at), at, kind: 'backup', label: 'Before restore', model }
-  const rows = await write(id, entry)
-  return rows[0]?.id === entry.id ? entry : undefined
-}
-
-function newVersionId(at: number): string {
-  return 'local:' + at.toString(36) + '-' + Math.random().toString(36).slice(2)
+  const entry: LocalVersion = { id: 'local:' + at.toString(36) + '-' + Math.random().toString(36).slice(2), at, kind, label, model }
+  const rows = await historyFor(id, before => withVersion(before, entry))
+  clearVersionMissed(id)
+  if (rows[0]) recent.set(id, rows[0].at)
+  return rows
 }
 
 function recordChange(before: StoredDiagram, next: StoredDiagram) {
