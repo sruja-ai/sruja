@@ -118,6 +118,32 @@ describe('retry drift between a confirmed design and repository configuration', 
     expect(line).not.toContain('the configured value stays')
   })
 
+  it('carries both locations and observations into an existing mismatch whose mapping moved', () => {
+    const head = revision(3, 0, {
+      mappings: [{ edge: 'e1', path: ORDERS, pointer: '/payments/maxRetries', semantics: 'retries-after-initial', label: LABEL }],
+      files: { [ORDERS]: { payments: { maxRetries: 3 } } },
+    })
+    const result = retryDrift(revision(2), head)
+    expect(statuses(result)).toEqual(['existing'])
+    expect(result.drift[0]).toMatchObject({ baseExpected: 0, baseObserved: 2, observed: 3, basePointer: POINTER })
+    const line = retryDriftLines(result)[0]!
+    expect(line).toBe(`Existing drift · ${LABEL} — The design specifies 0 retries, but the configured value is 3 in \`${ORDERS}\` at \`/payments/maxRetries\`; the base was also mismatched. The mapping moved from \`${ORDERS}\` at \`${POINTER}\` (value 2) to \`${ORDERS}\` at \`/payments/maxRetries\` (value 3).`)
+    expect(line).not.toContain('The PR changes')
+  })
+
+  it('carries both locations and observations into a resolved mismatch whose mapping moved', () => {
+    const base = revision(2, 0, {
+      mappings: [{ edge: 'e1', path: 'config/old/orders.json', pointer: POINTER, semantics: 'retries-after-initial', label: LABEL }],
+      files: { 'config/old/orders.json': { payments: { retries: 2 } } },
+    })
+    const result = retryDrift(base, revision(0))
+    expect(result.drift).toEqual([])
+    expect(result.resolved[0]).toMatchObject({ baseExpected: 0, baseObserved: 2, observed: 0, basePath: 'config/old/orders.json' })
+    const line = retryDriftLines(result)[0]!
+    expect(line).toBe(`Resolved drift · ${LABEL} — The design specifies 0 retries and the configured value is 0 in \`${ORDERS}\` at \`${POINTER}\`; the base was mismatched (2 configured against 0 retries). The mapping moved from \`config/old/orders.json\` at \`${POINTER}\` (value 2) to \`${ORDERS}\` at \`${POINTER}\` (value 0).`)
+    expect(line).not.toContain('The PR changes')
+  })
+
   it('renders untrusted text on one line, so labels and pointers cannot forge reviewer lines', () => {
     const hostile = revision(2, 0, {
       mappings: [

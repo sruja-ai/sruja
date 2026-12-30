@@ -296,20 +296,29 @@ function place(path: string, pointer: string): string {
   return `in ${at(path, pointer)}`
 }
 
+/**
+ * The sentence for a moved mapping: both mapped locations with the observation read at each, so
+ * every status can carry the base evidence's own location. It compares observations only and
+ * claims nothing about a file being edited at either location. Undefined when the mapping did not
+ * move.
+ */
+function movedMapping(finding: RetryDriftFinding): string | undefined {
+  if (finding.basePath === undefined && finding.basePointer === undefined) return undefined
+  const from = at(finding.basePath ?? finding.path, finding.basePointer ?? finding.pointer)
+  return `The mapping moved from ${from} (value ${finding.baseObserved ?? finding.observed}) to ${at(finding.path, finding.pointer)} (value ${finding.observed}).`
+}
+
 /** One drift or resolved finding as reviewer-facing text, following the wording the issue asks for. */
 export function retryDriftLine(finding: RetryDriftFinding): string {
   const placeText = place(finding.path, finding.pointer)
   const label = plain(finding.label)
+  const moved = movedMapping(finding)
   if (finding.status === 'new') {
+    // A moved mapping is reported as the mapping's move, comparing the two observations only.
+    if (moved) return `New drift · ${label} — The design specifies ${retryWord(finding.expected)}. ${moved}`
     // A 'new' finding is only produced when the base side was known, so its fields are present.
     // Unknown base fields fall back to the head values, leaving the comparison sentence unstated.
     const base = { expected: finding.baseExpected ?? finding.expected, observed: finding.baseObserved ?? finding.observed }
-    // A moved mapping is reported as the mapping's move, comparing the two observations only.
-    // No sentence claims that the PR edited a configured value at either location.
-    if (finding.basePath !== undefined || finding.basePointer !== undefined) {
-      const from = at(finding.basePath ?? finding.path, finding.basePointer ?? finding.pointer)
-      return `New drift · ${label} — The design specifies ${retryWord(finding.expected)}. The mapping moved from ${from} (value ${base.observed}) to ${at(finding.path, finding.pointer)} (value ${finding.observed}).`
-    }
     const designChanged = base.expected !== finding.expected
     const configChanged = base.observed !== finding.observed
     let change: string
@@ -325,12 +334,14 @@ export function retryDriftLine(finding: RetryDriftFinding): string {
     return `New drift · ${label} — The design specifies ${retryWord(finding.expected)}. ${change}`
   }
   if (finding.status === 'existing') {
-    return `Existing drift · ${label} — The design specifies ${retryWord(finding.expected)}, but the configured value is ${finding.observed} ${placeText}; the base was also mismatched.`
+    const text = `Existing drift · ${label} — The design specifies ${retryWord(finding.expected)}, but the configured value is ${finding.observed} ${placeText}; the base was also mismatched.`
+    return moved ? `${text} ${moved}` : text
   }
   if (finding.status === 'unknown-history') {
     return `Drift with unknown history · ${label} — The design specifies ${retryWord(finding.expected)}, but the configured value is ${finding.observed} ${placeText}; the base revision could not be checked.`
   }
-  return `Resolved drift · ${label} — The design specifies ${retryWord(finding.expected)} and the configured value is ${finding.observed} ${placeText}; the base was mismatched (${finding.baseObserved} configured against ${retryWord(finding.baseExpected ?? 0)}).`
+  const text = `Resolved drift · ${label} — The design specifies ${retryWord(finding.expected)} and the configured value is ${finding.observed} ${placeText}; the base was mismatched (${finding.baseObserved} configured against ${retryWord(finding.baseExpected ?? 0)}).`
+  return moved ? `${text} ${moved}` : text
 }
 
 const SIDE_TEXT: Record<RetryDriftSide, string> = { base: 'the base revision', head: 'the head revision', both: 'either revision' }
