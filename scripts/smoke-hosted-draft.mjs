@@ -139,13 +139,17 @@ try {
     assert.equal(graph.name, 'Checkout')
     const change = await invoke('propose_change', {
       title: 'Add receipts', proposal: 'Queue receipts', baseRevision: graph.baseRevision,
-      addBlocks: [{ id: 'queue', type: 'queue', name: 'Receipts' }],
+      addBlocks: [{ id: 'queue', type: 'queue', name: 'Sample receipts' }],
       addConnections: [{ id: 'send', from: 'orders', to: 'queue', interaction: 'sends' }], removeConnections: [],
     })
     const review = await context.newPage()
     await review.goto(change.split(' ').at(-1).replace(editor, url))
     await review.getByRole('button', { name: 'Open as a copy' }).click()
-    await review.locator('.react-flow__node').filter({ hasText: 'Receipts' }).first().waitFor()
+    const resume = review.getByRole('button', { name: 'Resume diagram' })
+    const queue = review.locator('.react-flow__node').filter({ hasText: 'Sample receipts' }).first()
+    await resume.or(queue).first().waitFor()
+    if (await resume.isVisible()) await resume.click()
+    await queue.waitFor()
     await review.close()
     assert.deepEqual(JSON.parse(await invoke('read_diagram', {})), graph)
     console.log('Temporary session, profile isolation, import and reload passed at width', width)
