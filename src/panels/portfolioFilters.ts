@@ -139,7 +139,7 @@ export function portfolioScopeLabel(workspace: boolean, total: number): string {
 }
 
 export function appliedPolicyOptionLabel(
-  policy: { name: string; id: string; version: string; diagrams: number; conflict?: boolean },
+  policy: { name: string; id: string; version: string; diagrams: number; conflict: boolean },
   totalDiagrams: number,
 ): string {
   const conflict = policy.conflict ? ' · conflicting definitions' : ''
