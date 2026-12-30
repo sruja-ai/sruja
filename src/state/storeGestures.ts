@@ -1,7 +1,7 @@
 import { dropNode } from '../model/groups.ts'
-import { moveBlocks, resizeBlock } from '../model/ops.ts'
+import { moveBlocks, resizeBlock, setEdgeLayout } from '../model/ops.ts'
 import type { Move, Point, Size } from '../model/ops.ts'
-import type { Model } from '../model/types.ts'
+import type { EdgeLayout, Model } from '../model/types.ts'
 import { record, sameDiagram } from './history.ts'
 import type { DiagramCore } from './store.ts'
 
@@ -17,6 +17,7 @@ export type GesturesSlice = {
   beginGesture: () => void
   gestureMove: (moves: readonly Move[]) => void
   gestureResize: (id: string, size: Size) => void
+  gestureEdgeLayout: (id: string, entry: EdgeLayout | null) => void
   /**
    * Puts a dragged block at a point on the canvas, in the group its middle lands in. Part of the
    * drag's undo step. With `withLayer`, the block also goes into the layer whose band it lands in,
@@ -40,6 +41,10 @@ export function createGesturesSlice(core: DiagramCore): GesturesSlice {
     gestureResize: (id, size) => {
       const state = core.state()
       core.set({ model: resizeBlock(state.model, id, size), gesture: state.gesture ?? state.model })
+    },
+    gestureEdgeLayout: (id, entry) => {
+      const state = core.state()
+      core.set({ model: setEdgeLayout(state.model, id, entry), gesture: state.gesture ?? state.model })
     },
     gestureDrop: (id, at, withLayer = false) => {
       const state = core.state()

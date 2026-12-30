@@ -1,5 +1,6 @@
 import { policiesOf } from './appliedPolicies.ts'
 import { freshId, GROUP_PREFIX, idPrefix, nextId, recordTargets, takenIds, targetOf } from './defaults.ts'
+import { cleanEdgeLayout, translateEdgeWaypoints } from './edgeLayout.ts'
 import { forget, repointBlocks, repointEdges } from './flows.ts'
 import { belowOf } from './levels.ts'
 import { absoluteOf, boundsOf, descendants, isGroup, rectOf, storedOf } from './groups.ts'
@@ -176,11 +177,23 @@ export function extract(
       return { ...edge, id, from: going.has(edge.from) ? edge.from : standInFor(edge.from), to: going.has(edge.to) ? edge.to : standInFor(edge.to) }
     }),
   ]
+  const innerEdgeLayout = cleanEdgeLayout(
+    model.edgeLayout
+      ? Object.fromEntries(
+          [...movedConnections].flatMap((edgeId) => {
+            const shifted = translateEdgeWaypoints(model.edgeLayout?.[edgeId], shift - region.x, -region.y)
+            return shifted ? [[edgeId, shifted] as const] : []
+          }),
+        )
+      : undefined,
+    movedConnections,
+  )
   const newDiagram: Model = {
     version: 1,
     nodes: [...moved, ...[...standIns.values()].map((one) => one.node)],
     edges,
     layout,
+    ...(innerEdgeLayout ? { edgeLayout: innerEdgeLayout } : {}),
     // A question put aside for a block or a connection that moved is put aside there too. One put aside for a connection that crossed
     // the edge is put aside for the one made in its place.
     dismissed: model.dismissed.flatMap((key) => {
@@ -249,20 +262,30 @@ export function extract(
     })
   // A step that lit a block that went, or marked it down, now does so to the group in its place, so the story still plays here.
   const standsFor = new Map<string, string>(([...going].map((id) => [id, group.id] as const)))
-  const leftBehind = forget(
-    repointBlocks(
-      {
-        ...forgetLinkedSystems(model, gone),
-        nodes,
-        layout: { ...Object.fromEntries(Object.entries(model.layout).filter(([id]) => !gone.has(id))), [group.id]: groupLayout },
-        edges: [...model.edges.filter((edge) => !going.has(edge.from) && !going.has(edge.to)), ...rewired],
-        // A question put aside for a block or a connection that moved is put aside in the other diagram, not here.
-        dismissed: model.dismissed.filter((key) => !gone.has(targetOf(key)) && !movedConnections.has(targetOf(key))),
-        ...(movedMatches.length > 0 ? { resourceMatches: keptMatches.length > 0 ? keptMatches : undefined } : {}),
-        ...(movedRecords.length > 0 ? { policyRecords: keptRecords.length > 0 ? keptRecords : undefined } : {}),
-      },
-      standsFor,
-    ),
+  const boundaryIds = new Set(boundary.map((edge) => edge.id))
+  const remainingEdgeIds = new Set([
+    ...model.edges.filter((edge) => !going.has(edge.from) && !going.has(edge.to)).map((edge) => edge.id),
+    ...rewired.map((edge) => edge.id),
+  ])
+  const parentEdgeLayout = cleanEdgeLayout(
+    model.edgeLayout
+      ? Object.fromEntries(Object.entries(model.edgeLayout).filter(([edgeId]) => remainingEdgeIds.has(edgeId) && !boundaryIds.has(edgeId)))
+      : undefined,
+    remainingEdgeIds,
+  )
+  const parentBase: Model = {
+    ...forgetLinkedSystems(model, gone),
+    nodes,
+    layout: { ...Object.fromEntries(Object.entries(model.layout).filter(([id]) => !gone.has(id))), [group.id]: groupLayout },
+    edges: [...model.edges.filter((edge) => !going.has(edge.from) && !going.has(edge.to)), ...rewired],
+    // A question put aside for a block or a connection that moved is put aside in the other diagram, not here.
+    dismissed: model.dismissed.filter((key) => !gone.has(targetOf(key)) && !movedConnections.has(targetOf(key))),
+    ...(movedMatches.length > 0 ? { resourceMatches: keptMatches.length > 0 ? keptMatches : undefined } : {}),
+    ...(movedRecords.length > 0 ? { policyRecords: keptRecords.length > 0 ? keptRecords : undefined } : {}),
+  }
+  if (parentEdgeLayout) parentBase.edgeLayout = parentEdgeLayout
+  else delete parentBase.edgeLayout
+  const leftBehind = forget(repointBlocks(parentBase, standsFor),
     [...gone],
     // A step loses the connections that moved with the blocks.
     [...movedConnections],

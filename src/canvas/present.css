@@ -268,12 +268,23 @@
   cursor: pointer;
   transition:
     background-color var(--dur-fast) var(--ease),
-    translate var(--dur-fast) var(--ease);
+    translate var(--dur-fast) var(--ease),
+    opacity var(--dur-fast) var(--ease);
 }
 
 .canvas-play:hover {
   background: var(--accent-strong);
   translate: -50% calc(var(--space-2) * -1);
+}
+
+/* Over a block or a group's name, as after a zoom or a fit, the way into a talk stands back so the drawing reads under it,
+   until the pointer or the keyboard asks for it (is-over-content, set from chromeOverContent.ts). */
+.canvas-play.is-over-content {
+  opacity: 0.4;
+}
+
+.canvas-play.is-over-content:is(:hover, :focus-visible) {
+  opacity: 1;
 }
 
 .canvas-play svg {
@@ -427,11 +438,34 @@
     translate: -50% -50%;
   }
 
+  /* At a phone's fit zoom, touch targeting can snap even a central tap to
+     a nearby port. Keep the original right port and reveal all four on selection. */
+  .canvas[data-zoom-detail='low'] .react-flow__node:not(.selected) .block__connect:not(.block__connect--right) {
+    visibility: hidden;
+  }
+
   /* Shift the 44px hit area up at low zoom so its bottom stays clear of the mark, which now
      hangs on the bottom edge of the block. */
-  .block:has(.opens-marker) .block__connect::before {
+  .block:has(.opens-marker) .block__connect--right::before {
     top: min(50%, calc(100% - 22px / var(--zoom, 1) + 12px));
   }
+}
+
+/* Grow the vertical ports away from the label. At low zoom a centred touch
+   target would cover the middle of the block and capture selection taps.
+   Cap the reach into the gap between rows, as for the corner marks above. */
+.block__connect--top::before,
+.block__connect--bottom::before {
+  max-width: 44px;
+  max-height: 44px;
+}
+
+.block__connect--top::before {
+  translate: -50% calc(-100% + 6px);
+}
+
+.block__connect--bottom::before {
+  translate: -50% -6px;
 }
 
 /* Keep the middle clear for the diagram on short touch screens. */

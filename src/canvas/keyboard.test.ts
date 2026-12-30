@@ -243,10 +243,10 @@ describe('what a key does on the canvas', () => {
   it('the quick-add box is put away into the drawing: the canvas has the focus when it closes, not the body', () => {
     const [quickAdd] = Object.values(import.meta.glob<string>('./QuickAdd.tsx', { eager: true, query: '?raw', import: 'default' }))
 
-    expect(quickAdd).toMatch(/const close = \(\) => \{[\s\S]{0,460}?\.app__canvas'\)\?\.focus\(\)[\s\S]{0,160}setQuickAdd\(null\)/)
+    expect(quickAdd).toMatch(/function closeRequest[\s\S]{0,460}?\.app__canvas'\)\?\.focus\(\)[\s\S]{0,160}setQuickAdd\(null\)/)
     // The add itself goes out through the same door: an exit that skips close() would leave the
     // keys on the body again.
-    expect(quickAdd).toMatch(/const choose[\s\S]{0,700}?return close\(\)/)
+    expect(quickAdd).toMatch(/const place[\s\S]*?if \(!at\) return close\(\)/)
   })
 })
 
@@ -702,6 +702,17 @@ describe('the keys, pressed into the app itself', () => {
       expect(viewCalls('fitView').length).toBe(0)
     })
 
+    it.each(['#quick-add-name', '#draft-system-name', '#quick-add-search', '#palette-search'])('keeps undo and redo inside %s', async field => {
+      const target = new StubElement(['input', field])
+      const before = drawn()
+      useDiagram.getState().addBlock('service', { x: 320, y: 40 })
+      expect(press('z', { ctrl: true, target }).prevented).toBe(false)
+      expect(press('z', { meta: true, shift: true, target }).prevented).toBe(false)
+      expect(press('y', { ctrl: true, target }).prevented).toBe(false)
+      await settle()
+      expect(drawn().nodes).toHaveLength(before.nodes.length + 1)
+    })
+
     it('Ctrl+Z takes the last change back, after finishing the edit in the field', async () => {
       page.activeElement = new StubHtmlElement() as unknown as Element
       const before = drawing([block('b1')])
@@ -1026,6 +1037,29 @@ describe('the keys, pressed into the app itself', () => {
   })
 
   describe('the arrows outside the connect tool', () => {
+    it('leaves shortcuts inside the modeless assistant while the canvas stays editable', async () => {
+      const target = new StubElement(['dialog.assistant'])
+      useUi.setState({ selected: { nodes: ['b1'], edges: [] } })
+      press('ArrowRight')
+      expect(press('z', { ctrl: true, target }).prevented).toBe(false)
+      expect(press('z', { meta: true, shift: true, target }).prevented).toBe(false)
+      expect(press('ArrowRight', { target }).prevented).toBe(false)
+      await settle()
+      expect(drawn().layout.b1?.x).toBe(1)
+      press('ArrowRight')
+      expect(drawn().layout.b1?.x).toBe(2)
+    })
+
+    it('leaves the whole Ask dialog in charge of its keys, including loading and Close', () => {
+      useUi.setState({ selected: { nodes: ['b1'], edges: [] } })
+      press('ArrowRight')
+      documentFinds['.open-router-dialog'] = {}
+      expect(press('z', { ctrl: true }).prevented).toBe(false)
+      expect(drawn().layout.b1?.x).toBe(1)
+      expect(press('ArrowRight').prevented).toBe(false)
+      expect(drawn().layout.b1?.x).toBe(1)
+    })
+
     it('keeps editing shortcuts out of live dialogs while other sheets retain their canvas shortcuts', () => {
       useUi.setState({ selected: { nodes: ['b1'], edges: [] } })
       documentFinds['[role="dialog"][aria-modal="true"]'] = {}
@@ -1315,6 +1349,14 @@ describe('the keys, pressed into the app itself', () => {
       expect(useUi.getState().quickAdd?.x).toBe(120)
       expect(useUi.getState().quickAdd?.y).toBe(80)
       expect(useUi.getState().quickAdd?.placeAt).toEqual({ x: 120, y: 80 })
+    })
+
+    it.each([note('source'), block('source', { type: 'group' }), block('source', { type: 'group', opens: 'd2' })])('only joins a selected group with an inside diagram, never a note ($type, $opens)', source => {
+      useDiagram.setState({ model: drawing([source]) })
+      useUi.setState({ selected: { nodes: [source.id], edges: [] } })
+      press('a')
+      expect(useUi.getState().quickAdd?.connectFrom).toBe(source.opens ? source.id : undefined)
+      expect(Boolean(useUi.getState().quickAdd?.placeAt)).toBe(!source.opens)
     })
 
     it('with one block chosen the new one is joined to it, and lands beside it rather than at the pointer', () => {

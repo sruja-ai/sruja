@@ -6,7 +6,7 @@ import { FormSection, PropertyField } from './fields.tsx'
 import type { FieldState } from './fields.tsx'
 import { DeleteButton } from './DeleteButton.tsx'
 import { selectionTitle } from './selection.ts'
-import { commonValue, isSet, sharedFields } from './shared.ts'
+import { commonValue, editableConnectionField, isSet, sharedFields } from './shared.ts'
 
 /** Several things selected: the properties they all have can be changed for every one of them at once. */
 export function SharedForm({ nodes, edges }: { nodes: readonly string[]; edges: readonly string[] }) {
@@ -17,7 +17,7 @@ export function SharedForm({ nodes, edges }: { nodes: readonly string[]; edges: 
     ...model.nodes
       .filter((node) => nodes.includes(node.id))
       .map((node) => ({ props: node.props, fields: fieldsOfNode(packs, node.type), defaults: defaultsOfNode(packs, node.type) })),
-    ...model.edges.filter((edge) => edges.includes(edge.id)).map((edge) => ({ props: edge.props, fields: fieldsOfEdge(packs), defaults: defaultsOfEdge(packs) })),
+    ...model.edges.filter((edge) => edges.includes(edge.id)).map((edge) => ({ props: edge.props, fields: fieldsOfEdge(packs).map(editableConnectionField), defaults: defaultsOfEdge(packs) })),
   ]
   const fields = sharedFields(chosen.map((item) => item.fields))
   const { setProperties } = useDiagram.getState()
@@ -47,7 +47,7 @@ export function SharedForm({ nodes, edges }: { nodes: readonly string[]; edges: 
             const state: FieldState = {
               mixed: common.mixed,
               automatic: !common.mixed && chosen.every((item) => item.defaults[field.key] !== undefined) && !changed.some(Boolean),
-              onReset: changed.some(Boolean) ? () => setProperties(nodes, edges, {}, [field.key]) : undefined,
+              onReset: field.key !== 'retries' && changed.some(Boolean) ? () => setProperties(nodes, edges, {}, [field.key]) : undefined,
             }
             return <PropertyField key={field.key} field={field} value={common.mixed ? undefined : common.value} onChange={(value) => set(field.key, value)} state={state} />
           })}

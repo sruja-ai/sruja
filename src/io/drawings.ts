@@ -23,8 +23,10 @@ export async function drawingText(id: string): Promise<string | null> {
   // The name comes from a link, and is held to the words these files are called by before it picks one: a name of
   // other words is not a drawing here, whatever it reads like.
   if (!IS_A_FILE_NAME.test(id)) return null
+  if (id.startsWith('system-')) return (await import('./systemDrawing.ts')).systemDrawing(id)
   if (id.startsWith('learn-')) return (await import('./lessonDrawing.ts')).lessonDrawing(id.slice(6))
-  // The homepage links to the same incident used by the CLI walkthrough.
+  if (id === 'shared-document') return (await import('../../docs/examples/editing-together.json?raw')).default
+  // The retry walkthrough links to the same incident used by the CLI walkthrough.
   if (id === 'checkout-incident') return (await import('../../docs/examples/checkout-incident.json?raw')).default
   const file = id === OWN_ARCHITECTURE ? ownArchitecture['../../architecture/system.json'] : files[`../../examples/${id}.json`]
   if (!file) return null
@@ -48,7 +50,7 @@ const NAMED = new Map([
 export function titleOf(id: string): string {
   return (
     NAMED.get(id) ??
-    id.replace(/^learn-/, '')
+    id.replace(/^(learn|system)-/, '')
       .split('-')
       .map((word, at) => SHOUTED.get(word) ?? (at === 0 ? word.charAt(0).toUpperCase() + word.slice(1) : word))
       .join(' ')

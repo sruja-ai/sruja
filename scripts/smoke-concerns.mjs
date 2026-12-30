@@ -44,8 +44,11 @@ export async function checkConcerns(browser, url) {
       await page.goto(url)
       // The empty canvas's own way to add a block: the canvas holds another control of the same name beside it now.
       await act(page.locator('#empty-add-block'))
+      await page.locator('#quick-add-types').click()
       await page.getByRole('combobox', { name: 'Search for a block to add' }).fill('Service')
       await page.keyboard.press('Enter')
+      await page.locator('#quick-add-name').fill('Checkout')
+      await page.locator('#quick-add-name').press('Enter')
       await page.locator('.react-flow__node').first().click()
       await act(page.getByRole('tab', { name: 'Properties' }))
       await act(button('Team concerns'))

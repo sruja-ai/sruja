@@ -5,9 +5,10 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { structuralSnapshot } from '../../src/io/reviewDelta.ts'
+import { edge, model, node } from '../../src/testing/fixtures.ts'
+import { access, bindingFor, paymentsDrawing, withBindings } from '../../src/testing/decisionBindingsFixture.ts'
 import { parseModel } from '../../src/model/validate.ts'
 import { core } from '../../src/packs/core/manifest.ts'
-import { edge, model, node } from '../../src/testing/fixtures.ts'
 import { runCli } from './run.ts'
 import type { Io } from './run.ts'
 import { CUSTOM } from './testing/custom.ts'
@@ -194,6 +195,84 @@ describe('sruja on the command line', () => {
     expect(await runCli(['check', join(dir, 'blocking.json')], io)).toBe(1)
     expect(out.join('\n')).toContain('core/core-timeout-budget')
     expect(out.join('\n')).toContain('invariant')
+  })
+
+  it('check exits 1 for a violated decision binding, for an unresolved one, and 0 without a binding', async () => {
+    const edges = [access('svc-payments', 'db-payments', 'reads'), access('svc-reporting', 'db-payments', 'writes')]
+    const violated = join(dir, 'binding-violated.json')
+    const unresolved = join(dir, 'binding-unresolved.json')
+    const unbound = join(dir, 'binding-unbound.json')
+    await writeFile(violated, JSON.stringify(withBindings(paymentsDrawing(edges), [bindingFor()])))
+    await writeFile(unresolved, JSON.stringify(withBindings(paymentsDrawing(edges), [bindingFor({ serviceId: 'svc-gone' })])))
+    await writeFile(unbound, JSON.stringify(paymentsDrawing(edges)))
+
+    const conflicted = recorder()
+    expect(await runCli(['check', violated], conflicted.io)).toBe(1)
+    expect(conflicted.out.join('\n')).toContain('core/core-decision-database-access')
+
+    const open = recorder()
+    expect(await runCli(['check', unresolved], open.io)).toBe(1)
+    expect(open.out.join('\n')).toContain('blocked by 1 unresolved decision check')
+    expect(open.out.join('\n')).toContain('The permitted service is not in this drawing.')
+
+    expect(await runCli(['check', unbound], recorder().io)).toBe(0)
+  })
+
+  it('a conflict with a bound decision dismissed in the drawing still blocks, and the summary says why', async () => {
+    const path = join(dir, 'binding-dismissed.json')
+    const drawn = withBindings(paymentsDrawing([access('svc-reporting', 'db-payments', 'writes')]), [bindingFor()])
+    await writeFile(path, JSON.stringify({ ...drawn, dismissed: ['core-decision-database-access:svc-reporting->db-payments'] }))
+    const { io, out } = recorder()
+    expect(await runCli(['check', path], io)).toBe(1)
+    expect(out.join('\n')).toContain('core-decision-database-access')
+    expect(out.join('\n')).toContain('(dismissed in the drawing)')
+  })
+
+  it('diff --gate exits 1 when the change leaves a decision check unresolved', async () => {
+    const before = join(dir, 'binding-before.json')
+    const after = join(dir, 'binding-after.json')
+    await writeFile(before, JSON.stringify(paymentsDrawing([access('svc-payments', 'db-payments', 'reads')])))
+    // The change binds the decision and removes the permitted service: nothing is contradicted, but nothing can be checked either.
+    const drawn = paymentsDrawing([access('svc-payments', 'db-payments', 'reads')])
+    const removed = { ...drawn, nodes: drawn.nodes.filter((one) => one.id !== 'svc-payments'), edges: [] }
+    await writeFile(after, JSON.stringify(withBindings(removed, [bindingFor()])))
+
+    const gated = recorder()
+    expect(await runCli(['diff', '--gate', '--json', before, after], gated.io)).toBe(1)
+    expect(JSON.parse(gated.out.join('')).newUnresolvedChecks).toEqual([{ source: 'decision-binding', decisionId: 'd1', reasons: ['service-not-found'] }])
+
+    const plain = recorder()
+    expect(await runCli(['diff', '--gate', before, after], plain.io)).toBe(1)
+    expect(plain.out.join('\n')).toContain('new unresolved decision check: decision d1 · The permitted service is not in this drawing.')
+  })
+
+  it('check and diff --gate exit 1 when a connection into the database cannot be read, even on a line no other rule asks about', async () => {
+    // A line that says one block depends on the other reaches into the database as far as the binding is concerned, and the check cannot say how.
+    const depends = edge('svc-reporting', 'db-payments', { interaction: 'depends' }, 'rpt-depends')
+    const before = join(dir, 'binding-plain.json')
+    const after = join(dir, 'binding-depends.json')
+    await writeFile(before, JSON.stringify(paymentsDrawing([access('svc-payments', 'db-payments', 'reads')])))
+    await writeFile(after, JSON.stringify(withBindings(paymentsDrawing([access('svc-payments', 'db-payments', 'reads'), depends]), [bindingFor()])))
+
+    const checked = recorder()
+    expect(await runCli(['check', after], checked.io)).toBe(1)
+    expect(checked.out.join('\n')).toContain('unresolved decision check: decision d1 · The connection does not say whether it reaches the data.')
+
+    const gated = recorder()
+    expect(await runCli(['diff', '--gate', before, after], gated.io)).toBe(1)
+    expect(gated.out.join('\n')).toContain('new unresolved decision check: decision d1')
+  })
+
+  it('diff --gate does not treat an existing unresolved check as new when a single diagram in a bundle is renamed', async () => {
+    const diagram = withBindings(paymentsDrawing([access('svc-payments', 'db-payments', 'reads')]), [bindingFor({ serviceId: 'svc-gone' })])
+    const before = join(dir, 'bundle-before.json')
+    const after = join(dir, 'bundle-after.json')
+    await writeFile(before, JSON.stringify({ version: 3, diagrams: [{ id: 'top', name: 'Old name', model: diagram }] }))
+    await writeFile(after, JSON.stringify({ version: 3, diagrams: [{ id: 'top', name: 'New name', model: diagram }] }))
+
+    const gated = recorder()
+    expect(await runCli(['diff', '--gate', '--json', before, after], gated.io)).toBe(0)
+    expect(JSON.parse(gated.out.join('')).newUnresolvedChecks).toEqual([])
   })
 
   it('blocks on an invariant a policy names in turnsOff, and says only what was not asked', async () => {
@@ -877,6 +956,38 @@ describe('sruja on the command line', () => {
       const blank = recorder()
       expect(await runCli(['mcp', '--project', project, '--link', broken], blank.io)).toBe(2)
       expect(blank.err.join('\n')).toContain('packed command')
+    } finally {
+      await rm(project, { recursive: true, force: true })
+    }
+  })
+
+  it('names --ask in the usage text, takes only codex and only with --project, and passes it with --link to the editor check', async () => {
+    const { io, out } = recorder()
+    expect(await runCli(['--help'], io)).toBe(0)
+    expect(out.join('\n')).toContain('--ask codex')
+
+    const project = await mkdtemp(join(tmpdir(), 'sruja-mcp-ask-'))
+    try {
+      await mkdir(join(project, 'architecture'))
+      const file = join(project, 'architecture', 'system.json')
+      await writeFile(file, JSON.stringify(ADVISORY))
+      // A client it does not have, none named, twice, without a project, or with --allow instead.
+      for (const args of [
+        ['mcp', '--project', project, '--ask'],
+        ['mcp', '--project', project, '--ask', 'claude'],
+        ['mcp', '--project', project, '--ask', 'codex', '--ask', 'codex'],
+        ['mcp', '--ask', 'codex'],
+        ['mcp', '--allow', dir, '--ask', 'codex'],
+      ]) {
+        const { io, err } = recorder()
+        expect(await runCli(args, io), args.join(' ')).toBe(2)
+        expect(err.length, args.join(' ')).toBeGreaterThan(0)
+      }
+      // Accepted with --project, and the client is only made where a link starts: from a checkout that fails, as --link does, on the missing editor.
+      const accepted = recorder()
+      expect(await runCli(['mcp', '--project', project, '--link', file, '--ask', 'codex'], accepted.io)).toBe(2)
+      expect(accepted.err.join('\n')).toContain('packed command')
+      expect(accepted.err.join('\n')).not.toContain('--ask')
     } finally {
       await rm(project, { recursive: true, force: true })
     }

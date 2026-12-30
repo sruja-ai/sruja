@@ -15,9 +15,9 @@ const repoRoot = resolve(fileURLToPath(new URL('../../..', import.meta.url)))
 const cliEntry = join(repoRoot, 'cli/src/main.ts')
 const examplesDir = join(repoRoot, 'examples')
 
-async function runCli(args, script = scriptPath) {
+async function runCli(args, script = scriptPath, nodeArgs = []) {
   try {
-    const { stdout, stderr } = await execFileAsync(process.execPath, [script, ...args], {
+    const { stdout, stderr } = await execFileAsync(process.execPath, [...nodeArgs, script, ...args], {
       cwd: repoRoot,
     })
     return { code: 0, stdout, stderr }
@@ -27,6 +27,27 @@ async function runCli(args, script = scriptPath) {
       stdout: error.stdout ?? '',
       stderr: error.stderr ?? '',
     }
+  }
+}
+
+async function withMissingImportMetaMain(fn) {
+  const dir = await mkdtemp(join(tmpdir(), 'sruja-capabilities-no-main-'))
+  const loader = join(dir, 'remove-import-meta-main.mjs')
+  await writeFile(loader, `import { registerHooks } from 'node:module'
+registerHooks({
+  load(url, context, nextLoad) {
+    const result = nextLoad(url, context)
+    if (!url.endsWith('/capabilities.mjs')) return result
+    const text = typeof result.source === 'string' ? result.source : Buffer.from(result.source).toString('utf8')
+    const at = text.startsWith('#!') ? text.indexOf('\\n') + 1 : 0
+    return { ...result, source: text.slice(0, at) + 'delete import.meta.main\\n' + text.slice(at) }
+  },
+})
+`, 'utf8')
+  try {
+    await fn(['--import', loader], dir)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
   }
 }
 
@@ -55,8 +76,38 @@ describe('capabilities helper', () => {
     assert.deepEqual(result.missingTools, [])
     assert.deepEqual(
       [...result.tools].sort(),
-      ['resource_compare', 'review_diff', 'review_open', 'review_preview', 'review_questions', 'system_context'],
+      ['draw_diagram', 'resource_compare', 'review_diff', 'review_open', 'review_preview', 'review_questions', 'system_context'],
     )
+  })
+
+  it('prints usage for --help and exits 0 without probing', async () => {
+    const run = await runCli(['--help'])
+
+    assert.equal(run.code, 0)
+    assert.equal(run.stderr, '')
+    assert.match(run.stdout, /^Usage:/)
+  })
+
+  it('rejects direct invocation with a clear error when import.meta.main is absent', async () => {
+    await withMissingImportMetaMain(async (nodeArgs) => {
+      const run = await runCli(['--allow', examplesDir], scriptPath, nodeArgs)
+
+      assert.equal(run.code, 2)
+      assert.equal(run.stdout, '')
+      assert.match(run.stderr, /import\.meta\.main/)
+      assert.match(run.stderr, /Node\.js/)
+    })
+  })
+
+  it('stays side-effect free when imported without import.meta.main', async () => {
+    await withMissingImportMetaMain(async (nodeArgs, dir) => {
+      const importer = join(dir, 'import-only.mjs')
+      await writeFile(importer, `import { probeCapabilities } from ${JSON.stringify(scriptPath)}\nprocess.stdout.write(typeof probeCapabilities)\n`, 'utf8')
+      const { stdout, stderr } = await execFileAsync(process.execPath, [...nodeArgs, importer], { cwd: repoRoot })
+
+      assert.equal(stdout, 'function')
+      assert.equal(stderr, '')
+    })
   })
 
   it('exits 0 from the CLI when all required tools are present', async () => {
@@ -186,6 +237,7 @@ rl.on('line', (line) => {
     const run = await runCli([])
 
     assert.equal(run.code, 2)
+    assert.equal(run.stdout, '')
     assert.match(run.stderr, /--allow/)
   })
 

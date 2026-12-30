@@ -29,6 +29,7 @@ export function ReviewSummary({
   deploymentCount,
   broken,
   toConfirm,
+  unresolved,
   blockerAction,
   confirmationAction,
 }: {
@@ -37,6 +38,8 @@ export function ReviewSummary({
   deploymentCount: number
   broken: number
   toConfirm: number
+  /** The bound decisions that could not be checked, which block the CLI check as an invariant does. */
+  unresolved: number
   blockerAction?: JumpAction
   confirmationAction?: JumpAction
 }) {
@@ -55,8 +58,8 @@ export function ReviewSummary({
         )}
         {blockerAction && <Jump action={blockerAction} kind="review__blocker-jump is-high" />}
         {confirmationAction && <Jump action={confirmationAction} kind="review__confirm-jump" />}
-        {/* An unconfirmed value blocks the CLI check too, so this is said only when there is neither. */}
-        {broken + toConfirm === 0 && <span className="review__count" title="Nothing blocks CI in the current diagram checks">No blockers in this diagram’s checks</span>}
+        {/* An unconfirmed value, or a bound decision that cannot be checked, blocks the CLI check too, so this is said only when there is neither. */}
+        {broken + toConfirm + unresolved === 0 && <span className="review__count" title="Nothing blocks CI in the current diagram checks">No blockers in this diagram’s checks</span>}
       </p>
     </div>
   )

@@ -1,13 +1,35 @@
 # User guide
 
-What the app can do, how sharing works and how to set up Google Drive. New here? Begin with [Getting started](../README.md#getting-started).
+What the app can do, how sharing works and how to set up Google Drive. New here? Begin with [Getting started](#getting-started).
+
+## Getting started
+
+The [README](../README.md#getting-started) walks through a first review. Here are the controls for each step.
+
+| To | Do this |
+| --- | --- |
+| Start from an example | Choose **Add a block** to draw your own (the one filled button), **Describe your system** to type it as a list, **Import existing system** for one you already have, or **Orders example** to open the order example with its review showing. On a first visit the sample route also offers **Take the walkthrough** — one question of the sample, resolved step by step — which opens nothing until you choose it; starting a diagram of your own puts that offer away, and More → Learn → Walkthrough brings it back. **More ways to start** offers other examples. Examples are also in the **Library** (the diagram's name at the top) or on an empty canvas: the order example, and the sample diagram of each pack that has one. Each opens as a new diagram, or takes the place of an empty, unnamed one. |
+| Add a block | Drag it from the left panel, click it, or start typing anywhere on the canvas to search for it. One that is clicked or typed lands in the middle of the view, joined to nothing. To add one joined to another, take it from **Likely next**, or drag from the other block's dot. |
+| Connect two blocks | Drag from the dot on a block's right edge and drop anywhere on the destination block. Let go on empty canvas to add a block right there, joined to the first. With a keyboard and nothing selected, press `Shift+L`, use the arrow keys to choose the source block, press `Enter`, then use the arrow keys to choose the destination and press `Enter` again. With a mouse, press `Shift+L` and click the source then the destination; if a block is already selected, one click on the destination finishes the arrow. |
+| Change a block | Click it. Its properties open on the right. |
+| Change a block's type | Select the block and choose **Properties → Change type**. Review the settings that will be removed and check the listed connections before choosing **Apply type**. The block keeps its location, notes and connections. Undo restores the original type and settings together. |
+| Say what a connection does | Click it. Under What it does, choose whether it calls and waits for an answer, sends a message or an event, takes them, reads, writes, reads and writes, streams, is a use, depends on the other, or implements it. A sentence under Joins says what the arrow means, and the same is written on the line unless you give the connection a label. Protocol says how it is carried. A dashed line means the sender does not wait. A dotted line means the interaction is **Unspecified**. A line that depends on the other, or implements it, has no timeout or protocol to choose, since nothing travels on it. Where the gap between the blocks is narrower than the words, they go on more lines, or stand over the two blocks. |
+| Read the review | Choose **Questions**. When more than three questions are open in the visible groups, **Start here** highlights three, prioritizing broken rules and checks that need evidence. Imported values waiting for confirmation stay in the list below it. The remaining cards appear by rule pack. Select a card to see the affected blocks or connections. **Design only** groups operational questions such as backups separately. **All questions** restores the full list. |
+| Find a blocking check | In **This diagram**, use **Show CI blockers** to visit proven violations or **Show unverified checks** to find assumptions that need confirmation. Press the same button again to move to the next matching card. Each list remembers its own position. Answering or putting a question aside leaves the check in force. Confirming an assumption can clear a check or reveal a violation. |
+| Describe your system | On an empty canvas, or under **More** (top right). Write one thing a line, and put what it hands its work to on a deeper line — or take the Paste Mermaid tab and paste a flowchart in Mermaid's words, whose boxes become blocks and whose arrows become connections. Name the drawing. The kind of each is guessed from its name — the word the name ends on is heard first, so "Payments service" and "Email worker" are drawn as your own, and a system is outside only when a word says someone else runs it, as "Stripe" is. **Show types and connections** (**Show types** for a flowchart) previews the suggested block types. For an outline, you can also review each arrow and choose its interaction. Choose **Unspecified** if you haven't decided yet. Press **Draw it** to create the diagram. |
+| Import a system you already have | On an empty canvas, choose **Import existing system**. The sheet says first where the system will be kept, then offers three ways in one row: **Sruja file** (a `.json` diagram saved by Sruja or its command line, which opens beside the systems kept here), **Mermaid** (paste a flowchart, with the guessed types shown before anything is drawn) and **Deployed file** (`docker-compose.yml`, a Kubernetes manifest, or `terraform show -json`; the row *Compare or start from what is deployed* under [Everything you can do](#everything-you-can-do) says how). A flowchart or a deployed file takes the place of an empty, unnamed system, and opens beside the rest otherwise. Files are read in the browser and nothing is uploaded. A file or a flowchart that cannot be read is said in the sheet, beside the way to choose or write another, and closing the sheet changes nothing. To keep what you opened, see the row *Keep a file, open a file* under [Everything you can do](#everything-you-can-do). |
+| Undo, redo | Ctrl/Cmd+Z; Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y. |
+| Delete | Select, then press Delete or Backspace. |
+| Find a key or a guide | Press `?`, or choose Help and shortcuts under **More** (top right), under Learn. The search box finds both. A letter on its own always searches for a block; a tool is chosen with Shift and a letter. The tools have no buttons: the status line says their keys while nothing else is being done. |
 
 ## Everything you can do
 
 | To | Do this |
 | --- | --- |
 | Add a block | Use **Add a block** on the canvas. Search for a name, drag a result to the canvas, or open **Browse categories** for starters, recent blocks and suggestions. |
+| Connect two blocks | Drag from the dot on the source block to the destination block. With nothing selected, press `Shift+L`, use the arrow keys to choose the source, press `Enter`, then choose the destination with the arrow keys and press `Enter` again. |
 | Find a diagram | Open the Library and search by diagram or system name under **On this device**. Escape clears the search. |
+| Ask a model about the diagram | Open **More → Advanced tools → Ask about this diagram**. [Choose a model, preview the data and send a question](#ask-about-this-diagram). |
 | Copy context for an agent | Use **Copy context for an agent** on a block, scenario or review question. Check the copied names, decisions and owners before sharing them. |
 | Review a proposed change | Open **Changes → Proposed change**. [Check the impact and apply selected edits](#review-a-proposed-change) to your local draft. |
 | Count what the review has asked | **What the review has asked, counted**, at the foot of the review. For every diagram kept in this browser: how many questions were asked, how many were put aside, and how many a change settled. The counts are made in the browser and sent nowhere; a button downloads them as a JSON file, to send to whoever collects them by hand. |
@@ -41,19 +63,21 @@ What the app can do, how sharing works and how to set up Google Drive. New here?
 | Move a busy area to a diagram of its own | Select the blocks, then the last button in the bar under them, or "Move to a new diagram…" in the right-click menu. One group takes their place and opens the new diagram, and every connection to the rest is kept. Scenarios go on playing here: their steps light the group in place of the blocks. |
 | Keep a file, open a file | Download under **More** (top right), beside Save to Google Drive… where Drive is set up. Open a file… stands at the head of the **Library**, and **Import existing system** on an empty canvas opens one too, saying first where it will be kept. A file dropped anywhere on the page opens as a new diagram, and Ctrl/Cmd+S saves the open one as a file. The line under the diagram's name says where the open diagram lives — only in this browser, saved to its file, its link and how far your changes have gone out — and a click on it goes there: the Library, the save, the download, Share, or the newer version beside this one. A save that could not be kept is said first, with the download beside it. When blocks open other diagrams, the file holds them all, and opens whole. |
 | Share a link, or publish to your team | The labelled button on the top bar — **Publish** where this diagram's team link is your own, **Share** for anyone else. Share asks one thing: who is the link for? Anyone with the link opens an encrypted copy (the key is in the link; the server that keeps it cannot read it); **My team** lets you choose your Workspace or named readers. Each publish creates a new version. A link made here is copied from the sheet, brought up to date after the diagram changes, and stopped. A link works for a year from the last time it was made. |
-| Share from a personal Google account | Sign in with Google and choose **Share → My team → Only people I name → Make the link**. Only you can open it at first. In **Link settings**, add each reader’s verified Google email. The first time they open it, access follows that account. Remove them there to revoke access. The link stays out of the Workspace directory. |
+| Share from a personal Google account | Sign in with Google and choose **Share → My team → Only people I name**. Enter verified Google account emails, choose **Make the link**, then confirm who will gain access and copy the link to send yourself (no email is sent). The first time they open it, access follows that account. Remove them in **Link settings** to revoke access. The link stays out of the Workspace directory. |
 | Keep a picture, or Mermaid text | Export under **More** (top right), or in that list. SVG, PNG or Mermaid, with a choice of background and scale for the pictures, and of whether a picture carries a legend under it. The sheet shows what comes out before it is saved, and the Mermaid text can be copied from it. |
 | Show what the colours mean | "Legend" in the status line. It is off until you ask for it, and it stays on in a presentation. It is worked out from what is in the diagram, so it never disagrees with the drawing. |
 | Add blocks and questions for a domain | Open **Packs** from the diagram settings or the block catalogue. |
 | Check against a policy, or write one | Under **More → Check against a policy**, choose a built-in or saved policy, preview its questions, or choose **New policy** or **Change a copy** to edit one as data. **Use in this session** keeps it for the current session; **Add to this diagram’s review** keeps it with saved and shared copies. See [Policies](policies.md) for the format, where a check comes from, and how evidence and decisions are recorded. |
+| Check a decision against the drawing | On an accepted decision under **Decisions**, choose **Check this decision against the drawing**, pick the database and the one service the decision permits, read what it means for the connections already drawn, then **Confirm**. The review asks about any other service that reaches straight into the database, and `sruja check` blocks on it. Renaming a block keeps the check. Removing one, or superseding the decision, leaves the check unresolved until you bind the replacement or choose **Stop checking this decision**. |
 | Show or hide panels | Use **Show diagrams** for the diagram tree and **Review panel** for the inspector. **More** contains the layer bands and mini-map controls. |
 | Change the theme | **More** (top right), under Theme: match the computer, light, dark or projector. |
 | Move between views | Switch between **Diagram** and **Overview**. Use **About**, **Questions** or **Changes** to inspect the same selection. The Sruja button opens the Library. |
 | Find the documentation or star the project | **Documentation** and **Star on GitHub** in the status line, at the foot of the window. Each opens on GitHub in a new tab: Getting started in the README, and the repository. Under 900 wide only Documentation stands, and the source is beside the guide. |
 | See what comes after a block | Select a block, open **Add a block → Browse categories** and find **Likely next**. Each suggestion explains why it might fit. |
 | Start from a piece | Choose **Add a block → Browse categories → Start from a piece**, or use a starter on an empty canvas. |
-| Send someone straight to an example | A link. `https://app.sruja.ai/?example=orders` opens the order example. `?example=sruja` opens Sruja's own architecture. `?example=order-saga` opens any of the twenty drawings of [the evaluation](evaluation/SUMMARY.md), each by the name of its file in `examples/`. It opens beside what the person has kept, never over it, and the link then leaves the address, so a reload opens no second copy. A name that is no example gets a short message, and the normal start. |
+| Send someone straight to an example | A link. `https://app.sruja.ai/?example=orders` opens the order example. `?example=sruja` opens Sruja's own architecture. `?example=order-saga` opens any of the twenty drawings of [the evaluation](evaluation/SUMMARY.md), each by the name of its file in `examples/`. It opens beside what the person has kept, never over it, and the link then leaves the address, so a reload opens no second copy. A name that is no example gets a short message, and the normal start. To open a particular diagram and select one of its blocks, use [the Charge API in the Payments platform example](https://app.sruja.ai/?example=payments-platform&d=pay-components&b=chargeApi). `d` is the diagram ID and `b` is the block ID in that example file. The **Payment service, inside** diagram opens with **Charge API** selected. |
 | Send someone straight into a talk | Add `&present=1` to a link to an example, or to a shared link, before its `#`. The talk starts at the first step, paused, in the window: a page that has just loaded is never given the whole screen. The bar has the button that fills it, and Play starts the talk. |
+| Embed a diagram in a web page | The player can sit inside your own page. For an example, open it in the player — [the order saga example](https://app.sruja.ai/embed.html?example=order-saga) — and use its **Embed this example** button, which gives the HTML to paste into your page. For your own diagram, **Embed player** appears in **Share** once there is an anyone-with-the-link copy; open it for the same HTML. Only embed drawings you can make public, because anyone with the page source gets the key and the entire shared copy. The embedded player follows updates to that link and stops loading when the link ends. In the player, Space plays and pauses, and ← and → move between steps. |
 | Learn by fixing a design | Challenges under **More** (top right). Change the diagram until every goal says Done, then read why it matters. |
 | Walk an audience through the diagram | The Flows tab on the right: Record a scenario, then click blocks on the canvas in the order things happen. Each click becomes a step with a line to edit. Hold Shift for a step that happens at the same time as the last. |
 | Show what happens when a step goes wrong | Choose a step and press "What if something goes wrong from here?". The new scenario plays the same steps up to there, then its own: record them, or start from "The call times out" or "The block it reaches is down". |
@@ -78,17 +102,68 @@ Messages belong to the diagram they are about. One that says something went wron
 read, and goes when another diagram is opened or a new one is started. The same message is never
 shown twice over: the one that came later takes the first one's place.
 
+## Ask AI beside your diagram
+
+Open **Ask AI** in the web editor, or **More → Ask AI** on a smaller screen. Choose **Try sample draft** to explore the review flow without connecting an account or sending a request.
+
+1. Choose how to use AI. Personal users can copy a prompt to their existing Claude or Codex session, or connect OpenRouter and pay with their own credits. Workspace accounts see only models enabled by the [service operator](../server/README.md#optional-hosted-architecture-assistant). If temporary hosted access is enabled, use sample data and complete the Cloudflare check.
+2. Ask a question such as “What happens if the receipt worker fails?” or choose **Draft a diagram** and describe a new system.
+3. Start with just the prompt, or add selected blocks, the current diagram or a related local diagram. Check the preview before sending. Documentation and schema URLs are optional and the assistant does not fetch their contents. Team-linked diagrams stay out of this picker. Use an [approved MCP connection](remote-mcp.md) for team context.
+4. For a connected model, choose **Send question** or **Generate proposal**. The selected provider receives readable text, including any context you chose. Hosted requests also pass through the Sruja service. Remove secrets first. Check assumptions with your team before acting on an answer.
+5. Review the proposal, download it or choose **Open in Sruja** to create a separate diagram. Your original stays intact. Publish the new diagram yourself when it is ready for review.
+
+Minimize to continue editing. Reopen the panel to resume. Including the last question and answer in a follow-up is optional. **End chat** clears the conversation from the panel. Provider billing and retention policies still apply.
+
+### Use your existing Claude or Codex session
+
+Choose **Use Claude or Codex by copy and paste**. For a new system, start without diagram context. For an existing system, select the relevant blocks and use **Compare with** to include one related local diagram. Sruja describes explicit links between visible blocks and diagrams, including blocks that stand in for a block in the other diagram. Matching names alone do not establish a link.
+
+Choose **Include accepted decisions in scope** to include eligible decision statements. Selected blocks include only their decisions. A whole diagram can also include diagram-wide decisions. Check the preview for sensitive information or omitted details.
+
+1. Choose **Draft a diagram** and describe the change. For example, “Check how our checkout code sends receipts and propose a design that still works when the email provider fails.”
+2. Expand **Preview full prompt**, then choose **Copy prompt**. Your clipboard may sync across devices. Paste into an authorized coding agent session with the appropriate repository open. The agent can cite files it has inspected. Sruja does not upload your repository. For a question alone, read the response in your agent.
+3. Paste the JSON response in **Paste proposal JSON**. Review the proposed drawing and verify code references against the intended revision. If the preview changes, regenerate the prompt and response.
+4. Keep the relevant checks. Download the JSON and choose **Download review notes** for the companion Markdown checklist. Commit both files to the team’s proposal folder and request review. The notes start with a pending decision and leave ownership, verification and approval to the team.
+
+For a direct agent connection or approved team diagrams, use [Sruja MCP](remote-mcp.md). The copy workflow is available for personal use outside managed workspaces.
+
+## Ask about this diagram
+
+For personal diagrams outside managed workspaces, the web editor can send one question at a time using your own OpenRouter account. Sruja’s regular review runs locally and works without this connection. The standalone bundle omits this feature.
+
+1. Open a diagram, then choose **More → Advanced tools → Ask about this diagram**.
+2. Choose **Connect OpenRouter**. In the popup, check the site, workspace, spending limit and expiry before authorizing. Sruja suggests a $1 limit and one hour. You can change both in OpenRouter. Connecting creates an API key without sending any diagram content.
+3. Copy an ID from [OpenRouter’s model list](https://openrouter.ai/models) into **OpenRouter model ID**. Use the format `provider/model` or a listed `:free` variant. Check the model’s price and [provider data policies](https://openrouter.ai/docs/guides/privacy/provider-logging).
+4. Write a question and review **Diagram preview**. It contains up to 30 block names and types, with up to 50 connections between those blocks. Numbers stand for blocks in the preview. Notes, groups, owner details, internal IDs, edge labels, history and previous answers are omitted. Names themselves can contain sensitive data. Only send what you have permission to share.
+5. Choose **Send** to transmit the question and preview directly to OpenRouter for processing by a model provider. Your OpenRouter account pays for usage. Sruja requests providers that deny data collection. Account settings and provider retention policies still apply. Answers appear as plain text. The model has no editing tools.
+
+**Stop** cancels the local request. An already sent request can still be billed. Closing the sheet discards the conversation and cancels pending work. The OpenRouter connection stays in this tab until you **Disconnect**, reload, close the tab or change your Sruja sign-in. Signing in, switching accounts or signing out cancels pending requests and closes the sheet. To disable the key at OpenRouter, [delete the Sruja key](https://openrouter.ai/settings/keys). Signing out of Sruja does not revoke the key at OpenRouter.
+
+To work in Claude Code or Codex, [connect to a published diagram](remote-mcp.md). The link at the bottom of the Ask window opens [MCP connections](https://app.sruja.ai/?mcp=1), where you can also revoke access. These tools work independently of OpenRouter.
+
+The [OpenRouter PKCE flow](https://openrouter.ai/docs/guides/overview/auth/oauth) requires HTTPS or local development on localhost, popups and a browser with BroadcastChannel. The site host receives a one-time code and state in the callback URL. The dedicated return page clears them from the address. Only the tab with the matching verifier can redeem the code. The verifier and key stay in memory. If you close or deny the popup, choose **Stop**. The browser waits up to two minutes to connect and 45 seconds for a response. If a request times out, check your OpenRouter activity before retrying.
+
 ## Review a proposed change
 
 Open **Changes → Proposed change** and choose a source.
 
 - **Agent handoff** accepts JSON with a `baseRevision` and a version 1 `proposal` patch. Use the exact standalone diagram export or the revision from an active browser review. A different revision stops the preview. Request a fresh patch against the current draft and re-check it.
-- **Another diagram** compares a copy in your Library. The editable list covers block and connection changes. You can also compare a matching published version with your current diagram in **Architecture timeline**.
+- **Another diagram** compares a copy in your Library. The editable list covers block and connection changes. You can also compare a matching published version with your current diagram in **Version history**.
 - **What is deployed** reads a Compose, Kubernetes or Terraform file. An absent service may still exist. Review removals and possible renames individually.
 
 Check how many questions the proposal settles and how many blockers it adds or makes worse. Choose **Accept** or **Reject** on each item. Once you accept an item, the summary shows the selected combination. **Accept the rest** checks the remaining changes together and skips structural edits, uncertain values, lost evidence and new or worse blockers. If you change a decision, run it again.
 
 **Apply to local draft** records one undoable edit. Open **Questions** to check it. Generated values stay unconfirmed until a person checks them. Publishing and approving a version are separate actions. To stop an active browser review, use **Agent can read this · Stop**.
+
+## Save and restore a diagram version
+
+Open **Changes → Version history** or **More → Version history**. Enter a name such as *Before rollout* and choose **Save version**. On a phone, choose **More → Edit diagram** first to make changes.
+
+- Choose **From** on an older version to compare it with the current drawing. Choose **To** on another version to compare two points in time.
+- Choose **Restore this version** and confirm to replace the drawing, comments and review records. Sruja saves the current drawing as **Before restore** first. You can also use **Undo**. Use **Choose individual changes** to apply only the edits you want.
+- A review baseline shows structural changes only. Published versions appear when signed in to a linked diagram. Restoring changes only the local copy and never publishes it.
+
+This browser keeps named versions, the last 20 automatic snapshots and the last 5 restore backups per diagram. When you edit a saved drawing, Sruja captures its previous state at most once every ten minutes. Local versions stay on this device, outside the diagram export. Clearing site data removes them. Deleted diagrams’ history is eligible for cleanup after seven days so undo can recover it.
 
 ## Review cost, performance and technical debt
 

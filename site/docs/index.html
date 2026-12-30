@@ -1,0 +1,34 @@
+<header>
+  <p class="kicker">Sruja documentation</p>
+  <h1>Review your first connection</h1>
+  <p>Choose a request you know well. Start with the service that receives it and the database it calls.</p>
+  <div class="actions">
+    <a class="button" href="https://app.sruja.ai/">Open the editor</a>
+    <a href="https://app.sruja.ai/?example=shared-document&amp;review=1">Use the shared document example</a>
+  </div>
+</header>
+<div class="topics-list">
+  <section id="draw">
+    <h2>1. Map the request</h2>
+    <p>Choose <strong>Add a block</strong> and add a service, then a database. Drag from the dot on the service to the database. Select the connection and describe what the service does and whether it waits for a reply.</p>
+    <p>Already have a diagram? Choose <strong>Import existing system</strong>, paste a Mermaid flowchart or select a supported configuration file, then check the inferred links.</p>
+    <a href="https://github.com/sruja-ai/sruja/blob/main/docs/guide.md">Read the editor guide →</a>
+  </section>
+  <section id="review">
+    <h2>2. Make one decision</h2>
+    <p>Open <strong>Questions</strong> and select a finding. For a call that waits, ask how long a customer should wait if the database stops responding. Choose a timeout in milliseconds on the connection and check which questions remain.</p>
+    <p>In the shared document example, try 1,500 ms on the call to the edit log. Use your own latency requirements for a real design.</p>
+    <a href="/system-design-review-checklist/">Use the 15 review questions →</a>
+  </section>
+  <section id="share">
+    <h2>3. Keep a copy</h2>
+    <p>Use <strong>More → Download</strong> to save a diagram file outside this browser. To send a snapshot, choose <strong>Share → Anyone with the link</strong>. Send the full link only to people who should see the drawing.</p>
+    <a href="https://github.com/sruja-ai/sruja/blob/main/docs/team-links.md">Compare versions with your team →</a>
+  </section>
+  <section id="agents">
+    <h2>Work with coding agents</h2>
+    <p>Choose <strong>Ask AI → Try sample draft</strong> to practice reviewing changes. For a connected session, choose the diagram and access scope before authorizing your agent.</p>
+    <p><a href="https://app.sruja.ai/?mcp=1#try">Try a local AI draft</a> or follow the <a href="https://github.com/sruja-ai/sruja/blob/main/docs/coding-agents.md">coding agent setup guide</a>.</p>
+    <a href="https://github.com/sruja-ai/sruja/blob/main/docs/README.md">Browse the complete documentation on GitHub →</a>
+  </section>
+</div>

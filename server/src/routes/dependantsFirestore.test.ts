@@ -4,7 +4,8 @@ import { firestoreShareDb } from '../firestoreShareDb.ts'
 import { DAY } from '../http.ts'
 import { shareRecords } from '../shareRecords.ts'
 
-// The query needs only the index Firestore makes for an array by itself, and rows change in the publish transaction.
+// In production the query needs the composite index on shares (dependsOn array-contains, expiresAt ascending) created
+// by server/infra/setup.sh; the emulator does not enforce index requirements. Rows change in the publish transaction.
 it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('finds 200 dependants, and follows two publishes at once, in Firestore', async () => {
   const db = new Firestore({ projectId: 'sruja-share-test' })
   try {

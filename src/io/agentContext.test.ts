@@ -6,11 +6,14 @@ import type { Policy } from '../rules/policyFormat.ts'
 import type { Question } from '../rules/engine.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import type { Model } from '../model/types.ts'
+import type { DiagramParent } from './storage.ts'
 import {
   acceptedDecisionsFor,
   aspectOwnersOf,
   blockAgentContext,
+  diagramsAbove,
   flowAgentContext,
+  inheritedDecisionsFor,
   ownerOfBlock,
   questionAgentContext,
   unconfirmedFactsOf,
@@ -104,6 +107,134 @@ describe('the block context for an agent', () => {
   })
 })
 
+describe('the decisions a block inherits from above', () => {
+  const decided = (id: string, target: string, statement: string, status: 'accepted' | 'superseded' = 'accepted') =>
+    ({ id, target, status, statement, date: '2026-05-01' })
+  const groups: Model = model([
+    { ...node('outer', 'group'), name: 'Platform' },
+    { ...node('group', 'group'), name: 'Payments', parent: 'outer' },
+    { ...node('sibling', 'group'), name: 'Sibling' },
+    { ...node('inside', 'service'), name: 'Inside', parent: 'group' },
+    { ...node('svc', 'service'), name: 'Service' },
+    { ...node('beside', 'service'), name: 'Beside' },
+  ], [])
+  const nested: Model = { ...groups, decisions: [
+    decided('d-outer', 'outer', 'Keep all traffic in-region.'),
+    decided('d-group', 'group', 'Never send data outside the EU.'),
+    decided('d-sibling', 'sibling', 'Use the other queue.'),
+    decided('d-old', 'group', 'Send data anywhere.', 'superseded'),
+  ] }
+  const overview: Model = { ...groups, decisions: [
+    decided('d-open', 'svc', 'Queue the fulfilment.'),
+    decided('d-top', 'diagram', 'One write path per region.'),
+    decided('d-other', 'other', 'A sibling block.'),
+  ] }
+  const above = [
+    { id: 'top', name: 'Overview', systemId: 'sys', opener: 'svc', model: overview },
+  ]
+
+  it('includes shared constraints once for a scenario and for a question about its connection', () => {
+    const story: Model = { ...nested,
+      nodes: [...nested.nodes, { ...node('other', 'service'), parent: 'group' }],
+      edges: [edge('inside', 'other', {}, 'join')],
+      flows: [{ id: 'f', name: 'Pay', steps: [{ id: 's', type: 'message', caption: 'Pay', edge: 'join' }] }],
+    }
+    const finding = { targetId: 'join', question: 'Retry?', packId: 'core', ruleId: 'retry', severity: 'warn' }
+    const question = { ...finding, findings: [finding] } as unknown as Question
+    for (const text of [flowAgentContext(story, packs, 'f', above), questionAgentContext(story, packs, question, above)]) {
+      expect(text?.match(/Never send data outside the EU/g)).toHaveLength(1)
+      expect(text).toContain('Recorded on the parent diagram "Overview": One write path per region.')
+      expect(text).not.toContain('Use the other queue.')
+      expect(text).not.toContain('Send data anywhere.')
+    }
+  })
+
+  it('carries the decisions recorded on each enclosing group, nearest first, each saying where it was recorded', () => {
+    const said = blockAgentContext(nested, packs, 'inside')!
+    expect(said).toContain('Decisions about it:')
+    expect(said).toContain('- Recorded on the enclosing group "Payments": Never send data outside the EU. (2026-05-01)')
+    expect(said).toContain('- Recorded on the enclosing group "Platform": Keep all traffic in-region. (2026-05-01)')
+    expect(said.indexOf('"Payments"')).toBeLessThan(said.indexOf('"Platform"'))
+    // A sibling group, a superseded decision and a block beside the groups are not above it.
+    expect(said).not.toContain('Use the other queue.')
+    expect(said).not.toContain('Send data anywhere.')
+  })
+
+  it('carries the decisions recorded on a parent diagram and on the block that opens this one, each saying where it was recorded', () => {
+    const said = blockAgentContext(groups, packs, 'svc', above)!
+    expect(said).toContain('- Recorded on block "Service" in the parent diagram "Overview": Queue the fulfilment. (2026-05-01)')
+    expect(said).toContain('- Recorded on the parent diagram "Overview": One write path per region. (2026-05-01)')
+    // Another block of the parent diagram is a sibling of the opening block, not above this one.
+    expect(said).not.toContain('A sibling block.')
+  })
+
+  it('gives a block outside the groups none of their decisions', () => {
+    const said = blockAgentContext(nested, packs, 'beside')!
+    expect(said).toContain('Decisions about it: none recorded.')
+    expect(said).not.toContain('Never send data outside the EU.')
+    expect(said).not.toContain('Keep all traffic in-region.')
+    // The group's own decision is its own; only the outer group's reaches down to it.
+    const own = blockAgentContext(nested, packs, 'group')!
+    expect(own).toContain('- Never send data outside the EU. (2026-05-01)')
+    expect(own).toContain('- Recorded on the enclosing group "Platform": Keep all traffic in-region. (2026-05-01)')
+  })
+
+  it('keeps the block\'s own decisions first within its bound, and says how many it left out', () => {
+    const many: Model = { ...groups, decisions: [
+      decided('o1', 'inside', 'Own one.'), decided('o2', 'inside', 'Own two.'), decided('o3', 'inside', 'Own three.'),
+      decided('g1', 'group', 'Group one.'), decided('g2', 'group', 'Group two.'),
+      decided('p1', 'outer', 'Outer one.'), decided('p2', 'outer', 'Outer two.'),
+    ] }
+    const said = blockAgentContext(many, packs, 'inside')!
+    expect(said).toContain('- Own one. (2026-05-01)')
+    expect(said).toContain('- Own three. (2026-05-01)')
+    expect(said).toContain('- Recorded on the enclosing group "Payments": Group two. (2026-05-01)')
+    expect(said).not.toContain('Outer one.')
+    expect(said).toContain('…and 2 more decisions.')
+  })
+
+  it('stops where a loop in the enclosing groups starts, and says each decision once', () => {
+    const looped: Model = model([
+      { ...node('a', 'group'), name: 'A', parent: 'b' },
+      { ...node('b', 'group'), name: 'B', parent: 'a' },
+    ], [])
+    const said = blockAgentContext({ ...looped, decisions: [decided('d-a', 'a', 'Said on a.'), decided('d-b', 'b', 'Said on b.')] }, packs, 'a')!
+    expect(said.match(/Said on a\./g)).toHaveLength(1)
+    expect(said.match(/Said on b\./g)).toHaveLength(1)
+    expect(said).toContain('- Recorded on the enclosing group "B": Said on b. (2026-05-01)')
+  })
+
+  it('walks from the nearest diagram above to the root, each with the block that opens the next one down', () => {
+    const kept = (id: string, parent: DiagramParent | null, systemId = 'sys') =>
+      ({ id, name: id.toUpperCase(), systemId, parent, model: groups })
+    const leaf = kept('leaf', { diagramId: 'mid', blockId: 'inner' })
+    const mid = kept('mid', { diagramId: 'top', blockId: 'checkout' })
+    const top = kept('top', null)
+    expect(diagramsAbove(leaf, [top, mid, leaf]).map((one) => [one.id, one.opener])).toEqual([['mid', 'inner'], ['top', 'checkout']])
+    // A parent that is not kept, or one in another system, ends the way up.
+    expect(diagramsAbove(leaf, [leaf])).toEqual([])
+    expect(diagramsAbove({ ...leaf, parent: { diagramId: 'top', blockId: 'checkout' } }, [{ ...top, systemId: 'else' }, leaf])).toEqual([])
+    // A loop among the parents stops where it started.
+    expect(diagramsAbove(leaf, [leaf, kept('mid', { diagramId: 'leaf', blockId: 'inner' })]).map((one) => one.id)).toEqual(['mid'])
+    // A loop of three goes round once.
+    const ring = [leaf, kept('mid', { diagramId: 'high', blockId: 'inner' }), kept('high', { diagramId: 'leaf', blockId: 'inner' })]
+    expect(diagramsAbove(leaf, ring).map((one) => one.id)).toEqual(['mid', 'high'])
+  })
+
+  it('names the diagram a decision from above was recorded in, and leaves out what is superseded or unsafe', () => {
+    const unsafe: Model = { ...overview, decisions: [
+      decided('d-open', 'svc', 'Queue the fulfilment.'),
+      { id: 'd-link', target: 'diagram', status: 'accepted', statement: 'Linked.', link: 'https://user:pass@adr.example/1' },
+      { id: 'd-bad', target: 'svc', status: 'superseded', statement: 'Old words.' },
+    ] }
+    const inherited = inheritedDecisionsFor(groups, 'svc', [{ ...above[0]!, model: unsafe }], { safeLink: (url) => !url.includes('@') })
+    expect(inherited.map(({ decision, recordedIn }) => [{ id: decision.id, source: decision.source }, recordedIn?.id])).toEqual([
+      [{ id: 'd-open', source: { kind: 'block', id: 'svc', name: 'Service' } }, 'top'],
+      [{ id: 'd-link', source: { kind: 'diagram', id: 'top', name: 'Overview' } }, 'top'],
+    ])
+  })
+})
+
 describe('the scenario context for an agent', () => {
   const story: Model = { ...withPolicy, flows: [
     { id: 'f1', name: 'Charge a card', steps: [
@@ -115,6 +246,28 @@ describe('the scenario context for an agent', () => {
       { id: 's4', type: 'fallback', caption: 'The shopper is told.' },
     ] },
   ] }
+
+  it('resolves a step naming its own diagram to local blocks and decisions', () => {
+    const local: Model = { ...story, decisions: [{ id: 'd', target: 'api', status: 'accepted', statement: 'Use idempotency keys.' }],
+      flows: [{ id: 'local', name: 'Local', steps: [
+        { id: 's', type: 'process', diagram: 'a', nodes: ['api'], caption: 'Pay' },
+      ] }] }
+    const text = flowAgentContext(local, packs, 'local', [], 'a')
+    expect(text).toContain('Payments API')
+    expect(text).toContain('Use idempotency keys.')
+    expect(text).not.toContain('another diagram')
+    expect(text).not.toContain('Ask for their context')
+  })
+
+  it('does not resolve IDs from another diagram against local blocks or connections', () => {
+    const other: Model = { ...story, flows: [{ id: 'away', name: 'Remote', steps: [
+      { id: 's', type: 'message', diagram: 'child', nodes: ['api'], edge: 'e1', caption: 'Remote payment' },
+    ] }] }
+    const text = flowAgentContext(other, packs, 'away', [], 'a')
+    expect(text).toContain('Remote payment (another diagram)')
+    expect(text).toContain('Ask for their context and decisions separately.')
+    expect(text).not.toContain('Payments API')
+  })
 
   it('says the steps in order with the joins they travel, named', () => {
     const said = flowAgentContext(story, packs, 'f1')!

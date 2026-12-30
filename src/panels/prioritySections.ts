@@ -1,3 +1,6 @@
+import type { Model } from '../model/types.ts'
+import type { Finding } from '../rules/types.ts'
+import { reviewRecords } from '../model/retryReview.ts'
 import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import type { groupFindings } from '../rules/engine.ts'
 import { toggled } from './reviewWords.ts'
@@ -78,4 +81,16 @@ export function useCardFocus(sections: ReturnType<typeof reviewSections>) {
       if (previous.current === saved) previous.current = null
     })
   }
+}
+
+export function openInvestigations(model: Model, included: readonly Finding[]) {
+  return included.filter(finding => finding.ruleId === 'core-unconfirmed-evidence' && finding.propertyKey).flatMap(finding => {
+    const target = model.nodes.find(node => node.id === finding.targetId) ?? model.edges.find(edge => edge.id === finding.targetId)
+    const entry = target?.evidence?.[finding.propertyKey!]
+    if (!target || !entry?.certainty) return []
+    const name = (id: string) => model.nodes.find(node => node.id === id)?.name ?? id
+    const label = 'from' in target ? name(target.from) + ' → ' + name(target.to) : target.name
+    const note = reviewRecords(entry)[0]?.note ?? (finding.propertyKey === 'retries' ? 'Check retry count' : 'Design question')
+    return [{ finding, label, note }]
+  })
 }

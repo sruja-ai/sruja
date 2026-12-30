@@ -3,6 +3,7 @@ import { RESOURCE_MATCH_LIMIT, RESOURCE_SCOPE_TEXT_LIMIT, RESOURCE_ID_LIMIT, RES
 import { RESPONSIBILITY_LIMIT, RESPONSIBILITY_TEXT_LIMIT } from './responsibilities.ts'
 import type { SchemaObject } from 'ajv/dist/2020.js'
 import { BLOCK_SHAPES } from './blockShapes.ts'
+import { edgeAnchorSchema, edgeLayoutPropSchema, edgeLayoutSchema, positionSchema } from './schemaEdgeLayout.ts'
 import { STEP_TYPES } from './flows.ts'
 import { DIAGRAM_LEVELS } from './levels.ts'
 import { LAYER_ORIENTATIONS } from './layers.ts'
@@ -47,6 +48,7 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
         description: 'Where each block sits, by block id. A block without an entry is given a position when the file loads. A block inside a group is placed relative to that group.',
         additionalProperties: { $ref: '#/$defs/position' },
       },
+      edgeLayout: edgeLayoutPropSchema,
       dismissed: {
         type: 'array',
         items: { type: 'string' },
@@ -214,6 +216,7 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
       policies: {
         description: 'The policies applied to this diagram: a list of policy files, each kept whole. Their questions are part of the review. One that does not read is left out with a warning.',
       },
+      decisionBindings: { description: 'Decisions bound to the pair of stable ids they speak about: which one service may reach straight into which one database. Each record has "version" 1 and the "decisionId", "serviceId" and "databaseId" of the diagram. Only a person binds a decision, under Decisions, after a preview of what it means for the drawing. The review asks about every other service’s direct access into that database. A record of another version or shape, or a second record for one decision, is kept and read as unresolved, never dropped, and does not refuse the diagram.', examples: [[{ version: 1, decisionId: 'd1', serviceId: 'svc-payments', databaseId: 'db-payments' }]] },
       // Not checked here, so a record that is written wrong is kept with a warning and does not refuse the diagram.
       policyRecords: {
         description:
@@ -379,12 +382,9 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
       evidence: evidenceSchema,
       concerns: concernsSchema,
       externalLinks: externalLinksSchema,
-      position: {
-        type: 'object',
-        additionalProperties: false,
-        required: ['x', 'y', 'w', 'h'],
-        properties: { x: { type: 'number' }, y: { type: 'number' }, w: { ...nonNegative, exclusiveMinimum: 0 }, h: { ...nonNegative, exclusiveMinimum: 0 } },
-      },
+      position: positionSchema(nonNegative),
+      edgeAnchor: edgeAnchorSchema,
+      edgeLayout: edgeLayoutSchema,
       'props-connection': {
         ...connection,
         // Whether the caller waits is written beside what a connection does, for a version that reads only it.

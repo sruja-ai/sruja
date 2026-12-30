@@ -86,6 +86,19 @@ describe('a frame against the session', () => {
     expect(screenFrame([1])).toBe('shape')
   })
 
+  it('keeps the certainty of a retry count or a design question as one of its three states, and nothing else about it', () => {
+    const private_ = (value: unknown) => checkFrame({ type: 'frame', n: 3, snapshot: value }, session, fresh(), 0)
+    for (const certainty of ['unknown', 'assumed', 'verified']) {
+      expect(private_({ nodes: [{ id: 'a', evidence: { '@question/1': { origin: 'human', certainty } } }] }), certainty).toMatchObject({ ok: true })
+    }
+    // Not a state the reader knows: it could stand for anything, so it is not let through as a label.
+    for (const certainty of ['settled', '', 1, null, ['assumed'], { state: 'assumed' }]) {
+      expect(private_({ edges: [{ id: 'e', evidence: { retries: { origin: 'human', certainty } } }] }), String(certainty)).toEqual({ ok: false, reason: 'private', n: 3 })
+    }
+    // Who settled it, and how, stays in the diagram it was recorded in.
+    expect(private_({ edges: [{ id: 'e', evidence: { retries: { origin: 'human', certainty: 'assumed', reviewHistory: [{ state: 'assumed', by: 'Asha', at: '2026-12-28T10:00:00.000Z' }] } } }] })).toEqual({ ok: false, reason: 'private', n: 3 })
+  })
+
   it('measures a snapshot and a frame of changes in bytes, so a character of several bytes counts for all of them', () => {
     // Two bytes each in UTF-8, one place each in a string: within the bound by count, past it by bytes.
     const wide = 'é'.repeat(300_000)

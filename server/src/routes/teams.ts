@@ -314,8 +314,23 @@ export async function teamTeams(
     return reply(409, allowed, { error: ctx.error })
   }
   const deps = records.teamsDeliveryDeps(link, asked)
+  const verifyAddress = env.verifyTeamsRecipientAddress
+  if (!verifyAddress) return reply(503, allowed, { error: 'setup' })
+  if (!await verifyAddress(ctx.recipientUid, ctx.binding.srujaEmail).catch(() => false)) {
+    return reply(409, allowed, { error: 'teams-unmapped' })
+  }
   const result = await deliverTeamsReviewNotice(
-    { transport: provider.transport, ...deps, nowIso: () => new Date(now).toISOString() },
+    {
+      ...deps,
+      transport: provider.transport,
+      nowIso: () => new Date(now).toISOString(),
+      preSendGuard: {
+        async verifyStillAuthorized(input) {
+          if (!await verifyAddress(ctx.recipientUid, ctx.binding.srujaEmail).catch(() => false)) return { ok: false, reason: 'teams-unmapped' }
+          return deps.preSendGuard.verifyStillAuthorized(input)
+        },
+      },
+    },
     ctx.installation,
     {
       shareId: name,

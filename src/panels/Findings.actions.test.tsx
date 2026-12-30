@@ -11,6 +11,7 @@ import type { ReviewReturn } from '../state/uiReview.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
+import { copyText } from '../io/systemClipboard.ts'
 import type { Control } from '../testing/panelTest.ts'
 import { label, panelReactHooks, panelTest } from '../testing/panelTest.ts'
 import { FindingCard } from './FindingCard.tsx'
@@ -30,6 +31,13 @@ vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import
 // between draws, so that a press on one of its controls can be followed to what it draws next.
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 vi.mock('react/jsx-dev-runtime', { spy: true })
+
+// The way to copy the context for an agent gathers the facts from the page and hands them to the clipboard; what the
+// browser does with them is replaced, so a press can be followed to what the card says of it.
+vi.mock('../io/systemClipboard.ts', () => ({ copyText: vi.fn() }))
+vi.mock('./currentAgentContext.ts', () => ({
+  currentAgentContext: async () => ({ context: { questionAgentContext: () => 'The facts of one question.' }, above: [] }),
+}))
 
 // The hooks here are kept by position and not by component, so a card that appears later would take over the state of the
 // statistics fold drawn after it. No test here is about that fold.
@@ -98,6 +106,7 @@ beforeEach(async () => {
 afterEach(() => {
   panel.dispose()
   vi.unstubAllGlobals()
+  vi.mocked(copyText).mockReset()
 })
 
 describe('the actions of a question card', () => {
@@ -128,6 +137,47 @@ describe('the actions of a question card', () => {
     expect(action).toMatch(/min-width:\s*var\(--control-s\);/)
   })
 
+  // A square with two overlapping sheets was taken for copying the question, or for a duplicate (#977).
+  it('names the way to copy the context for an agent in words, as its neighbours are named, with the whole of what it does on hover', () => {
+    const html = panel.draw()
+    // In the row, before Answer, in the order a finger or the Tab key meets them.
+    expect(html.indexOf('aria-label="Copy context for an agent"')).toBeGreaterThan(html.indexOf('class="finding__row"'))
+    expect(html.indexOf('aria-label="Copy context for an agent"')).toBeLessThan(html.indexOf('aria-label="Answer with a comment"'))
+    // The word on the page begins the name a screen reader gives, and hover says the whole of it.
+    const copy = buttonSaying(html, 'Copy context')
+    expect(copy).toContain('aria-label="Copy context for an agent"')
+    expect(copy).toContain('title="Copy context for an agent"')
+    expect(copy).toContain('lucide-copy')
+  })
+
+  it('says what came of the copy where the word stands: the icon and the name change, and the word stays so the row does not move', async () => {
+    panel.draw()
+    vi.mocked(copyText).mockResolvedValue(true)
+    panel.click('Copy context for an agent')
+    await vi.waitFor(() => expect(panel.draw()).toContain('aria-label="Copied the context for an agent"'))
+    const copied = panel.draw()
+    expect(buttonSaying(copied, 'Copy context')).toContain('aria-label="Copied the context for an agent"')
+    expect(buttonSaying(copied, 'Copy context')).toContain('lucide-check')
+    expect(buttonSaying(copied, 'Copy context')).not.toContain('lucide-copy')
+
+    // The button is found by the name it carries now, which is what a screen reader hears.
+    vi.mocked(copyText).mockResolvedValue(false)
+    panel.click('Copied the context for an agent')
+    await vi.waitFor(() => expect(panel.draw()).toContain('aria-label="The browser would not allow the copy"'))
+    const refused = panel.draw()
+    expect(buttonSaying(refused, 'Copy context')).toContain('aria-label="The browser would not allow the copy"')
+    expect(buttonSaying(refused, 'Copy context')).toContain('lucide-circle-alert')
+  })
+
+  it('lets the actions go on to another line inside the row when the words do not fit, each line ending where the head ends', () => {
+    const actions = ruleOf('finding-details.css', '.finding__actions')
+    expect(actions).toMatch(/flex-wrap:\s*wrap;/)
+    expect(actions).toMatch(/justify-content:\s*flex-end;/)
+    expect(actions).toMatch(/margin-left:\s*auto;/)
+    // A word is never broken to make it fit: it is the row that gives way.
+    expect(ruleOf('inspector.css', '.finding__action')).toMatch(/white-space:\s*nowrap;/)
+  })
+
   it('gives a question about several things the same two actions, and a question put aside its way back', async () => {
     // Two calls with no timeout chosen: the rules ask one question of both, as they do of several things.
     useDiagram.setState(createInitialState(), true)
@@ -143,6 +193,36 @@ describe('the actions of a question card', () => {
     const aside = panel.draw()
     expect(buttonSaying(aside, 'Bring back')).toContain(`aria-label="Bring these ${question.findings.length} questions back"`)
     expect(aside).not.toContain('aria-label="Answer')
+  })
+})
+
+/* The severity and what the question is about share a line where they fit, and part company where they do not. A card 287
+   wide squeezed "Notification service → Email provider" into the corner beside CONSIDER, eight pixels from it (#977). */
+describe('the head of a question card', () => {
+  it('keeps the severity whole, and sends what the question is about under it rather than into the corner beside it', () => {
+    // The severity, then what it is about inside one part of its own: the two move together, or the second goes under.
+    expect(panel.draw()).toMatch(/<span class="finding__top"><span class="finding__severity">[^<]*<\/span><span class="finding__subject"><span class="finding__target">[^<]*<\/span><\/span><\/span>/)
+    const top = ruleOf('inspector.css', '.finding__top')
+    expect(top).toMatch(/flex-wrap:\s*wrap;/)
+    expect(top).toMatch(/justify-content:\s*space-between;/)
+    // Apart by a clear step at the least: the eight that were there left the two reading as one run of words.
+    expect(top).toMatch(/gap:\s*var\(--space-2\) var\(--space-12\);/)
+    const severity = ruleOf('inspector.css', '.finding__severity')
+    expect(severity).toMatch(/flex:\s*none;/)
+    expect(severity).toMatch(/white-space:\s*nowrap;/)
+    // The second side is as long as its words, and begins at the left where it goes under: no corner to be squeezed into.
+    const subject = ruleOf('inspector.css', '.finding__subject')
+    expect(subject).toMatch(/flex:\s*0 1 auto;/)
+    expect(subject).toMatch(/min-width:\s*0;/)
+    expect(ruleOf('inspector.css', '.finding__target')).not.toMatch(/text-align:\s*right/)
+  })
+
+  it('keeps the chevron of a card that opens to show what it is about beside what it is about, on either line', async () => {
+    useDiagram.setState(createInitialState(), true)
+    await useDiagram.getState().open(model([node('svc1', 'service'), node('db1', 'database'), node('c1', 'cache')], [edge('svc1', 'db1'), edge('svc1', 'c1')]))
+    question = mergeFindings(runRules(useDiagram.getState().model, [core])).find((own) => own.findings.length > 1)!
+    panel.reset()
+    expect(panel.draw()).toMatch(/<span class="finding__subject"><span class="finding__target">[^<]*<\/span><svg[^>]*class="[^"]*finding__chevron"[^>]*>[\s\S]*?<\/svg><\/span><\/span>/)
   })
 })
 

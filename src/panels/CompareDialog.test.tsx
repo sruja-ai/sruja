@@ -91,18 +91,8 @@ describe('the comparison of two designs', () => {
     expect(sheet).toMatch(/\.compare__picker\s*\{[^}]*?max-height:[^}]*?overflow-y:\s*auto/s)
   })
 
-  // Whether the packs of the build have been read is a matter of what happened before the sheet was
-  // opened, which a page drawn once cannot show. So the asking is read from the source: the result
-  // reads the other design's packs after the packs of the build are in, and says the comparison again.
-  it('asks for the packs of the build before it says what the other design runs', () => {
-    const [dialog] = Object.values(import.meta.glob<string>('./ComparisonResult.tsx', { eager: true, query: '?raw', import: 'default' }))
-
-    expect(dialog).toMatch(/otherPacksOf\(other\)/)
-    expect(dialog).toMatch(/setOtherPacks\(read\)/)
-    // A read of the packs that comes to nothing is held, so the page is not shaken by it: the comparison
-    // stands on what it can name, which is core alone.
-    expect(dialog).toMatch(/otherPacksOf\(other\)[\s\S]{0,180}\.catch\(/)
-  })
+  // Whether the packs of the build are read, and what a read that comes to nothing leaves on the page,
+  // is asked of the result itself in ComparisonResult.test.tsx, on a page whose effect is run by hand.
 
   it('is not on show until it is asked for', () => {
     useUi.setState({ comparing: false })

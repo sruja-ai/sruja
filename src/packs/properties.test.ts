@@ -54,7 +54,7 @@ describe('what a property is when nothing is stored', () => {
   it('fills in the defaults of the type, of the block it extends, and of the fields', () => {
     expect(defaultsOfNode(withPrivacy, 'records')).toEqual({ replicas: 1, backups: false, stateful: true, sealed: true, dataClass: 'none' })
     expect(defaultsOfNode(withPrivacy, 'mainframe')).toEqual({ dataClass: 'none' })
-    expect(defaultsOfEdge(withPrivacy)).toEqual({ call: 'sync', timeoutMs: null, retries: 0, circuitBreaker: false, carries: [] })
+    expect(defaultsOfEdge(withPrivacy)).toEqual({ call: 'sync', timeoutMs: null, circuitBreaker: false, carries: [] })
   })
 
   it('lets a block type set a default that differs from the default on the field', () => {

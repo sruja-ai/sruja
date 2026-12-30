@@ -1,0 +1,187 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { assistantMessage, assistantPrompt } from '../../src/io/assistantPrompt.ts'
+import { aFakeDb } from '../test/shareDb.ts'
+import { assistant } from './assistant.ts'
+import { DAY } from './http.ts'
+import { answer, type Env } from './service.ts'
+
+const origin = 'https://app.example.org'
+const issuer = 'https://share.example.org'
+const address = '192.0.2.1'
+const now = Date.UTC(2026, 11, 30)
+const team = { Authorization: 'Bearer member' }
+const budget = { providers: ['anthropic'], daily: 3, perAddress: 2 }
+const policy = { daily: 4, temporary: { providers: ['openai'], daily: 2, perAddress: 1 }, workspaces: { 'example.org': budget } }
+const config = {
+  LIMIT_HASH_KEY: 'hash-test', ASSISTANT_POLICY: JSON.stringify(policy),
+  ASSISTANT_OPENAI_KEY: 'openai-secret', ASSISTANT_OPENAI_MODEL: 'openai-model',
+  ASSISTANT_ANTHROPIC_KEY: 'anthropic-secret', ASSISTANT_ANTHROPIC_MODEL: 'anthropic-model',
+}
+const proof = { success: true, hostname: 'app.example.org', action: 'assistant' }
+const input = { provider: 'openai', context: '', intent: 'ask', question: 'What will fail?', proof: 'human' }
+const draft = { provider: 'anthropic', context: 'Orders -> Queue', intent: 'draft', question: 'Draw this' }
+const text = { stop_reason: 'end_turn', content: [{ type: 'text', text: 'A draft' }] }
+const token = { uid: 'user', hd: 'example.org', signInProvider: 'google.com', authTime: now / 1000 }
+
+function setup(options: NodeJS.ProcessEnv = config) {
+  const db = aFakeDb()
+  const env: Env = {
+    ASSISTANT: assistant(db, options), APP_ORIGIN: origin, ALLOWED_ORIGINS: origin + ',https://other.example.org',
+    TURNSTILE_SITE_KEY: 'site', TURNSTILE_SECRET_KEY: 'secret', UPLOADS: { limit: async () => ({ success: true }) },
+    SHARES: { head: async () => null, get: async () => null, put: async () => {}, delete: async () => {} },
+    clientAddress: () => address, verifyFirebase: async id => id === 'member' ? token : null,
+  }
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async url => {
+    if (url === 'https://challenges.cloudflare.com/turnstile/v0/siteverify') return Response.json(proof)
+    if (url === 'https://api.openai.com/v1/chat/completions') return Response.json({ choices: [{ finish_reason: 'stop', message: { content: 'Answer' } }] })
+    if (url === 'https://api.anthropic.com/v1/messages') return Response.json(text)
+    throw new Error('Unexpected provider')
+  })
+  function call(body?: object, headers: Record<string, string> = {}, at = now) {
+    return answer(new Request(issuer + '/assistant', {
+      method: body ? 'POST' : 'GET', headers: { Origin: origin, 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify(body),
+    }), env, () => at)
+  }
+  return { env, fetch, db, call }
+}
+
+afterEach(() => vi.restoreAllMocks())
+
+describe('opt-in hosted assistant', () => {
+  it.each([{}, { ...config, ASSISTANT_POLICY: '{' }, { ...config, LIMIT_HASH_KEY: '' },
+    { ...config, ASSISTANT_ANTHROPIC_KEY: '' }, { ...config, ASSISTANT_POLICY: JSON.stringify({ daily: 0, temporary: budget }) },
+    { ...config, ASSISTANT_POLICY: JSON.stringify({ daily: 2, temporary: { ...budget, providers: ['untrusted'] } }) },
+    { ...config, ASSISTANT_POLICY: JSON.stringify({ daily: 2, workspaces: { '*': budget } }) },
+    { ...config, ASSISTANT_POLICY: JSON.stringify({ daily: 2, temporary: { ...budget, perAddress: -1 } }) },
+  ])('disables paid requests with missing or invalid configuration %#', async options => {
+    const { call, fetch } = setup(options)
+    expect(await (await call()).json()).toEqual({ mode: 'temporary', providers: [] })
+    expect((await call(input)).status).toBe(403)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('exposes only the configured models for the current audience', async () => {
+    const { env, call, fetch } = setup()
+    const anonymous = await call()
+    expect(anonymous.headers.get('cache-control')).toBe('no-store')
+    expect(await anonymous.json()).toEqual({ mode: 'temporary', turnstile: 'site', providers: [{ id: 'openai', model: 'openai-model' }] })
+    expect(await (await call(undefined, team)).json()).toEqual({ mode: 'workspace', providers: [{ id: 'anthropic', model: 'anthropic-model' }] })
+    expect((await call(undefined, { Origin: 'https://other.example.org' })).status).toBe(403)
+    expect((await call(input, { Origin: '' })).status).toBe(403)
+    expect((await call(input, { Authorization: 'Bearer invalid' })).status).toBe(401)
+    expect((await call(input, { Authorization: 'bad' })).status).toBe(401)
+    expect((await call(input, team)).status).toBe(400)
+    for (const who of [{ ...token, hd: '' }, { ...token, hd: 'other.org' }, { ...token, authTime: 1 },
+      { ...token, signInProvider: 'github.com', personalGithub: true }]) {
+      env.verifyFirebase = async () => who
+      expect((await call(draft, team)).status).toBe(403)
+      expect((await call(input, team)).status).toBe(403)
+    }
+    env.TURNSTILE_SECRET_KEY = undefined
+    expect((await call(input)).status).toBe(403)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('checks the host and action before sending a bounded temporary request without an account', async () => {
+    const { call, fetch } = setup()
+    for (const mismatch of [{ success: false }, { hostname: 'elsewhere.org' }, { action: 'mcp_temporary' }]) {
+      fetch.mockResolvedValueOnce(Response.json({ ...proof, ...mismatch }))
+      expect((await call(input)).status).toBe(403)
+    }
+    expect(await (await call(input)).json()).toEqual({ answer: 'Answer' })
+    expect(fetch).toHaveBeenCalledTimes(5)
+    const [url, options] = fetch.mock.calls.at(-1)!
+    expect(url).toBe('https://api.openai.com/v1/chat/completions')
+    expect(new Headers(options?.headers).get('Authorization')).toBe('Bearer openai-secret')
+    expect(options?.redirect).toBe('error')
+    expect(JSON.parse(String(options?.body))).toEqual({
+      model: 'openai-model', max_completion_tokens: 1200, store: false, messages: [
+        { role: 'system', content: assistantPrompt('ask') }, { role: 'user', content: assistantMessage(input.question, '') },
+      ],
+    })
+  })
+
+  it('sends only approved input and never forwards the Firebase token or request metadata', async () => {
+    const { call, fetch } = setup()
+    expect(await (await call(draft, team)).json()).toEqual({ answer: 'A draft' })
+    expect(fetch).toHaveBeenCalledTimes(1)
+    const [url, options] = fetch.mock.calls[0]!
+    expect(url).toBe('https://api.anthropic.com/v1/messages')
+    const headers = new Headers(options?.headers)
+    expect(headers.get('x-api-key')).toBe('anthropic-secret')
+    expect(headers.has('Authorization')).toBe(false)
+    expect(JSON.parse(String(options?.body))).toEqual({
+      model: 'anthropic-model', max_tokens: 3200, system: assistantPrompt('draft'),
+      messages: [{ role: 'user', content: assistantMessage(draft.question, draft.context) }],
+    })
+  })
+
+  it('rejects routing overrides, oversize inputs and absent or invalid proofs before verification', async () => {
+    const { call, fetch } = setup()
+    for (const values of [{ model: 'other' }, { url: origin }, { provider: 'anthropic' }, { question: ' ' }, { intent: 'edit' },
+      { question: 'x'.repeat(2001) }, { context: 'x'.repeat(16001) }, { context: [] }, { context: 'x'.repeat(130000) }]) {
+      expect((await call({ ...input, ...values })).status).toBe(400)
+    }
+    for (const bad of ['', undefined, 't'.repeat(2049)]) expect((await call({ ...input, proof: bad })).status).toBe(403)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('does not spend when the address or a counter is unavailable', async () => {
+    const { call, env, db, fetch } = setup()
+    db.failNextWrite()
+    expect((await call(draft, team)).status).toBe(503)
+    env.UPLOADS = { limit: async () => ({ success: false }) }
+    expect((await call(draft, team)).status).toBe(429)
+    env.clientAddress = () => ''
+    expect((await call(draft, team)).status).toBe(403)
+    env.UPLOADS = undefined
+    expect((await call(draft, team)).status).toBe(403)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('reserves capacity across concurrent requests, addresses and both providers and resets at UTC midnight', async () => {
+    const { call, env, db, fetch } = setup()
+    const results = await Promise.all(Array.from({ length: 5 }, () => call(draft, team)))
+    expect(results.map(r => r.status).sort()).toEqual([200, 200, 429, 429, 429])
+    expect(fetch).toHaveBeenCalledTimes(2)
+    env.clientAddress = () => '192.0.2.2'
+    expect((await call(draft, team)).status).toBe(200)
+    expect((await call(draft, team)).status).toBe(429)
+    expect((await call(input)).status).toBe(200)
+    env.clientAddress = () => '192.0.2.3'
+    expect((await call(input)).status).toBe(429)
+    expect((await call(input, {}, now + DAY)).status).toBe(200)
+    for (const row of (await db.collection('uploadCounts').get()).docs) {
+      expect(row.id).not.toContain('192.0.2.')
+      expect(row.id).not.toContain('example.org')
+      expect(Object.keys(row.data()).sort()).toEqual(['count', 'expireAt'])
+    }
+  })
+
+  it('rejects oversized upstream bodies, oversized answers and invalid provider JSON', async () => {
+    const { call, fetch, env } = setup()
+    fetch.mockResolvedValueOnce(new Response('x'.repeat(192001)))
+    expect((await call(draft, team)).status).toBe(502)
+    fetch.mockResolvedValueOnce(Response.json({ ...text, content: [{ type: 'text', text: 'x'.repeat(32001) }] }))
+    expect((await call(draft, team)).status).toBe(502)
+    env.clientAddress = () => '192.0.2.3'
+    fetch.mockResolvedValueOnce(new Response('provider-internal-error'))
+    const response = await call(draft, team)
+    expect(response.status).toBe(503)
+    expect(await response.text()).toBe('')
+  })
+
+  it('does not return upstream errors, incomplete answers or secrets, even on provider failure', async () => {
+    const { call, fetch, env } = setup()
+    fetch.mockResolvedValueOnce(new Response('SECRET', { status: 401 }))
+    expect((await call(draft, team)).status).toBe(502)
+    fetch.mockResolvedValueOnce(Response.json({ ...text, stop_reason: 'max_tokens' }))
+    expect((await call(draft, team)).status).toBe(502)
+    env.clientAddress = () => '192.0.2.2'
+    fetch.mockResolvedValueOnce(Response.json({ ...text, content: [{ type: 'text', text: 'anthropic-secret' }] }))
+    expect((await call(draft, team)).status).toBe(502)
+    expect((await call(draft, team)).status).toBe(429)
+    expect(fetch).toHaveBeenCalledTimes(3)
+  })
+})

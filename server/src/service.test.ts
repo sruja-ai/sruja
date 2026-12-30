@@ -424,6 +424,66 @@ describe('checking that a person asked', () => {
     expect(store.size).toBe(0)
   })
 
+  it('gives the check five seconds to answer, and keeps nothing when it does not', async () => {
+    const stop = new AbortController()
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+      setTimeout(() => stop.abort(new Error('The check took too long')), 0)
+      return stop.signal
+    })
+    const asked = vi.fn((_url: string, init: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      init.signal?.addEventListener('abort', () => reject(init.signal?.reason ?? new Error('stopped')))
+    }))
+    vi.stubGlobal('fetch', asked)
+    try {
+      const made = await put({ headers: { 'X-Sruja-Proof': 'a-proof' } }, checked())
+
+      expect(timeout).toHaveBeenCalledWith(5000)
+      expect((asked.mock.calls[0] as unknown as [string, RequestInit])[1].signal).toBe(stop.signal)
+      expect(made.status).toBe(403)
+      expect(await made.json()).toEqual({ error: 'proof' })
+      expect(store.size).toBe(0)
+    } finally {
+      timeout.mockRestore()
+    }
+  })
+
+  it('refuses the proof when the check names another host than the one required', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, hostname: 'elsewhere.example' }))))
+
+    const made = await put({ headers: { 'X-Sruja-Proof': 'a-proof' } }, from('203.0.113.7', { ...checked(), TURNSTILE_HOSTNAME: 'sruja.ai' }))
+
+    expect(made.status).toBe(403)
+    expect(await made.json()).toEqual({ error: 'proof' })
+    expect(store.size).toBe(0)
+  })
+
+  it('keeps the share when the check names the host that is required', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, hostname: 'sruja.ai' }))))
+
+    const made = await put({ headers: { 'X-Sruja-Proof': 'a-proof' } }, from('203.0.113.7', { ...checked(), TURNSTILE_HOSTNAME: 'sruja.ai' }))
+
+    expect(made.status).toBe(201)
+    expect(store.size).toBe(1)
+  })
+
+  it('compares the required host without regard to case or surrounding space', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, hostname: 'sruja.ai' }))))
+
+    const made = await put({ headers: { 'X-Sruja-Proof': 'a-proof' } }, from('203.0.113.7', { ...checked(), TURNSTILE_HOSTNAME: ' SRUJA.AI ' }))
+
+    expect(made.status).toBe(201)
+    expect(store.size).toBe(1)
+  })
+
+  it('does not ask which host the check names where no host is required', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, hostname: 'elsewhere.example' }))))
+
+    const made = await put({ headers: { 'X-Sruja-Proof': 'a-proof' } }, from('203.0.113.7', checked()))
+
+    expect(made.status).toBe(201)
+    expect(store.size).toBe(1)
+  })
+
   it('takes a share away on the word alone, where a check is set up', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true }))))
     await put({ headers: { 'X-Sruja-Proof': 'a-proof' } }, checked())

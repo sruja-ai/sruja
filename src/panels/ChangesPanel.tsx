@@ -14,7 +14,7 @@ export function ChangesPanel() {
         <span>Review a handoff, another design or a deployed file. Apply selected changes locally.</span>
       </button>
       <button type="button" onClick={() => useUi.getState().setTimeline(true)}>
-        Architecture timeline
+        Version history
         <span>See saved revisions and what changed between them.</span>
       </button>
       <button type="button" onClick={() => useUi.getState().setComparing(true, 'diagrams')}>

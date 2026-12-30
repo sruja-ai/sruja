@@ -13,7 +13,7 @@ import { CopyAgentContext } from './CopyAgentContext.tsx'
 vi.mock('react/jsx-dev-runtime', { spy: true })
 vi.mock('../io/systemClipboard.ts', () => ({ copyText: vi.fn() }))
 
-type Shown = { tag?: unknown; className?: string; 'aria-label'?: string; onClick?: (event: unknown) => void }
+type Shown = { tag?: unknown; className?: string; 'aria-label'?: string; title?: string; onClick?: (event: unknown) => void }
 
 function draw(element: React.ReactElement): Shown[] {
   const before = vi.mocked(jsxDEV).mock.calls.length
@@ -66,5 +66,36 @@ describe('the copy context for an agent', () => {
     const hit = button(shown, 'Copy context for an agent')
     expect(hit.tag).toBe('button')
     expect(hit.className).toBe('icon-button')
+  })
+})
+
+/*
+ * In a review card the action has a word beside its icon, since there a square with two overlapping sheets is taken for
+ * copying the question or making a duplicate (#977). The block and scenario panels keep the icon alone.
+ */
+describe('the copy context for an agent, in words', () => {
+  it('is drawn as a row action of a finding card: the icon, a short word, and the whole of what it does on hover and for a screen reader', () => {
+    const shown = draw(<CopyAgentContext gather={async () => null} words="Copy context" />)
+    const hit = button(shown, 'Copy context for an agent')
+    expect(hit.tag).toBe('button')
+    expect(hit.className).toBe('finding__action')
+    expect(hit.title).toBe('Copy context for an agent')
+    // The word stands on the page after the icon, and the name a screen reader gives begins with it.
+    expect(renderToStaticMarkup(<CopyAgentContext gather={async () => null} words="Copy context" />)).toMatch(/^<button[^>]*><svg[^>]*lucide-copy[^>]*>[\s\S]*<\/svg>Copy context<\/button>$/)
+  })
+
+  it('is the press it was: one press gathers, and puts what was gathered on the clipboard', async () => {
+    const gathered: string[] = []
+    const shown = draw(<CopyAgentContext gather={async () => (gathered.push('the facts'), 'the facts')} words="Copy context" />)
+    button(shown, 'Copy context for an agent').onClick!({})
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(gathered).toEqual(['the facts'])
+    expect(vi.mocked(copyText)).toHaveBeenCalledWith('the facts')
+  })
+
+  it('is the icon alone where no word is given, as the block and scenario panels have it', () => {
+    const shown = draw(<CopyAgentContext gather={async () => null} />)
+    expect(button(shown, 'Copy context for an agent').className).toBe('icon-button')
   })
 })

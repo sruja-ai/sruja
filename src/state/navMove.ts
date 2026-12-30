@@ -19,7 +19,6 @@ type Doc = {
 
 const DURATION = 200
 const FADE = 140
-const WAIT = 300
 
 let playing: ReturnType<typeof setTimeout> | null = null
 
@@ -59,16 +58,7 @@ export function playMove(how: 'down' | 'up', doc: Doc | undefined = typeof docum
   doc.documentElement.style.setProperty('--nav-move-ms', `${quiet ? FADE : DURATION}ms`)
 }
 
-/** Forgets a move that is still playing, as when the app is closed. */
-export function stopMove(): void {
-  if (playing) clearTimeout(playing)
-  playing = null
-}
-
 /** Whether a move is in play, so a second one can cut it short. */
 export function moving(): boolean {
   return playing !== null
 }
-
-/** The longest a move may take in all. */
-export const MOVE_LIMIT = WAIT

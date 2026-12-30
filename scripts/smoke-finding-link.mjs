@@ -150,8 +150,8 @@ async function publisherAndReader(browser, url, service, made) {
     await ana.page.locator('#tab-review').click()
     const joined = ana.page.locator('.finding').filter({ hasText: 'How is this database brought back after a mistake?' })
     const rows = joined.locator('.finding__target-row')
-    await rows.filter({ hasText: 'Database 1' }).waitFor()
-    assert.deepEqual(await rows.locator('.finding__target-name').evaluateAll((all) => all.map((one) => one.textContent)), [LEDGER, 'Archive', 'Database 1'], 'the new block is not listed beside the two the version asks about')
+    await rows.filter({ hasText: 'Orders Database' }).waitFor()
+    assert.deepEqual(await rows.locator('.finding__target-name').evaluateAll((all) => all.map((one) => one.textContent)), [LEDGER, 'Archive', 'Orders Database'], 'the new block is not listed beside the two the version asks about')
     // The links can appear a moment after the rows, so wait for both before reading them.
     await rows.locator(ROW_LINK).nth(1).waitFor()
     assert.deepEqual(await rows.locator(ROW_LINK).evaluateAll((all) => all.map((one) => one.getAttribute('aria-label'))), ['Copy link to the question about Ledger', 'Copy link to the question about Archive'], 'a block the version does not ask about is offered a link')

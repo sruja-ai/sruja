@@ -1,10 +1,13 @@
+import { linkedDiagrams } from '../io/diagramLinks.ts'
+import { reidentified, storedDiagram } from '../io/diagrams.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { importDiagram } from '../io/importExport.ts'
 import { fetchTeamVersion, fetchTeamVersions, shareRefusalReason } from '../io/share.ts'
+import { DEFAULT_VIEWPORT } from '../io/storage.ts'
 import { buildTeamRevisions, extractDiagramModel } from '../io/timeline.ts'
 import type { TimelineRevision } from '../io/timeline.ts'
 import type { Model } from '../model/types.ts'
-import { fileIdOf, useDiagrams } from '../state/diagrams.ts'
+import { fileIdOf, keptSave, useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
 import { openVersionAt } from './linkOpen.ts'
 
@@ -32,6 +35,29 @@ export type TeamSnapshotBatchResult = {
   error: string | null
 }
 
+/** Maps published diagram IDs to this copy's local IDs without crossing into another copy of the same system. */
+function localIdMap(openId: string, sourceId: string, publishedIds: ReadonlySet<string>): Map<string, string> {
+  const saved = keptSave()
+  const current = saved.diagrams.find((one) => one.id === openId)
+  if (!current) return new Map()
+  const scope = current.systemId !== ''
+    ? saved.diagrams.filter((one) => one.systemId === current.systemId)
+    : linkedDiagrams(saved, openId)
+  const counts = new Map<string, number>()
+  const ids = new Map<string, string>()
+  for (const one of scope) {
+    const fileId = fileIdOf(one.id)
+    if (!publishedIds.has(fileId)) continue
+    counts.set(fileId, (counts.get(fileId) ?? 0) + 1)
+    ids.set(fileId, one.id)
+  }
+  for (const [fileId, count] of counts) {
+    if (count > 1) ids.delete(fileId)
+  }
+  if (publishedIds.has(sourceId)) ids.set(sourceId, openId)
+  return ids
+}
+
 /** Fetches and parses selected team version snapshots, matching against the diagram's published source ID. */
 export async function loadTeamVersionSnapshots(
   needed: readonly TimelineRevision[],
@@ -56,7 +82,16 @@ export async function loadTeamVersionSnapshots(
         error = `Version ${info.n} could not be parsed for comparison.`
         continue
       }
-      loaded[rev.id] = extractDiagramModel(parsed, sourceId)
+      const extracted = extractDiagramModel(parsed, sourceId)
+      if (extracted.matchedId) {
+        const publishedIds = new Set([parsed.id, ...parsed.others.map((other) => other.id)])
+        const ids = localIdMap(openId, sourceId, publishedIds)
+        if (ids.size > 0) {
+          const [mapped] = reidentified([storedDiagram(extracted.model, DEFAULT_VIEWPORT, { id: openId, name: '' })], ids)
+          extracted.model = mapped!.model
+        }
+      }
+      loaded[rev.id] = extracted
     }
     return { loaded, error }
   } catch {

@@ -1,6 +1,6 @@
 import type { Model } from '../model/types.ts'
 import { mergeFindings, questionKey } from './engine.ts'
-import { findingKey } from './types.ts'
+import { findingCardKey } from './types.ts'
 import type { Finding } from './types.ts'
 
 /**
@@ -15,7 +15,7 @@ export function unansweredFindings(model: Model, findings: readonly Finding[]): 
   const cardOf = new Map<string, string>()
   for (const question of mergeFindings(findings)) {
     const key = questionKey(question)
-    for (const finding of question.findings) cardOf.set(findingKey(finding), key)
+    for (const finding of question.findings) cardOf.set(findingCardKey(finding), key)
   }
-  return findings.filter((finding) => !answered.has(cardOf.get(findingKey(finding)) ?? ''))
+  return findings.filter((finding) => !answered.has(cardOf.get(findingCardKey(finding)) ?? ''))
 }
