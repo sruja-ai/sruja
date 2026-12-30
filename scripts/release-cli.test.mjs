@@ -70,3 +70,62 @@ test('registry retries compare bytes, never overwrite and fail closed on lookup 
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('Release Please creates a dispatchable tag while the release is still editable', () => {
+  const config = JSON.parse(readFileSync(new URL('../release-please-config.json', import.meta.url), 'utf8'))
+  assert.equal(config.draft, true)
+  assert.equal(config['force-tag-creation'], true)
+  const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
+  assert.match(ci, /steps\.release\.outputs\.release_created == 'true'[\s\S]*steps\.release\.outputs\.tag_name[\s\S]*gh workflow run release-cli.yml --ref "\$TAG"/)
+})
+
+test('only publish a matching draft after both uploads succeed', () => {
+  const publish = workflow.split('\n  publish:\n')[1].split('\n  npm:\n')[0]
+  const [, check, upload] = publish.split('        run: |\n').map(part => part.split('\n      - ')[0])
+  const dir = mkdtempSync(join(tmpdir(), 'sruja-draft-'))
+  const pkg = 'sruja-cli-1.2.3.tgz'
+  const assets = [pkg, pkg + '.intoto.jsonl'].map(name => ({ name, state: 'uploaded' }))
+  try {
+    function trial(isDraft, files, fail = '', targetCommitish = 'abc') {
+      const result = spawnSync('bash', ['-euo', 'pipefail', '-c', `
+        rm -f release/*.intoto.jsonl
+        mkdir -p release
+        touch release/${pkg} bundle
+        : > outputs
+        gh() {
+          case "$1 $2" in
+            'api '*) echo abc ;;
+            'release view') echo "$RELEASE" ;;
+            'release upload') echo "$4"; test "$4" != "$FAIL" ;;
+            'release edit') test "$4" = --draft=false && echo published ;;
+            *) exit 9 ;;
+          esac
+        }
+        ${check}
+        test -s outputs || exit 0
+        PACKAGE=$(cut -d= -f2 outputs)
+        ${upload}
+      `], { cwd: dir, encoding: 'utf8', env: {
+        PATH: process.env.PATH, GITHUB_OUTPUT: 'outputs', GITHUB_SHA: 'abc',
+        GITHUB_REF_NAME: 'sruja-v1.2.3', GITHUB_REPOSITORY: 'test/repo',
+        BUNDLE: 'bundle', FAIL: fail, RELEASE: JSON.stringify({ isDraft, assets: files, targetCommitish }),
+      } })
+      return result
+    }
+    for (const files of [[], assets.slice(1), assets]) {
+      const run = trial(true, files)
+      assert.equal(run.status, 0, run.stderr)
+      assert.equal(run.stdout, `release/${pkg}.intoto.jsonl\nrelease/${pkg}\npublished\n`)
+    }
+    for (const run of [trial(true, [], 'release/' + pkg), trial(true, [], 'release/' + pkg + '.intoto.jsonl'),
+      trial(true, [], '', 'wrong'), trial(false, assets.slice(1)), trial(false, [])]) {
+      assert.notEqual(run.status, 0)
+      assert.doesNotMatch(run.stdout, /published\n/)
+    }
+    const complete = trial(false, assets)
+    assert.equal(complete.status, 0, complete.stderr)
+    assert.doesNotMatch(complete.stdout, /release\/|published\n/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
