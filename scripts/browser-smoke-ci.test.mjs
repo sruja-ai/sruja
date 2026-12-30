@@ -5,10 +5,11 @@ import { SMOKE_GROUPS, checksFor } from './smoke-groups.mjs'
 const { test } = process.env.VITEST ? await import('vitest') : await import('node:test')
 
 // Both jobs cache the Playwright browser binaries, so their install step only runs apt-get for the
-// system packages, and nothing caches that. On 23 Dec 2026 the step took 8s to over 9m58s on
-// identical runs (#565), and the 10-minute job clock cancelled four of them before any smoke ran.
-// Every other step in these jobs stays under about 3.5 minutes, so 20 minutes holds the slowest
-// install seen plus the workload with margin. A mirror that stalls longer still times out.
+// system packages, and nothing caches that. The step took 8s to over 9m58s on identical runs
+// (#565) and 11m34s on a slow mirror (run 52741290864), while smoke:webkit itself runs about
+// 11.5 to 15 minutes, so every job here keeps at least a 20-minute budget. The webkit smoke job
+// budgets 30: a slow install and the long suite can land in the same run (#1313). A mirror that
+// stalls longer still times out.
 const APT_INSTALL_JOB_MINUTES = 20
 
 function job(workflow, name) {
@@ -24,15 +25,31 @@ function timeoutMinutes(jobText) {
   return Number(match[1])
 }
 
-test('jobs that apt-install Playwright system packages budget 20 minutes for a slow mirror', () => {
+test('jobs that apt-install Playwright system packages keep at least the 20-minute slow-mirror budget', () => {
   for (const [workflow, name] of [['smoke-browsers', 'smoke'], ['ci', 'browser-walks']]) {
     const text = job(workflow, name)
     // The reason for the budget: revisit it if the apt install ever goes.
     assert.match(text, /npx playwright install-deps /, `${workflow}.yml ${name} no longer installs system packages`)
-    const minutes = timeoutMinutes(text)
-    assert.ok(minutes >= APT_INSTALL_JOB_MINUTES,
-      `${workflow}.yml ${name}: timeout-minutes is ${minutes}; a job that apt-installs Playwright's system packages needs at least ${APT_INSTALL_JOB_MINUTES} (#565)`)
   }
+  // browser-walks sets one job-wide budget; smoke binds timeout-minutes to a per-browser matrix
+  // budget, so every listed browser needs its own numeric entry, and webkit's measured slow
+  // install plus the long suite pins 30 (#1313).
+  assert.ok(timeoutMinutes(job('ci', 'browser-walks')) >= APT_INSTALL_JOB_MINUTES,
+    `ci.yml browser-walks: timeout-minutes is below ${APT_INSTALL_JOB_MINUTES}; a job that apt-installs Playwright's system packages needs at least that (#565)`)
+  const smoke = job('smoke-browsers', 'smoke')
+  assert.match(smoke, /^    timeout-minutes: \$\{\{ matrix\.job-timeout-minutes \}\}\n/m,
+    'smoke-browsers.yml smoke must bind timeout-minutes to the per-browser matrix budget')
+  const browsers = smoke.match(/^        browser: \[(.+)\]\n/m)[1].split(', ')
+  const budgets = {}
+  for (const browser of browsers) {
+    const match = smoke.match(
+      new RegExp(`^          - browser: ${browser}\\n            job-timeout-minutes: (\\d+)\\n`, 'm'))
+    assert.ok(match, `smoke-browsers.yml smoke matrix include has no job-timeout-minutes for ${browser}`)
+    budgets[browser] = Number(match[1])
+    assert.ok(budgets[browser] >= APT_INSTALL_JOB_MINUTES,
+      `smoke-browsers.yml smoke ${browser}: job-timeout-minutes is ${budgets[browser]}; a job that apt-installs Playwright's system packages needs at least ${APT_INSTALL_JOB_MINUTES} (#565)`)
+  }
+  assert.deepEqual(budgets, { webkit: 30, firefox: 20 })
 })
 
 test('CI runs every group of browser checks, and each check is in one group', () => {
