@@ -321,11 +321,26 @@
 
       <h2>Remote MCP connections (optional)</h2>
       <p>
-        If you approve a tool, it can read one published diagram for up to an hour. It receives the
-        diagram name, block IDs, names and types, and connection IDs, endpoints and labels. The tool
-        and its model provider may keep this data. Sruja stores the account and diagram reference,
-        expiry, and a credential digest in Firestore. Expired grants are scheduled for deletion.
+        When you connect an AI assistant such as ChatGPT, you choose what it can do. For up to an hour,
+        it can read the published diagram you select and up to five related diagrams you explicitly add,
+        subject to your access and team policy. It can receive diagram names, block IDs, names and types,
+        connection IDs, endpoints and labels, references between selected diagrams and the accepted
+        decision statements you choose. The assistant and its model provider may retain what they receive.
+        Sruja stores account and diagram references, permission choices, expiry and a credential digest in
+        Firestore. Expired grants are scheduled for deletion.
         <a href="https://app.sruja.ai/?mcp=1">Disconnect a tool</a> to stop future reads.
+      </p>
+      <p>
+        If you allow drafts, the assistant can send diagram content and proposed changes to Sruja.
+        This can include names, connections, questions, suggested checks and source references. Sruja
+        can read this content and stores it in Firestore with an owner reference and expiry. Signed-in
+        previews expire after 24 hours. Creating a draft does not publish it or change the original.
+      </p>
+      <p>
+        A temporary session uses a Cloudflare Turnstile check and allows up to three drafts in 15 minutes
+        without signing in. It cannot read team diagrams. A key in your browser's local storage opens
+        these previews. Use sample data only. Ending the session or letting it expire stops access.
+        Expired drafts are scheduled for deletion, which may take longer. Copies you save separately remain.
       </p>
 
       <h2>Hosting and IP addresses</h2>
@@ -372,7 +387,7 @@
       </p>
 
       <footer>
-        <p>Last updated: 29 December 2026 · <a href="/terms.html">Terms of service</a> · <a href="/">Back to Sruja</a></p>
+        <p>Last updated: 30 December 2026 · <a href="/terms.html">Terms of service</a> · <a href="/">Back to Sruja</a></p>
       </footer>
     </main>
   </body>
