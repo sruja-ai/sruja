@@ -1,5 +1,6 @@
 import { pageStorage } from '../io/storage.ts'
-import { mcpServiceAddress, shareServiceAddress } from '../io/shareRequest.ts'
+import { shareServiceAddress } from '../io/shareRequest.ts'
+import { mcpServiceAddress } from './serviceAddress.ts'
 import { approvedRedirect, type Approval } from './request.ts'
 import { validDraft } from '../io/hostedDraft.ts'
 

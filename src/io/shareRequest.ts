@@ -36,9 +36,6 @@ export function sharingOn(at: string = service): boolean {
 /** The address of the share service, without a slash at the end. Empty when none is set up. */
 export const shareServiceAddress = (): string => service
 
-/** The public origin AI clients connect to: its own address where the build names one, otherwise the share service's. */
-export const mcpServiceAddress = (): string => tidy((import.meta.env.VITE_MCP_ORIGIN as string | undefined) ?? '') || service
-
 /** How the service says it kept or gave nothing. With `no-answer` nothing did; with `bad-answer` something did that will not read. */
 export type Refusal = 'name' | 'word' | 'origin' | 'proof' | 'setup' | 'size' | 'often' | 'none' | 'empty' | 'shape' | 'team' | 'restricted' | 'private-channel' | 'links-full' | 'readers-full' | 'threads-full' | 'replies-full' | 'feedback-message' | 'reviewers' | 'review-exists' | 'reviews-full' | 'version' | 'audience' | 'changed' | 'address' | 'hook' | 'hooks' | 'full' | 'unknown' | 'no-answer' | 'bad-answer' | 'slack-none' | 'slack-revoked' | 'slack-scope' | 'slack-unmapped' | 'slack-guest' | 'slack-team' | 'slack-limited' | 'slack-refused' | 'slack-withdrawn' | 'slack-owner' | 'reviewer-gone' | 'reviewer-decided' | 'reviewer-shut-out' | 'teams-unmapped' | 'teams-binding-unverified' | 'teams-binding-revoked' | 'teams-tenant-mismatch' | 'teams-account-mismatch' | 'teams-guest' | 'teams-bot' | 'teams-disabled' | 'teams-email-mismatch' | 'teams-lookup-unavailable' | 'teams-limited' | 'teams-refused' | 'teams-not-installed' | 'installation-inactive' | 'installation-revoked' | 'installation-disconnected' | 'installation-stale' | 'ownership-changed' | 'assignment-stale' | 'reviewer-access-lost' | 'authorization-revoked' | 'untrusted-service-url' | 'installer-binding-missing' | 'installer-binding-unverified' | 'installer-owner-mismatch' | 'pre-send-guard-unavailable' | 'pre-send-guard-error'
 

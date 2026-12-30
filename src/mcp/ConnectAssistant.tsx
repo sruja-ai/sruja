@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { TemporaryAccess } from './TemporaryAccess.tsx'
-import { mcpServiceAddress } from '../io/shareRequest.ts'
+import { mcpServiceAddress } from './serviceAddress.ts'
 import { assistants, mcpEndpoint, stepsFor, type Assistant, type Step } from './setup.ts'
 
 function Snippet({ step }: { step: Step }) {
