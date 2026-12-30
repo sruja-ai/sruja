@@ -325,6 +325,7 @@ describe('private hosted proposals', () => {
       expect((await status(abandoned.key)).body).toEqual({ status: 'pending' })
       w.advance(60001)
       expect((await status(abandoned.key)).body).toEqual({ status: 'expired' })
+      expect((await ownerGrant(w.db, digest(abandoned.key), true).get()).exists).toBe(false)
       expect((await redeem(w, request, abandoned.redirect)).status).toBe(400)
       for (const end of ['stop', 'expire']) {
         verify.mockResolvedValueOnce(Response.json(proof))
