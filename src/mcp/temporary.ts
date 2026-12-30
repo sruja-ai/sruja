@@ -1,5 +1,6 @@
 import { pageStorage } from '../io/storage.ts'
 import { shareServiceAddress } from '../io/shareRequest.ts'
+import { mcpServiceAddress } from './serviceAddress.ts'
 import { approvedRedirect, type Approval } from './request.ts'
 import type { ChangeReview } from './changeReview.ts'
 import { validChange, validDraft, type HostedDraft } from '../io/hostedDraft.ts'
@@ -42,7 +43,7 @@ export async function temporaryStatus(key: string) {
 export async function startTemporarySession(approval: Approval, proof: string, permissions?: { checkout: boolean; shipping: boolean; drafts: boolean }) {
   if (activeTemporarySession()) throw new Error('Session active')
   const result = await post(permissions ? '/sample' : '', { request: approval.request, proof, permissions })
-  const url = approvedRedirect(approval, result.redirect, new URL(shareServiceAddress()).origin)
+  const url = approvedRedirect(approval, result.redirect, new URL(mcpServiceAddress()).origin)
   if (!url || !valid(result) || activeTemporarySession()) throw new Error('Invalid session')
   pageStorage().setItem(storageKey, JSON.stringify({ key: result.key, until: result.until }))
   return url
