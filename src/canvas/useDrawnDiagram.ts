@@ -84,11 +84,12 @@ export function useDrawnDiagram(zoomedOut = false) {
           nodes: new Set(model.nodes.filter((node) => !keptNodes.includes(node.id)).map((node) => node.id)),
           edges: new Set(model.edges.filter((item) => item !== edge).map((item) => item.id)),
           fadedAround: !edge && target && reviewFocus.nodes.length === 1 ? target.id : null,
+          fadedConnection: edge?.id ?? null,
         }
       }
     }
     // The outlines of a comparison are enough where dimming would cost contrast.
-    if (comparison && layerFocus === null && !projector && !highContrast) return { nodes: comparison.dimmed.blocks, edges: comparison.dimmed.connections }
+    if (comparison && layerFocus === null && !projector && !highContrast) return { nodes: comparison.dimmed.blocks, edges: comparison.dimmed.connections, fadedConnection: null }
     if (layerFocus !== null || stage) {
       const inLayer = new Set(model.nodes.filter((node) => node.layer === layerFocus).map((node) => node.id))
       const spot = stage ? spotOf(model, stage.frame) : undefined
@@ -100,6 +101,7 @@ export function useDrawnDiagram(zoomedOut = false) {
         travelling: spot?.travelling,
         // Which step is on show, so a connection's motion is begun again each time the step changes.
         playing: spot ? (stage?.frame.step?.id ?? null) : null,
+        fadedConnection: null,
       }
     }
     // Single-block focus: highlight the selected block, its direct connections and the blocks they reach.
@@ -114,12 +116,14 @@ export function useDrawnDiagram(zoomedOut = false) {
           neighbourEdges: focus.neighbourEdges,
           blockFocused: true,
           fadedAround: fadesRest ? focusId : null,
+          fadedConnection: null,
         }
       }
     }
     return {
       nodes: NOTHING,
       edges: NOTHING,
+      fadedConnection: null,
     }
   }, [model, layerFocus, stage, reviewFocus, reviewSelection, comparison, projector, highContrast, shown, tool, linkFrom, pickedNodes, pickedEdges, fadesRest])
   // What sits on top of something else is outlined, so it can be found and moved.
@@ -159,5 +163,16 @@ export function useDrawnDiagram(zoomedOut = false) {
     [model, packs],
   )
 
-  return { nodes, edges, words, cutAround, blockColours, comparisonShown, comparison, blockFocused: marks.blockFocused === true, fadedAround: marks.fadedAround ?? null }
+  return {
+    nodes,
+    edges,
+    words,
+    cutAround,
+    blockColours,
+    comparisonShown,
+    comparison,
+    blockFocused: marks.blockFocused === true,
+    fadedAround: marks.fadedAround ?? null,
+    fadedConnection: marks.fadedConnection && (marks.nodes.size > 0 || marks.edges.size > 0) ? marks.fadedConnection : null,
+  }
 }
