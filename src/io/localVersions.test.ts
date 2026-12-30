@@ -21,7 +21,7 @@ describe('local version history', () => {
     expect(kept.at(-1)).toBe(first)
     expect(kept.find(row => row.kind === 'backup')?.at).toBe(49)
   })
-  it('does not consume a second backup slot on retry', () => {
+  it('does not write a second backup of a drawing the newest backup already holds', () => {
     const rows = [version(1, 'backup')]
     expect(withVersion(rows, { ...version(1, 'backup'), at: 2 })).toBe(rows)
     expect(withVersion(rows, version(2, 'backup'))).toHaveLength(2)

@@ -1,4 +1,4 @@
-import { removeVersion, saveVersion, trimBackups } from '../io/localVersions.ts'
+import { removeVersion, saveRestoreBackup, trimBackups } from '../io/localVersions.ts'
 import type { LocalVersion } from '../io/localVersions.ts'
 import { loadSaved, saveSaved } from '../io/storage.ts'
 import { treeProblems } from '../io/systems.ts'
@@ -64,7 +64,7 @@ export async function restoreVersion(id: string, base: Model, snapshot: Model, s
   checkCurrent(id, base, snapshot, signal)
   let backup: LocalVersion | undefined
   try {
-    backup = (await saveVersion(id, base, 'backup'))[0]
+    backup = await saveRestoreBackup(id, base)
   } catch {
     throw new Error('Could not save a backup in this browser. Nothing was restored. Check available storage.')
   }
