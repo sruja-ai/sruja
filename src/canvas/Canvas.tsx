@@ -6,6 +6,7 @@ import '@xyflow/react/style.css'
 import './nodes.css'
 import './tools.css'
 import './present.css'
+import './proposalOverlay.css'
 import { EmptyCanvas } from './EmptyCanvas.tsx'
 import { useDiagrams } from '../state/diagrams.ts'
 import { cameraTime, stepPresentation } from '../state/playback.ts'
@@ -16,6 +17,7 @@ import { focusBlock } from './focusedItem.ts'
 import { markChromeOverContent } from './chromeOverContent.ts'
 import { useDiagram } from '../state/store.ts'
 import { useEditingLocked, useViewOnlyChrome } from '../state/editingLock.ts'
+import { useProposalPreview } from '../state/proposalPreview.ts'
 import { useUi } from '../state/ui.ts'
 import { BlockFocusPill } from './BlockFocusPill.tsx'
 import { ConnectionFocusPill } from './ConnectionFocusPill.tsx'
@@ -27,6 +29,7 @@ import { GroupNode } from './nodes/GroupNode.tsx'
 import { NoteNode } from './nodes/NoteNode.tsx'
 import { RemoveDialog } from '../panels/RemoveDialog.tsx'
 import { DeleteDialog } from '../panels/DeleteDialog.tsx'
+import { ProposalLegend } from '../panels/ProposalLegend.tsx'
 import { requestRemoval } from './remove.ts'
 import { LayerBands } from './LayerBands.tsx'
 import { LegendPanel } from './LegendPanel.tsx'
@@ -56,6 +59,7 @@ import { LinkWords } from './edges/linkWords.ts'
 import { LINK_WORDS } from './routing.ts'
 import { selectionAnnouncement } from './toFlow.ts'
 import type { DiagramFlowNode, LinkFlowEdge } from './toFlow.ts'
+import { withPreviewFlow } from './previewFlow.ts'
 
 /** The view goes on showing the whole diagram as the canvas changes size, from a fit of it: here from the canvas's own Fit View button. */
 function followWhole(): void {
@@ -96,6 +100,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const nodesInitialized = useNodesInitialized(), recording = useUi((state) => state.recording), locked = useEditingLocked(), viewOnly = useViewOnlyChrome()
   const presenting = useUi((state) => state.presenting), legendShown = useUi((state) => state.legendShown)
   const miniMapShown = useUi((state) => state.miniMapShown)
+  const delta = useProposalPreview((state) => state.delta), checked = useProposalPreview((state) => state.checked)
   const hasSnapGuides = useUi((state) => state.snapGuides.length > 0), hasSelection = useUi((state) => state.selected.nodes.length > 0 || state.selected.edges.length > 0)
   const highContrast = useHighContrast()
   const flow = useReactFlow()
@@ -103,7 +108,14 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const labelOverlay = useRef<HTMLDivElement>(null)
 
   const [zoomedOut, setZoomedOut] = useState(false)
-  const { nodes, edges, words, cutAround, blockColours, comparisonShown, comparison, blockFocused, fadedAround, fadedConnection } = useDrawnDiagram(zoomedOut)
+  const drawn = useDrawnDiagram(zoomedOut)
+  const { cutAround, blockColours, comparisonShown, comparison, blockFocused, fadedAround, fadedConnection } = drawn
+  // While a proposal is previewed, what it would add is drawn beside the drawing as ghosts, and the words on the
+  // connections are gathered again, since a ghost may have moved a connection.
+  const preview = useMemo(() => (delta && checked ? withPreviewFlow(drawn.nodes, drawn.edges, delta, checked, model, packs) : null), [delta, checked, drawn.nodes, drawn.edges, model, packs])
+  const nodes = preview?.nodes ?? drawn.nodes
+  const edges = preview?.edges ?? drawn.edges
+  const words = useMemo(() => (preview ? edges.flatMap((edge) => edge.data?.route?.label ?? []) : drawn.words), [preview, edges, drawn.words])
   const announcement = useMemo(() => selectionAnnouncement(nodes, edges), [nodes, edges])
   useSelectionPrune(model)
   usePresentationCamera(flow)
@@ -381,6 +393,8 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       )}
       {recording && <RecordingBanner />}
       {comparisonShown && <ComparisonBanner shown={comparisonShown} marks={comparison} />}
+      {/* The key to the marks a previewed proposal leaves on the canvas, at its foot. */}
+      {delta && <ProposalLegend />}
       {/* The questions of a badge are listed beside it, over everything on the canvas. A talk shows the diagram and nothing else. */}
       {!presenting && <QuestionTip />}{!presenting && Boolean(model.decisionBindings) && <Suspense fallback={null}><DecisionReturnSync flow={flow} /></Suspense>}
       {/* What the tool in use does next, floating over the canvas: the line under it keeps its one row. */}

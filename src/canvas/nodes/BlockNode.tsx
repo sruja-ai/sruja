@@ -127,6 +127,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
         node.locked && 'block--locked',
         acceptsLink && 'block--can-receive',
         linkSource === id && 'block--link-from',
+        data.preview && `block--preview-${data.preview}`,
       ]
         .filter(Boolean)
         .join(' ')}

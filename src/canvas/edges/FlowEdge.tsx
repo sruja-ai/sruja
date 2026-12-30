@@ -156,7 +156,7 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
 
   return (
     <>
-      <g mask={cut === null ? undefined : `url(#${cut})`}>
+      <g className={data.preview ? `edge--preview-${data.preview}` : undefined} mask={cut === null ? undefined : `url(#${cut})`}>
         {data.difference && <path className={`link__difference is-${data.difference}`} d={d} />}
         {selected && <path className="link__halo" d={d} />}
         <BaseEdge id={id} path={d} markerStart={markerStart} markerEnd={markerEnd} className={['link', `link--${data.call}`, flashing ? 'is-flash' : null].filter(Boolean).join(' ')} />

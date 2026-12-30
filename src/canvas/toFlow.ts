@@ -27,7 +27,10 @@ type Questions = { count: number; severity: Severity; blocking?: boolean }
 /** Which way a connection carries a dot for the step on show: out towards its target, or back towards its source. */
 type Going = 'call' | 'back' | 'timeout' | 'retry' | 'breaker'
 
-export type BlockFlowNode = Node<{ questions: Questions | null; reaches?: BadgeReach[]; shape?: BlockShape }, 'block'>
+/** How an element is drawn while a proposal is previewed: a ghost of what Accept would add, or what it would take away. */
+export type PreviewMark = 'added' | 'removed'
+
+export type BlockFlowNode = Node<{ questions: Questions | null; reaches?: BadgeReach[]; shape?: BlockShape; preview?: PreviewMark }, 'block'>
 /** A group carries nothing of its own: it reads its name and kind from the diagram store, as a block does. */
 export type GroupFlowNode = Node<Record<string, never>, 'group'>
 /** A note, likewise: it reads its words from the diagram store. */
@@ -50,6 +53,8 @@ export type LinkFlowEdge = Edge<{
   playKey?: string
   /** How the connection differs from the design on comparison. */
   difference?: DifferenceMark
+  /** How the connection is drawn while a proposal is previewed, as a block is. */
+  preview?: PreviewMark
 }, 'flow'>
 
 /** How blocks are marked beyond the selection. Each set names blocks by id. */

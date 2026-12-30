@@ -1,0 +1,141 @@
+/* What a previewed proposal does to the drawing, marked on it. An addition is a dashed outline with a "+"; a removal is
+   dimmed with a "×"; a connection added is a long dash and one removed a dash-dot. The shape and line say it, so the
+   colour only helps. Nothing here moves. */
+
+/* ---------- Blocks, groups and notes ---------- */
+
+/* A block carries its mark in its data and its component draws the class; a group or a note carries nothing of its
+   own, so its mark is a class on the node itself, as every other mark on a group or a note is. */
+
+/* A ghost takes no pointer, on the node itself (withPreviewFlow.ts says so there, whatever it draws inside) and on
+   what it draws: it cannot be picked up, and a drag that begins on it moves the view. */
+.react-flow__node.block--preview-added,
+.block--preview-added {
+  pointer-events: none;
+}
+
+.block--preview-added,
+.react-flow__node.block--preview-added > * {
+  outline: var(--space-2) dashed var(--accent);
+  outline-offset: var(--space-2);
+}
+
+.block.block--preview-removed,
+.react-flow__node.block--preview-removed > * {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--panel) 50%, var(--canvas));
+  box-shadow: none;
+}
+
+/* What would go is dimmed to a ghost of itself; the mark that says so stays at full strength. */
+.block--preview-removed > *,
+.react-flow__node.block--preview-removed > * > * {
+  opacity: 0.4;
+}
+
+/* The marks stand over the top left corner, where nothing else does (the count of questions has the other corner),
+   and the key at the foot wears the same ones. */
+.block--preview-added::after,
+.block--preview-removed::after,
+.react-flow__node.block--preview-added > ::after,
+.react-flow__node.block--preview-removed > ::after {
+  position: absolute;
+  top: calc(-1 * var(--space-10));
+  left: calc(-1 * var(--space-10));
+  display: grid;
+  place-items: center;
+  width: var(--space-20);
+  height: var(--space-20);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-m);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-none);
+  pointer-events: none;
+}
+
+.block--preview-added::after,
+.react-flow__node.block--preview-added > ::after {
+  content: '+';
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.block--preview-removed::after,
+.react-flow__node.block--preview-removed > ::after {
+  content: '×';
+  border: var(--space-2) solid var(--high);
+  background: var(--panel);
+  color: var(--high);
+}
+
+/* ---------- Connections ---------- */
+
+/* A ghost connection takes no pointer either: the canvas library's own picking line as much as the wide one drawn here. */
+.react-flow__edge:has(.edge--preview-added) {
+  pointer-events: none;
+}
+
+/* A long dash, apart from the short one of an asynchronous call. */
+.react-flow .edge--preview-added .react-flow__edge-path {
+  stroke: var(--accent);
+  stroke-dasharray: 10 6;
+}
+
+/* A dash-dot line in the ink of what cannot be used: struck out, and apart from the dotted line of an undecided call. */
+.react-flow .edge--preview-removed .react-flow__edge-path {
+  stroke: var(--ink-300);
+  stroke-dasharray: 10 4 2 4;
+}
+
+.react-flow__edge:has(.edge--preview-removed) .link__label {
+  opacity: 0.55;
+}
+
+/* ---------- The key at the foot of the canvas ---------- */
+
+.proposal-legend {
+  position: absolute;
+  left: 50%;
+  bottom: var(--space-20);
+  translate: -50% 0;
+  z-index: 8;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-12);
+  max-width: calc(100% - 4 * var(--space-24));
+  padding: var(--space-4) var(--space-10);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--panel);
+  color: var(--ink-700);
+  font-size: var(--text-s);
+  box-shadow: var(--shadow-m);
+}
+
+.proposal-legend__lead {
+  color: var(--ink-900);
+}
+
+.proposal-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+/* Drawn as a block is, so the key wears the marks it explains; the room above and left of it is the mark's. */
+.proposal-legend__swatch {
+  position: relative;
+  flex: none;
+  width: var(--space-24);
+  height: var(--space-14);
+  margin: var(--space-10) 0 0 var(--space-10);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-xs);
+  background: var(--panel);
+}
+
+.proposal-legend__swatch.block--preview-removed {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--panel) 50%, var(--canvas));
+}
