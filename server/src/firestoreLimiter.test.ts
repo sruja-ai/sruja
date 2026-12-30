@@ -50,15 +50,17 @@ describe(`upload limiter ${noted}`, () => {
     await db.terminate()
   })
 
-  // Hundreds of asks at once all count themselves in the same document. One that kept losing to the others was
-  // never counted, so it must not go through: before the refusal, a burst like this one was allowed whole.
-  it.runIf(on)('lets no more than twenty through when four hundred shares are asked for at once', async () => {
+  // A hundred asks at once all count themselves in the same document. One that kept losing to the others was never
+  // counted, so it must not go through: before the refusal, a burst like this one was allowed whole. A hundred is
+  // enough to contend, and few enough not to starve the other emulator tests that run beside this one: four hundred
+  // timed one of them out in CI.
+  it.runIf(on)('lets no more than twenty through when a hundred shares are asked for at once', async () => {
     const db = new Firestore({ projectId: 'sruja-share-test' })
     const limiter = firestoreLimiter(db, () => Date.UTC(2026, 11, 12, 9, 30), KEY)
     const key = `test-rush-${Date.now()}`
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
-      const answers = await Promise.all(Array.from({ length: 400 }, () => limiter.limit({ key })))
+      const answers = await Promise.all(Array.from({ length: 100 }, () => limiter.limit({ key })))
 
       const allowed = answers.filter((answer) => answer.success).length
       expect(allowed).toBeLessThanOrEqual(LIMIT)
