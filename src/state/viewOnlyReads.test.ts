@@ -38,8 +38,8 @@ describe('the viewOnly read checker', () => {
     ].join('\n')
     expect(viewOnlyReadLines(source, 'x.ts')).toEqual([])
   })
-  it('ignores an assigned member, a shorthand write, a parameter pattern, a computed key and a type field', () => {
-    // The first six lines name viewOnly without reading the store; the last two read it.
+  it('finds nested, assigned, bracketed and quoted reads, and ignores writes, parameter patterns and variable keys', () => {
+    // The first eight lines name viewOnly without reading the store; the rest read it.
     const source = [
       'useUi.getState().viewOnly = true',
       'set({ viewOnly, viewOnlyChosen: true })',
@@ -47,15 +47,26 @@ describe('the viewOnly read checker', () => {
       'const keyed = state[viewOnly]',
       'const { [viewOnly]: byKey } = state',
       'interface Slice { viewOnly: boolean }',
+      'function deep({ ui: { viewOnly } }: Props) { return viewOnly }',
+      'const chosen = state[\'viewOnlyChosen\']',
       'const read = useUi.getState().viewOnly',
       'const maybe = ui?.viewOnly',
+      '{ const { ui: { viewOnly } } = useUi.getState() }',
+      '({ viewOnly } = useUi.getState())',
+      'const byName = state[\'viewOnly\']',
+      'const { \'viewOnly\': quoted } = state',
+      '{ const [{ viewOnly }] = useUi.getState() }',
+      '{ const [{ viewOnly } = {}] = useUi.getState() }',
+      '{ const [...{ viewOnly }] = useUi.getState() }',
     ].join('\n')
-    expect(viewOnlyReadLines(source, 'x.ts')).toEqual([7, 8])
+    expect(viewOnlyReadLines(source, 'x.ts')).toEqual([9, 10, 11, 12, 13, 14, 15, 16, 17])
   })
   // narrowed and enabled in Task 3; widened in Task 4
-  it.skip('no file outside the allowlist reads viewOnly directly', () => {
+  it.skip('no file outside the allowlist reads viewOnly directly', async () => {
+    const paths = await sources(['src', 'cli/src'])
+    expect(paths).toContain('src/state/uiCanvas.ts') // a known allowlisted file: the roots matched something, so an empty result below is a real pass
     const offenders: string[] = []
-    for (const path of sources(['src', 'cli/src'])) {
+    for (const path of paths) {
       if (VIEW_ONLY_READ_ALLOWLIST.has(path) || /\.test\./.test(path)) continue
       if (viewOnlyReadLines(texts[path] ?? '', path).length) offenders.push(path)
     }
