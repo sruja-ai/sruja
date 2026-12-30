@@ -339,7 +339,7 @@ cannot claim a link, and an address in the right Workspace is not enough.
    GOOGLE_CLOUD_PROJECT=<project> node scripts/move-team-link.ts <link id> <email> --confirm <code the first run shows>
    ```
 
-The script refuses an account from another Workspace, a disabled account, an address that is not verified and a link that has expired.
+The script refuses an account from another Workspace, one that has changed its Google account since it last signed in, a disabled account, an address that is not verified and a link that has expired.
 It also refuses a code from before the link got another owner. The link keeps its
 id, history, listing, watchers and channels, and its list of changes says that an operator moved it. Tell the new owner
 to check the publishers and chat channels.

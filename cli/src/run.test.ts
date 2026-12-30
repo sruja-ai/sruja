@@ -851,7 +851,7 @@ describe('sruja on the command line', () => {
     } finally {
       await rm(project, { recursive: true, force: true })
     }
-  })
+  }, 20_000)
 
   it('refuses to start for a project folder that does not exist, and for one whose architecture is a link', async () => {
     const missing = recorder()

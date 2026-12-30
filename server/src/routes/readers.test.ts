@@ -8,6 +8,7 @@ import { moveByOperator } from '../accessRules.ts'
 import type { Who } from '../http.ts'
 import { answer, type Env } from '../service.ts'
 import { shareRecords } from '../shareRecords.ts'
+import { signInIsFresh } from './reader.ts'
 import { meShares, meWatching } from './session.ts'
 
 const NOW = Date.now()
@@ -84,10 +85,12 @@ describe('one audience across team routes', () => {
         expect(answer.body, path).toEqual({ error: expect.stringMatching(/^(word|team|none|restricted)$/) })
       }
     }
+    // An old sign-in is asked to sign in again, rather than shown a list with the team links missing.
+    const answersMe = who?.signInProvider === 'google.com' && signInIsFresh(who, Date.now())
     const watched = await call(who, 'GET', '/me/watching')
     if (allowed) expect(watched.body).toMatchObject({ watching: [{ title: 'Checkout', latestVersion: 2 }] })
-    else expect(watched.body).toEqual(who?.signInProvider === 'google.com' ? { watching: [] } : { error: 'word' })
-    expect((await call(who, 'GET', '/me/shares')).body).toEqual(who?.signInProvider === 'google.com' ? { shares: [] } : { error: 'word' })
+    else expect(watched.body).toEqual(answersMe ? { watching: [] } : { error: 'word' })
+    expect((await call(who, 'GET', '/me/shares')).body).toEqual(answersMe ? { shares: [] } : { error: 'word' })
     for (const path of ['/directory', '/directory?q=Secret', '/directory?team=Payments+team', '/directory?cursor=%5B%22a%22,%22a%22%5D']) {
       const found = await call(who, 'GET', path)
       if (allowed) expect(found.body).toMatchObject({ systems: [{ title: 'Checkout', purpose: 'Takes payments' }], total: 1, teams: ['Payments team'] })
@@ -115,11 +118,12 @@ describe('one audience across team routes', () => {
     expect(await call({ ...reader, uid: 'new' })).toEqual(restricted)
   })
 
-  it('hides even owned rows after a change of Workspace or a stale sign-in', async () => {
+  it('hides even owned rows after a change of Workspace, and asks a stale sign-in to sign in again', async () => {
     const { call } = await world('named')
     for (const path of ['/me/shares', '/me/watching']) {
       expect(JSON.stringify((await call(owner, 'GET', path)).body)).toContain('Checkout')
-      for (const who of [{ ...owner, hd: undefined }, { ...owner, hd: 'other.example' }, { ...owner, authTime: 0 }]) {
+      expect((await call({ ...owner, authTime: 0 }, 'GET', path)).body).toEqual({ error: 'word' })
+      for (const who of [{ ...owner, hd: undefined }, { ...owner, hd: 'other.example' }]) {
         expect((await call(who, 'GET', path)).body).toEqual(path.endsWith('shares') ? { shares: [] } : { watching: [] })
       }
     }

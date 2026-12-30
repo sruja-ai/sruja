@@ -169,6 +169,19 @@ describe('GET /me/shares', () => {
     expect([answer.statusCode, answer.body]).toEqual([401, JSON.stringify({ error: 'word' })])
   })
 
+  // Left at 200, the team links would be missing without a word, and an owner would take it that nobody can open anything.
+  it.each([
+    ['is over seven days old', { authTime: (NOW - 8 * DAY) / 1000 }],
+    ['was never confirmed for its Google account', { needsSession: true }],
+  ])('asks for a new sign-in when this one %s, for the links made and the links watched', async (_case, over) => {
+    const old: SessionDeps = { ...session(), verifyFirebase: async () => ({ uid: 'user-1', hd: 'example.com', authTime: NOW / 1000, signInProvider: 'google.com', ...over }) }
+    for (const route of [meShares, meWatching]) {
+      const res = new Answer()
+      await route(new Request('https://share.example/me', { headers: { Authorization: `Bearer ${FIREBASE_TOKEN}` } }), res, { SHARES: undefined!, RECORDS: records({}, {}) }, old)
+      expect([res.statusCode, JSON.parse(res.body!)]).toEqual([401, { error: 'word' }])
+    }
+  })
+
   it('lists this person’s live links with their names and times, and leaves out the ones that ran out', async () => {
     const answer = new Answer()
 
