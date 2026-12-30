@@ -126,6 +126,17 @@ async function openMap(page) {
   await page.waitForSelector('[role="tree"]', { timeout: 5000 })
 }
 
+/** Waits until what is kept has not changed for a second, well past the 400 ms a save waits, and returns it. */
+async function settledStorage(page) {
+  await page.evaluate(() => { window.__settled = { text: null, since: 0 } })
+  const text = await page.waitForFunction(() => {
+    const now = localStorage.getItem('sruja')
+    if (now !== window.__settled.text) window.__settled = { text: now, since: performance.now() }
+    return performance.now() - window.__settled.since > 1000 ? now : null
+  }, undefined, { polling: 50 })
+  return text.jsonValue()
+}
+
 async function run() {
   const url = await serve()
   const kind = ENGINE === 'webkit' ? webkit : ENGINE === 'firefox' ? firefox : chromium
@@ -227,16 +238,12 @@ async function run() {
     console.log('5. the tree survives a reload')
 
     /* ---- 6-8. The deletion asks with the count; Cancel changes nothing; Confirm keeps the neighbour. ---- */
-    const savedAtBeforeSelection = (await saved(page)).diagrams.find((diagram) => diagram.id === kept4.open)?.savedAt
-    assert.equal(typeof savedAtBeforeSelection, 'number', 'the open diagram had no savedAt before selection')
+    // The reload saves once by itself, and selecting a block saves the view after it has moved. Each has to land before
+    // the baseline is read, or its savedAt would look as if Cancel had changed something.
+    const beforeSelection = await settledStorage(page)
     await page.click(`.react-flow__node[data-id="${apiId}"]`)
-    // Selection can trigger a viewport save. Wait for that actual storage write before making the
-    // baseline; otherwise its savedAt update can land after Cancel and look like Cancel changed data.
-    await page.waitForFunction(({ id, savedAt }) => {
-      const current = JSON.parse(localStorage.getItem('sruja') ?? '{}')
-      return current.diagrams?.some((diagram) => diagram.id === id && diagram.savedAt !== savedAt)
-    }, { id: kept4.open, savedAt: savedAtBeforeSelection })
-    const textBefore = await page.evaluate(() => localStorage.getItem('sruja'))
+    await page.waitForFunction((before) => localStorage.getItem('sruja') !== before, beforeSelection)
+    const textBefore = await settledStorage(page)
     await page.keyboard.press('Delete')
     await page.waitForSelector('[role="dialog"]')
     const asked = await page.locator('[role="dialog"]').innerText()
