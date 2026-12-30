@@ -1,0 +1,143 @@
+import { createHmac } from 'node:crypto'
+import { isIP } from 'node:net'
+import { assistantMessage, assistantPrompt, type AssistantIntent } from '../../src/io/assistantPrompt.ts'
+import { counted, DAY, proves, readToLimit, reply, signedIn } from './http.ts'
+import { jsonOf } from './mcp/oauth.ts'
+import { signInIsFresh } from './routes/reader.ts'
+import type { Env } from './service.ts'
+import type { ShareDb } from './shareDb.ts'
+
+type Provider = { id: 'anthropic' | 'openai'; key: string; model: string }
+type Budget = { providers: Provider[]; daily: number; perAddress: number }
+type Policy = { daily: number; temporary?: Budget; workspaces: Map<string, Budget> }
+type Input = { question: string; context: string; intent: AssistantIntent }
+
+const positive = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0
+
+// All paid access requires explicit budgets and credentials. A partially configured
+// environment must never enable a provider for an unintended audience.
+function policy(config: NodeJS.ProcessEnv): Policy | undefined {
+  if (!config.ASSISTANT_POLICY || !config.LIMIT_HASH_KEY) return
+  try {
+    const { daily, temporary, workspaces = {} } = JSON.parse(config.ASSISTANT_POLICY)
+    if (!positive(daily) || !workspaces || typeof workspaces !== 'object' || Array.isArray(workspaces)) return
+    function budget(raw: unknown): Budget {
+      const { providers, daily, perAddress } = raw as Record<string, unknown>
+      if (!Array.isArray(providers) || !providers.length || new Set(providers).size !== providers.length
+        || !positive(daily) || !positive(perAddress)) throw new Error('Invalid assistant budget')
+      return { daily, perAddress, providers: providers.map(id => {
+        if (id !== 'anthropic' && id !== 'openai') throw new Error('Unknown provider')
+        const prefix = 'ASSISTANT_' + id.toUpperCase()
+        const key = config[prefix + '_KEY']
+        const model = config[prefix + '_MODEL']
+        if (!key?.trim() || !model || !/^[a-zA-Z0-9._:-]{1,128}$/.test(model)) throw new Error('Missing provider configuration')
+        return { id, key, model }
+      }) }
+    }
+    const domains = new Map<string, Budget>()
+    for (const [domain, raw] of Object.entries(workspaces)) {
+      if (!/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(domain)) return
+      domains.set(domain, budget(raw))
+    }
+    return { daily, temporary: temporary === undefined ? undefined : budget(temporary), workspaces: domains }
+  } catch { return }
+}
+
+// Reserve all three UTC-day counters before sending. Never refund or retry an
+// uncertain provider result. Contention and outages must not allow an uncounted call.
+async function reserve(db: ShareDb, at: number, hashKey: string, scope: string, address: string, daily: number, budget: Budget) {
+  const day = Math.floor(at / DAY)
+  const stamp = (parts: string[]) => createHmac('sha256', hashKey).update(JSON.stringify(parts)).digest('hex')
+  const limits = [daily, budget.daily, budget.perAddress]
+  const docs = ['all', stamp([scope]), stamp([scope, address])].map(id =>
+    db.collection('uploadCounts').doc('assistant-' + day + '-' + id))
+  return db.runTransaction(async tx => {
+    const snapshots = await Promise.all(docs.map(doc => tx.get(doc)))
+    const counts = snapshots.map(s => s.exists ? s.data?.()?.count : 0)
+    if (!counts.every((n, i): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 && n < limits[i]!)) return false
+    for (const [i, doc] of docs.entries()) {
+      await tx.set(doc, { count: counts[i]! + 1, expireAt: new Date((day + 2) * DAY) })
+    }
+    return true
+  })
+}
+
+async function complete({ id, key, model }: Provider, { question, context, intent }: Input, signal: AbortSignal) {
+  const system = assistantPrompt(intent)
+  const user = { role: 'user', content: assistantMessage(question, context) }
+  const tokens = intent === 'ask' ? 1200 : 3200
+  const anthropic = id === 'anthropic'
+  const headers = new Headers({ 'Content-Type': 'application/json' })
+  if (anthropic) {
+    headers.set('x-api-key', key)
+    headers.set('anthropic-version', '2023-06-01')
+  } else headers.set('Authorization', 'Bearer ' + key)
+  const response = await fetch(anthropic ? 'https://api.anthropic.com/v1/messages' : 'https://api.openai.com/v1/chat/completions', {
+    method: 'POST', headers, credentials: 'omit', redirect: 'error', cache: 'no-store',
+    signal: AbortSignal.any([signal, AbortSignal.timeout(35_000)]),
+    body: JSON.stringify(anthropic
+      ? { model, max_tokens: tokens, system, messages: [user] }
+      : { model, max_completion_tokens: tokens, store: false, messages: [{ role: 'system', content: system }, user] }),
+  })
+  if (!response.ok) {
+    await response.body?.cancel()
+    return
+  }
+  const result = await readToLimit(response, 192_000)
+  if (!result.ok) return
+  const data = JSON.parse(new TextDecoder().decode(result.bytes))
+  const answer: unknown = anthropic
+    ? data.stop_reason === 'end_turn' && data.content?.find((part: { type: string }) => part.type === 'text')?.text
+    : data.choices?.[0]?.finish_reason === 'stop' && data.choices[0].message?.content
+  if (typeof answer === 'string' && answer.trim() && answer.length <= 32000 && !answer.includes(key)) return answer.trim()
+}
+
+export function assistant(db: ShareDb, config: NodeJS.ProcessEnv): NonNullable<Env['ASSISTANT']> {
+  const settings = policy(config)
+  const hashKey = config.LIMIT_HASH_KEY
+  return async (request, env, allowed, at) => {
+    if (!allowed || allowed.origin !== env.APP_ORIGIN || !allowed.origin.startsWith('https://')) return reply(403, null)
+    if (request.method !== 'GET' && request.method !== 'POST') return reply(405, allowed)
+    const workspace = request.headers.has('Authorization')
+    const mode = workspace ? 'workspace' : 'temporary'
+    const disabled = () => request.method === 'GET' ? reply(200, allowed, { mode, providers: [] }) : reply(403, allowed)
+    if (!settings || !hashKey || !env.UPLOADS) return disabled()
+    const from = env.clientAddress(request)
+    if (!isIP(from)) return reply(403, allowed)
+    const address = counted(from)
+    const limited = () => reply(429, allowed, { error: 'rate_limit' })
+    try {
+      if (!(await env.UPLOADS.limit({ key: 'assistant:' + address })).success) return limited()
+      let scope = 'temporary'
+      let budget = settings.temporary
+      if (workspace) {
+        const who = await signedIn(request, env)
+        if (!who || who === 'refused') return reply(401, allowed)
+        if (who.signInProvider !== 'google.com' || !who.hd || !signInIsFresh(who, at)) return disabled()
+        scope = who.hd
+        budget = settings.workspaces.get(scope)
+      } else if (!env.TURNSTILE_SITE_KEY || !env.TURNSTILE_SECRET_KEY) return disabled()
+      if (!budget) return disabled()
+      if (request.method === 'GET') return reply(200, allowed, {
+        mode, providers: budget.providers.map(({ id, model }) => ({ id, model })),
+        ...(!workspace && { turnstile: env.TURNSTILE_SITE_KEY }),
+      })
+
+      const body = await jsonOf(request, 120_000)
+      const { provider, question, context, intent, proof } = body
+      const target = budget.providers.find(p => p.id === provider)
+      if (!target || Object.keys(body).some(k => !['provider', 'question', 'context', 'intent', 'proof'].includes(k))
+        || typeof question !== 'string' || !question.trim() || question.length > 2000
+        || typeof context !== 'string' || context.length > 16000
+        || (intent !== 'ask' && intent !== 'draft')) return reply(400, allowed)
+      if (!workspace && (typeof proof !== 'string' || proof.length > 2048 ||
+        !await proves(proof, from, env.TURNSTILE_SECRET_KEY!, new URL(allowed.origin).hostname, 'assistant'))) return reply(403, allowed)
+      if (!await reserve(db, at, hashKey, scope, address, settings.daily, budget)) return limited()
+      const answer = await complete(target, { question, context, intent }, request.signal)
+      return answer ? reply(200, allowed, { answer }) : reply(502, allowed)
+    } catch {
+      // Provider and storage failures may contain credentials or request bodies.
+      return reply(503, allowed)
+    }
+  }
+}

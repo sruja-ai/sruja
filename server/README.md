@@ -12,6 +12,31 @@ Both modes use `/s/<name>`. [The request handler](src/service.ts) routes request
 [snapshot](src/routes/share.ts) or [team](src/routes/team.ts) handlers. The browser and service share
 [protocol constants](../src/io/shareProtocol.ts). Firestore also tracks upload rates.
 
+## Optional hosted architecture assistant
+
+The share service offers no paid models by default. Its runtime service account needs access to the provider secrets you enable. Keep keys in Secret Manager and bind them to the Cloud Run service. Never set them as browser build variables. Use dedicated API projects, choose text models supported by [Anthropic Messages](https://platform.claude.com/docs/en/api/messages/create) or [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create), and set spend controls with each provider.
+
+1. Configure the exact HTTPS editor origin in `APP_ORIGIN` and include it in `ALLOWED_ORIGINS`. Confirm the trusted client address, the Firestore TTL on `uploadCounts.expireAt`, and a secret `LIMIT_HASH_KEY`.
+2. For each enabled provider, bind `ASSISTANT_ANTHROPIC_KEY` or `ASSISTANT_OPENAI_KEY` and set the corresponding `ASSISTANT_ANTHROPIC_MODEL` or `ASSISTANT_OPENAI_MODEL` to its model ID. Requests cannot override the model or URL.
+3. Set `ASSISTANT_POLICY` to a JSON object like the one below. Omit `temporary` to disable public requests. Omit `workspaces` to disable organization-funded requests. Unsupported providers, missing provider credentials or invalid budgets disable the assistant.
+4. Test `GET /assistant` from the editor using the intended account. It returns the permitted model IDs, mode and, when needed, the public Turnstile site key. Remove `ASSISTANT_POLICY` and retire old service revisions to stop new paid calls.
+
+```json
+{
+  "daily": 100,
+  "temporary": { "providers": ["openai"], "daily": 12, "perAddress": 3 },
+  "workspaces": {
+    "example.org": { "providers": ["anthropic"], "daily": 50, "perAddress": 10 }
+  }
+}
+```
+
+A temporary POST requires a fresh Turnstile proof for the editor host and the `assistant` action. This public option is available to anyone who passes that check. It requires both Turnstile keys. Workspace POSTs require a Firebase Google sign-in within seven days and an exact verified Workspace domain listed in the policy. A bearer request never falls back to the public budget. Use a separate deployment for organizations requiring isolated provider credentials.
+
+The top-level daily limit covers all provider calls. Each audience also has its own daily limit and a daily per-address limit shared across its providers. Use positive integers. Quotas reset at UTC midnight. Every request is subject to a separate 20-per-minute address limit. Daily reservations are atomic and remain spent on upstream failures or cancellation. A limiter failure blocks the call. Counts use the existing TTL collection with keyed hashes for addresses and audiences. Rotating the hash key resets the scoped counts, so plan rotation at the UTC day boundary. These are request quotas, not currency limits.
+
+The service sends the submitted question (up to 2,000 characters), context (up to 16,000 characters) and Sruja’s instructions to one provider. It cannot retrieve a diagram through this route. Answers have a 1,200-token limit and drafts a 3,200-token limit, with a 35-second upstream deadline. The service does not save prompts or answers. Provider data and billing policies apply, even if the browser cancels. Only send material approved for that provider.
+
 ## Configuring optional team features
 
 Set the following service environment variables to `true` only after the prerequisites below are met. The setup script accepts `true` or `false` and defaults each to `false` on every run. Pass the chosen values again on subsequent runs. The site build accepts the matching repository variables set to `1`. Leaving them unset keeps the controls hidden.

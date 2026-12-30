@@ -34,6 +34,7 @@ export type ObjectStore = {
 }
 
 export type Env = {
+  ASSISTANT?: (request: Request, env: Env, allowed: ReturnType<typeof allowedFrom>, at: number) => Promise<Response>
   MCP?: { issuer: string; db: import('./shareDb.ts').ShareDb; handle: (request: Request, env: Env, allowed: ReturnType<typeof allowedFrom>, at: number) => Promise<Response> }
   SHARES: ObjectStore
   /** Counts the shares made from one address, where one is bound. */
@@ -116,6 +117,7 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   }
 
   const { pathname } = new URL(request.url)
+  if (pathname === '/assistant' && env.ASSISTANT) return env.ASSISTANT(request, env, allowed, now())
   if (env.MCP && (pathname === '/mcp' || pathname.startsWith('/mcp/') || pathname.startsWith('/.well-known/oauth-'))) {
     return env.MCP.handle(request, env, allowed, now())
   }
