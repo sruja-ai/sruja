@@ -93,6 +93,55 @@ describe('read-only system context', () => {
     expect((await call(path, { ...args, revision: result.revision })).structuredContent.code).toBe('stale_revision')
   })
 
+  it('opts into both directions across explicit stand-ins in one file and identifies affected owners', async () => {
+    const path = join(dir, 'linked-payments.json')
+    const block = (id: string) => ({ id, name: id, type: 'service', props: {} })
+    const proxy = { ...block('proxy'), standIn: { diagram: 'payments', block: 'queue' } }
+    const diagrams = [
+      { id: 'payments', name: 'Payments', model: { version: 1, nodes: [{ ...block('queue'), type: 'queue', about: { owner: 'Platform' } }], edges: [],
+        decisions: [{ id: 'd-queue', target: 'queue', status: 'accepted', statement: 'Use the shared broker.' }] } },
+      { id: 'orders', name: 'Orders', model: { version: 1, nodes: [proxy, { ...block('publisher'), about: { owner: 'Orders team' } }],
+        edges: [{ id: 'send', from: 'publisher', to: 'proxy', props: {} }] } },
+      { id: 'reports', name: 'Reports', model: { version: 1, nodes: [proxy, block('reader')],
+        edges: [{ id: 'read', from: 'proxy', to: 'reader', props: {} }] } },
+      { id: 'other', name: 'Other', model: { version: 1, nodes: [block('queue'), block('unrelated')],
+        edges: [{ id: 'send', from: 'queue', to: 'unrelated', props: {} }] } },
+    ]
+    await writeFile(path, JSON.stringify({ diagrams }))
+    const start = { diagram: 'payments', impact: 'queue' }
+    expect(JSON.stringify((await read(path, start)).items)).not.toMatch(/publisher|reader/)
+    const args = { ...start, scope: 'file' }
+    const result = await read(path, args)
+    expect(result.items).toContainEqual(expect.objectContaining({ kind: 'impact-scope', scope: 'file' }))
+    expect(result.items).toContainEqual({ kind: 'dependent-path', steps: [expect.objectContaining({ diagramId: 'orders', blockId: 'publisher' })] })
+    expect(result.items).toContainEqual({ kind: 'dependency-path', steps: [expect.objectContaining({ diagramId: 'reports', blockId: 'reader' })] })
+    expect(result.items).toContainEqual(expect.objectContaining({ kind: 'owner', id: 'publisher', system: 'orders', owner: 'Orders team' }))
+    expect(result.items).toContainEqual(expect.objectContaining({ kind: 'owner', id: 'reader', owner: 'unknown' }))
+    expect(JSON.stringify(result.items)).not.toMatch(/unrelated|other/)
+    const out: string[] = []
+    expect(await runCli(['context', path, '--diagram', 'payments', '--impact', 'queue', '--scope', 'file'], {
+      out: s => out.push(s), err: s => { throw Error(s) },
+    })).toBe(0)
+    expect(JSON.parse(out.join(''))).toEqual(result)
+    const fromProxy = await read(path, { diagram: 'orders', impact: 'proxy', scope: 'file' })
+    expect(fromProxy.items).toContainEqual(expect.objectContaining({ kind: 'owner', id: 'queue', owner: 'Platform' }))
+    expect(fromProxy.items).toContainEqual(expect.objectContaining({ kind: 'decision', id: 'd-queue', diagram: 'payments' }))
+    for (const bad of [{ scope: 'file' }, { ...start, scope: 'project' }, { ...args, system: 'payments' }]) {
+      expect((await call(path, bad)).isError).toBe(true)
+    }
+    await writeFile(path, JSON.stringify({ diagrams: diagrams.slice(0, 1) }))
+    expect((await call(path, { ...args, revision: result.revision })).structuredContent.code).toBe('stale_revision')
+  })
+
+  it('warns when a reached stand-in has no original without exposing the missing reference', async () => {
+    const path = join(dir, 'orphan.json')
+    const orphan = { id: 'orphan', type: 'service', name: 'Orphan', props: {}, standIn: { diagram: 'missing-private', block: 'hidden' } }
+    await writeFile(path, JSON.stringify({ version: 1, nodes: [orphan], edges: [] }))
+    const result = await read(path, { impact: 'orphan', scope: 'file' })
+    expect(result.items).toContainEqual({ kind: 'warning', message: 'unresolved stand-in: impact may be incomplete' })
+    expect(JSON.stringify(result.items)).not.toMatch(/missing-private|hidden/)
+  })
+
   it('pages impact paths and refuses excessive graph work and incompatible selectors', async () => {
     const path = join(dir, 'impact-limit.json')
     const nodes = Array.from({ length: 257 }, (_, i) => ({ id: 'n' + i, type: 'service', name: 'service', props: {} }))

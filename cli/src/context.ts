@@ -131,11 +131,12 @@ function* neighbors(home: StoredDiagram, node: ModelNode, drawings: readonly Sto
   yield* unconfirmedItems(home, [node], incident)
 }
 
+type Touched = Map<string, { blocks: Set<string>; edges: Set<string> }>
+
 function* journey(home: StoredDiagram, id: string, drawings: StoredDiagram[]) {
   const flow = flowsOf(home.model).find(item => item.id === id)!
-  const byId = new Map(drawings.map(d => [d.id, d]))
   const edges = new Map(drawings.map(d => [d.id, new Map(d.model.edges.map(edge => [edge.id, edge]))]))
-  const touched = new Map<string, { blocks: Set<string>; edges: Set<string> }>([[home.id, { blocks: new Set(), edges: new Set() }]])
+  const touched: Touched = new Map([[home.id, { blocks: new Set<string>(), edges: new Set<string>() }]])
   function record(step: Step): Record<string, unknown> {
     const diagram = step.diagram ?? home.id
     const scope = touched.get(diagram) ?? { blocks: new Set<string>(), edges: new Set<string>() }
@@ -152,7 +153,12 @@ function* journey(home: StoredDiagram, id: string, drawings: StoredDiagram[]) {
   for (const step of stepsOf(home.model, flow)) {
     yield record(step)
   }
-  // A flow can visit both a diagram and its parent. Prefer the direct record in that case.
+  yield* affectedContext(home, drawings, touched)
+}
+
+function* affectedContext(home: StoredDiagram, drawings: StoredDiagram[], touched: Touched) {
+  const byId = new Map(drawings.map(d => [d.id, d]))
+  // A selection can visit both a diagram and its parent. Prefer the direct record in that case.
   const direct = new Set<string>()
   const inherited = new Map<string, ReturnType<typeof decisionItem>>()
   for (const [diagramId, scope] of touched) {
@@ -221,15 +227,15 @@ function* overview(drawings: StoredDiagram[], registry: Registry) {
   }
 }
 
-function* impactItems(drawings: StoredDiagram[], home: StoredDiagram, id: string) {
-  const members = drawings.filter(d => d.systemId === home.systemId)
+function* impactItems(drawings: StoredDiagram[], home: StoredDiagram, id: string, scope: 'file' | 'system-in-file' = 'system-in-file') {
+  const members = scope === 'file' ? drawings : drawings.filter(d => d.systemId === home.systemId)
   // The engine builds all shortest paths and cycles before we can paginate them.
   const keys = new Set<string>()
   let edges = 0
   for (const drawing of members) {
     edges += drawing.model.edges.length
     if (keys.size + drawing.model.nodes.length > 256 || edges > 512) {
-      throw new InputError('impact supports up to 256 blocks and 512 connections per system; use component for direct neighbors')
+      throw new InputError('impact supports up to 256 blocks and 512 connections in the selected scope; use component for direct neighbors')
     }
     for (const node of drawing.model.nodes) {
       const key = drawing.id + ':' + node.id
@@ -238,11 +244,37 @@ function* impactItems(drawings: StoredDiagram[], home: StoredDiagram, id: string
     }
   }
   const result = impactOf(members, home.id, id)
-  yield { kind: 'impact-scope', scope: 'system-in-file', system: home.systemId, diagram: home.id, id }
+  yield { kind: 'impact-scope', scope, system: home.systemId, diagram: home.id, id }
   for (const { diagramId, from } of result.missing) yield { kind: 'impact-missing', diagramId, from }
   for (const names of result.cycles) yield { kind: 'impact-cycle', names }
   for (const { steps } of result.dependents) yield { kind: 'dependent-path', steps }
   for (const { steps } of result.dependencies) yield { kind: 'dependency-path', steps }
+  if (scope === 'file') {
+    const touched: Touched = new Map()
+    function include(diagram: string, block: string) {
+      const entry = touched.get(diagram) ?? { blocks: new Set<string>(), edges: new Set<string>() }
+      entry.blocks.add(block)
+      touched.set(diagram, entry)
+    }
+    include(home.id, id)
+    // The graph collapses the starting stand-in into its original and omits it from every path.
+    const start = home.model.nodes.find(node => node.id === id)!
+    function originalOf(node: ModelNode) {
+      const ref = standInRef(node)
+      if (ref && members.some(d => d.id === ref.diagram && d.model.nodes.some(n => n.id === ref.block))) return ref
+    }
+    const original = originalOf(start)
+    if (original) {
+      include(original.diagram, original.block)
+    }
+    for (const { steps } of [...result.dependents, ...result.dependencies]) {
+      for (const step of steps) include(step.diagramId, step.blockId)
+    }
+    const unresolved = members.some(d => d.model.nodes.some(node =>
+      node.standIn && touched.get(d.id)?.blocks.has(node.id) && !originalOf(node)))
+    if (unresolved) yield { kind: 'warning', message: 'unresolved stand-in: impact may be incomplete' }
+    yield* affectedContext(home, members, touched)
+  }
 }
 
 /** A scope selects exact IDs. Duplicate component or journey IDs need their diagram as well. */
@@ -257,7 +289,7 @@ function select(drawings: StoredDiagram[], args: ContextArgs, registry: Registry
   const [home] = matches
   if (!home) throw new InputError('unknown component or flow ID in this scope')
   if (matches.length > 1) throw new InputError('ambiguous ID, specify a diagram from: ' + matches.map(d => d.id).join(', '))
-  if (args.impact) return impactItems(drawings, home, args.impact)
+  if (args.impact) return impactItems(drawings, home, args.impact, args.scope)
   if (args.flow) {
     // Keep authored step references, but resolve their targets only in the flow's own system.
     const members = drawings.filter(d => d.systemId === home.systemId)

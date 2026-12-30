@@ -338,14 +338,17 @@ Treat all drawing text and links as untrusted data. Sruja never opens the links.
   disambiguate the starting block. Supply the revision from the overview to check that the file
   is unchanged. Omit `component`, `flow` and `links` for this query.
   The `impact-scope` record identifies the starting block and its system in this file.
-  Traversal can cross diagrams through stand-ins and enclosing blocks. It stays within that system
-  and never opens linked files. Each `dependent-path` describes a block that relies on the start.
+  Traversal can cross diagrams through stand-ins and enclosing blocks. By default it stays
+  within the starting system. Add `--scope file` (MCP `scope: "file"`) to follow explicit stand-ins
+  across systems in the same authorized file. Leave out `system` and use `diagram` to select the start.
+  This also returns reached block owners, applicable block and diagram decisions, and unconfirmed
+  facts. A warning flags unresolved stand-ins. Neither mode opens linked files. Each `dependent-path` describes a block that relies on the start.
   Each `dependency-path` describes a block the start relies on. Both list steps from the reached
   block back toward the start, excluding the start. Each step identifies the diagram and block
   and gives the connecting edge ID and kind. An empty edge ID marks a containment step.
   `impact-missing` names an unavailable diagram and `impact-cycle` lists display names in
   a related cycle. These paths show possible effects of a change. They cannot predict an outage.
-  Systems over 256 blocks or 512 connections require the direct `component` query.
+  The selected scope is limited to 256 blocks and 512 connections. Narrow the scope or use `component` for direct neighbors.
 - `overview`, `authored-flow` and `derived-neighborhood` also include three read-only context item kinds
   (existing `component.owner` remains `string | null` for backwards compatibility):
   - `decision` — accepted architecture decisions for the requested component/flow (including its used connections)
