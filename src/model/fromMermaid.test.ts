@@ -138,9 +138,24 @@ describe('a flowchart as it is found on other pages', () => {
   }
 
   it('reads every link a flowchart draws, and never makes a block of two boxes and a link between them', () => {
-    for (const link of ['-->', '---', '==>', '===', '-.->', '-.-', '<-->', '--o', '--x', '---->']) {
+    for (const link of ['-->', '---', '==>', '===', '-.->', '-.-', '--o', '--x', '---->']) {
       expect(drawn(`A[Web app] ${link} B[Orders API]`), link).toEqual({ blocks: ['Web app:client', 'Orders API:service'], links: ['Web app->Orders API'] })
     }
+  })
+
+  it('reads an arrow with a head at both ends as both arrows', () => {
+    for (const link of ['<-->', '<==>', '<-.->']) {
+      expect(drawn(`A[API] ${link} B[Worker]`), link).toEqual({ blocks: ['API:service', 'Worker:service'], links: ['API->Worker', 'Worker->API'] })
+    }
+  })
+
+  it('does not draw the return path again when an arrow of its own says it too', () => {
+    expect(linksOf(['A[API] <--> B[Worker]', 'B --> A'].join('\n'))).toEqual(['API->Worker', 'Worker->API'])
+    expect(linksOf(['A[API] --> B[Worker]', 'B <--> A'].join('\n'))).toEqual(['API->Worker', 'Worker->API'])
+  })
+
+  it('keeps the explicit label on the return path of a bidirectional link', () => {
+    expect(linksOf('A[API] <--> B[Worker]\nB -->|replies| A')).toEqual(['API->Worker', 'Worker->API (replies)'])
   })
 
   it('leaves out a piece it cannot read, rather than draw a block nobody named', () => {
