@@ -46,6 +46,8 @@ const listeners = new Set<(next: SignedIn | null) => void>()
 let shares: MyShare[]
 let watching: Watching[]
 let refusal: string | null
+/** Whether the service finds the sign-in too old. */
+let expired: boolean
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 const token = vi.fn<() => Promise<string | null>>()
 const signIn = vi.fn<() => Promise<SignedIn | null>>()
@@ -59,7 +61,8 @@ function changeAccount(next: SignedIn | null) {
 
 const request = vi.fn<typeof fetch>(async (url, init) => {
   const path = new URL(String(url)).pathname
-  if (path === '/me/shares') return Response.json({ shares })
+  if (expired && path.startsWith('/me/')) return Response.json({ error: 'word' }, { status: 401 })
+  if (path === '/me/shares') return refusal === path ? Response.json({}, { status: 503 }) : Response.json({ shares })
   if (path === '/me/watching') {
     return refusal === path ? Response.json({ error: 'team' }, { status: 403 }) : Response.json({ watching })
   }
@@ -79,6 +82,7 @@ beforeEach(() => {
   shares = [team, anyone]
   watching = [watched]
   refusal = null
+  expired = false
   request.mockClear()
   token.mockReset().mockResolvedValue('token')
   signIn.mockReset().mockImplementation(async () => {
@@ -215,6 +219,38 @@ it('keeps owned links usable when Watching is unavailable and opens a watched ro
   expect(useUi.getState().library).toBe(false)
   expect(useUi.getState().sharing).toBe(false)
   expect(open).toHaveBeenCalledWith({ id: watched.id, key: null }, expect.any(Function))
+})
+
+it('asks for a new sign-in when this one is too old, and never says there are no links', async () => {
+  expired = true
+  draw()
+  await vi.waitFor(() => expect(draw()).toContain('Your sign-in is too old to show your links.'))
+  expect(draw()).not.toContain('No links yet')
+  expect(draw()).not.toContain('Nothing watched yet')
+
+  signIn.mockImplementation(async () => {
+    expired = false
+    changeAccount({ ...account })
+    return who
+  })
+  click('Sign in again')
+  await vi.waitFor(() => expect(draw()).toContain('Team orders'))
+  expect(draw()).not.toContain('too old')
+})
+
+it('says when the links could not be loaded because the sign-in could not be refreshed', async () => {
+  token.mockRejectedValue(new Error('offline'))
+  draw()
+  await vi.waitFor(() => expect(draw()).toContain('Your links could not be loaded.'))
+  expect(draw()).not.toContain('No links yet')
+  expect(draw()).not.toContain('Nothing watched yet')
+})
+
+it('says when the links could not be loaded, rather than that there are none', async () => {
+  refusal = '/me/shares'
+  draw()
+  await vi.waitFor(() => expect(draw()).toContain('Your links could not be loaded.'))
+  expect(draw()).not.toContain('No links yet')
 })
 
 it('says when a sign-out does not go through, keeps the links, and clears them on the next try', async () => {
