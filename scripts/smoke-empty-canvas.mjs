@@ -23,11 +23,11 @@ export async function checkEmptyCanvas(browser, url) {
     const button = name => page.getByRole('button', { name, exact: true })
     try {
       await page.goto(url)
-      await button('Try a review').waitFor()
-      // The three ways to start, and the way in for a system that exists already.
-      assert.equal(await page.locator('.canvas-empty').getByRole('button').count(), 4)
+      await button('Orders example').waitFor()
+      // The three ways to start a diagram of your own, and the sample route: guided beside unguided.
+      assert.equal(await page.locator('.canvas-empty').getByRole('button').count(), 5)
       assert.equal(await page.locator('.react-flow__controls').count(), 0)
-      for (const name of ['Try a review', 'Describe your system', 'Add a block', 'Import existing system']) {
+      for (const name of ['Add a block', 'Describe your system', 'Import existing system', 'Take the walkthrough', 'Orders example']) {
         const visible = await page.locator('.canvas-empty').getByRole('button', { name, exact: true }).evaluate(element => {
           const box = element.getBoundingClientRect()
           return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
@@ -68,7 +68,7 @@ export async function checkEmptyCanvas(browser, url) {
       }
 
       if (review) {
-        await button('Try a review').tap()
+        await button('Orders example').tap()
         await resumeIfLanded(page)
         assert.equal(await page.locator('#inspector-panel').isVisible(), false, 'landscape review covers the example')
         await page.waitForFunction(() => {
@@ -88,7 +88,7 @@ export async function checkEmptyCanvas(browser, url) {
       }
 
       if (width === 375) {
-        await button('Try a review').tap()
+        await button('Orders example').tap()
         await resumeIfLanded(page)
         // The diagram is shown first, with its marks, and one labelled press leads to the questions they count.
         assert.equal(await page.locator('#inspector-panel').isVisible(), false, 'the review covers the diagram it is about')
@@ -247,7 +247,7 @@ async function checkSharedSystemKept(browser, url) {
       localStorage.setItem('sruja:shares', JSON.stringify({ [id]: share }))
     }, shared)
     await page.reload()
-    await page.getByRole('button', { name: 'Try a review', exact: true }).click()
+    await page.getByRole('button', { name: 'Orders example', exact: true }).click()
     await page.locator('.react-flow__node').first().waitFor()
     await page.waitForTimeout(600)
     assert.ok((await kept()).includes(shared), 'the shared system was replaced by the example')
@@ -296,7 +296,7 @@ async function checkChosenPackKept(browser, url) {
 /** On a first visit an example takes the place of the blank system, whichever way it is opened. */
 async function checkFirstExample(browser, url) {
   for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
-    for (const [way, name] of [['Try a review', 'Orders system example'], ['GCP data lake', 'GCP data lake'], ['link', 'Orders system example']]) {
+    for (const [way, name] of [['Orders example', 'Orders system example'], ['GCP data lake', 'GCP data lake'], ['link', 'Orders system example']]) {
       const context = await browser.newContext({ viewport, hasTouch: viewport.width < 900, reducedMotion: 'reduce' })
       const page = await context.newPage()
       page.setDefaultTimeout(10000)
@@ -318,7 +318,7 @@ async function checkFirstExample(browser, url) {
         await page.goto(way === 'link' ? `${url}?example=orders` : url)
         if (way !== 'link') {
           const button = page.getByRole('button', { name: way, exact: true })
-          if (way !== 'Try a review') await page.locator('.canvas-empty summary').click()
+          if (way !== 'Orders example') await page.locator('.canvas-empty summary').click()
           // The view is settled as soon as the example is drawn: a tap that comes at once must not find it still sliding there.
           await page.locator('.react-flow__viewport').waitFor({ state: 'attached' })
           // On a phone the example opens as the system overview first (#932), so the drawing's own first fit is the one
@@ -370,7 +370,7 @@ async function checkFirstExample(browser, url) {
           const { fits, heights } = await page.evaluate(() => ({ fits: window.exampleFits, heights: window.canvasHeights }))
           assert.equal(fits.length, 1, `${at}: the view moved after its first fit: ${fits.join(', ')}`)
           assert.equal(heights.length, 1, `${at}: the canvas changed height after the example was drawn: ${heights.join(', ')}`)
-          if (viewport.width === 1280 && way === 'Try a review') {
+          if (viewport.width === 1280 && way === 'Orders example') {
             let count = 1
             for (const size of [{ width: 800, height: 1280 }, viewport]) {
               await page.setViewportSize(size)
