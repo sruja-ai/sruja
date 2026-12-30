@@ -8,7 +8,7 @@ import { reply, type Allowed, type Who } from '../http.ts'
 import type { ListedShare, ShareRecord, ShareStore, ShareSummary } from '../records.ts'
 import { matchesTeam, signInForTeam, signInIsFresh, TEAM_SESSION_MS } from '../routes/reader.ts'
 import type { Env } from '../service.ts'
-import { approve, connection, digest, editor, jsonOf, ownerGrant, type Context, type DiagramScope, type Selection } from './oauth.ts'
+import { approve, connection, digest, jsonOf, ownerGrant, type Context, type DiagramScope, type Selection } from './oauth.ts'
 
 const text = (value: unknown) => typeof value === 'string' ? value : ''
 
@@ -112,7 +112,7 @@ async function choose(store: ShareStore, who: Who, at: number, input: Record<str
 }
 
 export async function consent(request: Request, url: URL, env: Env, allowed: Allowed, context: Context) {
-  const { db, at } = context
+  const { db, at, editor } = context
   const store = env.RECORDS!
   if (allowed?.origin !== editor) return reply(403, null)
   const who = await signInForTeam(request, env, at)

@@ -304,13 +304,15 @@ describe('private hosted proposals', () => {
   it('requires Turnstile on the editor host and enforces one browser, expiry, quota and early revocation', async () => {
     const w = world()
     const { request } = await w.begin()
-    const origin = { Origin: editor }
+    w.env.APP_ORIGIN = 'https://editor.example.org'
+    w.env.ALLOWED_ORIGINS = w.env.APP_ORIGIN
+    const origin = { Origin: w.env.APP_ORIGIN }
     const open = () => w.call('/mcp/temporary', { request, proof: 'test' }, origin)
     expect((await open()).status).toBe(503)
     w.env.TURNSTILE_SECRET_KEY = 'test'
     w.env.TURNSTILE_SITE_KEY = 'test'
     w.env.UPLOADS = { limit: async () => ({ success: true }) }
-    const proof = { success: true, hostname: 'app.sruja.ai', action: 'mcp_temporary' }
+    const proof = { success: true, hostname: 'editor.example.org', action: 'mcp_temporary' }
     const verify = vi.spyOn(globalThis, 'fetch')
     try {
       for (const failure of [{ success: false }, { hostname: 'elsewhere.example' }, { action: 'share' }]) {
@@ -324,6 +326,7 @@ describe('private hosted proposals', () => {
         expect((await w.read(token)).body.error.code).toBe(-32602)
         const draw = (title: string) => w.read(token, 'tools/call', { name: 'draw_diagram', arguments: { ...proposal, title } })
         const text = (await draw('A')).body.result.content[0].text
+        expect(text).toContain(origin.Origin + '/?mcp=1#temporary=')
         expect(text).not.toContain(key)
         expect(text).not.toContain(token)
         const id = text.split('#temporary=')[1]
@@ -533,4 +536,45 @@ it('requires team permission and explicit reader consent to send a decision, and
   expect((await w.read(token)).status).toBe(401)
   await w.call(listing, {}, signed, 'PUT')
   expect((await w.read(token)).status).toBe(401)
+})
+
+it('accepts the OpenCode loopback pair and pins the selected callback for token exchange', async () => {
+  const w = world()
+  const uri = 'http://127.0.0.1:5000/callback'
+  const other = uri.replace('127.0.0.1', 'localhost')
+  const register = (redirect_uris: string[]) => w.call('/mcp/register', { redirect_uris })
+  for (const bad of [uri, other + '/new', other.replace('5000', '5001'), 'https://claude.ai/api/mcp/auth_callback']) {
+    expect((await register([uri, bad])).status).toBe(400)
+  }
+  const { client_id } = (await register([uri, other])).body
+  const { params } = await w.begin(uri)
+  expect(client_id).not.toBe(params.client_id)
+  const request = String(new URLSearchParams({ ...params, client_id, redirect_uri: other }))
+  expect((await w.call('/mcp/authorize?' + request)).status).toBe(302)
+  const redirect = (await w.call('/mcp/approve', { request, drafts: true }, signed)).body.redirect
+  const code = new URL(redirect).searchParams.get('code')!
+  const exchange = (redirect_uri: string) => w.call('/mcp/token', String(new URLSearchParams({
+    grant_type: 'authorization_code', code, code_verifier: verifier, client_id, redirect_uri, resource,
+  })), form)
+  expect((await exchange(uri)).status).toBe(400)
+  expect((await exchange(other)).status).toBe(200)
+})
+
+it('binds consent and draft links to the configured self-hosted editor only', async () => {
+  const w = world()
+  const origin = 'https://design.example.org'
+  w.env.ALLOWED_ORIGINS = editor + ', ' + origin
+  w.env.APP_ORIGIN = origin
+  const { request } = await w.begin()
+  expect((await w.call('/mcp/authorize?' + request)).headers.get('Location')).toBe(origin + '/?mcp=1#' + request)
+  const body = { request, drafts: true }
+  expect((await w.call('/mcp/approve', body, signed)).status).toBe(403)
+  const response = await w.call('/mcp/approve', body, { ...signed, Origin: origin })
+  const token = (await redeem(w, request, response.body.redirect)).body.access_token
+  const result = await w.read(token, 'tools/call', { name: 'draw_diagram', arguments: proposal })
+  expect(result.body.result.content[0].text).toContain(origin + '/?mcp=1#draft=')
+  for (const invalid of ['http://design.example.org', origin + '/foo', 'https://other.example.org', '']) {
+    w.env.APP_ORIGIN = invalid
+    expect((await w.call('/mcp/authorize?' + request)).status).toBe(503)
+  }
 })

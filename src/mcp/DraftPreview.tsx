@@ -133,7 +133,7 @@ export function SampleDraft({ open }: { open: OpenDraft }) {
     <label>AI reply<textarea id="draft-reply" rows={5} placeholder="Paste JSON here" value={text} onChange={event => setText(event.target.value)} /></label>
     {text.trim() && !draft && <p role="alert">Check the JSON, block types and connection IDs against the sample. Keep the reply under 16,384 characters.</p>}
     {draft && <Preview key={JSON.stringify(draft.checks)} draft={draft} open={open} />}
-    <p>Sruja builds this preview in your browser. <a href="?mcp=1">Connect a tool for direct drafting</a></p>
+    <p>Sruja builds this preview in your browser. <a href="?mcp=1&connect=1#setup">Connect a tool for direct drafting</a></p>
   </>
 }
 

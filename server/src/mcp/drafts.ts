@@ -1,7 +1,7 @@
 import { fitsSnapshot, snapshotOf } from './changes.ts'
 import type { selected } from './diagrams.ts'
 import { hostedInput, validDraft, validChange } from '../../../src/io/hostedDraft.ts'
-import { digest, editor, ownerGrant, type Context, type Grant, type Selection } from './oauth.ts'
+import { digest, ownerGrant, type Context, type Grant, type Selection } from './oauth.ts'
 
 export const drawTool = {
   name: 'draw_diagram',
@@ -17,7 +17,7 @@ const failure = (text: string) => ({ isError: true, content: [{ type: 'text', te
 export async function createDraft(input: unknown, grant: Grant, context: Context, base?: NonNullable<Awaited<ReturnType<typeof selected>>>) {
   if (base && !fitsSnapshot(input, base, grant)) return failure('Check baseRevision, new IDs and visible connection endpoints. Read the diagram again before proposing a change.')
   if (!grant.drafts || (!base && !validDraft(input))) return failure('Check block IDs, connection endpoints, text lengths and supported fields.')
-  const { db, at } = context
+  const { db, at, editor } = context
   const body = JSON.stringify(input)
   // Retries in this connection return the same owner-only draft. No agent can replace a draft.
   const id = digest(JSON.stringify([grant.digest, body]))

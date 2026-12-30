@@ -157,12 +157,12 @@
             "type": "externalSystem",
             "name": "Coding agent",
             "props": {},
-            "notes": "With your permission, it can read the open diagram and suggest a change.",
+            "notes": "With consent, an MCP client can use a local project, a linked editor, or a hosted or self-hosted service to read selected context and suggest changes.",
             "evidence": {
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/mcp/linkTools.ts:20, src/panels/AgentLinkBar.tsx:35",
+                "tool": "cli/src/mcp/linkTools.ts:20, src/mcp/setup.ts, server/src/mcp/endpoint.ts, server/src/mcp/oauth.ts",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }

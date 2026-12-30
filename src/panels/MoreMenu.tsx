@@ -178,16 +178,24 @@ function MoreRows({ ask, choose }: { ask: () => void; choose: () => void }) {
                   </button>
                 </li>
               )}
-              {section.key === 'tools' && (
+              {section.key === 'tools' && <>
+                <li>
+                  <a className="more__row" href="?mcp=1#setup" target="_blank" rel="noreferrer">
+                    <span className="more__text">
+                      <span className="menu__label">Connect your AI assistant ↗</span>
+                      <span className="menu__hint">Set up a local project or remote MCP server</span>
+                    </span>
+                  </a>
+                </li>
                 <li>
                   <button type="button" className="more__row" aria-haspopup="dialog" onClick={choose}>
                     <span className="more__text">
                       <span className="menu__label">{CHOOSE}…</span>
-                      <span className="menu__hint">Preview selected details for Claude or Codex</span>
+                      <span className="menu__hint">Preview selected details for your assistant</span>
                     </span>
                   </button>
                 </li>
-              )}
+              </>}
               {section.key === 'tools' && typeof document !== 'undefined' && 'modelContext' in document && (
                 <Suspense fallback={null}><BrowserReview /></Suspense>
               )}

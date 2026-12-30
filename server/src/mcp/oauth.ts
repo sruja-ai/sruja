@@ -11,7 +11,7 @@ const secret = () => randomBytes(32).toString('base64url')
 const key = /^[A-Za-z0-9_-]{43}$/
 const invalid = (error = 'invalid_request') => reply(400, null, { error })
 
-export type Context = { issuer: string; db: ShareDb; at: number }
+export type Context = { editor: string; issuer: string; db: ShareDb; at: number }
 export type DiagramScope = { decisionKeys?: string[]; delegation?: string; link: string; createdAt: number; version: number; revision: string; diagram: string }
 export type Selection = DiagramScope & { related?: DiagramScope[]; temporary?: boolean; drafts?: boolean; owner: string }
 export type Grant = Selection & { resource: string; until: number; digest: string }
@@ -44,10 +44,19 @@ export async function jsonOf(request: Request, limit?: number) {
   }
 }
 
+// OpenCode registers the IPv4 and localhost spellings of one listener together.
+// Bind this client to exactly that pair. Single-URI registrations stay distinct.
+function pairedClient(uri: string) {
+  if (!/^http:\/\/(?:localhost|127\.0\.0\.1):/.test(uri) || !clientId(uri)) return null
+  const ipv4 = uri.replace('://localhost:', '://127.0.0.1:')
+  return { id: digest('sruja-loopback-pair:' + ipv4), other: ipv4 === uri ? uri.replace('://127.0.0.1:', '://localhost:') : ipv4 }
+}
+
 async function register(request: Request) {
   const { redirect_uris: uris } = await jsonOf(request)
-  if (!Array.isArray(uris) || uris.length !== 1 || typeof uris[0] !== 'string') return invalid('invalid_redirect_uri')
-  const client = clientId(uris[0])
+  if (!Array.isArray(uris) || ![1, 2].includes(uris.length) || typeof uris[0] !== 'string') return invalid('invalid_redirect_uri')
+  const pair = pairedClient(uris[0])
+  const client = uris.length === 1 ? clientId(uris[0]) : pair?.other === uris[1] ? pair?.id : null
   if (!client) return invalid('invalid_redirect_uri')
   return reply(201, null, { client_id: client, redirect_uris: uris, token_endpoint_auth_method: 'none', grant_types: ['authorization_code'], response_types: ['code'], scope })
 }
@@ -58,13 +67,13 @@ function unique(params: URLSearchParams) {
 
 function authorization(params: URLSearchParams, issuer: string) {
   const redirect = params.get('redirect_uri') ?? ''
-  const client = clientId(redirect)
+  const client = params.get('client_id')
   const challenge = params.get('code_challenge') ?? ''
   const state = params.get('state')
   const requested = (params.get('scope') ?? scope).split(' ')
   if (!requested.every(item => scopes.includes(item)) || new Set(requested).size !== requested.length) return null
   const resource = issuer + '/mcp'
-  if (!client || !unique(params) || params.get('client_id') !== client || params.get('response_type') !== 'code'
+  if (!client || !unique(params) || (clientId(redirect) !== client && pairedClient(redirect)?.id !== client) || params.get('response_type') !== 'code'
       || !state || state.length > 1024 || params.get('code_challenge_method') !== 'S256' || !key.test(challenge)
       || params.get('resource') !== resource) return null
   return { client, redirect, challenge, state, resource }
@@ -127,7 +136,7 @@ async function exchange(request: Request, { db, at, issuer }: Context) {
 }
 
 export function oauth(request: Request, url: URL, context: Context) {
-  const { issuer } = context
+  const { issuer, editor } = context
   const get = request.method === 'GET'
   if (get && ['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'].includes(url.pathname)) {
     return reply(200, null, { resource: issuer + '/mcp', authorization_servers: [issuer], scopes_supported: scopes, bearer_methods_supported: ['header'] })

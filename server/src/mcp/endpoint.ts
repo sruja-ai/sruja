@@ -89,8 +89,12 @@ export async function mcp(request: Request, env: Env, allowed: Allowed, at: numb
   const url = new URL(request.url)
   const config = env.MCP
   if (!config || !env.RECORDS) return reply(404, null)
-  if (request.headers.has('Origin') && allowed?.origin !== editor) return reply(403, null)
-  const context = { ...config, at }
+  // Never derive a consent page or review URL from request headers.
+  const origin = env.APP_ORIGIN ?? editor
+  if (!origin.startsWith('https://') || !URL.canParse(origin) || new URL(origin).origin !== origin
+      || !env.ALLOWED_ORIGINS?.split(',').some(value => value.trim() === origin)) return reply(503, null)
+  if (request.headers.has('Origin') && allowed?.origin !== origin) return reply(403, null)
+  const context = { ...config, at, editor: origin }
   const publicRoute = url.pathname.startsWith('/.well-known/')
   const bucket = url.pathname === '/mcp/temporary' ? 'temporary' : url.pathname === '/mcp/revoke' ? 'revoke' : url.pathname === '/mcp' ? 'tools' : 'authorization'
   if (!publicRoute && env.UPLOADS && !(await env.UPLOADS.limit({ key: 'mcp:' + bucket + ':' + counted(env.clientAddress(request)) })).success) {
