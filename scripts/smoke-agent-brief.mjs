@@ -31,6 +31,11 @@ try {
     await page.locator('#quick-add-name').press('Enter')
     await page.locator('.react-flow__node').first().waitFor()
     await page.evaluate(async () => {
+      const { useDiagrams } = await import('/src/state/diagrams.ts')
+      const { useDiagram } = await import('/src/state/store.ts')
+      await useDiagrams.getState().importModel({ ...useDiagram.getState().model }, 'Current checkout')
+    })
+    await page.evaluate(async () => {
       const { useDiagram } = await import('/src/state/store.ts')
       const model = useDiagram.getState().model
       useDiagram.setState({ model: { ...model, decisions: [
@@ -52,6 +57,19 @@ try {
     await btn('Copy prompt').click()
     assert.match(await copied(), /Send receipts asynchronously/)
     assert.doesNotMatch(await copied(), /private reason|internal-id/)
+    const comparison = panel.getByLabel('Compare with')
+    await comparison.selectOption({ index: 1 })
+    await btn('Copy prompt').click()
+    assert.match(await copied(), /Related diagram/)
+    await page.evaluate(async id => {
+      const { setOrigin } = await import('/src/state/teamLinks.ts')
+      setOrigin(id, { share: 'a'.repeat(16), version: 1 })
+    }, await comparison.inputValue())
+    await btn('Refresh preview').waitFor()
+    assert.equal(await panel.getByText(/Preview full prompt/).count(), 0)
+    await btn('Refresh preview').click()
+    await btn('Copy prompt').click()
+    assert.doesNotMatch(await copied(), /Related diagram/)
     const paste = panel.getByLabel('Paste proposal JSON')
     await paste.fill('not JSON')
     await panel.getByText(/Paste one Sruja/).waitFor()

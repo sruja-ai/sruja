@@ -9,7 +9,7 @@ import { escapeMarkdownWords } from './markdownText.ts'
 function words(value: string) {
   const text = value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ').trim()
     .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-  return escapeMarkdownWords(text).replace(/([~$])/g, '\\$1')
+  return escapeMarkdownWords(text).replaceAll('~', '&#126;').replaceAll('$', '&#36;')
     .replaceAll('@', '&#64;').replaceAll('://', '&#58;//').replace(/www\./gi, s => s.slice(0, 3) + '&#46;')
 }
 

@@ -30,10 +30,10 @@ export function AgentHandoff({ intent, question, context, ready, current, open }
     else void navigator.clipboard.writeText(prompt).catch(() => setManual(true))
   }
   return <div className="assistant__form">
-    <details className="assistant__preview">
+    {!changed && <details className="assistant__preview">
       <summary>Preview full prompt ({prompt.length} characters)</summary>
       <pre tabIndex={0}>{prompt}</pre>
-    </details>
+    </details>}
     <button type="button" className="button button--primary" disabled={!ready} onClick={copy}>Copy prompt</button>
     {(changed || (snapshot && stale)) && <p role="alert">The prompt or its context changed. Refresh the context if needed, then copy again.</p>}
     {snapshot && !stale && <>

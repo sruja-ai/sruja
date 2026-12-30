@@ -7,7 +7,7 @@ import type { AssistantIntent } from '../io/assistantPrompt.ts'
 import { firebaseAuth, ownerOf, type SignedIn } from '../io/firebaseAuth.ts'
 import { sharingOn } from '../io/shareRequest.ts'
 import { signedInAs, useAccount } from '../state/account.ts'
-import { useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
+import { diagramsKept, useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { usePhoneWindow } from '../state/layout.ts'
@@ -93,13 +93,13 @@ function Conversation({ user, visible, close }: { user: SignedIn | null; visible
   const model = useDiagram(state => state.model)
   const id = useDiagrams(state => state.id)
   const selected = useUi(state => state.selected.nodes)
-  const diagrams = useDiagramsKept()
-  const [revision, update] = useState(0)
+  const saved = useDiagramsKept()
+  const [external, update] = useState<{ base: typeof saved; items: typeof saved }>()
+  const diagrams = external?.base === saved ? external.items : saved
   const workspace = !!(user?.hd || user?.sessionFailed || user?.provider === 'unknown')
   const eligible = personal(id, model, diagrams)
-  const { other } = useMemo(() => ({
-    revision, other: eligible ? diagrams.filter(d => d.id !== id && personal(d.id, d.model, diagrams)) : [],
-  }), [eligible, diagrams, id, revision])
+  const other = useMemo(() => eligible ? diagrams.filter(d => d.id !== id && personal(d.id, d.model, diagrams)) : [],
+    [eligible, diagrams, id])
   const hosted = service?.providers.find(item => item.id === provider)
   const manual = !workspace && provider === 'manual'
   const router = !manual && !workspace && !hosted && !!provider
@@ -112,20 +112,23 @@ function Conversation({ user, visible, close }: { user: SignedIn | null; visible
     const now = capture(options)
     return !!now && now.text === preview.text && now.partial === preview.partial
   }
-  const fresh = !!preview && capture(options, diagrams)?.text === preview.text
+  const live = capture(options, diagrams)
+  const fresh = !!preview && live?.text === preview.text && live.partial === preview.partial
   const prepared = fresh && context.length <= 16000 && !!question.trim()
   const ready = prepared && (hosted ? !temporary || proof : router && active && connected() && validModel(modelId))
 
   useEffect(() => {
-    const changed = () => update(value => value + 1)
+    const changed = () => update({ base: saved, items: [...diagramsKept()] })
     const off = subscribeTeamLinks(changed)
     window.addEventListener('storage', changed)
     return () => {
       off()
       window.removeEventListener('storage', changed)
-      request.current?.abort()
-      request.current = null
     }
+  }, [saved])
+  useEffect(() => () => {
+    request.current?.abort()
+    request.current = null
   }, [])
   useEffect(() => {
     if (session.aborted) close()
@@ -150,6 +153,12 @@ function Conversation({ user, visible, close }: { user: SignedIn | null; visible
     setOptions(next)
     setPreview(capture(next))
     setStatus('')
+  }
+  function refresh() {
+    const library = diagramsKept()
+    const related = library.find(d => d.id === options.related && d.id !== id)
+    const keep = related && personal(related.id, related.model, library)
+    choose(personal(id, model, library) ? { ...options, related: keep ? options.related : '' } : empty)
   }
   function reset(clearPrompt = true) {
     setTurns([])
@@ -267,7 +276,7 @@ function Conversation({ user, visible, close }: { user: SignedIn | null; visible
         {previous && <label className="assistant__check"><input name="assistant-history" type="checkbox" checked={history} onChange={e => setHistory(e.target.checked)} />Include the last question and answer</label>}
         {!fresh ? <div role="alert">
           <p>{preview ? 'Your selection or diagram changed.' : 'No eligible blocks. Select blocks or change the context.'}</p>
-          <button type="button" className="button" onClick={() => choose(eligible ? options : empty)}>Refresh preview</button>
+          <button type="button" className="button" onClick={refresh}>Refresh preview</button>
         </div> : context ? <section className="assistant__preview">
           <strong>{manual ? 'Context to copy' : 'Context to send'}</strong>
           {preview?.partial && <p>Partial preview. Some content was omitted or shortened.</p>}
@@ -277,7 +286,7 @@ function Conversation({ user, visible, close }: { user: SignedIn | null; visible
         {temporary && service?.turnstile && (verify
           ? <PersonCheck site={service.turnstile} action="assistant" onProof={setProof} askAgain={0} />
           : <button className="button" type="button" onClick={() => setVerify(true)}>Verify with Cloudflare</button>)}
-        {manual ? <div hidden={sample}><AgentHandoff intent={intent} question={question} context={context} ready={prepared} current={current} open={open} /></div> :
+        {manual ? fresh && <div hidden={sample}><AgentHandoff intent={intent} question={question} context={context} ready={prepared} current={current} open={open} /></div> :
         <button type="button" className="button button--primary" disabled={!ready} onClick={() => void run()}>{intent === 'draft' ? 'Generate proposal' : 'Send question'}</button>}
       </>}
     </fieldset>
