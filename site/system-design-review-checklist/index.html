@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>System design review checklist: 15 questions to ask before you build</title>
+    <title>System Design Review Checklist | 15 Questions with Answers</title>
     <meta name="description" content="Fifteen questions to ask in a system design review, with why each one matters and what a good answer looks like. Covers failures, retries, data, queues and ownership." />
     <link rel="canonical" href="https://sruja.ai/system-design-review-checklist/" />
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32" />
@@ -12,13 +12,28 @@
     <meta name="theme-color" content="#4F46E5" />
     <meta property="og:type" content="article" />
     <meta property="og:url" content="https://sruja.ai/system-design-review-checklist/" />
-    <meta property="og:title" content="System design review checklist: 15 questions to ask before you build" />
+    <meta property="og:title" content="System Design Review Checklist | 15 Questions with Answers" />
     <meta property="og:description" content="Fifteen questions to ask in a system design review, with why each one matters and what a good answer looks like. Covers failures, retries, data, queues and ownership." />
     <meta property="og:image" content="https://sruja.ai/og-image.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preload" href="/fonts/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/home.css" />
     <link rel="stylesheet" href="/article.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          { "@type": "Article", "headline": "System Design Review Checklist", "url": "https://sruja.ai/system-design-review-checklist/", "author": { "@type": "Organization", "name": "Sruja", "url": "https://sruja.ai/" } },
+          {
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+              { "@type": "ListItem", "position": 1, "name": "Sruja", "item": "https://sruja.ai/" },
+              { "@type": "ListItem", "position": 2, "name": "System Design Review Checklist", "item": "https://sruja.ai/system-design-review-checklist/" }
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
@@ -37,7 +52,7 @@
         <header>
           <h1>System design review checklist</h1>
           <p class="lead">
-            Fifteen questions to ask before you build. Each one says why it matters and what a good answer sounds like, so
+            Use these 15 system design review questions before you build. Each one says why it matters and what a good answer sounds like, so
             people who do not write code can follow the discussion too.
           </p>
           <div class="actions">
@@ -48,7 +63,7 @@
         <section aria-labelledby="use">
           <h2 id="use">How to use it</h2>
           <p>
-            Put a diagram in front of everyone. Go through each block and arrow and ask the questions that fit. Write down the
+            Start with your diagram or <a href="/architecture-review/">work through a sample architecture review</a>. Go through each block and arrow and ask the questions that fit. Write down the
             answer, or who will find out and by when. “We accept this risk” is a fine answer when someone has decided it.
           </p>
           <nav class="jump-nav" aria-label="Checklist sections">
@@ -88,6 +103,7 @@
               <h3>What happens when retries stack on retries?</h3>
               <p>If checkout tries three times and the order service also tries three times, one click can become nine payment attempts, all landing on something already struggling.</p>
               <p class="good"><b>A good answer:</b> only one level retries. The others return the error at once.</p>
+              <p><a href="/examples/checkout-retries/">See how retries multiply across three services</a>.</p>
             </li>
             <li value="5">
               <h3>What happens if the same request goes through twice?</h3>
@@ -107,7 +123,7 @@
             <ol>
             <li value="7">
               <h3>How do you get the data back after a mistake?</h3>
-              <p>Replicas copy bad changes too. A deleted table is gone from all of them at once.</p>
+              <p>Replicas copy bad changes too. A deletion can reach every copy. Even before it does, <a href="/cloud-architecture-diagram/">a standby can be missing recent writes</a>.</p>
               <p class="good"><b>A good answer:</b> backups run on a schedule, are kept for longer than it takes to notice a mistake, and someone has restored one.</p>
             </li>
             <li value="8">

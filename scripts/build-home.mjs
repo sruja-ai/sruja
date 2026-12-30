@@ -4,7 +4,7 @@
  */
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { renderGallery, renderLesson, renderSystem, systems } from './build-examples.mjs'
+import { renderGallery, renderGuides, renderLesson, renderSystem, systems } from './build-examples.mjs'
 
 const from = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url))
 const OUT = from('dist-home')
@@ -27,7 +27,7 @@ await Promise.all(SHARED_FILES.map((name) => cp(from(`public/${name}`), `${OUT}/
 
 // Publish the walkthroughs as static pages. Keep their URLs and sitemap entries together.
 const lessons = JSON.parse(await readFile(from('site/examples/lessons.json'), 'utf8'))
-const pages = new Map([['examples/', renderGallery(lessons)]])
+const pages = new Map([['examples/', renderGallery(lessons)], ...renderGuides(lessons)])
 for (const lesson of lessons) {
   const path = `examples/${lesson.slug}/`
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(lesson.slug) || pages.has(path)) {

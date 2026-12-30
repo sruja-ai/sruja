@@ -40,6 +40,25 @@ it('builds linked, indexable walkthroughs from the files available to the publis
     }
     await promisify(execFile)(process.execPath, ['scripts/build-home.mjs'], { cwd: root })
     const sitemap = await read('sitemap.xml')
+    const urls = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map(match => match[1])
+    expect(new Set(urls).size).toBe(urls.length)
+    for (const url of urls) {
+      const path = new URL(url).pathname.slice(1)
+      const html = await read(path.endsWith('.html') ? path : path + 'index.html')
+      expect(html).toContain(`rel="canonical" href="${url}"`)
+      expect(html).toContain('name="description"')
+      if (path.endsWith('.html')) continue
+      const json = html.match(/<script type="application\/ld\+json">([\s\S]+?)<\/script>/)[1]
+      const graph = JSON.parse(json)['@graph']
+      const types = graph.map(node => node['@type'])
+      if (!path) {
+        expect(types).toEqual(expect.arrayContaining(['SoftwareApplication', 'Organization', 'WebSite']))
+      } else {
+        const crumbs = graph.find(node => node['@type'] === 'BreadcrumbList')
+        expect(crumbs.itemListElement.at(-1).item).toBe(url)
+        if (path !== 'examples/') expect(types).toContain('Article')
+      }
+    }
     const gallery = await read('examples/index.html')
     const { systems } = await import('./build-examples.mjs')
     expect(gallery.match(/<iframe /g)).toHaveLength(1)
@@ -62,6 +81,16 @@ it('builds linked, indexable walkthroughs from the files available to the publis
       }
     }
     const home = await read('index.html')
+    const checklist = await read('system-design-review-checklist/index.html')
+    expect(checklist).toContain('href="/examples/checkout-retries/"')
+    for (const [path, slug] of [['architecture-review/', 'banking'], ['cloud-architecture-diagram/', 'multi-cloud']]) {
+      expect(urls).toContain('https://sruja.ai/' + path)
+      expect(home).toContain(`href="/${path}"`)
+      expect(checklist).toContain(`href="/${path}"`)
+      const guide = await read(path + 'index.html')
+      expect(guide).toContain(`src="https://app.sruja.ai/embed.html?example=learn-${slug}"`)
+      expect(guide).toContain(`href="https://app.sruja.ai/?example=learn-${slug}"`)
+    }
     expect(home).toContain('href="/examples/"')
     expect(home).toContain('href="https://app.sruja.ai/?example=shared-document&amp;review=1"')
     expect(home).not.toContain('checkout-incident')

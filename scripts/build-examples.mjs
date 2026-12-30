@@ -438,6 +438,20 @@ function renderPreviewSvg(lesson) {
     + `</svg>`
 }
 
+function structuredData(title, description, url, article) {
+  const crumbs = [['Sruja', SITE_ORIGIN + '/']]
+  const gallery = SITE_ORIGIN + GALLERY_PATH
+  if (url.startsWith(gallery) && url !== gallery) crumbs.push(['Architecture examples', gallery])
+  const headline = title.replace(/ \| Sruja$/, '')
+  crumbs.push([headline, url])
+  const graph = [{
+    '@type': 'BreadcrumbList',
+    itemListElement: crumbs.map(([name, item], index) => ({ '@type': 'ListItem', position: index + 1, name, item })),
+  }]
+  if (article) graph.push({ '@type': 'Article', headline, description, url, author: { '@type': 'Organization', name: 'Sruja', url: SITE_ORIGIN + '/' } })
+  return JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replaceAll('<', '\\u003c')
+}
+
 function renderDocument({ title, description, canonicalUrl, ogType, body }) {
   const safeTitle = escapeHtml(title)
   const safeDesc = escapeHtml(description)
@@ -448,6 +462,7 @@ function renderDocument({ title, description, canonicalUrl, ogType, body }) {
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>${safeTitle}</title>
+    <script type="application/ld+json">${structuredData(title, description, canonicalUrl, ogType === 'article')}</script>
     <meta name="description" content="${safeDesc}" />
     <link rel="canonical" href="${safeCanonical}" />
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32" />
@@ -697,7 +712,7 @@ export function renderLesson(rawLesson, rawLessons = []) {
     )
   }
 
-  const title = `${lesson.title} — Architecture Gallery | Sruja`
+  const title = `${lesson.pageTitle ?? lesson.title} | Sruja`
   const description = lesson.summary
 
   const body = `${renderHeader('lesson')}
@@ -878,4 +893,68 @@ export function renderSystem(system) {
       </div>
     </main>${renderFooter()}`
   return renderDocument({ title: `${title} architecture and failure scenarios | Sruja`, description: intro, canonicalUrl: SITE_ORIGIN + systemPath(system), ogType: 'article', body })
+}
+
+// Each guide uses the same drawing for playback and editing.
+const guides = [
+  {
+    path: 'architecture-review/',
+    slug: 'banking',
+    heading: 'Software architecture review',
+    description: 'Review a payment diagram in Sruja. Trace a lost receipt, check whether a retry can move money twice and write a test for the decision.',
+    question: 'The transfer went through, but the receipt never arrived. Is it safe to tap Send again?',
+    action: 'Review the transfer diagram',
+    sections: [
+      ['Trace one request', 'In this example the app calls the transfer T42. Follow that ID from the phone to the request log and the ledger. Pause when the ledger records the transfer. The bank knows it succeeded. The phone still has no answer.'],
+      ['Change one assumption', 'Imagine the phone assigns a fresh ID to each retry. The service sees a new request and could move the money twice. In the diagram the app sends T42 again, so the service can return the saved receipt.'],
+      ['Turn the decision into a test', 'Ask the payments team to drop the first reply after the ledger commits, then replay T42. Check for one transfer and the original receipt. Try a second time while the first request is still in progress. What should the caller see then?'],
+    ],
+    next: 'Use the <a href="/system-design-review-checklist/#retries">retry questions</a> on your own diagram or see <a href="/examples/checkout-retries/">how retries multiply across services</a>.',
+  },
+  {
+    path: 'cloud-architecture-diagram/',
+    slug: 'multi-cloud',
+    heading: 'Cloud backend architecture diagram',
+    description: 'Edit a cloud architecture diagram with a router, a primary database and a standby. Follow a write across two clouds and test what a failover could lose.',
+    question: 'A customer saves a new address just before Cloud A goes offline. Which address will Cloud B show?',
+    action: 'Edit the cloud diagram',
+    sections: [
+      ['Follow a write', 'The router sends the request to the app on Cloud A. Its database saves the address. A separate process copies the change to Cloud B. That gap between the two saves is replica lag.'],
+      ['Find the missing update', 'Suppose Cloud A confirms the address at 10:00:05. Cloud B has only received changes through 10:00:02. If traffic switches now, the customer may see the previous address even though the save succeeded.'],
+      ['Plan the switch', 'Mark who can stop writes on Cloud A, verify the last change on Cloud B and activate the standby. Decide how much missing data is acceptable. If the team cannot confirm the last write, should the app briefly show a read-only view?'],
+    ],
+    next: 'Compare this with <a href="/examples/hybrid-cloud/">a shop that keeps selling offline</a>, then use the <a href="/system-design-review-checklist/#data">data recovery questions</a> to review your design.',
+  },
+]
+
+export function renderGuides(lessons) {
+  return guides.map(({ path, slug, heading, description, question, action, sections, next }) => {
+    const lesson = lessons.find(item => item.slug === slug)
+    if (!lesson) throw new Error('Missing guide example: ' + slug)
+    const id = 'learn-' + slug
+    const body = `${renderHeader('guide')}
+    <main id="main" tabindex="-1">
+      <article class="ex-lesson">
+        <header class="ex-lesson__head">
+          <h1>${heading}</h1>
+          <p class="ex-lesson__question">${question}</p>
+          <div class="actions">
+            <a class="button" href="${APP_ORIGIN}/?example=${id}">${action}</a>
+            <a class="textlink" href="#steps">Read the steps</a>
+          </div>
+        </header>
+        ${player(id, lesson.title)}
+        <div class="ex-learn" id="steps">
+          ${sections.map(([title, copy]) => `<section class="ex-learn__block">
+            <h2>${title}</h2>
+            <p>${copy}</p>
+          </section>`).join('\n')}
+          <p>${next}</p>
+          <a class="textlink" href="${APP_ORIGIN}/">Draw or import your own system</a>
+        </div>
+      </article>
+    </main>
+${renderFooter()}`
+    return [path, renderDocument({ title: heading + ' | Sruja', description, canonicalUrl: SITE_ORIGIN + '/' + path, ogType: 'article', body })]
+  })
 }
