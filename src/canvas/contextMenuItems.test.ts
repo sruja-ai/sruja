@@ -50,7 +50,7 @@ describe('contextMenuItems', () => {
     expect(withInside.map((item) => item.label)).not.toContain('Start a diagram for it…')
     expect(withInside.map((item) => item.label)).not.toContain('Open “Ingestion, inside”')
     // A connection is no place for it.
-    expect(labels(contextMenuItems('edge', { ...none, connections: 1, opened: 'Ingestion, inside' }))).toEqual(['Delete'])
+    expect(labels(contextMenuItems('edge', { ...none, connections: 1, opened: 'Ingestion, inside' }))).toEqual(['Edit label', 'Swap direction', 'Delete'])
   })
 
   it('keeps Enter for writing in a note, where naming is writing', () => {
@@ -81,7 +81,8 @@ describe('contextMenuItems', () => {
   })
 
   it('offers only what makes sense for a connection', () => {
-    expect(labels(contextMenuItems('edge', { ...none, connections: 1 }))).toEqual(['Delete'])
+    expect(labels(contextMenuItems('edge', { ...none, connections: 1 }))).toEqual(['Edit label', 'Swap direction', 'Delete'])
+    expect(labels(contextMenuItems('edge', { ...none, connections: 1, hasManualRoute: true }))).toEqual(['Edit label', 'Swap direction', 'Reset route', 'Delete'])
   })
 })
 

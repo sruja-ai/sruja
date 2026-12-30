@@ -42,7 +42,8 @@ function readableWords(value: string): string {
   const lower = value.toLowerCase()
   let decoded = lower
   try {
-    decoded = decodeURIComponent(lower)
+    // Decoding can bring back uppercase letters (%43heckout is Checkout), so lowercase again.
+    decoded = decodeURIComponent(lower).toLowerCase()
   } catch {
     // A value that is not valid percent-encoding is matched as it is stored.
   }

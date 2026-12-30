@@ -1,8 +1,9 @@
 import { Ajv2020 } from 'ajv/dist/2020.js'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { changeInput, hostedInput } from '../../../src/io/hostedDraft.ts'
 import { nodeRegistry } from '../packs.ts'
 import { allowedRoots } from './paths.ts'
 import { handleMessage } from './server.ts'
@@ -47,6 +48,61 @@ describe('the contract a client discovers over MCP', () => {
     await rm(dir, { recursive: true, force: true })
   })
 
+  it('links a payment reroute to accepted base decisions on both routes and their enclosing group', async () => {
+    const path = 'payments.json'
+    const nodes = [
+      { id: 'team', type: 'group', name: 'Payments', props: {} },
+      ...['api', 'old', 'queue', 'other'].map(id => ({
+        id, name: id, type: id === 'queue' ? 'queue' : 'service', props: {}, ...(id === 'queue' && { parent: 'team' }),
+      })),
+    ]
+    const decisions = ['diagram', 'send', 'api', 'old', 'queue', 'team', 'other'].map(target => ({
+      id: 'd-' + target, target, status: 'accepted', statement: 'Private decision text', link: 'https://example.org/private',
+    }))
+    decisions.push({ ...decisions[0]!, id: 'expired', status: 'superseded' })
+    const original = JSON.stringify({ version: 1, nodes, edges: [{ id: 'send', from: 'api', to: 'old', props: {} }], decisions })
+    await writeFile(join(dir, path), original)
+    const opened = await callTool('review_open', { path }, context)
+    const revision = JSON.parse(opened.content[0]!.text).revision
+    const proposal = { version: 1, nodes, edges: [{ id: 'send', from: 'api', to: 'queue', props: {} }],
+      decisions: [{ ...decisions[0]!, id: 'invented' }] }
+    const result = await callTool('review_preview', { path, baseRevision: revision, proposal }, context)
+    const text = result.content[0]!.text
+    const data = JSON.parse(text)
+    expect(data).toMatchObject({ revision, applied: false })
+    expect(data.decisionContext).toEqual({
+      references: ['diagram', 'send', 'api', 'old', 'queue', 'team'].map(target => ({ id: 'd-' + target, target })),
+      omitted: 0,
+    })
+    expect(text).not.toMatch(/Private decision text|example.org|invented/)
+    const valid = new Ajv2020().compile(TOOLS.find(tool => tool.name === 'review_preview')!.outputSchema)
+    expect(valid(data)).toBe(true)
+    expect(await readFile(join(dir, path), 'utf8')).toBe(original)
+  })
+
+  it('bounds decision references for a block patch and counts omitted matches', async () => {
+    const path = 'many-decisions.json'
+    const decisions = Array.from({ length: 23 }, (_, index) => ({
+      id: 'd-' + index, target: 'svc', status: 'accepted', statement: 'Decision ' + index,
+    }))
+    await writeFile(join(dir, path), JSON.stringify({ ...source, decisions }))
+    const opened = await callTool('review_open', { path }, context)
+    const revision = JSON.parse(opened.content[0]!.text).revision
+    const result = await callTool('review_preview', { path, baseRevision: revision, proposal: patch }, context)
+    const data = JSON.parse(result.content[0]!.text)
+    expect(data.decisionContext?.omitted).toBe(3)
+    expect(data.decisionContext.references).toHaveLength(20)
+  })
+
+  it('explains queue-to-consumer arrows for local and hosted proposals', () => {
+    const local = TOOLS.find(tool => tool.name === 'draw_diagram')!.inputSchema
+    const direction = expect.stringMatching(/takes.*from is the queue and to is the consumer/)
+    for (const schema of [local, hostedInput]) {
+      expect(schema).toMatchObject({ properties: { connections: { description: direction } } })
+    }
+    expect(changeInput).toMatchObject({ properties: { addConnections: { description: direction } } })
+  })
+
   it('puts no schema combination at the root of an input, which the Claude API refuses, and with it every tool of the server', () => {
     for (const { name, inputSchema } of TOOLS) {
       expect(['oneOf', 'anyOf', 'allOf'].filter((keyword) => keyword in inputSchema), name).toEqual([])
@@ -58,7 +114,7 @@ describe('the contract a client discovers over MCP', () => {
     const request = { jsonrpc: '2.0', id: 1, method: 'tools/list' }
     const listed = await handleMessage(JSON.stringify(request), context)
     const tools: typeof TOOLS = JSON.parse(listed!).result.tools
-    expect(tools).toHaveLength(6)
+    expect(tools).toHaveLength(7)
     for (const tool of tools) {
       const validInput = ajv.compile(tool.inputSchema)
       const validOutput = ajv.compile(tool.outputSchema)
@@ -66,6 +122,7 @@ describe('the contract a client discovers over MCP', () => {
       expect(validOutput({})).toBe(false)
       const inputs = tool.name === 'review_preview'
         ? [source, patch].map((proposal) => ({ path, baseRevision, proposal }))
+        : tool.name === 'draw_diagram' ? [{ proposal: 'Receive orders', blocks: [{ id: 'svc', type: 'service', name: 'Orders' }], connections: [] }]
         : tool.name === 'review_diff' ? [{ beforePath: path, afterPath: path }]
         : tool.name === 'resource_compare' ? [{ mappingPath: 'map.json', inventoryPath: 'inventory.json', diagramPath: path }]
         : tool.name === 'system_context' ? [{ path }, { path, links: 'all' }] : [{ path }]

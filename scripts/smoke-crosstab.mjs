@@ -14,7 +14,7 @@
  * `SMOKE_BROWSER` names another (`npx playwright install chromium`).
  */
 import assert from 'node:assert/strict'
-import { openDiagrams } from './smoke-landing.mjs'
+import { addCanvasBlock as addBlock, openDiagrams } from './smoke-landing.mjs'
 import { execFile } from 'node:child_process'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -142,15 +142,6 @@ const seedOnce = ([key, tipsKey, saved]) => {
   if (localStorage.getItem(tipsKey) !== null) return
   localStorage.setItem(key, saved)
   localStorage.setItem(tipsKey, 'put away')
-}
-
-/** Adds one block of the named kind, by a click in the blocks panel — an edit the 400 ms save is to carry. */
-const addBlock = async (page, label) => {
-  await page.locator('#canvas-add-button').click()
-  const search = page.locator('#quick-add-search')
-  await search.waitFor()
-  await search.fill(label)
-  await page.locator('#quick-add-list [role="option"]').filter({ hasText: label }).first().click()
 }
 
 // The engine the run speaks, and the name of it that every line of the summary says.

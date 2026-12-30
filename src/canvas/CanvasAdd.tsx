@@ -15,9 +15,7 @@ const POPOVER_GAP = 8
 export const canvasAddRequests = new WeakSet<QuickAdd>()
 
 /**
- * A labelled Add button on the canvas while editing. Reuses QuickAdd with a blank query so every
- * available block type (including custom blocks) can be browsed, searched, placed at the visible
- * canvas center, or dragged onto the canvas.
+ * Start a named block at the visible canvas centre. The optional type picker also supports drag and drop.
  */
 export function CanvasAdd() {
   const flow = useReactFlow()
@@ -45,6 +43,7 @@ export function CanvasAdd() {
       x: rect ? rect.left : 16,
       y: rect ? rect.bottom + POPOVER_GAP : 64,
       query: '',
+      sketch: true,
       placeAt: centreOfView(flow),
       preferFrame: true,
     }

@@ -1,5 +1,111 @@
 # Changelog
 
+## [0.22.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.21.0...sruja-v0.22.0) (2026-12-30)
+
+
+### Features
+
+* **agents:** reference accepted architecture decisions in proposal previews ([#1306](https://github.com/sruja-ai/sruja/issues/1306)) ([beba532](https://github.com/sruja-ai/sruja/commit/beba532ea194db48ef31b74bd494a860ed698966))
+* **agents:** trace impact across explicitly linked systems in one file ([#1307](https://github.com/sruja-ai/sruja/issues/1307)) ([d36ebac](https://github.com/sruja-ai/sruja/commit/d36ebac08be9f381b1fdd4ede65237acb7b91349))
+* **site:** add architecture guides and show system context before playback ([#1309](https://github.com/sruja-ai/sruja/issues/1309)) ([a99a522](https://github.com/sruja-ai/sruja/commit/a99a5228c689ba1fe33048287478e9685782ea3c))
+
+## [0.21.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.20.0...sruja-v0.21.0) (2026-12-30)
+
+
+### Features
+
+* **editor:** ask AI beside the canvas and review architecture proposals ([#1291](https://github.com/sruja-ai/sruja/issues/1291)) ([05659e1](https://github.com/sruja-ai/sruja/commit/05659e1ab1f021349d443ac435a5d680bf62bb90))
+* **editor:** connect existing coding agents to architecture proposals and human review ([#1295](https://github.com/sruja-ai/sruja/issues/1295)) ([92bf5f4](https://github.com/sruja-ai/sruja/commit/92bf5f49182eae71e60b2567a5f9b79390d174cb))
+* **site:** link the Slack invite and LinkedIn page from the footer ([#1290](https://github.com/sruja-ai/sruja/issues/1290)) ([49f47f8](https://github.com/sruja-ai/sruja/commit/49f47f86d3a8b8b40fac719b0805761068fd4587))
+* **site:** show the Review panel, keep the CTA on mobile, and add proof signals ([#1293](https://github.com/sruja-ai/sruja/issues/1293)) ([ca8dd02](https://github.com/sruja-ai/sruja/commit/ca8dd029714d07966561c7628cf88890613e1980))
+
+
+### Bug Fixes
+
+* **editor:** prevent Ask AI from crowding the diagram header ([#1294](https://github.com/sruja-ai/sruja/issues/1294)) ([e580360](https://github.com/sruja-ai/sruja/commit/e580360272452671817995ea29eb64978db2a6d5))
+* **mcp:** explain queue-to-consumer direction in drawing tools ([#1284](https://github.com/sruja-ai/sruja/issues/1284)) ([0510035](https://github.com/sruja-ai/sruja/commit/0510035c50116d014e5e81ee63f55c0b27387bbc))
+* **mcp:** recover timed-out logins without a local launcher ([#1289](https://github.com/sruja-ai/sruja/issues/1289)) ([e254806](https://github.com/sruja-ai/sruja/commit/e254806bd8a16ad4e10b78c48ac472e3ac92dfc7))
+* **server:** refuse a limited request whose count lost to Firestore contention ([#1286](https://github.com/sruja-ai/sruja/issues/1286)) ([11d25d4](https://github.com/sruja-ai/sruja/commit/11d25d4ba51e83e71613fb2f014039fb297ddc7f)), refs [#995](https://github.com/sruja-ai/sruja/issues/995)
+* **server:** refuse an account's feedback, review, notice and access requests when the limiter cannot count ([#1287](https://github.com/sruja-ai/sruja/issues/1287)) ([0939efd](https://github.com/sruja-ai/sruja/commit/0939efdc7b83324a0ae211641b2f469977810b73)), refs [#995](https://github.com/sruja-ai/sruja/issues/995)
+
+## [0.20.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.19.1...sruja-v0.20.0) (2026-12-30)
+
+
+### Features
+
+* **canvas:** explain conflicting database access decisions on edges ([#1125](https://github.com/sruja-ai/sruja/issues/1125)) ([#1266](https://github.com/sruja-ai/sruja/issues/1266)) ([ecf0abc](https://github.com/sruja-ai/sruja/commit/ecf0abcfa00a66353650924072ba893fb14a2455))
+* **mcp:** connect coding agents to architecture context and human-reviewed drafts ([#1279](https://github.com/sruja-ai/sruja/issues/1279)) ([ad67fac](https://github.com/sruja-ai/sruja/commit/ad67facba7664e1c5522d168bd0c8f639ddb592a))
+* **palette:** announce how many blocks match a catalogue search ([#1276](https://github.com/sruja-ai/sruja/issues/1276)) ([ddf4cd5](https://github.com/sruja-ai/sruja/commit/ddf4cd57bebda47804a7cc066892601b19a7088f))
+* **site:** guide visitors through a first review in the browser ([#1273](https://github.com/sruja-ai/sruja/issues/1273)) ([59452da](https://github.com/sruja-ai/sruja/commit/59452da18460039b5902187c9ddf4013b9f38661))
+
+
+### Bug Fixes
+
+* **canvas:** put Add a block first on the empty canvas and make the sample one route ([#848](https://github.com/sruja-ai/sruja/issues/848)) ([a96ee69](https://github.com/sruja-ai/sruja/commit/a96ee697342a633a4b11563393bb2b0b611fda32))
+* **editor:** keep the More sheet compact with connector actions under Advanced tools ([#1280](https://github.com/sruja-ai/sruja/issues/1280)) ([2b3e711](https://github.com/sruja-ai/sruja/commit/2b3e7115e7f3c3e36a992d059bcc2042294de4f5))
+* **editor:** reduce wrapping in expanded More menu and verify link focus ([#1281](https://github.com/sruja-ai/sruja/issues/1281)) ([47ee6f5](https://github.com/sruja-ai/sruja/commit/47ee6f521cff35da8cca38b5a8a3fc815c30bfba))
+* **nav:** draw All systems like its neighbouring links so the Questions count is the one active cue ([eaf913b](https://github.com/sruja-ai/sruja/commit/eaf913b7341ee41edeb03c4d98253372443db406))
+* **review:** use singular diagram in Applied policy filter ([#1277](https://github.com/sruja-ai/sruja/issues/1277)) ([ec87183](https://github.com/sruja-ai/sruja/commit/ec87183af1cff7af4a3ad63f6dd9c74e3c99179f))
+
+## [0.19.1](https://github.com/sruja-ai/sruja/compare/sruja-v0.19.0...sruja-v0.19.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **cli:** ship the npm README and runnable checkout examples ([#1267](https://github.com/sruja-ai/sruja/issues/1267)) ([7021cc4](https://github.com/sruja-ai/sruja/commit/7021cc4aa767b97fc37e15fcffaf331366053100))
+
+## [0.19.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.18.0...sruja-v0.19.0) (2026-12-29)
+
+
+### Features
+
+* **ai:** add optional browser sign-in and diagram questions with OpenRouter ([#1256](https://github.com/sruja-ai/sruja/issues/1256)) ([8735942](https://github.com/sruja-ai/sruja/commit/87359421b822af301d61d042b236fcaacfbbf76d))
+* **canvas:** add draggable edges, 4-side ports, snap guides, and quick toolbar ([#1257](https://github.com/sruja-ai/sruja/issues/1257)) ([f4890a1](https://github.com/sruja-ai/sruja/commit/f4890a17ced18208d6d82ac21abdb1689b550430))
+* **cli:** support Node LTS and publish signed releases to npm with OIDC ([#1265](https://github.com/sruja-ai/sruja/issues/1265)) ([9e129d6](https://github.com/sruja-ai/sruja/commit/9e129d65cb3ba7a730b98c11d82e312d1954219a))
+* **decisions:** make an accepted database access decision checkable ([#1124](https://github.com/sruja-ai/sruja/issues/1124)) ([#1261](https://github.com/sruja-ai/sruja/issues/1261)) ([1593dec](https://github.com/sruja-ai/sruja/commit/1593dec43bed18e1f6faa5c43ad88c7d0a659b47))
+* **mcp:** connect agents to one approved diagram through browser sign-in ([#1255](https://github.com/sruja-ai/sruja/issues/1255)) ([efb3af3](https://github.com/sruja-ai/sruja/commit/efb3af3ea1b05362cead1a6600b0fa8c6fc5925a))
+
+
+### Bug Fixes
+
+* **canvas:** keep connection handles clear of block selection and drill-down targets ([#1264](https://github.com/sruja-ai/sruja/issues/1264)) ([91af94e](https://github.com/sruja-ai/sruja/commit/91af94e236395b5e5cd7e6bbab1a16d4b8ed5796))
+* **search:** match uppercase letters decoded from runbook URLs ([#1260](https://github.com/sruja-ai/sruja/issues/1260)) ([ca6ed6c](https://github.com/sruja-ai/sruja/commit/ca6ed6c0f69179ccbb57c760d9f96f6bd29ca146))
+* **ui:** keep More compact by folding optional AI into Advanced tools ([#1258](https://github.com/sruja-ai/sruja/issues/1258)) ([ebb40f5](https://github.com/sruja-ai/sruja/commit/ebb40f5550d149db94f51b0585303571088737f6))
+
+
+### Performance Improvements
+
+* **editor:** preload local tools selectively and cap cold downloads at 520 KB ([#1263](https://github.com/sruja-ai/sruja/issues/1263)) ([142b7cf](https://github.com/sruja-ai/sruja/commit/142b7cfd8adfbf3f810b81f6dcf7c1421b6b563b))
+
+## [0.18.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.17.1...sruja-v0.18.0) (2026-12-29)
+
+
+### Features
+
+* **canvas:** connect by asking which block; accept a drop anywhere on a block ([#1227](https://github.com/sruja-ai/sruja/issues/1227)) ([901b88d](https://github.com/sruja-ai/sruja/commit/901b88de7e5495136e662920bafc7e50498fa4a8))
+* **canvas:** inspect direct connections from a focused block ([#1215](https://github.com/sruja-ai/sruja/issues/1215)) ([4660a14](https://github.com/sruja-ai/sruja/commit/4660a14fde23655003a04725ccd7479eb37c1bf2))
+* **canvas:** name blocks before placing them and choose a type later ([#1250](https://github.com/sruja-ai/sruja/issues/1250)) ([c09b0ef](https://github.com/sruja-ai/sruja/commit/c09b0ef0a2f6a05f0173df507ff6b29e149bd453))
+* **model:** preview direct database access against an accepted decision ([#1214](https://github.com/sruja-ai/sruja/issues/1214)) ([bbe1ca3](https://github.com/sruja-ai/sruja/commit/bbe1ca363ef09a92db48df2d73891afc1c5e9218))
+* **share:** add people inline in Share and show who has access ([#1207](https://github.com/sruja-ai/sruja/issues/1207)) ([9a8d6e4](https://github.com/sruja-ai/sruja/commit/9a8d6e4fed717ea8854f7f5917c4d96fc8693e4a))
+
+
+### Bug Fixes
+
+* **a11y:** make QuickAdd results selectable without nested buttons ([#1226](https://github.com/sruja-ai/sruja/issues/1226)) ([b6826e4](https://github.com/sruja-ai/sruja/commit/b6826e48db38c9a40d110fc6956689e27d9dc969))
+* **canvas:** keep nested headers and band labels clear at low zoom ([#1205](https://github.com/sruja-ai/sruja/issues/1205)) ([32f84f4](https://github.com/sruja-ai/sruja/commit/32f84f40ba101105ef6d78cec52ce44a2b445297)), refs [#974](https://github.com/sruja-ai/sruja/issues/974)
+* **canvas:** make a drawing's first fit one move, with its top clear of the head of the canvas ([#1212](https://github.com/sruja-ai/sruja/issues/1212)) ([6002c64](https://github.com/sruja-ai/sruja/commit/6002c64a071e7e65123f2de177fdba7b39448713)), refs [#974](https://github.com/sruja-ai/sruja/issues/974)
+* **cli:** bundle locked dependencies and verify offline installs ([#1236](https://github.com/sruja-ai/sruja/issues/1236)) ([40691c3](https://github.com/sruja-ai/sruja/commit/40691c325f63147f16e6689028c31efb93fc0bc9))
+* **cli:** disclose unread project links in architecture context ([#1209](https://github.com/sruja-ai/sruja/issues/1209)) ([61df402](https://github.com/sruja-ai/sruja/commit/61df4027269fd0d90b8356a89ca3d2cb140f0f14)), refs [#1130](https://github.com/sruja-ai/sruja/issues/1130)
+* **history:** flag layout and comment changes in full timeline revisions ([#1210](https://github.com/sruja-ai/sruja/issues/1210)) ([ba2c6eb](https://github.com/sruja-ai/sruja/commit/ba2c6eb247da723dc8e62f6dcdf135208e2c5fcf))
+* **import:** skip empty normalized block names in Backstage matching ([#1235](https://github.com/sruja-ai/sruja/issues/1235)) ([4c853f4](https://github.com/sruja-ai/sruja/commit/4c853f44108baf0b18777713fbb31074981761b3))
+* **more:** call the theme section Theme rather than View ([61e0c54](https://github.com/sruja-ai/sruja/commit/61e0c54e06fba0db42ab657cf7bfba081df6faa8))
+* **player:** say "1 step" for a scenario with a single step ([#1237](https://github.com/sruja-ai/sruja/issues/1237)) ([5dabc4d](https://github.com/sruja-ai/sruja/commit/5dabc4df32e8296fc5646cb354660f9194ec7c55))
+* **review:** guide the first connection and label selected endpoints on phones ([#1252](https://github.com/sruja-ai/sruja/issues/1252)) ([473e65f](https://github.com/sruja-ai/sruja/commit/473e65f5eebe23658eebe80b00806cb42a8a3526))
+* **review:** reveal phone diagram jumps and clarify retry guidance ([#1253](https://github.com/sruja-ai/sruja/issues/1253)) ([d61e483](https://github.com/sruja-ai/sruja/commit/d61e483ff5668ab4b40b6cedc8a208bc9e74ac64))
+* **server:** bound the dependants query to live links ([#1242](https://github.com/sruja-ai/sruja/issues/1242)) ([e33abb3](https://github.com/sruja-ai/sruja/commit/e33abb3cc792a078b7c178e2d7bbbcb1993ec484))
+* **server:** bound Turnstile check with timeout and optional hostname match ([#1241](https://github.com/sruja-ai/sruja/issues/1241)) ([2585dcc](https://github.com/sruja-ai/sruja/commit/2585dcc1fc4e009cf5aa17d58e67bc0c56853a21))
+* **skill:** never report a successful MCP capability probe without running it ([#1243](https://github.com/sruja-ai/sruja/issues/1243)) ([e8f3fad](https://github.com/sruja-ai/sruja/commit/e8f3fad867d9b7410eddc4b900aba26a2a913d59))
+
 ## [0.17.1](https://github.com/sruja-ai/sruja/compare/sruja-v0.17.0...sruja-v0.17.1) (2026-12-28)
 
 

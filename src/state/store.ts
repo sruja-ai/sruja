@@ -76,13 +76,16 @@ export type DiagramState = BlocksSlice &
      * Adds a block and returns its id, so the canvas can select it. With `connectFrom`, a connection from that block comes in the
      * same step. A new note opens for writing at once.
      */
-    addBlock: (type: string, at: Point, connectFrom?: string) => string
-    addConnection: (from: string, to: string) => void
+    addBlock: (type: string, at: Point, connectFrom?: string, name?: string, connectLayout?: import('../model/types.ts').EdgeLayout) => string
+    /** Appends a connection and returns its id, so the canvas can light the new line up; nothing is appended when the two are already joined. */
+    addConnection: (from: string, to: string, initialLayout?: import('../model/types.ts').EdgeLayout) => string | undefined
     changeBlockType: (id: string, type: string) => void
     updateBlock: (id: string, patch: BlockPatch) => void
     updateConnection: (id: string, props: Props, removeProps?: readonly string[]) => void
     /** Changes which blocks a connection joins, how it is drawn, or its properties. */
     updateEdge: (id: string, patch: EdgePatch) => void
+    /** Sets or clears manual routing (anchors and/or waypoints) for one connection. */
+    setEdgeLayout: (id: string, entry: import('../model/types.ts').EdgeLayout | null) => void
     /** Sets a property on every block and connection named, in one undo step. */
     setProperties: (nodeIds: readonly string[], edgeIds: readonly string[], props: Props, removeProps?: readonly string[]) => void
     /** Removes what is named. What was inside a removed group is kept: it moves up one level. */
@@ -109,6 +112,8 @@ export type DiagramState = BlocksSlice &
     group: (ids: readonly string[]) => void
     /** Takes the groups named away and leaves their contents where they are, one level up. The selection is left as it is. */
     ungroup: (ids: readonly string[]) => void
+    /** Applies a synchronous undoable model transform. */
+    edit: (fn: (model: Model) => Model) => void
     /** Moves apart the blocks and groups that sit on top of each other. One undo step, and no change at all when none can move. */
     separate: () => void
     /** Switches a pack on or off. A pack is part of the diagram, so this is a change like any other: saved with it, and undoable. */
@@ -116,7 +121,7 @@ export type DiagramState = BlocksSlice &
     /** Swaps in another diagram, for example one that was uploaded. The old one stays undoable. */
     replace: (model: Model) => Promise<void>
     /** Only the snapshot reviewed can be changed, even if the diagram changed during validation. */
-    commitDraft: (base: Model, next: Model) => boolean
+    commitDraft: (base: Model, next: Model, persist?: () => void) => boolean
     /** Ensures packs listed by `model` are loaded before replacing the open diagram. */
     prepare: (model: Model) => Promise<void>
     /** Replaces the open diagram synchronously once its packs are ready. */
@@ -218,25 +223,27 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     ...createReviewSlice(core),
     ...createResourceMatchesSlice(core),
 
-    addBlock: (type, at, connectFrom) => {
+    addBlock: (type, at, connectFrom, name, connectLayout) => {
       const state = useDiagram.getState()
       const id = nextId(state.model, idPrefix(state.packs, type))
       change((model, packs) => {
-        const added = ops.addBlock(model, type, at, packs)
-        return banded(connectFrom ? ops.addConnection(added, connectFrom, id, packs) : added, id)
+        const added = ops.addBlock(model, type, at, packs, name?.trim() || undefined)
+        return banded(connectFrom ? ops.addConnection(added, connectFrom, id, packs, connectLayout) : added, id)
       })
       // A note arrives with nothing in it: it opens for writing, with the caret already in it.
       if (type === NOTE_TYPE) useUi.getState().setRenaming(id)
       return id
     },
-    addConnection: (from, to) => {
+    addConnection: (from, to, initialLayout) => {
       const state = useDiagram.getState()
       // Nothing that cannot be joined is joined, such as a note, and nothing is said: there is no such connection to make.
       if (!canJoin(state.model, from, to)) return
-      const next = ops.addConnection(state.model, from, to, state.packs)
+      // The id of what is appended is said, so the canvas can light the new line up for a moment.
+      const before = new Set(state.model.edges.map((edge) => edge.id))
+      const next = ops.addConnection(state.model, from, to, state.packs, initialLayout)
       if (next !== state.model) {
         commit(next)
-        return
+        return next.edges.find((edge) => !before.has(edge.id))?.id
       }
       // The two blocks are already joined just so. Say it, and show the connection that is there.
       const existing = state.model.edges.find((edge) => edge.from === from && edge.to === to)
@@ -249,6 +256,7 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     updateBlock: (id, patch) => change((model) => ops.updateBlock(model, id, patch)),
     updateConnection: (id, props, removeProps) => change((model) => ops.updateConnection(model, id, props, removeProps)),
     updateEdge: (id, patch) => change((model) => ops.updateEdge(model, id, patch)),
+    setEdgeLayout: (id, entry) => change((model) => ops.setEdgeLayout(model, id, entry)),
     setProperties: (nodeIds, edgeIds, props, removeProps) =>
       change((model) => updateConnections(updateBlocks(model, nodeIds, { props, removeProps }), edgeIds, props, removeProps)),
     removeElements: (nodeIds, edgeIds) => change((model) => ops.removeElements(model, nodeIds, edgeIds)),
@@ -307,13 +315,15 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
       commit(next)
       return { ok: true }
     },
-    commitDraft: (base, next) => {
+    commitDraft: (base, next, persist) => {
       if (useDiagram.getState().model !== base || useUi.getState().viewOnly || useUi.getState().staleTab) return false
       const issue = draftStructureProblem(base, next)
       if (issue) {
         useUi.getState().toast('error', issue)
         return false
       }
+      // A restore must reach the library after all guards, before it changes the canvas or Undo.
+      persist?.()
       commit(next)
       return true
     },
@@ -349,6 +359,7 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
       if (created) useUi.getState().select({ nodes: [created.id] })
     },
     ungroup: (ids) => change((model) => ungroup(model, ids)),
+    edit: (fn) => change(fn),
     separate: () => change((model) => separateOverlaps(model)),
     settleBlocks: (heights) => {
       let next = useDiagram.getState().model

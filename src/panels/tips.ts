@@ -1,30 +1,23 @@
+import type { Translate } from '../i18n/catalog.ts'
 import { putTipsAway } from '../io/tips.ts'
 import { noRoomForPanels } from '../state/layout.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
 
-/** The tips, each with a name and a few words. Short enough to be read at a glance, across the top of the canvas. */
-export const TIPS: readonly (readonly [name: string, said: string])[] = [
-  ['Add a block', 'Click one in the blocks panel, or drag it on.'],
-  ['Connect two', "Drag from the dot on a block's edge to the other block."],
-  ['Review', 'The tab on the right asks about the diagram.'],
-  ['See it go wrong', 'In Flows, play the scenario where something goes wrong.'],
-]
-
 /**
- * The tips as they are said now. The way to a block is said as it works: while the blocks panel is
- * put away (a window too narrow for it beside the canvas), typing is the way; in view-friendly
- * mode (a phone, by default) typing is put away too, and the tip names the switch to editing.
+ * The tips as they are said now, each with a name and a few words, in the language of the screen. Short enough to be read
+ * at a glance, across the top of the canvas. The way to a block is said as it works: while the blocks panel is put away (a
+ * window too narrow for it beside the canvas), typing is the way; in view-friendly mode (a phone, by default) typing is put
+ * away too, and the tip names the switch to editing.
  */
-export function tipsFor(paletteOpen: boolean, viewOnly = false): readonly (readonly [name: string, said: string])[] {
-  const add = TIPS[0]
-  if (add === undefined) return TIPS
-  const said = viewOnly
-    ? 'Press the pencil on the bar to edit the diagram, then add blocks.'
-    : paletteOpen
-      ? add[1]
-      : 'Type anywhere on the canvas to find one, or drag it on.'
-  return [[add[0], said] as const, ...TIPS.slice(1)]
+export function tipsFor(t: Translate, paletteOpen: boolean, viewOnly = false): readonly (readonly [name: string, said: string])[] {
+  const said = viewOnly ? t('tips.add.viewOnly') : paletteOpen ? t('tips.add') : t('tips.add.typing')
+  return [
+    [t('tips.add.name'), said],
+    [t('tips.connect.name'), t('tips.connect')],
+    [t('tips.review.name'), t('tips.review')],
+    [t('tips.flows.name'), t('tips.flows')],
+  ]
 }
 
 /** Puts the tips away for good in this browser, and off the canvas. */

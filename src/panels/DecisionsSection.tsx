@@ -1,10 +1,13 @@
-import { useMemo, useState } from 'react'
+import { Suspense, useMemo, useState } from 'react'
 import { BookmarkPlus } from 'lucide-react'
 import { decisionsAbout } from '../model/decisions.ts'
 import type { Decision, DecisionInput } from '../model/decisions.ts'
 import { safeHref } from '../model/about.ts'
 import { useDiagram } from '../state/store.ts'
+import { lazyPart } from './lazyPart.ts'
 import { FormSection, TextField, TextAreaField } from './fields.tsx'
+
+const DecisionBinding = lazyPart(() => import('./DecisionBinding.tsx').then((part) => ({ default: part.DecisionBinding })))
 
 /*
  * The decisions kept beside what they are about (roadmap #172): one sentence, or a link to the ADR
@@ -34,6 +37,7 @@ export function DecisionsSection({ target }: { target: string }) {
 
   return (
     <FormSection title="Decisions">
+      <div id="decision-return" />
       {decisions.length === 0 && <p className="decisions__empty">Nothing decided here yet.</p>}
       <ul className="decisions">
         {decisions.map((decision) => (
@@ -91,6 +95,9 @@ function DecisionRow({ decision, onSupersede, superseding }: { decision: Decisio
           Supersede this
         </button>
       )}
+      <Suspense fallback={null}>
+        <DecisionBinding decision={decision} />
+      </Suspense>
     </li>
   )
 }

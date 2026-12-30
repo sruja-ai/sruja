@@ -98,23 +98,39 @@ export async function checkKeyboardReview(browser, url) {
       await page.locator('#tab-review:focus').waitFor()
 
       await page.goto(url)
+      // The first action is always enabled; the sample's button waits for the bundled samples, and the walk tabs on to it.
       await page.locator('.canvas-empty__actions button:first-child:enabled').waitFor()
+      await page.locator('.canvas-empty__sample-actions button:not([disabled])').last().waitFor()
+      await button('Take the walkthrough').waitFor()
       await press(tab)
+      await reach(button('Skip to canvas'), 'skip navigation', 0)
       await press('Enter')
-      await page.locator('.canvas-empty__actions button:focus').waitFor()
-      await reach(button('Try a review'), 'Try a review', 0)
-      await press(tab)
-      await reach(button('Describe your system'), 'Describe your system', 0)
-      await press(tab)
+      await page.locator('#empty-add-block:focus').waitFor()
       await reach(page.locator('#empty-add-block'), 'Add a block', 0)
       await press('Enter')
-      await page.locator('#quick-add-search:focus').waitFor()
+      await page.locator('#quick-add-name:focus').waitFor()
       await press('Escape')
       await page.locator('#empty-add-block:focus').waitFor()
+      // Starting a diagram of your own puts the walkthrough's offer away for good, so its button leaves the sample route,
+      // and the caption above the unguided sample no longer promises a guided one.
+      assert.equal(await button('Take the walkthrough').count(), 0)
+      const caption = await page.locator('.canvas-empty__sample-caption').innerText()
+      assert(!caption.includes('New to Sruja?'), `${width}px: the caption still offers the walkthrough: ${caption}`)
+      assert(caption.includes('Orders example'), `${width}px: the caption no longer names the sample: ${caption}`)
+      await press(tab)
+      await reach(button('Describe your system'), 'Describe your system', 0)
+      await press(tab)
+      await reach(page.locator('#empty-import'), 'Import existing system', 0)
+      await press(tab)
+      await reach(button('Orders example'), 'Orders example', 0)
+      await press('Shift+' + tab)
+      await reach(page.locator('#empty-import'), 'Import existing system', 0)
       await press('Shift+' + tab)
       await reach(button('Describe your system'), 'Describe your system', 0)
       await press('Shift+' + tab)
-      await reach(button('Try a review'), 'Try a review', 0)
+      await reach(page.locator('#empty-add-block'), 'Add a block', 0)
+      for (let step = 0; step < 3; step++) await press(tab)
+      await reach(button('Orders example'), 'Orders example', 0)
       await press('Enter')
       if (width < 600) {
         // The overview is shown first on a phone (#932), and its page takes the focus; the drawing is one switch away.
@@ -153,7 +169,7 @@ export async function checkKeyboardReview(browser, url) {
       // panel where the bar stands: every control that comes back into view on the way is brought to the panel's top, and
       // must be shown there, not under the bar (WCAG 2.2 2.4.11). The walk ends on the bar's own button, the form's first stop.
       // Its last control is the end of the way down: one more Tab leaves the panel, and WebKit scrolls to a control only after it has the focus.
-      const last = button('Delete connection')
+      const last = page.locator('#inspector-panel').getByRole('button', { name: 'Delete connection', exact: true })
       for (let tabs = 0; tabs < 40 && !(await last.evaluate(el => el === document.activeElement)); tabs++) await press(tab)
       assert(await last.evaluate(el => el === document.activeElement), `${width}px: Tab did not reach the panel's last control`)
       await focusedAndShown().catch(() => assert.fail(`${width}px: the panel's last control is off show`))

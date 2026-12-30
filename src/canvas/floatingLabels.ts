@@ -145,10 +145,17 @@ function readBlockName(block: HTMLElement): string {
     : (nameEl.textContent ?? '')).trim()
 }
 
+export type FloatingLabelEdge = {
+  id?: string
+  source: string
+  target: string
+}
+
 export type FloatingLabelState = {
   detail: 'full' | 'low'
   hoveredId: string | null
   keyFocusId: string | null
+  edges?: readonly FloatingLabelEdge[]
 }
 
 /**
@@ -169,6 +176,7 @@ export function syncFloatingLabels(
   const bounds = { w: surfaceRect.width, h: surfaceRect.height }
   const blockFocused = surface.hasAttribute('data-block-focus')
   const candidateNodes = new Set<HTMLElement>()
+  const edgeEndpointIds = new Set<string>()
 
   for (const el of surface.querySelectorAll<HTMLElement>('.react-flow__node.selected')) {
     candidateNodes.add(el)
@@ -176,6 +184,24 @@ export function syncFloatingLabels(
   if (blockFocused) {
     for (const el of surface.querySelectorAll<HTMLElement>('.react-flow__node.is-focus-neighbour')) {
       candidateNodes.add(el)
+    }
+  }
+  // When a single connection is selected (such as a review jump to a call), keep its hidden-name
+  // endpoint blocks labelled so the highlighted arrow does not connect anonymous icons.
+  if (state.edges) {
+    const selectedEdges = surface.querySelectorAll<HTMLElement | SVGElement>('.react-flow__edge.selected[data-id]')
+    if (selectedEdges.length === 1) {
+      const edgeId = selectedEdges[0]?.getAttribute('data-id')
+      const match = edgeId ? state.edges.find((edge) => edge.id === edgeId) : undefined
+      if (match) {
+        for (const nodeId of [match.source, match.target]) {
+          const el = surface.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(nodeId)}"]`)
+          if (el) {
+            candidateNodes.add(el)
+            edgeEndpointIds.add(nodeId)
+          }
+        }
+      }
     }
   }
   for (const id of [state.hoveredId, state.keyFocusId]) {
@@ -242,7 +268,7 @@ export function syncFloatingLabels(
       rect,
       labelW,
       labelH,
-      primary: nodeEl.classList.contains('selected') || id === state.hoveredId || id === state.keyFocusId,
+      primary: nodeEl.classList.contains('selected') || edgeEndpointIds.has(id) || id === state.hoveredId || id === state.keyFocusId,
     })
   }
 
@@ -279,7 +305,7 @@ function blockIdFromTarget(target: EventTarget | null): string | null {
 export function createLowZoomController(
   surface: HTMLElement,
   overlay: HTMLElement,
-  getEdges: () => readonly { source: string; target: string }[],
+  getEdges: () => readonly FloatingLabelEdge[],
 ) {
   let detail: 'full' | 'low' = 'full'
   let bucket = -1
@@ -296,7 +322,7 @@ export function createLowZoomController(
     return counts
   }
 
-  const sync = () => syncFloatingLabels(surface, overlay, { detail, hoveredId, keyFocusId })
+  const sync = () => syncFloatingLabels(surface, overlay, { detail, hoveredId, keyFocusId, edges: getEdges() })
 
   const onPointerOver = (event: PointerEvent) => {
     if (event.pointerType === 'touch') return

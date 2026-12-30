@@ -83,6 +83,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
+      - name: Test fork CI approval policy
+        run: python3 -B -m unittest discover -s .github/scripts
       - name: Keep released examples append-only
         if: github.event_name == 'pull_request'
         # The checkout is GitHub's test merge. Its first parent is the actual base, even when
@@ -95,6 +97,10 @@ jobs:
           cache: npm
       - if: env.DOCS_ONLY != 'true'
         run: npm ci --prefer-offline --no-audit --no-fund
+      - name: Evaluate Sruja architecture (advisory)
+        if: github.event_name == 'pull_request' && env.DOCS_ONLY != 'true'
+        continue-on-error: true
+        run: node scripts/architecture-evaluation.mjs
       # The check type-checks the share service too, so its dependencies are installed here: the
       # server job installs them again for its own emulator run.
       - if: env.DOCS_ONLY != 'true'
@@ -138,15 +144,16 @@ jobs:
         run: |
           python3 scripts/mcp-example.py
           npm run build:cli
-          sandbox=$(mktemp -d)
-          archive=$(npm pack ./dist-cli --silent --pack-destination "$sandbox")
-          npm install --prefix "$sandbox" --ignore-scripts --no-audit --no-fund "$sandbox/$archive"
-          "$sandbox/node_modules/.bin/sruja" check examples/code-hosting-ci.json
-          python3 scripts/mcp-example.py "$sandbox/node_modules/.bin/sruja"
-          skill="$sandbox/node_modules/@sruja/cli/skills/sruja"
-          cmp skills/sruja/SKILL.md "$skill/SKILL.md"
-          node "$skill/scripts/capabilities.mjs" --allow examples --require review_open --require review_preview --bin "$sandbox/node_modules/.bin/sruja" > "$sandbox/probe.json"
-          node -e 'const probe = require(process.argv[1]); require("node:assert/strict").equal(probe.ok, true)' "$sandbox/probe.json"
+          mkdir -p "$RUNNER_TEMP/cli"
+          archive=$(npm pack ./dist-cli --silent --pack-destination "$RUNNER_TEMP/cli")
+          node scripts/smoke-cli-package.mjs "$RUNNER_TEMP/cli/$archive"
+      - if: env.DOCS_ONLY != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli-package
+          path: ${{ runner.temp }}/cli/*.tgz
+          if-no-files-found: error
+          retention-days: 1
       # Main runs can be superseded before they publish sizes. Build the test merge's
       # first parent with identical site settings, without repeating checks or tests.
       - if: env.DOCS_ONLY != 'true' && github.event_name == 'pull_request'
@@ -164,6 +171,11 @@ jobs:
           echo "BUDGET_BASELINE=$base/dist" >> "$GITHUB_ENV"
       - if: env.DOCS_ONLY != 'true'
         run: npm run budget
+      # Use Chrome already installed on the Ubuntu runner for this one cold navigation.
+      - if: env.DOCS_ONLY != 'true'
+        run: npm run budget:editor
+        env:
+          BUDGET_BROWSER: chrome
       - if: env.DOCS_ONLY != 'true' && github.event_name == 'pull_request'
         name: Check startup size with team features enabled
         env: *site-build
@@ -174,6 +186,7 @@ jobs:
           (cd "$base" && node_modules/.bin/vite build --logLevel error --outDir dist-team)
           node_modules/.bin/vite build --logLevel error --outDir "$out"
           BUDGET_BASELINE="$base/dist-team" node scripts/bundle-budget.mjs "$out"
+          BUDGET_BROWSER=chrome node scripts/editor-budget.mjs "$out"
       # Each scope must reach 80% aggregate branch coverage (issue #322, OpenSSF). The coverage
       # artifact keeps both JSON summaries. The service's emulator-gated suites skip themselves
       # here because this job runs no emulator, so those branches count as untouched.
@@ -447,15 +460,20 @@ jobs:
           PROJECT: ${{ vars.GCP_PROJECT_ID }}
         run: '"$RUNNER_TEMP/firebase" deploy --only hosting --project "$PROJECT" --non-interactive --message "$GITHUB_SHA"'
 
+  verify-cli:
+    needs: [check, scope]
+    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.scope.result != 'success' || needs.scope.outputs.range == '') }}
+    uses: ./.github/workflows/verify-cli.yml
+
   release:
-    needs: [check, server, chromium]
+    needs: [check, server, chromium, verify-cli]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    environment: release-please
     permissions:
-      contents: write
-      pull-requests: write
       actions: write # Start release-cli.yml on the new tag.
+      id-token: write # Exchange GitHub Actions OIDC token for the Release Please App token.
     steps:
       # Release Please reads the branch from GitHub, not from this run's commit, so a newer merge
       # could be released by an older run whose checks did not cover it. Release only while the
@@ -470,10 +488,23 @@ jobs:
             echo "::notice::main moved to $tip; this run leaves the release to the newer one"
             echo "current=false" >> "$GITHUB_OUTPUT"
           fi
+      # Mint a short-lived App token via OIDC (no stored private key) so Release Please PRs
+      # trigger pull_request checks without hitting the GITHUB_TOKEN approval gate.
+      - id: app-token
+        if: steps.tip.outputs.current == 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.RELEASE_PLEASE_APP_CLIENT_ID }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
       - id: release
         uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         if: steps.tip.outputs.current == 'true'
-      # A release made with the workflow token does not trigger other workflows, so start this one by name.
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+      # Keep release-cli.yml dispatch explicit on the workflow token so the App stays scoped
+      # to contents and pull requests only.
       - name: Build and sign the CLI package for the new release
         if: steps.release.outputs.release_created == 'true'
         env:

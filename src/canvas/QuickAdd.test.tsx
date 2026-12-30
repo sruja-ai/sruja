@@ -3,6 +3,7 @@ import { jsxDEV } from 'react/jsx-dev-runtime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PackManifest } from '../packs/types.ts'
 import { core } from '../packs/core/manifest.ts'
+import { NOTE_TYPE } from '../model/notes.ts'
 import { installCatalog } from '../i18n/catalog.ts'
 import { useLocale } from '../i18n/localeStore.ts'
 import { esMessages } from '../i18n/messages.es.ts'
@@ -18,6 +19,14 @@ const focusMock = vi.hoisted(() => ({
   showAdded: vi.fn(),
 }))
 
+// Synchronous server rendering exercises the loaded catalogue.
+vi.mock('../panels/lazyPart.ts', async () => {
+  const { Palette } = await import('../panels/Palette.tsx')
+  return { lazyPart: () => Palette }
+})
+vi.mock('../panels/TypeHints.tsx', async () => ({
+  TypeHints: (await import('../panels/TypeSuggestions.tsx')).TypeSuggestions,
+}))
 vi.mock('react/jsx-dev-runtime', { spy: true })
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 vi.mock('react', async (original) => {
@@ -95,21 +104,42 @@ function findInput(calls: readonly MockElement[]) {
   }
 }
 
+function nameInput() {
+  const input = renderQuickAdd().calls.find(call => call.tag === 'input' && call.props.id === 'quick-add-name')
+  if (!input) throw new Error('Missing name field')
+  return input.props as {
+    value: string
+    onChange: (event: { target: { value: string } }) => void
+    onKeyDown: (event: { key: string; nativeEvent: { isComposing: boolean }; preventDefault: () => void }) => void
+  }
+}
+
+function confirmName(value: string, isComposing = false) {
+  nameInput().onChange({ target: { value } })
+  nameInput().onKeyDown({ key: 'Enter', nativeEvent: { isComposing }, preventDefault: vi.fn() })
+}
+
 function findOptions(calls: readonly MockElement[]) {
   return calls.filter((call) => call.tag === 'li' && call.props.role === 'option').map((call) => call.props as {
     id: string
     draggable: boolean
+    onClick: () => void
+    onPointerMove: (event: { clientX: number; clientY: number }) => void
     'aria-selected': boolean
     onDragStart: (event: { preventDefault: () => void; dataTransfer: { setData: (t: string, v: string) => void; effectAllowed: string } }) => void
     onDragEnd: (event: { dataTransfer: { dropEffect: string } }) => void
   })
 }
 
-function findButtons(calls: readonly MockElement[]) {
-  return calls.filter((call) => call.tag === 'button').map((call) => call.props as { onClick: () => void; title?: string })
+function pressList(calls: readonly MockElement[]) {
+  const preventDefault = vi.fn()
+  const list = calls.find((call) => call.tag === 'ul' && call.props.id === 'quick-add-list')
+  ;(list!.props as { onMouseDown: (event: { preventDefault: () => void }) => void }).onMouseDown({ preventDefault })
+  return preventDefault
 }
 
 describe('QuickAdd', () => {
+  const searchFocus = vi.fn()
   const addButtonFocus = vi.fn()
   const canvasFocus = vi.fn()
   const emptyButtonFocus = vi.fn()
@@ -120,6 +150,7 @@ describe('QuickAdd', () => {
     slots.current = hookSlots()
     addButtonFocus.mockClear()
     canvasFocus.mockClear()
+    searchFocus.mockClear()
     emptyButtonFocus.mockClear()
     focusMock.showAdded.mockClear()
     listeners.clear()
@@ -140,6 +171,7 @@ describe('QuickAdd', () => {
       removeEventListener: (type: string) => listeners.delete(type),
       getElementById: (id: string) => {
         if (id === CANVAS_ADD_BUTTON_ID) return { focus: addButtonFocus }
+        if (id === 'quick-add-search') return { focus: searchFocus }
         if (id === 'empty-add-block') return { focus: emptyButtonFocus }
         return null
       },
@@ -166,6 +198,101 @@ describe('QuickAdd', () => {
     vi.unstubAllGlobals()
   })
 
+  it('commits a named sketch and its incoming line together, even for a name that matches a type', () => {
+    useUi.setState({ quickAdd: { x: 40, y: 40, query: 'D', sketch: true, connectFrom: 'api' } })
+    expect(nameInput().value).toBe('D')
+    confirmName('   ')
+    confirmName('Database', true)
+    expect(useDiagram.getState().model.nodes).toHaveLength(1)
+    confirmName(' Database ')
+    const saved = useDiagram.getState().model
+    const added = saved.nodes.at(-1)!
+    expect(added).toMatchObject({ type: 'unclassified', name: 'Database' })
+    expect(saved.edges).toMatchObject([{ from: 'api', to: added.id }])
+    useDiagram.getState().undo()
+    expect(useDiagram.getState().model.nodes).toHaveLength(1)
+    expect(useDiagram.getState().model.edges).toHaveLength(0)
+    useDiagram.getState().redo()
+    expect(useDiagram.getState().model).toEqual(saved)
+    useDiagram.getState().changeBlockType(added.id, 'database')
+    expect(useDiagram.getState().model.nodes.at(-1)).toMatchObject({ id: added.id, type: 'database', name: 'Database' })
+    expect(useDiagram.getState().model.edges).toEqual(saved.edges)
+    useDiagram.getState().undo()
+    expect(useDiagram.getState().model).toEqual(saved)
+  })
+
+  it('offers one matching type, waits for acceptance and keeps the choice through renaming', () => {
+    useUi.setState({ quickAdd: { x: 40, y: 40, query: 'Orders', sketch: true, connectFrom: 'api' } })
+    const suggestion = () => renderQuickAdd().calls.find(call => call.props.id === 'quick-add-suggestion')
+    expect(suggestion()).toBeUndefined()
+    nameInput().onChange({ target: { value: 'Orders API' } })
+    expect(suggestion()?.props.children).toBe('Use Service')
+    nameInput().onChange({ target: { value: 'Orders DB' } })
+    expect(suggestion()?.props.children).toBe('Use Database')
+    ;(suggestion()!.props.onClick as () => void)()
+    expect(nameInput().value).toBe('Orders DB')
+    expect(useDiagram.getState().model.nodes).toHaveLength(1)
+    nameInput().onChange({ target: { value: 'Orders Queue' } })
+    expect(suggestion()).toBeUndefined()
+    confirmName('Orders Queue')
+    const saved = useDiagram.getState().model
+    expect(saved.nodes.at(-1)).toMatchObject({ name: 'Orders Queue', type: 'database' })
+    expect(saved.edges).toMatchObject([{ from: 'api', to: saved.nodes.at(-1)!.id }])
+    useDiagram.getState().undo()
+    expect(useDiagram.getState().model.nodes).toHaveLength(1)
+  })
+
+  it('does not override a type already chosen by dropping a block', () => {
+    useUi.setState({ quickAdd: { x: 0, y: 0, query: 'Orders DB', sketch: true, placeAt: { x: 200, y: 100 }, droppedType: 'queue' } })
+    expect(renderQuickAdd().html).not.toContain('quick-add-suggestion')
+    confirmName('Orders DB')
+    expect(useDiagram.getState().model.nodes.at(-1)).toMatchObject({ name: 'Orders DB', type: 'queue' })
+  })
+
+  it('keeps weak and ambiguous matches quiet and honours custom labels', () => {
+    useUi.setState({ quickAdd: { x: 0, y: 0, query: 'Storefront', sketch: true, placeAt: { x: 200, y: 100 } } })
+    expect(renderQuickAdd().html).not.toContain('quick-add-suggestion')
+    nameInput().onChange({ target: { value: 'Redis' } })
+    expect(renderQuickAdd().html).not.toContain('quick-add-suggestion')
+    nameInput().onChange({ target: { value: 'Billing ledger' } })
+    expect(renderQuickAdd().html).toContain('Use Billing ledger')
+  })
+
+  it('filters out suggestions that the active packs cannot create', () => {
+    useDiagram.setState({ packs: [customPack] })
+    useUi.setState({ quickAdd: { x: 0, y: 0, query: 'Orders DB', sketch: true, placeAt: { x: 200, y: 100 } } })
+    expect(renderQuickAdd().html).not.toContain('quick-add-suggestion')
+  })
+
+  it('preserves a name through type selection and never saves a generated name', () => {
+    useUi.setState({ quickAdd: { x: 40, y: 40, query: 'Orders', sketch: true, placeAt: { x: 200, y: 100 } } })
+    const button = renderQuickAdd().calls.find(call => call.props.id === 'quick-add-types')!
+    ;(button.props.onClick as () => void)()
+    findInput(renderQuickAdd().calls).onChange({ target: { value: 'database' } })
+    findInput(renderQuickAdd().calls).onKeyDown({ key: 'Enter', preventDefault: vi.fn() })
+    expect(nameInput().value).toBe('Orders')
+    expect(useDiagram.getState().model.nodes).toHaveLength(1)
+    confirmName('Orders')
+    expect(useDiagram.getState().model.nodes.at(-1)).toMatchObject({ name: 'Orders', type: 'database' })
+  })
+
+  it('keeps a name when backing out of the catalogue opened after slash and when choosing a note', () => {
+    useUi.setState({ quickAdd: { x: 40, y: 40, query: '', placeAt: { x: 400, y: 100 } } })
+    findInput(renderQuickAdd().calls).onKeyDown({ key: 'Enter', preventDefault: vi.fn() })
+    nameInput().onChange({ target: { value: 'Consider retries' } })
+    const browse = () => {
+      const button = renderQuickAdd().calls.find(call => call.props.id === 'quick-add-types')!
+      ;(button.props.onClick as () => void)()
+    }
+    browse()
+    findInput(renderQuickAdd().calls).onKeyDown({ key: 'Escape', preventDefault: vi.fn() })
+    expect(nameInput().value).toBe('Consider retries')
+    browse()
+    findInput(renderQuickAdd().calls).onChange({ target: { value: 'note' } })
+    findInput(renderQuickAdd().calls).onKeyDown({ key: 'Enter', preventDefault: vi.fn() })
+    expect(useDiagram.getState().model.nodes.at(-1)).toMatchObject({ name: 'Consider retries', type: NOTE_TYPE })
+  })
+
   it('shows the full catalogue including custom blocks on blank search and filters by query', () => {
     const request: QuickAddRequest = { x: 16, y: 64, query: '', placeAt: { x: 300, y: 200 } }
     canvasAddRequests.add(request)
@@ -175,6 +302,7 @@ describe('QuickAdd', () => {
     const options = findOptions(first.calls)
     const expectedCount = (core.palette?.filter((e) => !e.baseOnly).length ?? 0) + 1
     expect(options).toHaveLength(expectedCount)
+    expect(first.html.split('role="listbox"')[1]?.split('</ul>')[0]).not.toContain('<button')
     expect(first.html).toContain('Billing ledger')
     expect(first.html).toContain('Custom')
 
@@ -205,6 +333,8 @@ describe('QuickAdd', () => {
     expect(findInput(view.calls)['aria-activedescendant']).toBe('quick-add-option-0')
 
     findInput(view.calls).onKeyDown({ key: 'Enter', preventDefault: vi.fn() })
+    expect(useDiagram.getState().model.nodes.length).toBe(1)
+    confirmName('Orders')
     expect(useDiagram.getState().model.nodes.length).toBe(2)
     expect(focusMock.showAdded).toHaveBeenCalledOnce()
     expect(useUi.getState().quickAdd).toBeNull()
@@ -259,7 +389,9 @@ describe('QuickAdd', () => {
     const emptyView = renderQuickAdd()
     expect(useUi.getState().quickAdd).toBe(emptyReq)
 
-    findButtons(emptyView.calls)[0]!.onClick()
+    findOptions(emptyView.calls)[0]!.onClick()
+    expect(useUi.getState().viewOnly).toBe(true)
+    confirmName('Orders')
     expect(useUi.getState().viewOnly).toBe(false)
     expect(useDiagram.getState().model.nodes.length).toBe(2)
   })
@@ -298,8 +430,9 @@ describe('QuickAdd', () => {
     option.onDragEnd({ dataTransfer })
     expect(useUi.getState().dragging).toBeNull()
     expect(useUi.getState().quickAdd).toBeNull()
+    expect(searchFocus).not.toHaveBeenCalled()
 
-    // Cancelled drag leaves QuickAdd open.
+    // Cancelled drag leaves QuickAdd open, with the keys back in its search box.
     slots.current = hookSlots()
     frames.length = 0
     useUi.setState({ quickAdd: request, dragging: null })
@@ -309,6 +442,9 @@ describe('QuickAdd', () => {
     cancelOption.onDragEnd({ dataTransfer: { dropEffect: 'none' } })
     expect(useUi.getState().dragging).toBeNull()
     expect(useUi.getState().quickAdd).toBe(request)
+    expect(searchFocus).toHaveBeenCalledOnce()
+    // The browser starts a drag only when the press keeps its default.
+    expect(pressList(cancelView.calls)).not.toHaveBeenCalled()
 
     // Connected quick-add keeps drag disabled so connections are not silently lost.
     slots.current = hookSlots()
@@ -316,6 +452,20 @@ describe('QuickAdd', () => {
     const connected = renderQuickAdd()
     expect(findOptions(connected.calls)[0]?.draggable).toBe(false)
     expect(connected.html).toContain('Joined from')
+  })
+
+  it('changes the active option when the pointer moves, not when the list scrolls under it', () => {
+    useUi.setState({ quickAdd: { x: 16, y: 64, query: '', placeAt: { x: 300, y: 200 } } })
+    const activeId = () => findInput(renderQuickAdd().calls)['aria-activedescendant']
+    const moveOver = (index: number, clientY: number) => findOptions(renderQuickAdd().calls)[index]!.onPointerMove({ clientX: 40, clientY })
+
+    moveOver(2, 100)
+    expect(activeId()).toBe('quick-add-option-0')
+    moveOver(2, 101)
+    expect(activeId()).toBe('quick-add-option-2')
+    findInput(renderQuickAdd().calls).onKeyDown({ key: 'ArrowDown', preventDefault: vi.fn() })
+    moveOver(5, 101)
+    expect(activeId()).toBe('quick-add-option-3')
   })
 
   it('speaks Spanish when the language is, and keeps the blocks it lists as written', () => {
@@ -380,5 +530,113 @@ describe('QuickAdd', () => {
     expect(useUi.getState().quickAdd).toBeNull()
     expect(addButtonFocus).toHaveBeenCalledOnce()
     expect(canvasAddRequests.has(request)).toBe(false)
+  })
+  describe('the blocks the dot offers to join', () => {
+    afterEach(() => {
+      // The light on the connection just made outlives a test, and the ui store here is the file's own.
+      useUi.setState({ flashEdge: null })
+    })
+
+    /** The dot's box: opened from `api`, with whatever drawing the test seeds. */
+    const askedFrom = (seed = model([node('api', 'service'), node('db', 'database')])) => {
+      useDiagram.setState({ model: seed })
+      const request: QuickAddRequest = { x: 16, y: 64, query: '', connectFrom: 'api', askExisting: true }
+      useUi.setState({ quickAdd: request })
+      return renderQuickAdd()
+    }
+
+    it('lists the joinable blocks and starts on the first of them', () => {
+      const view = askedFrom()
+      expect(view.html).toContain('Existing blocks')
+      expect(findOptions(view.calls).map((option) => option.id)).toContain('quick-add-existing-0')
+      expect(findInput(view.calls)['aria-activedescendant']).toBe('quick-add-existing-0')
+    })
+
+    it('has no nested buttons, and a press on the list keeps the focus in the search box', () => {
+      const view = askedFrom()
+      expect(view.html.split('role="listbox"')[1]?.split('</ul>')[0]).not.toContain('<button')
+      expect(pressList(view.calls)).toHaveBeenCalledOnce()
+    })
+
+    it('joins the existing block that is clicked', () => {
+      findOptions(askedFrom().calls)[0]!.onClick()
+      expect(useDiagram.getState().model.edges[0]).toMatchObject({ from: 'api', to: 'db' })
+      expect(useUi.getState().quickAdd).toBeNull()
+    })
+
+    it('can name a new neighbour when the connection search has no match', () => {
+      const view = askedFrom()
+      findInput(view.calls).onChange({ target: { value: 'Order sync XQ42' } })
+      findInput(renderQuickAdd().calls).onKeyDown({ key: 'Enter', preventDefault: vi.fn() })
+      expect(nameInput().value).toBe('Order sync XQ42')
+      confirmName('Order sync XQ42')
+      expect(useDiagram.getState().model.nodes.at(-1)).toMatchObject({ name: 'Order sync XQ42', type: 'unclassified' })
+      expect(useDiagram.getState().model.edges[0]?.from).toBe('api')
+    })
+
+    it('joins the block chosen, lights the new line, and closes', () => {
+      const view = askedFrom()
+      findInput(view.calls).onKeyDown({ key: 'Enter', preventDefault: vi.fn() })
+      const edges = useDiagram.getState().model.edges
+      expect(edges).toHaveLength(1)
+      expect(edges[0]).toMatchObject({ from: 'api', to: 'db' })
+      expect(useUi.getState().flashEdge).toBe(edges[0]!.id)
+      expect(useUi.getState().quickAdd).toBeNull()
+    })
+
+    it('keeps the palette first for the hotkey box, so Enter still adds a block', () => {
+      useDiagram.setState({ model: model([node('api', 'service'), node('db', 'database')]) })
+      const request: QuickAddRequest = { x: 16, y: 64, query: '', connectFrom: 'api' }
+      useUi.setState({ quickAdd: request })
+      const view = renderQuickAdd()
+      expect(findInput(view.calls)['aria-activedescendant']).toBe('quick-add-option-0')
+      findInput(view.calls).onKeyDown({ key: 'Enter', preventDefault: vi.fn() })
+      confirmName('Orders')
+      expect(useDiagram.getState().model.nodes.length).toBe(3)
+    })
+
+    it('resets to the first palette result when a hotkey filter is cleared', () => {
+      useDiagram.setState({ model: model([node('api', 'service'), node('db', 'database')]) })
+      useUi.setState({ quickAdd: { x: 16, y: 64, query: '', connectFrom: 'api' } })
+      findInput(renderQuickAdd().calls).onChange({ target: { value: 's' } })
+      const filtered = findInput(renderQuickAdd().calls)
+      expect(filtered['aria-activedescendant']).toBe('quick-add-option-0')
+      filtered.onChange({ target: { value: '' } })
+      findInput(renderQuickAdd().calls).onKeyDown({ key: 'Enter', preventDefault: vi.fn() })
+      confirmName('Orders')
+      expect(useDiagram.getState().model.nodes).toHaveLength(3)
+    })
+
+    it('announces the list as expanded when only an existing name matches', () => {
+      const view = askedFrom(model([node('api', 'service'), node('custom-db-42', 'database')]))
+      findInput(view.calls).onChange({ target: { value: 'custom-db-42' } })
+      expect(findInput(renderQuickAdd().calls)).toMatchObject({ 'aria-expanded': true, 'aria-activedescendant': 'quick-add-existing-0' })
+    })
+
+    it('adds a block from the dot when the only other block is a note', () => {
+      const view = askedFrom(model([node('api', 'service'), node('scrawl', NOTE_TYPE)]))
+      expect(findInput(view.calls)['aria-activedescendant']).toBe('quick-add-option-0')
+      findInput(view.calls).onKeyDown({ key: 'Enter', preventDefault: vi.fn() })
+      confirmName('Orders')
+      expect(useDiagram.getState().model.nodes).toHaveLength(3)
+    })
+
+    it('never offers a note among the blocks to join', () => {
+      const view = askedFrom(model([node('api', 'service'), node('db', 'database'), node('scrawl', NOTE_TYPE)]))
+      const existing = findOptions(view.calls).filter((option) => String(option.id).startsWith('quick-add-existing'))
+      expect(existing).toHaveLength(1)
+    })
+
+    it('keeps the box open, and lights nothing, when the two are joined already', () => {
+      useDiagram.setState({ model: model([node('api', 'service'), node('db', 'database')]) })
+      useDiagram.getState().addConnection('api', 'db')
+      const request: QuickAddRequest = { x: 16, y: 64, query: '', connectFrom: 'api', askExisting: true }
+      useUi.setState({ quickAdd: request })
+      const view = renderQuickAdd()
+      findInput(view.calls).onKeyDown({ key: 'Enter', preventDefault: vi.fn() })
+      expect(useDiagram.getState().model.edges).toHaveLength(1)
+      expect(useUi.getState().quickAdd).not.toBeNull()
+      expect(useUi.getState().flashEdge).toBeNull()
+    })
   })
 })

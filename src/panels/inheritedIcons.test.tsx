@@ -48,7 +48,7 @@ it.each([
   ['Night worker', 'n', 'service'],
   ['Archive worker', 'a', 'database'],
 ])('draws %s with the same icon in the palette, the box that adds a block and Properties', (name, id, icon) => {
-  const palette = renderToStaticMarkup(<Palette />)
+  const palette = renderToStaticMarkup(<Palette onPickType={vi.fn()} placeAt={{ x: 0, y: 0 }} />)
   useUi.setState({ quickAdd: { x: 0, y: 0, query: name } as QuickAddRequest })
   const box = renderToStaticMarkup(<QuickAdd />)
   const properties = renderToStaticMarkup(<BlockForm id={id} />)

@@ -97,7 +97,7 @@ export async function packageStandalone(options = {}) {
  * invitation an offline bundle cannot keep alive.
  */
 export async function removeSiteAddress(stage) {
-  for (const name of ['.well-known', 'slack']) await rm(join(stage, name), { recursive: true, force: true })
+  for (const name of ['.well-known', 'slack', 'openrouter']) await rm(join(stage, name), { recursive: true, force: true })
   const page = join(stage, 'index.html')
   const html = await readFile(page, 'utf8')
   const stripped = html
@@ -146,7 +146,7 @@ async function buildBundle(root, stage) {
   // environment covers the exported settings, which Vite would otherwise compile in.
   const envDir = await mkdtemp(join(tmpdir(), 'sruja-standalone-env-'))
   try {
-    await build({ root, envDir, build: { outDir: stage, emptyOutDir: true } })
+    await build({ root, envDir, mode: 'standalone', build: { outDir: stage, emptyOutDir: true } })
   } finally {
     await rm(envDir, { recursive: true, force: true })
   }

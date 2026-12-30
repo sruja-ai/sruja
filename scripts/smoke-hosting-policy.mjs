@@ -73,9 +73,12 @@ try {
   await page.goto(url + 'favicon.svg')
   const saved = await page.evaluate(() => localStorage.getItem('sruja'))
   await page.goto(url + 'embed.html?example=system-banking-lag')
-  await checkOpened('embedded player')
+  await page.getByRole('list', { name: 'Example request path' }).waitFor()
+  assert.equal(await page.getByRole('slider').inputValue(), '0')
   await page.getByRole('button', { name: 'Play', exact: true }).click()
   await page.getByRole('button', { name: 'Pause' }).click()
+  await checkOpened('embedded player')
+  assert.equal(await page.getByRole('slider').inputValue(), '1')
   await page.getByRole('button', { name: 'Next step' }).click()
   assert.equal(await page.getByRole('slider').inputValue(), '2')
   // Step two times out. Its dot must start now, even on an SVG older than the animation.

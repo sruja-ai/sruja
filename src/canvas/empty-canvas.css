@@ -12,7 +12,8 @@
 }
 
 .canvas-empty__content {
-  width: min(100%, 380px);
+  /* Wide enough for the three ways to start a diagram of your own on one row, and the sample route under it. */
+  width: min(100%, 560px);
   margin: auto;
   padding: var(--space-6);
   overflow-y: auto;
@@ -75,17 +76,36 @@
 }
 
 .canvas-empty__text {
-  margin: var(--space-8) 0 var(--space-20);
+  margin: var(--space-8) auto var(--space-20);
+  max-width: 52ch;
   font-size: var(--text-l);
   line-height: var(--leading-body);
   color: var(--ink-700);
 }
 
-.canvas-empty__actions {
+/* The ways to start a diagram of your own, and the sample's two routes under them: a centred row that wraps when narrow. */
+.canvas-empty__actions,
+.canvas-empty__sample-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: var(--space-8);
+}
+
+/* The sample route: one quiet line, then the guided walkthrough beside the same sample unguided. */
+.canvas-empty__sample-route {
+  margin-top: var(--space-20);
+  display: grid;
+  justify-items: center;
+  gap: var(--space-8);
+}
+
+.canvas-empty__sample-caption {
+  margin: 0;
+  max-width: 60ch;
+  font-size: var(--text-m);
+  line-height: var(--leading-body);
+  color: var(--ink-700);
 }
 
 .canvas-empty__more {
@@ -147,11 +167,13 @@
 @container (height < 300px) {
   .canvas-empty__art,
   .canvas-empty__title,
-  .canvas-empty__text {
+  .canvas-empty__text,
+  .canvas-empty__sample-caption {
     display: none;
   }
 
-  .canvas-empty__more {
+  .canvas-empty__more,
+  .canvas-empty__sample-route {
     margin-top: var(--space-4);
   }
 }
@@ -174,7 +196,7 @@
   }
 }
 
-/* The start screen already includes Add. Its floating shortcut can cover Try a review. */
+/* The start screen already includes Add. Its floating shortcut can cover the sample route. */
 @media (width < 900px) and (height < 500px) {
   .canvas:has(.canvas-empty) .canvas-add {
     display: none;

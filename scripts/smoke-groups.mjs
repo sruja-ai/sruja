@@ -55,6 +55,7 @@ import { checkBlocksButton } from './smoke-blocks-button.mjs'
 import { checkAgentLink } from './smoke-agent-link.mjs'
 import { checkDraftReload } from './smoke-draft-reload.mjs'
 import { checkFindingLink } from './smoke-finding-link.mjs'
+import { checkDecisionBinding } from './smoke-decision-binding.mjs'
 
 /** Checks of what does not depend on the browser's engine. They run in Chromium alone. */
 const CHROMIUM_ONLY = new Set([
@@ -79,6 +80,7 @@ const CHROMIUM_ONLY = new Set([
   checkVersionReview,
   checkSlackNotify,
   checkStartupRecovery,
+  checkDecisionBinding,
 ])
 
 /** The groups by name, each in the order it runs. */
@@ -103,6 +105,7 @@ export const SMOKE_GROUPS = {
     checkDependants,
     checkNotices,
     checkVersionReview,
+    checkDecisionBinding,
   ],
   'startup-and-systems': [
     checkSlackNotify,

@@ -9,12 +9,20 @@ import { faultText } from './http.ts'
  *
  * A plain hash of an IPv4 address can be tried out at four billion guesses, so this is an HMAC with a key that never
  * leaves the service. If Firestore cannot be asked, the share is allowed: Turnstile still guards writes, and a limiter
- * outage must not stop sharing.
+ * outage must not stop sharing. A count that lost to other writers is refused instead: that share was never counted.
+ * So is a request that is an account's only bound (see `ACCOUNT_ONLY_KEYS`): nothing else would stop it.
  */
 
 export const LIMIT = 20
 const MINUTE = 60 * 1000
 const COLLECTION = 'uploadCounts'
+
+/**
+ * The keys that are an account's only bound. Feedback, review, notice and access requests have no Turnstile behind
+ * them, so when the count cannot be read they are refused rather than let through uncounted. MCP and assistant
+ * calls also require a working limiter.
+ */
+const ACCOUNT_ONLY_KEYS = ['feedback:', 'feedback-read:', 'review:', 'review-read:', 'reviews:', 'notices:', 'notices-read:', 'access:']
 
 export type Limiter = { limit(options: { key: string }): Promise<{ success: boolean }> }
 
@@ -36,12 +44,36 @@ export function firestoreLimiter(db: Firestore, now: () => number = Date.now, ha
           return { success: true }
         })
       } catch (error) {
-        // The limiter is a brake, not the lock on the door. Sharing continues without it.
+        // Assistant and MCP require a working limiter. Existing share uploads retain their Turnstile fallback.
+        if (key.startsWith('assistant:')) return { success: false }
+        if (key.startsWith('mcp:')) {
+          console.error('MCP limiter unavailable, blocking the request', faultText(error))
+          return { success: false }
+        }
+        // A count that kept losing to other writers was never taken, and a burst that outruns the limit would ride on it.
+        if (isFirestoreContention(error)) {
+          console.error('upload limiter contention, refusing the request', faultText(error))
+          return { success: false }
+        }
+        if (ACCOUNT_ONLY_KEYS.some((prefix) => key.startsWith(prefix))) {
+          console.error('upload limiter unavailable, refusing the account request', faultText(error))
+          return { success: false }
+        }
         console.error('upload limiter unavailable, allowing the share', faultText(error))
         return { success: true }
       }
     },
   }
+}
+
+/**
+ * Whether Firestore gave up on the count because other writers kept winning: gRPC ABORTED (10). The client lists 409
+ * beside it as the same condition, so both are named. The client retries both before it gives up, so this is
+ * contention that outlasted the retries — not an outage, which still lets sharing through.
+ */
+function isFirestoreContention(error: unknown): boolean {
+  const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined
+  return code === 10 || code === 409
 }
 
 /** A name that cannot be turned back into the address. With a key it is an HMAC; without one, a plain hash (local use only). */

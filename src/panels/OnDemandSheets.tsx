@@ -22,7 +22,7 @@ function LoadedWhenOpened({ sheet }: { sheet: OnDemandSheet }) {
   }, [open])
 
   useEffect(() => {
-    if (Sheet) return
+    if (Sheet || (!open && !sheet.preload)) return
     let current = true
     const load = () => {
       sheet.load().then(

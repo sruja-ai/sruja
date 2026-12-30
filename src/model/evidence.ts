@@ -2,13 +2,16 @@ import { checkedRetries, designQuestionKey } from './retryReview.ts'
 import { isRecord } from './guards.ts'
 import type { Evidence, EvidenceRecord, JsonValue, Model } from './types.ts'
 
+export const EVIDENCE_ORIGINS = ['human', 'imported', 'inferred', 'generated'] as const
+
+export const AI_DRAFT_SOURCE = 'draw_diagram'
 export const OUTLINE_SOURCE = 'outline import'
 export const MERMAID_SOURCE = 'mermaid import'
 export const DEPLOYED_SOURCE = 'deployed file'
 
 /** Whether a tool draws blocks from a source that names them without giving their settings. */
 export function isPartialSource(tool: string | undefined): boolean {
-  return tool === OUTLINE_SOURCE || tool === MERMAID_SOURCE || tool === DEPLOYED_SOURCE
+  return tool === AI_DRAFT_SOURCE || tool === OUTLINE_SOURCE || tool === MERMAID_SOURCE || tool === DEPLOYED_SOURCE
 }
 
 export function isConfirmed(evidence: Evidence | undefined): boolean {

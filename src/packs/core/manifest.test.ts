@@ -97,7 +97,7 @@ describe('the kind of each rule', () => {
 
   it('keeps the numeric rules invariants, and every judgment call advisory', () => {
     const invariants = core.rules.filter((rule) => rule.kind === 'invariant').map((rule) => rule.id).sort()
-    expect(invariants).toEqual(['core-latency-budget-chain', 'core-retry-amplification', 'core-timeout-budget', 'core-unconfirmed-evidence'])
+    expect(invariants).toEqual(['core-decision-database-access', 'core-latency-budget-chain', 'core-retry-amplification', 'core-timeout-budget', 'core-unconfirmed-evidence'])
   })
 })
 

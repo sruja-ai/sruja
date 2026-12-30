@@ -16,7 +16,7 @@ type ShareRows = Promise<{ docs: { id: string; data: () => Record<string, unknow
 
 export type ShareProjection = {
   get(): Promise<{ docs: { id: string; data: () => Record<string, unknown> }[] }>
-  where(field: string, op: string, value: unknown): Pick<ShareProjection, 'get'>
+  where(field: string, op: string, value: unknown): ShareProjection
 }
 
 /**

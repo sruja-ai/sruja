@@ -1,5 +1,6 @@
 import { sameValue } from './designDiff.ts'
 import { asProps, isRecord } from '../model/guards.ts'
+import { takenIds } from '../model/defaults.ts'
 import type { Model, ModelEdge, ModelNode, Props } from '../model/types.ts'
 import { InputError } from './inputError.ts'
 
@@ -147,7 +148,8 @@ function addOperation(diagram: Model, target: 'block' | 'connection', value: unk
   if (!isRecord(value)) rejectOperation('invalid_operation', `${where}: "value" must be an object`)
   const id = value.id
   if (typeof id !== 'string' || id === '') rejectOperation('invalid_operation', `${where}: "value.id" must be a non-empty string`)
-  if (diagram.nodes.some((node) => node.id === id) || diagram.edges.some((edge) => edge.id === id)) rejectOperation('duplicate_id', `${where}: the id "${id}" is already used`)
+  // Everything the drawing still refers to holds its id: blocks and connections, and what a dismissed question, a record or a decision binding names.
+  if (takenIds(diagram).has(id)) rejectOperation('duplicate_id', `${where}: the id "${id}" is already used or still referred to`)
   if (target === 'block') {
     if (typeof value.type !== 'string' || value.type === '') rejectPatch(`${where}: "value.type" must be a non-empty string`)
     if (typeof value.name !== 'string') rejectPatch(`${where}: "value.name" must be a string`)

@@ -5,6 +5,7 @@ import { cacheNoExpiry } from './rules/cacheNoExpiry.ts'
 import { cacheOneInstance } from './rules/cacheOneInstance.ts'
 import { callLoop } from './rules/callLoop.ts'
 import { clientReachesStore } from './rules/clientReachesStore.ts'
+import { decisionDatabaseAccess } from './rules/decisionDatabaseAccess.ts'
 import { dbNoBackup } from './rules/dbNoBackup.ts'
 import { dbNoCache } from './rules/dbNoCache.ts'
 import { regionDataLost } from './rules/regionDataLost.ts'
@@ -390,6 +391,7 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
     retryWithoutBreaker,
     retryNotIdempotent,
     clientReachesStore,
+    decisionDatabaseAccess,
     callLoop,
     timeoutBudget,
     retryAmplification,

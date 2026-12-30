@@ -12,6 +12,7 @@ import { createDiagramsState, diagramsKept, systemsKept, useDiagrams, useDiagram
 import { createInitialState, useDiagram } from './store.ts'
 import { setOrigin } from './teamLinks.ts'
 import { useUi } from './ui.ts'
+import { useWalkthrough } from './walkthrough.ts'
 import { useUndoStorage } from './undoKeeper.ts'
 
 function standIn(): StorageLike {
@@ -123,6 +124,17 @@ describe('opening an example', () => {
     // The diagram that was open is kept as it was.
     await useDiagrams.getState().open('d1')
     expect(useDiagram.getState().model).toEqual(before)
+  })
+
+  // The walkthrough's bar offers over a sample by remembering which diagram was opened as one, never by reading a diagram's names.
+  it('is remembered as a sample for the walkthrough’s offer; a system described in words is not', async () => {
+    useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
+
+    expect(await openExample(lake)).toBe('in place')
+    expect(useWalkthrough.getState().openedSample).toBe(useDiagrams.getState().id)
+
+    expect(await openDescribed('Checkout API\n  Payments DB')).toBe('new')
+    expect(useWalkthrough.getState().openedSample).not.toBe(useDiagrams.getState().id)
   })
 
   it('is a new diagram for one that is empty but named', async () => {

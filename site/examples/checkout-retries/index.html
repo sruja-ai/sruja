@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>How retries multiply across services | Sruja</title>
+    <meta name="description" content="Follow an order across three services and see how retries multiply. Free and open source." />
+    <link rel="canonical" href="https://sruja.ai/examples/checkout-retries/" />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="theme-color" content="#4F46E5" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://sruja.ai/examples/checkout-retries/" />
+    <meta property="og:title" content="How retries multiply across services | Sruja" />
+    <meta property="og:description" content="Follow an order across three services and see how retries multiply." />
+    <meta property="og:image" content="https://sruja.ai/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Sruja: draw your system, spot the risks, review changes together." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preload" href="/fonts/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/home.css" />
+    <script src="/home.js" defer></script>
+    <!-- Cookieless counts of page views, served by Umami. The query and the fragment are left out of what is sent,
+         and the privacy page describes what is recorded. The domain list keeps pages of other sites from sending
+         junk to these numbers. -->
+    <script
+      defer
+      src="https://cloud.umami.is/script.js"
+      data-website-id="21412c6d-e3a3-4c99-b254-11083611381c"
+      data-domains="sruja.ai,www.sruja.ai,app.sruja.ai"
+      data-exclude-search="true"
+      data-exclude-hash="true"
+    ></script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          { "@type": "Article", "headline": "How retries multiply across services", "url": "https://sruja.ai/examples/checkout-retries/", "author": { "@type": "Organization", "name": "Sruja", "url": "https://sruja.ai/" } },
+          {
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+              { "@type": "ListItem", "position": 1, "name": "Sruja", "item": "https://sruja.ai/" },
+              { "@type": "ListItem", "position": 2, "name": "Architecture examples", "item": "https://sruja.ai/examples/" },
+              { "@type": "ListItem", "position": 3, "name": "How retries multiply across services", "item": "https://sruja.ai/examples/checkout-retries/" }
+            ]
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="bar">
+      <a class="bar__logo" href="/"><img src="/images/sruja-logo.svg" alt="Sruja" width="106" height="40" /></a>
+      <nav aria-label="Main">
+        <a class="bar__link" href="/features/">Features</a>
+        <a class="bar__link" href="/examples/">Examples</a>
+        <a class="bar__link" href="/system-design-review-checklist/">Checklist</a>
+        <a class="bar__link" href="/docs/">Docs</a>
+        <a class="button button--small" href="https://app.sruja.ai/">Open Sruja</a>
+      </nav>
+    </header>
+
+    <main id="main" tabindex="-1">
+      <section class="hero">
+        <div class="intro">
+          <h1>One order. <span class="hero-accent">Why nine calls?</span></h1>
+          <p>Checkout calls Orders. Orders calls Payments. Both callers retry twice when a reply goes missing. Switch off one set of retries and watch what changes.</p>
+        </div>
+
+        <section class="demo" aria-labelledby="demo-title" data-checkout="2">
+          <div class="scene">
+            <div class="demo-head">
+              <h2 id="demo-title">The payment went through. The reply got lost.</h2>
+              <button id="replay" type="button" hidden>Replay</button>
+            </div>
+            <div class="flow" aria-hidden="true">
+              <b>Checkout</b>
+              <div class="wire"><span>2 retries</span></div>
+              <b>Orders</b>
+              <div class="wire"><span id="retry-label">2 retries</span></div>
+              <b>Payments</b>
+            </div>
+          </div>
+          <div class="review">
+            <div aria-live="polite" aria-atomic="true">
+              <div id="incident" data-orders="2">
+                <p class="total">Up to <strong id="incident-calls">9</strong> calls to Payments</p>
+                <p>If every reply is lost, Checkout tries three times and Orders tries three times for each one.</p>
+              </div>
+              <div id="fixed" data-orders="0" hidden>
+                <p class="total">Up to <strong id="fixed-calls">3</strong> calls to Payments</p>
+                <p>Checkout retries twice. Orders calls Payments once per attempt. That’s 3&nbsp;×&nbsp;1&nbsp;calls.</p>
+              </div>
+            </div>
+            <div class="tally" aria-hidden="true">
+              <div class="tally-group"><i></i><i></i><i></i><span>Checkout 1</span></div>
+              <div class="tally-group"><i></i><i></i><i></i><span>Checkout 2</span></div>
+              <div class="tally-group"><i></i><i></i><i></i><span>Checkout 3</span></div>
+            </div>
+            <div class="review-foot">
+              <button class="button button--quiet" id="retry" type="button" hidden>Turn off retries on Orders</button>
+            </div>
+          </div>
+        </section>
+
+        <div class="hero-actions">
+          <div class="actions">
+            <a class="button" href="https://app.sruja.ai/?example=checkout-incident">Try the example</a>
+            <a class="button button--quiet" href="https://app.sruja.ai/">Draw your own</a>
+          </div>
+          <p class="note">Free and open source. No sign-in needed to draw.</p>
+        </div>
+      </section>
+
+      <section class="tour" id="tour" aria-labelledby="tour-title">
+        <div class="tour-copy">
+          <h2 id="tour-title">Where did those extra calls come from?</h2>
+          <p>Inspect the warning in Sruja, then switch to playback to walk your team through the same order.</p>
+        </div>
+        <div class="views" role="group" aria-label="Checkout views" hidden>
+          <button type="button" aria-controls="review-view" aria-pressed="true">Review</button>
+          <button type="button" aria-controls="play-view" aria-pressed="false">Playback</button>
+        </div>
+        <div class="screens" aria-live="polite">
+          <figure id="review-view">
+            <figcaption>
+              <span class="cap-desktop">Sruja marks the connection from Orders to Payments and explains why the retries multiply.</span>
+              <span class="cap-mobile">Sruja explains why retries multiply between Orders and Payments.</span>
+            </figcaption>
+            <a href="/images/checkout-review.png">
+              <picture>
+                <source media="(max-width: 42rem)" srcset="/images/checkout-mobile-review.png" width="670" height="968" />
+                <img src="/images/checkout-review.png" width="1575" height="940" loading="lazy" alt="Enlarge Sruja’s review of stacked retries between Orders and Payments" />
+              </picture>
+              <span class="zoom-cue" aria-hidden="true">Enlarge ↗</span>
+            </a>
+          </figure>
+          <figure id="play-view" hidden>
+            <figcaption>Orders sends the payment request. When the reply gets lost, it sends the same request again.</figcaption>
+            <a href="/images/checkout-play.png">
+              <picture>
+                <source media="(max-width: 42rem)" srcset="/images/checkout-mobile-play.png" width="880" height="1240" />
+                <img src="/images/checkout-play.png" width="1575" height="940" loading="lazy" alt="Enlarge the Lost payment response scenario playing in Sruja" />
+              </picture>
+              <span class="zoom-cue" aria-hidden="true">Enlarge ↗</span>
+            </a>
+          </figure>
+        </div>
+        <div class="tour-links">
+          <a href="https://app.sruja.ai/?example=checkout-incident">Open the checkout diagram</a>
+          <a href="/examples/">Browse animated architecture examples</a>
+          <a href="https://app.sruja.ai/?example=hospital-appointments">Explore a hospital example</a>
+        </div>
+      </section>
+
+      <section class="show" aria-labelledby="agent-title">
+        <div class="show__words">
+          <h2 id="agent-title">Would you accept this AI suggestion?</h2>
+          <p>You’ve turned off retries on Orders. Now your coding agent suggests adding them back. Sruja checks the suggestion before you decide.</p>
+          <p>If you accept, only the draft changes. You choose when to save.</p>
+          <a class="textlink" href="https://github.com/sruja-ai/sruja/blob/main/docs/guide.md#review-a-proposed-change">Read the review guide</a>
+        </div>
+        <div class="change">
+          <p class="sample">Example only · No AI is running</p>
+          <blockquote>“Let Orders retry twice if Payments doesn’t reply.”</blockquote>
+          <div class="change-flow" aria-hidden="true">
+            <b>Orders</b><span class="change-wire"><em id="draft-edge">Draft · 0 retries</em><i></i></span><b>Payments</b>
+          </div>
+          <div class="comparison">
+            <div><b>Before</b>Up to 3 calls</div>
+            <div><b>After</b>Up to 9 calls</div>
+          </div>
+          <p class="risk"><b>Adds 2 blocking questions</b><br><span id="risk-note">Retries would multiply again, and nobody has confirmed the agent’s retry setting.</span></p>
+          <p id="decision" role="status"></p>
+          <div class="actions" id="choices" hidden>
+            <button class="button button--quiet" type="button" id="accept">Accept</button>
+            <button class="button button--safe" type="button" id="discard">Discard</button>
+            <button class="button button--quiet" type="button" id="restart" hidden>Start again</button>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <footer>
+      <p>Sruja means creation. Open source under MIT or Apache 2.0.</p>
+      <nav aria-label="Footer">
+        <a href="/whats-new/">What’s new</a>
+        <a href="https://github.com/sruja-ai/sruja">GitHub</a>
+        <a href="/system-design-review-checklist/">Design review checklist</a>
+        <a href="https://github.com/sruja-ai/sruja/issues">Report a problem</a>
+        <a href="/privacy.html">Privacy</a>
+        <a href="/terms.html">Terms</a>
+      </nav>
+    </footer>
+  </body>
+</html>

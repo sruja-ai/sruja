@@ -39,7 +39,8 @@ export function LinkForm({ id }: { id: string }) {
 
   // What a connection does is read from what is stored, or from the call type a file written earlier has. Left at that, it is shown as a default.
   const defaults: Props = { ...defaultsOfEdge(packs), interaction: DEFAULT_INTERACTION }
-  const { updateConnection, updateEdge, confirmEvidence } = useDiagram.getState()
+  const { updateConnection, updateEdge, setEdgeLayout, confirmEvidence } = useDiagram.getState()
+  const hasManualRoute = Boolean(model.edgeLayout?.[id])
   const nameOf = (blockId: string) => model.nodes.find((node) => node.id === blockId)?.name ?? blockId
   const shown = (key: string) => (key === 'interaction' ? interactionOf(edge) : (edge.props[key] ?? defaults[key]))
 
@@ -153,6 +154,13 @@ export function LinkForm({ id }: { id: string }) {
           onChange={(value) => updateEdge(id, { line: value === DEFAULT_LINE ? null : (value as LineStyle) })}
           state={{ automatic: edge.line === undefined, onReset: edge.line !== undefined && edge.line !== DEFAULT_LINE ? () => updateEdge(id, { line: null }) : undefined }}
         />
+        {hasManualRoute && (
+          <div className="form__row">
+            <button type="button" className="button button--quiet" onClick={() => setEdgeLayout(id, null)}>
+              Reset route
+            </button>
+          </div>
+        )}
       </FormSection>
 
       <DeleteButton label="Delete connection" onDelete={() => requestRemoval([], [id])} />

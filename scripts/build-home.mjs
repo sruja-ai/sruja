@@ -4,7 +4,7 @@
  */
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { renderGallery, renderLesson, renderSystem, systems } from './build-examples.mjs'
+import { renderGallery, renderGuides, renderLesson, renderResource, renderSystem, systems } from './build-examples.mjs'
 
 const from = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url))
 const OUT = from('dist-home')
@@ -27,7 +27,16 @@ await Promise.all(SHARED_FILES.map((name) => cp(from(`public/${name}`), `${OUT}/
 
 // Publish the walkthroughs as static pages. Keep their URLs and sitemap entries together.
 const lessons = JSON.parse(await readFile(from('site/examples/lessons.json'), 'utf8'))
-const pages = new Map([['examples/', renderGallery(lessons)]])
+const pages = new Map([['examples/', renderGallery(lessons)], ...renderGuides(lessons)])
+// Wrap the editorial pages in the same navigation and metadata as the walkthroughs.
+for (const [slug, title, description] of [
+  ['features', 'Software architecture design and review features', 'Explore diagram imports, architecture checks, animated flows, AI drafts, team reviews and CI policies. See what works locally and what needs a connection.'],
+  ['docs', 'Sruja documentation and quick start', 'Draw your first connection, answer a review question, import a system and share a diagram. Find guides for coding agents, policy checks and self-hosting.'],
+  ['whats-new', 'What’s new in Sruja', 'Explore Sruja release highlights and try new architecture review, diagramming and coding agent workflows.'],
+]) {
+  const content = await readFile(from(`site/${slug}/index.html`), 'utf8')
+  pages.set(slug + '/', renderResource(slug, title, description, content))
+}
 for (const lesson of lessons) {
   const path = `examples/${lesson.slug}/`
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(lesson.slug) || pages.has(path)) {

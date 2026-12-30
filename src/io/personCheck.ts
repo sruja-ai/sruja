@@ -8,6 +8,7 @@ export type PersonCheck = {
   render(
     into: HTMLElement,
     options: {
+      action?: string
       sitekey: string
       theme: 'light' | 'dark'
       /** Given the proof when there is one. */

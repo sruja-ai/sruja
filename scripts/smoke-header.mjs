@@ -79,7 +79,7 @@ async function checkOneLibraryOpener(browser, url, query, at) {
 /** The bar on a desktop is one row that names a system once and its diagram whole, and the Tidy dialog can be left by a button. */
 export async function checkHeader(browser, url) {
   let saved = ''
-  for (const width of [1440, 1366, 1280, 1180, 980]) {
+  for (const width of [1600, 1440, 1366, 1280, 1180, 980]) {
     for (const [what, query] of [['a root', '?example=orders'], ['a root with a long name', ''], ['an inner diagram', '?example=payments-platform&d=pay-components']]) {
       const at = `${width}px, ${what}`
       const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce' })
@@ -211,8 +211,8 @@ async function checkPhoneEditing(browser, url) {
         if (local) await checkStorageCue(page, at)
         if (query === '') {
           await page.locator('#empty-add-block').tap()
-          await page.locator('#quick-add-search').fill('Service')
-          await page.getByRole('option').first().tap()
+          await page.locator('#quick-add-name').fill('Orders')
+          await page.locator('.quick-add__controls .button--primary').tap()
         } else {
           await page.getByRole('button', { name: 'More', exact: true }).tap()
           await page.getByRole('button', { name: 'Edit diagram' }).tap()
@@ -247,7 +247,8 @@ async function checkPhoneEditing(browser, url) {
           await library.getByText('Only in this browser', { exact: true }).first().waitFor()
           const [file] = await Promise.all([page.waitForEvent('download'), library.getByRole('button', { name: 'Back up this diagram' }).tap()])
           const diagram = JSON.parse(await readFile(await file.path(), 'utf8'))
-          assert.equal(diagram.nodes[0].type, 'service', at)
+          assert.equal(diagram.nodes[0].type, 'unclassified', at)
+          assert.equal(diagram.nodes[0].name, 'Orders', at)
         }
       } finally {
         await context.close()
