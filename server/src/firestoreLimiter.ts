@@ -10,11 +10,19 @@ import { faultText } from './http.ts'
  * A plain hash of an IPv4 address can be tried out at four billion guesses, so this is an HMAC with a key that never
  * leaves the service. If Firestore cannot be asked, the share is allowed: Turnstile still guards writes, and a limiter
  * outage must not stop sharing. A count that lost to other writers is refused instead: that share was never counted.
+ * So is a request that is an account's only bound (see `ACCOUNT_ONLY_KEYS`): nothing else would stop it.
  */
 
 export const LIMIT = 20
 const MINUTE = 60 * 1000
 const COLLECTION = 'uploadCounts'
+
+/**
+ * The keys that are an account's only bound. Feedback, review, notice and access requests have no Turnstile behind
+ * them, so when the count cannot be read they are refused rather than let through uncounted. Every other key keeps the
+ * way through an outage that the anonymous publish needs.
+ */
+const ACCOUNT_ONLY_KEYS = ['feedback:', 'feedback-read:', 'review:', 'review-read:', 'reviews:', 'notices:', 'notices-read:', 'access:']
 
 export type Limiter = { limit(options: { key: string }): Promise<{ success: boolean }> }
 
@@ -44,6 +52,10 @@ export function firestoreLimiter(db: Firestore, now: () => number = Date.now, ha
         // A count that kept losing to other writers was never taken, and a burst that outruns the limit would ride on it.
         if (isFirestoreContention(error)) {
           console.error('upload limiter contention, refusing the request', faultText(error))
+          return { success: false }
+        }
+        if (ACCOUNT_ONLY_KEYS.some((prefix) => key.startsWith(prefix))) {
+          console.error('upload limiter unavailable, refusing the account request', faultText(error))
           return { success: false }
         }
         console.error('upload limiter unavailable, allowing the share', faultText(error))
