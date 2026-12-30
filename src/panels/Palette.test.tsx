@@ -114,8 +114,9 @@ describe('the block catalogue browser', () => {
     expect(one).toContain('class="visually-hidden" role="status"')
 
     const many = draw({ initialQuery: 'a' })
-    expect(statusOf(many)).toHaveLength(1)
-    expect(statusOf(many)[0]).toMatch(/^[2-9]\d* blocks match$|^\d{2,} blocks match$/)
+    const listed = [...many.matchAll(/<li\b/g)].length
+    expect(listed).toBeGreaterThan(1)
+    expect(statusOf(many)).toEqual([`${listed} blocks match`])
     expect(many).toContain('class="visually-hidden" role="status"')
   })
 
