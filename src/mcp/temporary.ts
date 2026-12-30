@@ -30,6 +30,14 @@ async function post(path: string, body: object) {
   return result.json()
 }
 
+export async function temporaryStatus(key: string) {
+  const { status } = await post('/status', { key })
+  if (status !== 'pending' && status !== 'connected' && status !== 'expired') throw new Error('Unknown session status')
+  // Another tab may have already replaced this session.
+  if (status === 'expired' && activeTemporarySession()?.key === key) pageStorage().removeItem(storageKey)
+  return status as 'pending' | 'connected' | 'expired'
+}
+
 export async function startTemporarySession(approval: Approval, proof: string) {
   if (activeTemporarySession()) throw new Error('Session active')
   const result = await post('', { request: approval.request, proof })
@@ -39,8 +47,9 @@ export async function startTemporarySession(approval: Approval, proof: string) {
   return url
 }
 
-export async function stopTemporarySession() {
+export async function stopTemporarySession(expectedKey?: string) {
   const session = activeTemporarySession()
+  if (expectedKey && session && expectedKey !== session.key) throw new Error('Session changed')
   if (session) {
     await post('/stop', { key: session.key })
     if (activeTemporarySession()?.key === session.key) pageStorage().removeItem(storageKey)

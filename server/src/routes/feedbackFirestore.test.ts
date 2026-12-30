@@ -32,7 +32,7 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('renews feedback and reads history
   } finally {
     await db.terminate()
   }
-})
+}, 30_000)
 
 it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('renews 100 full threads without putting message bodies in the publish request', async () => {
   const db = new Firestore({ projectId: 'sruja-share-test' })

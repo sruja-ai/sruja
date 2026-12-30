@@ -33,12 +33,15 @@ codex mcp add sruja --url https://sruja-share-ksharmhuhq-el.a.run.app/mcp
 codex mcp login sruja
 ```
 
-For [Claude Code](https://code.claude.com/docs/en/mcp), add the server and then
-run `/mcp` in Claude Code. Choose Sruja and authenticate.
+For [Claude Code](https://code.claude.com/docs/en/mcp), add the server once in your project.
 
 ```sh
 claude mcp add --transport http sruja https://sruja-share-ksharmhuhq-el.a.run.app/mcp
 ```
+
+When you have your browser ready, run `claude mcp login sruja` in the same project, or choose Sruja in `/mcp`. Keep the terminal open. Approve only the newest request. For an account-free session, follow the temporary session steps below.
+
+If you see **localhost refused the connection** or the terminal times out, close the old approval tab. Run `claude mcp login sruja` or `codex mcp login sruja` again. The client opens the callback port briefly. No separate launcher or development server is required. Never paste the callback URL into chat. A temporary session is connected only after the tool exchanges the code. Failed handoffs clear automatically when you return to Sruja after the one-minute exchange window.
 
 If you already use `sruja` for a local connection, choose another name such as `sruja-remote`
 in these commands. Your tool handles its own model and billing. Sruja never receives the tool's

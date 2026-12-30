@@ -301,6 +301,32 @@ describe('private hosted proposals', () => {
     expect((await w.read(token, 'tools/call', params)).status).toBe(401)
   })
 
+  it('cannot report an expired handoff while a concurrent code exchange succeeds', async () => {
+    const w = world()
+    const { request } = await w.begin()
+    const origin = { Origin: editor }
+    w.env.TURNSTILE_SECRET_KEY = 'test'
+    w.env.TURNSTILE_SITE_KEY = 'test'
+    w.env.UPLOADS = { limit: async () => ({ success: true }) }
+    const verify = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({
+      success: true, hostname: new URL(editor).hostname, action: 'mcp_temporary',
+    }))
+    try {
+      const { key, redirect } = (await w.call('/mcp/temporary', { request, proof: 'test' }, origin)).body
+      const gate = w.db.holdCommitsOf('mcp/grants/waiting/temporary-' + digest(digest(key)))
+      const exchange = redeem(w, request, redirect)
+      try {
+        await vi.waitFor(() => expect(gate.asked).toBe(1))
+        w.advance(60001)
+        const status = w.call('/mcp/temporary/status', { key }, origin)
+        await vi.waitFor(() => expect(gate.asked).toBe(2))
+        gate.release()
+        const [token, check] = await Promise.all([exchange, status])
+        expect([[200, 'connected'], [400, 'expired']]).toContainEqual([token.status, check.body.status])
+      } finally { gate.release() }
+    } finally { verify.mockRestore() }
+  })
+
   it('requires Turnstile on the editor host and enforces one browser, expiry, quota and early revocation', async () => {
     const w = world()
     const { request } = await w.begin()
@@ -319,11 +345,21 @@ describe('private hosted proposals', () => {
         verify.mockResolvedValueOnce(Response.json({ ...proof, ...failure }))
         expect((await open()).status).toBe(403)
       }
+      const status = (key: string) => w.call('/mcp/temporary/status', { key }, origin)
+      verify.mockResolvedValueOnce(Response.json(proof))
+      const abandoned = (await open()).body
+      expect((await status(abandoned.key)).body).toEqual({ status: 'pending' })
+      w.advance(60001)
+      expect((await status(abandoned.key)).body).toEqual({ status: 'expired' })
+      expect((await ownerGrant(w.db, digest(abandoned.key), true).get()).exists).toBe(false)
+      expect((await redeem(w, request, abandoned.redirect)).status).toBe(400)
       for (const end of ['stop', 'expire']) {
         verify.mockResolvedValueOnce(Response.json(proof))
         const { redirect, key } = (await open()).body
         const token = (await redeem(w, request, redirect)).body.access_token
         expect((await w.read(token)).body.error.code).toBe(-32602)
+        expect((await status(key)).body).toEqual({ status: 'connected' })
+        expect((await status(token)).body).toEqual({ status: 'expired' })
         const draw = (title: string) => w.read(token, 'tools/call', { name: 'draw_diagram', arguments: { ...proposal, title } })
         const text = (await draw('A')).body.result.content[0].text
         expect(text).toContain(origin.Origin + '/?mcp=1#temporary=')
@@ -339,6 +375,7 @@ describe('private hosted proposals', () => {
         expect((await draw('D')).body.result.isError).toBe(true)
         if (end === 'stop') await w.call('/mcp/temporary/stop', { key }, origin)
         else w.advance(900000)
+        expect((await status(key)).body).toEqual({ status: 'expired' })
         expect((await draw('A')).status).toBe(401)
         expect((await load(key)).status).toBe(404)
       }

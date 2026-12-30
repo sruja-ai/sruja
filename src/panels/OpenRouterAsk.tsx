@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { accountChange, ask, connect, connected, disconnect, validModel } from '../io/openRouter.ts'
 import { openRouterPreview } from '../io/openRouterPreview.ts'
-import { useDiagrams } from '../state/diagrams.ts'
+import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { sharingOn } from '../io/shareRequest.ts'
+import { useAccount } from '../state/account.ts'
+import { personal } from './assistantSelection.ts'
+import { diagramsKept, useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import './openRouter.css'
 
@@ -40,6 +44,14 @@ export function OpenRouterAsk({ onClose }: { onClose: () => void }) {
   const result = useRef<HTMLDivElement>(null)
   const stale = useDiagrams(state => state.id !== snapshot.diagram)
   const edited = useDiagram(state => state.model !== snapshot.model)
+  const { account: identity } = useAccount()
+  const allowed = () => {
+    const user = firebaseAuth().current()
+    return identity.state !== 'checking' && identity.state !== 'unreachable'
+      && !(identity.state === 'unknown' && sharingOn() && firebaseAuth().available)
+      && !user?.hd && !user?.sessionFailed && user?.provider !== 'unknown'
+      && personal(snapshot.diagram, snapshot.model, diagramsKept())
+  }
   const ready = validModel(modelId.trim()) && question.trim() && snapshot.preview.text && !stale && !edited
 
   useEffect(() => {
@@ -79,7 +91,7 @@ export function OpenRouterAsk({ onClose }: { onClose: () => void }) {
   }, [])
 
   const run = async (action: 'connect' | 'send') => {
-    if (account.aborted || request.current || (action === 'send' && (!ready || !connected() ||
+    if (!allowed() || account.aborted || request.current || (action === 'send' && (!ready || !connected() ||
         snapshot.diagram !== useDiagrams.getState().id || snapshot.model !== useDiagram.getState().model))) return
     const controller = new AbortController()
     request.current = controller
@@ -103,6 +115,7 @@ export function OpenRouterAsk({ onClose }: { onClose: () => void }) {
     }
   }
 
+  if (!allowed()) return <p>Personal OpenRouter access is unavailable for this account or diagram. Use Ask AI to see approved options.</p>
   return (
     <div className="open-router dialog__form">
       <p>

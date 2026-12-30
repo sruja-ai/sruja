@@ -3,12 +3,42 @@ import { Decisions, LinkOptions, ReaderAccess, RelatedDiagrams } from './Diagram
 import { WorkspacePolicy } from './WorkspacePolicy.tsx'
 import { TemporaryAccess } from './TemporaryAccess.tsx'
 import { PrivateDraft, TemporaryDraft, SampleDraft, type OpenDraft } from './DraftPreview.tsx'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { firebaseAuth, ownerOf, type AuthApi, type SignedIn } from '../io/firebaseAuth.ts'
 import { sharingOn } from '../io/shareRequest.ts'
 import { SignInButtons } from '../panels/SignInButtons.tsx'
 import { approvalFor, requestsFor, restrictsDrafts, SignInNeeded, type Approval, type Choices, type DiagramSelection, type Snapshot } from './request.ts'
 import './access.css'
+
+// Clients choose their own listener timeout. A long pause is a reason to
+// recheck the terminal, never proof of expiry or permission to reconnect.
+function LocalRequest({ children, busy }: { children: ReactNode; busy: boolean }) {
+  const [checked, setChecked] = useState(Date.now)
+  const [paused, setPaused] = useState(false)
+  useEffect(() => {
+    const check = () => {
+      if (Date.now() - checked >= 90_000) setPaused(true)
+    }
+    const timer = window.setTimeout(() => setPaused(true), 90_000)
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [checked])
+  const waiting = paused && !busy
+  return <>
+    {waiting ? <section role="alert">
+      <h2>Is your tool still waiting for this request?</h2>
+      <p>If login timed out or localhost refused the connection, close this tab. Restart login in your tool and use only the newest request.</p>
+      <p>Claude Code</p><code>claude mcp login sruja</code>
+      <p>Codex</p><code>codex mcp login sruja</code>
+      <p>Use the server name you configured. No local server or launcher is needed.</p>
+      <button className="button" onClick={() => { setChecked(Date.now()); setPaused(false) }}>My tool is still waiting</button>
+    </section> : <p>Keep your tool open and finish in this tab while it waits. If it stopped waiting, restart login and use the new tab.</p>}
+    <div hidden={waiting}>{children}</div>
+  </>
+}
 
 function Scope({ approval }: { approval: Approval }) {
   return (
@@ -234,7 +264,7 @@ function Session({ approval, deny, lock }: Pick<AccountProps, 'approval' | 'deny
   if (user) return <Account key={ownerOf(user)} user={user} auth={auth} approval={approval} deny={deny} lock={lock} />
   return (
     <section>
-      <p>Sign in to connect your tool to Sruja.</p>
+      <p>Sign in for private drafts or access to existing diagrams.</p>
       <SignInButtons />
       {approval && <button type="button" className="button" onClick={deny}>Deny</button>}
     </section>
@@ -256,6 +286,11 @@ export function McpAccess({ request, open }: { request: string | null; open: Ope
   const approval = request ? approvalFor(request) : null
   const invalid = request !== '' && !approval
   const enabled = !invalid && sharingOn()
+  const controls = <>
+    {!accountBusy && <TemporaryAccess approval={approval} lock={setTemporaryBusy} />}
+    {!temporaryBusy && firebaseAuth().available && <Session approval={approval} deny={() => setDenied(true)} lock={setAccountBusy} />}
+    {!temporaryBusy && !firebaseAuth().available && approval && <button className="button" onClick={() => setDenied(true)}>Deny</button>}
+  </>
   return (
     <main className="mcp-page">
       <article>
@@ -268,9 +303,9 @@ export function McpAccess({ request, open }: { request: string | null; open: Ope
           : !enabled ? <p role="alert">Remote connections are unavailable in this build of Sruja.</p>
           : <>
               {approval && <Scope approval={approval} />}
-              {!accountBusy && <TemporaryAccess approval={approval} lock={setTemporaryBusy} />}
-              {!temporaryBusy && firebaseAuth().available && <Session approval={approval} deny={() => setDenied(true)} lock={setAccountBusy} />}
-              {!temporaryBusy && !firebaseAuth().available && approval && <button className="button" onClick={() => setDenied(true)}>Deny</button>}
+              {approval?.callback.startsWith('http://')
+                ? <LocalRequest busy={accountBusy || temporaryBusy}>{controls}</LocalRequest>
+                : controls}
             </>}
       </article>
     </main>

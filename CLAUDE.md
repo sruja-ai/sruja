@@ -41,7 +41,9 @@ Keep observations private and share only anonymized patterns. The owner handles 
 
 ## How we work
 
-1. **Pick** the highest priority item consistent with the user's assignment. Address confirmed
+1. **Pick** from the [Sruja board](https://github.com/orgs/sruja-ai/projects/1/views/1?system_template=kanban).
+   Follow the [GitHub project workflow](AGENTS.md#keep-the-github-board-current) and choose the
+   highest priority item consistent with the user's assignment. Address confirmed
    security risks, lost work and broken core flows immediately. Otherwise start with the first
    review, then clarity and sharing. Batch minor fixes weekly. Defer portfolio, governance,
    capacity and automation expansions until there is evidence of demand or measurable savings.

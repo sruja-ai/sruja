@@ -39,8 +39,11 @@ export function stepsFor(assistant: Assistant, endpoint?: string): Step[] {
         { title: 'If sign-in did not start', value: 'codex mcp login sruja' }]
         : [terminal('codex mcp add sruja -- ' + command, 'Codex makes this project available across sessions. Remove it with codex mcp remove sruja.')]
     case 'Claude Code':
-      return [terminal(endpoint ? 'claude mcp add --transport http sruja ' + endpoint : 'claude mcp add --transport stdio sruja -- ' + command,
-        endpoint ? 'In Claude Code, run /mcp and choose Sruja to authenticate.' : 'Run /mcp in Claude Code to check the connection.')]
+      return endpoint ? [
+        { title: '1. Add Sruja once', value: 'claude mcp add --transport http sruja ' + endpoint },
+        { title: '2. Sign in when ready', value: 'claude mcp login sruja',
+          hint: 'Keep the terminal open. Approve the newest browser request right away. You can also use /mcp in Claude Code.' },
+      ] : [terminal('claude mcp add --transport stdio sruja -- ' + command, 'Run /mcp in Claude Code to check the connection.')]
     case 'Claude on the web':
       return endpoint ? [{ title: 'Custom connector URL', value: endpoint,
         hint: 'In Claude settings, add a custom connector named Sruja. Use OAuth with automatic registration and choose Connect.' }] : []

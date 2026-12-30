@@ -12,7 +12,7 @@ import { signedInAs, useAccount } from '../state/account.ts'
 import { openExample } from '../state/examples.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
-import { useNoRoomForPanels, usePhoneWindow } from '../state/layout.ts'
+import { useNoRoomForPanels, usePhoneWindow, useRoomForAssistant } from '../state/layout.ts'
 import { usePublishOffer } from '../state/publishOffer.ts'
 import { teamOriginOf } from '../state/teamOrigin.ts'
 import { useUi } from '../state/ui.ts'
@@ -26,6 +26,7 @@ import { Popover } from './Popover.tsx'
 import { carryOut, moreItems } from './more.ts'
 import { usePopover } from './popover.ts'
 
+const Assistant = import.meta.env.MODE === 'standalone' ? null : lazyPart(() => import('./AssistantPanel.tsx').then(part => ({ default: part.AssistantPanel })))
 const OpenRouter = import.meta.env.MODE === 'standalone' ? null : lazyPart(() => import('./OpenRouterAsk.tsx').then(part => ({ default: part.OpenRouterAsk })))
 const HelpSheet = lazyPart(() => import('./HelpSheet.tsx').then(part => ({ default: part.HelpSheet })))
 const PrivateContext = lazyPart(() => import('./PrivateContext.tsx').then(part => ({ default: part.PrivateContext })))
@@ -41,6 +42,14 @@ const PAGE_NAMES = { 'file-links': 'Choose links for a copy', main: 'More', chal
  */
 export function MoreMenu() {
   const [choosing, choose] = useState<import('./selectedContext.ts').Snapshot | null>(null)
+  const [chat, setChat] = useState<'closed' | 'visible' | 'minimized'>('closed')
+  const narrow = !useRoomForAssistant()
+  const overview = useUi(state => state.overview)
+  const showChat = () => { setPage(null); setChat('visible') }
+  const leaveChat = (end: boolean) => {
+    setChat(end ? 'closed' : 'minimized')
+    document.querySelector<HTMLButtonElement>('#assistant-toggle, button[aria-label="More"]')?.focus()
+  }
   const [asking, setAsking] = useState(false)
   const page = useUi((state) => state.morePage)
   const setPage = useUi((state) => state.setMorePage)
@@ -56,7 +65,16 @@ export function MoreMenu() {
   )
 
   return <>
+    {Assistant && !overview && !narrow && <button id="assistant-toggle" type="button" className="button" aria-expanded={chat === 'visible'}
+      onClick={() => chat === 'visible' ? leaveChat(false) : showChat()}>{chat === 'minimized' ? 'Resume AI' : 'Ask AI'}</button>}
+    {Assistant && chat !== 'closed' && <Suspense fallback={<span role="status">Loading…</span>}>
+      <Assistant visible={chat === 'visible' && !overview} hide={() => leaveChat(false)} close={() => leaveChat(true)} />
+    </Suspense>}
     <Popover popover={popover} label="More" sheetName={page ? PAGE_NAMES[page] : 'More'} icon={<Ellipsis size={16} />} wide>
+      {Assistant && !overview && narrow && page === 'main' && <button type="button" className="more__row" onClick={showChat}>
+        <span className="more__text"><span className="menu__label">{chat === 'minimized' ? 'Resume AI' : 'Ask AI'}</span>
+          <span className="menu__hint">Ask a question or draft a diagram</span></span>
+      </button>}
       {page === 'main' && <MoreRows choose={() => {
         document.querySelector<HTMLButtonElement>('button[aria-label="More"]')?.focus()
         choose({ id: useDiagrams.getState().id, model: useDiagram.getState().model })

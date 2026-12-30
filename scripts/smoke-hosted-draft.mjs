@@ -45,17 +45,41 @@ try {
   for (const width of [1280, 390]) {
     const context = await browser.newContext({ viewport: { width, height: 900 } })
     context.setDefaultTimeout(9000)
+    let offset = 0
     await context.route(issuer + '/**', async route => {
       const request = route.request()
       const response = await answer(new Request(request.url(), {
         method: request.method(), headers: { ...request.headers(), origin: editor }, body: request.postData(),
-      }), env)
+      }), env, () => Date.now() + offset)
       await route.fulfill({ status: response.status, headers: { ...Object.fromEntries(response.headers), 'access-control-allow-origin': url }, body: await response.text() })
     })
     await context.route('https://challenges.cloudflare.com/**', route => route.fulfill({
       contentType: 'application/javascript', body: 'window.turnstile={render(el,o){o.callback("test");return "id"},remove(){}}',
     }))
     await context.route(callback + '**', route => route.fulfill({ body: 'Connected' }))
+    const setup = await context.newPage()
+    await setup.goto(url + '/?mcp=1#setup')
+    await setup.locator('#mcp-assistant').selectOption('Claude Code')
+    await setup.locator('code').filter({ hasText: /^claude mcp login sruja$/ }).waitFor()
+    await setup.screenshot({ path: '/tmp/sruja-setup-' + width + '.png', fullPage: true })
+    const stale = await context.newPage()
+    await stale.clock.install()
+    await stale.goto(url + '/?mcp=1#' + new URLSearchParams({ ...Object.fromEntries(params), state: 'earlier' }))
+    await stale.getByText('Verify with Cloudflare', { exact: true }).waitFor()
+    await stale.clock.fastForward(91000)
+    await stale.getByText('Is your tool still waiting for this request?').waitFor()
+    assert.equal(await stale.getByText('Verify with Cloudflare', { exact: true }).isVisible(), false)
+    await stale.getByText('My tool is still waiting').click()
+    await stale.getByText('Verify with Cloudflare', { exact: true }).click()
+    await stale.getByText('Start a temporary session').click()
+    await stale.waitForURL(callback + '**')
+    // Simulate a listener that disappeared before exchanging the code.
+    await setup.getByText(/Waiting for the tool to finish/).waitFor()
+    assert.equal(await setup.getByText(/Temporary session active/).count(), 0)
+    await stale.close()
+    offset = 61000
+    await setup.getByText(/previous session expired/).waitFor()
+    offset = 0
     const page = await context.newPage()
     page.on('pageerror', error => console.error(error.message))
     await page.goto(url + '/?mcp=1#' + params)
@@ -67,6 +91,8 @@ try {
       client_id: params.get('client_id'), redirect_uri: callback, resource: issuer + '/mcp',
     }), { 'Content-Type': 'application/x-www-form-urlencoded' })
     assert.ok(access_token)
+    await setup.getByText(/Temporary session active until/).waitFor()
+    await setup.close()
     const response = await client('/mcp', JSON.stringify({
       jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'draw_diagram', arguments: proposal },
     }), { 'Content-Type': 'application/json', Authorization: 'Bearer ' + access_token })
