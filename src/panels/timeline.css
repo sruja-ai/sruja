@@ -233,6 +233,18 @@
   min-width: 0;
 }
 
+.timeline__compare,
+.timeline__layout > div > .timeline__notice {
+  justify-self: stretch;
+}
+
+.timeline__restore-summary {
+  margin: var(--space-4) 0;
+  font-size: var(--text-s);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-900);
+}
+
 .timeline {
   overflow-wrap: anywhere;
 }

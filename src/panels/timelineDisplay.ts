@@ -1,0 +1,135 @@
+import type { Translate } from '../i18n/catalog.ts'
+import type { MessageKey } from '../i18n/messages.en.ts'
+import { formatTimelineDate, parseTimelineDate, sourceLabelOf } from '../io/timeline.ts'
+import type { TimelineDiffResult, TimelineRevision, TimelineTeamStatus } from '../io/timeline.ts'
+
+export type RevisionDisplay = {
+  /** Human label, numbered chronologically when another revision shares the same source and label. */
+  label: string
+  /** Formatted timestamp, including seconds when the revision shares a source and label with another. */
+  date: string
+  /** Label used in screen-reader names and comparisons; adds the timestamp when colliding. */
+  accessibleName: string
+  /** Label including date for restore confirmation and comparison details. */
+  withDate: string
+  /** Optional kind badge for automatic saves or backups. */
+  kindBadge: string | null
+  /** True when another revision shares the same source and label. */
+  collides: boolean
+}
+
+function formatDateWithSeconds(at: string | null | undefined): string {
+  const ms = parseTimelineDate(at)
+  if (ms === null || !at) return 'Date unavailable'
+  if (!at.includes('T')) return formatTimelineDate(at)
+  return new Date(ms).toLocaleString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  })
+}
+
+/**
+ * Computes deterministic, non-persistent display identifiers for timeline revisions.
+ * Same-name or automatic saves get chronological numbers (#1 oldest .. #N newest) and seconds,
+ * so even rapid saves within the same second remain distinct across rows, aria-labels, diffs and restore.
+ */
+export function buildRevisionDisplays(
+  revisions: readonly TimelineRevision[],
+  t: Translate,
+): Map<string, RevisionDisplay> {
+  const sourceLabelCounts = new Map<string, number>()
+  const labelCounts = new Map<string, number>()
+  for (const rev of revisions) {
+    const trimmed = rev.label.trim()
+    const key = `${rev.source}\0${trimmed}`
+    sourceLabelCounts.set(key, (sourceLabelCounts.get(key) ?? 0) + 1)
+    labelCounts.set(trimmed, (labelCounts.get(trimmed) ?? 0) + 1)
+  }
+
+  // Assign chronological numbers from oldest (end of newest-first list) to newest (start).
+  const seen = new Map<string, number>()
+  const numbers = new Map<string, number>()
+  for (let i = revisions.length - 1; i >= 0; i--) {
+    const rev = revisions[i]!
+    const key = `${rev.source}\0${rev.label.trim()}`
+    if ((sourceLabelCounts.get(key) ?? 0) <= 1) continue
+    const next = (seen.get(key) ?? 0) + 1
+    seen.set(key, next)
+    numbers.set(rev.id, next)
+  }
+
+  const out = new Map<string, RevisionDisplay>()
+  for (const rev of revisions) {
+    const trimmed = rev.label.trim()
+    const number = numbers.get(rev.id)
+    const collides = number !== undefined
+    const label = collides ? t('history.numberedLabel', { label: rev.label, number }) : rev.label
+    const date = collides ? formatDateWithSeconds(rev.at) : formatTimelineDate(rev.at)
+    const withDate = t('history.labelWithDate', { label, date })
+    const sharesLabelAcrossSources = (labelCounts.get(trimmed) ?? 0) > (sourceLabelCounts.get(`${rev.source}\0${trimmed}`) ?? 0)
+    const accessibleName = collides
+      ? withDate
+      : sharesLabelAcrossSources
+        ? t('history.labelWithSource', { label, source: sourceLabelOf(rev.source) })
+        : label
+    const kindBadge = rev.localKind === 'automatic'
+      ? t('history.badgeAutomatic')
+      : rev.localKind === 'backup'
+        ? t('history.badgeBackup')
+        : null
+    out.set(rev.id, { label, date, accessibleName, withDate, kindBadge, collides })
+  }
+  return out
+}
+
+/**
+ * Returns the route-to-edit message key for the reader's current screen, or null when the reader
+ * is not view-only or editing is unavailable (presenting or stale tab).
+ */
+export function editRouteMessageKey(state: {
+  viewOnly: boolean
+  presenting: boolean
+  staleTab: boolean
+  phone: boolean
+  overviewOpen: boolean
+}): MessageKey | null {
+  if (!state.viewOnly || state.presenting || state.staleTab) return null
+  if (state.phone) return state.overviewOpen ? 'history.editRoute.phoneOverview' : 'history.editRoute.phoneCanvas'
+  return state.overviewOpen ? 'history.editRoute.desktopOverview' : 'history.editRoute.desktopCanvas'
+}
+
+/**
+ * Returns the message key explaining what to do when only one revision is shown.
+ * Never instructs the reader to pick two versions when fewer than two exist.
+ */
+export function singleVersionHintKey(state: {
+  teamStatus: TimelineTeamStatus
+  editable: boolean
+  awayFromPresent: boolean
+  viewOnly: boolean
+  presenting: boolean
+  staleTab: boolean
+}): MessageKey {
+  if (state.teamStatus === 'loading') return 'history.single.loading'
+  if (state.editable && !state.awayFromPresent) return 'history.single.editable'
+  if (state.viewOnly && !state.presenting && !state.staleTab) return 'history.single.viewOnly'
+  return 'history.single.unavailable'
+}
+
+/**
+ * Concise summary shown inside the restore confirmation, combining the structural/layout/comment/review-record
+ * summary with decision and policy changes so nothing a full restore replaces is hidden.
+ */
+export function restoreSummaryText(comparison: TimelineDiffResult | null, t: Translate): string | undefined {
+  if (!comparison) return undefined
+  const extras: string[] = []
+  if (comparison.decisionChanges && comparison.decisionChanges.length > 0) extras.push(t('history.restore.decisionsChanged'))
+  if (comparison.policyChanges.length > 0) extras.push(t('history.restore.policiesChanged'))
+  if (extras.length === 0) return comparison.summaryText
+  const base = comparison.summaryText === 'No structural changes between these revisions.' ? '' : comparison.summaryText
+  return [base, ...extras].filter(Boolean).join(', ')
+}

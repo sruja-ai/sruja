@@ -112,6 +112,28 @@ export const enMessages = {
   'tips.review': 'The tab on the right asks about the diagram.',
   'tips.flows.name': 'See it go wrong',
   'tips.flows': 'In Flows, play the scenario where something goes wrong.',
+
+  'history.numberedLabel': '{label} (#{number})',
+  'history.labelWithDate': '{label} · {date}',
+  'history.labelWithSource': '{label} ({source})',
+  'history.badgeAutomatic': 'Automatic',
+  'history.badgeBackup': 'Backup',
+  'history.savedNotice': 'Saved “{label}” in this browser.',
+  'history.saveError': 'Could not save this version. Check available browser storage and try again.',
+  'history.editRoute.phoneOverview': 'To save or restore a version, choose Diagram at the top, then open More and choose Edit diagram.',
+  'history.editRoute.phoneCanvas': 'To save or restore a version, open More and choose Edit diagram.',
+  'history.editRoute.desktopOverview': 'To save or restore a version, choose Diagram at the top, then Edit diagram in the toolbar.',
+  'history.editRoute.desktopCanvas': 'To save or restore a version, choose Edit diagram in the toolbar.',
+  'history.readOnlyUnavailable': 'Editing is unavailable right now, so versions cannot be saved or restored here.',
+  'history.single.loading': 'Checking for published team versions…',
+  'history.single.editable': 'Only one version exists so far. Save a named version above, or edit the diagram to start automatic history.',
+  'history.single.viewOnly': 'Only one version exists so far. Switch to editing to save a version or make changes so you can compare them.',
+  'history.single.unavailable': 'Only one version exists so far. Editing is unavailable right now, so another version cannot be saved here.',
+  'history.restore.confirmTitle': 'Restore “{label}”?',
+  'history.restore.comparing': 'Comparing {from} → {to}',
+  'history.restore.note': 'This replaces the drawing, comments and review records in this diagram. We’ll save the current copy first. Published versions stay unchanged.',
+  'history.restore.decisionsChanged': 'Decisions changed',
+  'history.restore.policiesChanged': 'Policies changed',
 } as const
 
 export type MessageKey = keyof typeof enMessages
