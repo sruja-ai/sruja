@@ -6,7 +6,16 @@ While the project is 0.x (pre-stable; the first stable release is `1.0.0`), a br
 
 After Check succeeds on a main push, Release Please opens or updates a release PR for qualifying commits. Review the version and changelog, then merge the release PR. A successful Check on that merge creates the Git tag and GitHub Release. Changes may be batched in one PR; this does not create a release for every commit. There is no npm publication.
 
-The default GitHub token does not start CI for its own release PR. GitHub holds the pull request run of Check instead, and `main` requires its `check`, `server` and `conventional-title` jobs. The browser tests run after the merge, before the release is made. Before merging, open that held run for the current head and re-run it, then verify the results. Release Please updates the PR after each qualifying merge, so do this last. A manual run from the Actions tab may not satisfy the requirement. Manual runs do not deploy or create releases. Repository settings must allow Actions to create pull requests.
+The `release` job in `.github/workflows/ci.yml` runs Release Please with a short-lived installation token minted via GitHub Actions OIDC inside the `release-please` environment, so pull requests it opens or updates start `Check` automatically without manual approval. External fork PRs keep their existing approval requirement (`all_external_contributors`). `main` requires the `check`, `server`, `chromium`, and `conventional-title` jobs. Dispatching `release-cli.yml` for a new tag stays on `github.token`, keeping the App scoped to contents and pull requests only.
+
+To recreate the Release Please authentication setup:
+
+- Create a `release-please` environment on `sruja-ai/sruja` with no manual reviewers and a custom deployment branch policy allowing `main` only.
+- Create a private org-owned GitHub App (`sruja-release-please`) under `sruja-ai` with webhooks disabled, no private key, `Metadata: Read`, `Contents: Read and write`, and `Pull requests: Read and write`. Install it on `sruja-ai/sruja` only.
+- Add a workload federation policy for GitHub Actions (`https://token.actions.githubusercontent.com`, audience `https://github.com/login/oauth`) matching repository `sruja-ai/sruja`, workflow `.github/workflows/ci.yml`, branch `main`, trigger event `push`, and `environment_node_id` equal to the `release-please` environment's `node_id` (`EN_kwDOWQVmSs8AAAAHmeaPmA`). GitHub's preview UI reserves the string `environment` claim name, so use `environment_node_id`.
+- Set `RELEASE_PLEASE_APP_CLIENT_ID` on the `release-please` environment to the App's Client ID (`Iv23liFangj9aqWtk907` for the current App). OIDC requires `client-id`, not the legacy numeric App ID.
+
+If a release PR's `Check` run is ever held as `action_required` (for example, while changing or troubleshooting the App), inspect the run before approving it for the current head, or re-run the `release` job after fixing the federation policy. Manual runs from the Actions tab do not deploy or create releases.
 
 The manifest starts at the root package version 0.1.0 and the bootstrap commit limits the initial history. The root version is also used by the generated CLI package. The share service has separate package metadata and is not versioned by this configuration.
 
