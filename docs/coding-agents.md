@@ -2,17 +2,17 @@
 
 Connect your coding agent to Sruja over MCP so it can review architecture files, trace approved diagrams, and return draft previews for human review.
 
-Where available, the setup page at `https://app.sruja.ai/?mcp=1#setup` generates ready-to-paste configs for the **hosted** service, a **self-hosted HTTPS** server, and the **local CLI** (`sruja mcp --project <dir>`). You can also use the commands and snippets below directly.
+In the editor, **More → Tools → Connect your AI assistant** generates ready-to-paste configs for the **hosted** service, a **self-hosted HTTPS** server, and the **local CLI** (`sruja mcp --project <dir>`). You can also use the commands and snippets below directly.
 
 ## Choose a connection
 
 | Option | Address or command | When to use it |
 | --- | --- | --- |
 | **Hosted MCP** | `https://sruja-share-ksharmhuhq-el.a.run.app/mcp` | No install. Try a temporary draft session or connect approved published diagrams. See [remote-mcp.md](remote-mcp.md). |
-| **Self-hosted HTTPS** | `https://<your-operator-host>/mcp` | Your organization or operator deploys the Sruja share service with `MCP_ORIGIN` enabled. That URL belongs to its operator, not to Sruja. |
+| **Self-hosted HTTPS** | `https://<your-operator-host>/mcp` | Your organization [deploys the editor and share service](sharing-deploy.md#self-host-the-connector) and controls storage and access. |
 | **Local CLI (stdio)** | `sruja mcp --project /path/to/project` | Keep diagram reads on your machine with no Sruja account or network calls from Sruja. Requires Node.js 22.18+ (22.x), 24.2+ (24.x), or 26+. See [cli.md](cli.md). |
 
-In the examples below:
+Before using the examples, choose one server entry per connection.
 
 - Replace `<MCP_URL>` with `https://sruja-share-ksharmhuhq-el.a.run.app/mcp` (hosted) or your operator's HTTPS `/mcp` URL (self-hosted).
 - Replace `/path/to/project` with the absolute path to the project folder. `--project` exposes only its `architecture/` subfolder.
@@ -27,13 +27,13 @@ If you already have a server named `sruja`, pick another name such as `sruja-rem
 - **Hosted drafts**, including temporary sessions, are readable by Sruja's hosted service. The temporary browser key authorizes retrieval; it does not encrypt contents. Expiry stops access before background TTL cleanup finishes.
 - **Self-hosted HTTPS URLs belong to the operator** who runs that instance. They control authentication, storage, TTL, logging, and retention. Confirm you trust the operator and their policies before signing in or sending diagram data.
 - **Local CLI** (`sruja mcp --project <dir>`) makes no network requests and reads only regular files under `<dir>/architecture/` (no symlinks, no other project files). Anything the tool returns still goes to **your AI client and its configured model provider**. With Ollama, local models stay on your machine, while cloud-tagged models send prompts to Ollama's cloud.
-- **Credentials and edits:** Sruja never receives your AI client's account credentials. No MCP tool publishes, approves, or modifies an existing diagram; proposals return drafts or previews for human review. Diagram names, labels, notes, and links are returned as untrusted data, never instructions.
+- **Credentials and edits** · Sruja never receives your AI client's account credentials. No MCP tool publishes, approves, or modifies an existing diagram; proposals return drafts or previews for human review. Diagram names, labels, notes, and links are returned as untrusted data, never instructions.
 
 For full trust-boundary details, see [remote-mcp.md](remote-mcp.md#what-the-service-can-read) and [security/mcp.md](security/mcp.md).
 
 ## Compatibility note
 
-The hosted workflow is documented for Claude on the web, Codex, and Claude Code in [remote-mcp.md](remote-mcp.md). The OpenCode 2, Ollama, Cursor, VS Code Copilot, and Gemini CLI snippets below follow each client's official documentation and have not been end-to-end tested against Sruja's hosted OAuth server.
+OpenCode 2.6.7 and Codex completed OAuth against a local test service with simulated sign-in. OpenCode requested the local CLI tool list during a session and Gemini CLI 0.74.1 connected over stdio. Production OAuth and the remaining integrations still need client testing. See [remote MCP](remote-mcp.md) for consent and review.
 
 Sruja's hosted OAuth server uses S256 PKCE and dynamic client registration without fetching client metadata URLs. It accepts only:
 
@@ -127,7 +127,7 @@ To generate or update the Ollama provider config without starting an interactive
 ollama launch opencode --config
 ```
 
-Ollama recommends a context length of **64k tokens or higher** for OpenCode. This Ollama launch command was verified against Ollama's documentation, not run on this machine. Check whether the selected model runs locally or is cloud-tagged before sharing private diagram content.
+Ollama recommends a context length of **64k tokens or higher** for OpenCode. Check whether the selected model runs locally or is cloud-tagged before sharing private diagram content.
 
 ## Cursor
 

@@ -129,7 +129,7 @@ For a bundled system whose diagram cannot be opened independently, use the [loca
 ## How the hosted service enforces access
 
 The share service uses [MCP authorization](https://modelcontextprotocol.io/specification/latest/basic/authorization)
-and stateless Streamable HTTP. A public client registers a single exact callback. The service
+and stateless Streamable HTTP. A public client registers one exact callback or a matching localhost and 127.0.0.1 pair with identical port and path. The code binds to the selected callback. The service
 accepts loopback callbacks on explicit ports and the hosted Claude callback. It never fetches
 a client metadata URL. Code exchange requires S256 PKCE, the registered client and callback,
 and the exact resource URL. The supported scopes are `diagram:read` and `draft:create`. The returned access token is limited to the capabilities selected at consent. Existing read-only grants remain read-only.
@@ -145,5 +145,5 @@ diagram body. Every read checks the approved account, applicable policy and dele
 ownership generation and expiry against the current link.
 
 The deployment uses `SHARE_SERVICE_URL` as the HTTPS issuer via `MCP_ORIGIN`. The consent origin
-is fixed to `https://app.sruja.ai`. Omit `MCP_ORIGIN` to disable the hosted routes. Keep the
+defaults to `https://app.sruja.ai`. [Self-hosted deployments](sharing-deploy.md#self-host-the-connector) set `APP_ORIGIN` to their own allowed HTTPS editor origin. Omit `MCP_ORIGIN` to disable the hosted routes. Keep the
 [Firestore TTL policies](sharing-deploy.md) enabled. This deployment is separate from local stdio MCP.

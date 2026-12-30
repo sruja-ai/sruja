@@ -166,7 +166,7 @@ describe('the top bar', () => {
     expect(html).toContain('>Advanced tools</button>')
     expect(rowLabels(html)).toEqual(shown.flatMap(section => [
       ...section.items.map(item => item.label),
-      ...(section.key === 'tools' ? ['Choose context for AI…'] : []),
+      ...(section.key === 'tools' ? ['Connect your AI assistant ↗', 'Choose context for AI…'] : []),
     ]))
     expect(rowLabels(html)).not.toContain('Ask about this diagram')
     expect(html).toContain('>Theme</button>')
