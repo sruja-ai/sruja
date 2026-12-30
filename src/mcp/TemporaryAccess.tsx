@@ -14,7 +14,13 @@ export function TemporaryAccess({ approval, lock }: { approval: Approval | null;
   const [proof, setProof] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [checkout, setCheckout] = useState(false)
+  const [shipping, setShipping] = useState(false)
+  const [drafts, setDrafts] = useState(false)
   const scope = approval && new URLSearchParams(approval.request).get('scope')
+  const read = !scope || scope.split(' ').includes('diagram:read')
+  const create = !scope || scope.split(' ').includes('draft:create')
+  const selected = (read && (checkout || shipping)) || (create && drafts)
   useEffect(() => {
     const sync = () => {
       const next = activeTemporarySession()
@@ -71,11 +77,11 @@ export function TemporaryAccess({ approval, lock }: { approval: Approval | null;
     finally { setBusy(false) }
   }
   const start = async () => {
-    if (!approval || !proof || busy) return
+    if (!approval || !proof || busy || !selected) return
     lock?.(true)
     setBusy(true)
     try {
-      window.location.replace(await startTemporarySession(approval, proof))
+      window.location.replace(await startTemporarySession(approval, proof, { checkout: read && checkout, shipping: read && shipping, drafts: create && drafts }))
     } catch {
       lock?.(false)
       setProof(null)
@@ -97,14 +103,24 @@ export function TemporaryAccess({ approval, lock }: { approval: Approval | null;
     {error && <p role="alert">{error}</p>}
   </section>
   if (!approval) return expired ? <p role="status">The previous session expired or the tool never finished connecting. Start login again in your tool.</p> : null
-  if (!site || (scope && !scope.split(' ').includes('draft:create'))) return null
+  if (!site) return null
   return <section>
     <h2>Temporary session</h2>
     {expired && <p role="status">The previous connection expired. You can use this new request now.</p>}
-    <p>Allow this tool to create three drafts in 15 minutes. No account needed. This browser profile holds the key to open previews. The Sruja service can read the drafts. No team access or publishing. Use sample data and leave out secrets.</p>
-    {!asked ? <button className="button" onClick={() => { setAsked(true); setError('') }}>Verify with Cloudflare</button> : <>
+    <p>Try Sruja for 15 minutes without an account. No team access or publishing.</p>
+    <fieldset className="draft-checks" disabled={busy}>
+      <legend>Allow this tool to</legend>
+      {read && <>
+        <label><input name="temporary-checkout" type="checkbox" checked={checkout} onChange={e => setCheckout(e.target.checked)} /> Read Checkout sample · Orders writes to Store</label>
+        <label><input name="temporary-shipping" type="checkbox" checked={shipping} onChange={e => setShipping(e.target.checked)} /> Read Shipping sample · Dispatch writes to Shipments</label>
+        {checkout && shipping && <p>Checkout is primary. The tool can search both samples.</p>}
+      </>}
+      {create && <label><input name="temporary-drafts" type="checkbox" checked={drafts} onChange={e => setDrafts(e.target.checked)} /> Create up to three private drafts{read && (checkout || shipping) ? ' including changes to a copy of ' + (checkout ? 'Checkout' : 'Shipping') : ''}</label>}
+    </fieldset>
+    {create && drafts && <p>Open previews in this browser profile. The service can read drafts. Use sample data and leave out secrets.</p>}
+    {!asked ? <button className="button" disabled={!selected} onClick={() => { setAsked(true); setError('') }}>Verify with Cloudflare</button> : <>
       <PersonCheck site={site} action="mcp_temporary" onProof={setProof} askAgain={0} />
-      <button className="button button--primary" disabled={busy || !proof} onClick={() => void start()}>Start a temporary session</button>
+      <button className="button button--primary" disabled={busy || !proof || !selected} onClick={() => void start()}>Start a temporary session</button>
     </>}
     {error && <p role="alert">{error}</p>}
   </section>

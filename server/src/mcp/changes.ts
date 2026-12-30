@@ -1,3 +1,4 @@
+import { sampleBase } from './sample.ts'
 import { changeInput, validChange } from '../../../src/io/hostedDraft.ts'
 import type { selected } from './diagrams.ts'
 import { digest, type Grant, type Selection } from './oauth.ts'
@@ -21,7 +22,7 @@ export function revisionOf(grant: Grant) {
 }
 
 export function fitsSnapshot(input: unknown, diagram: Diagram, grant: Grant) {
-  if (!grant.link || !grant.drafts || grant.temporary || !validChange(input) || input.baseRevision !== revisionOf(grant)) return false
+  if (!grant.link || !grant.drafts || (grant.temporary && !sampleBase(grant)) || !validChange(input) || input.baseRevision !== revisionOf(grant)) return false
   const nodes = new Set(diagram.blocks.map(b => b.id))
   const edges = new Set(diagram.connections.map(e => e.id))
   const used = new Set([...nodes, ...edges])
