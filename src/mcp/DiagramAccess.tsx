@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { OptionRow } from './OptionRow.tsx'
 import { MAX_DECISIONS, MAX_RELATED, type Choices, type DiagramSelection, type requestsFor, type Snapshot } from './request.ts'
 
 type Access = { api: ReturnType<typeof requestsFor>; links: Choices['links']; disabled: boolean }
@@ -41,16 +42,15 @@ export function Decisions({ selection, count, disabled, change }: {
   if (snapshot.delegated && !snapshot.readerDecisions) return <p>Reader access shares blocks and connections only. Decisions stay private.</p>
   const options = snapshot.diagrams.find(item => item.id === diagram)?.decisions
   if (!options?.length) return null
-  return <fieldset className="draft-checks" disabled={disabled}>
+  return <fieldset className="mcp-options" disabled={disabled}>
     <legend>Include accepted decisions</legend>
     <p>Optional. The tool receives the target and text of each decision you check. Leave out sensitive information.</p>
     {options.map(({ key, target, label, statement }) => {
       const checked = decisionKeys.includes(key)
-      return <label key={key}>
-        <span><input name="share-decision" type="checkbox" checked={checked} disabled={!checked && count >= MAX_DECISIONS}
-          onChange={() => change(checked ? decisionKeys.filter(value => value !== key) : [...decisionKeys, key])} /> <bdi>{label} ({target})</bdi></span>
-        <bdi className="draft-reason" style={{ whiteSpace: 'pre-wrap' }}>{statement}</bdi>
-      </label>
+      return <OptionRow key={key} name="share-decision" title={<bdi>{label} ({target})</bdi>} checked={checked} disabled={!checked && count >= MAX_DECISIONS}
+        onChange={() => change(checked ? decisionKeys.filter(value => value !== key) : [...decisionKeys, key])}>
+        <bdi style={{ whiteSpace: 'pre-wrap' }}>{statement}</bdi>
+      </OptionRow>
     })}
     <p>{count} of {MAX_DECISIONS} decisions selected across all diagrams</p>
   </fieldset>

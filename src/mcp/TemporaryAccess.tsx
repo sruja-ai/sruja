@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
+import { OptionRow } from './OptionRow.tsx'
 import { askShareService } from '../io/share.ts'
 import { PersonCheck } from '../panels/PersonCheck.tsx'
 import { activeTemporarySession, startTemporarySession, stopTemporarySession, temporaryStatus } from './temporary.ts'
 import type { Approval } from './request.ts'
 
-export function TemporaryAccess({ approval, lock }: { approval: Approval | null; lock?: (busy: boolean) => void }) {
+export function TemporaryAccess({ approval, lock, secondary = false }: { secondary?: boolean; approval: Approval | null; lock?: (busy: boolean) => void }) {
   const [session, setSession] = useState(activeTemporarySession)
   const [phase, setPhase] = useState<'checking' | 'pending' | 'connected' | 'unknown'>('checking')
   const [retry, setRetry] = useState(0)
@@ -104,25 +105,33 @@ export function TemporaryAccess({ approval, lock }: { approval: Approval | null;
   </section>
   if (!approval) return expired ? <p role="status">The previous session expired or the tool never finished connecting. Start login again in your tool.</p> : null
   if (!site) return null
-  return <section>
-    <h2>Temporary session</h2>
+  const choices = <>
     {expired && <p role="status">The previous connection expired. You can use this new request now.</p>}
     <p>Try Sruja for 15 minutes without an account. No team access or publishing.</p>
-    <fieldset className="draft-checks" disabled={busy}>
+    <fieldset className="mcp-options" disabled={busy}>
       <legend>Allow this tool to</legend>
       {read && <>
-        <label><input name="temporary-checkout" type="checkbox" checked={checkout} onChange={e => setCheckout(e.target.checked)} /> Read Checkout sample · Orders writes to Store</label>
-        <label><input name="temporary-shipping" type="checkbox" checked={shipping} onChange={e => setShipping(e.target.checked)} /> Read Shipping sample · Dispatch writes to Shipments</label>
-        {checkout && shipping && <p>Checkout is primary. The tool can search both samples.</p>}
+        <OptionRow name="temporary-checkout" title="Read Checkout sample" checked={checkout} onChange={e => setCheckout(e.target.checked)}>Orders writes to Store</OptionRow>
+        <OptionRow name="temporary-shipping" title="Read Shipping sample" checked={shipping} onChange={e => setShipping(e.target.checked)}>Dispatch writes to Shipments</OptionRow>
       </>}
-      {create && <label><input name="temporary-drafts" type="checkbox" checked={drafts} onChange={e => setDrafts(e.target.checked)} /> Create up to three private drafts{read && (checkout || shipping) ? ' including changes to a copy of ' + (checkout ? 'Checkout' : 'Shipping') : ''}</label>}
+      {create && <OptionRow name="temporary-drafts" title="Create up to three private drafts" checked={drafts} onChange={e => setDrafts(e.target.checked)}>
+        {read && (checkout || shipping) ? 'New drawings and changes to a copy of ' + (checkout ? 'Checkout' : 'Shipping') : 'New drawings to open in this browser'}
+      </OptionRow>}
     </fieldset>
+    {read && checkout && shipping && <p>Checkout is primary. The tool can search both samples.</p>}
     {read && create && drafts && !checkout && !shipping && <p role="status">No diagram is selected. The tool can create new drafts but cannot read an existing diagram or propose changes to it.</p>}
     {create && drafts && <p>Open previews in this browser profile. The service can read drafts. Use sample data and leave out secrets.</p>}
-    {!asked ? <button className="button" disabled={!selected} onClick={() => { setAsked(true); setError('') }}>Verify with Cloudflare</button> : <>
+    {!asked ? <>
+      <button className="button button--primary" disabled={!selected} onClick={() => { setAsked(true); setError('') }}>Verify with Cloudflare</button>
+      {!selected && <p className="mcp-hint">Choose at least one to continue.</p>}
+    </> : <>
       <PersonCheck site={site} action="mcp_temporary" onProof={setProof} askAgain={0} />
       <button className="button button--primary" disabled={busy || !proof || !selected} onClick={() => void start()}>Start a temporary session</button>
     </>}
     {error && <p role="alert">{error}</p>}
+  </>
+  return <section>
+    {secondary ? <details className="mcp-terms" open={asked || undefined}><summary>Try with sample diagrams instead</summary>{choices}</details>
+      : <><h2>Try with sample diagrams</h2>{choices}</>}
   </section>
 }
