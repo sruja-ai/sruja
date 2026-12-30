@@ -47,6 +47,18 @@ const VALID_CONFIG: DriveConfig = {
 }
 
 describe('Google Drive configuration and provider availability', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('reads the three Drive settings from the build environment by default', () => {
+    vi.stubEnv('VITE_GOOGLE_CLIENT_ID', VALID_CONFIG.clientId)
+    vi.stubEnv('VITE_GOOGLE_API_KEY', VALID_CONFIG.apiKey)
+    vi.stubEnv('VITE_GOOGLE_APP_ID', VALID_CONFIG.appId)
+    expect(driveConfig()).toEqual(VALID_CONFIG)
+
+    vi.stubEnv('VITE_GOOGLE_APP_ID', undefined)
+    expect(driveConfig()).toBeNull()
+  })
+
   it('returns null from driveConfig when any of the three values is missing or blank', () => {
     expect(driveConfig({})).toBeNull()
     expect(driveConfig({ VITE_GOOGLE_CLIENT_ID: 'c', VITE_GOOGLE_API_KEY: 'k' })).toBeNull()

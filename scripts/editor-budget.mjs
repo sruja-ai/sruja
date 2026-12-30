@@ -1,13 +1,18 @@
 // Measure the cold editor through idle, including dynamic imports that index.html cannot list.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { chromium } from 'playwright'
 import { preview } from 'vite'
 
 const { maxEditorGzipBytes } = JSON.parse(readFileSync(new URL('./bundle-budget.json', import.meta.url)))
+const outDir = process.argv[2] ?? 'dist'
+// No request alone would also pass if the directory were folded into the entry or shared chunk.
+const directoryChunks = readdirSync(join(outDir, 'assets')).filter(name => /^WorkspaceDirectory-.+\.js$/.test(name))
+assert.equal(directoryChunks.length, 1, 'Expected a separate WorkspaceDirectory JS chunk')
 const server = await preview({
-  build: { outDir: process.argv[2] ?? 'dist' },
+  build: { outDir },
   preview: { host: '127.0.0.1', port: 0 },
 })
 try {
@@ -39,7 +44,7 @@ try {
     for (const name of ['CustomBlocksSheet', 'ExportDialog', 'ImportSheet']) {
       assert(requests.some(request => request.url().includes('/' + name + '-')), 'Missing idle preload for ' + name)
     }
-    assert(!requests.some(request => request.url().includes('/WorkspaceDirectory-')), 'Workspace directory loaded before opening the Library')
+    assert(!requests.some(request => new URL(request.url()).pathname.endsWith('/' + directoryChunks[0])), 'Workspace directory loaded before opening the Library')
     console.log('Cold editor JS + CSS through idle:', total, '/', maxEditorGzipBytes, 'gzip bytes')
     assert(total <= maxEditorGzipBytes, 'Editor exceeds its gzip budget by ' + (total - maxEditorGzipBytes) + ' bytes')
   } finally {
