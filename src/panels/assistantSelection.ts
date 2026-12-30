@@ -1,0 +1,46 @@
+import { assistantContext } from '../io/assistantContext.ts'
+import type { StoredDiagram } from '../io/storage.ts'
+import type { Model } from '../model/types.ts'
+import { diagramsKept, useDiagrams } from '../state/diagrams.ts'
+import { useDiagram } from '../state/store.ts'
+import { pathOf } from '../io/systems.ts'
+import { originOf } from '../state/teamLinks.ts'
+import { useUi } from '../state/ui.ts'
+
+export type Scope = 'none' | 'selection' | 'diagram'
+export type Options = { scope: Scope; references: boolean; related: string }
+export const empty: Options = { scope: 'none', references: false, related: '' }
+
+export function personal(id: string, model: Model, saved: StoredDiagram[]) {
+  return model.teamContext !== true && !originOf(id)
+    && pathOf(id, saved).every(parent => parent.model.teamContext !== true && !originOf(parent.id))
+}
+
+// Rebuild from live state before sending, including the second diagram on disk.
+// No reference URL is ever fetched. Never follow a team link or expand the scope.
+export function capture(options: Options, saved?: StoredDiagram[]) {
+  const { id } = useDiagrams.getState()
+  const { model } = useDiagram.getState()
+  const selected = useUi.getState().selected.nodes
+  const parts: string[] = []
+  let partial = false
+  if (options.scope !== 'none' || options.related) {
+    const library = saved ?? diagramsKept()
+    if (!personal(id, model, library)) return null
+    if (options.scope !== 'none') {
+      const preview = assistantContext(model, selected, options.scope, options.references)
+      if (!preview.text) return null
+      parts.push('Current diagram\n' + preview.text)
+      partial = preview.partial
+    }
+    if (options.related) {
+      const other = library.find(item => item.id === options.related && item.id !== id)
+      if (!other || !personal(other.id, other.model, library)) return null
+      const preview = assistantContext(other.model, [], 'diagram', options.references)
+      if (!preview.text) return null
+      parts.push('Related diagram ' + JSON.stringify(other.name.slice(0, 120)) + '\n' + preview.text)
+      partial ||= preview.partial
+    }
+  }
+  return { id, text: parts.join('\n\n'), partial }
+}
