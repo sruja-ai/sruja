@@ -1,5 +1,5 @@
 import { Ajv2020 } from 'ajv/dist/2020.js'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -46,6 +46,52 @@ describe('the contract a client discovers over MCP', () => {
 
   afterAll(async () => {
     await rm(dir, { recursive: true, force: true })
+  })
+
+  it('links a payment reroute to accepted base decisions on both routes and their enclosing group', async () => {
+    const path = 'payments.json'
+    const nodes = [
+      { id: 'team', type: 'group', name: 'Payments', props: {} },
+      ...['api', 'old', 'queue', 'other'].map(id => ({
+        id, name: id, type: id === 'queue' ? 'queue' : 'service', props: {}, ...(id === 'queue' && { parent: 'team' }),
+      })),
+    ]
+    const decisions = ['diagram', 'send', 'api', 'old', 'queue', 'team', 'other'].map(target => ({
+      id: 'd-' + target, target, status: 'accepted', statement: 'Private decision text', link: 'https://example.org/private',
+    }))
+    decisions.push({ ...decisions[0]!, id: 'expired', status: 'superseded' })
+    const original = JSON.stringify({ version: 1, nodes, edges: [{ id: 'send', from: 'api', to: 'old', props: {} }], decisions })
+    await writeFile(join(dir, path), original)
+    const opened = await callTool('review_open', { path }, context)
+    const revision = JSON.parse(opened.content[0]!.text).revision
+    const proposal = { version: 1, nodes, edges: [{ id: 'send', from: 'api', to: 'queue', props: {} }],
+      decisions: [{ ...decisions[0]!, id: 'invented' }] }
+    const result = await callTool('review_preview', { path, baseRevision: revision, proposal }, context)
+    const text = result.content[0]!.text
+    const data = JSON.parse(text)
+    expect(data).toMatchObject({ revision, applied: false })
+    expect(data.decisionContext).toEqual({
+      references: ['diagram', 'send', 'api', 'old', 'queue', 'team'].map(target => ({ id: 'd-' + target, target })),
+      omitted: 0,
+    })
+    expect(text).not.toMatch(/Private decision text|example.org|invented/)
+    const valid = new Ajv2020().compile(TOOLS.find(tool => tool.name === 'review_preview')!.outputSchema)
+    expect(valid(data)).toBe(true)
+    expect(await readFile(join(dir, path), 'utf8')).toBe(original)
+  })
+
+  it('bounds decision references for a block patch and counts omitted matches', async () => {
+    const path = 'many-decisions.json'
+    const decisions = Array.from({ length: 23 }, (_, index) => ({
+      id: 'd-' + index, target: 'svc', status: 'accepted', statement: 'Decision ' + index,
+    }))
+    await writeFile(join(dir, path), JSON.stringify({ ...source, decisions }))
+    const opened = await callTool('review_open', { path }, context)
+    const revision = JSON.parse(opened.content[0]!.text).revision
+    const result = await callTool('review_preview', { path, baseRevision: revision, proposal: patch }, context)
+    const data = JSON.parse(result.content[0]!.text)
+    expect(data.decisionContext?.omitted).toBe(3)
+    expect(data.decisionContext.references).toHaveLength(20)
   })
 
   it('explains queue-to-consumer arrows for local and hosted proposals', () => {

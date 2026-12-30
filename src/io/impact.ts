@@ -20,6 +20,8 @@ export type ImpactStep = {
   diagramId: string
   blockId: string
   name: string
+  /** The drawing that owns this edge, when requested. Both endpoints may be stand-ins. */
+  edgeDiagramId?: string
   edgeId?: string
   edgeKind?: EdgeKind
 }
@@ -99,6 +101,7 @@ type Graph = {
 }
 
 type TraversalEdge = {
+  edgeDiagramId?: string
   to: string
   edgeId: string
   kind: EdgeKind
@@ -108,7 +111,7 @@ type TraversalEdge = {
 
 const keyOf = (diagramId: string, blockId: string) => `${diagramId}:${blockId}`
 
-function buildGraph(diagrams: readonly StoredDiagram[]): Graph {
+function buildGraph(diagrams: readonly StoredDiagram[], includeEdgeDiagram = false): Graph {
   const byDiagram = new Map(diagrams.map((diagram) => [diagram.id, diagram]))
   const canonical = new Map<string, string>()
   const graph: Graph = { canonical, out: new Map(), in: new Map(), arrows: new Map(), placeOf: new Map(), order: new Map(), parentOf: new Map(), opensOf: new Map(), viewsOf: new Map() }
@@ -154,12 +157,13 @@ function buildGraph(diagrams: readonly StoredDiagram[]): Graph {
     const kind = edgeKindOf(edge.props)
     const fromDrawn = graph.placeOf.get(from)
     if (!fromDrawn) return
-    const step: TraversalEdge = { to, edgeId: edge.id, kind, drawn: drawnTo }
+    const source = includeEdgeDiagram ? { edgeDiagramId: drawnTo.diagramId } : {}
+    const step: TraversalEdge = { to, edgeId: edge.id, kind, drawn: drawnTo, ...source }
     const outList = graph.out.get(from) ?? []
     outList.push(step)
     graph.out.set(from, outList)
     const inList = graph.in.get(to) ?? []
-    inList.push({ to: from, edgeId: edge.id, kind, drawn: fromDrawn })
+    inList.push({ to: from, edgeId: edge.id, kind, drawn: fromDrawn, ...source })
     graph.in.set(to, inList)
   }
 
@@ -216,7 +220,8 @@ function traverse(graph: Graph, starts: readonly string[], direction: 'in' | 'ou
       const place = graph.placeOf.get(one.at)
       if (!place) continue
       // Each step carries the connection that joins it to the next one towards the start.
-      steps.push({ diagramId: place.diagramId, blockId: place.blockId, name: place.name, edgeId: one.edge.edgeId, edgeKind: one.edge.kind })
+      steps.push({ diagramId: place.diagramId, blockId: place.blockId, name: place.name, edgeId: one.edge.edgeId, edgeKind: one.edge.kind,
+        ...(one.edge.edgeDiagramId && { edgeDiagramId: one.edge.edgeDiagramId }) })
     }
     return { steps, start: walk }
   }
@@ -355,8 +360,8 @@ export function dependentsOf(
  * the diagrams it opens that this system does not hold; and where the connections go round. Nothing
  * here predicts an outage — the paths say how a change could travel, and the reader decides.
  */
-export function impactOf(diagrams: readonly StoredDiagram[], startDiagramId: string, blockId: string): ImpactResult {
-  const graph = buildGraph(diagrams)
+export function impactOf(diagrams: readonly StoredDiagram[], startDiagramId: string, blockId: string, options: { includeEdgeDiagram?: boolean } = {}): ImpactResult {
+  const graph = buildGraph(diagrams, options.includeEdgeDiagram)
   const startKey = graph.canonical.get(keyOf(startDiagramId, blockId))
   if (startKey === undefined) return { dependents: [], dependencies: [], missing: [], cycles: [], views: [] }
   const down = traverse(graph, [startKey], 'in')

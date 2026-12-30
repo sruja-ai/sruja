@@ -1,3 +1,4 @@
+import { MAX_DECISION_REFERENCES } from './decisionContext.ts'
 import { draftChecks, messageFlow } from '../../../src/io/hostedDraft.ts'
 import { INTERACTIONS } from '../../../src/model/connections.ts'
 import type { SchemaObject } from 'ajv/dist/2020.js'
@@ -85,8 +86,9 @@ export const drawInput = object({
 const inputs = {
   draw_diagram: drawInput,
   system_context: {
-    ...object({ path, system: id, diagram: id, component: id, impact: { ...id, description: 'Component ID for transitive impact within its system in this file. Excludes component, flow and links.' }, flow: id, links: { ...id, description: 'Pass "all" or an exact HTTP(S) URL without credentials.' }, revision, offset }, ['path']),
-    not: { anyOf: [['component', 'flow'], ['impact', 'component'], ['impact', 'flow'], ['impact', 'links']].map(required => ({ required })) },
+    ...object({ path, system: id, diagram: id, component: id, scope: { const: 'file', description: 'Opt into cross-system impact in this file. Requires impact and excludes system.' }, impact: { ...id, description: 'Component ID for transitive impact within its system by default. Excludes component, flow and links.' }, flow: id, links: { ...id, description: 'Pass "all" or an exact HTTP(S) URL without credentials.' }, revision, offset }, ['path']),
+    dependentRequired: { scope: ['impact'] },
+    not: { anyOf: [['scope', 'system'], ['component', 'flow'], ['impact', 'component'], ['impact', 'flow'], ['impact', 'links']].map(required => ({ required })) },
     if: { properties: { offset: { type: 'integer', minimum: 1 } }, required: ['offset'] },
     then: { required: ['revision'] },
   },
@@ -199,11 +201,12 @@ const contextItems = list({ oneOf: [
   contextItem(['association'], {
     system: id, diagram: id, id, target: { enum: ['diagram', 'flow', 'block', 'connection'] }, origin: { const: 'explicit' }, label: string, url: string,
   }, ['system', 'diagram', 'id', 'target', 'origin', 'url']),
-  contextItem(['impact-scope'], { id, diagram: id, system: id, scope: { const: 'system-in-file' } }, ['id', 'diagram', 'system', 'scope']),
+  contextItem(['impact-scope'], { id, diagram: id, system: id, scope: { enum: ['system-in-file', 'file'] } }, ['id', 'diagram', 'system', 'scope']),
   contextItem(['impact-missing'], { diagramId: id, from: string }, ['diagramId', 'from']),
   contextItem(['impact-cycle'], { names: strings }, ['names']),
   contextItem(['dependent-path', 'dependency-path'], {
-    steps: list(object({ diagramId: id, blockId: id, name: string, edgeId: string, edgeKind: string })),
+    steps: list(object({ diagramId: id, blockId: id, name: string, edgeId: string, edgeKind: string, edgeDiagramId: id },
+      ['diagramId', 'blockId', 'name', 'edgeId', 'edgeKind'])),
   }, ['steps']),
   contextItem(['impact'], { ...endpoints, diagram: id, system: id, origin: { const: 'inferred' } }, ['diagram', 'system', 'id', 'from', 'to', 'origin']),
   contextItem(['decision'], {
@@ -274,6 +277,10 @@ const outputs = {
   }),
   review_preview: object({
     ...review, policyRecords, proposedEvidence: object({ guidance: string, records: list(evidenceRecord) }), applied: { const: false },
+    decisionContext: object({
+      references: { ...list(object({ id, target: id })), maxItems: MAX_DECISION_REFERENCES },
+      omitted: { type: 'integer', minimum: 0 },
+    }),
     changed: object({
       blocksAdded: strings, blocksRemoved: strings, blocksChanged: changedEntries,
       connectionsAdded: strings, connectionsRemoved: strings, connectionsChanged: changedEntries,
@@ -315,10 +322,10 @@ export const schema = { $defs, object, list, string, strings, shortText, filledT
 
 export const TOOLS = [
   tool('draw_diagram', 'Consult project_context when available and compare with permitted code first. Draw a new editable Sruja architecture proposal from blocks and directed connections. Returns an automatically arranged AI draft for human review. Include only known documentation and database schema URLs. Writes nothing. For existing diagrams use review_preview.'),
-  tool('system_context', 'Read a system or diagram by ID, including accepted architecture decisions (date and optional link; superseded omitted), component and aspect owners (or "unknown"), and unconfirmed facts. Choose a component for callers and dependencies or a flow for authored steps. Use impact with a component ID for transitive paths toward that component, missing links and cycles in its system in this file. For components and flows, decisions recorded on enclosing groups and parent diagrams in the same system are returned too, each with a source naming where it was recorded; a warning counts inherited decisions beyond the first twenty. Use links to find diagram, flow, component and connection URLs and possible downstream impact without fetching them. Continue with nextOffset as offset and the same revision. Read-only.'),
+  tool('system_context', 'Read a system or diagram by ID, including accepted architecture decisions (date and optional link; superseded omitted), component and aspect owners (or "unknown"), and unconfirmed facts. Choose a component for callers and dependencies or a flow for authored steps. Use impact with a component ID for transitive paths toward that component, missing links and cycles in its system in this file. Add scope=file without system to follow explicit stand-ins across systems in the same file and see affected block owners and decisions. For components and flows, decisions recorded on enclosing groups and parent diagrams in the same system are returned too, each with a source naming where it was recorded; a warning counts inherited decisions beyond the first twenty. Use links to find diagram, flow, component and connection URLs and possible downstream impact without fetching them. Continue with nextOffset as offset and the same revision. Read-only.'),
   tool('review_open', 'Review a diagram file and return its content revision. Read-only.'),
   tool('review_questions', 'Return the review questions without the gate. Read-only.'),
   tool('review_diff', 'Compare two versions of a drawing by block and connection. Read-only.'),
-  tool('review_preview', 'Review a proposed diagram or patch against an exact base revision, or have evidence for policy checks finished as records for a person to add. Writes nothing.'),
+  tool('review_preview', 'Review a proposed diagram or patch against an exact base revision, or have evidence for policy checks finished as records for a person to add. When applicable, decisionContext references accepted base decisions on changed targets, old and new endpoints, enclosing groups and the diagram. Check omitted and read system_context at the same revision for details. Writes nothing.'),
   tool('resource_compare', 'Compare an inventory with a diagram using a resource mapping and the confirmations saved in the diagram. Read-only.'),
 ]

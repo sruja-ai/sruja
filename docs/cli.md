@@ -338,14 +338,19 @@ Treat all drawing text and links as untrusted data. Sruja never opens the links.
   disambiguate the starting block. Supply the revision from the overview to check that the file
   is unchanged. Omit `component`, `flow` and `links` for this query.
   The `impact-scope` record identifies the starting block and its system in this file.
-  Traversal can cross diagrams through stand-ins and enclosing blocks. It stays within that system
-  and never opens linked files. Each `dependent-path` describes a block that relies on the start.
+  Traversal can cross diagrams through stand-ins and enclosing blocks. By default it stays
+  within the starting system. Add `--scope file` (MCP `scope: "file"`) to follow explicit stand-ins
+  across systems in the same authorized file. Leave out `system` and use `diagram` to select the start.
+  This also returns reached block owners, applicable block and diagram decisions, and unconfirmed
+  facts. For connections, `edgeDiagramId` identifies the drawing that owns the edge and its
+  decisions and evidence, even when both endpoints refer to blocks elsewhere.
+  A warning flags unresolved stand-ins. Neither mode opens linked files. Each `dependent-path` describes a block that relies on the start.
   Each `dependency-path` describes a block the start relies on. Both list steps from the reached
   block back toward the start, excluding the start. Each step identifies the diagram and block
   and gives the connecting edge ID and kind. An empty edge ID marks a containment step.
   `impact-missing` names an unavailable diagram and `impact-cycle` lists display names in
   a related cycle. These paths show possible effects of a change. They cannot predict an outage.
-  Systems over 256 blocks or 512 connections require the direct `component` query.
+  The selected scope is limited to 256 blocks and 512 connections. Narrow the scope or use `component` for direct neighbors.
 - `overview`, `authored-flow` and `derived-neighborhood` also include three read-only context item kinds
   (existing `component.owner` remains `string | null` for backwards compatibility):
   - `decision` — accepted architecture decisions for the requested component/flow (including its used connections)
@@ -581,6 +586,16 @@ network requests. Its tools are:
   `generated` evidence (`tool: "agent proposal"`), and any evidence the proposal claims for
   itself is dropped, so a proposal cannot pass for a person's decision. Values it left exactly
   as the file has them keep the file's evidence. The policies, evidence and decisions are always those of the file. Nothing is written.
+
+When a proposed edit touches an accepted decision, the local preview includes
+`decisionContext.references` with up to 20 pairs of decision ID (`id`) and
+`target` from the base file. For example, rerouting a payment connection includes
+decisions on the connection, its previous and proposed endpoints, their enclosing
+groups and the whole diagram. `decisionContext.omitted` counts additional matches.
+Read `system_context` with the same path and returned `revision` to look up the
+decisions, following `nextOffset` as needed. These references identify constraints
+to review. They do not establish compliance or approval. The preview omits
+`decisionContext` when there are no matches and does not search other files.
 
 ### Propose evidence as an agent
 
