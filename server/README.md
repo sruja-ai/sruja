@@ -183,6 +183,37 @@ For Workspace links, the following access rules apply. Without a token, a read r
 different Workspace returns 403 `team` on a direct read. A colleague outside the named audience
 gets 403 `restricted`. Neither answer includes details about the link.
 
+#### Reads are counted
+
+Opening a team link, its head, its history, one version, the access answer (including the renewal answer of a stopped
+link), starting or stopping a watch, the watching list, the live status, and the `tasks`, `standing` and `assignments`
+projections each count as one read against 1500 reads per account per minute, under the key `read:<uid>` of the same
+limiter the writes use. The limit counts requests, not billable reads: a request is one count whatever it goes on to
+read, and the sign-in check and the link's own record are read before the count, so a request refused with 429 has
+already cost both. The count is taken after the caller is admitted and before any further document is read, so a
+refusal (401, 403 or 404) is never hidden behind a 429 and is never counted, and a refused watch never opens the
+transaction a publisher's own would contend with. A page asks its link's head at most once a minute; with live
+sessions on it also asks the live status every fifteen seconds, and the access answer beside it while no session runs,
+so nine reads a minute in all. A portfolio scan makes one request per listed link (three with tasks and reviews), and
+an access scan one per link owned (two with review assignments). Two full scans of a directory of 200 links with tasks
+and reviews are 1200 requests, and leave room for open pages and to open links in the same minute; an access scan with
+assignments is 400. Past the budget the answer is 429 `often`.
+
+The read count is kept in the memory of the service instance, not in Firestore, unlike every write count. A count in
+Firestore is a write transaction on one document per account and minute, so two of an account's requests that overlap
+(a scan and a page asking its link's head, access, live status and watching list) contend on that document, and the one
+that loses is refused with 429 as if it were over its budget, far below 1500; a scan then loses links. It also bills a
+write for every read the budget is there to make cheaper. In memory a count is a lookup: nothing contends, nothing is
+billed, and Firestore being down does not reach it. The count is of one instance alone. The service is capped at five
+instances, so an account is allowed at most five times 1500 reads a minute over all of them, which still bounds the
+cost. Nothing is kept past the minute counted in, and nothing but the key and its count is kept or logged.
+
+A route with a limit of its own is not counted twice. A dependants question and a directory search stop at twenty on
+`directory:<uid>`, the waiting reviews on `reviews:<uid>`, the notices on `notices:<uid>`, and each MCP and assistant
+request on a key per address. `GET /me/shares`, `GET /s/<name>/hooks`, `GET /s/<name>/listing`, `GET /s/<name>/slack`
+and `GET /s/<name>/teams` are not counted: they are asked for one link by its owner or a publisher, outside any scan,
+and cost at most one small document read beyond the link's own record. (#1002)
+
 | Request | Result |
 | --- | --- |
 | `PUT /s/<name>` | On creation, set `audience` to `named` to start with the owner alone. The default is `workspace`. For updates, send the current version in `If-Match`. A mismatch returns 409 `version`. An update sends as `audience` the one its publisher was shown. If the link is for other people by then, it returns 409 `audience` and publishes nothing. An update that sends none is refused the same way once a link has been opened up from named people to the Workspace. An update to a link that has stopped returns 404 `none` and does not make it again. |
@@ -208,6 +239,7 @@ gets 403 `restricted`. Neither answer includes details about the link.
 | `POST /me/notices/read` | Mark discussions as read. Returns `{"ok":true}` whether or not they were waiting. |
 | `GET /directory?q=&team=&cursor=` | Search the listed links of the caller’s Workspace by title, team or block name, 20 at a time. `team` keeps only the links of that team, and the answer names every team there is to choose from. |
 | `GET /s/<name>/dependants` | The listed systems whose published version points at this one. Answers only with `DEPENDANTS` on. See below. |
+| `GET /s/<name>/live` | For someone who may open the link: the live session running on it now, or that none is. Answers only with live sessions on. Counts against the read budget, like opening the link. |
 | `PUT /s/<name>/hooks` | Let the link owner configure publication notifications for Google Chat, Slack, Teams or Logic Apps. |
 | `GET /s/<name>/slack` | For people who may ask for a review: the Slack workspace the owner connected to this link, or that none is. Never its token. |
 | `POST /s/<name>/slack` | `{"action":"connect"}` (owner): the page of Slack's own where the workspace is picked. `{"action":"notify","linkMadeAt":"…","version":2,"reviewer":"ben@acme.example"}`: tell that one reviewer privately. See below. |
@@ -340,7 +372,7 @@ offer is no longer open.
 
 ### Feedback on a version
 
-Readers with a verified address can write. Each POST counts against 20 changes per account per minute. Each full `GET` of the threads or of the reviews counts against 20 reads per account per minute, separately from the writes; the `?view=` projections the portfolio and access scans use are not counted.
+Readers with a verified address can write. Each POST counts against 20 changes per account per minute. Each full `GET` of the threads or of the reviews counts against 20 reads per account per minute, separately from the writes. The `?view=` projections the portfolio and access scans use (`tasks`, `standing`, `assignments`) count against the account's read budget instead, described under [Reads are counted](#reads-are-counted).
 The service checks read rights again in the transaction. It takes the author and time from the sign-in
 and server clock. Removing read rights cuts off access at once. Other readers still see earlier messages.
 
@@ -849,6 +881,7 @@ walk stand a fake in for Slack.
 | What is put is not shaped as a sealed diagram: it does not start as one, or is too short to hold one. | 400, and keeps nothing. |
 | A browser on a page that was not named in `ALLOWED_ORIGINS` writes to it. | 403. |
 | More than 20 shares are made from one address in a minute. A stretch of the newer addresses counts as one, since one connection is given a whole stretch. | 429. |
+| More than 1500 team read requests are made from one account in a minute: opens, the head, history, versions, access, watching, the watching list and the scan projections. | 429. |
 | The proof of a person is missing or does not hold, where a check is set up. | 403. |
 | Only half of a check is set up. | 503, rather than keep with no check. |
 | No check is set up, and a page that is not on this machine is allowed to write to it. | 503, the same. Without a check it keeps only for this machine. |
