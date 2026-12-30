@@ -245,6 +245,23 @@ describe('architecture evolution timeline (#281)', () => {
     const membership = diffTimelineRevisions(before, addedAndRemoved, addedAndRemoved)
     expect(membership.summaryText).toBe('1 added, 1 removed')
     expect(membership.counts).toEqual({ added: 1, removed: 1, renamed: 0, changed: 0 })
+
+    const edgeMoved = {
+      ...before,
+      edgeLayout: { e1: { waypoints: [{ x: 40, y: 80 }] } },
+    }
+    expect(diffTimelineRevisions(before, edgeMoved, edgeMoved).summaryText).toBe('Layout changed')
+  })
+
+  it('flags review-record changes on full revisions without leaking private text', () => {
+    const plain = model([node('svc1', 'service')], [])
+    expect(diffTimelineRevisions(plain, { ...plain, dismissed: ['r1:svc1'] }, plain).summaryText).toBe('Review records changed')
+    expect(diffTimelineRevisions(plain, { ...plain, dismissalNotes: { 'r1:svc1': 'Accepted risk.' } }, plain).summaryText).toBe('Review records changed')
+    expect(diffTimelineRevisions(plain, { ...plain, checked: { by: 'Ari', at: '2026-12-20' } }, plain).summaryText).toBe('Review records changed')
+    expect(diffTimelineRevisions(plain, { ...plain, enabledRules: ['opt-1'] }, plain).summaryText).toBe('Review records changed')
+    expect(diffTimelineRevisions(plain, { ...plain, policyRecords: { v: 1 } }, plain).summaryText).toBe('Review records changed')
+    expect(diffTimelineRevisions(plain, { ...plain, decisionBindings: { v: 1 } }, plain).summaryText).toBe('Review records changed')
+    expect(diffTimelineRevisions(plain, { ...plain, dismissed: ['r1:svc1'] }, plain).summaryText).not.toContain('Accepted risk.')
   })
 
   it('summarizes comments only for full revisions and ignores compact baseline omissions', () => {
