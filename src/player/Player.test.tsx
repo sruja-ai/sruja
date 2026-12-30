@@ -8,7 +8,11 @@ vi.mock('./Drawing.tsx', () => ({ Drawing: () => null }))
 
 function renderPlayer(steps: Step[], query = ''): string {
   vi.stubGlobal('document', { fullscreenEnabled: false })
-  const base = model([node('a', 'service'), node('b', 'service')], [edge('a', 'b')])
+  const blocks = [node('a', 'service'), node('b', 'service')]
+  const nodes = query.includes('system-')
+    ? [node('Dispatch', 'group'), ...blocks.map(block => ({ ...block, parent: 'Dispatch' }))]
+    : blocks
+  const base = model(nodes, [edge('a', 'b')])
   return renderToStaticMarkup(
     <Player
       drawing={{
@@ -49,7 +53,14 @@ describe('Player scenario step count caption', () => {
 it.each(['system-ride-matching-late', 'learn-banking'])('introduces %s with the complete diagram', example => {
   const html = renderPlayer([{ id: 's1', type: 'message', caption: 'Send ping', edge: 'a->b' }], '?example=' + example)
   expect(html).toContain('System overview')
-  expect(html).toContain('aria-pressed="true"')
+  if (example.startsWith('system-')) {
+    expect(html).toContain('system-map')
+    expect(html).toContain('Dispatch')
+    expect(html).toContain('a · b')
+  } else {
+    expect(html).toContain('class="system-links"')
+    expect(html).toContain('→')
+  }
   expect(html).toContain('Press Play to follow')
   expect(html).not.toContain('Send ping')
 })

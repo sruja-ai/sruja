@@ -100,8 +100,10 @@ it('builds linked, indexable walkthroughs from the files available to the publis
       expect(checklist).toContain(`href="/${path}"`)
       const guide = await read(path + 'index.html')
       expect(guide).toContain(`src="https://app.sruja.ai/embed.html?example=learn-${slug}"`)
-      expect(guide).toContain(`href="https://app.sruja.ai/?example=learn-${slug}"`)
+      expect(guide).toContain(`href="https://app.sruja.ai/?example=learn-${slug}${slug === 'banking' ? '&amp;review=1' : ''}"`)
     }
+    expect(await read('whats-new/index.html')).toContain('/releases/tag/sruja-v0.21.0')
+    expect(await read('features/index.html')).toContain('Version history')
     expect(home).toContain('href="/examples/"')
     expect(home).toContain('href="https://app.sruja.ai/?example=shared-document&amp;review=1"')
     expect(home).not.toContain('checkout-incident')

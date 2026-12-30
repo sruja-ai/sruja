@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, ChevronLeft, ChevronRight, CodeXml, Maximize, Minimize, Pause, Play, RotateCcw, Scan } from 'lucide-react'
+import type { Model } from '../model/types.ts'
 import { stepsOf } from '../model/flows.ts'
 import { frameAt, stepHoldMs } from '../model/playback.ts'
 import { plural } from '../model/summary.ts'
@@ -17,6 +18,37 @@ import './player.css'
 
 type Source = Awaited<ReturnType<typeof playerSource>>
 
+// A representative path through each featured system, independent of the selected incident.
+const paths = [
+  ['rider', 'api', 'match', 'driver'],
+  ['dev', 'plan', 'writer', 'review'],
+  ['app', 'route', 'primary', 'ledger'],
+]
+
+// Keep the introduction readable at normal text size even in a narrow embed.
+function SystemMap({ model }: { model: Model }) {
+  const names = new Map(model.nodes.map(node => [node.id, node.name]))
+  const groups = model.nodes.filter(node => node.type === 'group')
+  if (groups.length) {
+    const path = paths.find(ids => ids.every((id, i) => !i ||
+      model.edges.some(edge => edge.from === ids[i - 1] && edge.to === id)))
+    return <div className="system-map">
+      {path && <ol className="system-route" aria-label="Example request path">
+        {path.map(id => <li key={id}>{names.get(id)}</li>)}
+      </ol>}
+      {groups.map(group => <section key={group.id}>
+        <strong>{group.name}</strong>
+        <p>{model.nodes.filter(node => node.parent === group.id).map(node => node.name).join(' · ')}</p>
+      </section>)}
+    </div>
+  }
+  return <ul className="system-links">
+    {model.edges.map(edge => <li key={edge.id}>
+      <span>{names.get(edge.from)}</span><span>→</span><span>{names.get(edge.to)}</span>
+    </li>)}
+  </ul>
+}
+
 export function Player({ drawing, app }: Source) {
   const dialog = useRef<HTMLDialogElement>(null)
   const play = useRef<HTMLButtonElement>(null)
@@ -29,8 +61,8 @@ export function Player({ drawing, app }: Source) {
   const open = new URL(app)
   const example = open.searchParams.get('example')
   const walkthrough = Boolean(example?.startsWith('learn-') || example?.startsWith('system-'))
-  const [overview, setOverview] = useState(walkthrough)
-  const preview = walkthrough && overview && !started
+  const [overview, setOverview] = useState(false)
+  const preview = walkthrough && !started
   const position = preview ? 0 : index + 1
   const [fullscreen, setFullscreen] = useState(false)
   const flow = flows[choice]
@@ -64,7 +96,7 @@ export function Player({ drawing, app }: Source) {
   }, [])
   function seek(step: number) {
     setPlaying(false)
-    setOverview(walkthrough && step < 0)
+    setOverview(false)
     setStarted(step >= 0)
     setIndex(Math.max(0, Math.min(count - 1, step)))
   }
@@ -98,7 +130,9 @@ export function Player({ drawing, app }: Source) {
       <a href={open.href} target="_blank" rel="noopener noreferrer">Open in Sruja <ArrowUpRight size={16} /></a>
     </header>
     <section className="drawing" aria-label="Architecture diagram">
-      <Drawing example={walkthrough} model={model} frame={frame} overview={overview} moving={playing} />
+      {preview && !overview
+        ? <SystemMap model={drawing.model} />
+        : <Drawing example={walkthrough} model={model} frame={frame} overview={overview} moving={playing} />}
     </section>
     <footer>
       {flow && <>

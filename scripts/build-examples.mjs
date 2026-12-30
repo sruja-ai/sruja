@@ -910,6 +910,7 @@ const guides = [
     description: 'Review a payment diagram in Sruja. Trace a lost receipt, check whether a retry can move money twice and write a test for the decision.',
     question: 'The transfer went through, but the receipt never arrived. Is it safe to tap Send again?',
     action: 'Review the transfer diagram',
+    review: true,
     sections: [
       ['Trace one request', 'In this example the app calls the transfer T42. Follow that ID from the phone to the request log and the ledger. Pause when the ledger records the transfer. The bank knows it succeeded. The phone still has no answer.'],
       ['Change one assumption', 'Imagine the phone assigns a fresh ID to each retry. The service sees a new request and could move the money twice. In the diagram the app sends T42 again, so the service can return the saved receipt.'],
@@ -934,7 +935,7 @@ const guides = [
 ]
 
 export function renderGuides(lessons) {
-  return guides.map(({ path, slug, heading, description, question, action, sections, next }) => {
+  return guides.map(({ path, slug, heading, description, question, action, review, sections, next }) => {
     const lesson = lessons.find(item => item.slug === slug)
     if (!lesson) throw new Error('Missing guide example: ' + slug)
     const id = 'learn-' + slug
@@ -945,9 +946,10 @@ export function renderGuides(lessons) {
           <h1>${heading}</h1>
           <p class="ex-lesson__question">${question}</p>
           <div class="actions">
-            <a class="button" href="${APP_ORIGIN}/?example=${id}">${action}</a>
+            <a class="button" href="${APP_ORIGIN}/?example=${id}${review ? '&amp;review=1' : ''}">${action}</a>
             <a class="textlink" href="#steps">Read the steps</a>
           </div>
+          ${review ? '<p class="ex-lesson__summary">On a phone, tap <strong>Questions</strong> after opening the diagram.</p>' : ''}
         </header>
         ${player(id, lesson.title)}
         <div class="ex-learn" id="steps">
