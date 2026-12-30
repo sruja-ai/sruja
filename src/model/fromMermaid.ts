@@ -33,27 +33,33 @@ const OTHER = /^(?:sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|pie
 const NOT_OURS = /^end\s*$|^subgraph\b|^classDef\b|^class\b|^style\b|^linkStyle\b|^click\b|^direction\b|^accTitle\b|^accDescr\b/i
 
 /**
- * A link between boxes, with what it says, if anything: between pipes after it (`-->|calls|`), or inside it
- * (`-- calls -->`, `== calls ==>`, `-. calls .->`). Every link a flowchart draws is one: arrows, lines, dotted and
- * thick ones, either way round, and the ones ending in a circle or a cross. A head at each end (`<-->`) says the
- * link goes both ways, and is heard as the two arrows a person would have written one on a line each.
+ * A link between boxes, with what it says, if anything: between pipes after it (`-->|calls|`), or inside it, said
+ * apart from the dashes or tight against them (`-- calls -->`, `--calls-->`, `== writes ==>`, `-.miss.->`). An id
+ * said before a link (`e1@-->`) is stepped over. Every link a flowchart draws is one: arrows, lines, dotted and
+ * thick ones, either way round, and the ones ending in a circle or a cross, its label between pipes standing
+ * behind the head. A head at each end (`<-->`) says the link goes both ways, and is heard as the two arrows a
+ * person would have written one on a line each. A dash, equals or arrow head said tight after the opening says
+ * the link itself continues, so the words of the next link are not taken for a label.
  */
-const LINK = /\s*(?:(?:--|==|-\.)\s+(?<inside>[^|\s][^|]*?)\s+(?:-{2,}>|={2,}>|\.-*->|-{3,}|={3,}|\.-)|(?<left><|(?<=\s)[ox])?(?:-{2,}|={2,}|-\.+-)(?<right>>|[ox](?=\s|$)|-|=)?)\s*(?:\|(?<pipes>[^|]*)\|)?\s*/g
+const LINK = /\s*(?:[A-Za-z0-9_-]+@)?(?:(?:--|==|-\.)(?![-=>])\s*(?<inside>[^|\s][^|]*?)\s*(?:-{2,}>|={2,}>|\.-*->|-{3,}|={3,}|\.-)|(?<left><|(?<=\s)[ox])?(?:-{2,}|={2,}|-\.+-)(?<right>>|[ox](?=\s|\||$)|-|=)?)\s*(?:\|(?<pipes>[^|]*)\|)?\s*/g
 
 /** What a line says, once its words are heard. */
 type Said = { boxes: { id: string; label?: string }[]; arrows: { from: string; to: string; label?: string }[] }
 
-/** Where in a text each character stands outside every mark of a shape and every quote: only there do links, `&` and `;` part what is said. */
+/** Where in a text each character stands outside every mark of a shape, every quote and every label between pipes: only there do links, `&` and `;` part what is said. */
 function outside(text: string): boolean[] {
   const at: boolean[] = []
   let depth = 0
   let quoted = false
+  let piped = false
   for (const char of text) {
     if (char === '"') quoted = !quoted
-    else if (!quoted && '[({'.includes(char)) depth++
+    else if (!quoted && piped && char === '|') piped = false
+    else if (!quoted && !piped && char === '|' && depth === 0) piped = true
+    else if (!quoted && !piped && '[({'.includes(char)) depth++
     // The box of a flag opens with `>` and closes with `]`; a closing mark with nothing open is the end of such a box.
-    else if (!quoted && '])}'.includes(char)) depth = Math.max(0, depth - 1)
-    at.push(depth === 0 && !quoted && !'])}"'.includes(char))
+    else if (!quoted && !piped && '])}'.includes(char)) depth = Math.max(0, depth - 1)
+    at.push(depth === 0 && !quoted && !piped && !'])}"'.includes(char))
   }
   return at
 }
@@ -191,29 +197,29 @@ export function systemFromMermaid(text: string, packs: readonly PackManifest[], 
   })
 
   const drawn = new Map<string, ModelEdge>()
-  const words = new Map<string, Set<string>>()
+  const labelsWritten = new Map<string, Set<string>>()
   for (const arrow of said.arrows) {
     const from = nodeOf.get(arrow.from)
     const to = nodeOf.get(arrow.to)
     if (!from || !to) continue
     const id = `${from.id}->${to.id}`
-    const same = drawn.get(id)
-    if (!same) {
+    const connection = drawn.get(id)
+    if (!connection) {
       const edge: ModelEdge = { id, from: from.id, to: to.id, props: {}, ...(arrow.label ? { label: arrow.label } : {}) }
       edges.push(edge)
       drawn.set(id, edge)
-      if (arrow.label) words.set(id, new Set([arrow.label]))
+      if (arrow.label) labelsWritten.set(id, new Set([arrow.label]))
       continue
     }
     // An arrow repeated between the same two blocks in the same direction adds its words to the one
     // connection. Each exact label is written once, in the order first said; a label is never split at
     // a semicolon to compare it. A wordless repeat changes nothing, and an arrow the other way is its
     // own connection.
-    const heard = words.get(id)
-    if (!arrow.label || heard?.has(arrow.label)) continue
-    if (heard) heard.add(arrow.label)
-    else words.set(id, new Set([arrow.label]))
-    same.label = heard ? `${same.label}; ${arrow.label}` : arrow.label
+    const written = labelsWritten.get(id)
+    if (!arrow.label || written?.has(arrow.label)) continue
+    if (written) written.add(arrow.label)
+    else labelsWritten.set(id, new Set([arrow.label]))
+    connection.label = written ? `${connection.label}; ${arrow.label}` : arrow.label
   }
 
   const model: Model = { version: 1, nodes, edges, layout: {}, dismissed: [], packs: [{ id: 'core', version: corePackVersion(packs) }] }
