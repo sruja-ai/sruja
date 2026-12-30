@@ -6,7 +6,7 @@ WORKDIR /app
 COPY server/package.json server/package-lock.json ./server/
 RUN cd server && npm ci --omit=dev
 COPY server/src ./server/src
-COPY src/io/hostedDraft.ts src/io/shareProtocol.ts src/io/directoryEntry.ts src/io/linkNotices.ts src/io/liveSession.ts ./src/io/
+COPY src/io/assistantPrompt.ts src/io/hostedDraft.ts src/io/shareProtocol.ts src/io/directoryEntry.ts src/io/linkNotices.ts src/io/liveSession.ts ./src/io/
 
 FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 WORKDIR /app

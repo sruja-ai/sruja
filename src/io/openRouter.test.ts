@@ -190,7 +190,7 @@ it('previews only bounded block names, types and directed visible endpoints', ()
     node('Ledger', 'database'), node('private', 'note'), node('group', 'group'),
   ], [edge('private-id', 'Ledger', { url: 'secret' }), edge('private', 'Ledger')])
   expect(openRouterPreview(diagram)).toEqual({ text: '1. "Orders" ("service")\n2. "Ledger" ("database")\n1 → 2', partial: false })
-  const large = model(Array.from({ length: 31 }, (_, i) => node('x'.repeat(150) + i, 'service')))
+  const large = model(Array.from({ length: 31 }, (_, i) => node('x '.repeat(75) + i, 'service')))
   expect(openRouterPreview(large).partial).toBe(true)
   expect(openRouterPreview(large).text.split('\n')).toHaveLength(30)
 })

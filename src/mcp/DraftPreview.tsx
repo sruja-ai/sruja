@@ -1,3 +1,4 @@
+import { example } from './example.ts'
 import { ChangePreview } from './ChangePreview.tsx'
 import type { ChangeReview } from './changeReview.ts'
 import { temporaryPreview } from './temporary.ts'
@@ -15,26 +16,6 @@ import { requestsFor, SignInNeeded } from './request.ts'
 
 export type OpenDraft = (draft: { title: string; model: ReturnType<typeof buildDraft> }) => void
 
-const example: HostedDraft = {
-  title: 'Order receipts',
-  proposal: 'Queue receipts so a slow email provider cannot delay checkout.',
-  questions: ['How long should we retain undelivered receipts?'],
-  checks: [{
-    blockType: 'job', incoming: 'takes', question: 'Could a retry send a duplicate receipt?',
-    why: 'The worker could stop after sending email but before acknowledging the message.',
-    suggestion: 'Replay the same order event twice and check how many emails arrive.',
-  }],
-  blocks: [
-    { id: 'orders', type: 'service', name: 'Orders' },
-    { id: 'events', type: 'queue', name: 'Order events' },
-    { id: 'worker', type: 'job', name: 'Email worker' },
-  ],
-  connections: [
-    { from: 'orders', to: 'events', interaction: 'sends', label: 'Order placed' },
-    { from: 'events', to: 'worker', interaction: 'takes', label: 'Send receipt' },
-  ],
-}
-
 const prompt = 'Draft the architecture I describe as one JSON object for Sruja. Return JSON only. Use this example shape, replacing the content. Use up to 40 blocks with short unique letter-first IDs, 80 connections between different IDs and 5 questions. Use types service, client, user, database, cache, queue, job or externalSystem. Omit interaction if uncertain. No secrets or personal data.\n' + JSON.stringify(example) + '\nMy system: '
 
 function parseGuest(text: string): HostedDraft | null {
@@ -47,7 +28,7 @@ function parseGuest(text: string): HostedDraft | null {
   }
 }
 
-function Preview({ draft, open, canKeep }: { draft: HostedDraft; open: OpenDraft; canKeep?: () => Promise<boolean> }) {
+export function Preview({ draft, open, canKeep }: { draft: HostedDraft; open: OpenDraft; canKeep?: () => Promise<boolean> }) {
   const references = [
     ...draft.blocks.flatMap(block => [
       block.source && [block.name, block.source],
