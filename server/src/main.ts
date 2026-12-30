@@ -1,3 +1,4 @@
+import { assistant } from './assistant.ts'
 import { mcp } from './mcp/endpoint.ts'
 import { createServer } from 'node:http'
 import { Storage } from '@google-cloud/storage'
@@ -89,6 +90,7 @@ const live = storage.enabled
   : undefined
 const issuer = process.env.MCP_ORIGIN
 const env: Omit<Env, 'clientAddress'> = {
+  ASSISTANT: assistant(firestoreShareDb(firestore), process.env),
   MCP: session && issuer && URL.canParse(issuer) && issuer.startsWith('https://') && new URL(issuer).origin === issuer
     ? { issuer, db: firestoreShareDb(firestore), handle: mcp } : undefined,
   SHARES: gcsStore(new Storage().bucket(bucketName)),

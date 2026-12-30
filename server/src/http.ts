@@ -61,7 +61,7 @@ export async function signedIn(request: Request, env: Env): Promise<Who | 'refus
  * much is coming, or say too little, so what is read is counted and the rest of the request is cut off: it is never
  * read into memory.
  */
-export async function readToLimit(request: Request, max: number = SHARE_MAX_BYTES): Promise<Read> {
+export async function readToLimit(request: Pick<Request, 'body'>, max: number = SHARE_MAX_BYTES): Promise<Read> {
   const reader = request.body?.getReader()
   if (!reader) return { ok: false, reason: 'empty' }
   const pieces: Uint8Array[] = []

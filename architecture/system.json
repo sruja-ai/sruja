@@ -197,6 +197,21 @@
                 "at": "2026-12-29T10:09:54.260Z"
               }
             }
+          },
+          {
+            "id": "ai-provider",
+            "type": "externalSystem",
+            "name": "Hosted AI provider",
+            "props": {},
+            "notes": "Optional Anthropic or OpenAI inference. Only the approved prompt and selected context leave the service. Operator credentials, audience policy and daily limits are required.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "server/src/assistant.ts",
+                "at": "2026-12-30T06:36:29.809Z"
+              }
+            }
           }
         ],
         "edges": [
@@ -423,6 +438,54 @@
                 "at": "2026-12-29T10:13:21.686Z"
               }
             }
+          },
+          {
+            "id": "assistant-question",
+            "from": "app",
+            "to": "server",
+            "label": "Ask or draft",
+            "line": "straight",
+            "props": {
+              "timeoutMs": 50000
+            },
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "src/io/portalAssistant.ts",
+                "at": "2026-12-30T06:36:29.811Z"
+              },
+              "timeoutMs": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "src/io/portalAssistant.ts",
+                "at": "2026-12-30T06:36:29.811Z"
+              }
+            }
+          },
+          {
+            "id": "assistant-inference",
+            "from": "server",
+            "to": "ai-provider",
+            "label": "Bounded model request",
+            "line": "straight",
+            "props": {
+              "timeoutMs": 35000
+            },
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "server/src/assistant.ts",
+                "at": "2026-12-30T06:36:29.809Z"
+              },
+              "timeoutMs": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "server/src/assistant.ts",
+                "at": "2026-12-30T06:36:29.809Z"
+              }
+            }
           }
         ],
         "layout": {
@@ -495,6 +558,12 @@
           "openrouter": {
             "x": 1358,
             "y": 50,
+            "w": 264,
+            "h": 120
+          },
+          "ai-provider": {
+            "x": 50,
+            "y": 767,
             "w": 264,
             "h": 120
           }

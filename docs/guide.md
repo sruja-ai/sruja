@@ -102,9 +102,21 @@ Messages belong to the diagram they are about. One that says something went wron
 read, and goes when another diagram is opened or a new one is started. The same message is never
 shown twice over: the one that came later takes the first one's place.
 
+## Ask AI beside your diagram
+
+Open **Ask AI** in the web editor, or **More → Ask AI** on a smaller screen. Choose **Try sample draft** to explore the review flow without connecting an account or sending a request.
+
+1. Choose a model. Personal users can connect OpenRouter and pay with their own credits. Workspace accounts see only models enabled by the [service operator](../server/README.md#optional-hosted-architecture-assistant). If temporary hosted access is enabled, use sample data and complete the Cloudflare check.
+2. Ask a question such as “What happens if the receipt worker fails?” or choose **Draft a diagram** and describe a new system.
+3. Start with just the prompt, or add selected blocks, the current diagram or a related local diagram. Check the preview before sending. Documentation and schema URLs are optional and the assistant does not fetch their contents. Team-linked diagrams stay out of this picker. Use an [approved MCP connection](remote-mcp.md) for team context.
+4. Choose **Send question** or **Generate proposal**. The selected provider receives readable text, including any context you chose. Hosted requests also pass through the Sruja service. Remove secrets first. Check assumptions with your team before acting on an answer.
+5. Review the proposal, download it or choose **Open in Sruja** to create a separate diagram. Your original stays intact. Publish the new diagram yourself when it is ready for review.
+
+Minimize to continue editing. Reopen the panel to resume. Including the last question and answer in a follow-up is optional. **End chat** clears the conversation from the panel. Provider billing and retention policies still apply.
+
 ## Ask about this diagram
 
-The web editor can send one question at a time using your own OpenRouter account. Sruja’s regular review runs locally and works without this connection. The standalone bundle omits this feature.
+For personal diagrams outside managed workspaces, the web editor can send one question at a time using your own OpenRouter account. Sruja’s regular review runs locally and works without this connection. The standalone bundle omits this feature.
 
 1. Open a diagram, then choose **More → Advanced tools → Ask about this diagram**.
 2. Choose **Connect OpenRouter**. In the popup, check the site, workspace, spending limit and expiry before authorizing. Sruja suggests a $1 limit and one hour. You can change both in OpenRouter. Connecting creates an API key without sending any diagram content.

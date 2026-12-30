@@ -47,7 +47,7 @@ try {
       }
       if (target.pathname === '/api/v1/chat/completions') {
         chats.push(request)
-        if (chats.length > 1) return
+        if (chats.length === 2) return
         return route.fulfill({ headers, json: { choices: [{ message: { content: answer } }] } })
       }
       return route.abort()
@@ -67,8 +67,8 @@ try {
     await page.locator('.react-flow__node').first().waitFor()
     assert.equal(requests.some(p => p.includes('OpenRouterAsk')), false)
     await open()
-    const connections = page.getByRole('link', { name: 'Manage Claude Code and Codex connections' })
-    assert.equal(await connections.getAttribute('href'), 'https://app.sruja.ai/?mcp=1')
+    const connections = page.getByRole('link', { name: 'Connect your AI assistant' })
+    assert.equal(await connections.getAttribute('href'), '?mcp=1#setup')
     await page.locator('.open-router-dialog [role="dialog"]').focus()
     await page.keyboard.press('Control+z')
     assert.equal(await page.locator('.open-router [role="alert"]').count(), 0)
@@ -127,6 +127,27 @@ try {
     await page.keyboard.press('Escape')
     await open()
     await button('Connect OpenRouter').waitFor()
+    await page.keyboard.press('Escape')
+    if (width < 1600) await button('More').click()
+    await page.getByRole('button', { name: /^Ask AI/ }).click()
+    const panel = page.getByRole('dialog', { name: 'Architecture assistant' })
+    await panel.getByRole('combobox', { name: 'Model' }).selectOption('openai/gpt-5.3-codex')
+    await panel.getByLabel('Your question').fill('What assumptions should we check?')
+    const waiting = context.waitForEvent('page')
+    await panel.getByText('Connect OpenRouter').click()
+    const consent = await waiting
+    await consent.waitForURL('https://openrouter.ai/auth?**')
+    callback.searchParams.set('state', login.get('state'))
+    await Promise.all([consent.waitForEvent('close'), consent.goto(callback.href, { waitUntil: 'commit' })])
+    await panel.getByText('Disconnect').waitFor()
+    await button('Send question').click()
+    await panel.getByText(answer, { exact: true }).waitFor()
+    assert.equal(await panel.locator('img').count(), 0)
+    const asked = chats.at(-1).postDataJSON()
+    assert.equal(asked.model, 'openai/gpt-5.3-codex')
+    assert.deepEqual(JSON.parse(asked.messages[1].content), { question: 'What assumptions should we check?', context: '' })
+    await button('End chat').click()
+    await panel.waitFor({ state: 'detached' })
     assert.deepEqual(leaks, [])
     assert.deepEqual(errors, [])
     await context.close()

@@ -19,8 +19,8 @@ const COLLECTION = 'uploadCounts'
 
 /**
  * The keys that are an account's only bound. Feedback, review, notice and access requests have no Turnstile behind
- * them, so when the count cannot be read they are refused rather than let through uncounted. Every other non-`mcp:`
- * key keeps the way through an outage that sharing needs.
+ * them, so when the count cannot be read they are refused rather than let through uncounted. MCP and assistant
+ * calls also require a working limiter.
  */
 const ACCOUNT_ONLY_KEYS = ['feedback:', 'feedback-read:', 'review:', 'review-read:', 'reviews:', 'notices:', 'notices-read:', 'access:']
 
@@ -44,7 +44,8 @@ export function firestoreLimiter(db: Firestore, now: () => number = Date.now, ha
           return { success: true }
         })
       } catch (error) {
-        // MCP requires a working limiter. Existing share uploads retain their Turnstile fallback.
+        // Assistant and MCP require a working limiter. Existing share uploads retain their Turnstile fallback.
+        if (key.startsWith('assistant:')) return { success: false }
         if (key.startsWith('mcp:')) {
           console.error('MCP limiter unavailable, blocking the request', faultText(error))
           return { success: false }

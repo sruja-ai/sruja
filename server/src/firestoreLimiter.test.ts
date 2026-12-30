@@ -117,6 +117,7 @@ describe('when the count cannot be read', () => {
     } as unknown as Firestore
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
+      expect(await firestoreLimiter(db, Date.now, KEY).limit({ key: 'assistant:192.0.2.1' })).toEqual({ success: false })
       expect(await firestoreLimiter(db, Date.now, KEY).limit({ key: 'mcp:tools:192.0.2.1' })).toEqual({ success: false })
       expect(log.mock.calls).toEqual([['MCP limiter unavailable, blocking the request', 'storage unavailable']])
     } finally {
