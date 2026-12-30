@@ -130,6 +130,22 @@
   resize: vertical;
 }
 
+.mcp-page article:has(.draft-frame) {
+  max-width: 80rem;
+}
+
+.draft-frame {
+  margin: 1rem 0;
+  max-height: 65vh;
+  overflow: auto;
+}
+
+.draft-frame .draft-preview.zoomed {
+  width: auto;
+  min-width: 150%;
+  max-width: none;
+}
+
 .mcp-page .draft-preview {
   display: block;
   width: 100%;

@@ -1,3 +1,4 @@
+import { draftView, type EditorDraft } from './draftView.ts'
 import { proposalReview } from '../io/proposalReview.ts'
 import { example } from './example.ts'
 import { ChangePreview } from './ChangePreview.tsx'
@@ -15,7 +16,7 @@ import { firebaseAuth, ownerOf, type SignedIn } from '../io/firebaseAuth.ts'
 import { SignInButtons } from '../panels/SignInButtons.tsx'
 import { requestsFor, SignInNeeded } from './request.ts'
 
-export type OpenDraft = (draft: { title: string; model: ReturnType<typeof buildDraft> }) => void
+export type OpenDraft = (draft: EditorDraft) => void
 
 const prompt = 'Draft the architecture I describe as one JSON object for Sruja. Return JSON only. Use this example shape, replacing the content. Use up to 40 blocks with short unique letter-first IDs, 80 connections between different IDs and 5 questions. Use types service, client, user, database, cache, queue, job or externalSystem. Omit interaction if uncertain. No secrets or personal data.\n' + JSON.stringify(example) + '\nMy system: '
 
@@ -43,11 +44,17 @@ export function Preview({ draft, open, canKeep }: { draft: HostedDraft; open: Op
   const reviewed = { ...draft, checks: checks.filter((_, index) => !excluded.includes(index)) }
   const model = buildDraft(reviewed)
   if ('teamContext' in draft && draft.teamContext === true) model.teamContext = true
-  const svg = svgOf(model, [core], { look: 'light', scale: 1 }, coloursOf('light'))
+  const [zoom, setZoom] = useState(false)
+  const drawing = { ...model, nodes: model.nodes.filter(node => node.id !== 'note:proposal') }
+  const svg = svgOf(drawing, [core], { look: 'light', scale: 1, statedOnly: true }, coloursOf('light'))
   return <section>
     <h2>{draft.title}</h2>
     <p>{draft.proposal}</p>
-    <img className="draft-preview" alt={draft.blocks.map(b => b.name).join(', ')} src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)} />
+    <button type="button" className="button" onClick={() => setZoom(!zoom)}>{zoom ? 'Fit diagram' : 'Zoom in'}</button>
+    <div className="draft-frame" tabIndex={0} role="region" aria-label="Architecture diagram">
+      <img className={zoom ? 'draft-preview zoomed' : 'draft-preview'} alt={draft.blocks.map(b => b.name).join(', ')} src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)} />
+    </div>
+    {!!draft.questions?.length && <ul>{draft.questions.map((q, i) => <li key={i}>{q}</li>)}</ul>}
     {references.length > 0 && <details>
       <summary>Review sources and links ({references.length})</summary>
       <p>These references came from the assistant. Verify them before sharing the file.</p>
@@ -74,7 +81,7 @@ export function Preview({ draft, open, canKeep }: { draft: HostedDraft; open: Op
         if (!canKeep || await canKeep()) downloadBlob(new Blob([proposalReview(reviewed)], { type: 'text/markdown;charset=utf-8' }), fileStem(draft.title) + '-review.md')
       }}>Download review notes</button>
       <button type="button" className="button button--primary" onClick={async () => {
-        if (!canKeep || await canKeep()) open({ title: draft.title, model })
+        if (!canKeep || await canKeep()) open({ title: draft.title, model, view: draftView })
       }}>Open in Sruja</button>
     </div>
   </section>
