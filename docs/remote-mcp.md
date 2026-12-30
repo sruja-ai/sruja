@@ -26,21 +26,21 @@ The assistant can include a sanitized `source` on blocks and connections, and ex
 For [Claude on the web](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp), add a custom connector named Sruja with the remote address below. Use OAuth and automatic client registration. Choose Connect to open Sruja in the browser.
 
 ```text
-https://sruja-share-ksharmhuhq-el.a.run.app/mcp
+https://mcp.sruja.ai/mcp
 ```
 
 For [Codex](https://developers.openai.com/codex/mcp), run the following in a terminal.
 If the first command already opens the browser, finish there. Use the second command to reconnect.
 
 ```sh
-codex mcp add sruja --url https://sruja-share-ksharmhuhq-el.a.run.app/mcp
+codex mcp add sruja --url https://mcp.sruja.ai/mcp
 codex mcp login sruja
 ```
 
 For [Claude Code](https://code.claude.com/docs/en/mcp), add the server once in your project.
 
 ```sh
-claude mcp add --transport http sruja https://sruja-share-ksharmhuhq-el.a.run.app/mcp
+claude mcp add --transport http sruja https://mcp.sruja.ai/mcp
 ```
 
 When you have your browser ready, run `claude mcp login sruja` in the same project, or choose Sruja in `/mcp`. Keep the terminal open. Approve only the newest request. For an account-free session, follow the temporary session steps below.
@@ -153,6 +153,6 @@ the code digest with a token digest and drops the callback and challenge. Neithe
 diagram body. Every read checks the approved account, applicable policy and delegation, link creation time, version, sharing revision,
 ownership generation and expiry against the current link.
 
-The deployment uses `SHARE_SERVICE_URL` as the HTTPS issuer via `MCP_ORIGIN`. The consent origin
-defaults to `https://app.sruja.ai`. [Self-hosted deployments](sharing-deploy.md#self-host-the-connector) set `APP_ORIGIN` to their own allowed HTTPS editor origin. Omit `MCP_ORIGIN` to disable the hosted routes. Keep the
+The deployment uses the `MCP_ORIGIN` repository variable as the HTTPS issuer, or `SHARE_SERVICE_URL` when it is not set. Sruja's own is `https://mcp.sruja.ai`, a [Firebase Hosting site that only forwards](sharing-deploy.md#give-the-connector-its-own-address) to the share service. The consent origin
+defaults to `https://app.sruja.ai`. [Self-hosted deployments](sharing-deploy.md#self-host-the-connector) set `APP_ORIGIN` to their own allowed HTTPS editor origin. To disable the hosted routes, remove `MCP_ORIGIN` from the running service's environment. Deleting only the repository variable falls back to `SHARE_SERVICE_URL`. Keep the
 [Firestore TTL policies](sharing-deploy.md) enabled. This deployment is separate from local stdio MCP.

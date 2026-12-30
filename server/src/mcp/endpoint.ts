@@ -58,7 +58,7 @@ async function rpc(request: Request, env: Env, context: Context) {
       } : drawTool)
       if (grant.link && grant.drafts) tools.push(grant.temporary ? {
         ...changeTool,
-        description: 'Read the primary sample first. Propose changes in a separate preview and return its link. Shares the three-draft limit. Never publishes or modifies the sample.',
+        description: 'Proposes a change to the primary sample diagram in a separate preview, and returns its link. Use it when the user wants to change the sample. Requires the baseRevision returned by read_diagram. Counts toward the three-draft limit. Nothing is published, and the sample stays unchanged.',
       } : changeTool)
       return result({ tools })
     }

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { TemporaryAccess } from './TemporaryAccess.tsx'
-import { shareServiceAddress } from '../io/shareRequest.ts'
+import { mcpServiceAddress } from './serviceAddress.ts'
 import { assistants, mcpEndpoint, stepsFor, type Assistant, type Step } from './setup.ts'
 
 function Snippet({ step }: { step: Step }) {
@@ -24,7 +24,7 @@ function Snippet({ step }: { step: Step }) {
 }
 
 export function ConnectAssistant() {
-  const hosted = mcpEndpoint(shareServiceAddress())
+  const hosted = mcpEndpoint(mcpServiceAddress())
   const [assistant, setAssistant] = useState<Assistant>('Codex')
   const [mode, setMode] = useState(hosted ? 'hosted' : 'local')
   const [address, setAddress] = useState('')
