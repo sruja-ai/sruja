@@ -83,6 +83,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
+      - name: Test fork CI approval policy
+        run: python3 -B -m unittest discover -s .github/scripts
       - name: Keep released examples append-only
         if: github.event_name == 'pull_request'
         # The checkout is GitHub's test merge. Its first parent is the actual base, even when
