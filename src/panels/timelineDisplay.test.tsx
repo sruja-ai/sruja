@@ -188,6 +188,24 @@ describe('timelineDisplay (#983 and #984)', () => {
     expect(restoreEffectText({ ...model([node('b', 'service')]), flows: [], challenge: '' }, saved, en)).not.toMatch(/Flows|Other/)
   })
 
+  it('names a change to a kept block or connection the counts leave out, beside one they include', () => {
+    const saved = { ...model([node('a', 'service'), node('b', 'cache')]), edges: [{ id: 'e1', from: 'a', to: 'b', props: {} }] } as ReturnType<typeof model>
+    const linked = saved.nodes.map((one) => (one.id === 'a' ? { ...one, externalLinks: [{ label: 'Runbook', url: 'https://example.com' }] } : one))
+    const added = node('c', 'database')
+    expect(restoreEffectText({ ...saved, nodes: [...saved.nodes, added] }, saved, en)).toBe('1 removed')
+    expect(restoreEffectText({ ...saved, nodes: [...linked, added] } as typeof saved, saved, en)).toBe('1 removed, Other details changed')
+    const redrawn = saved.edges.map((edge) => ({ ...edge, bend: 12 }))
+    expect(restoreEffectText({ ...saved, nodes: [...saved.nodes, added], edges: redrawn } as typeof saved, saved, en)).toBe('1 removed, Other details changed')
+    expect(restoreEffectText({ ...saved, nodes: saved.nodes.map((one) => ({ ...one, name: `${one.name} 2` })) }, saved, en)).toBe('2 renamed')
+  })
+
+  it.each(['error', 'signed-out'] as const)('does not claim only one version exists when team versions are %s', (teamStatus) => {
+    for (const editable of [true, false]) {
+      const key = singleVersionHintKey({ teamStatus, editable, awayFromPresent: false, viewOnly: !editable, presenting: false, staleTab: false })
+      expect(en(key)).toBe('Only the current copy is available here. Published team versions have not loaded, so there may be more.')
+    }
+  })
+
   it('says so when the version already matches the current copy', () => {
     const saved = model([node('a', 'service')])
     expect(restoreEffectText(saved, { ...saved, flows: [] }, en)).toBe('Nothing. It matches this version.')

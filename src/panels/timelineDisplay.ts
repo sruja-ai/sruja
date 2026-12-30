@@ -117,6 +117,7 @@ export function singleVersionHintKey(state: {
   staleTab: boolean
 }): MessageKey {
   if (state.teamStatus === 'loading') return 'history.single.loading'
+  if (state.teamStatus === 'error' || state.teamStatus === 'signed-out') return 'history.single.publishedUnknown'
   if (state.editable && !state.awayFromPresent) return 'history.single.editable'
   if (state.viewOnly && !state.presenting && !state.staleTab) return 'history.single.viewOnly'
   return 'history.single.unavailable'
@@ -128,9 +129,25 @@ const REPORTED: ReadonlySet<string> = new Set([
   'reviewBaseline', 'enabledRules', 'decisionBindings', 'policyRecords', 'decisions', 'policies', 'flows',
 ])
 
+/** What the comparison counts in a block and in a connection that both copies have. The rest is "other details". */
+const COUNTED_IN_BLOCK: ReadonlySet<string> = new Set(['name', 'type', 'props', 'notes', 'layer', 'about'])
+const COUNTED_IN_CONNECTION: ReadonlySet<string> = new Set(['from', 'to', 'label', 'props'])
+
 /** A detail that was never set and one that is set to nothing are the same to a person. */
 const settled = (value: unknown): unknown =>
   value === undefined || value === null || value === '' || (typeof value === 'object' && Object.keys(value).length === 0) ? null : value
+
+/** Whether a block or connection in both lists differs in a detail that is not in `counted`. */
+function uncountedDetailDiffers(before: readonly { id: string }[], after: readonly { id: string }[], counted: ReadonlySet<string>): boolean {
+  const earlier = new Map(before.map((item) => [item.id, item]))
+  const uncounted = (item: object) => Object.fromEntries(Object.entries(item).flatMap(([key, value]) => (counted.has(key) ? [] : [[key, settled(value)]])))
+  return after.some((item) => {
+    const was = earlier.get(item.id)
+    if (was === undefined) return false
+    const [one, other] = [uncounted(was), uncounted(item)]
+    return [...new Set([...Object.keys(one), ...Object.keys(other)])].some((key) => !sameValue(one[key] ?? null, other[key] ?? null))
+  })
+}
 
 /**
  * What restoring `snapshot` does to the current copy, in a few words. Compared from the current copy to the snapshot, so
@@ -145,6 +162,8 @@ export function restoreEffectText(current: Model, snapshot: Model, t: Translate)
   if (differs('policies')) parts.push(t('history.restore.policiesChanged'))
   const keys = [...new Set([...Object.keys(current), ...Object.keys(snapshot)])] as (keyof Model)[]
   const unnamed = keys.filter((key) => (parts.length === 0 || !REPORTED.has(String(key))) && differs(key))
-  if (unnamed.length > 0) parts.push(t('history.restore.otherChanged'))
+  const detailDiffers = uncountedDetailDiffers(current.nodes, snapshot.nodes, COUNTED_IN_BLOCK) ||
+    uncountedDetailDiffers(current.edges, snapshot.edges, COUNTED_IN_CONNECTION)
+  if (unnamed.length > 0 || detailDiffers) parts.push(t('history.restore.otherChanged'))
   return parts.length > 0 ? parts.join(', ') : t('history.restore.nothingChanges')
 }
