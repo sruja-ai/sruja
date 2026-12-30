@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.24.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.23.0...sruja-v0.24.0) (2026-12-30)
+
+
+### Features
+
+* **mcp:** ask for one decision on the connection permission page ([#1352](https://github.com/sruja-ai/sruja/issues/1352)) ([5d84d02](https://github.com/sruja-ai/sruja/commit/5d84d0281317bfb5e0d1465e5a72237b1c0a01f4))
+* **plugins:** add Gemini CLI extension build target ([#1343](https://github.com/sruja-ai/sruja/issues/1343)) ([d0f0f83](https://github.com/sruja-ai/sruja/commit/d0f0f830bcd00850c37b1f85005c4b1d6c5c9c5b))
+
+
+### Bug Fixes
+
+* **mcp:** bind omitted resource to the Sruja ChatGPT client only ([#1350](https://github.com/sruja-ai/sruja/issues/1350)) ([0a23228](https://github.com/sruja-ai/sruja/commit/0a2322864dd988e21fb67ee8ed936c8337187ee8))
+* **mcp:** explain when a connection has no diagram selected ([#1349](https://github.com/sruja-ai/sruja/issues/1349)) ([5b7e8e9](https://github.com/sruja-ai/sruja/commit/5b7e8e9499a646ea58ec7e20018773ebdbfc1b8b))
+* **release:** upload signed CLI assets before publishing immutable releases ([#1353](https://github.com/sruja-ai/sruja/issues/1353)) ([c7cc5af](https://github.com/sruja-ai/sruja/commit/c7cc5af086be4525e6c9a6dfd8f55ff624fe3129))
+
+
+### Performance Improvements
+
+* **editor:** reduce cold downloads and restore startup budgets ([#1351](https://github.com/sruja-ai/sruja/issues/1351)) ([85d6050](https://github.com/sruja-ai/sruja/commit/85d60503786f8a89a30a704c2d26dc42a51b9b8b))
+
 ## [0.23.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.22.0...sruja-v0.23.0) (2026-12-30)
 
 
