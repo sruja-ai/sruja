@@ -227,9 +227,15 @@ async function run() {
     console.log('5. the tree survives a reload')
 
     /* ---- 6-8. The deletion asks with the count; Cancel changes nothing; Confirm keeps the neighbour. ---- */
+    const savedAtBeforeSelection = (await saved(page)).diagrams.find((diagram) => diagram.id === kept4.open)?.savedAt
+    assert.equal(typeof savedAtBeforeSelection, 'number', 'the open diagram had no savedAt before selection')
     await page.click(`.react-flow__node[data-id="${apiId}"]`)
-    // The save after a selection takes a moment; what is kept settles before it is read.
-    await page.waitForTimeout(700)
+    // Selection can trigger a viewport save. Wait for that actual storage write before making the
+    // baseline; otherwise its savedAt update can land after Cancel and look like Cancel changed data.
+    await page.waitForFunction(({ id, savedAt }) => {
+      const current = JSON.parse(localStorage.getItem('sruja') ?? '{}')
+      return current.diagrams?.some((diagram) => diagram.id === id && diagram.savedAt !== savedAt)
+    }, { id: kept4.open, savedAt: savedAtBeforeSelection })
     const textBefore = await page.evaluate(() => localStorage.getItem('sruja'))
     await page.keyboard.press('Delete')
     await page.waitForSelector('[role="dialog"]')
