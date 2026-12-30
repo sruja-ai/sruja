@@ -253,8 +253,8 @@ if (preview) {
   controls.hidden = false
 }
 
-/* The GitHub star count, asked at most once a day and kept on this device. Without an
-   answer the link simply says Star, so the page needs no third-party request to work. */
+/* The GitHub star count, asked at most once a day, and at most once an hour when the ask
+   fails, with either fact kept on this device. Without an answer the link simply says Star. */
 const stars = document.getElementById('github-stars')
 if (stars && window.fetch) {
   let cached = null
@@ -263,9 +263,11 @@ if (stars && window.fetch) {
   } catch {
     cached = null
   }
-  if (cached && typeof cached.count === 'number' && Date.now() - cached.when < 86400000) {
+  const dayOld = cached && Date.now() - cached.when < 86400000
+  const hourOld = cached && Date.now() - cached.when < 3600000
+  if (cached && typeof cached.count === 'number' && dayOld) {
     stars.textContent = cached.count.toLocaleString('en-US')
-  } else {
+  } else if (!(cached && hourOld)) {
     fetch('https://api.github.com/repos/sruja-ai/sruja', { headers: { Accept: 'application/vnd.github+json' } })
       .then(response => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
       .then(repo => {
@@ -273,6 +275,6 @@ if (stars && window.fetch) {
         stars.textContent = repo.stargazers_count.toLocaleString('en-US')
         try { localStorage.setItem('sruja-stars', JSON.stringify({ count: repo.stargazers_count, when: Date.now() })) } catch {}
       })
-      .catch(() => {})
+      .catch(() => { try { localStorage.setItem('sruja-stars', JSON.stringify({ when: Date.now() })) } catch {} })
   }
 }

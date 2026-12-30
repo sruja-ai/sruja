@@ -113,18 +113,24 @@
         <div class="tools__words">
           <p>Pick a request your system handles every day. Draw the service that receives it and the database it reads. Connect them, then open <strong>Review</strong>, the panel that turns your connections into the questions worth answering.</p>
           <p>“What happens if the database stops responding?” You have already met that one — press <strong>Save stalls</strong> in the example above and watch it light up the exact nodes it is about. Review asks questions like it of every connection you draw, so the answer gets decided before the outage, not during it.</p>
-          <div class="panel-demo" role="group" aria-label="The Review panel, with the questions it asks about the example above">
-            <div class="panel-demo__head"><b>Review</b><span>2 questions about this connection</span></div>
+          <div class="panel-demo" role="group" aria-label="The Review panel, with the example's own review of the diagram above">
+            <div class="panel-demo__head"><b>Review</b><span>3 questions about this example</span></div>
             <article class="finding finding--warn">
               <span class="finding__severity">Consider</span>
-              <p class="finding__question">What happens if this call takes longer than its caller waits?</p>
-              <p class="finding__why">With its retries, this call can take longer than its caller waits for an answer. The caller gives up first, and every attempt after that is work nobody is waiting for.</p>
-              <span class="finding__target">Gateway → Session server</span>
+              <p class="finding__question">What happens when the downstream hangs?</p>
+              <p class="finding__why">No timeout has been chosen for this call yet. Until one is, it waits as long as the downstream takes.</p>
+              <span class="finding__target">Session server → Edit log</span>
+            </article>
+            <article class="finding finding--warn">
+              <span class="finding__severity">Consider</span>
+              <p class="finding__question">What happens to its state when an instance dies?</p>
+              <p class="finding__why">This service keeps state of its own: sessions, local files or data held in memory. A request that lands on another instance does not find it, and what one instance held is gone when that instance goes.</p>
+              <span class="finding__target">Session server</span>
             </article>
             <article class="finding finding--info">
               <span class="finding__severity">Info</span>
               <p class="finding__question">What happens if the write and the event disagree?</p>
-              <p class="finding__why">Session server writes to the edit log and sends to events. If the write holds and the send does not, whatever takes the event never hears of the change.</p>
+              <p class="finding__why">Session server writes to Edit log and sends to Events. If the write holds and the send does not, whatever takes the event never hears of the change. If the send holds and the write does not, it hears of one that never happened.</p>
               <span class="finding__target">Session server</span>
             </article>
             <p class="panel-demo__foot"><a class="textlink" href="https://app.sruja.ai/?example=shared-document&amp;review=1">Open Review on the example</a></p>
