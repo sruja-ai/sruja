@@ -37,8 +37,10 @@ describe('one diagram per browser grant', () => {
     }
   })
 
-  it('binds the OpenAI callback to its client, issuer and approved read-only grant', async () => {
-    const callback = 'https://chatgpt.com/connector_platform_oauth_redirect'
+  it.each([
+    'https://chatgpt.com/connector_platform_oauth_redirect',
+    'https://chatgpt.com/connector/oauth/JZr30P1cyix_',
+  ])('binds OpenAI callback %s to its client, issuer and approved read-only grant', async callback => {
     const w = world()
     for (const other of [callback + '/', callback + '?next=x', callback + '#x', callback.replace('.com', '.com.example'), 'https://chatgpt.com/connector/oauth/other']) {
       expect((await w.register(other)).status).toBe(400)
@@ -46,6 +48,11 @@ describe('one diagram per browser grant', () => {
     await w.publish()
     const { params, request, approve } = await w.begin(callback)
     expect((await w.call('/mcp/authorize?' + request)).status).toBe(302)
+    const otherCallback = callback.endsWith('_redirect')
+      ? 'https://chatgpt.com/connector/oauth/JZr30P1cyix_'
+      : 'https://chatgpt.com/connector_platform_oauth_redirect'
+    const swapped = new URLSearchParams({ ...params, redirect_uri: otherCallback })
+    expect((await w.call('/mcp/authorize?' + swapped)).status).toBe(400)
     const switched = new URLSearchParams({ ...params, redirect_uri: client })
     expect((await w.call('/mcp/authorize?' + switched)).status).toBe(400)
     const redirect = new URL((await approve()).body.redirect)

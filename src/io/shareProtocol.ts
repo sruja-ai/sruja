@@ -6,6 +6,8 @@
 // The stable OpenAI callback requires issuer identification on the authorization response.
 export function isMcpCallback(uri: string): boolean {
   if (uri === 'https://claude.ai/api/mcp/auth_callback' || uri === 'https://chatgpt.com/connector_platform_oauth_redirect') return true
+  // Exact redirect assigned to the Sruja plugin by OpenAI. Other connector IDs are separate clients.
+  if (uri === 'https://chatgpt.com/connector/oauth/JZr30P1cyix_') return true
   const loopback = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):[1-9]\d{0,4}\/(?:oauth\/)?callback(?:\/[\w-]{1,128})?$/
   return loopback.test(uri) && URL.canParse(uri) && new URL(uri).href === uri
 }
