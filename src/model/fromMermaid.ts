@@ -33,9 +33,10 @@ const NOT_OURS = /^end\s*$|^subgraph\b|^classDef\b|^class\b|^style\b|^linkStyle\
 /**
  * A link between boxes, with what it says, if anything: between pipes after it (`-->|calls|`), or inside it
  * (`-- calls -->`, `== calls ==>`, `-. calls .->`). Every link a flowchart draws is one: arrows, lines, dotted and
- * thick ones, either way round, and the ones ending in a circle or a cross.
+ * thick ones, either way round, and the ones ending in a circle or a cross. A head at each end (`<-->`) says the
+ * link goes both ways, and is heard as the two arrows a person would have written one on a line each.
  */
-const LINK = /\s*(?:(?:--|==|-\.)\s+([^|\s][^|]*?)\s+(?:-{2,}>|={2,}>|\.-*->|-{3,}|={3,}|\.-)|(?:<|(?<=\s)[ox])?(?:-{2,}|={2,}|-\.+-)(?:>|[ox](?=\s|$)|-|=)?)\s*(?:\|([^|]*)\|)?\s*/g
+const LINK = /\s*(?:(?:--|==|-\.)\s+(?<inside>[^|\s][^|]*?)\s+(?:-{2,}>|={2,}>|\.-*->|-{3,}|={3,}|\.-)|(?<left><|(?<=\s)[ox])?(?:-{2,}|={2,}|-\.+-)(?<right>>|[ox](?=\s|$)|-|=)?)\s*(?:\|(?<pipes>[^|]*)\|)?\s*/g
 
 /** What a line says, once its words are heard. */
 type Said = { boxes: { id: string; label?: string }[]; arrows: { from: string; to: string; label?: string }[] }
@@ -82,12 +83,14 @@ function lineOf(raw: string): Said {
   const free = outside(line)
   const parts: string[] = []
   const labels: (string | undefined)[] = []
+  const boths: boolean[] = []
   let from = 0
   for (const link of line.matchAll(LINK)) {
     const start = link.index + link[0].length - link[0].trimStart().length
     if (!free[start]) continue
     parts.push(line.slice(from, link.index))
-    labels.push(unquoted(link[1] ?? link[2]))
+    labels.push(unquoted(link.groups?.inside ?? link.groups?.pipes))
+    boths.push(link.groups?.left === '<' && link.groups?.right === '>')
     from = link.index + link[0].length
   }
   parts.push(line.slice(from))
@@ -97,7 +100,11 @@ function lineOf(raw: string): Said {
   for (let at = 0; at + 1 < groups.length; at++) {
     for (const before of groups[at]!) {
       for (const after of groups[at + 1]!) {
-        if (before.id !== after.id) arrows.push({ from: before.id, to: after.id, label: labels[at] })
+        if (before.id === after.id) continue
+        arrows.push({ from: before.id, to: after.id, label: labels[at] })
+        // A link with a head at both ends says the way back too, like the return arrow written out; one drawn
+        // again when the drawing is built is left out, so an arrow of its own beside it is not drawn twice.
+        if (boths[at]) arrows.push({ from: after.id, to: before.id, label: labels[at] })
       }
     }
   }
