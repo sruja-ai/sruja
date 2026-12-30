@@ -60,6 +60,7 @@ export const enMessages = {
   'palette.dragHint': 'Drag onto the canvas, or click to add.',
   'palette.findBlock': 'Find a block',
   'palette.noMatch': 'No block matches "{query}".',
+  'palette.matchCount': '{count, plural, one {# block matches} other {# blocks match}}',
   'palette.startFromPiece': 'Start from a piece',
   'palette.likelyNext': 'Likely next',
   'palette.addNamed': 'Add {name}',
