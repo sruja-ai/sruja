@@ -744,9 +744,8 @@
   border-color: var(--accent);
 }
 
+/* A destination, not a lens: drawn like About and Changes beside it, so the Questions count is the one active cue (#971). */
 .lens-switch .all-systems-link {
-  color: var(--accent-strong);
-  font-weight: var(--weight-semibold);
   white-space: nowrap;
 }
 
