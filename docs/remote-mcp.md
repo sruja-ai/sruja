@@ -2,6 +2,8 @@
 
 Connect to [Sruja’s hosted MCP service](https://app.sruja.ai/?mcp=1) without installing Sruja. Use a **temporary session** to try a new design without an email address. Sign in for longer-lived private drafts or to work from an approved diagram. Your AI client controls which source files it can inspect. For setup snippets covering OpenCode 2, Ollama, Cursor, VS Code Copilot, Gemini CLI, self-hosted HTTPS servers, and the local CLI, see [Connect coding agents to Sruja](coding-agents.md).
 
+For help with the connector, email [support@sruja.ai](mailto:support@sruja.ai). Leave out private diagrams, tokens and share links.
+
 ## Start without a connector
 
 For a first sketch, [open the draft preview](https://app.sruja.ai/?mcp=1#try), copy the prompt into Claude or Codex and paste the JSON response back. The preview runs in your browser. No Sruja login or hosted draft storage is needed. Connect MCP if you want the assistant to return a private preview link or read a diagram you approve.
