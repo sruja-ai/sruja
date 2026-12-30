@@ -133,6 +133,29 @@ describe('read-only system context', () => {
     expect((await call(path, { ...args, revision: result.revision })).structuredContent.code).toBe('stale_revision')
   })
 
+  it('keeps evidence and decisions on the diagram that drew a cross-system connection', async () => {
+    const path = join(dir, 'route.json')
+    const block = (id: string) => ({ id, name: id, type: 'service', props: {} })
+    const ref = (id: string) => ({ ...block(id), standIn: { diagram: id, block: id } })
+    const edge = { id: 'send', from: 'orders', to: 'payments', props: { call: 'async' },
+      evidence: { call: { origin: 'generated' } } }
+    const decision = { id: 'delivery', target: 'send', status: 'accepted', statement: 'Require a receipt.' }
+    const diagrams = [
+      { id: 'orders', name: 'Orders', model: { version: 1, nodes: [block('orders')], edges: [] } },
+      { id: 'payments', name: 'Payments', model: { version: 1, nodes: [block('payments')], edges: [] } },
+      { id: 'route', name: 'Route', model: { version: 1, nodes: [ref('orders'), ref('payments')], edges: [edge], decisions: [decision] } },
+      { id: 'unrelated', name: 'Other', model: { version: 1, nodes: [block('orders'), block('payments')], edges: [edge], decisions: [decision] } },
+    ]
+    await writeFile(path, JSON.stringify({ diagrams }))
+    for (const id of ['orders', 'payments']) {
+      const result = await read(path, { diagram: id, impact: id, scope: 'file' })
+      expect(result.items).toContainEqual(expect.objectContaining({ steps: [expect.objectContaining({ edgeDiagramId: 'route', edgeId: 'send' })] }))
+      expect(result.items).toContainEqual(expect.objectContaining({ kind: 'unconfirmed', diagram: 'route', target: 'send', property: 'call', origin: 'generated' }))
+      expect(result.items).toContainEqual(expect.objectContaining({ kind: 'decision', diagram: 'route', id: 'delivery' }))
+      expect(JSON.stringify(result.items)).not.toContain('unrelated')
+    }
+  })
+
   it('warns when a reached stand-in has no original without exposing the missing reference', async () => {
     const path = join(dir, 'orphan.json')
     const orphan = { id: 'orphan', type: 'service', name: 'Orphan', props: {}, standIn: { diagram: 'missing-private', block: 'hidden' } }

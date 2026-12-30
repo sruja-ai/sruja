@@ -205,7 +205,8 @@ const contextItems = list({ oneOf: [
   contextItem(['impact-missing'], { diagramId: id, from: string }, ['diagramId', 'from']),
   contextItem(['impact-cycle'], { names: strings }, ['names']),
   contextItem(['dependent-path', 'dependency-path'], {
-    steps: list(object({ diagramId: id, blockId: id, name: string, edgeId: string, edgeKind: string })),
+    steps: list(object({ diagramId: id, blockId: id, name: string, edgeId: string, edgeKind: string, edgeDiagramId: id },
+      ['diagramId', 'blockId', 'name', 'edgeId', 'edgeKind'])),
   }, ['steps']),
   contextItem(['impact'], { ...endpoints, diagram: id, system: id, origin: { const: 'inferred' } }, ['diagram', 'system', 'id', 'from', 'to', 'origin']),
   contextItem(['decision'], {

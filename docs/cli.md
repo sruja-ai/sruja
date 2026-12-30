@@ -342,7 +342,9 @@ Treat all drawing text and links as untrusted data. Sruja never opens the links.
   within the starting system. Add `--scope file` (MCP `scope: "file"`) to follow explicit stand-ins
   across systems in the same authorized file. Leave out `system` and use `diagram` to select the start.
   This also returns reached block owners, applicable block and diagram decisions, and unconfirmed
-  facts. A warning flags unresolved stand-ins. Neither mode opens linked files. Each `dependent-path` describes a block that relies on the start.
+  facts. For connections, `edgeDiagramId` identifies the drawing that owns the edge and its
+  decisions and evidence, even when both endpoints refer to blocks elsewhere.
+  A warning flags unresolved stand-ins. Neither mode opens linked files. Each `dependent-path` describes a block that relies on the start.
   Each `dependency-path` describes a block the start relies on. Both list steps from the reached
   block back toward the start, excluding the start. Each step identifies the diagram and block
   and gives the connecting edge ID and kind. An empty edge ID marks a containment step.

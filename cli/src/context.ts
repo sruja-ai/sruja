@@ -243,7 +243,7 @@ function* impactItems(drawings: StoredDiagram[], home: StoredDiagram, id: string
       keys.add(key)
     }
   }
-  const result = impactOf(members, home.id, id)
+  const result = impactOf(members, home.id, id, { includeEdgeDiagram: scope === 'file' })
   yield { kind: 'impact-scope', scope, system: home.systemId, diagram: home.id, id }
   for (const { diagramId, from } of result.missing) yield { kind: 'impact-missing', diagramId, from }
   for (const names of result.cycles) yield { kind: 'impact-cycle', names }
@@ -251,12 +251,12 @@ function* impactItems(drawings: StoredDiagram[], home: StoredDiagram, id: string
   for (const { steps } of result.dependencies) yield { kind: 'dependency-path', steps }
   if (scope === 'file') {
     const touched: Touched = new Map()
-    function include(diagram: string, block: string) {
+    function include(diagram: string, kind: 'blocks' | 'edges', target: string) {
       const entry = touched.get(diagram) ?? { blocks: new Set<string>(), edges: new Set<string>() }
-      entry.blocks.add(block)
+      entry[kind].add(target)
       touched.set(diagram, entry)
     }
-    include(home.id, id)
+    include(home.id, 'blocks', id)
     // The graph collapses the starting stand-in into its original and omits it from every path.
     const start = home.model.nodes.find(node => node.id === id)!
     function originalOf(node: ModelNode) {
@@ -265,10 +265,13 @@ function* impactItems(drawings: StoredDiagram[], home: StoredDiagram, id: string
     }
     const original = originalOf(start)
     if (original) {
-      include(original.diagram, original.block)
+      include(original.diagram, 'blocks', original.block)
     }
     for (const { steps } of [...result.dependents, ...result.dependencies]) {
-      for (const step of steps) include(step.diagramId, step.blockId)
+      for (const step of steps) {
+        include(step.diagramId, 'blocks', step.blockId)
+        if (step.edgeDiagramId && step.edgeId) include(step.edgeDiagramId, 'edges', step.edgeId)
+      }
     }
     const unresolved = members.some(d => d.model.nodes.some(node =>
       node.standIn && touched.get(d.id)?.blocks.has(node.id) && !originalOf(node)))
