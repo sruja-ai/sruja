@@ -222,15 +222,26 @@ describe('reading a user and writing its claims', () => {
   })
 })
 
-it('requires the current verified Firebase primary address for a Teams recipient', async () => {
+it('requires the current verified Firebase primary address for a Teams recipient whose session predates kept addresses', async () => {
+  const same = { providerData: [{ providerId: 'google.com', uid: 'now-sub' }], customClaims: { hd: 'example.com', hdSub: 'now-sub' } }
   const verify = sessionDeps('client-id').verifyTeamsRecipientAddress
-  auth.getUser.mockResolvedValue({ email: 'Ben@example.com', emailVerified: true, disabled: false })
+  auth.getUser.mockResolvedValue({ ...same, email: 'Ben@example.com', emailVerified: true, disabled: false })
   expect(await verify('ben', 'ben@example.com')).toBe(true)
   expect(auth.getUser).toHaveBeenCalledWith('ben')
-  auth.getUser.mockResolvedValue({ email: 'renamed@example.com', emailVerified: true, disabled: false })
+  auth.getUser.mockResolvedValue({ ...same, email: 'renamed@example.com', emailVerified: true, disabled: false })
   expect(await verify('ben', 'ben@example.com')).toBe(false)
-  auth.getUser.mockResolvedValue({ email: 'ben@example.com', emailVerified: false, disabled: false })
+  auth.getUser.mockResolvedValue({ ...same, email: 'ben@example.com', emailVerified: false, disabled: false })
   expect(await verify('ben', 'ben@example.com')).toBe(false)
-  auth.getUser.mockResolvedValue({ email: 'ben@example.com', emailVerified: true, disabled: true })
+  auth.getUser.mockResolvedValue({ ...same, email: 'ben@example.com', emailVerified: true, disabled: true })
   expect(await verify('ben', 'ben@example.com')).toBe(false)
+  // The Google account was changed, joined by another, or never confirmed: the address may be someone's from before.
+  for (const changed of [
+    { providerData: [{ providerId: 'google.com', uid: 'later-sub' }] },
+    { providerData: [...same.providerData, { providerId: 'google.com', uid: 'later-sub' }] },
+    { customClaims: { hd: 'example.com' } },
+    { customClaims: {} },
+  ]) {
+    auth.getUser.mockResolvedValue({ ...same, ...changed, email: 'ben@example.com', emailVerified: true, disabled: false })
+    expect(await verify('ben', 'ben@example.com')).toBe(false)
+  }
 })

@@ -43,12 +43,13 @@ export function sessionDeps(googleClientId: string, githubSignIn = false, github
   return {
     async verifyTeamsRecipientAddress(uid, email) {
       const user = await auth.getUser(uid)
-      if (user.disabled) return false
       const { googleEmail, hd, hdSub, personalGoogleSub } = user.customClaims ?? {}
-      if (typeof googleEmail !== 'string') return user.emailVerified && user.email?.trim().toLowerCase() === email
-      // The same address a sign-in is known by: the one confirmed for the Google account linked now.
+      // The same address a sign-in is known by: the one confirmed for the Google account linked now. A session from before
+      // addresses were kept has only the one Firebase holds.
       const google = user.providerData.filter((one) => one.providerId === 'google.com')
-      return google.length === 1 && google[0]!.uid === (hd ? hdSub : personalGoogleSub) && googleEmail !== '' && googleEmail.trim().toLowerCase() === email
+      if (user.disabled || google.length !== 1 || google[0]!.uid !== (hd ? hdSub : personalGoogleSub)) return false
+      const known = typeof googleEmail === 'string' ? googleEmail : user.emailVerified ? user.email : undefined
+      return !!known && known.trim().toLowerCase() === email
     },
     ...(githubSignIn ? { verifyGithub: (accessToken: string) => readGithubAccount(accessToken, githubClientId) } : {}),
     ...(githubSignIn && githubClientId !== ''
