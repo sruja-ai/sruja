@@ -89,33 +89,36 @@ export async function checkCompare(browser, url) {
           const style = getComputedStyle(list)
           return (style.overflowY === 'auto' || style.overflowY === 'scroll') && list.scrollHeight > list.clientHeight + 1
         }), `${at}: the long list does not scroll at a height of its own`)
-        // The result is counted as brought into view when it starts at the top of the sheet: a pick that
-        // moved nothing would leave it where the long list pushed it, far below the sheet's start.
-        const seen = () => walk.waitForFunction(() => {
+        // Check the new result by name so the previous proposal cannot satisfy the second pick.
+        const pick = async (name) => {
+          const button = sheet.getByRole('button', { name, exact: true })
+          const focused = () => button.evaluate((element) => document.activeElement === element)
+          assert(await focused(), `${at}: expected keyboard focus on ${name} before Enter`)
+          await walk.keyboard.press('Enter')
+          await sheet.getByRole('heading', { name: `Proposed change · ${name}`, exact: true }).waitFor()
+          await walk.waitForFunction(() => {
+            const proposal = document.querySelector('section.proposal')
+            const scroller = proposal?.closest('.dialog__card')
+            if (!scroller) return false
+            const offset = proposal.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+            return offset >= -1 && offset <= 8
+          }, undefined, { timeout: 10000 }).catch((cause) => {
+            throw new Error(`${at}: picking ${name} did not bring its result to the start of the sheet`, { cause })
+          })
+          assert(await focused(), `${at}: picking ${name} moved the keyboard off the list`)
+        }
+        await sheet.getByRole('button', { name: PROPOSAL, exact: true }).focus()
+        await pick(PROPOSAL)
+        // Move focus separately from activation. Let the browser finish revealing the next
+        // button before Enter triggers the proposal's own scroll.
+        await sheet.evaluate((card) => { card.scrollTop = 0 })
+        await walk.keyboard.press('Tab')
+        await walk.waitForFunction(() => {
           const proposal = document.querySelector('section.proposal')
-          if (!proposal) return false
-          let scroller = proposal.parentElement
-          while (scroller && !['auto', 'scroll'].includes(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement
-          if (!scroller) return false
-          const box = proposal.getBoundingClientRect()
-          const edge = scroller.getBoundingClientRect()
-          return box.top - edge.top >= -1 && box.top - edge.top <= 8
-        }, undefined, { timeout: 10000 }).catch(() => { throw new Error(`${at}: a pick did not bring the result to the start of the sheet`) })
-        const first = sheet.getByRole('button', { name: PROPOSAL, exact: true })
-        await first.press('Enter')
-        await seen()
-        assert(await first.evaluate((button) => document.activeElement === button), `${at}: the first pick moved the keyboard off the list`)
-        // Back to the top of the sheet: the whole result stands below the fold there, out of view.
-        await walk.evaluate(() => { document.querySelector('section.proposal').closest('.dialog__card').scrollTop = 0 })
-        assert.equal(await walk.evaluate(() => {
-          const proposal = document.querySelector('section.proposal')
-          const scroller = proposal.closest('.dialog__card')
-          return proposal.getBoundingClientRect().top >= scroller.getBoundingClientRect().bottom - 1
-        }), true, `${at}: the result did not stand below the fold before the second pick`)
-        const second = sheet.getByRole('button', { name: 'Another version 1', exact: true })
-        await second.press('Enter')
-        await seen()
-        assert(await second.evaluate((button) => document.activeElement === button), `${at}: the second pick moved the keyboard off the list`)
+          const scroller = proposal?.closest('.dialog__card')
+          return scroller && proposal.getBoundingClientRect().top >= scroller.getBoundingClientRect().bottom - 1
+        })
+        await pick('Another version 1')
         await walk.close()
         await shortContext.close()
       }
