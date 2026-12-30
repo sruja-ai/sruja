@@ -12,6 +12,7 @@ import type { EditScope } from './proposedChangeRequest.ts'
 import { applyPatch, BLOCK_FIELDS, changedBetween, CONNECTION_FIELDS } from './proposal.ts'
 import { markProposalEvidence } from './proposalEvidence.ts'
 import { withStructuralGroup } from './proposalGroups.ts'
+import { placeAdditions } from './proposalPlacement.ts'
 
 export type ProposalItem = {
   label: string
@@ -194,13 +195,14 @@ export async function handoffProposal(base: Model, input: unknown, browserRevisi
 }
 
 export async function checkedDraft(plan: ProposedChange, selected: ReadonlySet<number>, packs: readonly PackManifest[]) {
-  const next = plan.build(selected)
+  // An added block gets its place before validation, which would otherwise stand it in a column at the right.
+  const next = placeAdditions(plan.base, plan.build(selected))
   const problems = shapeProblems(next)
   if (problems.length) throw new Error(problems[0])
   const read = await parseModel(next, packs)
   if (!read.ok) throw new Error(read.errors.join(' · '))
   if (read.warnings.length) throw new Error(read.warnings.join(' · '))
-  // Validation supplies missing positions for additions. Preserve unrelated records byte for byte.
+  // Validation keeps the positions set above and completes the rest. Preserve unrelated records byte for byte.
   return { ...next, nodes: read.model.nodes, edges: read.model.edges, layout: read.model.layout }
 }
 
