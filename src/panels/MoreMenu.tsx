@@ -178,7 +178,7 @@ function MoreRows({ ask, choose }: { ask: () => void; choose: () => void }) {
                   </button>
                 </li>
               )}
-              {section.key === 'tools' && <>
+              {section.key === 'advanced' && <>
                 <li>
                   <a className="more__row" href="?mcp=1#setup" target="_blank" rel="noreferrer">
                     <span className="more__text">
