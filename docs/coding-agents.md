@@ -2,7 +2,7 @@
 
 Connect your coding agent to Sruja over MCP so it can review architecture files, trace approved diagrams, and return draft previews for human review.
 
-In the editor, **More → Tools → Connect your AI assistant** generates ready-to-paste configs for the **hosted** service, a **self-hosted HTTPS** server, and the **local CLI** (`sruja mcp --project <dir>`). You can also use the commands and snippets below directly.
+In the editor, **More → Advanced tools → Connect your AI assistant** generates ready-to-paste configs for the **hosted** service, a **self-hosted HTTPS** server, and the **local CLI** (`sruja mcp --project <dir>`). You can also use the commands and snippets below directly.
 
 ## Choose a connection
 

@@ -1,6 +1,6 @@
 # Choose diagram context for Claude or Codex
 
-Open a local diagram or an encrypted link that Sruja decrypts in the browser. In the editor, choose **More → Tools → Choose context for AI…**. If a whole-diagram browser review is active, stop it first.
+Open a local diagram or an encrypted link that Sruja decrypts in the browser. In the editor, choose **More → Advanced tools → Choose context for AI…**. If a whole-diagram browser review is active, stop it first.
 
 1. Choose individual blocks or accepted decisions. Nothing starts selected. To include the arrows between chosen blocks, select at least two blocks and check **Include connections between selected blocks**.
 2. Read **Exact preview**. It shows the entire JSON payload. Check the wording for sensitive details. Reduce the selection if the preview exceeds 16,000 characters.
