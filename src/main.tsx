@@ -15,15 +15,7 @@ const request = shell.__srujaMcp
 delete shell.__srujaMcp
 
 if (request !== undefined || new URLSearchParams(window.location.search).getAll('mcp').includes('1')) {
-  document.title = 'MCP connections · Sruja'
-  void import('./mcp/McpAccess.tsx').then(({ McpAccess }) => {
-    const root = createRoot(document.getElementById('root')!)
-    root.render(<McpAccess request={request ?? null} open={draft => {
-      window.history.replaceState(null, '', window.location.pathname)
-      document.title = 'Sruja'
-      startEditor(root, draft)
-    }} />)
-  }).catch(() => shell.__srujaStartupFailed?.())
+  void import('./mcp/startMcp.tsx').then(({ startMcp }) => startMcp(request ?? null, startEditor)).catch(() => shell.__srujaStartupFailed?.())
 } else {
   startEditor()
 }
