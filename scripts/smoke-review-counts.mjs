@@ -9,6 +9,25 @@ try {
   await vite.listen()
   browser = await chromium.launch()
   for (const [width, height] of [[1440, 900], [390, 844]]) {
+    const example = await browser.newPage({ viewport: { width, height }, hasTouch: width === 390, reducedMotion: 'reduce' })
+    await example.goto(vite.resolvedUrls.local[0] + '?example=sruja&review=1')
+    if (width === 390) {
+      await example.locator('.ovpage__switch').tap()
+      await example.locator('#review-trigger').tap()
+    }
+    const overlay = example.getByRole('checkbox', { name: 'Show assumptions on 28 items' })
+    await overlay.waitFor()
+    const labels = example.locator('.block__fact-assumed, .link__fact-assumed')
+    assert.equal(await labels.count(), 0)
+    const summary = await example.locator('.review__summary').innerText()
+    await overlay.check()
+    assert.equal(await example.locator('.block__fact-assumed').count(), 13)
+    assert.equal(await example.locator('.link__fact-assumed').count(), 15)
+    assert.equal(await example.locator('.review__summary').innerText(), summary)
+    await overlay.uncheck()
+    assert.equal(await labels.count(), 0)
+    await example.close()
+
     for (const [id, total, local] of [
       ['payments-platform', '23 questions in 35 places', '2 questions in 4 places'],
       ['hospital-appointments', '25 questions in 70 places', '25 questions in 70 places'],

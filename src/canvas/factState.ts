@@ -1,6 +1,6 @@
 import { isConfirmed, needsConfirmation } from '../model/evidence.ts'
 import { isFromPartialSource, isUnknownSetting } from '../model/serviceSettings.ts'
-import type { EvidenceRecord, ModelEdge, ModelNode } from '../model/types.ts'
+import type { EvidenceRecord, Model, ModelEdge, ModelNode } from '../model/types.ts'
 import { fieldsOfNode } from '../packs/properties.ts'
 import type { PackManifest } from '../packs/types.ts'
 
@@ -26,18 +26,21 @@ function classifyEvidence(evidence: EvidenceRecord | undefined): {
   hasEntries: boolean
   allConfirmed: boolean
   assumedKeys: string[]
+  unknownKeys: string[]
 } {
-  if (!evidence) return { hasEntries: false, allConfirmed: false, assumedKeys: [] }
+  if (!evidence) return { hasEntries: false, allConfirmed: false, assumedKeys: [], unknownKeys: [] }
   const entries = Object.entries(evidence)
-  if (entries.length === 0) return { hasEntries: false, allConfirmed: false, assumedKeys: [] }
+  if (entries.length === 0) return { hasEntries: false, allConfirmed: false, assumedKeys: [], unknownKeys: [] }
 
   const assumedKeys: string[] = []
+  const unknownKeys: string[] = []
   let allConfirmed = true
   for (const [key, entry] of entries) {
     if (!isConfirmed(entry)) allConfirmed = false
-    if (needsConfirmation(entry)) assumedKeys.push(key)
+    if (entry.certainty === 'unknown') unknownKeys.push(key)
+    else if (needsConfirmation(entry)) assumedKeys.push(key)
   }
-  return { hasEntries: true, allConfirmed, assumedKeys }
+  return { hasEntries: true, allConfirmed, assumedKeys, unknownKeys }
 }
 
 /**
@@ -45,11 +48,12 @@ function classifyEvidence(evidence: EvidenceRecord | undefined): {
  * Confirmation is never inferred from value presence or human origin alone.
  */
 export function nodeFactState(node: ModelNode, packs: readonly PackManifest[]): ItemFact {
-  const { hasEntries, allConfirmed, assumedKeys } = classifyEvidence(node.evidence)
-  const unknownKeys = fieldsOfNode(packs, node.type)
+  const { hasEntries, allConfirmed, assumedKeys, unknownKeys } = classifyEvidence(node.evidence)
+  const missing = fieldsOfNode(packs, node.type)
     .filter((field) => isUnknownSetting(packs, node, field.key))
     .map((field) => field.key)
 
+  unknownKeys.push(...missing)
   const assumed = assumedKeys.length > 0
   const unknown = unknownKeys.length > 0
   const state: FactState = assumed
@@ -68,9 +72,10 @@ export function nodeFactState(node: ModelNode, packs: readonly PackManifest[]): 
  * Confirmation is never inferred from value presence or human origin alone.
  */
 export function edgeFactState(edge: ModelEdge): ItemFact {
-  const { hasEntries, allConfirmed, assumedKeys } = classifyEvidence(edge.evidence)
+  const { hasEntries, allConfirmed, assumedKeys, unknownKeys } = classifyEvidence(edge.evidence)
   const assumed = assumedKeys.length > 0
-  const unknown = !allConfirmed && isFromPartialSource(edge.evidence)
+  if (!allConfirmed && isFromPartialSource(edge.evidence) && !unknownKeys.includes('')) unknownKeys.push('')
+  const unknown = unknownKeys.length > 0
   const state: FactState = assumed
     ? 'assumed'
     : unknown
@@ -84,6 +89,15 @@ export function edgeFactState(edge: ModelEdge): ItemFact {
     assumed,
     unknown,
     assumedKeys,
-    unknownKeys: unknown ? [''] : [],
+    unknownKeys,
   }
+}
+
+/** Count each block or connection once, even when several settings need a check. */
+export function assumptionCount(model: Model): number {
+  let count = 0
+  for (const item of [...model.nodes, ...model.edges]) {
+    if (classifyEvidence(item.evidence).assumedKeys.length) count++
+  }
+  return count
 }

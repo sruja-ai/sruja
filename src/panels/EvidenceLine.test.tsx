@@ -26,6 +26,17 @@ describe('EvidenceLine', () => {
     expect(html).not.toContain('assumed')
   })
 
+  it('keeps the source and actor visible for an unknown without offering to confirm a missing value', () => {
+    const html = renderToStaticMarkup(
+      <EvidenceLine entry={{ origin: 'inferred', actor: 'Agent', tool: 'file.ts', certainty: 'unknown' }} onConfirm={vi.fn()} />,
+    )
+    expect(html).toContain('Unknown')
+    expect(html).toContain('by Agent')
+    expect(html).toContain('Source file.ts')
+    expect(html).not.toContain('assumed')
+    expect(html).not.toContain('Confirm this value')
+  })
+
   it('shows Confirmed only when explicitly confirmed', () => {
     const html = renderToStaticMarkup(
       <EvidenceLine

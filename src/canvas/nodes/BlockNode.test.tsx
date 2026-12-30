@@ -157,7 +157,7 @@ describe('the words beside a presented step (whole-PR review)', () => {
 describe('fact states on a block (#938)', () => {
   beforeEach(async () => {
     useDiagram.setState(createInitialState(), true)
-    useUi.setState({ questionTip: null, presenting: null, reviewMarks: true })
+    useUi.setState({ questionTip: null, presenting: null, reviewMarks: true, showAssumptions: false })
   })
 
   it('shows no mark for confirmed facts or plain values without evidence', async () => {
@@ -190,10 +190,14 @@ describe('fact states on a block (#938)', () => {
       model([
         {
           ...node('svc', 'service', { instances: 2 }),
-          evidence: { instances: { origin: 'inferred', tool: 'outline import', confidence: 0.6 } },
+          evidence: { '': { origin: 'imported', tool: 'outline import' }, instances: { origin: 'inferred', confidence: 0.6 } },
         },
       ]),
     )
+    const compact = drawn(null, 'svc')
+    expect(compact).not.toContain('block__fact-assumed')
+    expect(compact).toContain('block__fact-unknown')
+    useUi.setState({ showAssumptions: true })
     const html = drawn(null, 'svc')
     expect(html).toContain('block--assumed')
     expect(html).toContain('block__fact-assumed')

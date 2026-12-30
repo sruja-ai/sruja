@@ -1,3 +1,4 @@
+import { AssumptionToggle } from './AssumptionToggle.tsx'
 import { openInvestigations, reviewSections, useCardFocus, useCardReasons } from './prioritySections.ts'
 import { reviewCounts, questionWords } from '../io/reviewCounts.ts'
 import { Info } from 'lucide-react'
@@ -233,6 +234,7 @@ export function Findings() {
             confirmationAction={confirmationAction}
           />
         )}
+        {scope === 'diagram' && <AssumptionToggle model={model} />}
         {scope === 'diagram' && <DecisionCheckCoverage check={decisionCheck} />}
         {scope === 'diagram' && <ResponsibleNames responsibilities={model.responsibilities} />}
         <ReviewToolbar asks={open.length > 0} offersNotes={scope === 'diagram'} />
