@@ -6,7 +6,9 @@ Connect to [Sruja’s hosted MCP service](https://app.sruja.ai/?mcp=1) without i
 
 For a first sketch, [open the draft preview](https://app.sruja.ai/?mcp=1#try), copy the prompt into Claude or Codex and paste the JSON response back. The preview runs in your browser. No Sruja login or hosted draft storage is needed. Connect MCP if you want the assistant to return a private preview link or read a diagram you approve.
 
-For team review, inspect the sources and suggested checks, then choose **Download JSON**. Save the new file in a folder such as `architecture/orders/proposals/` and request review through your usual process. The file contains your selected checks and any references. It stays usable after a session expires. Downloading does not change the browser library or send the proposal to your team.
+To work from the editor with an existing AI session, [copy a scoped prompt and paste the proposal back](guide.md#use-your-existing-claude-or-codex-session).
+
+For team review, inspect the sources and suggested checks, then choose **Download JSON** and **Download review notes** for the companion Markdown checklist. Save the new file in a folder such as `architecture/orders/proposals/` and request review through your usual process. The file contains your selected checks and any references. It stays usable after a session expires. Downloading does not change the browser library or send the proposal to your team.
 
 The assistant can include a sanitized `source` on blocks and connections, and existing `docsUrl` and `schemaUrl` references on blocks. Use HTTPS URLs without credentials, query strings or fragments. Sruja stores the links without fetching their targets. Check them before sharing.
 

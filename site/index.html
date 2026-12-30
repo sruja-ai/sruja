@@ -53,9 +53,10 @@
           <p>Draw your software architecture or import a diagram. Sruja follows the connections and shows you which risks to review before you build.</p>
           <div class="actions">
             <a class="button" href="https://app.sruja.ai/?example=shared-document&amp;review=1">Try the example</a>
-            <a class="button button--quiet" href="https://app.sruja.ai/">Open editor</a>
+            <a class="button button--quiet" href="https://app.sruja.ai/">Open Sruja</a>
           </div>
           <p class="note">Free and open source. Start without signing in.</p>
+          <p class="proof"><a class="proof__stars" href="https://github.com/sruja-ai/sruja/stargazers">★ <span id="github-stars">Star</span> on GitHub</a><span aria-hidden="true"> · </span><a href="https://github.com/sruja-ai/sruja">MIT or Apache-2.0</a></p>
         </div>
         <section class="preview" aria-labelledby="preview-title">
           <h2 id="preview-title">How a shared document works</h2>
@@ -92,7 +93,7 @@
             </svg>
           </div>
           <div class="review-story">
-            <div role="group" aria-label="Explore the diagram" hidden>
+            <div role="group" aria-label="Example story steps" hidden>
               <button type="button" aria-controls="edit" aria-pressed="true">You type</button>
               <button type="button" aria-controls="slow-log" aria-pressed="false">Save stalls</button>
               <button type="button" aria-controls="lost-event" aria-pressed="false">Update lost</button>
@@ -110,12 +111,34 @@
       <section class="tools" aria-labelledby="tools-title">
         <h2 id="tools-title">Start with one connection.</h2>
         <div class="tools__words">
-          <p>Pick a request your system handles every day. Draw the service that receives it and the database it reads. Connect them, then open <strong>Review</strong>.</p>
-          <p>What happens if the database stops responding? Select a question to find the connection behind it and see what to change.</p>
+          <p>Pick a request your system handles every day. Draw the service that receives it and the database it reads. Connect them, then open <strong>Review</strong>, the panel that turns your connections into the questions worth answering.</p>
+          <p>“What happens if the database stops responding?” You have already met that one — press <strong>Save stalls</strong> in the example above and watch it light up the exact nodes it is about. Review asks questions like it about the connections you draw, so the answer gets decided before the outage, not during it.</p>
+          <div class="panel-demo" role="group" aria-label="The Review panel, with the example's own review of the diagram above">
+            <div class="panel-demo__head"><b>Review</b><span>3 questions about this example</span></div>
+            <article class="finding finding--warn">
+              <span class="finding__severity">Consider</span>
+              <p class="finding__question">What happens when the downstream hangs?</p>
+              <p class="finding__why">No timeout has been chosen for this call yet. Until one is, it waits as long as the downstream takes.</p>
+              <span class="finding__target">Session server → Edit log</span>
+            </article>
+            <article class="finding finding--warn">
+              <span class="finding__severity">Consider</span>
+              <p class="finding__question">What happens to its state when an instance dies?</p>
+              <p class="finding__why">This service keeps state of its own: sessions, local files or data held in memory. A request that lands on another instance does not find it, and what one instance held is gone when that instance goes.</p>
+              <span class="finding__target">Session server</span>
+            </article>
+            <article class="finding finding--info">
+              <span class="finding__severity">Info</span>
+              <p class="finding__question">What happens if the write and the event disagree?</p>
+              <p class="finding__why">Session server writes to Edit log and sends to Events. If the write holds and the send does not, whatever takes the event never hears of the change. If the send holds and the write does not, it hears of one that never happened.</p>
+              <span class="finding__target">Session server</span>
+            </article>
+            <p class="panel-demo__foot"><a class="textlink" href="https://app.sruja.ai/?example=shared-document&amp;review=1">Open Review on the example</a></p>
+          </div>
           <details>
             <summary>Already have a diagram or configuration?</summary>
             <p>Choose <strong>Import existing system</strong> in the editor. Paste a Mermaid flowchart or import Docker Compose, Kubernetes manifests or Terraform JSON. Check the connections Sruja inferred.</p>
-            <a class="textlink" href="https://app.sruja.ai/">Open the editor</a>
+            <a class="textlink" href="https://app.sruja.ai/">Open Sruja</a>
           </details>
           <details>
             <summary>Want to try it before drawing?</summary>
@@ -174,6 +197,8 @@
       <p>Sruja means creation. Open source under MIT or Apache 2.0.</p>
       <nav aria-label="Footer">
         <a href="https://github.com/sruja-ai/sruja">GitHub</a>
+        <a href="/slack">Join Slack</a>
+        <a href="https://www.linkedin.com/company/sruja">LinkedIn</a>
         <a href="https://github.com/sruja-ai/sruja/blob/main/docs/cli.md">Automate reviews</a>
         <a href="/system-design-review-checklist/">Design review checklist</a>
         <a href="https://github.com/sruja-ai/sruja/issues">Report a problem</a>

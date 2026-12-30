@@ -1,3 +1,4 @@
+import { architectureBrief } from '../io/architectureBrief.ts'
 import { safeLabel } from '../io/assistantLabel.ts'
 import { assistantContext } from '../io/assistantContext.ts'
 import type { StoredDiagram } from '../io/storage.ts'
@@ -9,8 +10,8 @@ import { originOf } from '../state/teamLinks.ts'
 import { useUi } from '../state/ui.ts'
 
 export type Scope = 'none' | 'selection' | 'diagram'
-export type Options = { scope: Scope; references: boolean; related: string }
-export const empty: Options = { scope: 'none', references: false, related: '' }
+export type Options = { scope: Scope; decisions: boolean; references: boolean; related: string }
+export const empty: Options = { scope: 'none', decisions: false, references: false, related: '' }
 
 export function personal(id: string, model: Model, saved: StoredDiagram[]) {
   return model.teamContext !== true && !originOf(id)
@@ -34,8 +35,8 @@ export function capture(options: Options, saved?: StoredDiagram[]) {
       parts.push('Current diagram\n' + preview.text)
       partial = preview.partial
     }
+    const other = options.related ? library.find(item => item.id === options.related && item.id !== id) : null
     if (options.related) {
-      const other = library.find(item => item.id === options.related && item.id !== id)
       if (!other || !personal(other.id, other.model, library)) return null
       const preview = assistantContext(other.model, [], 'diagram', options.references)
       if (!preview.text) return null
@@ -43,6 +44,11 @@ export function capture(options: Options, saved?: StoredDiagram[]) {
       partial ||= title !== other.name
       parts.push('Related diagram ' + JSON.stringify(title) + '\n' + preview.text)
       partial ||= preview.partial
+    }
+    if (other || options.decisions) {
+      const brief = architectureBrief({ id, model, selected, scope: options.scope }, other ?? null, options.decisions)
+      if (brief.text) parts.push(brief.text)
+      partial ||= brief.partial
     }
   }
   return { id, text: parts.join('\n\n'), partial }
