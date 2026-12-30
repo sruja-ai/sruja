@@ -93,9 +93,14 @@ function lineOf(raw: string): Said {
   const labels: (string | undefined)[] = []
   const boths: boolean[] = []
   let from = 0
-  for (const link of line.matchAll(LINK)) {
+  const links = new RegExp(LINK)
+  for (let link = links.exec(line); link; link = links.exec(line)) {
     const start = link.index + link[0].length - link[0].trimStart().length
-    if (!free[start]) continue
+    if (!free[start]) {
+      // Dashes inside a box's name can match up to the real link after the box, so the search resumes just past them.
+      links.lastIndex = start + 1
+      continue
+    }
     parts.push(line.slice(from, link.index))
     labels.push(unquoted(link.groups?.inside ?? link.groups?.pipes))
     boths.push(link.groups?.left === '<' && link.groups?.right === '>')

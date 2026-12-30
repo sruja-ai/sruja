@@ -253,6 +253,12 @@ describe('a flowchart as it is found on other pages', () => {
     expect(linksOf('A[API] -- o clock --> B[DB]')).toEqual(['API->DB (o clock)'])
   })
 
+  it('keeps the link after a box whose name holds dashes', () => {
+    expect(linksOf('A["run --debug"] --> B[Worker]')).toEqual(['run --debug->Worker'])
+    expect(linksOf('A[build--deploy] -->|starts| B[Worker] --> C[Job --once]')).toEqual(['build--deploy->Worker (starts)', 'Worker->Job --once'])
+    expect(linksOf('A["a == b"] --reads--> B["c -. d"] ==> C[Cache]')).toEqual(['a == b->c -. d (reads)', 'c -. d->Cache'])
+  })
+
   it('steps over the id said before an edge, and still reads the arrow and its words', () => {
     expect(drawn('A[Orders API] e1@-->|reads| B[Orders DB]')).toEqual({
       blocks: ['Orders API:service', 'Orders DB:database'],
