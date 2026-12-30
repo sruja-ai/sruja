@@ -62,6 +62,7 @@ export const esMessages: Record<MessageKey, string> = {
   'palette.dragHint': 'Arrastra al lienzo o haz clic para añadir.',
   'palette.findBlock': 'Buscar un bloque',
   'palette.noMatch': 'Ningún bloque coincide con "{query}".',
+  'palette.matchCount': '{count, plural, one {# bloque coincide} many {# bloques coinciden} other {# bloques coinciden}}',
   'palette.startFromPiece': 'Empezar desde una pieza',
   'palette.likelyNext': 'Probablemente después',
   'palette.addNamed': 'Añadir {name}',
