@@ -1,5 +1,5 @@
 {
-  "_comment": "Measure gzip with node:zlib defaults. Linux and local results differ by build. Each startup chunk has absolute raw and gzip limits plus a per-PR gzip growth limit against the merge base built on the same runner. Lazy elkjs is warn-only. See scripts/bundle-budget.mjs and #846. For #1124, whose check of bound decisions is a core rule and so loads with the rules, the shared chunk's caps were raised to 356,000 and 116,000. For #848, whose first screen offers the walkthrough in the language of the screen and so carries that offer's catalog keys and rules on a cold start, the cold editor's cap was raised to 521,000.",
+  "_comment": "Measure gzip with node:zlib defaults. Linux and local results differ by build. Each startup chunk has absolute raw and gzip limits plus a per-PR gzip growth limit against the merge base built on the same runner. Lazy elkjs is warn-only. See scripts/bundle-budget.mjs and #846. For #1124, whose check of bound decisions is a core rule and so loads with the rules, the shared chunk's caps were raised to 356,000 and 116,000. For #848, whose first screen offers the walkthrough in the language of the screen and so carries that offer's catalog keys and rules on a cold start, the cold editor's cap was raised to 521,000. For #982, whose save hook references the version history store (loaded on the first save, not at startup) and whose restore writes the library before the canvas, the shared chunk's raw cap was raised to 357,000; its gzip growth was 98 B.",
   "maxEditorGzipBytes": 521000,
   "maxGzipGrowthBytes": 1024,
   "chunks": [
@@ -15,7 +15,7 @@
       "name": "shared (loaded at startup with the entry)",
       "pattern": "^shared-.+\\.js$",
       "loadedByIndexHtml": true,
-      "maxRawBytes": 356000,
+      "maxRawBytes": 357000,
       "maxGzipBytes": 116000,
       "warnOnly": false
     },
