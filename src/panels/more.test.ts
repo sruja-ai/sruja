@@ -3,6 +3,7 @@ import type { Watching } from '../io/share.ts'
 import { createDiagramsState, useDiagrams } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { useWalkthrough } from '../state/walkthrough.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { installCatalog, resetCatalogs, translatorFor } from '../i18n/catalog.ts'
 import { useLocale } from '../i18n/localeStore.ts'
@@ -276,10 +277,13 @@ describe('doing what a row of the More sheet says', () => {
 
   it('brings the walkthrough back, and closes the sheet so the offer and the diagram are in view', () => {
     useUi.setState({ tips: false, morePage: 'main' })
+    useWalkthrough.getState().end()
 
     carryOut(row('walkthrough').action)
 
     expect(useUi.getState()).toMatchObject({ tips: true, morePage: null })
+    // Asked for by name, so the bar offers over any diagram, not only over the sample.
+    expect(useWalkthrough.getState().askedFor).toBe(true)
   })
 
   it('downloads the open diagram as a file, and closes the sheet', () => {

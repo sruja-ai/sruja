@@ -67,7 +67,7 @@ async function checkEnglishAsksForNoSpanish(browser, url) {
   })
   try {
     await page.goto(url)
-    await page.getByRole('button', { name: 'Try a review' }).waitFor()
+    await page.getByRole('button', { name: 'Orders example' }).waitFor()
     assert.equal(await lang(page), 'en')
     assert.deepEqual(spanish, [], 'an English page asked for the Spanish catalog')
 
@@ -87,10 +87,10 @@ async function checkFreshVisitorKeepsSpanish(browser, url) {
   const { context, page } = await visit(browser, url)
   try {
     await page.goto(`${url}?lang=es`)
-    await page.getByRole('button', { name: 'Probar una revisión' }).waitFor()
+    await page.getByRole('button', { name: 'Ejemplo de Orders' }).waitFor()
     await keptIs(page, 'es')
     await page.reload()
-    await page.getByRole('button', { name: 'Probar una revisión' }).waitFor()
+    await page.getByRole('button', { name: 'Ejemplo de Orders' }).waitFor()
     assert.equal(await lang(page), 'es', 'a reload took a fresh visitor back to English')
     assert.equal(await page.evaluate(() => new URLSearchParams(location.search).get('lang')), null, 'the one-time query came back')
   } finally {
