@@ -1,7 +1,7 @@
 import { safeLabel } from './assistantLabel.ts'
 import { interactionOf } from '../model/connections.ts'
 import { readExternalUrl } from '../model/externalLinks.ts'
-import type { Model } from '../model/types.ts'
+import type { Model, ModelNode } from '../model/types.ts'
 
 const MAX_TEXT = 12_000
 
@@ -15,24 +15,18 @@ function safeReference(value: string) {
     && !/\.(?:localhost|local|internal|intranet|corp|home|lan|private|arpa|onion)$/.test(host)
 }
 
-/** Return exactly what the user can inspect before sending. Never expand a selection to its neighbours. */
-export function assistantContext(model: Model, selectedIds: string[], scope: 'none' | 'selection' | 'diagram', references: boolean) {
+export type AssistantScope = 'none' | 'selection' | 'diagram'
+
+// The brief and the preview must number exactly the same visible blocks,
+// including when escaped labels exhaust the text budget before block 30.
+export function assistantBlocks(model: Model, selectedIds: string[], scope: AssistantScope) {
   const selected = new Set(selectedIds)
-  if (scope !== 'diagram' && (scope !== 'selection' || !selected.size)) return { text: '', partial: false }
   const numbers = new Map<string, number>()
+  const nodes: ModelNode[] = []
   const lines: string[] = []
-  const links: string[] = []
   let partial = false
   let length = 0
-  function append(line: string) {
-    if (length + line.length > MAX_TEXT) {
-      partial = true
-      return false
-    }
-    lines.push(line)
-    length += line.length + 1
-    return true
-  }
+  if (scope !== 'diagram' && (scope !== 'selection' || !selected.size)) return { numbers, nodes, lines, partial, length }
   for (const node of model.nodes) {
     if (node.type === 'note' || node.type === 'group' || (scope === 'selection' && !selected.has(node.id))) continue
     if (!safeLabel(node.name) || !safeLabel(node.type)) {
@@ -46,10 +40,39 @@ export function assistantContext(model: Model, selectedIds: string[], scope: 'no
     const number = numbers.size + 1
     const name = JSON.stringify(node.name.slice(0, 120))
     const type = JSON.stringify(node.type.slice(0, 80))
-    if (!append(number + '. ' + name + ' (' + type + ')')) break
+    const line = number + '. ' + name + ' (' + type + ')'
+    if (length + line.length > MAX_TEXT) {
+      partial = true
+      break
+    }
+    lines.push(line)
+    length += line.length + 1
     numbers.set(node.id, number)
+    nodes.push(node)
     if (node.name.length > 120 || node.type.length > 80) partial = true
-    if (!references) continue
+  }
+  return { numbers, nodes, lines, partial, length }
+}
+
+/** Return exactly what the user can inspect before sending. Never expand a selection to its neighbours. */
+export function assistantContext(model: Model, selectedIds: string[], scope: AssistantScope, references: boolean) {
+  const blocks = assistantBlocks(model, selectedIds, scope)
+  const { numbers, lines } = blocks
+  let { partial, length } = blocks
+  if (!numbers.size) return { text: '', partial }
+  function append(line: string) {
+    if (length + line.length > MAX_TEXT) {
+      partial = true
+      return false
+    }
+    lines.push(line)
+    length += line.length + 1
+    return true
+  }
+  const links: string[] = []
+  if (references) for (const node of blocks.nodes) {
+    const number = numbers.get(node.id)
+    if (!number) continue
     const add = (label: string, url: string) => {
       if (links.length < 60 && safeReference(url)) links.push(number + '. ' + label + ': ' + url)
       else partial = true
