@@ -12,7 +12,8 @@ export const enMessages = {
   'startup.noscript.needsJs': 'It runs in your browser and needs JavaScript. Turn JavaScript on for this site, then reload the page.',
 
   'empty.title': 'Start a system diagram',
-  'empty.text': 'Start with a block name and choose its type later. Double-click the canvas to add another block.',
+  'empty.text': 'Name a block and choose its type now or later. Open Review to see questions about your design.',
+  'empty.reviewTypeHint': 'What is “{name}”? Choose a type, such as Service or Database, so Review can run the checks for that type.',
   'empty.tryReview': 'Orders example',
   'empty.describeSystem': 'Describe your system',
   'empty.addBlock': 'Add a block',
