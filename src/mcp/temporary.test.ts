@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { shareServiceIs } from '../io/shareRequest.ts'
-import { activeTemporarySession, startTemporarySession, stopTemporarySession, temporaryPreview } from './temporary.ts'
+import { activeTemporarySession, startTemporarySession, stopTemporarySession, temporaryPreview, temporaryStatus } from './temporary.ts'
 import { validDraft } from '../io/hostedDraft.ts'
 import { buildDraft } from '../model/draft.ts'
 
@@ -74,4 +74,30 @@ it('preserves documentation and schema references without accepting access links
     for (const field of ['docsUrl', 'schemaUrl']) expect(validDraft({ ...draft, blocks: [{ ...draft.blocks[0], [field]: url }] })).toBe(false)
   }
   expect(validDraft({ ...draft, proposal: '\ud800' })).toBe(false)
+})
+
+it('clears only an expired handoff, preserving active sessions and replacements in another tab', async () => {
+  const fetch = setup()
+  const start = async (key: string) => {
+    fetch.mockResolvedValueOnce(Response.json({ redirect, key, until: Date.now() + 900000 }))
+    await startTemporarySession(approval, 'proof')
+  }
+  await start(key)
+  for (const status of ['pending', 'connected']) {
+    fetch.mockResolvedValueOnce(Response.json({ status }))
+    expect(await temporaryStatus(key)).toBe(status)
+    expect(activeTemporarySession()?.key).toBe(key)
+  }
+  fetch.mockResolvedValueOnce(new Response(null, { status: 503 }))
+  await expect(temporaryStatus(key)).rejects.toThrow()
+  expect(activeTemporarySession()?.key).toBe(key)
+  fetch.mockResolvedValueOnce(Response.json({ status: 'expired' }))
+  await temporaryStatus(key)
+  expect(activeTemporarySession()).toBeNull()
+  const replacement = 'r'.repeat(43)
+  await start(replacement)
+  fetch.mockResolvedValueOnce(Response.json({ status: 'expired' }))
+  await temporaryStatus(key)
+  await expect(stopTemporarySession(key)).rejects.toThrow()
+  expect(activeTemporarySession()?.key).toBe(replacement)
 })

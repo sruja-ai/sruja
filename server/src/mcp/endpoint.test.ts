@@ -319,11 +319,20 @@ describe('private hosted proposals', () => {
         verify.mockResolvedValueOnce(Response.json({ ...proof, ...failure }))
         expect((await open()).status).toBe(403)
       }
+      const status = (key: string) => w.call('/mcp/temporary/status', { key }, origin)
+      verify.mockResolvedValueOnce(Response.json(proof))
+      const abandoned = (await open()).body
+      expect((await status(abandoned.key)).body).toEqual({ status: 'pending' })
+      w.advance(60001)
+      expect((await status(abandoned.key)).body).toEqual({ status: 'expired' })
+      expect((await redeem(w, request, abandoned.redirect)).status).toBe(400)
       for (const end of ['stop', 'expire']) {
         verify.mockResolvedValueOnce(Response.json(proof))
         const { redirect, key } = (await open()).body
         const token = (await redeem(w, request, redirect)).body.access_token
         expect((await w.read(token)).body.error.code).toBe(-32602)
+        expect((await status(key)).body).toEqual({ status: 'connected' })
+        expect((await status(token)).body).toEqual({ status: 'expired' })
         const draw = (title: string) => w.read(token, 'tools/call', { name: 'draw_diagram', arguments: { ...proposal, title } })
         const text = (await draw('A')).body.result.content[0].text
         expect(text).toContain(origin.Origin + '/?mcp=1#temporary=')
@@ -339,6 +348,7 @@ describe('private hosted proposals', () => {
         expect((await draw('D')).body.result.isError).toBe(true)
         if (end === 'stop') await w.call('/mcp/temporary/stop', { key }, origin)
         else w.advance(900000)
+        expect((await status(key)).body).toEqual({ status: 'expired' })
         expect((await draw('A')).status).toBe(401)
         expect((await load(key)).status).toBe(404)
       }

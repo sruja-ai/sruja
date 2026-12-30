@@ -31,6 +31,15 @@ export async function temporary(request: Request, url: URL, env: Env, allowed: A
     await access.delete()
     return reply(200, allowed, { ok: true })
   }
+  // A browser key is issued before the client has exchanged its code. Only the
+  // exchange proves that a listener actually received the callback.
+  if (url.pathname === '/mcp/temporary/status') {
+    const grant = (await access.get()).data?.()
+    const status = !grant?.temporary || typeof grant.until !== 'number' || grant.until <= context.at ? 'expired'
+      : !('challenge' in grant) ? 'connected'
+      : typeof grant.exchangeBy === 'number' && grant.exchangeBy > context.at ? 'pending' : 'expired'
+    return reply(200, allowed, { status }, { 'Cache-Control': 'no-store' })
+  }
   if (url.pathname !== '/mcp/temporary/open' || typeof body.id !== 'string') return reply(404, allowed)
   const grant = (await access.get()).data?.()
   if (grant?.temporary !== true || typeof grant.until !== 'number' || grant.until <= context.at || 'challenge' in grant) return reply(404, allowed)
