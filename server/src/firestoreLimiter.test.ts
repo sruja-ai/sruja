@@ -155,16 +155,48 @@ describe('when the count cannot be read', () => {
     }
   })
 
-  it('still allows a share through an outage, which is any other fault', async () => {
-    const db = {
-      collection: () => ({ doc: () => ({}) }),
-      runTransaction: async () => {
-        throw Object.assign(new Error('The service is currently unavailable.'), { code: 14 })
-      },
-    } as unknown as Firestore
+  /** Firestore during an outage: the count cannot be read at all. */
+  const outage = () => ({
+    collection: () => ({ doc: () => ({}) }),
+    runTransaction: async () => {
+      throw Object.assign(new Error('The service is currently unavailable.'), { code: 14 })
+    },
+  }) as unknown as Firestore
+
+  // Feedback, review, notice and access requests have no Turnstile behind them: the count is an account's only bound
+  // there, so when it cannot be read the request is refused rather than let through uncounted (#995).
+  it.each(['feedback:', 'feedback-read:', 'review:', 'review-read:', 'reviews:', 'notices:', 'notices-read:', 'access:'])(
+    'refuses an account request keyed "%s" through an outage, because nothing else bounds it',
+    async (prefix) => {
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        expect(await firestoreLimiter(outage(), Date.now, KEY).limit({ key: `${prefix}alice` })).toEqual({ success: false })
+        expect(log.mock.calls).toEqual([['upload limiter unavailable, refusing the account request', '14 The service is currently unavailable.']])
+      } finally {
+        log.mockRestore()
+      }
+    },
+  )
+
+  // A limiter outage must not stop sharing: a Google account is its own proof, a team publish has no Turnstile, and an
+  // anonymous sealed put keeps Turnstile. A signed-in publisher is counted by account, an anonymous one by address.
+  it('still lets a publish through an outage, signed in or not, so that a limiter outage does not stop sharing', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
-      expect((await firestoreLimiter(db, Date.now, KEY).limit({ key: 'anything' })).success).toBe(true)
+      for (const key of ['uid:alice', '203.0.113.9']) {
+        expect((await firestoreLimiter(outage(), Date.now, KEY).limit({ key })).success, key).toBe(true)
+      }
+    } finally {
+      log.mockRestore()
+    }
+  })
+
+  // Left as they were, and the issue does not name them: linking a chat tool and the directory keep the way through
+  // an outage. Refusing those too is a decision for the maintainer.
+  it.each(['directory:', 'hook-test:', 'slack:', 'teams:'])('still lets a "%s" request through an outage, as before', async (prefix) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect((await firestoreLimiter(outage(), Date.now, KEY).limit({ key: `${prefix}alice` })).success).toBe(true)
     } finally {
       log.mockRestore()
     }
