@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.20.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.19.1...sruja-v0.20.0) (2026-12-30)
+
+
+### Features
+
+* **canvas:** explain conflicting database access decisions on edges ([#1125](https://github.com/sruja-ai/sruja/issues/1125)) ([#1266](https://github.com/sruja-ai/sruja/issues/1266)) ([ecf0abc](https://github.com/sruja-ai/sruja/commit/ecf0abcfa00a66353650924072ba893fb14a2455))
+* **mcp:** connect coding agents to architecture context and human-reviewed drafts ([#1279](https://github.com/sruja-ai/sruja/issues/1279)) ([ad67fac](https://github.com/sruja-ai/sruja/commit/ad67facba7664e1c5522d168bd0c8f639ddb592a))
+* **palette:** announce how many blocks match a catalogue search ([#1276](https://github.com/sruja-ai/sruja/issues/1276)) ([ddf4cd5](https://github.com/sruja-ai/sruja/commit/ddf4cd57bebda47804a7cc066892601b19a7088f))
+* **site:** guide visitors through a first review in the browser ([#1273](https://github.com/sruja-ai/sruja/issues/1273)) ([59452da](https://github.com/sruja-ai/sruja/commit/59452da18460039b5902187c9ddf4013b9f38661))
+
+
+### Bug Fixes
+
+* **canvas:** put Add a block first on the empty canvas and make the sample one route ([#848](https://github.com/sruja-ai/sruja/issues/848)) ([a96ee69](https://github.com/sruja-ai/sruja/commit/a96ee697342a633a4b11563393bb2b0b611fda32))
+* **editor:** keep the More sheet compact with connector actions under Advanced tools ([#1280](https://github.com/sruja-ai/sruja/issues/1280)) ([2b3e711](https://github.com/sruja-ai/sruja/commit/2b3e7115e7f3c3e36a992d059bcc2042294de4f5))
+* **editor:** reduce wrapping in expanded More menu and verify link focus ([#1281](https://github.com/sruja-ai/sruja/issues/1281)) ([47ee6f5](https://github.com/sruja-ai/sruja/commit/47ee6f521cff35da8cca38b5a8a3fc815c30bfba))
+* **nav:** draw All systems like its neighbouring links so the Questions count is the one active cue ([eaf913b](https://github.com/sruja-ai/sruja/commit/eaf913b7341ee41edeb03c4d98253372443db406))
+* **review:** use singular diagram in Applied policy filter ([#1277](https://github.com/sruja-ai/sruja/issues/1277)) ([ec87183](https://github.com/sruja-ai/sruja/commit/ec87183af1cff7af4a3ad63f6dd9c74e3c99179f))
+
 ## [0.19.1](https://github.com/sruja-ai/sruja/compare/sruja-v0.19.0...sruja-v0.19.1) (2026-12-29)
 
 

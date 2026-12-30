@@ -1,0 +1,33 @@
+name: Approve maintainer update
+
+on:
+  pull_request_target:
+    types: [synchronize]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  approve:
+    if: >-
+      github.repository == 'sruja-ai/sruja' &&
+      github.event.pull_request.head.repo.fork &&
+      github.actor == 'koladilip' &&
+      github.triggering_actor == github.actor &&
+      github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    steps:
+      # Only the trusted base contains the approval policy. Never fetch the fork.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - run: python3 -I .github/scripts/approve_update.py
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -40,7 +40,7 @@ export async function checkMoreScroll(browser, url) {
       await sheet.waitFor()
 
       // The Overview is still loading when the sheet opens on a first visit. Its arrival leaves the focus in the sheet.
-      const rows = page.locator('.popover__body button')
+      const rows = sheet.locator('.popover__body button, .popover__body a[href]')
       await rows.first().focus()
       await page.locator('.ovpage').waitFor()
       await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
