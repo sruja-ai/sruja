@@ -1,3 +1,4 @@
+import { AgentHandoff } from './AgentHandoff.tsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { accountChange, ask, connect, connected, disconnect, validModel } from '../io/openRouter.ts'
@@ -73,7 +74,7 @@ function Conversation({ user, visible, close }: { user: SignedIn | null; visible
   const [session] = useState(accountChange)
   const [service, setService] = useState<AssistantOptions>()
   const [loaded, setLoaded] = useState(!sharingOn())
-  const [provider, setProvider] = useState<string>(() => !sharingOn() && !user?.hd ? models[0][0] : '')
+  const [provider, setProvider] = useState<string>(() => !sharingOn() && !user?.hd ? 'manual' : '')
   const [custom, setCustom] = useState('')
   const [active, setActive] = useState(connected)
   const [verify, setVerify] = useState(false)
@@ -100,7 +101,8 @@ function Conversation({ user, visible, close }: { user: SignedIn | null; visible
     revision, other: eligible ? diagrams.filter(d => d.id !== id && personal(d.id, d.model, diagrams)) : [],
   }), [eligible, diagrams, id, revision])
   const hosted = service?.providers.find(item => item.id === provider)
-  const router = !workspace && !hosted && !!provider
+  const manual = !workspace && provider === 'manual'
+  const router = !manual && !workspace && !hosted && !!provider
   const modelId = provider === 'custom' ? custom.trim() : provider
   const temporary = hosted && service?.mode === 'temporary'
   const previous = turns.at(-1)
@@ -111,7 +113,8 @@ function Conversation({ user, visible, close }: { user: SignedIn | null; visible
     return !!now && now.text === preview.text && now.partial === preview.partial
   }
   const fresh = !!preview && capture(options, diagrams)?.text === preview.text
-  const ready = fresh && context.length <= 16000 && question.trim() && (hosted ? !temporary || proof : router && active && connected() && validModel(modelId))
+  const prepared = fresh && context.length <= 16000 && !!question.trim()
+  const ready = prepared && (hosted ? !temporary || proof : router && active && connected() && validModel(modelId))
 
   useEffect(() => {
     const changed = () => update(value => value + 1)
@@ -133,9 +136,9 @@ function Conversation({ user, visible, close }: { user: SignedIn | null; visible
     const controller = new AbortController()
     if (sharingOn()) void assistantOptions(user, controller.signal).then(value => {
       setService(value)
-      setProvider(value.providers[0]?.id ?? (workspace ? '' : models[0][0]))
+      setProvider(value.providers[0]?.id ?? (workspace ? '' : 'manual'))
     }, () => {
-      if (!controller.signal.aborted && !workspace) setProvider(models[0][0])
+      if (!controller.signal.aborted && !workspace) setProvider('manual')
     }).finally(() => { if (!controller.signal.aborted) setLoaded(true) })
     return () => controller.abort()
   }, [user, workspace])
@@ -213,13 +216,14 @@ function Conversation({ user, visible, close }: { user: SignedIn | null; visible
         <label>Model
           <select name="assistant-model" value={provider} onChange={e => { reset(false); setProvider(e.target.value) }}>
             {service?.providers.map(p => <option key={p.id} value={p.id}>{p.id === 'openai' ? 'OpenAI' : 'Claude'} · {p.model}</option>)}
+            {!workspace && <option value="manual">Use Claude or Codex by copy and paste</option>}
             {!workspace && <optgroup label="Your OpenRouter account">
               {models.map(([value, name]) => <option key={value} value={value}>{name} · OpenRouter</option>)}
               <option value="custom">Other OpenRouter model</option>
             </optgroup>}
           </select>
         </label>
-        {router ? <>
+        {manual ? <p>Use your own AI app. Check for secrets before copying. Your clipboard may sync across devices. <a href="?mcp=1#setup" target="_blank" rel="noreferrer">Connect via MCP</a> for direct agent access.</p> : router ? <>
           {provider === 'custom' && <label>OpenRouter model ID<input name="assistant-custom" placeholder="provider/model" maxLength={150} value={custom} onChange={e => { reset(false); setCustom(e.target.value) }} /></label>}
           <div className="assistant__row">
             <span>Uses your OpenRouter credits. Your key stays in this tab.</span>
@@ -252,6 +256,10 @@ function Conversation({ user, visible, close }: { user: SignedIn | null; visible
             </select>
           </label>}
           {(options.scope !== 'none' || options.related) && <label className="assistant__check">
+            <input name="assistant-decisions" type="checkbox" checked={options.decisions} onChange={e => choose({ ...options, decisions: e.target.checked })} />
+            Include accepted decisions in scope
+          </label>}
+          {(options.scope !== 'none' || options.related) && <label className="assistant__check">
             <input name="assistant-references" type="checkbox" checked={options.references} onChange={e => choose({ ...options, references: e.target.checked })} />
             Include documentation and schema URLs. Check paths for secrets.
           </label>}
@@ -261,15 +269,16 @@ function Conversation({ user, visible, close }: { user: SignedIn | null; visible
           <p>{preview ? 'Your selection or diagram changed.' : 'No eligible blocks. Select blocks or change the context.'}</p>
           <button type="button" className="button" onClick={() => choose(eligible ? options : empty)}>Refresh preview</button>
         </div> : context ? <section className="assistant__preview">
-          <strong>Context to send</strong>
+          <strong>{manual ? 'Context to copy' : 'Context to send'}</strong>
           {preview?.partial && <p>Partial preview. Some content was omitted or shortened.</p>}
           <pre tabIndex={0}>{context}</pre>
           {context.length > 16000 && <p role="alert">Reduce context to 16,000 characters or less.</p>}
-        </section> : <p>Only your prompt will be sent. Leave out secrets.</p>}
+        </section> : <p>No diagram context included. Leave out secrets.</p>}
         {temporary && service?.turnstile && (verify
           ? <PersonCheck site={service.turnstile} action="assistant" onProof={setProof} askAgain={0} />
           : <button className="button" type="button" onClick={() => setVerify(true)}>Verify with Cloudflare</button>)}
-        <button type="button" className="button button--primary" disabled={!ready} onClick={() => void run()}>{intent === 'draft' ? 'Generate proposal' : 'Send question'}</button>
+        {manual ? <div hidden={sample}><AgentHandoff intent={intent} question={question} context={context} ready={prepared} current={current} open={open} /></div> :
+        <button type="button" className="button button--primary" disabled={!ready} onClick={() => void run()}>{intent === 'draft' ? 'Generate proposal' : 'Send question'}</button>}
       </>}
     </fieldset>
     {pending && <button type="button" className="button" onClick={stop}>Stop</button>}

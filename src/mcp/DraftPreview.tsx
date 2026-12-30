@@ -1,10 +1,11 @@
+import { proposalReview } from '../io/proposalReview.ts'
 import { example } from './example.ts'
 import { ChangePreview } from './ChangePreview.tsx'
 import type { ChangeReview } from './changeReview.ts'
 import { temporaryPreview } from './temporary.ts'
 import { browserDraftApi, inviteDraft } from './browserDraft.ts'
 import { useEffect, useState } from 'react'
-import { downloadDiagram } from '../io/importExport.ts'
+import { downloadDiagram, downloadBlob, fileStem } from '../io/importExport.ts'
 import { coloursOf } from '../io/exportFile.ts'
 import { svgOf } from '../io/exports.ts'
 import { validDraft, type HostedDraft } from '../io/hostedDraft.ts'
@@ -39,7 +40,8 @@ export function Preview({ draft, open, canKeep }: { draft: HostedDraft; open: Op
   ].filter((item): item is string[] => !!item)
   const [excluded, setExcluded] = useState<number[]>([])
   const checks = relevantChecks(draft)
-  const model = buildDraft({ ...draft, checks: checks.filter((_, index) => !excluded.includes(index)) })
+  const reviewed = { ...draft, checks: checks.filter((_, index) => !excluded.includes(index)) }
+  const model = buildDraft(reviewed)
   if ('teamContext' in draft && draft.teamContext === true) model.teamContext = true
   const svg = svgOf(model, [core], { look: 'light', scale: 1 }, coloursOf('light'))
   return <section>
@@ -68,6 +70,9 @@ export function Preview({ draft, open, canKeep }: { draft: HostedDraft; open: Op
       <button type="button" className="button" onClick={async () => {
         if (!canKeep || await canKeep()) downloadDiagram(model, draft.title)
       }}>Download JSON</button>
+      <button type="button" className="button" onClick={async () => {
+        if (!canKeep || await canKeep()) downloadBlob(new Blob([proposalReview(reviewed)], { type: 'text/markdown;charset=utf-8' }), fileStem(draft.title) + '-review.md')
+      }}>Download review notes</button>
       <button type="button" className="button button--primary" onClick={async () => {
         if (!canKeep || await canKeep()) open({ title: draft.title, model })
       }}>Open in Sruja</button>
