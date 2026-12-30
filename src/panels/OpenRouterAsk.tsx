@@ -150,8 +150,8 @@ export function OpenRouterAsk({ onClose }: { onClose: () => void }) {
         {answer && <section><strong>AI answer</strong><p className="open-router__answer">{answer}</p><p className="field__hint">Check the answer before acting on it. Your diagram is unchanged.</p></section>}
       </div>
       <p className="field__hint">
-        <a href="https://app.sruja.ai/?mcp=1" target="_blank" rel="noreferrer">Manage Claude Code and Codex connections</a>
-        {' '}for a published diagram. This works without OpenRouter.
+        <a href="?mcp=1#setup" target="_blank" rel="noreferrer">Connect your AI assistant</a>
+        {' '}without OpenRouter.
       </p>
     </div>
   )

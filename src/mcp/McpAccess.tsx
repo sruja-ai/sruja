@@ -1,31 +1,14 @@
+import { ConnectAssistant } from './ConnectAssistant.tsx'
 import { Decisions, LinkOptions, ReaderAccess, RelatedDiagrams } from './DiagramAccess.tsx'
 import { WorkspacePolicy } from './WorkspacePolicy.tsx'
 import { TemporaryAccess } from './TemporaryAccess.tsx'
 import { PrivateDraft, TemporaryDraft, SampleDraft, type OpenDraft } from './DraftPreview.tsx'
 import { useEffect, useState } from 'react'
 import { firebaseAuth, ownerOf, type AuthApi, type SignedIn } from '../io/firebaseAuth.ts'
-import { shareServiceAddress, sharingOn } from '../io/shareRequest.ts'
+import { sharingOn } from '../io/shareRequest.ts'
 import { SignInButtons } from '../panels/SignInButtons.tsx'
 import { approvalFor, requestsFor, restrictsDrafts, SignInNeeded, type Approval, type Choices, type DiagramSelection, type Snapshot } from './request.ts'
 import './access.css'
-
-function Setup() {
-  const endpoint = shareServiceAddress() + '/mcp'
-  return (
-    <section>
-      <h2>Connect a tool</h2>
-      <p>Use this remote MCP address in a tool you trust.</p>
-      <code>{endpoint}</code>
-      <h3>Claude on the web</h3>
-      <p>Add a custom connector with this address, choose OAuth with automatic registration, then connect and sign in.</p>
-      <h3>Codex</h3>
-      <code>{`codex mcp add sruja --url ${endpoint}\ncodex mcp login sruja`}</code>
-      <h3>Claude Code</h3>
-      <code>{`claude mcp add --transport http sruja ${endpoint}`}</code>
-      <p>Then run <kbd>/mcp</kbd> in Claude Code and choose Sruja to sign in.</p>
-    </section>
-  )
-}
 
 function Scope({ approval }: { approval: Approval }) {
   return (
@@ -264,10 +247,10 @@ export function McpAccess({ request, open }: { request: string | null; open: Ope
   const [denied, setDenied] = useState(false)
   const temporary = /^temporary=([\w-]{43})$/.exec(request ?? '')?.[1]
   const id = /^draft=([\w-]{43})$/.exec(request ?? '')?.[1]
-  if (request === 'try' || (temporary && sharingOn()) || (id && sharingOn() && firebaseAuth().available)) {
+  if (request === 'setup' || request === 'try' || (temporary && sharingOn()) || (id && sharingOn() && firebaseAuth().available)) {
     return <main className="mcp-page"><article>
       <div className="mcp-brand"><img src={import.meta.env.BASE_URL + 'favicon.svg'} width="24" height="24" alt="" /> Sruja</div>
-      {temporary ? <TemporaryDraft id={temporary} open={open} /> : id ? <PrivateDraft id={id} open={open} /> : <SampleDraft open={open} />}
+      {request === 'setup' ? <ConnectAssistant /> : temporary ? <TemporaryDraft id={temporary} open={open} /> : id ? <PrivateDraft id={id} open={open} /> : <SampleDraft open={open} />}
     </article></main>
   }
   const approval = request ? approvalFor(request) : null
@@ -278,6 +261,7 @@ export function McpAccess({ request, open }: { request: string | null; open: Ope
       <article>
         <div className="mcp-brand"><img src={import.meta.env.BASE_URL + 'favicon.svg'} width="24" height="24" alt="" /> Sruja</div>
         <h1>{denied ? 'Request denied' : approval ? 'Connect a tool to Sruja?' : 'MCP connections'}</h1>
+        {request === '' && <p><a href="?mcp=1&connect=1#setup">Connect your AI assistant</a></p>}
         {request === '' && <p><a href="?mcp=1&temporary=1#try">Try a sample without signing in</a></p>}
         {denied ? <p>You can close this tab. No new access was granted.</p>
           : invalid ? <p role="alert">This request is invalid or embedded in another page. Start again from your tool.</p>
@@ -287,7 +271,6 @@ export function McpAccess({ request, open }: { request: string | null; open: Ope
               {!accountBusy && <TemporaryAccess approval={approval} lock={setTemporaryBusy} />}
               {!temporaryBusy && firebaseAuth().available && <Session approval={approval} deny={() => setDenied(true)} lock={setAccountBusy} />}
               {!temporaryBusy && !firebaseAuth().available && approval && <button className="button" onClick={() => setDenied(true)}>Deny</button>}
-              {!approval && <Setup />}
             </>}
       </article>
     </main>

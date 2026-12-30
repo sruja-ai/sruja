@@ -161,3 +161,41 @@
   font-weight: var(--weight-regular);
   color: var(--ink-700);
 }
+
+.mcp-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+  column-gap: var(--space-14);
+}
+
+.mcp-page input[type='url'] {
+  min-height: var(--space-44);
+  padding: 0 var(--space-10);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-s);
+  background: var(--panel);
+  color: var(--ink-900);
+  font-weight: var(--weight-regular);
+}
+
+.mcp-snippet {
+  margin-bottom: var(--space-20);
+}
+
+.mcp-snippet > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-10);
+  align-items: center;
+  margin-bottom: var(--space-6);
+  color: var(--ink-900);
+}
+
+.mcp-snippet code {
+  color: var(--ink-900);
+  border: 1px solid var(--line);
+}
+
+.mcp-snippet span[role='status'] {
+  color: var(--accent-strong);
+}
