@@ -9,6 +9,7 @@ import { cancelTeam } from './routes/cancel.ts'
 import { teamDependants } from './routes/dependants.ts'
 import { searchDirectory, teamListing } from './routes/directory.ts'
 import { teamFeedback } from './routes/feedback.ts'
+import { teamHooks } from './routes/hooks.ts'
 import { teamLive } from './routes/live.ts'
 import { answerConfig } from './routes/session.ts'
 import { markNoticesRead, myNotices } from './routes/notices.ts'
@@ -16,7 +17,7 @@ import { reviewsWaiting, teamReview } from './routes/review.ts'
 import { slackCallback, teamSlack } from './routes/slack.ts'
 import { teamTeams, teamsCallback } from './routes/teams.ts'
 import { answerSealed } from './routes/share.ts'
-import { putTeam, signInForTeam, teamHead, teamHooks, teamOpen, teamOneVersion, teamVersions, teamWatch } from './routes/team.ts'
+import { putTeam, signInForTeam, teamHead, teamOpen, teamOneVersion, teamVersions, teamWatch } from './routes/team.ts'
 
 /*
  * Anyone with the link can fetch an encrypted snapshot from the service. The link holds the
@@ -37,8 +38,8 @@ export type Env = {
   ASSISTANT?: (request: Request, env: Env, allowed: ReturnType<typeof allowedFrom>, at: number) => Promise<Response>
   MCP?: { issuer: string; db: import('./shareDb.ts').ShareDb; handle: (request: Request, env: Env, allowed: ReturnType<typeof allowedFrom>, at: number) => Promise<Response> }
   SHARES: ObjectStore
-  /** Counts the shares made from one address, where one is bound. */
-  UPLOADS?: { limit(options: { key: string }): Promise<{ success: boolean }> }
+  /** Counts the shares made from one address, where one is bound. `max` is where a key of the caller's stops; without it, twenty. */
+  UPLOADS?: { limit(options: { key: string; max?: number }): Promise<{ success: boolean }> }
   /** The pages that may use this service from a browser, one origin each, separated by commas. */
   ALLOWED_ORIGINS?: string
   SHARE_DAYS?: string
