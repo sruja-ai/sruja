@@ -1,13 +1,15 @@
 /*
- * Builds the Sruja agent plugin (issue #940) for both hosts a developer installs it in: Claude Code
- * and Codex. Each gets a marketplace, one plugin, and a self-contained copy of the command-line
- * tool, so an agent can run Sruja in a project with nothing else installed.
+ * Builds the Sruja agent plugin (issue #940) for each host a developer installs it in: Claude Code,
+ * Codex and Gemini CLI. Claude Code and Codex each get a marketplace and one plugin; Gemini CLI
+ * gets an extension directory with gemini-extension.json at its root. Each includes a
+ * self-contained copy of the command-line tool, so an agent can run Sruja in a project with
+ * nothing else installed.
  *
  * Run `npm run build:plugins` from the repository root. The output lands in `dist-plugins/`.
  */
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { bundleTool } from './bundle-cli.mjs'
 import { buildEditorInto } from './package-standalone.mjs'
@@ -51,9 +53,11 @@ export async function launcherWithNodeRange(range) {
  */
 async function writePlugin(outDir, host, manifest, filesOfHost, editor) {
   const plugin = join(outDir, host, 'sruja')
-  const manifestDir = host === 'claude' ? '.claude-plugin' : '.codex-plugin'
-  await mkdir(join(plugin, manifestDir), { recursive: true })
-  await writeFile(join(plugin, manifestDir, 'plugin.json'), JSON.stringify(manifest, null, 2) + '\n')
+  const manifestPath = host === 'gemini'
+    ? join(plugin, 'gemini-extension.json')
+    : join(plugin, host === 'claude' ? '.claude-plugin' : '.codex-plugin', 'plugin.json')
+  await mkdir(dirname(manifestPath), { recursive: true })
+  await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + '\n')
   // Named files only, so a stray note or .env in the source folder is never shipped.
   for (const file of SKILL_FILES) await cp(join(ROOT, SKILL_SOURCE, file), join(plugin, 'skills/sruja', file))
   await mkdir(join(plugin, 'skills/sruja/scripts'), { recursive: true })
@@ -82,11 +86,21 @@ function manifests(version) {
     codexPlugin: { ...plugin, skills: './skills/' },
     // Claude Code replaces the two variables before it runs the command, which is how the server is told its project.
     claudeMcp: { mcpServers: { sruja: { command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/skills/sruja/scripts/sruja.mjs', 'mcp', '--project', '${CLAUDE_PROJECT_DIR}'] } } },
+    // Gemini CLI substitutes extensionPath, workspacePath and path separator (/) at load time, and discovers skills/ automatically.
+    geminiExtension: {
+      ...plugin,
+      mcpServers: {
+        sruja: {
+          command: 'node',
+          args: ['${extensionPath}${/}skills${/}sruja${/}scripts${/}sruja.mjs', 'mcp', '--project', '${workspacePath}'],
+        },
+      },
+    },
   }
 }
 
 /**
- * Builds both plugins into `outDir` and returns the paths written. The version is the root
+ * Builds all plugins into `outDir` and returns the paths written. The version is the root
  * package's. Throws when the skill source is missing, so a build cannot ship a plugin with no skill.
  */
 export async function buildPlugins({ outDir = join(ROOT, 'dist-plugins') } = {}) {
@@ -103,7 +117,8 @@ export async function buildPlugins({ outDir = join(ROOT, 'dist-plugins') } = {})
     await writeFile(join(outDir, '.agents/plugins/marketplace.json'), JSON.stringify(made.codexMarketplace, null, 2) + '\n')
     const claude = await writePlugin(outDir, 'claude', made.claudePlugin, { '.mcp.json': made.claudeMcp }, editor)
     const codex = await writePlugin(outDir, 'codex', made.codexPlugin, {}, editor)
-    return { outDir, claude, codex }
+    const gemini = await writePlugin(outDir, 'gemini', made.geminiExtension, {}, editor)
+    return { outDir, claude, codex, gemini }
   } finally {
     await rm(editor, { recursive: true, force: true })
   }
