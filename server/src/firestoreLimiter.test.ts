@@ -91,6 +91,18 @@ describe(`upload limiter ${noted}`, () => {
     await db.terminate()
   })
 
+  it.runIf(on)('leaves no count in Firestore for a key with a ceiling of its own', async () => {
+    const db = new Firestore({ projectId: 'sruja-share-test' })
+    const limiter = firestoreLimiter(db, () => Date.UTC(2026, 11, 30, 9, 30), KEY)
+    const key = `test-read-budget-${Date.now()}`
+
+    // Past twenty, which a count in Firestore would have refused, and with nothing written there.
+    for (let at = 0; at < LIMIT + 1; at++) expect((await limiter.limit({ key, max: 5 * LIMIT })).success, `read ${at + 1}`).toBe(true)
+    const kept = await db.collection('uploadCounts').get()
+    expect(kept.docs.some((document) => document.id.startsWith(createHmac('sha256', KEY).update(key).digest('hex')))).toBe(false)
+    await db.terminate()
+  })
+
   it.runIf(on)('keeps the expiry as a Timestamp, so the TTL policy can take the count away', async () => {
     const db = new Firestore({ projectId: 'sruja-share-test' })
     const limiter = firestoreLimiter(db, () => Date.UTC(2026, 11, 12, 9, 30), KEY)
@@ -201,5 +213,100 @@ describe('when the count cannot be read', () => {
     } finally {
       log.mockRestore()
     }
+  })
+})
+
+/*
+ * A key that names a ceiling (`max`) is counted in the memory of the instance, never in Firestore. These run on every
+ * machine: nothing here needs the emulator, and the point is precisely that Firestore is not asked.
+ */
+describe('a key with a ceiling of its own, counted in memory', () => {
+  const AT = Date.UTC(2026, 11, 30, 9, 30)
+  const READ = { key: 'read:alice', max: 1500 }
+  const WRITE = { key: 'uid:alice' }
+
+  /** Firestore with nothing behind it: every call is recorded and throws, so a count that went there would be seen. */
+  function unasked() {
+    const calls: string[] = []
+    const refuse = (what: string) => () => {
+      calls.push(what)
+      throw new Error('Firestore was asked for a key counted in memory')
+    }
+    const db = { collection: refuse('collection'), runTransaction: refuse('runTransaction') } as unknown as Firestore
+    return { db, calls }
+  }
+
+  /** Firestore as a store that counts, for the keys still sent there: a transaction reads the document it is given and writes one more. */
+  function countingStore() {
+    const counts = new Map<string, number>()
+    const documents: string[] = []
+    let transactions = 0
+    const db = {
+      collection: () => ({ doc: (name: string) => { documents.push(name); return { name } } }),
+      runTransaction: async (work: (transaction: unknown) => unknown) => {
+        transactions++
+        return work({
+          get: async (document: { name: string }) => ({ data: () => (counts.has(document.name) ? { count: counts.get(document.name) } : undefined) }),
+          set: (document: { name: string }, value: { count: number }) => { counts.set(document.name, value.count) },
+        })
+      },
+    } as unknown as Firestore
+    return { db, documents, transactions: () => transactions }
+  }
+
+  it('lets two hundred overlapping requests of one account through, all of them, and asks Firestore for none', async () => {
+    const { db, calls } = unasked()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const limiter = firestoreLimiter(db, () => AT, KEY)
+      const answers = await Promise.all(Array.from({ length: 200 }, () => limiter.limit(READ)))
+      // In Firestore these contended on one document, and a loser was refused with 429 as if over its budget.
+      expect(answers.filter((answer) => answer.success)).toHaveLength(200)
+      expect(calls).toEqual([])
+      expect(log).not.toHaveBeenCalled()
+    } finally {
+      log.mockRestore()
+    }
+  })
+
+  it('answers the 1500th request of a minute and refuses the 1501st', async () => {
+    const limiter = firestoreLimiter(unasked().db, () => AT, KEY)
+    for (let n = 1; n < 1500; n++) expect((await limiter.limit(READ)).success, `request ${n}`).toBe(true)
+    expect((await limiter.limit(READ)).success).toBe(true)
+    // A refusal is not a count, so the next is refused too.
+    expect((await limiter.limit(READ)).success).toBe(false)
+    expect((await limiter.limit(READ)).success).toBe(false)
+  })
+
+  it('drops the counts of a minute once the next one starts', async () => {
+    let at = AT
+    const limiter = firestoreLimiter(unasked().db, () => at, KEY)
+    for (let n = 0; n < 1500; n++) await limiter.limit(READ)
+    expect((await limiter.limit(READ)).success).toBe(false)
+    at += 60_000
+    // The new minute counts from nothing: the 1500 of the minute before are dropped, not carried over.
+    for (let n = 1; n < 1500; n++) expect((await limiter.limit(READ)).success, `request ${n}`).toBe(true)
+    expect((await limiter.limit(READ)).success).toBe(true)
+    expect((await limiter.limit(READ)).success).toBe(false)
+  })
+
+  it('counts each account on its own', async () => {
+    const limiter = firestoreLimiter(unasked().db, () => AT, KEY)
+    const bob = { key: 'read:bob', max: 1500 }
+    for (let n = 0; n < 1500; n++) await limiter.limit(READ)
+    expect((await limiter.limit(READ)).success).toBe(false)
+    expect((await limiter.limit(bob)).success).toBe(true)
+  })
+
+  it('still sends a key without a ceiling to Firestore, where it stops at twenty', async () => {
+    const store = countingStore()
+    const limiter = firestoreLimiter(store.db, () => AT, KEY)
+    for (let n = 0; n < LIMIT; n++) expect((await limiter.limit(WRITE)).success, `write ${n + 1}`).toBe(true)
+    expect((await limiter.limit(WRITE)).success).toBe(false)
+    // Each was a transaction on the one document of that key and minute, and a read is none of them.
+    expect(store.documents).toHaveLength(LIMIT + 1)
+    expect(store.transactions()).toBe(LIMIT + 1)
+    for (let n = 0; n < LIMIT + 1; n++) expect((await limiter.limit(READ)).success).toBe(true)
+    expect(store.transactions()).toBe(LIMIT + 1)
   })
 })

@@ -83,11 +83,12 @@ async function drain(records: ShareStore, link: ReadableLink, queue: Claim[], do
  */
 export async function signInForTeam(request: Request, env: Env, at: number): Promise<Who | 'refused' | null> {
   const auth = await signedIn(request, env)
-  if (auth === 'refused') return 'refused'
-  if (auth === null) return null
-  if (auth.needsSession) return 'refused'
+  return auth === null || auth === 'refused' || signInServesTeams(auth, at) ? auth : 'refused'
+}
+
+/** Whether a verified sign-in may be used for team links: confirmed since the last account change, and new enough. */
+export function signInServesTeams(who: Who, at: number): boolean {
+  if (who.needsSession) return false
   // Named-only personal links check freshness in matchesTeam or on first publish.
-  if (!auth.hd && !isPersonalAccount(auth)) return auth
-  if (!signInIsFresh(auth, at)) return 'refused'
-  return auth
+  return (!who.hd && !isPersonalAccount(who)) || signInIsFresh(who, at)
 }

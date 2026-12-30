@@ -1,6 +1,7 @@
 import { createHmac, createHash } from 'node:crypto'
 import type { Firestore } from '@google-cloud/firestore'
 import { faultText } from './http.ts'
+import { minuteWindow } from './minuteWindow.ts'
 
 /*
  * Twenty shares a minute from one address. The address is hashed before it is named, so no raw IP is kept. Each minute
@@ -11,6 +12,10 @@ import { faultText } from './http.ts'
  * leaves the service. If Firestore cannot be asked, the share is allowed: Turnstile still guards writes, and a limiter
  * outage must not stop sharing. A count that lost to other writers is refused instead: that share was never counted.
  * So is a request that is an account's only bound (see `ACCOUNT_ONLY_KEYS`): nothing else would stop it.
+ *
+ * A caller with its own key may name a ceiling for it (`max`), the way the team read routes do. Such a key is counted
+ * in the memory of this instance (`minuteWindow.ts`) and Firestore is never asked for it; a key without a ceiling is
+ * counted in Firestore and stops at `LIMIT`.
  */
 
 export const LIMIT = 20
@@ -24,11 +29,14 @@ const COLLECTION = 'uploadCounts'
  */
 const ACCOUNT_ONLY_KEYS = ['feedback:', 'feedback-read:', 'review:', 'review-read:', 'reviews:', 'notices:', 'notices-read:', 'access:']
 
-export type Limiter = { limit(options: { key: string }): Promise<{ success: boolean }> }
+export type Limiter = { limit(options: { key: string; max?: number }): Promise<{ success: boolean }> }
 
 export function firestoreLimiter(db: Firestore, now: () => number = Date.now, hashKey?: string): Limiter {
+  const window = minuteWindow(now)
   return {
-    async limit({ key }) {
+    async limit({ key, max }) {
+      // Before the try: a key counted in memory is never a Firestore call, so no fault there can refuse or allow it.
+      if (max !== undefined) return { success: window.limit({ key, max }) }
       try {
         const minute = Math.floor(now() / MINUTE)
         const document = db.collection(COLLECTION).doc(`${stamp(key, hashKey)}-${minute}`)
