@@ -8,6 +8,7 @@ import { firebaseAuth, ownerOf, type AuthApi, type SignedIn } from '../io/fireba
 import { sharingOn } from '../io/shareRequest.ts'
 import { SignInButtons } from '../panels/SignInButtons.tsx'
 import { approvalFor, requestsFor, restrictsDrafts, SignInNeeded, type Approval, type Choices, type DiagramSelection, type Snapshot } from './request.ts'
+import { reviewLinkIn } from './reviewLink.ts'
 import './access.css'
 
 // Clients choose their own listener timeout. A long pause is a reason to
@@ -275,17 +276,21 @@ export function McpAccess({ request, open }: { request: string | null; open: Ope
   const [temporaryBusy, setTemporaryBusy] = useState(false)
   const [accountBusy, setAccountBusy] = useState(false)
   const [denied, setDenied] = useState(false)
-  const temporary = /^temporary=([\w-]{43})$/.exec(request ?? '')?.[1]
-  const id = /^draft=([\w-]{43})$/.exec(request ?? '')?.[1]
+  // A connection request can carry extra parameters, so it is recognized before a review link.
+  const approval = request ? approvalFor(request) : null
+  const review = approval ? null : reviewLinkIn(request ?? '')
+  const damaged = review === 'damaged'
+  const temporary = !damaged && review?.kind === 'temporary' ? review.id : undefined
+  const id = !damaged && review?.kind === 'draft' ? review.id : undefined
   if (request === 'setup' || request === 'try' || (temporary && sharingOn()) || (id && sharingOn() && firebaseAuth().available)) {
     return <main className="mcp-page"><article>
       <div className="mcp-brand"><img src={import.meta.env.BASE_URL + 'favicon.svg'} width="24" height="24" alt="" /> Sruja</div>
       {request === 'setup' ? <ConnectAssistant /> : temporary ? <TemporaryDraft id={temporary} open={open} /> : id ? <PrivateDraft id={id} open={open} /> : <SampleDraft open={open} />}
     </article></main>
   }
-  const approval = request ? approvalFor(request) : null
-  const invalid = request !== '' && !approval
-  const enabled = !invalid && sharingOn()
+  const invalid = request !== '' && !approval && !review
+  // A sound review link that reaches here could not open because sharing or sign-in is off.
+  const enabled = !invalid && !review && sharingOn()
   const controls = <>
     {!accountBusy && <TemporaryAccess key={approval?.request} approval={approval} lock={setTemporaryBusy} />}
     {!temporaryBusy && firebaseAuth().available && <Session approval={approval} deny={() => setDenied(true)} lock={setAccountBusy} />}
@@ -295,10 +300,11 @@ export function McpAccess({ request, open }: { request: string | null; open: Ope
     <main className="mcp-page">
       <article>
         <div className="mcp-brand"><img src={import.meta.env.BASE_URL + 'favicon.svg'} width="24" height="24" alt="" /> Sruja</div>
-        <h1>{denied ? 'Request denied' : approval ? 'Connect a tool to Sruja?' : 'MCP connections'}</h1>
+        <h1>{denied ? 'Request denied' : damaged ? 'Review link incomplete' : approval ? 'Connect a tool to Sruja?' : 'MCP connections'}</h1>
         {request === '' && <p><a href="?mcp=1&connect=1#setup">Connect your AI assistant</a></p>}
         {request === '' && <p><a href="?mcp=1&temporary=1#try">Try a sample without signing in</a></p>}
         {denied ? <p>You can close this tab. No new access was granted.</p>
+          : damaged ? <p role="alert">This review link is incomplete or was changed. Ask your assistant to repeat the exact link, then open it in this browser.</p>
           : invalid ? <p role="alert">This request is invalid or embedded in another page. Start again from your tool.</p>
           : !enabled ? <p role="alert">Remote connections are unavailable in this build of Sruja.</p>
           : <>
