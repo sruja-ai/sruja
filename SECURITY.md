@@ -30,9 +30,9 @@ See the [security assurance case](docs/security/assurance-case.md) for the trust
 You can work locally in the browser or open a file. Optional features contact other services, including Google Drive for files, Firebase and Google (or enabled GitHub sign-in) for authentication, configured AI providers for selected assistant context, and the share service for links and remote MCP drafts.
 
 - **Anyone with the link** shares a snapshot encrypted in the browser. The key stays in the URL fragment (after `#`), which browsers omit from HTTP requests. The [share service](server/README.md) stores encrypted bytes plus metadata (`edit` fingerprint, optional owner, and timestamps). Anyone with the complete link can decrypt the snapshot.
-- **My team** requires sign-in and keeps version history readable by the service in Firestore. Workspace-wide links allow the publisher's Google Workspace; named Workspace links restrict access to named colleagues; personal named links allow verified personal Google or enabled GitHub accounts.
+- **My team** requires sign-in and keeps version history readable by the service in Firestore. Workspace-wide links allow the publisher's Google Workspace; named Workspace links restrict access to named colleagues; personal named links can be created by verified personal Google or confirmed personal GitHub accounts and read by named recipients with fresh verified Google (including Workspace) or confirmed personal GitHub sign-in, subject to access checks.
 
-The base stdio [local MCP server](docs/security/mcp.md) reads files the operator grants without writing files or accessing the network. Optional `--link <file>` starts a loopback (`127.0.0.1`) editor that saves that one granted file on the user's Save; see [remote MCP](docs/remote-mcp.md) for service-readable hosted drafts.
+The base stdio [local MCP server](docs/security/mcp.md) reads files the operator grants without writing files or accessing the network. Optional `--link <file>` (or packaged `--project` `open_editor`) starts a loopback (`127.0.0.1`) editor that saves that one granted file on the user's Save. Remote MCP is a separate hosted feature with service-readable drafts; see [remote MCP](docs/remote-mcp.md).
 
 ## Supported versions
 
