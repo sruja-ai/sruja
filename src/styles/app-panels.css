@@ -1361,6 +1361,7 @@ button.topbar__line:focus-visible {
 @media (width < 720px) {
   .library__columns {
     flex-direction: column;
+    align-items: stretch;
   }
 
   .library__main,
