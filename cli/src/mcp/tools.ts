@@ -1,3 +1,4 @@
+import { decisionContext } from './decisionContext.ts'
 import { projectContext } from './projectContext.ts'
 import { drawDiagram } from './draw.ts'
 import { DEFAULT_MAX_AGE_DAYS } from '../../../src/io/resources/matchResources.ts'
@@ -224,6 +225,8 @@ async function previewTool(args: Record<string, unknown>, context: McpContext): 
     throw error
   }
 
+  const changed = changedBetween(base.model, preview.model)
+  const decisions = decisionContext(base.model, preview.model, changed)
   const records = policyRecordsData(preview, todayOf(context))
   return boundedText({
     trust: TRUST,
@@ -232,7 +235,8 @@ async function previewTool(args: Record<string, unknown>, context: McpContext): 
     revision: file.revision,
     applied: false,
     packs: packsData(preview.packs),
-    changed: changedBetween(base.model, preview.model),
+    changed,
+    ...(decisions && { decisionContext: decisions }),
     questions: preview.questions.map(questionData),
     blocking: blockingData(preview.blocking),
     ...(records && { policyRecords: records }),

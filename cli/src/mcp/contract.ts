@@ -1,3 +1,4 @@
+import { MAX_DECISION_REFERENCES } from './decisionContext.ts'
 import { draftChecks, messageFlow } from '../../../src/io/hostedDraft.ts'
 import { INTERACTIONS } from '../../../src/model/connections.ts'
 import type { SchemaObject } from 'ajv/dist/2020.js'
@@ -274,6 +275,10 @@ const outputs = {
   }),
   review_preview: object({
     ...review, policyRecords, proposedEvidence: object({ guidance: string, records: list(evidenceRecord) }), applied: { const: false },
+    decisionContext: object({
+      references: { ...list(object({ id, target: id })), maxItems: MAX_DECISION_REFERENCES },
+      omitted: { type: 'integer', minimum: 0 },
+    }),
     changed: object({
       blocksAdded: strings, blocksRemoved: strings, blocksChanged: changedEntries,
       connectionsAdded: strings, connectionsRemoved: strings, connectionsChanged: changedEntries,
@@ -319,6 +324,6 @@ export const TOOLS = [
   tool('review_open', 'Review a diagram file and return its content revision. Read-only.'),
   tool('review_questions', 'Return the review questions without the gate. Read-only.'),
   tool('review_diff', 'Compare two versions of a drawing by block and connection. Read-only.'),
-  tool('review_preview', 'Review a proposed diagram or patch against an exact base revision, or have evidence for policy checks finished as records for a person to add. Writes nothing.'),
+  tool('review_preview', 'Review a proposed diagram or patch against an exact base revision, or have evidence for policy checks finished as records for a person to add. When applicable, decisionContext references accepted base decisions on changed targets, old and new endpoints, enclosing groups and the diagram. Check omitted and read system_context at the same revision for details. Writes nothing.'),
   tool('resource_compare', 'Compare an inventory with a diagram using a resource mapping and the confirmations saved in the diagram. Read-only.'),
 ]
