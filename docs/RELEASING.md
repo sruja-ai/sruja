@@ -10,6 +10,12 @@ The default GitHub token does not start CI for its own release PR. GitHub holds 
 
 The manifest starts at the root package version 0.1.0 and the bootstrap commit limits the initial history. The root version is also used by the generated CLI package. The share service has separate package metadata and is not versioned by this configuration.
 
+## Check the public site
+
+- Compare user-facing changes with the [features page](../site/features/index.html) and [quick start](../site/docs/index.html). Check menu names, account requirements and what works locally.
+- For each feature release, add a dated highlight and a link to the tagged release in [What’s new](../site/whats-new/index.html). Describe one action a visitor can try. Keep unreleased changes out of the highlights.
+- Run `npm run build:home` and `npm test -- scripts/build-examples.test.mjs`. Check the relevant walkthrough on a phone and desktop.
+
 ## Preserve the released examples
 
 After tagging, list the public samples with `git ls-tree -r <tag> -- examples docs/examples`.

@@ -1,0 +1,66 @@
+<header class="feature-intro">
+  <div>
+    <p class="kicker">Sruja features</p>
+    <h1>What could go wrong with one order?</h1>
+    <p>Draw the path from checkout to payment. See where a retry could multiply the work, then show your team how to prevent it.</p>
+    <div class="actions">
+      <a class="button" href="https://app.sruja.ai/?example=checkout-incident&amp;review=1">Review the checkout</a>
+      <a href="/examples/checkout-retries/">Follow the walkthrough</a>
+    </div>
+  </div>
+  <a class="screen" href="/images/checkout-review.png">
+    <picture>
+      <source media="(max-width: 32rem)" srcset="/images/checkout-mobile-review.png" />
+      <img src="/images/checkout-review.png" width="1575" height="940" alt="Enlarge the editor showing a review of retries between Orders and Payments" />
+    </picture>
+  </a>
+</header>
+<nav class="topics" aria-label="Feature sections">
+  <a href="#design">Design</a><a href="#flows">Flows</a><a href="#review">Review</a><a href="#ai">AI and agents</a>
+  <a href="#team">Teamwork</a><a href="#automation">CI checks</a><a href="#systems">Systems</a><a href="#data">Your data</a>
+</nav>
+<div class="topics-list">
+  <section id="design">
+    <h2>Draw or import a system</h2>
+    <p>Start with two services, describe a system in text or import a Mermaid flowchart, Docker Compose file, Kubernetes manifests or Terraform JSON. Check the connections, group services by region and link a block to a deeper diagram.</p>
+    <p>Use packs for AWS and Azure services or a GCP data lake.</p>
+    <a href="/cloud-architecture-diagram/">Edit a cloud architecture diagram →</a>
+  </section>
+  <section id="flows">
+    <h2>Follow a request</h2>
+    <p>See the whole dispatch system, then play a ride request one step at a time. Pause when two drivers respond. Which part of the design makes sure only one driver gets the trip?</p>
+    <a href="/examples/ride-matching/system/">Play the ride dispatch scenarios →</a>
+  </section>
+  <section id="review">
+    <h2>Find risks as you draw</h2>
+    <p>Sruja checks the properties of blocks and connections locally. Select a question to find a missing timeout, inspect a retry or discuss which service owns a write. Record the decision alongside the diagram.</p>
+    <a href="/architecture-review/">Review a lost payment receipt →</a>
+  </section>
+  <section id="ai">
+    <h2>Review an AI draft</h2>
+    <p>In Ask AI, choose <strong>Try sample draft</strong> without an account. Preview what you share before using an external model. Personal OpenRouter connections use your own credits. Workspace options depend on your administrator.</p>
+    <p>Connect Claude Code or Codex through MCP to work with an approved diagram and review proposed edits before applying them.</p>
+    <a href="/docs/#agents">Connect a coding agent →</a>
+  </section>
+  <section id="team">
+    <h2>Walk a team through changes</h2>
+    <p>Open <strong>Changes → Version history</strong> to save a named version on this device. Compare two versions, apply selected changes or restore a local copy. Sruja saves the current drawing before restoring.</p>
+    <p>Present a flow or send an encrypted snapshot. Anyone with the full link can open that copy. For ongoing reviews, sign in and publish team versions to compare changes. The service can read team diagrams.</p>
+    <a href="/#architecture">See how sharing works →</a>
+  </section>
+  <section id="automation">
+    <h2>Check changes in CI</h2>
+    <p>Keep a diagram in Git. Use the CLI to compare versions, list questions and check a proposed change. Define team policies in JSON and distinguish blocking violations from questions that need a human answer.</p>
+    <a href="https://github.com/sruja-ai/sruja/blob/main/docs/retry-walkthrough.md">Trace a retry from the editor to CI →</a>
+  </section>
+  <section id="systems">
+    <h2>Review several systems</h2>
+    <p>Open <strong>All systems</strong> to compare owners, review dates and policy coverage. Reuse a block library across diagrams and compare an exported resource inventory with what your team drew.</p>
+    <a href="https://github.com/sruja-ai/sruja/blob/main/docs/portfolio.md">Explore the portfolio guide →</a>
+  </section>
+  <section id="data">
+    <h2>Choose where diagrams live</h2>
+    <p>Start in your browser without signing in. Download a diagram file for backup or export SVG, PNG or Mermaid for documentation. Google Drive is available where configured. You can also host the editor on a private network.</p>
+    <a href="https://github.com/sruja-ai/sruja/blob/main/docs/standalone-deploy.md">Read the self-hosting guide →</a>
+  </section>
+</div>
