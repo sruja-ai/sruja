@@ -1,5 +1,5 @@
-import type { Translate } from '../i18n/catalog.ts'
-import type { MessageKey } from '../i18n/messages.en.ts'
+import '../i18n/historyMessages.ts'
+import type { MessageKey, Translate } from '../i18n/catalog.ts'
 import { sameValue } from '../io/designDiff.ts'
 import { NO_STRUCTURAL_CHANGES, diffTimelineRevisions, formatTimelineDate, parseTimelineDate, sourceLabelOf } from '../io/timeline.ts'
 import type { Model } from '../model/types.ts'

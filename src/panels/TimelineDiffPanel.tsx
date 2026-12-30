@@ -1,6 +1,6 @@
 import { ExternalLink } from 'lucide-react'
 import { useT } from '../i18n/useT.ts'
-import type { MessageKey } from '../i18n/messages.en.ts'
+import type { MessageKey } from '../i18n/catalog.ts'
 import { formatTimelineDate, parseTimelineDate, sourceLabelOf } from '../io/timeline.ts'
 import type { TimelineChangeKind, TimelineDiffResult, TimelineRevision } from '../io/timeline.ts'
 import type { RevisionDisplay } from './timelineDisplay.ts'
