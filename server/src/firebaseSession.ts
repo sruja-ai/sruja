@@ -43,7 +43,12 @@ export function sessionDeps(googleClientId: string, githubSignIn = false, github
   return {
     async verifyTeamsRecipientAddress(uid, email) {
       const user = await auth.getUser(uid)
-      return !user.disabled && user.emailVerified && user.email?.trim().toLowerCase() === email
+      if (user.disabled) return false
+      const { googleEmail, hd, hdSub, personalGoogleSub } = user.customClaims ?? {}
+      if (typeof googleEmail !== 'string') return user.emailVerified && user.email?.trim().toLowerCase() === email
+      // The same address a sign-in is known by: the one confirmed for the Google account linked now.
+      const google = user.providerData.filter((one) => one.providerId === 'google.com')
+      return google.length === 1 && google[0]!.uid === (hd ? hdSub : personalGoogleSub) && googleEmail !== '' && googleEmail.trim().toLowerCase() === email
     },
     ...(githubSignIn ? { verifyGithub: (accessToken: string) => readGithubAccount(accessToken, githubClientId) } : {}),
     ...(githubSignIn && githubClientId !== ''

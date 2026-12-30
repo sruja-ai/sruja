@@ -153,19 +153,19 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
   // Reads the links this person made and watches. The lists are cleared on sign-out, so a stale read is never shown.
   const readLinks = useCallback(async () => {
     const owner = ownerOf(firebaseAuth().current())
-    const token = await firebaseAuth().idToken()
+    // A sign-in that cannot be refreshed, as when offline, asks nothing of the service. It is not an empty list.
+    const token = await firebaseAuth().idToken().catch(() => null)
     if (owner === null || owner !== ownerOf(firebaseAuth().current())) return null
-    const mine = token ? await listMyShares(token) : null
-    const watched = token ? await listWatching(token) : null
-    return { owner, mine, watched }
+    const unanswered = { ok: false, reason: 'no-answer' } as const
+    return { owner, mine: token ? await listMyShares(token) : unanswered, watched: token ? await listWatching(token) : unanswered }
   }, [])
   const showLinks = useCallback((read: Awaited<ReturnType<typeof readLinks>>) => {
     if (!read || read.owner !== ownerOf(firebaseAuth().current())) return
-    setRows(read.mine?.ok ? read.mine.value : [])
-    setLinksRefusal(read.mine && !read.mine.ok ? read.mine.reason : null)
-    useOwnLinks.getState().keepOwnLinks(read.owner, read.mine?.ok ? read.mine.value : null)
-    setWatching(read.watched?.ok ? read.watched.value : [])
-    setWatchSaid(!read.watched || read.watched.ok ? null : read.watched.reason === 'word' ? 'Sign in again to see the links you watch.' : shareRefusalReason(read.watched.reason, 'open'))
+    setRows(read.mine.ok ? read.mine.value : [])
+    setLinksRefusal(read.mine.ok ? null : read.mine.reason)
+    useOwnLinks.getState().keepOwnLinks(read.owner, read.mine.ok ? read.mine.value : null)
+    setWatching(read.watched.ok ? read.watched.value : [])
+    setWatchSaid(read.watched.ok ? null : read.watched.reason === 'word' ? 'Sign in again to see the links you watch.' : shareRefusalReason(read.watched.reason, 'open'))
   }, [])
 
   useEffect(() => {

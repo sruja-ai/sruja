@@ -238,6 +238,14 @@ it('asks for a new sign-in when this one is too old, and never says there are no
   expect(draw()).not.toContain('too old')
 })
 
+it('says when the links could not be loaded because the sign-in could not be refreshed', async () => {
+  token.mockRejectedValue(new Error('offline'))
+  draw()
+  await vi.waitFor(() => expect(draw()).toContain('Your links could not be loaded.'))
+  expect(draw()).not.toContain('No links yet')
+  expect(draw()).not.toContain('Nothing watched yet')
+})
+
 it('says when the links could not be loaded, rather than that there are none', async () => {
   refusal = '/me/shares'
   draw()

@@ -152,6 +152,18 @@ describe('the Firebase check of a session bearer token', () => {
     expect(await sessionDeps('client-id').verifyFirebase('bearer')).toMatchObject({ uid: 'user-1', email, emailVerified })
   })
 
+  it.each([
+    ['the address Google confirmed', 'ana@now.example', 'now-sub', true],
+    ['the first address, which Firebase keeps', 'ana@old.example', 'now-sub', false],
+    ['the confirmed address of a Google account that is no longer linked', 'ana@now.example', 'later-sub', false],
+  ])('takes a Teams recipient by %s: %s', async (_case, address, linked, expected) => {
+    auth.getUser.mockResolvedValue({
+      disabled: false, email: 'ana@old.example', emailVerified: true,
+      providerData: [{ providerId: 'google.com', uid: linked }], customClaims: { hd: 'now.example', hdSub: 'now-sub', googleEmail: 'ana@now.example' },
+    })
+    expect(await sessionDeps('client-id').verifyTeamsRecipientAddress('user-1', address)).toBe(expected)
+  })
+
   it('reads the address of a user, so that the notice of an added sign-in has somewhere to go', async () => {
     auth.getUser.mockResolvedValue({ email: 'ana@mail.example', emailVerified: true, providerData: [{ providerId: 'google.com', uid: 'google-sub-1' }], customClaims: {} })
     expect(await sessionDeps('client-id').findUser('user-1')).toMatchObject({ email: 'ana@mail.example', emailVerified: true })
