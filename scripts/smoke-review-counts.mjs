@@ -26,6 +26,28 @@ try {
     assert.equal(await example.locator('.review__summary').innerText(), summary)
     await overlay.uncheck()
     assert.equal(await labels.count(), 0)
+    // A manual code check can only consume a reply for the current set of diagram items.
+    await example.getByRole('button', { name: 'Changes', exact: true }).first().click()
+    await example.getByRole('button', { name: /Check against code/ }).first().click()
+    const dialog = example.getByRole('dialog', { name: 'Check against code' })
+    const target = (id) => dialog.locator('input[name="code-target"][value="' + id + '"]')
+    await target('upload').check()
+    const prompt = dialog.locator('textarea[name="code-prompt"]')
+    const request = async () => JSON.parse((await prompt.inputValue()).split('\n').find(line => line.startsWith('{"request":'))).request
+    const original = await request()
+    await target('team').check()
+    const reply = dialog.locator('textarea[name="code-reply"]')
+    const findings = [
+      { target: 'upload', status: 'supported', file: 'src/io/shareRequest.ts', line: 101, reason: '60 seconds' },
+      { target: 'team', status: 'inconclusive', reason: 'Check the active backup schedule.' },
+    ]
+    await reply.fill(JSON.stringify({ request: original, findings }))
+    await dialog.getByRole('alert').waitFor()
+    await reply.fill(JSON.stringify({ request: await request(), findings }))
+    await dialog.getByText('src/io/shareRequest.ts:101').waitFor()
+    assert.match(await dialog.getByRole('article').first().innerText(), /Inconclusive/)
+    await target('team').uncheck()
+    assert.equal(await dialog.getByRole('article').count(), 0)
     await example.close()
 
     for (const [id, total, local] of [

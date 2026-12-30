@@ -1,8 +1,13 @@
+import { Suspense, useState } from 'react'
+import { lazyPart } from './lazyPart.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { teamOriginOf } from '../state/teamOrigin.ts'
 import { useUi } from '../state/ui.ts'
 
+const CodeCheckDialog = lazyPart(() => import('./CodeCheckDialog.tsx').then(part => ({ default: part.CodeCheckDialog })))
+
 export function ChangesPanel() {
+  const [checking, setChecking] = useState(false)
   const id = useDiagrams(state => state.id)
   const name = useDiagrams(state => state.name)
   const canReview = import.meta.env.VITE_VERSION_REVIEW === '1' && teamOriginOf(id) !== null
@@ -25,6 +30,11 @@ export function ChangesPanel() {
         Compare with what is deployed
         <span>Check a Compose, Kubernetes or Terraform file against this diagram.</span>
       </button>
+      <button type="button" aria-haspopup="dialog" onClick={() => setChecking(true)}>
+        Check against code
+        <span>Ask your coding agent to compare blocks and connections with source files.</span>
+      </button>
+      {checking && <Suspense fallback="Opening code check…"><CodeCheckDialog close={() => setChecking(false)} /></Suspense>}
       {canReview && <button type="button" onClick={() => useUi.getState().setVersionReview(true)}>
         Version review
         <span>Check who approved the published version.</span>

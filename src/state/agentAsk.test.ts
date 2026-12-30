@@ -244,3 +244,17 @@ it.each(['before', 'after'])('discards the old name when renamed %s the answer a
   openAsk()
   expect(now().turn).toMatchObject({ state: 'stale', answer: null })
 })
+
+it('keeps a code check bound to the selection at send time and drops its result after an edit', async () => {
+  await ask('', 'code')
+  const request = askTurn.mock.calls[0]![0]
+  expect(request.question).toContain(request.requestId)
+  expect(request.selection.edges).toEqual(['read'])
+  select(['different'])
+  held = answered(request.requestId)
+  await vi.advanceTimersByTimeAsync(ASK_POLL_MS)
+  expect(now().turn?.codeCheck).toEqual({ request: request.requestId, targets: ['read'] })
+  expect(now().turn?.state).toBe('answered')
+  useDiagram.setState(state => ({ model: { ...state.model, nodes: [] } }))
+  expect(now().turn).toMatchObject({ state: 'stale', answer: null })
+})

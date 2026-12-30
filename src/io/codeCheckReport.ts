@@ -1,15 +1,6 @@
 import { isNumber, isRecord, isText } from '../model/guards.ts'
 
-/*
- * A code check hands an agent one request and a short list of repository targets, and reads the
- * reply back here as plain JSON: {request, findings}. The reply is untrusted — it may be
- * malformed, stale, incomplete, or written to make an unproven claim look settled — so one reader
- * keeps every check together: the size and shape of the report, the request it answers, exactly
- * one finding per asked target and none besides, and evidence that stays inside the repository.
- * Nothing here reads or writes anything: the caller owns both ends of the exchange.
- */
-
-/** What one asked target concluded, with where in the repository the evidence sits, when there is any. */
+/** A coding agent’s claim about a diagram item. A citation still needs a reader to check it. */
 export type CodeFinding = {
   target: string
   status: 'supported' | 'contradicted' | 'inconclusive'
@@ -32,8 +23,8 @@ const isStatus = (value: unknown): value is CodeFinding['status'] => isText(valu
 
 /** A path into the repository: relative, no drive or URI scheme, no `..`, backslash or control characters. */
 function isRepoFile(value: unknown): value is string {
-  if (!isText(value) || !value || value.includes('\\') || value.includes(':')) return false
-  if (/[\u0000-\u001f\u007f]/.test(value)) return false
+  if (!isText(value) || !value || value.trim() !== value || value.includes('\\') || value.includes(':')) return false
+  if (/\p{Cc}/u.test(value)) return false
   return value.split('/').every((part) => part !== '' && part !== '.' && part !== '..')
 }
 
@@ -49,19 +40,13 @@ function readFinding(value: unknown): CodeFinding | null {
   if (!isStatus(value.status)) return null
   const reason = value.reason.trim()
   if (!reason || reason.length > MAX_REASON) return null
-  // Evidence travels as a pair: required once a claim is settled, optional while it is not.
-  const located = value.file !== undefined || value.line !== undefined
-  if (located && (!isRepoFile(value.file) || !isLine(value.line))) return null
-  if (value.status !== 'inconclusive' && !located) return null
-  return { target: value.target, status: value.status, reason, ...(located && { file: value.file, line: value.line }) }
+  const finding = { target: value.target, status: value.status, reason }
+  if (value.file === undefined && value.line === undefined) return value.status === 'inconclusive' ? finding : null
+  if (!isRepoFile(value.file) || !isLine(value.line)) return null
+  return { ...finding, file: value.file, line: value.line }
 }
 
-/**
- * Reads a reply for `request` about `targets`. Returns one finding per asked target, in the order
- * the targets were asked, or null when the text is oversized or unparsable, answers another
- * request, or any finding is misshapen, duplicated, unasked, unproven or points outside the
- * repository. Asking for no target, or more than the reader takes, rejects the reply too.
- */
+/** Require one result per requested item and reject the entire reply on a mismatch. */
 export function readCodeReport(text: string, request: string, targets: readonly string[]): CodeFinding[] | null {
   if (text.length > MAX_TEXT) return null
   let parsed: unknown

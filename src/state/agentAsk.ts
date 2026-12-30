@@ -1,3 +1,4 @@
+import { codeQuestion, type CodeCheck } from '../io/codeCheck.ts'
 import { create } from 'zustand'
 import type { AskTurn } from '../io/agentAsk.ts'
 import { LinkRefused } from '../io/localLink/client.ts'
@@ -17,7 +18,7 @@ import { useUi } from './ui.ts'
 export const ASK_POLL_MS = 1000
 
 /** The turn with the diagram it was asked of, so it is shown only there. */
-export type AskedTurn = AskTurn & { diagramId: string }
+export type AskedTurn = AskTurn & { diagramId: string; codeCheck?: CodeCheck }
 
 type AgentAskState = {
   isOpen: boolean
@@ -89,7 +90,7 @@ async function read(): Promise<void> {
     // The turn may have been cancelled or the link ended while the read was on its way.
     if (at !== readTurn || useAgentAsk.getState().turn?.requestId !== turn.requestId) return
     if (held === null || held.requestId !== turn.requestId || held.baseRevision !== turn.baseRevision) return endTurn('The link no longer holds this question.')
-    useAgentAsk.setState({ turn: checkedTurn({ ...held, diagramId: turn.diagramId }), ...(held.state !== 'running' && { refusal: null }) })
+    useAgentAsk.setState({ turn: checkedTurn({ ...held, diagramId: turn.diagramId, codeCheck: turn.codeCheck }), ...(held.state !== 'running' && { refusal: null }) })
     if (held.state === 'running') return follows()
   } catch (error) {
     if (at !== readTurn) return
@@ -111,7 +112,7 @@ function endTurn(reason: string): void {
  * revision the link last gave. Sends nothing while a turn runs or a send is on its way, and says
  * why in `refusal` when the link does not take it. Then follows the turn until it settles.
  */
-export async function ask(question: string): Promise<void> {
+export async function ask(question: string, mode?: 'code'): Promise<void> {
   const { turn, isSending } = useAgentAsk.getState()
   if (isSending || turn?.state === 'running') return
   const client = agentLinkClient()
@@ -126,6 +127,8 @@ export async function ask(question: string): Promise<void> {
   if (!sharedDrawingIs(link.revision, useDiagram.getState().model, useDiagrams.getState().name)) return refuse('Wait for the link to receive your latest changes, then send again.')
   const ticket = ++generation
   const requestId = crypto.randomUUID()
+  const codeCheck = mode === 'code' ? { request: requestId, targets: [...selection.nodes, ...selection.edges] } : undefined
+  if (codeCheck) question = codeQuestion(requestId, true)
   useAgentAsk.setState({ isSending: true, refusal: null })
   try {
     await client.askTurn({ requestId, question, baseRevision: link.revision, selection })
@@ -139,7 +142,7 @@ export async function ask(question: string): Promise<void> {
   }
   useAgentAsk.setState({
     isSending: false,
-    turn: { requestId, baseRevision: link.revision, state: 'running', progress: [], answer: null, reason: null, usage: null, diagramId: link.diagramId },
+    turn: { requestId, baseRevision: link.revision, state: 'running', progress: [], answer: null, reason: null, usage: null, diagramId: link.diagramId, codeCheck },
   })
   follows()
 }

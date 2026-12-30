@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readCodeReport } from './codeCheckReport.ts'
 
 const REQUEST = 'Does the billing retry loop stop after three attempts?'
-const TARGETS = ['src/billing/retry.ts', 'src/billing/retry.test.ts', 'docs/retries.md']
+const TARGETS = ['src/billing/retry.ts', 'src/billing/retry.test.ts', 'docs/retries.md'] as const
 
 const SUPPORTED = { target: TARGETS[0], status: 'supported', reason: 'The guard returns after three attempts.', file: 'src/billing/retry.ts', line: 42 }
 const CONTRADICTED = { target: TARGETS[1], status: 'contradicted', reason: 'The test asserts five attempts.', file: 'src/billing/retry.test.ts', line: 17 }
