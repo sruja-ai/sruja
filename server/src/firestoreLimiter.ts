@@ -19,8 +19,8 @@ const COLLECTION = 'uploadCounts'
 
 /**
  * The keys that are an account's only bound. Feedback, review, notice and access requests have no Turnstile behind
- * them, so when the count cannot be read they are refused rather than let through uncounted. Every other key keeps the
- * way through an outage that the anonymous publish needs.
+ * them, so when the count cannot be read they are refused rather than let through uncounted. Every other non-`mcp:`
+ * key keeps the way through an outage that sharing needs.
  */
 const ACCOUNT_ONLY_KEYS = ['feedback:', 'feedback-read:', 'review:', 'review-read:', 'reviews:', 'notices:', 'notices-read:', 'access:']
 

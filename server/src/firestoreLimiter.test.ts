@@ -178,10 +178,11 @@ describe('when the count cannot be read', () => {
     },
   )
 
-  it('still lets a publish through an outage, signed in or not: that write keeps its Turnstile', async () => {
+  // A limiter outage must not stop sharing: a Google account is its own proof, a team publish has no Turnstile, and an
+  // anonymous sealed put keeps Turnstile. A signed-in publisher is counted by account, an anonymous one by address.
+  it('still lets a publish through an outage, signed in or not, so that a limiter outage does not stop sharing', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
-      // A signed-in publisher is counted by account, an anonymous one by address.
       for (const key of ['uid:alice', '203.0.113.9']) {
         expect((await firestoreLimiter(outage(), Date.now, KEY).limit({ key })).success, key).toBe(true)
       }
@@ -190,8 +191,8 @@ describe('when the count cannot be read', () => {
     }
   })
 
-  // Left as they were, narrower than the issue names: linking a chat tool and the directory keep the way through an
-  // outage. Refusing those too is a decision for the maintainer.
+  // Left as they were, and the issue does not name them: linking a chat tool and the directory keep the way through
+  // an outage. Refusing those too is a decision for the maintainer.
   it.each(['directory:', 'hook-test:', 'slack:', 'teams:'])('still lets a "%s" request through an outage, as before', async (prefix) => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
