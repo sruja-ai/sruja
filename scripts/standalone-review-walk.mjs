@@ -43,9 +43,9 @@ const questionKeys = (page) =>
 function normalizeModel(model) {
   const byId = (list) => [...list].sort((a, b) => a.id.localeCompare(b.id))
   return {
-    nodes: byId((model.nodes ?? []).map((node) => ({ id: node.id, name: node.name, type: node.type }))),
-    edges: byId((model.edges ?? []).map((edge) => ({ id: edge.id, from: edge.from, to: edge.to, props: edge.props ?? {} }))),
-    policies: byId((model.policies ?? []).map((policy) => ({ id: policy.id, version: policy.version, rules: policy.rules.map((rule) => rule.id) }))),
+    nodes: byId(model.nodes ?? []),
+    edges: byId(model.edges ?? []),
+    policies: byId(model.policies ?? []),
     dismissed: model.dismissed ?? [],
   }
 }
@@ -73,26 +73,11 @@ function normalizeFile(text, label) {
 
 /** The saved diagram of a profile keeps every ID and property of the incident, with the fixed retries and its policy. */
 function assertKeptFromIncident(kept, incident, label) {
-  const savedNode = new Map(kept.nodes.map((node) => [node.id, node]))
-  for (const original of incident.nodes) {
-    const mine = savedNode.get(original.id)
-    assert(mine, `${label}: the copy lost block ${original.id} (${original.name})`)
-    assert.equal(mine.name, original.name, `${label}: block ${original.id} changed name`)
-    assert.equal(mine.type, original.type, `${label}: block ${original.id} changed type`)
-  }
-  const savedEdge = new Map(kept.edges.map((edge) => [edge.id, edge]))
-  for (const original of incident.edges) {
-    const mine = savedEdge.get(original.id)
-    assert(mine, `${label}: the copy lost connection ${original.id} (${original.label ?? ''})`)
-    assert.equal(mine.from, original.from, `${label}: connection ${original.id} changed where it starts`)
-    assert.equal(mine.to, original.to, `${label}: connection ${original.id} changed where it ends`)
-    for (const [prop, wanted] of Object.entries(original.props ?? {})) {
-      const fixed = original.id === FIXED_EDGE && prop === 'retries' ? 0 : wanted
-      assert.equal(mine.props?.[prop], fixed, `${label}: connection ${original.id} holds ${prop} ${JSON.stringify(mine.props?.[prop])}, wanted ${JSON.stringify(fixed)}`)
-    }
-  }
-  assert.deepEqual(kept.policies, normalizeModel(incident).policies, `${label}: the embedded policy did not survive whole`)
-  assert.deepEqual(kept.dismissed, [], `${label}: the copy put questions aside`)
+  const expected = normalizeModel(structuredClone(incident))
+  const connection = expected.edges.find((edge) => edge.id === FIXED_EDGE)
+  assert(connection, `${label}: the incident has no ${FIXED_EDGE} connection`)
+  connection.props.retries = 0
+  assert.deepEqual(kept, expected, `${label}: only ${FIXED_EDGE} retries should change`)
 }
 
 /** Brings the review of the open diagram on show, whatever state the panel started in. */
