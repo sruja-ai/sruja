@@ -178,16 +178,20 @@ jobs:
         run: npm run budget:editor
         env:
           BUDGET_BROWSER: chrome
-      - if: env.DOCS_ONLY != 'true' && github.event_name == 'pull_request'
+      - if: env.DOCS_ONLY != 'true' && (github.event_name == 'pull_request' || github.event_name == 'push')
         name: Check startup size with team features enabled
         env: *site-build
         run: |
           export VITE_TEAM_DISCUSSION=1 VITE_DISCUSSION_NOTICES=1 VITE_VERSION_REVIEW=1 VITE_DEPENDANTS=1 VITE_SLACK_NOTIFY=1
-          base=$(dirname "$BUDGET_BASELINE")
+          # Main checks absolute limits. Only PRs have a merge base for the growth check.
+          if [ -n "$BUDGET_BASELINE" ]; then
+            base=$(dirname "$BUDGET_BASELINE")
+            (cd "$base" && node_modules/.bin/vite build --logLevel error --outDir dist-team)
+            export BUDGET_BASELINE="$base/dist-team"
+          fi
           out=$(mktemp -d)
-          (cd "$base" && node_modules/.bin/vite build --logLevel error --outDir dist-team)
           node_modules/.bin/vite build --logLevel error --outDir "$out"
-          BUDGET_BASELINE="$base/dist-team" node scripts/bundle-budget.mjs "$out"
+          node scripts/bundle-budget.mjs "$out"
           BUDGET_BROWSER=chrome node scripts/editor-budget.mjs "$out"
       # Each scope must reach 80% aggregate branch coverage (issue #322, OpenSSF). The coverage
       # artifact keeps both JSON summaries. The service's emulator-gated suites skip themselves
