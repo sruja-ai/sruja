@@ -145,7 +145,7 @@ function pressWhenReplaced(loading) {
   }).observe(document.body, { childList: true, subtree: true })
 }
 
-const ROWS = ['Export', 'Describe a system', 'Tidy diagram', 'Compare designs', 'Architecture timeline', 'Compare with what is deployed', 'System dossier', 'Import from Backstage', SHEET, 'Custom blocks']
+const ROWS = ['Export', 'Describe a system', 'Tidy diagram', 'Compare designs', 'Version history', 'Compare with what is deployed', 'System dossier', 'Import from Backstage', SHEET, 'Custom blocks']
 
 /** Closing a sheet that was opened from More by mouse or touch gives the focus back to More, and a press beside the sheet leaves it open with the focus in it. */
 export async function checkSheetFocus(browser, url) {

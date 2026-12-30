@@ -123,12 +123,22 @@ The [OpenRouter PKCE flow](https://openrouter.ai/docs/guides/overview/auth/oauth
 Open **Changes → Proposed change** and choose a source.
 
 - **Agent handoff** accepts JSON with a `baseRevision` and a version 1 `proposal` patch. Use the exact standalone diagram export or the revision from an active browser review. A different revision stops the preview. Request a fresh patch against the current draft and re-check it.
-- **Another diagram** compares a copy in your Library. The editable list covers block and connection changes. You can also compare a matching published version with your current diagram in **Architecture timeline**.
+- **Another diagram** compares a copy in your Library. The editable list covers block and connection changes. You can also compare a matching published version with your current diagram in **Version history**.
 - **What is deployed** reads a Compose, Kubernetes or Terraform file. An absent service may still exist. Review removals and possible renames individually.
 
 Check how many questions the proposal settles and how many blockers it adds or makes worse. Choose **Accept** or **Reject** on each item. Once you accept an item, the summary shows the selected combination. **Accept the rest** checks the remaining changes together and skips structural edits, uncertain values, lost evidence and new or worse blockers. If you change a decision, run it again.
 
 **Apply to local draft** records one undoable edit. Open **Questions** to check it. Generated values stay unconfirmed until a person checks them. Publishing and approving a version are separate actions. To stop an active browser review, use **Agent can read this · Stop**.
+
+## Save and restore a diagram version
+
+Open **Changes → Version history** or **More → Version history**. Enter a name such as *Before rollout* and choose **Save version**. On a phone, choose **More → Edit diagram** first to make changes.
+
+- Choose **From** on an older version to compare it with the current drawing. Choose **To** on another version to compare two points in time.
+- Choose **Restore this version** and confirm to replace the drawing, comments and review records. Sruja saves the current drawing as **Before restore** first. You can also use **Undo**. Use **Choose individual changes** to apply only the edits you want.
+- A review baseline shows structural changes only. Published versions appear when signed in to a linked diagram. Restoring changes only the local copy and never publishes it.
+
+This browser keeps named versions, the last 20 automatic snapshots and the last 5 restore backups per diagram. When you edit a saved drawing, Sruja captures its previous state at most once every ten minutes. Local versions stay on this device, outside the diagram export. Clearing site data removes them. Deleted diagrams’ history is eligible for cleanup after seven days so undo can recover it.
 
 ## Review cost, performance and technical debt
 
