@@ -80,11 +80,57 @@ describe('retry drift between a confirmed design and repository configuration', 
     expect(retryDriftLines(result)[0]).toBe(`Resolved drift · ${LABEL} — The design specifies 0 retries and the configured value is 0 in \`${ORDERS}\` at \`${POINTER}\`; the base was mismatched (2 configured against 0 retries).`)
   })
 
-  it('reports a design-only change as new drift and says the configuration stays behind', () => {
+  it('reports a design-only change as new drift and states the configured count it leaves behind', () => {
     const result = retryDrift(revision(0, 0), revision(0, 1))
     expect(statuses(result)).toEqual(['new'])
     expect(result.drift[0]).toMatchObject({ expected: 1, observed: 0, baseExpected: 0, baseObserved: 0 })
-    expect(retryDriftLines(result)[0]).toBe(`New drift · ${LABEL} — The design specifies 1 retry. The PR changes the design from 0 retries to 1 retry in \`${ORDERS}\` at \`${POINTER}\`.`)
+    expect(retryDriftLines(result)[0]).toBe(`New drift · ${LABEL} — The design specifies 1 retry. The PR changes the design from 0 retries to 1 retry; the configured value stays 0 in \`${ORDERS}\` at \`${POINTER}\`.`)
+  })
+
+  it('names both locations when the pointer moved, without implying the head file was edited', () => {
+    const head = revision(2, 0, {
+      mappings: [{ edge: 'e1', path: ORDERS, pointer: '/payments/maxRetries', semantics: 'retries-after-initial', label: LABEL }],
+      files: { [ORDERS]: { payments: { maxRetries: 2 } } },
+    })
+    const result = retryDrift(revision(0), head)
+    expect(statuses(result)).toEqual(['new'])
+    expect(result.drift[0]).toMatchObject({ baseExpected: 0, baseObserved: 0, observed: 2, basePointer: POINTER })
+    expect(result.drift[0]).not.toHaveProperty('basePath')
+    expect(retryDriftLines(result)[0]).toBe(`New drift · ${LABEL} — The design specifies 0 retries. The PR changes the configured value from 0 to 2 in \`${ORDERS}\` at \`/payments/maxRetries\`. The mapping moved from \`${ORDERS}\` at \`${POINTER}\` to \`${ORDERS}\` at \`/payments/maxRetries\`.`)
+  })
+
+  it('names both locations when the file moved and only the design changed', () => {
+    const base = revision(0, 0, {
+      mappings: [{ edge: 'e1', path: 'config/old/orders.json', pointer: POINTER, semantics: 'retries-after-initial', label: LABEL }],
+      files: { 'config/old/orders.json': { payments: { retries: 0 } } },
+    })
+    const result = retryDrift(base, revision(0, 1))
+    expect(statuses(result)).toEqual(['new'])
+    expect(result.drift[0]?.basePath).toBe('config/old/orders.json')
+    expect(result.drift[0]).not.toHaveProperty('basePointer')
+    expect(retryDriftLines(result)[0]).toBe(`New drift · ${LABEL} — The design specifies 1 retry. The PR changes the design from 0 retries to 1 retry; the configured value stays 0 in \`${ORDERS}\` at \`${POINTER}\`. The mapping moved from \`config/old/orders.json\` at \`${POINTER}\` to \`${ORDERS}\` at \`${POINTER}\`.`)
+  })
+
+  it('renders untrusted text on one line, so labels and pointers cannot forge reviewer lines', () => {
+    const hostile = revision(2, 0, {
+      mappings: [
+        { edge: 'e1', path: ORDERS, pointer: '/payments/retr\nies', semantics: 'retries-after-initial', label: `Orders → Payments\u001b[31m\u2028forged` },
+        { edge: 'e2', path: 'config/missing.json', pointer: '/retries', semantics: 'retries-after-initial', label: 'Also\nforged' },
+      ],
+      design: [...revision(0).design, { edge: 'e2', retries: 0, confirmed: true }],
+      files: { [ORDERS]: { payments: { 'retr\nies': 2 } } },
+    })
+    const result = retryDrift(revision(0), hostile)
+    expect(statuses(result)).toEqual(['new'])
+    expect(result.unknown).toHaveLength(1)
+    const lines = retryDriftLines(result)
+    expect(lines).toHaveLength(3)
+    for (const line of lines) expect(line).not.toMatch(/[\p{Cc}\p{Zl}\p{Zp}]/u)
+    expect(lines[0]).toContain(`New drift · Orders → Payments\\u001b[31m\\u2028forged`)
+    expect(lines[0]).toContain('`/payments/retr\\nies`')
+    expect(lines[1]).toContain('Unchecked · Also\\nforged')
+    // The JSON output keeps the raw values; only the reviewer lines are escaped.
+    expect(result.drift[0]).toMatchObject({ pointer: '/payments/retr\nies', label: 'Orders → Payments\u001b[31m\u2028forged' })
   })
 
   it('reports a design and a configuration changing together as one finding naming both moves', () => {

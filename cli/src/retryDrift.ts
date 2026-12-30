@@ -274,38 +274,67 @@ function retryWord(count: number): string {
   return `${count} ${count === 1 ? 'retry' : 'retries'}`
 }
 
+/**
+ * Renders untrusted text safely on one reviewer line: control characters, including ANSI escapes
+ * and line endings, become visible escapes, so mapped labels, paths and pointers cannot forge
+ * extra lines. The JSON output keeps the raw values; only these lines are escaped.
+ */
+function plain(text: string): string {
+  return text.replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, (ch) => {
+    if (ch === '\n') return '\\n'
+    if (ch === '\r') return '\\r'
+    if (ch === '\t') return '\\t'
+    return `\\u${ch.codePointAt(0)!.toString(16).padStart(4, '0')}`
+  })
+}
+
+function at(path: string, pointer: string): string {
+  return `\`${plain(path)}\` at \`${plain(pointer)}\``
+}
+
 function place(path: string, pointer: string): string {
-  return `in \`${path}\` at \`${pointer}\``
+  return `in ${at(path, pointer)}`
 }
 
 /** One drift or resolved finding as reviewer-facing text, following the wording the issue asks for. */
 export function retryDriftLine(finding: RetryDriftFinding): string {
   const placeText = place(finding.path, finding.pointer)
+  const label = plain(finding.label)
   if (finding.status === 'new') {
-    const changed: string[] = []
-    if (finding.baseExpected !== undefined && finding.baseExpected !== finding.expected) {
-      changed.push(`the design from ${retryWord(finding.baseExpected)} to ${retryWord(finding.expected)}`)
+    // A 'new' finding is only produced when the base side was known, so its fields are present.
+    // Unknown base fields fall back to the head values, leaving the comparison sentence unstated.
+    const base = { expected: finding.baseExpected ?? finding.expected, observed: finding.baseObserved ?? finding.observed }
+    const designChanged = base.expected !== finding.expected
+    const configChanged = base.observed !== finding.observed
+    let change: string
+    if (designChanged && configChanged) {
+      change = `The PR changes the design from ${retryWord(base.expected)} to ${retryWord(finding.expected)} and the configured value from ${base.observed} to ${finding.observed} ${placeText}.`
+    } else if (designChanged) {
+      change = `The PR changes the design from ${retryWord(base.expected)} to ${retryWord(finding.expected)}; the configured value stays ${finding.observed} ${placeText}.`
+    } else if (configChanged) {
+      change = `The PR changes the configured value from ${base.observed} to ${finding.observed} ${placeText}.`
+    } else {
+      change = `The configured value is ${finding.observed} ${placeText}.`
     }
-    if (finding.baseObserved !== undefined && finding.baseObserved !== finding.observed) {
-      changed.push(`the configured value from ${finding.baseObserved} to ${finding.observed}`)
-    }
-    const cause = changed.length ? `The PR changes ${changed.join(' and ')} ${placeText}.` : `The configured value is ${finding.observed} ${placeText}.`
-    return `New drift · ${finding.label} — The design specifies ${retryWord(finding.expected)}. ${cause}`
+    // When the mapping itself moved, say so: the value sentence must not imply the head file was edited.
+    const moved = finding.basePath !== undefined || finding.basePointer !== undefined
+    const move = moved ? ` The mapping moved from ${at(finding.basePath ?? finding.path, finding.basePointer ?? finding.pointer)} to ${at(finding.path, finding.pointer)}.` : ''
+    return `New drift · ${label} — The design specifies ${retryWord(finding.expected)}. ${change}${move}`
   }
   if (finding.status === 'existing') {
-    return `Existing drift · ${finding.label} — The design specifies ${retryWord(finding.expected)}, but the configured value is ${finding.observed} ${placeText}; the base was also mismatched.`
+    return `Existing drift · ${label} — The design specifies ${retryWord(finding.expected)}, but the configured value is ${finding.observed} ${placeText}; the base was also mismatched.`
   }
   if (finding.status === 'unknown-history') {
-    return `Drift with unknown history · ${finding.label} — The design specifies ${retryWord(finding.expected)}, but the configured value is ${finding.observed} ${placeText}; the base revision could not be checked.`
+    return `Drift with unknown history · ${label} — The design specifies ${retryWord(finding.expected)}, but the configured value is ${finding.observed} ${placeText}; the base revision could not be checked.`
   }
-  return `Resolved drift · ${finding.label} — The design specifies ${retryWord(finding.expected)} and the configured value is ${finding.observed} ${placeText}; the base was mismatched (${finding.baseObserved} configured against ${retryWord(finding.baseExpected ?? 0)}).`
+  return `Resolved drift · ${label} — The design specifies ${retryWord(finding.expected)} and the configured value is ${finding.observed} ${placeText}; the base was mismatched (${finding.baseObserved} configured against ${retryWord(finding.baseExpected ?? 0)}).`
 }
 
 const SIDE_TEXT: Record<RetryDriftSide, string> = { base: 'the base revision', head: 'the head revision', both: 'either revision' }
 
 /** One unknown as text. Reasons only, never configuration values. */
 export function retryDriftUnknownLine(unknown: RetryDriftUnknown): string {
-  return `Unchecked · ${unknown.label} — ${SIDE_TEXT[unknown.side]} could not be checked (${unknown.reason}); no conclusion is drawn about this connection.`
+  return `Unchecked · ${plain(unknown.label)} — ${SIDE_TEXT[unknown.side]} could not be checked (${unknown.reason}); no conclusion is drawn about this connection.`
 }
 
 /** All findings, resolved mismatches, unknowns and the count summary as reviewer-facing lines. */
