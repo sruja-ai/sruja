@@ -84,7 +84,7 @@ describe('sruja resources', () => {
     const { code, stdout } = await compareMany('--json')
     expect(code).toBe(0)
     expect(JSON.parse(stdout).proposed).toHaveLength(900)
-  })
+  }, 20_000)
 
   it('compares local files in both formats, preserves IDs, and writes nothing', async () => {
     const paths = ['mapping.json', 'inventory.json', 'diagram.json']

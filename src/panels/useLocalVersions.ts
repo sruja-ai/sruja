@@ -7,7 +7,7 @@ import type { TimelineRevision } from '../io/timeline.ts'
 export function revision(row: LocalVersion): TimelineRevision {
   return {
     id: row.id, label: row.label, source: 'local', scope: 'diagram', openable: false,
-    at: new Date(row.at).toISOString(), model: row.model, summaryLines: [],
+    at: new Date(row.at).toISOString(), model: row.model, summaryLines: [], localKind: row.kind,
   }
 }
 
