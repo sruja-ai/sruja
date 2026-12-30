@@ -32,10 +32,12 @@
 | [Offline editing trial](evaluation/offline-editing.md) | Restart, update and recovery tests and the desktop packaging decision |
 | [evaluation/](evaluation/SUMMARY.md) | What came of drawing real systems with the app: a report for each, and a summary across them. [Outside testing](evaluation/outside-testing.md) is the task, the form and the notes for trying it on engineers who did not build it |
 | [../server/README.md](../server/README.md) | The share service: what it refuses, how it is run from here, and how it is put out |
+| [security/assurance-case.md](security/assurance-case.md) | Summary of trust boundaries, threats, secure design principles, and mitigations across Sruja |
 | [security/share-links.md](security/share-links.md) | A review of the security of share links: what holds, five faults found and fixed, and six decisions for the owner |
 | [security/mcp.md](security/mcp.md) | The trust boundary of the MCP server: what it may read, what it returns, and what it cannot protect against |
 | [images/](images/) | Pictures used by the README and the docs |
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | Setup, what a change must satisfy, the code map, and how to add a pack |
+| [../GOVERNANCE.md](../GOVERNANCE.md) | Project roles, single-maintainer governance model, and how decisions are made |
 | [../CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md) | How people taking part are expected to treat each other |
 | [../SECURITY.md](../SECURITY.md) | How to report a vulnerability privately |
 
