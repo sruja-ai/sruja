@@ -11,6 +11,7 @@ import { laterTargetOf } from './lostRetryEvidence.ts'
 import type { EditScope } from './proposedChangeRequest.ts'
 import { applyPatch, BLOCK_FIELDS, changedBetween, CONNECTION_FIELDS } from './proposal.ts'
 import { markProposalEvidence } from './proposalEvidence.ts'
+import { withStructuralGroup } from './proposalGroups.ts'
 
 export type ProposalItem = {
   label: string
@@ -18,12 +19,18 @@ export type ProposalItem = {
   unverified: boolean
   manual?: boolean
   optional?: boolean
+  /** The items that must be taken or declined together, such as every part of one reroute. */
+  group?: string
 }
 
 export type ProposedChange = {
   base: Model
   source: string
   items: ProposalItem[]
+  /** Paired with `items` by index: the operation `build` applies for each item. */
+  operations: readonly Record<string, unknown>[]
+  /** Why the proposer asked for the change, when it said. */
+  reason?: string
   build: (selected: ReadonlySet<number>) => Model
 }
 
@@ -103,8 +110,8 @@ export function diagramProposal(base: Model, other: Model, source: string, agent
   }
   collect('block', changes.blocksAdded, changes.blocksRemoved, changes.blocksChanged)
   collect('connection', changes.connectionsAdded, changes.connectionsRemoved, changes.connectionsChanged)
-  return {
-    base, source, items,
+  return withStructuralGroup({
+    base, source, items, operations,
     build(selected) {
       const chosen = operations.filter((_, index) => selected.has(index))
       const next = applyPatch(base, { patchVersion: 1, operations: chosen })
@@ -123,7 +130,7 @@ export function diagramProposal(base: Model, other: Model, source: string, agent
       }
       return marked
     },
-  }
+  })
 }
 
 /** A scoped request allows one update of one field of one target: anything else is refused, named by its operation. */

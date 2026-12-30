@@ -11,6 +11,7 @@ describe('planSuggestion', () => {
   it('builds the change against the drawing the agent read', async () => {
     const plan = await planSuggestion(retries, base, base)
     expect(plan.build(new Set([0])).edges[0]?.props.retries).toBe(2)
+    expect(plan.reason).toBe('The client retries twice.')
   })
 
   it('keeps newer work elsewhere in the drawing', async () => {

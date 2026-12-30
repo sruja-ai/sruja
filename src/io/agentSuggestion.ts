@@ -39,5 +39,6 @@ export async function planSuggestion(suggestion: AgentSuggestion, base: Model | 
     throw new Error('You changed this part of the diagram after the agent read it. Discard this suggestion and ask the agent to look again.')
   }
   // The link has already matched the revision to `base`, and what the patch touches is the same in `live`.
-  return handoffProposal(live, { baseRevision: suggestion.baseRevision, proposal: suggestion.patch }, { model: live, value: suggestion.baseRevision })
+  const plan = await handoffProposal(live, { baseRevision: suggestion.baseRevision, proposal: suggestion.patch }, { model: live, value: suggestion.baseRevision })
+  return { ...plan, reason: suggestion.reason }
 }
