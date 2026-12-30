@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { loadSaved, saveSaved } from '../io/storage.ts'
-import { saveVersion } from '../io/localVersions.ts'
+import { localVersions, restoreVersions, saveVersion } from '../io/localVersions.ts'
+import type { LocalVersion } from '../io/localVersions.ts'
 import { model, node, savedWith, stored } from '../testing/fixtures.ts'
 import { useDiagrams } from './diagrams.ts'
 import { useDiagram } from './store.ts'
@@ -8,7 +9,7 @@ import { noteLoaded, resetForTests } from './staleTab.ts'
 import { useUi } from './ui.ts'
 import { restoreVersion } from './restoreVersion.ts'
 
-vi.mock('../io/localVersions.ts', () => ({ saveVersion: vi.fn(), trackVersions: vi.fn() }))
+vi.mock('../io/localVersions.ts', () => ({ saveVersion: vi.fn(), trackVersions: vi.fn(), localVersions: vi.fn(), restoreVersions: vi.fn() }))
 vi.mock('../io/storage.ts', async original => ({
   ...await original<typeof import('../io/storage.ts')>(), loadSaved: vi.fn(), saveSaved: vi.fn(),
 }))
@@ -16,6 +17,8 @@ vi.mock('../io/storage.ts', async original => ({
 const base = model([node('orders', 'service')])
 const past = model([{ ...node('orders', 'service'), name: 'Earlier' }])
 const saved = savedWith([stored('d', 'Design', base.nodes)])
+/** Five restore backups, the most a diagram keeps, newest first. The backup a sixth restore writes trims the first. */
+const fiveBackups: LocalVersion[] = [5, 4, 3, 2, 1].map(n => ({ id: `local:b${n}`, at: n, kind: 'backup', label: 'Before restore', model: model([node(`b${n}`, 'service')]) }))
 
 beforeEach(() => {
   resetForTests()
@@ -26,6 +29,8 @@ beforeEach(() => {
   vi.mocked(saveSaved).mockReset().mockReturnValue(true)
   vi.mocked(loadSaved).mockReturnValue({ saved })
   vi.mocked(saveVersion).mockReset().mockResolvedValue([])
+  vi.mocked(localVersions).mockReset().mockResolvedValue(fiveBackups)
+  vi.mocked(restoreVersions).mockReset().mockResolvedValue([])
 })
 
 it('never applies the old copy if saving the backup fails', async () => {
@@ -105,6 +110,21 @@ it('keeps the canvas and Undo untouched on library refusal, then saves the selec
   expect(useUi.getState().toasts.at(-1)?.message).toContain('Version restored locally')
 })
 
+it('puts the versions back on library refusal, so the backup the restore trimmed survives', async () => {
+  // The backup is written before the library, and withVersion keeps five: the oldest goes, though it may be
+  // the version the person chose. A refused write undoes that.
+  vi.mocked(saveSaved).mockReturnValueOnce(false)
+  await expect(restoreVersion('d', base, past)).rejects.toThrow('Could not save the restored drawing')
+  expect(localVersions).toHaveBeenCalledWith('d')
+  expect(saveVersion).toHaveBeenCalledWith('d', base, 'backup')
+  expect(restoreVersions).toHaveBeenCalledTimes(1)
+  expect(restoreVersions).toHaveBeenCalledWith('d', fiveBackups)
+  await restoreVersion('d', base, past)
+  expect(useDiagram.getState().model).toEqual(past)
+  // A restore that succeeds keeps the list its backup wrote.
+  expect(restoreVersions).toHaveBeenCalledTimes(1)
+})
+
 it('refuses a competing write that lands during the backup', async () => {
   vi.mocked(saveVersion).mockImplementationOnce(async () => {
     vi.mocked(loadSaved).mockReturnValue({ saved: savedWith([stored('d', 'Design', [node('other', 'service')])]) })
@@ -113,4 +133,5 @@ it('refuses a competing write that lands during the backup', async () => {
   await expect(restoreVersion('d', base, past)).rejects.toThrow('another tab')
   expect(saveSaved).not.toHaveBeenCalled()
   expect(useDiagram.getState().model).toBe(base)
+  expect(restoreVersions).toHaveBeenCalledWith('d', fiveBackups)
 })

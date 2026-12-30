@@ -1,4 +1,5 @@
-import { saveVersion } from '../io/localVersions.ts'
+import { localVersions, restoreVersions, saveVersion } from '../io/localVersions.ts'
+import type { LocalVersion } from '../io/localVersions.ts'
 import { loadSaved, saveSaved } from '../io/storage.ts'
 import { treeProblems } from '../io/systems.ts'
 import { shapeProblems } from '../io/drawingLimits.ts'
@@ -61,17 +62,27 @@ export async function restoreVersion(id: string, base: Model, snapshot: Model, s
     throw new Error('This version cannot be restored without losing information. Your drawing is unchanged.')
   }
   checkCurrent(id, base, snapshot, signal)
+  let prior: LocalVersion[] = []
   try {
+    prior = await localVersions(id)
     await saveVersion(id, base, 'backup')
   } catch {
     throw new Error('Could not save a backup in this browser. Nothing was restored. Check available storage.')
   }
-  // Flush uses the last render. Write the exact validated snapshot instead, before publishing success.
-  const candidate = checkCurrent(id, base, snapshot, signal)
-  const committed = useDiagram.getState().commitDraft(base, snapshot, () => {
-    if (!saveSaved(candidate)) throw new RestoreWriteError()
-  })
-  if (!committed) throw new Error('Could not restore this version. Reopen version history.')
+  // The backup kept five and trimmed the oldest, which may be the version the person chose. Until the restore
+  // has happened, anything going wrong puts the list back, so a restore that did not happen costs no version.
+  try {
+    // Flush uses the last render. Write the exact validated snapshot instead, before publishing success.
+    const candidate = checkCurrent(id, base, snapshot, signal)
+    const committed = useDiagram.getState().commitDraft(base, snapshot, () => {
+      if (!saveSaved(candidate)) throw new RestoreWriteError()
+    })
+    if (!committed) throw new Error('Could not restore this version. Reopen version history.')
+  } catch (error) {
+    // The error being reported is the one to show; a second one here would only hide it.
+    await restoreVersions(id, prior).catch(() => undefined)
+    throw error
+  }
   useUi.getState().select({ nodes: [], edges: [] })
   useUi.getState().setTimeline(false)
   useUi.getState().toast('info', 'Version restored locally. Your previous drawing is in Version history.')
