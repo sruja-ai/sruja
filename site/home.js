@@ -271,7 +271,7 @@ if (stars && window.fetch) {
     fetch('https://api.github.com/repos/sruja-ai/sruja', { headers: { Accept: 'application/vnd.github+json' } })
       .then(response => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
       .then(repo => {
-        if (typeof repo.stargazers_count !== 'number') return
+        if (typeof repo.stargazers_count !== 'number') throw new Error('no count')
         stars.textContent = repo.stargazers_count.toLocaleString('en-US')
         try { localStorage.setItem('sruja-stars', JSON.stringify({ count: repo.stargazers_count, when: Date.now() })) } catch {}
       })
