@@ -17,7 +17,7 @@ import { Segmented } from './fields.tsx'
 import { useSystemReview } from '../state/systemReview.ts'
 import type { ReviewScope, ReviewView } from '../state/ui.ts'
 import type { ReviewSection } from '../state/uiReview.ts'
-import { emptyReview, severalOf, toggled } from './reviewWords.ts'
+import { severalOf, toggled } from './reviewWords.ts'
 import { FindingCard, AccountStatus } from './FindingCard.tsx'
 import { DeploymentAssumptions, DiagramsInside, OverlapNote, ReviewSummary } from './ReviewSections.tsx'
 import { DecisionCheckCoverage } from './DecisionCheckCoverage.tsx'
@@ -27,7 +27,7 @@ import { useBlockerJump, useReviewReturn } from './reviewFocus.ts'
 import { ReviewLimits } from './ReviewLimits.tsx'
 import { landingOfReturn, returnWordOf } from './reviewReturn.ts'
 import { WholeSystem } from './WholeSystem.tsx'
-import { EmptyReview } from './EmptyReview.tsx'
+import { EmptyDiagramReview, EmptyReview } from './EmptyReview.tsx'
 import { ReviewStats } from './ReviewStats.tsx'
 import { ResponsibleNames } from './ResponsibleNames.tsx'
 import { ReviewToolbar } from './ReviewToolbar.tsx'
@@ -257,7 +257,7 @@ export function Findings() {
 
       {scope === 'diagram' && overlapped.length > 0 && <OverlapNote count={overlapped.length} ids={overlapped} fixable={fixable} />}
 
-      {scope === 'diagram' && open.length === 0 && <EmptyReview text={emptyReview(model, { putAside: putAside.length, answered: answered.length, canEdit })} />}
+      {scope === 'diagram' && open.length === 0 && <EmptyDiagramReview model={model} packs={packs} putAside={putAside.length} answered={answered.length} canEdit={canEdit} />}
 
       {scope === 'diagram' && view === 'conceptual' && conceptualOpen.length === 0 && deploymentCards.length > 0 && (
         <EmptyReview text={`No design questions right now. ${deploymentCards.length} about running it ${deploymentCards.length === 1 ? 'is' : 'are'} grouped below.`} />
