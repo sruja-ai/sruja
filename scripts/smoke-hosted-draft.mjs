@@ -70,6 +70,7 @@ try {
     await stale.getByText('Is your tool still waiting for this request?').waitFor()
     assert.equal(await stale.getByText('Verify with Cloudflare', { exact: true }).isVisible(), false)
     await stale.getByText('My tool is still waiting').click()
+    await stale.getByRole('checkbox', { name: /Create up to three private drafts/ }).check()
     await stale.getByText('Verify with Cloudflare', { exact: true }).click()
     await stale.getByText('Start a temporary session').click()
     await stale.waitForURL(callback + '**')
@@ -83,6 +84,11 @@ try {
     const page = await context.newPage()
     page.on('pageerror', error => console.error(error.message))
     await page.goto(url + '/?mcp=1#' + params)
+    await page.getByRole('checkbox', { name: /Read Checkout sample/ }).check()
+    await page.getByRole('checkbox', { name: /Read Shipping sample/ }).check()
+    const drafts = page.getByRole('checkbox', { name: /Create up to three private drafts/ })
+    assert.equal(await drafts.isChecked(), false)
+    await drafts.check()
     await page.getByText('Verify with Cloudflare').click()
     await page.getByText('Start a temporary session').click()
     await page.waitForURL(callback + '**')
@@ -93,6 +99,22 @@ try {
     assert.ok(access_token)
     await setup.getByText(/Temporary session active until/).waitFor()
     await setup.close()
+    const invoke = async (name, input) => (await client('/mcp', JSON.stringify({
+      jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: input },
+    }), { 'Content-Type': 'application/json', Authorization: 'Bearer ' + access_token })).result.content[0].text
+    const graph = JSON.parse(await invoke('read_diagram', {}))
+    assert.equal(graph.name, 'Checkout')
+    const change = await invoke('propose_change', {
+      title: 'Add receipts', proposal: 'Queue receipts', baseRevision: graph.baseRevision,
+      addBlocks: [{ id: 'queue', type: 'queue', name: 'Receipts' }],
+      addConnections: [{ id: 'send', from: 'orders', to: 'queue', interaction: 'sends' }], removeConnections: [],
+    })
+    const review = await context.newPage()
+    await review.goto(change.split(' ').at(-1).replace(editor, url))
+    await review.getByRole('button', { name: 'Open as a copy' }).click()
+    await review.locator('.react-flow__node').filter({ hasText: 'Receipts' }).first().waitFor()
+    await review.close()
+    assert.deepEqual(JSON.parse(await invoke('read_diagram', {})), graph)
     const response = await client('/mcp', JSON.stringify({
       jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'draw_diagram', arguments: proposal },
     }), { 'Content-Type': 'application/json', Authorization: 'Bearer ' + access_token })

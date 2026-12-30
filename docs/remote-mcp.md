@@ -51,11 +51,13 @@ account credentials.
 
 ## Draw without a Sruja account
 
-1. Start the connection in the AI client. Only continue if you started the request and recognize the callback. Under **Temporary session**, choose **Verify with Cloudflare**, then **Start a temporary session**. The option requires a configured human check and a client requesting draft access.
+1. Start the connection in the AI client. Only continue if you started the request and recognize the callback. Under **Temporary session**, select **Create up to three private drafts**, then **Verify with Cloudflare**, then **Start a temporary session**. The option requires a configured human check and a client requesting draft access.
 2. Ask the assistant to “Use Sruja to draw checkout, an order queue and a receipt worker. Add two reliability questions and give me the preview link.”
 3. Open the returned link in the same browser profile that completed the check. Choose **Open in Sruja** to keep an editable copy in the local library. Review it before sharing. A different browser, private window or embedded viewer may not have the temporary key. Reopen the link in the original browser in that case.
 
-The temporary session allows **three new drafts in 15 minutes**. It cannot read team diagrams or publish. No key needs to be pasted. The AI client holds the OAuth token. A separate random key in this browser’s local storage opens the previews. URLs contain only a draft ID. Use sample data. Sruja processes and temporarily stores the draft, and the AI client may retain the conversation.
+For a read-only example, select **Checkout** (Orders writes to Store) or **Shipping** (Dispatch writes to Shipments) and leave drafts unchecked. Select both for cross-diagram questions. Checkout is then primary. If your client requests both permissions, you can also enable drafts to propose changes to a separate copy of the primary sample. Only permissions requested by your client appear. To change permissions, end the session and reconnect.
+
+The temporary session allows **three new drafts in 15 minutes** when enabled, including proposals. It cannot read team diagrams or publish. No key needs to be pasted. The AI client holds the OAuth token. A separate random key in this browser’s local storage opens the previews. URLs contain only a draft ID. Use sample data. Sruja processes and temporarily stores the draft, and the AI client may retain the conversation.
 
 Choose **End session** in [MCP connections](https://app.sruja.ai/?mcp=1) to disable the token and preview links early. Expiry also ends access. Copies you chose to keep remain in the browser. A [local example](https://app.sruja.ai/?mcp=1#try) works without a connected client. Where WebMCP is available, you can invite a browser agent to send one preview without reading your library.
 

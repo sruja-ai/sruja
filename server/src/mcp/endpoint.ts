@@ -56,7 +56,10 @@ async function rpc(request: Request, env: Env, context: Context) {
         ...drawTool,
         description: 'Create a temporary Sruja preview. Three drafts per 15-minute session. Use only sanitized examples, never credentials or confidential data. Give the user the returned link.',
       } : drawTool)
-      if (grant.link && grant.drafts) tools.push(changeTool)
+      if (grant.link && grant.drafts) tools.push(grant.temporary ? {
+        ...changeTool,
+        description: 'Read the primary sample first. Propose changes in a separate preview and return its link. Shares the three-draft limit. Never publishes or modifies the sample.',
+      } : changeTool)
       return result({ tools })
     }
     case 'tools/call': {
@@ -106,7 +109,8 @@ export async function mcp(request: Request, env: Env, allowed: Allowed, at: numb
   const context = { ...config, at, editor: origin }
   const limitedByAddress = url.pathname !== '/mcp' && !url.pathname.startsWith('/.well-known/')
     && !UNLIMITED_BY_ADDRESS.includes(request.method + ' ' + url.pathname)
-  const bucket = ['/mcp/temporary', '/mcp/revoke'].includes(url.pathname) ? url.pathname.slice('/mcp/'.length) : 'authorization'
+  const bucket = url.pathname === '/mcp/temporary/sample' ? 'temporary'
+    : ['/mcp/temporary', '/mcp/revoke'].includes(url.pathname) ? url.pathname.slice('/mcp/'.length) : 'authorization'
   if (limitedByAddress && env.UPLOADS && !(await env.UPLOADS.limit({ key: 'mcp:' + bucket + ':' + counted(env.clientAddress(request)) })).success) {
     return rateLimited(allowed)
   }

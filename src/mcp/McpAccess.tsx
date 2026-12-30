@@ -287,7 +287,7 @@ export function McpAccess({ request, open }: { request: string | null; open: Ope
   const invalid = request !== '' && !approval
   const enabled = !invalid && sharingOn()
   const controls = <>
-    {!accountBusy && <TemporaryAccess approval={approval} lock={setTemporaryBusy} />}
+    {!accountBusy && <TemporaryAccess key={approval?.request} approval={approval} lock={setTemporaryBusy} />}
     {!temporaryBusy && firebaseAuth().available && <Session approval={approval} deny={() => setDenied(true)} lock={setAccountBusy} />}
     {!temporaryBusy && !firebaseAuth().available && approval && <button className="button" onClick={() => setDenied(true)}>Deny</button>}
   </>
