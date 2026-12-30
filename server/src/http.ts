@@ -111,6 +111,14 @@ const CHECK_WITHIN_MS = 5000
  * same minute. A page asking its link's head once a minute spends a fifteen-hundredth of it; with live sessions on,
  * a page asks the live status every fifteen seconds, and the access answer beside it while no session runs.
  *
+ * The count is kept in the memory of the service instance (`minuteWindow.ts`), not in Firestore: a count in Firestore
+ * would be a write transaction on one document per account and minute, so two of the account's requests that overlap
+ * would contend on it and one would be refused as over its budget, far below the ceiling, besides billing a write for
+ * every read. In memory nothing contends and Firestore being down does not reach the count. The count is of one
+ * instance alone, and the service is capped at five instances (`deploy-share.yml`), so an account is allowed at most
+ * five times 1500 a minute over all of them. Nothing is kept past the minute counted in, and nothing but the key and
+ * its count is kept at all.
+ *
  * The count is of requests, not of billable reads: one request is one count whatever it goes on to read, and the
  * sign-in check and the link's own record are read before the count, so a request refused with 429 has already
  * cost both. A page that is refused here is told so after it is admitted, never in place of a 401, 403 or 404. (#1002)

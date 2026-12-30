@@ -1,7 +1,9 @@
+import { createHmac } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
+import type { Firestore } from '@google-cloud/firestore'
 import { VERSION_HEADER } from '../../../src/io/shareProtocol.ts'
 import { aFakeDb } from '../../test/shareDb.ts'
-import { LIMIT } from '../firestoreLimiter.ts'
+import { firestoreLimiter } from '../firestoreLimiter.ts'
 import { READ_LIMIT, type Who } from '../http.ts'
 import { answer, type Env } from '../service.ts'
 import { shareRecords } from '../shareRecords.ts'
@@ -9,15 +11,18 @@ import { meWatching } from './session.ts'
 
 /*
  * The account's read budget (#1002). Every team read route counts one request against `read:<uid>`, at most 1500 a
- * minute, after the caller is admitted and before any further store read. Nothing here talks to Firebase or a bucket,
- * and the clock of the world never turns, so all of it is one minute. The ceiling itself is tried against the Firestore
- * emulator in firestoreLimiter.test.ts.
+ * minute, after the caller is admitted and before any further store read. The count is kept in the memory of the
+ * instance, so every test here runs the real limiter over a Firestore that has nothing behind it and records what is
+ * asked of it: a read must never be one of those calls, and a write must. Nothing here talks to Firebase or a bucket,
+ * and the clock of the world never turns, so all of it is one minute. The ceiling and the window are tried in
+ * firestoreLimiter.test.ts, against the emulator too.
  */
 
 const NOW = Date.UTC(2026, 11, 27)
 const ID = 'abcdefghijklmnop'
 const LINK = '/s/' + ID
 const DAY_MS = 86_400_000
+const KEY = 'test-hash-key'
 const person = (uid: string, hd = 'example.org'): Who => ({ uid, email: `${uid}@example.org`, emailVerified: true, hd, authTime: NOW / 1000, signInProvider: 'google.com' })
 const [ana, ben] = [person('ana'), person('ben')]
 const outsider = person('eve', 'other.example')
@@ -26,18 +31,22 @@ const often = { status: 429, body: { error: 'often' } }
 const counted = (uid: string) => ({ key: `read:${uid}`, max: READ_LIMIT })
 
 /**
- * A limiter that counts the way the Firestore one does, in memory: one count per key, to the ceiling the caller names
- * or twenty. The clock of the world never turns in these tests, so one key is one minute.
+ * The real limiter over a Firestore with nothing behind it, where every document asked for is recorded: the read budget
+ * must never be one, and a write key must. The clock of the world never turns in these tests, so one key is one minute.
  */
-function countingLimiter() {
-  const counts = new Map<string, number>()
-  const limit = vi.fn(async ({ key, max }: { key: string; max?: number }) => {
-    const count = counts.get(key) ?? 0
-    if (count >= (max ?? LIMIT)) return { success: false }
-    counts.set(key, count + 1)
-    return { success: true }
-  })
-  return { limit, spent: (key: string) => counts.get(key) ?? 0 }
+function theLimiter() {
+  const asked: string[] = []
+  const db = {
+    collection: () => ({ doc: (name: string) => { asked.push(name); return { name } } }),
+    runTransaction: async () => ({ success: true }),
+  } as unknown as Firestore
+  return {
+    limiter: firestoreLimiter(db, () => NOW, KEY),
+    /** Whether anything at all was asked of Firestore. */
+    firestoreAsked: () => asked.length > 0,
+    /** Whether a key without a ceiling was counted in Firestore, by the name its count is kept under. */
+    askedFor: (key: string) => asked.some((name) => name.startsWith(createHmac('sha256', KEY).update(key).digest('hex'))),
+  }
 }
 
 /** The service over one fake database, with a link Ana published twice, so it has a history to list and a version to read. */
@@ -77,6 +86,19 @@ async function world() {
   expect((await publish(ana)).status).toBe(201)
   expect((await publish(ana, ID, { ...diagram, nodes: [...diagram.nodes, { id: 'q', name: 'Queue', type: 'service', props: {} }] }, 1)).status).toBe(200)
   return { env, records, liveStatus, call, publish, advance: (days: number) => (at += days * DAY_MS) }
+}
+
+/** The `call` of a world. */
+type Call = Awaited<ReturnType<typeof world>>['call']
+
+/**
+ * How many opens of Ana's link the budget still allows before a 429, which spends the rest of it: the count the real
+ * limiter keeps, read back by asking rather than by looking inside it.
+ */
+async function roomLeft(call: Call) {
+  let left = 0
+  while (left <= READ_LIMIT && (await call(ana)).status === 200) left++
+  return left
 }
 
 /** Every route that takes the read budget, as [what it is, method, path, the status it answers within budget]. */
@@ -232,28 +254,37 @@ describe('the read budget of an account', () => {
     expect(limit).not.toHaveBeenCalled()
   })
 
+  it('lets two hundred overlapping opens of one account through, every one, and asks Firestore for none', async () => {
+    const { env, call } = await world()
+    const { limiter, firestoreAsked } = theLimiter()
+    env.UPLOADS = limiter
+    // Counted in Firestore, these contended on one document and a loser was answered 429 far below the ceiling.
+    const answers = await Promise.all(Array.from({ length: 200 }, () => call(ana)))
+    expect(answers.filter((answer) => answer.status === 200)).toHaveLength(200)
+    expect(firestoreAsked()).toBe(false)
+    expect(await roomLeft(call)).toBe(READ_LIMIT - 200)
+  })
+
   it('answers the 1500th read of a minute and refuses the 1501st with 429 often', async () => {
     const { env, call } = await world()
-    const limiter = countingLimiter()
+    const { limiter, firestoreAsked } = theLimiter()
     env.UPLOADS = limiter
     for (let at = 1; at <= 1500; at++) expect((await call(ana)).status, `read ${at}`).toBe(200)
     expect(await call(ana)).toEqual(often)
-    // A refusal is not a read: the count stands where the budget was filled.
-    expect(limiter.spent('read:ana')).toBe(1500)
+    // Fifteen hundred reads and a refusal, and not one of them a call on Firestore.
+    expect(firestoreAsked()).toBe(false)
   })
 
   it('keeps one account’s reads apart from another’s, and apart from its own writes', async () => {
     const { env, call, publish } = await world()
-    const limiter = countingLimiter()
+    const { limiter, askedFor } = theLimiter()
     env.UPLOADS = limiter
     for (let at = 0; at < READ_LIMIT; at++) expect((await call(ana)).status, `read ${at + 1}`).toBe(200)
     expect(await call(ana)).toEqual(often)
-    expect(limiter.spent('read:ana')).toBe(READ_LIMIT)
-    // Ben has spent nothing, and Ana's writes are counted elsewhere: both go on.
+    // Ben has spent nothing, and Ana's writes are counted elsewhere, in Firestore, where a key without a ceiling still goes: both go on.
     expect((await call(ben)).status).toBe(200)
     expect((await publish(ana, ID, diagram, 2, 'Again')).status).toBe(200)
-    expect(limiter.spent('read:ben')).toBe(1)
-    expect(limiter.spent('uid:ana')).toBe(1)
+    expect(askedFor('uid:ana')).toBe(true)
   })
 })
 
@@ -263,13 +294,13 @@ describe('what the usual round trips cost', () => {
     const made = await world()
     const names = Array.from({ length: count }, (_, at) => at.toString(16).padStart(16, '0'))
     for (const name of names) expect((await made.publish(ana, name)).status, name).toBe(201)
-    const limiter = countingLimiter()
+    const { limiter, firestoreAsked } = theLimiter()
     made.env.UPLOADS = limiter
-    return { ...made, names, limiter }
+    return { ...made, names, firestoreAsked }
   }
 
   it('the default portfolio scan reads one request per listed link, so a full directory of two hundred fits with room to spare', async () => {
-    const { call, names, limiter } = await listedWorld(200)
+    const { call, names, firestoreAsked } = await listedWorld(200)
     let refused = 0
     let index = 0
     const read = async () => {
@@ -279,12 +310,10 @@ describe('what the usual round trips cost', () => {
     }
     await Promise.all([read(), read(), read()])
     expect(refused).toBe(0)
-    expect(limiter.spent('read:ana')).toBe(200)
-    expect(limiter.spent('uid:ana')).toBe(0)
+    // Two hundred reads from three readers at once, none lost, and none of them a call on Firestore.
+    expect(firestoreAsked()).toBe(false)
+    expect(await roomLeft(call)).toBe(READ_LIMIT - 200)
   })
-
-  /** The `call` of a world, as the scan below takes it. */
-  type Call = Awaited<ReturnType<typeof world>>['call']
 
   /** One portfolio scan the way the editor makes it with tasks and reviews: three readers, each taking a link at a time. Returns how many reads were refused. */
   async function scanOfTasksAndReviews(call: Call, names: string[]) {
@@ -310,43 +339,43 @@ describe('what the usual round trips cost', () => {
   }
 
   it('the heaviest portfolio scan, with tasks and reviews, reads three per link, so two full scans of two hundred links fit in one minute and a link still opens', async () => {
-    const { call, names, limiter } = await listedWorld(200)
+    const { call, names, firestoreAsked } = await listedWorld(200)
     // Two scans in one minute, as a refresh makes: 600 requests each, every link answered both times.
     expect(await scanOfTasksAndReviews(call, names)).toBe(0)
     expect(await scanOfTasksAndReviews(call, names)).toBe(0)
-    expect(limiter.spent('read:ana')).toBe(1200)
-    expect(limiter.spent('uid:ana')).toBe(0)
     // The budget is not spent by them: a link opens from the Library afterwards.
     expect(await openFromLibrary(call, names[0]!)).toBe(0)
-    expect(limiter.spent('read:ana')).toBe(1204)
+    expect(firestoreAsked()).toBe(false)
+    expect(await roomLeft(call)).toBe(READ_LIMIT - 1204)
   })
 
   it('an access scan reads one request per link owned, two with the review assignments, so a full directory fits', async () => {
-    const { call, names, limiter } = await listedWorld(200)
+    const { call, names, firestoreAsked } = await listedWorld(200)
     let refused = 0
     for (const name of names) {
       for (const path of ['/access', '/review?view=assignments']) if ((await call(ana, 'GET', '/s/' + name + path)).status !== 200) refused++
     }
     expect(refused).toBe(0)
-    expect(limiter.spent('read:ana')).toBe(2 * names.length)
+    expect(firestoreAsked()).toBe(false)
+    expect(await roomLeft(call)).toBe(READ_LIMIT - 2 * names.length)
   })
 
   it('opening a link from the Library costs four reads, and reading one exact version a fifth', async () => {
     const { env, call } = await world()
-    const limiter = countingLimiter()
+    const { limiter, firestoreAsked } = theLimiter()
     env.UPLOADS = limiter
     // What a page asks when a link is opened: the watching list, the link, its head and its access.
     for (const [method, path] of [['GET', '/me/watching'], ['GET', ''], ['GET', '/head'], ['GET', '/access']] as const) {
       expect((await call(ana, method, path === '/me/watching' ? path : LINK + path)).status).toBe(200)
     }
-    expect(limiter.spent('read:ana')).toBe(4)
     // Reading one exact version, as a finding link does, is one more.
     expect((await call(ana, 'GET', LINK + '/versions/2')).status).toBe(200)
-    expect(limiter.spent('read:ana')).toBe(5)
+    expect(firestoreAsked()).toBe(false)
+    expect(await roomLeft(call)).toBe(READ_LIMIT - 5)
   })
 
   it('a page with live sessions on asks nine reads a minute, so ten open pages still fit after two full scans', async () => {
-    const { call, names, limiter } = await listedWorld(200)
+    const { call, names, firestoreAsked } = await listedWorld(200)
     expect(await scanOfTasksAndReviews(call, names)).toBe(0)
     expect(await scanOfTasksAndReviews(call, names)).toBe(0)
     // A page left open on a link for a minute asks its head once and, every fifteen seconds, the live status and, while
@@ -359,6 +388,7 @@ describe('what the usual round trips cost', () => {
       if ((await call(ana, 'GET', '/s/' + name + '/head')).status !== 200) refused++
     }
     expect(refused).toBe(0)
-    expect(limiter.spent('read:ana')).toBe(1200 + 10 * 9)
+    expect(firestoreAsked()).toBe(false)
+    expect(await roomLeft(call)).toBe(READ_LIMIT - (1200 + 10 * 9))
   })
 })

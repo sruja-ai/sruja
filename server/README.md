@@ -199,6 +199,15 @@ an access scan one per link owned (two with review assignments). Two full scans 
 and reviews are 1200 requests, and leave room for open pages and to open links in the same minute; an access scan with
 assignments is 400. Past the budget the answer is 429 `often`.
 
+The read count is kept in the memory of the service instance, not in Firestore, unlike every write count. A count in
+Firestore is a write transaction on one document per account and minute, so two of an account's requests that overlap
+(a scan and a page asking its link's head, access, live status and watching list) contend on that document, and the one
+that loses is refused with 429 as if it were over its budget, far below 1500; a scan then loses links. It also bills a
+write for every read the budget is there to make cheaper. In memory a count is a lookup: nothing contends, nothing is
+billed, and Firestore being down does not reach it. The count is of one instance alone. The service is capped at five
+instances, so an account is allowed at most five times 1500 reads a minute over all of them, which still bounds the
+cost. Nothing is kept past the minute counted in, and nothing but the key and its count is kept or logged.
+
 A route with a limit of its own is not counted twice. A dependants question and a directory search stop at twenty on
 `directory:<uid>`, the waiting reviews on `reviews:<uid>`, the notices on `notices:<uid>`, and each MCP and assistant
 request on a key per address. `GET /me/shares`, `GET /s/<name>/hooks`, `GET /s/<name>/listing`, `GET /s/<name>/slack`
