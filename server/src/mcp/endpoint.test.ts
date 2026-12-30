@@ -70,6 +70,48 @@ describe('one diagram per browser grant', () => {
     expect((await exchange(callback)).status).toBe(400)
   })
 
+  it('binds omitted ChatGPT resources only to the assigned production client and audience', async () => {
+    const w = world()
+    await w.publish()
+    const redirect_uri = 'https://chatgpt.com/connector/oauth/JZr30P1cyix_'
+    const { params, approve } = await w.begin(redirect_uri)
+    const request = new URLSearchParams({ ...params, ui_locales: 'en-US', state: 's'.repeat(753) })
+    request.delete('resource')
+    const authorize = (p: URLSearchParams) => w.call('/mcp/authorize?' + p)
+    expect((await authorize(request)).status).toBe(400)
+    const origin = 'https://mcp.sruja.ai'
+    w.env.MCP!.issuer = origin
+    for (const uri of [client, 'https://chatgpt.com/connector_platform_oauth_redirect']) {
+      const other = new URLSearchParams((await w.begin(uri)).params)
+      other.delete('resource')
+      expect((await authorize(other)).status).toBe(400)
+      other.set('redirect_uri', redirect_uri)
+      expect((await authorize(other)).status).toBe(400)
+    }
+    expect((await authorize(request)).status).toBe(302)
+    const callback = new URL((await approve({ request: request.toString() })).body.redirect)
+    expect(callback.searchParams.get('iss')).toBe(origin)
+    const exchange = new URLSearchParams({
+      grant_type: 'authorization_code', code: callback.searchParams.get('code')!, code_verifier: verifier,
+      client_id: params.client_id, redirect_uri,
+    })
+    const token = (p: URLSearchParams) => w.call('/mcp/token', p.toString(), form)
+    for (const values of [[''], [resource], [origin + '/mcp', origin + '/mcp']]) {
+      const a = new URLSearchParams(request)
+      const t = new URLSearchParams(exchange)
+      for (const value of values) {
+        a.append('resource', value)
+        t.append('resource', value)
+      }
+      expect((await authorize(a)).status).toBe(400)
+      expect((await token(t)).status).toBe(400)
+    }
+    const { access_token } = (await token(exchange)).body
+    expect((await w.read(access_token, 'tools/list')).body.result.tools).toMatchObject([{ name: 'read_diagram' }])
+    w.env.MCP!.issuer = issuer
+    expect((await w.read(access_token, 'tools/list')).status).toBe(401)
+  })
+
   it('asks a signed-in owner for the exact version and diagram, excluding other accounts', async () => {
     const { publish, choices, call, begin } = world()
     await publish()
