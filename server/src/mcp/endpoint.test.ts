@@ -220,7 +220,7 @@ describe('private hosted proposals', () => {
     expect(refused.message).toContain('no diagram selected')
     const { tools } = (await w.read(token, 'tools/list', {})).body.result
     expect(tools.map((tool: { name: string }) => tool.name)).toEqual(['draw_diagram'])
-    expect(tools[0].description).toContain('reconnects Sruja and selects a diagram')
+    expect(tools[0].description).toContain('when reconnecting Sruja')
     expect((await draw({ ...proposal, confirmed: true })).body.result.isError).toBe(true)
     const answer = (await draw(proposal)).body.result.content[0].text
     expect((await draw(proposal)).body.result.content[0].text).toBe(answer)
