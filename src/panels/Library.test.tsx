@@ -133,6 +133,46 @@ describe('the Library', () => {
     expect(panelsCss).toMatch(/@media\s*\(width < 600px\)\s*\{\s*\.library__opens\s*\{[^}]*?flex-direction:\s*column/s)
   })
 
+  it('spreads the sections over two columns on a wide window, the examples beside the device rows', async () => {
+    await bundledExamples()
+    useProviders([fakeProvider('local', 'this computer', true)])
+
+    const html = renderToStaticMarkup(<Library />)
+
+    // The Library takes the wide card, so two columns have room on a laptop window and the
+    // examples are found without scrolling past the account and device sections.
+    expect(html).toContain('dialog__card dialog__card--wide')
+
+    // The head stands above both columns and the foot below them. The sections keep the sheet's
+    // one order inside the columns, so the keyboard order is the order it has always had.
+    expect(html.indexOf('library__head')).toBeLessThan(html.indexOf('library__columns'))
+    expect(html.indexOf('library__columns')).toBeLessThan(html.indexOf('popover__foot'))
+    const columns = html.match(/<div class="library__columns">([\s\S]*)<\/div><p class="popover__foot">/)?.[1] ?? ''
+    expect(columns.indexOf('library__main')).toBeGreaterThan(-1)
+    expect(columns.indexOf('library__side')).toBeGreaterThan(columns.indexOf('library__main'))
+
+    // The left column: starting, opening, and the diagrams kept on this device.
+    const main = html.match(/<div class="library__main">([\s\S]*)<div class="library__side">/)?.[1] ?? ''
+    expect(main).toContain('System portfolio')
+    expect(main).toContain('On this device')
+    expect(main).not.toContain('>Examples<')
+
+    // The right column: Workspace, My links and the examples, with the no-workspace notice last.
+    const side = html.match(/<div class="library__side">([\s\S]*)<\/div><\/div><p class="popover__foot">/)?.[1] ?? ''
+    expect(side).toContain('>Examples<')
+    expect(side.indexOf('Team links are not set up')).toBeGreaterThan(side.indexOf('>Examples<'))
+
+    // Under a narrow window the columns stack back into the sheet's single column.
+    expect(panelsCss).toMatch(/\.library__columns\s*\{[^}]*?flex-direction:\s*row/s)
+    expect(panelsCss).toMatch(/@media\s*\(width < 720px\)\s*\{\s*\.library__columns\s*\{[^}]*?flex-direction:\s*column/s)
+    expect(panelsCss).toMatch(/\.library__main,\s*\.library__side\s*\{[^}]*?flex:\s*1/s)
+  })
+
+  it('gives the same-packs arrow its action name as the tooltip, like its label and its menu row', () => {
+    const html = renderToStaticMarkup(<Library />)
+    expect(html).toMatch(/title="New with the same packs"\s+aria-label="New with the same packs"/)
+  })
+
   it('asks the local file picker where there is no local provider, and offers each remote one', () => {
     useProviders([fakeProvider('drive', 'Google Drive', true)])
     const html = renderToStaticMarkup(<Library />)
