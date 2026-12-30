@@ -50,7 +50,7 @@ try {
     assert.equal(await dialog.getByRole('article').count(), 0)
     await dialog.getByRole('button', { name: 'Close', exact: true }).click()
 
-    // Maturity is a temporary self-assessment. A review reference never confirms the diagram.
+    // Only an explicit save keeps a self-assessment. A review reference never confirms the diagram.
     const models = () => example.evaluate(() => JSON.parse(localStorage.getItem('sruja')).diagrams.map(d => d.model))
     const before = await models()
     const assess = example.getByRole('button', { name: /Architecture maturity/ }).first()
@@ -69,9 +69,24 @@ try {
     assert.match(await components.innerText(), /13 with assumptions/)
     await example.keyboard.press('Escape')
     await assess.click()
-    await assessment.waitFor()
+    await components.waitFor()
     assert.equal(await assessment.getByText('Designed', { exact: true }).count(), 3)
+    const save = assessment.getByRole('button', { name: 'Save assessment' })
+    await save.click()
+    await assessment.getByText('Assessment history (1)').waitFor()
+    await components.getByText('Record evidence for Reviewed').click()
+    await components.locator('textarea').fill('First local reference')
+    assert.ok(await assessment.getByRole('button', { name: 'Copy assessment' }).isDisabled())
+    await report.click()
+    await save.click()
+    await assessment.getByText('Assessment history (2)').click()
+    await assessment.getByText('Designed → Reviewed', { exact: true }).waitFor()
+    await example.keyboard.press('Escape')
+    await assess.click()
+    await components.getByText(/First local reference/).waitFor()
+    assert.ok(await save.isDisabled())
     assert.deepEqual(await models(), before)
+    assert.equal(await example.evaluate(() => localStorage.getItem('sruja').includes('First local reference')), false)
     await example.close()
 
     for (const [id, total, local] of [

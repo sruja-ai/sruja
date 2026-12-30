@@ -159,7 +159,11 @@ Open **Changes → Architecture maturity** for the current diagram. Assess compo
 
 For example, the Sruja sharing flow describes how a link is created. A reviewer could check who encrypts the snapshot. A test could check that the browser sends ciphertext. To make a claim about a deployed environment, the reviewer would still need evidence from that environment.
 
-The last three stages are self-reported. Record evidence that covers the area under review and describe any limits. A citation does not resolve a question, confirm a fact or approve a version. Use **Undo last stage** to correct an entry and **Copy assessment** to keep a summary with the references you submitted. Closing the dialog discards the assessment. Keep secrets out of references.
+The last three stages are self-reported. Record evidence that covers the area under review and describe any limits. A citation does not resolve a question, confirm a fact or approve a version. Use **Undo last stage** to correct an entry and **Copy assessment** to keep a summary with the references you submitted. Use **Save assessment** to keep a dated snapshot of all three areas. Only submitted references are included. Closing discards unsaved changes. Keep secrets out of references.
+
+Open **Assessment history** to see the stages, summaries and references from each save. Compare each entry with the one before it. A lower stage can reflect missing evidence after a revision. It does not establish that the running system changed. Only the latest save can prefill the assessment, and only if the diagram revision still matches. Even a layout edit can change the revision.
+
+History stays with this diagram in this browser profile. It is visible to others using the same profile and is separate from downloaded diagrams, shared links and team versions. Clearing browser data can remove it. **Clear assessment history** requires confirmation and leaves the open assessment unsaved. Diagram deletion follows the local version recovery period.
 
 ## Current vs target
 
