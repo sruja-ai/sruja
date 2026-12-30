@@ -220,6 +220,77 @@ describe('a flowchart as it is found on other pages', () => {
     expect(drawn('A["Web & mobile; --> both"] --> B[Orders API]')).toEqual({ blocks: ['Web & mobile; --> both:client', 'Orders API:service'], links: ['Web & mobile; --> both->Orders API'] })
   })
 
+  it('keeps a semicolon said between pipes in the label, and parts statements only at one said outside', () => {
+    expect(linksOf('A[API] -->|reads; writes| B[DB]')).toEqual(['API->DB (reads; writes)'])
+    expect(linksOf('A[API] --> B[DB]; B[DB] --> C[Cache]')).toEqual(['API->DB', 'DB->Cache'])
+  })
+
+  it('reads a circle or cross head before the label said between pipes', () => {
+    expect(linksOf('A[API] --o|has| B[DB]')).toEqual(['API->DB (has)'])
+    expect(linksOf('A[API] --x|fails| B[DB]')).toEqual(['API->DB (fails)'])
+  })
+
+  it('reads a circle or cross head before the next box, not as the words of one longer link', () => {
+    expect(drawn('A[Web app] --x B[Orders API] --> C[Cache]')).toEqual({
+      blocks: ['Web app:client', 'Orders API:service', 'Cache:cache'],
+      links: ['Web app->Orders API', 'Orders API->Cache'],
+    })
+    expect(drawn('A[Web app] --o B[Orders API] --> C[Cache]')).toEqual({
+      blocks: ['Web app:client', 'Orders API:service', 'Cache:cache'],
+      links: ['Web app->Orders API', 'Orders API->Cache'],
+    })
+  })
+
+  it('reads a chain of links said tight against their words', () => {
+    expect(drawn('A[Web app] --reads--> B[Orders API] --writes--> C[Orders DB]')).toEqual({
+      blocks: ['Web app:client', 'Orders API:service', 'Orders DB:database'],
+      links: ['Web app->Orders API (reads)', 'Orders API->Orders DB (writes)'],
+    })
+  })
+
+  it('reads words said apart from the dashes as a label, even when they start with x or o', () => {
+    expect(linksOf('A[API] -- x marks --> B[DB]')).toEqual(['API->DB (x marks)'])
+    expect(linksOf('A[API] -- o clock --> B[DB]')).toEqual(['API->DB (o clock)'])
+  })
+
+  it('keeps the link after a box whose name holds dashes', () => {
+    expect(linksOf('A["run --debug"] --> B[Worker]')).toEqual(['run --debug->Worker'])
+    expect(linksOf('A[build--deploy] -->|starts| B[Worker] --> C[Job --once]')).toEqual(['build--deploy->Worker (starts)', 'Worker->Job --once'])
+    expect(linksOf('A["a == b"] --reads--> B["c -. d"] ==> C[Cache]')).toEqual(['a == b->c -. d (reads)', 'c -. d->Cache'])
+  })
+
+  it('steps over the id said before an edge, and still reads the arrow and its words', () => {
+    expect(drawn('A[Orders API] e1@-->|reads| B[Orders DB]')).toEqual({
+      blocks: ['Orders API:service', 'Orders DB:database'],
+      links: ['Orders API->Orders DB (reads)'],
+    })
+    expect(linksOf('A[Orders API] e1@--> B[Orders DB]')).toEqual(['Orders API->Orders DB'])
+  })
+
+  it('reads the words of a link said without spaces around them', () => {
+    expect(linksOf('A[Orders API] --reads--> B[Orders DB]')).toEqual(['Orders API->Orders DB (reads)'])
+    expect(linksOf('A[Orders API] -.miss.-> B[Events queue]')).toEqual(['Orders API->Events queue (miss)'])
+  })
+
+  it('leaves a line with a pipe never closed out, and reads the lines after it', () => {
+    expect(drawn(['A[Orders API] -->|reads', 'B[Orders DB] --> C[Cache]'].join('\n'))).toEqual({
+      blocks: ['Orders API:service', 'Orders DB:database', 'Cache:cache'],
+      links: ['Orders DB->Cache'],
+    })
+  })
+
+  it('reads boxes whose names hold hyphens or start with x or o', () => {
+    expect(linksOf('x-ray[Legacy] --o|has| o-ring[Gasket]')).toEqual(['Legacy->Gasket (has)'])
+    expect(linksOf('x-ray[Legacy] --> o-ring[Gasket]')).toEqual(['Legacy->Gasket'])
+  })
+
+  it('reads no return arrow into a left head alone, which a flowchart does not draw', () => {
+    // Mermaid's flowchart draws -->, ---, ==>, -.->, --o and --x, and the two-headed o--o, <--> and
+    // x--x, but no arrow with only a left head. What a person meant by `A <-- B` is not ours to
+    // guess, so it is read like an arrow to the right, as before.
+    expect(linksOf('A[API] <--|acks| B[DB]')).toEqual(['API->DB (acks)'])
+  })
+
   it('reads a box with a class put on it', () => {
     expect(linksOf('A[Orders API]:::hot --> B[Orders DB]')).toEqual(['Orders API->Orders DB'])
   })
