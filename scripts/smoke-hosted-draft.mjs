@@ -99,22 +99,6 @@ try {
     assert.ok(access_token)
     await setup.getByText(/Temporary session active until/).waitFor()
     await setup.close()
-    const invoke = async (name, input) => (await client('/mcp', JSON.stringify({
-      jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: input },
-    }), { 'Content-Type': 'application/json', Authorization: 'Bearer ' + access_token })).result.content[0].text
-    const graph = JSON.parse(await invoke('read_diagram', {}))
-    assert.equal(graph.name, 'Checkout')
-    const change = await invoke('propose_change', {
-      title: 'Add receipts', proposal: 'Queue receipts', baseRevision: graph.baseRevision,
-      addBlocks: [{ id: 'queue', type: 'queue', name: 'Receipts' }],
-      addConnections: [{ id: 'send', from: 'orders', to: 'queue', interaction: 'sends' }], removeConnections: [],
-    })
-    const review = await context.newPage()
-    await review.goto(change.split(' ').at(-1).replace(editor, url))
-    await review.getByRole('button', { name: 'Open as a copy' }).click()
-    await review.locator('.react-flow__node').filter({ hasText: 'Receipts' }).first().waitFor()
-    await review.close()
-    assert.deepEqual(JSON.parse(await invoke('read_diagram', {})), graph)
     const response = await client('/mcp', JSON.stringify({
       jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'draw_diagram', arguments: proposal },
     }), { 'Content-Type': 'application/json', Authorization: 'Bearer ' + access_token })
@@ -147,6 +131,23 @@ try {
     await preview.locator('.react-flow__node').filter({ hasText: 'Receipts' }).first().waitFor()
     const kept = await preview.evaluate(() => localStorage.getItem('sruja'))
     assert.equal(kept.includes('Can a duplicate receipt be delivered?'), width !== 390)
+    await preview.close()
+    const invoke = async (name, input) => (await client('/mcp', JSON.stringify({
+      jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: input },
+    }), { 'Content-Type': 'application/json', Authorization: 'Bearer ' + access_token })).result.content[0].text
+    const graph = JSON.parse(await invoke('read_diagram', {}))
+    assert.equal(graph.name, 'Checkout')
+    const change = await invoke('propose_change', {
+      title: 'Add receipts', proposal: 'Queue receipts', baseRevision: graph.baseRevision,
+      addBlocks: [{ id: 'queue', type: 'queue', name: 'Receipts' }],
+      addConnections: [{ id: 'send', from: 'orders', to: 'queue', interaction: 'sends' }], removeConnections: [],
+    })
+    const review = await context.newPage()
+    await review.goto(change.split(' ').at(-1).replace(editor, url))
+    await review.getByRole('button', { name: 'Open as a copy' }).click()
+    await review.locator('.react-flow__node').filter({ hasText: 'Receipts' }).first().waitFor()
+    await review.close()
+    assert.deepEqual(JSON.parse(await invoke('read_diagram', {})), graph)
     console.log('Temporary session, profile isolation, import and reload passed at width', width)
     await checkChanges(context, width)
     await context.close()
