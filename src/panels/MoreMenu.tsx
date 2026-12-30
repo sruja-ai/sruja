@@ -56,7 +56,7 @@ export function MoreMenu() {
   )
 
   return <>
-    <Popover popover={popover} label="More" sheetName={page ? PAGE_NAMES[page] : 'More'} icon={<Ellipsis size={16} />} wide={page !== 'main'}>
+    <Popover popover={popover} label="More" sheetName={page ? PAGE_NAMES[page] : 'More'} icon={<Ellipsis size={16} />} wide>
       {page === 'main' && <MoreRows choose={() => {
         document.querySelector<HTMLButtonElement>('button[aria-label="More"]')?.focus()
         choose({ id: useDiagrams.getState().id, model: useDiagram.getState().model })
@@ -183,7 +183,6 @@ function MoreRows({ ask, choose }: { ask: () => void; choose: () => void }) {
                   <a className="more__row" href="?mcp=1#setup" target="_blank" rel="noreferrer">
                     <span className="more__text">
                       <span className="menu__label">Connect your AI assistant ↗</span>
-                      <span className="menu__hint">Set up a local project or remote MCP server</span>
                     </span>
                   </a>
                 </li>
@@ -191,7 +190,6 @@ function MoreRows({ ask, choose }: { ask: () => void; choose: () => void }) {
                   <button type="button" className="more__row" aria-haspopup="dialog" onClick={choose}>
                     <span className="more__text">
                       <span className="menu__label">{CHOOSE}…</span>
-                      <span className="menu__hint">Preview selected details for your assistant</span>
                     </span>
                   </button>
                 </li>
