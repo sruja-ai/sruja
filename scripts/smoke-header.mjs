@@ -79,7 +79,7 @@ async function checkOneLibraryOpener(browser, url, query, at) {
 /** The bar on a desktop is one row that names a system once and its diagram whole, and the Tidy dialog can be left by a button. */
 export async function checkHeader(browser, url) {
   let saved = ''
-  for (const width of [1440, 1366, 1280, 1180, 980]) {
+  for (const width of [1600, 1440, 1366, 1280, 1180, 980]) {
     for (const [what, query] of [['a root', '?example=orders'], ['a root with a long name', ''], ['an inner diagram', '?example=payments-platform&d=pay-components']]) {
       const at = `${width}px, ${what}`
       const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce' })

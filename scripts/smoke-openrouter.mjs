@@ -128,7 +128,7 @@ try {
     await open()
     await button('Connect OpenRouter').waitFor()
     await page.keyboard.press('Escape')
-    if (width < 1100) await button('More').click()
+    if (width < 1600) await button('More').click()
     await page.getByRole('button', { name: /^Ask AI/ }).click()
     const panel = page.getByRole('dialog', { name: 'Architecture assistant' })
     await panel.getByRole('combobox', { name: 'Model' }).selectOption('openai/gpt-5.3-codex')

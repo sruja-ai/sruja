@@ -12,7 +12,7 @@ import { signedInAs, useAccount } from '../state/account.ts'
 import { openExample } from '../state/examples.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
-import { useNoRoomForPanels, usePhoneWindow } from '../state/layout.ts'
+import { useNoRoomForPanels, usePhoneWindow, useRoomForAssistant } from '../state/layout.ts'
 import { usePublishOffer } from '../state/publishOffer.ts'
 import { teamOriginOf } from '../state/teamOrigin.ts'
 import { useUi } from '../state/ui.ts'
@@ -43,7 +43,7 @@ const PAGE_NAMES = { 'file-links': 'Choose links for a copy', main: 'More', chal
 export function MoreMenu() {
   const [choosing, choose] = useState<import('./selectedContext.ts').Snapshot | null>(null)
   const [chat, setChat] = useState<'closed' | 'visible' | 'minimized'>('closed')
-  const narrow = useNoRoomForPanels()
+  const narrow = !useRoomForAssistant()
   const overview = useUi(state => state.overview)
   const showChat = () => { setPage(null); setChat('visible') }
   const leaveChat = (end: boolean) => {

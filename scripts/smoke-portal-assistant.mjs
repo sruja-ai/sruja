@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 const browser = await chromium.launch()
 try {
-  for (const width of [1440, 390]) {
+  for (const width of [1600, 1440, 390]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } })
     const posts = []
     const errors = []
@@ -35,7 +35,7 @@ try {
     const button = name => page.getByRole('button', { name, exact: true })
     const panel = page.getByRole('dialog', { name: 'Architecture assistant' })
     const open = async label => {
-      if (width < 1100) await button('More').click()
+      if (width < 1600) await button('More').click()
       await page.getByRole('button', { name: new RegExp('^' + label) }).click()
       await panel.waitFor()
     }
