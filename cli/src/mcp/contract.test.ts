@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { changeInput, hostedInput } from '../../../src/io/hostedDraft.ts'
 import { nodeRegistry } from '../packs.ts'
 import { allowedRoots } from './paths.ts'
 import { handleMessage } from './server.ts'
@@ -45,6 +46,15 @@ describe('the contract a client discovers over MCP', () => {
 
   afterAll(async () => {
     await rm(dir, { recursive: true, force: true })
+  })
+
+  it('explains queue-to-consumer arrows for local and hosted proposals', () => {
+    const local = TOOLS.find(tool => tool.name === 'draw_diagram')!.inputSchema
+    const direction = expect.stringMatching(/takes.*from is the queue and to is the consumer/)
+    for (const schema of [local, hostedInput]) {
+      expect(schema).toMatchObject({ properties: { connections: { description: direction } } })
+    }
+    expect(changeInput).toMatchObject({ properties: { addConnections: { description: direction } } })
   })
 
   it('puts no schema combination at the root of an input, which the Claude API refuses, and with it every tool of the server', () => {

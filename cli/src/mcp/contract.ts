@@ -1,4 +1,4 @@
-import { draftChecks } from '../../../src/io/hostedDraft.ts'
+import { draftChecks, messageFlow } from '../../../src/io/hostedDraft.ts'
 import { INTERACTIONS } from '../../../src/model/connections.ts'
 import type { SchemaObject } from 'ajv/dist/2020.js'
 import { buildModelSchema } from '../../../src/model/schema.ts'
@@ -74,6 +74,7 @@ export const drawInput = object({
     minItems: 1, maxItems: 80,
   },
   connections: {
+    description: messageFlow,
     ...list(object({
       from: blockId, to: blockId, source: sourceRef, label: filledText, interaction: { enum: INTERACTIONS.map(item => item.value) },
     }, ['from', 'to'])),

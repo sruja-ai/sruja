@@ -16,6 +16,7 @@ export type DraftCheck = {
   suggestion?: string
 }
 
+export const messageFlow = 'Follow message flow. For sends, from is the producer and to is the queue. For takes, from is the queue and to is the consumer, even when the consumer polls. Example: queue → worker means the worker takes messages from the queue.'
 const interaction = { type: 'string', enum: interactions }
 export const draftChecks = {
   type: 'array', maxItems: 3,
@@ -33,7 +34,7 @@ export const hostedInput = object({
   blocks: { type: 'array', minItems: 1, maxItems: 40, items: object({
     id, name: words(80), type: { type: 'string', enum: kinds }, source, docsUrl: reference, schemaUrl: reference,
   }, ['id', 'name', 'type']) },
-  connections: { type: 'array', maxItems: 80, items: object({
+  connections: { type: 'array', description: messageFlow, maxItems: 80, items: object({
     from: id, to: id, label: words(80), interaction, source,
   }, ['from', 'to']) },
 }, ['title', 'proposal', 'blocks', 'connections'])
@@ -94,7 +95,7 @@ export const changeInput = object({
   sources: { type: 'array', maxItems: 5, items: source },
   questions: { type: 'array', maxItems: 5, items: words(180) },
   addBlocks: { type: 'array', maxItems: 20, items: object({ id, name: words(80), type: { type: 'string', enum: kinds } }, ['id', 'name', 'type']) },
-  addConnections: { type: 'array', maxItems: 40, items: object({
+  addConnections: { type: 'array', description: messageFlow, maxItems: 40, items: object({
     id, from: words(200), to: words(200), label: words(80), interaction,
   }, ['id', 'from', 'to', 'interaction']) },
   removeConnections: { type: 'array', maxItems: 20, items: words(200) },
