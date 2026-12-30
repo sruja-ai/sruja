@@ -1,12 +1,19 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { overlapsOf } from '../model/overlaps.ts'
 import { moveBlocks } from '../model/ops.ts'
 import { core } from '../packs/core/manifest.ts'
 import { runRules } from '../rules/engine.ts'
+import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
+import { openExampleLink } from '../state/examples.ts'
+import { createInitialState, useDiagram } from '../state/store.ts'
+import { useUi } from '../state/ui.ts'
+import { useUndoStorage } from '../state/undoKeeper.ts'
 import { drawingIds, drawingText, titleOf } from './drawings.ts'
 import { REPORTING_REROUTE_EXAMPLE, exampleProposalFor, isReportingRerouteExample, loadReportingReroute, reportingRerouteProposal } from './exampleProposal.ts'
 import { findingChanges } from './findingChanges.ts'
 import { allItems, checkedDraft, draftRevision, handoffProposal } from './proposedChange.ts'
+import { UNTITLED_DIAGRAM } from './storage.ts'
+import type { StorageLike } from './storage.ts'
 
 const packs = [core]
 
@@ -66,5 +73,36 @@ describe('the Reporting reroute example and its proposal', () => {
     expect(await exampleProposalFor(moveBlocks(example, [{ id: 'svc-payments', x: 10, y: 10 }]))).toBeNull()
     expect(await isReportingRerouteExample(example)).toBe(true)
     expect(await isReportingRerouteExample(moveBlocks(example, [{ id: 'svc-payments', x: 10, y: 10 }]))).toBe(false)
+  })
+})
+
+/*
+ * The offer rests on `sameDiagram`, a comparison of the serialized models, key order included. So
+ * the model the app holds after it opens the example from a link, through the stores and their
+ * readers, must still be the example as it ships, or the one offline entry is never offered.
+ */
+function memoryStorage(): StorageLike {
+  const entries = new Map<string, string>()
+  return { getItem: (key) => entries.get(key) ?? null, setItem: (key, value) => void entries.set(key, value), removeItem: (key) => void entries.delete(key) }
+}
+
+describe('the example as the app opens it from a link', () => {
+  beforeEach(() => {
+    useDiagram.setState(createInitialState(), true)
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagramStorage(memoryStorage())
+    useUndoStorage(memoryStorage())
+    useUi.setState({ toasts: [], presenting: null, saved: 'idle' })
+  })
+
+  it('is the shipped example whole, so the example proposal is offered on it', async () => {
+    // A blank diagram that was never named, so the example opens in place of it, as `?example=reporting-reroute` does.
+    useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
+    expect(await openExampleLink({ id: REPORTING_REROUTE_EXAMPLE, present: false })).toBe('in place')
+
+    const live = useDiagram.getState().model
+    expect(live.nodes.map(node => node.id)).toEqual(['svc-orders', 'svc-payments', 'db-payments', 'svc-reporting'])
+    expect(await isReportingRerouteExample(live)).toBe(true)
+    expect((await exampleProposalFor(live))?.baseRevision).toBe(await draftRevision(live))
   })
 })

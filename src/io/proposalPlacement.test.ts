@@ -67,6 +67,25 @@ describe('where a proposal places the blocks it adds', () => {
     expect(overlapsOf(placed)).toEqual([])
   })
 
+  it('a connection retargeted to the added block counts as the new path too, so the block lands between its two ends', () => {
+    // The same reroute written as an update: Reporting's read now ends at the queue, and only the queue → database connection is added.
+    const base: Model = {
+      ...model([node('svc-reporting', 'service'), node('db-payments', 'database')], [edge('svc-reporting', 'db-payments', { interaction: 'reads' }, 'e-reporting-reads')]),
+      layout: { 'svc-reporting': { x: 0, y: 0, w: 200, h: 64 }, 'db-payments': { x: 400, y: 0, w: 200, h: 64 } },
+    }
+    const next: Model = {
+      ...base,
+      nodes: [...base.nodes, node('q', 'queue')],
+      edges: [{ ...base.edges[0]!, to: 'q' }, edge('q', 'db-payments', { interaction: 'sends' }, 'e-to-db')],
+    }
+    const placed = placeAdditions(base, next)
+    // Centred between Reporting (0–200) and the database (400–600). With only the added connection to go by, the queue lands under the database, at its x.
+    expect(placed.layout.q!.x).toBeGreaterThan(0)
+    expect(placed.layout.q!.x).toBeLessThan(400)
+    expect(placed.layout['db-payments']).toEqual(base.layout['db-payments'])
+    expect(overlapsOf(placed)).toEqual([])
+  })
+
   it('an added block inside a group away from the origin lands inside it, in parent-relative coordinates', () => {
     const base = grouped(1, 320)
     const placed = placeAdditions(base, rerouted(base, { parent: 'g' }))
