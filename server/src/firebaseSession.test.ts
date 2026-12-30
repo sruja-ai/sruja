@@ -135,6 +135,33 @@ describe('the Firebase check of a session bearer token', () => {
     expect(said).not.toHaveProperty('needsSession')
   })
 
+  // Firebase keeps the first verified address on a user when another Google account is linked, so the token alone cannot
+  // say whose address it is.
+  it.each([
+    ['the address Google confirmed for the linked account', { personalGoogle: true, personalGoogleSub: 'now-sub', googleEmail: 'ana@home.example' }, 'ana@home.example', true],
+    ['the token address where the session was recorded before addresses were kept', { hd: 'work.example', hdSub: 'now-sub' }, 'ana@work.example', true],
+    ['nothing when Google confirmed no address', { personalGoogle: true, personalGoogleSub: 'now-sub', googleEmail: '' }, undefined, false],
+    ['nothing when the session was confirmed for another Google account', { hd: 'work.example', hdSub: 'work-sub', googleEmail: 'ana@work.example' }, undefined, false],
+    ['nothing when no Google account was ever confirmed', {}, undefined, false],
+  ])('trusts %s', async (_case, claims, email, emailVerified) => {
+    auth.verifyIdToken.mockResolvedValue({
+      uid: 'user-1', auth_time: 1760000000, email: 'ana@work.example', email_verified: true, ...claims,
+      firebase: { sign_in_provider: 'google.com', identities: { 'google.com': ['now-sub'] } },
+    })
+
+    expect(await sessionDeps('client-id').verifyFirebase('bearer')).toMatchObject({ uid: 'user-1', email, emailVerified })
+  })
+
+  it('reads the address of a user, so that the notice of an added sign-in has somewhere to go', async () => {
+    auth.getUser.mockResolvedValue({ email: 'ana@mail.example', emailVerified: true, providerData: [{ providerId: 'google.com', uid: 'google-sub-1' }], customClaims: {} })
+    expect(await sessionDeps('client-id').findUser('user-1')).toMatchObject({ email: 'ana@mail.example', emailVerified: true })
+  })
+
+  it.each([[true, 'ana@mail.example'], [false, undefined]])('gives the address of a Google ID token only when Google verified it (%s)', async (email_verified, email) => {
+    client.verifyIdToken.mockResolvedValue({ getPayload: () => ({ sub: 'google-sub-1', email: 'ana@mail.example', email_verified }) })
+    expect((await sessionDeps('client-id').verifyGoogle('token'))?.email).toBe(email)
+  })
+
   it('answers with nothing when the account is gone or the token is not good', async () => {
     auth.verifyIdToken.mockRejectedValue(new Error('disabled'))
 

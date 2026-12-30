@@ -11,7 +11,7 @@ import { scrollMessageIntoView } from './scrollMessageIntoView.ts'
 import { SignInButtons } from './SignInButtons.tsx'
 import { keepSignInRefusal } from './signInRefusal.ts'
 import { useSignOut } from './useSignOut.ts'
-import type { MyShare, Watching } from '../io/share.ts'
+import type { MyShare, Refusal, Watching } from '../io/share.ts'
 import { useOwnLinks } from '../state/ownLinks.ts'
 import { useUi } from '../state/ui.ts'
 
@@ -119,6 +119,8 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
   const [who, setWho] = useState<SignedIn | null>(() => firebaseAuth().current())
   const [reviewing, setReviewing] = useState(false)
   const [rows, setRows] = useState<MyShare[]>([])
+  // Why the links could not be read. An empty list alone would say that nobody can open anything.
+  const [linksRefusal, setLinksRefusal] = useState<Refusal | null>(null)
   // The team links this person watches, with why the list said nothing, where it said nothing.
   const [watching, setWatching] = useState<Watching[]>([])
   const [watchSaid, setWatchSaid] = useState<string | null>(null)
@@ -140,6 +142,7 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
           setAccountTrouble(null)
           // The lists belong to the sign-in that ended, here or in another tab.
           setRows([])
+          setLinksRefusal(null)
           setWatching([])
           setWatchSaid(null)
         }
@@ -159,9 +162,10 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
   const showLinks = useCallback((read: Awaited<ReturnType<typeof readLinks>>) => {
     if (!read || read.owner !== ownerOf(firebaseAuth().current())) return
     setRows(read.mine?.ok ? read.mine.value : [])
+    setLinksRefusal(read.mine && !read.mine.ok ? read.mine.reason : null)
     useOwnLinks.getState().keepOwnLinks(read.owner, read.mine?.ok ? read.mine.value : null)
     setWatching(read.watched?.ok ? read.watched.value : [])
-    setWatchSaid(read.watched && !read.watched.ok ? shareRefusalReason(read.watched.reason, 'open') : null)
+    setWatchSaid(!read.watched || read.watched.ok ? null : read.watched.reason === 'word' ? 'Sign in again to see the links you watch.' : shareRefusalReason(read.watched.reason, 'open'))
   }, [])
 
   useEffect(() => {
@@ -261,7 +265,16 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
           <AccessReview key={owner} owner={owner} settings={settings} />
         </Suspense>}
       </>}
-      {rows.length === 0 ? (
+      {linksRefusal === 'word' ? (
+        <p className="share__note is-warning" role="status">
+          Your sign-in is too old to show your links.{' '}
+          <button type="button" className="text-button" disabled={trying} onClick={() => void tryAgain()}>
+            {trying ? 'Signing in…' : 'Sign in again'}
+          </button>
+        </p>
+      ) : linksRefusal !== null ? (
+        <p className="share__note is-warning" role="status">Your links could not be loaded. Close this and open it again in a moment.</p>
+      ) : rows.length === 0 ? (
         <p className="share__note">No links yet.</p>
       ) : (
         <LinkRows rows={rows} onOpen={onOpen} onSettings={settings} onStop={(one) => void stop(one)} />

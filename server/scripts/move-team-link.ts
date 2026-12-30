@@ -3,7 +3,7 @@ import { getAuth } from 'firebase-admin/auth'
 import { Firestore } from '@google-cloud/firestore'
 import { moveByOperator } from '../src/accessRules.ts'
 import { firestoreShareDb } from '../src/firestoreShareDb.ts'
-import { moveCode } from '../src/moveCode.ts'
+import { isConfirmedIn, moveCode } from '../src/moveCode.ts'
 import { shareRecords } from '../src/shareRecords.ts'
 
 /*
@@ -25,7 +25,7 @@ async function moveLink(linkId: string, address: string, confirmed: string | und
   const user = await getAuth().getUserByEmail(address)
   // The Workspace is on the account from its last sign-in, never taken from the address.
   if (!user.emailVerified) throw new Error('Google has not verified the address of this account.')
-  if (user.disabled || user.customClaims?.hd !== link.teamDomain) throw new Error(`This account is disabled, or has not signed in from ${link.teamDomain}.`)
+  if (user.disabled || !isConfirmedIn(link.teamDomain, user)) throw new Error(`This account is disabled, or has not signed in from ${link.teamDomain} with the Google account it has now.`)
   if (user.uid === link.ownerUid) throw new Error('This person already owns the link.')
   const code = moveCode(link, user.uid)
   if (confirmed === undefined) return `Would move the link to ${address} in ${link.teamDomain}. To do it, run it again with --confirm ${code}`
