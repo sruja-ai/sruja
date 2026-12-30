@@ -2,6 +2,10 @@ import { describe, expect, it, vi } from 'vitest'
 import { VERSION_HEADER } from '../../../src/io/shareProtocol.ts'
 import { TEAM_SESSION_MS } from '../routes/reader.ts'
 import { digest, editor, ownerGrant } from './oauth.ts'
+import { architectureTool } from './architecture.ts'
+import { changeTool } from './changes.ts'
+import { drawTool } from './drafts.ts'
+import { readTool } from './endpoint.ts'
 import { diagram, form, issuer, link, proposal, redeem, resource, signed, start, client, verifier, world } from '../../test/mcpWorld.ts'
 
 describe('one diagram per browser grant', () => {
@@ -187,7 +191,7 @@ describe('one diagram per browser grant', () => {
     advance(1001)
     expect((await choices()).status).toBe(401)
     env.UPLOADS = { limit: async ({ key }) => ({ success: key.startsWith('mcp:revoke:') }) }
-    expect((await call('/mcp')).status).toBe(429)
+    expect((await call('/mcp/choices', undefined, signed)).status).toBe(429)
     expect((await call('/mcp/revoke', {}, signed)).status).toBe(401)
   })
 })
@@ -561,10 +565,36 @@ it.each([{ ownershipEpoch: 2 }, { listingId: 'new-listing' }])('ignores preserve
   expect((await w.call(diagramPath, undefined, bob)).status).toBe(404)
 })
 
-it('keeps pending code exchange available when registration is rate limited', async () => {
+// Claude's hosted apps reach the service from addresses shared by all of their users.
+it('lets a client connect when others have used up the limit for its address', async () => {
   const w = world()
   const { exchange } = await w.pending()
-  w.env.UPLOADS = { limit: async ({ key }) => ({ success: key.startsWith('mcp:token:') }) }
-  expect((await w.register(client)).status).toBe(429)
-  expect((await exchange()).status).toBe(200)
+  w.env.UPLOADS = { limit: async ({ key }) => ({ success: !key.includes('192.0.2.1') }) }
+  expect((await w.call('/mcp', {})).status).toBe(401)
+  expect((await w.register(client)).status).toBe(201)
+  const { access_token } = (await exchange()).body
+  expect((await w.read(access_token)).status).toBe(200)
+})
+
+it('limits tool calls for each account and refuses them when the limiter fails', async () => {
+  const w = world()
+  const connect = async (who: string) => {
+    const { request } = await w.begin()
+    const { redirect } = (await w.call('/mcp/approve', { request, drafts: true }, { ...signed, Authorization: 'Bearer ' + who })).body
+    return (await redeem(w, request, redirect)).body.access_token as string
+  }
+  const [alice, bob] = [await connect('alice'), await connect('bob')]
+  w.env.UPLOADS = { limit: async ({ key }) => ({ success: key !== 'mcp:tools:alice' }) }
+  const refused = await w.read(alice, 'tools/list')
+  expect([refused.status, refused.headers.get('Retry-After')]).toEqual([429, '60'])
+  expect((await w.read(bob, 'tools/list')).status).toBe(200)
+  w.env.UPLOADS = { limit: async () => ({ success: false }) }
+  expect((await w.read(bob, 'tools/list')).status).toBe(429)
+  expect((await w.read('x'.repeat(43), 'tools/list')).status).toBe(401)
+})
+
+it('gives every tool a title and says whether it only reads', () => {
+  for (const tool of [readTool, architectureTool, drawTool, changeTool]) {
+    expect(tool).toMatchObject({ title: expect.stringMatching(/\S/), annotations: { readOnlyHint: expect.any(Boolean), destructiveHint: false } })
+  }
 })
