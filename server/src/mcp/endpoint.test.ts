@@ -301,6 +301,32 @@ describe('private hosted proposals', () => {
     expect((await w.read(token, 'tools/call', params)).status).toBe(401)
   })
 
+  it('cannot report an expired handoff while a concurrent code exchange succeeds', async () => {
+    const w = world()
+    const { request } = await w.begin()
+    const origin = { Origin: editor }
+    w.env.TURNSTILE_SECRET_KEY = 'test'
+    w.env.TURNSTILE_SITE_KEY = 'test'
+    w.env.UPLOADS = { limit: async () => ({ success: true }) }
+    const verify = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({
+      success: true, hostname: new URL(editor).hostname, action: 'mcp_temporary',
+    }))
+    try {
+      const { key, redirect } = (await w.call('/mcp/temporary', { request, proof: 'test' }, origin)).body
+      const gate = w.db.holdCommitsOf('mcp/grants/waiting/temporary-' + digest(digest(key)))
+      const exchange = redeem(w, request, redirect)
+      try {
+        await vi.waitFor(() => expect(gate.asked).toBe(1))
+        w.advance(60001)
+        const status = w.call('/mcp/temporary/status', { key }, origin)
+        await vi.waitFor(() => expect(gate.asked).toBe(2))
+        gate.release()
+        const [token, check] = await Promise.all([exchange, status])
+        expect([[200, 'connected'], [400, 'expired']]).toContainEqual([token.status, check.body.status])
+      } finally { gate.release() }
+    } finally { verify.mockRestore() }
+  })
+
   it('requires Turnstile on the editor host and enforces one browser, expiry, quota and early revocation', async () => {
     const w = world()
     const { request } = await w.begin()
