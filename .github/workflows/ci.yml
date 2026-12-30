@@ -470,10 +470,10 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    environment: release-please
     permissions:
-      contents: write
-      pull-requests: write
       actions: write # Start release-cli.yml on the new tag.
+      id-token: write # Exchange GitHub Actions OIDC token for the Release Please App token.
     steps:
       # Release Please reads the branch from GitHub, not from this run's commit, so a newer merge
       # could be released by an older run whose checks did not cover it. Release only while the
@@ -488,10 +488,23 @@ jobs:
             echo "::notice::main moved to $tip; this run leaves the release to the newer one"
             echo "current=false" >> "$GITHUB_OUTPUT"
           fi
+      # Mint a short-lived App token via OIDC (no stored private key) so Release Please PRs
+      # trigger pull_request checks without hitting the GITHUB_TOKEN approval gate.
+      - id: app-token
+        if: steps.tip.outputs.current == 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.RELEASE_PLEASE_APP_CLIENT_ID }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
       - id: release
         uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         if: steps.tip.outputs.current == 'true'
-      # A release made with the workflow token does not trigger other workflows, so start this one by name.
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+      # Keep release-cli.yml dispatch explicit on the workflow token so the App stays scoped
+      # to contents and pull requests only.
       - name: Build and sign the CLI package for the new release
         if: steps.release.outputs.release_created == 'true'
         env:
