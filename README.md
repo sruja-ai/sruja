@@ -16,7 +16,7 @@
 
 **Draw your system, spot design risks, and review changes with your team.**
 
-[Try Sruja in your browser](https://app.sruja.ai) · [Getting started](#getting-started) · [CLI and MCP](docs/cli.md) · [Try the hosted connector](docs/remote-mcp.md) · [Draft from a local repository](docs/architecture-proposals.md) · [Review skill](docs/cli.md#install-the-optional-review-skill) · [Documentation](docs/README.md) · [Contributing](#contributing) · [Slack](#contributing)
+[Try Sruja in your browser](https://app.sruja.ai) · [Getting started](#getting-started) · [CLI and MCP](docs/cli.md) · [Try the hosted connector](docs/remote-mcp.md) · [Coding agents](docs/coding-agents.md) · [Draft from a local repository](docs/architecture-proposals.md) · [Review skill](docs/cli.md#install-the-optional-review-skill) · [Documentation](docs/README.md) · [Contributing](#contributing) · [Slack](#contributing)
 
 ![Sruja highlights the Orders to Payments connection. Changing Retries from 2 to 0 clears the stacked retries question.](docs/images/review-demo.gif)
 
@@ -116,6 +116,7 @@ The same review the browser makes can run on diagram files without a browser. Th
 
 | To | Read |
 | --- | --- |
+| Connect Codex, Claude, OpenCode, Ollama, Cursor, VS Code Copilot, or Gemini CLI | [Coding agents](docs/coding-agents.md) |
 | Check an AI-generated diagram before importing it | [Review an AI draft](docs/ai-import.md) |
 | Follow a retry problem from the editor through `diff --gate` and MCP | [Retry walkthrough](docs/retry-walkthrough.md) |
 | Write a policy as data, and keep its control source, owner, evidence and decisions | [Policies](docs/policies.md) |

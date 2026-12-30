@@ -1,6 +1,6 @@
 # Draw in Sruja from Claude or Codex
 
-Connect to [Sruja’s hosted MCP service](https://app.sruja.ai/?mcp=1) without installing Sruja. Use a **temporary session** to try a new design without an email address. Sign in for longer-lived private drafts or to work from an approved diagram. Your AI client controls which source files it can inspect.
+Connect to [Sruja’s hosted MCP service](https://app.sruja.ai/?mcp=1) without installing Sruja. Use a **temporary session** to try a new design without an email address. Sign in for longer-lived private drafts or to work from an approved diagram. Your AI client controls which source files it can inspect. For setup snippets covering OpenCode 2, Ollama, Cursor, VS Code Copilot, Gemini CLI, self-hosted HTTPS servers, and the local CLI, see [Connect coding agents to Sruja](coding-agents.md).
 
 ## Start without a connector
 
