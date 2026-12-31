@@ -10,7 +10,7 @@ import { emptyHistory, sameDiagram } from '../state/history.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { applyDraft } from './applyDraft.ts'
-import { acceptGroup, addressedDecisions, couldNotRun, declineGroup, flowsOverRemoved, ghostIds, groupDeclined, hasContent, leftOutPacks, rowTarget, selectedItems, targetTitle, withoutGhosts } from './proposedChange.ts'
+import { acceptGroup, addressedDecisions, couldNotRun, declineGroup, flowsOverRemoved, ghostIds, groupDeclined, hasContent, leftOutPacks, rowTarget, selectedItems, targetTitle, unresolvedDecisionLines, withoutGhosts } from './proposedChange.ts'
 
 const packs = [core]
 // The suggestion type can only say `unknown` for a patch's operations; these are the array they are written as.
@@ -128,6 +128,10 @@ describe('the proposal panel helpers', () => {
     const changes = findingChanges(base, plan.build(new Set(structural)), packs)
     const noDbAccess: Model = { ...base, edges: [] }
     expect(addressedDecisions(base, changes, noDbAccess, packs)).toEqual([])
+    expect(unresolvedDecisionLines(noDbAccess, packs)).toEqual([
+      'unresolved decision check: decision d1 · No connection reaches straight into the database, so there is nothing to check yet.',
+    ])
+    expect(unresolvedDecisionLines(plan.build(new Set(structural)), packs)).toEqual([])
   })
 
   it('addressedDecisions leaves out a finding whose decision the drawing does not hold', () => {

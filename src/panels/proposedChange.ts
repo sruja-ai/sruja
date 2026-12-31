@@ -1,12 +1,14 @@
 import { PROPOSED } from '../canvas/previewDelta.ts'
 import type { PreviewDelta } from '../canvas/previewDelta.ts'
 import type { FindingChanges } from '../io/findingChanges.ts'
+import { unresolvedLine } from '../io/decisionBindingSentences.ts'
 import { allItems, openDecisionIds, type ProposedChange } from '../io/proposedChange.ts'
 import { stepsOf } from '../model/flows.ts'
 import { isRecord } from '../model/guards.ts'
 import type { Decision, Flow, Model } from '../model/types.ts'
 import { packRegistry } from '../packs/appRegistry.ts'
 import type { PackManifest } from '../packs/types.ts'
+import { decisionCheckOf } from '../rules/decisionCheck.ts'
 import { blockName } from '../rules/decisionBindingWords.ts'
 import type { Finding } from '../rules/types.ts'
 import type { Selection } from '../state/uiSelection.ts'
@@ -52,6 +54,11 @@ export function acceptGroup(accepted: Set<number>, rejected: Set<number>, plan: 
 export function groupDeclined(plan: ProposedChange, selected: ReadonlySet<number>): boolean {
   const grouped = plan.items.flatMap((item, at) => (item.group === undefined ? [] : [at]))
   return grouped.length > 0 && grouped.every((at) => !selected.has(at))
+}
+
+/** Unresolved bound-decision checks on `draft`, rendered with the review's existing wording so removals that leave nothing to check stay visible. */
+export function unresolvedDecisionLines(draft: Model, packs: readonly PackManifest[]): string[] {
+  return decisionCheckOf(draft, '', packs).unresolved.map(unresolvedLine)
 }
 
 /** Each settled finding that was a violated invariant speaking for a bound decision, with that decision from the model. Excludes decisions left unresolved or violated in `draft` when provided. */

@@ -98,16 +98,46 @@ describe('structural groups', () => {
     const rerouteOnly = new Set(plan.items.flatMap((item, index) => (item.group === rerouteGroup ? [index] : [])))
     expect(plan.build(rerouteOnly).edges.map((e) => e.id)).toContain('e-payments-writes')
   })
-  it('keeps a reroute through an existing queue in one group', async () => {
+  it('keeps a reroute through an existing queue in one group whether written as remove+add or retarget+add', async () => {
     const withQueue = { ...base, nodes: [...base.nodes, { ...node('q', 'queue'), name: 'Payment events' }] }
-    const patch = {
+    const removeAndAdd = {
       patchVersion: 1,
       operations: reroutePatch.operations.filter((op) => !(op.op === 'add' && op.target === 'block')),
     }
-    const plan = await handoffProposal(withQueue, { baseRevision: await draftRevision(withQueue), proposal: patch })
-    const groups = plan.items.map((item) => item.group).filter((g): g is string => g !== undefined)
-    expect(groups).toHaveLength(3)
-    expect(new Set(groups).size).toBe(1)
+    const retargetAndAdd = {
+      patchVersion: 1,
+      operations: [
+        { op: 'update', target: 'connection', id: 'svc-reporting->db-payments', changes: { from: 'q', to: 'svc-reporting', props: { interaction: 'takes' } } },
+        { op: 'add', target: 'connection', value: edge('svc-payments', 'q', { interaction: 'sends', retries: 2 }, 'svc-payments->q') },
+      ],
+    }
+    const planA = await handoffProposal(withQueue, { baseRevision: await draftRevision(withQueue), proposal: removeAndAdd })
+    const planB = await handoffProposal(withQueue, { baseRevision: await draftRevision(withQueue), proposal: retargetAndAdd })
+    const groupsA = planA.items.map((item) => item.group).filter((g): g is string => g !== undefined)
+    const groupsB = planB.items.map((item) => item.group).filter((g): g is string => g !== undefined)
+    expect(groupsA).toHaveLength(3)
+    expect(new Set(groupsA).size).toBe(1)
+    expect(groupsB).toHaveLength(3)
+    expect(new Set(groupsB).size).toBe(1)
+  })
+  it('keeps an unrelated Reporting -> Orders addition separate from the reroute', async () => {
+    const withOrders = { ...base, nodes: [...base.nodes, node('svc-orders', 'service')] }
+    const patch = {
+      patchVersion: 1,
+      operations: [
+        ...reroutePatch.operations,
+        { op: 'add', target: 'connection', value: edge('svc-reporting', 'svc-orders', { interaction: 'call' }, 'e-reporting-orders') },
+      ],
+    }
+    const plan = await handoffProposal(withOrders, { baseRevision: await draftRevision(withOrders), proposal: patch })
+    const queueIndex = plan.items.findIndex((item) => item.label.includes('Payment events'))
+    const extraIndex = plan.items.findIndex((item) => item.detail.includes('e-reporting-orders'))
+    expect(queueIndex).toBeGreaterThanOrEqual(0)
+    expect(extraIndex).toBeGreaterThanOrEqual(0)
+    const rerouteGroup = plan.items[queueIndex]!.group
+    expect(rerouteGroup).toBeDefined()
+    expect(plan.items.filter((item) => item.group === rerouteGroup)).toHaveLength(4)
+    expect(plan.items[extraIndex]!.group).not.toBe(rerouteGroup)
   })
   it('keeps both endpoint updates of a single retargeted connection in one group', async () => {
     const four = model(

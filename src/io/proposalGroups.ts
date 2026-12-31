@@ -43,17 +43,90 @@ function changedBlockId(operation: Record<string, unknown>): string | null {
   return typeof id === 'string' ? id : null
 }
 
+/** Normalized connection effect: a removed route and/or an added leg, so a retarget and remove+add behave identically. */
+type AddedLeg = { index: number; from: string; to: string }
+type RemovedLeg = { index: number; edgeId: string; from: string; to: string }
+
+function normalizeConnections(base: Model, operations: readonly Record<string, unknown>[], structural: readonly boolean[]) {
+  const added: AddedLeg[] = []
+  const removed: RemovedLeg[] = []
+  // Merge multiple `from`/`to` updates on the same connection id so a two-endpoint retarget yields its single final route.
+  const retargets = new Map<string, { indices: number[]; from?: string; to?: string }>()
+  for (let index = 0; index < operations.length; index++) {
+    if (!structural[index]) continue
+    const op = operations[index]!
+    if (op.target !== 'connection') continue
+    if (op.op === 'add' && isRecord(op.value) && typeof op.value.from === 'string' && typeof op.value.to === 'string') {
+      added.push({ index, from: op.value.from, to: op.value.to })
+    } else if (op.op === 'remove' && typeof op.id === 'string') {
+      const existing = base.edges.find((edge) => edge.id === op.id)
+      if (existing) removed.push({ index, edgeId: existing.id, from: existing.from, to: existing.to })
+    } else if (op.op === 'update' && typeof op.id === 'string' && isRecord(op.changes)) {
+      const entry = retargets.get(op.id) ?? { indices: [] }
+      entry.indices.push(index)
+      if (typeof op.changes.from === 'string') entry.from = op.changes.from
+      if (typeof op.changes.to === 'string') entry.to = op.changes.to
+      retargets.set(op.id, entry)
+    }
+  }
+  for (const [edgeId, entry] of retargets) {
+    const existing = base.edges.find((edge) => edge.id === edgeId)
+    if (!existing) continue
+    removed.push({ index: entry.indices[0]!, edgeId, from: existing.from, to: existing.to })
+    added.push({ index: entry.indices[0]!, from: entry.from ?? existing.from, to: entry.to ?? existing.to })
+  }
+  return { added, removed, retargets }
+}
+
+/** Added legs lying on any directed path from `start` to `end` without leaving `end` or re-entering `start`. */
+function legsBetween(added: readonly AddedLeg[], start: string, end: string): AddedLeg[] {
+  if (start === end) return []
+  const forwardAdj = new Map<string, AddedLeg[]>()
+  const reverseAdj = new Map<string, AddedLeg[]>()
+  for (const leg of added) {
+    const out = forwardAdj.get(leg.from) ?? []
+    out.push(leg)
+    forwardAdj.set(leg.from, out)
+    const inn = reverseAdj.get(leg.to) ?? []
+    inn.push(leg)
+    reverseAdj.set(leg.to, inn)
+  }
+  const forward = new Set<string>([start])
+  const queue = [start]
+  while (queue.length > 0) {
+    const current = queue.pop()!
+    if (current === end) continue
+    for (const leg of forwardAdj.get(current) ?? []) {
+      if (leg.to === start || forward.has(leg.to)) continue
+      forward.add(leg.to)
+      queue.push(leg.to)
+    }
+  }
+  if (!forward.has(end)) return []
+  const backward = new Set<string>([end])
+  queue.push(end)
+  while (queue.length > 0) {
+    const current = queue.pop()!
+    if (current === start) continue
+    for (const leg of reverseAdj.get(current) ?? []) {
+      if (leg.from === end || backward.has(leg.from)) continue
+      backward.add(leg.from)
+      queue.push(leg.from)
+    }
+  }
+  return added.filter((leg) => forward.has(leg.from) && backward.has(leg.to))
+}
+
 /**
- * Groups structural operations by explicit dependencies rather than inferred topology:
+ * Groups structural operations by explicit dependencies, normalizing added and retargeted connections into the same
+ * `{ removed, added }` representation so equivalent patches behave identically:
  * 1. An added or removed block groups with connection operations that reference that changed block.
  * 2. Multiple `from`/`to` updates on the same connection id stay in one group so a retarget cannot split.
- * 3. Added connections chained head-to-tail (`a.to === b.from`) form one added-path component, whether the
- *    intermediate block (such as an existing queue) is new or already in the diagram.
- * 4. A removed connection joins an added-path component only when that path explicitly replaces it: either
- *    both endpoints of the removed connection appear in the path, or the removed connection violates a bound
- *    decision in `base` and the path connects the permitted service and violating caller.
- * Unrelated removals (including a permitted write to the same database or a call sharing a hub service)
- * stay in their own separate group.
+ * 3. A removed route (from `remove` or from the old side of a retarget) groups with the added/retargeted legs that lie
+ *    on a directed replacement path between its endpoints (`from ⇝ to`) or, when it violates a bound decision in `base`,
+ *    between the permitted service and violating caller (`serviceId ⇝ callerId`).
+ * Unrelated additions (such as an extra `Reporting → Orders` leg extending past the destination) and unrelated removals
+ * (such as the permitted database write or a call sharing a hub service) stay in their own separate groups.
  */
 export function withStructuralGroup(plan: ProposedChange): ProposedChange {
   const parent = plan.operations.map((_, index) => index)
@@ -76,25 +149,15 @@ export function withStructuralGroup(plan: ProposedChange): ProposedChange {
   }
   const structural = plan.operations.map((operation) => isStructural(operation))
   const firstByChangedBlock = new Map<string, number>()
-  const firstRetargetByEdge = new Map<string, number>()
-  const addedEdges: { index: number; from: string; to: string }[] = []
 
-  // Step 1: seed from added/removed blocks, keep both sides of a single connection retarget together, and collect added connections.
+  // Step 1: seed from added/removed blocks.
   for (let index = 0; index < plan.operations.length; index++) {
     if (!structural[index]) continue
-    const op = plan.operations[index]!
-    const blockId = changedBlockId(op)
-    if (blockId !== null) {
-      const first = firstByChangedBlock.get(blockId)
-      if (first === undefined) firstByChangedBlock.set(blockId, index)
-      else union(first, index)
-    } else if (op.op === 'update' && op.target === 'connection' && typeof op.id === 'string') {
-      const first = firstRetargetByEdge.get(op.id)
-      if (first === undefined) firstRetargetByEdge.set(op.id, index)
-      else union(first, index)
-    } else if (op.op === 'add' && op.target === 'connection' && isRecord(op.value) && typeof op.value.from === 'string' && typeof op.value.to === 'string') {
-      addedEdges.push({ index, from: op.value.from, to: op.value.to })
-    }
+    const blockId = changedBlockId(plan.operations[index]!)
+    if (blockId === null) continue
+    const first = firstByChangedBlock.get(blockId)
+    if (first === undefined) firstByChangedBlock.set(blockId, index)
+    else union(first, index)
   }
 
   // Step 2: attach connection operations that reference any added or removed block.
@@ -108,51 +171,20 @@ export function withStructuralGroup(plan: ProposedChange): ProposedChange {
     }
   }
 
-  // Step 3: chain added connections head-to-tail so a reroute through an existing queue stays one path.
-  const addedFrom = new Map<string, number[]>()
-  const addedTo = new Map<string, number[]>()
-  for (const edge of addedEdges) {
-    const outList = addedFrom.get(edge.from) ?? []
-    outList.push(edge.index)
-    addedFrom.set(edge.from, outList)
-    const inList = addedTo.get(edge.to) ?? []
-    inList.push(edge.index)
-    addedTo.set(edge.to, inList)
-  }
-  for (const [nodeId, incoming] of addedTo) {
-    const outgoing = addedFrom.get(nodeId)
-    if (!outgoing) continue
-    for (const inIndex of incoming) {
-      for (const outIndex of outgoing) union(inIndex, outIndex)
-    }
+  // Step 3: normalize added/retargeted/removed connections and keep both sides of each retarget together.
+  const { added, removed, retargets } = normalizeConnections(plan.base, plan.operations, structural)
+  for (const entry of retargets.values()) {
+    for (let at = 1; at < entry.indices.length; at++) union(entry.indices[0]!, entry.indices[at]!)
   }
 
-  // Snapshot the blocks of each added-path component before attaching removed connections.
-  const pathBlocks = new Map<number, Set<string>>()
-  for (const edge of addedEdges) {
-    const root = find(edge.index)
-    const blocks = pathBlocks.get(root) ?? new Set<string>()
-    blocks.add(edge.from)
-    blocks.add(edge.to)
-    pathBlocks.set(root, blocks)
-  }
-
-  // Step 4: attach a removed connection only when an added path directly bypasses it or replaces its bound decision violation.
+  // Step 4: attach each removed route to the normalized legs on its directed replacement path.
   const violationsByEdge = new Map(decisionCheckOf(plan.base).violations.map((v) => [v.edgeId, v]))
-  for (let index = 0; index < plan.operations.length; index++) {
-    const op = plan.operations[index]!
-    if (!structural[index] || op.op !== 'remove' || op.target !== 'connection') continue
-    const existing = plan.base.edges.find((edge) => edge.id === op.id)
-    if (!existing) continue
-    const violation = violationsByEdge.get(existing.id)
-    for (const [root, blocks] of pathBlocks) {
-      const bypassesDirect = blocks.has(existing.from) && blocks.has(existing.to)
-      const replacesViolation = violation !== undefined && blocks.has(violation.serviceId) && blocks.has(violation.callerId)
-      if (bypassesDirect || replacesViolation) {
-        union(root, index)
-        break
-      }
-    }
+  for (const leg of removed) {
+    const violation = violationsByEdge.get(leg.edgeId)
+    const replacement = violation !== undefined
+      ? legsBetween(added, violation.serviceId, violation.callerId)
+      : legsBetween(added, leg.from, leg.to)
+    for (const next of replacement) union(leg.index, next.index)
   }
 
   const items = plan.items.map((item, index) => (structural[index] ? { ...item, group: `structural-${find(index)}` } : item))

@@ -18,7 +18,7 @@ import { blockingLabel, severityLabel } from '../rules/severity.ts'
 import { findingKey, type Finding } from '../rules/types.ts'
 import { applyDraft } from './applyDraft.ts'
 import { browserRevision } from './browserReview.ts'
-import { acceptGroup, addressedDecisions, couldNotRun, declineGroup, flowsOverRemoved, ghostIds, groupDeclined, hasContent, leftOutPacks, rowTarget, selectedItems, targetTitle, withoutGhosts, type RowTarget } from './proposedChange.ts'
+import { acceptGroup, addressedDecisions, couldNotRun, declineGroup, flowsOverRemoved, ghostIds, groupDeclined, hasContent, leftOutPacks, rowTarget, selectedItems, targetTitle, unresolvedDecisionLines, withoutGhosts, type RowTarget } from './proposedChange.ts'
 import { ScopedEditRequest } from './ProposedChangeRequest.tsx'
 import './proposedChange.css'
 
@@ -285,6 +285,7 @@ export function ProposalReview({ plan, packs, recheck, onApplied, onEdit, onDisc
   const risk = review?.impact
   const assumptions = [...selected].filter(i => plan.items[i]?.unverified)
   const notRun = review && risk ? couldNotRun(risk.unverified, leftOutPacks(review.draft)) : null
+  const unresolvedDecisions = review ? unresolvedDecisionLines(review.draft, packs) : []
   const tradeoff = plan.reason !== undefined || (review?.changes.added.length ?? 0) > 0
   return (
     <section className="proposal" aria-label="Proposed change" ref={host}>
@@ -325,6 +326,10 @@ export function ProposalReview({ plan, packs, recheck, onApplied, onEdit, onDisc
           <ul className="proposal__list">{assumptions.map(i => <li key={i}>{plan.items[i]!.label}</li>)}</ul>
         </div>}
         {notRun !== null && <p><strong>Could not run:</strong> {notRun}.</p>}
+        {unresolvedDecisions.length > 0 && <div className="proposal__part">
+          <h4>Could not check</h4>
+          <ul className="proposal__list">{unresolvedDecisions.map((line) => <li key={line}>{line}</li>)}</ul>
+        </div>}
         {!accepted.size && plan.items.some(item => item.optional) && <p>Possible renames and removals count only when selected.</p>}
         {!viewOnly && <button type="button" className="button" disabled={busy} onClick={() => void rest()}>Accept the rest</button>}
         {notice && <p role="status">{notice}</p>}
