@@ -195,7 +195,7 @@ describe('optional public drawing', () => {
 
   it.each([config, options(101), { ...options(), ASSISTANT_DRAWING_MODEL: '' }, options(0), options(10, 0), { ...options(), ASSISTANT_OPENAI_KEY: '' }])('requires a separate valid policy %#', async settings => {
     const { call, fetch } = setup(settings, route)
-    expect((await (await call()).json()).providers).toEqual([])
+    expect(await (await call()).json()).toEqual({ mode: 'temporary', enabled: false })
     expect((await call(drawing)).status).toBe(403)
     expect(fetch).not.toHaveBeenCalled()
   })
@@ -208,11 +208,12 @@ describe('optional public drawing', () => {
 
   it('requires a dedicated proof and a validated drawing before inference', async () => {
     const { call, fetch } = setup(options(), route)
-    expect(await (await call()).json()).toEqual({ mode: 'temporary', turnstile: 'site', providers: [{ id: 'openai' }] })
+    expect(await (await call()).json()).toEqual({ mode: 'temporary', turnstile: 'site', enabled: true })
     for (const bad of [{ approved: false }, { message: '' }, { message: 'x'.repeat(2001) },
       { previous: {} }, { model: 'another' }, { context: 'private' }, { provider: 'anthropic' }, { question: 'custom' }]) {
       expect((await call({ ...drawing, ...bad })).status).toBe(400)
     }
+    expect((await call({ ...drawing, proof: undefined })).status).toBe(403)
     expect((await call(drawing, team)).status).toBe(403)
     expect((await call(drawing, { Origin: 'https://other.example.org' })).status).toBe(403)
     expect(fetch).not.toHaveBeenCalled()

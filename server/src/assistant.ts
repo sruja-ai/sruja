@@ -124,7 +124,7 @@ export function assistant(db: ShareDb, config: NodeJS.ProcessEnv): NonNullable<E
     const workspace = request.headers.has('Authorization')
     if (drawing && workspace) return reply(403, allowed)
     const mode = workspace ? 'workspace' : 'temporary'
-    const disabled = () => request.method === 'GET' ? reply(200, allowed, { mode, providers: [] }) : reply(403, allowed)
+    const disabled = () => request.method === 'GET' ? reply(200, allowed, drawing ? { mode, enabled: false } : { mode, providers: [] }) : reply(403, allowed)
     if (!settings || !hashKey || !env.UPLOADS) return disabled()
     const from = env.clientAddress(request)
     if (!isIP(from)) return reply(403, allowed)
@@ -143,13 +143,13 @@ export function assistant(db: ShareDb, config: NodeJS.ProcessEnv): NonNullable<E
       } else if (!env.TURNSTILE_SITE_KEY || !env.TURNSTILE_SECRET_KEY) return disabled()
       if (!budget) return disabled()
       if (request.method === 'GET') return reply(200, allowed, {
-        mode, providers: budget.providers.map(({ id, model }) => drawing ? { id } : { id, model }),
+        mode, ...(drawing ? { enabled: true } : { providers: budget.providers.map(({ id, model }) => ({ id, model })) }),
         ...(!workspace && { turnstile: env.TURNSTILE_SITE_KEY }),
       })
 
       const body = await jsonOf(request, drawing ? 80000 : 120_000)
       const { proof } = body
-      const target = budget.providers.find(p => p.id === (drawing ? 'openai' : body.provider))
+      const target = drawing ? budget.providers[0] : budget.providers.find(p => p.id === body.provider)
       if (!target) return reply(400, allowed)
       let input: Input
       if (drawing) {

@@ -1,3 +1,4 @@
+import { ArrowRight, ArrowUp, ListOrdered, Mail, MessageSquare, Minus, ShoppingBag } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { HostedDraft } from '../io/hostedDraft.ts'
 import { useUi } from '../state/ui.ts'
@@ -8,7 +9,6 @@ import { Preview } from '../mcp/DraftPreview.tsx'
 import { example } from '../mcp/example.ts'
 import { PersonCheck } from '../panels/PersonCheck.tsx'
 import { draw, drawingContext, drawingSite } from './drawingRequest.ts'
-import { localFlow } from './localFlow.ts'
 import '../mcp/access.css'
 import './drawing.css'
 
@@ -34,7 +34,8 @@ export function DrawingChat({ visible }: { visible: boolean }) {
     if (!panel || !visible) return
     if (narrow) panel.showModal()
     else panel.show()
-    if (!narrow) panel.querySelector('textarea')?.focus()
+    if (narrow) panel.querySelector<HTMLElement>('strong')?.focus()
+    else panel.querySelector('textarea')?.focus()
     return () => panel.close()
   }, [visible, narrow])
   return <dialog ref={dialog} className="drawing-chat" aria-label="Drawing chat"
@@ -43,8 +44,8 @@ export function DrawingChat({ visible }: { visible: boolean }) {
       event.stopPropagation()
       if (event.key === 'Escape') { event.preventDefault(); leave(false) }
     }}>
-    <header><strong>Drawing chat</strong>
-      <button type="button" className="drawing-link" onClick={() => leave(false)}>Minimize</button>
+    <header><MessageSquare size={16} aria-hidden="true" /><strong tabIndex={-1}>Sruja chat</strong>
+      <button type="button" className="drawing-link" aria-label="Minimize" title="Minimize" onClick={() => leave(false)}><Minus size={18} /></button>
       <button type="button" className="drawing-link" onClick={() => leave(true)}>End chat</button>
     </header>
     <Conversation key={signedInAs(account)?.uid ?? 'guest'} />
@@ -140,24 +141,22 @@ function Conversation() {
 
   return <div className="drawing-body">
     <div className="drawing-history">
-      {!previous && <>
-        {!sample && (site === '' ? <>
-          <h2>What should we draw?</h2>
-          <p role="status">The drawing assistant is unavailable here. Connect blocks with arrows to draw locally.</p>
-          {!message && <button className="button" onClick={() => {
-            setMessage('Web → Orders API → Postgres')
-            field.current?.focus()
-          }}>Try a flow</button>}{' '}
-        </> : <>
-          <h2>What are you building?</h2>
-          <p>Describe your system for a diagram and a risk to check. Your canvas stays private.</p>
-        </>)}
-        {site && !sample && !message && <button type="button" className="button" onClick={() => {
-            setMessage('Draw a store, orders API and Stripe. Check payment retries.')
-            field.current?.focus()
-          }}>Try a store prompt</button>}{' '}
-        <button type="button" className="drawing-link" disabled={pending} onClick={() => setSample(!sample)}>{sample ? 'Hide sample' : 'Preview a sample'}</button>
-      </>}
+      {!previous && !sample && <div className="drawing-welcome">
+        <h2>What are you building?</h2>
+        <p>{site === '' ? 'Explore how an order becomes an email receipt and where retries can go wrong.' : 'Describe your system to draft a diagram and find a risk to check.'}</p>
+        <button type="button" className="drawing-example" disabled={pending} onClick={() => setSample(true)}>
+          <span aria-hidden="true">
+            <span><ShoppingBag size={18} />Orders</span><ArrowRight size={16} />
+            <span><ListOrdered size={18} />Queue</span><ArrowRight size={16} />
+            <span><Mail size={18} />Worker</span>
+          </span>
+          Preview a sample
+        </button>
+        {site && !message && <button type="button" className="drawing-link" onClick={() => {
+          setMessage('Draw a store, orders API and Stripe. Check payment retries.')
+          field.current?.focus()
+        }}>Try a store prompt</button>}
+      </div>}
       {turns.length > 1 && <details><summary>Earlier turns ({turns.length - 1})</summary>
           {turns.slice(0, -1).map(({ message, draft }, i) => <div key={i}><p className="drawing-message">{message}</p><p>{draft.proposal}</p></div>)}
         </details>}
@@ -167,7 +166,7 @@ function Conversation() {
           {turns.length > 1 && <button type="button" className="drawing-link" disabled={pending} onClick={() => { setMessage(''); revise([]) }}>Start over</button>}
         </>}
       {(previous || sample) && <div className="drawing-preview mcp-page" tabIndex={-1} ref={preview}>
-        {!previous && <strong>Sample · No AI request</strong>}
+        {!previous && <button className="drawing-link" disabled={pending} onClick={() => setSample(false)}>Hide sample</button>}
         {!previous && site && <button className="button" disabled={pending} onClick={() => revise([{ message: 'Start with the receipts sample.', draft: example }])}>Use this sample</button>}
         <Preview inChat key={JSON.stringify(previous ?? example)} draft={previous ?? example} open={draft => {
           if (active.current) stop()
@@ -178,37 +177,33 @@ function Conversation() {
     </div>
     <section className="drawing-compose">
         {site === undefined && <p role="status">Checking assistant availability…</p>}
-          <textarea ref={field} id="draw-message" aria-label={previous ? 'What would you change?' : 'What should we draw?'} autoComplete="off" maxLength={2000} rows={2} disabled={pending}
+        <div className="drawing-input">
+          <textarea ref={field} id="draw-message" aria-label={previous ? 'What would you change?' : 'What should we draw?'}
+            autoComplete="off" maxLength={2000} rows={2} disabled={pending}
             value={message} onChange={event => setMessage(event.target.value)}
-            placeholder={site === '' ? (previous ? 'Add a flow, e.g. Orders API → Queue' : 'Web → Orders API → Postgres') : previous ? 'What would you change?' : 'A store calls an orders API backed by PostgreSQL.'} />
+            placeholder={previous ? 'What would you change?' : 'Describe your system…'} />
           {site === '' ? <>
-            <small>Local mode · Nothing is sent</small>
-            <div ref={actions}>
-              <button className="button button--primary" disabled={!message.trim()} onClick={() => {
-                const draft = localFlow(message, previous)
-                if (!draft) {
-                  setError('Use arrows to add a new connection, like API → Database. Keep the diagram to 16 blocks.')
-                  return
-                }
-                revise([...turns.slice(-5), { message, draft }])
-                setMessage('')
-              }}>{previous ? 'Add flow' : 'Draw flow'}</button>
-              {!previous && <button className="drawing-link" onClick={() => { leave(false); useUi.getState().setDescribing(true) }}>Draw from an outline</button>}
-              {error && <p role="alert">{error}</p>}
+            <div className="drawing-send">
+              <small role="status">Chat offline · Nothing is sent</small>
+              <button className="button" aria-label="Send message" disabled><ArrowUp size={18} /></button>
             </div>
           </> : site && <>
-          <small>Sending shares your message{previous ? ' and the current draft' : ''} with OpenAI. Omit secrets and personal data. Everyone shares 100 messages per day.</small>
-          {previous && <details><summary>Review draft before sending</summary><pre>{JSON.stringify(drawingContext(previous), null, 2)}</pre></details>}
-          <div ref={actions}>
-            {pending ? <><p role="status">Drawing your proposal…</p><button className="button" onClick={stop}>Stop</button></>
-            : verify ? <>
-              <PersonCheck site={site} action="drawing" onProof={setProof} askAgain={0} />
-              <button className="button button--primary" disabled={!proof || !message.trim()} onClick={() => void submit()}>Send message</button>
-              {' '}<button className="button" onClick={resetProof}>Cancel</button>
-            </> : <button className="button button--primary" disabled={!message.trim()} onClick={() => setVerify(true)}>Verify with Cloudflare</button>}
-            {error && <p role="alert">{error} Your diagram is unchanged.</p>}
-          </div>
-        </>}
+            <small>Sending shares your message{previous ? ' and this draft' : ''} with an external AI service. Omit secrets and personal data.</small>
+            {previous && <details><summary>Review draft before sending</summary><pre>{JSON.stringify(drawingContext(previous), null, 2)}</pre></details>}
+            <div ref={actions} className="drawing-actions">
+              {pending ? <><p role="status">Drawing your proposal…</p><button className="button" onClick={stop}>Stop</button></>
+              : verify ? <>
+                <PersonCheck site={site} action="drawing" onProof={setProof} askAgain={0} />
+                <button className="button button--primary" disabled={!proof || !message.trim()} onClick={() => void submit()}>Send message</button>
+                {' '}<button className="button" onClick={resetProof}>Cancel</button>
+              </> : <div className="drawing-send">
+                <small>Shared limit of 100 messages a day</small>
+                <button className="button button--primary" disabled={!message.trim()} onClick={() => setVerify(true)}>Verify you’re human</button>
+              </div>}
+              {error && <p role="alert">{error} Your diagram is unchanged.</p>}
+            </div>
+          </>}
+        </div>
     </section>
   </div>
 }

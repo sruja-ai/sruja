@@ -32,7 +32,7 @@ try {
       if (request.method() === 'OPTIONS') return route.fulfill({ headers })
       if (offline && request.method() === 'GET') return route.fulfill({ headers, status: 503 })
       if (request.method() === 'GET') return route.fulfill({ headers, json: {
-        mode: 'temporary', providers: [{ id: 'openai' }], turnstile: 'site',
+        mode: 'temporary', enabled: true, turnstile: 'site',
       } })
       calls.push(request.postDataJSON())
       if (calls.length > 2) return route.fulfill({ headers, status: 429 })
@@ -41,7 +41,10 @@ try {
     await page.addInitScript(() => {
       window.turnstile = {
         render(_, options) {
-          if (options.action === 'drawing') options.callback('test-proof')
+          if (options.action === 'drawing') {
+            window.expireProof = options['expired-callback']
+            options.callback('test-proof')
+          }
           return 'widget'
         },
         remove() {},
@@ -66,11 +69,20 @@ try {
       const canvas = await page.locator('.app__canvas').boundingBox()
       assert(canvas.width > 0 && canvas.x + canvas.width <= right.x + 1)
     }
-    await visibleAction('Verify with Cloudflare')
+    await visibleAction('Verify you’re human')
+    assert.doesNotMatch(await panel.innerText(), /openai|cloudflare|gpt/i)
+    await click('Preview a sample')
+    await heading('Order receipts').waitFor()
+    await click('Hide sample')
+    assert.equal(calls.length, 0)
     await click('Try a store prompt')
     assert.equal(await panel.getByText('Try a store prompt').count(), 0)
-    await click('Verify with Cloudflare')
+    await click('Verify you’re human')
     await visibleAction('Send message')
+    await page.evaluate(() => window.expireProof())
+    await panel.locator('button:disabled', { hasText: 'Send message' }).waitFor()
+    await click('Cancel')
+    await click('Verify you’re human')
     assert.equal(calls.length, 0)
     await click('Send message')
     await heading('Payments').waitFor()
@@ -80,13 +92,13 @@ try {
     await page.click('#drawing-toggle')
     await heading('Payments').waitFor()
     await page.fill('#draw-message', 'Add a queue')
-    await click('Verify with Cloudflare')
+    await click('Verify you’re human')
     await click('Send message')
     await heading('Queued payments').waitFor()
     assert.deepEqual(calls[1].previous.blocks, draft.blocks)
     assert.deepEqual(calls[1].previous.questions, draft.questions)
     await page.fill('#draw-message', 'Add a cache')
-    await click('Verify with Cloudflare')
+    await click('Verify you’re human')
     await click('Send message')
     await panel.getByRole('alert').waitFor()
     assert(await heading('Queued payments').isVisible())
@@ -99,15 +111,14 @@ try {
       offline = true
       if (width === 390) await page.goto(origin + '/?draw=1')
       else await page.click('#drawing-toggle')
-      await visibleAction('Draw flow')
-      await panel.getByRole('textbox').fill('Web -> API -> Database')
-      await click('Draw flow')
-      await heading('Web flow').waitFor()
-      await panel.getByRole('textbox').fill('API → Queue')
-      await click('Add flow')
-      await panel.getByRole('img', { name: /Database, Queue/ }).waitFor()
-      await click('Open in Sruja')
-      await panel.waitFor({ state: 'hidden' })
+      await visibleAction('Send message')
+      const box = panel.getByRole('textbox')
+      await box.fill('Draw a store with a payments API')
+      assert(await panel.getByRole('button', { name: 'Send message' }).isDisabled())
+      await click('Minimize')
+      await page.click('#drawing-toggle')
+      assert.equal(await box.inputValue(), 'Draw a store with a payments API')
+      assert.equal(await panel.getByRole('img').count(), 0)
       assert.equal(calls.length, 3)
     }
     assert.deepEqual(errors, [])

@@ -25,18 +25,52 @@ dialog.drawing-chat {
   overflow-wrap: anywhere;
 
   &[open] { display: flex; flex-direction: column; }
-  header { display: flex; align-items: center; gap: 6px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
-  header strong { flex: 1; font-size: 16px; }
+  header { display: flex; align-items: center; gap: 8px; padding: 8px 12px 8px 18px; border-bottom: 1px solid var(--line); }
+  header strong { outline: none; flex: 1; font-size: 14px; }
   .drawing-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
   .drawing-history, .drawing-compose { overflow-y: auto; overscroll-behavior: contain; padding: 16px; }
   .drawing-history { flex: 1; }
-  .drawing-compose { border-top: 1px solid var(--line); max-height: 60%; padding: 12px 16px; }
+  .drawing-history:has(.drawing-welcome) { display: flex; }
+  .drawing-welcome { width: 100%; max-width: 320px; margin: auto; text-align: center; }
+  .drawing-welcome p { color: var(--ink-700); text-wrap: balance; }
+  .drawing-example {
+    display: grid;
+    gap: 12px;
+    justify-items: center;
+    width: 100%;
+    padding: 14px 0 10px;
+    border: 0;
+    border-radius: 12px;
+    color: var(--accent-strong);
+    background: transparent;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .drawing-example:hover { background: var(--canvas); }
+  .drawing-example > span { display: flex; gap: 6px; align-items: center; color: var(--ink-500); }
+  .drawing-example span span {
+    display: grid;
+    justify-items: center;
+    gap: 5px;
+    padding: 10px 0;
+    width: 68px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    box-shadow: var(--shadow-s);
+    background: var(--panel);
+    color: var(--ink-900);
+    font-size: 12px;
+  }
+  .drawing-example span span svg { color: var(--accent-strong); }
+  .drawing-example:hover span span { border-color: var(--accent); }
+  .drawing-compose { max-height: 65%; padding: 10px 14px max(14px, env(safe-area-inset-bottom)); }
   .drawing-message { padding: 10px 14px; margin-left: 10%; border-radius: 14px; background: var(--accent-soft); white-space: pre-wrap; }
   h2 { font-size: 20px; margin: 0 0 8px; line-height: 1.2; }
   p { margin: 10px 0; }
   .drawing-preview { padding: 0; height: auto; overflow: visible; font-size: inherit; }
   .drawing-preview:focus { outline: none; }
-  .drawing-preview > strong { display: block; margin-top: 16px; }
+
   .drawing-link {
     padding: 0 8px;
     min-height: 34px;
@@ -50,8 +84,32 @@ dialog.drawing-chat {
   .drawing-link:disabled { opacity: .55; cursor: default; }
   header .drawing-link { font-size: 13px; }
   .drawing-history > .drawing-link { color: var(--accent-strong); }
-  textarea { display: block; padding: 8px 10px; border-radius: 12px; background: var(--canvas); border: 1px solid var(--line-strong); width: 100%; resize: vertical; font-size: 16px; }
-  .drawing-history > .button { margin-bottom: 6px; }
+  .drawing-input {
+    padding: 10px 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: 14px;
+    box-shadow: var(--shadow-s);
+  }
+  .drawing-input:has(textarea:focus) { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  textarea {
+    display: block;
+    padding: 2px;
+    background: transparent;
+    border: 0;
+    color: inherit;
+    width: 100%;
+    resize: none;
+    font-size: 16px;
+    field-sizing: content;
+    min-height: 3em;
+    max-height: 8em;
+  }
+  textarea:focus { outline: none; }
+  textarea::placeholder { color: var(--ink-500); }
+  .drawing-send { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .drawing-send .button { flex-shrink: 0; padding-inline: 8px; }
+  .drawing-send small { margin: 0; text-wrap: balance; }
+  header .drawing-link { display: inline-flex; align-items: center; }
   .button { white-space: normal; }
   small { display: block; color: var(--ink-700); margin-block: 8px; }
   details { margin-block: 8px; }
@@ -66,6 +124,12 @@ dialog.drawing-chat {
   @media (width < 900px) and (width >= 680px) and (height < 540px) {
     .drawing-body { flex-direction: row; }
     .drawing-compose { width: 46%; max-height: none; border-top: none; border-left: 1px solid var(--line); }
+  }
+  @media (height < 640px) {
+    .drawing-welcome p { margin: 4px 0; }
+    .drawing-example { padding-block: 4px; gap: 5px; }
+    .drawing-example span span { padding: 4px 0; }
+    .drawing-history { padding: 10px; }
   }
   @media (width < 360px) {
     header, .drawing-compose { padding: 8px; }

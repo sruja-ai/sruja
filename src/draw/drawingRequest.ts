@@ -23,8 +23,7 @@ async function request(signal: AbortSignal, input?: Message) {
 
 export async function drawingSite(signal: AbortSignal): Promise<string> {
   const data = await request(signal)
-  const provider = data?.providers?.[0]
-  if (data?.mode !== 'temporary' || provider?.id !== 'openai' ||
+  if (data?.mode !== 'temporary' || data?.enabled !== true ||
     typeof data.turnstile !== 'string' || !data.turnstile) throw new Error('unavailable')
   return data.turnstile
 }

@@ -16,7 +16,7 @@ afterEach(() => {
 
 it('discovers the assistant without sending data, then creates a proposal without prior context', async () => {
   const fetch = vi.fn().mockResolvedValueOnce(Response.json({
-    mode: 'temporary', turnstile: 'site', providers: [{ id: 'openai' }],
+    mode: 'temporary', turnstile: 'site', enabled: true,
   })).mockResolvedValueOnce(answer())
   vi.stubGlobal('fetch', fetch)
   expect(await drawingSite(signal)).toBe('site')
@@ -50,7 +50,7 @@ it('does not send with absent proof, cancellation or no service', async () => {
   expect(fetch).not.toHaveBeenCalled()
 })
 
-it('rejects other providers, invalid drafts, links and incomplete responses without retries', async () => {
+it('rejects missing enablement, invalid drafts, links and incomplete responses without retries', async () => {
   const fetch = vi.fn().mockResolvedValueOnce(Response.json({ mode: 'temporary', providers: [{ id: 'other' }], turnstile: 'test' }))
     .mockResolvedValueOnce(Response.json({ answer: 'Not JSON' }))
     .mockResolvedValueOnce(Response.json({ answer: JSON.stringify({ ...example, blocks: example.blocks.map(b => ({ ...b, source: 'untrusted' })) }) }))
