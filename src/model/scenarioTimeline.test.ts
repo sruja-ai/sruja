@@ -143,6 +143,42 @@ describe('the home frame of a step', () => {
     expect(frame.caption).toContain('near')
   })
 
+  it('plays the nested parts of a parallel group, and counts the parts of another diagram among them', () => {
+    const step: Step = {
+      id: 's5',
+      type: 'message',
+      edge: 'a->b',
+      nodes: ['a', 'b'],
+      caption: 'root',
+      parallel: [
+        {
+          id: 's5a',
+          type: 'process',
+          nodes: ['c'],
+          caption: 'leaf',
+          parallel: [{ id: 's5a1', type: 'message', edge: 'b->c', nodes: ['b', 'c'], caption: 'inner' }],
+        },
+        {
+          id: 's5b',
+          type: 'note',
+          diagram: 'other',
+          caption: 'far',
+          parallel: [{ id: 's5b1', type: 'note', diagram: 'other', caption: 'far inner' }],
+        },
+      ],
+    }
+    const { frame, elsewhere } = homeFrameOf(diagram(), 'home', step, 0)
+
+    expect(frame.lit).toEqual(new Set(['a', 'b', 'c']))
+    expect(frame.travelling).toEqual([
+      { edge: 'a->b', back: false, kind: 'call' },
+      { edge: 'b->c', back: false, kind: 'call' },
+    ])
+    expect(frame.caption).toBe('root\nleaf\ninner\nfar\nfar inner')
+    expect(elsewhere).toBe(2)
+    expect(frame.whole).toBe(false)
+  })
+
   it('shows the whole diagram for a step with no local part, read as words alone', () => {
     const step: Step = { id: 's3', type: 'note', diagram: 'other', caption: 'far' }
     const { frame, elsewhere } = homeFrameOf(diagram(), 'home', step, 2)
@@ -192,6 +228,15 @@ describe('the timeline of a flow', () => {
     expect(timeline.steps).toHaveLength(3)
     expect(timeline.trimmed).toEqual({ kept: 3, total: 5 })
     expect(timeline.totalMs).toBe(9000)
+  })
+
+  it('caps the clip at the cap when no step fits, the final hold alone not withstanding', () => {
+    // A 500 ms cap with a 3000 ms step and a 1000 ms hold: no step fits, so the clip is the hold capped at 500.
+    const timeline = timelineOf(m(), 'home', fiveFlow, { floorMs: 3000, maxMs: 500, finalHoldMs: 1000 })
+
+    expect(timeline.steps).toEqual([])
+    expect(timeline.trimmed).toEqual({ kept: 0, total: 5 })
+    expect(timeline.totalMs).toBe(500)
   })
 
   it('holds an empty flow for the final hold alone', () => {
