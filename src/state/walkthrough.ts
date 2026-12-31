@@ -48,7 +48,8 @@ export const useWalkthrough = create<WalkthroughState>()((set) => ({
   reach: (stage) =>
     set((state) => {
       if (state.at === null) return state
-      const at = Math.max(state.at, WALKTHROUGH_STAGES.indexOf(stage))
+      // Remember the last instruction. Completion depends on the current timeout, which Undo can remove.
+      const at = Math.max(state.at, WALKTHROUGH_STAGES.indexOf(stage === 'done' ? 'timeout' : stage))
       // A step already reached says nothing new, so the store is left as it was.
       return at === state.at ? state : { at }
     }),
