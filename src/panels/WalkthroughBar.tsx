@@ -6,6 +6,7 @@ import { useLandscapeReview } from '../state/layout.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { useEditingLocked, useViewOnlyChrome } from '../state/editingLock.ts'
 import { useWalkthrough } from '../state/walkthrough.ts'
 import { IconButton } from './IconButton.tsx'
 import { putTheWalkthroughAway, startOwnDiagramAfterWalkthrough, startWalkthrough } from './walkthroughOffer.ts'
@@ -93,7 +94,8 @@ export function WalkthroughBar() {
 function QuickReview() {
   const edge = useDiagram(state => state.model.edges.find(e => e.id === 'save-edit' && e.from === 'session' && e.to === 'log'))
   const missing = useDiagram(state => state.findings.some(f => f.targetId === 'save-edit' && f.ruleId === 'core-no-timeout'))
-  const viewOnly = useUi(state => state.viewOnly)
+  const locked = useEditingLocked()
+  const viewOnly = useViewOnlyChrome()
   const done = !missing && Number(edge?.props.timeoutMs) > 0
   if (!edge || (!missing && !done)) return null
   return (
@@ -108,7 +110,7 @@ function QuickReview() {
           <button className="button button--primary" type="button" onClick={() => void startOwnDiagramAfterWalkthrough()}>Start my own diagram</button>
         ) : viewOnly ? (
           <button className="button button--primary" type="button" onClick={() => useUi.getState().toggleViewOnly()}>Enable editing</button>
-        ) : (
+        ) : locked ? null : (
           <button className="button button--primary" type="button" onClick={() => useDiagram.getState().updateEdge(edge.id, { props: { timeoutMs: 1500 } })}>Set a 1.5 s timeout</button>
         )}
         <IconButton label="Close the example tip" onClick={() => useWalkthrough.getState().end()}>

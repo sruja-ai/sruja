@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { AskClientInfo, AskTurn } from '../io/agentAsk.ts'
 import { ask, cancelAsk, closeAsk, openAsk, useAgentAsk } from '../state/agentAsk.ts'
 import { useAgentLink } from '../state/agentLink.ts'
@@ -6,7 +6,7 @@ import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { askScope } from '../io/askScope.ts'
-import { askedAbout, outcomeOf, WHAT_THE_CLIENT_RECEIVES } from './askedAbout.ts'
+import { askedAbout, outcomeOf, violatedAbout, WHAT_THE_CLIENT_RECEIVES } from './askedAbout.ts'
 import { Dialog } from './Dialog.tsx'
 import './agentLink.css'
 
@@ -40,6 +40,8 @@ function AgentAskDialog({ client, fileName, diagramId }: { client: AskClientInfo
   const model = useDiagram((state) => state.model)
   const selected = useUi((state) => state.selected)
   const [question, setQuestion] = useState('')
+  // A hook, so above the early returns. Read once per drawing and pick, not on each keystroke of the question: it asks the rule engine.
+  const scope = useMemo(() => askScope(model, selected), [model, selected])
 
   // The answer is never shown over another diagram: the person is offered the one it was asked of.
   if (diagramId === null || openId !== diagramId) {
@@ -90,7 +92,7 @@ function AgentAskDialog({ client, fileName, diagramId }: { client: AskClientInfo
   }
 
   const about = askedAbout(model, selected)
-  const { decisions, uncertain } = askScope(model, selected)
+  const { decisions, uncertain, violated } = scope
   return (
     <Dialog title={`Ask ${client.name}`} onClose={closeAsk}>
       <div className="agent-ask">
@@ -107,6 +109,10 @@ function AgentAskDialog({ client, fileName, diagramId }: { client: AskClientInfo
           <dd>{[...selected.nodes, ...selected.edges].join(', ') || 'None'}</dd>
           <dt>Decision</dt>
           <dd>{decisions.length > 0 ? decisions.map((decision) => `${decision.target} · ${decision.statement} (${decision.status}${decision.date ? `, ${decision.date}` : ''})`).join(' ') : 'No decision is recorded on the selection.'}</dd>
+          {violated.length > 0 && <>
+            <dt>Violates a decision</dt>
+            <dd>{violatedAbout(model, violated).join(' ')}</dd>
+          </>}
           <dt>Linked diagram</dt>
           <dd>{fileName}, with your unsaved changes</dd>
           <dt>{client.name} receives</dt>

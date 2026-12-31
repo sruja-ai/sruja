@@ -18,6 +18,7 @@ import { usePublishOffer } from '../state/publishOffer.ts'
 import { teamOriginOf } from '../state/teamOrigin.ts'
 import { useUi } from '../state/ui.ts'
 import type { MorePage } from '../state/ui.ts'
+import { useViewOnlyChrome } from '../state/editingLock.ts'
 import { choicesOf } from '../state/fileChoices.ts'
 import { AccountPage } from './AccountMenu.tsx'
 import { FileLinks } from './FileLinks.tsx'
@@ -47,7 +48,7 @@ export function MoreMenu() {
   const narrow = !useRoomForAssistant()
   const overview = useUi(state => state.overview)
   const drawing = useUi(state => state.drawingChat)
-  const viewOnly = useUi(state => state.viewOnly)
+  const viewOnly = useViewOnlyChrome()
   const showChat = () => {
     if (drawing === 'visible') useUi.setState({ drawingChat: 'minimized' })
     setPage(null)
@@ -152,7 +153,7 @@ function MoreRows({ ask, choose }: { ask: () => void; choose: () => void }) {
     account: !(hasNoAccountButton && sharingOn() && firebaseAuth().available) ? undefined
       : account.state === 'signed-out' ? { label: 'Sign in', hint: 'For team links, and your links on any device' }
         : { label: 'Account', hint: signedInAs(account)?.email ?? undefined },
-    viewOnly: useUi((state) => state.viewOnly),
+    viewOnly: useViewOnlyChrome(),
     overviewOpen: useUi((state) => state.overview),
     sharing: sharingOn(),
     publishOffer: usePublishOffer(openId),

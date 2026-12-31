@@ -7,7 +7,7 @@ import { parseIsoDate } from '../model/isoDate.ts'
 import type { Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { useResourceMatchConflicts } from '../state/resourceMatchConflicts.ts'
-import { useUi } from '../state/ui.ts'
+import { useEditingLocked, useViewOnlyChrome } from '../state/editingLock.ts'
 import { keepDialogFocus } from './keepDialogFocus.ts'
 import { compareBrowserResources, parseBrowserInventory, useResourceFile } from './compareResourcesFiles.ts'
 import { resourceEdits } from './compareResourcesEdits.ts'
@@ -18,7 +18,8 @@ import './compare-resources.css'
 export function CompareResources({ mine, packs, diagramId }: {
   mine: Model; packs: readonly PackManifest[]; diagramId: string | null
 }) {
-  const viewOnly = useUi((state) => state.viewOnly)
+  const locked = useEditingLocked()
+  const viewOnly = useViewOnlyChrome()
   const fileConflicts = useResourceMatchConflicts((state) => diagramId === null ? undefined : state.byDiagram[diagramId])
   const mapping = useResourceFile(parseResourceMapping)
   const inventory = useResourceFile(parseBrowserInventory)
@@ -29,7 +30,7 @@ export function CompareResources({ mine, packs, diagramId }: {
     ? compareBrowserResources(mine, packs, mappingData.value, inventoryData.value, fileConflicts)
     : null, [mappingData, inventoryData, mine, packs, fileConflicts])
   const report = current?.report
-  const edits = report && !viewOnly
+  const edits = report && !locked
     ? resourceEdits(diagramId, mine, packs, report, () => mapping.isCurrent() && inventory.isCurrent(), setMessage)
     : null
   const loadKey = `${mapping.file?.request ?? 0}:${inventory.file?.request ?? 0}`

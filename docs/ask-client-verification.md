@@ -22,6 +22,21 @@ The second turn reached `answered`. It recommended checking acknowledgements
 and using a stable message ID to deduplicate retries. The client required no
 interactive permission prompt in this run. No file was edited or published.
 
+## Disclosure shown before Send
+
+Before **Send**, the Ask dialog names what the client receives, including any violated decision
+binding on a picked connection:
+
+> Your question, the selected blocks and connections with their names, types, properties and notes,
+> the connections of a selected block, the names of the blocks they join, uncertainty labels,
+> applicable decisions, and, for a picked connection that contradicts a decision, the decision,
+> database, service, caller and connection ids. Investigation notes and sources are omitted from
+> the prompt.
+
+When a picked connection contradicts a bound decision, the dialog also shows a **Violates a
+decision** row naming the decision id, the one permitted caller and the picked connection before
+anything is sent.
+
 ## Limits
 
 The provider receives the question and the context in the prompt. A read-only

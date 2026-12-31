@@ -5,6 +5,7 @@ import type { DecisionCheck, UnresolvedCheck } from '../rules/decisionCheck.ts'
 import { unknownReasonSentence } from '../io/decisionBindingSentences.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { editingLocked } from '../state/editingLock.ts'
 import { viewDecisionOf } from './decisionCheckNavigation.ts'
 
 /*
@@ -31,7 +32,7 @@ export function DecisionCheckCoveragePart({
 }) {
   const model = useDiagram((state) => state.model)
   // While the diagram is only looked at, or presented, nothing here changes it; what is checked can still be read.
-  const canRemove = useUi((state) => !state.viewOnly && state.presenting === null)
+  const canRemove = useUi((state) => !editingLocked(state) && state.presenting === null)
   const [stopping, setStopping] = useState<string | null>(null)
   const view = onViewDecision ?? ((decisionId: string) => viewDecisionOf(model, decisionId))
   const remove = onRemoveRecord ?? ((at: number) => useDiagram.getState().removeBindingRecord(at))

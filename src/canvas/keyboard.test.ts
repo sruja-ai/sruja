@@ -112,13 +112,13 @@ describe('what a key does on the canvas', () => {
     })
 
     it('is asked of each key in the handler before any of them is read', () => {
-      expect(keys).toMatch(/if \(ui\.viewOnly && editsTheDiagram\(event\)\) return/)
+      expect(keys).toMatch(/if \(editingLocked\(ui\) && editsTheDiagram\(event\)\) return/)
       // A chord may copy, and may not cut, double or group.
-      expect(keys).toMatch(/key === 'x' && !viewOnly/)
-      expect(keys).toMatch(/key === 'd' && !viewOnly/)
-      expect(keys).toMatch(/key === 'g' && !viewOnly/)
+      expect(keys).toMatch(/key === 'x' && !locked/)
+      expect(keys).toMatch(/key === 'd' && !locked/)
+      expect(keys).toMatch(/key === 'g' && !locked/)
       // And nothing is pasted.
-      expect(keys).toMatch(/if \(useUi\.getState\(\)\.viewOnly\) return\n(?:\s*\/\/[^\n]*\n)*\s+let clipboard/)
+      expect(keys).toMatch(/if \(editingLocked\(useUi\.getState\(\)\)\) return\n(?:\s*\/\/[^\n]*\n)*\s+let clipboard/)
     })
   })
 

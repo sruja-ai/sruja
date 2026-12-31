@@ -1,7 +1,7 @@
 import { History, RotateCcw } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useT } from '../i18n/useT.ts'
-import { changedBetween } from '../io/proposal.ts'
+import { changedBetween } from '../io/proposalChange.ts'
 import {
   buildLocalRevisions,
   collectTimelineDecisions,
@@ -16,6 +16,7 @@ import { usePhoneWindow } from '../state/layout.ts'
 import { useDiagram } from '../state/store.ts'
 import { originOf } from '../state/teamLinks.ts'
 import { useUi } from '../state/ui.ts'
+import { useEditingLocked, useViewOnlyChrome } from '../state/editingLock.ts'
 import { Dialog } from './Dialog.tsx'
 import { loadTeamVersionList, loadTeamVersionSnapshots, openTeamRevision, returnFromTimeline, selectTimelineEndpoint } from './timelineActions.ts'
 import { buildRevisionDisplays, editRouteMessageKey, singleVersionHintKey } from './timelineDisplay.ts'
@@ -42,11 +43,13 @@ function TimelineContent() {
   const phone = usePhoneWindow()
   const openId = useDiagrams((state) => state.id)
   const history = useLocalVersions(openId)
-  const viewOnly = useUi(s => s.viewOnly)
+  const locked = useEditingLocked()
+  const viewOnly = useViewOnlyChrome()
   const overviewOpen = useUi(s => s.overview)
   const presenting = useUi(s => s.presenting !== null)
   const staleTab = useUi(s => s.staleTab !== null)
-  const editable = !viewOnly && !presenting && !staleTab
+  const baseEditable = !viewOnly && !presenting && !staleTab
+  const editable = !locked && !presenting && !staleTab
   const kept = useDiagramsKept()
   const model = useDiagram((state) => state.model)
   const packs = useDiagram(state => state.packs)
@@ -157,12 +160,13 @@ function TimelineContent() {
   // Review baselines are partial. Only local snapshots and exact matches from team versions are complete.
   const candidate = effectiveFromId === 'current' ? toRevision : effectiveToId === 'current' ? fromRevision : null
   const snapshot = (candidate?.teamVersion || candidate?.source === 'local') && comparison && !awayFromPresent ? modelOf(candidate) : null
+  const activeReview = candidate !== null && reviewId === candidate.id
   const hasProposalChanges = useMemo(() => {
-    if (!snapshot || !editable) return false
+    if (!snapshot || !baseEditable) return false
     const changed = changedBetween(model, snapshot)
     return changed.blocksAdded.length > 0 || changed.blocksRemoved.length > 0 || changed.blocksChanged.length > 0 ||
       changed.connectionsAdded.length > 0 || changed.connectionsRemoved.length > 0 || changed.connectionsChanged.length > 0
-  }, [snapshot, editable, model])
+  }, [snapshot, baseEditable, model])
   const close = () => useUi.getState().setTimeline(false)
   const chooseFrom = (id: string) => {
     const next = selectTimelineEndpoint(id, effectiveFromId, loadError)
@@ -316,8 +320,9 @@ function TimelineContent() {
                 label={candidateDisplay?.withDate ?? candidate.label}
               />
             )}
-            {candidate && snapshot && editable && hasProposalChanges && (
-              reviewId === candidate.id
+            {/* Keep the active review mounted while its own preview holds previewLock; only block opening a new review when locked elsewhere. */}
+            {candidate && snapshot && hasProposalChanges && (activeReview ? baseEditable : editable) && (
+              activeReview
                 ? <DiagramProposal key={candidate.id} mine={model} other={snapshot} name={candidateDisplay?.label ?? candidate.label} packs={packs} />
                 : <button type="button" className="button" onClick={() => setReviewId(candidate.id)}>Choose individual changes</button>
             )}

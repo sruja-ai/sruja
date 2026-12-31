@@ -49,6 +49,7 @@ export function StatusBar() {
   // A note is not a block, and is counted apart.
   const tally = useMemo(() => counted(model.nodes), [model.nodes])
   const tool = useUi((state) => state.tool)
+  const previewing = useUi((state) => state.previewLock)
   const legendShown = useUi((state) => state.legendShown)
   const reviewShowing = useUi(showsReview)
   const compactReview = useCompactReviewWindow()
@@ -137,12 +138,17 @@ export function StatusBar() {
 
       {/* With the select tool or the hand, the line has room to teach the keys: the tools have no buttons on the canvas.
           What the other tools say floats over the canvas (canvas/ToolHint.tsx), since a word of it here would stretch
-          this line onto a second row and move every block on the canvas with it. */}
-      {(tool === 'select' || tool === 'hand') && (
+          this line onto a second row and move every block on the canvas with it. While a change is previewed the drawing
+          is only looked at, so the keys would teach what is refused: the line says why instead, and the canvas shows the change. */}
+      {previewing ? (
+        <span className="statusbar__hint statusbar__hint--quiet statusbar__hint--preview" role="status">
+          Preview mode · Editing is paused.
+        </span>
+      ) : (tool === 'select' || tool === 'hand') ? (
         <span className="statusbar__hint statusbar__hint--quiet">
           Shift+drag selects several · Space-drag pans · {toolShortcut('connect')} to connect
         </span>
-      )}
+      ) : null}
 
       <span className="statusbar__side statusbar__side--right">
         {others.length > 0 && (

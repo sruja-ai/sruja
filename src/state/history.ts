@@ -29,8 +29,8 @@ export function redo(history: History, current: Model): { model: Model; history:
   return { model: next, history: { past: [...history.past, current], future } }
 }
 
-/** Every change makes new objects, so two diagrams are compared by what they hold rather than by identity. */
-export function sameDiagram(a: Model, b: Model): boolean {
+/** Whether two values of one shape hold the same thing: by identity, then by what JSON.stringify sees, key order included. Used for two diagrams, and for two projections of a diagram. */
+export function sameDiagram<T>(a: T, b: T): boolean {
   // The same object holds the same diagram: the gesture that never moved — the common one, a click
   // on the canvas — is settled without serializing. Anything else is serialized whole, and that is
   // the right trade: what "unchanged" means here is what JSON.stringify sees, key order included,

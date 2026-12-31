@@ -10,7 +10,9 @@ import { useHighContrast } from '../state/layout.ts'
 import { useOverlappingIds } from '../state/overlaps.ts'
 import { useStage } from '../state/playback.ts'
 import { useDiagram } from '../state/store.ts'
+import { useProposalPreview } from '../state/proposalPreview.ts'
 import { showMarks } from '../state/reviewMarks.ts'
+import { useViewOnlyChrome } from '../state/editingLock.ts'
 import { useUi } from '../state/ui.ts'
 import { blockFocusOf, fadesOutsideBlockFocus } from './blockFocus.ts'
 import { comparisonMarks } from './comparisonMarks.ts'
@@ -51,7 +53,7 @@ export function useDrawnDiagram(zoomedOut = false) {
   const marked = useUi(showMarks)
   const presenting = useUi((state) => state.presenting)
   const recording = useUi((state) => state.recording)
-  const viewOnly = useUi((state) => state.viewOnly)
+  const viewOnly = useViewOnlyChrome()
   const layerFocus = useUi((state) => state.layerFocus)
   const tool = useUi((state) => state.tool)
   const linkFrom = useUi((state) => state.linkFrom)
@@ -150,7 +152,13 @@ export function useDrawnDiagram(zoomedOut = false) {
   )
   // The words on the connections, and the piece of the canvas they may be cut out of the lines in.
   const words = useMemo(() => edges.flatMap((edge) => edge.data?.route?.label ?? []), [edges])
-  const cutAround = useMemo(() => boundsOf(model.nodes.map((node) => rectOf(model, node.id))), [model])
+  const previewDelta = useProposalPreview((state) => state.delta)
+  const previewChecked = useProposalPreview((state) => state.checked)
+  const cutAround = useMemo(() => {
+    const baseRects = model.nodes.map((node) => rectOf(model, node.id))
+    if (!previewDelta || !previewChecked) return boundsOf(baseRects)
+    return boundsOf([...baseRects, ...previewChecked.nodes.map((node) => rectOf(previewChecked, node.id))])
+  }, [model, previewDelta, previewChecked])
   const blockColours = useMemo(
     () =>
       new Map(

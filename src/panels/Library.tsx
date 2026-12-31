@@ -13,6 +13,7 @@ import { recentDiagrams, useDiagrams, useDiagramsKept } from '../state/diagrams.
 import { systemsOf } from '../io/systemMap.ts'
 import { usePhoneWindow } from '../state/layout.ts'
 import { useUi } from '../state/ui.ts'
+import { useViewOnlyChrome } from '../state/editingLock.ts'
 import { Dialog } from './Dialog.tsx'
 import { MyLinks } from './MyLinks.tsx'
 import { lazyPart } from './lazyPart.ts'
@@ -268,7 +269,7 @@ function OnThisDevice({ onDone }: { onDone: () => void }) {
   const [search, setSearch] = useState('')
   const listing = useDiagrams((state) => state.listing)
   const openId = useDiagrams((state) => state.id)
-  const viewOnly = useUi((state) => state.viewOnly)
+  const viewOnly = useViewOnlyChrome()
   const { said } = useWhereItLives()
   const phone = usePhoneWindow()
 

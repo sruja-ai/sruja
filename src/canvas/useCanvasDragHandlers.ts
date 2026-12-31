@@ -6,6 +6,7 @@ import { paletteEntry } from '../packs/resolve.ts'
 import { startSizeOf } from '../model/blockText.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { useDiagram } from '../state/store.ts'
+import { editingLocked, viewOnlyChrome } from '../state/editingLock.ts'
 import { useUi } from '../state/ui.ts'
 import { groupUnder, landed } from './dropping.ts'
 import type { DiagramFlowNode } from './toFlow.ts'
@@ -38,7 +39,7 @@ export function useCanvasDragHandlers(flow: ReactFlowInstance, packs: readonly P
     useUi.getState().setDragging(null)
     const type = event.dataTransfer.getData('application/reactflow')
     const ui = useUi.getState()
-    if (!type || !paletteEntry(packs, type) || (ui.viewOnly && !ui.quickAdd?.fromEmptyCanvas) || ui.recording || ui.presenting || ui.comparisonShown) return
+    if (!type || !paletteEntry(packs, type) || (editingLocked(ui) && !ui.quickAdd?.fromEmptyCanvas) || ui.recording || ui.presenting || ui.comparisonShown) return
     // Whole canvas units, so a dropped block sits on the same crisp coordinates as one that was dragged there.
     const at = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })
     at.x = Math.round(at.x)
@@ -52,7 +53,7 @@ export function useCanvasDragHandlers(flow: ReactFlowInstance, packs: readonly P
       })
       return
     }
-    if (ui.viewOnly) ui.toggleViewOnly()
+    if (viewOnlyChrome(ui)) ui.toggleViewOnly()
     // Notes already open for writing on the canvas.
     const size = startSizeOf(useDiagram.getState().model, packs, type)
     const id = useDiagram.getState().addBlock(type, { x: at.x - size.w / 2, y: at.y - size.h / 2 }, undefined, draft)

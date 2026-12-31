@@ -6,9 +6,14 @@ import { useUi } from '../../state/ui.ts'
 import { edge, model, node } from '../../testing/fixtures.ts'
 import type { BlockFlowNode } from '../toFlow.ts'
 
+const renderedHandles: Array<{ type: string; isConnectable?: boolean }> = []
+
 // Only what a block asks of the canvas library for this: the two dots a link is drawn from and to, which draw nothing here.
 vi.mock('@xyflow/react', () => ({
-  Handle: () => null,
+  Handle: (props: { type: string; isConnectable?: boolean }) => {
+    renderedHandles.push({ type: props.type, isConnectable: props.isConnectable })
+    return null
+  },
   NodeResizer: () => null,
   Position: { Left: 'left', Right: 'right', Top: 'top', Bottom: 'bottom' },
   useConnection: () => ({ inProgress: false }),
@@ -233,5 +238,47 @@ describe('fact states on a block (#938)', () => {
     expect(html).not.toContain('block--assumed')
     expect(html).not.toContain('block__fact-assumed')
     expect(html).not.toContain('block__fact-unknown')
+  })
+})
+
+describe('a ghost block not yet in the store', () => {
+  beforeEach(async () => {
+    renderedHandles.length = 0
+    useDiagram.setState(createInitialState(), true)
+    await useDiagram.getState().open(model([node('svc', 'service')], []))
+    useUi.setState({ questionTip: null, presenting: null, reviewMarks: true })
+  })
+
+  it('renders from data.ghost with inert handles and no interactive children', () => {
+    const ghostNode = {
+      ...node('q-payments', 'queue'),
+      name: 'Payment events',
+      about: { owner: 'Payments team', runbook: 'https://wiki.example.com/pay' },
+      opens: 'other-diagram',
+      evidence: { '': { origin: 'inferred' as const, tool: 'proposal' } },
+    }
+    const html = renderToStaticMarkup(
+      <BlockNode
+        {...({
+          id: 'q-payments',
+          selected: true,
+          data: {
+            questions: { count: 2, severity: 'warn' },
+            preview: 'added',
+            ghost: { node: ghostNode, layout: { x: 340, y: 180, w: 200, h: 64 } },
+          },
+        } as unknown as NodeProps<BlockFlowNode>)}
+      />,
+    )
+    expect(html).toContain('block--preview-added')
+    expect(html).toContain('Payment events')
+    expect(html).not.toContain('opens-marker')
+    expect(html).not.toContain('block__about')
+    expect(html).not.toContain('block__badge')
+    expect(html).not.toContain('block__fact-unknown')
+    expect(renderedHandles).toEqual([
+      { type: 'target', isConnectable: false },
+      { type: 'source', isConnectable: false },
+    ])
   })
 })

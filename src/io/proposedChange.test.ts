@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import type { Model } from '../model/types.ts'
 import { updateConnection } from '../model/ops.ts'
 import { core } from '../packs/core/manifest.ts'
+import { runRules } from '../rules/engine.ts'
 import { node, model, edge } from '../testing/fixtures.ts'
-import { acceptRest, allItems, checkedDraft, consequences, diagramProposal, draftRevision, handoffProposal } from './proposedChange.ts'
+import { laterTargetOf } from './lostRetryEvidence.ts'
+import { acceptRest, allItems, checkedDraft, consequences, diagramProposal, draftRevision, handoffProposal, matchKeyOf, matchedFindings } from './proposedChange.ts'
 import { deployedProposal } from './deployed/proposal.ts'
 import { diffDeployed } from './deployed/diff.ts'
 
@@ -117,6 +120,20 @@ describe('proposals against a frozen local draft', () => {
     expect(selected.size).toBe(1)
     const draft = await checkedDraft(plan, selected, packs)
     expect(consequences(before, draft, packs).added).toBe(0)
+  })
+
+  it('accounts a retry finding to the same connection numbered afresh, and only a retry finding', () => {
+    const base = retries(2, 2)
+    // The same two lines as an import numbers them again, with the inner count raised.
+    const next = model(base.nodes, [edge('a', 'b', { call: 'sync', retries: 2 }, 'x1'), edge('b', 'c', { call: 'sync', retries: 3 }, 'x2')])
+    const asked = (m: Model) => runRules(m, packs, { includeDismissed: true })
+    const { added, worsened } = matchedFindings(asked(base), asked(next), matchKeyOf, laterTargetOf(base, next))
+    // The amplification is about b → c however it is numbered: the same finding, with more calls behind it.
+    expect(worsened.map(f => [f.ruleId, f.targetId])).toEqual([['core-retry-amplification', 'x2']])
+    // Other rules keep their own id semantics, so they are asked anew of the renumbered lines.
+    expect(added.map(f => f.ruleId)).toContain('core-retry-without-breaker')
+    expect(added.filter(f => f.ruleId === 'core-retry-amplification')).toEqual([])
+    expect(consequences(base, next, packs)).toMatchObject({ added: 0, worsened: 1 })
   })
 
   it('uses the deployment matcher and preserves the environment when accepting one value', async () => {

@@ -220,7 +220,7 @@ export function App({ draft }: { draft?: EditorDraft } = {}) {
     // transition should apply the default again, or it closes the panel just opened.
     const ui = useUi.getState()
     const inspecting = noRoom && ui.selected.nodes.length + ui.selected.edges.length > 0
-    if (ready && !ui.panelsChosen.panel && !inspecting) {
+    if (ready && !ui.panelsChosen.panel && !inspecting && !ui.previewLock) { // Selecting a preview row highlights it in place. A proposed element has no editable properties.
       useUi.setState({ panelOpen: !blank && !noRoom && (ui.reviewMarks || picked || Boolean(model.challenge)) })
     }
   }, [blank, noRoom, ready, model.challenge, picked])

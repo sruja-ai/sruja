@@ -13,6 +13,7 @@ import { hasPublishBase } from '../state/publishOffer.ts'
 import { useDiagram } from '../state/store.ts'
 import { originOf } from '../state/teamLinks.ts'
 import { useUi } from '../state/ui.ts'
+import { useEditingLocked } from '../state/editingLock.ts'
 import { Dialog } from './Dialog.tsx'
 import { ABOUT_DEFAULTS_ID } from './sectionIds.ts'
 import './needs-attention.css'
@@ -126,7 +127,7 @@ function AttentionList() {
   const { systems, unknownEnds } = useAttention()
   const at = useUi((state) => state.attentionAt)
   const filters = useUi((state) => state.attentionFilters)
-  const viewOnly = useUi((state) => state.viewOnly)
+  const locked = useEditingLocked()
   const opening = useRef(false)
   const [busy, setBusy] = useState(false)
   const owners = [...new Set(systems.flatMap(({ owner }) => owner ? [owner] : []))].sort((a, b) => a.localeCompare(b))
@@ -208,7 +209,7 @@ function AttentionList() {
                   {reason.diagramId !== system.id && <strong>{reason.diagramName}</strong>}
                   <p>{reasonWords(reason)}</p>
                 </div>
-                {!(viewOnly && SETTLED_BY_EDITING.has(reason.kind)) && <button type="button" className="button" disabled={busy} onClick={() => void follow(reason)}>{reason.kind === 'expiring-link' && reason.isTeamLink ? 'Open team link' : ACTIONS[reason.kind]}</button>}
+                {!(locked && SETTLED_BY_EDITING.has(reason.kind)) && <button type="button" className="button" disabled={busy} onClick={() => void follow(reason)}>{reason.kind === 'expiring-link' && reason.isTeamLink ? 'Open team link' : ACTIONS[reason.kind]}</button>}
               </li>
             ))}
           </ul>

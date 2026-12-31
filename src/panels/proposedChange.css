@@ -28,8 +28,69 @@
 .proposal li {
   display: grid;
   gap: var(--space-6);
+}
+
+/* A row of the change list: what happens to one block or connection, with its way to the canvas and its choice. */
+.proposal__items > li {
   padding-block: var(--space-12);
   border-top: 1px solid var(--line);
+}
+
+/* The row of what is marked on the canvas, as a review card is marked: a bar at its edge, so the mark is not a colour alone. */
+.proposal__items > li.is-picked {
+  box-shadow: inset var(--space-2) 0 0 var(--accent);
+  background: var(--panel-quiet);
+}
+
+.proposal__pick {
+  justify-self: start;
+  text-align: left;
+  font-weight: var(--weight-semibold);
+  color: var(--ink-900);
+}
+
+/* What the change addresses and what it costs: a titled part, with the drawing's own line above it. */
+.proposal__part {
+  display: grid;
+  gap: var(--space-6);
+  padding-block: var(--space-12);
+  border-top: 1px solid var(--line);
+}
+
+.proposal__list,
+.proposal__findings {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.proposal__list > li {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.proposal__list .link-button {
+  justify-self: start;
+}
+
+.proposal__lead {
+  color: var(--ink-900);
+  font-weight: var(--weight-semibold);
+}
+
+/* The why of a question the proposal asks, opened on demand, as the why of a review card is. */
+.proposal__why {
+  padding: 0 var(--space-14) var(--space-12);
+  font-size: var(--text-m);
+  line-height: var(--leading-body);
+}
+
+.proposal__why summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-l);
 }
 
 .proposal textarea {
@@ -78,4 +139,126 @@
   display: list-item;
   padding: 0;
   border: 0;
+}
+
+.proposal__body,
+.proposal__footer {
+  display: grid;
+  align-content: start;
+  gap: var(--space-10);
+  min-width: 0;
+}
+
+.proposal--canvas {
+  height: 100%;
+  grid-template-rows: auto minmax(80px, 1fr) auto;
+  gap: 0;
+  background: var(--raised);
+}
+
+.proposal__heading,
+.proposal__group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-6);
+}
+
+.proposal__heading {
+  padding: var(--space-8) var(--space-8) var(--space-8) var(--space-14);
+  border-bottom: 1px solid var(--line);
+}
+
+.proposal__heading h3 {
+  font-size: var(--text-m);
+  margin-right: auto;
+}
+
+.proposal__views {
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+}
+
+.proposal__views button,
+.proposal__close {
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: var(--ink-700);
+  font-size: var(--text-s);
+  font-weight: var(--weight-medium);
+  min-height: var(--control-l);
+  padding: 0 var(--space-8);
+  border: 0;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+
+.proposal__views button:hover,
+.proposal__close:hover {
+  background: var(--panel-quiet);
+  color: var(--ink-900);
+}
+
+.proposal--canvas .proposal__body,
+.proposal--canvas > [role='alert'] {
+  padding: var(--space-14);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.proposal--canvas .proposal__part {
+  padding-block: var(--space-10) 0;
+}
+
+.proposal--canvas summary {
+  cursor: pointer;
+  color: var(--ink-700);
+  font-size: var(--text-s);
+}
+
+.proposal__part > summary {
+  cursor: pointer;
+  font-weight: var(--weight-semibold);
+  color: var(--ink-900);
+}
+
+.proposal--canvas details[open] > summary {
+  margin-bottom: var(--space-8);
+}
+
+.proposal--canvas .proposal__footer {
+  border-top: 1px solid var(--line);
+  padding: var(--space-10) var(--space-14);
+}
+
+.proposal--canvas .proposal__footer > .proposal__actions .button--primary {
+  flex: 1;
+}
+
+@media (pointer: coarse) {
+  .proposal__views button,
+  .proposal__close {
+    min-height: var(--space-44);
+  }
+}
+
+.proposal--canvas .button--primary:disabled {
+  background: var(--panel-quiet);
+  color: var(--ink-500);
+  border-color: var(--line);
+  cursor: not-allowed;
+}
+
+@container (height < 491px) {
+  .proposal--canvas {
+    grid-template-rows: auto minmax(44px, 1fr) auto;
+  }
+
+  .proposal--canvas .proposal__footer,
+  .proposal--canvas .proposal__heading {
+    padding-block: var(--space-4);
+    gap: var(--space-4);
+  }
 }

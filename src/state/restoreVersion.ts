@@ -9,6 +9,7 @@ import { draftStructureProblem } from './draftStructure.ts'
 import { useDiagrams } from './diagrams.ts'
 import { takenOverBy } from './staleTab.ts'
 import { useDiagram } from './store.ts'
+import { editingLocked } from './editingLock.ts'
 import { useUi } from './ui.ts'
 
 export class RestoreWriteError extends Error {
@@ -20,7 +21,7 @@ export class RestoreWriteError extends Error {
 function checkCurrent(id: string, base: Model, next: Model, signal?: AbortSignal) {
   signal?.throwIfAborted()
   const ui = useUi.getState()
-  if (!ui.timeline || ui.viewOnly || ui.presenting || ui.staleTab || ui.timelineVisits[id] ||
+  if (!ui.timeline || editingLocked(ui) || ui.presenting || ui.staleTab || ui.timelineVisits[id] ||
       useDiagrams.getState().id !== id || useDiagram.getState().model !== base) {
     throw new Error('The diagram or your editing access changed. Reopen version history and try again.')
   }

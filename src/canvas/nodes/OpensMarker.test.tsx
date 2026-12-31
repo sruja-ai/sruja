@@ -232,7 +232,7 @@ describe('the mark as it is drawn', () => {
   it('a second press on the block opens the child there is, and names one that has none', () => {
     const [block, group] = Object.values(import.meta.glob<string>(['./BlockNode.tsx', './GroupNode.tsx'], { eager: true, query: '?raw', import: 'default' }))
     // The way in is the one the marker takes, so a talk and a recording go the same road.
-    const way = /const doublePress = \(\) => \{\s*if \(renaming\) return\s*if \(hasInside\) openFromMarker\(id\)\s*else if \(!viewOnly\) useUi\.getState\(\)\.setRenaming\(id\)\s*\}/
+    const way = /const doublePress = \(\) => \{\s*if \(renaming\) return\s*if \(hasInside\) openFromMarker\(id\)\s*else if \(!locked\) useUi\.getState\(\)\.setRenaming\(id\)\s*\}/
     expect(block).toMatch(way)
     expect(group).toMatch(way)
     expect(block).toMatch(/onDoubleClick=\{doublePress\}/)

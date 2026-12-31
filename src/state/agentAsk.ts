@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { AskTurn } from '../io/agentAsk.ts'
+import { askScope } from '../io/askScope.ts'
 import { LinkRefused } from '../io/localLink/client.ts'
 import { agentLinkClient, sharedDrawingIs, useAgentLink } from './agentLink.ts'
 import { useDiagrams } from './diagrams.ts'
@@ -107,9 +108,10 @@ function endTurn(reason: string): void {
 }
 
 /**
- * Sends one question to the link's client, bound to the diagram on screen, what is picked and the
- * revision the link last gave. Sends nothing while a turn runs or a send is on its way, and says
- * why in `refusal` when the link does not take it. Then follows the turn until it settles.
+ * Sends one question to the link's client, bound to the diagram on screen, what is picked, the
+ * revision the link last gave and the bound decisions the picked connections contradict. Sends
+ * nothing while a turn runs or a send is on its way, and says why in `refusal` when the link does
+ * not take it. Then follows the turn until it settles.
  */
 export async function ask(question: string): Promise<void> {
   const { turn, isSending } = useAgentAsk.getState()
@@ -126,9 +128,11 @@ export async function ask(question: string): Promise<void> {
   if (!sharedDrawingIs(link.revision, useDiagram.getState().model, useDiagrams.getState().name)) return refuse('Wait for the link to receive your latest changes, then send again.')
   const ticket = ++generation
   const requestId = crypto.randomUUID()
+  // What the dialog said would leave: the bindings of the picked connections, read from the drawing the link has.
+  const { violated } = askScope(useDiagram.getState().model, selection)
   useAgentAsk.setState({ isSending: true, refusal: null })
   try {
-    await client.askTurn({ requestId, question, baseRevision: link.revision, selection })
+    await client.askTurn({ requestId, question, baseRevision: link.revision, selection, violated })
   } catch (error) {
     if (ticket !== generation) return
     return refuse(refusalOf(error))

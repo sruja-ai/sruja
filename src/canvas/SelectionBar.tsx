@@ -25,6 +25,7 @@ import { blocksInside, isGroup } from '../model/groups.ts'
 import { DEFAULT_LINE, LINE_STYLES, lineOf } from '../model/lines.ts'
 import type { LineStyle } from '../model/types.ts'
 import { useDiagram } from '../state/store.ts'
+import { useEditingLocked } from '../state/editingLock.ts'
 import { useUi } from '../state/ui.ts'
 import { IconButton } from '../panels/IconButton.tsx'
 import { requestRemoval } from './remove.ts'
@@ -52,13 +53,13 @@ const SPREADS: { how: Spread; label: string; Icon: LucideIcon }[] = [
 export function SelectionBar() {
   const selectedNodes = useUi((state) => state.selected.nodes)
   const selectedEdges = useUi((state) => state.selected.edges)
-  const viewOnly = useUi((state) => state.viewOnly)
+  const locked = useEditingLocked()
   const model = useDiagram((state) => state.model)
   const t = useT()
   const showingProperties = useUi((state) => state.panelOpen && state.tab === 'properties')
   const busy = useUi((state) => state.quickAdd || state.renaming || state.comparisonShown || state.selected.edges.length > 0)
   // The diagram is only looked at: nothing is rearranged.
-  if (viewOnly) return null
+  if (locked) return null
 
   if (selectedNodes.length === 1 && !showingProperties && !busy && model.nodes.some((node) => node.id === selectedNodes[0] && node.type === 'unclassified')) {
     return (

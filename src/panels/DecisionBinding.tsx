@@ -6,6 +6,7 @@ import type { Decision } from '../model/types.ts'
 import { blockName } from '../rules/decisionBindingWords.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { editingLocked, viewOnlyChrome } from '../state/editingLock.ts'
 import { bindingPreviewLines, boundStatusLines } from './decisionBindingForm.ts'
 
 /*
@@ -21,14 +22,15 @@ export function DecisionBinding({ decision }: { decision: Decision }) {
   const model = useDiagram((state) => state.model)
   const packs = useDiagram((state) => state.packs)
   // While the diagram is only looked at, or presented, nothing here changes it; what is checked can still be read.
-  const viewOnly = useUi((state) => state.viewOnly || state.presenting !== null)
+  const locked = useUi((state) => editingLocked(state) || state.presenting !== null)
+  const viewOnly = useUi((state) => viewOnlyChrome(state) || state.presenting !== null)
   const binding = readDecisionBindings(bindings).bindings.find((one) => one.decisionId === decision.id)
   const [form, setForm] = useState<'none' | 'new' | 'replace'>('none')
   const [stopping, setStopping] = useState(false)
 
   if (binding === undefined) {
     if (decision.status !== 'accepted') return null
-    if (viewOnly) return <p className="decisions__empty">This diagram is view-only. Switch to editing to check the decision against the drawing.</p>
+    if (locked) return viewOnly ? <p className="decisions__empty">This diagram is view-only. Switch to editing to check the decision against the drawing.</p> : null
     // Bound from its own row, a decision that replaced another takes that one's record away in the same change — only when the other is marked superseded, since a file edited by hand can claim a replacement the team has not made.
     const replaced = model.decisions?.find((one) => one.id === decision.supersedes && one.status === 'superseded')?.id
     return form === 'none' ? (
@@ -59,7 +61,7 @@ export function DecisionBinding({ decision }: { decision: Decision }) {
           <li key={line}>{line}</li>
         ))}
       </ul>
-      {form === 'none' && !viewOnly && (
+      {form === 'none' && !locked && (
         <>
           <div className="decisions__actions">
             {successor !== undefined && (
@@ -88,7 +90,7 @@ export function DecisionBinding({ decision }: { decision: Decision }) {
           )}
         </>
       )}
-      {form !== 'none' && !viewOnly && <BindingForm decisionId={successor?.id ?? decision.id} replaces={decision.id} onDone={() => setForm('none')} />}
+      {form !== 'none' && !locked && <BindingForm decisionId={successor?.id ?? decision.id} replaces={decision.id} onDone={() => setForm('none')} />}
     </div>
   )
 }

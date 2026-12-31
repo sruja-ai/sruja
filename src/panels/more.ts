@@ -5,6 +5,7 @@ import { LOCALES, type Locale } from '../i18n/locales.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import type { Theme, UiState } from '../state/ui.ts'
 import { useUi } from '../state/ui.ts'
+import { viewOnlyChrome } from '../state/editingLock.ts'
 import { useWalkthrough } from '../state/walkthrough.ts'
 
 /*
@@ -84,7 +85,7 @@ export type MoreView = {
   /** The window is phone-sized, where the bar leaves out what it cannot name and this sheet holds it. */
   phone?: boolean
   /** The diagram is only being looked at, so the phone's switch offers editing. */
-  viewOnly?: boolean
+  viewOnly: boolean
   /** The overview is on show: the bar hides the drawing's controls there, and so does this sheet. */
   overviewOpen?: boolean
   /** The page has a service to share through, whose button the bar carries on a wide window. */
@@ -135,7 +136,7 @@ export function moreItems(view: MoreView, t: Translate): MoreSection[] {
     ...(view.phone && view.sharing ? [view.publishOffer
       ? { label: 'Publish', action: 'publish' as const }
       : { label: 'Share', action: 'share' as const }] : []),
-    ...(view.phone && !view.overviewOpen ? [{ label: view.viewOnly ? 'Edit diagram' : 'View only', action: 'edit-mode' as const }] : []),
+    ...(view.phone && !view.overviewOpen ? [{ label: viewOnlyChrome(view) ? 'Edit diagram' : 'View only', action: 'edit-mode' as const }] : []),
     ...(view.account ? [{ ...view.account, action: 'account' as const }] : []),
   ]
 

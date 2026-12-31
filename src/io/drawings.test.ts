@@ -22,6 +22,13 @@ describe('the text of a drawing, named by its file', () => {
     expect(await drawingText('order-saga.json')).toBeNull()
   })
 
+  it('serves the Reporting reroute drawing the reroute preview walks through, from the feature examples and not the evaluation corpus', async () => {
+    expect(drawingIds).not.toContain('reporting-reroute')
+    const text = await drawingText('reporting-reroute')
+    expect(text).not.toBeNull()
+    expect(JSON.parse(text ?? '{}').version).toBe(1)
+  })
+
   it('ships the drawings its own list names, and every one of those names is made of the words a file here is called by', () => {
     for (const id of drawingIds) expect(id).toMatch(/^[a-z0-9-]+$/)
   })

@@ -111,6 +111,18 @@
   margin: 0 0 var(--space-6);
 }
 
+/* The review and the paste box keep their own spacing and size inside the region, whatever order their style sheets load in. */
+.decision-popover__alt .proposal p {
+  margin: 0;
+}
+
+.decision-popover__alt textarea.text-input {
+  height: auto;
+  min-height: 7em;
+  font-size: var(--text-s);
+  line-height: var(--leading-body);
+}
+
 .decision-popover__actions {
   display: flex;
   flex-wrap: wrap;
@@ -155,5 +167,113 @@
   /* Keep the bottom-docked phone explanation clear of an active toast banner. */
   .app:has(.toast) .decision-popover {
     bottom: calc(var(--space-48) + var(--space-28));
+  }
+}
+
+.decision-popover__agent {
+  padding-top: var(--space-8);
+}
+
+/* Keep the panel and the flow surface complementary at every canvas size, including split windows.
+   Override inline marker coordinates and React Flow's inline 100% size only during review. */
+.canvas:has(.proposal--canvas) {
+  --review-width: min(376px, 50cqw);
+  --review-height: 0%;
+}
+
+.decision-popover:has(.proposal--canvas) {
+  inset: auto 0 0 auto !important;
+  width: var(--review-width);
+  height: 100%;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
+  visibility: visible !important;
+}
+
+.decision-popover:has(.proposal--canvas) > :not(.decision-popover__alt),
+.decision-popover__alt:has(.proposal--canvas) > .decision-popover__actions {
+  display: none;
+}
+
+.decision-popover__alt:has(.proposal--canvas) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  height: 100%;
+}
+
+.react-flow:has(~ .decision-popover .proposal--canvas) {
+  width: calc(100% - var(--review-width)) !important;
+  height: calc(100% - var(--review-height)) !important;
+}
+
+.proposal-legend:has(~ .decision-popover .proposal--canvas) {
+  top: var(--space-10);
+  bottom: auto;
+  left: calc((100% - var(--review-width)) / 2);
+  width: max-content;
+  max-width: calc(100% - var(--review-width) - var(--space-16));
+}
+
+@container (width < 560px) or (aspect-ratio < 1) {
+  .decision-popover:has(.proposal--canvas),
+  .react-flow:has(~ .decision-popover .proposal--canvas),
+  .proposal-legend:has(~ .decision-popover .proposal--canvas) {
+    --review-width: 0px;
+    --review-height: 54%;
+  }
+
+  .decision-popover:has(.proposal--canvas) {
+    width: 100%;
+    height: var(--review-height);
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .proposal-legend:has(~ .decision-popover .proposal--canvas) {
+    inset: var(--space-14) var(--space-8) auto auto;
+    translate: none;
+    box-shadow: none;
+  }
+
+  .proposal-legend:has(~ .decision-popover .proposal--canvas) .proposal-legend__lead,
+  .proposal-legend:has(~ .decision-popover .proposal--canvas) .proposal-legend__swatch,
+  .react-flow:has(~ .decision-popover .proposal--canvas) .canvas__zoom-readout {
+    display: none;
+  }
+
+  .react-flow:has(~ .decision-popover .proposal--canvas) .react-flow__controls {
+    flex-direction: row;
+    top: var(--space-4);
+    bottom: auto;
+    margin: var(--space-4);
+  }
+}
+
+@container (height < 491px) {
+  .proposal-legend:has(~ .decision-popover .proposal--canvas) .proposal-legend__swatch,
+  .proposal-legend:has(~ .decision-popover .proposal--canvas) .proposal-legend__lead {
+    display: none;
+  }
+}
+
+/* Leave the primary controls reachable when a short-lived notification arrives. */
+.app:has(.proposal--canvas) .toasts {
+  bottom: calc(100% + 2 * var(--control-l) + var(--space-40));
+}
+
+.canvas:has(.proposal--canvas) > :is(.canvas-play, .canvas-add) {
+  display: none;
+}
+
+/* On phones the comparison has its own legend and actions. Leave session and version notices in place. */
+@media (width < 600px) {
+  .app:has(.proposal--canvas) .statusbar {
+    display: none;
   }
 }
