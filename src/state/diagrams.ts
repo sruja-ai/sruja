@@ -659,7 +659,7 @@ export function createDiagramsState(): DiagramsState {
       useUi.getState().toast('info', 'The diagram on screen changed while another was opening. Please try again.')
       return false
     }
-    // Save the step and the landing together, so retrying a failed visit records it only once.
+    // Save the step and the landing together, so a retry records it only once.
     const step = arrival.recordedStep
     const home = step && saved.diagrams.find((d) => d.id === step.homeId)
     if (step) {
