@@ -40,9 +40,10 @@ function storageKeys(storage: StoredKeys): string[] {
   return Object.keys(storage)
 }
 
-/** Removes every saved drawing chat entry belonging to one signed-in owner across all diagrams. Returns false if storage prevented removal. */
+/** Removes every saved drawing chat entry belonging to one signed-in owner across all diagrams. Returns false if storage is unavailable or prevented removal. */
 export function clearDrawingChats(owner: string, storage: StorageLike | null = tabStorage()): boolean {
-  if (!owner || !storage) return true
+  if (!owner) return true
+  if (!storage) return false
   let ok = true
   let names: string[]
   try {

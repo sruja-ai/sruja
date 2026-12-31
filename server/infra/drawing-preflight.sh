@@ -105,14 +105,21 @@ else:
         t for t in serving
         if not t.get('latestRevision') and not (latest_ready and t.get('revisionName') == latest_ready)
     ]
+    non_latest_tagged = [
+        t for t in traffic
+        if isinstance(t, dict) and str(t.get('tag', '') or '').strip()
+        and not t.get('latestRevision') and not (latest_ready and t.get('revisionName') == latest_ready)
+    ]
     if total_pct != 100:
         emit('WARN', 'traffic_revisions', f'serving traffic totals {total_pct}%, not 100%; verify all serving revisions manually')
     elif non_latest:
         emit('WARN', 'traffic_revisions', 'older or pinned revision serves traffic; latest template checks do not cover all serving revisions')
+    elif non_latest_tagged:
+        emit('WARN', 'traffic_revisions', 'older or pinned revision has a traffic tag URL and remains directly reachable; remove old tags or verify manually')
     elif latest_created and latest_ready and latest_created != latest_ready:
         emit('WARN', 'traffic_revisions', 'latest created revision is not the latest ready revision; verify serving revision config manually')
     else:
-        emit('PASS', 'traffic_revisions', '100% of traffic routes to the latest ready revision')
+        emit('PASS', 'traffic_revisions', '100% of traffic routes to the latest ready revision with no older tagged revisions')
 
 if not sa:
     emit('WARN', 'service_account', 'Cloud Run serviceAccountName missing; default runtime principal must be verified manually')

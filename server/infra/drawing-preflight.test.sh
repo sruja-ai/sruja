@@ -344,6 +344,11 @@ write_run 'runtime-acct@secret-project-123.iam.gserviceaccount.com' 5 'drawing-o
 out="$(run_expect_code 'missing traffic status' 2 'WARN traffic_revisions:')"
 [[ "$out" != *"PASS traffic_revisions"* ]]
 
+write_run 'runtime-acct@secret-project-123.iam.gserviceaccount.com' 5 'drawing-only' 'model-id-secret-value' '' 'secret' '[{"latestRevision":true,"percent":100},{"revisionName":"rev-1","percent":0,"tag":"canary"}]'
+out="$(run_expect_code 'older tagged revision 0% traffic' 2 'WARN traffic_revisions:')"
+[[ "$out" != *"PASS traffic_revisions"* ]]
+[[ "$out" == *"tag URL"* ]]
+
 write_run 'runtime-acct@secret-project-123.iam.gserviceaccount.com' 5 'drawing-only' 'model-id-secret-value' '' 'secret' '[{"latestRevision":true,"percent":100}]' '' 'rev-3' 'rev-2'
 out="$(run_expect_code 'latest created not ready' 2 'WARN traffic_revisions:')"
 [[ "$out" != *"PASS traffic_revisions"* ]]

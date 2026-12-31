@@ -179,6 +179,21 @@ it('notifies subscribers immediately and replays pending incomplete cleanup noti
   stop()
 })
 
+it('reports incomplete cleanup when the sessionStorage getter is blocked', () => {
+  const notified = vi.fn()
+  const stop = onDrawingClearIncomplete(notified)
+  const restore = refusePageStorage()
+  try {
+    expect(clearDrawingChats('alice example.org')).toBe(false)
+    noteDrawingAccount('alice example.org')
+    noteDrawingAccount(null)
+    expect(notified).toHaveBeenCalledOnce()
+  } finally {
+    restore()
+    stop()
+  }
+})
+
 it('preserves a tracked writer across release and normal diagram switch flush', () => {
   const aliceA = chatKey('orders', 'alice example.org')
   noteDrawingAccount('alice example.org')
