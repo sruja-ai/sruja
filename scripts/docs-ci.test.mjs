@@ -61,7 +61,7 @@ test('invalid PR endpoints and non-PR events stay full', () => {
     const event = { pull_request: { ...proposal.pull_request, head: { sha } } }
     assert.equal(guidanceRange('pull_request', event, () => docs), '')
   }
-  for (const event of ['push', 'schedule', 'workflow_dispatch', 'unknown']) {
+  for (const event of ['push', 'merge_group', 'schedule', 'workflow_dispatch', 'unknown']) {
     assert.equal(guidanceRange(event, proposal, () => docs), '')
   }
 })
@@ -145,8 +145,8 @@ function checkStep(fragment) {
   return step
 }
 
-test('only main gets push checks and PRs retain all paths', () => {
-  assert.match(workflow, /on:\n  push:\n    branches: \[main\]\n  pull_request:\n    types: [^\n]+\n  workflow_dispatch:/)
+test('only main gets push checks and both PRs and queued changes trigger CI', () => {
+  assert.match(workflow, /on:\n  push:\n    branches: \[main\]\n  pull_request:\n    types: [^\n]+\n  merge_group:\n    types: \[checks_requested\]\n  workflow_dispatch:/)
   assert.ok(workflow.includes('group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}'))
   assert.ok(workflow.includes("cancel-in-progress: ${{ github.event_name == 'pull_request' }}"))
 })
@@ -230,7 +230,7 @@ test('a failed or timed-out scope cannot skip verification even if it emitted a 
   assert.ok(job('server').startsWith('    needs: scope\n    if: ${{ !cancelled() && ' + full + ' }}\n'))
   assert.ok(job('verify-cli').includes("needs.check.result == 'success' && " + full))
   assert.ok(job('coveralls').includes("    if: ${{ !cancelled() && needs.check.result == 'success' && " + full +
-    " && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}"))
+    " && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}"))
   for (const step of ['run: npm ci ', 'run: npm ci --prefix server', 'run: npm run check:build',
     'name: Verify the MCP', 'run: npm run budget', 'run: npm run budget:editor', 'name: Record test coverage', 'uses: actions/upload-artifact']) {
     assert.ok(job('check').includes("if: env.DOCS_ONLY != 'true'\n        " + step), step)
@@ -238,8 +238,8 @@ test('a failed or timed-out scope cannot skip verification even if it emitted a 
 })
 
 test('full verification preserves smoke tests, emulator tests and main dependencies', () => {
-  assert.ok(job('chromium').startsWith("    needs: browser-walks\n    if: github.event_name != 'pull_request'\n"))
-  assert.ok(job('browser-walks').startsWith("    if: github.event_name != 'pull_request'\n"))
+  assert.ok(job('chromium').startsWith("    needs: browser-walks\n    if: github.event_name != 'pull_request' && github.event_name != 'merge_group'\n"))
+  assert.ok(job('browser-walks').startsWith("    if: github.event_name != 'pull_request' && github.event_name != 'merge_group'\n"))
   assert.match(job('browser-walks'), /run: npm run smoke:chromium\n/)
   assert.match(job('browser-walks'), /run: SMOKE_PERF_REPORT=1 npm run smoke:perf/)
   assert.match(job('server'), /emulators:exec/)

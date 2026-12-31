@@ -50,6 +50,8 @@ Major new functionality and bug fixes must include automated tests (unit, proper
 
 Open a PR for CI feedback. PRs run the build, both coverage gates and the Firestore tests. The Chromium browser tests run after the merge, and the site is only published when they pass. PRs that only edit `docs/testing-tips.md`, `CLAUDE.md` or `CONTRIBUTING.md` get lighter checks.
 
+Once the PR passes its checks and review threads are resolved, choose **Merge when ready** to join the merge queue. GitHub tests the proposed squash on the latest main together with earlier queued changes. The queue runs the full build, coverage gates and Firestore tests even for guidance changes. Let the queue handle updates to main. If GitHub removes the PR, inspect the failing check or conflict before queuing it again.
+
 ```sh
 npm run check      # lint, type-check (app, share service and CLI), tests, and build
 ```

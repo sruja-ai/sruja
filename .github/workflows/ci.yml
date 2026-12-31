@@ -1,4 +1,4 @@
-# PRs limited to contributor guidance run document checks. Main always builds.
+# PRs limited to contributor guidance run document checks. Main and merge groups always build.
 # Browser tests run on main, scheduled and manual runs. Only a successful main push can publish or release.
 name: Check
 
@@ -7,6 +7,8 @@ on:
     branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, edited]
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
   schedule:
     - cron: '23 3 * * *'
@@ -178,7 +180,7 @@ jobs:
         run: npm run budget:editor
         env:
           BUDGET_BROWSER: chrome
-      - if: env.DOCS_ONLY != 'true' && (github.event_name == 'pull_request' || github.event_name == 'push')
+      - if: env.DOCS_ONLY != 'true' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.event_name == 'push')
         name: Check startup size with team features enabled
         env: *site-build
         run: |
@@ -245,9 +247,10 @@ jobs:
   # there; the json summaries stay the durable record either way.
   # The job only uploads: a red "Coverage decreased" status on a pull request is Coveralls' own verdict,
   # set under its Repo Settings > Status Updates ("Coverage decrease threshold for failure"; empty: any drop fails).
+  # Merge groups enforce the same coverage gates but do not publish temporary refs.
   coveralls:
     needs: [check, scope]
-    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.scope.result != 'success' || needs.scope.outputs.range == '') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.scope.result != 'success' || needs.scope.outputs.range == '') && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -300,7 +303,7 @@ jobs:
   # same time, because one after another they took 17 minutes. scripts/smoke-groups.mjs says what is
   # in each, and `separate` holds the walks that have a script or a build of their own.
   browser-walks:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -382,10 +385,10 @@ jobs:
         run: SMOKE_PERF_REPORT=1 npm run smoke:perf
 
   # Publish, release and the merge rules need this name. It passes only when every group did, so a
-  # failure keeps the site as it was. GitHub counts the skipped job of a pull request as passed.
+  # failure keeps the site as it was. A skipped job satisfies the check on PRs and merge groups.
   chromium:
     needs: browser-walks
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -518,6 +521,7 @@ jobs:
           TAG: ${{ steps.release.outputs.tag_name }}
         run: gh workflow run release-cli.yml --ref "$TAG" --repo "$GITHUB_REPOSITORY"
 
+  # Each PR passes this check before queue entry. The combined commit has no PR title.
   conventional-title:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
