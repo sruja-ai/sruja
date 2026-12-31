@@ -21,10 +21,12 @@ import { ProposalReview } from './ProposedChange.tsx'
  * is the same panel as everywhere, so what it addresses and costs, its ghosts and its one undoable Accept are too.
  * Nothing here writes the drawing: Discard, Edit the drawing, or closing the explanation put the preview away.
  *
- * An Ask started here is known by the revision its question named, and only a suggestion made against that revision is
- * said to be its own: the panel ends that Ask and no other on Edit the drawing and Discard, and closing the explanation
- * ends none. A turn that produced a suggestion has settled by the time the link holds it, so no running turn is ever the
- * suggestion's own when the review goes away.
+ * An Ask started here is known by the id of its turn and the revision its question named, and a suggestion is said to
+ * be its own only while the turn held now is that very one and the suggestion was made against that revision: the panel
+ * ends that Ask and no other on Edit the drawing and Discard, and closing the explanation ends none. A turn that produced
+ * a suggestion has settled by the time the link holds it, so no running turn is ever the suggestion's own when the review
+ * goes away. The record lives with the mounted entry: an explanation closed and opened again claims no Ask, which is the
+ * safe side, since the only turns a claim could end are other questions.
  */
 
 type Props = {
@@ -72,6 +74,8 @@ function FromAgent({ client, decisionId, connectionId }: { client: AskClientInfo
   const openId = useDiagrams((state) => state.id)
   const live = useDiagram((state) => state.model)
   const packs = useDiagram((state) => state.packs)
+  /** The turn the page holds now, running or settled: the review owns an Ask only while this is the one it started. */
+  const turn = useAgentAsk((state) => state.turn)
   const [checks, setChecks] = useState(0)
   const [made, setMade] = useState<Made<AgentSuggestion> | null>(null)
   const source = suggestion !== null && linkDiagram === openId ? suggestion : null
@@ -94,7 +98,7 @@ function FromAgent({ client, decisionId, connectionId }: { client: AskClientInfo
   // Only while nobody has picked since: the selection is compared with the very object the Ask left, so Edit route in
   // Properties and Show in Review, which pick anew as they close this, keep theirs.
   const askSelection = useRef<{ before: Selection; picked: Selection } | null>(null)
-  /** The revision the Ask started here was sent against, once it was: the record `ownsTurn` goes by, which the review's props read, so it is state and not a ref. */
+  /** The Ask the entry started, once it sent a question: the turn's id and the revision it was sent against. The record `ownsTurn` goes by, which the review's props read, so it is state and not a ref. */
   const [asked, setAsked] = useState<AskedHere>(null)
   const watching = useRef<(() => void) | null>(null)
   useEffect(() => () => {
@@ -106,8 +110,8 @@ function FromAgent({ client, decisionId, connectionId }: { client: AskClientInfo
   /**
    * Starts the Ask about this connection: the Ask is scoped to the selection, so the connection is picked first. Its
    * dialog is the agent bar's own, so the question it sends is recognised by watching for it: a running turn other than
-   * the one held when the dialog opened was sent from here, and is remembered by the revision it names; a dialog closed
-   * without one sent nothing from here.
+   * the one held when the dialog opened was sent from here, and is remembered by its id and the revision it names; a
+   * dialog closed without one sent nothing from here.
    */
   function startAsk() {
     const ui = useUi.getState()
@@ -120,7 +124,7 @@ function FromAgent({ client, decisionId, connectionId }: { client: AskClientInfo
     const stop = useAgentAsk.subscribe((state) => {
       const turn = state.turn
       if (turn && turn.requestId !== held && turn.state === 'running') {
-        setAsked({ baseRevision: turn.baseRevision })
+        setAsked({ requestId: turn.requestId, baseRevision: turn.baseRevision })
         stop()
       } else if (!state.isOpen) stop()
     })
@@ -162,7 +166,7 @@ function FromAgent({ client, decisionId, connectionId }: { client: AskClientInfo
       onApplied={applied}
       onEdit={() => closeExplanation(connectionId)}
       onDiscard={() => void clearSuggestion()}
-      ownsAsk={ownsTurn(asked, source)}
+      ownsAsk={ownsTurn(asked, turn, source)}
     />
   )
 }

@@ -3,6 +3,7 @@ import type { AgentSuggestion } from '../io/agentSuggestion.ts'
 import { loadReportingReroute, reportingRerouteProposal } from '../io/exampleProposal.ts'
 import { draftRevision, handoffProposal } from '../io/proposedChange.ts'
 import { moveBlocks } from '../model/ops.ts'
+import type { AskedTurn } from '../state/agentAsk.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { planFromExampleProposal, planFromLink, planFromPaste, ownsTurn } from './exploreAlternative.ts'
 
@@ -74,23 +75,32 @@ describe('a pasted proposal', () => {
 })
 
 /*
- * Which Ask a suggestion came from. The link's suggestion carries the revision the question was asked against and
- * nothing that names its turn, so an entry that started an Ask tells its own suggestion from another by that revision.
+ * Which Ask a suggestion came from, and whether the turn held now is that Ask. The link's suggestion carries the revision
+ * the question was asked against and nothing that names its turn, so an entry that started an Ask tells its own suggestion
+ * from another by that revision, and its own turn from a later question by the id the link gave it.
  */
 describe('ownsTurn', () => {
   const revision = 'sha256:read'
   const suggestion = { baseRevision: revision }
+  const own = { requestId: 'ask-1', baseRevision: revision }
+  const held: AskedTurn = { requestId: 'ask-1', baseRevision: revision, state: 'proposed', progress: [], answer: null, reason: null, usage: null, diagramId: 'd1' }
 
-  it('is true only when the entry started the Ask and the suggestion was made against the revision it was sent with', () => {
-    expect(ownsTurn({ baseRevision: revision }, suggestion)).toBe(true)
+  it('is true only when the entry started the Ask, the turn held now is that Ask, and the suggestion was made against the revision it was sent with', () => {
+    expect(ownsTurn(own, held, suggestion)).toBe(true)
+    expect(ownsTurn(own, { ...held, state: 'running' }, suggestion)).toBe(true)
   })
 
   it('is false for a turn started elsewhere, as on the agent bar, or when nothing was sent from the entry', () => {
-    expect(ownsTurn(null, suggestion)).toBe(false)
+    expect(ownsTurn(null, held, suggestion)).toBe(false)
+    expect(ownsTurn(own, null, suggestion)).toBe(false)
   })
 
   it('is false when the suggestion was made against another revision of the drawing', () => {
-    expect(ownsTurn({ baseRevision: 'sha256:earlier' }, suggestion)).toBe(false)
-    expect(ownsTurn({ baseRevision: 'sha256:later' }, suggestion)).toBe(false)
+    expect(ownsTurn({ ...own, baseRevision: 'sha256:earlier' }, held, suggestion)).toBe(false)
+    expect(ownsTurn({ ...own, baseRevision: 'sha256:later' }, held, suggestion)).toBe(false)
+  })
+
+  it('is false when the turn held now is another question, even one sent against the same revision', () => {
+    expect(ownsTurn(own, { ...held, requestId: 'ask-2', state: 'running' }, suggestion)).toBe(false)
   })
 })

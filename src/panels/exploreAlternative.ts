@@ -3,6 +3,7 @@ import { exampleProposalFor } from '../io/exampleProposal.ts'
 import { handoffProposal, type ProposedChange } from '../io/proposedChange.ts'
 import { handoffReplyOf } from '../io/proposedChangeRequest.ts'
 import type { Model } from '../model/types.ts'
+import type { AskedTurn } from '../state/agentAsk.ts'
 import { browserRevision } from './browserReview.ts'
 
 /*
@@ -14,16 +15,19 @@ import { browserRevision } from './browserReview.ts'
 /** The link's suggestion state as the planning reads it. */
 export type LinkSuggestion = { suggestion: AgentSuggestion | null; base: Model | null; diagramId: string | null }
 
-/** The Ask an entry started, as the entry knows it: the revision its question was sent against. Null when no question was sent from that entry. */
-export type AskedHere = { baseRevision: string } | null
+/** The Ask an entry started, as the entry knows it: the turn it sent, by the id the link gave it, and the revision its question was sent against. Null when no question was sent from that entry. */
+export type AskedHere = { requestId: string; baseRevision: string } | null
 
 /**
- * Whether the suggestion on the link came from the Ask the entry started. A suggestion carries the revision its question
- * was asked against and nothing that names its turn, so a question started elsewhere, as on the agent bar, is told apart
- * by the entry having no record of it, and a suggestion made against another revision of the drawing is not claimed.
+ * Whether the suggestion on the link came from the Ask the entry started, and the turn held now is that Ask. A suggestion
+ * carries the revision its question was asked against and nothing that names its turn, so a suggestion made against another
+ * revision of the drawing is not claimed; and since `cancelAsk` ends whichever turn is running, the turn held now must be
+ * the very one the entry sent, by its id, or a later question sent at the same revision, as from the agent bar, would be
+ * ended for it. The turn's state is not asked: the one that produced the suggestion has settled, and ending a settled turn
+ * does nothing.
  */
-export function ownsTurn(asked: AskedHere, suggestion: { baseRevision: string }): boolean {
-  return asked !== null && asked.baseRevision === suggestion.baseRevision
+export function ownsTurn(asked: AskedHere, turn: AskedTurn | null, suggestion: { baseRevision: string }): boolean {
+  return asked !== null && turn !== null && asked.requestId === turn.requestId && asked.baseRevision === suggestion.baseRevision
 }
 
 /**
