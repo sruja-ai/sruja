@@ -1,7 +1,8 @@
 import { createHmac } from 'node:crypto'
 import { isIP } from 'node:net'
 import { assistantMessage, assistantPrompt, type AssistantIntent } from '../../src/io/assistantPrompt.ts'
-import { validDraft } from '../../src/io/hostedDraft.ts'
+import { drawingAgent, drawingResult } from './drawingAgent.ts'
+import { editorDraft, unsafeText } from './mcp/editorDrawing.ts'
 import { counted, DAY, proves, readToLimit, reply, signedIn } from './http.ts'
 import { jsonOf } from './mcp/oauth.ts'
 import { signInIsFresh } from './routes/reader.ts'
@@ -72,7 +73,8 @@ async function reserve(db: ShareDb, at: number, hashKey: string, scope: string, 
 }
 
 async function complete({ id, key, model }: Provider, { question, context, intent }: Input, signal: AbortSignal, drawing = false) {
-  const system = assistantPrompt(intent) + (drawing ? drawingGuide : '')
+  const agent = drawing ? drawingAgent() : undefined
+  const system = agent?.instructions ?? assistantPrompt(intent)
   const user = { role: 'user', content: assistantMessage(question, context) }
   const tokens = intent === 'ask' ? 1200 : 3200
   const anthropic = id === 'anthropic'
@@ -86,7 +88,7 @@ async function complete({ id, key, model }: Provider, { question, context, inten
     signal: AbortSignal.any([signal, AbortSignal.timeout(35_000)]),
     body: JSON.stringify(anthropic
       ? { model, max_tokens: tokens, system, messages: [user] }
-      : { model, max_completion_tokens: tokens, store: false, messages: [{ role: 'system', content: system }, user] }),
+      : { model, max_completion_tokens: tokens, store: false, ...agent?.options, messages: [{ role: 'system', content: system }, user] }),
   })
   if (!response.ok) {
     await response.body?.cancel()
@@ -95,27 +97,29 @@ async function complete({ id, key, model }: Provider, { question, context, inten
   const result = await readToLimit(response, 192_000)
   if (!result.ok) return
   const data = JSON.parse(new TextDecoder().decode(result.bytes))
+  if (agent) return drawingResult(data, key) ?? null
   const answer: unknown = anthropic
     ? data.stop_reason === 'end_turn' && data.content?.find((part: { type: string }) => part.type === 'text')?.text
     : data.choices?.[0]?.finish_reason === 'stop' && data.choices[0].message?.content
   if (typeof answer === 'string' && answer.trim() && answer.length <= 32000 && !answer.includes(key)) return answer.trim()
 }
 
-const drawingGuide = ' Draw the system the visitor describes. For a follow-up, revise the previous draft and return the complete updated graph. Preserve unchanged IDs and connections. Keep newly proposed infrastructure explicit in the rationale. Explain a concrete tradeoff and include one useful risk check where possible. Ask only questions that affect the design. Never fetch or analyze repositories. Do not infer outages from startup order.'
-
 function drawingInput(body: Record<string, unknown>): Input | null {
   const { message, previous, approved } = body
   if (approved !== true || Object.keys(body).some(k => !['message', 'previous', 'approved', 'proof'].includes(k))
     || typeof message !== 'string' || !message.trim() || message.length > 2000) return null
+  if (unsafeText(message)) return null
   if (previous === undefined) return { intent: 'draft', question: message, context: '' }
-  if (!validDraft(previous) || previous.blocks.length > 16 || previous.blocks.some(b => b.docsUrl || b.schemaUrl || b.source)
-    || previous.connections.some(c => c.source)) return null
-  const context = JSON.stringify(previous)
-  return context.length <= 16000 ? { intent: 'draft', question: message, context } : null
+  if (!editorDraft(previous) || previous.checks) return null
+  return { intent: 'draft', question: message, context: JSON.stringify(previous) }
 }
 
 export function assistant(db: ShareDb, config: NodeJS.ProcessEnv): NonNullable<Env['ASSISTANT']> {
   const settings = policy(config)
+  // Missing or mispackaged drawing resources must not consume quota or disable other audiences.
+  if (settings?.drawing) {
+    try { drawingAgent() } catch { settings.drawing = undefined }
+  }
   const hashKey = config.LIMIT_HASH_KEY
   return async (request, env, allowed, at) => {
     if (!allowed || allowed.origin !== env.APP_ORIGIN || !allowed.origin.startsWith('https://')) return reply(403, null)
@@ -168,6 +172,7 @@ export function assistant(db: ShareDb, config: NodeJS.ProcessEnv): NonNullable<E
         !await proves(proof, from, env.TURNSTILE_SECRET_KEY!, new URL(allowed.origin).hostname, drawing ? 'drawing' : 'assistant'))) return reply(403, allowed)
       if (!await reserve(db, at, hashKey, scope, address, settings.daily, budget)) return limited()
       const answer = await complete(target, input, request.signal, drawing)
+      if (answer === null) return reply(422, allowed, { error: 'drawing_only' })
       return answer ? reply(200, allowed, { answer }) : reply(502, allowed)
     } catch {
       // Provider and storage failures may contain credentials or request bodies.

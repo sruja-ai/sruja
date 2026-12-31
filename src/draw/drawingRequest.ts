@@ -16,6 +16,8 @@ async function request(signal: AbortSignal, input?: Message) {
         body: JSON.stringify({ message: input.message, previous: input.previous, approved: true, proof: input.proof }),
       }),
     })
+    if (response.status === 422) throw new Error('drawing_only')
+    if (response.status === 400) throw new Error('unsupported')
     if (!response.ok) throw new Error(response.status === 429 ? 'quota' : 'unavailable')
     return response.json()
   })

@@ -4,7 +4,7 @@ const kinds = ['user', 'client', 'softwareSystem', 'service', 'apiGateway', 'loa
 const interactions = ['call', 'sends', 'takes', 'reads', 'writes', 'read-write', 'stream', 'uses', 'depends', 'implements', 'unspecified']
 const words = (maxLength: number) => ({ type: 'string', pattern: '\\S', maxLength })
 const id = { type: 'string', pattern: '^[A-Za-z][A-Za-z0-9_-]{0,63}$' }
-const object = (properties: Record<string, unknown>, required: string[]) => ({ type: 'object', properties, required, additionalProperties: false })
+const object = <T extends Record<string, unknown>>(properties: T, required: string[]) => ({ type: 'object', properties, required, additionalProperties: false })
 const reference = { ...words(512), pattern: '^https://', description: 'Existing HTTPS reference only. No credentials, query parameters or private access links. Never invent a URL.' }
 const source = { ...words(200), description: 'Sanitized code location or diagram reference. Omit for proposed ideas.' }
 export type DraftCheck = {

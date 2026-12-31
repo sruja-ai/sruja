@@ -15,6 +15,8 @@ import './drawing.css'
 type Turn = { message: string; draft: HostedDraft }
 
 function notice(error: unknown) {
+  if (error instanceof Error && error.message === 'drawing_only') return 'Sruja can only draw or revise software architecture. Describe the components and how they connect.'
+  if (error instanceof Error && error.message === 'unsupported') return 'Use a short system description without code, links, credentials or personal data.'
   if (error instanceof Error && error.message === 'quota') return 'The AI limit has been reached. Try later or continue in the editor.'
   if (error instanceof Error && error.message === 'invalid') return 'The assistant couldn’t draw this diagram. Try describing a smaller system.'
   return 'The assistant couldn’t complete this request. You can retry or continue in the editor.'
