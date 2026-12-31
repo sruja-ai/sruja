@@ -60,11 +60,11 @@ describe('the empty canvas', () => {
     keepSystem()
   })
 
-  it('puts Add a block first, then describe, import and the sample route, and keeps the rest behind a closed disclosure', () => {
+  it('puts Add a block first, then describe, import, drawing chat and the sample route, and keeps the rest behind a closed disclosure', () => {
     useUi.setState({ tips: true })
     const [start, more] = draw().split('<details class="canvas-empty__more">')
-    expect(start?.match(/<button /g)).toHaveLength(5)
-    const order = ['Add a block', 'Describe your system', 'Import existing system', 'Take the walkthrough', 'Orders example']
+    expect(start?.match(/<button /g)).toHaveLength(6)
+    const order = ['Add a block', 'Describe your system', 'Import existing system', 'Draw with Sruja', 'Take the walkthrough', 'Orders example']
     const positions = order.map(name => start?.indexOf(name) ?? -1)
     expect(positions.every(position => position >= 0)).toBe(true)
     expect(positions).toEqual([...positions].sort((a, b) => a - b))

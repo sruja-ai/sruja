@@ -47,6 +47,7 @@ export function MoreMenu() {
   const narrow = !useRoomForAssistant()
   const overview = useUi(state => state.overview)
   const drawing = useUi(state => state.drawingChat)
+  const viewOnly = useUi(state => state.viewOnly)
   const showChat = () => {
     if (drawing === 'visible') useUi.setState({ drawingChat: 'minimized' })
     setPage(null)
@@ -71,7 +72,7 @@ export function MoreMenu() {
   )
 
   return <>
-    {Assistant && !overview && <IconButton id="drawing-toggle" label={drawing === 'visible' ? 'Hide drawing chat' : drawing === 'minimized' ? 'Resume drawing chat' : 'Drawing chat'}
+    {Assistant && !overview && !viewOnly && <IconButton id="drawing-toggle" label={drawing === 'visible' ? 'Hide drawing chat' : drawing === 'minimized' ? 'Resume drawing chat' : 'Drawing chat'}
       pressed={drawing === 'visible'} onClick={() => {
         if (chat === 'visible') setChat('minimized')
         useUi.setState({ drawingChat: drawing === 'visible' ? 'minimized' : 'visible' })
