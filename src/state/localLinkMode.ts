@@ -2,7 +2,7 @@ import { LinkRefused, pairLocalLink } from '../io/localLink/client.ts'
 import type { LinkFetch, LocalLinkClient } from '../io/localLink/client.ts'
 import { linkFileProvider } from '../io/files/linkedFile.ts'
 import { registerProvider } from '../io/files/providers.ts'
-import { endAgentLink, rememberShared, startAgentLink, useAgentLink } from './agentLink.ts'
+import { agentLinkClient, endAgentLink, rememberShared, startAgentLink, SUGGESTION_POLL_MS, useAgentLink } from './agentLink.ts'
 import { useDiagrams } from './diagrams.ts'
 import { useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
@@ -73,34 +73,55 @@ function shareWhileOpen(client: LocalLinkClient, linkedId: string): void {
   }
   // A secret that no longer works, or a stopped link: nothing can be shared or taken back after either.
   const gone = (error: unknown): boolean => error instanceof LinkRefused && (error.status === 401 || error.status === 410)
-  const takeBack = async (): Promise<void> => {
+  // Keep writes in order. An old DELETE must finish before a return to the linked drawing sends a new PUT.
+  let writing = Promise.resolve()
+  let generation = 0
+  const schedule = (delay = SHARE_QUIET_MS, withdrawOnly = false): void => {
+    clearTimeout(timer)
+    const ticket = ++generation
+    timer = setTimeout(() => {
+      writing = writing.then(async () => {
+        if (ticket === generation && agentLinkClient() === client) await share(ticket, withdrawOnly)
+      })
+    }, delay)
+  }
+  const takeBack = async (ticket: number): Promise<void> => {
+    sent = ''
     try {
       await client.unshareOpen()
+      sent = 'null'
+      if (agentLinkClient() === client) useAgentLink.setState({ withdrawalPending: false })
     } catch (error) {
-      if (gone(error)) stop()
+      if (agentLinkClient() !== client) return
+      if (gone(error)) return stop()
+      useAgentLink.setState({ withdrawalPending: true })
+      // Reads can still succeed, so this cannot rely on the link going silent and recovering.
+      if (ticket === generation) schedule(SUGGESTION_POLL_MS, true)
     }
   }
-  const share = async (): Promise<void> => {
+  const share = async (ticket: number, withdrawOnly: boolean): Promise<void> => {
     if (!useAgentLink.getState().isAllowed) return
     const diagrams = useDiagrams.getState()
-    const state = diagrams.id === linkedId ? { name: diagrams.name, diagram: useDiagram.getState().model, selection: useUi.getState().selected } : null
+    if (withdrawOnly || diagrams.id !== linkedId) {
+      if (sent !== 'null') await takeBack(ticket)
+      return
+    }
+    const state = { name: diagrams.name, diagram: useDiagram.getState().model, selection: useUi.getState().selected }
     const text = JSON.stringify(state)
     if (text === sent) return
     try {
-      if (state === null) await client.unshareOpen()
-      else rememberShared((await client.shareOpen(state)).revision, state.diagram, state.name)
+      const { revision } = await client.shareOpen(state)
+      if (agentLinkClient() !== client) return
+      rememberShared(revision, state.diagram, state.name)
+      sent = text
+      if (useAgentLink.getState().withdrawalPending) useAgentLink.setState({ withdrawalPending: false })
     } catch (error) {
-      // What the link holds is not what is open now, so it is taken back rather than left as current, unless nothing answers or the link is gone.
       sent = ''
+      if (agentLinkClient() !== client) return
       if (gone(error)) return stop()
-      if (state !== null && error instanceof LinkRefused && error.status !== 0) await takeBack()
-      return
+      if (error instanceof LinkRefused && error.status !== 0) await takeBack(ticket)
+      else if (ticket === generation && useAgentLink.getState().withdrawalPending) schedule(SUGGESTION_POLL_MS)
     }
-    sent = text
-  }
-  const schedule = (): void => {
-    clearTimeout(timer)
-    timer = setTimeout(() => void share(), SHARE_QUIET_MS)
   }
   stops.push(
     // Once the link has ended, another program may be given its port, so nothing more is sent there.
@@ -110,13 +131,14 @@ function shareWhileOpen(client: LocalLinkClient, linkedId: string): void {
       else if ((state.status === 'linked' && before.status === 'silent') || (state.isAllowed && !before.isAllowed)) schedule()
     }),
     useDiagram.subscribe((state, before) => {
-      if (state.model !== before.model) schedule()
+      if (state.model !== before.model && useDiagrams.getState().id === linkedId) schedule()
     }),
     useDiagrams.subscribe((state, before) => {
-      if (state.id !== before.id || state.name !== before.name) schedule()
+      if (state.id !== linkedId && before.id === linkedId) schedule(0)
+      else if (state.id === linkedId && (state.id !== before.id || state.name !== before.name)) schedule()
     }),
     useUi.subscribe((state, before) => {
-      if (state.selected !== before.selected) schedule()
+      if (state.selected !== before.selected && useDiagrams.getState().id === linkedId) schedule()
     }),
   )
 }
