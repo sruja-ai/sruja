@@ -2,7 +2,6 @@ import { Bell, BellRing, Check, Copy, Link } from 'lucide-react'
 import { embedCode } from '../io/embed.ts'
 import { EmbedCode } from '../player/EmbedCode.tsx'
 import type { ReactNode } from 'react'
-import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { Dialog, type DialogOpener } from './Dialog.tsx'
 import { DirectoryListingControl } from './DirectoryListingControl.tsx'
@@ -35,9 +34,6 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
 }) {
   const { link } = sheet
   const name = useDiagrams((state) => state.name)
-  // The comments of the drawing go with the link, the file being what the link carries. A comment has a name in it,
-  // which is worth knowing before the link is sent to anyone.
-  const commentCount = useDiagram((state) => state.model.comments?.length ?? 0)
   const busy = sheet.doing !== 'nothing'
   // Nothing can be made where the diagram is too large or the service said nothing.
   const nothingToMake = sheet.tooLarge || sheet.check === 'no-answer'
@@ -228,11 +224,6 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
         <EvidenceOption sheet={sheet} actions={actions} />
         <ExternalLinksOmitted />
         <LinkedSystemsShared />
-        {!nothingToMake && commentCount > 0 && (
-          <p className="dialog__text">
-            {commentCount} {commentCount === 1 ? 'comment goes' : 'comments go'} with the link. A comment carries the name of whoever wrote it.
-          </p>
-        )}
         {!nothingToMake && <SharedNames includeEvidence={sheet.includeEvidence} />}
 
         {sheet.tooLarge ? (
