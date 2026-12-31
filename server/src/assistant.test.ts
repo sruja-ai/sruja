@@ -23,7 +23,7 @@ const draft = { provider: 'anthropic', context: 'Orders -> Queue', intent: 'draf
 const text = { stop_reason: 'end_turn', content: [{ type: 'text', text: 'A draft' }] }
 const token = { uid: 'user', hd: 'example.org', signInProvider: 'google.com', authTime: now / 1000 }
 
-function setup(options: NodeJS.ProcessEnv = config) {
+function setup(options: NodeJS.ProcessEnv = config, route = '/assistant') {
   const db = aFakeDb()
   const env: Env = {
     ASSISTANT: assistant(db, options), APP_ORIGIN: origin, ALLOWED_ORIGINS: origin + ',https://other.example.org',
@@ -32,13 +32,13 @@ function setup(options: NodeJS.ProcessEnv = config) {
     clientAddress: () => address, verifyFirebase: async id => id === 'member' ? token : null,
   }
   const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async url => {
-    if (url === 'https://challenges.cloudflare.com/turnstile/v0/siteverify') return Response.json(proof)
+    if (url === 'https://challenges.cloudflare.com/turnstile/v0/siteverify') return Response.json(route === '/assistant/check' ? { ...proof, action: 'architecture_check' } : proof)
     if (url === 'https://api.openai.com/v1/chat/completions') return Response.json({ choices: [{ finish_reason: 'stop', message: { content: 'Answer' } }] })
     if (url === 'https://api.anthropic.com/v1/messages') return Response.json(text)
     throw new Error('Unexpected provider')
   })
   function call(body?: object, headers: Record<string, string> = {}, at = now) {
-    return answer(new Request(issuer + '/assistant', {
+    return answer(new Request(issuer + route, {
       method: body ? 'POST' : 'GET', headers: { Origin: origin, 'Content-Type': 'application/json', ...headers },
       body: JSON.stringify(body),
     }), env, () => at)
@@ -183,5 +183,70 @@ describe('opt-in hosted assistant', () => {
     expect((await call(draft, team)).status).toBe(502)
     expect((await call(draft, team)).status).toBe(429)
     expect(fetch).toHaveBeenCalledTimes(3)
+  })
+})
+
+describe('optional public Architecture Check', () => {
+  const route = '/assistant/check'
+  const check = { types: ['service', 'database'], labels: ['depends_on'], approved: true, proof: 'human' }
+  const options = (daily = 100, perAddress = 100, global = 200) => ({
+    ...config, ASSISTANT_POLICY: JSON.stringify({ daily: global, architectureCheck: { daily, perAddress } }),
+  })
+
+  it.each([config, options(101), options(0), options(10, 0), { ...options(), ASSISTANT_OPENAI_KEY: '' }])('requires a separate valid policy %#', async settings => {
+    const { call, fetch } = setup(settings, route)
+    expect((await (await call()).json()).providers).toEqual([])
+    expect((await call(check)).status).toBe(403)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('does not enable public chat when only checks are enabled', async () => {
+    const { call, fetch } = setup(options())
+    expect((await call(input)).status).toBe(403)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('requires a dedicated proof and a closed path schema before inference', async () => {
+    const { call, fetch } = setup(options(), route)
+    expect((await (await call()).json()).turnstile).toBe('site')
+    for (const bad of [{ approved: false }, { types: ['private-name', 'database'] }, { labels: ['anything'] },
+      { types: ['service'] }, { labels: [] }, { context: 'private' }, { provider: 'anthropic' }, { question: 'custom' }]) {
+      expect((await call({ ...check, ...bad })).status).toBe(400)
+    }
+    expect((await call(check, team)).status).toBe(403)
+    expect((await call(check, { Origin: 'https://other.example.org' })).status).toBe(403)
+    expect(fetch).not.toHaveBeenCalled()
+    fetch.mockResolvedValueOnce(Response.json(proof))
+    expect((await call(check)).status).toBe(403)
+    expect(await (await call(check)).json()).toEqual({ answer: 'Answer' })
+    const body = JSON.parse(String(fetch.mock.calls.at(-1)![1]?.body))
+    expect(body.store).toBe(false)
+    expect(body.model).toBe('openai-model')
+    expect(JSON.parse(body.messages[1].content).context).toBe('Component 1 (service) — depends_on → Component 2 (database)')
+    expect(body.messages[1].content).toContain('Never infer runtime traffic')
+    expect(body.messages[1].content).not.toContain('human')
+  })
+
+  it('shares exactly 100 reservations across callers and concurrent requests per UTC day', async () => {
+    const { call, env, fetch } = setup(options(), route)
+    for (let i = 0; i < 99; i++) expect((await call(check)).status).toBe(200)
+    env.clientAddress = () => '192.0.2.2'
+    const last = await Promise.all([call(check), call(check), call(check)])
+    expect(last.map(r => r.status).sort()).toEqual([200, 429, 429])
+    expect(fetch.mock.calls.filter(([url]) => String(url).includes('api.openai.com'))).toHaveLength(100)
+    expect((await call(check, {}, now + DAY)).status).toBe(200)
+  })
+
+  it('holds the global and per-address limits on provider errors and refuses an unavailable counter', async () => {
+    const { call, env, fetch, db } = setup(options(100, 1, 2), route)
+    db.failNextWrite()
+    expect((await call(check)).status).toBe(503)
+    fetch.mockResolvedValueOnce(Response.json({ ...proof, action: 'architecture_check' })).mockResolvedValueOnce(new Response('unavailable', { status: 503 }))
+    expect((await call(check)).status).toBe(502)
+    expect((await call(check)).status).toBe(429)
+    env.clientAddress = () => '192.0.2.2'
+    expect((await call(check)).status).toBe(200)
+    env.clientAddress = () => '192.0.2.3'
+    expect((await call(check)).status).toBe(429)
   })
 })

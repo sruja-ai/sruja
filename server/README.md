@@ -18,7 +18,7 @@ The share service offers no paid models by default. Its runtime service account 
 
 1. Configure the exact HTTPS editor origin in `APP_ORIGIN` and include it in `ALLOWED_ORIGINS`. Confirm the trusted client address, the Firestore TTL on `uploadCounts.expireAt`, and a secret `LIMIT_HASH_KEY`.
 2. For each enabled provider, bind `ASSISTANT_ANTHROPIC_KEY` or `ASSISTANT_OPENAI_KEY` and set the corresponding `ASSISTANT_ANTHROPIC_MODEL` or `ASSISTANT_OPENAI_MODEL` to its model ID. Requests cannot override the model or URL.
-3. Set `ASSISTANT_POLICY` to a JSON object like the one below. Omit `temporary` to disable public requests. Omit `workspaces` to disable organization-funded requests. Unsupported providers, missing provider credentials or invalid budgets disable the assistant.
+3. Set `ASSISTANT_POLICY` to a JSON object like the one below. Omit `temporary` to disable general public questions and drafts. Omit `architectureCheck` to disable public path explanations. Omit `workspaces` to disable organization-funded requests. Unsupported providers, missing provider credentials or invalid budgets disable the assistant.
 4. Test `GET /assistant` from the editor using the intended account. It returns the permitted model IDs, mode and, when needed, the public Turnstile site key. Remove `ASSISTANT_POLICY` and retire old service revisions to stop new paid calls.
 
 ```json
@@ -31,7 +31,22 @@ The share service offers no paid models by default. Its runtime service account 
 }
 ```
 
-A temporary POST requires a fresh Turnstile proof for the editor host and the `assistant` action. This public option is available to anyone who passes that check. It requires both Turnstile keys. Workspace POSTs require a Firebase Google sign-in within seven days and an exact verified Workspace domain listed in the policy. A bearer request never falls back to the public budget. Use a separate deployment for organizations requiring isolated provider credentials.
+### Optional Architecture Check explanations
+
+The browser performs the scan and diagram layout locally. Only after a visitor previews a path and requests verification does the browser call `GET /assistant/check`. A separate send action submits the component types and relationship kinds with a fresh Turnstile proof for `architecture_check`. The server rejects bearer requests, names, URLs, free text and model overrides. It constructs an anonymous numbered path and sends one fixed question to the configured OpenAI model. The explanation is advisory and never applied to the diagram.
+
+This example policy enables only Architecture Check. Keep the option absent until provider terms, costs and model access have been approved. Preserve any existing audience settings when adding it to a shared deployment.
+
+```json
+{
+  "daily": 100,
+  "architectureCheck": { "daily": 100, "perAddress": 3 }
+}
+```
+
+The check budget must be between 1 and 100 reservations per UTC day across all instances using the same Firestore database. The global assistant limit and per-address limits also apply. A provider error or cancellation after reservation still spends a slot. The check counter survives hash-key rotation. Removing this option leaves local analysis available. The editor uses its existing share service address and never receives provider credentials.
+
+A general temporary assistant POST requires a fresh Turnstile proof for the editor host and the `assistant` action. This public option is available to anyone who passes that check. It requires both Turnstile keys. Workspace POSTs require a Firebase Google sign-in within seven days and an exact verified Workspace domain listed in the policy. A bearer request never falls back to the public budget. Use a separate deployment for organizations requiring isolated provider credentials.
 
 The top-level daily limit covers all provider calls. Each audience also has its own daily limit and a daily per-address limit shared across its providers. Use positive integers. Quotas reset at UTC midnight. Every request is subject to a separate 20-per-minute address limit. Daily reservations are atomic and remain spent on upstream failures or cancellation. A limiter failure blocks the call. Counts use the existing TTL collection with keyed hashes for addresses and audiences. Rotating the hash key resets the scoped counts, so plan rotation at the UTC day boundary. These are request quotas, not currency limits.
 

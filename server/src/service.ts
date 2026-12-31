@@ -118,7 +118,7 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   }
 
   const { pathname } = new URL(request.url)
-  if (pathname === '/assistant' && env.ASSISTANT) return env.ASSISTANT(request, env, allowed, now())
+  if ((pathname === '/assistant' || pathname === '/assistant/check') && env.ASSISTANT) return env.ASSISTANT(request, env, allowed, now())
   if (env.MCP && (pathname === '/mcp' || pathname.startsWith('/mcp/') || pathname.startsWith('/.well-known/oauth-'))) {
     return env.MCP.handle(request, env, allowed, now())
   }

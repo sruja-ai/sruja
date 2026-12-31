@@ -75,6 +75,8 @@
   code { color: #655118; background: #fff7db; padding: 2px 6px; font-size: 14px; }
   .ac-next { margin: 16px 0; background: #e7f6ee; padding: 14px 18px; border-radius: 10px; }
   .ac-next h2 { margin-top: 0; }
+  .ac-next .share__check { overflow-x: auto; margin-bottom: 12px; }
+  .ac-next button { margin-top: 6px; }
   summary { padding: 12px 0; cursor: pointer; }
   pre { white-space: pre-wrap; font-size: 14px; }
   @media (width < 560px) {
