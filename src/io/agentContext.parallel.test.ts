@@ -42,6 +42,33 @@ describe('parallel work in the copied order saga', () => {
   })
 })
 
+describe('the way a response travels', () => {
+  it('goes from the payment service back to the saga when the payment never answers', () => {
+    const said = entriesUnder(flowAgentContext(saga, packs, 'flow-payment-hangs'), steps)
+    expect(said.find(line => line.includes('The failure goes back to the saga'))).toMatch(
+      / — Payment service -> Saga orchestrator \(in response to: Charge \(idempotency key: order id\)\)$/,
+    )
+  })
+
+  it('is reversed for a main or parallel response only, with the label named as the request', () => {
+    const asked: Step = { id: 'a', type: 'message', caption: 'Ask.', edge: 'labelled' }
+    const text = flowAgentContext({
+      ...model([node('web', 'service'), node('api', 'service')], [{ ...edge('web', 'api', {}, 'labelled'), label: 'Get order' }, edge('web', 'api', {}, 'bare')]),
+      flows: [{ id: 'f', name: 'Read', steps: [
+        { ...asked, parallel: [{ id: 'b', type: 'response', caption: 'Answer beside.', edge: 'labelled' }] },
+        { id: 'c', type: 'response', caption: 'Answer.', edge: 'bare' },
+        { id: 'd', type: 'timeout', caption: 'Wait.', edge: 'labelled' },
+      ] }],
+    }, packs, 'f')
+    expect(entriesUnder(text, steps)).toEqual([
+      '- message: Ask. — web -> api (Get order)',
+      '- at the same time as the step above, response: Answer beside. — api -> web (in response to: Get order)',
+      '- response: Answer. — api -> web',
+      '- timeout: Wait. — web -> api (Get order)',
+    ])
+  })
+})
+
 describe('parallel work in a scenario', () => {
   const small = (flowSteps: Step[]): Model => ({
     ...model([

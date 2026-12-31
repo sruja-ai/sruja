@@ -267,7 +267,12 @@ export function flowAgentContext(model: Model, packs: readonly PackManifest[], f
     const said = `${parallel ? 'at the same time as the step above, ' : ''}${step.type}: ${step.caption}`
     if (isRemote(step)) return `${said} (another diagram)`
     const edge = edgeOf(step)
-    return edge === undefined ? said : `${said} — ${nameOf(edge.from)} -> ${nameOf(edge.to)}${edge.label === undefined ? '' : ` (${edge.label})`}`
+    if (edge === undefined) return said
+    // A response travels back along the connection, whose label describes the request.
+    const isResponse = step.type === 'response'
+    const [from, to] = isResponse ? [edge.to, edge.from] : [edge.from, edge.to]
+    const label = edge.label === undefined ? '' : ` (${isResponse ? 'in response to: ' : ''}${edge.label})`
+    return `${said} — ${nameOf(from)} -> ${nameOf(to)}${label}`
   })
   if (steps.length > STEP_LIMIT) stepLines.push(`…and ${steps.length - STEP_LIMIT} more steps.`)
   section(lines, 'Steps in order', stepLines)
