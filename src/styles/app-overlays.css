@@ -528,6 +528,16 @@
     gap: var(--space-4);
   }
 
+  /* A blank root has no parent. Give its name field the space occupied by
+     the disabled Up button and the untitled system breadcrumb. */
+  .topbar__trail:has(+ .topbar__named[data-naming]) {
+    display: none;
+  }
+
+  .topbar .topbar__draft {
+    max-width: 100%;
+  }
+
   .topbar:has(.topbar__home) .topbar__actions {
     gap: 0;
   }
@@ -550,6 +560,22 @@
   .topbar .topbar__named[data-naming] {
     align-items: center;
     flex-direction: row;
+    gap: 0;
+  }
+
+  /* The name field and Library each need a full touch target, even at 320px.
+     Overview keeps its telescope and accessible name while the field is present. */
+  .topbar:has(.topbar__named[data-naming]) {
+    column-gap: var(--space-2);
+  }
+
+  .topbar:has(.topbar__named[data-naming]) .topbar__overview {
+    margin-inline-end: 0;
+    justify-content: center;
+  }
+
+  .topbar:has(.topbar__named[data-naming]) .topbar__overview span {
+    display: none;
   }
 
   .topbar__named[data-naming] .topbar__logo {

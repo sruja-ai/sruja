@@ -178,7 +178,7 @@
   }
 }
 
-/* Fit two starting actions per row in portrait and up to four in landscape. */
+/* Fit two starting actions per row in portrait and all five on a short landscape screen. */
 @container (height < 300px) {
   .canvas-empty__content {
     width: min(100%, 680px);
@@ -187,12 +187,14 @@
 
   .canvas-empty__actions {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 124px), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 96px), 1fr));
+    gap: var(--space-4);
   }
 
   .canvas-empty__actions .button {
     white-space: normal;
     padding-inline: var(--space-4);
+    font-size: var(--text-s);
   }
 }
 

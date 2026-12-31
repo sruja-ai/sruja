@@ -24,15 +24,25 @@ export async function checkEmptyCanvas(browser, url) {
     try {
       await page.goto(url)
       await button('Orders example').waitFor()
-      // The three ways to start a diagram of your own, and the sample route: guided beside unguided.
-      assert.equal(await page.locator('.canvas-empty').getByRole('button').count(), 5)
+      const start = page.locator('.canvas-empty')
+      const actions = ['Add a block', 'Describe your system', 'Import existing system', 'Drawing chat', 'Take the walkthrough', 'Orders example']
+      assert.equal(await start.getByRole('button').count(), actions.length)
       assert.equal(await page.locator('.react-flow__controls').count(), 0)
-      for (const name of ['Add a block', 'Describe your system', 'Import existing system', 'Take the walkthrough', 'Orders example']) {
-        const visible = await page.locator('.canvas-empty').getByRole('button', { name, exact: true }).evaluate(element => {
+      const check = start.getByRole('link', { name: /Check architecture/ })
+      assert.equal(await check.getAttribute('href'), '?check=1')
+      const controls = actions.map(name => [name, start.getByRole('button', { name, exact: true })])
+      for (const [name, control] of [...controls, ['Check architecture', check]]) {
+        const visible = await control.evaluate(element => {
           const box = element.getBoundingClientRect()
-          return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+          return [box.top + 1, box.bottom - 1].every(y => element.contains(document.elementFromPoint(box.x + box.width / 2, y)))
         })
         assert(visible, `${name} is offscreen or covered at ${width}×${height}`)
+      }
+      if (width >= 600 && height <= 390) {
+        const field = page.locator('#draft-system-name')
+        await field.click({ trial: true })
+        assert(await field.evaluate(el => el.getBoundingClientRect().right <= document.querySelector('.topbar__actions').getBoundingClientRect().left),
+          `The draft name overlaps the actions at ${width}×${height}`)
       }
 
       if (width === 1440) {
