@@ -58,7 +58,7 @@ export function findTrackedPaths(git: Git, head: string, paths: Iterable<string>
 function listJson(git: Git, head: string, root: string) {
   // ls-tree has no wildcards. Comparing with the empty tree lets Git filter by extension.
   const emptyTree = git('hash-object', '-t', 'tree', '--stdin').toString().trim()
-  const scope = root === '.' ? '' : root.replace(/[*?[\]]/g, '\\$&') + '/'
+  const scope = root === '.' ? '' : root.replace(/[\\*?[\]]/g, '\\$&') + '/'
   let output: Buffer
   let truncated = false
   try {

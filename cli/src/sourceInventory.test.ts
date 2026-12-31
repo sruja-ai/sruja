@@ -8,6 +8,7 @@ import { nodeRegistry } from './packs.ts'
 import { MAX_FILE_BYTES, revisionOf } from './readInput.ts'
 import { reviewsForDiff } from './review.ts'
 import { sourceAdvisory } from './sourceAdvisory.ts'
+import { sourceInventory } from './sourceInventory.ts'
 
 let cwd: string
 const git = (input: string, ...args: string[]) => execFileSync('git', args, { cwd, input, maxBuffer: 64 * 1024 * 1024 }).toString()
@@ -151,3 +152,11 @@ it('treats the project directory literally and works from a subdirectory', async
   expect(summary).toContain('team[1]*/system.json — Cited [cited0]')
   expect(summary).not.toContain('team1x')
 }, 60_000)
+
+it('lists only the literal root when its name holds wildcards and a backslash', () => {
+  const root = 'a\\*?[1]'
+  stage({ [`${root}/system.json`]: 1, 'a*?[1]/system.json': 1, 'a\\other?[1]/system.json': 1, 'axy1/system.json': 1 })
+  commit()
+  const { candidates } = sourceInventory((...args) => execFileSync('git', args, { cwd }), 'HEAD', root)
+  expect([...candidates.keys()]).toEqual([`${root}/system.json`])
+})
