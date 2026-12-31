@@ -48,8 +48,8 @@ let unanswered = 0
 // A read that began before a suggestion was cleared can still carry it, so its answer is ignored.
 let readTurn = 0
 let isClearing = false
-// The revision of a settled suggestion the link has not cleared yet, because it did not answer.
-let unclearedRevision: string | null = null
+// A revision can have several successive suggestions, even with identical contents.
+let unclearedId: string | undefined
 const sharedModels = new Map<string, { model: Model; name: string }>()
 
 export function sharedDrawingIs(revision: string, model: Model, name: string): boolean {
@@ -94,7 +94,8 @@ export function endAgentLink(isStopConfirmed = true): void {
   globalThis.removeEventListener?.('pagehide', leaveLink)
   linkClient = null
   sharedModels.clear()
-  unclearedRevision = null
+  isClearing = false
+  unclearedId = undefined
   if (['linked', 'silent'].includes(useAgentLink.getState().status)) useAgentLink.setState({ ...OFF, status: 'ended', isStopConfirmed })
 }
 
@@ -114,8 +115,11 @@ async function readSuggestion(): Promise<void> {
     const isSameClient = askClient?.name === known?.name && askClient?.access === known?.access
     if (!isSameClient || answer.revision !== knownRevision) useAgentLink.setState({ client: askClient, revision: answer.revision })
     if (turn === readTurn && !isClearing) {
-      if (suggestion && suggestion.baseRevision === unclearedRevision) await sendClear(client, unclearedRevision)
-      else showSuggestion(suggestion)
+      if (suggestion?.suggestionId !== undefined && suggestion.suggestionId === unclearedId) await sendClear(client, suggestion)
+      else {
+        unclearedId = undefined
+        showSuggestion(suggestion)
+      }
     }
   } catch (error) {
     if (client !== linkClient) return
@@ -123,6 +127,7 @@ async function readSuggestion(): Promise<void> {
     if (isEnded) return endAgentLink()
     if (++unanswered >= MAX_UNANSWERED) useAgentLink.setState({ status: 'silent' })
   }
+  if (client !== linkClient) return
   pollTimer = setTimeout(() => void readSuggestion(), unanswered > 0 && unanswered < MAX_UNANSWERED ? RETRY_MS : SUGGESTION_POLL_MS)
 }
 
@@ -138,19 +143,20 @@ export async function clearSuggestion(): Promise<void> {
   const { suggestion } = useAgentLink.getState()
   if (!suggestion || !linkClient) return
   useAgentLink.setState({ suggestion: null, base: null, isReviewing: false })
-  await sendClear(linkClient, suggestion.baseRevision)
+  await sendClear(linkClient, suggestion)
 }
 
 /** Asks the link to clear a settled suggestion. When it does not answer, the next read that still carries the suggestion asks again. */
-async function sendClear(client: LocalLinkClient, baseRevision: string): Promise<void> {
+async function sendClear(client: LocalLinkClient, suggestion: AgentSuggestion): Promise<void> {
   isClearing = true
-  unclearedRevision = baseRevision
+  unclearedId = undefined
   try {
-    await client.clearSuggestion(baseRevision)
-    unclearedRevision = null
+    await client.clearSuggestion(suggestion.baseRevision, suggestion.suggestionId)
   } catch {
-    // Kept in `unclearedRevision`.
+    // On older links there is no id. Show the next suggestion instead of risking a second discard.
+    if (client === linkClient) unclearedId = suggestion.suggestionId
   }
+  if (client !== linkClient) return
   isClearing = false
   readTurn++
 }

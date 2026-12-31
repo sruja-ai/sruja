@@ -207,7 +207,7 @@ export async function serveLink(options: LinkServerOptions): Promise<LinkServer>
         // A page the browser brings back after it closed hears that the link has ended, as a reloaded one does.
         if (session.left) throw new Refused(410, 'stopped')
         // The client of an Ask is named here, so the page knows whether to offer one; what it may reach is said with it.
-        json(res, 200, { revision: session.opened?.revision ?? null, suggestion: session.suggestion, client: ask === undefined ? null : { name: ask.name, access: ask.access } })
+        json(res, 200, { revision: session.opened?.revision ?? null, suggestion: session.suggestionForPage, client: ask === undefined ? null : { name: ask.name, access: ask.access } })
       },
       PUT: async (req, res) => {
         const shared = session.share(await jsonObject(req))
@@ -223,7 +223,8 @@ export async function serveLink(options: LinkServerOptions): Promise<LinkServer>
     // The person accepted or discarded the suggestion on the page. The agent has no way to ask for this.
     '/link/suggestion': {
       DELETE: async (req, res) => {
-        json(res, 200, { cleared: session.clearSuggestion((await jsonObject(req)).baseRevision) })
+        const { baseRevision, suggestionId } = await jsonObject(req)
+        json(res, 200, { cleared: session.clearSuggestion(baseRevision, suggestionId) })
       },
     },
     ...(turns === null ? {} : askRoutes),

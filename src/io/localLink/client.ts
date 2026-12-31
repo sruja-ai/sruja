@@ -21,7 +21,7 @@ export type LocalLinkClient = {
   /** What the link holds: the shared revision, the waiting suggestion, and the client of an Ask when the link has one. */
   readOpen(): Promise<{ revision: string | null; suggestion: unknown; client: unknown }>
   /** Clears the waiting suggestion made for this revision, once the person accepted or discarded it. */
-  clearSuggestion(baseRevision: string): Promise<void>
+  clearSuggestion(baseRevision: string, suggestionId?: string): Promise<void>
   /** Sends one question to the link's client. Refused with a status and reason when a turn runs, the id was used, or the revision is stale. */
   askTurn(request: AskRequest): Promise<{ requestId: string }>
   /** The turn the link holds, running or settled, or null before any. Refused as no link when it is not whole. */
@@ -133,7 +133,7 @@ export function localLinkClient(secret: string, origin: string, fetch: LinkFetch
       if (!('suggestion' in answer) || answer.revision === undefined) throw new LinkRefused(410, 'not the link')
       return { revision: answer.revision === null ? null : revisionIn(answer), suggestion: answer.suggestion, client: askClientOf(answer.client) }
     },
-    clearSuggestion: async (baseRevision) => void (await send('DELETE', '/link/suggestion', { baseRevision })),
+    clearSuggestion: async (baseRevision, suggestionId) => void (await send('DELETE', '/link/suggestion', { baseRevision, suggestionId })),
     askTurn: async (request) => {
       const answer = await send('POST', '/link/ask', request)
       if (answer.accepted !== true || answer.requestId !== request.requestId) throw new LinkRefused(500, 'not sent')
