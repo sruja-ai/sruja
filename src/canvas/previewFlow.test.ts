@@ -9,7 +9,7 @@ import { core } from '../packs/core/manifest.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { CORNER, pieces } from './routeGeometry.ts'
-import { LINK_GAP, routesOf } from './routing.ts'
+import { badgeReachesOf, LINK_GAP, routesOf } from './routing.ts'
 import { previewDelta } from './previewDelta.ts'
 import type { PreviewDelta } from './previewDelta.ts'
 import { previewUnsupported, withPreviewFlow } from './previewFlow.ts'
@@ -265,6 +265,82 @@ describe('the drawing with a previewed proposal', () => {
     expect(carried(updated).route?.label).not.toEqual({ x: 0, y: 0, w: 10, h: 10 })
     expect(carried(updated).route?.label).not.toEqual(carried(expected).route?.label)
     expect(carried(updated).route?.label?.y).toBe(263)
+  })
+
+  it('keeps an unchanged real edge route and its reserved evidence spacing when showEvidence is enabled', () => {
+    const unknownEdge = {
+      ...edge('a', 'b', { call: 'sync' }, 'e-ab'),
+      label: 'reads',
+      evidence: { '': { origin: 'inferred' as const, tool: 'outline import' } },
+    }
+    const diagram = model([node('a', 'service'), node('b', 'database')], [unknownEdge])
+    diagram.layout.a = { x: 0, y: 0, w: 200, h: 64 }
+    diagram.layout.b = { x: 420, y: 0, w: 200, h: 64 }
+    const finding = { ruleId: 'some-rule', packId: 'core', severity: 'warn' as const, targetId: 'e-ab', question: 'Why?', why: 'Because.' }
+    const asked = new Set(['e-ab'])
+    const evidenceRoutes = routesOf(diagram, asked, packs, true)
+    const plainRoutes = routesOf(diagram, asked, packs, false)
+    const realNodes = toFlowNodes(diagram, NONE, [finding], {}, packs, badgeReachesOf(diagram, evidenceRoutes))
+    const realEdges = toFlowEdges(diagram, NONE, {}, evidenceRoutes, [finding])
+    const realEdge = realEdges.find((candidate) => candidate.id === 'e-ab')!
+
+    // Confirm the evidence-aware route actually reserves extra room for the unknown prompt compared to the plain route.
+    expect(carried(realEdge).route?.label?.w).toBeGreaterThan(plainRoutes.get('e-ab')?.label?.w ?? 0)
+    expect(carried(realEdge).route?.badge).not.toEqual(plainRoutes.get('e-ab')?.badge)
+
+    const withFarGhost: Model = {
+      ...diagram,
+      nodes: [...diagram.nodes, node('far', 'queue')],
+      layout: { ...diagram.layout, far: { x: 1200, y: 800, w: 200, h: 64 } },
+    }
+    const farDelta = previewDelta(diagram, withFarGhost)
+
+    // Ghost ON with active evidence mode: unchanged edge keeps its exact object reference and reserved spacing.
+    const shown = withPreviewFlow(realNodes, realEdges, farDelta, withFarGhost, diagram, packs, NONE, true)
+    const keptEdge = shown.edges.find((candidate) => candidate.id === 'e-ab')!
+    expect(keptEdge).toBe(realEdge)
+    expect(carried(keptEdge).route?.label?.w).toBe(evidenceRoutes.get('e-ab')?.label?.w)
+    expect(carried(keptEdge).route?.badge).toEqual(evidenceRoutes.get('e-ab')?.badge)
+
+    // Ghost OFF (null delta): unchanged edge remains the exact same object.
+    const cleared = withPreviewFlow(realNodes, realEdges, null, withFarGhost, diagram, packs, NONE, true)
+    expect(cleared.edges.find((candidate) => candidate.id === 'e-ab')).toBe(realEdge)
+  })
+
+  it('recomputes badge reaches from combined routes and clears obsolete reaches on kept blocks', () => {
+    // Two asked real edges share upper's bottom edge; adding a third ghost edge between the same blocks shifts their badges.
+    const diagram = model([node('upper', 'service'), node('lower', 'service')], [edge('upper', 'lower', {}, 'e1'), edge('upper', 'lower', {}, 'e2')])
+    diagram.layout.upper = { x: 0, y: 0, w: 140, h: 400 }
+    diagram.layout.lower = { x: 0, y: 432, w: 140, h: 80 }
+    const findings = [
+      { ruleId: 'some-rule', packId: 'core', severity: 'warn' as const, targetId: 'e1', question: 'Why?', why: 'Because.' },
+      { ruleId: 'some-rule', packId: 'core', severity: 'warn' as const, targetId: 'e2', question: 'Why?', why: 'Because.' },
+    ]
+    const asked = new Set(['e1', 'e2'])
+    const draft: Model = {
+      ...diagram,
+      edges: [...diagram.edges, edge('upper', 'lower', {}, 'e3')],
+    }
+    const baseRoutes = routesOf(diagram, asked, packs)
+    const combinedRoutes = routesOf(draft, asked, packs)
+    const baseReaches = badgeReachesOf(diagram, baseRoutes)
+    const expectedReaches = badgeReachesOf(diagram, combinedRoutes)
+
+    // Sanity check: the ghost edge actually shifted the badge reaches on upper.
+    expect(expectedReaches.get('upper')?.length).toBe(2)
+    expect(expectedReaches.get('upper')).not.toEqual(baseReaches.get('upper'))
+
+    const realNodes = toFlowNodes(diagram, NONE, findings, {}, packs, baseReaches).map((flowNode) => (
+      flowNode.type === 'block' && flowNode.id === 'lower'
+        ? { ...flowNode, data: { ...flowNode.data, reaches: [{ left: 10, right: 32 }] } }
+        : flowNode
+    ))
+    const realEdges = toFlowEdges(diagram, NONE, {}, baseRoutes, findings)
+    const drawn = withPreviewFlow(realNodes, realEdges, previewDelta(diagram, draft), draft, diagram, packs, NONE)
+    const upperNode = drawn.nodes.find((candidate) => candidate.id === 'upper')
+    const lowerNode = drawn.nodes.find((candidate) => candidate.id === 'lower')
+    expect(upperNode?.type === 'block' ? upperNode.data.reaches : undefined).toEqual(expectedReaches.get('upper'))
+    expect(lowerNode?.type === 'block' && lowerNode.data.reaches).toBeUndefined()
   })
 
   it('null delta returns the input arrays unchanged', () => {

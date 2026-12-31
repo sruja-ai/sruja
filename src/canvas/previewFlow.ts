@@ -3,8 +3,8 @@ import type { Rect } from '../model/groups.ts'
 import type { Layout, Model, ModelEdge, ModelNode } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import type { PreviewDelta } from './previewDelta.ts'
-import { routesOf } from './routing.ts'
-import type { Route } from './routing.ts'
+import { badgeReachesOf, routesOf } from './routing.ts'
+import type { BadgeReach, Route } from './routing.ts'
 import { toFlowEdges, toFlowNodes } from './toFlow.ts'
 import type { DiagramFlowNode, LinkFlowEdge, PreviewMark } from './toFlow.ts'
 
@@ -38,6 +38,13 @@ function sameRoute(one: Route, other: Route): boolean {
   return sameRect(one.label, other.label) && sameRect(one.badge, other.badge)
 }
 
+/** Whether two badge reach lists cover the same horizontal spans in the same order. */
+function sameReaches(one: readonly BadgeReach[] | undefined, other: readonly BadgeReach[] | undefined): boolean {
+  const a = one ?? []
+  const b = other ?? []
+  return a.length === b.length && a.every((reach, at) => reach.left === b[at]?.left && reach.right === b[at]?.right)
+}
+
 /** Whether a proposal adds a group or a note, which cannot be previewed because only blocks carry ghost data. */
 export function previewUnsupported(delta: PreviewDelta, checked: Model): boolean {
   const added = new Set(delta.addedNodes)
@@ -62,7 +69,8 @@ function marked(node: DiagramFlowNode, preview: PreviewMark): DiagramFlowNode {
  * The drawing with the delta of a previewed proposal drawn beside it. `nodes` and `edges` are the diagram as it is
  * drawn; `base` is the diagram they were made from, and `checked` the draft Accept would write, which says where the
  * added blocks go. `selected` names the rendered ids currently selected, so ghosts can show selection without becoming
- * selectable. Returns the inputs unchanged when `delta` is null or the proposal is unsupported.
+ * selectable. `showEvidence` mirrors the canvas review-marks mode so unchanged real lines keep their evidence-aware
+ * label and badge spacing. Returns the inputs unchanged when `delta` is null or the proposal is unsupported.
  */
 export function withPreviewFlow(
   nodes: DiagramFlowNode[],
@@ -72,6 +80,7 @@ export function withPreviewFlow(
   base: Model,
   packs: readonly PackManifest[],
   selected: ReadonlySet<string>,
+  showEvidence = false,
 ): { nodes: DiagramFlowNode[]; edges: LinkFlowEdge[] } {
   if (delta === null || previewUnsupported(delta, checked)) return { nodes, edges }
 
@@ -99,9 +108,9 @@ export function withPreviewFlow(
       ...Object.fromEntries(delta.retargeted.flatMap(({ id }) => (checked.edgeLayout?.[id] ? [[id + PROPOSED, checked.edgeLayout[id]] as const] : []))),
     },
   }
-  // Routed together, so a ghost leaves a shared side from a point of its own. The connections that carry questions keep their badges.
+  // Routed together with the active evidence mode so unchanged real lines keep their spacing and ghosts take their own lanes.
   const asked = new Set(edges.filter(carries).filter((edge) => edge.data.questions !== null).map((edge) => edge.id))
-  const routes = routesOf(drawn, asked, packs)
+  const routes = routesOf(drawn, asked, packs, showEvidence)
 
   /** The connection with its line as the router drew it among the ghosts, where that moved it; one drawn without its words keeps them off its new line too. */
   const amongGhosts = (edge: Carried): Carried => {
@@ -121,11 +130,29 @@ export function withPreviewFlow(
     return taken(edge.id) ? { ...now, data: { ...now.data, preview: 'removed' } } : now
   }
 
-  const keptNodes = nodes.map((node) => (delta.removedNodes.includes(node.id) ? marked(node, 'removed') : node))
   const keptEdges = edges.map(kept)
   // A connection the delta takes away that was not handed over is drawn from the diagram itself, so the delta is whole.
   const missing = base.edges.filter((edge) => taken(edge.id) && !edges.some((handed) => handed.id === edge.id))
   const missingEdges = toFlowEdges({ ...drawn, edges: missing }, NONE, {}, routes).map(kept)
+  // Recompute badge reaches from the combined routes so moved lines update and obsolete reaches are cleared.
+  const keptRoutes = new Map<string, Route>()
+  for (const edge of [...keptEdges, ...missingEdges]) {
+    if (carries(edge) && edge.data.route) keptRoutes.set(edge.id, edge.data.route)
+  }
+  const reaches = badgeReachesOf(base, keptRoutes)
+  const keptNodes = nodes.map((node): DiagramFlowNode => {
+    let next = node
+    if (node.type === 'block') {
+      const updatedReaches = reaches.get(node.id)
+      if (!sameReaches(node.data.reaches, updatedReaches)) {
+        const data = { ...node.data }
+        if (updatedReaches && updatedReaches.length > 0) data.reaches = updatedReaches
+        else delete data.reaches
+        next = { ...node, data }
+      }
+    }
+    return delta.removedNodes.includes(node.id) ? marked(next, 'removed') : next
+  })
 
   const addedById = new Map(added.map(([node, at]) => [node.id, [node, at] as const]))
   const ghostNodes = toFlowNodes(drawn, selected, [], {}, packs)

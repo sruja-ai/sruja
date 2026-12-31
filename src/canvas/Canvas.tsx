@@ -18,6 +18,7 @@ import { markChromeOverContent } from './chromeOverContent.ts'
 import { useDiagram } from '../state/store.ts'
 import { useEditingLocked, useViewOnlyChrome } from '../state/editingLock.ts'
 import { useProposalPreview } from '../state/proposalPreview.ts'
+import { showMarks } from '../state/reviewMarks.ts'
 import { useUi } from '../state/ui.ts'
 import { BlockFocusPill } from './BlockFocusPill.tsx'
 import { ConnectionFocusPill } from './ConnectionFocusPill.tsx'
@@ -113,7 +114,8 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   // While a proposal is previewed, what it would add is drawn beside the drawing as ghosts, and the words on the
   // connections are gathered again, since a ghost may have moved a connection.
   const uiSelected = useUi((state) => state.selected)
-  const preview = useMemo(() => (delta && checked ? withPreviewFlow(drawn.nodes, drawn.edges, delta, checked, model, packs, new Set([...uiSelected.nodes, ...uiSelected.edges])) : null), [delta, checked, drawn.nodes, drawn.edges, model, packs, uiSelected])
+  const marked = useUi(showMarks)
+  const preview = useMemo(() => (delta && checked ? withPreviewFlow(drawn.nodes, drawn.edges, delta, checked, model, packs, new Set([...uiSelected.nodes, ...uiSelected.edges]), marked) : null), [delta, checked, drawn.nodes, drawn.edges, model, packs, uiSelected, marked])
   const nodes = preview?.nodes ?? drawn.nodes
   const edges = preview?.edges ?? drawn.edges
   const words = useMemo(() => (preview ? edges.flatMap((edge) => edge.data?.route?.label ?? []) : drawn.words), [preview, edges, drawn.words])
