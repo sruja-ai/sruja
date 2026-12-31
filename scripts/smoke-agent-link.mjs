@@ -186,7 +186,7 @@ export async function checkAgentLink(browser, { shots } = {}) {
         await suggestRetries(3)
         await bar.getByRole('button', { name: 'Review' }).press('Enter')
         // One change takes one press, and what it adds to the review is said beside it. It is off until the change has been checked.
-        await dialog.getByText('Adds 1 blocking question').waitFor()
+        await dialog.getByText('Adds 1 unverified blocking question', { exact: true }).waitFor()
         await dialog.locator('button:enabled', { hasText: 'Accept' }).press('Enter')
         await dialog.waitFor({ state: 'detached' })
         await settled(3)
