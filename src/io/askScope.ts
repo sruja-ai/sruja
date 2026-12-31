@@ -29,6 +29,8 @@ export function askScope(model: Model, selection: { nodes: string[]; edges: stri
   for (const id of [...selection.nodes, ...joined.flatMap(edge => [edge.from, edge.to])]) {
     for (let at: string | undefined = id; at !== undefined && !about.has(at); at = parents.get(at)) about.add(at)
   }
-  const decisions = (model.decisions ?? []).filter(item => item.status === 'accepted' && about.has(item.target))
+  // A contradicted decision goes with its binding whatever block it is recorded against: its words say what its ids mean.
+  const contradicted = new Set(violated.map(one => one.decisionId))
+  const decisions = (model.decisions ?? []).filter(item => item.status === 'accepted' && (about.has(item.target) || contradicted.has(item.id)))
   return { decisions, joined, uncertain, violated }
 }

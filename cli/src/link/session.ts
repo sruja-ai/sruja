@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import type { ViolatedBinding } from '../../../src/io/askScope.ts'
+import type { AskRequest } from '../../../src/io/agentAsk.ts'
 import { isRecord } from '../../../src/model/guards.ts'
 import { MAX_STRING_CHARS, shapeProblems } from '../limits.ts'
 import { revisionOf } from '../readInput.ts'
@@ -15,8 +15,8 @@ import { CODE_LIFETIME_MS, MAX_PENDING_SUGGESTIONS, MAX_REASON_CHARS, MAX_SOURCE
 /** What blocks the person has picked, by id. */
 export type Selection = { nodes: string[]; edges: string[] }
 
-/** What the page posts to start one turn of an Ask, as `ask.ts` reads it: the question, bound to the request, what is picked and the revision the page saw, with the bound decisions the picked connections contradict. The prompt is built from what was shared, so its violations are the link's own reading of the drawing and not this list. */
-export type AskInput = { requestId: string; question: string; baseRevision: string; selection: Selection; violated: ViolatedBinding[] }
+/** What the page posts to start one turn of an Ask: the page's own `AskRequest`, so the two sides cannot drift apart. `ask.ts` checks the id, the question, the revision and the selection; the prompt is built from what was shared, so its violations are the link's own reading of the drawing and never the request's copy. */
+export type AskInput = AskRequest
 
 /** The diagram the page has open, as it is on screen now, with the revision made from it. */
 export type OpenDiagram = { name: string; diagram: Record<string, unknown>; selection: Selection; revision: string }

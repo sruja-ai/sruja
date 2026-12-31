@@ -27,4 +27,13 @@ describe('the scope of an Ask', () => {
     expect(scope.joined.map(edge => edge.id)).toContain('e-reporting-reads')
     expect(scope.violated).toEqual([])
   })
+
+  it('carries the words of a contradicted decision with its ids, whatever block the decision is recorded against', async () => {
+    // d1 is recorded against Orders API: neither the database nor an end of the picked connection, so nothing else brings its words.
+    const example = await loadReportingReroute()
+    const model = { ...example, decisions: example.decisions?.map(item => item.id === 'd1' ? { ...item, target: 'svc-orders' } : item) }
+    const scope = askScope(model, { nodes: [], edges: ['e-reporting-reads'] })
+    expect(scope.violated.map(one => one.decisionId)).toEqual(['d1'])
+    expect(scope.decisions.map(item => item.id)).toEqual(['d1'])
+  })
 })
