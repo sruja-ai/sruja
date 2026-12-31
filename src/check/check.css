@@ -84,3 +84,22 @@
     .ac-path button { padding: 8px; font-size: 14px; }
   }
 }
+
+.deployment-review {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-8);
+  margin-bottom: var(--space-16);
+  padding: var(--space-14);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-m);
+  background: var(--panel-quiet);
+  color: var(--ink-700);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+
+  small { color: var(--accent-strong); font-weight: var(--weight-semibold); }
+  h2, p { margin: 0; }
+  h2 { color: var(--ink-900); font-size: var(--text-2xl); }
+  code { font-size: var(--text-m); }
+}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import sample from '../io/deployed/samples/compose-nginx-flask-mongo.yaml?raw'
-import type { Model } from '../model/types.ts'
+import type { EditorDraft } from '../mcp/draftView.ts'
 import type { Analysis } from './analyze.ts'
 import { deploymentDiagram } from './diagram.ts'
 import { architectureIssues, finding, summary } from './finding.ts'
@@ -8,7 +8,7 @@ import { CheckError, localFile, lookup } from './github.ts'
 import { scan } from './scan.ts'
 import './check.css'
 
-type Props = { explore: (model: Model) => void }
+type Props = { explore: (draft: EditorDraft) => void }
 type Folders = { base: string; folders: string[] }
 
 export function ArchitectureCheck({ explore }: Props) {
@@ -59,7 +59,7 @@ export function ArchitectureCheck({ explore }: Props) {
     const files = event.dataTransfer.files
     if (files.length === 1) void run(files[0]!)
     else setError('Drop one deployment file at a time.')
-  }} onKeyDown={event => { if (event.key === 'Escape' && !busy) reset() }}>
+  }} onKeyDown={event => { if (event.key === 'Escape' && !busy && !result) reset() }}>
     <header><a href="./"><img width="28" height="28" src="./favicon.svg" alt="" /> Sruja</a>
       {result ? <button onClick={reset}>Check another</button> : <a href="./">Open editor →</a>}
     </header>
@@ -114,7 +114,19 @@ function Result({ data, source, explore }: Props & { data: Analysis; source: str
   async function openDiagram() {
     setOpening(true)
     const model = await deploymentDiagram(data.model, window.innerWidth < 700)
-    if (heading.current) explore(model)
+    if (!heading.current) return
+    explore({
+      title: source,
+      model,
+      view: ({ panelsChosen }) => ({
+        tab: 'review', panelOpen: true, overview: false,
+        ...(!panelsChosen.palette && { paletteOpen: false }),
+      }),
+      deploymentResult: {
+        target: { id: target.id, name: target.name }, steps, labels,
+        result: steps.length ? { title, why, next } : undefined,
+      },
+    })
   }
   function select(id: string) {
     setTarget(data.targets.find(t => t.id === id)!)
@@ -125,10 +137,10 @@ function Result({ data, source, explore }: Props & { data: Analysis; source: str
     <small>{source}</small>
     <h1 ref={heading} tabIndex={-1}>What if {target.name} changes?</h1>
     <div className="ac-row">
-      <label>Change target<select id="ac-target" value={target.id} onChange={e => select(e.target.value)}>
+      <label>Change target<select id="ac-target" disabled={opening} value={target.id} onChange={e => select(e.target.value)}>
         {data.targets.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
       </select></label>
-      {!!steps.length && <label>Dependent ({target.paths.length})<select id="ac-path" value={pathIndex} onChange={e => setPathIndex(Number(e.target.value))}>
+      {!!steps.length && <label>Dependent ({target.paths.length})<select id="ac-path" disabled={opening} value={pathIndex} onChange={e => setPathIndex(Number(e.target.value))}>
         {target.paths.map((path, index) => <option key={index} value={index}>{path.steps[0]!.name}</option>)}
       </select></label>}
     </div>
@@ -152,7 +164,7 @@ function Result({ data, source, explore }: Props & { data: Analysis; source: str
       <small>One file only. Overrides, templates, external files and unsupported YAML may leave gaps.</small>
     </div>
     <button className="ac-primary" disabled={opening} onClick={openDiagram}>{opening ? 'Arranging diagram…' : 'Explore in Sruja →'}</button>
-    <small>Creates a separate local diagram with evidence on connections and checks in block notes.</small>
+    <small>Opens a separate local diagram with this result in Review. Connection labels and block notes stay with the diagram.</small>
     {!!steps.length && <Share key={target.id + ':' + pathIndex} text={summary(labels)} />}
   </section>
 }
