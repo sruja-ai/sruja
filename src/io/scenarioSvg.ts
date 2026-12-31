@@ -13,7 +13,7 @@ import { escapeSvgText, svgNumber } from './exportSvgBlocks.ts'
 import { attribute, svgLayers } from './exportSvgPicture.ts'
 import type { SvgPart } from './exportSvgPicture.ts'
 import type { ExportColours } from './exports.ts'
-import { styleElement } from './scenarioSvgStyle.ts'
+import { styleElement, scopeOf } from './scenarioSvgStyle.ts'
 import type { Reset } from './scenarioSvgStyle.ts'
 
 /*
@@ -170,10 +170,10 @@ function turnIn(map: Map<string, Turns[]>, key: string, property: string, restin
   return made
 }
 
-/** The `<svg>` tag and the colour behind everything, over the picture and the band both. */
-function rootOf(layers: { left: number; top: number; width: number; total: number }, band: number, scale: number, colours: ExportColours, label: string): { open: string; background: string } {
+/** The `<svg>` tag and the colour behind everything, over the picture and the band both. The root carries the file's own class, so its rules reach this file alone. */
+function rootOf(layers: { left: number; top: number; width: number; total: number }, band: number, scale: number, colours: ExportColours, label: string, scope: string): { open: string; background: string } {
   const height = layers.total + band
-  const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${svgNumber(layers.left)} ${svgNumber(layers.top)} ${svgNumber(layers.width)} ${svgNumber(height)}" width="${svgNumber(layers.width * scale)}" height="${svgNumber(height * scale)}" font-family="${attribute(colours.font)}" role="img" aria-label="${attribute(label)}">`
+  const open = `<svg xmlns="http://www.w3.org/2000/svg" class="${scope}" viewBox="${svgNumber(layers.left)} ${svgNumber(layers.top)} ${svgNumber(layers.width)} ${svgNumber(height)}" width="${svgNumber(layers.width * scale)}" height="${svgNumber(height * scale)}" font-family="${attribute(colours.font)}" role="img" aria-label="${attribute(label)}">`
   const background = `<rect class="background" x="${svgNumber(layers.left)}" y="${svgNumber(layers.top)}" width="${svgNumber(layers.width)}" height="${svgNumber(height)}" fill="${colours.canvas}"/>`
   return { open, background }
 }
@@ -186,6 +186,7 @@ function rootOf(layers: { left: number; top: number; width: number; total: numbe
 export function scenarioSvgOf(model: Model, homeId: string, packs: readonly PackManifest[], flow: Flow, options: ScenarioSvgOptions, colours: ExportColours, dark: ExportColours | null): string {
   const timeline = timelineOf(model, homeId, flow, { floorMs: options.floorMs, maxMs: options.maxMs, finalHoldMs: 0 })
   const prefix = scenarioIdPrefix(homeId, flow.id)
+  const scope = scopeOf(prefix)
   const totalMs = timeline.totalMs
   const dur = `${totalMs / 1000}s`
   const records: Reset[] = []
@@ -327,10 +328,10 @@ export function scenarioSvgOf(model: Model, homeId: string, packs: readonly Pack
     )
   }
   const band = BAND.header + mostLines * BAND.line + BAND.foot
-  const root = rootOf(layers, band, options.scale, colours, flow.name)
+  const root = rootOf(layers, band, options.scale, colours, flow.name, scope)
   const filter = `<defs><filter id="${prefix}grey"><feColorMatrix type="saturate" values="0"/></filter></defs>`
 
-  return [root.open, styleElement(records, colours, dark, options.look === 'auto'), layers.defs, filter, root.background, layers.body, overlays.join('\n'), dots.join('\n'), captions.join('\n'), layers.legend, '</svg>']
+  return [root.open, styleElement(records, { colours, dark, scope, prefix }), layers.defs, filter, root.background, layers.body, overlays.join('\n'), dots.join('\n'), captions.join('\n'), layers.legend, '</svg>']
     .filter(Boolean)
     .join('\n')
   + '\n'
@@ -343,12 +344,13 @@ export function scenarioSvgOf(model: Model, homeId: string, packs: readonly Pack
  */
 export function scenarioStillSvgOf(model: Model, homeId: string, packs: readonly PackManifest[], flow: Flow, options: { look: ScenarioLook; scale: number; legend?: boolean }, colours: ExportColours, dark: ExportColours | null): string {
   const prefix = scenarioIdPrefix(homeId, flow.id)
+  const scope = scopeOf(prefix)
   const look = options.look === 'auto' ? 'light' : options.look
   const layers = svgLayers(model, packs, { look, scale: options.scale, legend: options.legend, idPrefix: prefix }, colours)
   const band = BAND.header + BAND.line + BAND.foot
-  const root = rootOf(layers, band, options.scale, colours, flow.name)
+  const root = rootOf(layers, band, options.scale, colours, flow.name, scope)
   const still = `<g class="anim-still"><text x="${svgNumber(layers.left + BAND.pad)}" y="${svgNumber(layers.top + layers.total + 12)}" font-size="11" font-weight="700" fill="${colours.inkSoft}">${escapeSvgText(`${flow.name} · ${stepsOf(model, flow).length} steps`)}</text></g>`
-  return [root.open, styleElement([], colours, dark, options.look === 'auto'), layers.defs, root.background, layers.body, layers.legend, still, '</svg>']
+  return [root.open, styleElement([], { colours, dark, scope, prefix }), layers.defs, root.background, layers.body, layers.legend, still, '</svg>']
     .filter(Boolean)
     .join('\n')
   + '\n'

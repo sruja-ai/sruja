@@ -50,6 +50,10 @@ const timeline = timelineOf(model, homeId, flow, { floorMs: 3000, maxMs: 60000, 
 
 const count = (text: string, part: string) => text.split(part).length - 1
 
+/** The class the file's own root carries, and a selector named under it, so its rules reach the file alone. */
+const scope = `s${prefix}`
+const at = (selector: string) => selector.split(',').map((one) => `${scope} ${one.trim()}`).join(', ')
+
 /** The markup between two landmarks, read as a reader would scan for them. */
 const between = (markup: string, from: string, to: string): string => {
   const start = markup.indexOf(from)
@@ -300,14 +304,32 @@ describe('the reduced-motion block', () => {
   const style = between(svg, '<style>', '</style>')
   const reduce = style.slice(style.indexOf('@media (prefers-reduced-motion: reduce)'))
 
+  it('carries the scope on the root of the file, in the animation and in the still', () => {
+    expect(svg).toContain(`class="${scope}"`)
+    const still = scenarioStillSvgOf(model, homeId, packs, flow, { look: 'light', scale: 1 }, colours, null)
+    expect(still).toContain(`class="${scope}"`)
+  })
+
+  it('begins every selector of the sheet with the file\u2019s own root', () => {
+    for (const file of [svg, scenarioStillSvgOf(model, homeId, packs, flow, { look: 'auto', scale: 1 }, colours, dark)]) {
+      const sheet = file.slice(file.indexOf('<style>') + '<style>'.length, file.indexOf('</style>'))
+      for (const line of sheet.split('\n')) {
+        if (!line.includes('{') || line.trim().startsWith('@media')) continue
+        for (const selector of line.trim().slice(0, line.trim().lastIndexOf('{')).split(',')) {
+          expect(selector.trim().startsWith(`${scope} `), selector).toBe(true)
+        }
+      }
+    }
+  })
+
   it('has a reset for everything the file animates, and freezes the groups that move', () => {
     const reset = new Set([...reduce.matchAll(/([a-z-]+): [^;}\n]*!important/g)].map((match) => match[1]!))
     const moved = new Set(tagsOf(svg, 'animate').map((tag) => attrOf(tag, 'attributeName')))
     expect([...moved].sort()).toEqual([...reset].sort())
     expect(style).not.toContain(':has(')
-    expect(reduce).toContain('.anim-step, .anim-dot, .anim-caption, .anim-clock-fill { display: none; }')
-    expect(reduce).toContain('.anim-still { display: inline; }')
-    expect(style).toContain('.anim-still { display: none; }')
+    expect(reduce).toContain(`${at('.anim-step')}, ${at('.anim-dot')}, ${at('.anim-caption')}, ${at('.anim-clock-fill')} { display: none; }`)
+    expect(reduce).toContain(`${at('.anim-still')} { display: inline; }`)
+    expect(style).toContain(`${at('.anim-still')} { display: none; }`)
     // The reset names the group by the id the file made up for it, never by the id of the diagram.
     const dbGroup = /<g data-block="db" id="([^"]*)"/.exec(svg)![1]!
     expect(reduce).toContain(`[id="${dbGroup}"] { filter: none !important; }`)
@@ -316,7 +338,7 @@ describe('the reduced-motion block', () => {
 
   it('keeps the still caption hidden until reduced motion asks for it', () => {
     const before = style.slice(0, style.indexOf('@media (prefers-reduced-motion: reduce)'))
-    expect(before).toContain('.anim-still { display: none; }')
+    expect(before).toContain(`${scope} .anim-still { display: none; }`)
     expect(before).not.toContain('.anim-step')
     expect(before).not.toContain('.anim-dot')
     expect(before).not.toContain('.anim-caption')
@@ -328,29 +350,29 @@ describe('the looks', () => {
     const auto = scenarioSvgOf(model, homeId, packs, flow, { ...options, look: 'auto', legend: true }, colours, dark)
     expect(auto).toContain('@media (prefers-color-scheme: dark)')
     const block = auto.slice(auto.indexOf('@media (prefers-color-scheme: dark)'))
-    // The dark rules are plain, so a travelled connection keeps its animated accent stroke.
+    // The dark rules are plain, so an animated value still wins over them.
     expect(block).not.toContain('!important')
-    expect(block).toContain(`.background { fill: ${dark.canvas}; }`)
-    expect(block).toContain(`.block { fill: ${dark.panel}; stroke: ${dark.line}; }`)
-    expect(block).toContain(`.link { stroke: ${dark.link}; }`)
+    expect(block).toContain(`${at('.background')} { fill: ${dark.canvas}; }`)
+    expect(block).toContain(`${at('.block')} { fill: ${dark.panel}; stroke: ${dark.line}; }`)
+    expect(block).toContain(`${at('.link')} { stroke: ${dark.link}; }`)
     // The words of blocks and notes, and the words on connections, in the dark ink of each.
-    expect(block).toContain(`[data-block] text[fill="${colours.ink}"] { fill: ${dark.ink}; }`)
-    expect(block).toContain(`[data-block] text[fill="${colours.inkSoft}"] { fill: ${dark.inkSoft}; }`)
-    expect(block).toContain(`.link-words[fill="${colours.linkWords}"] { fill: ${dark.linkWords}; }`)
-    expect(block).toContain(`.link-words[fill="${colours.inkSoft}"] { fill: ${dark.inkSoft}; }`)
+    expect(block).toContain(`${at(`[data-block] text[fill="${colours.ink}"]`)} { fill: ${dark.ink}; }`)
+    expect(block).toContain(`${at(`[data-block] text[fill="${colours.inkSoft}"]`)} { fill: ${dark.inkSoft}; }`)
+    expect(block).toContain(`${at(`.link-words[fill="${colours.linkWords}"]`)} { fill: ${dark.linkWords}; }`)
+    expect(block).toContain(`${at(`.link-words[fill="${colours.inkSoft}"]`)} { fill: ${dark.inkSoft}; }`)
     // The outline of a group and the words on it, in each kind's own dark colour.
     for (const kind of ['region', 'generic'] as const) {
-      expect(block).toContain(`.group[fill="${colours.groups[kind]}"], .group[stroke="${colours.groups[kind]}"] { fill: ${dark.groups[kind]}; stroke: ${dark.groups[kind]}; }`)
-      expect(block).toContain(`[data-block] text[fill="${colours.groups[kind]}"] { fill: ${dark.groups[kind]}; }`)
+      expect(block).toContain(`${at(`.group[fill="${colours.groups[kind]}"], .group[stroke="${colours.groups[kind]}"]`)} { fill: ${dark.groups[kind]}; stroke: ${dark.groups[kind]}; }`)
+      expect(block).toContain(`${at(`[data-block] text[fill="${colours.groups[kind]}"]`)} { fill: ${dark.groups[kind]}; }`)
     }
-    expect(block).toContain(`.legend text { fill: ${dark.ink}; }`)
+    expect(block).toContain(`${at('.legend text')} { fill: ${dark.ink}; }`)
     // The title's soft ink must out-rank the rule for the key's words, so its selector carries the key's own class.
-    expect(block).toContain(`.legend .legend-title { fill: ${dark.inkSoft}; }`)
-    expect(block).toContain(`.legend-line path { stroke: ${dark.link}; }`)
+    expect(block).toContain(`${at('.legend .legend-title')} { fill: ${dark.inkSoft}; }`)
+    expect(block).toContain(`${at('.legend-line path')} { stroke: ${dark.link}; }`)
     // The caption band and the still line are the emitter's own words, and they turn dark with the rest.
-    expect(block).toContain(`.anim-caption text[fill="${colours.ink}"] { fill: ${dark.ink}; }`)
-    expect(block).toContain(`.anim-caption text[fill="${colours.inkSoft}"] { fill: ${dark.inkSoft}; }`)
-    expect(block).toContain(`.anim-still text { fill: ${dark.inkSoft}; }`)
+    expect(block).toContain(`${at(`.anim-caption text[fill="${colours.ink}"]`)} { fill: ${dark.ink}; }`)
+    expect(block).toContain(`${at(`.anim-caption text[fill="${colours.inkSoft}"]`)} { fill: ${dark.inkSoft}; }`)
+    expect(block).toContain(`${at('.anim-still text')} { fill: ${dark.inkSoft}; }`)
     expect(svg).not.toContain('@media (prefers-color-scheme: dark)')
   })
 
@@ -443,8 +465,8 @@ describe('the still', () => {
     expect(still).not.toContain('animateMotion')
     expect(still).toContain('class="anim-still"')
     expect(still).toContain('Place an order · 11 steps')
-    expect(still).toContain('.anim-still { display: none; }')
-    expect(still).toContain('.anim-still { display: inline; }')
+    expect(still).toContain(`${scope} .anim-still { display: none; }`)
+    expect(still).toContain(`${scope} .anim-still { display: inline; }`)
     expect(still).not.toContain(' opacity="0.')
   })
 })
