@@ -1,6 +1,5 @@
 import { create } from 'zustand'
-import type { PreviewDelta } from '../canvas/previewDelta.ts'
-import type { Model } from '../model/types.ts'
+import type { PreviewDrawing } from '../canvas/previewDrawing.ts'
 import { useDiagrams } from './diagrams.ts'
 import { useUi } from './ui.ts'
 
@@ -11,12 +10,10 @@ import { useUi } from './ui.ts'
  * editing access, which `commitDraft` refuses on, so the preview neither sets it nor clears it.
  */
 
-type PreviewEntry = { delta: PreviewDelta; checked: Model; owner: symbol }
+type PreviewEntry = { drawing: PreviewDrawing; owner: symbol }
 
 type ProposalPreviewState = {
-  delta: PreviewDelta | null
-  /** The checked draft the delta was taken against, which Accept applies. */
-  checked: Model | null
+  drawing: PreviewDrawing | null
   /** Why nothing can be previewed, in place of a preview. Never set beside a delta. */
   warning: string | null
   /** The mounted review that owns the current preview or warning, so another review closing cannot clear it. */
@@ -24,7 +21,7 @@ type ProposalPreviewState = {
   /** Active owned previews in open order; closing the top preview restores the previous one. */
   stack: PreviewEntry[]
   /** Shows a delta, forgets any warning, pushes/promotes ownership and locks the canvas. */
-  show: (delta: PreviewDelta, checked: Model, owner?: symbol) => void
+  show: (drawing: PreviewDrawing, owner?: symbol) => void
   /** Shows a warning in place of a preview and unlocks the canvas, restoring any other still-open owned preview. */
   warn: (message: string, owner?: symbol) => void
   /** Removes the caller's preview (or clears all when unowned), restoring any previous owned preview and its lock. */
@@ -33,29 +30,28 @@ type ProposalPreviewState = {
 
 const activeFrom = (stack: PreviewEntry[]) => {
   const top = stack.at(-1)
-  return top ? { delta: top.delta, checked: top.checked, warning: null, owner: top.owner, stack } : { delta: null, checked: null, warning: null, owner: null, stack }
+  return top ? { drawing: top.drawing, warning: null, owner: top.owner, stack } : { drawing: null, warning: null, owner: null, stack }
 }
 
 export const useProposalPreview = create<ProposalPreviewState>()((set, get) => ({
-  delta: null,
-  checked: null,
+  drawing: null,
   warning: null,
   owner: null,
   stack: [],
-  show: (delta, checked, owner) => {
+  show: (drawing, owner) => {
     if (owner === undefined) {
-      set({ delta, checked, warning: null, owner: null, stack: [] })
+      set({ drawing, warning: null, owner: null, stack: [] })
       useUi.getState().setPreviewLock(true)
       return
     }
     const rest = get().stack.filter((entry) => entry.owner !== owner)
-    const stack = [...rest, { delta, checked, owner }]
+    const stack = [...rest, { drawing, owner }]
     set(activeFrom(stack))
     useUi.getState().setPreviewLock(true)
   },
   warn: (message, owner) => {
     if (owner === undefined) {
-      set({ delta: null, checked: null, warning: message, owner: null, stack: [] })
+      set({ drawing: null, warning: message, owner: null, stack: [] })
       useUi.getState().setPreviewLock(false)
       return
     }
@@ -67,12 +63,12 @@ export const useProposalPreview = create<ProposalPreviewState>()((set, get) => (
       return
     }
     if (current.owner !== null && current.owner !== owner) return
-    set({ delta: null, checked: null, warning: message, owner, stack: [] })
+    set({ drawing: null, warning: message, owner, stack: [] })
     useUi.getState().setPreviewLock(false)
   },
   clear: (owner) => {
     if (owner === undefined) {
-      set({ delta: null, checked: null, warning: null, owner: null, stack: [] })
+      set({ drawing: null, warning: null, owner: null, stack: [] })
       useUi.getState().setPreviewLock(false)
       return
     }
@@ -84,7 +80,7 @@ export const useProposalPreview = create<ProposalPreviewState>()((set, get) => (
       return
     }
     if (current.owner !== null && current.owner !== owner) return
-    set({ delta: null, checked: null, warning: null, owner: null, stack: [] })
+    set({ drawing: null, warning: null, owner: null, stack: [] })
     useUi.getState().setPreviewLock(false)
   },
 }))

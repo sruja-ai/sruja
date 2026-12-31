@@ -4,6 +4,7 @@ import { outlineOf } from '../model/blockShapes.ts'
 import type { BlockShape } from '../model/blockShapes.ts'
 import { callOf, describeConnection, wordsOf } from '../model/connections.ts'
 import { depthOf, kindOf, parentsFirst, storedOf } from '../model/groups.ts'
+import type { Rect } from '../model/groups.ts'
 import { blockSummary } from '../model/summary.ts'
 import { lineOf } from '../model/lines.ts'
 import type { Travel } from '../model/playback.ts'
@@ -56,6 +57,9 @@ export type LinkFlowEdge = Edge<{
   /** How the connection is drawn while a proposal is previewed, as a block is. */
   preview?: PreviewMark
 }, 'flow'>
+
+/** The canvas elements and connection label boxes shared by the original drawing and its preview. */
+export type DrawnFlow = { nodes: DiagramFlowNode[]; edges: LinkFlowEdge[]; words: Rect[] }
 
 /** How blocks are marked beyond the selection. Each set names blocks by id. */
 export type NodeMarks = {

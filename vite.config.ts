@@ -15,6 +15,25 @@ const CANVAS_LIBRARY = /node_modules[\\/]@xyflow[\\/]/
 const startupModules: Plugin = {
   name: 'startup-modules',
   apply: 'build',
+  generateBundle(_, bundle) {
+    const chunks = Object.values(bundle).filter(file => file.type === 'chunk')
+    const shared = chunks.find(chunk => chunk.name === 'shared')
+    // The generated runtime is the only static dependency allowed below shared.
+    if (!chunks.some(chunk => chunk.name === 'canvas') || !shared ||
+        shared.imports.some(file => !file.includes('rolldown-runtime-'))) {
+      this.error('Keep the canvas library separate and the shared startup chunk free of application imports.')
+    }
+    const initial = new Set(chunks.filter(chunk => chunk.isEntry))
+    for (const chunk of initial) {
+      for (const file of chunk.imports) {
+        const dependency = bundle[file]
+        if (dependency?.type === 'chunk') initial.add(dependency)
+      }
+      if (chunk.moduleIds.some(id => /\/(previewFlow\.ts|ProposalLegend\.tsx)$/.test(id))) {
+        this.error('Load the proposal drawing with the review, outside editor startup.')
+      }
+    }
+  },
   buildEnd() {
     startup.clear()
     for (const id of this.getModuleIds()) {

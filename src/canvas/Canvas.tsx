@@ -6,7 +6,6 @@ import '@xyflow/react/style.css'
 import './nodes.css'
 import './tools.css'
 import './present.css'
-import './proposalOverlay.css'
 import { EmptyCanvas } from './EmptyCanvas.tsx'
 import { useDiagrams } from '../state/diagrams.ts'
 import { cameraTime, stepPresentation } from '../state/playback.ts'
@@ -28,7 +27,6 @@ import { GroupNode } from './nodes/GroupNode.tsx'
 import { NoteNode } from './nodes/NoteNode.tsx'
 import { RemoveDialog } from '../panels/RemoveDialog.tsx'
 import { DeleteDialog } from '../panels/DeleteDialog.tsx'
-import { ProposalLegend } from '../panels/ProposalLegend.tsx'
 import { requestRemoval } from './remove.ts'
 import { LayerBands } from './LayerBands.tsx'
 import { LegendPanel } from './LegendPanel.tsx'
@@ -100,7 +98,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const nodesInitialized = useNodesInitialized(), recording = useUi((state) => state.recording), locked = useEditingLocked(), viewOnly = useViewOnlyChrome()
   const presenting = useUi((state) => state.presenting), legendShown = useUi((state) => state.legendShown)
   const miniMapShown = useUi((state) => state.miniMapShown)
-  const delta = useProposalPreview((state) => state.delta)
+  const proposalLegend = useProposalPreview(state => state.drawing?.legend)
   const hasSnapGuides = useUi((state) => state.snapGuides.length > 0), hasSelection = useUi((state) => state.selected.nodes.length > 0 || state.selected.edges.length > 0)
   const highContrast = useHighContrast()
   const flow = useReactFlow()
@@ -335,7 +333,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       {recording && <RecordingBanner />}
       {comparisonShown && <ComparisonBanner shown={comparisonShown} marks={comparison} />}
       {/* The key to the marks a previewed proposal leaves on the canvas, at its foot. */}
-      {delta && <ProposalLegend />}
+      {proposalLegend}
       {/* The questions of a badge are listed beside it, over everything on the canvas. A talk shows the diagram and nothing else. */}
       {!presenting && <QuestionTip />}
       {/* Where the diagram has decisions bound, the button that syncs a decision's return. */}

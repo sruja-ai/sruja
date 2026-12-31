@@ -1,13 +1,11 @@
-import { useProposalPreview } from '../state/proposalPreview.ts'
+import type { PreviewDelta } from '../canvas/previewDelta.ts'
 
 /**
  * The key to the marks a previewed proposal leaves on the canvas: how much Accept would add and how much it would
  * take away, each with the mark it is drawn with. A retargeted connection counts once in each, since its old route
- * goes and its new one comes. Draws nothing while no proposal is previewed.
+ * goes and its new one comes.
  */
-export function ProposalLegend() {
-  const delta = useProposalPreview((state) => state.delta)
-  if (!delta) return null
+export function ProposalLegend({ delta }: { delta: PreviewDelta }) {
   const added = delta.addedNodes.length + delta.addedEdges.length + delta.retargeted.length
   const removed = delta.removedNodes.length + delta.removedEdges.length + delta.retargeted.length
   return (
