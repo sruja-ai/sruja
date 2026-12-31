@@ -1,7 +1,7 @@
 import { History, RotateCcw } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useT } from '../i18n/useT.ts'
-import { changedBetween } from '../io/proposal.ts'
+import { changedBetween } from '../io/proposalChange.ts'
 import {
   buildLocalRevisions,
   collectTimelineDecisions,

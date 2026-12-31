@@ -2,7 +2,7 @@ import { absoluteOf, boundsOf, rectOf, storedOf } from '../model/groups.ts'
 import { ROW_GAP, clearAt, overlappingIds, overlapsOf, spaceInFrame } from '../model/overlaps.ts'
 import type { Point } from '../model/ops.ts'
 import type { Model, ModelNode } from '../model/types.ts'
-import { changedBetween, type ChangedEntities } from './proposal.ts'
+import { changedBetween, type ChangedEntities } from './proposalChange.ts'
 
 /*
  * Where the blocks a proposal adds go. Validation gives a block that arrives with no position a

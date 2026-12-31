@@ -1,6 +1,6 @@
 import { kindOf } from '../model/groups.ts'
 import type { Model, ModelEdge } from '../model/types.ts'
-import { changedBetween } from '../io/proposal.ts'
+import { changedBetween } from '../io/proposalChange.ts'
 
 /*
  * What the canvas draws as ghosts while a proposal is previewed: the difference between the
