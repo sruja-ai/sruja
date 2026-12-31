@@ -6,7 +6,7 @@ import { copyText } from '../io/systemClipboard.ts'
 import type { MyShare } from '../io/share.ts'
 import { sharingOn } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
-import { bundledExamples, bundledExamplesIfReady, openExample } from '../state/examples.ts'
+import { bundledExamples, bundledExamplesIfReady } from '../state/examples.ts'
 import type { Sample } from '../state/examples.ts'
 import type { DiagramSummary } from '../io/storage.ts'
 import { recentDiagrams, useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
@@ -184,18 +184,7 @@ function LibrarySheet() {
               </section>
             )}
 
-            {samples && samples.length > 0 && (
-              <section className="library__section">
-                <h3 className="help__heading">Examples</h3>
-                <SampleList
-                  samples={samples}
-                  onOpen={(sample) => {
-                    void openExample(sample)
-                    close()
-                  }}
-                />
-              </section>
-            )}
+            {samples && samples.length > 0 && <SampleList samples={samples} close={close} />}
 
             {!teamLinksOn && (
               <section className="library__section">
@@ -356,7 +345,7 @@ function OnThisDevice({ onDone }: { onDone: () => void }) {
         </>
       )}
       {rows.length === 0 ? (
-        <p className="share__note">No diagrams kept here yet. New, or an example below, begins one.</p>
+        <p className="share__note">No diagrams kept here yet. Choose New to start a system.</p>
       ) : (
         <ul className="library__diagrams">
           {visible.map(({ row, depth }) => (

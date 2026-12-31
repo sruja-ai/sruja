@@ -7,7 +7,7 @@ import { core } from '../packs/core/manifest.ts'
 import { manifest as componentDesign } from '../packs/componentDesign/manifest.ts'
 import { manifest as gcpDataLake } from '../packs/gcpDataLake/manifest.ts'
 import { model, node } from '../testing/fixtures.ts'
-import { BUNDLED_SAMPLES, bundledExamples, examplesFor, openDescribed, openDescribedMermaid, openExample } from './examples.ts'
+import { bundledExamples, examplesFor, openDescribed, openDescribedMermaid, openExample } from './examples.ts'
 import { createDiagramsState, diagramsKept, systemsKept, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { setOrigin } from './teamLinks.ts'
@@ -321,15 +321,12 @@ describe('a system described in words', () => {
   })
 })
 
-describe('the sample buttons of the empty canvas', () => {
-  it('say the bundled samples as they really are, so the row is right before the packs load', async () => {
-    const samples = await bundledExamples()
-
-    expect(BUNDLED_SAMPLES).toEqual(
-      samples
-        .filter((sample) => sample.packId !== core.id)
-        .map(({ packId, id, name, description }) => ({ packId, id, name, description: description ?? '' })),
-    )
+describe('the Library samples', () => {
+  it('keeps Orders first for the review and includes the bundled pack drawings', async () => {
+    const [orders, ...packs] = await bundledExamples()
+    expect(orders?.packId).toBe(core.id)
+    expect(orders?.name).toBe('Orders system example')
+    expect(packs.map(sample => sample.id)).toEqual(['aws-orders', 'azure-orders', 'component-booking', 'gcp-data-lake'])
   })
 
   it('reports refusal without a success toast when opening an example fails to persist', async () => {

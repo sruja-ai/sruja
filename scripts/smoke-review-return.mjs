@@ -1,3 +1,4 @@
+import { libraryExample } from './smoke-landing.mjs'
 import assert from 'node:assert/strict'
 
 /**
@@ -12,7 +13,7 @@ export const cardOf = (page, question, about) =>
 
 /** Opens the order example with its review on show. A phone opens the example as its system overview (#932), resumes the drawing, and its button leads to the questions. */
 export async function openExampleReview(page, activate) {
-  await activate(page.getByRole('button', { name: 'Orders example', exact: true }))
+  await activate(await libraryExample(page, undefined, activate))
   if (page.viewportSize().width < 600) {
     await page.locator('.ovpage').waitFor()
     await activate(page.getByRole('button', { name: /Resume diagram/ }))

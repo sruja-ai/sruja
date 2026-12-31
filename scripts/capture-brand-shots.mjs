@@ -1,3 +1,4 @@
+import { libraryExample } from './smoke-landing.mjs'
 /*
  * The two canvas screenshots the brand keeps: docs/images/review-tab.png, the whole app at a
  * laptop's size with the Orders system example open, and docs/brand/og-canvas.png, the crop of it
@@ -60,7 +61,7 @@ try {
   await page.locator('.topbar').waitFor()
   // The example may be a click away on an empty first canvas.
   await page.locator('.react-flow__node, .canvas-empty').first().waitFor()
-  if ((await page.locator('.react-flow__node').count()) === 0) await page.getByRole('button', { name: 'Orders example' }).click()
+  if ((await page.locator('.react-flow__node').count()) === 0) await (await libraryExample(page)).click()
   await page.locator('.react-flow__node').nth(6).waitFor()
   await page.locator('.inspector').waitFor()
   // The view settles when the transform reads the same twice, a quarter second apart (as in smoke-fit).

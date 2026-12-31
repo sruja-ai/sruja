@@ -1,3 +1,4 @@
+import { libraryExample } from './smoke-landing.mjs'
 import assert from 'node:assert/strict'
 import { checkImportExistingSystem } from './smoke-import-existing.mjs'
 
@@ -41,9 +42,10 @@ export async function checkEmptyCanvas(browser, url) {
     const button = name => page.getByRole('button', { name, exact: true })
     try {
       await page.goto(url)
-      await button('Orders example').waitFor()
+      await page.locator('#empty-add-block').waitFor()
       const start = page.locator('.canvas-empty')
-      const actions = ['Add a block', 'Describe your system', 'Import existing system', 'Drawing chat', 'Take the walkthrough', 'Orders example']
+      const actions = ['Add a block', 'Describe your system', 'Import existing system', 'Drawing chat']
+      assert.equal(await start.getByText(/example|walkthrough|sample diagrams/i).count(), 0)
       assert.equal(await start.getByRole('button').count(), actions.length)
       assert.equal(await page.locator('.react-flow__controls').count(), 0)
       const check = start.getByRole('link', { name: /Check architecture/ })
@@ -71,7 +73,7 @@ export async function checkEmptyCanvas(browser, url) {
 
       const more = page.locator('.canvas-empty summary')
       await more.press('Enter')
-      await button('GCP data lake').click({ trial: true })
+      assert(await more.evaluate(el => el.parentElement.open))
       await more.press('Enter')
 
       const search = page.locator('#quick-add-name')
@@ -93,7 +95,7 @@ export async function checkEmptyCanvas(browser, url) {
       }
 
       if (review) {
-        await button('Orders example').tap()
+        await (await libraryExample(page, undefined, control => control.tap())).tap()
         await resumeIfLanded(page)
         assert.equal(await page.locator('#inspector-panel').isVisible(), false, 'landscape review covers the example')
         await page.waitForFunction(() => {
@@ -113,7 +115,7 @@ export async function checkEmptyCanvas(browser, url) {
       }
 
       if (width === 375) {
-        await button('Orders example').tap()
+        await (await libraryExample(page, undefined, control => control.tap())).tap()
         await resumeIfLanded(page)
         // The diagram is shown first, with its marks, and one labelled press leads to the questions they count.
         assert.equal(await page.locator('#inspector-panel').isVisible(), false, 'the review covers the diagram it is about')
@@ -200,6 +202,7 @@ export async function checkEmptyCanvas(browser, url) {
       await page.close()
     }
   }
+  await checkRequestedTour(browser, url)
   await checkSketch(browser, url)
   await checkFirstExample(browser, url)
   await checkChosenPackKept(browser, url)
@@ -291,7 +294,7 @@ async function checkSharedSystemKept(browser, url) {
       localStorage.setItem('sruja:shares', JSON.stringify({ [id]: share }))
     }, shared)
     await page.reload()
-    await page.getByRole('button', { name: 'Orders example', exact: true }).click()
+    await (await libraryExample(page)).click()
     await page.locator('.react-flow__node').first().waitFor()
     await page.waitForTimeout(600)
     assert.ok((await kept()).includes(shared), 'the shared system was replaced by the example')
@@ -361,8 +364,7 @@ async function checkFirstExample(browser, url) {
       try {
         await page.goto(way === 'link' ? `${url}?example=orders` : url)
         if (way !== 'link') {
-          const button = page.getByRole('button', { name: way, exact: true })
-          if (way !== 'Orders example') await page.locator('.canvas-empty summary').click()
+          const button = await libraryExample(page, name)
           // The view is settled as soon as the example is drawn: a tap that comes at once must not find it still sliding there.
           await page.locator('.react-flow__viewport').waitFor({ state: 'attached' })
           // On a phone the example opens as the system overview first (#932), so the drawing's own first fit is the one
@@ -446,5 +448,27 @@ async function checkFirstExample(browser, url) {
         await context.close()
       }
     }
+  }
+}
+
+
+/** Opening the walkthrough explicitly should reach the first step even on an overview-sized phone. */
+async function checkRequestedTour(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 375, height: 812 }, hasTouch: true })
+  page.setDefaultTimeout(5000)
+  try {
+    await page.goto(url)
+    await page.getByRole('button', { name: /^Library/ }).tap()
+    const library = page.getByRole('dialog', { name: 'Library' })
+    const summary = library.locator('.library__examples summary')
+    await summary.waitFor()
+    assert.equal(await library.getByRole('button', { name: 'Take the walkthrough' }).count(), 0)
+    await summary.tap()
+    await library.getByRole('button', { name: 'Take the walkthrough' }).tap()
+    await page.locator('.walkthrough__step').waitFor()
+    await page.locator('.react-flow__node').first().waitFor()
+    assert.equal(await page.locator('.ovpage').count(), 0)
+  } finally {
+    await page.close()
   }
 }

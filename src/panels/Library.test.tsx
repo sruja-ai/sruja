@@ -284,7 +284,9 @@ describe('the Library', () => {
     useDiagrams.setState({ listing: [{ id: 'd1', name: 'Orders system', savedAt: savedAt(1) }] })
 
     const html = renderToStaticMarkup(<Library />)
-    expect(html).toContain('GCP data lake')
+    expect(html).toMatch(/<details[^>]*><summary[^>]*>Examples<\/summary>[\s\S]*GCP data lake[\s\S]*<\/details>/)
+    expect(html).not.toMatch(/<details[^>]*open[^>]*><summary[^>]*>Examples/)
+    expect(html).toContain('href="https://sruja.ai/examples/"')
     expect(html.indexOf('library__diagrams')).toBeLessThan(html.indexOf('Examples'))
   })
 

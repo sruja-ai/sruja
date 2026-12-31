@@ -101,7 +101,7 @@ async function fromFirstScreen(browser, url, viewport, walk) {
   page.on('filechooser', () => undefined)
   try {
     await page.goto(url)
-    await page.getByRole('button', { name: 'Orders example', exact: true }).waitFor()
+    await page.locator('#empty-add-block').waitFor()
     // The first save creates the diagram with empty preferences. The debounced save fills in defaults.
     // Take the baseline after both writes so the full storage comparison still catches import side effects.
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('sruja'))?.prefs?.theme !== undefined)

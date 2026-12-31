@@ -99,14 +99,13 @@ afterEach(() => {
 
 // The first screen of a blank canvas, with the bar of the walkthrough above it.
 describe('the walkthrough’s offer on the first screen', () => {
-  it('stands in the first screen’s group once on a first visit, and not in the bar', () => {
+  it('does not advertise a sample on a blank first visit', () => {
     useUi.setState({ tips: true })
 
     const said = words(firstScreen.draw())
 
-    expect(said.match(/Take the walkthrough/g)).toHaveLength(1)
-    expect(said.match(/New to Sruja\?/g)).toHaveLength(1)
-    expect(said).toContain('Orders example')
+    expect(said).not.toMatch(/Take the walkthrough|New to Sruja/)
+    expect(said).not.toContain('Orders example')
     expect(said).not.toContain('Not now')
   })
 
@@ -133,26 +132,26 @@ describe('the walkthrough’s offer on the first screen', () => {
     expect(putTipsAway).toHaveBeenCalledTimes(3)
   })
 
-  // Where the browser keeps nothing, the app cannot open the sample: the bar says so, once, and the unguided sample stays.
-  it('is said by the bar alone where the sample could not be opened, keeping the unguided sample on the first screen', async () => {
+  // Where the browser keeps nothing, the app cannot open the sample: the bar says so, once, without a second offer.
+  it('is said by the bar alone where the sample could not be opened, leaving the first screen clear', async () => {
     useDiagramStorage(noStorage())
     useUi.setState({ tips: true })
     firstScreen.draw()
-    firstScreen.click('Take the walkthrough')
+    await startWalkthrough()
     await vi.waitFor(() => expect(useWalkthrough.getState().sampleRefused).toBe(true))
 
     const said = words(firstScreen.draw())
     expect(said).toContain(translate('en', 'walkthrough.refused'))
     expect(said.match(/Take the walkthrough/g)).toHaveLength(1)
     expect(said).toContain('Not now')
-    expect(said).toContain('Orders example')
+    expect(said).not.toContain('Orders example')
     expect(useWalkthrough.getState().at).toBeNull()
   })
 
-  it('runs the walkthrough from the first screen, and the bar takes over', async () => {
+  it('runs an explicitly requested walkthrough, and the bar takes over', async () => {
     useUi.setState({ tips: true })
     firstScreen.draw()
-    firstScreen.click('Take the walkthrough')
+    await startWalkthrough()
     await vi.waitFor(() => expect(useWalkthrough.getState().at).toBe(0))
 
     expect(useDiagrams.getState().name).toBe('Orders system example')
@@ -165,7 +164,7 @@ describe('the walkthrough’s offer on the first screen', () => {
     useDiagramStorage(noStorage())
     useUi.setState({ tips: true })
     firstScreen.draw()
-    firstScreen.click('Take the walkthrough')
+    await startWalkthrough()
     await vi.waitFor(() => expect(useWalkthrough.getState().sampleRefused).toBe(true))
 
     firstScreen.click('Add a block')
@@ -175,14 +174,14 @@ describe('the walkthrough’s offer on the first screen', () => {
     expect(words(firstScreen.draw())).toContain(translate('en', 'walkthrough.refused'))
   })
 
-  // The first screen's guided button is gone once the bar says the refusal, so the keys go on from the bar's own button.
-  it('moves the keys to the bar’s own button when the first screen’s guided button is refused', async () => {
+  // The original button is gone once the bar says the refusal, so the keys go on from the bar's own button.
+  it('moves the keys to the bar’s own button when the requested sample is refused', async () => {
     const focus = vi.fn()
     vi.mocked(document.querySelector).mockImplementation((selector: string) => (selector === '.walkthrough__action' ? ({ focus } as unknown as Element) : null))
     useDiagramStorage(noStorage())
     useUi.setState({ tips: true })
     firstScreen.draw()
-    firstScreen.click('Take the walkthrough')
+    await startWalkthrough()
     await vi.waitFor(() => expect(useWalkthrough.getState().sampleRefused).toBe(true))
 
     await vi.waitFor(() => expect(focus).toHaveBeenCalledOnce())

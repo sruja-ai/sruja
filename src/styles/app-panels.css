@@ -1464,6 +1464,21 @@ button.topbar__line:focus-visible {
 }
 
 /* The Needs attention button has no heading to keep it apart from a list above it. */
+.library__examples > summary {
+  cursor: pointer;
+  min-height: var(--control-l);
+  align-content: center;
+}
+
+.library__examples > .button {
+  margin-bottom: var(--space-12);
+}
+
+.library__examples > a {
+  display: block;
+  margin-bottom: var(--space-12);
+}
+
 .library__section + .button {
   margin-top: var(--space-16);
 }
