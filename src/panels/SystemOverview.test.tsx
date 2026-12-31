@@ -189,9 +189,9 @@ describe('the system overview page', () => {
 
     it.each([
       ['no', [], 'none recorded', null],
-      ['one', [['shopper', 'platform']], 'traced, none recorded', '1 traced, not recorded'],
-      ['several', [['shopper', 'platform'], ['admin', 'platform']], 'traced, none recorded', '2 traced, not recorded'],
-    ] as const)('with %s traced paths, names the heading and the count as traced, not recorded', (_, joins, heading, count) => {
+      ['one', [['shopper', 'platform']], 'traced, none recorded', '1 traced'],
+      ['several', [['shopper', 'platform'], ['admin', 'platform']], 'traced, none recorded', '2 traced'],
+    ] as const)('with %s traced paths, names the heading and the count as traced', (_, joins, heading, count) => {
       saved = drawnWithoutFlows(['shopper', 'admin'], [...joins], shopSystem)
       saveSaved(saved, storage)
       openOn('top')
@@ -200,7 +200,8 @@ describe('the system overview page', () => {
       if (count === null) {
         expect(shown).not.toContain('ovpage__tab-count')
       } else {
-        expect(shown).toContain(`title="${count}"`)
+        // The count is visible text, so the tab's accessible name reads it too.
+        expect(shown).toMatch(new RegExp(`id="overview-tab-journeys"[^>]*>Journeys<span class="ovpage__tab-count">${count}</span></button>`))
       }
     })
 
@@ -210,7 +211,7 @@ describe('the system overview page', () => {
       openOn('top')
       const shown = renderToStaticMarkup(<SystemOverview />)
       expect(shown).toContain('>traced, none recorded</span>')
-      expect(shown).toContain('title="1 traced, not recorded"')
+      expect(shown).toContain('>1 traced</span>')
     })
 
     it('reads an imported drawing with no C4 level the same way', () => {
@@ -220,7 +221,34 @@ describe('the system overview page', () => {
       openOn('top')
       const shown = renderToStaticMarkup(<SystemOverview />)
       expect(shown).toContain('>traced, none recorded</span>')
-      expect(shown).toContain('title="2 traced, not recorded"')
+      expect(shown).toContain('>2 traced</span>')
+    })
+  })
+
+  describe('recorded journeys against a chosen subset', () => {
+    /** The payments system with two recorded flows; the first is chosen when `chosen` is set. */
+    const withTwoFlows = (chosen: boolean): void => {
+      saved = paymentsSaved('system-context', chosen ? { journeys: [{ diagram: 'pay-top', flow: 'flow-tap' }] } : undefined)
+      const top = saved.diagrams.find((one) => one.id === 'pay-top')!
+      top.model = {
+        ...top.model,
+        flows: [...(top.model.flows ?? []), { id: 'flow-refund', name: 'A refund to the card', steps: [{ id: 's1', type: 'intro', caption: 'A refund is asked.' }] }],
+      }
+      saveSaved(saved, storage)
+      openOn('pay-components')
+    }
+
+    it('counts every recorded journey when none is chosen', () => {
+      withTwoFlows(false)
+      const shown = renderToStaticMarkup(<SystemOverview />)
+      expect(shown).toContain('>2 recorded</span>')
+    })
+
+    it('counts a chosen subset against every recorded journey, so one of two is not read as one recorded', () => {
+      withTwoFlows(true)
+      const shown = renderToStaticMarkup(<SystemOverview />)
+      expect(shown).toContain('>1 of 2 recorded</span>')
+      expect(shown).not.toContain('>1 recorded</span>')
     })
   })
 
