@@ -36,9 +36,9 @@ const graph = {
   ],
 }
 const toolResponse = (args: object, name = 'draw_diagram') => ({
-  choices: [{ finish_reason: 'tool_calls', message: { content: null, tool_calls: [
-    { type: 'function', function: { name, arguments: JSON.stringify({ scope: 'product', subject: 'order service', ...args }) } },
-  ] } }],
+  status: 'completed', output: [
+    { type: 'function_call', status: 'completed', name, arguments: JSON.stringify({ scope: 'product', subject: 'order service', ...args }) },
+  ],
 })
 
 function setup(options: NodeJS.ProcessEnv = config, route = '/assistant') {
@@ -51,7 +51,8 @@ function setup(options: NodeJS.ProcessEnv = config, route = '/assistant') {
   }
   const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async url => {
     if (url === 'https://challenges.cloudflare.com/turnstile/v0/siteverify') return Response.json(route === '/assistant/draw' ? { ...proof, action: 'drawing' } : proof)
-    if (url === 'https://api.openai.com/v1/chat/completions') return Response.json(route === '/assistant/draw' ? toolResponse(graph) : { choices: [{ finish_reason: 'stop', message: { content: 'Answer' } }] })
+    if (url === 'https://api.openai.com/v1/responses' && route === '/assistant/draw') return Response.json(toolResponse(graph))
+    if (url === 'https://api.openai.com/v1/chat/completions') return Response.json({ choices: [{ finish_reason: 'stop', message: { content: 'Answer' } }] })
     if (url === 'https://api.anthropic.com/v1/messages') return Response.json(text)
     throw new Error('Unexpected provider')
   })
@@ -252,8 +253,8 @@ describe('optional public drawing', () => {
     expect((await call(signedDrawing, team)).status).toBe(401)
     expect(fetch).toHaveBeenCalledTimes(2)
     for (const [url, init] of fetch.mock.calls) {
-      expect(url).toBe('https://api.openai.com/v1/chat/completions')
-      expect(JSON.parse(String(init?.body)).messages[1].content).toEqual(assistantMessage(drawing.message, ''))
+      expect(url).toBe('https://api.openai.com/v1/responses')
+      expect(JSON.parse(String(init?.body)).input).toEqual(assistantMessage(drawing.message, ''))
       expect(JSON.stringify(init)).not.toContain('Bearer member')
     }
   })
@@ -316,16 +317,18 @@ describe('optional public drawing', () => {
     expect(fetch.mock.calls.filter(([url]) => String(url).includes('api.openai.com'))).toHaveLength(1)
     const body = JSON.parse(String(fetch.mock.calls.at(-1)![1]?.body))
     expect(body.store).toBe(false)
+    expect(body.max_output_tokens).toBe(3200)
+    expect(body.tools[0].strict).toBe(false)
     expect(body.model).toBe('drawing-model')
-    expect(body.tools.map((t: { function: { name: string } }) => t.function.name)).toEqual(['draw_diagram'])
+    expect(body.tools.map((t: { name: string }) => t.name)).toEqual(['draw_diagram'])
     expect(body.parallel_tool_calls).toBe(false)
-    expect(body.messages[0].content).toContain('name: sruja-drawing')
-    expect(body.tools[0].function.parameters.properties.blocks.maxItems).toBe(16)
+    expect(body.instructions).toContain('name: sruja-drawing')
+    expect(body.tools[0].parameters.properties.blocks.maxItems).toBe(16)
     expect(JSON.stringify(body.tools)).not.toMatch(/docsUrl|schemaUrl|source/)
-    expect(JSON.parse(body.messages[1].content)).toEqual({ question: drawing.message, context: '' })
-    expect(body.messages[0].content).toContain('Preserve unchanged IDs')
-    expect(body.messages[0].content).toContain('complete, editable architecture in the first response')
-    expect(body.messages[1].content).not.toContain('human')
+    expect(JSON.parse(body.input)).toEqual({ question: drawing.message, context: '' })
+    expect(body.instructions).toContain('Preserve unchanged IDs')
+    expect(body.instructions).toContain('complete, editable architecture in the first response')
+    expect(body.input).not.toContain('human')
   })
 
   it('revises a validated prior draft and refuses source metadata and the retired check route', async () => {
@@ -338,7 +341,7 @@ describe('optional public drawing', () => {
       .mockResolvedValueOnce(Response.json(toolResponse({ ...graph, scope: 'revision', subject: 'worker' })))
     expect((await call({ ...drawing, previous, message: 'Add a worker' })).status).toBe(200)
     const body = JSON.parse(String(fetch.mock.calls.at(-1)![1]?.body))
-    expect(JSON.parse(body.messages[1].content)).toEqual({ question: 'Add a worker', context: JSON.stringify(previous) })
+    expect(JSON.parse(body.input)).toEqual({ question: 'Add a worker', context: JSON.stringify(previous) })
   })
 
   it('rejects pasted credentials, links, source code and private metadata before verification or inference', async () => {
@@ -372,9 +375,10 @@ describe('optional public drawing', () => {
   it('discards off-topic prose, tool injection and invalid drawings without retries or disclosure', async () => {
     const { call, fetch } = setup(options(), route)
     const double = toolResponse(graph)
-    double.choices[0]!.message.tool_calls.push(double.choices[0]!.message.tool_calls[0]!)
+    double.output.push(double.output[0]!)
     const replies = [
-      { choices: [{ finish_reason: 'stop', message: { content: 'unrelated answer' } }] },
+      { status: 'completed', output: [{ type: 'message', content: 'unrelated answer' }] },
+      { ...toolResponse(graph), status: 'incomplete' },
       toolResponse(graph, 'read_diagram'), toolResponse(graph, 'propose_change'), double,
       toolResponse({ ...graph, blocks: [] }), toolResponse({ ...graph, proposal: config.ASSISTANT_OPENAI_KEY }),
       toolResponse({ ...graph, questions: ['https://example.org'] }),

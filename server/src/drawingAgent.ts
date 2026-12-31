@@ -29,7 +29,7 @@ function discover() {
   return {
     instructions,
     options: {
-      tools: [{ type: 'function', function: { name: tool.name, description: tool.description, parameters } }],
+      tools: [{ type: 'function', name: tool.name, description: tool.description, parameters, strict: false }],
       // Permit declining instead of forcing an unrelated request into a diagram.
       tool_choice: 'auto', parallel_tool_calls: false,
     },
@@ -44,14 +44,14 @@ export function drawingAgent() {
 // One provider response, one MCP operation. Never forward model prose, call IDs,
 // refusals or raw tool errors. No retries, tool loops or model-selected destinations.
 export function drawingResult(response: unknown, key: string, question: string, revising: boolean) {
-  const { choices } = fieldsOf(response)
-  if (!Array.isArray(choices) || choices.length !== 1) return
-  const { finish_reason, message } = fieldsOf(choices[0])
-  const { tool_calls, content, refusal } = fieldsOf(message)
-  if (finish_reason !== 'tool_calls' || content || refusal || !Array.isArray(tool_calls) || tool_calls.length !== 1) return
-  const call = fieldsOf(tool_calls[0])
-  const fn = fieldsOf(call.function)
-  if (call.type !== 'function' || fn.name !== 'draw_diagram' || typeof fn.arguments !== 'string' || fn.arguments.length > 32000) return
+  const { status, output, error } = fieldsOf(response)
+  if (status !== 'completed' || error || !Array.isArray(output)) return
+  // Reasoning items are opaque. Never execute a second tool or accept mixed prose.
+  const calls = output.filter(item => fieldsOf(item).type !== 'reasoning')
+  if (calls.length !== 1) return
+  const fn = fieldsOf(calls[0])
+  if (fn.type !== 'function_call' || fn.status !== 'completed' || fn.name !== 'draw_diagram' ||
+      typeof fn.arguments !== 'string' || fn.arguments.length > 32000) return
   try {
     const { scope, subject, ...args } = fieldsOf(JSON.parse(fn.arguments))
     if (scope !== (revising ? 'revision' : 'product') || typeof subject !== 'string' ||

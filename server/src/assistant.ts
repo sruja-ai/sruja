@@ -118,12 +118,16 @@ async function complete({ id, key, model }: Provider, { question, context, inten
     headers.set('x-api-key', key)
     headers.set('anthropic-version', '2023-06-01')
   } else headers.set('Authorization', 'Bearer ' + key)
-  const response = await fetch(anthropic ? 'https://api.anthropic.com/v1/messages' : 'https://api.openai.com/v1/chat/completions', {
+  const endpoint = agent ? 'https://api.openai.com/v1/responses'
+    : anthropic ? 'https://api.anthropic.com/v1/messages' : 'https://api.openai.com/v1/chat/completions'
+  const response = await fetch(endpoint, {
     method: 'POST', headers, credentials: 'omit', redirect: 'error', cache: 'no-store',
     signal: AbortSignal.any([signal, AbortSignal.timeout(35_000)]),
-    body: JSON.stringify(anthropic
+    body: JSON.stringify(agent
+      ? { model, max_output_tokens: tokens, store: false, ...agent.options, instructions: system, input: user.content }
+      : anthropic
       ? { model, max_tokens: tokens, system, messages: [user] }
-      : { model, max_completion_tokens: tokens, store: false, ...agent?.options, messages: [{ role: 'system', content: system }, user] }),
+      : { model, max_completion_tokens: tokens, store: false, messages: [{ role: 'system', content: system }, user] }),
   })
   if (!response.ok) {
     if (drawing) await drawingFailure(response)

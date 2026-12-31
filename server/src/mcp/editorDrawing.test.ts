@@ -23,9 +23,11 @@ it('discovers only the pinned skill and a preview-only drawing tool', () => {
 
 it('rejects mixed content, broken graphs, overlong payloads and private fields at the tool boundary', () => {
   const scoped = { scope: 'product', subject: 'checkout', ...graph }
-  const call = (args: string, content?: string) => drawingResult({ choices: [{ finish_reason: 'tool_calls', message: {
-    content, tool_calls: [{ type: 'function', function: { name: 'draw_diagram', arguments: args } }],
-  } }] }, 'unused', 'Draw our checkout', false)
+  const call = (args: string, content?: string) => drawingResult({ status: 'completed', output: [
+    { type: 'reasoning' },
+    ...(content ? [{ type: 'message', content }] : []),
+    { type: 'function_call', name: 'draw_diagram', status: 'completed', arguments: args },
+  ] }, 'unused', 'Draw our checkout', false)
   expect(call(JSON.stringify(graph))).toBeUndefined()
   const preview = JSON.parse(call(JSON.stringify(scoped))!)
   expect(preview).toMatchObject({ ...graph, checks: [{ blockType: 'service', outgoing: 'sends', suggestion: expect.any(String) }] })
