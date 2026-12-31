@@ -16,7 +16,7 @@ const FORTY_WORDS =
 const SCRIPT_ID = 'x</style><script>window.pwned=1</script><style>'
 
 /** A name too long for one line of a block or of a caption header, so the drawn block and the band must both give way. */
-const LONG_NAME = 'Payment Gateway Service For Every Checkout In Every Region And Its Primary Replica Database'
+const LONG_NAME = 'Payment Gateway Service For Every Checkout In Every Region And Its Primary Replica Database And The Ledger It Writes To Every Morning'
 
 /** The ordering diagram and its scenario, laid out so the three connections route the way they are drawn about. */
 export function scenarioModel(): { model: Model; homeId: string; flow: Flow } {

@@ -10,6 +10,18 @@ import type { ExportColours } from './exports.ts'
 /** What one animated property rests at: the element it sits on, the property, and the value it keeps when nothing moves it. */
 export type Reset = { selector: string; property: string; resting: string }
 
+/** The one writer of animation: it returns the `<animate>` markup and records what rests where, so the reduced-motion block freezes exactly what moves. */
+export type Writer = (selector: string, property: string, values: string, keyTimes: string, calcMode: 'discrete' | 'linear', resting: string, target?: string) => string
+
+/** The key frames of a property that turns at breakpoints and holds its resting value between them. */
+export type Keys = (breaks: readonly (readonly [at: number, value: string])[], resting: string) => { values: string; keyTimes: string }
+
+/** The animate that shows a group of one step only inside that step's window of the clip. */
+export function hiddenStep(write: Writer, keys: Keys, selector: string, step: { startMs: number; holdMs: number }): string {
+  const { values, keyTimes } = keys([[step.startMs, '1'], [step.startMs + step.holdMs, '0']], '0')
+  return write(selector, 'opacity', values, keyTimes, 'discrete', '1')
+}
+
 /**
  * The dark rules of an auto look: one for each colour the picture and the file's own words draw,
  * in the classes and attributes they are drawn with, so a dark-mode viewer reads the whole file.

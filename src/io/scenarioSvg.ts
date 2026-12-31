@@ -1,20 +1,21 @@
 import { pointAlongRoute } from '../canvas/edgeCurves.ts'
 import { routesOf } from '../canvas/routing.ts'
 import { stepsOf } from '../model/flows.ts'
-import { rectOf } from '../model/groups.ts'
+import { rectOf, kindOf } from '../model/groups.ts'
 import { TRAVEL_MS } from '../model/playback.ts'
 import type { Travel } from '../model/playback.ts'
 import { TRAVEL_CURVES, dotProgressAt, timelineOf } from '../model/scenarioTimeline.ts'
 import type { TimelineStep } from '../model/scenarioTimeline.ts'
-import { wrapText } from '../model/text.ts'
 import type { Flow, Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
-import { escapeSvgText, svgNumber } from './exportSvgBlocks.ts'
+import { drawnBoxOf } from '../model/blockText.ts'
+import { svgNumber } from './exportSvgBlocks.ts'
 import { attribute, svgLayers } from './exportSvgPicture.ts'
 import type { SvgPart } from './exportSvgPicture.ts'
 import type { ExportColours } from './exports.ts'
-import { styleElement, scopeOf } from './scenarioSvgStyle.ts'
-import type { Reset } from './scenarioSvgStyle.ts'
+import { BAND, captionBand, stillCaption, wrappedLines } from './scenarioCaption.ts'
+import { styleElement, scopeOf, hiddenStep } from './scenarioSvgStyle.ts'
+import type { Keys, Reset, Writer } from './scenarioSvgStyle.ts'
 
 /*
  * A scenario as one SVG file that plays by itself: the diagram drawn once through the static
@@ -29,9 +30,6 @@ export type ScenarioLook = 'light' | 'dark' | 'auto'
 
 /** What an export asks of the emitter: the look, the size, and the timing it shares with the player. */
 export type ScenarioSvgOptions = { look: ScenarioLook; scale: number; legend?: boolean; floorMs: number; maxMs: number }
-
-/** The band under the picture: how far its words sit in, the header line, a line of caption, and the air under them. */
-const BAND = { pad: 48, header: 16, line: 15, foot: 12, words: 12 }
 
 /** How a step's picture is dimmed and shown, as the canvas dims and shows it. */
 const DIM = { block: 0.22, link: 0.15, down: 0.72 }
@@ -52,8 +50,6 @@ export function scenarioIdPrefix(homeId: string, flowId: string): string {
   for (let at = 0; at < text.length; at += 1) hash = Math.imul(hash ^ text.charCodeAt(at), 0x01000193)
   return (hash >>> 0).toString(16).padStart(8, '0')
 }
-
-type Writer = (selector: string, property: string, values: string, keyTimes: string, calcMode: 'discrete' | 'linear', resting: string, target?: string) => string
 
 /** The one writer of animation: it returns the `<animate>` markup and records what rests where, so the reduced-motion block freezes exactly what moves. */
 function animator(records: Reset[], dur: string): Writer {
@@ -250,10 +246,7 @@ export function scenarioSvgOf(model: Model, homeId: string, packs: readonly Pack
   const layers = svgLayers(model, packs, { look, scale: options.scale, legend: options.legend, idPrefix: prefix }, colours, undefined, { decorate, decorateWords })
 
   const nameOf = (id: string) => model.nodes.find((own) => own.id === id)?.name ?? id
-  const hidden = (selector: string, step: TimelineStep) => {
-    const { values, keyTimes } = stepped([[step.startMs, '1'], [step.startMs + step.holdMs, '0']], '0', totalMs)
-    return write(selector, 'opacity', values, keyTimes, 'discrete', '1')
-  }
+  const keys: Keys = (breaks, resting) => stepped(breaks, resting, totalMs)
 
   // What one step lays over the picture: the outline of what it lights, the cross of what is out of
   // action, and the marks of how its dot travels. A step that changes nothing lays nothing.
@@ -263,8 +256,10 @@ export function scenarioSvgOf(model: Model, homeId: string, packs: readonly Pack
     const from = step.startMs
     const to = from + step.holdMs
     for (const id of step.frame.lit) {
-      const box = rectOf(model, id)
-      shown.push(`<rect x="${svgNumber(box.x - 3)}" y="${svgNumber(box.y - 3)}" width="${svgNumber(box.w + 6)}" height="${svgNumber(box.h + 6)}" rx="10" fill="none" stroke="${colours.accent}" stroke-width="2"/>`)
+      // The outline is the box that was drawn: a block drawn taller than it was stored stands in its whole height.
+      const node = model.nodes.find((own) => own.id === id)
+      const box = node !== undefined && kindOf(node) === 'block' ? drawnBoxOf(model, node, packs) : rectOf(model, id)
+      shown.push(`<rect class="anim-outline" x="${svgNumber(box.x - 3)}" y="${svgNumber(box.y - 3)}" width="${svgNumber(box.w + 6)}" height="${svgNumber(box.h + 6)}" rx="10" fill="none" stroke="${colours.accent}" stroke-width="2"/>`)
     }
     for (const id of step.frame.down) {
       const box = rectOf(model, id)
@@ -288,7 +283,7 @@ export function scenarioSvgOf(model: Model, homeId: string, packs: readonly Pack
       }
     }
     if (shown.length === 0) continue
-    overlays.push(`<g class="anim-step" data-step="${step.index}">${hidden('.anim-step', step)}${shown.join('')}</g>`)
+    overlays.push(`<g class="anim-step" data-step="${step.index}">${hiddenStep(write, keys, '.anim-step', step)}${shown.join('')}</g>`)
   }
 
   // One dot per run a step sends, hidden outside its own step's window.
@@ -302,37 +297,35 @@ export function scenarioSvgOf(model: Model, homeId: string, packs: readonly Pack
       const circle = travel.back
         ? `<circle r="5" fill="${colours.panel}" stroke="${colours.accent}" stroke-width="2.5">`
         : `<circle r="5" fill="${colours.accent}" stroke="${colours.panel}" stroke-width="1.5">`
-      dots.push(`<g class="anim-dot">${hidden('.anim-dot', step)}${circle}<animateMotion path="${d}" keyPoints="${keyPoints}" keyTimes="${keyTimes}" calcMode="linear" dur="${dur}" repeatCount="indefinite"/></circle></g>`)
+      dots.push(`<g class="anim-dot">${hiddenStep(write, keys, '.anim-dot', step)}${circle}<animateMotion path="${d}" keyPoints="${keyPoints}" keyTimes="${keyTimes}" calcMode="linear" dur="${dur}" repeatCount="indefinite"/></circle></g>`)
     }
   }
 
-  // The band under the picture: a header line and the words of the step, wrapped to the width of the
-  // picture. The band is as tall as the header and the most lines any kept step's caption takes, so
-  // nothing of any step is cut and the frame does not change size between steps.
+  // The band under the picture: a header line and the words of the step for every kept step,
+  // wrapped to the room the picture leaves, and sized so nothing is cut and the frame does not
+  // change size between steps.
   const top = layers.top + layers.total
   const inset = layers.left + BAND.pad
   const room = layers.width - 2 * BAND.pad
   const stepsInFlow = stepsOf(model, flow).length
-  const captions: string[] = []
-  let mostLines = 0
-  for (const step of timeline.steps) {
+  const said = timeline.steps.map((step) => {
     const travel = step.frame.travelling[0]
     const edge = travel === undefined ? undefined : model.edges.find((own) => own.id === travel.edge)
     const route = edge === undefined ? undefined : (travel!.back ? [nameOf(edge.to), nameOf(edge.from)] : [nameOf(edge.from), nameOf(edge.to)]).join(' → ')
-    const words = step.frame.caption !== '' ? step.frame.caption : (edge?.label?.trim() ?? 'No caption written yet for this step')
-    const lines = words.split('\n').flatMap((line) => wrapText(line, BAND.words, room))
-    mostLines = Math.max(mostLines, lines.length)
-    const tspans = lines.map((line, at) => `<tspan x="${svgNumber(inset)}" y="${svgNumber(top + BAND.header + BAND.line * at + 11)}">${escapeSvgText(line)}</tspan>`).join('')
-    captions.push(
-      `<g class="anim-caption">${hidden('.anim-caption', step)}<text x="${svgNumber(inset)}" y="${svgNumber(top + 12)}" font-size="11" font-weight="700" fill="${colours.inkSoft}">${escapeSvgText(`${step.index + 1} / ${stepsInFlow} · ${route ?? step.frame.actor ?? flow.name}`)}</text><text x="${svgNumber(inset)}" font-size="${BAND.words}" fill="${colours.ink}">${tspans}</text></g>`,
-    )
-  }
-  const band = BAND.header + mostLines * BAND.line + BAND.foot
+    return {
+      step,
+      header: `${step.index + 1} / ${stepsInFlow} · ${route ?? step.frame.actor ?? flow.name}`,
+      // What the step says: its caption, or the words on the connection it travels, or that nothing was written.
+      words: step.frame.caption.trim() || (edge?.label?.trim() || 'No caption written yet for this step'),
+    }
+  })
+  const stillLines = wrappedLines(`${flow.name} · ${stepsInFlow} steps`, 11, room)
+  const { band, captions } = captionBand(said, stillLines, { top, inset, room }, colours, write, keys)
   const root = rootOf(layers, band, options.scale, colours, flow.name, scope)
   const filter = `<defs><filter id="${prefix}grey"><feColorMatrix type="saturate" values="0"/></filter></defs>`
   // The same still caption the dedicated still carries: hidden while the file plays, and the one
   // line left standing where a viewer's reduced-motion setting is honoured in the page.
-  const still = `<g class="anim-still"><text x="${svgNumber(layers.left + BAND.pad)}" y="${svgNumber(top + 12)}" font-size="11" font-weight="700" fill="${colours.inkSoft}">${escapeSvgText(`${flow.name} · ${stepsInFlow} steps`)}</text></g>`
+  const still = stillCaption({ top, inset }, stillLines, colours)
 
   return [root.open, styleElement(records, { colours, dark, scope, prefix }), layers.defs, filter, root.background, layers.body, overlays.join('\n'), dots.join('\n'), captions.join('\n'), layers.legend, still, '</svg>']
     .filter(Boolean)
@@ -350,9 +343,10 @@ export function scenarioStillSvgOf(model: Model, homeId: string, packs: readonly
   const scope = scopeOf(prefix)
   const look = options.look === 'auto' ? 'light' : options.look
   const layers = svgLayers(model, packs, { look, scale: options.scale, legend: options.legend, idPrefix: prefix }, colours)
-  const band = BAND.header + BAND.line + BAND.foot
+  const stillLines = wrappedLines(`${flow.name} · ${stepsOf(model, flow).length} steps`, 11, layers.width - 2 * BAND.pad)
+  const band = BAND.header + stillLines.length * BAND.line + BAND.foot
   const root = rootOf(layers, band, options.scale, colours, flow.name, scope)
-  const still = `<g class="anim-still"><text x="${svgNumber(layers.left + BAND.pad)}" y="${svgNumber(layers.top + layers.total + 12)}" font-size="11" font-weight="700" fill="${colours.inkSoft}">${escapeSvgText(`${flow.name} · ${stepsOf(model, flow).length} steps`)}</text></g>`
+  const still = stillCaption({ top: layers.top + layers.total, inset: layers.left + BAND.pad }, stillLines, colours)
   return [root.open, styleElement([], { colours, dark, scope, prefix, still: true }), layers.defs, root.background, layers.body, layers.legend, still, '</svg>']
     .filter(Boolean)
     .join('\n')

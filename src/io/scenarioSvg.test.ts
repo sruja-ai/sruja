@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { pointAlongRoute } from '../canvas/edgeCurves.ts'
 import { routesOf } from '../canvas/routing.ts'
-import { rectOf } from '../model/groups.ts'
 import { TRAVEL_MS } from '../model/playback.ts'
 import { timelineOf } from '../model/scenarioTimeline.ts'
 import { wrapText } from '../model/text.ts'
 import type { Flow } from '../model/types.ts'
 import { core } from '../packs/core/manifest.ts'
+import { drawnBoxOf } from '../model/blockText.ts'
 import { hostileScenarioModel, scenarioModel } from '../testing/scenarioFixture.ts'
 import { illFormedTags } from '../testing/svgTags.ts'
 import type { ExportColours } from './exports.ts'
@@ -95,13 +95,15 @@ const valueAt = (tag: string, ms: number, totalMs: number): string => {
 const middleOf = (at: number) => timeline.steps[at]!.startMs + timeline.steps[at]!.holdMs / 2
 
 /** The overlay group of one step of the flow, up to where the next overlay begins or the dots do. */
-const stepSection = (index: number) => {
-  const start = svg.indexOf(`<g class="anim-step" data-step="${index}">`)
+const stepSectionOf = (file: string, index: number) => {
+  const start = file.indexOf(`<g class="anim-step" data-step="${index}">`)
   if (start === -1) return ''
-  const next = svg.indexOf('<g class="anim-step"', start + 1)
-  const dots = svg.indexOf('<g class="anim-dot">', start + 1)
-  return svg.slice(start, next === -1 ? dots : Math.min(next, dots))
+  const next = file.indexOf('<g class="anim-step"', start + 1)
+  const dots = file.indexOf('<g class="anim-dot">', start + 1)
+  return file.slice(start, next === -1 ? dots : Math.min(next, dots))
 }
+
+const stepSection = (index: number) => stepSectionOf(svg, index)
 
 /** The caption group of one step of the flow, the groups standing in the order the steps play. */
 const captionGroup = (index: number) => svg.split('<g class="anim-caption">')[index + 1]!
@@ -109,10 +111,11 @@ const captionGroup = (index: number) => svg.split('<g class="anim-caption">')[in
 /** The dot groups, each carrying its own hide animate and its own motion. */
 const dotGroups = svg.split('<g class="anim-dot">').slice(1)
 
-/** The outline a lit block is drawn with, its box grown by three units. */
+/** The outline a lit block is drawn with, its drawn box grown by three units. */
 const outlineOf = (id: string) => {
-  const box = rectOf(model, id)
-  return `<rect x="${box.x - 3}" y="${box.y - 3}" width="${box.w + 6}" height="${box.h + 6}" rx="10" fill="none" stroke="${colours.accent}" stroke-width="2"/>`
+  const node = model.nodes.find((own) => own.id === id)!
+  const box = drawnBoxOf(model, node, packs)
+  return `<rect class="anim-outline" x="${box.x - 3}" y="${box.y - 3}" width="${box.w + 6}" height="${box.h + 6}" rx="10" fill="none" stroke="${colours.accent}" stroke-width="2"/>`
 }
 
 describe('the animated file', () => {
@@ -277,26 +280,70 @@ describe('the caption band', () => {
     expect(group).toContain('Gateway → Orders API')
     expect(group).toContain('The gateway asks Orders API to place the order.')
     const header = tagsOf(group, 'text')[0]!
-    const words = tagsOf(group, 'tspan')[0]!
+    // The words of the step are the tspans that carry where they sit; the header's first line inherits its own.
+    const words = tagsOf(group, 'tspan').find((tspan) => attrOf(tspan, 'y') !== '')!
     expect(Number(attrOf(header, 'y'))).toBeLessThan(Number(attrOf(words, 'y')))
   })
 
-  it('grows the band for the caption that wraps to the most lines', () => {
+  it('grows the band for the step whose lines take the most room, wrapped at the room the picture leaves', () => {
     const layers = svgLayers(model, packs, { look: 'light', scale: 1 }, colours)
     const box = /viewBox="([^"]*)"/
       .exec(svg)![1]!
       .split(' ')
       .map(Number)
     const band = box[3]! - layers.total
-    const width = box[2]!
+    const room = box[2]! - 96
     const lines = (text: string) =>
       text
         .split('\n')
-        .flatMap((line) => wrapText(line, 12, width)).length
-    const most = Math.max(...timeline.steps.map((step) => lines(step.frame.caption)))
-    expect(most).toBeGreaterThan(1)
-    expect(band).toBeGreaterThanOrEqual(16 + most * 15)
-    expect(count(captionGroup(6), '<tspan')).toBeGreaterThanOrEqual(wrapText(timeline.steps[6]!.frame.caption, 12, width).length)
+        .flatMap((line) => wrapText(line, 12, room)).length
+    // Every step carries its header line above its words.
+    const most = Math.max(...timeline.steps.map((step) => lines(step.frame.caption))) + 1
+    expect(most).toBeGreaterThan(2)
+    expect(band).toBe(16 + most * 15 + 12)
+    expect(count(captionGroup(6), '<tspan')).toBe(wrapText(timeline.steps[6]!.frame.caption, 12, room).length + 1)
+  })
+
+  it('wraps an over-long route, and the fullest step stays inside the band', () => {
+    const bad = hostileScenarioModel()
+    const file = scenarioSvgOf(bad.model, bad.homeId, packs, bad.flow, options, colours, null)
+    const layers = svgLayers(bad.model, packs, { look: 'light', scale: 1 }, colours)
+    const box = /viewBox="([^"]*)"/
+      .exec(file)![1]!
+      .split(' ')
+      .map(Number)
+    const band = box[3]! - layers.total
+    const groups = file.split('<g class="anim-caption">').slice(1).map((group) => group.slice(0, group.indexOf('</g>') + 4))
+    const lines = groups.map((group) => count(group, '<tspan'))
+    const fullest = groups[lines.indexOf(Math.max(...lines))]!
+    // The long route is not left on one line to run past the edge of the picture.
+    expect(fullest).toContain('dy="15"')
+    const baselines = [...fullest.matchAll(/y="([^"]*)"/g)].map((match) => Number(match[1]))
+    expect(Math.max(...baselines)).toBeLessThan(layers.top + layers.total + band)
+    expect(band).toBe(16 + Math.max(...lines) * 15 + 12)
+  })
+
+  it('says so when a step has nothing to say, and does not let an empty label win', () => {
+    const bad = hostileScenarioModel()
+    const file = scenarioSvgOf(bad.model, bad.homeId, packs, bad.flow, options, colours, null)
+    expect(file).toContain('No caption written yet for this step')
+    expect(file).toContain('>writes</tspan>')
+  })
+})
+
+describe('the box a block is drawn with', () => {
+  it('outlines the height a block was drawn at, not the height it was stored at', () => {
+    const bad = hostileScenarioModel()
+    const file = scenarioSvgOf(bad.model, bad.homeId, packs, bad.flow, options, colours, null)
+    const tall = bad.model.nodes.find((own) => own.name.startsWith('Payment Gateway'))!
+    const drawn = drawnBoxOf(bad.model, tall, packs)
+    expect(drawn.h).toBeGreaterThan(bad.model.layout[tall.id]!.h)
+    const steps = timelineOf(bad.model, bad.homeId, bad.flow, { floorMs: 3000, maxMs: 60000, finalHoldMs: 0 }).steps
+    const lit = steps.findIndex((step) => step.frame.lit.has(tall.id))
+    const section = stepSectionOf(file, lit)
+    const outlines = [...section.matchAll(/<rect class="anim-outline" x="([^"]*)" y="([^"]*)" width="([^"]*)" height="([^"]*)"/g)]
+    const outline = outlines.find((own) => Number(own[1]) === drawn.x - 3)
+    expect(Number(outline![4])).toBe(drawn.h + 6)
   })
 })
 

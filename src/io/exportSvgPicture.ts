@@ -2,7 +2,7 @@ import { iconMarkup } from '../canvas/iconSet.ts'
 import { LINK_WORDS, routesOf, WORDS, WORDS_MARGIN } from '../canvas/routing.ts'
 import type { Route } from '../canvas/routing.ts'
 import { drawnBounds } from './drawnBounds.ts'
-import { blockHeight, blockLines, shapeBoxOf, wordsHeight } from '../model/blockText.ts'
+import { blockLines, drawnBoxOf, shapeBoxOf, wordsHeight } from '../model/blockText.ts'
 import { callOf, wordsOf } from '../model/connections.ts'
 import type { BlockLines } from '../model/blockText.ts'
 import { GROUP_KIND_LABEL, GROUP_NAME_SIZE, groupKind, isGroup, kindOf, rectOf } from '../model/groups.ts'
@@ -309,15 +309,14 @@ function wordsSvg(words: string, lines: readonly string[], whole: boolean, at: R
 }
 
 function blockSvg(model: Model, packs: readonly PackManifest[], block: ModelNode, colours: ExportColours, ring: string, insides?: ReadonlySet<string>, statedOnly = false): string {
-  const { x, y, w, h, shape } = shapeBoxOf(model, block, packs)
+  // The box the block is drawn with, grown if its words need the room, so an outline drawn from it is the box that was drawn.
+  const { x, y, w, h: tall, shape } = drawnBoxOf(model, block, packs, statedOnly)
   const entry = paletteEntry(packs, block.type)
   // A type no active pack defines is drawn plain and grey, as it is on the canvas.
   const colour = paletteColour(entry?.colour, colours.link)
   const outlined = isKindOf(packs, block.type, 'externalSystem') || !entry
   const lines = blockLines(block.name, blockSummary(packs, block.type, block.props, block.evidence, statedOnly ? 'stated' : 'full'), w, shape)
   const icon = iconMarkup(iconOf(packs, block.type), 18)?.replaceAll('currentColor', colour)
-  // A block is never drawn shorter than its words, since it is never shown shorter on the canvas.
-  const tall = Math.max(h, blockHeight(lines, shape, block.locked))
   const middle = y + tall / 2
   const dash = outlined ? ' stroke-dasharray="5 4"' : ''
   const markAt = shape === 'card' ? x + w - 1 : x + w - (block.locked ? 50 : 22)

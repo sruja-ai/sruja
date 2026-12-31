@@ -101,3 +101,16 @@ export function shapeBoxOf(model: Model, node: ModelNode, packs?: readonly PackM
   const lines = blockLines(node.name, blockSummary(packs, node.type, node.props, node.evidence), box.w, shape)
   return { ...box, shape, h: Math.max(box.h, blockHeight(lines, shape, node.locked)) }
 }
+
+/**
+ * The box a block is drawn with: its stored rectangle, grown to hold its words when they need more
+ * room than it was saved with — a card included, which the outline’s box alone does not grow. A
+ * group and a note keep the height they were saved with. The canvas and the outlines of the
+ * animated export both read it, so the outline is the box that was drawn.
+ */
+export function drawnBoxOf(model: Model, node: ModelNode, packs: readonly PackManifest[], statedOnly = false) {
+  const box = shapeBoxOf(model, node, packs)
+  if (isGroup(node) || isNote(node)) return box
+  const lines = blockLines(node.name, blockSummary(packs, node.type, node.props, node.evidence, statedOnly ? 'stated' : 'full'), box.w, box.shape)
+  return { ...box, h: Math.max(box.h, blockHeight(lines, box.shape, node.locked)) }
+}
