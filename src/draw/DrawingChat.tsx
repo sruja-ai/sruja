@@ -110,10 +110,20 @@ function Conversation({ user: initialUser, writer }: { user: SignedIn | null; wr
   const preview = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
   const previous = turns.at(-1)?.draft
+  const [attempt, setAttempt] = useState(0)
+
+  function retryConnection() {
+    setError('')
+    setSite(undefined)
+    setAttempt(count => count + 1)
+    field.current?.focus({ preventScroll: true })
+  }
 
   useEffect(() => {
     const controller = new AbortController()
-    void drawingSite(controller.signal, user).then(setSite, reason => {
+    void drawingSite(controller.signal, user).then(access => {
+      if (!controller.signal.aborted) setSite(access)
+    }, reason => {
       if (!controller.signal.aborted) {
         setSite(null)
         if (reason instanceof Error && reason.message === 'session') setError(notice(reason))
@@ -124,7 +134,7 @@ function Conversation({ user: initialUser, writer }: { user: SignedIn | null; wr
       active.current?.abort()
       active.current = null
     }
-  }, [user])
+  }, [user, attempt])
 
   useEffect(() => {
     if (!sample && !previous) return
@@ -252,6 +262,7 @@ function Conversation({ user: initialUser, writer }: { user: SignedIn | null; wr
           {site === undefined ? <small role="status">Connecting to chat…</small> : site === null ? <>
             <div className="drawing-send">
               <small role="status">{error || 'Chat offline · Nothing is sent'}</small>
+              <button type="button" className="button" onClick={retryConnection}>Retry</button>
               <button className="button" aria-label="Send message" disabled><ArrowUp size={18} /></button>
             </div>
           </> : <>

@@ -85,3 +85,17 @@ it('fails closed on missing tokens and owner changes before a send', async () =>
   await expect(draw(input, signal, { ...user, uid: 'other' })).rejects.toThrow('changed')
   expect(fetch).not.toHaveBeenCalled()
 })
+
+it('discards an availability reply when the account changes during a retry', async () => {
+  const member = { uid: 'member', hd: 'sruja.ai', email: null }
+  let current = member
+  firebaseAuthIs({ ...original, current: () => current, idToken: async () => 'test-session' })
+  const fetch = vi.fn().mockResolvedValueOnce(new Response('', { status: 503 })).mockImplementationOnce(async () => {
+    current = { ...member, uid: 'another' }
+    return Response.json({ mode: 'signed-in', enabled: true, limit: 100 })
+  })
+  vi.stubGlobal('fetch', fetch)
+  await expect(drawingSite(signal, member)).rejects.toThrow('unavailable')
+  await expect(drawingSite(signal, member)).rejects.toThrow('changed')
+  expect(fetch).toHaveBeenCalledTimes(2)
+})

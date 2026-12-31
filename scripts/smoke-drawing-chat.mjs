@@ -21,6 +21,7 @@ try {
     const page = await browser.newPage({ viewport: { width, height }, isMobile: width < 900, hasTouch: width < 900 })
     page.setDefaultTimeout(10000)
     let offline = false
+    let checks = 0
     const calls = []
     const errors = []
     page.on('pageerror', error => errors.push(error.message))
@@ -30,10 +31,12 @@ try {
       if (request.url() !== 'https://mock.invalid/assistant/draw') return route.abort()
       const headers = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'Content-Type' }
       if (request.method() === 'OPTIONS') return route.fulfill({ headers })
-      if (offline && request.method() === 'GET') return route.fulfill({ headers, status: 503 })
-      if (request.method() === 'GET') return route.fulfill({ headers, json: {
-        mode: 'temporary', enabled: true, turnstile: 'site',
-      } })
+      if (request.method() === 'GET') {
+        checks++
+        assert.equal(request.postData(), null)
+        if (offline) return route.fulfill({ headers, status: 503 })
+        return route.fulfill({ headers, json: { mode: 'temporary', enabled: true, turnstile: 'site' } })
+      }
       calls.push(request.postDataJSON())
       if (calls.length === 3) return route.fulfill({ headers, status: 422 })
       if (calls.length > 3) return route.fulfill({ headers, status: 429 })
@@ -153,6 +156,16 @@ try {
       await page.click('#drawing-toggle')
       assert.equal(await box.inputValue(), 'Draw a store with a payments API')
       assert.equal(await panel.getByRole('img').count(), 0)
+      const before = checks
+      await visibleAction('Retry')
+      await click('Retry')
+      await visibleAction('Retry')
+      assert.equal(checks, before + 1)
+      offline = false
+      await click('Retry')
+      await visibleAction('Verify you’re human')
+      assert.equal(checks, before + 2)
+      assert.equal(await box.inputValue(), 'Draw a store with a payments API')
       assert.equal(calls.length, 4)
     }
     assert.deepEqual(errors, [])
