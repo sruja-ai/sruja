@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Offline test for drawing-preflight.sh using a mocked gcloud binary.
-# Exercises quota bounds, test window state, Secret Manager IAM separation,
-# Firestore TTL, alert policies, permission failures and ensures no secret
-# payloads or mutations are ever requested or printed.
+# Exercises quota bounds, valueFrom/secretKeyRef handling, test window state,
+# Secret Manager IAM separation (actual runtime SA, conditional vs unconditional
+# bindings), Firestore TTL, per-service alert coverage with notification channels,
+# exit codes, permission failures and ensures no secret payloads or mutations are
+# ever requested or printed.
 set -euo pipefail
 cd "$(dirname "$0")"
 sandbox="$(mktemp -d)"
@@ -47,9 +49,13 @@ env = [
     {'name': 'TURNSTILE_SECRET_KEY', 'valueFrom': {'secretKeyRef': {'name': 'ts-secret-raw'}}},
     {'name': 'LIMIT_HASH_KEY', 'valueFrom': {'secretKeyRef': {'name': 'lh-secret-raw'}}},
 ]
-if policy:
+if policy == '__SECRET_REF__':
+    env.append({'name': 'ASSISTANT_POLICY', 'valueFrom': {'secretKeyRef': {'name': 'pol-secret-raw'}}})
+elif policy:
     env.append({'name': 'ASSISTANT_POLICY', 'value': policy})
-if model:
+if model == '__SECRET_REF__':
+    env.append({'name': 'ASSISTANT_DRAWING_MODEL', 'valueFrom': {'secretKeyRef': {'name': 'mod-secret-raw'}}})
+elif model:
     env.append({'name': 'ASSISTANT_DRAWING_MODEL', 'value': model})
 if test_start:
     env.append({'name': 'ASSISTANT_DRAWING_TEST_START', 'value': test_start})
@@ -66,87 +72,158 @@ json.dump({
 PY
 }
 
-cat > "$sandbox/iam.json" <<'JSON'
+write_full_alerts() {
+  cat > "$sandbox/alerts.json" <<'JSON'
+[
+  {
+    "name": "projects/secret-project-123/alertPolicies/1",
+    "enabled": true,
+    "notificationChannels": ["projects/secret-project-123/notificationChannels/1"],
+    "conditions": [{"conditionThreshold": {"filter": "resource.type=\"cloud_run_revision\" resource.labels.service_name=\"sruja-share\" metric.type=\"run.googleapis.com/request_count\" metric.labels.response_code_class=\"5xx\""}}]
+  },
+  {
+    "name": "projects/secret-project-123/alertPolicies/2",
+    "enabled": true,
+    "notificationChannels": ["projects/secret-project-123/notificationChannels/1"],
+    "conditions": [{"conditionThreshold": {"filter": "resource.type=\"cloud_run_revision\" resource.labels.service_name=\"sruja-share\" metric.type=\"run.googleapis.com/request_count\" metric.labels.response_code=\"429\""}}]
+  },
+  {
+    "name": "projects/secret-project-123/alertPolicies/3",
+    "enabled": true,
+    "notificationChannels": ["projects/secret-project-123/notificationChannels/1"],
+    "conditions": [{"conditionMatchedLog": {"filter": "resource.type=\"cloud_run_revision\" resource.labels.service_name=\"sruja-share\" textPayload:\"drawing upstream\""}}]
+  }
+]
+JSON
+}
+
+set_healthy_deps() {
+  cat > "$sandbox/iam.json" <<'JSON'
 {"bindings":[{"role":"roles/secretmanager.secretAccessor","members":["serviceAccount:runtime-acct@secret-project-123.iam.gserviceaccount.com"]}]}
 JSON
-cat > "$sandbox/ttl.json" <<'JSON'
+  cat > "$sandbox/ttl.json" <<'JSON'
 [{"name":"projects/secret-project-123/databases/(default)/collectionGroups/uploadCounts/fields/expireAt","ttlConfig":{"state":"ACTIVE"}}]
 JSON
-cat > "$sandbox/alerts.json" <<'JSON'
-[{"name":"projects/secret-project-123/alertPolicies/1","enabled":true,"conditions":[{"displayName":"drawing upstream errors"}]}]
-JSON
+  write_full_alerts
+}
 
-# 1. Healthy drawing-only config passes and leaks no identifiers or secret names.
-write_run 'runtime-acct@secret-project-123.iam.gserviceaccount.com' 5 'drawing-only' 'model-id-secret-value' '' 'secret'
-out="$(./drawing-preflight.sh)"
-[[ "$out" == *"PASS assistant_policy:"* ]]
-[[ "$out" == *"PASS secret_iam.ASSISTANT_OPENAI_KEY:"* ]]
-[[ "$out" == *"PASS monitoring_alerts:"* ]]
-[[ "$out" == *"MANUAL provider_spend:"* ]]
-! grep -qE 'secret-project-123|runtime-acct|deployer-acct|oa-secret-raw|ts-secret-raw|lh-secret-raw|model-id-secret-value|app\.example\.org' <<< "$out"
-! grep -qE 'versions access|update|create|delete|add-iam-policy-binding' "$sandbox/calls"
-
-# 2. Active test window warns without failing and without printing timestamp.
-now_ts="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-write_run 'runtime-acct@secret-project-123.iam.gserviceaccount.com' 5 'drawing-only' 'gpt-test' "$now_ts" 'secret'
-out="$(./drawing-preflight.sh)"
-[[ "$out" == *"WARN test_window: active"* ]]
-! grep -q "$now_ts" <<< "$out"
-
-# 3. Failures are caught: quota over cap, plain env key, missing model, deployer secret access, inactive TTL.
-expect_fail() {
-  local label="$1" pattern="$2"
-  local output=""
-  if output="$(./drawing-preflight.sh 2>&1)"; then
-    echo "Expected failure for: $label" >&2
-    exit 1
-  fi
-  if ! grep -q "$pattern" <<< "$output"; then
-    echo "Missing expected pattern '$pattern' for: $label" >&2
+run_expect_code() {
+  local label="$1" want_rc="$2" pattern="$3"
+  local output="" rc=0
+  output="$(./drawing-preflight.sh 2>&1)" || rc=$?
+  if [[ "$rc" != "$want_rc" ]]; then
+    echo "FAIL[$label]: expected exit $want_rc, got $rc" >&2
     echo "$output" >&2
     exit 1
   fi
-  if grep -q 'sk-must-never-print' <<< "$output"; then
-    echo "Secret value leaked for: $label" >&2
+  if ! grep -qE "$pattern" <<< "$output"; then
+    echo "FAIL[$label]: missing pattern '$pattern'" >&2
+    echo "$output" >&2
     exit 1
   fi
+  if grep -qE 'secret-project-123|runtime-acct|deployer-acct|oa-secret-raw|ts-secret-raw|lh-secret-raw|pol-secret-raw|mod-secret-raw|model-id-secret-value|sk-must-never-print|app\.example\.org|notificationChannels/' <<< "$output"; then
+    echo "FAIL[$label]: leaked raw identifier or secret value" >&2
+    echo "$output" >&2
+    exit 1
+  fi
+  if grep -qE 'versions access|update|create|delete|add-iam-policy-binding' "$sandbox/calls"; then
+    echo "FAIL[$label]: unexpected mutating or secret-payload gcloud call" >&2
+    exit 1
+  fi
+  printf '%s' "$output"
 }
 
+# 1. Healthy drawing-only config with scoped alerts and notification channels exits 0.
+set_healthy_deps
+write_run 'runtime-acct@secret-project-123.iam.gserviceaccount.com' 5 'drawing-only' 'model-id-secret-value' '' 'secret'
+out="$(run_expect_code 'healthy' 0 'PASS assistant_policy:')"
+[[ "$out" == *"PASS secret_iam.ASSISTANT_OPENAI_KEY: direct unconditional"* ]]
+[[ "$out" == *"MANUAL secret_iam_effective:"* ]]
+[[ "$out" == *"PASS monitoring_alerts.errors:"* ]]
+[[ "$out" == *"PASS monitoring_alerts.rate_limits:"* ]]
+[[ "$out" == *"PASS monitoring_alerts.drawing_upstream:"* ]]
+[[ "$out" == *"MANUAL provider_spend:"* ]]
+[[ "$out" == *"Enforce a hard limit"* ]]
+
+# 2. Regression: unrelated run.googleapis.com policy with no notification channel must NOT pass monitoring.
+cat > "$sandbox/alerts.json" <<'JSON'
+[{"name":"projects/secret-project-123/alertPolicies/9","enabled":true,"conditions":[{"displayName":"unrelated run.googleapis.com service"}]}]
+JSON
+out="$(run_expect_code 'unrelated alert no channel' 2 'WARN monitoring_alerts\.errors:')"
+[[ "$out" != *"PASS monitoring_alerts"* ]]
+[[ "$out" == *"WARN monitoring_alerts.rate_limits:"* ]]
+[[ "$out" == *"WARN monitoring_alerts.drawing_upstream:"* ]]
+
+# 3. Regression: matching service signals without notification channels must NOT pass monitoring.
+cat > "$sandbox/alerts.json" <<'JSON'
+[{"name":"projects/secret-project-123/alertPolicies/10","enabled":true,"conditions":[{"conditionMatchedLog":{"filter":"resource.labels.service_name=\"sruja-share\" textPayload:\"drawing upstream\" 429 5xx"}}]}]
+JSON
+out="$(run_expect_code 'matching alert without channel' 2 'WARN monitoring_alerts\.drawing_upstream:')"
+[[ "$out" != *"PASS monitoring_alerts"* ]]
+
+# 4. Regression: missing monitoring policies clearly warn and exit 2.
+echo '[]' > "$sandbox/alerts.json"
+out="$(run_expect_code 'empty alerts' 2 'WARN monitoring_alerts: no enabled alert policies found')"
+[[ "$out" != *"PASS monitoring_alerts"* ]]
+
+# 5. Regression: conditional runtime secretAccessor (expression "false") must NOT pass IAM.
+set_healthy_deps
+cat > "$sandbox/iam.json" <<'JSON'
+{"bindings":[{"role":"roles/secretmanager.secretAccessor","members":["serviceAccount:runtime-acct@secret-project-123.iam.gserviceaccount.com"],"condition":{"title":"never","expression":"false"}}]}
+JSON
+out="$(run_expect_code 'conditional false runtime grant' 1 'FAIL secret_iam\.ASSISTANT_OPENAI_KEY:')"
+[[ "$out" != *"PASS secret_iam"* ]]
+[[ "$out" == *"conditional"* ]]
+
+# 6. Regression: IAM checks actual Cloud Run serviceAccountName, not just ACCOUNT env.
+set_healthy_deps
+write_run 'other-runtime@secret-project-123.iam.gserviceaccount.com' 5 'drawing-only' 'model-id-secret-value' '' 'secret'
+out="$(run_expect_code 'actual sa differs from iam binding' 1 'FAIL secret_iam\.ASSISTANT_OPENAI_KEY:')"
+[[ "$out" != *"PASS secret_iam"* ]]
+
+# 7. Regression: ASSISTANT_POLICY via valueFrom.secretKeyRef is unverified (not unset/disabled) and exits 2.
+set_healthy_deps
+write_run 'runtime-acct@secret-project-123.iam.gserviceaccount.com' 5 '__SECRET_REF__' '__SECRET_REF__' '' 'secret'
+out="$(run_expect_code 'policy via secretKeyRef' 2 'WARN assistant_policy:.*unverified')"
+[[ "$out" != *"unset"* ]]
+[[ "$out" != *"disabled"* ]]
+[[ "$out" == *"WARN drawing_model:"* ]]
+[[ "$out" == *"PASS secret_binding.ASSISTANT_OPENAI_KEY:"* ]]
+
+# 8. Active test window warns and exits 2 without printing timestamp.
+set_healthy_deps
+now_ts="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+write_run 'runtime-acct@secret-project-123.iam.gserviceaccount.com' 5 'drawing-only' 'gpt-test' "$now_ts" 'secret'
+out="$(run_expect_code 'active test window' 2 'WARN test_window: active')"
+! grep -q "$now_ts" <<< "$out"
+
+# 9. Existing failure cases still exit 1.
 write_run 'runtime-acct@secret-project-123.iam.gserviceaccount.com' 5 '{"daily":200,"drawing":{"daily":101,"perAddress":20}}' 'gpt-test' '' 'secret'
-expect_fail 'daily over 100' 'FAIL drawing_quota:'
+run_expect_code 'daily over 100' 1 'FAIL drawing_quota:' >/dev/null
 
 write_run 'runtime-acct@secret-project-123.iam.gserviceaccount.com' 5 'drawing-only' '' '' 'secret'
-expect_fail 'missing model' 'FAIL drawing_model:'
+run_expect_code 'missing model' 1 'FAIL drawing_model:' >/dev/null
 
 write_run 'runtime-acct@secret-project-123.iam.gserviceaccount.com' 5 'drawing-only' 'gpt-test' '' 'plain'
-expect_fail 'plain secret env' 'FAIL secret_binding.ASSISTANT_OPENAI_KEY:'
+run_expect_code 'plain secret env' 1 'FAIL secret_binding\.ASSISTANT_OPENAI_KEY:' >/dev/null
 
 write_run 'runtime-acct@secret-project-123.iam.gserviceaccount.com' 5 'drawing-only' 'gpt-test' '' 'secret'
 cat > "$sandbox/iam.json" <<'JSON'
 {"bindings":[{"role":"roles/secretmanager.secretAccessor","members":["serviceAccount:runtime-acct@secret-project-123.iam.gserviceaccount.com","serviceAccount:deployer-acct@secret-project-123.iam.gserviceaccount.com"]}]}
 JSON
-expect_fail 'deployer has secret access' 'FAIL secret_iam.TURNSTILE_SECRET_KEY:'
+run_expect_code 'deployer has secret access' 1 'FAIL secret_iam\.TURNSTILE_SECRET_KEY:' >/dev/null
 
-cat > "$sandbox/iam.json" <<'JSON'
-{"bindings":[{"role":"roles/secretmanager.secretAccessor","members":["serviceAccount:runtime-acct@secret-project-123.iam.gserviceaccount.com"]}]}
-JSON
+set_healthy_deps
 cat > "$sandbox/ttl.json" <<'JSON'
 [{"name":"projects/secret-project-123/databases/(default)/collectionGroups/uploadCounts/fields/expireAt","ttlConfig":{"state":"CREATING"}}]
 JSON
-expect_fail 'ttl not active' 'FAIL firestore_ttl:'
+run_expect_code 'ttl not active' 1 'FAIL firestore_ttl:' >/dev/null
 
-cat > "$sandbox/ttl.json" <<'JSON'
-[{"name":"projects/secret-project-123/databases/(default)/collectionGroups/uploadCounts/fields/expireAt","ttlConfig":{"state":"ACTIVE"}}]
-JSON
-DEPLOYER="$ACCOUNT" expect_fail 'same principal' 'FAIL principals:'
+set_healthy_deps
+DEPLOYER="$ACCOUNT" run_expect_code 'same principal' 1 'FAIL principals:' >/dev/null
 
 touch "$sandbox/deny_run"
-expect_fail 'cloud run denied' 'FAIL cloud_run:'
+run_expect_code 'cloud run denied' 1 'FAIL cloud_run:' >/dev/null
 rm "$sandbox/deny_run"
-
-# 4. Missing monitoring alert policy warns (does not fail).
-echo '[]' > "$sandbox/alerts.json"
-out="$(./drawing-preflight.sh)"
-[[ "$out" == *"WARN monitoring_alerts:"* ]]
 
 echo "Drawing preflight checks passed"
