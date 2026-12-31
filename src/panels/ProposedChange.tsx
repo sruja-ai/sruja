@@ -31,14 +31,13 @@ const problem = (reason: unknown) => (reason instanceof Error
   : 'The proposal could not be checked.')
 const NO_GHOSTS: ReadonlySet<string> = new Set()
 
-/** Forgets the preview owned by `owner`, and takes every ghost it drew out of the selection, so a highlight cannot outlive its ghost. Leaves another mounted review's preview untouched. */
+/** Removes `owner`'s preview (restoring any earlier open review's preview) and drops its own ghosts from the selection when it is the active owner. */
 function hidePreview(ghosts: RefObject<ReadonlySet<string>>, owner: symbol): void {
   const preview = useProposalPreview.getState()
-  if (preview.owner === owner || preview.owner === null) {
-    const left = withoutGhosts(useUi.getState().selected, new Set([...ghosts.current, ...ghostIds(preview.delta)]))
-    preview.clear(owner)
-    if (left) useUi.getState().select(left, { keepTab: true })
-  }
+  const wasActive = preview.owner === owner || preview.owner === null
+  const left = wasActive ? withoutGhosts(useUi.getState().selected, new Set([...ghosts.current, ...ghostIds(preview.delta)])) : null
+  preview.clear(owner)
+  if (left) useUi.getState().select(left, { keepTab: true })
   ghosts.current = NO_GHOSTS
 }
 

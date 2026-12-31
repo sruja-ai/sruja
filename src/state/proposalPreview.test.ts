@@ -97,6 +97,37 @@ describe('the proposal preview store', () => {
     expect(useUi.getState().previewLock).toBe(false)
   })
 
+  it('restores the previous preview and keeps editing locked when an overlapping second preview closes', () => {
+    const first = Symbol('first')
+    const second = Symbol('second')
+    const secondDelta: PreviewDelta = { addedNodes: ['other-node'], removedNodes: [], addedEdges: [], removedEdges: [], retargeted: [] }
+    const secondDraft = emptyModel()
+    useProposalPreview.getState().show(delta, checked, first)
+    useProposalPreview.getState().show(secondDelta, secondDraft, second)
+    expect(useProposalPreview.getState()).toMatchObject({ delta: secondDelta, checked: secondDraft, owner: second })
+    expect(useUi.getState().previewLock).toBe(true)
+    useProposalPreview.getState().clear(second)
+    expect(useProposalPreview.getState()).toMatchObject({ delta, checked, warning: null, owner: first })
+    expect(useUi.getState().previewLock).toBe(true)
+    useProposalPreview.getState().clear(first)
+    expect(useProposalPreview.getState()).toMatchObject({ ...EMPTY, owner: null })
+    expect(useUi.getState().previewLock).toBe(false)
+  })
+
+  it('removes an underlying preview when it closes first so it does not resurrect later', () => {
+    const first = Symbol('first')
+    const second = Symbol('second')
+    const secondDelta: PreviewDelta = { addedNodes: ['other-node'], removedNodes: [], addedEdges: [], removedEdges: [], retargeted: [] }
+    useProposalPreview.getState().show(delta, checked, first)
+    useProposalPreview.getState().show(secondDelta, checked, second)
+    useProposalPreview.getState().clear(first)
+    expect(useProposalPreview.getState()).toMatchObject({ delta: secondDelta, owner: second })
+    expect(useUi.getState().previewLock).toBe(true)
+    useProposalPreview.getState().clear(second)
+    expect(useProposalPreview.getState()).toMatchObject({ ...EMPTY, owner: null })
+    expect(useUi.getState().previewLock).toBe(false)
+  })
+
   it('the preview neither sets nor clears viewOnly when it is already true (the phone case)', () => {
     useUi.setState({ viewOnly: true })
     useProposalPreview.getState().show(delta, checked)

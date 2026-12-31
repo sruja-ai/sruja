@@ -3,11 +3,11 @@ import { isRecord } from '../model/guards.ts'
 import type { Model, ModelEdge, ModelNode } from '../model/types.ts'
 import { parseModel } from '../model/validate.ts'
 import type { PackManifest } from '../packs/types.ts'
-import { runRules } from '../rules/engine.ts'
-import { retryBound, type Finding } from '../rules/types.ts'
+import { mergeFindings, runRules } from '../rules/engine.ts'
+import { findingKey, retryBound, type Finding } from '../rules/types.ts'
 import { compareDesigns } from './compare.ts'
 import { shapeProblems } from './drawingLimits.ts'
-import { laterTargetOf } from './lostRetryEvidence.ts'
+import { decisionLaterTargetOf, lostRetryEvidenceTest } from './lostRetryEvidence.ts'
 import type { EditScope } from './proposedChangeRequest.ts'
 import { applyPatch, BLOCK_FIELDS, changedBetween, CONNECTION_FIELDS } from './proposal.ts'
 import { markProposalEvidence } from './proposalEvidence.ts'
@@ -229,6 +229,12 @@ export function matchKeyOf(f: Finding, target: string | null): string {
   return JSON.stringify([f.packId, f.ruleId, target, f.propertyKey])
 }
 
+/** Match key that also pins a bound decision finding to its decision and database, so retargets and replacements compare consistently. */
+export function decisionMatchKeyOf(f: Finding, target: string | null): string {
+  if (f.decisionBinding === undefined) return matchKeyOf(f, target)
+  return JSON.stringify([f.packId, f.ruleId, f.decisionBinding.decisionId, f.decisionBinding.databaseId, target, f.propertyKey])
+}
+
 /**
  * The findings of `nextFindings` that are added and those that are worse, matched against `baseFindings` by `keyOf`.
  * A finding of the base is keyed by the target `laterTarget` gives it in the later snapshot, so a connection an import
@@ -272,10 +278,17 @@ export function matchedFindings(
 }
 
 export function consequences(base: Model, next: Model, packs: readonly PackManifest[]) {
-  const blockers = (m: Model) => runRules(m, packs, { includeDismissed: true }).filter(f => f.kind === 'invariant')
-  const { added, worsened } = matchedFindings(blockers(base), blockers(next), matchKeyOf, laterTargetOf(base, next))
+  const baseOpen = new Set(runRules(base, packs).map(findingKey))
+  const baseAll = runRules(base, packs, { includeDismissed: true })
+  const nextAll = runRules(next, packs, { includeDismissed: true })
+  const laterTarget = decisionLaterTargetOf(base, next)
+  const blockers = (list: readonly Finding[]) => list.filter(f => f.kind === 'invariant')
+  const { added, worsened } = matchedFindings(blockers(baseAll), blockers(nextAll), decisionMatchKeyOf, laterTarget)
+  const allMatched = matchedFindings(baseAll, nextAll, decisionMatchKeyOf, laterTarget)
+  const isUnverified = lostRetryEvidenceTest(base, next, packs, nextAll, { includeDismissed: true })
+  const settledFindings = allMatched.settled.filter(f => baseOpen.has(findingKey(f)) && !isUnverified(f))
   const review = compareDesigns(base, next, packs, packs)
-  return { settled: review.settled.length, added: added.length, worsened: worsened.length, unverified: review.unverified.length + (review.withdrawn?.length ?? 0) }
+  return { settled: mergeFindings(settledFindings).length, added: added.length, worsened: worsened.length, unverified: review.unverified.length + (review.withdrawn?.length ?? 0) }
 }
 
 /** Check the cumulative selection. Two individually harmless edits may interact. */

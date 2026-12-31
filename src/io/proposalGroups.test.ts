@@ -9,7 +9,7 @@ import { isStructural, withStructuralGroup } from './proposalGroups.ts'
 const packs = [core]
 const base = model(
   [node('svc-payments', 'service'), node('svc-reporting', 'service'), node('db-payments', 'database')],
-  [edge('svc-reporting', 'db-payments', { interaction: 'reads' }, 'svc-reporting->db-payments')],
+  [edge('svc-payments', 'db-payments', { interaction: 'writes' }, 'e-payments-writes'), edge('svc-reporting', 'db-payments', { interaction: 'reads' }, 'svc-reporting->db-payments')],
 )
 /** The reroute of the plan's example: Reporting stops reading the Payments database and takes what Payments sends to a queue. */
 const reroutePatch = {
@@ -24,7 +24,7 @@ const reroutePatch = {
 // A diff with both kinds of item: an added block, a block rename, and one connection retargeted and relabelled.
 const original = diagramProposal(base, model(
   base.nodes.map(one => one.id === 'svc-payments' ? { ...one, name: 'Payments' } : one).concat({ ...node('q', 'queue'), name: 'Payment events' }),
-  [{ ...base.edges[0]!, from: 'svc-payments', label: 'events' }],
+  [base.edges[0]!, { ...base.edges[1]!, from: 'svc-payments', label: 'events' }],
 ), 'Next')
 
 describe('structural groups', () => {
@@ -52,6 +52,28 @@ describe('structural groups', () => {
     expect(plan.items[0]!.group).toBeDefined()
     expect(plan.items[1]!.group).toBeDefined()
     expect(plan.items[0]!.group).not.toBe(plan.items[1]!.group)
+  })
+  it('keeps removal of an unrelated call sharing a hub service separate from the reroute', async () => {
+    const withOrders = model(
+      [...base.nodes, node('svc-orders', 'service')],
+      [...base.edges, edge('svc-orders', 'svc-payments', { interaction: 'call' }, 'e-orders-call')],
+    )
+    const patch = {
+      patchVersion: 1,
+      operations: [...reroutePatch.operations, { op: 'remove', target: 'connection', id: 'e-orders-call' }],
+    }
+    const plan = await handoffProposal(withOrders, { baseRevision: await draftRevision(withOrders), proposal: patch })
+    const queueIndex = plan.items.findIndex((item) => item.label.includes('Payment events'))
+    const ordersIndex = plan.items.findIndex((item) => item.detail.includes('e-orders-call'))
+    expect(queueIndex).toBeGreaterThanOrEqual(0)
+    expect(ordersIndex).toBeGreaterThanOrEqual(0)
+    const rerouteGroup = plan.items[queueIndex]!.group
+    expect(rerouteGroup).toBeDefined()
+    expect(plan.items.filter((item) => item.group === rerouteGroup)).toHaveLength(4)
+    expect(plan.items[ordersIndex]!.group).not.toBe(rerouteGroup)
+    // Rejecting the unrelated removal leaves the four reroute items intact and valid.
+    const kept = new Set(plan.items.map((_, index) => index).filter((index) => index !== ordersIndex))
+    expect(plan.build(kept).edges.map((e) => e.id)).toContain('e-orders-call')
   })
   it('a from/to update is structural; a label, name or props update is not', () => {
     expect(isStructural({ target: 'connection', op: 'update', id: 'e1', changes: { from: 'q' } })).toBe(true)

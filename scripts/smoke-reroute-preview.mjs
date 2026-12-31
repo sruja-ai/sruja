@@ -205,6 +205,8 @@ async function bundled(browser, url, { phone = false, reducedMotion, offline = f
     await step(`${person.tag}: the example proposal shows one added block, two added connections and one removed, with the legend and the lock`, async () => {
       await region(page).getByRole('button', { name: 'Use the example proposal' }).click()
       await previewShown(person)
+      // Wait for React Flow to measure the added block's handles and mount both ghost edges.
+      await page.locator('.edge--preview-added').nth(1).waitFor({ state: 'attached' })
       assert.equal(await page.locator('.react-flow__node .block--preview-added').count(), 1, 'not one added block is drawn')
       assert.equal(await page.locator('.edge--preview-added').count(), 2, 'not two added connections are drawn')
       assert.equal(await page.locator('.edge--preview-removed').count(), 1, 'not one removed connection is marked')

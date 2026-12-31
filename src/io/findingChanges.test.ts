@@ -30,12 +30,33 @@ it('lists the violated decision finding as settled when the reroute removes the 
 it('does not report a bound decision as settled when a violating connection is retargeted to another forbidden caller', () => {
   const read = access('svc-reporting', 'db-payments', 'reads', 'e-read')
   const drawing = paymentsDrawing([read])
-  const base = withBindings({ ...drawing, nodes: [...drawing.nodes, node('svc-orders', 'service')] }, [bindingFor()])
+  const nodes = [...drawing.nodes.map(n => n.id === 'svc-reporting' ? { ...n, props: { ...n.props, instances: 2 } } : n), node('svc-orders', 'service', { instances: 2 })]
+  const base = withBindings({ ...drawing, nodes }, [bindingFor()])
   const next = applyPatch(base, { patchVersion: 1, operations: [{ target: 'connection', op: 'update', id: 'e-read', changes: { from: 'svc-orders' } }] })
   const { settled, added, worsened } = findingChanges(base, next, packs)
   expect(settled.map(f => f.ruleId)).not.toContain('core-decision-database-access')
   expect(added.map(f => f.ruleId)).not.toContain('core-decision-database-access')
   expect(worsened.map(f => f.ruleId)).not.toContain('core-decision-database-access')
+  expect(settled.map(f => [f.ruleId, f.targetId])).toEqual([])
+  expect(consequences(base, next, packs).settled).toBe(0)
+})
+
+it('does not list a decision under both Addresses and Trade-off when an identical forbidden read is replaced under a new id', () => {
+  const read = access('svc-reporting', 'db-payments', 'reads', 'e-read')
+  const base = withBindings(paymentsDrawing([read]), [bindingFor()])
+  const next = applyPatch(base, {
+    patchVersion: 1,
+    operations: [
+      { target: 'connection', op: 'remove', id: 'e-read' },
+      { target: 'connection', op: 'add', value: { id: 'e-read-copy', from: 'svc-reporting', to: 'db-payments', props: read.props } },
+    ],
+  })
+  const { settled, added, worsened } = findingChanges(base, next, packs)
+  expect(settled.map(f => f.ruleId)).not.toContain('core-decision-database-access')
+  expect(added.map(f => f.ruleId)).not.toContain('core-decision-database-access')
+  expect(worsened.map(f => f.ruleId)).not.toContain('core-decision-database-access')
+  expect(settled.map(f => [f.ruleId, f.targetId])).toEqual([])
+  expect(consequences(base, next, packs).settled).toBe(0)
 })
 
 it('lists an advisory the proposed snapshot raises, which consequences() does not count', () => {

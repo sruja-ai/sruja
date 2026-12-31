@@ -42,14 +42,32 @@ export function matchConnections(before: Pick<Model, 'edges'>, after: Pick<Model
   return [...matches, ...byBlocks.values()].filter((match) => match.earlier.length > 0 && match.later.length > 0)
 }
 
-/** A retry finding survives an import only when the same directed connection is identifiable.
- * A reused ID on another route must not hide a new blocker. Other rules keep their own ID semantics. */
-export function laterTargetOf(before: Model, after: Model): (finding: Finding) => string | null {
+/** Maps each uniquely identifiable directed connection from `before` to its id in `after`. */
+function connectionIdMap(before: Pick<Model, 'edges'>, after: Pick<Model, 'edges'>): Map<string, string> {
   const ids = new Map<string, string>()
   for (const { earlier, later } of matchConnections(before, after)) {
     if (earlier.length === 1 && later.length === 1) ids.set(earlier[0]!.id, later[0]!.id)
   }
+  return ids
+}
+
+/** A retry finding survives an import only when the same directed connection is identifiable.
+ * A reused ID on another route must not hide a new blocker. Other rules keep their own ID semantics. */
+export function laterTargetOf(before: Model, after: Model): (finding: Finding) => string | null {
+  const ids = connectionIdMap(before, after)
   return (finding) => finding[retryBound] === undefined ? finding.targetId : ids.get(finding.targetId) ?? null
+}
+
+/**
+ * Like `laterTargetOf`, and also maps non-retry findings across an identical directed access that changed edge id
+ * (so replacing a connection under a new id does not appear both settled and added).
+ */
+export function decisionLaterTargetOf(before: Model, after: Model): (finding: Finding) => string | null {
+  const ids = connectionIdMap(before, after)
+  return (finding) => {
+    if (finding[retryBound] !== undefined) return ids.get(finding.targetId) ?? null
+    return ids.get(finding.targetId) ?? finding.targetId
+  }
 }
 
 /** Returns `after` with the lost retry counts of these matches put back, or `after` itself when none was lost. */
