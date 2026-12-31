@@ -1,40 +1,19 @@
 import { resolvedAboutOf } from '../../src/model/about.ts'
-import { isRecord } from '../../src/model/guards.ts'
 import type { ModelEdge, ModelNode } from '../../src/model/types.ts'
 import { MAX_FILE_BYTES } from './readInput.ts'
 import type { Review } from './review.ts'
+import { findTrackedPaths, mappingsFile, relative, sourceInventory, withSizes, type Git } from './sourceInventory.ts'
 
-type Git = (...args: string[]) => Buffer
 type Read = (mode: string, id: string, path: string) => Promise<Review[] | undefined>
 type Change = { before: string; after: string; status: string; ranges?: [number, number][] }
-type Mapping = { diagram: string; name?: string; block: string; prefix: string }
 
-const mappingsFile = '.sruja/paths.json'
-
-function relative(path: string) {
-  return !/[\\:\p{Cc}]/u.test(path) && !path.startsWith('~/') &&
-    path.split('/').every(part => part && part !== '.' && part !== '..')
-}
-
-function citation(tool: string, tracked: Set<string>) {
+function citation(tool: string) {
   const match = /:([1-9]\d*)$/.exec(tool)
   const path = (match ? tool.slice(0, match.index) : tool).replace(/^\.\//, '')
   const line = match ? Number(match[1]) : undefined
   if (!relative(path) || (line && !Number.isSafeInteger(line))) return
   // Extensionless tool names and prose are common. Accept bare names only with Git evidence.
-  if (!tracked.has(path) && !path.includes('/') && !/\.\w+$/.test(path)) return
-  return { path, line }
-}
-
-// Committed .sruja/paths.json is an array of {diagram, block, prefix, name?}.
-// A bundle needs its drawing name to disambiguate locally scoped block IDs.
-function mapping(value: unknown): Mapping | undefined {
-  if (!isRecord(value)) return
-  const { diagram, name, block, prefix } = value
-  if (typeof diagram !== 'string' || !relative(diagram) || typeof block !== 'string' || !block ||
-    typeof prefix !== 'string' || (name !== undefined && typeof name !== 'string')) return
-  const path = prefix.replace(/\/$/, '')
-  if (relative(path)) return { diagram, name, block, prefix: path }
+  return { path, line, needsGitEvidence: !path.includes('/') && !/\.\w+$/.test(path) }
 }
 
 function changedPaths(git: Git, base: string, head: string) {
@@ -73,40 +52,6 @@ function edited(git: Git, change: Change, line: number) {
   return change.ranges.some(([start, count]) => line >= start && line < start + count)
 }
 
-function inventory(git: Git, head: string, root: string) {
-  const tracked = new Set<string>()
-  const candidates = new Map<string, { mode: string; id: string; size: number }>()
-  let invalid = 0
-  const mappings: Mapping[] = []
-  for (const record of git('ls-tree', '-rlz', '--full-tree', head).toString().split('\0')) {
-    if (!record) continue
-    const tab = record.indexOf('\t')
-    const [mode, , id, bytes] = record.slice(0, tab).split(/ +/)
-    const path = record.slice(tab + 1)
-    tracked.add(path)
-    if (!mode || !id || !path.endsWith('.json')) continue
-    const size = Number(bytes)
-    if (path === mappingsFile) {
-      try {
-        if (!mode.startsWith('100') || size > MAX_FILE_BYTES) throw new Error()
-        const entries: unknown = JSON.parse(git('cat-file', 'blob', id).toString())
-        if (!Array.isArray(entries) || entries.length > 256) throw new Error()
-        for (const value of entries) {
-          const item = mapping(value)
-          if (!item) invalid++
-          else if (root === '.' || item.diagram.startsWith(root + '/')) mappings.push(item)
-        }
-      } catch {
-        invalid++
-      }
-    } else if (mode.startsWith('100') && (root === '.' || path.startsWith(root + '/'))) {
-      candidates.set(path, { mode, id, size })
-    }
-  }
-
-  return { tracked, candidates, mappings, invalid }
-}
-
 function factOf(item: ModelNode | ModelEdge, key: string) {
   if (!key) return ''
   const value = Object.hasOwn(item.props, key) ? item.props[key] :
@@ -118,9 +63,8 @@ function factOf(item: ModelNode | ModelEdge, key: string) {
 
 export async function sourceAdvisory(git: Git, base: string, head: string, read: Read, root = '.') {
   const changes = changedPaths(git, base, head)
-  const { tracked, candidates, mappings, invalid } = inventory(git, head, root)
-  for (const path of changes.keys()) tracked.add(path)
-  const limited = new Set<string>()
+  const { candidates, mappings, invalid, truncated } = sourceInventory(git, head, root)
+  const bareNames = new Map<string, number>()
   let skipped = 0
   const matched = new Set<string>()
   const lines: string[] = []
@@ -138,14 +82,14 @@ export async function sourceAdvisory(git: Git, base: string, head: string, read:
   let budget = 4 * MAX_FILE_BYTES
   let remaining = 256
   const pending = new Set(mappings)
-  for (const [path, { mode, id, size }] of candidates) {
-    if (size > MAX_FILE_BYTES || size > budget || remaining <= 0) {
-      limited.add(path)
-      continue
-    }
+  const limited = new Set(candidates.keys())
+  for (const { path, id, size } of withSizes(git, head, candidates)) {
+    if (remaining <= 0) break
+    if (size > MAX_FILE_BYTES || size > budget) continue
+    limited.delete(path)
     remaining--
     budget -= size
-    const reviews = await read(mode, id, path)
+    const reviews = await read('100644', id, path)
     if (!reviews) continue
     for (const { model, name } of reviews) {
       const diagram = name ? `${path} [${name}]` : path
@@ -153,9 +97,10 @@ export async function sourceAdvisory(git: Git, base: string, head: string, read:
       function citations(item: ModelNode | ModelEdge, subject: string) {
         for (const [key, evidence] of Object.entries(item.evidence ?? {})) {
           if (evidence.tool === undefined) continue
-          const source = citation(evidence.tool, tracked)
+          const source = citation(evidence.tool)
           if (!source) { skipped++; continue }
           if (changes.has(source.path)) report(source.path, subject + factOf(item, key), source.line)
+          else if (source.needsGitEvidence) bareNames.set(source.path, (bareNames.get(source.path) ?? 0) + 1)
         }
       }
       const subject = (node: ModelNode) => `${diagram} — ${node.name} [${node.id}] (owner: ${resolvedAboutOf(model, node.id).owner?.value ?? 'unknown'})`
@@ -175,9 +120,15 @@ export async function sourceAdvisory(git: Git, base: string, head: string, read:
       }
     }
   }
+  const trackedNames = findTrackedPaths(git, head, bareNames.keys())
+  for (const [name, count] of bareNames) if (!trackedNames.has(name)) skipped += count
   const stale = [...pending].filter(item => !limited.has(item.diagram)).length
   if (omitted) lines.push(`${omitted} additional matches omitted.`)
   lines.push(`Skipped non-path citations: ${skipped}. Unmapped paths: ${changes.size - matched.size}. Stale IDs: ${stale}. Invalid mappings: ${invalid}.`)
-  if (limited.size) lines.push(`Scan limit reached. Skipped ${limited.size} JSON files.`)
+  if (limited.size || truncated) {
+    lines.push(`Scan limit reached. Skipped ${limited.size} JSON files.${truncated ? ' More were not listed.' : ''} ` +
+      `To check a skipped diagram, map it in ${mappingsFile} so it is read first, or narrow the scan with --project. ` +
+      `Files over ${MAX_FILE_BYTES / 1024 / 1024} MiB are always skipped.`)
+  }
   return { lines, matched: matched.size }
 }
