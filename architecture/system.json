@@ -729,7 +729,7 @@
           },
           {
             "id": "ask-ai",
-            "name": "Ask about this diagram",
+            "name": "Ask AI",
             "steps": [
               {
                 "id": "ask-1",
@@ -869,14 +869,14 @@
           {
             "id": "ask-sheet",
             "type": "component",
-            "name": "Ask about this diagram",
+            "name": "Ask AI",
             "props": {},
             "notes": "Previews a limited snapshot before sending. The answer cannot edit the diagram.",
             "evidence": {
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "src/panels/OpenRouterAsk.tsx, src/io/openRouterPreview.ts",
+                "tool": "src/panels/AssistantPanel.tsx, src/io/openRouter.ts",
                 "at": "2026-12-29T10:09:54.260Z"
               }
             }
@@ -974,7 +974,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "src/panels/OpenRouterAsk.tsx, src/io/openRouterPreview.ts",
+                "tool": "src/panels/AssistantPanel.tsx, src/io/openRouter.ts",
                 "at": "2026-12-29T10:09:54.260Z"
               }
             }

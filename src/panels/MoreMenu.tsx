@@ -29,11 +29,9 @@ import { carryOut, moreItems } from './more.ts'
 import { usePopover } from './popover.ts'
 
 const Assistant = import.meta.env.MODE === 'standalone' ? null : lazyPart(() => import('./AssistantPanel.tsx').then(part => ({ default: part.AssistantPanel })))
-const OpenRouter = import.meta.env.MODE === 'standalone' ? null : lazyPart(() => import('./OpenRouterAsk.tsx').then(part => ({ default: part.OpenRouterAsk })))
 const HelpSheet = lazyPart(() => import('./HelpSheet.tsx').then(part => ({ default: part.HelpSheet })))
 const PrivateContext = lazyPart(() => import('./PrivateContext.tsx').then(part => ({ default: part.PrivateContext })))
 const CHOOSE = 'Choose context for AI'
-const ASK = 'Ask about this diagram'
 const BrowserReview = lazyPart(() => import('./BrowserReview.tsx').then(part => ({ default: part.BrowserReview })))
 
 /** What each page is called for someone who cannot see it. The rows are the sheet itself; the others are what they hold. */
@@ -58,7 +56,6 @@ export function MoreMenu() {
     setChat(end ? 'closed' : 'minimized')
     document.querySelector<HTMLButtonElement>('#assistant-toggle, button[aria-label="More"]')?.focus()
   }
-  const [asking, setAsking] = useState(false)
   const page = useUi((state) => state.morePage)
   const setPage = useUi((state) => state.setMorePage)
   const cleared = useUi((state) => state.cleared)
@@ -93,7 +90,7 @@ export function MoreMenu() {
         document.querySelector<HTMLButtonElement>('button[aria-label="More"]')?.focus()
         choose({ id: useDiagrams.getState().id, model: useDiagram.getState().model })
         setPage(null)
-      }} ask={() => { setPage(null); setAsking(true) }} />}
+      }} />}
       {page === 'file-links' && <FileLinks />}
       {page === 'challenges' && (
         <>
@@ -121,17 +118,11 @@ export function MoreMenu() {
       <Dialog title={CHOOSE} wide onClose={() => choose(null)}>
         <Suspense fallback={<p role="status">Loading…</p>}><PrivateContext snapshot={choosing} close={choose} /></Suspense>
       </Dialog>, document.body)}
-    {OpenRouter && asking && createPortal(
-      <div className="open-router-dialog">
-        <Dialog title={ASK} onClose={() => setAsking(false)}>
-          <Suspense fallback={<p role="status">Loading…</p>}><OpenRouter onClose={() => setAsking(false)} /></Suspense>
-        </Dialog>
-      </div>, document.body)}
   </>
 }
 
 /** The rows of the sheet, worked out from what is on screen. */
-function MoreRows({ ask, choose }: { ask: () => void; choose: () => void }) {
+function MoreRows({ choose }: { choose: () => void }) {
   const t = useT()
   const hasLayers = useDiagram((state) => (state.model.layers?.length ?? 0) > 0)
   const openId = useDiagrams((state) => state.id)
@@ -200,21 +191,12 @@ function MoreRows({ ask, choose }: { ask: () => void; choose: () => void }) {
                   </button>
                 </li>
               ))}
-              {OpenRouter && section.key === 'advanced' && (
-                <li>
-                  <button type="button" className="more__row" aria-haspopup="dialog" onClick={ask}>
-                    <span className="more__text">
-                      <span className="menu__label">{ASK}</span>
-                      <span className="menu__hint">Optional AI with your OpenRouter account</span>
-                    </span>
-                  </button>
-                </li>
-              )}
               {section.key === 'advanced' && <>
                 <li>
                   <a className="more__row" href="?mcp=1#setup" target="_blank" rel="noreferrer">
                     <span className="more__text">
                       <span className="menu__label">Connect your AI assistant ↗</span>
+                      <span className="menu__hint">Ask or draft in Claude or Codex over MCP</span>
                     </span>
                   </a>
                 </li>
@@ -222,6 +204,7 @@ function MoreRows({ ask, choose }: { ask: () => void; choose: () => void }) {
                   <button type="button" className="more__row" aria-haspopup="dialog" onClick={choose}>
                     <span className="more__text">
                       <span className="menu__label">{CHOOSE}…</span>
+                      <span className="menu__hint">Hand picked blocks to an agent on this page</span>
                     </span>
                   </button>
                 </li>
