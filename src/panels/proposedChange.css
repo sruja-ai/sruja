@@ -28,8 +28,69 @@
 .proposal li {
   display: grid;
   gap: var(--space-6);
+}
+
+/* A row of the change list: what happens to one block or connection, with its way to the canvas and its choice. */
+.proposal__items > li {
   padding-block: var(--space-12);
   border-top: 1px solid var(--line);
+}
+
+/* The row of what is marked on the canvas, as a review card is marked: a bar at its edge, so the mark is not a colour alone. */
+.proposal__items > li.is-picked {
+  box-shadow: inset var(--space-2) 0 0 var(--accent);
+  background: var(--panel-quiet);
+}
+
+.proposal__pick {
+  justify-self: start;
+  text-align: left;
+  font-weight: var(--weight-semibold);
+  color: var(--ink-900);
+}
+
+/* What the change addresses and what it costs: a titled part, with the drawing's own line above it. */
+.proposal__part {
+  display: grid;
+  gap: var(--space-6);
+  padding-block: var(--space-12);
+  border-top: 1px solid var(--line);
+}
+
+.proposal__list,
+.proposal__findings {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.proposal__list > li {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.proposal__list .link-button {
+  justify-self: start;
+}
+
+.proposal__lead {
+  color: var(--ink-900);
+  font-weight: var(--weight-semibold);
+}
+
+/* The why of a question the proposal asks, opened on demand, as the why of a review card is. */
+.proposal__why {
+  padding: 0 var(--space-14) var(--space-12);
+  font-size: var(--text-m);
+  line-height: var(--leading-body);
+}
+
+.proposal__why summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-l);
 }
 
 .proposal textarea {

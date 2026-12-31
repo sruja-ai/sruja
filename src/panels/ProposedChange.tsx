@@ -1,24 +1,45 @@
 import { draftStructureProblem } from '../state/draftStructure.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { RefObject } from 'react'
 import { acceptRest, allItems, checkedDraft, consequences, diagramProposal, draftRevision, handoffProposal, type ProposedChange } from '../io/proposedChange.ts'
 import { editableFieldsOf, handoffReplyOf, targetTitleOf, type EditScope } from '../io/proposedChangeRequest.ts'
+import { findingChanges, type FindingChanges } from '../io/findingChanges.ts'
+import { changedBetween } from '../io/proposal.ts'
+import { previewDelta } from '../canvas/previewDelta.ts'
+import { previewUnsupported } from '../canvas/previewFlow.ts'
+import { useDecisionPopover } from '../canvas/decisionPopoverState.ts'
 import type { Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
+import { cancelAsk } from '../state/agentAsk.ts'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
+import { clearOnDiagramChange, useProposalPreview } from '../state/proposalPreview.ts'
 import { useUi } from '../state/ui.ts'
+import { blockingLabel, severityLabel } from '../rules/severity.ts'
+import { findingKey, type Finding } from '../rules/types.ts'
 import { applyDraft } from './applyDraft.ts'
 import { browserRevision } from './browserReview.ts'
+import { acceptGroup, addressedDecisions, couldNotRun, declineGroup, flowsOverRemoved, ghostIds, groupDeclined, leftOutPacks, rowTarget, selectedItems, targetTitle, withoutGhosts, type RowTarget } from './proposedChange.ts'
 import { ScopedEditRequest } from './ProposedChangeRequest.tsx'
 import './proposedChange.css'
 
 type Props = { mine: Model; packs: readonly PackManifest[] }
 type Review = { selected: Set<number>; packs: readonly PackManifest[] } & (
-  { draft: Model; impact: ReturnType<typeof consequences> } | { issue: string }
+  { draft: Model; impact: ReturnType<typeof consequences>; changes: FindingChanges } | { issue: string }
 )
 const problem = (reason: unknown) => (reason instanceof Error
   ? reason.message.replace(/operations\[(\d+)\]/g, (_, at) => `operation ${Number(at) + 1}`)
   : 'The proposal could not be checked.')
+const NO_GHOSTS: ReadonlySet<string> = new Set()
+
+/** Forgets the preview, and takes every ghost it drew out of the selection, so a highlight cannot outlive its ghost. The panel remembers what it drew, since the store may have forgotten the delta already, as when the diagram changed. */
+function hidePreview(ghosts: RefObject<ReadonlySet<string>>): void {
+  const preview = useProposalPreview.getState()
+  const left = withoutGhosts(useUi.getState().selected, new Set([...ghosts.current, ...ghostIds(preview.delta)]))
+  ghosts.current = NO_GHOSTS
+  preview.clear()
+  if (left) useUi.getState().select(left, { keepTab: true })
+}
 
 export function AgentProposal({ mine, packs }: Props) {
   const [text, setText] = useState('')
@@ -75,9 +96,21 @@ export function DiagramProposal({ mine, packs, other, name }: Props & { other: M
 }
 
 /** Reviews a change item by item and applies what was accepted. `onApplied` is for a review outside the comparison sheets, which close themselves. */
-export function ProposalReview({ plan, packs, recheck, onApplied }: { plan: ProposedChange; packs: readonly PackManifest[]; recheck: () => void; onApplied?: () => void }) {
+export function ProposalReview({ plan, packs, recheck, onApplied, onEdit, onDiscard, ownsAsk }: {
+  plan: ProposedChange
+  packs: readonly PackManifest[]
+  recheck: () => void
+  onApplied?: () => void
+  /** Closes the review and keeps the proposal, for Edit the drawing: the person goes to draw, and the plan is made again when the review is next opened. */
+  onEdit?: () => void
+  /** Puts the proposal away, for Discard. Given where the host has a way to drop it; elsewhere the host's own button stands. */
+  onDiscard?: () => void
+  /** The host started an Ask for this proposal, which Edit the drawing and Discard end before the preview goes. */
+  ownsAsk?: boolean
+}) {
   const live = useDiagram(state => state.model)
   const viewOnly = useUi(state => state.viewOnly)
+  const picked = useUi(state => state.selected)
   const openId = useDiagrams(state => state.id)
   const [origin] = useState(openId)
   const stale = live !== plan.base || openId !== origin
@@ -89,13 +122,25 @@ export function ProposalReview({ plan, packs, recheck, onApplied }: { plan: Prop
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [count, setCount] = useState(20)
+  /** Whether the proposal is drawn on the canvas: on until the person turns it off, and kept so through a re-check of the same proposal. */
+  const [shown, setShown] = useState(true)
   const host = useRef<HTMLElement>(null)
-  const selected = useMemo(() => accepted.size ? accepted :
-    new Set([...allItems(plan)].filter(i => !rejected.has(i) && !plan.items[i]?.optional)), [plan, accepted, rejected])
+  /** Every ghost drawn for this panel so far. */
+  const ghosts = useRef<ReadonlySet<string>>(NO_GHOSTS)
+  const selected = useMemo(() => selectedItems(plan, accepted, rejected), [plan, accepted, rejected])
 
   const valid = result?.selected === selected && result.packs === packs ? result : undefined
   const issue = valid && 'issue' in valid ? valid.issue : ''
   const review = valid && 'draft' in valid ? valid : undefined
+  const delta = useMemo(() => (review ? previewDelta(plan.base, review.draft) : null), [plan.base, review])
+  // A group or a note has no ghost, since only a block carries what one needs: such a proposal is read in the list, and the canvas stays editable.
+  const unsupported = delta !== null && review !== undefined && previewUnsupported(delta, review.draft)
+  const addressed = review ? addressedDecisions(plan.base, review.changes) : []
+  // The flows with a step on a connection the selection takes away: the check stops on such a step, and the Flows tab is where it is dealt with.
+  const stepFlows = useMemo(() => {
+    if (!issue) return []
+    try { return flowsOverRemoved(plan.base, changedBetween(plan.base, plan.build(selected)).connectionsRemoved) } catch { return [] }
+  }, [issue, plan, selected])
   if (previous !== plan) {
     setPrevious(plan)
     setAutomatic(new Set())
@@ -114,11 +159,35 @@ export function ProposalReview({ plan, packs, recheck, onApplied }: { plan: Prop
     void checkedDraft(plan, selected, packs).then(draft => {
       if (!current) return
       const issue = draftStructureProblem(plan.base, draft)
-      setReview(issue ? { selected, packs, issue } : { selected, packs, draft, impact: consequences(plan.base, draft, packs) })
+      setReview(issue ? { selected, packs, issue } : { selected, packs, draft, impact: consequences(plan.base, draft, packs), changes: findingChanges(plan.base, draft, packs) })
     }).catch(reason => { if (current) setReview({ selected, packs, issue: problem(reason) }) })
     return () => { current = false }
   }, [plan, packs, selected, stale])
 
+  // A preview never outlives the drawing it was made for, nor the panel that asked for it.
+  useEffect(() => {
+    const off = clearOnDiagramChange()
+    return () => { off(); hidePreview(ghosts) }
+  }, [])
+
+  // The preview follows the checked draft of the moment. Nothing is drawn, and the canvas is editable, while a new selection is
+  // checked, when the check did not hold, or when the proposal cannot be drawn; a warning stands in place of a preview and never locks.
+  useEffect(() => {
+    if (review && delta && shown && !stale && !unsupported) {
+      ghosts.current = new Set([...ghosts.current, ...ghostIds(delta)])
+      useProposalPreview.getState().show(delta, review.draft)
+      return
+    }
+    hidePreview(ghosts)
+    if (stale) return
+    const warning = issue || (unsupported ? 'This proposal adds a group or a note, which cannot be previewed. Review the list instead.' : '')
+    if (warning) useProposalPreview.getState().warn(warning)
+  }, [review, delta, shown, stale, unsupported, issue])
+
+  /** Marks a row's element on the canvas, as a review card does. A ghost is marked by its own id, which highlights it and nothing more. */
+  function pick(target: RowTarget) {
+    useUi.getState().select(target.kind === 'nodes' ? { nodes: [target.id] } : { edges: [target.id] }, { keepTab: true })
+  }
   function choose(index: number, yes: boolean) {
     setReview(undefined)
     setNotice('')
@@ -130,16 +199,13 @@ export function ProposalReview({ plan, packs, recheck, onApplied }: { plan: Prop
       return
     }
     // A later manual decision can change the safety of every automatic choice.
-    const keep = new Set([...accepted].filter(i => !automatic.has(i)))
+    const kept = new Set([...accepted].filter(i => !automatic.has(i)))
     if (automatic.size) setNotice('Automatic choices cleared. Check the rest again with this selection.')
     setAutomatic(new Set())
-    const skip = new Set(rejected)
-    keep.delete(index)
-    skip.delete(index)
-    if (yes && !accepted.has(index)) keep.add(index)
-    if (!yes && !rejected.has(index)) skip.add(index)
-    setAccepted(keep)
-    setRejected(skip)
+    // The item goes with its whole group, as a reroute is declined or accepted whole.
+    const next = yes ? acceptGroup(kept, rejected, plan, index) : declineGroup(kept, rejected, plan, index)
+    setAccepted(next.accepted)
+    setRejected(next.rejected)
   }
 
   const currentCheck = useRef(0)
@@ -150,10 +216,13 @@ export function ProposalReview({ plan, packs, recheck, onApplied }: { plan: Prop
     try {
       const next = await acceptRest(plan, accepted, rejected, packs)
       if (check !== currentCheck.current) return
-      setAutomatic(new Set([...next].filter(i => automatic.has(i) || !accepted.has(i))))
-      setNotice(`${next.size - accepted.size} more selected. Unverified values, structural changes and new or worse blockers need individual review.`)
+      // What is taken safely is taken with its group, as it is by hand.
+      const whole = [...next].reduce((sets, at) => acceptGroup(sets.accepted, sets.rejected, plan, at), { accepted, rejected })
+      setAutomatic(new Set([...whole.accepted].filter(i => automatic.has(i) || !accepted.has(i))))
+      setNotice(`${whole.accepted.size - accepted.size} more selected. Unverified values, structural changes and new or worse blockers need individual review.`)
       setReview(undefined)
-      setAccepted(next)
+      setAccepted(whole.accepted)
+      setRejected(whole.rejected)
     } catch (reason) {
       if (check === currentCheck.current) setNotice(problem(reason))
     } finally {
@@ -167,44 +236,133 @@ export function ProposalReview({ plan, packs, recheck, onApplied }: { plan: Prop
     if (!review || !accepted.size || busy || stale || useDiagrams.getState().id !== origin) return
     const refusal = applyDraft(plan.base, review.draft)
     if (refusal !== null) return setNotice(refusal)
+    hidePreview(ghosts)
     if (onApplied) return onApplied()
     if (useUi.getState().timeline) useUi.getState().setTimeline(false)
     else useUi.getState().setComparing(false)
     useUi.getState().toast('info', 'Local draft updated. Review the questions before publishing.')
   }
 
+  /** Ends the Ask the host made for this proposal, so no turn runs on for a proposal nobody is looking at; hiding the Ask alone would leave it running. */
+  function endAsk() { if (ownsAsk) void cancelAsk() }
+  function edit() { endAsk(); hidePreview(ghosts); onEdit?.() }
+  function discard() { endAsk(); hidePreview(ghosts); onDiscard?.() }
+
+  /** Opens a decision's rationale as the marker's popover does: its target in Properties, with a way back to the connection and the view as they were. */
+  function viewDecision(decisionId: string, connectionId: string) {
+    const target = plan.base.decisions?.find((one) => one.id === decisionId)?.target
+    const ui = useUi.getState()
+    const connection = plan.base.edges.find((one) => one.id === connectionId)
+    const viewport = useDiagrams.getState().viewport
+    if (connection && viewport) useDecisionPopover.getState().setReturn({ edgeId: connectionId, from: connection.from, to: connection.to, viewport })
+    if (target !== undefined && plan.base.nodes.some((one) => one.id === target)) ui.select({ nodes: [target] }, { fromReview: true })
+    else if (target !== undefined && plan.base.edges.some((one) => one.id === target)) ui.select({ edges: [target] }, { fromReview: true })
+    else ui.select({}, { fromReview: true })
+    // Properties is opened by name, so the panels that open by themselves on a desk open for a decision of the diagram too.
+    useUi.setState({ panelOpen: true, tab: 'properties', panelsChosen: { ...ui.panelsChosen, panel: true } })
+  }
+
+  /** Opens the Flows tab on the flow whose step travels the connection the selection takes away. */
+  function showInFlows(flowId: string) {
+    const ui = useUi.getState()
+    if (!ui.panelOpen) ui.togglePanel()
+    ui.setTab('flows')
+    ui.setFlow(flowId)
+  }
+
   if (!plan.items.length) return <p className="dialog__text">No block or connection changes to apply.</p>
   const risk = review?.impact
-  const unknowns = [...selected].filter(i => plan.items[i]?.unverified).length
+  const assumptions = [...selected].filter(i => plan.items[i]?.unverified)
+  const notRun = review && risk ? couldNotRun(risk.unverified, leftOutPacks(review.draft)) : null
+  const tradeoff = plan.reason !== undefined || (review?.changes.added.length ?? 0) > 0
   return (
     <section className="proposal" aria-label="Proposed change" ref={host}>
       <h3>Proposed change · {plan.source}</h3>
-      {stale ? <div role="alert">The base diagram changed. No edits were applied. <button className="button" type="button" onClick={recheck}>Re-check</button></div> : <>
+      {stale ? <div role="alert">{onDiscard ? 'The drawing changed after this proposal was made. Ask again. ' : 'The base diagram changed. No edits were applied. '}
+        {onDiscard ? <button className="button" type="button" onClick={discard}>Discard</button> : <button className="button" type="button" onClick={recheck}>Re-check</button>}</div> : <>
         <div role="status">
-          {risk && <strong>{accepted.size ? 'Selected' : 'Proposed'} · Settles {risk.settled} {risk.settled === 1 ? 'question' : 'questions'} · Adds {risk.added} {risk.added === 1 ? 'blocker' : 'blockers'} · {risk.worsened} worse · {unknowns + risk.unverified} unverified</strong>}
+          {risk && <strong>{accepted.size ? 'Selected' : 'Proposed'} · Settles {risk.settled} {risk.settled === 1 ? 'question' : 'questions'} · Adds {risk.added} {risk.added === 1 ? 'blocker' : 'blockers'} · {risk.worsened} worse · {assumptions.length + risk.unverified} unverified</strong>}
           {issue || (!review && 'Checking the draft…')}
         </div>
+        {issue && stepFlows.length > 0 && <button type="button" className="button" onClick={() => showInFlows(stepFlows[0]!.id)}>Show in Flows</button>}
+        {review && !unsupported && <div className="proposal__actions">
+          <button type="button" className="button" aria-pressed={shown} onClick={() => setShown(!shown)}>Show on the drawing</button>
+          {shown && onEdit && <button type="button" className="button" onClick={edit}>Edit the drawing</button>}
+        </div>}
         <p>Only the local draft changes. Publishing and approval are separate.</p>
+        {review && (addressed.length > 0 || groupDeclined(plan, selected)) && <div className="proposal__part">
+          <h4>Addresses</h4>
+          {addressed.length === 0 ? <p>Declined. The conflict stays.</p> : <ul className="proposal__list">
+            {addressed.map(({ finding, decision }) => (
+              <li key={decision.id}>
+                <strong>{targetTitle(plan.base, finding.targetId)}</strong>
+                <span>{decision.statement}</span>
+                <button type="button" className="link-button" onClick={() => viewDecision(decision.id, finding.targetId)}>View decision</button>
+              </li>
+            ))}
+          </ul>}
+        </div>}
+        {review && tradeoff && <div className="proposal__part">
+          <h4>Trade-off</h4>
+          {plan.reason !== undefined && <p className="proposal__reason"><span className="proposal__lead">The proposer says:</span> {plan.reason}</p>}
+          {review.changes.added.length > 0 && <ul className="proposal__findings">
+            {review.changes.added.map((finding) => <ProposedFinding key={findingKey(finding)} finding={finding} model={review.draft} />)}
+          </ul>}
+        </div>}
+        {review && assumptions.length > 0 && <div className="proposal__part">
+          <h4>Unresolved assumptions</h4>
+          <ul className="proposal__list">{assumptions.map(i => <li key={i}>{plan.items[i]!.label}</li>)}</ul>
+        </div>}
+        {notRun !== null && <p><strong>Could not run:</strong> {notRun}.</p>}
         {!accepted.size && plan.items.some(item => item.optional) && <p>Possible renames and removals count only when selected.</p>}
         {!viewOnly && <button type="button" className="button" disabled={busy} onClick={() => void rest()}>Accept the rest</button>}
         {notice && <p role="status">{notice}</p>}
-        <ol>
-          {plan.items.slice(0, count).map((item, i) => (
-            <li key={i}>
-              <strong>{item.label}</strong>
-              <div>{item.detail}</div>
-              {item.unverified && <span>Unverified · Check the evidence</span>}
-              {!viewOnly && <div className="proposal__actions">
-                <button type="button" className="button" aria-pressed={accepted.has(i)} disabled={busy} onClick={() => choose(i, true)}>Accept</button>
-                <button type="button" className="button" aria-pressed={rejected.has(i)} disabled={busy} onClick={() => choose(i, false)}>Reject</button>
-              </div>}
-            </li>
-          ))}
+        <ol className="proposal__items">
+          {plan.items.slice(0, count).map((item, i) => {
+            const target = rowTarget(plan, i, delta)
+            const marked = target !== null && picked[target.kind].includes(target.id)
+            return (
+              <li key={i} className={marked ? 'is-picked' : undefined}>
+                {target ? <button type="button" className="link-button proposal__pick" title="Mark it on the canvas" onClick={() => pick(target)}><strong>{item.label}</strong></button> : <strong>{item.label}</strong>}
+                <div>{item.detail}</div>
+                {item.unverified && <span>Unverified · Check the evidence</span>}
+                {!viewOnly && <div className="proposal__actions">
+                  <button type="button" className="button" aria-pressed={accepted.has(i)} disabled={busy} onClick={() => choose(i, true)}>Accept</button>
+                  <button type="button" className="button" aria-pressed={rejected.has(i)} disabled={busy} onClick={() => choose(i, false)}>Reject</button>
+                </div>}
+              </li>
+            )
+          })}
         </ol>
         {count < plan.items.length && <button type="button" className="button" onClick={() => setCount(count + 20)}>Show more changes</button>}
-        {viewOnly ? <p>This diagram is view-only.</p> :
-          <button type="button" className="button button--primary" disabled={busy || !accepted.size || !review} onClick={apply}>Apply to local draft ({accepted.size})</button>}
+        <div className="proposal__actions">
+          {viewOnly ? <p>This diagram is view-only.</p> :
+            <button type="button" className="button button--primary" disabled={busy || !accepted.size || !review} onClick={apply}>Apply to local draft ({accepted.size})</button>}
+          {onDiscard && <button type="button" className="button" onClick={discard}>Discard</button>}
+        </div>
       </>}
     </section>
+  )
+}
+
+/** A question the engine asks of the proposed drawing and not of the current one, drawn as a review card is. It can be read and opened; nothing here is put aside or answered, since the drawing it asks about is not the one on screen. */
+function ProposedFinding({ finding, model }: { finding: Finding; model: Model }) {
+  const impact = finding.kind !== 'invariant' ? 'Suggestion · does not block checks' : finding.outcome === 'unverified' ? 'Needs confirmation · blocks checks' : 'Rule broken · blocks checks'
+  return (
+    <li className={`finding is-${finding.severity}`}>
+      <div className="finding__main">
+        <span className="finding__top">
+          <span className="finding__severity">{severityLabel(finding.severity)}</span>
+          <span className="finding__subject"><span className="finding__target">{targetTitle(model, finding.targetId)}</span></span>
+        </span>
+        <span className="finding__kind" title={blockingLabel(finding)}>{impact}</span>
+        <span className="finding__question">{finding.question}</span>
+      </div>
+      <details className="proposal__why">
+        <summary className="link-button">Why this question</summary>
+        <p>{finding.why}</p>
+        {finding.suggestion !== undefined && <p>{finding.suggestion}</p>}
+      </details>
+    </li>
   )
 }

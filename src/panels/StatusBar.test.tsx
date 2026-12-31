@@ -138,6 +138,23 @@ describe('the status line', () => {
     expect(said).not.toContain('Not saved')
     expect(said).not.toContain('Saving…')
   })
+
+  it('says why nothing moves while a change is previewed, in place of the keys of the tools, and nothing of a preview when the drawing is only looked at', () => {
+    useUi.setState({ previewLock: true })
+
+    const previewed = words(renderToStaticMarkup(<StatusBar />))
+
+    expect(previewed).toContain('The drawing is only looked at while a change is previewed.')
+    expect(previewed).not.toContain('Shift+drag')
+
+    useUi.setState({ previewLock: false, viewOnly: true })
+
+    const looking = words(renderToStaticMarkup(<StatusBar />))
+
+    expect(looking).not.toContain('previewed')
+    expect(looking).toContain('Shift+drag')
+    useUi.setState({ viewOnly: false })
+  })
 })
 
 /*

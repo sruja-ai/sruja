@@ -18,7 +18,7 @@ import type { DiagramFlowNode, LinkFlowEdge, PreviewMark } from './toFlow.ts'
 const NONE: ReadonlySet<string> = new Set()
 
 /** What tells the ghost of a retargeted connection's new route from the old one, which keeps the connection's own id. */
-const PROPOSED = '::proposed'
+export const PROPOSED = '::proposed'
 
 /** A ghost connection takes no pointer: it cannot be picked, focused or deleted, and the canvas library draws no line of its own to pick it by. */
 const GHOST_EDGE = { selectable: false, focusable: false, deletable: false, interactionWidth: 0 } as const

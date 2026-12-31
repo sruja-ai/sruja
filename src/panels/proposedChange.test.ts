@@ -1,15 +1,16 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { previewDelta, type PreviewDelta } from '../canvas/previewDelta.ts'
 import { core } from '../packs/core/manifest.ts'
 import { loadReportingReroute, reportingRerouteProposal } from '../io/exampleProposal.ts'
 import { findingChanges } from '../io/findingChanges.ts'
 import { applyPatch } from '../io/proposal.ts'
-import type { Model } from '../model/types.ts'
-import { draftRevision, handoffProposal, type ProposedChange } from '../io/proposedChange.ts'
+import type { Flow, Model } from '../model/types.ts'
+import { checkedDraft, draftRevision, handoffProposal, type ProposedChange } from '../io/proposedChange.ts'
 import { emptyHistory, sameDiagram } from '../state/history.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { applyDraft } from './applyDraft.ts'
-import { acceptGroup, addressedDecisions, declineGroup, leftOutPacks } from './proposedChange.ts'
+import { acceptGroup, addressedDecisions, couldNotRun, declineGroup, flowsOverRemoved, ghostIds, groupDeclined, leftOutPacks, rowTarget, selectedItems, targetTitle, withoutGhosts } from './proposedChange.ts'
 
 const packs = [core]
 // The suggestion type can only say `unknown` for a patch's operations; these are the array they are written as.
@@ -27,9 +28,9 @@ const retarget = { patchVersion: 1, operations: [
 ] }
 
 /*
- * The proposal panel's pure helpers: declining and accepting an item with its whole structural
- * group, the decisions a change addresses, the packs a draft needs that are not installed, and the
- * two facts Accept rests on: one undo step, and the phone's own edit gate left as it was.
+ * The proposal panel's pure helpers: which items are selected, declining and accepting an item with its whole structural
+ * group, the decisions a change addresses, the packs a draft needs that are not installed, what the preview draws and
+ * leaves in the selection, and the two facts Accept rests on: one undo step, and the phone's own edit gate left as it was.
  */
 
 describe('the proposal panel helpers', () => {
@@ -39,13 +40,22 @@ describe('the proposal panel helpers', () => {
   let structural: number[]
   let alone: number[]
   let retargetChecked: Model
+  /** The same reroute as a plan: the queue added, and the Reporting read retargeted to it. */
+  let retargetPlan: ProposedChange
+  /** What the canvas draws for each plan when every item is selected. */
+  let rerouteDelta: PreviewDelta
+  let retargetDelta: PreviewDelta
 
   beforeAll(async () => {
     base = await loadReportingReroute()
-    plan = await handoffProposal(base, { baseRevision: await draftRevision(base), proposal: patch })
+    const revision = await draftRevision(base)
+    plan = await handoffProposal(base, { baseRevision: revision, proposal: patch })
     structural = plan.items.flatMap((item, index) => (item.group === 'structural' ? [index] : []))
     alone = plan.items.flatMap((item, index) => (item.group === 'structural' ? [] : [index]))
     retargetChecked = applyPatch(base, retarget)
+    retargetPlan = await handoffProposal(base, { baseRevision: revision, proposal: retarget })
+    rerouteDelta = previewDelta(base, await checkedDraft(plan, new Set(plan.items.map((_, index) => index)), packs))
+    retargetDelta = previewDelta(base, await checkedDraft(retargetPlan, new Set(retargetPlan.items.map((_, index) => index)), packs))
   })
   beforeEach(() => {
     useUi.setState({ viewOnly: false, previewLock: false, staleTab: null })
@@ -131,6 +141,78 @@ describe('the proposal panel helpers', () => {
   it('leftOutPacks names the packs a draft lists that this copy cannot run; the example needs none', () => {
     expect(leftOutPacks(retargetChecked)).toEqual([])
     expect(leftOutPacks({ ...retargetChecked, packs: [...retargetChecked.packs, { id: 'not-installed' }] })).toEqual(['not-installed'])
+  })
+
+  it('couldNotRun says what was not asked in words, and nothing when everything ran', () => {
+    expect(couldNotRun(0, [])).toBeNull()
+    expect(couldNotRun(1, [])).toBe('1 check on a value nobody has confirmed')
+    expect(couldNotRun(2, ['reporting'])).toBe('2 checks on values nobody has confirmed and the reporting pack, which this copy of the app cannot run')
+    expect(couldNotRun(0, ['reporting'])).toBe('the reporting pack, which this copy of the app cannot run')
+  })
+
+  it('the delta is computed from review.draft, which is the validated current selection — never from an empty accepted set', async () => {
+    // initial state: accepted empty, rejected empty → selected = all non-optional items → draft contains the queue
+    const selected = selectedItems(plan, new Set(), new Set())
+    expect([...selected]).toEqual([0, 1, 2, 3, 4])
+    const draft = await checkedDraft(plan, selected, packs)
+    expect(previewDelta(plan.base, draft).addedNodes).toEqual(['q-payments'])
+    // What the empty accepted set builds is the drawing itself: nothing would stand beside it.
+    expect(previewDelta(plan.base, await checkedDraft(plan, new Set(), packs))).toEqual({ addedNodes: [], removedNodes: [], addedEdges: [], removedEdges: [], retargeted: [] })
+  })
+
+  it('selectedItems takes what was accepted once anything was, and leaves out what was rejected', () => {
+    expect([...selectedItems(plan, new Set([3]), new Set())]).toEqual([3])
+    const declined = declineGroup(new Set(), new Set(), plan, structural[0]!)
+    expect([...selectedItems(plan, declined.accepted, declined.rejected)].sort()).toEqual(alone)
+  })
+
+  it('ghostIds names what only the preview draws: the added blocks and connections, and the new route of each retargeted connection', () => {
+    expect([...ghostIds(rerouteDelta)].sort()).toEqual(['e-consume', 'e-publish', 'q-payments'])
+    expect([...ghostIds(retargetDelta)].sort()).toEqual(['e-reporting-reads::proposed', 'q-payments'])
+    expect(ghostIds(null).size).toBe(0)
+  })
+
+  it('withoutGhosts keeps the real picks, takes out every ghost, and leaves the selection alone when it holds none', () => {
+    const picked = { nodes: ['svc-payments', 'q-payments'], edges: ['e-orders-call', 'e-consume', 'e-reporting-reads::proposed'] }
+    expect(withoutGhosts(picked, ghostIds(rerouteDelta))).toEqual({ nodes: ['svc-payments'], edges: ['e-orders-call'] })
+    expect(withoutGhosts({ nodes: ['svc-payments'], edges: ['e-reporting-reads'] }, ghostIds(rerouteDelta))).toBeNull()
+    // A route drawn as "::proposed" is a ghost whatever the delta says, as when the store has already forgotten it.
+    expect(withoutGhosts({ nodes: [], edges: ['e-reporting-reads::proposed'] }, ghostIds(null))).toEqual({ nodes: [], edges: [] })
+  })
+
+  it('rowTarget marks the element a row is about: an addition by its own id, a retargeted connection by its new route, and what goes by its real one', () => {
+    expect(rowTarget(plan, 0, rerouteDelta)).toEqual({ kind: 'nodes', id: 'q-payments' })
+    expect(rowTarget(plan, 1, rerouteDelta)).toEqual({ kind: 'edges', id: 'e-consume' })
+    expect(rowTarget(plan, 4, rerouteDelta)).toEqual({ kind: 'edges', id: 'e-reporting-reads' })
+    expect(rowTarget(plan, 3, rerouteDelta)).toEqual({ kind: 'edges', id: 'e-orders-call' })
+    expect(rowTarget(retargetPlan, 1, retargetDelta)).toEqual({ kind: 'edges', id: 'e-reporting-reads::proposed' })
+    // With no preview on, the row marks the connection where it is.
+    expect(rowTarget(retargetPlan, 1, null)).toEqual({ kind: 'edges', id: 'e-reporting-reads' })
+  })
+
+  it('groupDeclined holds once no item of a group is selected, and not while the group stands or the plan has no group', () => {
+    expect(groupDeclined(plan, new Set(structural))).toBe(false)
+    expect(groupDeclined(plan, new Set(alone))).toBe(true)
+    expect(groupDeclined(plan, new Set())).toBe(true)
+    const loose = { ...plan, items: plan.items.map((item) => ({ ...item, group: undefined })) }
+    expect(groupDeclined(loose, new Set())).toBe(false)
+  })
+
+  it('targetTitle says what a finding is about: a connection by its label or by where it goes, a block by its name', () => {
+    expect(targetTitle(base, 'e-reporting-reads')).toBe('Statements straight from the charge records')
+    const bare = { ...base, edges: base.edges.map((edge) => (edge.id === 'e-reporting-reads' ? { ...edge, label: '' } : edge)) }
+    expect(targetTitle(bare, 'e-reporting-reads')).toBe('Reporting → Payments DB')
+    expect(targetTitle(base, 'svc-payments')).toBe('Payments')
+    expect(targetTitle(retargetChecked, 'q-payments')).toBe('Payment events')
+    expect(targetTitle(base, 'nothing-here')).toBe('nothing-here')
+  })
+
+  it('flowsOverRemoved names the flows with a step on a connection the selection takes away, and none when every step travels another', () => {
+    const report: Flow = { id: 'f-report', name: 'Report', steps: [{ id: 's1', type: 'message', caption: 'Read the charge records', edge: 'e-reporting-reads' }] }
+    const order: Flow = { id: 'f-order', name: 'Order', steps: [{ id: 's2', type: 'message', caption: 'Create a charge', edge: 'e-orders-call' }] }
+    const flows = { ...base, flows: [report, order] }
+    expect(flowsOverRemoved(flows, ['e-reporting-reads']).map((flow) => flow.id)).toEqual(['f-report'])
+    expect(flowsOverRemoved(flows, ['e-payments-writes'])).toEqual([])
   })
 
   it('accepting a retarget through applyDraft is one history entry, and one undo restores it', () => {

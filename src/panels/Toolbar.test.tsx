@@ -265,6 +265,31 @@ describe('the top bar', () => {
     }
   })
 
+  it('keeps where the diagram lives on a phone under a preview, with the steps gone and no switch offered, since the preview locks the drawing and not the person’s editing', () => {
+    vi.stubGlobal('window', { matchMedia: (query: string) => ({ matches: query === '(max-width: 599px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }) })
+    try {
+      // A phone switched to drawing, then a proposal previewed: the second row stays for the way here and where it lives, without Undo and Redo.
+      useUi.setState({ viewOnly: false, previewLock: true })
+      const html = renderToStaticMarkup(<Toolbar />)
+      const second = html.split('<div class="topbar__second">')[1]
+      expect(second).toContain('aria-label="The way here"')
+      expect(second).toContain('>Browser only</span>')
+      expect(barButtons(second!)).not.toContain('Undo')
+      // The first row offers no switch: the phone is still in its drawing mode, so the cue of the looking mode stays away.
+      expect(barButtons(html)).not.toContain('Edit diagram')
+      expect(html).not.toContain('aria-describedby="phone-storage"')
+
+      // The phone's own looking mode is as it was with a preview on top of it: no second row, the cue on the name.
+      useUi.setState({ viewOnly: true })
+      const looking = renderToStaticMarkup(<Toolbar />)
+      expect(looking).not.toContain('topbar__second')
+      expect(looking).toContain('aria-describedby="phone-storage"')
+    } finally {
+      vi.unstubAllGlobals()
+      useUi.setState({ viewOnly: false, previewLock: false })
+    }
+  })
+
   it('draws the name once at the top of a system, with Up and the system\u2019s switcher beside it', () => {
     const html = renderToStaticMarkup(<Toolbar />)
     const here = strip(html)

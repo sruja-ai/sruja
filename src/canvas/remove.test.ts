@@ -292,4 +292,15 @@ describe('ungroup and custom block type removals with inner diagrams (#952)', ()
     expect(savedNow().diagrams.some((diagram) => diagram.id === 'c-svc')).toBe(true)
     expect(treeProblems(savedNow())).toEqual([])
   })
+
+  it('refuses under a preview in the words of the preview, and under the looking mode in its own, changing nothing either way', () => {
+    useUi.setState({ viewOnly: false, previewLock: true })
+    expect(requestRemoveBlockType('custom-svc', 'blocks')).toBe('This change is being previewed. Apply or discard it first.')
+    expect(useDiagram.getState().model.nodes.find((block) => block.id === 'svc1')?.type).toBe('custom-svc')
+
+    useUi.setState({ viewOnly: true, previewLock: false })
+    expect(requestRemoveBlockType('custom-svc', 'blocks')).toBe('This diagram is read-only right now.')
+    expect(useDiagram.getState().model.nodes.find((block) => block.id === 'svc1')?.type).toBe('custom-svc')
+    useUi.setState({ viewOnly: false })
+  })
 })

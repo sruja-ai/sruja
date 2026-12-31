@@ -79,7 +79,8 @@ export function requestUngroup(ids: readonly string[]): void {
  */
 export function requestRemoveBlockType(type: string, withBlocks: 'plain' | 'blocks'): string | null {
   const ui = useUi.getState()
-  if (editingLocked(ui) || ui.presenting !== null) return 'This diagram is read-only right now.'
+  // A previewed proposal holds the drawing only until it is applied or discarded; the looking mode has no such way out.
+  if (editingLocked(ui) || ui.presenting !== null) return ui.previewLock ? 'This change is being previewed. Apply or discard it first.' : 'This diagram is read-only right now.'
   if (withBlocks === 'blocks') {
     const { model } = useDiagram.getState()
     const next = planRemoveBlockType(model, type, 'blocks')

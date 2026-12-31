@@ -152,12 +152,14 @@ export function Toolbar() {
         {hasAccountButton && <AccountMenu />}
       </div>
 
-      {/* A phone has no room for these beside the name, so they take a second row, and only while the diagram is drawn in. */}
-      {phone && !overviewOpen && !locked && (
+      {/* A phone has no room for these beside the name, so they take a second row, and only while the phone is drawing in.
+          A previewed proposal holds the drawing without ending that mode: the row stays for the way here and where the
+          diagram lives, since no cue on the first row says it there, and only the steps step aside. */}
+      {phone && !overviewOpen && !viewOnly && (
         <div className="topbar__second">
           <Crumbs focusAfterRemoval={nameButton} />
           <WhereItLivesLine compact />
-          {steps}
+          {!locked && steps}
         </div>
       )}
     </header>
