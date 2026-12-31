@@ -58,46 +58,75 @@ describe('the empty canvas', () => {
     keepSystem()
   })
 
-  it('puts Add a block first, then describe, import, and drawing chat, without offering an empty menu', () => {
+  it('puts drawing, import, the deployment check and an example route first, and groups the rest behind More ways to start', () => {
     useUi.setState({ tips: true })
-    const start = draw()
-    expect(start?.match(/<button /g)).toHaveLength(4)
-    const order = ['Add a block', 'Describe your system', 'Import existing system', 'Drawing chat']
-    const positions = order.map(name => start?.indexOf(name) ?? -1)
+    const [top, more] = draw().split('<details class="canvas-empty__more">')
+    // The top level is the three routes the first screen is for — drawing, the check, an example — beside the import door.
+    expect(top!.match(/<button /g)).toHaveLength(3) // Add a block, Import existing system, Open an example; the check is a link
+    const order = ['Add a block', 'Import existing system', 'Check a deployment', 'Open an example']
+    const positions = order.map(name => top!.indexOf(name))
     expect(positions.every(position => position >= 0)).toBe(true)
     expect(positions).toEqual([...positions].sort((a, b) => a - b))
-    expect(start?.match(/button--primary/g)).toHaveLength(1)
-    expect(start).toContain('id="empty-add-block"')
-    expect(start).toContain('id="empty-import"')
-    expect(start).not.toMatch(/example|walkthrough/i)
-    expect(start).not.toContain('Not now')
-    expect(start).not.toContain('<details')
-    expect(start).not.toContain('Show diagrams')
+    expect(top!.match(/button--primary/g)).toHaveLength(1)
+    expect(top).toContain('id="empty-add-block"')
+    expect(top).toContain('id="empty-import"')
+    // The words-to-diagram start and drawing chat wait in the group, so one screen does not offer five equal choices.
+    for (const words of ['Describe your system', 'Drawing chat']) {
+      expect(top).not.toContain(words)
+      expect(more).toContain(words)
+    }
+    expect(more).toContain('<summary>More ways to start</summary>')
+    expect(top).not.toContain('Not now')
+    expect(top).not.toContain('Show diagrams')
+  })
+
+  it('checks a deployment in the same tab, says what it checks, and keeps coding-agent setup off the first screen', () => {
+    const html = draw()!
+    const anchor = html.match(/<a class="button" href="\?check=1"[^>]*>[^<]*<\/a>/)
+    expect(anchor).toBeTruthy()
+    expect(anchor![0]).not.toContain('target=')
+    expect(anchor![0]).toContain('Check a deployment')
+    expect(html).toContain('Compose or Kubernetes')
+    expect(html).not.toMatch(/Codex|Claude Code|coding agent|MCP/i)
+  })
+
+  it('opens the Library for an example without putting the walkthrough away', () => {
+    vi.mocked(jsxDEV).mockClear()
+    useUi.setState({ tips: true })
+    draw()
+    const opener = vi.mocked(jsxDEV).mock.calls.flatMap(([type, props]) => (type === 'button' ? [props as { id?: string; children?: unknown; onClick: () => void }] : [])).find((props) => props.children === 'Open an example')
+
+    expect(opener).toBeTruthy()
+    opener?.onClick()
+    expect(useUi.getState().library).toBe(true)
+    // Browsing examples is not starting a diagram of one's own, so the walkthrough's offer stands.
+    expect(useUi.getState().tips).toBe(true)
   })
 
   it('keeps the sample catalog and walkthrough off the canvas on first and return visits', () => {
     for (const tips of [true, false]) {
       useUi.setState({ tips })
-      const html = draw()
-      expect(html).not.toMatch(/example|walkthrough|sample diagrams/i)
+      const html = draw()!
+      expect(html).not.toMatch(/walkthrough|sample diagrams/i)
       expect(html).not.toMatch(/Orders on AWS|GCP data lake/)
     }
   })
 
-  it('says the first screen in Spanish when the language is, without sample prompts', () => {
+  it('says the first screen in Spanish when the language is, with the rest behind Más formas de empezar', () => {
     installCatalog('es', esMessages)
     useLocale.setState({ locale: 'es' })
-    useUi.setState({ paletteOpen: false })
     const [start, more] = draw().split('<details class="canvas-empty__more">')
 
     expect(start).toContain('Empieza un diagrama de sistema')
     expect(start).toContain('Empieza con el nombre de un bloque')
-    for (const words of ['Describir tu sistema', 'Añadir un bloque', 'Importar un sistema existente']) {
+    for (const words of ['Añadir un bloque', 'Importar un sistema existente', 'Comprobar un despliegue', 'Abrir un ejemplo']) {
       expect(start).toContain(words)
     }
-    expect(start).not.toContain(esMessages['walkthrough.take'])
-    expect(more).not.toContain(esMessages['library.examples'])
+    expect(start).not.toContain('Describir tu sistema')
+    expect(more).toContain('Describir tu sistema')
     expect(more).toContain('<summary>Más formas de empezar</summary>')
+    expect(more).not.toContain(esMessages['walkthrough.take'])
+    expect(more).not.toContain(esMessages['library.examples'])
   })
 
   // A developer with a system of their own should not have to know that a file opens from the Library, or a flowchart
