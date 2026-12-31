@@ -6,13 +6,15 @@ import { record, sameDiagram } from './history.ts'
 import type { DiagramCore } from './store.ts'
 
 /*
- * The gestures: the drags and resizes that follow the pointer. While one is under way the model
+ * The gestures: drags, resizes and keyboard nudges. While one is under way the model
  * follows it with no step of its own; at the end the whole gesture becomes one undo step.
  */
 
 export type GesturesSlice = {
-  /** The model as it was before the drag or resize under way, if there is one. */
+  /** The model as it was before the gesture under way, if there is one. */
   gesture: Model | null
+  nudgeBlocks: (moves: readonly Move[]) => void
+  finishNudge: () => void
   /** Groups the moves or resizes between `beginGesture` and `endGesture` into one undo step. */
   beginGesture: () => void
   gestureMove: (moves: readonly Move[]) => void
@@ -28,9 +30,31 @@ export type GesturesSlice = {
 }
 
 export function createGesturesSlice(core: DiagramCore): GesturesSlice {
+  let pending: { selection: string; gesture: Model; timer: ReturnType<typeof setTimeout> } | null = null
+
+  function finishNudge() {
+    if (!pending) return
+    const { gesture, timer } = pending
+    pending = null
+    clearTimeout(timer)
+    // An intervening edit or diagram switch may already have closed this gesture.
+    if (core.state().gesture === gesture) core.state().endGesture()
+  }
+
   return {
     gesture: null,
+    finishNudge,
+    // Repeated arrow presses on the same blocks are one undo step.
+    nudgeBlocks: (moves) => {
+      const selection = JSON.stringify(moves.map(move => move.id))
+      clearTimeout(pending?.timer)
+      if (pending?.selection !== selection || pending.gesture !== core.state().gesture) core.state().endGesture()
+      core.state().gestureMove(moves)
+      const { gesture } = core.state()
+      pending = gesture && { selection, gesture, timer: setTimeout(finishNudge, 700) }
+    },
     beginGesture: () => {
+      finishNudge()
       if (!core.state().gesture) core.set({ gesture: core.state().model })
     },
     // While a drag is under way the model follows the pointer, but nothing is recorded yet.

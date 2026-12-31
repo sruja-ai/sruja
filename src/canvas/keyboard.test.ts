@@ -5,7 +5,7 @@ import { pasteBlocks, showPasted } from './pasteBlocks.ts'
 import { useUi } from '../state/ui.ts'
 import { useDiagram } from '../state/store.ts'
 import { useDiagramStorage, useDiagrams } from '../state/diagrams.ts'
-import { forgetSteps } from '../state/structural.ts'
+import { forgetSteps, stepBackAny, stepForwardAny } from '../state/structural.ts'
 import { copiedInTab, forgetCut, markCut, takeReturningCut } from '../state/copied.ts'
 import { emptyHistory } from '../state/history.ts'
 import { emptyModel } from '../model/defaults.ts'
@@ -1095,6 +1095,48 @@ describe('the keys, pressed into the app itself', () => {
       vi.advanceTimersByTime(701)
       expect(useDiagram.getState().history.past.length).toBe(1)
       expect(drawn().layout.b2?.x).toBe(2)
+    })
+
+    it('Ctrl+Z immediately undoes just the nudge and leaves it redoable after the timer', async () => {
+      const id = useDiagram.getState().addBlock('service', { x: 440, y: 0 }, undefined, 'Checkout')
+      useUi.setState({ selected: { nodes: [id], edges: [] } })
+      press('ArrowRight', { shift: true })
+      expect(drawn().layout[id]?.x).toBe(450)
+      press('z', { ctrl: true })
+      await settle()
+      expect(drawn().layout[id]?.x).toBe(440)
+      vi.advanceTimersByTime(701)
+      press('y', { ctrl: true })
+      await settle()
+      expect(drawn().layout[id]?.x).toBe(450)
+    })
+
+    it('toolbar Undo settles a repeated nudge without its timer ending the next drag', async () => {
+      useUi.setState({ selected: { nodes: ['b2'], edges: [] } })
+      press('ArrowRight')
+      press('ArrowRight')
+      await stepBackAny()
+      expect(drawn().layout.b2?.x).toBe(0)
+      const diagram = useDiagram.getState()
+      diagram.beginGesture()
+      diagram.gestureMove([{ id: 'b2', x: 50, y: 0 }])
+      vi.advanceTimersByTime(701)
+      expect(useDiagram.getState().gesture).not.toBeNull()
+      diagram.gestureMove([{ id: 'b2', x: 60, y: 0 }])
+      diagram.endGesture()
+      await stepBackAny()
+      expect(drawn().layout.b2?.x).toBe(0)
+    })
+
+    it('a fresh nudge replaces the redo branch before toolbar Redo reads it', async () => {
+      useUi.setState({ selected: { nodes: ['b2'], edges: [] } })
+      press('ArrowRight')
+      vi.advanceTimersByTime(701)
+      await stepBackAny()
+      press('ArrowLeft')
+      await stepForwardAny()
+      expect(drawn().layout.b2?.x).toBe(-1)
+      expect(useDiagram.getState().history.future).toEqual([])
     })
 
     it('locked blocks stay where they are', () => {

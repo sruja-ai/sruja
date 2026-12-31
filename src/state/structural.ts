@@ -297,8 +297,8 @@ export function stepBackAny(): Promise<void> {
 }
 
 async function stepBackAnyNow(): Promise<void> {
-  // Nothing changes in what is only looked at, and nothing in a talk — taking a step back is a
-  // change like any other, whoever's history answers.
+  // A held arrow may still be waiting for its timer. Record it before choosing a history.
+  useDiagram.getState().finishNudge()
   if (structuralIsNewest()) {
     await stepBackNow()
     return
@@ -375,6 +375,7 @@ export function stepForwardAny(): Promise<void> {
 async function stepForwardAnyNow(): Promise<void> {
   const ui = useUi.getState()
   if (editingLocked(ui) || ui.presenting !== null) return
+  useDiagram.getState().finishNudge()
   if (structuralFutureIsNewest()) {
     await stepForwardNow()
     return
