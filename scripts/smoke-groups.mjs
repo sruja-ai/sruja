@@ -50,6 +50,7 @@ import { checkStartupScript } from './smoke-startup-script.mjs'
 import { checkStartupRecovery } from './smoke-startup-recovery.mjs'
 import { checkSpanishPilot } from './smoke-spanish-pilot.mjs'
 import { checkResponsibilities } from './smoke-responsibilities.mjs'
+import { checkArchitectureCheck } from './smoke-architecture-check.mjs'
 import { checkEmptyCanvas } from './smoke-empty-canvas.mjs'
 import { checkBlocksButton } from './smoke-blocks-button.mjs'
 import { checkAgentLink } from './smoke-agent-link.mjs'
@@ -144,6 +145,7 @@ export const SMOKE_GROUPS = {
     checkAutoPlay,
     checkPresentClear,
     checkEmptyCanvas,
+    checkArchitectureCheck,
     checkResponsibilities,
     checkFindingLink,
   ],

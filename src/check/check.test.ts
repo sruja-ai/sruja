@@ -118,6 +118,8 @@ it('names the exact readiness gap and carries it into a layered Sruja drawing', 
   for (const portrait of [false, true]) {
     const model = await deploymentDiagram(result.model, portrait)
     const positions = model.nodes.map(node => model.layout[node.id]!)
+    const centres = positions.map(box => portrait ? box.x + box.w / 2 : box.y + box.h / 2)
+    expect(Math.max(...centres) - Math.min(...centres)).toBeLessThan(2)
     const axis = portrait ? 'y' : 'x'
     expect(positions[0]![axis]).toBeLessThan(positions[1]![axis])
     expect(positions[1]![axis]).toBeLessThan(positions[2]![axis])

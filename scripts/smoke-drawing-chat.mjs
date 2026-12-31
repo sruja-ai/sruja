@@ -123,7 +123,11 @@ try {
       await box.waitFor()
       assert.equal(await box.inputValue(), '')
       await page.goto(origin + '/?diagram=' + encodeURIComponent(original))
-      await page.getByRole('button', { name: 'Drawing chat', exact: true }).last().click()
+      // Drawing chat waits under More ways to start on the first screen, so the group opens first.
+      const summary = page.locator('.canvas-empty summary')
+      if (width < 900) await summary.tap()
+      else await summary.click()
+      await page.locator('.canvas-empty').getByRole('button', { name: 'Drawing chat', exact: true }).click()
       assert.equal(await box.inputValue(), 'Keep this unfinished brief')
       await box.fill('')
     }

@@ -19,9 +19,9 @@ if (request !== undefined || new URLSearchParams(window.location.search).getAll(
 } else if (location.search === '?check=1' && !location.hash) {
   const root = createRoot(document.getElementById('root')!)
   void import('./check/ArchitectureCheck.tsx').then(({ ArchitectureCheck }) => {
-    root.render(<ArchitectureCheck explore={model => {
+    root.render(<ArchitectureCheck explore={draft => {
       history.replaceState(null, '', location.pathname)
-      startEditor(root, { title: 'Deployment review', model })
+      startEditor(root, draft)
     }} />)
   }).catch(() => shell.__srujaStartupFailed?.())
 } else {

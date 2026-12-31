@@ -65,6 +65,9 @@ export function svgPicture(model: Model, packs: readonly PackManifest[], options
  */
 export function svgLayers(model: Model, packs: readonly PackManifest[], options: ExportOptions & { idPrefix?: string }, colours: ExportColours, insides?: ReadonlySet<string>, hooks?: SvgHooks): SvgLayers {
   const prefix = options.idPrefix ?? ''
+  // A prefix rides in ids and in the references to them, so one that a file or a reader cannot take would break both. A letter or
+  // underscore first, then letters, digits, dots, dashes and underscores, keeps every id a name XML takes and a reference a reader follows.
+  if (!/^(?:[A-Za-z_][\w.-]*)?$/.test(prefix)) throw new Error('The id prefix may hold letters, digits, dots, dashes and underscores, and must begin with a letter or underscore.')
   const decorate = hooks?.decorate
   // Where the marks of a diagram's insides are drawn from: the caller knows the tree; a kept opens field says so too.
   const opensOf = (block: ModelNode): boolean => block.opens !== undefined || insides?.has(block.id) === true
@@ -109,10 +112,10 @@ export function svgLayers(model: Model, packs: readonly PackManifest[], options:
     : undefined
   let drawnBlocks = 0
   // The wrapped part keeps what it drew, and whatever the hook returns goes inside its group, so that an animation rides on the drawing.
-  const wrapBlock = (id: string, picture: string): string => {
+  const wrapBlock = (id: string, picture: string, kind: 'block' | 'group' = 'block'): string => {
     if (!decorate) return picture
     const name = `${prefix}b${drawnBlocks++}`
-    return `<g data-block="${attribute(id)}" id="${attribute(name)}">${picture}${decorate({ kind: 'block', id, name })}</g>`
+    return `<g data-${kind}="${attribute(id)}" id="${attribute(name)}">${picture}${decorate({ kind, id, name })}</g>`
   }
   // A connection that is not in the picture draws no line, and so has no group to decorate. Its drawn line
   // carries an id of its own only when a hook decorates, so the static picture stays written exactly as before.
@@ -124,7 +127,7 @@ export function svgLayers(model: Model, packs: readonly PackManifest[], options:
   }
 
   // Groups first, so what is inside them is drawn over them.
-  for (const group of model.nodes.filter(isGroup)) body.push(wrapBlock(group.id, groupSvg(model, group, colours)))
+  for (const group of model.nodes.filter(isGroup)) body.push(wrapBlock(group.id, groupSvg(model, group, colours), 'group'))
   // Then the lines, cut under the words; then the words, so that no line is drawn over them.
   body.push(words.length === 0 ? '<g>' : `<g mask="url(#${prefix}${LINK_WORDS})">`)
   for (const edge of model.edges) {

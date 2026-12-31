@@ -463,7 +463,8 @@ describe('the looks', () => {
 
 describe('the ids', () => {
   it('carries the scenario prefix on every id, and two scenarios of one diagram share none', () => {
-    expect(prefix).toMatch(/^[0-9a-f]{8}$/)
+    // A letter first, so the prefix is a name XML takes: the exporter turns away one that starts any other way.
+    expect(prefix).toMatch(/^s[0-9a-f]{8}$/)
     for (const match of svg.matchAll(/\sid="([^"]*)"/g)) expect(match[1]!.startsWith(prefix)).toBe(true)
     const second: Flow = { id: 'second', name: 'Second', steps: [{ id: 'b1', type: 'intro', caption: 'One.' }, { id: 'b2', type: 'conclusion', caption: 'Two.' }] }
     const other = scenarioSvgOf(model, homeId, packs, second, options, colours, null)

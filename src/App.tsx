@@ -92,6 +92,7 @@ const incomingSearch = new URLSearchParams(window.location.search).getAll('mcp')
 const localLink = localLinkIn({ hash: window.location.hash }, document)
 
 export function App({ draft }: { draft?: EditorDraft } = {}) {
+  const [draftId, setDraftId] = useState<string>()
   const [ready, setReady] = useState(false)
   // Why the page could not finish starting, if it could not. It then never becomes ready, so nothing is saved over what is kept.
   const [startFailure, setStartFailure] = useState<'not loaded' | 'saves kept changing' | null>(null)
@@ -104,6 +105,7 @@ export function App({ draft }: { draft?: EditorDraft } = {}) {
   const model = useDiagram((state) => state.model)
   const viewport = useDiagrams((state) => state.viewport)
   const openId = useDiagrams((state) => state.id)
+  const deploymentResult = openId === draftId ? draft?.deploymentResult : undefined
   const theme = useUi((state) => state.theme)
   const locale = useLocale((state) => state.locale)
   // While presenting, only the canvas and the caption bar are on show.
@@ -149,11 +151,7 @@ export function App({ draft }: { draft?: EditorDraft } = {}) {
       startup ??= requireStartupStyles().then(() => restore())
       const result = await startup
       if (!live) return
-      // The window as it is now, and not as it was when this page first drew. The saved diagrams can take a moment to
-      // come in, and the person may have made the window narrower or wider meanwhile. This effect runs once, so the
-      // width it was given at first draw is not the one to go by.
-      // The kept preferences come back, with the language the boot resolved applied last: an explicit ?lang= outranks
-      // a saved locale and a saved one stands when no query asks, whichever way each was kept.
+      // Restore against the current width after loading. The explicit boot locale takes precedence.
       const { locale, ...kept } = startupPrefs(result.prefs, noRoomForPanels())
       useUi.setState(kept)
       useLocale.setState({ locale })
@@ -172,6 +170,7 @@ export function App({ draft }: { draft?: EditorDraft } = {}) {
       const followed = await followPageLinks({ hash: window.location.hash, search: addressSearch }, (search, keepHash) => history.replaceState(history.state, '', location.pathname + search + (keepHash ? location.hash : '')), unavailableDiagramIds)
       const openedLinked = localLink === null ? false : await (await import('./state/localLinkMode.ts')).openLinkedFile(localLink.code)
       if (draft && !await useDiagrams.getState().importModel(draft.model, draft.title)) throw new Error('Unable to open draft')
+      if (draft?.deploymentResult) setDraftId(useDiagrams.getState().id)
       if (draft?.view) useUi.setState(draft.view)
       const explicit = addressSearch === '?draw=1'
       const drawing = DrawingChat && !window.location.hash && !draft && !openedLinked && !followed.opened &&
@@ -219,11 +218,12 @@ export function App({ draft }: { draft?: EditorDraft } = {}) {
     // Opening properties by touch clears the saved preference. Only a layout or content
     // transition should apply the default again, or it closes the panel just opened.
     const ui = useUi.getState()
+    if (deploymentResult && ui.tab === 'review' && ui.panelOpen) return
     const inspecting = noRoom && ui.selected.nodes.length + ui.selected.edges.length > 0
     if (ready && !ui.panelsChosen.panel && !inspecting && !ui.previewLock) { // Selecting a preview row highlights it in place. A proposed element has no editable properties.
       useUi.setState({ panelOpen: !blank && !noRoom && (ui.reviewMarks || picked || Boolean(model.challenge)) })
     }
-  }, [blank, noRoom, ready, model.challenge, picked])
+  }, [blank, noRoom, ready, model.challenge, picked, deploymentResult])
 
   useTheme(theme)
   useEffect(() => {
@@ -285,7 +285,7 @@ export function App({ draft }: { draft?: EditorDraft } = {}) {
             {/* Started afresh for each diagram, so each one gets its own saved view, or a fit when it has none. */}
             <Canvas key={openId} viewport={viewport} onViewportChange={(next) => useDiagrams.getState().setViewport(next)} />
           </main>
-          {!presenting && <Inspector />}
+          {!presenting && <Inspector deploymentResult={deploymentResult} />}
         </div>
           </>
         )}

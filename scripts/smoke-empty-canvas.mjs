@@ -44,14 +44,16 @@ export async function checkEmptyCanvas(browser, url) {
       await page.goto(url)
       await page.locator('#empty-add-block').waitFor()
       const start = page.locator('.canvas-empty')
-      const actions = ['Add a block', 'Describe your system', 'Import existing system', 'Drawing chat']
-      assert.equal(await start.getByText(/example|walkthrough|sample diagrams/i).count(), 0)
+      const actions = ['Add a block', 'Import existing system', 'Open an example']
+      assert.equal(await start.getByText(/walkthrough|sample diagrams/i).count(), 0)
       assert.equal(await start.getByRole('button').count(), actions.length)
       assert.equal(await page.locator('.react-flow__controls').count(), 0)
-      const check = start.getByRole('link', { name: /Check architecture/ })
+      const check = start.getByRole('link', { name: /Check a deployment/ })
       assert.equal(await check.getAttribute('href'), '?check=1')
+      assert.equal(await check.getAttribute('target'), null, 'the check opens in the same tab')
+      assert.equal(await start.locator('.canvas-empty__hint').count(), 1, 'the check entry says what it reads')
       const controls = actions.map(name => [name, start.getByRole('button', { name, exact: true })])
-      for (const [name, control] of [...controls, ['Check architecture', check]]) {
+      for (const [name, control] of [...controls, ['Check a deployment', check]]) {
         const visible = await control.evaluate(element => {
           const box = element.getBoundingClientRect()
           return element.scrollHeight <= element.clientHeight && [box.top + 1, box.bottom - 1].every(y => element.contains(document.elementFromPoint(box.x + box.width / 2, y)))
@@ -72,14 +74,15 @@ export async function checkEmptyCanvas(browser, url) {
       }
 
       const more = page.locator('.canvas-empty summary')
-      if (width < 900) {
-        await more.press('Enter')
-        assert(await more.evaluate(el => el.parentElement.open))
-        assert(await start.getByRole('button', { name: 'Show diagrams' }).isVisible())
-        await more.press('Enter')
-      } else {
-        assert.equal(await more.count(), 0, 'No additional actions on a fresh desktop')
+      await more.press('Enter')
+      assert(await more.evaluate(el => el.parentElement.open))
+      for (const grouped of ['Describe your system', 'Drawing chat']) {
+        assert(await start.getByRole('button', { name: grouped, exact: true }).isVisible())
       }
+      if (width < 900) {
+        assert(await start.getByRole('button', { name: 'Show diagrams' }).isVisible())
+      }
+      await more.press('Enter')
 
       const search = page.locator('#quick-add-name')
       if (width === 320 || !touch) {

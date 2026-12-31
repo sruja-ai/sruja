@@ -38,12 +38,12 @@ const DIM = { block: 0.22, link: 0.15, down: 0.72 }
 /** How far above its words the clock and the break hang, and how far below them the word again sits. */
 const MARK = { lift: 22, drop: 24 }
 
-/** The id every id of the file carries, from the diagram and the scenario: the first eight digits of an FNV-1a hash of the two. */
+/** The prefix of every id in a scenario's file: `s` and the first eight hex digits of an FNV-1a hash of the diagram and scenario, so two files on one page do not collide and the prefix is a name XML takes (a letter first). */
 export function scenarioIdPrefix(homeId: string, flowId: string): string {
   let hash = 0x811c9dc5
   const text = `${homeId}:${flowId}`
   for (let at = 0; at < text.length; at += 1) hash = Math.imul(hash ^ text.charCodeAt(at), 0x01000193)
-  return (hash >>> 0).toString(16).padStart(8, '0')
+  return `s${(hash >>> 0).toString(16).padStart(8, '0')}`
 }
 
 /** The one writer of animation: it returns the `<animate>` markup and records what rests where, so the reduced-motion block freezes exactly what moves. */
