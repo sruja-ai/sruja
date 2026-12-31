@@ -1,6 +1,6 @@
 import { currentAgentContext } from './currentAgentContext.ts'
 import { Circle, CopyPlus, CornerUpLeft, GitBranch, Play, Plus, Rows3, Trash2 } from 'lucide-react'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { addVariant as appendVariant, duplicateFlow as cloneFlow, flowsOf, moveStep as shiftStep, removeFlow as dropFlow, removeStep as dropStep, renameFlow as titleFlow, stepsOf, updateStep as patchStep } from '../model/flows.ts'
 import type { Flow, Model, Step } from '../model/types.ts'
 import { openFlowOf, present, recordBackUp, recordingHomeModel, stopRecording, updateRecordingHomeModel } from '../state/playback.ts'
@@ -162,6 +162,24 @@ function mutatorFor(away: boolean): FlowMutator {
   }
 }
 
+type FlowToolHint = { kind: 'record' } | { kind: 'static'; tip: string }
+
+function flowToolHintOf(target: EventTarget | null): FlowToolHint | null {
+  if (!(target instanceof Element)) return null
+  const button = target.closest('button[data-tip]')
+  if (!button) return null
+  // The record button carries aria-pressed and changes its tip with recording state.
+  if (button.hasAttribute('aria-pressed')) return { kind: 'record' }
+  const tip = button.getAttribute('data-tip')
+  return tip ? { kind: 'static', tip } : null
+}
+
+function sameHint(a: FlowToolHint | null, b: FlowToolHint | null): boolean {
+  if (a === b) return true
+  if (!a || !b || a.kind !== b.kind) return false
+  return a.kind === 'record' || (b.kind === 'static' && a.tip === b.tip)
+}
+
 /** The one scenario open: its name, what can be done with it, and its steps. */
 function FlowEditor({ flowId, away }: { flowId: string; away: boolean }) {
   const liveModel = useDiagram((state) => state.model)
@@ -180,6 +198,10 @@ function FlowEditor({ flowId, away }: { flowId: string; away: boolean }) {
 
   // The name is typed here and saved when the typing is done, so one renaming is one undo step.
   const { draft, setDraft } = useDraft(flow.name)
+  // Store the dynamic record identity or static tip directly so button order is not duplicated and Record updates live.
+  const [hint, setHint] = useState<{ hovered: FlowToolHint | null; focused: FlowToolHint | null }>({ hovered: null, focused: null })
+  const activeTarget = hint.focused ?? hint.hovered
+  const activeHint = activeTarget === null ? null : activeTarget.kind === 'record' ? (recording ? 'Stop recording' : 'Record steps') : activeTarget.tip
   const stepId = useUi((state) => state.stepId)
   const steps = useMemo(() => stepsOf(model, flow), [model, flow])
   const base = flow.base === undefined ? undefined : flowsOf(model).find((own) => own.id === flow.base)
@@ -209,9 +231,32 @@ function FlowEditor({ flowId, away }: { flowId: string; away: boolean }) {
             if (event.key === 'Escape') setDraft(flow.name)
           }}
         />
-        <span className="flows__tools">
+        <span
+          className="flows__tools"
+          onMouseOver={(event) => {
+            const next = flowToolHintOf(event.target)
+            setHint((prev) => (sameHint(prev.hovered, next) ? prev : { ...prev, hovered: next }))
+          }}
+          onMouseLeave={() => setHint((prev) => (prev.hovered === null ? prev : { ...prev, hovered: null }))}
+          onFocus={(event) => {
+            const next = flowToolHintOf(event.target)
+            if (next === null) return
+            const button = event.target instanceof Element ? event.target.closest('button[data-tip]') : null
+            let visible = true
+            try { visible = button?.matches(':focus-visible') ?? false } catch { visible = true }
+            if (visible) setHint((prev) => (sameHint(prev.focused, next) ? prev : { ...prev, focused: next }))
+          }}
+          onBlur={(event) => {
+            if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return
+            setHint((prev) => (prev.focused === null ? prev : { ...prev, focused: null }))
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') setHint((prev) => (prev.focused === null ? prev : { ...prev, focused: null }))
+          }}
+        >
           <IconButton
             label={recording ? 'Stop recording' : 'Record: click blocks on the canvas, in order, to add steps'}
+            tip={recording ? 'Stop recording' : 'Record steps'}
             pressed={recording}
             onClick={() => (recording ? void stopRecording() : useUi.getState().setRecording(true))}
           >
@@ -219,33 +264,39 @@ function FlowEditor({ flowId, away }: { flowId: string; away: boolean }) {
           </IconButton>
           {!away && (
             <>
-              <IconButton label="Present this scenario" disabled={steps.length === 0} onClick={() => present(flow.id)}>
+              <IconButton label="Present this scenario" tip="Present scenario" disabled={steps.length === 0} onClick={() => present(flow.id)}>
                 <Play size={16} />
               </IconButton>
               {/* The sequence is read from the steps each time the sheet opens, so it cannot disagree with them (spec 12). */}
-              <IconButton label="Show as a sequence" disabled={steps.length === 0} onClick={() => useUi.getState().setSequencing(true)}>
+              <IconButton label="Show as a sequence" tip="Show sequence" disabled={steps.length === 0} onClick={() => useUi.getState().setSequencing(true)}>
                 <Rows3 size={16} />
               </IconButton>
-              <IconButton label="Make a variant: the same steps, then a different ending" onClick={branch}>
+              <IconButton label="Make a variant: the same steps, then a different ending" tip="Make a variant" onClick={branch}>
                 <GitBranch size={16} />
               </IconButton>
-              <IconButton label="Make a copy of this scenario" onClick={() => duplicateFlow(flow.id)}>
+              <IconButton label="Make a copy of this scenario" tip="Duplicate scenario" onClick={() => duplicateFlow(flow.id)}>
                 <CopyPlus size={16} />
               </IconButton>
-              <IconButton label="Delete this scenario. The diagram is not changed." onClick={() => removeFlow(flow.id)}>
+              <IconButton label="Delete this scenario. The diagram is not changed." tip="Delete scenario" onClick={() => removeFlow(flow.id)}>
                 <Trash2 size={16} />
               </IconButton>
-              {/* A visible word separates clipboard context from duplicating a scenario (#1362), reusing #977's CopyAgentContext words mode. */}
-              <CopyAgentContext
-                words="Copy context"
-                gather={async () => {
-                  const current = await currentAgentContext(model)
-                  return current ? current.context.flowAgentContext(model, useDiagram.getState().packs, flow.id, current.above, openId) : null
-                }}
-              />
             </>
           )}
         </span>
+        {!away && (
+          <div className="flows__actions">
+            {/* Visual hint mirrors each icon's short tip in the empty space left of Copy context without obscuring controls. */}
+            <span className="flows__hint" aria-hidden="true">{activeHint}</span>
+            {/* A visible word separates clipboard context from duplicating a scenario (#1362), reusing #977's CopyAgentContext words mode. */}
+            <CopyAgentContext
+              words="Copy context"
+              gather={async () => {
+                const current = await currentAgentContext(model)
+                return current ? current.context.flowAgentContext(model, useDiagram.getState().packs, flow.id, current.above, openId) : null
+              }}
+            />
+          </div>
+        )}
       </div>
 
       {flow.base !== undefined && !base && (

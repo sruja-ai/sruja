@@ -154,7 +154,8 @@ it('distinguishes copying agent context from duplicating a scenario in the toolb
   useDiagram.setState({ model: diagram(answer) })
   const markup = draw()
   const tools = markup.match(/<span class="flows__tools">[\s\S]*?<\/span>/)?.[0] ?? ''
-  const copyButton = tools.match(/<button[^>]*aria-label="Copy context for an agent"[\s\S]*?<\/button>/)?.[0] ?? ''
+  const actions = markup.match(/<div class="flows__actions">[\s\S]*?<\/div>/)?.[0] ?? ''
+  const copyButton = actions.match(/<button[^>]*aria-label="Copy context for an agent"[\s\S]*?<\/button>/)?.[0] ?? ''
   const duplicateButton = tools.match(/<button[^>]*aria-label="Make a copy of this scenario"[\s\S]*?<\/button>/)?.[0] ?? ''
 
   expect(copyButton).toContain('title="Copy context for an agent"')
@@ -162,6 +163,11 @@ it('distinguishes copying agent context from duplicating a scenario in the toolb
   expect(copyButton).toMatch(/>Copy context<\/button>$/)
   expect(duplicateButton).toContain('lucide-copy-plus')
   expect(duplicateButton).not.toContain('lucide-copy"')
+  expect(actions).toContain('<span class="flows__hint" aria-hidden="true"></span>')
+
+  for (const tip of ['Record steps', 'Present scenario', 'Show sequence', 'Make a variant', 'Duplicate scenario', 'Delete scenario']) {
+    expect(tools).toContain(`data-tip="${tip}"`)
+  }
 
   click('Copy context for an agent')
   await vi.waitFor(() => {
