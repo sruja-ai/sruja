@@ -415,9 +415,6 @@ export function cutSelection(): void {
   requestRemoval(nodes, edges, { cutting: true })
 }
 
-/** The moves of one held-down key are one step, closed a moment after the last repeat. */
-let nudging: { selection: string; timer?: ReturnType<typeof setTimeout> } | null = null
-
 function nudge(event: KeyboardEvent, direction: { dx: number; dy: number }): void {
   const diagram = useDiagram.getState()
   const selected = new Set(useUi.getState().selected.nodes)
@@ -431,24 +428,13 @@ function nudge(event: KeyboardEvent, direction: { dx: number; dy: number }): voi
   if (movable.length === 0) return
 
   const step = event.shiftKey ? 10 : 1
-  const selection = movable.map((node) => node.id).join(',')
-  if (nudging?.selection !== selection) {
-    diagram.endGesture()
-    diagram.beginGesture()
-    nudging = { selection }
-  }
-  diagram.gestureMove(
+  diagram.nudgeBlocks(
     movable.map((node) => ({
       id: node.id,
       x: (diagram.model.layout[node.id]?.x ?? 0) + direction.dx * step,
       y: (diagram.model.layout[node.id]?.y ?? 0) + direction.dy * step,
     })),
   )
-  clearTimeout(nudging.timer)
-  nudging.timer = setTimeout(() => {
-    useDiagram.getState().endGesture()
-    nudging = null
-  }, 700)
 }
 
 /** Opens the quick-add box at the pointer, or in the middle of the canvas when the pointer is elsewhere. */
