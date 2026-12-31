@@ -1,12 +1,13 @@
 import { useRef, useState } from 'react'
-import { MAX_RESOURCE_FILE_BYTES } from '../io/fileSize.ts'
 import { mermaidKinds } from '../model/fromMermaid.ts'
 import { useUi } from '../state/ui.ts'
+import { DeploymentPicker } from './DeploymentPicker.tsx'
 import { DescribePreview } from './DescribePreview.tsx'
 import { Dialog } from './Dialog.tsx'
 import { withKindAt } from './describeKinds.ts'
 import { IMPORT_HINTS, IMPORT_TABS, IMPORTED_SYSTEM, importDestination, openDiagramFile, submitImported, type ImportSource } from './importSheet.ts'
 import { SheetTabs } from './SheetTabs.tsx'
+import { useDeploymentFile } from './useDeploymentFile.ts'
 
 /*
  * A system that exists already, brought in from the first screen: a Sruja diagram file, a flowchart in Mermaid's
@@ -38,34 +39,33 @@ type Trouble = { message: string; detail?: string }
 
 function ImportForm() {
   const [source, setSource] = useState<ImportSource>('file')
-  const [name, setName] = useState(IMPORTED_SYSTEM)
-  // Whether the person wrote the name themselves: then a file chosen after it does not name the system over it.
-  const [nameGiven, setNameGiven] = useState(false)
+  const deployment = useDeploymentFile()
+  const [customName, setCustomName] = useState<string>()
+  const name = customName ?? (source === 'deployed' ? deployment.suggestedName : undefined) ?? IMPORTED_SYSTEM
   const [mermaid, setMermaid] = useState('')
-  const [deployedText, setDeployedText] = useState('')
-  const [deployedFile, setDeployedFile] = useState('')
   const [diagramRefused, setDiagramRefused] = useState(false)
   const [overrides, setOverrides] = useState<string[]>([])
   const [checking, setChecking] = useState(false)
   const [working, setWorking] = useState(false)
-  const [trouble, setTrouble] = useState<Trouble | null>(null)
+  const [formError, setFormError] = useState<Trouble | null>(null)
   const [previewFirst, setPreviewFirst] = useState(false)
   const [draft, setDraft] = useState<{ file: File; lines: string[] } | null>(null)
   const diagramInput = useRef<HTMLInputElement>(null)
-  const deployedInput = useRef<HTMLInputElement>(null)
 
+  const trouble = deployment.error ?? formError
   const lines = source === 'mermaid' ? mermaidKinds(mermaid) : []
-  const text = source === 'mermaid' ? mermaid : deployedText
+  const text = source === 'mermaid' ? mermaid : deployment.text
 
   // The kinds were shown for the words as they were; the words have changed, so they are asked for again.
   const forget = () => {
     setChecking(false)
     setOverrides([])
-    setTrouble(null)
+    setFormError(null)
   }
 
   const take = (next: ImportSource) => {
     setDraft(null)
+    if (next !== 'deployed') deployment.leave()
     setSource(next)
     forget()
   }
@@ -77,7 +77,7 @@ function ImportForm() {
   const chooseDiagram = async (file: File, preview = false) => {
     if (working) return
     setWorking(true)
-    setTrouble(null)
+    setFormError(null)
     setDraft(null)
     const opened = await openDiagramFile(file, preview ? (lines) => setDraft({ file, lines }) : undefined)
     if (preview && !opened.opened && !opened.refusal) {
@@ -88,26 +88,9 @@ function ImportForm() {
     // Not opened with nothing to say here: the store has said why over the page, which the sheet closes to show.
     if (opened.opened || opened.refusal === null) close()
     else {
-      setTrouble(opened.refusal)
+      setFormError(opened.refusal)
       setDiagramRefused(!preview)
     }
-  }
-
-  const chooseDeployed = (file: File) => {
-    if (file.size > MAX_RESOURCE_FILE_BYTES) {
-      setTrouble({ message: `"${file.name}" is larger than 5 MiB.`, detail: 'Open a smaller file.' })
-      return
-    }
-    void file.text().then(
-      (content) => {
-        setDeployedFile(file.name)
-        setDeployedText(content)
-        setTrouble(null)
-        // Named after the file, as a diagram file is. A file chosen to replace one that could not be read names it too.
-        if (!nameGiven) setName(file.name.replace(/\.[^.]+$/, ''))
-      },
-      () => setTrouble({ message: `"${file.name}" could not be read in this browser.` }),
-    )
   }
 
   // The first press shows the kinds guessed from a flowchart; the next draws what was confirmed.
@@ -121,9 +104,9 @@ function ImportForm() {
     setWorking(true)
     try {
       // Not opened with nothing to say here: the store has said why over the page, which the sheet closes to show.
-      if (!(await submitImported(from, text, deployedFile, overrides, name))) close()
+      if (!(await submitImported(from, text, deployment.file, overrides, name))) close()
     } catch (caught) {
-      setTrouble({ message: caught instanceof Error ? caught.message : String(caught) })
+      setFormError({ message: caught instanceof Error ? caught.message : String(caught) })
     } finally {
       setWorking(false)
     }
@@ -148,10 +131,7 @@ function ImportForm() {
                 id="import-name"
                 className="text-input"
                 value={name}
-                onChange={(event) => {
-                  setName(event.target.value)
-                  setNameGiven(true)
-                }}
+                onChange={event => setCustomName(event.target.value)}
               />
             </div>
           )}
@@ -170,24 +150,7 @@ function ImportForm() {
               }}
             />
           ) : source === 'deployed' ? (
-            <>
-              <input
-                ref={deployedInput}
-                id="import-deployed-file"
-                type="file"
-                accept=".yml,.yaml,.json"
-                hidden
-                onChange={(event) => {
-                  const file = event.target.files?.[0]
-                  // Cleared, so the same file chosen again is a change the box can tell of.
-                  event.target.value = ''
-                  if (file) chooseDeployed(file)
-                }}
-              />
-              <button type="button" className="button" onClick={() => deployedInput.current?.click()}>
-                {deployedFile ? `Chosen: ${deployedFile} (change…)` : 'Choose deployed file…'}
-              </button>
-            </>
+            <DeploymentPicker id="import-deployed-file" selection={deployment} clearError={() => setFormError(null)} />
           ) : (
             <>
               <input
