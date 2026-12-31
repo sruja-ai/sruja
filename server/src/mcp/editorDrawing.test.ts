@@ -22,17 +22,19 @@ it('discovers only the pinned skill and a preview-only drawing tool', () => {
 })
 
 it('rejects mixed content, broken graphs, overlong payloads and private fields at the tool boundary', () => {
+  const scoped = { scope: 'product', subject: 'checkout', ...graph }
   const call = (args: string, content?: string) => drawingResult({ choices: [{ finish_reason: 'tool_calls', message: {
     content, tool_calls: [{ type: 'function', function: { name: 'draw_diagram', arguments: args } }],
-  } }] }, 'unused')
-  expect(call(JSON.stringify(graph))).toBe(JSON.stringify(graph))
-  expect(call(JSON.stringify(graph), 'Here is unrelated text')).toBeUndefined()
+  } }] }, 'unused', 'Draw our checkout', false)
+  expect(call(JSON.stringify(graph))).toBeUndefined()
+  expect(call(JSON.stringify(scoped))).toBe(JSON.stringify(graph))
+  expect(call(JSON.stringify(scoped), 'Here is unrelated text')).toBeUndefined()
   expect(call('{')).toBeUndefined()
-  expect(call(' '.repeat(32000) + JSON.stringify(graph))).toBeUndefined()
+  expect(call(' '.repeat(32000) + JSON.stringify(scoped))).toBeUndefined()
   for (const patch of [
     { title: 'unused' }, { connections: [] }, { title: 'Bad\nlabel' }, { title: 'x'.repeat(81) },
     { blocks: Array.from({ length: 17 }, (_, i) => ({ id: 'a' + i, name: 'Service', type: 'service' })) },
     { checks: [{ question: 'Why?', why: 'Read https://example.org', blockType: 'queue' }] },
     { connections: [{ ...graph.connections[0], source: 'private' }] },
-  ]) expect(call(JSON.stringify({ ...graph, ...patch }))).toBeUndefined()
+  ]) expect(call(JSON.stringify({ ...scoped, ...patch }))).toBeUndefined()
 })

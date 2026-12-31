@@ -97,7 +97,7 @@ async function complete({ id, key, model }: Provider, { question, context, inten
   const result = await readToLimit(response, 192_000)
   if (!result.ok) return
   const data = JSON.parse(new TextDecoder().decode(result.bytes))
-  if (agent) return drawingResult(data, key) ?? null
+  if (agent) return drawingResult(data, key, question, !!context) ?? null
   const answer: unknown = anthropic
     ? data.stop_reason === 'end_turn' && data.content?.find((part: { type: string }) => part.type === 'text')?.text
     : data.choices?.[0]?.finish_reason === 'stop' && data.choices[0].message?.content

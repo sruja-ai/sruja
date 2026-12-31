@@ -15,7 +15,7 @@ import './drawing.css'
 type Turn = { message: string; draft: HostedDraft }
 
 function notice(error: unknown) {
-  if (error instanceof Error && error.message === 'drawing_only') return 'Sruja can only draw or revise software architecture. Describe the components and how they connect.'
+  if (error instanceof Error && error.message === 'drawing_only') return 'I can only draw or revise software architecture. Describe your system or a change to the diagram.'
   if (error instanceof Error && error.message === 'unsupported') return 'Use a short system description without code, links, credentials or personal data.'
   if (error instanceof Error && error.message === 'quota') return 'The AI limit has been reached. Try later or continue in the editor.'
   if (error instanceof Error && error.message === 'invalid') return 'The assistant couldn’t draw this diagram. Try describing a smaller system.'
@@ -145,7 +145,7 @@ function Conversation() {
     <div className="drawing-history">
       {!previous && !sample && <div className="drawing-welcome">
         <h2>What are you building?</h2>
-        <p>{site === '' ? 'Explore how an order becomes an email receipt and where retries can go wrong.' : 'Describe your system to draft a diagram and find a risk to check.'}</p>
+        <p>{site === '' ? 'Explore how an order becomes an email receipt and where retries can go wrong.' : 'Describe your product, software system or workflow. Sruja will draw it.'}</p>
         <button type="button" className="drawing-example" disabled={pending} onClick={() => setSample(true)}>
           <span aria-hidden="true">
             <span><ShoppingBag size={18} />Orders</span><ArrowRight size={16} />
@@ -155,7 +155,7 @@ function Conversation() {
           Preview a sample
         </button>
         {site && !message && <button type="button" className="drawing-link" onClick={() => {
-          setMessage('Draw a store, orders API and Stripe. Check payment retries.')
+          setMessage('We run an online store. Draw how an order goes through checkout and payment.')
           field.current?.focus()
         }}>Try a store prompt</button>}
       </div>}
@@ -183,7 +183,7 @@ function Conversation() {
           <textarea ref={field} id="draw-message" aria-label={previous ? 'What would you change?' : 'What should we draw?'}
             autoComplete="off" maxLength={2000} rows={2} disabled={pending}
             value={message} onChange={event => setMessage(event.target.value)}
-            placeholder={previous ? 'What would you change?' : 'Describe your system…'} />
+            placeholder={previous ? 'What would you change?' : 'We help clinics book appointments. Draw the booking flow.'} />
           {site === '' ? <>
             <div className="drawing-send">
               <small role="status">Chat offline · Nothing is sent</small>
