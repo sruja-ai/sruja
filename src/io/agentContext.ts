@@ -2,7 +2,7 @@ import { resolveAbout, safeHref, type AboutValue } from '../model/about.ts'
 import { needsConfirmation } from '../model/evidence.ts'
 import { flowsOf, stepsOf } from '../model/flows.ts'
 import { responsibilitiesOf } from '../model/responsibilities.ts'
-import type { EvidenceOrigin, Model, ModelEdge, ModelNode, Responsibility } from '../model/types.ts'
+import type { EvidenceOrigin, Model, ModelEdge, ModelNode, Responsibility, Step } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { typeLabel } from '../packs/resolve.ts'
 import { runRules, type Question } from '../rules/engine.ts'
@@ -165,7 +165,7 @@ const RULE_LIMIT = 10
 const DECISION_LIMIT = 5
 const STEP_LIMIT = 30
 const TARGET_LIMIT = 3
-const INVOLVED_LIMIT = 10
+const INVOLVED_LIMIT = 20
 const UNKNOWN_LIMIT = 8
 
 const nameIn = (model: Model) => (id: string) => model.nodes.find((one) => one.id === id)?.name ?? id
@@ -246,47 +246,52 @@ export function blockAgentContext(model: Model, packs: readonly PackManifest[], 
   return contextText(lines)
 }
 
-/** The context for an agent about one scenario: its steps in order with the joins they travel, the
-    blocks it touches with their owners, the decisions about them and what stands on a guess. Null
+/** Returns the steps in reading order, each followed by the steps that play at the same time, at any depth. */
+function withParallelSteps(steps: readonly Step[], parallel = false): { step: Step; parallel: boolean }[] {
+  return steps.flatMap((step) => [{ step, parallel }, ...withParallelSteps(step.parallel ?? [], true)])
+}
+
+/** The context for an agent about one scenario: its steps in order with the joins they travel and
+    the steps that play at the same time, the blocks it touches with their owners, the decisions about them and what stands on a guess. Null
     when the drawing holds no such scenario. */
 export function flowAgentContext(model: Model, packs: readonly PackManifest[], flowId: string, above: readonly DiagramAbove[] = [], diagramId?: string): string | null {
   const flow = flowsOf(model).find((one) => one.id === flowId)
   if (!flow) return null
   const nameOf = nameIn(model)
   const lines: string[] = [`Scenario: ${flow.name}`]
-  const steps = stepsOf(model, flow)
-  const isRemote = (step: { diagram?: string }) => step.diagram !== undefined && step.diagram !== diagramId
-  const stepLines = steps.slice(0, STEP_LIMIT).map((step) => {
-    if (isRemote(step)) return `${step.type}: ${step.caption} (another diagram)`
-    const edge = step.edge === undefined ? undefined : model.edges.find((one) => one.id === step.edge)
-    const travels = edge === undefined ? '' : ` — ${nameOf(edge.from)} -> ${nameOf(edge.to)}${edge.label === undefined ? '' : ` (${edge.label})`}`
-    return `${step.type}: ${step.caption}${travels}`
+  const steps = withParallelSteps(stepsOf(model, flow))
+  const isRemote = (step: Step) => step.diagram !== undefined && step.diagram !== diagramId
+  // The IDs of a step in another diagram may also exist here, so they are never looked up.
+  const edgeOf = (step: Step) => (step.edge === undefined || isRemote(step) ? undefined : model.edges.find((one) => one.id === step.edge))
+  const stepLines = steps.slice(0, STEP_LIMIT).map(({ step, parallel }) => {
+    const said = `${parallel ? 'at the same time as the step above, ' : ''}${step.type}: ${step.caption}`
+    if (isRemote(step)) return `${said} (another diagram)`
+    const edge = edgeOf(step)
+    return edge === undefined ? said : `${said} — ${nameOf(edge.from)} -> ${nameOf(edge.to)}${edge.label === undefined ? '' : ` (${edge.label})`}`
   })
   if (steps.length > STEP_LIMIT) stepLines.push(`…and ${steps.length - STEP_LIMIT} more steps.`)
   section(lines, 'Steps in order', stepLines)
-  const involved: string[] = []
-  const travels: ModelEdge[] = []
-  if (steps.some(isRemote)) {
+  if (steps.some(({ step }) => isRemote(step))) {
     lines.push('Only step captions are included for other diagrams. Ask for their context and decisions separately.')
   }
-  for (const step of steps) {
+  const touchedBlocks = new Set<string>()
+  const travels = new Set<ModelEdge>()
+  for (const { step } of steps) {
     if (isRemote(step)) continue
-    const edge = step.edge === undefined ? undefined : model.edges.find((one) => one.id === step.edge)
-    if (edge) travels.push(edge)
-    for (const at of [...(step.nodes ?? []), ...(step.failedNodes ?? [])]) {
-      if (model.nodes.some((one) => one.id === at) && !involved.includes(at) && involved.length < INVOLVED_LIMIT) involved.push(at)
-    }
-    for (const end of edge === undefined ? [] : [edge.from, edge.to]) {
-      if (!involved.includes(end) && involved.length < INVOLVED_LIMIT) involved.push(end)
-    }
+    const edge = edgeOf(step)
+    if (edge) travels.add(edge)
+    for (const id of [...(step.nodes ?? []), ...(step.failedNodes ?? []), ...(edge ? [edge.from, edge.to] : [])]) touchedBlocks.add(id)
   }
-  const blocks = involved.map((id) => {
+  // Only the list of blocks is cut to its limit. Rules, decisions and unknowns are read for every block.
+  const involved = [...touchedBlocks].filter((id) => model.nodes.some((one) => one.id === id))
+  const blocks = involved.slice(0, INVOLVED_LIMIT).map((id) => {
     const node = model.nodes.find((one) => one.id === id)!
     const owner = ownerOfBlock(model, id)?.value
     return `${node.name} (${typeLabel(packs, node.type)}) — Owner: ${owner ?? 'not recorded'}`
   })
+  if (involved.length > INVOLVED_LIMIT) blocks.push(`…and ${involved.length - INVOLVED_LIMIT} more blocks.`)
   section(lines, 'Blocks it touches', blocks)
-  const touched = new Set([...involved, ...travels.map(edge => edge.id)])
+  const touched = new Set([...involved, ...[...travels].map(edge => edge.id)])
   const applicable = runRules(model, packs, { includeDismissed: true }).filter(rule => touched.has(rule.targetId))
   section(lines, 'Rules that apply', applicable.slice(0, RULE_LIMIT).map(ruleWords))
   if (applicable.length > RULE_LIMIT) lines.push(`- …and ${applicable.length - RULE_LIMIT} more rules.`)
