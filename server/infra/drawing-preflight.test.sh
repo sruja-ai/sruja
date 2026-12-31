@@ -40,9 +40,16 @@ chmod +x "$sandbox/gcloud"
 
 write_run() {
   local sa="$1" max_scale="$2" policy="$3" model="$4" test_start="$5" openai_binding="$6"
-  python3 - "$sandbox/run.json" "$sa" "$max_scale" "$policy" "$model" "$test_start" "$openai_binding" <<'PY'
+  local traffic_json="${7:-}"
+  if [[ -z "$traffic_json" ]]; then
+    traffic_json='[{"latestRevision":true,"percent":100}]'
+  fi
+  local anthropic_binding="${8:-}"
+  local latest_created="${9:-rev-2}"
+  local latest_ready="${10:-rev-2}"
+  python3 - "$sandbox/run.json" "$sa" "$max_scale" "$policy" "$model" "$test_start" "$openai_binding" "$traffic_json" "$anthropic_binding" "$latest_created" "$latest_ready" <<'PY'
 import json, sys
-path, sa, max_scale, policy, model, test_start, openai_binding = sys.argv[1:]
+path, sa, max_scale, policy, model, test_start, openai_binding, traffic_json, anthropic_binding, latest_created, latest_ready = sys.argv[1:]
 env = [
     {'name': 'APP_ORIGIN', 'value': 'https://app.example.org'},
     {'name': 'TURNSTILE_HOSTNAME', 'value': 'app.example.org'},
@@ -63,11 +70,21 @@ if openai_binding == 'secret':
     env.append({'name': 'ASSISTANT_OPENAI_KEY', 'valueFrom': {'secretKeyRef': {'name': 'oa-secret-raw'}}})
 elif openai_binding == 'plain':
     env.append({'name': 'ASSISTANT_OPENAI_KEY', 'value': 'sk-must-never-print'})
+if anthropic_binding == 'plain':
+    env.append({'name': 'ASSISTANT_ANTHROPIC_KEY', 'value': 'sk-must-never-print'})
+status = {}
+if latest_created:
+    status['latestCreatedRevisionName'] = latest_created
+if latest_ready:
+    status['latestReadyRevisionName'] = latest_ready
+if traffic_json != '__MISSING__':
+    status['traffic'] = json.loads(traffic_json)
 json.dump({
     'spec': {'template': {
         'metadata': {'annotations': {'autoscaling.knative.dev/maxScale': max_scale}},
         'spec': {'serviceAccountName': sa, 'containers': [{'env': env}]},
-    }}
+    }},
+    'status': status,
 }, open(path, 'w'))
 PY
 }
@@ -312,5 +329,49 @@ DEPLOYER="$ACCOUNT" run_expect_code 'same principal' 1 'FAIL principals:' >/dev/
 touch "$sandbox/deny_run"
 run_expect_code 'cloud run denied' 1 'FAIL cloud_run:' >/dev/null
 rm "$sandbox/deny_run"
+
+# 10. Regression: older revision serving 100% traffic, split traffic, missing status.traffic, or unready latest must WARN (exit 2).
+set_healthy_deps
+write_run 'runtime-acct@secret-project-123.iam.gserviceaccount.com' 5 'drawing-only' 'model-id-secret-value' '' 'secret' '[{"revisionName":"rev-1","percent":100}]'
+out="$(run_expect_code 'old revision 100%' 2 'WARN traffic_revisions:')"
+[[ "$out" != *"PASS traffic_revisions"* ]]
+
+write_run 'runtime-acct@secret-project-123.iam.gserviceaccount.com' 5 'drawing-only' 'model-id-secret-value' '' 'secret' '[{"latestRevision":true,"percent":50},{"revisionName":"rev-1","percent":50}]'
+out="$(run_expect_code 'split traffic' 2 'WARN traffic_revisions:')"
+[[ "$out" != *"PASS traffic_revisions"* ]]
+
+write_run 'runtime-acct@secret-project-123.iam.gserviceaccount.com' 5 'drawing-only' 'model-id-secret-value' '' 'secret' '__MISSING__'
+out="$(run_expect_code 'missing traffic status' 2 'WARN traffic_revisions:')"
+[[ "$out" != *"PASS traffic_revisions"* ]]
+
+write_run 'runtime-acct@secret-project-123.iam.gserviceaccount.com' 5 'drawing-only' 'model-id-secret-value' '' 'secret' '[{"latestRevision":true,"percent":100}]' '' 'rev-3' 'rev-2'
+out="$(run_expect_code 'latest created not ready' 2 'WARN traffic_revisions:')"
+[[ "$out" != *"PASS traffic_revisions"* ]]
+
+# 11. Regression: plaintext provider keys FAIL even when drawing is disabled.
+set_healthy_deps
+write_run 'runtime-acct@secret-project-123.iam.gserviceaccount.com' 5 '' '' '' 'plain'
+run_expect_code 'plaintext openai key while disabled' 1 'FAIL secret_binding\.ASSISTANT_OPENAI_KEY:' >/dev/null
+
+write_run 'runtime-acct@secret-project-123.iam.gserviceaccount.com' 5 '' '' '' '' '[{"latestRevision":true,"percent":100}]' 'plain'
+run_expect_code 'plaintext anthropic key while disabled' 1 'FAIL secret_binding\.ASSISTANT_ANTHROPIC_KEY:' >/dev/null
+
+# 12. Regression: runtime secretmanager.admin-only or excessive role alongside secretAccessor must FAIL.
+set_healthy_deps
+write_run 'runtime-acct@secret-project-123.iam.gserviceaccount.com' 5 'drawing-only' 'model-id-secret-value' '' 'secret'
+cat > "$sandbox/iam.json" <<'JSON'
+{"bindings":[{"role":"roles/secretmanager.admin","members":["serviceAccount:runtime-acct@secret-project-123.iam.gserviceaccount.com"]}]}
+JSON
+out="$(run_expect_code 'admin-only runtime binding' 1 'FAIL secret_iam\.ASSISTANT_OPENAI_KEY:.*excessive')"
+[[ "$out" != *"PASS secret_iam"* ]]
+
+cat > "$sandbox/iam.json" <<'JSON'
+{"bindings":[
+  {"role":"roles/secretmanager.secretAccessor","members":["serviceAccount:runtime-acct@secret-project-123.iam.gserviceaccount.com"]},
+  {"role":"roles/secretmanager.admin","members":["serviceAccount:runtime-acct@secret-project-123.iam.gserviceaccount.com"]}
+]}
+JSON
+out="$(run_expect_code 'accessor plus admin runtime binding' 1 'FAIL secret_iam\.ASSISTANT_OPENAI_KEY:.*excessive')"
+[[ "$out" != *"PASS secret_iam"* ]]
 
 echo "Drawing preflight checks passed"

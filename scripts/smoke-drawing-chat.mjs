@@ -331,6 +331,18 @@ try {
     assert.equal(afterSwitch.bobKept, true)
     assert.equal(afterSwitch.guestKept, true)
 
+    // Blocked storage removal while panel is closed must still toast immediately via the root listener.
+    expectGuest = true
+    await page.evaluate(() => {
+      sessionStorage.setItem('sruja.drawing.v1.' + JSON.stringify(['blocked', 'bob sruja.ai']), JSON.stringify({ message: 'Blocked', turns: [], undone: [] }))
+      const origRemove = sessionStorage.removeItem.bind(sessionStorage)
+      window.__origRemove = origRemove
+      sessionStorage.removeItem = () => { throw new Error('blocked') }
+      window.mockAuthEvent(null)
+    })
+    await page.getByText('Could not clear chat storage. Close this tab to finish.').waitFor()
+    assert.equal(await panel.count(), 0)
+
     assert.deepEqual(unexpected, [])
     await page.close()
   }

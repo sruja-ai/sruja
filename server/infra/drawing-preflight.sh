@@ -92,6 +92,28 @@ lines = []
 def emit(level, check, detail):
     lines.append(f'{level}|{check}|{detail}')
 
+status = data.get('status') or {}
+traffic = status.get('traffic')
+latest_created = str(status.get('latestCreatedRevisionName', '') or '').strip()
+latest_ready = str(status.get('latestReadyRevisionName', '') or '').strip()
+if not isinstance(traffic, list) or not traffic:
+    emit('WARN', 'traffic_revisions', 'status.traffic missing; cannot confirm which revision serves traffic (verify all serving revisions manually)')
+else:
+    serving = [t for t in traffic if isinstance(t, dict) and isinstance(t.get('percent'), int) and not isinstance(t.get('percent'), bool) and t.get('percent', 0) > 0]
+    total_pct = sum(t.get('percent', 0) for t in serving)
+    non_latest = [
+        t for t in serving
+        if not t.get('latestRevision') and not (latest_ready and t.get('revisionName') == latest_ready)
+    ]
+    if total_pct != 100:
+        emit('WARN', 'traffic_revisions', f'serving traffic totals {total_pct}%, not 100%; verify all serving revisions manually')
+    elif non_latest:
+        emit('WARN', 'traffic_revisions', 'older or pinned revision serves traffic; latest template checks do not cover all serving revisions')
+    elif latest_created and latest_ready and latest_created != latest_ready:
+        emit('WARN', 'traffic_revisions', 'latest created revision is not the latest ready revision; verify serving revision config manually')
+    else:
+        emit('PASS', 'traffic_revisions', '100% of traffic routes to the latest ready revision')
+
 if not sa:
     emit('WARN', 'service_account', 'Cloud Run serviceAccountName missing; default runtime principal must be verified manually')
 elif sa == deployer_expected:
@@ -208,8 +230,9 @@ else:
             emit('FAIL', 'test_window', 'invalid calendar date')
 
 required_secrets = ['TURNSTILE_SECRET_KEY', 'LIMIT_HASH_KEY']
-if drawing_enabled or (policy_unverified and ('ASSISTANT_OPENAI_KEY' in secret_refs or 'ASSISTANT_OPENAI_KEY' in envs)):
-    required_secrets.append('ASSISTANT_OPENAI_KEY')
+for key_name in ('ASSISTANT_OPENAI_KEY', 'ASSISTANT_ANTHROPIC_KEY'):
+    if (key_name == 'ASSISTANT_OPENAI_KEY' and drawing_enabled) or key_name in envs or key_name in secret_refs or key_name in value_from_vars:
+        required_secrets.append(key_name)
 
 bound_for_iam = []
 for env_name in required_secrets:
@@ -262,14 +285,15 @@ deployer = f"serviceAccount:{os.environ['PREFLIGHT_DEPLOYER']}@{project}.iam.gse
 with open(payload_path, encoding='utf-8') as f:
     data = json.load(f)
 
-privileged_roles = {
-    'roles/secretmanager.secretAccessor',
+required_role = 'roles/secretmanager.secretAccessor'
+excessive_roles = {
     'roles/secretmanager.admin',
     'roles/owner',
     'roles/editor',
 }
 uncond_accessors = set()
 cond_accessors = set()
+all_excessive = set()
 custom_role_present = False
 for binding in data.get('bindings', []) or []:
     role = str(binding.get('role', '') or '')
@@ -277,28 +301,32 @@ for binding in data.get('bindings', []) or []:
     has_condition = bool(binding.get('condition'))
     if role.startswith('projects/') or role.startswith('organizations/'):
         custom_role_present = True
-    if role in privileged_roles:
+    if role == required_role:
         if has_condition:
             cond_accessors.update(members)
         else:
             uncond_accessors.update(members)
+    elif role in excessive_roles:
+        all_excessive.update(members)
 
-all_accessors = uncond_accessors | cond_accessors
-if 'allUsers' in all_accessors or 'allAuthenticatedUsers' in all_accessors:
+all_privileged = uncond_accessors | cond_accessors | all_excessive
+if 'allUsers' in all_privileged or 'allAuthenticatedUsers' in all_privileged:
     print(f'FAIL|secret_iam.{env_name}|direct secret-level binding grants public access')
-elif deployer in all_accessors:
+elif deployer in all_privileged:
     print(f'FAIL|secret_iam.{env_name}|direct secret-level binding grants deployer privileged access')
 elif not runtime:
     print(f'WARN|secret_iam.{env_name}|actual Cloud Run serviceAccountName missing; cannot match direct binding')
+elif runtime in all_excessive:
+    print(f'FAIL|secret_iam.{env_name}|direct secret-level binding grants runtime an excessive privileged role (require only roles/secretmanager.secretAccessor)')
 elif runtime not in uncond_accessors:
     if runtime in cond_accessors:
         print(f'FAIL|secret_iam.{env_name}|no direct unconditional runtime secretAccessor binding (only conditional binding present; verify effective IAM manually)')
     else:
         print(f'FAIL|secret_iam.{env_name}|no direct unconditional runtime secretAccessor binding found (verify effective IAM manually)')
 elif custom_role_present:
-    print(f'WARN|secret_iam.{env_name}|direct unconditional runtime binding found, but custom role binding present (verify effective IAM manually)')
+    print(f'WARN|secret_iam.{env_name}|direct unconditional runtime secretAccessor binding found, but custom role binding present (verify effective IAM manually)')
 else:
-    print(f'PASS|secret_iam.{env_name}|direct unconditional secret-level binding grants runtime access; no direct deployer or public binding found')
+    print(f'PASS|secret_iam.{env_name}|direct unconditional secret-level roles/secretmanager.secretAccessor binding grants runtime access; no direct excessive, deployer or public binding found')
 PY
 )"
   IFS='|' read -r level check detail <<< "$iam_status"

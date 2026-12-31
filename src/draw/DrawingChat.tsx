@@ -1,7 +1,7 @@
 import { ArrowRight, ArrowUp, ListOrdered, Mail, Minus, ShoppingBag, ShieldCheck, Undo2, Redo2 } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { chatKey, chatWriter, restoreChat, type Turn } from './chatSession.ts'
-import { rememberPanel, takeDrawingClearIncomplete } from '../io/drawingResume.ts'
+import { rememberPanel } from '../io/drawingResume.ts'
 import { useUi } from '../state/ui.ts'
 import { useNarrowWindow } from '../state/layout.ts'
 import { useDiagrams } from '../state/diagrams.ts'
@@ -44,11 +44,6 @@ export function DrawingChat({ visible }: { visible: boolean }) {
   const ready = !!user || account.state === 'signed-out' || !firebaseAuth().available
   const storageKey = ready ? chatKey(id, ownerOf(user)) : undefined
   const writer = useMemo(() => storageKey ? chatWriter(storageKey) : undefined, [storageKey])
-  useEffect(() => {
-    if (takeDrawingClearIncomplete()) {
-      useUi.getState().toast('info', 'Could not clear chat storage. Close this tab to finish.')
-    }
-  }, [storageKey])
   useEffect(() => {
     if (panelState !== 'closed') rememberPanel(id, panelState)
   }, [id, panelState])

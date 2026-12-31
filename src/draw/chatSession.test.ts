@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { example } from '../mcp/example.ts'
 import { refusePageStorage } from '../testing/pageStorage.ts'
 import { chatKey, chatWriter, restoreChat, saveChat } from './chatSession.ts'
-import { clearDrawingChats, noteDrawingAccount, ownerOfChatKey, rememberPanel, resumePanel, takeDrawingClearIncomplete } from '../io/drawingResume.ts'
+import { clearDrawingChats, noteDrawingAccount, onDrawingClearIncomplete, ownerOfChatKey, rememberPanel, resumePanel, takeDrawingClearIncomplete } from '../io/drawingResume.ts'
 
 const key = chatKey('orders', 'alice')
 const turn = { message: 'Draw receipts', draft: example }
@@ -158,6 +158,25 @@ it('reports clearing failure when storage throws during removal', () => {
   noteDrawingAccount(null)
   expect(takeDrawingClearIncomplete()).toBe(true)
   expect(takeDrawingClearIncomplete()).toBe(false)
+})
+
+it('notifies subscribers immediately and replays pending incomplete cleanup notices', () => {
+  const aliceA = chatKey('orders', 'alice example.org')
+  saveChat(aliceA, saved)
+  sessionStorage.removeItem = () => { throw new Error('blocked') }
+
+  // Pending notice queued before a listener subscribes is replayed once on subscribe.
+  noteDrawingAccount('alice example.org')
+  noteDrawingAccount(null)
+  const replayed = vi.fn()
+  const stop = onDrawingClearIncomplete(replayed)
+  expect(replayed).toHaveBeenCalledOnce()
+
+  // Live notice fires immediately while subscribed even when DrawingChat is unmounted.
+  noteDrawingAccount('alice example.org')
+  noteDrawingAccount(null)
+  expect(replayed).toHaveBeenCalledTimes(2)
+  stop()
 })
 
 it('preserves a tracked writer across release and normal diagram switch flush', () => {

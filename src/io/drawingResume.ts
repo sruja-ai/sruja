@@ -8,8 +8,10 @@ export type Panel = 'visible' | 'minimized'
 
 type StoredKeys = StorageLike & Partial<Pick<Storage, 'length' | 'key'>>
 type RegisteredWriter = { owner: string; end: () => boolean }
+type ClearIncompleteListener = () => void
 
 const activeWriters = new Set<RegisteredWriter>()
+const clearIncompleteListeners = new Set<ClearIncompleteListener>()
 let activeOwner: string | null = ownerOf(firebaseAuth().current())
 let clearIncomplete = false
 
@@ -81,7 +83,25 @@ export function noteDrawingAccount(next: string | null): void {
     if (!writer.end()) ok = false
   }
   if (!clearDrawingChats(departing)) ok = false
-  if (!ok) clearIncomplete = true
+  if (!ok) {
+    if (clearIncompleteListeners.size > 0) {
+      for (const listen of [...clearIncompleteListeners]) listen()
+    } else {
+      clearIncomplete = true
+    }
+  }
+}
+
+/** Subscribes to incomplete departing-account cleanup notifications and replays any pending one immediately. */
+export function onDrawingClearIncomplete(listen: ClearIncompleteListener): () => void {
+  clearIncompleteListeners.add(listen)
+  if (clearIncomplete) {
+    clearIncomplete = false
+    listen()
+  }
+  return () => {
+    clearIncompleteListeners.delete(listen)
+  }
 }
 
 /** Returns whether a departing account's chat storage could not be cleared, and resets the flag. */
