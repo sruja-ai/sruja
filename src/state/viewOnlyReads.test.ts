@@ -62,6 +62,8 @@ describe('the viewOnly read checker', () => {
     expect(viewOnlyReadLines(source, 'x.ts')).toEqual([9, 10, 11, 12, 13, 14, 15, 16, 17])
   })
   // narrowed and enabled in Task 3; widened in Task 4
+  // Parses every source file with Babel: under 0.5 s alone, but 5.4 s beside the whole suite on a shared CI runner, so the
+  // default 5 s is not enough.
   it('no file outside the allowlist reads viewOnly directly', async () => {
     const paths = await sources(['src', 'cli/src'])
     expect(paths).toContain('src/state/uiCanvas.ts') // a known allowlisted file: the roots matched something, so an empty result below is a real pass
@@ -71,5 +73,5 @@ describe('the viewOnly read checker', () => {
       if (viewOnlyReadLines(texts[path] ?? '', path).length) offenders.push(path)
     }
     expect(offenders).toEqual([])
-  })
+  }, 30_000)
 })
