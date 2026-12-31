@@ -27,7 +27,7 @@
             "type": "client",
             "name": "Web app",
             "props": {},
-            "notes": "Draw, check risks and keep a local copy. The browser encrypts a snapshot before sharing it with anyone who has the link.",
+            "notes": "Draw, check risks and keep a local copy. Tab session storage keeps six drawing turns and unsent text per diagram and account. Reload never resubmits. End chat removes the current conversation. The browser encrypts a snapshot before sharing it with anyone who has the link.",
             "opens": "browser",
             "evidence": {
               "": {
