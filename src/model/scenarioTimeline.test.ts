@@ -230,15 +230,6 @@ describe('the timeline of a flow', () => {
     expect(timeline.totalMs).toBe(9000)
   })
 
-  it('caps the clip at the cap when no step fits, the final hold alone not withstanding', () => {
-    // A 500 ms cap with a 3000 ms step and a 1000 ms hold: no step fits, so the clip is the hold capped at 500.
-    const timeline = timelineOf(m(), 'home', fiveFlow, { floorMs: 3000, maxMs: 500, finalHoldMs: 1000 })
-
-    expect(timeline.steps).toEqual([])
-    expect(timeline.trimmed).toEqual({ kept: 0, total: 5 })
-    expect(timeline.totalMs).toBe(500)
-  })
-
   it('holds an empty flow for the final hold alone', () => {
     const empty: Flow = { id: 'empty', name: 'Nothing yet', steps: [] }
     const timeline = timelineOf({ ...m(), flows: [empty] }, 'home', empty, { floorMs: 3000, maxMs: 10000, finalHoldMs: 1000 })
@@ -246,6 +237,15 @@ describe('the timeline of a flow', () => {
     expect(timeline.steps).toEqual([])
     expect(timeline.totalMs).toBe(1000)
     expect(timeline.trimmed).toBeNull()
+  })
+
+  it('caps the clip at the cap when no step fits, the final hold alone not withstanding', () => {
+    // A 500 ms cap with a 3000 ms step and a 1000 ms hold: no step fits, so the clip is the hold capped at 500.
+    const timeline = timelineOf(m(), 'home', fiveFlow, { floorMs: 3000, maxMs: 500, finalHoldMs: 1000 })
+
+    expect(timeline.steps).toEqual([])
+    expect(timeline.trimmed).toEqual({ kept: 0, total: 5 })
+    expect(timeline.totalMs).toBe(500)
   })
 
   it('asks of the diagram what each frame asks, as the spot of the frame', () => {

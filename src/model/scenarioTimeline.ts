@@ -78,7 +78,8 @@ export const EXPORT_MAX_MS = 60000
  * way. Each step resolves against the home diagram and holds `stepHoldMs` within the caller's
  * floor. Steps are kept as a prefix while the clock, the step and the final hold still fit in
  * `maxMs`, so the last kept step holds for its full time; a scenario that does not fit is trimmed
- * to the steps kept, and `trimmed` says how many of how many play. `elsewhere` counts the parts of
+ * to the steps kept, and `trimmed` says how many of how many play. The whole clip, final hold
+ * included, never runs past `maxMs`. `elsewhere` counts the parts of
  * the kept steps that play in another diagram.
  */
 export function timelineOf(model: Model, homeId: string, flow: Flow, options: TimelineOptions): ScenarioTimeline {
@@ -95,7 +96,7 @@ export function timelineOf(model: Model, homeId: string, flow: Flow, options: Ti
     elsewhere += away
   }
   return {
-    totalMs: sumMs + options.finalHoldMs,
+    totalMs: Math.min(sumMs + options.finalHoldMs, options.maxMs),
     steps: kept,
     trimmed: kept.length < steps.length ? { kept: kept.length, total: steps.length } : null,
     elsewhere,
