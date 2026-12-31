@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.25.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.24.1...sruja-v0.25.0) (2026-12-31)
+
+
+### Features
+
+* **canvas:** preview one proposed reroute on the drawing and apply it as one undoable edit ([#1373](https://github.com/sruja-ai/sruja/issues/1373)) ([fa27fc1](https://github.com/sruja-ai/sruja/commit/fa27fc1711ae53eff08de32785c09a43f5e880b5)), refs [#1382](https://github.com/sruja-ai/sruja/issues/1382)
+* **onboarding:** check deployment risks or draft a diagram from a brief ([#1374](https://github.com/sruja-ai/sruja/issues/1374)) ([42b083e](https://github.com/sruja-ai/sruja/commit/42b083e7e993768385d4c86d0accf010fe85091c)), refs [#1302](https://github.com/sruja-ai/sruja/issues/1302)
+
+
+### Bug Fixes
+
+* **browser:** fit phone actions with wider fonts and wait for link details ([#1397](https://github.com/sruja-ai/sruja/issues/1397)) ([817910c](https://github.com/sruja-ai/sruja/commit/817910caa4c592033bc8705b6acb75c4e3649fb5))
+* **browser:** keep diagram titles and onboarding actions reachable ([#1383](https://github.com/sruja-ai/sruja/issues/1383)) ([b873462](https://github.com/sruja-ai/sruja/commit/b873462149d52aa6259cd8c71c94f15d86f0c581))
+* **drawing:** clear departing account chats, clarify privacy, and add preflight ([#1380](https://github.com/sruja-ai/sruja/issues/1380)) ([be4e6e4](https://github.com/sruja-ai/sruja/commit/be4e6e491bce163c266eaf4865dfb7a6bae8b4f0))
+
 ## [0.24.1](https://github.com/sruja-ai/sruja/compare/sruja-v0.24.0...sruja-v0.24.1) (2026-12-31)
 
 
