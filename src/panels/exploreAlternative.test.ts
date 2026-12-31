@@ -4,7 +4,7 @@ import { loadReportingReroute, reportingRerouteProposal } from '../io/examplePro
 import { draftRevision, handoffProposal } from '../io/proposedChange.ts'
 import { moveBlocks } from '../model/ops.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { planFromExampleProposal, planFromLink, planFromPaste } from './exploreAlternative.ts'
+import { planFromExampleProposal, planFromLink, planFromPaste, ownsTurn } from './exploreAlternative.ts'
 
 /*
  * "Explore alternative" on the #1125 marker plans a proposal from one of three places: the linked agent's
@@ -70,5 +70,27 @@ describe('a pasted proposal', () => {
     expect(plan.items.filter((i) => i.group === 'structural')).toHaveLength(4)
     // A paste says why in nothing the handoff reads, so the panel has no proposer's words to show.
     expect(plan.reason).toBeUndefined()
+  })
+})
+
+/*
+ * Which Ask a suggestion came from. The link's suggestion carries the revision the question was asked against and
+ * nothing that names its turn, so an entry that started an Ask tells its own suggestion from another by that revision.
+ */
+describe('ownsTurn', () => {
+  const revision = 'sha256:read'
+  const suggestion = { baseRevision: revision }
+
+  it('is true only when the entry started the Ask and the suggestion was made against the revision it was sent with', () => {
+    expect(ownsTurn({ baseRevision: revision }, suggestion)).toBe(true)
+  })
+
+  it('is false for a turn started elsewhere, as on the agent bar, or when nothing was sent from the entry', () => {
+    expect(ownsTurn(null, suggestion)).toBe(false)
+  })
+
+  it('is false when the suggestion was made against another revision of the drawing', () => {
+    expect(ownsTurn({ baseRevision: 'sha256:earlier' }, suggestion)).toBe(false)
+    expect(ownsTurn({ baseRevision: 'sha256:later' }, suggestion)).toBe(false)
   })
 })

@@ -11,8 +11,20 @@ import { browserRevision } from './browserReview.ts'
  * a paste; each is checked against the drawing as it is now, and none is offered where it does not belong.
  */
 
-/** The suggestion state of the link, as the planning reads it. */
+/** The link's suggestion state as the planning reads it. */
 export type LinkSuggestion = { suggestion: AgentSuggestion | null; base: Model | null; diagramId: string | null }
+
+/** The Ask an entry started, as the entry knows it: the revision its question was sent against. Null when no question was sent from that entry. */
+export type AskedHere = { baseRevision: string } | null
+
+/**
+ * Whether the suggestion on the link came from the Ask the entry started. A suggestion carries the revision its question
+ * was asked against and nothing that names its turn, so a question started elsewhere, as on the agent bar, is told apart
+ * by the entry having no record of it, and a suggestion made against another revision of the drawing is not claimed.
+ */
+export function ownsTurn(asked: AskedHere, suggestion: { baseRevision: string }): boolean {
+  return asked !== null && asked.baseRevision === suggestion.baseRevision
+}
 
 /**
  * The change the linked agent suggests, planned against `live`: null when there is no suggestion, when the drawing

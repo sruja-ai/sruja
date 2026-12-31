@@ -36,13 +36,14 @@ export async function loadReportingReroute(): Promise<Model> {
   return read.model
 }
 
-/**
- * The drawing without the sizes the browser measures into `layout` as it draws: `useHeightFollow` settles a block
- * at the height its words need, and a resize writes both sizes, where the file ships its own. A block's place is kept,
- * since moving one is an edit. Everything else is compared as it is.
- */
+/** A drawing as the example is compared: every block's place and nothing of its size. Not a `Model`, since `Layout` requires a size. */
 type Placed = Omit<Model, 'layout'> & { layout: Record<string, Pick<Layout, 'x' | 'y'>> }
 
+/**
+ * The drawing without the sizes the browser measures into `layout` as it draws: `useHeightFollow` settles a block at
+ * the height its words need, and a resize writes both sizes, where the file ships its own. A block's place is kept,
+ * since moving one is an edit. Everything else is left as it is.
+ */
 function withoutMeasuredSizes(model: Model): Placed {
   return { ...model, layout: Object.fromEntries(Object.entries(model.layout).map(([id, { x, y }]) => [id, { x, y }])) }
 }

@@ -41,8 +41,9 @@ function markerBox(canvas: HTMLElement, anchor: Element): { x: number; y: number
  * (#1125). Shows the exact decision, why the team made it, and which endpoints conflict; offers
  * Explore alternative, View decision, and Keep drawing. Dismissal hides only the popover: it never
  * waives the decision, opens a blocking modal, or steals focus. Nothing here calls the network on
- * its own: Explore alternative (#1128) starts an Ask only on the person's press, and ends one only
- * for a proposal it was reviewing.
+ * its own: Explore alternative (#1128) starts an Ask only on the person's press, and Edit the
+ * drawing or Discard ends one only when the proposal on show came from an Ask started here.
+ * Closing the explanation ends none.
  */
 
 export function DecisionPopover({ getViewport = () => ({ x: 0, y: 0, zoom: 1 }) }: { getViewport?: () => { x: number; y: number; zoom: number } }) {

@@ -39,18 +39,20 @@ export function isPatchStillCurrent(base: Model, live: Model, patch: Record<stri
   })
 }
 
-/** Why a suggestion is not planned: what it touches is not as the agent read it, or the drawing it read is no longer known. */
+/** Why a suggestion is not planned: what it touches is not as the agent read it. The person changed that part since, or the patch cannot be applied. */
 export const SUGGESTION_STALE = 'You changed this part of the diagram after the agent read it. Discard this suggestion and ask the agent to look again.'
+/** Why a suggestion is not planned: the drawing the agent read is no longer known, as after the page reloaded, which is no doing of the person's. */
+export const SUGGESTION_BASE_UNKNOWN = 'The drawing the agent read is no longer known here. Ask again from the current drawing.'
 
 /**
  * Builds the reviewable change for a suggestion against the drawing as it is now. `base` is the
  * drawing the agent read, or null when it is no longer known. Throws with a reason for the person
- * when something the suggestion touches has changed since, or the patch cannot be applied.
+ * when the drawing it read is no longer known, when something the suggestion touches has changed
+ * since, or when the patch cannot be applied.
  */
 export async function planSuggestion(suggestion: AgentSuggestion, base: Model | null, live: Model): Promise<ProposedChange> {
-  if (base === null || (base !== live && !isPatchStillCurrent(base, live, suggestion.patch))) {
-    throw new Error(SUGGESTION_STALE)
-  }
+  if (base === null) throw new Error(SUGGESTION_BASE_UNKNOWN)
+  if (base !== live && !isPatchStillCurrent(base, live, suggestion.patch)) throw new Error(SUGGESTION_STALE)
   // The link has already matched the revision to `base`, and what the patch touches is the same in `live`.
   const plan = await handoffProposal(live, { baseRevision: suggestion.baseRevision, proposal: suggestion.patch }, { model: live, value: suggestion.baseRevision })
   return { ...plan, reason: suggestion.reason }

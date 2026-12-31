@@ -25,10 +25,15 @@ describe('planSuggestion', () => {
     const live = model(base.nodes, [edge('orders', 'payments', { call: 'sync', interaction: 'call', retries: 5 }, 'pay')])
     await expect(planSuggestion(retries, base, live)).rejects.toThrow(CHANGED)
     await expect(planSuggestion(retries, base, model(base.nodes, []))).rejects.toThrow(CHANGED)
-    await expect(planSuggestion(retries, null, base)).rejects.toThrow(CHANGED)
     // Removing a block removes its connections too, so a new connection to it counts as newer work.
     const connected = model(base.nodes, [...base.edges, edge('orders', 'mail', {}, 'new')])
     await expect(planSuggestion(suggest({ op: 'remove', target: 'block', id: 'mail' }), base, connected)).rejects.toThrow(CHANGED)
+  })
+
+  it('says plainly when the drawing the agent read is no longer known, which is not the person having changed it', async () => {
+    // The link forgets a shared drawing after a reload, with nothing edited: that is not newer work.
+    await expect(planSuggestion(retries, null, base)).rejects.toThrow('The drawing the agent read is no longer known here. Ask again from the current drawing.')
+    await expect(planSuggestion(retries, null, base)).rejects.not.toThrow(CHANGED)
   })
 
   it('refuses an added connection to a block renamed after the agent read, which the old check let through', async () => {

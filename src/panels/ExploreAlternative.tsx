@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { useDecisionPopover } from '../canvas/decisionPopoverState.ts'
-import { SUGGESTION_STALE, type AgentSuggestion } from '../io/agentSuggestion.ts'
+import { SUGGESTION_BASE_UNKNOWN, type AgentSuggestion } from '../io/agentSuggestion.ts'
 import type { AskClientInfo } from '../io/agentAsk.ts'
 import { exampleProposalFor } from '../io/exampleProposal.ts'
 import type { ProposedChange } from '../io/proposedChange.ts'
 import type { Model } from '../model/types.ts'
-import { cancelAsk, openAsk } from '../state/agentAsk.ts'
+import { openAsk, useAgentAsk } from '../state/agentAsk.ts'
 import { clearSuggestion, useAgentLink } from '../state/agentLink.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import type { Selection } from '../state/uiSelection.ts'
-import { planFromExampleProposal, planFromLink, planFromPaste, proposalProblem } from './exploreAlternative.ts'
+import { ownsTurn, planFromExampleProposal, planFromLink, planFromPaste, proposalProblem, type AskedHere } from './exploreAlternative.ts'
 import { ProposalReview } from './ProposedChange.tsx'
 
 /*
@@ -20,6 +20,11 @@ import { ProposalReview } from './ProposedChange.tsx'
  * Otherwise the bundled example proposal is offered on the shipped example alone, and a paste anywhere. The review
  * is the same panel as everywhere, so what it addresses and costs, its ghosts and its one undoable Accept are too.
  * Nothing here writes the drawing: Discard, Edit the drawing, or closing the explanation put the preview away.
+ *
+ * An Ask started here is known by the revision its question named, and only a suggestion made against that revision is
+ * said to be its own: the panel ends that Ask and no other on Edit the drawing and Discard, and closing the explanation
+ * ends none. A turn that produced a suggestion has settled by the time the link holds it, so no running turn is ever the
+ * suggestion's own when the review goes away.
  */
 
 type Props = {
@@ -75,8 +80,8 @@ function FromAgent({ client, decisionId, connectionId }: { client: AskClientInfo
     if (source === null) return
     let current = true
     void planFromLink(live, { suggestion: source, base, diagramId: linkDiagram }, openId).then(
-      // Null is a link that no longer holds the drawing the agent read: the suggestion cannot be checked, as its bar says.
-      (plan) => { if (current) setMade({ source, live, outcome: plan ? { plan } : { problem: SUGGESTION_STALE } }) },
+      // Null with a suggestion for this drawing is a link that no longer holds the drawing the agent read, which is no doing of the person's.
+      (plan) => { if (current) setMade({ source, live, outcome: plan ? { plan } : { problem: SUGGESTION_BASE_UNKNOWN } }) },
       (reason: unknown) => { if (current) setMade({ source, live, outcome: { problem: proposalProblem(reason) } }) },
     )
     return () => { current = false }
@@ -84,28 +89,42 @@ function FromAgent({ client, decisionId, connectionId }: { client: AskClientInfo
 
   const shown = made !== null && made.source === source && made.live === live ? made.outcome : null
   const reviewing = shown !== null && 'plan' in shown
-  useEffect(() => {
-    if (!reviewing) return
-    // The panel hides its preview when it unmounts but ends no Ask there: a turn that ran for this proposal ends with the
-    // marker that showed it, whether the proposal was applied, put away, or the explanation was simply closed.
-    return () => { void cancelAsk() }
-  }, [reviewing])
 
   // Picking the connection for the Ask is the explanation's doing, so closing the explanation gives back what it replaced.
   // Only while nobody has picked since: the selection is compared with the very object the Ask left, so Edit route in
   // Properties and Show in Review, which pick anew as they close this, keep theirs.
   const askSelection = useRef<{ before: Selection; picked: Selection } | null>(null)
+  /** The revision the Ask started here was sent against, once it was: the record `ownsTurn` goes by, which the review's props read, so it is state and not a ref. */
+  const [asked, setAsked] = useState<AskedHere>(null)
+  const watching = useRef<(() => void) | null>(null)
   useEffect(() => () => {
+    watching.current?.()
     const ask = askSelection.current
     if (ask && useUi.getState().selected === ask.picked) useUi.getState().select(ask.before, { keepTab: true })
   }, [])
 
-  /** Starts the Ask about this connection: the Ask is scoped to the selection, so the connection is picked first. Its dialog is the agent bar's own entry. */
+  /**
+   * Starts the Ask about this connection: the Ask is scoped to the selection, so the connection is picked first. Its
+   * dialog is the agent bar's own, so the question it sends is recognised by watching for it: a running turn other than
+   * the one held when the dialog opened was sent from here, and is remembered by the revision it names; a dialog closed
+   * without one sent nothing from here.
+   */
   function startAsk() {
     const ui = useUi.getState()
     const before = ui.selected
     ui.select({ edges: [connectionId] }, { keepTab: true })
     askSelection.current = { before, picked: useUi.getState().selected }
+    // The record is of the latest Ask opened here: one closed without a question sent leaves nothing to own.
+    setAsked(null)
+    const held = useAgentAsk.getState().turn?.requestId
+    const stop = useAgentAsk.subscribe((state) => {
+      const turn = state.turn
+      if (turn && turn.requestId !== held && turn.state === 'running') {
+        setAsked({ baseRevision: turn.baseRevision })
+        stop()
+      } else if (!state.isOpen) stop()
+    })
+    watching.current = stop
     openAsk()
   }
 
@@ -143,7 +162,7 @@ function FromAgent({ client, decisionId, connectionId }: { client: AskClientInfo
       onApplied={applied}
       onEdit={() => closeExplanation(connectionId)}
       onDiscard={() => void clearSuggestion()}
-      ownsAsk
+      ownsAsk={ownsTurn(asked, source)}
     />
   )
 }
