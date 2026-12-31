@@ -156,19 +156,16 @@ function reversedPath(d: string): string {
   return parts.join('')
 }
 
-/** An id for inside a selector or a style rule: a quote would end either. */
-const cssId = (id: string) => id.replaceAll('\\', '\\\\').replaceAll('"', '\\"')
-
-/** What accumulates for one element before its animation is written: where its reduced-motion reset attaches, and when it turns to what. */
-type Turns = { selector: string; property: string; calcMode: 'discrete' | 'linear'; resting: string; target: string; breaks: [number, string][] }
+/** What accumulates for one element before its animation is written: when it turns to what, and what it rests at. The selector it is written under and the target it is aimed at are known where the element is handed over, with the name the file made up for it. */
+type Turns = { property: string; calcMode: 'discrete' | 'linear'; resting: string; breaks: [number, string][] }
 
 /** The one turn of an element to one property, made when its first breakpoint arrives and kept for the rest. */
-function turnIn(map: Map<string, Turns[]>, key: string, property: string, make: () => Turns): Turns {
+function turnIn(map: Map<string, Turns[]>, key: string, property: string, resting: string, calcMode: 'discrete' | 'linear' = 'discrete'): Turns {
   const list = map.get(key) ?? []
   map.set(key, list)
   const found = list.find((own) => own.property === property)
   if (found !== undefined) return found
-  const made = make()
+  const made: Turns = { property, calcMode, resting, breaks: [] }
   list.push(made)
   return made
 }
@@ -208,54 +205,46 @@ export function scenarioSvgOf(model: Model, homeId: string, packs: readonly Pack
     // What the step leaves out of its light dims, on the group the static exporter wraps it in. A
     // block shown out of action fades the way the canvas fades it, and greys with a filter of its own.
     if (!step.frame.whole) {
-      for (const id of step.spot.dimmedBlocks) {
-        turnIn(blocks, id, 'opacity', () => ({ selector: `[data-block="${cssId(id)}"]`, property: 'opacity', calcMode: 'discrete', resting: '1', target: '', breaks: [] })).breaks.push([from, `${DIM.block}`], [to, '1'])
-      }
+      for (const id of step.spot.dimmedBlocks) turnIn(blocks, id, 'opacity', '1').breaks.push([from, `${DIM.block}`], [to, '1'])
       for (const id of step.spot.dimmedLinks) {
-        turnIn(links, id, 'opacity', () => ({ selector: `[data-link="${cssId(id)}"]`, property: 'opacity', calcMode: 'discrete', resting: '1', target: '', breaks: [] })).breaks.push([from, `${DIM.link}`], [to, '1'])
-        turnIn(words, id, 'opacity', () => ({ selector: `[data-link-words="${cssId(id)}"]`, property: 'opacity', calcMode: 'discrete', resting: '1', target: '', breaks: [] })).breaks.push([from, `${DIM.link}`], [to, '1'])
+        turnIn(links, id, 'opacity', '1').breaks.push([from, `${DIM.link}`], [to, '1'])
+        turnIn(words, id, 'opacity', '1').breaks.push([from, `${DIM.link}`], [to, '1'])
       }
     }
     for (const id of step.frame.down) {
-      turnIn(blocks, id, 'opacity', () => ({ selector: `[data-block="${cssId(id)}"]`, property: 'opacity', calcMode: 'discrete', resting: '1', target: '', breaks: [] })).breaks.push([from, `${DIM.down}`], [to, '1'])
-      turnIn(blocks, id, 'filter', () => ({ selector: `[data-block="${cssId(id)}"]`, property: 'filter', calcMode: 'discrete', resting: 'none', target: '', breaks: [] })).breaks.push([from, `url(#${prefix}grey)`], [to, 'none'])
+      turnIn(blocks, id, 'opacity', '1').breaks.push([from, `${DIM.down}`], [to, '1'])
+      turnIn(blocks, id, 'filter', 'none').breaks.push([from, `url(#${prefix}grey)`], [to, 'none'])
     }
     // A travelled connection is drawn in the accent colour and a unit wider while the dot is on it,
     // and its arrow stands at its start while the dot walks the line the other way. The line's own
-    // path is aimed at by id, since a group's colour never reaches a child that carries its own.
-    // The reduced-motion rule names the id as an attribute, for a prefix that can begin with a digit.
+    // path is aimed at by the id the file made up for it, since a group's colour never reaches a
+    // child that carries its own.
     for (const travel of step.frame.travelling) {
       if (!routes.has(travel.edge)) continue
-      const at = `#${prefix}e${model.edges.findIndex((own) => own.id === travel.edge)}`
-      const selector = `path[id="${at.slice(1)}"]`
-      turnIn(paths, travel.edge, 'stroke', () => ({ selector, property: 'stroke', calcMode: 'discrete', resting: colours.link, target: at, breaks: [] })).breaks.push([from, colours.accent], [to, colours.link])
-      turnIn(paths, travel.edge, 'stroke-width', () => ({ selector, property: 'stroke-width', calcMode: 'discrete', resting: '1.5', target: at, breaks: [] })).breaks.push([from, '2.5'], [to, '1.5'])
+      turnIn(paths, travel.edge, 'stroke', colours.link).breaks.push([from, colours.accent], [to, colours.link])
+      turnIn(paths, travel.edge, 'stroke-width', '1.5').breaks.push([from, '2.5'], [to, '1.5'])
       if (travel.back) {
-        turnIn(paths, travel.edge, 'marker-end', () => ({ selector, property: 'marker-end', calcMode: 'discrete', resting: `url(#${prefix}arrow)`, target: at, breaks: [] })).breaks.push([from, 'none'], [to, `url(#${prefix}arrow)`])
-        turnIn(paths, travel.edge, 'marker-start', () => ({ selector, property: 'marker-start', calcMode: 'discrete', resting: 'none', target: at, breaks: [] })).breaks.push([from, `url(#${prefix}arrow)`], [to, 'none'])
+        turnIn(paths, travel.edge, 'marker-end', `url(#${prefix}arrow)`).breaks.push([from, 'none'], [to, `url(#${prefix}arrow)`])
+        turnIn(paths, travel.edge, 'marker-start', 'none').breaks.push([from, `url(#${prefix}arrow)`], [to, 'none'])
       }
     }
   }
 
-  const written = (map: Map<string, Turns[]>) =>
-    new Map(
-      [...map].map(([key, list]) => [
-        key,
-        list
-          .map((turn) => {
-            const { values, keyTimes } = stepped(turn.breaks, turn.resting, totalMs)
-            return write(turn.selector, turn.property, values, keyTimes, turn.calcMode, turn.resting, turn.target)
-          })
-          .join(''),
-      ]),
-    )
-  const blockMarkup = written(blocks)
-  const linkMarkup = written(links)
-  const pathMarkup = written(paths)
-  const wordsMarkup = written(words)
-  const decorate = (part: SvgPart): string =>
-    part.kind === 'link' ? `${linkMarkup.get(part.id) ?? ''}${pathMarkup.get(part.id) ?? ''}` : (blockMarkup.get(part.id) ?? '')
-  const decorateWords = (id: string): string => wordsMarkup.get(id) ?? ''
+  // The animates of one part are written where the exporter hands the part over, with the name the
+  // file made up for its group: so no id of the diagram is ever written into a selector, and what
+  // the reader typed stands only in escaped attributes.
+  const writeTurns = (list: readonly Turns[], selector: string, target = ''): string =>
+    list
+      .map((turn) => {
+        const { values, keyTimes } = stepped(turn.breaks, turn.resting, totalMs)
+        return write(selector, turn.property, values, keyTimes, turn.calcMode, turn.resting, target)
+      })
+      .join('')
+  const decorate = (part: SvgPart): string => {
+    if (part.kind !== 'link') return writeTurns(blocks.get(part.id) ?? [], `[id="${part.name}"]`)
+    return [writeTurns(links.get(part.id) ?? [], `[id="${part.name}"]`), writeTurns(paths.get(part.id) ?? [], `path[id="${part.pathId}"]`, `#${part.pathId}`)].join('')
+  }
+  const decorateWords = (part: SvgPart): string => writeTurns(words.get(part.id) ?? [], `[id="${part.name}"]`)
 
   const layers = svgLayers(model, packs, { look, scale: options.scale, legend: options.legend, idPrefix: prefix }, colours, undefined, { decorate, decorateWords })
 

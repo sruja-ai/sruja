@@ -7,10 +7,10 @@ import { timelineOf } from '../model/scenarioTimeline.ts'
 import { wrapText } from '../model/text.ts'
 import type { Flow } from '../model/types.ts'
 import { core } from '../packs/core/manifest.ts'
-import { scenarioModel } from '../testing/scenarioFixture.ts'
+import { hostileScenarioModel, scenarioModel } from '../testing/scenarioFixture.ts'
 import { illFormedTags } from '../testing/svgTags.ts'
 import type { ExportColours } from './exports.ts'
-import { svgLayers } from './exportSvgPicture.ts'
+import { attribute, svgLayers } from './exportSvgPicture.ts'
 import { scenarioIdPrefix, scenarioStillSvgOf, scenarioSvgOf } from './scenarioSvg.ts'
 import type { ScenarioSvgOptions } from './scenarioSvg.ts'
 
@@ -210,7 +210,7 @@ describe('the shape of a dot\u2019s run', () => {
 
 describe('what a step does to the picture', () => {
   it('dims the blocks a step leaves out of its light, at the opacity the canvas dims them', () => {
-    const dim = tagsOf(between(svg, '<g data-block="gateway">', '<g data-block="orders">'), 'animate').find((tag) => attrOf(tag, 'attributeName') === 'opacity')
+    const dim = tagsOf(between(svg, '<g data-block="gateway"', '<g data-block="orders"'), 'animate').find((tag) => attrOf(tag, 'attributeName') === 'opacity')
     expect(dim).toBeDefined()
     expect(attrOf(dim!, 'calcMode')).toBe('discrete')
     expect(valueAt(dim!, middleOf(3), timeline.totalMs)).toBe('0.22')
@@ -218,7 +218,7 @@ describe('what a step does to the picture', () => {
   })
 
   it('draws a travelled connection in the accent colour, wider while the dot is on it', () => {
-    const link = between(svg, '<g data-link="orders-&gt;db">', '<g data-block="gateway">')
+    const link = between(svg, '<g data-link="orders-&gt;db"', '<g data-block="gateway"')
     const aimed = tagsOf(link, 'animate').filter((tag) => attrOf(tag, 'href') === `#${prefix}e1`)
     const stroke = aimed.find((tag) => attrOf(tag, 'attributeName') === 'stroke')
     const width = aimed.find((tag) => attrOf(tag, 'attributeName') === 'stroke-width')
@@ -231,7 +231,7 @@ describe('what a step does to the picture', () => {
   })
 
   it('moves the arrow of a connection to its start while its dot goes back', () => {
-    const link = between(svg, '<g data-link="gateway-&gt;orders">', '<g data-link="orders-&gt;db">')
+    const link = between(svg, '<g data-link="gateway-&gt;orders"', '<g data-link="orders-&gt;db"')
     const end = tagsOf(link, 'animate').find((tag) => attrOf(tag, 'attributeName') === 'marker-end')
     const start = tagsOf(link, 'animate').find((tag) => attrOf(tag, 'attributeName') === 'marker-start')
     expect(end).toBeDefined()
@@ -252,7 +252,7 @@ describe('what a step does to the picture', () => {
   })
 
   it('greys a block out of action with a cross, and outlines the blocks a step lights', () => {
-    const db = between(svg, '<g data-block="db">', '<g data-block="queue">')
+    const db = between(svg, '<g data-block="db"', '<g data-block="queue"')
     const filter = tagsOf(db, 'animate').find((tag) => attrOf(tag, 'attributeName') === 'filter')
     expect(filter).toBeDefined()
     expect(valueAt(filter!, middleOf(6), timeline.totalMs)).toBe(`url(#${prefix}grey)`)
@@ -308,7 +308,9 @@ describe('the reduced-motion block', () => {
     expect(reduce).toContain('.anim-step, .anim-dot, .anim-caption, .anim-clock-fill { display: none; }')
     expect(reduce).toContain('.anim-still { display: inline; }')
     expect(style).toContain('.anim-still { display: none; }')
-    expect(reduce).toContain('[data-block="db"] { filter: none !important; }')
+    // The reset names the group by the id the file made up for it, never by the id of the diagram.
+    const dbGroup = /<g data-block="db" id="([^"]*)"/.exec(svg)![1]!
+    expect(reduce).toContain(`[id="${dbGroup}"] { filter: none !important; }`)
     expect(reduce).toContain(`path[id="${prefix}e1"] { stroke: ${colours.link} !important;`)
   })
 
@@ -372,6 +374,34 @@ describe('the ids', () => {
     // An id stands once in each file's markup; the style names an id again where it resets one, and that is a reference, not a second element.
     const ids = [...`${svg}${other}`.matchAll(/\sid="([^"]*)"/g)].map((match) => match[1]!)
     expect(new Set(ids).size).toBe(ids.length)
+  })
+})
+
+describe('ids a reader typed, kept out of the file\u2019s style', () => {
+  const bad = hostileScenarioModel()
+  const badPrefix = scenarioIdPrefix(bad.homeId, bad.flow.id)
+  const badFile = scenarioSvgOf(bad.model, bad.homeId, packs, bad.flow, options, colours, null)
+  const badStill = scenarioStillSvgOf(bad.model, bad.homeId, packs, bad.flow, { look: 'auto', scale: 1 }, colours, dark)
+  const typed = [...bad.model.nodes.map((own) => own.id), ...bad.model.edges.map((own) => own.id)]
+  const sheetOf = (file: string) => file.slice(file.indexOf('<style>') + '<style>'.length, file.indexOf('</style>'))
+
+  it('names no id of the diagram in the generated rules, of the animation or of the still', () => {
+    for (const sheet of [sheetOf(badFile), sheetOf(badStill)]) {
+      expect(sheet).not.toContain('&')
+      expect(sheet).not.toContain('<')
+      for (const id of typed) expect(sheet).not.toContain(id)
+    }
+    expect(illFormedTags(badFile)).toEqual([])
+    expect(illFormedTags(badStill)).toEqual([])
+  })
+
+  it('carries the ids of the diagram only through attribute(), where every mark-up sign is escaped', () => {
+    for (const id of bad.model.nodes.map((own) => own.id)) expect(badFile).toContain(`data-block="${attribute(id)}"`)
+    expect(badFile).toContain(`data-link="${attribute('e<2')}"`)
+    expect(badFile).toContain(`data-link-words="${attribute('e<2')}"`)
+    // Every id the file writes is one the file made up, so a quote in a reader's id is never read as one.
+    for (const match of badFile.matchAll(/\sid="([^"]*)"/g)) expect(match[1]!.startsWith(badPrefix)).toBe(true)
+    expect(badFile).not.toContain('<script')
   })
 })
 

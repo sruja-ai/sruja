@@ -12,6 +12,12 @@ import type { Flow, Model, Step } from '../model/types.ts'
 const FORTY_WORDS =
   'Orders DB takes no writes while it is down, so every order that arrives during the outage waits on the queue instead of being written, and the team watches the backlog grow until the database comes back and takes over.'
 
+/** An id carrying the end of a style sheet and a script: what the export must meet only inside an escaped attribute. */
+const SCRIPT_ID = 'x</style><script>window.pwned=1</script><style>'
+
+/** A name too long for one line of a block or of a caption header, so the drawn block and the band must both give way. */
+const LONG_NAME = 'Payment Gateway Service For Every Checkout In Every Region And Its Primary Replica Database'
+
 /** The ordering diagram and its scenario, laid out so the three connections route the way they are drawn about. */
 export function scenarioModel(): { model: Model; homeId: string; flow: Flow } {
   const built = model(
@@ -63,5 +69,42 @@ export function scenarioModel(): { model: Model; homeId: string; flow: Flow } {
     { id: 's11', type: 'conclusion', caption: 'The breaker closes, and orders flow again.' },
   ]
   const flow: Flow = { id: 'place', name: 'Place an order', steps }
+  return { model: { ...built, flows: [flow] }, homeId: 'home', flow }
+}
+
+/*
+ * The same shape of diagram, named the way a reader names things: ampersands, angle brackets and
+ * quotes in the ids, one id that closes a style sheet and opens a script, a name too long for the
+ * block it was drawn in, and steps with nothing to say. What the export writes from it must open
+ * everywhere and run nothing.
+ */
+
+/** The ordering diagram with hostile ids and names, and its short story about them. */
+export function hostileScenarioModel(): { model: Model; homeId: string; flow: Flow } {
+  const built = model(
+    [
+      { ...node('b&d', 'service', { replicas: 2, backups: true }), name: 'Alpha & Beta' },
+      { ...node('c<d', 'service'), name: 'Gamma < Delta' },
+      { ...node('q"t', 'database'), name: 'Quotes "here"' },
+      { ...node(SCRIPT_ID, 'service'), name: LONG_NAME },
+    ],
+    [edge('b&d', 'c<d', {}, 'e&1'), edge('c<d', 'q"t', { circuitBreaker: true }, 'e<2'), edge('c<d', SCRIPT_ID, {}, 'e"3')],
+  )
+  // The long-named block was stored short, so it is drawn taller than its stored height says.
+  built.layout = {
+    'b&d': { x: 0, y: 60, w: 200, h: 64 },
+    'c<d': { x: 320, y: 60, w: 200, h: 64 },
+    'q"t': { x: 640, y: 0, w: 200, h: 64 },
+    [SCRIPT_ID]: { x: 640, y: 220, w: 200, h: 40 },
+  }
+  // The line the outage runs on is drawn curved and carries its words, as in the ordering fixture.
+  built.edges[1] = { ...built.edges[1]!, line: 'curved', label: 'writes' }
+  const steps: Step[] = [
+    { id: 'h1', type: 'intro', caption: 'Names that were not made for a style sheet.' },
+    { id: 'h2', type: 'message', edge: 'e&1', caption: '' },
+    { id: 'h3', type: 'timeout', edge: 'e<2', caption: '   ' },
+    { id: 'h4', type: 'message', edge: 'e"3', caption: 'The long-named block is lit here.' },
+  ]
+  const flow: Flow = { id: 'hostile', name: 'Hostile names', steps }
   return { model: { ...built, flows: [flow] }, homeId: 'home', flow }
 }

@@ -50,6 +50,8 @@ describe('svgOf', () => {
     expect(count(svg, '<g data-block="')).toBe(3)
     expect(count(svg, '<g data-link="')).toBe(2)
     expect(count(svg, '<!--block:svc1-->')).toBe(1)
+    // Each decorated group carries the name the file made up for it, beside the id of the diagram.
+    expect(svg).toContain('<g data-block="svc1" id="b0">')
     // The decoration is written inside the block's own group, just before the group closes.
     expect(svg.indexOf('<!--block:svc1-->')).toBeGreaterThan(svg.indexOf('<g data-block="svc1">'))
     expect(svg).toContain('<!--block:svc1--></g>')
@@ -72,9 +74,10 @@ describe('svgOf', () => {
       }),
     )
 
-    expect(seen).toContainEqual({ kind: 'link', id: 'to-db', pathId: 'e0' })
+    expect(seen).toContainEqual({ kind: 'link', id: 'to-db', pathId: 'e0', name: 'l0' })
     expect(decorated).toContain('<path class="link" id="e0"')
     expect(decorated).toContain('<path class="link" id="e1"')
+    expect(decorated).toContain('<g data-link="to-db" id="l0">')
     // Without a hook the line is written as it always was, with no id of its own.
     expect(svgOf(shop, packs, { look: 'light', scale: 1 }, colours)).not.toContain('id="e')
   })
@@ -83,7 +86,7 @@ describe('svgOf', () => {
     const labelled = model([node('a', 'service'), node('b', 'database')], [{ ...edge('a', 'b'), label: 'orders' }])
     const wrapped = assembled(svgLayers(labelled, packs, { look: 'light', scale: 1 }, colours, undefined, { decorateWords: () => '<!--words-->' }))
 
-    expect(wrapped).toContain('<g data-link-words="a-&gt;b">')
+    expect(wrapped).toContain('<g data-link-words="a-&gt;b" id="w0">')
     expect(wrapped).toContain('<!--words--></g>')
     expect(illFormedTags(wrapped)).toEqual([])
     // Not asked, nothing extra is written.

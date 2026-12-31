@@ -25,11 +25,11 @@ import type { ExportColours, ExportOptions } from './exports.ts'
  * files shown on one page do not collide. The static picture asks for neither and is drawn exactly as before.
  */
 
-/** What the decoration hook is told of the part it decorates: which kind it is, the id it goes by, and for a connection the id its drawn line carries. */
-export type SvgPart = { kind: 'block' | 'group'; id: string } | { kind: 'link'; id: string; pathId: string }
+/** What the decoration hook is told of the part it decorates: which kind it is, the id it goes by, the name the file made up for its group, and for a connection the id its drawn line carries. */
+export type SvgPart = { kind: 'block' | 'group'; id: string; name: string } | { kind: 'link'; id: string; pathId: string; name: string }
 
 /** Hooks that let a caller add markup inside the group of each block, group, note and connection, and inside the group of a connection's words. */
-export type SvgHooks = { decorate?: (part: SvgPart) => string; decorateWords?: (id: string) => string }
+export type SvgHooks = { decorate?: (part: SvgPart) => string; decorateWords?: (part: SvgPart) => string }
 
 /** The picture in layers: `svgPicture` joins them into a file, and the animated export keeps them apart to add its own. */
 export type SvgLayers = { open: string; defs: string; background: string | null; body: string; legend: string | null; left: number; top: number; width: number; height: number; total: number }
@@ -99,23 +99,34 @@ export function svgLayers(model: Model, packs: readonly PackManifest[], options:
   const background = options.look === 'transparent' ? null : `<rect class="background" x="${svgNumber(left)}" y="${svgNumber(top)}" width="${svgNumber(width)}" height="${svgNumber(total)}" fill="${colours.canvas}"/>`
 
   const body: string[] = []
+  // Every decorated part carries a name the file makes up for its group, an index under the prefix,
+  // so that a style rule can name the group without ever naming an id of the diagram. What the hook
+  // is told of a part carries that name, so no caller works the names out again.
+  const named = decorate || hooks?.decorateWords
+    ? new Map(model.edges.map((edge, index) => [edge.id, { pathId: `${prefix}e${index}`, group: `${prefix}l${index}`, words: `${prefix}w${index}` }]))
+    : undefined
+  let drawnBlocks = 0
   // The wrapped part keeps what it drew, and whatever the hook returns goes inside its group, so that an animation rides on the drawing.
-  const wrapBlock = (id: string, picture: string): string => (decorate ? `<g data-block="${attribute(id)}">${picture}${decorate({ kind: 'block', id })}</g>` : picture)
+  const wrapBlock = (id: string, picture: string): string => {
+    if (!decorate) return picture
+    const name = `${prefix}b${drawnBlocks++}`
+    return `<g data-block="${attribute(id)}" id="${attribute(name)}">${picture}${decorate({ kind: 'block', id, name })}</g>`
+  }
   // A connection that is not in the picture draws no line, and so has no group to decorate. Its drawn line
   // carries an id of its own only when a hook decorates, so the static picture stays written exactly as before.
-  const wrapLink = (id: string, line: string, pathId: string): string => {
+  const wrapLink = (id: string, line: string): string => {
     if (line === '') return ''
-    if (!decorate) return line
-    return `<g data-link="${attribute(id)}">${line}${decorate({ kind: 'link', id, pathId })}</g>`
+    const own = named?.get(id)
+    if (!decorate || own === undefined) return line
+    return `<g data-link="${attribute(id)}" id="${attribute(own.group)}">${line}${decorate({ kind: 'link', id, pathId: own.pathId, name: own.group })}</g>`
   }
 
   // Groups first, so what is inside them is drawn over them.
   for (const group of model.nodes.filter(isGroup)) body.push(wrapBlock(group.id, groupSvg(model, group, colours)))
   // Then the lines, cut under the words; then the words, so that no line is drawn over them.
   body.push(words.length === 0 ? '<g>' : `<g mask="url(#${prefix}${LINK_WORDS})">`)
-  for (const [index, edge] of model.edges.entries()) {
-    const pathId = decorate ? `${prefix}e${index}` : ''
-    body.push(wrapLink(edge.id, edgeSvg(edge, routes.get(edge.id), colours, prefix, pathId), pathId))
+  for (const edge of model.edges) {
+    body.push(wrapLink(edge.id, edgeSvg(edge, routes.get(edge.id), colours, prefix, named?.get(edge.id)?.pathId ?? '')))
   }
   body.push('</g>')
   for (const edge of model.edges) {
@@ -125,8 +136,9 @@ export function svgLayers(model: Model, packs: readonly PackManifest[], options:
     if (route?.label && edgeWords) {
       const drawn = wordsSvg(edgeWords, route.lines, route.whole, route.label, colours, !edge.label?.trim())
       // The words stand outside the line's group, so that they paint over the masked lines; a caller that animates them gets a group of their own to hold the markup.
-      const decorateWords = hooks?.decorateWords
-      body.push(decorateWords ? `<g data-link-words="${attribute(edge.id)}">${drawn}${decorateWords(edge.id)}</g>` : drawn)
+      const hook = hooks?.decorateWords
+      const own = named?.get(edge.id)
+      body.push(hook && own ? `<g data-link-words="${attribute(edge.id)}" id="${attribute(own.words)}">${drawn}${hook({ kind: 'link', id: edge.id, pathId: own.pathId, name: own.words })}</g>` : drawn)
     }
   }
   for (const thing of model.nodes) {
