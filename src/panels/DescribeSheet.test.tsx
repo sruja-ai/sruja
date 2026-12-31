@@ -623,6 +623,8 @@ describe('the deployed file size bound in DescribeSheet', () => {
       expect(target.value).toBe('')
     }
 
+    choose(new File(['services: {}'], 'alpha.yml'))
+    await vi.waitFor(() => expect(view.draw()).toContain('Chosen: alpha.yml'))
     const huge = new File([new Uint8Array(MAX_RESOURCE_FILE_BYTES + 1)], 'huge-compose.yml')
     const read = vi.spyOn(huge, 'text')
     choose(huge)
@@ -632,6 +634,8 @@ describe('the deployed file size bound in DescribeSheet', () => {
       expect(html).toContain('role="status"')
       expect(html).toContain('&quot;huge-compose.yml&quot; is larger than 5 MiB.')
       expect(html).toContain('Open a smaller file.')
+      expect(html).not.toContain('Chosen: alpha.yml')
+      expect(view.control('button', 'Draw it').disabled).toBe(true)
     }, { interval: 5 })
     expect(read).not.toHaveBeenCalled()
     expect(useUi.getState().describing).toBe(true)
@@ -640,6 +644,8 @@ describe('the deployed file size bound in DescribeSheet', () => {
     await vi.waitFor(() => {
       const html = view.draw()
       expect(html).toContain('Chosen: web.yml (change…)')
+      expect(html).toContain('value="web"')
+      expect(html).toMatch(/<input[^>]*id="describe-deployed-file"[^>]*hidden=""/)
       expect(html).not.toContain('is larger than 5 MiB.')
     }, { interval: 5 })
   })

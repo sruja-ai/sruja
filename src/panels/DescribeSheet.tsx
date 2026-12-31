@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
-import { MAX_RESOURCE_FILE_BYTES } from '../io/fileSize.ts'
+import { useEffect, useState } from 'react'
 import { mermaidKinds } from '../model/fromMermaid.ts'
 import { INTERACTIONS, interactionOf, type Interaction } from '../model/connections.ts'
 import { outlineKinds, systemFromOutline, type OutlineInteractions } from '../model/fromOutline.ts'
 import { core } from '../packs/core/manifest.ts'
 import { useUi } from '../state/ui.ts'
+import { DeploymentPicker } from './DeploymentPicker.tsx'
 import { DescribePreview } from './DescribePreview.tsx'
 import { Dialog } from './Dialog.tsx'
 import { afterPause, holdsSentence, submitDescribed, watchOutlineInput, withKindAt } from './describeKinds.ts'
 import type { DescribeSource } from './describeKinds.ts'
 import { SheetTabs } from './SheetTabs.tsx'
+import { useDeploymentFile } from './useDeploymentFile.ts'
 
 /**
  * A system described in words, as a starter drawing (story 1): an outline where each deeper line is
@@ -108,18 +109,18 @@ function DescribeForm() {
   // begun inside the pause would be lost.
   useEffect(() => watchOutlineInput(document, pause), [pause])
   const [mermaid, setMermaid] = useState(MERMAID_STARTER)
-  const [deployedText, setDeployedText] = useState('')
-  const [deployedFile, setDeployedFile] = useState('')
-  const deployedInput = useRef<HTMLInputElement>(null)
-  const [name, setName] = useState('Described system')
+  const deployment = useDeploymentFile()
+  const [customName, setCustomName] = useState<string>()
+  const name = customName ?? (source === 'deployed' ? deployment.suggestedName : undefined) ?? 'Described system'
   const [overrides, setOverrides] = useState<string[]>([])
   const [interactions, setInteractions] = useState<OutlineInteractions>({})
   const [checking, setChecking] = useState(false)
-  const [trouble, setTrouble] = useState<string | null>(null)
+  const [formError, setFormError] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
 
+  const trouble = deployment.error ? [deployment.error.message, deployment.error.detail].join(' ').trim() : formError
   const outline = side === 'example' && example !== null ? example : own
-  const text = source === 'outline' ? outline : source === 'mermaid' ? mermaid : deployedText
+  const text = source === 'outline' ? outline : source === 'mermaid' ? mermaid : deployment.text
   const lines = source === 'outline' ? outlineKinds(outline) : source === 'mermaid' ? mermaidKinds(mermaid) : []
 
   // The kinds were shown for the words as they were; the words have changed, so they are asked for again.
@@ -127,7 +128,7 @@ function DescribeForm() {
     setChecking(false)
     setOverrides([])
     setInteractions({})
-    setTrouble(null)
+    setFormError(null)
   }
 
   const write = (text: string) => {
@@ -149,6 +150,7 @@ function DescribeForm() {
   }
 
   const take = (source: DescribeSource) => {
+    if (source !== 'deployed') deployment.leave()
     setSource(source)
     forget()
   }
@@ -172,10 +174,10 @@ function DescribeForm() {
     }
     setWorking(true)
     try {
-      const done = await submitDescribed(source, outline, mermaid, deployedText, deployedFile, overrides, name, interactions)
+      const done = await submitDescribed(source, outline, mermaid, deployment.text, deployment.file, overrides, name, interactions)
       if (!done) setWorking(false)
     } catch (caught) {
-      setTrouble(caught instanceof Error ? caught.message : String(caught))
+      setFormError(caught instanceof Error ? caught.message : String(caught))
       setWorking(false)
     }
   }
@@ -191,7 +193,7 @@ function DescribeForm() {
             id="describe-name"
             className="text-input"
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => setCustomName(event.target.value)}
           />
         </div>
         <SheetTabs id="describe" label="What the system is said in" tabs={SOURCE_TABS} chosen={source} onChoose={take} />
@@ -221,31 +223,7 @@ function DescribeForm() {
               <p className="dialog__text">
                 Choose a <code>docker-compose.yml</code>, Kubernetes manifest, or <code>terraform show -json</code> file. It is read in this browser and nothing is uploaded.
               </p>
-              <input
-                ref={deployedInput}
-                id="describe-deployed-file"
-                type="file"
-                accept=".yml,.yaml,.json"
-                className="visually-hidden"
-                onChange={(event) => {
-                  const file = event.target.files?.[0]
-                  event.target.value = ''
-                  if (!file) return
-                  if (file.size > MAX_RESOURCE_FILE_BYTES) {
-                    setTrouble(`"${file.name}" is larger than 5 MiB. Open a smaller file.`)
-                    return
-                  }
-                  void file.text().then((content) => {
-                    setDeployedFile(file.name)
-                    setDeployedText(content)
-                    setTrouble(null)
-                    if (name === 'Described system') setName(file.name.replace(/\.[^.]+$/, ''))
-                  })
-                }}
-              />
-              <button type="button" className="button" onClick={() => deployedInput.current?.click()}>
-                {deployedFile ? `Chosen: ${deployedFile} (change…)` : 'Choose deployed file…'}
-              </button>
+              <DeploymentPicker id="describe-deployed-file" selection={deployment} clearError={() => setFormError(null)} />
             </div>
           )}
           {source === 'outline' && (
