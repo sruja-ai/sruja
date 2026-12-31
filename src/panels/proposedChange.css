@@ -140,3 +140,125 @@
   padding: 0;
   border: 0;
 }
+
+.proposal__body,
+.proposal__footer {
+  display: grid;
+  align-content: start;
+  gap: var(--space-10);
+  min-width: 0;
+}
+
+.proposal--canvas {
+  height: 100%;
+  grid-template-rows: auto minmax(80px, 1fr) auto;
+  gap: 0;
+  background: var(--raised);
+}
+
+.proposal__heading,
+.proposal__group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-6);
+}
+
+.proposal__heading {
+  padding: var(--space-8) var(--space-8) var(--space-8) var(--space-14);
+  border-bottom: 1px solid var(--line);
+}
+
+.proposal__heading h3 {
+  font-size: var(--text-m);
+  margin-right: auto;
+}
+
+.proposal__views {
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+}
+
+.proposal__views button,
+.proposal__close {
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: var(--ink-700);
+  font-size: var(--text-s);
+  font-weight: var(--weight-medium);
+  min-height: var(--control-l);
+  padding: 0 var(--space-8);
+  border: 0;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+
+.proposal__views button:hover,
+.proposal__close:hover {
+  background: var(--panel-quiet);
+  color: var(--ink-900);
+}
+
+.proposal--canvas .proposal__body,
+.proposal--canvas > [role='alert'] {
+  padding: var(--space-14);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.proposal--canvas .proposal__part {
+  padding-block: var(--space-10) 0;
+}
+
+.proposal--canvas summary {
+  cursor: pointer;
+  color: var(--ink-700);
+  font-size: var(--text-s);
+}
+
+.proposal__part > summary {
+  cursor: pointer;
+  font-weight: var(--weight-semibold);
+  color: var(--ink-900);
+}
+
+.proposal--canvas details[open] > summary {
+  margin-bottom: var(--space-8);
+}
+
+.proposal--canvas .proposal__footer {
+  border-top: 1px solid var(--line);
+  padding: var(--space-10) var(--space-14);
+}
+
+.proposal--canvas .proposal__footer > .proposal__actions .button--primary {
+  flex: 1;
+}
+
+@media (pointer: coarse) {
+  .proposal__views button,
+  .proposal__close {
+    min-height: var(--space-44);
+  }
+}
+
+.proposal--canvas .button--primary:disabled {
+  background: var(--panel-quiet);
+  color: var(--ink-500);
+  border-color: var(--line);
+  cursor: not-allowed;
+}
+
+@container (height < 491px) {
+  .proposal--canvas {
+    grid-template-rows: auto minmax(44px, 1fr) auto;
+  }
+
+  .proposal--canvas .proposal__footer,
+  .proposal--canvas .proposal__heading {
+    padding-block: var(--space-4);
+    gap: var(--space-4);
+  }
+}

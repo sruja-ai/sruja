@@ -156,7 +156,8 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       seen.h = canvas.clientHeight
       if (before.w === seen.w && before.h === seen.h) return
       if (useUi.getState().presenting) return
-      if (useUi.getState().viewFollows) keepWhole(flow, before, cameraTime(250))
+      // The docked comparison fits its own smaller surface, even as the agent bar resizes.
+      if (useUi.getState().viewFollows && !canvas.querySelector('.proposal--canvas')) keepWhole(flow, before, cameraTime(250))
       setFitAllShown((shown) => (shown && diagramWhollyInView(flow) ? false : shown))
       markChromeOverContent(canvas)
     })

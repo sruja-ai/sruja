@@ -144,7 +144,7 @@ describe('the status line', () => {
 
     const previewed = words(renderToStaticMarkup(<StatusBar />))
 
-    expect(previewed).toContain('The drawing is only looked at while a change is previewed.')
+    expect(previewed).toContain('Preview mode · Editing is paused.')
     expect(previewed).not.toContain('Shift+drag')
 
     useUi.setState({ previewLock: false, viewOnly: true })

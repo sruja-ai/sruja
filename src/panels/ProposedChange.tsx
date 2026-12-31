@@ -1,3 +1,5 @@
+import { X } from 'lucide-react'
+import { ProposalViewport } from '../canvas/ProposalViewport.tsx'
 import { draftStructureProblem } from '../state/draftStructure.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { RefObject } from 'react'
@@ -125,6 +127,7 @@ export function ProposalReview({ plan, packs, recheck, onApplied, onEdit, onDisc
   /** Whether the proposal is drawn on the canvas: on until the person turns it off, and kept so through a re-check of the same proposal; a new proposal starts shown. */
   const [shown, setShown] = useState(true)
   const host = useRef<HTMLElement>(null)
+  const docked = Boolean(onEdit)
   /** Unique ownership token for this mounted review, so closing another review cannot clear this preview. */
   const [owner] = useState(() => Symbol('proposal-preview'))
   /** Every ghost drawn for this panel so far. */
@@ -160,8 +163,9 @@ export function ProposalReview({ plan, packs, recheck, onApplied, onEdit, onDisc
     setShown(true)
   }
   useEffect(() => {
-    host.current?.scrollIntoView({ block: 'start' })
-  }, [plan])
+    if (docked) host.current?.querySelector('.proposal__body')?.scrollTo(0, 0)
+    else host.current?.scrollIntoView({ block: 'start' })
+  }, [docked, plan])
 
   useEffect(() => {
     let current = true
@@ -284,76 +288,101 @@ export function ProposalReview({ plan, packs, recheck, onApplied, onEdit, onDisc
   const assumptions = [...selected].filter(i => plan.items[i]?.unverified)
   const notRun = review && risk ? couldNotRun(risk.unverified, leftOutPacks(review.draft)) : null
   const unresolvedDecisions = review ? unresolvedDecisionLines(review.draft, packs) : []
-  const tradeoff = plan.reason !== undefined || (review?.changes.added.length ?? 0) > 0
+  const group = plan.items[0]?.group
+  const together = docked && group !== undefined && plan.items.length > 1 && plan.items.every(item => item.group === group)
+  const choices = (i: number) => (
+    <div className="proposal__actions">
+      <button type="button" className="button" aria-pressed={accepted.has(i)} disabled={busy} onClick={() => choose(i, true)}>Accept</button>
+      <button type="button" className="button" aria-pressed={rejected.has(i)} disabled={busy} onClick={() => choose(i, false)}>Reject</button>
+    </div>
+  )
+  const tradeoff = (!docked && plan.reason !== undefined) || (review?.changes.added.length ?? 0) > 0
   return (
-    <section className="proposal" aria-label="Proposed change" ref={host}>
-      <h3>Proposed change · {plan.source}</h3>
+    <section className={docked ? 'proposal proposal--canvas' : 'proposal'} aria-label="Proposed change" ref={host}>
+      {docked ? <>
+        <ProposalViewport drawn={drawn} />
+        <div className="proposal__heading">
+          <h3>{plan.source}</h3>
+          {drawable && !stale && <div role="group" aria-label="Compare views" className="proposal__views">
+            <button type="button" aria-pressed={!shown} onClick={() => setShown(false)}>Original</button>
+            <button type="button" aria-pressed={shown} onClick={() => setShown(true)}>Proposed</button>
+          </div>}
+          <button type="button" className="proposal__close" aria-label="Edit the drawing" title="Close review and edit the drawing" onClick={edit}><X size={18} /></button>
+        </div>
+      </> : <h3>Proposed change · {plan.source}</h3>}
       {stale ? <div role="alert">{onDiscard ? 'The drawing changed after this proposal was made. Ask again. ' : 'The base diagram changed. No edits were applied. '}
         {onDiscard ? <button className="button" type="button" onClick={discard}>Discard</button> : <button className="button" type="button" onClick={recheck}>Re-check</button>}</div> : <>
-        <div role="status">
-          {risk && <strong>{accepted.size ? 'Selected' : 'Proposed'} · Settles {risk.settled} {risk.settled === 1 ? 'question' : 'questions'} · Adds {risk.added} {risk.added === 1 ? 'blocker' : 'blockers'} · {risk.worsened} worse · {assumptions.length + risk.unverified} unverified</strong>}
-          {issue || (!review && 'Checking the draft…')}
+        <div className="proposal__body">
+          <div role="status">
+            {risk && docked && <strong>{risk.settled} resolved · {risk.added} new {risk.added === 1 ? 'blocker' : 'blockers'} · {risk.worsened > 0 && `${risk.worsened} worse · `}{assumptions.length + risk.unverified} unverified</strong>}
+            {risk && !docked && <strong>{accepted.size ? 'Selected' : 'Proposed'} · Settles {risk.settled} {risk.settled === 1 ? 'question' : 'questions'} · Adds {risk.added} {risk.added === 1 ? 'blocker' : 'blockers'} · {risk.worsened} worse · {assumptions.length + risk.unverified} unverified</strong>}
+            {issue || (!review && 'Checking the draft…')}
+          </div>
+          {issue && stepFlows.length > 0 && <button type="button" className="button" onClick={() => showInFlows(stepFlows[0]!.id)}>Show in Flows</button>}
+          {review && drawable && !docked && <div className="proposal__actions">
+            <button type="button" className="button" aria-pressed={shown} onClick={() => setShown(!shown)}>Show on the drawing</button>
+          </div>}
+          {!docked && <p>Only the local draft changes. Publishing and approval are separate.</p>}
+          {docked && review && selected.size > 0 && plan.reason && <p className="proposal__reason"><strong>Trade-off </strong>{plan.reason}</p>}
+          {review && (addressed.length > 0 || groupDeclined(plan, selected)) && <div className="proposal__part">
+            <h4>Addresses</h4>
+            {addressed.length === 0 ? <p>Declined. The conflict stays.</p> : <ul className="proposal__list">
+              {addressed.map(({ finding, decision }) => (
+                <li key={decision.id}>
+                  <strong>{targetTitle(plan.base, finding.targetId)}</strong>
+                  <span>{decision.statement}</span>
+                  <button type="button" className="link-button" onClick={() => viewDecision(decision.id, finding.targetId)}>View decision</button>
+                </li>
+              ))}
+            </ul>}
+          </div>}
+          {review && tradeoff && <details className="proposal__part" open={!docked}>
+            <summary>{docked ? `New findings (${review.changes.added.length})` : 'Trade-off'}</summary>
+            {!docked && plan.reason !== undefined && <p className="proposal__reason"><span className="proposal__lead">The proposer says:</span> {plan.reason}</p>}
+            {review.changes.added.length > 0 && <ul className="proposal__findings">
+              {review.changes.added.map((finding) => <ProposedFinding key={findingKey(finding)} finding={finding} model={review.draft} />)}
+            </ul>}
+          </details>}
+          {review && assumptions.length > 0 && <details className="proposal__part" open={!docked}>
+            <summary>Unresolved assumptions ({assumptions.length})</summary>
+            <ul className="proposal__list">{assumptions.map(i => <li key={i}>{plan.items[i]!.label}</li>)}</ul>
+          </details>}
+          {notRun !== null && <p><strong>Could not run:</strong> {notRun}.</p>}
+          {unresolvedDecisions.length > 0 && <div className="proposal__part">
+            <h4>Could not check</h4>
+            <ul className="proposal__list">{unresolvedDecisions.map((line) => <li key={line}>{line}</li>)}</ul>
+          </div>}
+          {!accepted.size && plan.items.some(item => item.optional) && <p>Possible renames and removals count only when selected.</p>}
+          {!viewOnly && !together && <button type="button" className="button" disabled={busy} onClick={() => void rest()}>Accept the rest</button>}
+          {notice && <p role="status">{notice}</p>}
+          <ol className="proposal__items">
+            {plan.items.slice(0, count).map((item, i) => {
+              // A row marks its element while the canvas can show it: a ghost only while its preview is drawn.
+              const target = rowTarget(plan, i, drawn)
+              const marked = target !== null && picked[target.kind].includes(target.id)
+              return (
+                <li key={i} className={marked ? 'is-picked' : undefined}>
+                  {target ? <button type="button" className="link-button proposal__pick" title="Mark it on the canvas" onClick={() => pick(target)}><strong>{item.label}</strong></button> : <strong>{item.label}</strong>}
+                  {docked ? <details><summary>{item.unverified ? 'Unverified · Inspect edit' : 'Inspect edit'}</summary>{item.detail}</details> : <>
+                    <div>{item.detail}</div>
+                    {item.unverified && <span>Unverified · Check the evidence</span>}
+                  </>}
+                  {!viewOnly && !together && choices(i)}
+                </li>
+              )
+            })}
+          </ol>
+          {count < plan.items.length && <button type="button" className="button" onClick={() => setCount(count + 20)}>Show more changes</button>}
         </div>
-        {issue && stepFlows.length > 0 && <button type="button" className="button" onClick={() => showInFlows(stepFlows[0]!.id)}>Show in Flows</button>}
-        {review && drawable && <div className="proposal__actions">
-          <button type="button" className="button" aria-pressed={shown} onClick={() => setShown(!shown)}>Show on the drawing</button>
-          {drawn && onEdit && <button type="button" className="button" onClick={edit}>Edit the drawing</button>}
-        </div>}
-        <p>Only the local draft changes. Publishing and approval are separate.</p>
-        {review && (addressed.length > 0 || groupDeclined(plan, selected)) && <div className="proposal__part">
-          <h4>Addresses</h4>
-          {addressed.length === 0 ? <p>Declined. The conflict stays.</p> : <ul className="proposal__list">
-            {addressed.map(({ finding, decision }) => (
-              <li key={decision.id}>
-                <strong>{targetTitle(plan.base, finding.targetId)}</strong>
-                <span>{decision.statement}</span>
-                <button type="button" className="link-button" onClick={() => viewDecision(decision.id, finding.targetId)}>View decision</button>
-              </li>
-            ))}
-          </ul>}
-        </div>}
-        {review && tradeoff && <div className="proposal__part">
-          <h4>Trade-off</h4>
-          {plan.reason !== undefined && <p className="proposal__reason"><span className="proposal__lead">The proposer says:</span> {plan.reason}</p>}
-          {review.changes.added.length > 0 && <ul className="proposal__findings">
-            {review.changes.added.map((finding) => <ProposedFinding key={findingKey(finding)} finding={finding} model={review.draft} />)}
-          </ul>}
-        </div>}
-        {review && assumptions.length > 0 && <div className="proposal__part">
-          <h4>Unresolved assumptions</h4>
-          <ul className="proposal__list">{assumptions.map(i => <li key={i}>{plan.items[i]!.label}</li>)}</ul>
-        </div>}
-        {notRun !== null && <p><strong>Could not run:</strong> {notRun}.</p>}
-        {unresolvedDecisions.length > 0 && <div className="proposal__part">
-          <h4>Could not check</h4>
-          <ul className="proposal__list">{unresolvedDecisions.map((line) => <li key={line}>{line}</li>)}</ul>
-        </div>}
-        {!accepted.size && plan.items.some(item => item.optional) && <p>Possible renames and removals count only when selected.</p>}
-        {!viewOnly && <button type="button" className="button" disabled={busy} onClick={() => void rest()}>Accept the rest</button>}
-        {notice && <p role="status">{notice}</p>}
-        <ol className="proposal__items">
-          {plan.items.slice(0, count).map((item, i) => {
-            // A row marks its element while the canvas can show it: a ghost only while its preview is drawn.
-            const target = rowTarget(plan, i, drawn)
-            const marked = target !== null && picked[target.kind].includes(target.id)
-            return (
-              <li key={i} className={marked ? 'is-picked' : undefined}>
-                {target ? <button type="button" className="link-button proposal__pick" title="Mark it on the canvas" onClick={() => pick(target)}><strong>{item.label}</strong></button> : <strong>{item.label}</strong>}
-                <div>{item.detail}</div>
-                {item.unverified && <span>Unverified · Check the evidence</span>}
-                {!viewOnly && <div className="proposal__actions">
-                  <button type="button" className="button" aria-pressed={accepted.has(i)} disabled={busy} onClick={() => choose(i, true)}>Accept</button>
-                  <button type="button" className="button" aria-pressed={rejected.has(i)} disabled={busy} onClick={() => choose(i, false)}>Reject</button>
-                </div>}
-              </li>
-            )
-          })}
-        </ol>
-        {count < plan.items.length && <button type="button" className="button" onClick={() => setCount(count + 20)}>Show more changes</button>}
-        <div className="proposal__actions">
-          {viewOnly ? <p>This diagram is view-only.</p> :
-            <button type="button" className="button button--primary" disabled={busy || !accepted.size || !review} onClick={apply}>Apply to local draft ({accepted.size})</button>}
-          {onDiscard && <button type="button" className="button" onClick={discard}>Discard</button>}
+        <div className="proposal__footer">
+          {together && !viewOnly && <div role="group" aria-label="Review linked changes" className="proposal__group">
+            <strong>{plan.items.length} linked changes</strong>{choices(0)}
+          </div>}
+          <div className="proposal__actions">
+            {viewOnly ? <p>This diagram is view-only.</p> :
+              <button type="button" className="button button--primary" disabled={busy || !accepted.size || !review} onClick={apply}>Apply to local draft{(!docked || accepted.size > 0) && ` (${accepted.size})`}</button>}
+            {onDiscard && <button type="button" className="button" onClick={discard}>Discard</button>}
+          </div>
         </div>
       </>}
     </section>

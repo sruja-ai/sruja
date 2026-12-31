@@ -28,7 +28,7 @@ const EXAMPLE = '?example=reporting-reroute'
 const CLEAN = '{"nodes":["db-payments","svc-orders","svc-payments","svc-reporting"],"edges":["e-orders-call","e-payments-writes","e-reporting-reads"]}'
 const ROUTED = '{"nodes":["db-payments","q-payments","svc-orders","svc-payments","svc-reporting"],"edges":["e-consume","e-orders-call","e-payments-writes","e-publish"]}'
 const GHOSTS = '.block--preview-added, .edge--preview-added, .edge--preview-removed'
-const LOCKED = /The drawing is only looked at while a change is previewed\./
+const LOCKED = /Preview mode · Editing is paused\./
 /** What the canvas library says when a connection cannot find the blocks it joins: the mark of a ghost it dropped. */
 const HANDLE_WARNING = /Couldn't create edge|handle id/
 /** The reroute as an agent hands it over; the bundled route adds the revision of the example, the paste that of the copy. */
@@ -127,10 +127,28 @@ const panel = (page) => page.locator('section.proposal[aria-label="Proposed chan
 /** Waits for the review of the bundled proposal, with its ghosts, its legend and its lock on show. */
 async function previewShown(person) {
   const { page } = person
-  await panel(page).getByRole('button', { name: 'Show on the drawing' }).waitFor()
+  await panel(page).getByRole('button', { name: 'Proposed', exact: true }).waitFor()
   await page.locator('.react-flow__node[data-id="q-payments"] .block--preview-added').waitFor()
   await page.locator('.proposal-legend').waitFor()
-  assert.equal(await page.getByRole('button', { name: 'Show on the drawing' }).getAttribute('aria-pressed'), 'true', 'the preview is not on by default')
+  assert.equal(await page.getByRole('button', { name: 'Proposed', exact: true }).getAttribute('aria-pressed'), 'true', 'the preview is not on by default')
+}
+
+/** The diagram must actually be visible, not just mounted behind the review. */
+async function checkLayout(page) {
+  await page.waitForFunction(() => {
+    const box = selector => document.querySelector(selector).getBoundingClientRect()
+    const pane = box('.react-flow')
+    const dock = box('#decision-popover')
+    const footer = box('.proposal__footer')
+    const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
+    const obstacles = [dock, box('.proposal-legend'), box('.react-flow__controls')]
+    return footer.bottom <= dock.bottom && footer.top >= dock.top &&
+      [...document.querySelectorAll('.react-flow__node')].every(node => {
+        const rect = node.getBoundingClientRect()
+        return rect.left >= pane.left && rect.right <= pane.right && rect.top >= pane.top && rect.bottom <= pane.bottom &&
+          obstacles.every(other => !overlaps(rect, other))
+      })
+  })
 }
 
 /** Hides the preview and takes the explanation with it, then waits for the canvas to be the example again. */
@@ -210,30 +228,41 @@ async function bundled(browser, url, { phone = false, reducedMotion, offline = f
       assert.equal(await page.locator('.react-flow__node .block--preview-added').count(), 1, 'not one added block is drawn')
       assert.equal(await page.locator('.edge--preview-added').count(), 2, 'not two added connections are drawn')
       assert.equal(await page.locator('.edge--preview-removed').count(), 1, 'not one removed connection is marked')
-      assert.match(await page.locator('.proposal-legend').innerText(), /3 elements added\s+1 element removed/, 'the legend does not count the change')
+      assert.match(await page.locator('.proposal-legend').innerText(), /3 added\s+1 removed/, 'the legend does not count the change')
       if (phone) {
         const second = page.locator('.topbar__second')
         assert.match(await second.innerText(), /Browser only/, 'the phone lost the line that says where the diagram lives')
         assert.equal(await second.getByRole('button', { name: 'Undo' }).count(), 0, 'the phone offers Undo while the drawing is only looked at')
       } else assert.match(await page.locator('footer.statusbar').innerText(), LOCKED, 'the status line does not say the drawing is only looked at')
-      assert.equal(await panel(page).getByRole('button', { name: /^Apply to local draft \(0\)$/ }).isDisabled(), true, 'Apply is offered before anything is taken')
+      assert.equal(await panel(page).getByRole('button', { name: /^Apply to local draft$/ }).isDisabled(), true, 'Apply is offered before anything is taken')
+      await panel(page).getByRole('heading', { name: 'Example proposal' }).waitFor()
+      await checkLayout(page)
       await person.shot('2-preview')
+      if (phone) {
+        await page.setViewportSize({ width: 375, height: 667 })
+        await checkLayout(page)
+        await person.shot('2-small')
+        await page.setViewportSize(PHONE)
+        await checkLayout(page)
+      }
     })
     await step(`${person.tag}: two ghost lines are drawn, take no pointer and no tab stop, and raise no handle warning`, () => ghostsTakeNoPointer(person))
     await step(`${person.tag}: a ghost connection picked from its row shows no controls to reroute or reconnect it`, async () => {
-      const row = panel(page).locator('.proposal__items > li').filter({ hasText: 'svc-payments → q-payments' })
+      const row = panel(page).locator('.proposal__items > li').filter({ hasText: 'Payments → Payment events' })
       await row.locator('.proposal__pick').click()
       const picked = page.locator('.react-flow__edge.selected[data-id="e-publish"]')
       await picked.waitFor({ state: 'attached' })
       assert.equal(await picked.locator('.link__controls, .link__end-handle, .link__segment-grip, .link__hit').count(), 0, 'the ghost connection offers a control')
     })
-    await step(`${person.tag}: Show on the drawing off hides the ghosts, the legend and the lock, and takes the ghost from the selection; on brings them back`, async () => {
-      const toggle = panel(page).getByRole('button', { name: 'Show on the drawing' })
-      await toggle.click()
+    await step(`${person.tag}: Original hides the ghosts, the legend and the lock, and takes the ghost from the selection; Proposed brings them back`, async () => {
+      const payment = page.locator('.react-flow__node[data-id="svc-payments"]')
+      const position = await payment.boundingBox()
+      await panel(page).getByRole('button', { name: 'Original' }).click()
       await gone(person)
       assert.equal(await page.locator('.react-flow__edge.selected, .react-flow__node.selected').count(), 0, 'a ghost stayed in the selection with the preview gone')
-      if (!phone) assert.doesNotMatch(await page.locator('footer.statusbar').innerText(), /previewed/, 'the lock stayed with nothing drawn')
-      await toggle.click()
+      if (!phone) assert.doesNotMatch(await page.locator('footer.statusbar').innerText(), LOCKED, 'the lock stayed with nothing drawn')
+      assert.deepEqual(await payment.boundingBox(), position, 'switching views moved Payments')
+      await panel(page).getByRole('button', { name: 'Proposed', exact: true }).click()
       await previewShown(person)
       assert.equal(await panel(page).locator('.proposal__pick').count(), 4, 'a row lost its way to the canvas')
     })
@@ -249,17 +278,18 @@ async function bundled(browser, url, { phone = false, reducedMotion, offline = f
       assert.equal(await block.getAttribute('style'), before, 'the drag moved a block')
       assert.equal(await page.evaluate(() => JSON.stringify(window.sruja.diagram.getState().model)), model, 'the model changed under the preview')
     })
-    await step(`${person.tag}: declining one item of the group declines four, says "Declined. The conflict stays." and draws and locks nothing; accepting restores`, async () => {
-      const row = panel(page).locator('.proposal__items > li').first()
+    await step(`${person.tag}: rejecting the linked changes declines all four, says "Declined. The conflict stays." and draws and locks nothing; accepting restores`, async () => {
+      const row = panel(page).getByRole('group', { name: 'Review linked changes' })
+      assert.match(await row.innerText(), /4 linked changes/)
       await row.getByRole('button', { name: 'Reject' }).click()
       await panel(page).getByText('Declined. The conflict stays.').waitFor()
-      assert.equal(await panel(page).getByRole('button', { name: 'Reject', pressed: true }).count(), 4, 'one decline did not take the whole group')
+      assert.equal(await panel(page).getByRole('button', { name: 'Reject', pressed: true }).count(), 1, 'the linked changes need a single Reject button')
       await gone(person)
-      assert.equal(await panel(page).getByRole('button', { name: 'Show on the drawing' }).count(), 0, 'an all-declined selection offers the toggle')
-      if (!phone) assert.doesNotMatch(await page.locator('footer.statusbar').innerText(), /previewed/, 'nothing is drawn, and the drawing is still only looked at')
+      assert.equal(await panel(page).getByRole('button', { name: 'Proposed', exact: true }).count(), 0, 'an all-declined selection offers the toggle')
+      if (!phone) assert.doesNotMatch(await page.locator('footer.statusbar').innerText(), LOCKED, 'nothing is drawn, and the drawing is still only looked at')
       await row.getByRole('button', { name: 'Accept' }).click()
       await panel(page).getByRole('button', { name: 'View decision' }).waitFor()
-      assert.equal(await panel(page).getByRole('button', { name: 'Accept', pressed: true }).count(), 4, 'one accept did not take the whole group')
+      assert.equal(await panel(page).getByRole('button', { name: 'Accept', pressed: true }).count(), 1, 'the linked changes need a single Accept button')
       await previewShown(person)
     })
     await step(`${person.tag}: Apply puts the route in place with no ghost, legend or lock left, and one Undo takes the model back`, async () => {
@@ -269,7 +299,7 @@ async function bundled(browser, url, { phone = false, reducedMotion, offline = f
       await page.locator('.react-flow__node[data-id="q-payments"]:not(:has(.block--preview-added))').waitFor()
       assert.equal(await drawing(page), ROUTED, 'the new route is not the one on the canvas')
       assert.equal(await page.locator(`${GHOSTS}, .proposal-legend, #decision-popover`).count(), 0, 'something of the preview stayed')
-      if (!phone) assert.doesNotMatch(await page.locator('footer.statusbar').innerText(), /previewed/, 'the lock stayed after Apply')
+      if (!phone) assert.doesNotMatch(await page.locator('footer.statusbar').innerText(), LOCKED, 'the lock stayed after Apply')
       assert.equal(await page.evaluate(() => window.sruja.diagram.getState().history.past.length), history + 1, 'Apply is not one history entry')
       await person.shot('3-applied')
       const undo = phone ? page.locator('.topbar__second').getByRole('button', { name: 'Undo' }) : page.getByRole('button', { name: 'Undo', exact: true })
@@ -280,6 +310,8 @@ async function bundled(browser, url, { phone = false, reducedMotion, offline = f
     })
     await step(`${person.tag}: reopened, Discard leaves the drawing and the history as they were`, async () => {
       const history = await page.evaluate(() => window.sruja.diagram.getState().history)
+      const viewport = page.locator('.react-flow__viewport')
+      const before = await viewport.evaluate(el => el.style.transform)
       await explore(person)
       await region(page).getByRole('button', { name: 'Use the example proposal' }).click()
       await previewShown(person)
@@ -288,9 +320,10 @@ async function bundled(browser, url, { phone = false, reducedMotion, offline = f
       await region(page).getByRole('button', { name: 'Use the example proposal' }).waitFor()
       assert.equal(await page.locator('.react-flow__node.selected, .react-flow__edge.selected').count(), 0, 'a selection stayed')
       assert.equal(await drawing(page), CLEAN, 'Discard changed the drawing')
+      assert.equal(await viewport.evaluate(el => el.style.transform), before, 'Discard left the drawing zoomed to the review')
       assert.deepEqual(await page.evaluate(() => window.sruja.diagram.getState().history), history, 'Discard moved the history')
       if (phone) assert.equal(await page.locator('.topbar__second').getByRole('button', { name: 'Undo' }).count(), 1, 'the steps did not come back with the preview gone')
-      else assert.doesNotMatch(await page.locator('footer.statusbar').innerText(), /previewed/, 'the lock stayed after Discard')
+      else assert.doesNotMatch(await page.locator('footer.statusbar').innerText(), LOCKED, 'the lock stayed after Discard')
     })
     if (reducedMotion) await step('reduced motion: the ghosts came with nothing moving', async () => {
       assert.equal(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches), true, 'the page does not see the reduced-motion setting')
@@ -351,11 +384,12 @@ async function withKeys(browser, url) {
       await page.keyboard.press('Enter')
       await previewShown(person)
     })
-    await step('keys: Tab reaches Show on the drawing, and Enter hides and brings back the preview', async () => {
-      await tabUntil(page, 'Show on the drawing', buttonNamed('Show on the drawing'))
+    await step('keys: Tab and Enter switch between Original and Proposed', async () => {
+      await tabUntil(page, 'Original', buttonNamed('Original'))
       await page.keyboard.press('Enter')
       await gone(person)
-      assert.doesNotMatch(await page.locator('footer.statusbar').innerText(), /previewed/, 'the lock stayed with nothing drawn')
+      assert.doesNotMatch(await page.locator('footer.statusbar').innerText(), LOCKED, 'the lock stayed with nothing drawn')
+      await tabUntil(page, 'Proposed', buttonNamed('Proposed'))
       await page.keyboard.press('Enter')
       await previewShown(person)
     })
@@ -363,7 +397,7 @@ async function withKeys(browser, url) {
       await tabUntil(page, 'Reject', buttonNamed('Reject'))
       await page.keyboard.press('Enter')
       await panel(page).getByText('Declined. The conflict stays.').waitFor()
-      assert.equal(await panel(page).getByRole('button', { name: 'Reject', pressed: true }).count(), 4, 'one decline did not take the whole group')
+      assert.equal(await panel(page).getByRole('button', { name: 'Reject', pressed: true }).count(), 1, 'the linked changes need a single Reject button')
       await tabUntil(page, 'Accept', buttonNamed('Accept'))
       await page.keyboard.press('Enter')
       await previewShown(person)
@@ -379,6 +413,8 @@ async function withKeys(browser, url) {
       assert.equal(await drawing(page), CLEAN, 'one Undo did not take the drawing back')
     })
     await step('keys: opened again from the marker, Tab reaches Discard, and Enter leaves the drawing and the history as they were', async () => {
+      const viewport = page.locator('.react-flow__viewport')
+      const before = await viewport.evaluate(el => el.style.transform)
       const history = await page.evaluate(() => JSON.stringify(window.sruja.diagram.getState().history))
       await page.locator('.link__decision-marker.is-violated').waitFor()
       await tabUntil(page, 'the conflict marker', (at) => at.cls.includes('is-violated'))
@@ -393,6 +429,7 @@ async function withKeys(browser, url) {
       await page.keyboard.press('Enter')
       await gone(person)
       assert.equal(await drawing(page), CLEAN, 'Discard changed the drawing')
+      assert.equal(await viewport.evaluate(el => el.style.transform), before, 'Discard left the drawing zoomed to the review')
       assert.equal(await page.evaluate(() => JSON.stringify(window.sruja.diagram.getState().history)), history, 'Discard moved the history')
     })
     await step('keys: the explanation stays after Discard; from its offer again, Escape closes it and its preview and changes nothing', async () => {
@@ -404,7 +441,7 @@ async function withKeys(browser, url) {
       await page.locator('#decision-popover').waitFor({ state: 'detached' })
       await gone(person)
       assert.equal(await drawing(page), CLEAN, 'Escape changed the drawing')
-      assert.doesNotMatch(await page.locator('footer.statusbar').innerText(), /previewed/, 'the lock stayed after Escape')
+      assert.doesNotMatch(await page.locator('footer.statusbar').innerText(), LOCKED, 'the lock stayed after Escape')
     })
     await step('keys: the page said nothing wrong', () => assert.deepEqual(person.problems, [], 'the page said something wrong'))
   } finally {
@@ -516,13 +553,14 @@ async function agentRoute(browser, example, phone) {
     await step(`${tag}: the proposal is reviewed in the explanation with its ghosts and the lock`, async () => {
       await bar.getByText('Your coding agent suggests a change.').waitFor({ timeout: 30_000 })
       await previewShown(person)
-      assert.match(await panel(page).innerText(), /The proposer says: Reports can lag\. Reporting must tolerate duplicate events\./, 'the review does not say the proposer\'s reason')
+      assert.match(await panel(page).innerText(), /Reports can lag\. Reporting must tolerate duplicate events\./, 'the review does not say the proposer\'s reason')
       assert.equal(await (await agent.call('open_diagram')).value.suggestion.reason, 'Reports can lag. Reporting must tolerate duplicate events.', 'the link does not hold the suggestion')
       if (!phone) assert.match(await page.locator('footer.statusbar').innerText(), LOCKED, 'the status line does not say the drawing is only looked at')
       await person.shot('2-reviewed')
+      await checkLayout(page)
     })
-    await step(`${tag}: a question started on the agent bar keeps running when the explanation closes, by Edit the drawing and by Keep drawing`, async () => {
-      // On desktop, also confirm a follow-up for a different block stays running; on a phone the bottom-docked explanation covers the node.
+    await step(`${tag}: a question started on the agent bar keeps running when the explanation closes, by Edit the drawing and by Escape`, async () => {
+      // On desktop, also confirm a follow-up for a different block stays running.
       if (!phone) {
         await page.locator('.react-flow__node[data-id="svc-orders"]').click()
         await until(async () => (await agent.call('open_diagram')).value.selection?.nodes?.includes('svc-orders'), 'the pick shared')
@@ -543,7 +581,7 @@ async function agentRoute(browser, example, phone) {
       }
       assert.equal(await thinking(), true, 'the follow-up was ended by Edit the drawing')
       await explore(person)
-      await page.getByRole('button', { name: 'Keep drawing' }).click()
+      await page.locator('#decision-popover').press('Escape')
       await page.locator('#decision-popover').waitFor({ state: 'detached' })
       assert.equal(await thinking(), true, 'the follow-up was ended by closing the explanation')
       await bar.getByRole('button', { name: 'Ask', exact: true }).press('Enter')
@@ -608,9 +646,10 @@ async function warningRoute(browser, url) {
       await panel(page).getByRole('status').filter({ hasText: 'travels along "e-reporting-reads"' }).waitFor()
       assert.match(await panel(page).innerText(), /Show in Flows/, 'the warning does not offer Show in Flows')
       await gone(person)
-      assert.equal(await panel(page).getByRole('button', { name: 'Show on the drawing' }).count(), 0, 'a warning offers the toggle')
-      assert.doesNotMatch(await page.locator('footer.statusbar').innerText(), /previewed/, 'a warning locked the drawing')
+      assert.equal(await panel(page).getByRole('button', { name: 'Proposed', exact: true }).count(), 0, 'a warning offers the toggle')
+      assert.doesNotMatch(await page.locator('footer.statusbar').innerText(), LOCKED, 'a warning locked the drawing')
       assert.equal(await check.count(), 1, 'a warning took the decision\'s check away')
+      await panel(page).getByRole('heading', { name: 'Pasted proposal' }).waitFor()
       await person.shot('1-warning')
     })
     await step(`${tag}: the canvas stays editable: a drag moves a block, and Undo takes it back`, async () => {
@@ -643,8 +682,7 @@ async function warningRoute(browser, url) {
       await page.locator('section.flows__editor[aria-label="Scenario Build a statement"]').waitFor()
     })
     await step(`${tag}: with a preview shown, the unbound decision offers no check; Edit the drawing brings the check back`, async () => {
-      await page.getByRole('button', { name: 'Keep drawing' }).click()
-      await page.locator('#decision-popover').waitFor({ state: 'detached' })
+      await editDrawing(person)
       await explore(person)
       await paste({ patchVersion: 1, operations: PATCH.operations.filter((op) => op.op === 'add' && (op.target === 'block' || op.value.id === 'e-publish')) })
       await page.locator('.react-flow__node[data-id="q-payments"] .block--preview-added').waitFor()

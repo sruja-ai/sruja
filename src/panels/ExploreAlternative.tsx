@@ -85,7 +85,11 @@ function FromAgent({ client, decisionId, connectionId }: { client: AskClientInfo
     let current = true
     void planFromLink(live, { suggestion: source, base, diagramId: linkDiagram }, openId).then(
       // Null with a suggestion for this drawing is a link that no longer holds the drawing the agent read, which is no doing of the person's.
-      (plan) => { if (current) setMade({ source, live, outcome: plan ? { plan } : { problem: SUGGESTION_BASE_UNKNOWN } }) },
+      // The agent bar resizes as the reply arrives. Let the canvas finish that resize before
+      // opening the review, which also changes the available height on a phone.
+      (plan) => requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (current) setMade({ source, live, outcome: plan ? { plan } : { problem: SUGGESTION_BASE_UNKNOWN } })
+      })),
       (reason: unknown) => { if (current) setMade({ source, live, outcome: { problem: proposalProblem(reason) } }) },
     )
     return () => { current = false }
@@ -141,7 +145,7 @@ function FromAgent({ client, decisionId, connectionId }: { client: AskClientInfo
   if (source === null) {
     return (
       <div className="decision-popover__actions">
-        <button type="button" className="button" onClick={startAsk}>
+        <button type="button" className="button button--primary" onClick={startAsk}>
           {decisionId === '' ? `Ask ${client.name}` : `Ask ${client.name} about decision ${decisionId}`}
         </button>
       </div>
@@ -219,9 +223,10 @@ function FromOffline({ connectionId }: { connectionId: string }) {
   return (
     <>
       <div className="decision-popover__actions">
-        {example && <button type="button" className="button" onClick={() => void plan('example', () => planFromExampleProposal(live, live))}>Use the example proposal</button>}
+        {example && <button type="button" className="button button--primary" onClick={() => void plan('example', () => planFromExampleProposal(live, live))}>Use the example proposal</button>}
         <button type="button" className="button" aria-expanded={pasting} onClick={() => setPasting(!pasting)}>Paste a proposal</button>
       </div>
+      <p className="decision-popover__agent">To ask Codex here, <a href="https://github.com/sruja-ai/sruja/blob/main/docs/cli.md#ask-from-the-canvas" target="_blank" rel="noreferrer">open a linked local editor</a>.</p>
       {pasting && (
         <>
           <label className="field">

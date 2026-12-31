@@ -15,11 +15,11 @@ export function ProposalLegend() {
       <span className="proposal-legend__lead">If accepted</span>
       <span className="proposal-legend__item">
         <span className="proposal-legend__swatch block--preview-added" aria-hidden="true" />
-        {added} {added === 1 ? 'element' : 'elements'} added
+        {added} added
       </span>
       <span className="proposal-legend__item">
         <span className="proposal-legend__swatch block--preview-removed" aria-hidden="true" />
-        {removed} {removed === 1 ? 'element' : 'elements'} removed
+        {removed} removed
       </span>
     </div>
   )

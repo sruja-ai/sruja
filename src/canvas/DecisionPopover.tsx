@@ -96,7 +96,7 @@ export function DecisionPopover({ getViewport = () => ({ x: 0, y: 0, zoom: 1 }) 
     const el = box.current
     if (!anchor || !canvas || !el || !anchor.isConnected) return
     const position = () => {
-      if (!anchor.isConnected) return
+      if (!anchor.isConnected || el.querySelector('.proposal--canvas')) return
       const marker = markerBox(canvas, anchor)
       if (!marker) return
       const { x, y } = placeBeside(marker, { w: canvas.clientWidth, h: canvas.clientHeight }, { w: el.offsetWidth, h: el.offsetHeight })

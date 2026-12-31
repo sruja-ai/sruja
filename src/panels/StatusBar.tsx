@@ -142,7 +142,7 @@ export function StatusBar() {
           is only looked at, so the keys would teach what is refused: the line says why instead, and the canvas shows the change. */}
       {previewing ? (
         <span className="statusbar__hint statusbar__hint--quiet statusbar__hint--preview" role="status">
-          The drawing is only looked at while a change is previewed.
+          Preview mode · Editing is paused.
         </span>
       ) : (tool === 'select' || tool === 'hand') ? (
         <span className="statusbar__hint statusbar__hint--quiet">

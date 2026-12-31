@@ -59,6 +59,10 @@ describe('planFromExampleProposal', () => {
     const groups = plan.items.map((i) => i.group).filter((g): g is string => g !== undefined)
     expect(groups).toHaveLength(4)
     expect(new Set(groups).size).toBe(1)
+    expect(plan.source).toBe('Example proposal')
+    expect(plan.items.map(item => item.label)).toEqual(expect.arrayContaining([
+      'Add Payments → Payment events', 'Add Payment events → Reporting', 'Remove Reporting → Payments DB',
+    ]))
     expect(plan.reason).toBe(reportingRerouteProposal.reason)
     expect(plan.base).toBe(example)
   })
@@ -77,6 +81,7 @@ describe('a pasted proposal', () => {
     expect(groups).toHaveLength(4)
     expect(new Set(groups).size).toBe(1)
     // A paste says why in nothing the handoff reads, so the panel has no proposer's words to show.
+    expect(plan.source).toBe('Pasted proposal')
     expect(plan.reason).toBeUndefined()
   })
 
