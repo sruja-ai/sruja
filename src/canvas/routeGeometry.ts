@@ -16,7 +16,7 @@ export const STUB = 28
 export type Box = { x: number; y: number; w: number; h: number }
 
 /** A block, a note or a group as the connections see it: where it sits on the canvas. */
-export type Shape = Box & { id: string; group?: boolean; note?: boolean; shape?: BlockShape }
+export type Shape = Box & { id: string; group?: boolean; note?: boolean; shape?: BlockShape; counted?: boolean; unproven?: boolean; untyped?: boolean }
 
 /** A point on the edge of a block, and the side of the block it is on. */
 export type Anchor = Point & { side: Position }
