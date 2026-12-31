@@ -72,7 +72,7 @@ export function MoreMenu() {
   )
 
   return <>
-    {Assistant && !overview && !viewOnly && <IconButton id="drawing-toggle" label={drawing === 'visible' ? 'Hide drawing chat' : drawing === 'minimized' ? 'Resume drawing chat' : 'Drawing chat'}
+    {Assistant && !overview && (!viewOnly || drawing !== 'closed') && <IconButton id="drawing-toggle" label={drawing === 'visible' ? 'Hide drawing chat' : drawing === 'minimized' ? 'Resume drawing chat' : 'Drawing chat'}
       pressed={drawing === 'visible'} onClick={() => {
         if (chat === 'visible') setChat('minimized')
         useUi.setState({ drawingChat: drawing === 'visible' ? 'minimized' : 'visible' })

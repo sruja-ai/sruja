@@ -147,6 +147,15 @@ describe('the top bar', () => {
   })
 
   // The panel can start put away, in a window too narrow for both beside the canvas, so its button is the way to it.
+  it('keeps a minimized conversation reachable on a view-only phone', () => {
+    useUi.setState({ viewOnly: true, drawingChat: 'minimized' })
+    try {
+      expect(barButtons(renderToStaticMarkup(<Toolbar />))).toContain('Resume drawing chat')
+    } finally {
+      useUi.setState({ drawingChat: 'closed' })
+    }
+  })
+
   it('says with its button whether the review panel is on show', () => {
     const pressed = () => renderToStaticMarkup(<Toolbar />).match(/<button\b[^>]*aria-label="Review panel"[^>]*>/)?.[0].match(/aria-pressed="(\w+)"/)?.[1]
 
