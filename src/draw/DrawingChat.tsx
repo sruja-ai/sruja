@@ -25,13 +25,15 @@ function notice(error: unknown) {
 
 type Writer = ReturnType<typeof chatWriter>
 
-function leave(writer?: Writer) {
-  if (writer) {
-    if (!writer.end()) useUi.getState().toast('info', 'Could not clear chat storage. Close this tab to finish.')
-    rememberPanel(useDiagrams.getState().id)
-  }
-  useUi.setState({ drawingChat: writer ? 'closed' : 'minimized' })
+function leave(panel: 'minimized' | 'closed' = 'minimized') {
+  if (panel === 'closed') rememberPanel(useDiagrams.getState().id)
+  useUi.setState({ drawingChat: panel })
   requestAnimationFrame(() => document.getElementById('drawing-toggle')?.focus())
+}
+
+function endChat(writer: Writer) {
+  if (!writer.end()) useUi.getState().toast('info', 'Could not clear chat storage. Close this tab to finish.')
+  leave('closed')
 }
 
 export function DrawingChat({ visible }: { visible: boolean }) {
@@ -64,7 +66,7 @@ export function DrawingChat({ visible }: { visible: boolean }) {
     }}>
     <header><img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width="24" height="24" /><strong tabIndex={-1}>Sruja chat</strong>
       <button type="button" className="drawing-link" aria-label="Minimize" title="Minimize" onClick={() => leave()}><Minus size={18} /></button>
-      <button type="button" className="drawing-link" disabled={!writer} onClick={() => { if (writer) leave(writer) }}>End chat</button>
+      <button type="button" className="drawing-link" disabled={!writer} onClick={() => { if (writer) endChat(writer) }}>End chat</button>
     </header>
     {writer ? <Conversation key={writer.key} writer={writer} user={user} />
       : <p role="status">{account.state === 'unreachable' ? 'Reconnect to restore your chat.' : 'Checking sign-in…'}</p>}
@@ -188,12 +190,18 @@ function Conversation({ user: initialUser, writer }: { user: SignedIn | null; wr
     }
   }
 
-  // Layout and SVG export only depend on the selected draft, never on typing.
+  // Keep the message with this diagram, even if Open beats the debounced write.
+  const hasMessage = !!message
   const renderedPreview = useMemo(() => <Preview inChat key={JSON.stringify(previous ?? example)} draft={previous ?? example} open={draft => {
+    if (hasMessage && writer.flush() === false) {
+      setSaved(false)
+      field.current?.focus()
+      return
+    }
     if (active.current) stop()
-    void useDiagrams.getState().importModel(draft.model, draft.title, () => useDiagrams.getState().id !== id)
-      .then(ok => { if (ok) leave(writer) })
-  }} />, [previous, id, stop, writer])
+    void useDiagrams.getState().importModel(draft.model, draft.title, () => writer.isEnded() || useDiagrams.getState().id !== id)
+      .then(ok => { if (ok) leave('closed') })
+  }} />, [previous, id, stop, writer, hasMessage])
   const review = useMemo(() => previous && JSON.stringify(drawingContext(previous), null, 2), [previous])
 
   const redo = undone.length > 0 && <button type="button" className="drawing-link" disabled={pending}
@@ -231,11 +239,14 @@ function Conversation({ user: initialUser, writer }: { user: SignedIn | null; wr
           <button className="drawing-link" disabled={pending} onClick={() => setSample(false)}>Hide sample</button>
           {site && <button className="button" disabled={pending} onClick={() => revise([{ message: 'Start with the receipts sample.', draft: example }])}>Use this sample</button>}
         </div>}
+        {hasMessage && saved && <small>Reopen Drawing chat in the original diagram to finish your message.</small>}
         {renderedPreview}
       </div>}
     </div>
     <section className="drawing-compose">
-        {!saved && <small role="status">Chat can’t be saved in this tab. Reloading may lose your changes.</small>}
+        {!saved && <small role="status">Chat can’t be saved in this tab. {hasMessage && (sample || previous)
+          ? 'Copy and clear your message before opening the diagram.'
+          : 'Reloading may lose your changes.'}</small>}
         {site && previous && <details><summary>Review draft before sending</summary><pre>{review}</pre></details>}
         <div className="drawing-input">
           <textarea ref={field} id="draw-message" aria-label={previous ? 'What would you change?' : 'What should we draw?'}

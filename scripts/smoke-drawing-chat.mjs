@@ -89,6 +89,41 @@ try {
     await panel.locator('.drawing-history').evaluate(el => { el.scrollTop = el.scrollHeight })
     assert.equal((await logo.boundingBox()).y, logoTop)
     await click('Hide sample')
+    if (width === 1360 || width === 390) {
+      // Opening a sample must leave the unsent brief with its original diagram.
+      const original = await page.evaluate(async () => (await import('/src/state/diagrams.ts')).useDiagrams.getState().id)
+      const box = panel.getByRole('textbox')
+      await click('Preview a sample')
+      if (width === 1360) {
+        await page.evaluate(() => {
+          const store = Storage.prototype.setItem
+          Storage.prototype.setItem = function (key, value) {
+            if (key.startsWith('sruja.drawing.v1.')) throw new Error('Storage full')
+            store.call(this, key, value)
+          }
+          window.restoreStorage = () => { Storage.prototype.setItem = store }
+        })
+        await box.fill('Only in memory')
+        await page.evaluate(() => {
+          window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+          window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+        })
+        await click('Open in Sruja')
+        await panel.getByText(/Copy and clear your message/).waitFor()
+        assert.equal(await box.inputValue(), 'Only in memory')
+        await page.evaluate(() => window.restoreStorage())
+      }
+      await box.fill('Keep this unfinished brief')
+      await click('Open in Sruja')
+      await panel.waitFor({ state: 'hidden' })
+      await page.goto(origin + '/?draw=1')
+      await box.waitFor()
+      assert.equal(await box.inputValue(), '')
+      await page.goto(origin + '/?diagram=' + encodeURIComponent(original))
+      await page.getByRole('button', { name: 'Drawing chat', exact: true }).last().click()
+      assert.equal(await box.inputValue(), 'Keep this unfinished brief')
+      await box.fill('')
+    }
     assert.equal(calls.length, 0)
     await click('Try a store prompt')
     assert.equal(await panel.getByText('Try a store prompt').count(), 0)

@@ -85,6 +85,21 @@ it('flushes only the last pending edit to its original conversation', () => {
   expect(restoreChat(chatKey('billing', 'alice'))).toEqual(empty)
 })
 
+it('retries a blocked pagehide write when the same tab returns and opens a sample', () => {
+  const writer = chatWriter(key)
+  const store = sessionStorage.setItem
+  sessionStorage.setItem = () => { throw new Error('full') }
+  writer.stage(saved)
+  expect(writer.flush()).toBe(false)
+  expect(writer.flush()).toBe(false)
+  expect(restoreChat(key)).toEqual(empty)
+  sessionStorage.setItem = store
+  expect(writer.flush()).toBe(true)
+  expect(restoreChat(key)).toEqual(saved)
+  expect(writer.flush()).toBeUndefined()
+  writer.end()
+})
+
 it('cannot restore an ended chat from a pending write or late cleanup', () => {
   saveChat(key, saved)
   const writer = chatWriter(key)
