@@ -102,7 +102,11 @@ export function withPreviewFlow(
     },
   }
   // Routed together with the active evidence mode so unchanged real lines keep their spacing and ghosts take their own lanes.
-  const asked = new Set(edges.filter(carries).filter((edge) => edge.data.questions !== null).map((edge) => edge.id))
+  // The blocks the questions are about come along too: their badge stands over a corner, and the router keeps words off it.
+  const asked = new Set([
+    ...nodes.filter((node) => node.type === 'block' && node.data.questions !== null).map((node) => node.id),
+    ...edges.filter(carries).filter((edge) => edge.data.questions !== null).map((edge) => edge.id),
+  ])
   const routes = routesOf(drawn, asked, packs, showEvidence)
 
   /** The connection with its line as the router drew it among the ghosts, where that moved it; one drawn without its words keeps them off its new line too. */
