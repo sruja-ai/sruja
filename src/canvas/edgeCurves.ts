@@ -107,8 +107,9 @@ export function closestTOnCubic(controls: readonly [Point, Point, Point, Point],
 /** The commands a route's path is written with, and how many numbers one of their coordinate sets takes. */
 const ARITY: Record<string, number> = { M: 2, L: 2, Q: 4, C: 6 }
 
-/** How many straight pieces a curved one is flattened into, so its length can be walked like a polyline's. */
-const PIECES = 16
+/** How far a curve's controls may sit off the chord that stands for them, in world units, and how deep a curve may be cut in half. */
+const FLATNESS = 0.25
+const MAX_DEPTH = 12
 
 const PATH_TOKEN = /([A-Za-z])|(-?\d+(?:\.\d+)?)/g
 
@@ -143,7 +144,49 @@ function commandsOf(d: string): PathCommand[] {
 /** The point this share of the way from `from` to `to`. */
 const between = (from: Point, to: Point, share: number): Point => ({ x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share })
 
-/** The corners and curves of a path as one chain of straight pieces: every curve flattened, so the whole can be walked like a polyline. */
+/** How far a point sits from the chord from `from` to `to`: a curve whose controls all hide this close to the chord is stood for by the chord alone. */
+function offChord(point: Point, from: Point, to: Point): number {
+  const dx = to.x - from.x
+  const dy = to.y - from.y
+  const lengthSq = dx * dx + dy * dy
+  if (lengthSq === 0) return Math.hypot(point.x - from.x, point.y - from.y)
+  const share = clamp(((point.x - from.x) * dx + (point.y - from.y) * dy) / lengthSq, 0, 1)
+  return Math.hypot(point.x - from.x - dx * share, point.y - from.y - dy * share)
+}
+
+/**
+ * The pieces of one curve, cut in half until every control sits within the flatness of its chord,
+ * de Casteljau's way, so each piece joins the curve where it cuts it. A flat curve stands for
+ * itself: a chord reads within the flatness everywhere, so a browser walking the curve by distance
+ * is met within a fraction of a unit at every share of the way.
+ */
+function flattenCurve(from: Point, controls: readonly Point[], to: Point, depth: number, points: Point[]): void {
+  if (depth === 0 || controls.every((control) => offChord(control, from, to) <= FLATNESS)) {
+    points.push(to)
+    return
+  }
+  if (controls.length === 1) {
+    const control = controls[0]!
+    const into = between(from, control, 0.5)
+    const outOf = between(control, to, 0.5)
+    const at = between(into, outOf, 0.5)
+    flattenCurve(from, [into], at, depth - 1, points)
+    flattenCurve(at, [outOf], to, depth - 1, points)
+    return
+  }
+  const first = controls[0]!
+  const second = controls[1]!
+  const into = between(from, first, 0.5)
+  const middle = between(first, second, 0.5)
+  const outOf = between(second, to, 0.5)
+  const nearIn = between(into, middle, 0.5)
+  const nearOut = between(middle, outOf, 0.5)
+  const at = between(nearIn, nearOut, 0.5)
+  flattenCurve(from, [into, nearIn], at, depth - 1, points)
+  flattenCurve(at, [nearOut, outOf], to, depth - 1, points)
+}
+
+/** The corners and curves of a path as one chain of straight pieces: every curve flattened where its bow stands proud, so the whole can be walked like a polyline. */
 function flattened(d: string): Point[] {
   const points: Point[] = []
   let at: Point | null = null
@@ -155,18 +198,8 @@ function flattened(d: string): Point[] {
       continue
     }
     if (at === null) continue
-    const from = at
     const to = read(numbers, letter === 'Q' ? 1 : 2)
-    for (let piece = 1; piece <= PIECES; piece++) {
-      const share = piece / PIECES
-      if (letter === 'Q') {
-        // A quadratic has no helper of its own: its point is the inside of the two lerp lines, de Casteljau's way.
-        const control = read(numbers, 0)
-        points.push(between(between(from, control, share), between(control, to, share), share))
-      } else {
-        points.push(pointAlongCubic([from, read(numbers, 0), read(numbers, 1), to], share))
-      }
-    }
+    flattenCurve(at, letter === 'Q' ? [read(numbers, 0)] : [read(numbers, 0), read(numbers, 1)], to, MAX_DEPTH, points)
     at = to
   }
   return points
