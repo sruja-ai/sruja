@@ -114,13 +114,17 @@ export async function checkKeyboardReview(browser, url) {
       const start = page.locator('.canvas-empty')
       const route = [
         [page.locator('#empty-add-block'), 'Add a block'],
-        [button('Describe your system'), 'Describe your system'],
         [page.locator('#empty-import'), 'Import existing system'],
+        [start.getByRole('link', { name: /Check a deployment/ }), 'Check a deployment'],
+        [button('Open an example'), 'Open an example'],
+        [start.locator('summary'), 'More ways to start'],
+        [button('Describe your system'), 'Describe your system'],
         [start.getByRole('button', { name: 'Drawing chat', exact: true }), 'Drawing chat'],
-        [start.getByRole('link', { name: /Check architecture/ }), 'Check architecture'],
       ]
-      if (width < 900) route.push([start.locator('summary'), 'More ways to start'])
-      else assert.equal(await start.locator('summary').count(), 0)
+      // The grouped starts sit behind the summary, so it opens first and every stop on the route is reachable.
+      await start.locator('summary').press('Enter')
+      await start.locator('.canvas-empty__options button', { hasText: 'Describe your system' }).waitFor()
+      await page.locator('#empty-add-block').focus()
       for (const backwards of [false, true, false]) {
         const stops = backwards ? route.slice(0, -1).reverse() : route.slice(1)
         for (const [control, label] of stops) {
