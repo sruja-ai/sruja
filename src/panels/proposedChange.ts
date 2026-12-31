@@ -1,11 +1,12 @@
 import { PROPOSED } from '../canvas/previewDelta.ts'
 import type { PreviewDelta } from '../canvas/previewDelta.ts'
 import type { FindingChanges } from '../io/findingChanges.ts'
-import { allItems, type ProposedChange } from '../io/proposedChange.ts'
+import { allItems, openDecisionIds, type ProposedChange } from '../io/proposedChange.ts'
 import { stepsOf } from '../model/flows.ts'
 import { isRecord } from '../model/guards.ts'
 import type { Decision, Flow, Model } from '../model/types.ts'
 import { packRegistry } from '../packs/appRegistry.ts'
+import type { PackManifest } from '../packs/types.ts'
 import { blockName } from '../rules/decisionBindingWords.ts'
 import type { Finding } from '../rules/types.ts'
 import type { Selection } from '../state/uiSelection.ts'
@@ -53,11 +54,12 @@ export function groupDeclined(plan: ProposedChange, selected: ReadonlySet<number
   return grouped.length > 0 && grouped.every((at) => !selected.has(at))
 }
 
-/** Each settled finding that was a violated invariant speaking for a bound decision, with that decision from the model. A finding whose decision the model does not hold is left out. */
-export function addressedDecisions(model: Model, changes: FindingChanges): { finding: Finding; decision: Decision }[] {
+/** Each settled finding that was a violated invariant speaking for a bound decision, with that decision from the model. Excludes decisions left unresolved or violated in `draft` when provided. */
+export function addressedDecisions(model: Model, changes: FindingChanges, draft?: Model, packs?: readonly PackManifest[]): { finding: Finding; decision: Decision }[] {
+  const stillOpen = draft !== undefined && packs !== undefined ? openDecisionIds(draft, packs) : null
   return changes.settled.flatMap((finding) => {
     const decisionId = finding.decisionBinding?.decisionId
-    if (finding.outcome !== 'violated' || decisionId === undefined) return []
+    if (finding.outcome !== 'violated' || decisionId === undefined || stillOpen?.has(decisionId)) return []
     const decision = model.decisions?.find((one) => one.id === decisionId)
     return decision ? [{ finding, decision }] : []
   })

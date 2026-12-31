@@ -124,6 +124,12 @@ describe('the proposal panel helpers', () => {
     expect(pairs[0]?.decision.statement).toBe('Only Payments may directly access Payments DB')
   })
 
+  it('addressedDecisions leaves out a decision left unresolved when every connection to the database is removed', () => {
+    const changes = findingChanges(base, plan.build(new Set(structural)), packs)
+    const noDbAccess: Model = { ...base, edges: [] }
+    expect(addressedDecisions(base, changes, noDbAccess, packs)).toEqual([])
+  })
+
   it('addressedDecisions leaves out a finding whose decision the drawing does not hold', () => {
     const changes = findingChanges(base, plan.build(new Set(structural)), packs)
     expect(changes.settled.some(f => f.outcome === 'violated')).toBe(true)

@@ -18,13 +18,25 @@ function budgetDrawing(retries: number): Model {
   ])
 }
 
-it('lists the violated decision finding as settled when the reroute removes the direct read', () => {
-  const read = access('svc-reporting', 'db-payments', 'reads')
-  const base = withBindings(paymentsDrawing([read]), [bindingFor()])
+it('lists the violated decision finding as settled when the reroute removes the direct read while keeping the permitted write', () => {
+  const permitted = access('svc-payments', 'db-payments', 'writes', 'e-write')
+  const read = access('svc-reporting', 'db-payments', 'reads', 'e-read')
+  const base = withBindings(paymentsDrawing([permitted, read]), [bindingFor()])
   const next = { ...base, edges: base.edges.filter(e => e.id !== read.id) }
   const settled = findingChanges(base, next, packs).settled
   expect(settled.map(f => f.ruleId)).toContain('core-decision-database-access')
   expect(settled.find(f => f.ruleId === 'core-decision-database-access')?.outcome).toBe('violated')
+})
+
+it('does not report a bound decision as settled when removing every connection leaves it unresolved', () => {
+  const permitted = access('svc-payments', 'db-payments', 'writes', 'e-write')
+  const read = access('svc-reporting', 'db-payments', 'reads', 'e-read')
+  const base = withBindings(paymentsDrawing([permitted, read]), [bindingFor()])
+  const next = { ...base, edges: [] }
+  const { settled, added, worsened } = findingChanges(base, next, packs)
+  expect(settled.map(f => f.ruleId)).not.toContain('core-decision-database-access')
+  expect(added.map(f => f.ruleId)).not.toContain('core-decision-database-access')
+  expect(worsened.map(f => f.ruleId)).not.toContain('core-decision-database-access')
 })
 
 it('does not report a bound decision as settled when a violating connection is retargeted to another forbidden caller', () => {

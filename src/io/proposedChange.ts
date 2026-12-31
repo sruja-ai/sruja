@@ -3,6 +3,7 @@ import { isRecord } from '../model/guards.ts'
 import type { Model, ModelEdge, ModelNode } from '../model/types.ts'
 import { parseModel } from '../model/validate.ts'
 import type { PackManifest } from '../packs/types.ts'
+import { decisionCheckOf } from '../rules/decisionCheck.ts'
 import { mergeFindings, runRules } from '../rules/engine.ts'
 import { findingKey, retryBound, type Finding } from '../rules/types.ts'
 import { compareDesigns } from './compare.ts'
@@ -277,6 +278,15 @@ export function matchedFindings(
   return { settled, added, worsened }
 }
 
+/** Decision ids that are still unresolved or violated in `draft`, so a settled violation is not claimed as addressed. */
+export function openDecisionIds(draft: Model, packs: readonly PackManifest[]): Set<string> {
+  const check = decisionCheckOf(draft, '', packs)
+  return new Set([
+    ...check.violations.map((v) => v.decisionId),
+    ...check.unresolved.flatMap((u) => (u.decisionId === undefined ? [] : [u.decisionId])),
+  ])
+}
+
 export function consequences(base: Model, next: Model, packs: readonly PackManifest[]) {
   const baseOpen = new Set(runRules(base, packs).map(findingKey))
   const baseAll = runRules(base, packs, { includeDismissed: true })
@@ -286,7 +296,8 @@ export function consequences(base: Model, next: Model, packs: readonly PackManif
   const { added, worsened } = matchedFindings(blockers(baseAll), blockers(nextAll), decisionMatchKeyOf, laterTarget)
   const allMatched = matchedFindings(baseAll, nextAll, decisionMatchKeyOf, laterTarget)
   const isUnverified = lostRetryEvidenceTest(base, next, packs, nextAll, { includeDismissed: true })
-  const settledFindings = allMatched.settled.filter(f => baseOpen.has(findingKey(f)) && !isUnverified(f))
+  const openDecisions = openDecisionIds(next, packs)
+  const settledFindings = allMatched.settled.filter(f => baseOpen.has(findingKey(f)) && !isUnverified(f) && !(f.decisionBinding && openDecisions.has(f.decisionBinding.decisionId)))
   const review = compareDesigns(base, next, packs, packs)
   return { settled: mergeFindings(settledFindings).length, added: added.length, worsened: worsened.length, unverified: review.unverified.length + (review.withdrawn?.length ?? 0) }
 }

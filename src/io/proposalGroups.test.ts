@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { addDecision } from '../model/decisions.ts'
 import { core } from '../packs/core/manifest.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { diffDeployed } from './deployed/diff.ts'
@@ -7,10 +8,14 @@ import { allItems, diagramProposal, draftRevision, handoffProposal } from './pro
 import { isStructural, withStructuralGroup } from './proposalGroups.ts'
 
 const packs = [core]
-const base = model(
+const rawBase = model(
   [node('svc-payments', 'service'), node('svc-reporting', 'service'), node('db-payments', 'database')],
   [edge('svc-payments', 'db-payments', { interaction: 'writes' }, 'e-payments-writes'), edge('svc-reporting', 'db-payments', { interaction: 'reads' }, 'svc-reporting->db-payments')],
 )
+const base = {
+  ...addDecision(rawBase, 'db-payments', { statement: 'Only Payments may directly access Payments DB.' }),
+  decisionBindings: [{ version: 1 as const, decisionId: 'd1', serviceId: 'svc-payments', databaseId: 'db-payments' }],
+}
 /** The reroute of the plan's example: Reporting stops reading the Payments database and takes what Payments sends to a queue. */
 const reroutePatch = {
   patchVersion: 1,
@@ -54,10 +59,11 @@ describe('structural groups', () => {
     expect(plan.items[0]!.group).not.toBe(plan.items[1]!.group)
   })
   it('keeps removal of an unrelated call sharing a hub service separate from the reroute', async () => {
-    const withOrders = model(
-      [...base.nodes, node('svc-orders', 'service')],
-      [...base.edges, edge('svc-orders', 'svc-payments', { interaction: 'call' }, 'e-orders-call')],
-    )
+    const withOrders = {
+      ...base,
+      nodes: [...base.nodes, node('svc-orders', 'service')],
+      edges: [...base.edges, edge('svc-orders', 'svc-payments', { interaction: 'call' }, 'e-orders-call')],
+    }
     const patch = {
       patchVersion: 1,
       operations: [...reroutePatch.operations, { op: 'remove', target: 'connection', id: 'e-orders-call' }],
@@ -74,6 +80,48 @@ describe('structural groups', () => {
     // Rejecting the unrelated removal leaves the four reroute items intact and valid.
     const kept = new Set(plan.items.map((_, index) => index).filter((index) => index !== ordersIndex))
     expect(plan.build(kept).edges.map((e) => e.id)).toContain('e-orders-call')
+  })
+  it('keeps removal of the permitted database write separate from the reroute', async () => {
+    const patch = {
+      patchVersion: 1,
+      operations: [...reroutePatch.operations, { op: 'remove', target: 'connection', id: 'e-payments-writes' }],
+    }
+    const plan = await handoffProposal(base, { baseRevision: await draftRevision(base), proposal: patch })
+    const queueIndex = plan.items.findIndex((item) => item.label.includes('Payment events'))
+    const writeIndex = plan.items.findIndex((item) => item.detail.includes('e-payments-writes'))
+    expect(queueIndex).toBeGreaterThanOrEqual(0)
+    expect(writeIndex).toBeGreaterThanOrEqual(0)
+    const rerouteGroup = plan.items[queueIndex]!.group
+    expect(rerouteGroup).toBeDefined()
+    expect(plan.items.filter((item) => item.group === rerouteGroup)).toHaveLength(4)
+    expect(plan.items[writeIndex]!.group).not.toBe(rerouteGroup)
+    const rerouteOnly = new Set(plan.items.flatMap((item, index) => (item.group === rerouteGroup ? [index] : [])))
+    expect(plan.build(rerouteOnly).edges.map((e) => e.id)).toContain('e-payments-writes')
+  })
+  it('keeps a reroute through an existing queue in one group', async () => {
+    const withQueue = { ...base, nodes: [...base.nodes, { ...node('q', 'queue'), name: 'Payment events' }] }
+    const patch = {
+      patchVersion: 1,
+      operations: reroutePatch.operations.filter((op) => !(op.op === 'add' && op.target === 'block')),
+    }
+    const plan = await handoffProposal(withQueue, { baseRevision: await draftRevision(withQueue), proposal: patch })
+    const groups = plan.items.map((item) => item.group).filter((g): g is string => g !== undefined)
+    expect(groups).toHaveLength(3)
+    expect(new Set(groups).size).toBe(1)
+  })
+  it('keeps both endpoint updates of a single retargeted connection in one group', async () => {
+    const four = model(
+      [node('a1', 'service'), node('a2', 'service'), node('b1', 'service'), node('b2', 'service')],
+      [edge('a1', 'b1', { interaction: 'call' }, 'e-move')],
+    )
+    const patch = {
+      patchVersion: 1,
+      operations: [{ op: 'update', target: 'connection', id: 'e-move', changes: { from: 'a2', to: 'b2' } }],
+    }
+    const plan = await handoffProposal(four, { baseRevision: await draftRevision(four), proposal: patch })
+    expect(plan.items).toHaveLength(2)
+    expect(plan.items[0]!.group).toBeDefined()
+    expect(plan.items[0]!.group).toBe(plan.items[1]!.group)
   })
   it('a from/to update is structural; a label, name or props update is not', () => {
     expect(isStructural({ target: 'connection', op: 'update', id: 'e1', changes: { from: 'q' } })).toBe(true)

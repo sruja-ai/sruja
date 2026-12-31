@@ -141,7 +141,7 @@ export function ProposalReview({ plan, packs, recheck, onApplied, onEdit, onDisc
   const drawable = delta !== null && !unsupported && hasContent(delta)
   // What it draws now. An empty delta is not drawn, since a lock that shows nothing would only hold the drawing back.
   const drawn = drawable && shown && !stale ? delta : null
-  const addressed = review ? addressedDecisions(plan.base, review.changes) : []
+  const addressed = review ? addressedDecisions(plan.base, review.changes, review.draft, packs) : []
   // The flows with a step on a connection the selection takes away. Inferred, not read from the problem's words: the reader warns
   // when a recorded step travels a connection the draft no longer has, and a warning stops the check, so such a step means the
   // problem is that warning (or a surer error that came first); the words themselves are not parsed.
