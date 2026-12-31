@@ -1,5 +1,7 @@
-import { TRAVEL_MS } from './playback.ts'
-import type { Travel } from './playback.ts'
+import { stepsOf } from './flows.ts'
+import { homeFrameOf, spotOf, stepHoldMs, TRAVEL_MS } from './playback.ts'
+import type { Frame, Spot, Travel } from './playback.ts'
+import type { Flow, Model } from './types.ts'
 
 /*
  * One shared table for how a dot travels along a connection and how long a step holds, so the
@@ -57,4 +59,45 @@ function atFraction(curve: TravelCurve, u: number): number {
     return startFraction + (endFraction - startFraction) * through
   }
   return curve.points[curve.points.length - 1]![1]
+}
+
+/** How long a step holds and how long the whole clip may run, as the player or the export sets them. */
+export type TimelineOptions = { floorMs: number; maxMs: number; finalHoldMs: number }
+
+/** One step laid on the timeline's clock: what plays, when it starts, how long it holds, and how many of its parts play in another diagram. */
+export type TimelineStep = { index: number; frame: Frame; spot: Spot; startMs: number; holdMs: number; elsewhere: number }
+
+/** A whole scenario on one clock: the steps kept, how long the clip runs, and how many steps a cap trimmed away. */
+export type ScenarioTimeline = { totalMs: number; steps: TimelineStep[]; trimmed: { kept: number; total: number } | null; elsewhere: number }
+
+/** The most an exported clip runs, the final hold included: a longer scenario is trimmed to its first steps. */
+export const EXPORT_MAX_MS = 60000
+
+/**
+ * Lays a scenario's steps on one clock, so the embedded player and the exports time it the same
+ * way. Each step resolves against the home diagram and holds `stepHoldMs` within the caller's
+ * floor. Steps are kept as a prefix while the clock, the step and the final hold still fit in
+ * `maxMs`, so the last kept step holds for its full time; a scenario that does not fit is trimmed
+ * to the steps kept, and `trimmed` says how many of how many play. `elsewhere` counts the parts of
+ * the kept steps that play in another diagram.
+ */
+export function timelineOf(model: Model, homeId: string, flow: Flow, options: TimelineOptions): ScenarioTimeline {
+  const steps = stepsOf(model, flow)
+  const kept: TimelineStep[] = []
+  let sumMs = 0
+  let elsewhere = 0
+  for (let index = 0; index < steps.length; index++) {
+    const { frame, elsewhere: away } = homeFrameOf(model, homeId, steps[index]!, index)
+    const holdMs = stepHoldMs(frame, options.floorMs)
+    if (sumMs + holdMs + options.finalHoldMs > options.maxMs) break
+    kept.push({ index, frame, spot: spotOf(model, frame), startMs: sumMs, holdMs, elsewhere: away })
+    sumMs += holdMs
+    elsewhere += away
+  }
+  return {
+    totalMs: sumMs + options.finalHoldMs,
+    steps: kept,
+    trimmed: kept.length < steps.length ? { kept: kept.length, total: steps.length } : null,
+    elsewhere,
+  }
 }

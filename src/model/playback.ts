@@ -178,18 +178,16 @@ function buildFrame(
   step: Step,
   index: number,
   kept: ReadonlySet<string>,
+  parts: readonly Step[],
+  matchesTarget: (part: Step) => boolean,
   allowInto = true,
-  scope?: { targetId: string; homeId: string },
 ): Frame {
   const blocks = new Set(model.nodes.map((node) => node.id))
   const lit = new Set<string>()
   const down = new Set<string>()
   const travelling: Travel[] = []
-  const playing = [step, ...(step.parallel ?? [])]
-  const matchesTarget = (part: Step): boolean =>
-    scope === undefined ? part.diagram === undefined : (part.diagram ?? scope.homeId) === scope.targetId
 
-  for (const part of playing) {
+  for (const part of parts) {
     if (!matchesTarget(part)) continue
     for (const id of part.nodes ?? []) if (blocks.has(id)) lit.add(id)
     for (const id of part.failedNodes ?? []) if (blocks.has(id)) down.add(id)
@@ -217,7 +215,8 @@ function buildFrame(
     lit,
     down,
     travelling,
-    caption: playing.map((part) => part.caption).join('\n'),
+    // Every part reads its line, a part of another diagram included: it is shown as words alone.
+    caption: parts.map((part) => part.caption).join('\n'),
     ...(actor === undefined ? {} : { actor }),
     into: into ?? null,
   }
@@ -234,7 +233,7 @@ export function frameOf(model: Pick<Model, 'flows' | 'nodes' | 'edges'>, flow: F
   const steps = stepsOf(model, flow)
   const step = steps[index]
   if (!step) return emptyFrame(index < 0 ? -1 : steps.length)
-  return buildFrame(model, step, index, kept)
+  return buildFrame(model, step, index, kept, [step, ...(step.parallel ?? [])], (part) => part.diagram === undefined)
 }
 
 /**
@@ -265,8 +264,23 @@ export function frameAt(homeId: string, diagrams: ReadonlyMap<string, Pick<Model
   }
 
   const kept = new Set(diagrams.keys())
-  const frame = buildFrame(targetModel, step, index, kept, place.depth < MAX_INTO_DEPTH, { targetId: place.diagramId, homeId })
+  const frame = buildFrame(targetModel, step, index, kept, [step, ...(step.parallel ?? [])], (part) => (part.diagram ?? homeId) === place.diagramId, place.depth < MAX_INTO_DEPTH)
   return { ...frame, diagramId: place.diagramId, depth: place.depth, trail: place.trail }
+}
+
+/**
+ * The frame a step of a scenario plays on the diagram it is shown in, `homeId`, without following
+ * it into another one. The step's parts that name this diagram, or no diagram, play; those naming
+ * another one are shown as words alone and counted in `elsewhere`. A step with no part here shows
+ * the whole diagram, its caption the only telling of it. A block or a connection that is not in
+ * the diagram is skipped, so the step still plays.
+ */
+export function homeFrameOf(model: Pick<Model, 'nodes' | 'edges'>, homeId: string, step: Step, index: number): { frame: Frame; elsewhere: number } {
+  const parts: Step[] = [step, ...(step.parallel ?? [])]
+  const local = parts.filter((part) => (part.diagram ?? homeId) === homeId)
+  const elsewhere = parts.length - local.length
+  if (local.length === 0) return { frame: { ...emptyFrame(index, step, parts.map((part) => part.caption).join('\n')), whole: true }, elsewhere }
+  return { frame: buildFrame(model, step, index, linkedDiagrams(model), parts, (part) => (part.diagram ?? homeId) === homeId), elsewhere }
 }
 
 /** The diagrams that blocks of this diagram open. */
