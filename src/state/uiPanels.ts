@@ -8,6 +8,7 @@ import type { UiState } from './ui.ts'
  */
 
 export type PanelsSlice = {
+  drawingChat: 'closed' | 'visible' | 'minimized'
   paletteOpen: boolean
   panelOpen: boolean
   /** Whether the left panel shows the blocks or the system map. */
@@ -60,6 +61,7 @@ export type PanelsSlice = {
 }
 
 export const createPanelsSlice: StateCreator<UiState, [], [], PanelsSlice> = (set) => ({
+  drawingChat: 'closed',
   paletteOpen: true,
   panelOpen: true,
   panelsBeforeHide: null,

@@ -77,7 +77,7 @@ function readReplicas(svc: Record<string, unknown>): number | undefined {
 }
 
 /** Reads `environment` in both its forms: a map, and a list of `NAME=value`. */
-function readEnvironment(raw: unknown): Record<string, string> {
+export function readEnvironment(raw: unknown): Record<string, string> {
   if (!raw || typeof raw !== 'object') return {}
   const pairs = Array.isArray(raw)
     ? raw.filter((item): item is string => typeof item === 'string' && item.includes('=')).map((item) => [item.slice(0, item.indexOf('=')), item.slice(item.indexOf('=') + 1)])

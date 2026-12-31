@@ -18,7 +18,7 @@ The share service offers no paid models by default. Its runtime service account 
 
 1. Configure the exact HTTPS editor origin in `APP_ORIGIN` and include it in `ALLOWED_ORIGINS`. Confirm the trusted client address, the Firestore TTL on `uploadCounts.expireAt`, and a secret `LIMIT_HASH_KEY`.
 2. For each enabled provider, bind `ASSISTANT_ANTHROPIC_KEY` or `ASSISTANT_OPENAI_KEY` and set the corresponding `ASSISTANT_ANTHROPIC_MODEL` or `ASSISTANT_OPENAI_MODEL` to its model ID. Requests cannot override the model or URL.
-3. Set `ASSISTANT_POLICY` to a JSON object like the one below. Omit `temporary` to disable public requests. Omit `workspaces` to disable organization-funded requests. Unsupported providers, missing provider credentials or invalid budgets disable the assistant.
+3. For drawing alone set `ASSISTANT_POLICY=drawing-only`. For a custom policy use a JSON object like the one below. Omit `temporary` to disable general public questions and drafts. Omit `drawing` to disable the drawing chat. Omit `workspaces` to disable organization-funded requests. Unsupported providers, missing provider credentials or invalid budgets disable the assistant.
 4. Test `GET /assistant` from the editor using the intended account. It returns the permitted model IDs, mode and, when needed, the public Turnstile site key. Remove `ASSISTANT_POLICY` and retire old service revisions to stop new paid calls.
 
 ```json
@@ -31,11 +31,66 @@ The share service offers no paid models by default. Its runtime service account 
 }
 ```
 
-A temporary POST requires a fresh Turnstile proof for the editor host and the `assistant` action. This public option is available to anyone who passes that check. It requires both Turnstile keys. Workspace POSTs require a Firebase Google sign-in within seven days and an exact verified Workspace domain listed in the policy. A bearer request never falls back to the public budget. Use a separate deployment for organizations requiring isolated provider credentials.
+### Drawing chat
+
+The drawing chat docks beside the canvas in the editor. The `?draw=1` link opens that same panel. The chat uses the existing share service. The configured drawing model must support function calls via the Responses API. Only a single completed drawing tool call can produce a preview. The optional `drawing` policy enables only the public drawing route. It requires the OpenAI secret binding above and both Turnstile keys. Set `ASSISTANT_DRAWING_MODEL` on the server to select the drawing model independently of the general assistant. The drawing route stays disabled without this setting. Confirm provider access, terms and spend controls before enabling it.
+
+The server selects one drawing adapter at startup. Leave `ASSISTANT_DRAWING_AGENT` unset to use the existing `responses` adapter. Unknown names disable drawing. Clients cannot select an agent or endpoint.
+
+To add an agent, implement `DrawingAdapter` in `src/drawingAdapters.ts` and register a fixed name and HTTPS endpoint. Encode the supplied skill and tool, then decode only one completed tool call. Keep verification, quota reservations, network limits and MCP validation in the shared server path. Never fall back to another agent after a request.
+
+The `drawing-only` preset enables only diagram requests. It is equivalent to the following JSON. Preserve existing audiences and their overall limit if adding this to a shared deployment.
+
+```json
+{
+  "daily": 100,
+  "drawing": { "daily": 100, "perAddress": 20 }
+}
+```
+
+`GET /assistant/draw` checks availability without submitting any diagram data. Each `POST` needs explicit approval and a message of up to 2,000 characters. Guests need a fresh Turnstile proof for the editor host and the `drawing` action. Signed-in callers use a verified Firebase ID token instead. Invalid sessions never fall back to guest access. Revisions include the current draft’s title, proposal, questions, blocks and connections, up to 16,000 characters. The client excludes earlier turns, saved diagrams, review checks and repository inputs. Visitors must leave sensitive information out of their messages. The server rejects source metadata and model overrides. The editor validates each draft before preview and opens a separate system only by explicit action.
+
+The first response should cover the main flow from trigger to outcome. The editor accepts a connected graph of 2–16 blocks with typed or labeled relationships. If no applicable actionable check is returned, the server supplies one from an actual edge without a second inference. The author should verify the inferred choices and scope.
+
+The drawing model must support a single function call. The backend discovers the bundled [drawing skill](src/skills/sruja-drawing/SKILL.md) and a restricted `draw_diagram` tool over an in-process MCP interface. The model cannot choose an MCP endpoint, resource, or additional tool. The preview uses the hosted draft schema without URLs or source fields. The editor tool has no grant, storage, network access or access to saved diagrams. The signed-in MCP endpoint is separate.
+
+Only one validated tool call is accepted. The skill handles descriptions of products, software systems and technical workflows, plus edits to the current draft. The server requires the matching scope and an exact subject phrase from this turn before dispatch. It strips both fields before calling the preview tool. The server discards free-form responses and returns a fixed error for unsupported requests. A refusal after inference still uses one slot. Preliminary checks for common credentials and links are best effort. The skill guides relevance, while the tool boundary enforces allowed operations and data shape. Do not rely on semantic filtering to detect every sensitive or off-topic phrase.
+
+Optional internal testing is off unless `ASSISTANT_DRAWING_TEST_START` is a fixed UTC ISO timestamp ending in `Z` with seconds and optionally three fractional digits (for example, `2026-01-01T00:00:00Z`). For seven consecutive 24-hour windows starting then, a fresh verified Google Workspace sign-in with both a confirmed `sruja.ai` hosted domain and matching verified email gets up to 100 drawing requests per account and 200 across the team per window. This is additional spend. It does not consume the public pool or spill into it when exhausted. Do not reset the timestamp on redeploy. After expiry ordinary limits resume automatically. The per-account counter uses a keyed hash. Identity and verification proofs never go to the model.
+
+The drawing budget must be between 1 and 100 reservations per UTC day across all instances using the same Firestore database. The server caps drawings and revisions together at 20 per signed-in account or guest IPv4 address or IPv6 /64 each UTC day. Smaller configured limits are honored. Shared networks share an allowance. These anonymous limits cannot identify individual people. The global assistant limit also applies. A provider error or cancellation after reservation still spends a slot. The drawing counter survives hash-key rotation. Without this policy the sample remains available. Architecture Check has no AI endpoint.
+
+A general temporary assistant POST requires a fresh Turnstile proof for the editor host and the `assistant` action. This public option is available to anyone who passes that check. It requires both Turnstile keys. Workspace POSTs require a Firebase Google sign-in within seven days and an exact verified Workspace domain listed in the policy. A bearer request never falls back to the public budget. Use a separate deployment for organizations requiring isolated provider credentials.
 
 The top-level daily limit covers all provider calls. Each audience also has its own daily limit and a daily per-address limit shared across its providers. Use positive integers. Quotas reset at UTC midnight. Every request is subject to a separate 20-per-minute address limit. Daily reservations are atomic and remain spent on upstream failures or cancellation. A limiter failure blocks the call. Counts use the existing TTL collection with keyed hashes for addresses and audiences. Rotating the hash key resets the scoped counts, so plan rotation at the UTC day boundary. These are request quotas, not currency limits.
 
-The service sends the submitted question (up to 2,000 characters), context (up to 16,000 characters) and Sruja’s instructions to one provider. It cannot retrieve a diagram through this route. Answers have a 1,200-token limit and drafts a 3,200-token limit, with a 35-second upstream deadline. The service does not save prompts or answers. Provider data and billing policies apply, even if the browser cancels. Only send material approved for that provider.
+The service sends the submitted question (up to 2,000 characters), context (up to 16,000 characters) and Sruja’s instructions to one provider. It cannot retrieve a diagram through this route. Answers have a 1,200-token limit and drafts a 3,200-token limit, with a 35-second upstream deadline. The service does not save prompts or answers. For OpenAI Responses (`/v1/responses`), the server sends `store: false` to disable 30-day application-state storage for standard foreground text requests, but OpenAI separately retains abuse-monitoring logs for up to 30 days by default (longer if required by law or needed to protect services or third parties from harm, plus documented feature-specific exceptions). Do not claim zero data retention. See [OpenAI's API data controls guide](https://developers.openai.com/api/docs/guides/your-data). Provider billing policies apply, even if the browser cancels. Only send material approved for that provider.
+
+#### Production drawing preflight and operator runbook
+
+Run the read-only metadata check before enabling drawing chat and after any deployment or configuration change. It reads no secret payloads, makes no changes, makes no paid calls and prints only status lines without raw config values, emails or credentials.
+
+```sh
+PROJECT_ID=your-project-id REGION=us-central1 ./server/infra/drawing-preflight.sh
+```
+
+Exit codes:
+
+- `0`: all automated metadata checks reported `PASS`. Manual checks listed as `MANUAL` (effective IAM, alert thresholds/delivery, OpenAI hard limit and retention tier, Turnstile widget) are still required.
+- `1`: one or more checks reported `FAIL` (blocking misconfiguration or inability to describe Cloud Run metadata).
+- `2`: zero `FAIL`, but one or more checks reported `WARN` (incomplete or unverified checks such as `valueFrom`/`secretKeyRef` config, active/scheduled extra test window, or missing/unnotified alert policies). **Do not treat exit code `2` as approval.**
+
+Test the preflight logic offline with `bash server/infra/drawing-preflight.test.sh`.
+
+| Area | Expected state | Remediation if `FAIL` or `WARN` | How to verify |
+| --- | --- | --- | --- |
+| Request quotas | 100% of Cloud Run `status.traffic` routes to the latest ready revision with no older tagged revision URLs; `ASSISTANT_POLICY` is `drawing-only` or JSON with `drawing.daily <= 100`, `drawing.perAddress <= 20`, no unintended audiences, `ASSISTANT_DRAWING_AGENT` unset or `responses`, `max-instances <= 5`. Values supplied via `valueFrom`/`secretKeyRef` are reported `WARN` (unverified, exit `2`) without reading payloads. Any configured provider key (`ASSISTANT_OPENAI_KEY`, `ASSISTANT_ANTHROPIC_KEY`) must be a Secret Manager reference even when drawing is disabled | Update only the intended Cloud Run env vars (`gcloud run services update`), shift/verify serving traffic, remove old revision tags, or remove `ASSISTANT_POLICY` and retire old revisions to stop paid calls | Re-run `drawing-preflight.sh`; confirm `traffic_revisions` is `PASS` and `GET /assistant/draw` returns expected mode/limit |
+| Extra test budget | `ASSISTANT_DRAWING_TEST_START` unset unless running a fixed 7-day Workspace test window (up to 100/account and 200/team extra per 24h) | Unset `ASSISTANT_DRAWING_TEST_START` after testing; never reset the timestamp on redeploy | Re-run `drawing-preflight.sh` and confirm `test_window` is unset or expired |
+| Secret permissions | Runtime and deployer accounts are distinct; direct unconditional secret-level binding grants the actual Cloud Run runtime SA `roles/secretmanager.secretAccessor` only (excessive roles such as `roles/secretmanager.admin`, `roles/owner` or `roles/editor` are rejected); no direct deployer or public binding exists | Remove unexpected or excessive direct bindings with `gcloud secrets remove-iam-policy-binding`; keep provider keys only in Secret Manager, never GitHub Actions or browser env | Re-run `drawing-preflight.sh` for direct unconditional bindings, **and** manually review effective IAM for inherited project/folder/org roles, conditional bindings and custom roles (never read secret payloads) |
+| Firestore TTL | `uploadCounts.expireAt` TTL is `ACTIVE` | Re-run the `uploadCounts` TTL command in `server/infra/setup.sh` and wait for `ACTIVE` | Re-run `drawing-preflight.sh` |
+| Monitoring and alerts | Enabled service-scoped alert policies **with configured notification channels** separately cover `errors` (5xx/`ERROR+`), `rate_limits` (429) and `drawing upstream` warnings for the target Cloud Run service. The script evaluates each condition individually (never joining across conditions) and accepts only flat conjunctive `conditionThreshold.filter` / `conditionMatchedLog.filter` expressions with positive exact `resource.labels.service_name="<service>"` equality and a positive signal; negated (`!=`, `NOT`, `-term`), `OR`, regex (`=~`, `!~`), grouped or MQL/PromQL/`conditionAbsent` queries are reported `WARN` (unverified) for manual review | Create enabled alert policies filtered to the target Cloud Run service with notification channels, including a log-based metric for `drawing upstream` without logging prompt bodies | Re-run `drawing-preflight.sh` (all three categories `PASS` only for supported simple filters), **and** manually verify actual alert coverage, thresholds, evaluation windows and notification delivery |
+| Provider spend controls (manual) | Dedicated OpenAI API project with **Enforce a hard limit** enabled (separate from soft spend/usage alerts), billing alerts configured, and API data-retention tier matching `public/privacy.html` | Configure both **Enforce a hard limit** and spend alerts in the OpenAI project dashboard before setting `ASSISTANT_POLICY` (alerts alone do not stop spend) | Operator verifies **Enforce a hard limit**, alerts and retention tier in the OpenAI console (not visible to `gcloud`) |
+| Turnstile widget (manual) | Widget restricted to the editor hostname; `TURNSTILE_HOSTNAME` set when serving one host | Update widget hostnames in Cloudflare Turnstile and align `TURNSTILE_HOSTNAME` | Operator verifies in the Turnstile dashboard |
 
 ## Configuring optional team features
 

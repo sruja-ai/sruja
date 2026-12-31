@@ -9,6 +9,8 @@ on:
     paths:
       - 'server/**'
       - '!server/**/*.md'
+      # The drawing agent reads these instructions from the deployed image.
+      - 'server/src/skills/**/SKILL.md'
       # Keep test-only pushes in Check and out of Cloud Run.
       - '!server/src/**/*.test.ts'
       - '!server/test/**'

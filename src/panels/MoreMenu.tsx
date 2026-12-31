@@ -1,6 +1,7 @@
-import { ArrowLeft, Ellipsis } from 'lucide-react'
+import { ArrowLeft, Ellipsis, MessageSquare } from 'lucide-react'
 import { Suspense, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { IconButton } from './IconButton.tsx'
 import { Dialog } from './Dialog.tsx'
 import { challengeSample } from '../challenges/open.ts'
 import { useLocale } from '../i18n/localeStore.ts'
@@ -46,7 +47,13 @@ export function MoreMenu() {
   const [chat, setChat] = useState<'closed' | 'visible' | 'minimized'>('closed')
   const narrow = !useRoomForAssistant()
   const overview = useUi(state => state.overview)
-  const showChat = () => { setPage(null); setChat('visible') }
+  const drawing = useUi(state => state.drawingChat)
+  const viewOnly = useViewOnlyChrome()
+  const showChat = () => {
+    if (drawing === 'visible') useUi.setState({ drawingChat: 'minimized' })
+    setPage(null)
+    setChat('visible')
+  }
   const leaveChat = (end: boolean) => {
     setChat(end ? 'closed' : 'minimized')
     document.querySelector<HTMLButtonElement>('#assistant-toggle, button[aria-label="More"]')?.focus()
@@ -66,10 +73,15 @@ export function MoreMenu() {
   )
 
   return <>
+    {Assistant && !overview && (!viewOnly || drawing !== 'closed') && <IconButton id="drawing-toggle" label={drawing === 'visible' ? 'Hide drawing chat' : drawing === 'minimized' ? 'Resume drawing chat' : 'Drawing chat'}
+      pressed={drawing === 'visible'} onClick={() => {
+        if (chat === 'visible') setChat('minimized')
+        useUi.setState({ drawingChat: drawing === 'visible' ? 'minimized' : 'visible' })
+      }}><MessageSquare size={16} /></IconButton>}
     {Assistant && !overview && !narrow && <button id="assistant-toggle" type="button" className="button" aria-expanded={chat === 'visible'}
       onClick={() => chat === 'visible' ? leaveChat(false) : showChat()}>{chat === 'minimized' ? 'Resume AI' : 'Ask AI'}</button>}
     {Assistant && chat !== 'closed' && <Suspense fallback={<span role="status">Loading…</span>}>
-      <Assistant visible={chat === 'visible' && !overview} hide={() => leaveChat(false)} close={() => leaveChat(true)} />
+      <Assistant visible={chat === 'visible' && !overview && drawing !== 'visible'} hide={() => leaveChat(false)} close={() => leaveChat(true)} />
     </Suspense>}
     <Popover popover={popover} label="More" sheetName={page ? PAGE_NAMES[page] : 'More'} icon={<Ellipsis size={16} />} wide>
       {Assistant && !overview && narrow && page === 'main' && <button type="button" className="more__row" onClick={showChat}>
