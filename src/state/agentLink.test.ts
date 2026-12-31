@@ -3,7 +3,7 @@ import { LinkRefused, type LocalLinkClient } from '../io/localLink/client.ts'
 import { model, node } from '../testing/fixtures.ts'
 import { agentLinkClient, clearSuggestion, endAgentLink, rememberShared, startAgentLink, stopAgentLink, SUGGESTION_POLL_MS, useAgentLink } from './agentLink.ts'
 
-const suggestion = { baseRevision: 'sha256:a', patch: { patchVersion: 1, operations: [] }, reason: 'Why', source: { file: 'a.ts' } }
+const suggestion = { suggestionId: 'first', baseRevision: 'sha256:a', patch: { patchVersion: 1, operations: [] }, reason: 'Why', source: { file: 'a.ts' } }
 const drawing = model([node('a', 'service')], [])
 let waiting: unknown
 const readOpen = vi.fn(async (): Promise<{ revision: string | null; suggestion: unknown; client: unknown }> => ({ revision: 'sha256:a', suggestion: waiting && structuredClone(waiting), client: null }))
@@ -50,7 +50,7 @@ it('clears a suggestion on the link too, and ignores a read that began before', 
   readOpen.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve }))
   await poll()
   await clearSuggestion()
-  expect(clear).toHaveBeenCalledWith('sha256:a')
+  expect(clear).toHaveBeenCalledWith('sha256:a', 'first')
   answer({ revision: 'sha256:a', suggestion, client: null })
   await vi.advanceTimersByTimeAsync(0)
   expect(now().suggestion).toBeNull()
@@ -85,6 +85,32 @@ it('ends at once when the link refuses, and keeps trying one that does not answe
   const reads = readOpen.mock.calls.length
   await poll(3)
   expect(readOpen).toHaveBeenCalledTimes(reads)
+})
+
+it('keeps a new suggestion for the same revision when the previous discard response was lost', async () => {
+  waiting = suggestion
+  await poll()
+  const next = { ...suggestion, suggestionId: 'second' }
+  clear.mockImplementationOnce(async () => {
+    waiting = next
+    throw new LinkRefused(0, 'offline')
+  })
+  await clearSuggestion()
+  await poll(2)
+  expect(clear).toHaveBeenCalledTimes(1)
+  expect(now().suggestion).toEqual(next)
+  await clearSuggestion()
+  expect(clear).toHaveBeenLastCalledWith('sha256:a', 'second')
+})
+
+it('lets the person decide again when an older link gives no suggestion id and a clear is uncertain', async () => {
+  waiting = { ...suggestion, suggestionId: undefined }
+  await poll()
+  clear.mockRejectedValueOnce(new LinkRefused(0, 'offline'))
+  await clearSuggestion()
+  await poll(2)
+  expect(clear).toHaveBeenCalledTimes(1)
+  expect(now().suggestion?.reason).toBe('Why')
 })
 
 it('asks again to clear a settled suggestion the link did not answer for, and does not show it', async () => {

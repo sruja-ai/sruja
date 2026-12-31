@@ -88,6 +88,13 @@ describe('the page side of the local link', () => {
     expect(asked.at(-1)).toMatchObject({ path: '/link/stop', method: 'POST' })
   })
 
+  it('addresses a discard to the exact suggestion the person reviewed', async () => {
+    const { fetch, asked } = link(() => ({ status: 200, body: { cleared: true } }))
+    const client = localLinkClient(SECRET, ORIGIN, fetch)
+    await client.clearSuggestion('sha256:open', 'first')
+    expect(asked.at(-1)).toMatchObject({ path: '/link/suggestion', method: 'DELETE', body: { baseRevision: 'sha256:open', suggestionId: 'first' } })
+  })
+
   it('names the client of an Ask with what is open, and sends one question, reads its turn and cancels it, behind the secret', async () => {
     const turn = { requestId: 'ask-1', baseRevision: `sha256:${'a'.repeat(64)}`, state: 'running', progress: [], answer: null, reason: null, usage: null }
     const { fetch, asked } = link((path, init) => {

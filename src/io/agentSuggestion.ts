@@ -3,14 +3,15 @@ import type { Model } from '../model/types.ts'
 import { handoffProposal, type ProposedChange } from './proposedChange.ts'
 
 /** A change the linked agent asks the person to consider, as the link holds it. */
-export type AgentSuggestion = { baseRevision: string; patch: Record<string, unknown>; reason: string; source: { file: string; line?: number } }
+export type AgentSuggestion = { suggestionId?: string; baseRevision: string; patch: Record<string, unknown>; reason: string; source: { file: string; line?: number } }
 
 /** Reads the suggestion in the link's answer. Returns null when there is none or it is not whole. */
 export function agentSuggestionOf(value: unknown): AgentSuggestion | null {
   if (!isRecord(value) || !isRecord(value.patch) || !isRecord(value.source)) return null
-  const { baseRevision, patch, reason, source } = value
+  const { suggestionId, baseRevision, patch, reason, source } = value
   if (typeof baseRevision !== 'string' || typeof reason !== 'string' || typeof source.file !== 'string') return null
-  return { baseRevision, patch, reason, source: { file: source.file, ...(typeof source.line === 'number' ? { line: source.line } : {}) } }
+  if (suggestionId !== undefined && (typeof suggestionId !== 'string' || !suggestionId)) return null
+  return { suggestionId, baseRevision, patch, reason, source: { file: source.file, ...(typeof source.line === 'number' ? { line: source.line } : {}) } }
 }
 
 /** Returns a block or connection as text, with the connections of a block, since removing the block removes them too. */
