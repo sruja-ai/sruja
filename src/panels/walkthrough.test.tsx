@@ -197,12 +197,18 @@ describe('the offer of the walkthrough', () => {
     expect(useWalkthrough.getState().at).toBeNull()
   })
 
-  it('is not shown on an empty canvas, where the first screen carries the offer, and is primary over the sample', async () => {
+  it('stays off an empty canvas and is primary over the sample', async () => {
     useUi.setState({ tips: true })
     expect(panel.draw()).toBe('')
 
     await openSample()
     expect(panel.draw()).toContain('class="button button--primary walkthrough__action"')
+  })
+
+  it('shows the walkthrough on a blank canvas when explicitly requested from More', () => {
+    useUi.setState({ tips: true })
+    useWalkthrough.getState().ask()
+    expect(panel.draw()).toContain('Take the walkthrough')
   })
 
   it('is not shown over a diagram of the person’s own, even on a first visit, whatever way its first block arrived', async () => {
@@ -330,6 +336,20 @@ describe('the walkthrough, chosen', () => {
     expect(said).toContain('Take the walkthrough')
     expect(useWalkthrough.getState().at).toBeNull()
     expect(useDiagram.getState().model.nodes).toHaveLength(sample.nodes.length)
+  })
+
+  it('keeps retry available after a Library request even if tips were dismissed', async () => {
+    useDiagramStorage(noStorage())
+    await useDiagram.getState().open(model([node('mine', 'service')]))
+    useUi.setState({ tips: false })
+
+    await startWalkthrough()
+    expect(words(panel.draw())).toContain(en('walkthrough.refused'))
+    expect(words(panel.draw())).toContain('Take the walkthrough')
+    expect(useDiagram.getState().model.nodes.map(item => item.id)).toEqual(['mine'])
+
+    panel.click('Not now')
+    expect(panel.draw()).toBe('')
   })
 
   it('leads the focus to its next action once the sample is open', async () => {

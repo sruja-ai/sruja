@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { resumeIfLanded } from './smoke-landing.mjs'
+import { libraryExample, resumeIfLanded } from './smoke-landing.mjs'
 
 /*
  * The diagrams sidebar stands beside the drawing where there is room for it, and is asked for from the bar where there
@@ -13,12 +13,11 @@ export async function checkBlocksButton(browser, url) {
     const page = await browser.newPage({ viewport, hasTouch: touch, reducedMotion: 'reduce' })
     page.setDefaultTimeout(5000)
     const activate = (locator) => (touch ? locator.tap() : locator.click())
-    const button = (name) => page.getByRole('button', { name, exact: true })
     const toggle = page.locator('#diagrams-toggle')
     const sidebar = page.locator('.diagram-sidebar')
     try {
       await page.goto(url)
-      await activate(button('Orders example'))
+      await activate(await libraryExample(page, undefined, activate))
       await resumeIfLanded(page)
       await page.locator('.react-flow__node').nth(6).waitFor()
       // Every one of these widths is too narrow for panels beside the drawing, so the diagrams stand hidden until asked.

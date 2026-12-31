@@ -21,8 +21,7 @@ import { useWalkthrough } from './walkthrough.ts'
 import { tellNotOpened, withInputWatched } from './watchForInput.ts'
 
 /*
- * The example diagrams: a way in for someone new, and something to show. They are listed wherever
- * a diagram is started from. One opens in place of a blank, unnamed system, or as a new system
+ * The example diagrams: a way in for someone new, and something to show. The Library lists them on request. One opens in place of a blank, unnamed system, or as a new system
  * beside the rest.
  */
 
@@ -52,39 +51,6 @@ export function examplesFor(packs: readonly PackManifest[]): Sample[] {
 }
 
 let asked: Promise<Sample[]> | undefined
-
-/**
- * The sample diagrams the bundled packs offer, said before any pack is loaded. The row of buttons on
- * an empty canvas is drawn from these, so it is there from the first paint and nothing on the canvas
- * moves when the packs arrive; the drawing itself is fetched when a button is pressed, as the packs
- * are. A test holds this list beside the packs as they really are.
- */
-export const BUNDLED_SAMPLES: readonly { packId: string; id: string; name: string; description: string }[] = [
-  {
-    packId: 'aws',
-    id: 'aws-orders',
-    name: 'Orders on AWS',
-    description: 'Elastic Load Balancing in front of Fargate, DynamoDB behind it, ElastiCache beside it, and an SQS queue to one side.',
-  },
-  {
-    packId: 'azure',
-    id: 'azure-orders',
-    name: 'Orders on Azure',
-    description: 'Azure Load Balancer in front of Container Apps, Cosmos DB behind it, Azure Cache for Redis beside it, and a Service Bus queue to one side.',
-  },
-  {
-    packId: 'component-design',
-    id: 'component-booking',
-    name: 'Booking service, inside',
-    description: 'The inside of one service in four layers, with a circle of dependencies and a layer reaching below it, each asked about.',
-  },
-  {
-    packId: 'gcp-data-lake',
-    id: 'gcp-data-lake',
-    name: 'GCP data lake',
-    description: 'Sources on the left, three zones in the middle, serving on the right, and governance across the top.',
-  },
-]
 
 /**
  * Every example that can be opened here: the core one, then the sample of each bundled pack in

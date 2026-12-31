@@ -1,3 +1,4 @@
+import { libraryExample } from './smoke-landing.mjs'
 import assert from 'node:assert/strict'
 import { checkStartHere } from './smoke-start-here.mjs'
 import { checkAnswerDraft } from './smoke-answer-draft.mjs'
@@ -98,10 +99,9 @@ export async function checkKeyboardReview(browser, url) {
       await page.locator('#tab-review:focus').waitFor()
 
       await page.goto(url)
-      // The first action is always enabled; the sample's button waits for the bundled samples, and the walk tabs on to it.
-      await page.locator('.canvas-empty__actions button:first-child:enabled').waitFor()
-      await page.locator('.canvas-empty__sample-actions button:not([disabled])').last().waitFor()
-      await button('Take the walkthrough').waitFor()
+      await page.locator('#empty-add-block:enabled').waitFor()
+      assert.equal(await button('Orders example').count(), 0)
+      assert.equal(await button('Take the walkthrough').count(), 0)
       await press(tab)
       await reach(button('Skip to canvas'), 'skip navigation', 0)
       await press('Enter')
@@ -111,12 +111,6 @@ export async function checkKeyboardReview(browser, url) {
       await page.locator('#quick-add-name:focus').waitFor()
       await press('Escape')
       await page.locator('#empty-add-block:focus').waitFor()
-      // Starting a diagram of your own puts the walkthrough's offer away for good, so its button leaves the sample route,
-      // and the caption above the unguided sample no longer promises a guided one.
-      assert.equal(await button('Take the walkthrough').count(), 0)
-      const caption = await page.locator('.canvas-empty__sample-caption').innerText()
-      assert(!caption.includes('New to Sruja?'), `${width}px: the caption still offers the walkthrough: ${caption}`)
-      assert(caption.includes('Orders example'), `${width}px: the caption no longer names the sample: ${caption}`)
       const start = page.locator('.canvas-empty')
       const route = [
         [page.locator('#empty-add-block'), 'Add a block'],
@@ -124,8 +118,9 @@ export async function checkKeyboardReview(browser, url) {
         [page.locator('#empty-import'), 'Import existing system'],
         [start.getByRole('button', { name: 'Drawing chat', exact: true }), 'Drawing chat'],
         [start.getByRole('link', { name: /Check architecture/ }), 'Check architecture'],
-        [button('Orders example'), 'Orders example'],
       ]
+      if (width < 900) route.push([start.locator('summary'), 'More ways to start'])
+      else assert.equal(await start.locator('summary').count(), 0)
       for (const backwards of [false, true, false]) {
         const stops = backwards ? route.slice(0, -1).reverse() : route.slice(1)
         for (const [control, label] of stops) {
@@ -133,7 +128,8 @@ export async function checkKeyboardReview(browser, url) {
           await reach(control, label, 0)
         }
       }
-      await press('Enter')
+      const orders = await libraryExample(page, undefined, control => control.press('Enter'))
+      await orders.press('Enter')
       if (width < 600) {
         // The overview is shown first on a phone (#932), and its page takes the focus; the drawing is one switch away.
         await page.locator('.ovpage').waitFor()

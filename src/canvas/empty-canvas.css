@@ -12,7 +12,7 @@
 }
 
 .canvas-empty__content {
-  /* Wide enough for the three ways to start a diagram of your own on one row, and the sample route under it. */
+  /* Keep the actions near the instruction on a wide canvas. */
   width: min(100%, 560px);
   margin: auto;
   padding: var(--space-6);
@@ -83,29 +83,11 @@
   color: var(--ink-700);
 }
 
-/* The ways to start a diagram of your own, and the sample's two routes under them: a centred row that wraps when narrow. */
-.canvas-empty__actions,
-.canvas-empty__sample-actions {
+.canvas-empty__actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: var(--space-8);
-}
-
-/* The sample route: one quiet line, then the guided walkthrough beside the same sample unguided. */
-.canvas-empty__sample-route {
-  margin-top: var(--space-20);
-  display: grid;
-  justify-items: center;
-  gap: var(--space-8);
-}
-
-.canvas-empty__sample-caption {
-  margin: 0;
-  max-width: 60ch;
-  font-size: var(--text-m);
-  line-height: var(--leading-body);
-  color: var(--ink-700);
 }
 
 .canvas-empty__more {
@@ -132,20 +114,6 @@
   margin: var(--space-8) 0 0;
 }
 
-.canvas-empty__sample {
-  display: grid;
-  gap: var(--space-4);
-}
-
-.canvas-empty__sample-line {
-  margin: 0;
-  padding-inline: var(--space-16);
-  text-align: start;
-  font-size: var(--text-s);
-  line-height: var(--leading-tight);
-  color: var(--ink-700);
-}
-
 @keyframes canvas-empty-float {
   0%,
   100% {
@@ -166,8 +134,7 @@
 /* On short screens keep the starting actions above the status bar. */
 @container (height < 491px) {
   .canvas-empty__art,
-  .canvas-empty__text,
-  .canvas-empty__sample-caption {
+  .canvas-empty__text {
     display: none;
   }
 }
@@ -177,13 +144,12 @@
     display: none;
   }
 
-  .canvas-empty__more,
-  .canvas-empty__sample-route {
+  .canvas-empty__more {
     margin-top: var(--space-4);
   }
 }
 
-/* Two columns on phones keep longer system fonts from pushing Orders behind the status bar. */
+/* Two columns on phones keep longer system fonts from pushing actions behind the status bar. */
 @container (height < 300px) or (width < 560px) {
   .canvas-empty__content {
     width: min(100%, 680px);
@@ -219,7 +185,7 @@
   }
 }
 
-/* The start screen already includes Add. Its floating shortcut can cover the sample route. */
+/* The start screen already includes Add. Its floating shortcut can cover the actions. */
 @media (width < 900px) and (height < 500px) {
   .canvas:has(.canvas-empty) .canvas-add {
     display: none;

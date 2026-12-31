@@ -30,8 +30,7 @@ export async function checkPolicyDismiss(browser, url) {
           await page.keyboard.press('Enter')
         }
       }
-      await page.goto(url)
-      await button('Orders example').click()
+      await page.goto(url + '?example=orders')
       await resumeIfLanded(page)
       await open()
       const feedback = page.locator('.policy__import')
