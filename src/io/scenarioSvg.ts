@@ -330,8 +330,11 @@ export function scenarioSvgOf(model: Model, homeId: string, packs: readonly Pack
   const band = BAND.header + mostLines * BAND.line + BAND.foot
   const root = rootOf(layers, band, options.scale, colours, flow.name, scope)
   const filter = `<defs><filter id="${prefix}grey"><feColorMatrix type="saturate" values="0"/></filter></defs>`
+  // The same still caption the dedicated still carries: hidden while the file plays, and the one
+  // line left standing where a viewer's reduced-motion setting is honoured in the page.
+  const still = `<g class="anim-still"><text x="${svgNumber(layers.left + BAND.pad)}" y="${svgNumber(top + 12)}" font-size="11" font-weight="700" fill="${colours.inkSoft}">${escapeSvgText(`${flow.name} · ${stepsInFlow} steps`)}</text></g>`
 
-  return [root.open, styleElement(records, { colours, dark, scope, prefix }), layers.defs, filter, root.background, layers.body, overlays.join('\n'), dots.join('\n'), captions.join('\n'), layers.legend, '</svg>']
+  return [root.open, styleElement(records, { colours, dark, scope, prefix }), layers.defs, filter, root.background, layers.body, overlays.join('\n'), dots.join('\n'), captions.join('\n'), layers.legend, still, '</svg>']
     .filter(Boolean)
     .join('\n')
   + '\n'
@@ -350,7 +353,7 @@ export function scenarioStillSvgOf(model: Model, homeId: string, packs: readonly
   const band = BAND.header + BAND.line + BAND.foot
   const root = rootOf(layers, band, options.scale, colours, flow.name, scope)
   const still = `<g class="anim-still"><text x="${svgNumber(layers.left + BAND.pad)}" y="${svgNumber(layers.top + layers.total + 12)}" font-size="11" font-weight="700" fill="${colours.inkSoft}">${escapeSvgText(`${flow.name} · ${stepsOf(model, flow).length} steps`)}</text></g>`
-  return [root.open, styleElement([], { colours, dark, scope, prefix }), layers.defs, root.background, layers.body, layers.legend, still, '</svg>']
+  return [root.open, styleElement([], { colours, dark, scope, prefix, still: true }), layers.defs, root.background, layers.body, layers.legend, still, '</svg>']
     .filter(Boolean)
     .join('\n')
   + '\n'

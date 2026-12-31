@@ -336,6 +336,13 @@ describe('the reduced-motion block', () => {
     expect(reduce).toContain(`path[id="${prefix}e1"] { stroke: ${colours.link} !important;`)
   })
 
+  it('carries the still caption in the animated file, hidden until reduced motion asks for it', () => {
+    expect(svg).toContain('class="anim-still"')
+    expect(svg).toContain('Place an order · 11 steps')
+    expect(style).toContain(`${scope} .anim-still { display: none; }`)
+    expect(reduce).toContain(`${scope} .anim-still { display: inline; }`)
+  })
+
   it('keeps the still caption hidden until reduced motion asks for it', () => {
     const before = style.slice(0, style.indexOf('@media (prefers-reduced-motion: reduce)'))
     expect(before).toContain(`${scope} .anim-still { display: none; }`)
@@ -458,15 +465,16 @@ describe('steps that play in another diagram', () => {
 })
 
 describe('the still', () => {
-  it('draws the picture with nothing moving and nothing dimmed, and its caption waits for reduced motion', () => {
+  it('draws the picture with nothing moving and nothing dimmed, and its caption in the open', () => {
     const still = scenarioStillSvgOf(model, homeId, packs, flow, { look: 'light', scale: 1 }, colours, null)
     expect(illFormedTags(still)).toEqual([])
     expect(still).not.toContain('<animate')
     expect(still).not.toContain('animateMotion')
     expect(still).toContain('class="anim-still"')
     expect(still).toContain('Place an order · 11 steps')
-    expect(still).toContain(`${scope} .anim-still { display: none; }`)
-    expect(still).toContain(`${scope} .anim-still { display: inline; }`)
+    // The still stands where the animation would, under the rule, so its caption is never hidden away.
+    expect(still).not.toContain('display: none')
+    expect(still).not.toContain('@media (prefers-reduced-motion: reduce)')
     expect(still).not.toContain(' opacity="0.')
   })
 })
