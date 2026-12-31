@@ -212,6 +212,21 @@
                 "at": "2026-12-30T06:36:29.809Z"
               }
             }
+          },
+          {
+            "id": "public-github",
+            "type": "externalSystem",
+            "name": "GitHub public API",
+            "props": {},
+            "notes": "Architecture Check reads public Compose files from GitHub. Local files stay in the browser.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "tool": "src/check/github.ts",
+                "actor": "Codex",
+                "at": "2026-12-31T02:53:39.212Z"
+              }
+            }
           }
         ],
         "edges": [
@@ -486,6 +501,30 @@
                 "at": "2026-12-30T06:36:29.809Z"
               }
             }
+          },
+          {
+            "id": "check-compose",
+            "from": "app",
+            "to": "public-github",
+            "label": "Public Compose lookup",
+            "line": "straight",
+            "props": {
+              "timeoutMs": 12000
+            },
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "tool": "src/check/github.ts",
+                "actor": "Codex",
+                "at": "2026-12-31T02:53:39.212Z"
+              },
+              "timeoutMs": {
+                "origin": "inferred",
+                "tool": "src/check/github.ts",
+                "actor": "Codex",
+                "at": "2026-12-31T02:53:39.212Z"
+              }
+            }
           }
         ],
         "layout": {
@@ -564,6 +603,12 @@
           "ai-provider": {
             "x": 50,
             "y": 767,
+            "w": 264,
+            "h": 120
+          },
+          "public-github": {
+            "x": 1358,
+            "y": 289,
             "w": 264,
             "h": 120
           }

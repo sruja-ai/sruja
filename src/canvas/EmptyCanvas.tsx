@@ -117,6 +117,7 @@ export function EmptyCanvas() {
           <button type="button" id="empty-import" className="button" onClick={() => { declineWalkthrough(); useUi.getState().setImporting(true) }} aria-haspopup="dialog">
             {t('empty.importExisting')}
           </button>
+          <a className="button" href="?check=1" target="_blank" rel="noopener">Check architecture ↗</a>
         </div>
         {/* The offer of a first review stands here, once: guided while it may be taken, and beside it the same sample unguided.
             The bar above the canvas carries the offer only over a sample, when asked for from More, or when the sample could not
