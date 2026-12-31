@@ -10,7 +10,7 @@ import { wrapText } from '../model/text.ts'
 import type { Flow, Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { escapeSvgText, svgNumber } from './exportSvgBlocks.ts'
-import { svgLayers } from './exportSvgPicture.ts'
+import { attribute, svgLayers } from './exportSvgPicture.ts'
 import type { SvgPart } from './exportSvgPicture.ts'
 import type { ExportColours } from './exports.ts'
 import { styleElement } from './scenarioSvgStyle.ts'
@@ -81,11 +81,13 @@ function stepped(breaks: readonly (readonly [at: number, value: string])[], rest
 
 /**
  * The key frames of a dot's motion laid on the whole clip: outside the step's window the key
- * points hold at the start of the run; at each boundary of a repeating run two key times stand
- * together with key points at the curve's end then its start, so the run begins again in no
- * time; a run the step's end cuts stops at the fraction it reached; a run that stops, such as a
- * timeout's, holds there. A dot going back is laid on the line walked the other way, so its
- * boundaries drop from one to nothing like every other run's.
+ * points hold at the start of the run; each run lays its curve's own points out on the clock, so
+ * a stop and a turn-back keep the shape the shared table holds; at each boundary of a repeating
+ * run whose ends differ, two key times stand together with key points at the curve's end then
+ * its start, so the run begins again in no time; a run the step's end cuts stops at the fraction
+ * it reached; a run that stops, such as a timeout's, holds there. A dot going back is laid on
+ * the line walked the other way, so its boundaries drop from one to nothing like every other
+ * run's.
  */
 function motionKeys(step: TimelineStep, travel: Travel, totalMs: number): { keyPoints: string; keyTimes: string } {
   const kind = travel.back ? 'call' : travel.kind
@@ -93,19 +95,31 @@ function motionKeys(step: TimelineStep, travel: Travel, totalMs: number): { keyP
   const from = step.startMs
   const to = from + step.holdMs
   const marks: [number, number][] = from > 0 ? [[0, 0], [from, 0]] : [[0, 0]]
+  // The run's key frames up to a share `cut` of it, its first point left out: a mark with its value already stands where the run begins.
+  const lay = (start: number, cut: number) => {
+    for (const [at, fraction] of curve.points) if (at > 0 && at < cut) marks.push([start + at * TRAVEL_MS, fraction])
+  }
   if (curve.freeze) {
-    marks.push([from + Math.min(TRAVEL_MS, step.holdMs), dotProgressAt({ kind, back: false }, Math.min(TRAVEL_MS, step.holdMs))])
+    const cut = Math.min(1, step.holdMs / TRAVEL_MS)
+    lay(from, cut)
+    marks.push([from + cut * TRAVEL_MS, dotProgressAt({ kind, back: false }, cut * TRAVEL_MS)])
   } else {
     const full = Math.floor(step.holdMs / TRAVEL_MS)
     const rest = step.holdMs - full * TRAVEL_MS
     const start = curve.points[0]![1]
     const end = curve.points.at(-1)![1]
     for (let run = 1; run <= full; run += 1) {
-      const boundary = from + run * TRAVEL_MS
-      marks.push([boundary, end])
-      if (end !== start) marks.push([boundary, start])
+      const at = from + (run - 1) * TRAVEL_MS
+      lay(at, 1)
+      marks.push([at + TRAVEL_MS, end])
+      // Where the run ends somewhere else than it began, the next run starts there in no time; where it ends at its own start, that point is the reset.
+      if (end !== start) marks.push([at + TRAVEL_MS, start])
     }
-    if (rest > 0) marks.push([to, dotProgressAt({ kind, back: false }, rest)])
+    if (rest > 0) {
+      const at = from + full * TRAVEL_MS
+      lay(at, rest / TRAVEL_MS)
+      marks.push([to, dotProgressAt({ kind, back: false }, rest)])
+    }
   }
   const held = marks.at(-1)!
   if (held[0] < totalMs) marks.push([totalMs, held[1]])
@@ -135,7 +149,7 @@ function reversedPath(d: string): string {
     const own = commands[at]!
     const [x, y] = endOf(at - 1)
     const numbers = own.numbers
-    if (own.letter === 'C') parts.push(`C${numbers[4]} ${numbers[5]} ${numbers[2]} ${numbers[3]} ${x} ${y}`)
+    if (own.letter === 'C') parts.push(`C${numbers[2]} ${numbers[3]} ${numbers[0]} ${numbers[1]} ${x} ${y}`)
     else if (own.letter === 'Q') parts.push(`Q${numbers[0]} ${numbers[1]} ${x} ${y}`)
     else parts.push(`L${x} ${y}`)
   }
@@ -162,8 +176,7 @@ function turnIn(map: Map<string, Turns[]>, key: string, property: string, make: 
 /** The `<svg>` tag and the colour behind everything, over the picture and the band both. */
 function rootOf(layers: { left: number; top: number; width: number; total: number }, band: number, scale: number, colours: ExportColours, label: string): { open: string; background: string } {
   const height = layers.total + band
-  const font = escapeSvgText(colours.font).replaceAll('"', '&quot;')
-  const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${svgNumber(layers.left)} ${svgNumber(layers.top)} ${svgNumber(layers.width)} ${svgNumber(height)}" width="${svgNumber(layers.width * scale)}" height="${svgNumber(height * scale)}" font-family="${font}" role="img" aria-label="${escapeSvgText(label)}">`
+  const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${svgNumber(layers.left)} ${svgNumber(layers.top)} ${svgNumber(layers.width)} ${svgNumber(height)}" width="${svgNumber(layers.width * scale)}" height="${svgNumber(height * scale)}" font-family="${attribute(colours.font)}" role="img" aria-label="${attribute(label)}">`
   const background = `<rect class="background" x="${svgNumber(layers.left)}" y="${svgNumber(layers.top)}" width="${svgNumber(layers.width)}" height="${svgNumber(height)}" fill="${colours.canvas}"/>`
   return { open, background }
 }
@@ -328,7 +341,7 @@ export function scenarioSvgOf(model: Model, homeId: string, packs: readonly Pack
   const root = rootOf(layers, band, options.scale, colours, flow.name)
   const filter = `<defs><filter id="${prefix}grey"><feColorMatrix type="saturate" values="0"/></filter></defs>`
 
-  return [root.open, styleElement(records, dark, options.look === 'auto'), layers.defs, filter, root.background, layers.body, overlays.join('\n'), dots.join('\n'), captions.join('\n'), layers.legend, '</svg>']
+  return [root.open, styleElement(records, colours, dark, options.look === 'auto'), layers.defs, filter, root.background, layers.body, overlays.join('\n'), dots.join('\n'), captions.join('\n'), layers.legend, '</svg>']
     .filter(Boolean)
     .join('\n')
   + '\n'
@@ -346,7 +359,7 @@ export function scenarioStillSvgOf(model: Model, homeId: string, packs: readonly
   const band = BAND.header + BAND.line + BAND.foot
   const root = rootOf(layers, band, options.scale, colours, flow.name)
   const still = `<g class="anim-still"><text x="${svgNumber(layers.left + BAND.pad)}" y="${svgNumber(layers.top + layers.total + 12)}" font-size="11" font-weight="700" fill="${colours.inkSoft}">${escapeSvgText(`${flow.name} · ${stepsOf(model, flow).length} steps`)}</text></g>`
-  return [root.open, styleElement([], dark, options.look === 'auto'), layers.defs, root.background, layers.body, layers.legend, still, '</svg>']
+  return [root.open, styleElement([], colours, dark, options.look === 'auto'), layers.defs, root.background, layers.body, layers.legend, still, '</svg>']
     .filter(Boolean)
     .join('\n')
   + '\n'

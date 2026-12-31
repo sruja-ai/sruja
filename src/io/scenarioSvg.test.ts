@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { pointAlongRoute } from '../canvas/edgeCurves.ts'
 import { routesOf } from '../canvas/routing.ts'
 import { rectOf } from '../model/groups.ts'
+import { TRAVEL_MS } from '../model/playback.ts'
 import { timelineOf } from '../model/scenarioTimeline.ts'
 import { wrapText } from '../model/text.ts'
 import type { Flow } from '../model/types.ts'
@@ -140,6 +142,70 @@ describe('the animated file', () => {
       expect(attrOf(tag, 'calcMode')).toBe('linear')
     }
   })
+
+  it('keeps a quote in the flow\u2019s name from breaking the file, in the animation and in the still', () => {
+    const named: Flow = { ...flow, name: 'Fix "checkout"' }
+    const file = scenarioSvgOf(model, homeId, packs, named, options, colours, null)
+    expect(illFormedTags(file)).toEqual([])
+    expect(file).toContain('aria-label="Fix &quot;checkout&quot;"')
+    const still = scenarioStillSvgOf(model, homeId, packs, named, { look: 'light', scale: 1 }, colours, null)
+    expect(illFormedTags(still)).toEqual([])
+  })
+})
+
+describe('the shape of a dot\u2019s run', () => {
+  /** A motion's key frames as their times in milliseconds and their points along the line. */
+  const framesOf = (tag: string) => {
+    const times = attrOf(tag, 'keyTimes').split(';').map(Number)
+    const points = attrOf(tag, 'keyPoints').split(';').map(Number)
+    return times.map((time, at) => [time * timeline.totalMs, points[at]!] as const)
+  }
+  /** The motion of the dot that runs during one step of the flow. */
+  const motionOf = (at: number) => {
+    const group = dotGroups.filter((own) => valueAt(tagsOf(own, 'animate')[0]!, middleOf(at), timeline.totalMs) === '1')
+    return tagsOf(group[0]!, 'animateMotion')[0]!
+  }
+
+  it('lays the breaker\u2019s pause and snap-back on the clock, and its boundary carries no reset pair', () => {
+    const frames = framesOf(motionOf(5))
+    const from = timeline.steps[5]!.startMs
+    const at = (ms: number) => frames.find(([time]) => Math.abs(time - ms) < 0.1)
+    expect(at(from + 0.45 * TRAVEL_MS)?.[1]).toBeCloseTo(0.62, 6)
+    expect(at(from + 0.55 * TRAVEL_MS)?.[1]).toBeCloseTo(0.62, 6)
+    expect(at(from + TRAVEL_MS)?.[1]).toBe(0)
+    // The breaker's run ends where it began, so the boundary is its own last point and nothing stands twice there.
+    expect(frames.filter(([time]) => Math.abs(time - (from + TRAVEL_MS)) < 0.1)).toHaveLength(1)
+  })
+
+  it('keeps the retry\u2019s out, back a little, and out again, with its reset pair at the boundary', () => {
+    const frames = framesOf(motionOf(4))
+    const from = timeline.steps[4]!.startMs
+    const at = (ms: number) => frames.find(([time]) => Math.abs(time - ms) < 0.1)
+    expect(at(from + 0.55 * TRAVEL_MS)?.[1]).toBe(1)
+    expect(at(from + 0.7 * TRAVEL_MS)?.[1]).toBeCloseTo(0.85, 6)
+    expect(at(from + TRAVEL_MS)?.[1]).toBe(1)
+    const boundary = frames.filter(([time]) => Math.abs(time - (from + TRAVEL_MS)) < 0.1).map((frame) => frame[1])
+    expect(boundary).toEqual([1, 0])
+  })
+
+  it('runs a reply back along a curved connection\u2019s own line', () => {
+    // Orders API sits below the gateway here, so the curved line is a cubic with real breadth and its reversal can be told from it.
+    const curved = {
+      ...model,
+      layout: { ...model.layout, orders: { x: 320, y: 200, w: 200, h: 64 } },
+      edges: model.edges.map((own) => (own.id === 'gateway->orders' ? { ...own, line: 'curved' as const } : own)),
+    }
+    const file = scenarioSvgOf(curved, homeId, packs, flow, options, colours, null)
+    const route = routesOf(curved, undefined, packs).get('gateway->orders')!
+    expect(route.d).toContain('C')
+    const motion = tagsOf(file, 'animateMotion').map((tag) => attrOf(tag, 'path')).find((path) => path !== route.d)!
+    for (const share of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+      const walked = pointAlongRoute({ d: motion, points: route.points }, share)
+      const back = pointAlongRoute(route, 1 - share)
+      expect(walked.x).toBeCloseTo(back.x, 4)
+      expect(walked.y).toBeCloseTo(back.y, 4)
+    }
+  })
 })
 
 describe('what a step does to the picture', () => {
@@ -256,13 +322,28 @@ describe('the reduced-motion block', () => {
 })
 
 describe('the looks', () => {
-  it('writes the dark rules of an auto look, and none for light', () => {
+  it('writes the dark rules of an auto look for everything the picture draws, and none for light', () => {
     const auto = scenarioSvgOf(model, homeId, packs, flow, { ...options, look: 'auto', legend: true }, colours, dark)
     expect(auto).toContain('@media (prefers-color-scheme: dark)')
     const block = auto.slice(auto.indexOf('@media (prefers-color-scheme: dark)'))
-    expect(block).toContain('.background')
-    expect(block).toContain('.block')
-    expect(block).toContain('.legend text')
+    // The dark rules are plain, so a travelled connection keeps its animated accent stroke.
+    expect(block).not.toContain('!important')
+    expect(block).toContain(`.background { fill: ${dark.canvas}; }`)
+    expect(block).toContain(`.block { fill: ${dark.panel}; stroke: ${dark.line}; }`)
+    expect(block).toContain(`.link { stroke: ${dark.link}; }`)
+    // The words of blocks and notes, and the words on connections, in the dark ink of each.
+    expect(block).toContain(`[data-block] text[fill="${colours.ink}"] { fill: ${dark.ink}; }`)
+    expect(block).toContain(`[data-block] text[fill="${colours.inkSoft}"] { fill: ${dark.inkSoft}; }`)
+    expect(block).toContain(`.link-words[fill="${colours.linkWords}"] { fill: ${dark.linkWords}; }`)
+    expect(block).toContain(`.link-words[fill="${colours.inkSoft}"] { fill: ${dark.inkSoft}; }`)
+    // The outline of a group and the words on it, in each kind's own dark colour.
+    for (const kind of ['region', 'generic'] as const) {
+      expect(block).toContain(`.group[fill="${colours.groups[kind]}"], .group[stroke="${colours.groups[kind]}"] { fill: ${dark.groups[kind]}; stroke: ${dark.groups[kind]}; }`)
+      expect(block).toContain(`[data-block] text[fill="${colours.groups[kind]}"] { fill: ${dark.groups[kind]}; }`)
+    }
+    expect(block).toContain(`.legend text { fill: ${dark.ink}; }`)
+    expect(block).toContain(`.legend-title { fill: ${dark.inkSoft}; }`)
+    expect(block).toContain(`.legend-line path { stroke: ${dark.link}; }`)
     expect(svg).not.toContain('@media (prefers-color-scheme: dark)')
   })
 })

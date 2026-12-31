@@ -360,7 +360,7 @@ function columned(lines: BlockLines, from: number, x: number, colours: ExportCol
 }
 
 /** Text for inside an attribute, where a quote would end the attribute. A font's name can hold one. */
-const attribute = (text: string) => escapeSvgText(text).replaceAll('"', '&quot;')
+export const attribute = (text: string) => escapeSvgText(text).replaceAll('"', '&quot;')
 
 /** A palette colour for an attribute: a type's own colour when it is six hex digits, else the fallback. A diagram file can name any text, and an export is opened as a document. */
 const paletteColour = (text: string | undefined, fallback: string) => (typeof text === 'string' && /^#[0-9A-Fa-f]{6}$/.test(text) ? text : fallback)

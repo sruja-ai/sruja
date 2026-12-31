@@ -4,7 +4,7 @@ import { edge, model, node } from '../testing/fixtures.ts'
 import { illFormedTags } from '../testing/svgTags.ts'
 import type { ExportColours } from './exports.ts'
 import type { SvgLayers, SvgPart } from './exportSvgPicture.ts'
-import { svgLayers, svgOf, svgPicture } from './exportSvgPicture.ts'
+import { attribute, svgLayers, svgOf, svgPicture } from './exportSvgPicture.ts'
 
 const packs = [core]
 const colours: ExportColours = {
@@ -54,6 +54,11 @@ describe('svgOf', () => {
     expect(svg.indexOf('<!--block:svc1-->')).toBeGreaterThan(svg.indexOf('<g data-block="svc1">'))
     expect(svg).toContain('<!--block:svc1--></g>')
     expect(illFormedTags(svg)).toEqual([])
+  })
+
+  it('escapes a quote for inside an attribute', () => {
+    expect(attribute('Fix "checkout"')).toBe('Fix &quot;checkout&quot;')
+    expect(attribute('A&B<C')).toBe('A&amp;B&lt;C')
   })
 
   it('carries an id on each drawn connection line only when a hook decorates, and hands the id to the hook', () => {

@@ -1,3 +1,4 @@
+import { GROUP_KINDS } from '../model/groups.ts'
 import type { ExportColours } from './exports.ts'
 
 /*
@@ -10,12 +11,45 @@ import type { ExportColours } from './exports.ts'
 export type Reset = { selector: string; property: string; resting: string }
 
 /**
+ * The dark rules of an auto look: one for each colour the picture draws, in the classes and
+ * attributes it is drawn with, so a dark-mode viewer reads the whole picture. They are plain
+ * rules — an animated value still wins over them, so a travelled connection keeps its accent
+ * stroke while the dot is on it. A note's tint is a block type's own colour, which does not
+ * change with the theme, so only its words are swapped here.
+ */
+function darkRules(colours: ExportColours, dark: ExportColours): string[] {
+  const rules = [
+    `  .background { fill: ${dark.canvas}; }`,
+    `  .block { fill: ${dark.panel}; stroke: ${dark.line}; }`,
+    `  g[stroke="${colours.line}"] { stroke: ${dark.line}; }`,
+    `  .link { stroke: ${dark.link}; }`,
+    `  [data-block] text[fill="${colours.ink}"] { fill: ${dark.ink}; }`,
+    `  [data-block] text[fill="${colours.inkSoft}"] { fill: ${dark.inkSoft}; }`,
+    `  .link-words[fill="${colours.linkWords}"] { fill: ${dark.linkWords}; }`,
+    `  .link-words[fill="${colours.inkSoft}"] { fill: ${dark.inkSoft}; }`,
+    `  .legend text { fill: ${dark.ink}; }`,
+    `  .legend-title { fill: ${dark.inkSoft}; }`,
+    `  .legend-line path { stroke: ${dark.link}; }`,
+    `  .opens circle { fill: ${dark.accentSoft}; stroke: ${dark.canvas}; }`,
+    `  .opens path { stroke: ${dark.accent}; }`,
+  ]
+  for (const kind of GROUP_KINDS) {
+    const light = colours.groups[kind]
+    const over = dark.groups[kind]
+    rules.push(`  .group[fill="${light}"], .group[stroke="${light}"] { fill: ${over}; stroke: ${over}; }`)
+    rules.push(`  .legend-group rect[fill="${light}"], .legend-group rect[stroke="${light}"] { fill: ${over}; stroke: ${over}; }`)
+    rules.push(`  [data-block] text[fill="${light}"] { fill: ${over}; }`)
+  }
+  return rules
+}
+
+/**
  * The `<style>` element of the file. The still caption stays hidden until reduced motion asks for
  * it; every recorded property is frozen with the value it rests at, and the groups that play a
- * step stand down; and, for an auto look, the classes the picture answers to turn dark with the
- * viewer's own appearance.
+ * step stand down; and, for an auto look, the classes and attributes the picture answers to turn
+ * dark with the viewer's own appearance.
  */
-export function styleElement(records: readonly Reset[], dark: ExportColours | null, autoDark: boolean): string {
+export function styleElement(records: readonly Reset[], colours: ExportColours, dark: ExportColours | null, autoDark: boolean): string {
   const frozen = new Map<string, string>()
   for (const { selector, property, resting } of records) {
     const key = `${selector}|${property}`
@@ -29,14 +63,6 @@ export function styleElement(records: readonly Reset[], dark: ExportColours | nu
     '  .anim-still { display: inline; }',
     '}',
   ]
-  if (autoDark && dark !== null) {
-    lines.push(
-      '@media (prefers-color-scheme: dark) {',
-      `  .background { fill: ${dark.canvas}; }`,
-      `  .block { fill: ${dark.panel}; stroke: ${dark.line}; }`,
-      '  .legend text { fill: ' + dark.ink + '; }',
-      '}',
-    )
-  }
+  if (autoDark && dark !== null) lines.push('@media (prefers-color-scheme: dark) {', ...darkRules(colours, dark), '}')
   return `<style>\n${lines.join('\n')}\n</style>`
 }
