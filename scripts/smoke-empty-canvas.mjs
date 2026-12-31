@@ -198,8 +198,25 @@ export async function checkEmptyCanvas(browser, url) {
         const picker = page.locator('#block-type:focus')
         assert.equal(await picker.inputValue(), 'unclassified')
         await picker.selectOption('database')
+        if (!touch) {
+          // Move to Review as soon as Apply replaces the picker, before the next paint.
+          // A deferred focus return used to steal Enter and reopen Change type instead.
+          await picker.evaluate(element => {
+            const observer = new MutationObserver(() => {
+              if (element.isConnected) return
+              observer.disconnect()
+              document.getElementById('review-trigger').focus()
+            })
+            observer.observe(document.getElementById('inspector-panel'), { childList: true, subtree: true })
+          })
+        }
         await activate(button('Apply type'))
-        await activate(reviewButton)
+        if (touch) await reviewButton.tap()
+        else {
+          await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+          assert(await reviewButton.evaluate(button => document.activeElement === button), 'Applying a type stole focus from Review')
+          await page.keyboard.press('Enter')
+        }
         await panel.locator('.finding').filter({ hasText: 'Checkout' }).first().waitFor()
         assert.equal(await page.locator('.react-flow__node').count(), 1)
       }
