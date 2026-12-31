@@ -30,7 +30,7 @@ dialog.drawing-chat {
   .drawing-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
   .drawing-history, .drawing-compose { overflow-y: auto; overscroll-behavior: contain; padding: 16px; }
   .drawing-history { flex: 1; }
-  .drawing-compose { border-top: 1px solid var(--line); max-height: 52%; }
+  .drawing-compose { border-top: 1px solid var(--line); max-height: 60%; padding: 12px 16px; }
   .drawing-message { padding: 10px 14px; margin-left: 10%; border-radius: 14px; background: var(--accent-soft); white-space: pre-wrap; }
   h2 { font-size: 20px; margin: 0 0 8px; line-height: 1.2; }
   p { margin: 10px 0; }
@@ -38,10 +38,11 @@ dialog.drawing-chat {
   .drawing-preview:focus { outline: none; }
   .drawing-preview > strong { display: block; margin-top: 16px; }
   label[for=draw-message] { display: block; margin-bottom: 8px; font-weight: 600; }
-  textarea { padding: 12px; border-radius: 12px; background: var(--canvas); border: 1px solid var(--line-strong); width: 100%; resize: vertical; font-size: 16px; }
+  textarea { display: block; padding: 8px 10px; border-radius: 12px; background: var(--canvas); border: 1px solid var(--line-strong); width: 100%; resize: vertical; font-size: 16px; }
+  .drawing-history > .button { margin-bottom: 6px; }
   .button { white-space: normal; }
-  small { display: block; color: var(--ink-700); margin-block: 10px; }
-  details { margin-block: 12px; }
+  small { display: block; color: var(--ink-700); margin-block: 8px; }
+  details { margin-block: 8px; }
   summary { cursor: pointer; color: var(--accent-strong); }
   pre { white-space: pre-wrap; font-size: 12px; }
   .share__check { overflow-x: auto; margin-bottom: 8px; }
@@ -49,5 +50,13 @@ dialog.drawing-chat {
     position: fixed;
     inset: 0;
     .button { min-height: 44px; }
+  }
+  @media (width < 900px) and (width >= 680px) and (height < 540px) {
+    .drawing-body { flex-direction: row; }
+    .drawing-compose { width: 46%; max-height: none; border-top: none; border-left: 1px solid var(--line); }
+  }
+  @media (width < 360px) {
+    header, .drawing-compose { padding: 8px; }
+    header .button { padding-inline: 8px; }
   }
 }

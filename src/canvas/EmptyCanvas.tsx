@@ -53,6 +53,7 @@ export function EmptyCanvas() {
   const flow = useReactFlow()
   const t = useT()
   const packs = useDiagram(state => state.packs)
+  const chatVisible = useUi(state => state.drawingChat === 'visible')
   const paletteOpen = useUi(state => state.paletteOpen)
   const offered = useUi(state => state.tips)
   const walkthroughIdle = useWalkthroughIdle()
@@ -117,7 +118,7 @@ export function EmptyCanvas() {
           <button type="button" id="empty-import" className="button" onClick={() => { declineWalkthrough(); useUi.getState().setImporting(true) }} aria-haspopup="dialog">
             {t('empty.importExisting')}
           </button>
-          {import.meta.env.MODE !== 'standalone' && <button type="button" className="button" onClick={() => useUi.setState({ drawingChat: 'visible' })}>Draw with Sruja</button>}
+          {!chatVisible && import.meta.env.MODE !== 'standalone' && <button type="button" className="button" onClick={() => useUi.setState({ drawingChat: 'visible' })}>Draw with Sruja</button>}
           <a className="button" href="?check=1" target="_blank" rel="noopener">Check architecture ↗</a>
         </div>
         {/* The offer of a first review stands here, once: guided while it may be taken, and beside it the same sample unguided.

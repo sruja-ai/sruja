@@ -77,6 +77,23 @@ function Conversation() {
     }
   }, [])
 
+  useEffect(() => {
+    if (!sample && !previous) return
+    preview.current?.focus({ preventScroll: true })
+    preview.current?.scrollIntoView({ block: 'start' })
+  }, [sample, previous])
+
+  const actions = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (verify || error) actions.current?.scrollIntoView({ block: 'nearest' })
+  }, [verify, error, proof])
+
+  useEffect(() => {
+    const input = field.current
+    if (site && input && window.matchMedia('(width >= 900px)').matches &&
+        document.activeElement === input.closest('dialog')?.querySelector('header button')) input.focus()
+  }, [site])
+
   function resetProof() {
     setProof(null)
     setVerify(false)
@@ -109,7 +126,6 @@ function Conversation() {
       if (controller.signal.aborted) return
       setTurns([...turns.slice(-5), { message, draft }])
       setMessage('')
-      requestAnimationFrame(() => preview.current?.focus())
     } catch (reason) {
       if (!controller.signal.aborted) setError(notice(reason))
     } finally {
@@ -124,8 +140,12 @@ function Conversation() {
   return <div className="drawing-body">
     <div className="drawing-history">
       {!previous && <>
-        <h2>What are you building?</h2>
-        <p>Describe your system to get a draft and a risk to check. Your current canvas stays private.</p>
+        <h2>{site === '' ? 'Start a diagram' : 'What are you building?'}</h2>
+        <p>{site === '' ? 'Explore a sample order flow or turn a text outline into a diagram on this device.' : 'Describe your system to get a draft and a risk to check. Your current canvas stays private.'}</p>
+        {site && !sample && !message && <button type="button" className="button" onClick={() => {
+            setMessage('Draw a store, orders API and Stripe. Check payment retries.')
+            field.current?.focus()
+          }}>Try a store prompt</button>}{' '}
         <button type="button" className="button" disabled={pending} onClick={() => setSample(!sample)}>{sample ? 'Hide sample' : 'Preview a sample'}</button>
       </>}
       {turns.length > 1 && <details><summary>Earlier turns ({turns.length - 1})</summary>
@@ -139,7 +159,7 @@ function Conversation() {
       {(previous || sample) && <div className="drawing-preview mcp-page" tabIndex={-1} ref={preview}>
         {!previous && <strong>Sample · No AI request</strong>}
         {!previous && site && <button className="button" disabled={pending} onClick={() => revise([{ message: 'Start with the receipts sample.', draft: example }])}>Use this sample</button>}
-        <Preview key={JSON.stringify(previous ?? example)} draft={previous ?? example} open={draft => {
+        <Preview inChat key={JSON.stringify(previous ?? example)} draft={previous ?? example} open={draft => {
           if (active.current) stop()
           void useDiagrams.getState().importModel(draft.model, draft.title, () => useDiagrams.getState().id !== id)
             .then(ok => { if (ok) leave(true) })
@@ -149,24 +169,22 @@ function Conversation() {
     <section className="drawing-compose">
         {site === undefined ? <p role="status">Checking assistant availability…</p> : site ? <>
           <label htmlFor="draw-message">{previous ? 'What would you change?' : 'What should we draw?'}</label>
-          <textarea ref={field} id="draw-message" autoComplete="off" maxLength={2000} rows={4} disabled={pending}
+          <textarea ref={field} id="draw-message" autoComplete="off" maxLength={2000} rows={2} disabled={pending}
             value={message} onChange={event => setMessage(event.target.value)}
-            placeholder={previous ? 'Add a dead letter queue for undelivered receipts.' : 'A React store calls an orders API that uses PostgreSQL and Stripe.'} />
-          {!message && !previous && <button type="button" className="button" onClick={() => {
-            setMessage('Draw a React store with a Node.js orders API, PostgreSQL and Stripe. Show a risk around payment retries.')
-            field.current?.focus()
-          }}>Try a store prompt</button>}
-          <small>Sending shares your message{previous ? ' and the current draft' : ''} with OpenAI. Leave out secrets and personal data. Up to 100 interactions are available each day across all visitors.</small>
-          {previous && <details><summary>Draft sent with this message</summary><pre>{JSON.stringify(drawingContext(previous), null, 2)}</pre></details>}
-          {pending ? <><p role="status">Drawing your proposal…</p><button className="button" onClick={stop}>Stop</button></>
+            placeholder={previous ? 'Add a dead letter queue for undelivered receipts.' : 'A store calls an orders API backed by PostgreSQL.'} />
+          <small>Sending shares your message{previous ? ' and the current draft' : ''} with OpenAI. Omit secrets and personal data. Everyone shares 100 messages per day.</small>
+          {previous && <details><summary>Review draft before sending</summary><pre>{JSON.stringify(drawingContext(previous), null, 2)}</pre></details>}
+          <div ref={actions}>
+            {pending ? <><p role="status">Drawing your proposal…</p><button className="button" onClick={stop}>Stop</button></>
             : verify ? <>
               <PersonCheck site={site} action="drawing" onProof={setProof} askAgain={0} />
               <button className="button button--primary" disabled={!proof || !message.trim()} onClick={() => void submit()}>Send message</button>
               {' '}<button className="button" onClick={resetProof}>Cancel</button>
             </> : <button className="button button--primary" disabled={!message.trim()} onClick={() => setVerify(true)}>Verify with Cloudflare</button>}
+            {error && <p role="alert">{error} Your diagram is unchanged.</p>}
+          </div>
         </> : <p role="status">The drawing assistant is unavailable here. You can still preview a sample or draw locally.</p>}
         {site === '' && <button className="button" onClick={() => { leave(false); useUi.getState().setDescribing(true) }}>Draw from an outline</button>}
-        {error && <p role="alert">{error} Your diagram is unchanged.</p>}
     </section>
   </div>
 }

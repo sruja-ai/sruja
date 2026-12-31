@@ -17,8 +17,8 @@ const revision = {
 }
 const browser = await chromium.launch()
 try {
-  for (const width of [1360, 390, 1024, 1600]) {
-    const page = await browser.newPage({ viewport: { width, height: 860 }, isMobile: width < 500, hasTouch: width < 500 })
+  for (const [width, height] of [[1360, 860], [390, 844], [320, 568], [844, 390], [900, 700], [1024, 768], [1600, 900]]) {
+    const page = await browser.newPage({ viewport: { width, height }, isMobile: width < 900, hasTouch: width < 900 })
     page.setDefaultTimeout(10000)
     const calls = []
     const errors = []
@@ -47,6 +47,15 @@ try {
     })
     const panel = page.getByRole('dialog', { name: 'Drawing chat' })
     const click = name => panel.getByRole('button', { name, exact: true }).click()
+    // Playwright clicks scroll automatically, so check discoverability first.
+    const visibleAction = async name => {
+      const button = panel.getByRole('button', { name, exact: true })
+      await button.waitFor()
+      await page.waitForFunction(el => {
+        const rect = el.getBoundingClientRect()
+        return [rect.top + 1, rect.bottom - 1].every(y => el.contains(document.elementFromPoint(rect.x + rect.width / 2, y)))
+      }, await button.elementHandle())
+    }
     const heading = name => panel.getByRole('heading', { name, exact: true })
     await page.goto(origin + '/?draw=1')
     await panel.locator('#draw-message').waitFor()
@@ -55,11 +64,15 @@ try {
       const canvas = await page.locator('.app__canvas').boundingBox()
       assert(canvas.width > 0 && canvas.x + canvas.width <= right.x + 1)
     }
+    await visibleAction('Verify with Cloudflare')
     await click('Try a store prompt')
+    assert.equal(await panel.getByText('Try a store prompt').count(), 0)
     await click('Verify with Cloudflare')
+    await visibleAction('Send message')
     assert.equal(calls.length, 0)
     await click('Send message')
     await heading('Payments').waitFor()
+    await visibleAction('Open in Sruja')
     assert(!calls[0].previous)
     await click('Minimize')
     await page.click('#drawing-toggle')
