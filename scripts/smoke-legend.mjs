@@ -98,8 +98,15 @@ export async function checkLegend(browser, url) {
     // button that owns it, and not on the canvas, where a block of a future example might sit.
     await desktop.locator('#legend-trigger').click()
     await desktop.locator('.legend').waitFor()
-    await desktop.locator('.statusbar__hint').click()
+    await desktop.locator('.statusbar__totals').click()
     await desktop.locator('.legend').waitFor({ state: 'detached' })
+
+    // The footer opens searchable help and takes keyboard focus back on Escape.
+    await desktop.getByRole('button', { name: 'Help', exact: true }).press('Enter')
+    await desktop.locator('#shortcut-search:focus').waitFor()
+    await desktop.getByRole('link', { name: /Documentation/ }).first().waitFor()
+    await desktop.keyboard.press('Escape')
+    await desktop.locator('#status-help:focus').waitFor()
 
     // The button that owns it puts it away as well: open, and press it again.
     await desktop.locator('#legend-trigger').click()

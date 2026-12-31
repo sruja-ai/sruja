@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 /** The state of a sheet that can be owned from somewhere else, so a key can open it too. */
-export type PopoverControl = { open: boolean; setOpen: (open: boolean) => void }
+export type PopoverControl = { open: boolean; openerId?: string | null; setOpen: (open: boolean) => void }
 
 /**
  * A small sheet that opens under the button that owns it, and closes on Escape or a click
@@ -16,6 +16,7 @@ export function usePopover(control?: PopoverControl) {
   const [localOpen, setLocalOpen] = useState(false)
   const open = control?.open ?? localOpen
   const setOpen = control?.setOpen ?? setLocalOpen
+  const openerId = control?.openerId
   const root = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -51,10 +52,12 @@ export function usePopover(control?: PopoverControl) {
       // What had the focus may have been a row of the sheet: taken out of the page, it still counts as focused for a moment.
       const nowhere = focused === document.body || (focused instanceof HTMLElement && !focused.isConnected)
       if (closedWithTheKeys && owner && !owner.querySelector('.popover') && (nowhere || owner.contains(focused))) {
-        owner.querySelector<HTMLButtonElement>('button')?.focus()
+        const opener = openerId ? document.getElementById(openerId) : null
+        const target = opener ?? owner.querySelector<HTMLButtonElement>('button')
+        target?.focus()
       }
     }
-  }, [open, setOpen])
+  }, [open, openerId, setOpen])
 
   return { open, toggle: () => setOpen(!open), close: () => setOpen(false), root }
 }

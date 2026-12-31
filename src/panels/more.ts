@@ -141,7 +141,7 @@ export function moreItems(view: MoreView, t: Translate): MoreSection[] {
   ]
 
   // Keep advanced tools and themes folded until requested. Starting and opening are the Library's,
-  // documentation is the status line's, Share is the top bar's on a wide window — the phone's row above
+  // documentation is in Help, Share is the top bar's on a wide window — the phone's row above
   // offers it on both Diagram and Overview — and what selects everything on the canvas is the canvas menu's
   // and Ctrl/Cmd+A's: none of them are said twice here.
   return [

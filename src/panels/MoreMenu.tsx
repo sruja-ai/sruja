@@ -62,8 +62,9 @@ export function MoreMenu() {
   const page = useUi((state) => state.morePage)
   const setPage = useUi((state) => state.setMorePage)
   const cleared = useUi((state) => state.cleared)
+  const openerId = useUi(state => state.moreOpenerId)
   const open = page !== null
-  const popover = usePopover(useMemo(() => ({ open, setOpen: (on: boolean) => setPage(on ? 'main' : null) }), [open, setPage]))
+  const popover = usePopover(useMemo(() => ({ open, openerId, setOpen: (on: boolean) => setPage(on ? 'main' : null) }), [open, openerId, setPage]))
 
   const back = (
     <button type="button" className="more__back" onClick={() => setPage('main')}>

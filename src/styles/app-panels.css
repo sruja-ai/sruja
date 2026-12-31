@@ -382,6 +382,17 @@
   color: var(--ink-500);
 }
 
+.help__resources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-16);
+}
+
+.help__resources a {
+  align-content: center;
+  min-height: var(--control-l);
+}
+
 .help__search {
   margin-bottom: var(--space-4);
 }
@@ -988,43 +999,20 @@ kbd {
   color: var(--accent-strong);
 }
 
-/* What the next click does with the connect tool. Longer than the line in a narrow window, it goes on to another line there. It
-   asks for the room a row has to spare, which keeps it between the two sides where they both have room to spare. */
-.statusbar__hint {
-  flex: 0 1 auto;
-  min-width: 0;
-  margin-left: auto;
-  color: var(--accent-strong);
-  white-space: normal;
-}
-
-/*
- * The keys of the tools, said while nothing else is being done. They are there to be picked up over time and not to be
- * looked at, so they are as quiet as the rest of the line. The tools have no buttons on the canvas: Shift-drag, Space-drag
- * and Shift+L are the ways to them.
- *
- * They are the first to give way where the line is short, as they are in the help sheet. Sized from nothing, they never make
- * the line too long for one row. They take the room there is between the two sides, up to the width of their words, and stand
- * in the middle of it; where there is less room, they are shortened from their end.
- */
-.statusbar__hint--quiet {
+/* The preview message takes only the space left between the two sides. */
+.statusbar__preview {
   flex: 1 1 0%;
+  margin-left: auto;
   min-width: 0;
   max-width: max-content;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--ink-500);
-}
-
-/* Why nothing moves while a change is previewed is said to be read, not picked up over time: the room is the quiet hint's, the ink is not. */
-.statusbar__hint--preview {
   color: var(--accent-strong);
 }
 
-/* A short line has room for the counts and the zoom. The keys are in the help sheet, under ? . */
 @media (width < 1180px) {
-  .statusbar__hint--quiet {
+  .statusbar__preview {
     display: none;
   }
 }

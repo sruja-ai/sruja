@@ -439,8 +439,7 @@
     padding-block: var(--space-6);
   }
 
-  /* The buttons and links of the line are as tall as a target, and at least as wide. None is made to be shown here: the way to
-     the source stays left out where the line is short, as it is without a finger. */
+  /* Keep footer controls large enough for touch. */
   .statusbar__link,
   .statusbar__toggle,
   .statusbar__count,
@@ -451,8 +450,8 @@
     text-align: center;
   }
 
-  /* The keys of the tools are said while nothing else is being done. They are no use where there is no keyboard. */
-  .statusbar__hint--quiet {
+  /* Leave room for the larger touch controls. */
+  .statusbar__preview {
     display: none;
   }
 
