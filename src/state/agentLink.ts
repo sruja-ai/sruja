@@ -25,6 +25,8 @@ type AgentLinkState = {
   isAllowed: boolean
   /** False when the person stopped a link that did not confirm it, so the agent may still read what was shared last. */
   isStopConfirmed: boolean
+  /** The command has not confirmed that it stopped sharing the previous drawing. */
+  withdrawalPending: boolean
   /** The name of the linked file. */
   fileName: string
   /** The diagram the linked file opened as. Suggestions are for this one only. */
@@ -39,7 +41,7 @@ type AgentLinkState = {
   revision: string | null
 }
 
-const OFF: AgentLinkState = { status: 'off', isAllowed: false, isStopConfirmed: true, fileName: '', diagramId: null, suggestion: null, base: null, isReviewing: false, client: null, revision: null }
+const OFF: AgentLinkState = { status: 'off', isAllowed: false, isStopConfirmed: true, withdrawalPending: false, fileName: '', diagramId: null, suggestion: null, base: null, isReviewing: false, client: null, revision: null }
 export const useAgentLink = create<AgentLinkState>()(() => OFF)
 
 let linkClient: LocalLinkClient | null = null
