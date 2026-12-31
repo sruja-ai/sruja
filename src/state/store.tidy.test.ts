@@ -28,6 +28,57 @@ describe('tidying while the drawing is being edited', () => {
     useUi.setState({ toasts: [] })
   })
 
+  it('ignores an old layout after opening a drawing with the same block id', async () => {
+    const orders = model([{ ...node('svc1', 'service'), name: 'Orders' }])
+    const ledger = model([{ ...node('svc1', 'service'), name: 'Ledger' }])
+    useDiagram.getState().openReady(orders)
+    const running = useDiagram.getState().tidy('right')
+    useDiagram.getState().openReady(ledger)
+    const history = useDiagram.getState().history
+
+    mockTidyCalls[0]!.resolve({ ...orders, layout: { svc1: { x: 80, y: 120, w: 200, h: 64 } } })
+    await running
+
+    expect(useDiagram.getState().model).toBe(ledger)
+    expect(useDiagram.getState().history).toBe(history)
+  })
+
+  it('preserves a selected resize and an unselected move while applying the other positions in one step', async () => {
+    const running = useDiagram.getState().tidy('down', ['web', 'api'])
+    useDiagram.getState().gestureResize('web', { w: 300, h: 140 })
+    useDiagram.getState().gestureMove([{ id: 'db', x: 720, y: 160 }])
+    useDiagram.getState().endGesture()
+    const edited = useDiagram.getState().model
+
+    const tidied = structuredClone(mockTidyCalls[0]!.model)
+    tidied.layout.web!.x = 120
+    tidied.layout.api!.y = 300
+    mockTidyCalls[0]!.resolve(tidied)
+    await running
+
+    expect(useDiagram.getState().model.layout).toEqual({ ...edited.layout, api: tidied.layout.api })
+    useDiagram.getState().undo()
+    expect(useDiagram.getState().model).toBe(edited)
+  })
+
+  it('ignores an older request when Tidy is run again on the same drawing', async () => {
+    const first = useDiagram.getState().tidy('right')
+    const second = useDiagram.getState().tidy('down')
+    const original = useDiagram.getState().model
+    const previous = structuredClone(original)
+    previous.layout.api!.x = 30
+    mockTidyCalls[0]!.resolve(previous)
+    await first
+    expect(useDiagram.getState().model).toBe(original)
+
+    const latest = structuredClone(original)
+    latest.layout.api!.y = 80
+    mockTidyCalls[1]!.resolve(latest)
+    await second
+    expect(useDiagram.getState().model).toEqual(latest)
+    expect(useDiagram.getState().history.past).toHaveLength(1)
+  })
+
   it('lays the places it worked out over the drawing as it is now, keeping what was edited meanwhile', async () => {
     const running = useDiagram.getState().tidy('right')
     expect(mockTidyCalls).toHaveLength(1)

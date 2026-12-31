@@ -165,14 +165,12 @@ export type DiagramCore = {
 
 /** A fresh diagram with only the core pack active. A registry can be given, so tests can supply their own packs. */
 export function createInitialState(registry: Registry = packRegistry): DiagramState {
-  // Which packs a diagram runs with follows from the list it carries, so it is worked out afresh every time a model is set.
-  /** What the store holds once a drawing has been put on the canvas — its packs, its findings, nothing pending, and the canvas no longer waiting for one: from here an empty canvas is an emptied drawing, not a page still bringing one in. */
-  const broughtOn = (model: Model, kept: History) => ({
-    ...shown(model),
-    history: kept,
-    gesture: null,
-    putOnScreen: true,
-  })
+  // A layout belongs to one visit. Even identical blocks in a reopened drawing start a new visit.
+  let tidyRequest = 0
+  const openReady = (model: Model, kept: History = emptyHistory()) => {
+    tidyRequest++
+    useDiagram.setState({ ...shown(model), history: kept, gesture: null, putOnScreen: true })
+  }
 
   const shown = (model: Model) => shownReview(model, registry)
 
@@ -266,22 +264,23 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     setLevel: (level) => change((model) => ops.setLevel(model, level)),
     addComment: (target, author, text, at) => change((model) => ops.addComment(model, target, author, text, at)),
     tidy: async (direction, only) => {
-      // The places are laid over the drawing as it is by the time the library answers, so nothing
-      // edited while it runs is lost. One that could not be made is said, and the drawing is left alone.
+      const request = ++tidyRequest
       const before = useDiagram.getState().model
       let tidied: Model
       try {
         tidied = await tidyDiagram(before, direction, only === undefined ? {} : { only })
       } catch {
-        useUi.getState().toast('error', 'The drawing could not be laid out. Nothing moved.')
+        if (request === tidyRequest) useUi.getState().toast('error', 'The drawing could not be laid out. Nothing moved.')
         return
       }
+      if (request !== tidyRequest) return
       const now = useDiagram.getState().model
-      // A block taken away while the library ran leaves no position behind: only what is still in
-      // the drawing is laid in from the places it worked out.
-      const still = new Set(now.nodes.map((node) => node.id))
-      const places = Object.fromEntries(Object.entries(tidied.layout).filter(([id]) => still.has(id)))
-      commit({ ...now, layout: { ...now.layout, ...places } })
+      const layout = { ...now.layout }
+      // Layout entries are immutable. A move or resize replaces the entry, while a rename keeps it.
+      for (const { id, locked } of now.nodes) {
+        if (!locked && now.layout[id] === before.layout[id] && Object.hasOwn(tidied.layout, id)) layout[id] = tidied.layout[id]!
+      }
+      commit({ ...now, layout })
     },
     defineBlockType: (entry, shape) => {
       const { model, warnings } = ops.defineBlockType(useDiagram.getState().model, entry, shape)
@@ -329,19 +328,17 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     },
     replace: async (model) => {
       await listed(model)
+      tidyRequest++
       commit(model)
     },
     prepare: (model) => listed(model),
-    openReady: (model, kept) => {
-      useDiagram.setState(broughtOn(model, kept ?? emptyHistory()))
-    },
+    openReady,
     open: async (model, kept) => {
       await listed(model)
-      // The restore's way in, and every other putting of a drawing on a canvas that was waiting for
-      // one: the same initialization `openReady` does, for an empty canvas here means the same thing.
-      useDiagram.setState(broughtOn(model, kept ?? emptyHistory()))
+      openReady(model, kept)
     },
     assume: (model) => {
+      tidyRequest++
       useDiagram.setState({ ...shown(model), gesture: null })
     },
 
