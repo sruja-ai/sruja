@@ -346,7 +346,10 @@ describe('optional public drawing', () => {
       .mockResolvedValueOnce(Response.json(toolResponse({ ...graph, scope: 'revision', subject: 'worker' })))
     expect((await call({ ...drawing, previous, message: 'Add a worker' })).status).toBe(200)
     const body = JSON.parse(String(fetch.mock.calls.at(-1)![1]?.body))
-    expect(JSON.parse(body.input)).toEqual({ question: 'Add a worker', context: JSON.stringify(previous) })
+    expect(JSON.parse(body.input)).toEqual({ question: 'Add a worker', context: {
+      ...previous, blockFields: ['id', 'type', 'name'], blocks: [['api', 'service', 'API']],
+      connectionFields: ['from', 'to', 'interaction', 'label'],
+    } })
   })
 
   it('rejects pasted credentials, links, source code and private metadata before verification or inference', async () => {

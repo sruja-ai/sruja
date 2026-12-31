@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto'
 import { isIP } from 'node:net'
 import { assistantMessage, assistantPrompt, type AssistantIntent } from '../../src/io/assistantPrompt.ts'
-import { drawingAgent, drawingResult } from './drawingAgent.ts'
+import { drawingAgent, drawingResult, revisionMessage } from './drawingAgent.ts'
 import { editorDraft, unsafeText } from './mcp/editorDrawing.ts'
 import { counted, DAY, proves, readToLimit, reply, signedIn } from './http.ts'
 import { jsonOf } from './mcp/oauth.ts'
@@ -12,7 +12,7 @@ import type { ShareDb } from './shareDb.ts'
 type Provider = { id: 'anthropic' | 'openai'; key: string; model: string }
 type Budget = { providers: Provider[]; daily: number; perAddress: number }
 type Policy = { daily: number; temporary?: Budget; drawing?: Budget; workspaces: Map<string, Budget> }
-type Input = { question: string; context: string; intent: AssistantIntent }
+type Input = { question: string; context: string; intent: AssistantIntent; previous?: import('../../src/io/hostedDraft.ts').HostedDraft }
 
 // Explicit opt-in only. The named preset does not enable the general assistant.
 const drawingLimits = { daily: 100, perAddress: 20 }
@@ -107,10 +107,10 @@ async function drawingFailure(response: Response) {
   console.warn('drawing upstream', response.status, category)
 }
 
-async function complete({ id, key, model }: Provider, { question, context, intent }: Input, signal: AbortSignal, drawing = false) {
+async function complete({ id, key, model }: Provider, { question, context, intent, previous }: Input, signal: AbortSignal, drawing = false) {
   const agent = drawing ? drawingAgent() : undefined
   const system = agent?.instructions ?? assistantPrompt(intent)
-  const user = { role: 'user', content: assistantMessage(question, context) }
+  const user = { role: 'user', content: previous ? revisionMessage(question, previous) : assistantMessage(question, context) }
   const tokens = intent === 'ask' ? 1200 : 3200
   const anthropic = id === 'anthropic'
   const headers = new Headers({ 'Content-Type': 'application/json' })
@@ -137,7 +137,7 @@ async function complete({ id, key, model }: Provider, { question, context, inten
   const result = await readToLimit(response, 192_000)
   if (!result.ok) return
   const data = JSON.parse(new TextDecoder().decode(result.bytes))
-  if (agent) return drawingResult(data, key, question, !!context) ?? null
+  if (agent) return drawingResult(data, key, question, !!previous) ?? null
   const answer: unknown = anthropic
     ? data.stop_reason === 'end_turn' && data.content?.find((part: { type: string }) => part.type === 'text')?.text
     : data.choices?.[0]?.finish_reason === 'stop' && data.choices[0].message?.content
@@ -151,7 +151,7 @@ function drawingInput(body: Record<string, unknown>): Input | null {
   if (unsafeText(message)) return null
   if (previous === undefined) return { intent: 'draft', question: message, context: '' }
   if (!editorDraft(previous) || previous.checks) return null
-  return { intent: 'draft', question: message, context: JSON.stringify(previous) }
+  return { intent: 'draft', question: message, context: '', previous }
 }
 
 export function assistant(db: ShareDb, config: NodeJS.ProcessEnv): NonNullable<Env['ASSISTANT']> {

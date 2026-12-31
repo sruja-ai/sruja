@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { drawingAgent, drawingResult } from '../drawingAgent.ts'
+import { drawingAgent, drawingResult, revisionMessage } from '../drawingAgent.ts'
 import { editorRpc } from './editorDrawing.ts'
 
 const request = (method: string, params?: Record<string, unknown>) => editorRpc({ jsonrpc: '2.0', id: 1, method, params })
@@ -62,4 +62,18 @@ it('requires one connected drawing and keeps valid risk checks on the first turn
   expect(draw({ ...graph, checks: [{ ...check, blockType: 'database' }] })).toMatchObject({
     result: { structuredContent: { checks: [{ blockType: 'service', outgoing: 'sends' }] } },
   })
+})
+
+it('keeps revision IDs, direction, labels, assumptions and questions without nested JSON', () => {
+  const draft = { ...graph, questions: ['Which worker?'], connections: [
+    ...graph.connections, { from: 'q', to: 'api', label: 'Retry "orders"' },
+  ] }
+  const input = revisionMessage('Add a worker', draft)
+  const { question, context } = JSON.parse(input)
+  expect(question).toBe('Add a worker')
+  expect(context.blocks).toEqual([['api', 'service', 'Orders'], ['q', 'queue', 'Receipts']])
+  expect(context.connections).toEqual([['api', 'q', 'sends', null], ['q', 'api', null, 'Retry "orders"']])
+  expect(context.proposal).toBe(graph.proposal)
+  expect(context.questions).toEqual(draft.questions)
+  expect(input.length).toBeLessThan(JSON.stringify({ question, context: JSON.stringify(draft) }).length)
 })

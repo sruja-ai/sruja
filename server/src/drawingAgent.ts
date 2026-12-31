@@ -1,5 +1,18 @@
 import { fieldsOf } from '../../src/io/directoryEntry.ts'
+import type { HostedDraft } from '../../src/io/hostedDraft.ts'
 import { editorRpc } from './mcp/editorDrawing.ts'
+
+// Encode the graph once. Declare column order once per revision instead of
+// repeating the same property names on every node and edge.
+export function revisionMessage(question: string, { title, proposal, questions, blocks, connections }: HostedDraft) {
+  return JSON.stringify({ question, context: {
+    title, proposal, questions,
+    blockFields: ['id', 'type', 'name'],
+    blocks: blocks.map(b => [b.id, b.type, b.name]),
+    connectionFields: ['from', 'to', 'interaction', 'label'],
+    connections: connections.map(c => [c.from, c.to, c.interaction ?? null, c.label ?? null]),
+  } })
+}
 
 function rpc(id: number, method: string, params?: Record<string, unknown>) {
   const response = editorRpc({ jsonrpc: '2.0', id, method, params })

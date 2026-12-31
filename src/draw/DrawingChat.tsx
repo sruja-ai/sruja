@@ -1,5 +1,5 @@
-import { ArrowRight, ArrowUp, ListOrdered, Mail, Minus, ShoppingBag, ShieldCheck, Undo2 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { ArrowRight, ArrowUp, ListOrdered, Mail, Minus, ShoppingBag, ShieldCheck, Undo2, Redo2 } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { HostedDraft } from '../io/hostedDraft.ts'
 import { useUi } from '../state/ui.ts'
 import { useNarrowWindow } from '../state/layout.ts'
@@ -66,6 +66,7 @@ function Conversation({ user: initialUser }: { user: SignedIn | null }) {
   const [site, setSite] = useState<DrawingAccess | null>()
   const [message, setMessage] = useState('')
   const [turns, setTurns] = useState<Turn[]>([])
+  const [undone, setUndone] = useState<Turn[]>([])
   const [verify, setVerify] = useState(false)
   const [proof, setProof] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
@@ -112,7 +113,8 @@ function Conversation({ user: initialUser }: { user: SignedIn | null }) {
     setVerify(false)
   }
 
-  function revise(next: Turn[]) {
+  function revise(next: Turn[], future: Turn[] = []) {
+    setUndone(future)
     setSample(false)
     setTurns(next)
     setError('')
@@ -120,13 +122,13 @@ function Conversation({ user: initialUser }: { user: SignedIn | null }) {
     field.current?.focus()
   }
 
-  function stop() {
+  const stop = useCallback(() => {
     active.current?.abort()
     active.current = null
     setPending(false)
     resetProof()
     setError('Stopped. An interaction already sent can still count toward the daily limit.')
-  }
+  }, [])
 
   async function submit() {
     if (!site || (!user && !proof) || active.current || !message.trim()) return
@@ -137,6 +139,7 @@ function Conversation({ user: initialUser }: { user: SignedIn | null }) {
     try {
       const draft = await draw({ message, previous, proof: proof ?? undefined }, controller.signal, user)
       if (controller.signal.aborted) return
+      setUndone([])
       setTurns([...turns.slice(-5), { message, draft }])
       setMessage('')
     } catch (reason) {
@@ -150,6 +153,17 @@ function Conversation({ user: initialUser }: { user: SignedIn | null }) {
     }
   }
 
+  // Layout and SVG export only depend on the selected draft, never on typing.
+  const renderedPreview = useMemo(() => <Preview inChat key={JSON.stringify(previous ?? example)} draft={previous ?? example} open={draft => {
+    if (active.current) stop()
+    void useDiagrams.getState().importModel(draft.model, draft.title, () => useDiagrams.getState().id !== id)
+      .then(ok => { if (ok) leave(true) })
+  }} />, [previous, id, stop])
+  const review = useMemo(() => previous && JSON.stringify(drawingContext(previous), null, 2), [previous])
+
+  const redo = undone.length > 0 && <button type="button" className="drawing-link" disabled={pending}
+    onClick={() => revise([...turns, undone[0]!], undone.slice(1))}><Redo2 size={14} />Redo</button>
+
   return <div className="drawing-body">
     <div className="drawing-history">
       {!previous && !sample && <div className="drawing-welcome">
@@ -162,10 +176,10 @@ function Conversation({ user: initialUser }: { user: SignedIn | null }) {
         <p>{site === null ? 'Explore how an order becomes an email receipt and where retries can go wrong.' : 'Describe your system to get an editable diagram and a risk to check.'}</p>
         <div className="drawing-starters">
           <button type="button" className="drawing-link" disabled={pending} onClick={() => setSample(true)}>Preview a sample</button>
-          {site && !message && <button type="button" className="drawing-link" onClick={() => {
+          {redo || (site && !message && <button type="button" className="drawing-link" onClick={() => {
             setMessage('We run an online store. Draw how an order goes through checkout and payment.')
             field.current?.focus()
-          }}>Try a store prompt</button>}
+          }}>Try a store prompt</button>)}
         </div>
       </div>}
       {turns.length > 1 && <details><summary>Earlier turns ({turns.length - 1})</summary>
@@ -173,23 +187,20 @@ function Conversation({ user: initialUser }: { user: SignedIn | null }) {
         </details>}
       {previous && <>
           <p className="drawing-message">{turns.at(-1)!.message}</p>
-          <button type="button" className="drawing-link" disabled={pending} onClick={() => revise(turns.slice(0, -1))}><Undo2 size={14} />Undo last turn</button>
+          <button type="button" className="drawing-link" disabled={pending} onClick={() => revise(turns.slice(0, -1), [turns.at(-1)!, ...undone])}><Undo2 size={14} />Undo last turn</button>
           {turns.length > 1 && <button type="button" className="drawing-link" disabled={pending} onClick={() => { setMessage(''); revise([]) }}>Start over</button>}
         </>}
+      {previous && redo}
       {(previous || sample) && <div className="drawing-preview mcp-page" tabIndex={-1} ref={preview}>
         {!previous && <div className="drawing-sample-actions">
           <button className="drawing-link" disabled={pending} onClick={() => setSample(false)}>Hide sample</button>
           {site && <button className="button" disabled={pending} onClick={() => revise([{ message: 'Start with the receipts sample.', draft: example }])}>Use this sample</button>}
         </div>}
-        <Preview inChat key={JSON.stringify(previous ?? example)} draft={previous ?? example} open={draft => {
-          if (active.current) stop()
-          void useDiagrams.getState().importModel(draft.model, draft.title, () => useDiagrams.getState().id !== id)
-            .then(ok => { if (ok) leave(true) })
-        }} />
+        {renderedPreview}
       </div>}
     </div>
     <section className="drawing-compose">
-        {site && previous && <details><summary>Review draft before sending</summary><pre>{JSON.stringify(drawingContext(previous), null, 2)}</pre></details>}
+        {site && previous && <details><summary>Review draft before sending</summary><pre>{review}</pre></details>}
         <div className="drawing-input">
           <textarea ref={field} id="draw-message" aria-label={previous ? 'What would you change?' : 'What should we draw?'}
             autoComplete="off" maxLength={2000} rows={2} disabled={pending}
