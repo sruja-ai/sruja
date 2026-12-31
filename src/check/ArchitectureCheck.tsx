@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import sample from '../io/deployed/samples/compose-nginx-flask-mongo.yaml?raw'
 import type { Model } from '../model/types.ts'
 import type { Analysis } from './analyze.ts'
-import { Explanation } from './Explanation.tsx'
 import { deploymentDiagram } from './diagram.ts'
 import { architectureIssues, finding, summary } from './finding.ts'
 import { CheckError, localFile, lookup } from './github.ts'
@@ -154,8 +153,6 @@ function Result({ data, source, explore }: Props & { data: Analysis; source: str
     </div>
     <button className="ac-primary" disabled={opening} onClick={openDiagram}>{opening ? 'Arranging diagram…' : 'Explore in Sruja →'}</button>
     <small>Creates a separate local diagram with evidence on connections and checks in block notes.</small>
-    {!!steps.length && <Explanation key={'ai:' + target.id + ':' + pathIndex} labels={labels}
-      types={steps.map(step => data.model.nodes.find(node => node.id === step.blockId)!.type)} />}
     {!!steps.length && <Share key={target.id + ':' + pathIndex} text={summary(labels)} />}
   </section>
 }

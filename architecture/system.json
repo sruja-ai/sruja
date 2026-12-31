@@ -203,7 +203,7 @@
             "type": "externalSystem",
             "name": "Hosted AI provider",
             "props": {},
-            "notes": "Optional Anthropic or OpenAI inference. Architecture Check sends a fixed question and a user-approved anonymous path to OpenAI, limited to 100 requests per UTC day. Other assistant requests use the approved prompt and selected context. Operator credentials, audience policy and daily limits are required.",
+            "notes": "Optional Anthropic or OpenAI inference. Drawing chat sends a user-approved message and optional current draft to GPT-6 Luna, limited to 100 interactions per UTC day. Architecture Check uses no AI. Other assistant requests use the approved prompt and selected context. Operator credentials, audience policy and daily limits are required.",
             "evidence": {
               "": {
                 "origin": "inferred",
@@ -458,7 +458,7 @@
             "id": "assistant-question",
             "from": "app",
             "to": "server",
-            "label": "Ask, draft or explain a path",
+            "label": "Ask, draft or revise",
             "line": "straight",
             "props": {
               "timeoutMs": 50000

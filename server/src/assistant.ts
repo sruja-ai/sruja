@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto'
 import { isIP } from 'node:net'
-import { assistantMessage, assistantPrompt, checkPathText, type AssistantIntent } from '../../src/io/assistantPrompt.ts'
+import { assistantMessage, assistantPrompt, lunaModel, type AssistantIntent } from '../../src/io/assistantPrompt.ts'
+import { validDraft } from '../../src/io/hostedDraft.ts'
 import { counted, DAY, proves, readToLimit, reply, signedIn } from './http.ts'
 import { jsonOf } from './mcp/oauth.ts'
 import { signInIsFresh } from './routes/reader.ts'
@@ -9,7 +10,7 @@ import type { ShareDb } from './shareDb.ts'
 
 type Provider = { id: 'anthropic' | 'openai'; key: string; model: string }
 type Budget = { providers: Provider[]; daily: number; perAddress: number }
-type Policy = { daily: number; temporary?: Budget; architectureCheck?: Budget; workspaces: Map<string, Budget> }
+type Policy = { daily: number; temporary?: Budget; drawing?: Budget; workspaces: Map<string, Budget> }
 type Input = { question: string; context: string; intent: AssistantIntent }
 
 const positive = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0
@@ -19,9 +20,9 @@ const positive = (n: unknown): n is number => typeof n === 'number' && Number.is
 function policy(config: NodeJS.ProcessEnv): Policy | undefined {
   if (!config.ASSISTANT_POLICY || !config.LIMIT_HASH_KEY) return
   try {
-    const { daily, temporary, architectureCheck, workspaces = {} } = JSON.parse(config.ASSISTANT_POLICY)
+    const { daily, temporary, drawing, workspaces = {} } = JSON.parse(config.ASSISTANT_POLICY)
     if (!positive(daily) || !workspaces || typeof workspaces !== 'object' || Array.isArray(workspaces)) return
-    function budget(raw: unknown): Budget {
+    function budget(raw: unknown, fixedModel?: string): Budget {
       const { providers, daily, perAddress } = raw as Record<string, unknown>
       if (!Array.isArray(providers) || !providers.length || new Set(providers).size !== providers.length
         || !positive(daily) || !positive(perAddress)) throw new Error('Invalid assistant budget')
@@ -29,7 +30,7 @@ function policy(config: NodeJS.ProcessEnv): Policy | undefined {
         if (id !== 'anthropic' && id !== 'openai') throw new Error('Unknown provider')
         const prefix = 'ASSISTANT_' + id.toUpperCase()
         const key = config[prefix + '_KEY']
-        const model = config[prefix + '_MODEL']
+        const model = fixedModel ?? config[prefix + '_MODEL']
         if (!key?.trim() || !model || !/^[a-zA-Z0-9._:-]{1,128}$/.test(model)) throw new Error('Missing provider configuration')
         return { id, key, model }
       }) }
@@ -39,13 +40,13 @@ function policy(config: NodeJS.ProcessEnv): Policy | undefined {
       if (!/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(domain)) return
       domains.set(domain, budget(raw))
     }
-    let check: Budget | undefined
-    if (architectureCheck !== undefined) {
-      if (!architectureCheck || Object.keys(architectureCheck).some(k => k !== 'daily' && k !== 'perAddress')) return
-      check = budget({ ...architectureCheck, providers: ['openai'] })
-      if (check.daily > 100) return
+    let drawingBudget: Budget | undefined
+    if (drawing !== undefined) {
+      if (!drawing || Object.keys(drawing).some(k => k !== 'daily' && k !== 'perAddress')) return
+      drawingBudget = budget({ ...drawing, providers: ['openai'] }, lunaModel)
+      if (drawingBudget.daily > 100) return
     }
-    return { daily, architectureCheck: check, temporary: temporary === undefined ? undefined : budget(temporary), workspaces: domains }
+    return { daily, drawing: drawingBudget, temporary: temporary === undefined ? undefined : budget(temporary), workspaces: domains }
   } catch { return }
 }
 
@@ -55,8 +56,8 @@ async function reserve(db: ShareDb, at: number, hashKey: string, scope: string, 
   const day = Math.floor(at / DAY)
   const stamp = (parts: string[]) => createHmac('sha256', hashKey).update(JSON.stringify(parts)).digest('hex')
   const limits = [daily, budget.daily, budget.perAddress]
-  // The public check ceiling must survive hash-key rotation across revisions.
-  const audience = scope === 'architecture-check' ? scope : stamp([scope])
+  // The public drawing ceiling must survive hash-key rotation across revisions.
+  const audience = scope === 'drawing' ? scope : stamp([scope])
   const docs = ['all', audience, stamp([scope, address])].map(id =>
     db.collection('uploadCounts').doc('assistant-' + day + '-' + id))
   return db.runTransaction(async tx => {
@@ -70,8 +71,8 @@ async function reserve(db: ShareDb, at: number, hashKey: string, scope: string, 
   })
 }
 
-async function complete({ id, key, model }: Provider, { question, context, intent }: Input, signal: AbortSignal) {
-  const system = assistantPrompt(intent)
+async function complete({ id, key, model }: Provider, { question, context, intent }: Input, signal: AbortSignal, drawing = false) {
+  const system = assistantPrompt(intent) + (drawing ? drawingGuide : '')
   const user = { role: 'user', content: assistantMessage(question, context) }
   const tokens = intent === 'ask' ? 1200 : 3200
   const anthropic = id === 'anthropic'
@@ -100,7 +101,18 @@ async function complete({ id, key, model }: Provider, { question, context, inten
   if (typeof answer === 'string' && answer.trim() && answer.length <= 32000 && !answer.includes(key)) return answer.trim()
 }
 
-const checkQuestion = 'Review this anonymous deployment dependency path in under 150 words. Component types are inferred. Identify one plausible architecture risk, the exact evidence, what remains unknown, one staging test and a possible mitigation with its tradeoff. Refer to component numbers. depends_on indicates startup order only, healthy and completed are startup conditions. Never infer runtime traffic or an outage from startup order. A configured address or route is not proof of use. Do not invent missing components or settings.'
+const drawingGuide = ' Draw the system the visitor describes. For a follow-up, revise the previous draft and return the complete updated graph. Preserve unchanged IDs and connections. Keep newly proposed infrastructure explicit in the rationale. Explain a concrete tradeoff and include one useful risk check where possible. Ask only questions that affect the design. Never fetch or analyze repositories. Do not infer outages from startup order.'
+
+function drawingInput(body: Record<string, unknown>): Input | null {
+  const { message, previous, approved } = body
+  if (approved !== true || Object.keys(body).some(k => !['message', 'previous', 'approved', 'proof'].includes(k))
+    || typeof message !== 'string' || !message.trim() || message.length > 2000) return null
+  if (previous === undefined) return { intent: 'draft', question: message, context: '' }
+  if (!validDraft(previous) || previous.blocks.length > 16 || previous.blocks.some(b => b.docsUrl || b.schemaUrl || b.source)
+    || previous.connections.some(c => c.source)) return null
+  const context = JSON.stringify(previous)
+  return context.length <= 16000 ? { intent: 'draft', question: message, context } : null
+}
 
 export function assistant(db: ShareDb, config: NodeJS.ProcessEnv): NonNullable<Env['ASSISTANT']> {
   const settings = policy(config)
@@ -108,9 +120,9 @@ export function assistant(db: ShareDb, config: NodeJS.ProcessEnv): NonNullable<E
   return async (request, env, allowed, at) => {
     if (!allowed || allowed.origin !== env.APP_ORIGIN || !allowed.origin.startsWith('https://')) return reply(403, null)
     if (request.method !== 'GET' && request.method !== 'POST') return reply(405, allowed)
-    const check = new URL(request.url).pathname === '/assistant/check'
+    const drawing = new URL(request.url).pathname === '/assistant/draw'
     const workspace = request.headers.has('Authorization')
-    if (check && workspace) return reply(403, allowed)
+    if (drawing && workspace) return reply(403, allowed)
     const mode = workspace ? 'workspace' : 'temporary'
     const disabled = () => request.method === 'GET' ? reply(200, allowed, { mode, providers: [] }) : reply(403, allowed)
     if (!settings || !hashKey || !env.UPLOADS) return disabled()
@@ -120,8 +132,8 @@ export function assistant(db: ShareDb, config: NodeJS.ProcessEnv): NonNullable<E
     const limited = () => reply(429, allowed, { error: 'rate_limit' })
     try {
       if (!(await env.UPLOADS.limit({ key: 'assistant:' + address })).success) return limited()
-      let scope = check ? 'architecture-check' : 'temporary'
-      let budget = check ? settings.architectureCheck : settings.temporary
+      let scope = drawing ? 'drawing' : 'temporary'
+      let budget = drawing ? settings.drawing : settings.temporary
       if (workspace) {
         const who = await signedIn(request, env)
         if (!who || who === 'refused') return reply(401, allowed)
@@ -135,15 +147,15 @@ export function assistant(db: ShareDb, config: NodeJS.ProcessEnv): NonNullable<E
         ...(!workspace && { turnstile: env.TURNSTILE_SITE_KEY }),
       })
 
-      const body = await jsonOf(request, check ? 8192 : 120_000)
+      const body = await jsonOf(request, drawing ? 80000 : 120_000)
       const { proof } = body
-      const target = budget.providers.find(p => p.id === (check ? 'openai' : body.provider))
+      const target = budget.providers.find(p => p.id === (drawing ? 'openai' : body.provider))
       if (!target) return reply(400, allowed)
       let input: Input
-      if (check) {
-        const path = checkPathText(body.types, body.labels)
-        if (!path || body.approved !== true || Object.keys(body).some(k => !['types', 'labels', 'approved', 'proof'].includes(k))) return reply(400, allowed)
-        input = { intent: 'ask', question: checkQuestion, context: path }
+      if (drawing) {
+        const draft = drawingInput(body)
+        if (!draft) return reply(400, allowed)
+        input = draft
       } else {
         const { question, context, intent } = body
         if (Object.keys(body).some(k => !['provider', 'question', 'context', 'intent', 'proof'].includes(k))
@@ -153,9 +165,9 @@ export function assistant(db: ShareDb, config: NodeJS.ProcessEnv): NonNullable<E
         input = { question, context, intent }
       }
       if (!workspace && (typeof proof !== 'string' || proof.length > 2048 ||
-        !await proves(proof, from, env.TURNSTILE_SECRET_KEY!, new URL(allowed.origin).hostname, check ? 'architecture_check' : 'assistant'))) return reply(403, allowed)
+        !await proves(proof, from, env.TURNSTILE_SECRET_KEY!, new URL(allowed.origin).hostname, drawing ? 'drawing' : 'assistant'))) return reply(403, allowed)
       if (!await reserve(db, at, hashKey, scope, address, settings.daily, budget)) return limited()
-      const answer = await complete(target, input, request.signal)
+      const answer = await complete(target, input, request.signal, drawing)
       return answer ? reply(200, allowed, { answer }) : reply(502, allowed)
     } catch {
       // Provider and storage failures may contain credentials or request bodies.

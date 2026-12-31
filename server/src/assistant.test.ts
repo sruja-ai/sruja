@@ -32,7 +32,7 @@ function setup(options: NodeJS.ProcessEnv = config, route = '/assistant') {
     clientAddress: () => address, verifyFirebase: async id => id === 'member' ? token : null,
   }
   const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async url => {
-    if (url === 'https://challenges.cloudflare.com/turnstile/v0/siteverify') return Response.json(route === '/assistant/check' ? { ...proof, action: 'architecture_check' } : proof)
+    if (url === 'https://challenges.cloudflare.com/turnstile/v0/siteverify') return Response.json(route === '/assistant/draw' ? { ...proof, action: 'drawing' } : proof)
     if (url === 'https://api.openai.com/v1/chat/completions') return Response.json({ choices: [{ finish_reason: 'stop', message: { content: 'Answer' } }] })
     if (url === 'https://api.anthropic.com/v1/messages') return Response.json(text)
     throw new Error('Unexpected provider')
@@ -186,67 +186,78 @@ describe('opt-in hosted assistant', () => {
   })
 })
 
-describe('optional public Architecture Check', () => {
-  const route = '/assistant/check'
-  const check = { types: ['service', 'database'], labels: ['depends_on'], approved: true, proof: 'human' }
+describe('optional public Luna drawing', () => {
+  const route = '/assistant/draw'
+  const drawing = { message: 'Draw an order service', approved: true, proof: 'human' }
   const options = (daily = 100, perAddress = 100, global = 200) => ({
-    ...config, ASSISTANT_POLICY: JSON.stringify({ daily: global, architectureCheck: { daily, perAddress } }),
+    ...config, ASSISTANT_POLICY: JSON.stringify({ daily: global, drawing: { daily, perAddress } }),
   })
 
   it.each([config, options(101), options(0), options(10, 0), { ...options(), ASSISTANT_OPENAI_KEY: '' }])('requires a separate valid policy %#', async settings => {
     const { call, fetch } = setup(settings, route)
     expect((await (await call()).json()).providers).toEqual([])
-    expect((await call(check)).status).toBe(403)
+    expect((await call(drawing)).status).toBe(403)
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it('does not enable public chat when only checks are enabled', async () => {
+  it('does not enable public chat when only drawing is enabled', async () => {
     const { call, fetch } = setup(options())
     expect((await call(input)).status).toBe(403)
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it('requires a dedicated proof and a closed path schema before inference', async () => {
+  it('requires a dedicated proof and a validated drawing before inference', async () => {
     const { call, fetch } = setup(options(), route)
     expect((await (await call()).json()).turnstile).toBe('site')
-    for (const bad of [{ approved: false }, { types: ['private-name', 'database'] }, { labels: ['anything'] },
-      { types: ['service'] }, { labels: [] }, { context: 'private' }, { provider: 'anthropic' }, { question: 'custom' }]) {
-      expect((await call({ ...check, ...bad })).status).toBe(400)
+    for (const bad of [{ approved: false }, { message: '' }, { message: 'x'.repeat(2001) },
+      { previous: {} }, { model: 'another' }, { context: 'private' }, { provider: 'anthropic' }, { question: 'custom' }]) {
+      expect((await call({ ...drawing, ...bad })).status).toBe(400)
     }
-    expect((await call(check, team)).status).toBe(403)
-    expect((await call(check, { Origin: 'https://other.example.org' })).status).toBe(403)
+    expect((await call(drawing, team)).status).toBe(403)
+    expect((await call(drawing, { Origin: 'https://other.example.org' })).status).toBe(403)
     expect(fetch).not.toHaveBeenCalled()
     fetch.mockResolvedValueOnce(Response.json(proof))
-    expect((await call(check)).status).toBe(403)
-    expect(await (await call(check)).json()).toEqual({ answer: 'Answer' })
+    expect((await call(drawing)).status).toBe(403)
+    expect(await (await call(drawing)).json()).toEqual({ answer: 'Answer' })
     const body = JSON.parse(String(fetch.mock.calls.at(-1)![1]?.body))
     expect(body.store).toBe(false)
-    expect(body.model).toBe('openai-model')
-    expect(JSON.parse(body.messages[1].content).context).toBe('Component 1 (service) — depends_on → Component 2 (database)')
-    expect(body.messages[1].content).toContain('Never infer runtime traffic')
+    expect(body.model).toBe('gpt-6-luna')
+    expect(JSON.parse(body.messages[1].content)).toEqual({ question: drawing.message, context: '' })
+    expect(body.messages[0].content).toContain('Preserve unchanged IDs')
     expect(body.messages[1].content).not.toContain('human')
+  })
+
+  it('revises a validated prior draft and refuses source metadata and the retired check route', async () => {
+    const { call, env, fetch } = setup(options(), route)
+    const previous = { title: 'Orders', proposal: 'Process orders', blocks: [{ id: 'api', type: 'service', name: 'API' }], connections: [] }
+    expect((await call({ ...drawing, previous: { ...previous, blocks: [{ ...previous.blocks[0], source: 'repo' }] } })).status).toBe(400)
+    expect((await answer(new Request(issuer + '/assistant/check', { headers: { Origin: origin } }), env)).status).toBe(404)
+    expect(fetch).not.toHaveBeenCalled()
+    expect((await call({ ...drawing, previous, message: 'Add a worker' })).status).toBe(200)
+    const body = JSON.parse(String(fetch.mock.calls.at(-1)![1]?.body))
+    expect(JSON.parse(body.messages[1].content)).toEqual({ question: 'Add a worker', context: JSON.stringify(previous) })
   })
 
   it('shares exactly 100 reservations across callers and concurrent requests per UTC day', async () => {
     const { call, env, fetch } = setup(options(), route)
-    for (let i = 0; i < 99; i++) expect((await call(check)).status).toBe(200)
+    for (let i = 0; i < 99; i++) expect((await call(drawing)).status).toBe(200)
     env.clientAddress = () => '192.0.2.2'
-    const last = await Promise.all([call(check), call(check), call(check)])
+    const last = await Promise.all([call(drawing), call(drawing), call(drawing)])
     expect(last.map(r => r.status).sort()).toEqual([200, 429, 429])
     expect(fetch.mock.calls.filter(([url]) => String(url).includes('api.openai.com'))).toHaveLength(100)
-    expect((await call(check, {}, now + DAY)).status).toBe(200)
+    expect((await call(drawing, {}, now + DAY)).status).toBe(200)
   })
 
   it('holds the global and per-address limits on provider errors and refuses an unavailable counter', async () => {
     const { call, env, fetch, db } = setup(options(100, 1, 2), route)
     db.failNextWrite()
-    expect((await call(check)).status).toBe(503)
-    fetch.mockResolvedValueOnce(Response.json({ ...proof, action: 'architecture_check' })).mockResolvedValueOnce(new Response('unavailable', { status: 503 }))
-    expect((await call(check)).status).toBe(502)
-    expect((await call(check)).status).toBe(429)
+    expect((await call(drawing)).status).toBe(503)
+    fetch.mockResolvedValueOnce(Response.json({ ...proof, action: 'drawing' })).mockResolvedValueOnce(new Response('unavailable', { status: 503 }))
+    expect((await call(drawing)).status).toBe(502)
+    expect((await call(drawing)).status).toBe(429)
     env.clientAddress = () => '192.0.2.2'
-    expect((await call(check)).status).toBe(200)
+    expect((await call(drawing)).status).toBe(200)
     env.clientAddress = () => '192.0.2.3'
-    expect((await call(check)).status).toBe(429)
+    expect((await call(drawing)).status).toBe(429)
   })
 })

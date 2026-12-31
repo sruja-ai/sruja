@@ -18,7 +18,7 @@ The share service offers no paid models by default. Its runtime service account 
 
 1. Configure the exact HTTPS editor origin in `APP_ORIGIN` and include it in `ALLOWED_ORIGINS`. Confirm the trusted client address, the Firestore TTL on `uploadCounts.expireAt`, and a secret `LIMIT_HASH_KEY`.
 2. For each enabled provider, bind `ASSISTANT_ANTHROPIC_KEY` or `ASSISTANT_OPENAI_KEY` and set the corresponding `ASSISTANT_ANTHROPIC_MODEL` or `ASSISTANT_OPENAI_MODEL` to its model ID. Requests cannot override the model or URL.
-3. Set `ASSISTANT_POLICY` to a JSON object like the one below. Omit `temporary` to disable general public questions and drafts. Omit `architectureCheck` to disable public path explanations. Omit `workspaces` to disable organization-funded requests. Unsupported providers, missing provider credentials or invalid budgets disable the assistant.
+3. Set `ASSISTANT_POLICY` to a JSON object like the one below. Omit `temporary` to disable general public questions and drafts. Omit `drawing` to disable the Luna drawing chat. Omit `workspaces` to disable organization-funded requests. Unsupported providers, missing provider credentials or invalid budgets disable the assistant.
 4. Test `GET /assistant` from the editor using the intended account. It returns the permitted model IDs, mode and, when needed, the public Turnstile site key. Remove `ASSISTANT_POLICY` and retire old service revisions to stop new paid calls.
 
 ```json
@@ -31,20 +31,22 @@ The share service offers no paid models by default. Its runtime service account 
 }
 ```
 
-### Optional Architecture Check explanations
+### Drawing chat with GPT-6 Luna
 
-The browser performs the scan and diagram layout locally. Only after a visitor previews a path and requests verification does the browser call `GET /assistant/check`. A separate send action submits the component types and relationship kinds with a fresh Turnstile proof for `architecture_check`. The server rejects bearer requests, names, URLs, free text and model overrides. It constructs an anonymous numbered path and sends one fixed question to the configured OpenAI model. The explanation is advisory and never applied to the diagram.
+The editor’s `?draw=1` page uses the existing share service. The optional `drawing` policy enables only the public drawing route. It requires the OpenAI secret binding above and both Turnstile keys. The server fixes the drawing model to `gpt-6-luna` independently of the general assistant’s model configuration. Confirm provider access, terms and spend controls before enabling it.
 
-This example policy enables only Architecture Check. Keep the option absent until provider terms, costs and model access have been approved. Preserve any existing audience settings when adding it to a shared deployment.
+Example for drawing alone, with three requests per address per day. Preserve existing audiences and their overall limit if adding this to a shared deployment.
 
 ```json
 {
   "daily": 100,
-  "architectureCheck": { "daily": 100, "perAddress": 3 }
+  "drawing": { "daily": 100, "perAddress": 3 }
 }
 ```
 
-The check budget must be between 1 and 100 reservations per UTC day across all instances using the same Firestore database. The global assistant limit and per-address limits also apply. A provider error or cancellation after reservation still spends a slot. The check counter survives hash-key rotation. Removing this option leaves local analysis available. The editor uses its existing share service address and never receives provider credentials.
+`GET /assistant/draw` checks availability without submitting any diagram data. Each `POST` needs explicit approval, a fresh Turnstile proof for the editor host and the `drawing` action, and a message of up to 2,000 characters. Revisions include the current draft’s title, proposal, questions, blocks and connections, up to 16,000 characters. The client excludes earlier turns, saved diagrams, review checks and repository inputs. Visitors must leave sensitive information out of their messages. The server rejects bearer requests, source metadata and model overrides. The editor validates each draft before preview and opens a separate system only by explicit action.
+
+The drawing budget must be between 1 and 100 reservations per UTC day across all instances using the same Firestore database. Global assistant and per-address limits also apply. A provider error or cancellation after reservation still spends a slot. The drawing counter survives hash-key rotation. Without this policy the sample remains available. Architecture Check has no AI endpoint.
 
 A general temporary assistant POST requires a fresh Turnstile proof for the editor host and the `assistant` action. This public option is available to anyone who passes that check. It requires both Turnstile keys. Workspace POSTs require a Firebase Google sign-in within seven days and an exact verified Workspace domain listed in the policy. A bearer request never falls back to the public budget. Use a separate deployment for organizations requiring isolated provider credentials.
 

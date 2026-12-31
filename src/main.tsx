@@ -16,6 +16,14 @@ delete shell.__srujaMcp
 
 if (request !== undefined || new URLSearchParams(window.location.search).getAll('mcp').includes('1')) {
   void import('./mcp/startMcp.tsx').then(({ startMcp }) => startMcp(request ?? null, startEditor)).catch(() => shell.__srujaStartupFailed?.())
+} else if (location.search === '?draw=1' && !location.hash) {
+  const root = createRoot(document.getElementById('root')!)
+  void import('./draw/DrawingChat.tsx').then(({ DrawingChat }) => {
+    root.render(<DrawingChat open={draft => {
+      history.replaceState(null, '', location.pathname)
+      startEditor(root, draft)
+    }} />)
+  }).catch(() => shell.__srujaStartupFailed?.())
 } else if (location.search === '?check=1' && !location.hash) {
   const root = createRoot(document.getElementById('root')!)
   void import('./check/ArchitectureCheck.tsx').then(({ ArchitectureCheck }) => {

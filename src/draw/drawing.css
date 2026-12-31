@@ -1,0 +1,38 @@
+.drawing-chat {
+  height: 100%;
+  overflow: auto;
+  background: radial-gradient(ellipse at top left, var(--accent-soft), transparent 58%), var(--canvas);
+  color: var(--ink-900);
+  padding: 0 clamp(14px, 4vw, 64px) 48px;
+  font-size: 16px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+
+  header, .drawing-grid { max-width: 1400px; margin: auto; }
+  header, header a { display: flex; align-items: center; gap: 10px; }
+  header { justify-content: space-between; padding: 22px 0 32px; }
+  header a:first-child { color: inherit; font-size: 22px; }
+  a, summary { color: var(--accent-strong); text-decoration: none; font-weight: 600; cursor: pointer; }
+  .drawing-compose > b { color: var(--accent-strong); }
+  .drawing-grid { display: grid; grid-template-columns: minmax(320px, 0.8fr) minmax(0, 1.3fr); gap: clamp(18px, 4vw, 60px); align-items: start; }
+  .drawing-compose { padding-top: 16px; }
+  h1 { margin: 8px 0 16px; font-size: clamp(32px, 4vw, 52px); letter-spacing: -.04em; line-height: 1.08; }
+  p { margin: 12px 0; }
+  .drawing-message { background: var(--accent-soft); border-radius: 14px; padding: 12px 16px; margin-left: 12%; white-space: pre-wrap; }
+  .drawing-preview { height: auto; overflow: visible; padding: clamp(16px, 2.2vw, 36px); background: var(--panel); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow-m); }
+  .drawing-preview > strong { margin-right: 14px; }
+  .drawing-preview:focus { outline: none; }
+  .drawing-preview section { margin-top: 12px; padding-top: 0; }
+  label[for=draw-message] { display: block; margin: 24px 0 8px; font-weight: 600; }
+  textarea { padding: 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line-strong); width: 100%; resize: vertical; }
+  .button { min-height: 44px; margin-block: 5px; white-space: normal; }
+  small, [role=status] { display: block; color: var(--ink-700); font-size: 14px; margin: 14px 0; }
+  details { margin: 14px 0; }
+  pre { white-space: pre-wrap; max-height: 220px; overflow: auto; font-size: 13px; }
+  .share__check { overflow-x: auto; }
+  @media (width < 850px) {
+    .drawing-grid { grid-template-columns: minmax(0, 1fr); }
+    header { padding: 16px 0; font-size: 14px; }
+    .drawing-compose { padding-top: 0; }
+  }
+}
