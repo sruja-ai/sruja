@@ -588,4 +588,16 @@ describe('the badges a block carries over its corners', () => {
     const { w, h } = reachInto(route!.label!, countZoneOf(shape('a', 100, 100, 200, 80)))
     expect(Math.min(w, h)).toBeLessThanOrEqual(0)
   })
+
+  // Where the only badge-free place would bury the words in an unrelated block standing close
+  // below, no place keeps both: the words go back to the line's middle, where they read.
+  it('keeps a folded label out of the unrelated block below a questioned connection', () => {
+    const a = { ...shape('a', 100, 100, 200, 80), counted: true }
+    const [route] = routeLinks([a, shape('b', 352, 44, 200, 80), shape('c', 308, 136, 200, 80)], [
+      { ...link('ab', 'a', 'b', 'payment ledger', 'smooth') },
+    ]).values()
+    expect(route!.lines.join(' ')).toBe('payment ledger')
+    const { w, h } = reachInto(route!.label!, shape('c', 308, 136, 200, 80))
+    expect(Math.min(w, h)).toBeLessThanOrEqual(0)
+  })
 })
