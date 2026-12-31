@@ -38,6 +38,7 @@ export function EmptyCanvas() {
   const adding = useUi(state => state.quickAdd !== null)
   const starters = startersOf(packs)
   const untouchedSystem = useUntouchedSystem()
+  const hasMore = !untouchedSystem || !paletteOpen || starters.length > 0
 
   if (adding) return null
 
@@ -75,7 +76,7 @@ export function EmptyCanvas() {
           {import.meta.env.MODE !== 'standalone' && <button type="button" className="button" onClick={() => useUi.setState({ drawingChat: 'visible' })}>Drawing chat</button>}
           <a className="button" href="?check=1" target="_blank" rel="noopener">Check architecture ↗</a>
         </div>
-        <details className="canvas-empty__more">
+        {hasMore && <details className="canvas-empty__more">
           <summary>{t('empty.moreWays')}</summary>
           <div className="canvas-empty__options">
             {!untouchedSystem && (
@@ -95,7 +96,7 @@ export function EmptyCanvas() {
               </button>
             ))}
           </div>
-        </details>
+        </details>}
         </>}
       </div>
     </div>

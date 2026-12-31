@@ -118,8 +118,9 @@ export async function checkKeyboardReview(browser, url) {
         [page.locator('#empty-import'), 'Import existing system'],
         [start.getByRole('button', { name: 'Drawing chat', exact: true }), 'Drawing chat'],
         [start.getByRole('link', { name: /Check architecture/ }), 'Check architecture'],
-        [start.locator('summary'), 'More ways to start'],
       ]
+      if (width < 900) route.push([start.locator('summary'), 'More ways to start'])
+      else assert.equal(await start.locator('summary').count(), 0)
       for (const backwards of [false, true, false]) {
         const stops = backwards ? route.slice(0, -1).reverse() : route.slice(1)
         for (const [control, label] of stops) {

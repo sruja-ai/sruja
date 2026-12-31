@@ -72,9 +72,14 @@ export async function checkEmptyCanvas(browser, url) {
       }
 
       const more = page.locator('.canvas-empty summary')
-      await more.press('Enter')
-      assert(await more.evaluate(el => el.parentElement.open))
-      await more.press('Enter')
+      if (width < 900) {
+        await more.press('Enter')
+        assert(await more.evaluate(el => el.parentElement.open))
+        assert(await start.getByRole('button', { name: 'Show diagrams' }).isVisible())
+        await more.press('Enter')
+      } else {
+        assert.equal(await more.count(), 0, 'No additional actions on a fresh desktop')
+      }
 
       const search = page.locator('#quick-add-name')
       if (width === 320 || !touch) {

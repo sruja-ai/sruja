@@ -58,9 +58,9 @@ describe('the empty canvas', () => {
     keepSystem()
   })
 
-  it('puts Add a block first, then describe, import, and drawing chat, and keeps the rest behind a closed disclosure', () => {
+  it('puts Add a block first, then describe, import, and drawing chat, without offering an empty menu', () => {
     useUi.setState({ tips: true })
-    const [start, more] = draw().split('<details class="canvas-empty__more">')
+    const start = draw()
     expect(start?.match(/<button /g)).toHaveLength(4)
     const order = ['Add a block', 'Describe your system', 'Import existing system', 'Drawing chat']
     const positions = order.map(name => start?.indexOf(name) ?? -1)
@@ -71,9 +71,8 @@ describe('the empty canvas', () => {
     expect(start).toContain('id="empty-import"')
     expect(start).not.toMatch(/example|walkthrough/i)
     expect(start).not.toContain('Not now')
-    expect(more).toContain('<summary>More ways to start</summary>')
-    expect(more).not.toContain('Describe your system')
-    expect(more).not.toContain('Show diagrams')
+    expect(start).not.toContain('<details')
+    expect(start).not.toContain('Show diagrams')
   })
 
   it('keeps the sample catalog and walkthrough off the canvas on first and return visits', () => {
@@ -88,6 +87,7 @@ describe('the empty canvas', () => {
   it('says the first screen in Spanish when the language is, without sample prompts', () => {
     installCatalog('es', esMessages)
     useLocale.setState({ locale: 'es' })
+    useUi.setState({ paletteOpen: false })
     const [start, more] = draw().split('<details class="canvas-empty__more">')
 
     expect(start).toContain('Empieza un diagrama de sistema')
