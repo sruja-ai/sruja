@@ -72,7 +72,8 @@ async function outOfSightStep(browser, url, [width, height], step) {
     await properties.waitFor()
     await act(properties)
     await act(opener)
-    await sheet.waitFor()
+    // The loading dialog has the same title and Close button. Wait for the actual sheet.
+    await sheet.getByRole('heading', { name: 'Attached to (2)' }).waitFor()
   }
   const inSight = (ids) =>
     page.waitForFunction((wanted) => {

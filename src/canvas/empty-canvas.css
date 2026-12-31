@@ -163,12 +163,17 @@
   }
 }
 
-/* In landscape the toolbar may leave only enough height for the actions. */
-@container (height < 300px) {
+/* On short screens keep the starting actions above the status bar. */
+@container (height < 491px) {
   .canvas-empty__art,
-  .canvas-empty__title,
   .canvas-empty__text,
   .canvas-empty__sample-caption {
+    display: none;
+  }
+}
+
+@container (height < 300px) {
+  .canvas-empty__title {
     display: none;
   }
 
@@ -178,8 +183,8 @@
   }
 }
 
-/* Fit two starting actions per row in portrait and all five on a short landscape screen. */
-@container (height < 300px) {
+/* Two columns on phones keep longer system fonts from pushing Orders behind the status bar. */
+@container (height < 300px) or (width < 560px) {
   .canvas-empty__content {
     width: min(100%, 680px);
     padding-block: 0;
@@ -187,14 +192,30 @@
 
   .canvas-empty__actions {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 96px), 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-4);
   }
 
   .canvas-empty__actions .button {
+    justify-content: center;
+    min-height: var(--space-44);
+    height: auto;
+    line-height: var(--leading-tight);
     white-space: normal;
     padding-inline: var(--space-4);
     font-size: var(--text-s);
+  }
+}
+
+@container (width < 560px) and (height >= 300px) {
+  .canvas-empty__actions > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (height < 300px) {
+  .canvas-empty__actions {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 96px), 1fr));
   }
 }
 

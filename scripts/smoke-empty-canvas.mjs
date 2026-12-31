@@ -34,7 +34,7 @@ async function checkDraftHeader(page, width, height) {
 
 /** Start with fresh storage so an example link cannot bypass the empty canvas. */
 export async function checkEmptyCanvas(browser, url) {
-  for (const [width, height, review] of [[320, 480], [375, 812], [667, 320], [844, 390, true], [667, 320, true], [568, 320, true], [600, 320, true], [640, 360, true], [667, 375, true], [768, 1024], [1440, 900]]) {
+  for (const [width, height, review] of [[320, 480], [360, 640], [375, 812], [667, 320], [844, 390, true], [667, 320, true], [568, 320, true], [600, 320, true], [640, 360, true], [667, 375, true], [768, 1024], [1440, 900]]) {
     const touch = width < 900
     const page = await browser.newPage({ viewport: { width, height }, hasTouch: touch, reducedMotion: 'reduce' })
     page.setDefaultTimeout(5000)
@@ -52,7 +52,7 @@ export async function checkEmptyCanvas(browser, url) {
       for (const [name, control] of [...controls, ['Check architecture', check]]) {
         const visible = await control.evaluate(element => {
           const box = element.getBoundingClientRect()
-          return [box.top + 1, box.bottom - 1].every(y => element.contains(document.elementFromPoint(box.x + box.width / 2, y)))
+          return element.scrollHeight <= element.clientHeight && [box.top + 1, box.bottom - 1].every(y => element.contains(document.elementFromPoint(box.x + box.width / 2, y)))
         })
         assert(visible, `${name} is offscreen or covered at ${width}×${height}`)
       }
