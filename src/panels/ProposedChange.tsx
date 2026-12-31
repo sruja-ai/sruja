@@ -19,7 +19,7 @@ import { blockingLabel, severityLabel } from '../rules/severity.ts'
 import { findingKey, type Finding } from '../rules/types.ts'
 import { applyDraft } from './applyDraft.ts'
 import { browserRevision } from './browserReview.ts'
-import { acceptGroup, addressedDecisions, couldNotRun, declineGroup, flowsOverRemoved, ghostIds, groupDeclined, leftOutPacks, rowTarget, selectedItems, targetTitle, withoutGhosts, type RowTarget } from './proposedChange.ts'
+import { acceptGroup, addressedDecisions, couldNotRun, declineGroup, flowsOverRemoved, ghostIds, groupDeclined, hasContent, leftOutPacks, rowTarget, selectedItems, targetTitle, withoutGhosts, type RowTarget } from './proposedChange.ts'
 import { ScopedEditRequest } from './ProposedChangeRequest.tsx'
 import './proposedChange.css'
 
@@ -122,7 +122,7 @@ export function ProposalReview({ plan, packs, recheck, onApplied, onEdit, onDisc
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [count, setCount] = useState(20)
-  /** Whether the proposal is drawn on the canvas: on until the person turns it off, and kept so through a re-check of the same proposal. */
+  /** Whether the proposal is drawn on the canvas: on until the person turns it off, and kept so through a re-check of the same proposal; a new proposal starts shown. */
   const [shown, setShown] = useState(true)
   const host = useRef<HTMLElement>(null)
   /** Every ghost drawn for this panel so far. */
@@ -135,8 +135,14 @@ export function ProposalReview({ plan, packs, recheck, onApplied, onEdit, onDisc
   const delta = useMemo(() => (review ? previewDelta(plan.base, review.draft) : null), [plan.base, review])
   // A group or a note has no ghost, since only a block carries what one needs: such a proposal is read in the list, and the canvas stays editable.
   const unsupported = delta !== null && review !== undefined && previewUnsupported(delta, review.draft)
+  // What the canvas could draw for this draft, turned on or off: something in it, and drawable.
+  const drawable = delta !== null && !unsupported && hasContent(delta)
+  // What it draws now. An empty delta is not drawn, since a lock that shows nothing would only hold the drawing back.
+  const drawn = drawable && shown && !stale ? delta : null
   const addressed = review ? addressedDecisions(plan.base, review.changes) : []
-  // The flows with a step on a connection the selection takes away: the check stops on such a step, and the Flows tab is where it is dealt with.
+  // The flows with a step on a connection the selection takes away. Inferred, not read from the problem's words: the reader warns
+  // when a recorded step travels a connection the draft no longer has, and a warning stops the check, so such a step means the
+  // problem is that warning (or a surer error that came first); the words themselves are not parsed.
   const stepFlows = useMemo(() => {
     if (!issue) return []
     try { return flowsOverRemoved(plan.base, changedBetween(plan.base, plan.build(selected)).connectionsRemoved) } catch { return [] }
@@ -148,6 +154,8 @@ export function ProposalReview({ plan, packs, recheck, onApplied, onEdit, onDisc
     setRejected(new Set())
     setNotice('')
     setCount(20)
+    // Another proposal is another preview: it starts shown, whatever the person made of the last one.
+    setShown(true)
   }
   useEffect(() => {
     host.current?.scrollIntoView({ block: 'start' })
@@ -171,18 +179,19 @@ export function ProposalReview({ plan, packs, recheck, onApplied, onEdit, onDisc
   }, [])
 
   // The preview follows the checked draft of the moment. Nothing is drawn, and the canvas is editable, while a new selection is
-  // checked, when the check did not hold, or when the proposal cannot be drawn; a warning stands in place of a preview and never locks.
+  // checked, when the check did not hold, when the proposal cannot be drawn, or when there is nothing in it to draw; a warning
+  // stands in place of a preview and never locks.
   useEffect(() => {
-    if (review && delta && shown && !stale && !unsupported) {
-      ghosts.current = new Set([...ghosts.current, ...ghostIds(delta)])
-      useProposalPreview.getState().show(delta, review.draft)
+    if (review && drawn) {
+      ghosts.current = new Set([...ghosts.current, ...ghostIds(drawn)])
+      useProposalPreview.getState().show(drawn, review.draft)
       return
     }
     hidePreview(ghosts)
     if (stale) return
     const warning = issue || (unsupported ? 'This proposal adds a group or a note, which cannot be previewed. Review the list instead.' : '')
     if (warning) useProposalPreview.getState().warn(warning)
-  }, [review, delta, shown, stale, unsupported, issue])
+  }, [review, drawn, stale, unsupported, issue])
 
   /** Marks a row's element on the canvas, as a review card does. A ghost is marked by its own id, which highlights it and nothing more. */
   function pick(target: RowTarget) {
@@ -285,9 +294,9 @@ export function ProposalReview({ plan, packs, recheck, onApplied, onEdit, onDisc
           {issue || (!review && 'Checking the draft…')}
         </div>
         {issue && stepFlows.length > 0 && <button type="button" className="button" onClick={() => showInFlows(stepFlows[0]!.id)}>Show in Flows</button>}
-        {review && !unsupported && <div className="proposal__actions">
+        {review && drawable && <div className="proposal__actions">
           <button type="button" className="button" aria-pressed={shown} onClick={() => setShown(!shown)}>Show on the drawing</button>
-          {shown && onEdit && <button type="button" className="button" onClick={edit}>Edit the drawing</button>}
+          {drawn && onEdit && <button type="button" className="button" onClick={edit}>Edit the drawing</button>}
         </div>}
         <p>Only the local draft changes. Publishing and approval are separate.</p>
         {review && (addressed.length > 0 || groupDeclined(plan, selected)) && <div className="proposal__part">
@@ -319,7 +328,8 @@ export function ProposalReview({ plan, packs, recheck, onApplied, onEdit, onDisc
         {notice && <p role="status">{notice}</p>}
         <ol className="proposal__items">
           {plan.items.slice(0, count).map((item, i) => {
-            const target = rowTarget(plan, i, delta)
+            // A row marks its element while the canvas can show it: a ghost only while its preview is drawn.
+            const target = rowTarget(plan, i, drawn)
             const marked = target !== null && picked[target.kind].includes(target.id)
             return (
               <li key={i} className={marked ? 'is-picked' : undefined}>

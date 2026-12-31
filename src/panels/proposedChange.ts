@@ -110,15 +110,22 @@ export function withoutGhosts(selected: Selection, ghosts: ReadonlySet<string>):
 
 export type RowTarget = { kind: 'nodes' | 'edges'; id: string }
 
+/** Whether a delta has anything to draw: an empty one would lock the drawing to show nothing, so the panel draws and locks only for one with content. */
+export function hasContent(delta: PreviewDelta | null): boolean {
+  return delta !== null && delta.addedNodes.length + delta.removedNodes.length + delta.addedEdges.length + delta.removedEdges.length + delta.retargeted.length > 0
+}
+
 /**
  * What the row of the item at `index` marks on the canvas: the block or connection its operation names, under the
- * ghost's own id for the new route of a connection the preview retargets. Null for an operation that names nothing.
+ * ghost's own id for the new route of a connection the preview retargets. Null for an operation that names nothing the
+ * canvas draws: one on anything but a block or a connection, or an addition while `delta` is null, since an addition
+ * is on the canvas only as a ghost of its preview, while a removal or an update is the drawing's own.
  */
 export function rowTarget(plan: ProposedChange, index: number, delta: PreviewDelta | null): RowTarget | null {
   const operation = plan.operations[index]
-  if (!operation) return null
+  if (!operation || (operation.target !== 'block' && operation.target !== 'connection')) return null
   const id = typeof operation.id === 'string' ? operation.id : isRecord(operation.value) && typeof operation.value.id === 'string' ? operation.value.id : null
-  if (id === null) return null
+  if (id === null || (operation.op === 'add' && delta === null)) return null
   const retargeted = delta?.retargeted.some(({ id: retargetedId }) => retargetedId === id) ?? false
   return { kind: operation.target === 'block' ? 'nodes' : 'edges', id: retargeted ? id + PROPOSED : id }
 }

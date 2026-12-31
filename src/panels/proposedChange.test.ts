@@ -10,7 +10,7 @@ import { emptyHistory, sameDiagram } from '../state/history.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { applyDraft } from './applyDraft.ts'
-import { acceptGroup, addressedDecisions, couldNotRun, declineGroup, flowsOverRemoved, ghostIds, groupDeclined, leftOutPacks, rowTarget, selectedItems, targetTitle, withoutGhosts } from './proposedChange.ts'
+import { acceptGroup, addressedDecisions, couldNotRun, declineGroup, flowsOverRemoved, ghostIds, groupDeclined, hasContent, leftOutPacks, rowTarget, selectedItems, targetTitle, withoutGhosts } from './proposedChange.ts'
 
 const packs = [core]
 // The suggestion type can only say `unknown` for a patch's operations; these are the array they are written as.
@@ -172,6 +172,19 @@ describe('the proposal panel helpers', () => {
     expect(ghostIds(null).size).toBe(0)
   })
 
+  it('hasContent says whether a delta has anything to draw: nothing for an empty one or none at all, something for each list with one thing in it', async () => {
+    const empty: PreviewDelta = { addedNodes: [], removedNodes: [], addedEdges: [], removedEdges: [], retargeted: [] }
+    expect(hasContent(null)).toBe(false)
+    expect(hasContent(empty)).toBe(false)
+    for (const key of ['addedNodes', 'removedNodes', 'addedEdges', 'removedEdges'] as const) {
+      expect(hasContent({ ...empty, [key]: ['one'] })).toBe(true)
+    }
+    expect(hasContent({ ...empty, retargeted: retargetDelta.retargeted })).toBe(true)
+    // Every item of the example is one group: with all of it declined the draft is the drawing itself, and there is nothing to draw or lock.
+    expect(hasContent(previewDelta(plan.base, await checkedDraft(plan, new Set(), packs)))).toBe(false)
+    expect(hasContent(rerouteDelta)).toBe(true)
+  })
+
   it('withoutGhosts keeps the real picks, takes out every ghost, and leaves the selection alone when it holds none', () => {
     const picked = { nodes: ['svc-payments', 'q-payments'], edges: ['e-orders-call', 'e-consume', 'e-reporting-reads::proposed'] }
     expect(withoutGhosts(picked, ghostIds(rerouteDelta))).toEqual({ nodes: ['svc-payments'], edges: ['e-orders-call'] })
@@ -188,6 +201,18 @@ describe('the proposal panel helpers', () => {
     expect(rowTarget(retargetPlan, 1, retargetDelta)).toEqual({ kind: 'edges', id: 'e-reporting-reads::proposed' })
     // With no preview on, the row marks the connection where it is.
     expect(rowTarget(retargetPlan, 1, null)).toEqual({ kind: 'edges', id: 'e-reporting-reads' })
+  })
+
+  it('rowTarget offers no way to the canvas for what it is not drawing: an addition while its proposal is not previewed, or an operation on anything but a block or a connection', () => {
+    // An addition is on the canvas only as a ghost; a removal and an update are the drawing's own, whoever is drawing.
+    expect(rowTarget(plan, 0, null)).toBeNull()
+    expect(rowTarget(plan, 1, null)).toBeNull()
+    expect(rowTarget(plan, 4, null)).toEqual({ kind: 'edges', id: 'e-reporting-reads' })
+    expect(rowTarget(plan, 3, null)).toEqual({ kind: 'edges', id: 'e-orders-call' })
+    // The shape of an operation on something else, whatever pack or route brings it.
+    const noted = { ...plan, operations: [{ target: 'note', op: 'add', value: { id: 'n1' } }, ...plan.operations.slice(1)] }
+    expect(rowTarget(noted, 0, rerouteDelta)).toBeNull()
+    expect(rowTarget(plan, plan.items.length, rerouteDelta)).toBeNull()
   })
 
   it('groupDeclined holds once no item of a group is selected, and not while the group stands or the plan has no group', () => {

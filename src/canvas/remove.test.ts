@@ -301,6 +301,11 @@ describe('ungroup and custom block type removals with inner diagrams (#952)', ()
     useUi.setState({ viewOnly: true, previewLock: false })
     expect(requestRemoveBlockType('custom-svc', 'blocks')).toBe('This diagram is read-only right now.')
     expect(useDiagram.getState().model.nodes.find((block) => block.id === 'svc1')?.type).toBe('custom-svc')
-    useUi.setState({ viewOnly: false })
+
+    // A talk holds the drawing whatever a preview says under it: the talk is the reason, and it is the one named.
+    useUi.setState({ viewOnly: false, previewLock: true, presenting: { flowId: 'f1', index: 0, away: null } })
+    expect(requestRemoveBlockType('custom-svc', 'blocks')).toBe('This diagram is read-only right now.')
+    expect(useDiagram.getState().model.nodes.find((block) => block.id === 'svc1')?.type).toBe('custom-svc')
+    useUi.setState({ viewOnly: false, presenting: null })
   })
 })
