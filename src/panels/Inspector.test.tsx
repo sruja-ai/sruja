@@ -273,6 +273,32 @@ describe('the form of what is selected', () => {
     expect(changed.ok && changed.model.edges[0]!.evidence?.retries?.certainty).toBe('assumed')
   })
 
+  it('asks for a retargeted connection to be confirmed again, through save and undo', () => {
+    const id = 'svc1->db1'
+    const at = '2026-01-01T00:00:00Z'
+    const confirmed = { ...edge('svc1', 'db1'), evidence: { '': { origin: 'inferred' as const, tool: 'sample importer', confirmedBy: 'Sam', confirmedAt: at } } }
+    useDiagram.setState({ model: model([node('svc1', 'service'), node('db1', 'database'), node('db2', 'database')], [confirmed]) })
+    useUi.setState({ selected: { nodes: [], edges: [id] } })
+    const current = () => useDiagram.getState().model
+    const before = current()
+    const inspector = () => renderToStaticMarkup(<Inspector />)
+    expect(inspector()).toContain('Confirmed by Sam')
+
+    useDiagram.getState().updateEdge(id, { to: 'db2' })
+
+    expect(inspector()).not.toContain('Confirmed by Sam')
+    expect(inspector()).toContain('aria-label="Confirm the connection itself"')
+    const kept = fakeStorage()
+    expect(saveSaved(savedWith([stored('d', 'Order', current().nodes, { model: current() })]), kept)).toBe(true)
+    const reopened = loadSaved(kept).saved!.diagrams[0]!.model
+    expect(reopened.edges[0]!.evidence).toEqual({ '': { origin: 'inferred', tool: 'sample importer' } })
+    expect(coreFindings(reopened)).toContainEqual(expect.objectContaining({ ruleId: 'core-unconfirmed-evidence', targetId: id, propertyKey: '' }))
+
+    useDiagram.getState().undo()
+    expect(current()).toEqual(before)
+    expect(inspector()).toContain('Confirmed by Sam')
+  })
+
   it('distinguishes an unknown retry policy from zero and lets the author clear either count', () => {
     const id = 'svc1->db1'
     useUi.setState({ selected: { nodes: [], edges: [id] } })
