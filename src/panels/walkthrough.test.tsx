@@ -338,6 +338,20 @@ describe('the walkthrough, chosen', () => {
     expect(useDiagram.getState().model.nodes).toHaveLength(sample.nodes.length)
   })
 
+  it('keeps retry available after a Library request even if tips were dismissed', async () => {
+    useDiagramStorage(noStorage())
+    await useDiagram.getState().open(model([node('mine', 'service')]))
+    useUi.setState({ tips: false })
+
+    await startWalkthrough()
+    expect(words(panel.draw())).toContain(en('walkthrough.refused'))
+    expect(words(panel.draw())).toContain('Take the walkthrough')
+    expect(useDiagram.getState().model.nodes.map(item => item.id)).toEqual(['mine'])
+
+    panel.click('Not now')
+    expect(panel.draw()).toBe('')
+  })
+
   it('leads the focus to its next action once the sample is open', async () => {
     const action = { focus: vi.fn() }
     vi.mocked(document.querySelector).mockImplementation((selector: string) => (selector === '.walkthrough__action' ? (action as unknown as Element) : null))

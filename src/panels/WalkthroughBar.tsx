@@ -58,17 +58,10 @@ export function WalkthroughBar() {
     backTo.current = null
   }
 
-  if (!presenting && quickReviewId !== null && openId === quickReviewId) return <QuickReview />
-  // Keep the drawing usable on a short screen. An active walkthrough or an error stays visible.
   if (presenting) return null
-  if (at === null) {
-    // Only show the bar on a blank canvas for explicit help or a sample that could not open.
-    if (!hasDrawing && !sampleRefused && !askedFor) return null
-    // A drawing: the offer over the sample, or where it was asked for from More, or after a refusal; put away for good once.
-    if (hasDrawing && (!offered || !(overSample || askedFor || sampleRefused))) return null
-    // Off a short touch screen unless it says an error or was asked for by name: what was asked for is wanted, as a running step is.
-    if (hasDrawing && landscape && !sampleRefused && !askedFor) return null
-  }
+  if (!sampleRefused && quickReviewId !== null && openId === quickReviewId) return <QuickReview />
+  // An explicit request or its retry is independent of the automatic hint on a sample.
+  if (at === null && !askedFor && !sampleRefused && (!hasDrawing || !offered || !overSample || landscape)) return null
   return (
     // The canvas leaves Escape to what is focused inside (canvas/keyboard.ts).
     <section
