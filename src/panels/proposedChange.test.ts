@@ -5,7 +5,7 @@ import { loadReportingReroute, reportingRerouteProposal } from '../io/examplePro
 import { findingChanges } from '../io/findingChanges.ts'
 import { applyPatch } from '../io/proposal.ts'
 import type { Flow, Model } from '../model/types.ts'
-import { checkedDraft, draftRevision, handoffProposal, type ProposedChange } from '../io/proposedChange.ts'
+import { acceptRest, checkedDraft, diagramProposal, draftRevision, handoffProposal, type ProposedChange } from '../io/proposedChange.ts'
 import { emptyHistory, sameDiagram } from '../state/history.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -63,6 +63,22 @@ describe('the proposal panel helpers', () => {
   })
   afterEach(() => {
     useUi.setState({ viewOnly: false, previewLock: false })
+  })
+
+  it('acceptRest never selects a timeout update grouped with a database write reassignment that introduces a violation', async () => {
+    const withOrders: Model = {
+      ...base,
+      edges: base.edges.map((e) => (e.id === 'e-payments-writes' ? { ...e, props: { ...e.props, timeoutMs: 500 } } : e)),
+    }
+    const reassigned: Model = {
+      ...withOrders,
+      edges: withOrders.edges.map((e) => (e.id === 'e-payments-writes' ? { ...e, from: 'svc-orders', props: { ...e.props, timeoutMs: 550 } } : e)),
+    }
+    const historyPlan = diagramProposal(withOrders, reassigned, 'Earlier')
+    expect(historyPlan.items.length).toBe(2)
+    expect(historyPlan.items[0]!.group).toBeDefined()
+    expect(historyPlan.items[0]!.group).toBe(historyPlan.items[1]!.group)
+    expect([...await acceptRest(historyPlan, new Set(), new Set(), packs)]).toEqual([])
   })
 
   it('declineGroup declines every structural item together and nothing else', () => {

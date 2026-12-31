@@ -227,13 +227,11 @@ export function ProposalReview({ plan, packs, recheck, onApplied, onEdit, onDisc
     try {
       const next = await acceptRest(plan, accepted, rejected, packs)
       if (check !== currentCheck.current) return
-      // What is taken safely is taken with its group, as it is by hand.
-      const whole = [...next].reduce((sets, at) => acceptGroup(sets.accepted, sets.rejected, plan, at), { accepted, rejected })
-      setAutomatic(new Set([...whole.accepted].filter(i => automatic.has(i) || !accepted.has(i))))
-      setNotice(`${whole.accepted.size - accepted.size} more selected. Unverified values, structural changes and new or worse blockers need individual review.`)
+      // Never expand acceptRest's verified set with acceptGroup: grouped items stay for individual review.
+      setAutomatic(new Set([...next].filter(i => automatic.has(i) || !accepted.has(i))))
+      setNotice(`${next.size - accepted.size} more selected. Unverified values, structural changes and new or worse blockers need individual review.`)
       setReview(undefined)
-      setAccepted(whole.accepted)
-      setRejected(whole.rejected)
+      setAccepted(next)
     } catch (reason) {
       if (check === currentCheck.current) setNotice(problem(reason))
     } finally {

@@ -302,12 +302,12 @@ export function consequences(base: Model, next: Model, packs: readonly PackManif
   return { settled: mergeFindings(settledFindings).length, added: added.length, worsened: worsened.length, unverified: review.unverified.length + (review.withdrawn?.length ?? 0) }
 }
 
-/** Check the cumulative selection. Two individually harmless edits may interact. */
+/** Check the cumulative selection. Two individually harmless edits may interact; grouped (structural) items always wait for individual review. */
 export async function acceptRest(plan: ProposedChange, accepted: ReadonlySet<number>, rejected: ReadonlySet<number>, packs: readonly PackManifest[]) {
   const selected = new Set(accepted)
   let current = await checkedDraft(plan, selected, packs)
   for (const [index, item] of plan.items.entries()) {
-    if (item.unverified || item.manual || selected.has(index) || rejected.has(index)) continue
+    if (item.group !== undefined || item.unverified || item.manual || selected.has(index) || rejected.has(index)) continue
     const attempt = new Set([...selected, index])
     try {
       const next = await checkedDraft(plan, attempt, packs)
