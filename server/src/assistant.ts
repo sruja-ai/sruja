@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto'
 import { isIP } from 'node:net'
 import { assistantMessage, assistantPrompt, type AssistantIntent } from '../../src/io/assistantPrompt.ts'
+import { drawingAdapter, type DrawingAdapter } from './drawingAdapters.ts'
 import { drawingAgent, drawingResult, revisionMessage } from './drawingAgent.ts'
 import { editorDraft, unsafeText } from './mcp/editorDrawing.ts'
 import { counted, DAY, proves, readToLimit, reply, signedIn } from './http.ts'
@@ -9,7 +10,7 @@ import { signInIsFresh } from './routes/reader.ts'
 import type { Env } from './service.ts'
 import type { ShareDb } from './shareDb.ts'
 
-type Provider = { id: 'anthropic' | 'openai'; key: string; model: string }
+type Provider = { id: DrawingAdapter['provider']; key: string; model: string }
 type Budget = { providers: Provider[]; daily: number; perAddress: number }
 type Policy = { daily: number; temporary?: Budget; drawing?: Budget; workspaces: Map<string, Budget> }
 type Input = { question: string; context: string; intent: AssistantIntent; previous?: import('../../src/io/hostedDraft.ts').HostedDraft }
@@ -23,7 +24,7 @@ const positive = (n: unknown): n is number => typeof n === 'number' && Number.is
 
 // All paid access requires explicit budgets and credentials. A partially configured
 // environment must never enable a provider for an unintended audience.
-function policy(config: NodeJS.ProcessEnv): Policy | undefined {
+function policy(config: NodeJS.ProcessEnv, adapter: DrawingAdapter | undefined): Policy | undefined {
   if (!config.ASSISTANT_POLICY || !config.LIMIT_HASH_KEY) return
   try {
     const { daily, temporary, drawing, workspaces = {} } = config.ASSISTANT_POLICY === 'drawing-only'
@@ -48,9 +49,9 @@ function policy(config: NodeJS.ProcessEnv): Policy | undefined {
       domains.set(domain, budget(raw))
     }
     let drawingBudget: Budget | undefined
-    if (drawing !== undefined) {
+    if (drawing !== undefined && adapter) {
       if (!drawing || Object.keys(drawing).some(k => k !== 'daily' && k !== 'perAddress')) return
-      drawingBudget = budget({ ...drawing, providers: ['openai'] }, 'ASSISTANT_DRAWING_MODEL')
+      drawingBudget = budget({ ...drawing, providers: [adapter.provider] }, 'ASSISTANT_DRAWING_MODEL')
       if (drawingBudget.daily > drawingLimits.daily) return
       drawingBudget.perAddress = Math.min(drawingBudget.perAddress, drawingLimits.perAddress)
     }
@@ -115,37 +116,45 @@ async function drawingFailure(response: Response) {
   console.warn('drawing upstream', response.status, category)
 }
 
-async function complete({ id, key, model }: Provider, { question, context, intent, previous }: Input, signal: AbortSignal, drawing = false) {
-  const agent = drawing ? drawingAgent() : undefined
-  const system = agent?.instructions ?? assistantPrompt(intent)
-  const user = { role: 'user', content: previous ? revisionMessage(question, previous) : assistantMessage(question, context) }
+async function complete({ id, key, model }: Provider, { question, context, intent, previous }: Input, signal: AbortSignal, adapter?: DrawingAdapter) {
   const tokens = intent === 'ask' ? 1200 : 3200
-  const anthropic = id === 'anthropic'
+  const content = previous ? revisionMessage(question, previous) : assistantMessage(question, context)
   const headers = new Headers({ 'Content-Type': 'application/json' })
-  if (anthropic) {
-    headers.set('x-api-key', key)
-    headers.set('anthropic-version', '2023-06-01')
-  } else headers.set('Authorization', 'Bearer ' + key)
-  const endpoint = agent ? 'https://api.openai.com/v1/responses'
-    : anthropic ? 'https://api.anthropic.com/v1/messages' : 'https://api.openai.com/v1/chat/completions'
+  const anthropic = id === 'anthropic'
+  let endpoint: string
+  let body: object
+  if (adapter) {
+    endpoint = adapter.endpoint
+    adapter.authorize(headers, key)
+    body = adapter.body(drawingAgent(), model, content, tokens)
+  } else {
+    const user = { role: 'user', content }
+    const system = assistantPrompt(intent)
+    if (anthropic) {
+      endpoint = 'https://api.anthropic.com/v1/messages'
+      headers.set('x-api-key', key)
+      headers.set('anthropic-version', '2023-06-01')
+      body = { model, max_tokens: tokens, system, messages: [user] }
+    } else {
+      endpoint = 'https://api.openai.com/v1/chat/completions'
+      headers.set('Authorization', 'Bearer ' + key)
+      body = { model, max_completion_tokens: tokens, store: false, messages: [{ role: 'system', content: system }, user] }
+    }
+  }
   const response = await fetch(endpoint, {
     method: 'POST', headers, credentials: 'omit', redirect: 'error', cache: 'no-store',
     signal: AbortSignal.any([signal, AbortSignal.timeout(35_000)]),
-    body: JSON.stringify(agent
-      ? { model, max_output_tokens: tokens, store: false, ...agent.options, instructions: system, input: user.content }
-      : anthropic
-      ? { model, max_tokens: tokens, system, messages: [user] }
-      : { model, max_completion_tokens: tokens, store: false, messages: [{ role: 'system', content: system }, user] }),
+    body: JSON.stringify(body),
   })
   if (!response.ok) {
-    if (drawing) await drawingFailure(response)
+    if (adapter) await drawingFailure(response)
     else await response.body?.cancel()
     return
   }
   const result = await readToLimit(response, 192_000)
   if (!result.ok) return
   const data = JSON.parse(new TextDecoder().decode(result.bytes))
-  if (agent) return drawingResult(data, key, question, !!previous) ?? null
+  if (adapter) return drawingResult(adapter.call(data), key, question, !!previous) ?? null
   const answer: unknown = anthropic
     ? data.stop_reason === 'end_turn' && data.content?.find((part: { type: string }) => part.type === 'text')?.text
     : data.choices?.[0]?.finish_reason === 'stop' && data.choices[0].message?.content
@@ -163,7 +172,8 @@ function drawingInput(body: Record<string, unknown>): Input | null {
 }
 
 export function assistant(db: ShareDb, config: NodeJS.ProcessEnv): NonNullable<Env['ASSISTANT']> {
-  const settings = policy(config)
+  const adapter = drawingAdapter(config.ASSISTANT_DRAWING_AGENT)
+  const settings = policy(config, adapter)
   // Missing or mispackaged drawing resources must not consume quota or disable other audiences.
   if (settings?.drawing) {
     try { drawingAgent() } catch { settings.drawing = undefined }
@@ -232,7 +242,7 @@ export function assistant(db: ShareDb, config: NodeJS.ProcessEnv): NonNullable<E
       if (!authenticated && (typeof proof !== 'string' || proof.length > 2048 ||
         !await proves(proof, from, env.TURNSTILE_SECRET_KEY!, new URL(allowed.origin).hostname, drawing ? 'drawing' : 'assistant'))) return reply(403, allowed)
       if (!await reserve(db, at, hashKey, scope, subject, settings.daily, budget, testWindow)) return limited()
-      const answer = await complete(target, input, request.signal, drawing)
+      const answer = await complete(target, input, request.signal, drawing ? adapter : undefined)
       if (answer === null) return reply(422, allowed, { error: 'drawing_only' })
       return answer ? reply(200, allowed, { answer }) : reply(502, allowed)
     } catch {

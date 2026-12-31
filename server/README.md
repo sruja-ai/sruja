@@ -35,6 +35,10 @@ The share service offers no paid models by default. Its runtime service account 
 
 The drawing chat docks beside the canvas in the editor. The `?draw=1` link opens that same panel. The chat uses the existing share service. The configured drawing model must support function calls via the Responses API. Only a single completed drawing tool call can produce a preview. The optional `drawing` policy enables only the public drawing route. It requires the OpenAI secret binding above and both Turnstile keys. Set `ASSISTANT_DRAWING_MODEL` on the server to select the drawing model independently of the general assistant. The drawing route stays disabled without this setting. Confirm provider access, terms and spend controls before enabling it.
 
+The server selects one drawing adapter at startup. Leave `ASSISTANT_DRAWING_AGENT` unset to use the existing `responses` adapter. Unknown names disable drawing. Clients cannot select an agent or endpoint.
+
+To add an agent, implement `DrawingAdapter` in `src/drawingAdapters.ts` and register a fixed name and HTTPS endpoint. Encode the supplied skill and tool, then decode only one completed tool call. Keep verification, quota reservations, network limits and MCP validation in the shared server path. Never fall back to another agent after a request.
+
 The `drawing-only` preset enables only diagram requests. It is equivalent to the following JSON. Preserve existing audiences and their overall limit if adding this to a shared deployment.
 
 ```json

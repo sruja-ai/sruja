@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { assistantMessage, assistantPrompt } from '../../src/io/assistantPrompt.ts'
 import { aFakeDb } from '../test/shareDb.ts'
 import { assistant } from './assistant.ts'
+import * as adapters from './drawingAdapters.ts'
 import { DAY } from './http.ts'
 import { answer, type Env } from './service.ts'
 
@@ -229,6 +230,38 @@ describe('optional public drawing', () => {
   const signedDrawing = { message: drawing.message, approved: true }
   const testing = { ...options(), ASSISTANT_POLICY: 'drawing-only', ASSISTANT_DRAWING_TEST_START: new Date(now).toISOString() }
   const tester = { ...token, hd: 'sruja.ai', emailVerified: true, email: 'tester@sruja.ai' }
+
+  it('selects only registered drawing agents on the server', async () => {
+    const { call, fetch } = setup({ ...testing, ASSISTANT_DRAWING_AGENT: 'https://other.example.org' }, route)
+    expect(await (await call()).json()).toEqual({ mode: 'temporary', enabled: false })
+    expect((await call(signedDrawing, team)).status).toBe(403)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('shares the same tool boundary and quota with a different wire format', async () => {
+    const endpoint = 'https://drawing.example.org/generate'
+    vi.spyOn(adapters, 'drawingAdapter').mockReturnValue({
+      provider: 'anthropic', endpoint,
+      authorize(headers, key) { headers.set('x-api-key', key) },
+      body({ tool }, model, input) { return { operation: tool.name, model, input } },
+      call(data) { return { name: 'draw_diagram', arguments: JSON.stringify(data) } },
+    })
+    const { call, fetch } = setup(options(2, 2), route)
+    fetch.mockResolvedValueOnce(Response.json({ scope: 'product', subject: 'order service', ...graph }))
+      .mockResolvedValueOnce(Response.json({ scope: 'product', subject: 'unrelated', ...graph }))
+    expect((await call({ ...signedDrawing, agent: 'other' }, team)).status).toBe(400)
+    expect((await call(signedDrawing, team)).status).toBe(200)
+    expect((await call(signedDrawing, team)).status).toBe(422)
+    expect((await call(signedDrawing, team)).status).toBe(429)
+    expect(fetch).toHaveBeenCalledTimes(2)
+    for (const [url, init] of fetch.mock.calls) {
+      expect(url).toBe(endpoint)
+      expect(new Headers(init?.headers).get('x-api-key')).toBe(config.ASSISTANT_ANTHROPIC_KEY)
+      expect(JSON.parse(String(init?.body))).toEqual({
+        operation: 'draw_diagram', model: 'drawing-model', input: assistantMessage(drawing.message, ''),
+      })
+    }
+  })
 
   it('reports only fixed failure categories and status for drawing failures', async () => {
     const { call, fetch } = setup(testing, route)
