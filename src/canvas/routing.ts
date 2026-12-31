@@ -6,10 +6,11 @@ import type { Rect } from '../model/groups.ts'
 import { lineOf } from '../model/lines.ts'
 import { isNote } from '../model/notes.ts'
 import type { Point } from '../model/ops.ts'
+import { paletteEntry } from '../packs/resolve.ts'
 import { textWidth, wrapWholeWords } from '../model/text.ts'
 import type { EdgeLayout, LineStyle, Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
-import { edgeFactState } from './factState.ts'
+import { edgeFactState, nodeFactState } from './factState.ts'
 import { orthogonalPath, pathClearsBoxes, pointAlongPolyline, simplifyWaypoints } from './manualRouting.ts'
 import { routeAround } from './routeAround.ts'
 import { clamp, opposite, pieces, thin } from './routeGeometry.ts'
@@ -119,6 +120,20 @@ export function routeLinks(shapes: readonly Shape[], links: readonly Link[]): Ma
   // The words go on last, each keeping clear of the blocks, of the lines and of the words already placed. The badge of a
   // connection's questions goes with its words, as one box, so the two keep clear of everything together.
   const allBlocks = shapes.filter((shape) => !shape.group).map(({ x, y, w, h }) => ({ x, y, w, h }))
+  // A block's count of open questions, its mark of unknown evidence and its warning of a type no
+  // pack defines each hang over a corner of the block in pixels of the block's own drawing (nodes.css
+  // keeps a count 9px out of a 20px badge, the evidence mark 8px, and both ring themselves with 2px
+  // of canvas colour), so on the canvas each covers the same room at any zoom. Where that room
+  // falls outside the block — the corner square it protrudes over — is an obstacle for the words of
+  // a connection and for the badge of its own questions, so neither runs under a count or a mark
+  // (issue #1406). The rest of a badge lies on its own block, which is an obstacle already.
+  const badgeCorners = shapes.flatMap((shape) => {
+    if (shape.group || shape.note) return []
+    const corners: Rect[] = []
+    if (shape.counted) corners.push({ x: shape.x + shape.w, y: shape.y - 11, w: 11, h: 11 })
+    if (shape.unproven || shape.untyped) corners.push({ x: shape.x - 11, y: shape.y - 11, w: 11, h: 11 })
+    return corners
+  })
   const lines = [...routes].flatMap(([id, route]) => pieces(route.points).map(([from, to]) => ({ id, ...thin(from, to) })))
   const allPlaced: Rect[] = []
   // Place manually positioned labels first so automatic labels route around them.
@@ -139,7 +154,7 @@ export function routeLinks(shapes: readonly Shape[], links: readonly Link[]): Ma
     const [left, right] = [Math.min(...across) - room, Math.max(...across) + room]
     const level = (box: Rect) => box.x < right && box.x + box.w > left
     const others = lines.filter((line) => line.id !== link.id && level(line))
-    const blocks = allBlocks.filter(level)
+    const blocks = [...allBlocks, ...badgeCorners].filter(level)
     const placed = allPlaced.filter(level)
     let at: { box: Rect; clear: boolean }
     let set: string[] = [link.label]
@@ -217,7 +232,15 @@ function sampleCubic([p0, p1, p2, p3]: readonly [Point, Point, Point, Point], t:
  */
 export function routesOf(model: Model, asked: ReadonlySet<string> = new Set(), packs?: readonly PackManifest[], showEvidence = false): Map<string, Route> {
   return routeLinks(
-    model.nodes.map((node) => ({ id: node.id, ...shapeBoxOf(model, node, packs), group: isGroup(node), note: isNote(node) })),
+    model.nodes.map((node) => ({
+      id: node.id,
+      ...shapeBoxOf(model, node, packs),
+      group: isGroup(node),
+      note: isNote(node),
+      counted: asked.has(node.id),
+      unproven: showEvidence && !isGroup(node) && !isNote(node) && nodeFactState(node, packs ?? []).unknown,
+      untyped: packs !== undefined && !isGroup(node) && !isNote(node) && paletteEntry(packs, node.type) === undefined,
+    })),
     model.edges.map((edge) => {
       const fact = showEvidence ? edgeFactState(edge) : undefined
       const manual = model.edgeLayout?.[edge.id]

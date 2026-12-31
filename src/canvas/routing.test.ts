@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { BADGE, LINK_GAP, linkInProgress, routeLinks, spreadOut, WORDS, badgeReachesOf, routesOf } from './routing.ts'
 import type { Link, Route, Shape } from './routing.ts'
 import { textWidth } from '../model/text.ts'
+import type { Rect } from '../model/groups.ts'
 import type { Layout, Model, ModelEdge, ModelNode } from '../model/types.ts'
 import { edge, node } from '../testing/fixtures.ts'
 import type { LineStyle } from '../model/types.ts'
@@ -500,5 +501,74 @@ describe('connection evidence on the canvas', () => {
     ]).values()
     expect(route!.label!.w).toBeGreaterThanOrEqual(textWidth('assumed', WORDS.size))
     expect(route!.lines).toEqual([''])
+  })
+})
+
+/** The room a block's count or evidence mark takes outside its block, from the CSS of its drawing (issue #1406). */
+const countZoneOf = (block: Shape): Rect => ({ x: block.x + block.w, y: block.y - 11, w: 11, h: 11 })
+const evidenceZoneOf = (block: Shape): Rect => ({ x: block.x - 11, y: block.y - 11, w: 11, h: 11 })
+
+/** How far `box` reaches into `zone` on each axis; either negative means they are apart. */
+const reachInto = (box: Rect, zone: Rect): { w: number; h: number } => ({
+  w: Math.min(box.x + box.w, zone.x + zone.w) - Math.max(box.x, zone.x),
+  h: Math.min(box.y + box.h, zone.y + zone.h) - Math.max(box.y, zone.y),
+})
+
+describe('the badges a block carries over its corners', () => {
+  // A count hangs at a block's top-right corner at every zoom, and words placed tight against the
+  // block ran under it: at the audited fit of 65% the count covered the start of these very words.
+  // The corner's room is an obstacle now, so the words stand beside the line instead.
+  it('keeps the words of a questioned block’s connection off the count at its corner', () => {
+    const a = { ...shape('a', 100, 100, 160, 30), counted: true }
+    const [route] = routeLinks([a, shape('b', 520, 100, 160, 30)], [
+      { ...link('l', 'a', 'b', 'synchronous payment ledger writes retry retry', 'angled') },
+    ]).values()
+    const { w, h } = reachInto(route!.label!, countZoneOf(a))
+    expect(Math.min(w, h)).toBeLessThanOrEqual(0)
+  })
+
+  // Where the block is left unmarked, today's tight place against its edge stays as it was, so
+  // nothing else on the canvas moves.
+  it('stands the words of an unmarked block’s connection as near its corner as before', () => {
+    const [route] = routeLinks([shape('a', 100, 100, 160, 30), shape('b', 520, 100, 160, 30)], [
+      { ...link('l', 'a', 'b', 'synchronous payment ledger writes retry retry', 'angled') },
+    ]).values()
+    expect(route!.label!.x).toBeCloseTo(264.64625, 3)
+  })
+
+  // The mark of unknown evidence hangs at the top-left corner: words arriving along a line that
+  // meets a short block near its top keep off it, as they keep off a count at the other corner.
+  it('keeps arriving words off the mark of unknown evidence at its block’s corner', () => {
+    const a = { ...shape('a', 520, 100, 160, 30), unproven: true }
+    const [route] = routeLinks([shape('client', 100, 100, 160, 30), a], [
+      { ...link('l', 'client', 'a', 'synchronous payment ledger writes retry retry', 'angled') },
+    ]).values()
+    const { w, h } = reachInto(route!.label!, evidenceZoneOf(a))
+    expect(Math.min(w, h)).toBeLessThanOrEqual(0)
+  })
+
+  it('keeps words off the warning at a block whose type no pack defines', () => {
+    const a = { ...shape('a', 520, 100, 160, 30), untyped: true }
+    const [route] = routeLinks([shape('client', 100, 100, 160, 30), a], [
+      { ...link('l', 'client', 'a', 'synchronous payment ledger writes retry retry', 'angled') },
+    ]).values()
+    const { w, h } = reachInto(route!.label!, evidenceZoneOf(a))
+    expect(Math.min(w, h)).toBeLessThanOrEqual(0)
+  })
+
+  // The diagram's own questions reach the router: a block the review asks about keeps words off
+  // its corner through routesOf, without any shape flag passed by hand.
+  it('gives a questioned block’s corner its room through routesOf', () => {
+    const m: Model = {
+      version: 1,
+      nodes: [node('a', 'service'), node('b', 'service')],
+      edges: [{ ...edge('a', 'b'), label: 'synchronous payment ledger writes retry retry' }],
+      layout: { a: { x: 100, y: 100, w: 160, h: 30 }, b: { x: 520, y: 100, w: 160, h: 30 } },
+      dismissed: [],
+      packs: [],
+    }
+    const [route] = routesOf(m, new Set(['a']), [], true).values()
+    const { w, h } = reachInto(route!.label!, countZoneOf(shape('a', 100, 100, 160, 30)))
+    expect(Math.min(w, h)).toBeLessThanOrEqual(0)
   })
 })
