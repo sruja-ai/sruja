@@ -7,6 +7,7 @@ import { answer, type Env } from './service.ts'
 
 const origin = 'https://app.example.org'
 const issuer = 'https://share.example.org'
+const drawingEndpoint = 'https://api.openai.com/v1/responses'
 const address = '192.0.2.1'
 const now = Date.UTC(2026, 11, 30)
 const team = { Authorization: 'Bearer member' }
@@ -51,7 +52,7 @@ function setup(options: NodeJS.ProcessEnv = config, route = '/assistant') {
   }
   const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async url => {
     if (url === 'https://challenges.cloudflare.com/turnstile/v0/siteverify') return Response.json(route === '/assistant/draw' ? { ...proof, action: 'drawing' } : proof)
-    if (url === 'https://api.openai.com/v1/responses' && route === '/assistant/draw') return Response.json(toolResponse(graph))
+    if (url === drawingEndpoint && route === '/assistant/draw') return Response.json(toolResponse(graph))
     if (url === 'https://api.openai.com/v1/chat/completions') return Response.json({ choices: [{ finish_reason: 'stop', message: { content: 'Answer' } }] })
     if (url === 'https://api.anthropic.com/v1/messages') return Response.json(text)
     throw new Error('Unexpected provider')
@@ -253,7 +254,7 @@ describe('optional public drawing', () => {
     expect((await call(signedDrawing, team)).status).toBe(401)
     expect(fetch).toHaveBeenCalledTimes(2)
     for (const [url, init] of fetch.mock.calls) {
-      expect(url).toBe('https://api.openai.com/v1/responses')
+      expect(url).toBe(drawingEndpoint)
       expect(JSON.parse(String(init?.body)).input).toEqual(assistantMessage(drawing.message, ''))
       expect(JSON.stringify(init)).not.toContain('Bearer member')
     }
@@ -328,7 +329,7 @@ describe('optional public drawing', () => {
     expect(JSON.parse(first.answer)).toMatchObject({
       ...graph, checks: [{ blockType: 'service', outgoing: 'writes', suggestion: expect.stringContaining('replay') }],
     })
-    expect(fetch.mock.calls.filter(([url]) => String(url).includes('api.openai.com'))).toHaveLength(1)
+    expect(fetch.mock.calls.filter(([url]) => url === drawingEndpoint)).toHaveLength(1)
     const body = JSON.parse(String(fetch.mock.calls.at(-1)![1]?.body))
     expect(body.store).toBe(false)
     expect(body.max_output_tokens).toBe(3200)
@@ -425,7 +426,7 @@ describe('optional public drawing', () => {
       .mockResolvedValueOnce(Response.json(toolResponse({ ...graph, scope: 'revision', subject: 'queue' })))
     expect((await call(revision)).status).toBe(200)
     expect((await call(drawing)).status).toBe(429)
-    expect(fetch.mock.calls.filter(([url]) => String(url).includes('api.openai.com'))).toHaveLength(20)
+    expect(fetch.mock.calls.filter(([url]) => url === drawingEndpoint)).toHaveLength(20)
     env.clientAddress = () => '192.0.2.2'
     expect((await call(drawing)).status).toBe(200)
     env.clientAddress = () => address
@@ -441,7 +442,7 @@ describe('optional public drawing', () => {
     env.clientAddress = () => '192.0.2.6'
     const last = await Promise.all([call(drawing), call(drawing), call(drawing)])
     expect(last.map(r => r.status).sort()).toEqual([200, 429, 429])
-    expect(fetch.mock.calls.filter(([url]) => String(url).includes('api.openai.com'))).toHaveLength(100)
+    expect(fetch.mock.calls.filter(([url]) => url === drawingEndpoint)).toHaveLength(100)
     expect((await call(drawing, {}, now + DAY)).status).toBe(200)
   })
 
