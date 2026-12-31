@@ -49,13 +49,14 @@ export const MAX_STEP_HOLD_MS = 6000
 
 /**
  * How long a step stays on screen while the talk plays by itself: the longer of its caption read at
- * `READ_WORDS_PER_SECOND` and the dot's run when a dot travels, within the floor and the cap.
+ * `READ_WORDS_PER_SECOND` and the dot's run when a dot travels, within the floor and the cap. The
+ * floor is the caller's: the embedded player holds every step at least `PLAYER_HOLD_FLOOR_MS`.
  */
-export function stepHoldMs(frame: Pick<Frame, 'caption' | 'travelling'>): number {
+export function stepHoldMs(frame: Pick<Frame, 'caption' | 'travelling'>, floorMs = MIN_STEP_HOLD_MS): number {
   const words = frame.caption.split(/\s+/).filter(Boolean).length
   const reading = (words / READ_WORDS_PER_SECOND) * 1000
   const motion = frame.travelling.length > 0 ? TRAVEL_MS : 0
-  return Math.min(MAX_STEP_HOLD_MS, Math.max(MIN_STEP_HOLD_MS, reading, motion))
+  return Math.min(MAX_STEP_HOLD_MS, Math.max(floorMs, reading, motion))
 }
 
 /** What is on screen for one step of a flow: what is lit, what is down, where a dot travels, and what is read. */
