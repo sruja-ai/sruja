@@ -3,6 +3,7 @@ import { jsxDEV } from 'react/jsx-dev-runtime'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { loadSaved, saveSaved, type StorageLike } from '../io/storage.ts'
+import { copyText } from '../io/systemClipboard.ts'
 import type { Model, Step } from '../model/types.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
@@ -13,6 +14,7 @@ import { FlowsPanel } from './FlowsPanel.tsx'
 
 vi.mock('react/jsx-dev-runtime', { spy: true })
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
+vi.mock('../io/systemClipboard.ts', () => ({ copyText: vi.fn() }))
 
 let hooks: ReturnType<typeof hookSlots>
 vi.mock('react', async (original) => ({
@@ -97,6 +99,8 @@ function keep(...diagrams: Parameters<typeof savedWith>[0]) {
 }
 
 beforeEach(() => {
+  vi.mocked(copyText).mockReset()
+  vi.mocked(copyText).mockResolvedValue(true)
   hooks = hookSlots()
   const entries = new Map<string, string>()
   storage = {
@@ -144,6 +148,118 @@ it('switches scenarios, discards cancelled and blank names, and saves a trimmed 
   const edited = type('input', label, '  Retry the payment  ')
   edited.onKeyDown({ key: 'Enter', currentTarget: { blur: edited.onBlur } })
   expect(liveFlows().map((flow) => flow.name)).toEqual(['Order request', 'Retry the payment'])
+})
+
+it('distinguishes copying agent context from duplicating a scenario in the toolbar (#1362)', async () => {
+  useDiagram.setState({ model: diagram(answer) })
+  const markup = draw()
+  const tools = markup.match(/<span class="flows__tools">[\s\S]*?<\/span>/)?.[0] ?? ''
+  const actions = markup.match(/<div class="flows__actions">[\s\S]*?<\/div>/)?.[0] ?? ''
+  const copyButton = actions.match(/<button[^>]*aria-label="Copy context for an agent"[\s\S]*?<\/button>/)?.[0] ?? ''
+  const duplicateButton = tools.match(/<button[^>]*aria-label="Make a copy of this scenario"[\s\S]*?<\/button>/)?.[0] ?? ''
+
+  expect(copyButton).toContain('title="Copy context for an agent"')
+  expect(copyButton).toContain('lucide-copy"')
+  expect(copyButton).toMatch(/>Copy context<\/button>$/)
+  expect(duplicateButton).toContain('lucide-copy-plus')
+  expect(duplicateButton).not.toContain('lucide-copy"')
+  expect(actions).toContain('<span class="flows__hint" aria-hidden="true"></span>')
+
+  for (const tip of ['Record steps', 'Present scenario', 'Show sequence', 'Make a variant', 'Duplicate scenario', 'Delete scenario']) {
+    expect(tools).toContain(`data-tip="${tip}"`)
+  }
+
+  click('Copy context for an agent')
+  await vi.waitFor(() => {
+    expect(vi.mocked(copyText)).toHaveBeenCalledTimes(1)
+  })
+  expect(vi.mocked(copyText).mock.calls[0]?.[0]).toContain(`Scenario: ${request.name}`)
+  expect(liveFlows()).toHaveLength(1)
+
+  vi.mocked(copyText).mockClear()
+  click('Make a copy of this scenario')
+  expect(liveFlows()).toHaveLength(2)
+  expect(vi.mocked(copyText)).not.toHaveBeenCalled()
+})
+
+it('clears stale keyboard focus hint when switching to a mouse click on another tool or the same tool (#1362)', () => {
+  const prevNode = globalThis.Node
+  const prevElement = globalThis.Element
+  class FakeNode {}
+  class FakeElement extends FakeNode {}
+  Object.defineProperty(globalThis, 'Node', { value: FakeNode, configurable: true })
+  Object.defineProperty(globalThis, 'Element', { value: FakeElement, configurable: true })
+
+  type ToolbarProps = {
+    className?: string
+    onMouseOver: (event: { target: unknown }) => void
+    onMouseLeave: () => void
+    onPointerDown?: () => void
+    onFocus: (event: { target: unknown }) => void
+    onBlur: (event: { relatedTarget: unknown; currentTarget: { contains: (node: unknown) => boolean } }) => void
+  }
+
+  const makeButton = (tip: string, ariaPressed = false, focusVisible = true) => {
+    const button = new FakeElement() as FakeElement & {
+      closest: (selector: string) => unknown
+      hasAttribute: (name: string) => boolean
+      getAttribute: (name: string) => string | null
+      matches: (selector: string) => boolean
+    }
+    button.closest = (selector) => (selector === 'button[data-tip]' ? button : null)
+    button.hasAttribute = (name) => name === 'aria-pressed' && ariaPressed
+    button.getAttribute = (name) => (name === 'data-tip' ? tip : null)
+    button.matches = (selector) => selector === ':focus-visible' && focusVisible
+    return button
+  }
+
+  const toolsProps = () => {
+    const hit = vi.mocked(jsxDEV).mock.calls
+      .find(([type, props]) => type === 'span' && (props as ToolbarProps).className === 'flows__tools')?.[1] as ToolbarProps | undefined
+    expect(hit).toBeDefined()
+    return hit!
+  }
+  const hintText = (markup: string) => markup.match(/<span class="flows__hint" aria-hidden="true">([^<]*)<\/span>/)?.[1] ?? ''
+
+  try {
+    useDiagram.setState({ model: diagram(answer) })
+    const duplicateBtn = makeButton('Duplicate scenario', false, true)
+    const recordBtnMouse = makeButton('Record steps', true, false)
+    const sequenceBtn = makeButton('Show sequence', false, false)
+
+    // 1. Keyboard Tab focuses Duplicate scenario.
+    draw()
+    toolsProps().onFocus({ target: duplicateBtn })
+    expect(hintText(draw())).toBe('Duplicate scenario')
+
+    // 2. Genuine Tab precedence: hovering Show sequence while Duplicate has keyboard focus keeps Duplicate.
+    toolsProps().onMouseOver({ target: sequenceBtn })
+    expect(hintText(draw())).toBe('Duplicate scenario')
+
+    // 3. Mouse clicks Record (hover Record, pointerdown, blur staying inside toolbar, non-focus-visible focus, toggle recording).
+    toolsProps().onMouseOver({ target: recordBtnMouse })
+    toolsProps().onPointerDown?.()
+    toolsProps().onBlur({ relatedTarget: recordBtnMouse, currentTarget: { contains: () => true } })
+    toolsProps().onFocus({ target: recordBtnMouse })
+    useUi.setState({ recording: true })
+    expect(hintText(draw())).toBe('Stop recording')
+
+    // 4. Moving the mouse to Show sequence updates the hint immediately (not stuck on Duplicate scenario).
+    toolsProps().onMouseOver({ target: sequenceBtn })
+    expect(hintText(draw())).toBe('Show sequence')
+
+    // 5. Tabbing to Duplicate then clicking the already-focused Duplicate button clears focused so leaving clears the hint.
+    toolsProps().onMouseLeave()
+    toolsProps().onFocus({ target: duplicateBtn })
+    expect(hintText(draw())).toBe('Duplicate scenario')
+    toolsProps().onMouseOver({ target: duplicateBtn })
+    toolsProps().onPointerDown?.()
+    toolsProps().onMouseLeave()
+    expect(hintText(draw())).toBe('')
+  } finally {
+    Object.defineProperty(globalThis, 'Node', { value: prevNode, configurable: true })
+    Object.defineProperty(globalThis, 'Element', { value: prevElement, configurable: true })
+  }
 })
 
 it('copies a scenario, creates a different ending, and falls back when the selected scenario is deleted', () => {
