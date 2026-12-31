@@ -18,7 +18,6 @@ import { markChromeOverContent } from './chromeOverContent.ts'
 import { useDiagram } from '../state/store.ts'
 import { useEditingLocked, useViewOnlyChrome } from '../state/editingLock.ts'
 import { useProposalPreview } from '../state/proposalPreview.ts'
-import { showMarks } from '../state/reviewMarks.ts'
 import { useUi } from '../state/ui.ts'
 import { BlockFocusPill } from './BlockFocusPill.tsx'
 import { ConnectionFocusPill } from './ConnectionFocusPill.tsx'
@@ -50,6 +49,7 @@ import { useCanvasClicks } from './useCanvasClicks.ts'
 import { useCanvasDragHandlers } from './useCanvasDragHandlers.ts'
 import { useLinkDragHandlers } from './useLinkDragHandlers.ts'
 import { useDrawnDiagram } from './useDrawnDiagram.ts'
+import { usePreviewedFlow } from './usePreviewedFlow.ts'
 import { useFitOptions } from './useFitOptions.ts'
 import { useKeptView } from './useKeptView.ts'
 import { usePresentationCamera } from './usePresentationCamera.ts'
@@ -60,7 +60,6 @@ import { LinkWords } from './edges/linkWords.ts'
 import { LINK_WORDS } from './routing.ts'
 import { selectionAnnouncement } from './toFlow.ts'
 import type { DiagramFlowNode, LinkFlowEdge } from './toFlow.ts'
-import { withPreviewFlow } from './previewFlow.ts'
 
 /** The view goes on showing the whole diagram as the canvas changes size, from a fit of it: here from the canvas's own Fit View button. */
 function followWhole(): void {
@@ -101,7 +100,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const nodesInitialized = useNodesInitialized(), recording = useUi((state) => state.recording), locked = useEditingLocked(), viewOnly = useViewOnlyChrome()
   const presenting = useUi((state) => state.presenting), legendShown = useUi((state) => state.legendShown)
   const miniMapShown = useUi((state) => state.miniMapShown)
-  const delta = useProposalPreview((state) => state.delta), checked = useProposalPreview((state) => state.checked)
+  const delta = useProposalPreview((state) => state.delta)
   const hasSnapGuides = useUi((state) => state.snapGuides.length > 0), hasSelection = useUi((state) => state.selected.nodes.length > 0 || state.selected.edges.length > 0)
   const highContrast = useHighContrast()
   const flow = useReactFlow()
@@ -111,14 +110,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const [zoomedOut, setZoomedOut] = useState(false)
   const drawn = useDrawnDiagram(zoomedOut)
   const { cutAround, blockColours, comparisonShown, comparison, blockFocused, fadedAround, fadedConnection } = drawn
-  // While a proposal is previewed, what it would add is drawn beside the drawing as ghosts, and the words on the
-  // connections are gathered again, since a ghost may have moved a connection.
-  const uiSelected = useUi((state) => state.selected)
-  const marked = useUi(showMarks)
-  const preview = useMemo(() => (delta && checked ? withPreviewFlow(drawn.nodes, drawn.edges, delta, checked, model, packs, new Set([...uiSelected.nodes, ...uiSelected.edges]), marked) : null), [delta, checked, drawn.nodes, drawn.edges, model, packs, uiSelected, marked])
-  const nodes = preview?.nodes ?? drawn.nodes
-  const edges = preview?.edges ?? drawn.edges
-  const words = useMemo(() => (preview ? edges.flatMap((edge) => edge.data?.route?.label ?? []) : drawn.words), [preview, edges, drawn.words])
+  const { nodes, edges, words } = usePreviewedFlow(drawn, model, packs)
   const announcement = useMemo(() => selectionAnnouncement(nodes, edges), [nodes, edges])
   useSelectionPrune(model)
   usePresentationCamera(flow)
