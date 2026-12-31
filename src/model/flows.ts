@@ -294,7 +294,7 @@ export function endOfIn(homeModel: Pick<Model, 'flows'>, flow: Flow, targetModel
     const step = steps[at]!
     if (step.diagram !== diagramId) continue
     // Only the latest step in this diagram counts: if it lit nothing (such as a note), start fresh.
-    for (const part of [step, ...(step.parallel ?? []).reverse()]) {
+    for (const part of [step, ...(step.parallel?.toReversed() ?? [])]) {
       if (part.diagram !== diagramId) continue
       const arrival = arrivedAt(targetModel, part)
       if (arrival !== undefined) return arrival
