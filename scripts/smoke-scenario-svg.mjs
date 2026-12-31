@@ -81,10 +81,10 @@ registerHooks({
 })
 
 const [
-  { scenarioSvgOf },
+  { scenarioSvgOf, scenarioStillSvgOf, scenarioIdPrefix },
   { timelineOf, PLAYER_HOLD_FLOOR_MS, EXPORT_MAX_MS, TRAVEL_CURVES, dotProgressAt },
   { routesOf },
-  { scenarioModel },
+  { scenarioModel, hostileScenarioModel },
   { core },
   { pointAlongRoute },
 ] = await Promise.all([
@@ -101,6 +101,16 @@ const colours = {
   canvas: '#f5f6f8', panel: '#ffffff', ink: '#15181e', inkSoft: '#667085', linkWords: '#3b4252',
   line: '#d2d7e0', link: '#9aa3b2', accent: '#4f6bed', accentSoft: '#edf1fe', font: 'sans-serif',
   groups: { region: '#0d8096', zone: '#2f9e6e', cluster: '#117a8b', project: '#4f6bed', network: '#7a5af8', team: '#d98e04', generic: '#64748b' },
+}
+// The dark counterparts, as `coloursOf('dark')` reads them from the design tokens.
+const darkColours = {
+  canvas: '#0f1218', panel: '#161a22', ink: '#e8eaf0', inkSoft: '#8a91a0', linkWords: '#9098a7',
+  line: '#2a2f39', link: '#6a7383', accent: '#7d95f4', accentSoft: 'rgba(125, 149, 244, 0.16)', font: 'sans-serif',
+  groups: { region: '#4fc3d9', zone: '#4cc08c', cluster: '#56c8d8', project: '#8fa4f6', network: '#a48ffb', team: '#ecb24a', generic: '#8792a6' },
+}
+const rgb = (hex) => {
+  const number = Number.parseInt(hex.slice(1), 16)
+  return `rgb(${(number >> 16) & 255}, ${(number >> 8) & 255}, ${number & 255})`
 }
 
 const { model, homeId, flow } = scenarioModel()
@@ -281,6 +291,89 @@ try {
   assert(hidden.every((one) => one === 'none'), `${LABEL}: under reduced motion the dots are not display: none but ${[...new Set(hidden)].join(', ')}`)
   console.log(`${LABEL}: under reduced motion every dot's computed display is none (${hidden.length} dots).`)
   await still.close()
+
+  // --- The file a reader named: it parses as XML, and the script in its id does not run when the file is opened.
+  const hostile = hostileScenarioModel()
+  const hostileFile = scenarioSvgOf(
+    hostile.model, hostile.homeId, [core], hostile.flow,
+    { look: 'light', scale: 1, floorMs: PLAYER_HOLD_FLOOR_MS, maxMs: EXPORT_MAX_MS },
+    colours, null,
+  )
+  {
+    const inspector = await browser.newPage({ viewport: { width: 400, height: 300 } })
+    await inspector.setContent('<!doctype html><html><body></body></html>')
+    const parsed = await inspector.evaluate((markup) => {
+      const doc = new DOMParser().parseFromString(markup, 'image/svg+xml')
+      return { bad: doc.querySelector('parsererror') !== null, blocks: doc.querySelectorAll('[data-block]').length }
+    }, hostileFile)
+    assert(!parsed.bad, `${LABEL}: the hostile file raises a parsererror as image/svg+xml (${parsed.blocks} blocks read from ${hostileFile.length} bytes)`)
+    assert(parsed.blocks === 4, `${LABEL}: the hostile file parses but reads ${parsed.blocks} blocks instead of 4`)
+    const opened = await browser.newPage({ viewport: { width: 400, height: 300 } })
+    await opened.goto(`data:image/svg+xml;base64,${Buffer.from(hostileFile, 'utf8').toString('base64')}`)
+    const pwned = await opened.evaluate(() => window.pwned)
+    assert(pwned === undefined, `${LABEL}: the script inside the hostile id ran when the file was opened (window.pwned = ${JSON.stringify(pwned)})`)
+    console.log(`${LABEL}: the hostile file parses as image/svg+xml with no parsererror (4 blocks read), and the script in its id does not run when the file is opened.`)
+    await inspector.close()
+    await opened.close()
+  }
+
+  // --- An Auto file beside a Light file under a dark appearance: each keeps its own look.
+  {
+    const other = { ...flow, id: 'beside', name: 'Light beside it' }
+    const autoScope = `s${scenarioIdPrefix(homeId, flow.id)}`
+    const lightScope = `s${scenarioIdPrefix(homeId, other.id)}`
+    const autoFile = scenarioSvgOf(
+      model, homeId, [core], flow,
+      { look: 'auto', scale: 1, floorMs: PLAYER_HOLD_FLOOR_MS, maxMs: EXPORT_MAX_MS },
+      colours, darkColours,
+    )
+    const lightFile = scenarioSvgOf(
+      model, homeId, [core], other,
+      { look: 'light', scale: 1, floorMs: PLAYER_HOLD_FLOOR_MS, maxMs: EXPORT_MAX_MS },
+      colours, null,
+    )
+    const darkTime = await browser.newContext({ colorScheme: 'dark', viewport: { width: 1200, height: 800 } })
+    const beside = await darkTime.newPage()
+    await beside.setContent(`<!doctype html><html><body style="margin:0">${autoFile}${lightFile}</body></html>`)
+    const read = await beside.evaluate(([auto, light, travelled]) => {
+      const fillOf = (scope) => getComputedStyle(document.querySelector(`svg.${scope} .background`)).fill
+      const strokeOf = (scope, id) => getComputedStyle(document.querySelector(`svg.${scope} path[id="${id}"]`)).stroke
+      return { autoBg: fillOf(auto), lightBg: fillOf(light), travelled: strokeOf(auto, travelled) }
+    }, [autoScope, lightScope, `${scenarioIdPrefix(homeId, flow.id)}e1`])
+    assert.equal(read.lightBg, rgb(colours.canvas), `${LABEL}: under a dark appearance the Light file's background reads ${read.lightBg}, not the light canvas it was drawn in (${rgb(colours.canvas)})`)
+    assert.notEqual(read.travelled, rgb(colours.link), `${LABEL}: under a dark appearance the Auto file's travelled connection rests in the light link colour (${read.travelled}; light link ${rgb(colours.link)})`)
+    console.log(`${LABEL}: under a dark appearance the Light file's background stays ${read.lightBg} and the Auto file's travelled connection reads ${read.travelled}, not the light link ${rgb(colours.link)}.`)
+    await darkTime.close()
+  }
+
+  // --- Under reduced motion the inlined animation shows the still caption, and the still shows it in an <img>.
+  {
+    const stillFile = scenarioStillSvgOf(model, homeId, [core], flow, { look: 'light', scale: 1 }, colours, null)
+    const calm2 = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 1000, height: 700 } })
+    const quiet = await calm2.newPage()
+    await quiet.setContent(`<!doctype html><html><body style="margin:0">${file}</body></html>`)
+    const caption = await quiet.evaluate(() => {
+      const line = document.querySelector('.anim-still')
+      return { shown: getComputedStyle(line).display, words: line.textContent }
+    })
+    assert(caption.shown === 'inline', `${LABEL}: under reduced motion the inlined file's still caption computes to display: ${caption.shown}`)
+    assert(caption.words.includes('Place an order · 11 steps'), `${LABEL}: under reduced motion the still caption reads "${caption.words}"`)
+    console.log(`${LABEL}: under reduced motion the inlined file shows its still caption ("${caption.words}", display ${caption.shown}).`)
+    // The still as an image: the caption is drawn, held against the same picture with the line taken out.
+    const bare = stillFile.replace(/<g class="anim-still">[\s\S]*?<\/g>/, '')
+    const shots = []
+    for (const [name, markup] of [['with', stillFile], ['without', bare]]) {
+      const at = await browser.newPage({ viewport: { width: 1000, height: 700 } })
+      await at.setContent(`<!doctype html><html><body style="margin:0"><img id="still" src="data:image/svg+xml;base64,${Buffer.from(markup, 'utf8').toString('base64')}"></body></html>`)
+      await at.evaluate(() => document.querySelector('img#still').decode())
+      shots.push({ name, shot: await at.locator('img#still').screenshot() })
+      await at.close()
+    }
+    assert(!shots[0].shot.equals(shots[1].shot), `${LABEL}: the still in an <img> draws the same pixels with and without its caption (${shots[0].shot.length} and ${shots[1].shot.length} bytes) — the caption is not shown`)
+    console.log(`${LABEL}: the still in an <img> draws its caption (${shots[0].shot.length} bytes with it, ${shots[1].shot.length} without).`)
+    await calm2.close()
+  }
+
   await page.close()
   console.log(`${LABEL}: all the checks held — the file plays in an <img>, the dots sit on the shared timeline inline (worst strict read ${worst.units.toFixed(3)} units), and reduced motion freezes the inline file.`)
 } finally {
