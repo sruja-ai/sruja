@@ -177,7 +177,7 @@ it('keeps a failed Git inventory advisory without printing Git diagnostics', () 
   commit()
   // Fail only the source inventory. Base resolution and diagram comparison use real Git.
   writeFileSync(join(cwd, 'git'), `#!/bin/sh
-if [ "$1" = ls-tree ]; then
+if [ "$1" = ls-tree ] || { [ "$1" = -c ] && [ "$3" = ls-tree ]; }; then
   echo "::error::private $PWD ##[warning]" >&2
   exit 1
 fi
