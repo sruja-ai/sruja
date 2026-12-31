@@ -1,10 +1,11 @@
-import { readCompose } from '../io/deployed/compose.ts'
+import { servicesAddressedIn } from '../io/deployed/serviceAddresses.ts'
+import { readCompose, readEnvironment } from '../io/deployed/compose.ts'
 import { readKubernetes } from '../io/deployed/k8s.ts'
 import { parseYamlDocuments } from '../io/deployed/yaml.ts'
 import { impactOf } from '../io/impact.ts'
 import type { Model } from '../model/types.ts'
 
-type Service = { profiles?: unknown; depends_on?: unknown }
+type Service = { environment?: unknown; profiles?: unknown; depends_on?: unknown }
 type Rule = { condition?: string; required?: boolean }
 
 function relation(service: Service, name: string) {
@@ -36,12 +37,21 @@ export function analyze(text: string, local: boolean) {
   })
   if (!nodes.length) return null
   const active = new Set(nodes.map(n => n.id))
+  // The reader collapses multiple declarations for the same pair into one edge.
+  // An optional startup rule cannot cancel an independently configured endpoint.
+  const known = new Map([...names.values()].map(name => [name, undefined]))
+  const addresses = new Map<string, string[]>()
   const edges = read.model.edges.flatMap(edge => {
     const from = names.get(edge.from)!
     const to = names.get(edge.to)!
     if (!active.has(edge.from)) return []
-    const label = kubernetes ? (edge.props.interaction === 'unspecified' ? 'environment address' : 'manifest route')
+    let label = kubernetes ? (edge.props.interaction === 'unspecified' ? 'environment address' : 'manifest route')
       : relation(services![from]!, to)
+    if (label === 'optional') {
+      const hosts = addresses.get(from) ?? servicesAddressedIn(readEnvironment(services![from]!.environment), known)
+      addresses.set(from, hosts)
+      if (hosts.includes(to)) label = 'environment address'
+    }
     if (!active.has(edge.to) || label === 'optional') {
       optional.push(from + ' → ' + to)
       return []

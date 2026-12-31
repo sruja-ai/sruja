@@ -131,3 +131,39 @@ it('flags shared dependencies and explicit single instances without assuming mis
   const result = analyze('services:\n  a:\n    depends_on: [db]\n  b:\n    depends_on: [db]\n  db:\n    image: postgres\n    scale: 1', true)!
   expect(architectureIssues(result.model).map(i => i.title)).toEqual(['One declared instance', 'Shared dependency'])
 })
+
+it('does not route a staging Service to production pods with matching labels', () => {
+  const result = analyze(`apiVersion: v1
+kind: Service
+metadata: {name: entry, namespace: staging}
+spec: {selector: {app: api}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: api, namespace: production}
+spec:
+  template:
+    metadata: {labels: {app: api}}`, true)!
+  expect(result.model.edges).toEqual([])
+})
+
+it.each(['{DB_HOST: db}', '[DB_HOST=db]'])('retains independent environment evidence for optional startup with %s', environment => {
+  const result = analyze(`services:
+  web:
+    depends_on:
+      db: {required: false}
+    environment: ${environment}
+  db: {}`, true)!
+  expect(result.model.edges.map(e => e.label)).toEqual(['environment address'])
+  expect(result.targets[0]?.name).toBe('db')
+  expect(result.optional).toEqual([])
+})
+
+it('resolves raw refs/heads URLs with a single bounded contents request', async () => {
+  const fetch = vi.fn().mockResolvedValue(Response.json({ type: 'file', encoding: 'base64', content: btoa('test'), size: 4 }))
+  vi.stubGlobal('fetch', fetch)
+  await lookup('https://raw.githubusercontent.com/org/project/refs/heads/main/docker/compose.yml', AbortSignal.timeout(500))
+  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(String(fetch.mock.calls[0]![0])).toBe('https://api.github.com/repos/org/project/contents/docker/compose.yml?ref=main')
+  expect(() => githubTarget('https://raw.githubusercontent.com/org/project/refs/heads/file.yml')).toThrow(CheckError)
+})

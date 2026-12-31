@@ -13,6 +13,7 @@ export function githubTarget(input: string) {
   const parts = rest ? rest.split('/') : []
   if (!/^[a-zA-Z0-9-]+$/.test(owner!) || ![owner!, repo!, ...parts].every(part => segment.test(part))) throw new CheckError(invalid)
   const kind = host === 'raw.githubusercontent.com' ? 'blob' : parts.shift()
+  if (host === 'raw.githubusercontent.com' && parts[0] === 'refs' && parts[1] === 'heads') parts.splice(0, 2)
   const ref = parts.shift()
   const path = parts.join('/')
   if (kind && (!ref || (kind !== 'tree' && kind !== 'blob') || (kind === 'blob' && !/\.ya?ml$/i.test(path)))) {

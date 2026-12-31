@@ -114,3 +114,73 @@ spec:
     expect(drawn(result)).toEqual(['api-public → api: calls', 'web → cart: unspecified', 'web → api-public: unspecified', 'sweep → cart: unspecified'])
   })
 })
+
+it('keeps duplicate Service and workload names distinct and respects qualified DNS targets', () => {
+  const pair = (namespace: string) => `
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: db, namespace: ${namespace} }
+spec:
+  template:
+    metadata: { labels: { app: db } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: db, namespace: ${namespace} }
+spec: { selector: { app: db } }
+---`
+  const result = readKubernetes(`${pair('staging')}${pair('prod')}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: { name: entry, namespace: staging }
+spec: { defaultBackend: { service: { name: db } } }
+---
+apiVersion: batch/v1
+kind: Job
+metadata: { name: importer, namespace: staging }
+spec:
+  template:
+    spec:
+      containers:
+        - name: job
+          env:
+            - { name: DB_HOST, value: db }
+            - { name: SOURCE_HOST, value: db.prod.svc.cluster.local }
+            - { name: OTHER_HOST, value: db.other.svc.cluster.local }`)
+  expect(drawn(result)).toEqual([
+    'entry.staging → db.staging: calls',
+    'importer.staging → db.staging: unspecified',
+    'importer.staging → db.prod: unspecified',
+  ])
+})
+
+it('does not infer a direct Ingress route to a same-name workload in a different namespace', () => {
+  const result = readKubernetes(`apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: { name: entry, namespace: staging }
+spec: { defaultBackend: { service: { name: api } } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: api, namespace: production }`)
+  expect(drawn(result)).toEqual([])
+  expect(result.ok && result.warnings).toHaveLength(1)
+})
+
+it('does not resolve an unqualified address using a Service in another namespace', () => {
+  const result = readKubernetes(`apiVersion: batch/v1
+kind: Job
+metadata: { name: worker, namespace: staging }
+spec:
+  template:
+    spec:
+      containers:
+        - name: main
+          env:
+            - { name: DB_HOST, value: db }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: db, namespace: prod }`)
+  expect(drawn(result)).toEqual([])
+})
