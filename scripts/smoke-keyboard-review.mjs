@@ -117,20 +117,22 @@ export async function checkKeyboardReview(browser, url) {
       const caption = await page.locator('.canvas-empty__sample-caption').innerText()
       assert(!caption.includes('New to Sruja?'), `${width}px: the caption still offers the walkthrough: ${caption}`)
       assert(caption.includes('Orders example'), `${width}px: the caption no longer names the sample: ${caption}`)
-      await press(tab)
-      await reach(button('Describe your system'), 'Describe your system', 0)
-      await press(tab)
-      await reach(page.locator('#empty-import'), 'Import existing system', 0)
-      await press(tab)
-      await reach(button('Orders example'), 'Orders example', 0)
-      await press('Shift+' + tab)
-      await reach(page.locator('#empty-import'), 'Import existing system', 0)
-      await press('Shift+' + tab)
-      await reach(button('Describe your system'), 'Describe your system', 0)
-      await press('Shift+' + tab)
-      await reach(page.locator('#empty-add-block'), 'Add a block', 0)
-      for (let step = 0; step < 3; step++) await press(tab)
-      await reach(button('Orders example'), 'Orders example', 0)
+      const start = page.locator('.canvas-empty')
+      const route = [
+        [page.locator('#empty-add-block'), 'Add a block'],
+        [button('Describe your system'), 'Describe your system'],
+        [page.locator('#empty-import'), 'Import existing system'],
+        [start.getByRole('button', { name: 'Drawing chat', exact: true }), 'Drawing chat'],
+        [start.getByRole('link', { name: /Check architecture/ }), 'Check architecture'],
+        [button('Orders example'), 'Orders example'],
+      ]
+      for (const backwards of [false, true, false]) {
+        const stops = backwards ? route.slice(0, -1).reverse() : route.slice(1)
+        for (const [control, label] of stops) {
+          await press(backwards ? 'Shift+' + tab : tab)
+          await reach(control, label, 0)
+        }
+      }
       await press('Enter')
       if (width < 600) {
         // The overview is shown first on a phone (#932), and its page takes the focus; the drawing is one switch away.

@@ -14,6 +14,24 @@ async function resumeIfLanded(page) {
   await page.locator('.react-flow__node').nth(6).waitFor()
 }
 
+async function checkDraftHeader(page, width, height) {
+  const at = `${width}×${height}`
+  const actions = await page.locator('.topbar__actions').boundingBox()
+  const controls = [
+    page.getByRole('button', { name: /Library/ }),
+    ...(width >= 600 ? [page.locator('.topbar__trail .system-switcher__trigger')] : []),
+    page.locator('#draft-system-name'),
+  ]
+  let left = 0
+  for (const control of controls) {
+    await control.tap({ trial: true })
+    const box = await control.boundingBox()
+    assert(box.width >= 44 && box.height >= 44, `${control} is too small at ${at}`)
+    assert(box.x >= left && box.x + box.width <= actions.x, `${control} overlaps another control at ${at}`)
+    left = box.x + box.width
+  }
+}
+
 /** Start with fresh storage so an example link cannot bypass the empty canvas. */
 export async function checkEmptyCanvas(browser, url) {
   for (const [width, height, review] of [[320, 480], [375, 812], [667, 320], [844, 390, true], [667, 320, true], [568, 320, true], [600, 320, true], [640, 360, true], [667, 375, true], [768, 1024], [1440, 900]]) {
@@ -24,15 +42,22 @@ export async function checkEmptyCanvas(browser, url) {
     try {
       await page.goto(url)
       await button('Orders example').waitFor()
-      // The three ways to start a diagram of your own, and the sample route: guided beside unguided.
-      assert.equal(await page.locator('.canvas-empty').getByRole('button').count(), 5)
+      const start = page.locator('.canvas-empty')
+      const actions = ['Add a block', 'Describe your system', 'Import existing system', 'Drawing chat', 'Take the walkthrough', 'Orders example']
+      assert.equal(await start.getByRole('button').count(), actions.length)
       assert.equal(await page.locator('.react-flow__controls').count(), 0)
-      for (const name of ['Add a block', 'Describe your system', 'Import existing system', 'Take the walkthrough', 'Orders example']) {
-        const visible = await page.locator('.canvas-empty').getByRole('button', { name, exact: true }).evaluate(element => {
+      const check = start.getByRole('link', { name: /Check architecture/ })
+      assert.equal(await check.getAttribute('href'), '?check=1')
+      const controls = actions.map(name => [name, start.getByRole('button', { name, exact: true })])
+      for (const [name, control] of [...controls, ['Check architecture', check]]) {
+        const visible = await control.evaluate(element => {
           const box = element.getBoundingClientRect()
-          return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+          return [box.top + 1, box.bottom - 1].every(y => element.contains(document.elementFromPoint(box.x + box.width / 2, y)))
         })
         assert(visible, `${name} is offscreen or covered at ${width}×${height}`)
+      }
+      if (width >= 600 && height <= 390) {
+        await checkDraftHeader(page, width, height)
       }
 
       if (width === 1440) {
@@ -152,6 +177,9 @@ export async function checkEmptyCanvas(browser, url) {
       await page.locator('.react-flow__controls').waitFor()
       assert.equal(await page.locator('.canvas--viewing').count(), 0)
       assert.equal(await page.locator('.canvas-empty').count(), 0)
+
+      // Adding the first block takes the phone out of view mode and reveals the draft name.
+      if (width === 320) await checkDraftHeader(page, width, height)
 
       if (width === 320 || width === 1440) {
         // A name alone gives no type-specific checks. Review leads back to this block without changing it.

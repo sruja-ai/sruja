@@ -528,6 +528,40 @@
     gap: var(--space-4);
   }
 
+  .topbar:has(.topbar__named[data-naming]) .topbar__divider {
+    display: none;
+  }
+
+  .topbar:has(.topbar__named[data-naming]) .topbar__switch-side {
+    padding-inline: var(--space-4);
+  }
+
+  .topbar:has(.topbar__named[data-naming]) .topbar__home {
+    margin-left: 0;
+  }
+
+  .topbar__brand:has(.topbar__named[data-naming]) > .icon-button {
+    flex-shrink: 0;
+  }
+
+  /* Drop only the disabled Up stop. Reserve space for the system menu
+     beside the draft name, even in the narrowest single-row header. */
+  .topbar__trail:has(+ .topbar__named[data-naming]) .topbar__stop:has(> .icon-button:disabled) {
+    display: none;
+  }
+
+  .topbar__trail:has(+ .topbar__named[data-naming]) {
+    flex-shrink: 0;
+  }
+
+  .topbar__trail:has(+ .topbar__named[data-naming]) .system-switcher {
+    max-width: clamp(60px, 50vw - 240px, 180px);
+  }
+
+  .topbar .topbar__draft {
+    max-width: 100%;
+  }
+
   .topbar:has(.topbar__home) .topbar__actions {
     gap: 0;
   }
@@ -550,6 +584,22 @@
   .topbar .topbar__named[data-naming] {
     align-items: center;
     flex-direction: row;
+    gap: 0;
+  }
+
+  /* The name field and Library each need a full touch target, even at 320px.
+     Overview keeps its telescope and accessible name while the field is present. */
+  .topbar:has(.topbar__named[data-naming]) {
+    column-gap: var(--space-2);
+  }
+
+  .topbar:has(.topbar__named[data-naming]) .topbar__overview {
+    margin-inline-end: 0;
+    justify-content: center;
+  }
+
+  .topbar:has(.topbar__named[data-naming]) .topbar__overview span {
+    display: none;
   }
 
   .topbar__named[data-naming] .topbar__logo {
