@@ -41,6 +41,9 @@ async function check(root) {
   const staged = snapshot(root, 'staged')
   await run(staged, 'scripts/line-count.mjs')
   await run(staged, 'node_modules/oxlint/bin/oxlint', ['--deny-warnings'])
+  if (paths.some(path => path.startsWith('src/'))) {
+    await run(staged, 'node_modules/vitest/vitest.mjs', ['run', 'src/source.test.ts', 'src/wording.test.ts'])
+  }
   if (!paths.some(path => editorInput.test(path) && !/\.test\./.test(path))) return
 
   const ref = process.env.SRUJA_BASE || 'origin/main'

@@ -36,7 +36,7 @@ hook, call `node scripts/pre-commit.mjs` from it. Otherwise enable the checked-i
 limit this to one checkout when `extensions.worktreeConfig` is enabled.
 
 The hook checks staged whitespace, including Markdown. For code it checks the 400-line
-rule and lint in a temporary copy of the index. Editor changes also build the default
+rule and lint in a temporary copy of the index. Changes in `src/` also run the source and wording tests. Editor changes also build the default
 and team variants, check chunk sizes and measure the cold editor in Chromium.
 Install it once with `npx playwright install chromium` or set `BUDGET_BROWSER=chrome`
 for installed Chrome. Fetch `origin/main` for growth checks or set `SRUJA_BASE=upstream/main`
