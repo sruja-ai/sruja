@@ -31,6 +31,9 @@ it('rejects mixed content, broken graphs, overlong payloads and private fields a
   expect(call(JSON.stringify(graph))).toBeUndefined()
   const preview = JSON.parse(call(JSON.stringify(scoped))!)
   expect(preview).toMatchObject({ ...graph, checks: [{ blockType: 'service', outgoing: 'sends', suggestion: expect.any(String) }] })
+  const check = { blockType: 'service', question: 'Duplicate?', why: 'Retry', suggestion: 'Replay twice.' }
+  const withFilters = { ...scoped, checks: [{ ...check, incoming: null, outgoing: 'sends' }] }
+  expect(JSON.parse(call(JSON.stringify(withFilters))!).checks).toEqual([{ ...check, outgoing: 'sends' }])
   expect(preview).not.toHaveProperty('scope')
   expect(preview).not.toHaveProperty('subject')
   expect(call(JSON.stringify(scoped), 'Here is unrelated text')).toBeUndefined()

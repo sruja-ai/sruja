@@ -318,7 +318,12 @@ describe('optional public drawing', () => {
     const body = JSON.parse(String(fetch.mock.calls.at(-1)![1]?.body))
     expect(body.store).toBe(false)
     expect(body.max_output_tokens).toBe(3200)
-    expect(body.tools[0].strict).toBe(false)
+    expect(body.tools[0].strict).toBe(true)
+    expect(body.reasoning.effort).toBe('low')
+    const schema = body.tools[0].parameters
+    for (const shape of [schema, schema.properties.connections.items, schema.properties.checks.items, schema.properties.blocks.items]) {
+      expect([...shape.required].sort()).toEqual(Object.keys(shape.properties).sort())
+    }
     expect(body.model).toBe('drawing-model')
     expect(body.tools.map((t: { name: string }) => t.name)).toEqual(['draw_diagram'])
     expect(body.parallel_tool_calls).toBe(false)

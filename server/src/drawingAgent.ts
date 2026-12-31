@@ -17,21 +17,33 @@ function discover() {
   const tool = rpc(4, 'tools/list')?.tools?.find(item => item.name === 'draw_diagram')
   if (!instructions?.includes('name: sruja-drawing') || !tool) throw new Error('Drawing unavailable')
   // Routing fields belong to this adapter only. Never include them in the diagram or a later turn.
+  // The strict wire format requires every property. Model optional interaction
+  // filters explicitly as nullable and omit null filters before calling MCP.
+  const { connections, checks } = tool.inputSchema.properties
+  const filters = checks.items.properties
+  const nullable = (filter: typeof filters.incoming) => ({ anyOf: [filter, { type: 'null' }] })
   const parameters = {
     ...tool.inputSchema,
-    required: ['scope', 'subject', ...tool.inputSchema.required],
+    required: ['scope', 'subject', ...Object.keys(tool.inputSchema.properties)],
     properties: {
       scope: { type: 'string', enum: ['product', 'revision'] },
       subject: { type: 'string', minLength: 1, maxLength: 120, description: 'Exact product or edit phrase from the current question.' },
       ...tool.inputSchema.properties,
+      connections: { ...connections, items: {
+        ...connections.items, required: Object.keys(connections.items.properties),
+      } },
+      checks: { ...checks, minItems: 1, maxItems: 2, items: {
+        ...checks.items, required: Object.keys(filters),
+        properties: { ...filters, incoming: nullable(filters.incoming), outgoing: nullable(filters.outgoing) },
+      } },
     },
   }
   return {
     instructions,
     options: {
-      tools: [{ type: 'function', name: tool.name, description: tool.description, parameters, strict: false }],
+      tools: [{ type: 'function', name: tool.name, description: tool.description, parameters, strict: true }],
       // Permit declining instead of forcing an unrelated request into a diagram.
-      tool_choice: 'auto', parallel_tool_calls: false,
+      reasoning: { effort: 'low' }, tool_choice: 'auto', parallel_tool_calls: false,
     },
   }
 }
@@ -56,6 +68,12 @@ export function drawingResult(response: unknown, key: string, question: string, 
     const { scope, subject, ...args } = fieldsOf(JSON.parse(fn.arguments))
     if (scope !== (revising ? 'revision' : 'product') || typeof subject !== 'string' ||
         !subject.trim() || subject.length > 120 || !question.includes(subject)) return
+    if (Array.isArray(args.checks)) {
+      for (const check of args.checks) {
+        if (check?.incoming === null) delete check.incoming
+        if (check?.outgoing === null) delete check.outgoing
+      }
+    }
     const result = rpc(5, 'tools/call', { name: fn.name, arguments: args })
     const preview = result?.structuredContent
     if (!preview) return
