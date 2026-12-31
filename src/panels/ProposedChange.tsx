@@ -1,3 +1,4 @@
+import { previewDrawing } from '../canvas/previewDrawing.ts'
 import { X } from 'lucide-react'
 import { ProposalViewport } from '../canvas/ProposalViewport.tsx'
 import { draftStructureProblem } from '../state/draftStructure.ts'
@@ -37,7 +38,7 @@ const NO_GHOSTS: ReadonlySet<string> = new Set()
 function hidePreview(ghosts: RefObject<ReadonlySet<string>>, owner: symbol): void {
   const preview = useProposalPreview.getState()
   const wasActive = preview.owner === owner || preview.owner === null
-  const left = wasActive ? withoutGhosts(useUi.getState().selected, new Set([...ghosts.current, ...ghostIds(preview.delta)])) : null
+  const left = wasActive ? withoutGhosts(useUi.getState().selected, new Set([...ghosts.current, ...ghostIds(preview.drawing?.delta ?? null)])) : null
   preview.clear(owner)
   if (left) useUi.getState().select(left, { keepTab: true })
   ghosts.current = NO_GHOSTS
@@ -190,7 +191,7 @@ export function ProposalReview({ plan, packs, recheck, onApplied, onEdit, onDisc
   useEffect(() => {
     if (review && drawn) {
       ghosts.current = new Set([...ghosts.current, ...ghostIds(drawn)])
-      useProposalPreview.getState().show(drawn, review.draft, owner)
+      useProposalPreview.getState().show(previewDrawing(drawn, review.draft), owner)
       return
     }
     hidePreview(ghosts, owner)

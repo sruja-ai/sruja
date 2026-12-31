@@ -1,3 +1,4 @@
+import { previewDrawing } from './previewDrawing.ts'
 import { ReactFlowProvider } from '@xyflow/react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -51,15 +52,16 @@ describe('usePreviewedFlow', () => {
   })
 
   it('lays a checked proposal over the drawing and gathers the words from the connections shown', () => {
-    useProposalPreview.getState().show(delta, checked)
+    useProposalPreview.getState().show(previewDrawing(delta, checked))
     const flow = capture()
     expect(flow.nodes.length).toBeGreaterThan(drawn().nodes.length)
     expect(flow.edges.length).toBeGreaterThan(drawn().edges.length)
     expect(flow.words).toEqual(flow.edges.flatMap((edge) => edge.data?.route?.label ?? []))
   })
 
-  it('shows the drawing as it is where a delta has no checked draft behind it', () => {
-    useProposalPreview.setState({ delta, checked: null })
+  it('returns to the drawing when a warning replaces a preview', () => {
+    useProposalPreview.getState().show(previewDrawing(delta, checked))
+    useProposalPreview.getState().warn('Cannot preview')
     expect(capture()).toEqual(drawn())
   })
 })

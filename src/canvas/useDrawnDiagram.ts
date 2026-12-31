@@ -152,13 +152,12 @@ export function useDrawnDiagram(zoomedOut = false) {
   )
   // The words on the connections, and the piece of the canvas they may be cut out of the lines in.
   const words = useMemo(() => edges.flatMap((edge) => edge.data?.route?.label ?? []), [edges])
-  const previewDelta = useProposalPreview((state) => state.delta)
-  const previewChecked = useProposalPreview((state) => state.checked)
+  const previewChecked = useProposalPreview((state) => state.drawing?.checked)
   const cutAround = useMemo(() => {
     const baseRects = model.nodes.map((node) => rectOf(model, node.id))
-    if (!previewDelta || !previewChecked) return boundsOf(baseRects)
+    if (!previewChecked) return boundsOf(baseRects)
     return boundsOf([...baseRects, ...previewChecked.nodes.map((node) => rectOf(previewChecked, node.id))])
-  }, [model, previewDelta, previewChecked])
+  }, [model, previewChecked])
   const blockColours = useMemo(
     () =>
       new Map(

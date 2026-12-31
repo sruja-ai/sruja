@@ -1,3 +1,4 @@
+import { previewDrawing } from './previewDrawing.ts'
 import type { ReactFlowInstance } from '@xyflow/react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -319,7 +320,7 @@ it('expands cutAround to include checked nodes while a proposal preview delta is
     nodes: [...diagram.nodes, node('far', 'queue')],
     layout: { ...diagram.layout, far: { x: 1400, y: 900, w: 200, h: 64 } },
   }
-  useProposalPreview.getState().show({ addedNodes: ['far'], removedNodes: [], addedEdges: [], removedEdges: [], retargeted: [] }, checked)
+  useProposalPreview.getState().show(previewDrawing({ addedNodes: ['far'], removedNodes: [], addedEdges: [], removedEdges: [], retargeted: [] }, checked))
   const previewBounds = readBounds()!
   expect(previewBounds.x + previewBounds.w).toBeGreaterThanOrEqual(1600)
   expect(previewBounds.y + previewBounds.h).toBeGreaterThanOrEqual(964)
