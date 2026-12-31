@@ -50,6 +50,15 @@ export function Preview({ draft, open, canKeep, inChat }: { inChat?: boolean; dr
   const openButton = <button type="button" className="button button--primary" onClick={async () => {
     if (!canKeep || await canKeep()) open({ title: draft.title, model, view: draftView })
   }}>Open in Sruja</button>
+  const actions = <div className="mcp-actions">
+      <button type="button" className="button" onClick={async () => {
+        if (!canKeep || await canKeep()) downloadDiagram(model, draft.title)
+      }}>Download JSON</button>
+      <button type="button" className="button" onClick={async () => {
+        if (!canKeep || await canKeep()) downloadBlob(new Blob([proposalReview(reviewed)], { type: 'text/markdown;charset=utf-8' }), fileStem(draft.title) + '-review.md')
+      }}>Download review notes</button>
+      {!inChat && openButton}
+    </div>
   return <section>
     <h2>{draft.title}</h2>
     <p>{draft.proposal}</p>
@@ -80,15 +89,7 @@ export function Preview({ draft, open, canKeep, inChat }: { inChat?: boolean; dr
       <p>This AI draft needs review. Opening it adds a new system to this browser’s library. Nothing is published.</p>
       <p>For team review, download the diagram and save it in your team’s proposal folder.</p>
     </>}
-    <div className="mcp-actions">
-      <button type="button" className="button" onClick={async () => {
-        if (!canKeep || await canKeep()) downloadDiagram(model, draft.title)
-      }}>Download JSON</button>
-      <button type="button" className="button" onClick={async () => {
-        if (!canKeep || await canKeep()) downloadBlob(new Blob([proposalReview(reviewed)], { type: 'text/markdown;charset=utf-8' }), fileStem(draft.title) + '-review.md')
-      }}>Download review notes</button>
-      {!inChat && openButton}
-    </div>
+    {inChat ? <details><summary>Downloads</summary>{actions}</details> : actions}
   </section>
 }
 

@@ -43,8 +43,8 @@ export function DrawingChat({ visible }: { visible: boolean }) {
       if (event.key === 'Escape') { event.preventDefault(); leave(false) }
     }}>
     <header><strong>Drawing chat</strong>
-      <button type="button" className="button" onClick={() => leave(false)}>Minimize</button>
-      <button type="button" className="button" onClick={() => leave(true)}>End chat</button>
+      <button type="button" className="drawing-link" onClick={() => leave(false)}>Minimize</button>
+      <button type="button" className="drawing-link" onClick={() => leave(true)}>End chat</button>
     </header>
     <Conversation key={signedInAs(account)?.uid ?? 'guest'} />
   </dialog>
@@ -140,21 +140,27 @@ function Conversation() {
   return <div className="drawing-body">
     <div className="drawing-history">
       {!previous && <>
-        <h2>{site === '' ? 'Start a diagram' : 'What are you building?'}</h2>
-        <p>{site === '' ? 'Explore a sample order flow or turn a text outline into a diagram on this device.' : 'Describe your system to get a draft and a risk to check. Your current canvas stays private.'}</p>
+        {!sample && (site === '' ? <>
+          <h2>Draw locally</h2>
+          <p role="status">The drawing assistant is unavailable here. Your work stays in this browser.</p>
+          <button className="button button--primary" onClick={() => { leave(false); useUi.getState().setDescribing(true) }}>Draw from an outline</button>{' '}
+        </> : <>
+          <h2>What are you building?</h2>
+          <p>Describe your system for a diagram and a risk to check. Your canvas stays private.</p>
+        </>)}
         {site && !sample && !message && <button type="button" className="button" onClick={() => {
             setMessage('Draw a store, orders API and Stripe. Check payment retries.')
             field.current?.focus()
           }}>Try a store prompt</button>}{' '}
-        <button type="button" className="button" disabled={pending} onClick={() => setSample(!sample)}>{sample ? 'Hide sample' : 'Preview a sample'}</button>
+        <button type="button" className="drawing-link" disabled={pending} onClick={() => setSample(!sample)}>{sample ? 'Hide sample' : 'Preview a sample'}</button>
       </>}
       {turns.length > 1 && <details><summary>Earlier turns ({turns.length - 1})</summary>
           {turns.slice(0, -1).map(({ message, draft }, i) => <div key={i}><p className="drawing-message">{message}</p><p>{draft.proposal}</p></div>)}
         </details>}
       {previous && <>
           <p className="drawing-message">{turns.at(-1)!.message}</p>
-          <button type="button" className="button" disabled={pending} onClick={() => revise(turns.slice(0, -1))}>Undo last turn</button>
-          {' '}<button type="button" className="button" disabled={pending} onClick={() => { setMessage(''); revise([]) }}>Start over</button>
+          <button type="button" className="drawing-link" disabled={pending} onClick={() => revise(turns.slice(0, -1))}>Undo last turn</button>
+          {turns.length > 1 && <button type="button" className="drawing-link" disabled={pending} onClick={() => { setMessage(''); revise([]) }}>Start over</button>}
         </>}
       {(previous || sample) && <div className="drawing-preview mcp-page" tabIndex={-1} ref={preview}>
         {!previous && <strong>Sample · No AI request</strong>}
@@ -166,12 +172,12 @@ function Conversation() {
         }} />
       </div>}
     </div>
-    <section className="drawing-compose">
-        {site === undefined ? <p role="status">Checking assistant availability…</p> : site ? <>
-          <label htmlFor="draw-message">{previous ? 'What would you change?' : 'What should we draw?'}</label>
-          <textarea ref={field} id="draw-message" autoComplete="off" maxLength={2000} rows={2} disabled={pending}
+    {site !== '' && <section className="drawing-compose">
+        {site === undefined ? <p role="status">Checking assistant availability…</p> : <>
+
+          <textarea ref={field} id="draw-message" aria-label={previous ? 'What would you change?' : 'What should we draw?'} autoComplete="off" maxLength={2000} rows={2} disabled={pending}
             value={message} onChange={event => setMessage(event.target.value)}
-            placeholder={previous ? 'Add a dead letter queue for undelivered receipts.' : 'A store calls an orders API backed by PostgreSQL.'} />
+            placeholder={previous ? 'What would you change?' : 'A store calls an orders API backed by PostgreSQL.'} />
           <small>Sending shares your message{previous ? ' and the current draft' : ''} with OpenAI. Omit secrets and personal data. Everyone shares 100 messages per day.</small>
           {previous && <details><summary>Review draft before sending</summary><pre>{JSON.stringify(drawingContext(previous), null, 2)}</pre></details>}
           <div ref={actions}>
@@ -183,8 +189,7 @@ function Conversation() {
             </> : <button className="button button--primary" disabled={!message.trim()} onClick={() => setVerify(true)}>Verify with Cloudflare</button>}
             {error && <p role="alert">{error} Your diagram is unchanged.</p>}
           </div>
-        </> : <p role="status">The drawing assistant is unavailable here. You can still preview a sample or draw locally.</p>}
-        {site === '' && <button className="button" onClick={() => { leave(false); useUi.getState().setDescribing(true) }}>Draw from an outline</button>}
-    </section>
+        </>}
+    </section>}
   </div>
 }

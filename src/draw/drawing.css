@@ -37,7 +37,19 @@ dialog.drawing-chat {
   .drawing-preview { padding: 0; height: auto; overflow: visible; font-size: inherit; }
   .drawing-preview:focus { outline: none; }
   .drawing-preview > strong { display: block; margin-top: 16px; }
-  label[for=draw-message] { display: block; margin-bottom: 8px; font-weight: 600; }
+  .drawing-link {
+    padding: 0 8px;
+    min-height: 34px;
+    border: none;
+    background: transparent;
+    color: var(--ink-700);
+    font: inherit;
+    cursor: pointer;
+  }
+  .drawing-link:hover { color: var(--accent-strong); text-decoration: underline; }
+  .drawing-link:disabled { opacity: .55; cursor: default; }
+  header .drawing-link { font-size: 13px; }
+  .drawing-history > .drawing-link { color: var(--accent-strong); }
   textarea { display: block; padding: 8px 10px; border-radius: 12px; background: var(--canvas); border: 1px solid var(--line-strong); width: 100%; resize: vertical; font-size: 16px; }
   .drawing-history > .button { margin-bottom: 6px; }
   .button { white-space: normal; }
@@ -49,7 +61,7 @@ dialog.drawing-chat {
   @media (width < 900px) {
     position: fixed;
     inset: 0;
-    .button { min-height: 44px; }
+    .drawing-link, .button { min-height: 44px; }
   }
   @media (width < 900px) and (width >= 680px) and (height < 540px) {
     .drawing-body { flex-direction: row; }
@@ -57,6 +69,6 @@ dialog.drawing-chat {
   }
   @media (width < 360px) {
     header, .drawing-compose { padding: 8px; }
-    header .button { padding-inline: 8px; }
+    header .drawing-link { padding-inline: 4px; }
   }
 }
