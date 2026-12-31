@@ -618,6 +618,7 @@ describe('the deployed file size bound in DescribeSheet', () => {
         .flatMap(([type, props]) => (type === 'input' ? [props as FileInput] : []))
         .find((props) => props.id === 'describe-deployed-file')
       if (!input?.onChange) throw new Error('Missing input describe-deployed-file')
+      expect(input).toMatchObject({ type: 'file', hidden: true })
       const target = { value: file.name, files: [file] }
       input.onChange({ target })
       expect(target.value).toBe('')
@@ -645,7 +646,6 @@ describe('the deployed file size bound in DescribeSheet', () => {
       const html = view.draw()
       expect(html).toContain('Chosen: web.yml (change…)')
       expect(html).toContain('value="web"')
-      expect(html).toMatch(/<input[^>]*id="describe-deployed-file"[^>]*hidden=""/)
       expect(html).not.toContain('is larger than 5 MiB.')
     }, { interval: 5 })
   })

@@ -269,7 +269,7 @@ describe('the sheet for importing a system', () => {
     expect(view.find('button', { children: 'Draw it' }).disabled).toBe(true)
   })
 
-  it('keeps a name typed during a read and clears the file if the next read fails', async () => {
+  it('keeps a name typed during a read and clears the selection when the next file is unreadable', async () => {
     const view = sheet()
     view.press('Deployed file')
     view.choose('import-deployed-file', fileOf(COMPOSE, 'web.yml'))
