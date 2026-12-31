@@ -9,6 +9,7 @@ export type PersonCheck = {
     into: HTMLElement,
     options: {
       action?: string
+      size?: 'compact'
       sitekey: string
       theme: 'light' | 'dark'
       /** Given the proof when there is one. */

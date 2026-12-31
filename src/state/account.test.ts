@@ -49,6 +49,7 @@ async function visit(saved: User | null = null, signsIn = user) {
   vi.doMock('firebase/auth', () => ({
     getAuth: () => auth,
     GoogleAuthProvider: class {
+      setCustomParameters = vi.fn()
       static credentialFromResult = () => ({ idToken: 'google' })
     },
     GithubAuthProvider: class {

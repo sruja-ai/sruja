@@ -4,7 +4,7 @@ const kinds = ['user', 'client', 'softwareSystem', 'service', 'apiGateway', 'loa
 const interactions = ['call', 'sends', 'takes', 'reads', 'writes', 'read-write', 'stream', 'uses', 'depends', 'implements', 'unspecified']
 const words = (maxLength: number) => ({ type: 'string', pattern: '\\S', maxLength })
 const id = { type: 'string', pattern: '^[A-Za-z][A-Za-z0-9_-]{0,63}$' }
-const object = (properties: Record<string, unknown>, required: string[]) => ({ type: 'object', properties, required, additionalProperties: false })
+const object = <T extends Record<string, unknown>>(properties: T, required: string[]) => ({ type: 'object', properties, required, additionalProperties: false })
 const reference = { ...words(512), pattern: '^https://', description: 'Existing HTTPS reference only. No credentials, query parameters or private access links. Never invent a URL.' }
 const source = { ...words(200), description: 'Sanitized code location or diagram reference. Omit for proposed ideas.' }
 export type DraftCheck = {
@@ -46,6 +46,23 @@ export type HostedDraft = {
   checks?: DraftCheck[]
   blocks: { id: string; type: string; name: string; source?: string; docsUrl?: string; schemaUrl?: string }[]
   connections: { from: string; to: string; label?: string; interaction?: string; source?: string }[]
+}
+
+export function matchingBlocks({ blocks, connections }: Omit<HostedDraft, 'title'>, { blockType, incoming, outgoing }: DraftCheck) {
+  return blocks.filter(block => block.type === blockType
+    && (!incoming || connections.some(edge => edge.to === block.id && (edge.interaction ?? 'unspecified') === incoming))
+    && (!outgoing || connections.some(edge => edge.from === block.id && (edge.interaction ?? 'unspecified') === outgoing)))
+}
+
+// Do not seed a new review with unrelated or repeated questions.
+export function relevantChecks(draft: Omit<HostedDraft, 'title'>): DraftCheck[] {
+  const seen = new Set<string>()
+  return (draft.checks ?? []).filter(check => {
+    const key = check.question.trim().toLowerCase()
+    if (seen.has(key) || !matchingBlocks(draft, check).length) return false
+    seen.add(key)
+    return true
+  })
 }
 
 function fields(value: unknown, keys: string[]): value is Record<string, unknown> {

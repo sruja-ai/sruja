@@ -1,4 +1,5 @@
-import type { DraftCheck } from '../io/hostedDraft.ts'
+import { relevantChecks, type DraftCheck } from '../io/hostedDraft.ts'
+export { matchingBlocks, relevantChecks } from '../io/hostedDraft.ts'
 import type { Policy } from '../rules/policyFormat.ts'
 import { AI_DRAFT_SOURCE } from './evidence.ts'
 import { withCall } from './connections.ts'
@@ -50,23 +51,6 @@ function arrange(model: Model, top: number) {
       model.layout[id] = { x, y, ...DEFAULT_SIZE }
     }
   }
-}
-
-export function matchingBlocks({ blocks, connections }: Draft, { blockType, incoming, outgoing }: DraftCheck) {
-  return blocks.filter(block => block.type === blockType
-    && (!incoming || connections.some(edge => edge.to === block.id && (edge.interaction ?? 'unspecified') === incoming))
-    && (!outgoing || connections.some(edge => edge.from === block.id && (edge.interaction ?? 'unspecified') === outgoing)))
-}
-
-// Do not seed a new review with unrelated or repeated questions.
-export function relevantChecks(draft: Draft): DraftCheck[] {
-  const seen = new Set<string>()
-  return (draft.checks ?? []).filter(check => {
-    const key = check.question.trim().toLowerCase()
-    if (seen.has(key) || !matchingBlocks(draft, check).length) return false
-    seen.add(key)
-    return true
-  })
 }
 
 // Compile only the small set of graph filters exposed to the assistant. No arbitrary

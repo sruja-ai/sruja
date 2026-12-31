@@ -53,6 +53,7 @@ export function EmptyCanvas() {
   const flow = useReactFlow()
   const t = useT()
   const packs = useDiagram(state => state.packs)
+  const chatVisible = useUi(state => state.drawingChat === 'visible')
   const paletteOpen = useUi(state => state.paletteOpen)
   const offered = useUi(state => state.tips)
   const walkthroughIdle = useWalkthroughIdle()
@@ -104,6 +105,10 @@ export function EmptyCanvas() {
           <span className="canvas-empty__block canvas-empty__block--far" />
         </div>
         <h2 className="canvas-empty__title">{t('empty.title')}</h2>
+        {chatVisible ? <div className="canvas-empty__actions">
+          <button type="button" className="button" id="empty-add-block" onClick={addBlock} aria-haspopup="dialog">{t('empty.addBlock')}</button>
+          <a className="button" href="?check=1" target="_blank" rel="noopener">Check architecture ↗</a>
+        </div> : <>
         <p className="canvas-empty__text">{t('empty.text')}</p>
         {/* On the first screen, not behind the disclosure: someone with a system of their own should not have to look for the way in.
             The one filled button starts a drawing, as the words above it say; the sample is one quiet route beside it. */}
@@ -117,6 +122,8 @@ export function EmptyCanvas() {
           <button type="button" id="empty-import" className="button" onClick={() => { declineWalkthrough(); useUi.getState().setImporting(true) }} aria-haspopup="dialog">
             {t('empty.importExisting')}
           </button>
+          {import.meta.env.MODE !== 'standalone' && <button type="button" className="button" onClick={() => useUi.setState({ drawingChat: 'visible' })}>Drawing chat</button>}
+          <a className="button" href="?check=1" target="_blank" rel="noopener">Check architecture ↗</a>
         </div>
         {/* The offer of a first review stands here, once: guided while it may be taken, and beside it the same sample unguided.
             The bar above the canvas carries the offer only over a sample, when asked for from More, or when the sample could not
@@ -180,6 +187,7 @@ export function EmptyCanvas() {
             ))}
           </div>
         </details>
+        </>}
       </div>
     </div>
   )

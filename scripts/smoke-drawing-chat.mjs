@@ -1,0 +1,253 @@
+// VITE_SHARE_SERVICE=https://mock.invalid npm run dev -- --port 5370
+// No external service calls. Turnstile and both drawing responses are simulated.
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+
+const origin = 'http://localhost:5370'
+const draft = {
+  title: 'Payments', proposal: 'Store an order before charging.',
+  blocks: [{ id: 'api', name: 'Orders', type: 'service' }, { id: 'db', name: 'Postgres', type: 'database' }],
+  connections: [{ from: 'api', to: 'db', interaction: 'writes' }],
+  questions: ['How should we handle retries?'],
+}
+const revision = {
+  ...draft, title: 'Queued payments',
+  blocks: [...draft.blocks, { id: 'jobs', name: 'Payment queue', type: 'queue' }],
+  connections: [...draft.connections, { from: 'api', to: 'jobs', interaction: 'sends' }],
+}
+const browser = await chromium.launch()
+try {
+  for (const [width, height] of [[1360, 860], [390, 844], [320, 568], [844, 390], [900, 700], [1024, 768], [1600, 900]]) {
+    const page = await browser.newPage({ viewport: { width, height }, isMobile: width < 900, hasTouch: width < 900 })
+    page.setDefaultTimeout(10000)
+    let offline = false
+    const calls = []
+    const errors = []
+    page.on('pageerror', error => errors.push(error.message))
+    await page.route('**/*', async route => {
+      const request = route.request()
+      if (new URL(request.url()).origin === origin) return route.continue()
+      if (request.url() !== 'https://mock.invalid/assistant/draw') return route.abort()
+      const headers = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'Content-Type' }
+      if (request.method() === 'OPTIONS') return route.fulfill({ headers })
+      if (offline && request.method() === 'GET') return route.fulfill({ headers, status: 503 })
+      if (request.method() === 'GET') return route.fulfill({ headers, json: {
+        mode: 'temporary', enabled: true, turnstile: 'site',
+      } })
+      calls.push(request.postDataJSON())
+      if (calls.length === 3) return route.fulfill({ headers, status: 422 })
+      if (calls.length > 3) return route.fulfill({ headers, status: 429 })
+      return route.fulfill({ headers, json: { answer: JSON.stringify(calls.length === 1 ? draft : revision) } })
+    })
+    await page.addInitScript(() => {
+      window.turnstile = {
+        render(_, options) {
+          if (options.action === 'drawing') {
+            window.expireProof = options['expired-callback']
+            options.callback('test-proof')
+          }
+          return 'widget'
+        },
+        remove() {},
+      }
+    })
+    const panel = page.getByRole('dialog', { name: 'Drawing chat' })
+    const click = name => panel.getByRole('button', { name, exact: true }).click()
+    // Playwright clicks scroll automatically, so check discoverability first.
+    const visibleAction = async name => {
+      const button = panel.getByRole('button', { name, exact: true })
+      await button.waitFor()
+      await page.waitForFunction(el => {
+        const rect = el.getBoundingClientRect()
+        return [rect.top + 1, rect.bottom - 1].every(y => el.contains(document.elementFromPoint(rect.x + rect.width / 2, y)))
+      }, await button.elementHandle())
+    }
+    const heading = name => panel.getByRole('heading', { name, exact: true })
+    await page.goto(origin + '/?draw=1')
+    await panel.locator('#draw-message').waitFor()
+    if (width >= 900) {
+      const right = await panel.boundingBox()
+      const canvas = await page.locator('.app__canvas').boundingBox()
+      assert(canvas.width > 0 && canvas.x + canvas.width <= right.x + 1)
+    }
+    const logo = panel.locator('header img')
+    await logo.evaluate(img => img.decode())
+    const logoTop = (await logo.boundingBox()).y
+    assert(logoTop >= 0 && logoTop < height - 24)
+    await visibleAction('Verify you’re human')
+    await click('Verify you’re human')
+    assert(await panel.getByRole('button', { name: 'Send message' }).isDisabled())
+    await click('Cancel')
+    assert.doesNotMatch(await panel.innerText(), /openai|cloudflare|gpt/i)
+    await click('Preview a sample')
+    await heading('Order receipts').waitFor()
+    const path = panel.locator('.draft-frame')
+    assert.equal(await path.evaluate(el => el.scrollHeight <= el.clientHeight + 1), true)
+    await panel.locator('.drawing-history').evaluate(el => { el.scrollTop = el.scrollHeight })
+    assert.equal((await logo.boundingBox()).y, logoTop)
+    await click('Hide sample')
+    assert.equal(calls.length, 0)
+    await click('Try a store prompt')
+    assert.equal(await panel.getByText('Try a store prompt').count(), 0)
+    await click('Verify you’re human')
+    await visibleAction('Send message')
+    await page.evaluate(() => window.expireProof())
+    await panel.locator('button:disabled', { hasText: 'Send message' }).waitFor()
+    await click('Cancel')
+    await click('Verify you’re human')
+    assert.equal(calls.length, 0)
+    await click('Send message')
+    await heading('Payments').waitFor()
+    await visibleAction('Open in Sruja')
+    assert(!calls[0].previous)
+    if (width === 1360 || width === 390) {
+      await page.reload()
+      await heading('Payments').waitFor()
+      await visibleAction('Verify you’re human')
+      assert.equal(calls.length, 1)
+      assert(!await page.evaluate(() => JSON.stringify(sessionStorage).includes('test-proof')))
+    }
+    await click('Minimize')
+    if (width === 390) await page.reload()
+    await page.click('#drawing-toggle')
+    await heading('Payments').waitFor()
+    await page.fill('#draw-message', 'Add a queue')
+    await click('Verify you’re human')
+    await click('Send message')
+    await heading('Queued payments').waitFor()
+    assert.deepEqual(calls[1].previous.blocks, draft.blocks)
+    assert.deepEqual(calls[1].previous.questions, draft.questions)
+    await page.fill('#draw-message', 'Write a novel')
+    await click('Verify you’re human')
+    await click('Send message')
+    await panel.getByRole('alert').filter({ hasText: 'only draw or revise' }).waitFor()
+    assert(await heading('Queued payments').isVisible())
+    await page.fill('#draw-message', 'Add a cache')
+    await click('Verify you’re human')
+    await click('Send message')
+    await panel.getByRole('alert').filter({ hasText: 'limit' }).waitFor()
+    assert(await heading('Queued payments').isVisible())
+    await click('Undo last turn')
+    await heading('Payments').waitFor()
+    if (width === 1360) await page.reload()
+    await click('Redo')
+    await heading('Queued payments').waitFor()
+    await click('Undo last turn')
+    await heading('Payments').waitFor()
+    assert.equal(calls.length, 4)
+    await click('Open in Sruja')
+    await page.waitForFunction(() => JSON.parse(localStorage.sruja || 'null')?.diagrams.some(d => d.name === 'Payments'))
+    await panel.waitFor({ state: 'hidden' })
+    if (width === 390 || width === 1360) {
+      offline = true
+      if (width === 390) await page.goto(origin + '/?draw=1')
+      else await page.click('#drawing-toggle')
+      await visibleAction('Send message')
+      const box = panel.getByRole('textbox')
+      await box.fill('Draw a store with a payments API')
+      assert(await panel.getByRole('button', { name: 'Send message' }).isDisabled())
+      await click('Minimize')
+      await page.click('#drawing-toggle')
+      assert.equal(await box.inputValue(), 'Draw a store with a payments API')
+      assert.equal(await panel.getByRole('img').count(), 0)
+      assert.equal(calls.length, 4)
+    }
+    assert.deepEqual(errors, [])
+    await page.close()
+  }
+  for (const width of [390, 1360]) {
+    const page = await browser.newPage({ viewport: { width, height: 840 }, isMobile: width < 900, hasTouch: width < 900 })
+    page.setDefaultTimeout(9000)
+    const posts = []
+    const unexpected = []
+    await page.route('**/*', async route => {
+      const request = route.request()
+      const url = new URL(request.url())
+      if (url.origin === origin) return route.continue()
+      if (url.hostname === 'challenges.cloudflare.com') unexpected.push('challenge')
+      if (url.href !== 'https://mock.invalid/assistant/draw') return route.abort()
+      const headers = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'Content-Type, Authorization' }
+      if (request.method() === 'OPTIONS') return route.fulfill({ headers })
+      if (request.headers().authorization !== 'Bearer test-session') unexpected.push('identity')
+      if (request.method() === 'GET') return route.fulfill({ headers, json: { mode: 'signed-in', enabled: true, limit: 100 } })
+      posts.push(request.postDataJSON())
+      return route.fulfill({ headers, json: { answer: JSON.stringify(draft) } })
+    })
+    await page.route('**/src/io/firebaseAuth.ts*', async route => {
+      const response = await route.fetch()
+      const body = await response.text() + `
+        const testMember = {uid:"user",email:null,hd:"sruja.ai"}
+        let current = sessionStorage.delayLogin ? null : testMember
+        const listeners = new Set()
+        window.finishLogin = () => {
+          current = testMember
+          delete sessionStorage.delayLogin
+          for (const hear of listeners) hear(current)
+        }
+        api = {available:true, current:()=>current, whenChanged:hear=>{
+          listeners.add(hear)
+          return ()=>listeners.delete(hear)
+        }, idToken:async()=>"test-session"}
+      `
+      await route.fulfill({ response, body })
+    })
+    await page.goto(origin + '/?draw=1')
+    const panel = page.getByRole('dialog', { name: 'Drawing chat' })
+    await panel.getByText('Up to 100 messages a day').waitFor()
+    assert.equal(await panel.getByText('Verify you’re human').count(), 0)
+    await panel.getByRole('textbox').fill('Draw a payment service')
+    if (width === 1360) await panel.getByRole('textbox').press('Control+Enter')
+    else await panel.getByRole('button', { name: 'Send message' }).tap()
+    await panel.getByRole('heading', { name: 'Payments' }).waitFor()
+    assert.deepEqual(posts, [{ message: 'Draw a payment service', approved: true }])
+    await panel.getByRole('textbox').fill('Add a worker')
+    if (width === 1360) await page.goto(origin + '/')
+    else await page.reload()
+    await panel.getByRole('heading', { name: 'Payments' }).waitFor()
+    assert.equal(await panel.getByRole('textbox').inputValue(), 'Add a worker')
+    assert.equal(posts.length, 1)
+    assert(!await page.evaluate(() => JSON.stringify(sessionStorage).includes('test-session')))
+    await page.evaluate(() => {
+      localStorage.setItem('sruja:auth:signed-in', '1')
+      sessionStorage.delayLogin = '1'
+    })
+    await page.reload()
+    await panel.getByText('Checking sign-in…').waitFor()
+    const end = panel.getByRole('button', { name: 'End chat' })
+    const locked = await end.isDisabled()
+    await page.evaluate(() => window.finishLogin())
+    const box = panel.getByRole('textbox')
+    await box.waitFor()
+    assert.equal(await box.inputValue(), 'Add a worker')
+    assert(await end.isEnabled())
+
+    // Hold the debounce so a slow CI machine also switches before the write.
+    const originalId = await page.evaluate(async () => {
+      const { useDiagrams } = await import('/src/state/diagrams.ts')
+      window.switchDiagram = id => useDiagrams.setState({ id })
+      const schedule = window.setTimeout.bind(window)
+      window.setTimeout = (fn, ms, ...args) => schedule(fn, ms === 180 ? 10000 : ms, ...args)
+      return useDiagrams.getState().id
+    })
+    await box.fill('Keep this edit')
+    await page.evaluate(() => window.switchDiagram('other'))
+    await panel.getByRole('textbox', { name: 'What should we draw?' }).waitFor()
+    assert.equal(await box.inputValue(), '')
+    await page.evaluate(id => window.switchDiagram(id), originalId)
+    await panel.getByRole('heading', { name: 'Payments' }).waitFor()
+    assert.deepEqual({ locked, message: await box.inputValue() }, { locked: true, message: 'Keep this edit' })
+    await box.fill('Clear this pending edit')
+    await panel.getByRole('button', { name: 'End chat' }).click()
+    await page.reload()
+    await page.locator('.topbar').waitFor()
+    assert.equal(await panel.count(), 0)
+    await page.goto(origin + '/?draw=1')
+    await panel.getByText('Up to 100 messages a day').waitFor()
+    assert.equal(await panel.getByRole('textbox').inputValue(), '')
+    assert.equal(await panel.getByRole('heading', { name: 'Payments' }).count(), 0)
+    assert.deepEqual(unexpected, [])
+    await page.close()
+  }
+} finally {
+  await browser.close()
+}

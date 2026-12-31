@@ -76,7 +76,7 @@ describe('the top bar', () => {
     const bar = barButtons(renderToStaticMarkup(<Toolbar />))
 
     expect(bar.length).toBeLessThanOrEqual(7)
-    expect(bar).toEqual(['Hide diagrams', 'Sruja — Library', 'Undo', 'Redo', 'Review panel', 'More'])
+    expect(bar).toEqual(['Hide diagrams', 'Sruja — Library', 'Undo', 'Redo', 'Review panel', 'Drawing chat', 'More'])
   })
 
   it('names the two sides of the drawing and the overview, and marks the one on show', () => {
@@ -143,10 +143,19 @@ describe('the top bar', () => {
   it('has no Present button when there is nothing to play', async () => {
     await useDiagram.getState().open(model())
 
-    expect(barButtons(renderToStaticMarkup(<Toolbar />))).toEqual(['Hide diagrams', 'Sruja — Library', 'Undo', 'Redo', 'Review panel', 'More'])
+    expect(barButtons(renderToStaticMarkup(<Toolbar />))).toEqual(['Hide diagrams', 'Sruja — Library', 'Undo', 'Redo', 'Review panel', 'Drawing chat', 'More'])
   })
 
   // The panel can start put away, in a window too narrow for both beside the canvas, so its button is the way to it.
+  it('keeps a minimized conversation reachable on a view-only phone', () => {
+    useUi.setState({ viewOnly: true, drawingChat: 'minimized' })
+    try {
+      expect(barButtons(renderToStaticMarkup(<Toolbar />))).toContain('Resume drawing chat')
+    } finally {
+      useUi.setState({ drawingChat: 'closed' })
+    }
+  })
+
   it('says with its button whether the review panel is on show', () => {
     const pressed = () => renderToStaticMarkup(<Toolbar />).match(/<button\b[^>]*aria-label="Review panel"[^>]*>/)?.[0].match(/aria-pressed="(\w+)"/)?.[1]
 
@@ -249,10 +258,10 @@ describe('the top bar', () => {
       expect(barButtons(html)).not.toContain('Share')
       expect(barButtons(html)).not.toContain('Present a scenario')
 
-      // Drawing in, the first row stays as it is, and a second adds the way here, where the diagram is kept, Undo and Redo.
+      // Editing adds drawing chat and a second row with the way here, where the diagram is kept, Undo and Redo.
       useUi.setState({ viewOnly: false })
       const [first, second] = renderToStaticMarkup(<Toolbar />).split('<div class="topbar__second">')
-      expect(barButtons(first!)).toEqual(['Hide diagrams', 'Library — Orders system example', 'System overview', 'Review panel', 'More'])
+      expect(barButtons(first!)).toEqual(['Hide diagrams', 'Library — Orders system example', 'System overview', 'Review panel', 'Drawing chat', 'More'])
       expect(second).toContain('aria-label="The way here"')
       expect(second).toContain('>Browser only</span>')
       expect(barButtons(second!)).toEqual(expect.arrayContaining(['Undo', 'Redo']))

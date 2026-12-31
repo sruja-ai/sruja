@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs'
-import { dirname, relative, resolve } from 'node:path'
+import { dirname, matchesGlob, relative, resolve } from 'node:path'
 import { expect, it } from 'vitest'
 
 const ROOT = resolve(import.meta.dirname, '../..')
@@ -53,4 +53,19 @@ it('pins every remote workflow action to a full commit with a release comment', 
       expect(ref, `${file}: ${line}`).toMatch(/^\S+@[a-f0-9]{40}\s+# v\d+(?:\.\d+)*$/)
     }
   }
+})
+
+it('includes bundled skills after excluding documentation from share deploys', () => {
+  const workflow = read('.github/workflows/deploy-share.yml')
+  const paths = [...workflow.matchAll(/^ {6}- '(!?server\/.+)'$/gm)].map(([, path]) => path!)
+  function triggers(file: string) {
+    let included = false
+    for (const path of paths) {
+      if (matchesGlob(file, path.replace(/^!/, ''))) included = !path.startsWith('!')
+    }
+    return included
+  }
+  expect(triggers('server/src/skills/sruja-drawing/SKILL.md')).toBe(true)
+  expect(triggers('server/README.md')).toBe(false)
+  expect(triggers('server/src/assistant.test.ts')).toBe(false)
 })
