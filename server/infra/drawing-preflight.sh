@@ -342,45 +342,69 @@ if not enabled:
     print('WARN|monitoring_alerts|no enabled alert policies found')
     sys.exit(0)
 
-def condition_queries(policy):
-    parts = []
+def supported_conditions(policy):
+    """Yield (query_text, supported_bool) per condition. Never concatenate across conditions."""
     for cond in policy.get('conditions', []) or []:
-        for section, field in (
-            ('conditionThreshold', 'filter'),
-            ('conditionMatchedLog', 'filter'),
-            ('conditionAbsent', 'filter'),
-            ('conditionMonitoringQueryLanguage', 'query'),
-            ('conditionPrometheusQueryLanguage', 'query'),
-        ):
-            val = (cond.get(section) or {}).get(field)
+        if not isinstance(cond, dict):
+            continue
+        matched = False
+        for section in ('conditionThreshold', 'conditionMatchedLog'):
+            val = (cond.get(section) or {}).get('filter')
             if isinstance(val, str) and val.strip():
-                parts.append(val)
-    return '\n'.join(parts)
+                matched = True
+                yield val.strip(), True
+        if not matched:
+            for section, field in (
+                ('conditionAbsent', 'filter'),
+                ('conditionMonitoringQueryLanguage', 'query'),
+                ('conditionPrometheusQueryLanguage', 'query'),
+            ):
+                val = (cond.get(section) or {}).get(field)
+                if isinstance(val, str) and val.strip():
+                    yield val.strip(), False
 
-svc_pattern = re.compile(rf'(?:["\s=:]|^){re.escape(service)}(?:["\s]|$)')
+# Only accept flat conjunctive filter strings with no negation, disjunction, grouping or regex ops.
+ambiguous_syntax = re.compile(r'\b(?:OR|NOT)\b|\|\||!=|=~|!~|[()|;\n]|(?:^|\s)-[A-Za-z_(]', re.I)
+svc_any = re.compile(r'resource\.labels?\.service_name\b')
+svc_eq = re.compile(r'resource\.labels?\.service_name\s*=\s*"([^"]*)"')
+
+def exact_service_match(query, service):
+    if ambiguous_syntax.search(query):
+        return False
+    total = len(svc_any.findall(query))
+    matches = svc_eq.findall(query)
+    return total > 0 and total == len(matches) and all(v == service for v in matches)
+
 categories = [
-    ('errors', re.compile(r'5xx|5\d\d|error|fault', re.I)),
-    ('rate_limits', re.compile(r'429|rate[_ -]?limit|quota', re.I)),
-    ('drawing_upstream', re.compile(r'drawing upstream', re.I)),
+    ('errors', re.compile(r'(?:metric\.labels\.response_code_class\s*=\s*"5xx"|metric\.labels\.response_code\s*=\s*"5\d\d"|severity\s*(?:>=|=)\s*"(?:ERROR|CRITICAL|ALERT|EMERGENCY)")')),
+    ('rate_limits', re.compile(r'metric\.labels\.response_code\s*=\s*"429"')),
+    ('drawing_upstream', re.compile(r'textPayload\s*[:=]\s*"drawing upstream"')),
 ]
 
 lines = []
 for name, sig in categories:
     has_scoped_with_channel = False
     has_scoped_without_channel = False
+    has_unverified_query = False
     for p in enabled:
-        query = condition_queries(p)
-        if not query or not svc_pattern.search(query) or not sig.search(query):
-            continue
         channels = [c for c in (p.get('notificationChannels') or []) if isinstance(c, str) and c.strip()]
-        if channels:
-            has_scoped_with_channel = True
-        else:
-            has_scoped_without_channel = True
+        for query, is_supported in supported_conditions(p):
+            if not is_supported or ambiguous_syntax.search(query):
+                if service in query or sig.search(query):
+                    has_unverified_query = True
+                continue
+            if not exact_service_match(query, service) or not sig.search(query):
+                continue
+            if channels:
+                has_scoped_with_channel = True
+            else:
+                has_scoped_without_channel = True
     if has_scoped_with_channel:
-        lines.append(f'PASS|monitoring_alerts.{name}|enabled service-scoped policy with notification channel found')
+        lines.append(f'PASS|monitoring_alerts.{name}|enabled simple service-scoped condition with notification channel found')
     elif has_scoped_without_channel:
         lines.append(f'WARN|monitoring_alerts.{name}|enabled service-scoped policy found but missing notification channels')
+    elif has_unverified_query:
+        lines.append(f'WARN|monitoring_alerts.{name}|only ambiguous, negated or unsupported query syntax matched; verify manually')
     else:
         lines.append(f'WARN|monitoring_alerts.{name}|no enabled service-scoped policy with notification channel matched')
 

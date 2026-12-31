@@ -166,6 +166,93 @@ echo '[]' > "$sandbox/alerts.json"
 out="$(run_expect_code 'empty alerts' 2 'WARN monitoring_alerts: no enabled alert policies found')"
 [[ "$out" != *"PASS monitoring_alerts"* ]]
 
+# 4a. Regression: negated service_name!= must NOT pass monitoring.
+cat > "$sandbox/alerts.json" <<'JSON'
+[
+  {
+    "name": "projects/secret-project-123/alertPolicies/11",
+    "enabled": true,
+    "notificationChannels": ["projects/secret-project-123/notificationChannels/1"],
+    "conditions": [{"conditionThreshold": {"filter": "resource.type=\"cloud_run_revision\" resource.labels.service_name!=\"sruja-share\" metric.type=\"run.googleapis.com/request_count\" metric.labels.response_code_class=\"5xx\""}}]
+  },
+  {
+    "name": "projects/secret-project-123/alertPolicies/12",
+    "enabled": true,
+    "notificationChannels": ["projects/secret-project-123/notificationChannels/1"],
+    "conditions": [{"conditionThreshold": {"filter": "resource.type=\"cloud_run_revision\" resource.labels.service_name!=\"sruja-share\" metric.type=\"run.googleapis.com/request_count\" metric.labels.response_code=\"429\""}}]
+  },
+  {
+    "name": "projects/secret-project-123/alertPolicies/13",
+    "enabled": true,
+    "notificationChannels": ["projects/secret-project-123/notificationChannels/1"],
+    "conditions": [{"conditionMatchedLog": {"filter": "resource.type=\"cloud_run_revision\" resource.labels.service_name!=\"sruja-share\" textPayload:\"drawing upstream\""}}]
+  }
+]
+JSON
+out="$(run_expect_code 'negated service_name' 2 'WARN monitoring_alerts\.errors:')"
+[[ "$out" != *"PASS monitoring_alerts"* ]]
+[[ "$out" == *"WARN monitoring_alerts.rate_limits:"* ]]
+[[ "$out" == *"WARN monitoring_alerts.drawing_upstream:"* ]]
+
+# 4b. Regression: split conditions in one policy (service on one, 5xx on another) must NOT pass errors.
+cat > "$sandbox/alerts.json" <<'JSON'
+[
+  {
+    "name": "projects/secret-project-123/alertPolicies/14",
+    "enabled": true,
+    "notificationChannels": ["projects/secret-project-123/notificationChannels/1"],
+    "conditions": [
+      {"conditionThreshold": {"filter": "resource.type=\"cloud_run_revision\" resource.labels.service_name=\"sruja-share\" metric.type=\"run.googleapis.com/container/cpu/utilizations\""}},
+      {"conditionThreshold": {"filter": "resource.type=\"cloud_run_revision\" resource.labels.service_name=\"other-service\" metric.type=\"run.googleapis.com/request_count\" metric.labels.response_code_class=\"5xx\""}}
+    ]
+  },
+  {
+    "name": "projects/secret-project-123/alertPolicies/15",
+    "enabled": true,
+    "notificationChannels": ["projects/secret-project-123/notificationChannels/1"],
+    "conditions": [{"conditionThreshold": {"filter": "resource.type=\"cloud_run_revision\" resource.labels.service_name=\"sruja-share\" metric.type=\"run.googleapis.com/request_count\" metric.labels.response_code=\"429\""}}]
+  },
+  {
+    "name": "projects/secret-project-123/alertPolicies/16",
+    "enabled": true,
+    "notificationChannels": ["projects/secret-project-123/notificationChannels/1"],
+    "conditions": [{"conditionMatchedLog": {"filter": "resource.type=\"cloud_run_revision\" resource.labels.service_name=\"sruja-share\" textPayload:\"drawing upstream\""}}]
+  }
+]
+JSON
+out="$(run_expect_code 'split conditions across policy' 2 'WARN monitoring_alerts\.errors:')"
+[[ "$out" != *"PASS monitoring_alerts.errors"* ]]
+[[ "$out" == *"PASS monitoring_alerts.rate_limits:"* ]]
+[[ "$out" == *"PASS monitoring_alerts.drawing_upstream:"* ]]
+
+# 4c. Regression: ambiguous/negated syntax (OR, NOT, MQL) must be unverified (WARN), not PASS.
+cat > "$sandbox/alerts.json" <<'JSON'
+[
+  {
+    "name": "projects/secret-project-123/alertPolicies/17",
+    "enabled": true,
+    "notificationChannels": ["projects/secret-project-123/notificationChannels/1"],
+    "conditions": [{"conditionThreshold": {"filter": "resource.type=\"cloud_run_revision\" resource.labels.service_name=\"sruja-share\" OR metric.labels.response_code_class=\"5xx\""}}]
+  },
+  {
+    "name": "projects/secret-project-123/alertPolicies/18",
+    "enabled": true,
+    "notificationChannels": ["projects/secret-project-123/notificationChannels/1"],
+    "conditions": [{"conditionThreshold": {"filter": "resource.type=\"cloud_run_revision\" resource.labels.service_name=\"sruja-share\" NOT metric.labels.response_code=\"429\""}}]
+  },
+  {
+    "name": "projects/secret-project-123/alertPolicies/19",
+    "enabled": true,
+    "notificationChannels": ["projects/secret-project-123/notificationChannels/1"],
+    "conditions": [{"conditionMonitoringQueryLanguage": {"query": "fetch cloud_run_revision | filter resource.service_name == 'sruja-share' && 'drawing upstream'"}}]
+  }
+]
+JSON
+out="$(run_expect_code 'ambiguous and unsupported queries' 2 'WARN monitoring_alerts\.errors:')"
+[[ "$out" != *"PASS monitoring_alerts"* ]]
+[[ "$out" == *"WARN monitoring_alerts.rate_limits:"* ]]
+[[ "$out" == *"WARN monitoring_alerts.drawing_upstream:"* ]]
+
 # 5. Regression: conditional runtime secretAccessor (expression "false") must NOT pass IAM.
 set_healthy_deps
 cat > "$sandbox/iam.json" <<'JSON'
