@@ -35,6 +35,23 @@ const loadEdgeCurves = () => import('../edgeCurves.ts').then((mod) => (edgeCurve
  * to the review, as a block's is, and not a way to select the connection.
  */
 
+/** Point just back from the arrowhead along the final route segment, so the removal mark clears the arrowhead. */
+function removedMarkAt(points: readonly { x: number; y: number }[]): { x: number; y: number } | null {
+  if (points.length < 2) return null
+  const last = points.at(-1)!
+  for (let i = points.length - 2; i >= 0; i--) {
+    const prev = points[i]!
+    const dx = last.x - prev.x
+    const dy = last.y - prev.y
+    const length = Math.hypot(dx, dy)
+    if (length > 0) {
+      const back = Math.min(22, length / 2)
+      return { x: last.x - (dx / length) * back, y: last.y - (dy / length) * back }
+    }
+  }
+  return null
+}
+
 /** How wide a connection is to the pointer, in pixels on screen. */
 const PICK_PIXELS = 14
 
@@ -88,6 +105,7 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
     if (!ui.panelOpen) ui.togglePanel()
   }
   const { d, label, lines, whole, badge } = data.route
+  const removedMark = data.preview === 'removed' ? removedMarkAt(data.route.points) : null
   const questions = data.questions
   // The questions of the badge are listed beside it while the pointer rests on it or the keys hold it.
   // Ignore touch pointerenter so tapping a badge on Safari/iOS goes straight to Review without a stuck hover card.
@@ -159,11 +177,18 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
       <g className={data.preview ? `edge--preview-${data.preview}` : undefined} mask={cut === null ? undefined : `url(#${cut})`}>
         {data.difference && <path className={`link__difference is-${data.difference}`} d={d} />}
         {selected && <path className="link__halo" d={d} />}
-        <BaseEdge id={id} path={d} markerStart={markerStart} markerEnd={markerEnd} className={['link', `link--${data.call}`, flashing ? 'is-flash' : null].filter(Boolean).join(' ')} />
+        <BaseEdge id={id} path={d} markerStart={markerStart} markerEnd={markerEnd} interactionWidth={data.preview ? 0 : undefined} className={['link', `link--${data.call}`, flashing ? 'is-flash' : null].filter(Boolean).join(' ')} />
         {/* A wide, invisible line over the path, so a pointer can pick the connection without landing exactly on a hairline. */}
-        <path className="link__hit" d={d} style={{ strokeWidth: pickWidth }} onDoubleClick={startRename} />
+        {!data.preview && <path className="link__hit" d={d} style={{ strokeWidth: pickWidth }} onDoubleClick={startRename} />}
         {data.going && <TravelDot key={data.playKey} going={data.going} d={d} />}
       </g>
+      {removedMark && (
+        <g className="edge__removed-mark" transform={`translate(${removedMark.x} ${removedMark.y})`} aria-hidden="true">
+          <circle className="edge__removed-mark-bg" r="7" />
+          <line x1="-4.5" y1="-4.5" x2="4.5" y2="4.5" />
+          <line x1="-4.5" y1="4.5" x2="4.5" y2="-4.5" />
+        </g>
+      )}
       {/* Controls sit under the label so transparent segment hit strokes never intercept label dragging. */}
       {selected && canEdit && !renaming && (
         <Suspense fallback={null}>

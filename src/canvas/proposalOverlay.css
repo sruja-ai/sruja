@@ -10,7 +10,9 @@
 /* A ghost takes no pointer, on the node itself (withPreviewFlow.ts says so there, whatever it draws inside) and on
    what it draws: it cannot be picked up, and a drag that begins on it moves the view. */
 .react-flow__node.block--preview-added,
-.block--preview-added {
+.react-flow__node.block--preview-added *,
+.block--preview-added,
+.block--preview-added * {
   pointer-events: none;
 }
 
@@ -71,8 +73,25 @@
 /* ---------- Connections ---------- */
 
 /* A ghost connection takes no pointer either: the canvas library's own picking line as much as the wide one drawn here. */
-.react-flow__edge:has(.edge--preview-added) {
+.react-flow__edge:has(.edge--preview-added),
+.react-flow__edge:has(.edge--preview-added) *,
+.edge--preview-added,
+.edge--preview-added * {
   pointer-events: none;
+}
+
+.edge__removed-mark {
+  pointer-events: none;
+}
+
+.edge__removed-mark-bg {
+  fill: var(--panel);
+}
+
+.edge__removed-mark line {
+  stroke: var(--high);
+  stroke-width: 2;
+  stroke-linecap: round;
 }
 
 /* A long dash, apart from the short one of an asynchronous call. */

@@ -12,7 +12,7 @@ import { CORNER, pieces } from './routeGeometry.ts'
 import { LINK_GAP, routesOf } from './routing.ts'
 import { previewDelta } from './previewDelta.ts'
 import type { PreviewDelta } from './previewDelta.ts'
-import { withPreviewFlow } from './previewFlow.ts'
+import { previewUnsupported, withPreviewFlow } from './previewFlow.ts'
 import { toFlowEdges, toFlowNodes } from './toFlow.ts'
 import type { LinkFlowEdge } from './toFlow.ts'
 
@@ -70,13 +70,17 @@ describe('the drawing with a previewed proposal', () => {
     retargetDelta = previewDelta(base, retargetChecked)
   })
 
-  it('ghost nodes cannot be dragged, selected or focused, and carry preview: added', () => {
-    const ghost = withPreviewFlow([], [], delta, checked, base, packs).nodes.find((candidate) => candidate.id === 'q-payments')
+  it('ghost nodes cannot be dragged, selected or focused, carry preview: added, and carry their ghost node and layout', () => {
+    const ghost = withPreviewFlow([], [], delta, checked, base, packs, NONE).nodes.find((candidate) => candidate.id === 'q-payments')
     expect(ghost).toBeDefined()
     expect(ghost?.draggable).toBe(false)
     expect(ghost?.selectable).toBe(false)
     expect(ghost?.focusable).toBe(false)
     expect(ghost?.data.preview).toBe('added')
+    expect(ghost?.type === 'block' && ghost.data.ghost).toEqual({
+      node: checked.nodes.find((candidate) => candidate.id === 'q-payments'),
+      layout: checked.layout['q-payments'],
+    })
     // The node itself takes no pointer, whatever is drawn inside it.
     expect(ghost?.style?.pointerEvents).toBe('none')
     expect(ghost?.style?.width).toBe(checked.layout['q-payments']?.w)
@@ -91,7 +95,7 @@ describe('the drawing with a previewed proposal', () => {
       { target: 'block', op: 'remove', id: 'svc-reporting' },
     ] })
     const real = drawnFrom(base)
-    const drawn = withPreviewFlow(real.nodes, real.edges, previewDelta(base, gone), gone, base, packs)
+    const drawn = withPreviewFlow(real.nodes, real.edges, previewDelta(base, gone), gone, base, packs, NONE)
 
     // The block and its connection are still on the canvas, by the same ids, and say they would go.
     const block = drawn.nodes.find((candidate) => candidate.id === 'svc-reporting')
@@ -107,26 +111,44 @@ describe('the drawing with a previewed proposal', () => {
   })
 
   it('a retargeted connection is drawn twice with distinct ids: the old route removed, the new route added', () => {
-    const edges = withPreviewFlow([], [], retargetDelta, retargetChecked, base, packs).edges
+    const edges = withPreviewFlow([], [], retargetDelta, retargetChecked, base, packs, NONE).edges
     expect(edges.map((edge) => [edge.id, carried(edge).preview])).toEqual([
       ['e-reporting-reads', 'removed'],
       ['e-reporting-reads::proposed', 'added'],
     ])
   })
 
-  it('a retargeted connection keeps its words and questions on the new route, which joins the new blocks beside the old one', () => {
+  it('a retargeted connection builds the clone from the checked edge rather than copying stale base data', () => {
     const real = drawnFrom(base)
     const existing = toFlowEdges(base, NONE, {}, routesOf(base, NONE, packs), [
       { ruleId: 'some-rule', packId: 'core', severity: 'warn', targetId: 'e-reporting-reads', question: 'Why?', why: 'Because.' },
     ]).find((edge) => edge.id === 'e-reporting-reads')!
-    expect(carried(existing).questions?.count).toBe(1)
-    const [old, proposed] = withPreviewFlow(real.nodes, [existing], retargetDelta, retargetChecked, base, packs).edges
+    const existingWithGoing: LinkFlowEdge = { ...existing, data: { ...carried(existing), going: 'call', playKey: 'step-1' } }
+    expect(carried(existingWithGoing).questions?.count).toBe(1)
+    const [old, proposed] = withPreviewFlow(real.nodes, [existingWithGoing], retargetDelta, retargetChecked, base, packs, NONE).edges
 
     // What was handed over is not touched: the marked old route is a connection of its own.
-    expect(carried(existing).preview).toBeUndefined()
+    expect(carried(existingWithGoing).preview).toBeUndefined()
     expect(old && carried(old).preview).toBe('removed')
     expect(proposed).toMatchObject({ source: 'q-payments', target: 'db-payments', selected: false, selectable: false, focusable: false, deletable: false, interactionWidth: 0 })
-    expect(proposed && carried(proposed)).toMatchObject({ label: carried(existing).label, call: carried(existing).call, line: carried(existing).line, questions: { count: 1 }, preview: 'added' })
+    expect(proposed && carried(proposed)).toMatchObject({ label: carried(existing).label, call: carried(existing).call, line: carried(existing).line, questions: null, preview: 'added' })
+    expect(proposed && carried(proposed).going).toBeUndefined()
+    expect(proposed && carried(proposed).playKey).toBeUndefined()
+
+    // A changed interaction on the retargeted edge is reflected in the clone's call/label.
+    const changedChecked: Model = {
+      ...retargetChecked,
+      edges: retargetChecked.edges.map((candidate) => (
+        candidate.id === 'e-reporting-reads'
+          ? { ...candidate, label: undefined, props: { ...candidate.props, interaction: 'sends' } }
+          : candidate
+      )),
+    }
+    const changedDelta = previewDelta(base, changedChecked)
+    const [, changedProposed] = withPreviewFlow(real.nodes, [existingWithGoing], changedDelta, changedChecked, base, packs, NONE).edges
+    expect(changedProposed && carried(changedProposed).call).toBe('async')
+    expect(changedProposed && carried(changedProposed).label).not.toBe(carried(existing).label)
+    expect(changedProposed && carried(changedProposed).questions).toBeNull()
 
     // The old route leaves Reporting by its right side and the new one the queue by its top; both arrive at the
     // database, the old one at its left side and the new one, under it, at its bottom.
@@ -151,7 +173,7 @@ describe('the drawing with a previewed proposal', () => {
     const draft: Model = { ...diagram, nodes: [...diagram.nodes, node('c', 'service')], edges: [...diagram.edges, edge('a', 'c', {}, 'e-ac')], layout: { ...diagram.layout, c: { x: 400, y: 100, w: 200, h: 64 } } }
     const shared: PreviewDelta = { addedNodes: ['c'], removedNodes: [], addedEdges: ['e-ac'], removedEdges: [], retargeted: [] }
     const real = drawnFrom(diagram)
-    const drawn = withPreviewFlow(real.nodes, real.edges, shared, draft, diagram, packs)
+    const drawn = withPreviewFlow(real.nodes, real.edges, shared, draft, diagram, packs, NONE)
     const byId = (id: string) => drawn.edges.find((edge) => edge.id === id)!
 
     // Every ghost has a line of two points or more.
@@ -176,7 +198,7 @@ describe('the drawing with a previewed proposal', () => {
 
   it('in the shipped example the queue stands on clear ground, so no real connection moves for the ghosts', () => {
     const real = drawnFrom(base)
-    const drawn = withPreviewFlow(real.nodes, real.edges, delta, checked, base, packs)
+    const drawn = withPreviewFlow(real.nodes, real.edges, delta, checked, base, packs, NONE)
     const ghosts = drawn.edges.filter((edge) => carried(edge).preview === 'added')
     expect(ghosts.map((edge) => edge.id)).toEqual(['e-publish', 'e-consume'])
     for (const ghost of ghosts) expect(line(ghost).length).toBeGreaterThanOrEqual(2)
@@ -193,24 +215,61 @@ describe('the drawing with a previewed proposal', () => {
     expect(line(reads)).toEqual(line(real.edges.find((edge) => edge.id === 'e-reporting-reads')!))
   })
 
-  it('a group or a note carries its mark as a class on the node, since its data holds nothing', () => {
+  it('marks removed groups and notes as classes, and treats added groups or notes as unsupported', () => {
     const diagram = model([node('zone', 'group', { kind: 'zone' }), node('n', NOTE_TYPE)], [])
     const real = drawnFrom(diagram)
     const gone: Model = { ...diagram, nodes: [], layout: {} }
-    const drawn = withPreviewFlow(real.nodes, real.edges, previewDelta(diagram, gone), gone, diagram, packs)
+    const drawn = withPreviewFlow(real.nodes, real.edges, previewDelta(diagram, gone), gone, diagram, packs, NONE)
     expect(drawn.nodes.map((node) => [node.id, node.className, node.data])).toEqual([
       ['zone', 'block--preview-removed', {}],
       ['n', 'block--preview-removed', {}],
     ])
-    // A ghost of either is marked the same way, and takes no pointer as a block's ghost does.
+    // An added group or note makes the preview unsupported, so withPreviewFlow returns inputs unchanged.
+    expect(previewUnsupported(delta, checked)).toBe(false)
     const team: Model = { ...diagram, nodes: [...diagram.nodes, node('team', 'group', { kind: 'team' })], layout: { ...diagram.layout, team: { x: 600, y: 0, w: 200, h: 64 } } }
-    const ghost = withPreviewFlow(real.nodes, real.edges, previewDelta(diagram, team), team, diagram, packs).nodes.find((node) => node.id === 'team')
-    expect(ghost).toMatchObject({ className: 'block--preview-added', draggable: false, selectable: false, focusable: false })
+    const teamDelta = previewDelta(diagram, team)
+    expect(previewUnsupported(teamDelta, team)).toBe(true)
+    const skipped = withPreviewFlow(real.nodes, real.edges, teamDelta, team, diagram, packs, NONE)
+    expect(skipped.nodes).toBe(real.nodes)
+    expect(skipped.edges).toBe(real.edges)
+    const addedNote: Model = { ...diagram, nodes: [...diagram.nodes, node('note-2', NOTE_TYPE)], layout: { ...diagram.layout, 'note-2': { x: 600, y: 120, w: 200, h: 64 } } }
+    expect(previewUnsupported(previewDelta(diagram, addedNote), addedNote)).toBe(true)
+  })
+
+  it('maps the selected set onto ghost render ids without making ghosts selectable', () => {
+    const real = drawnFrom(base)
+    const drawn = withPreviewFlow(real.nodes, real.edges, delta, checked, base, packs, new Set(['q-payments', 'e-publish']))
+    const ghostNode = drawn.nodes.find((candidate) => candidate.id === 'q-payments')
+    const ghostEdge = drawn.edges.find((candidate) => candidate.id === 'e-publish')
+    const otherGhostEdge = drawn.edges.find((candidate) => candidate.id === 'e-consume')
+    expect(ghostNode).toMatchObject({ selected: true, selectable: false })
+    expect(ghostEdge).toMatchObject({ selected: true, selectable: false })
+    expect(otherGhostEdge).toMatchObject({ selected: false, selectable: false })
+
+    const retargeted = withPreviewFlow(real.nodes, real.edges, retargetDelta, retargetChecked, base, packs, new Set(['e-reporting-reads::proposed']))
+    expect(retargeted.edges.find((candidate) => candidate.id === 'e-reporting-reads')).toMatchObject({ selected: false })
+    expect(retargeted.edges.find((candidate) => candidate.id === 'e-reporting-reads::proposed')).toMatchObject({ selected: true, selectable: false })
+  })
+
+  it('refreshes an existing edge when its label or badge rect changed even if its route points match', () => {
+    const real = drawnFrom(base)
+    const stale = real.edges.map((candidate) => {
+      if (candidate.id !== 'e-reporting-reads' || !candidate.data?.route) return candidate
+      return { ...candidate, data: { ...candidate.data, route: { ...candidate.data.route, label: { x: 0, y: 0, w: 10, h: 10 } } } }
+    })
+    const drawn = withPreviewFlow(real.nodes, stale, delta, checked, base, packs, NONE)
+    const updated = drawn.edges.find((candidate) => candidate.id === 'e-reporting-reads')!
+    const expected = real.edges.find((candidate) => candidate.id === 'e-reporting-reads')!
+    // Points stayed identical while the ghost queue pushed the label clear from y=203 to y=263.
+    expect(line(updated)).toEqual(line(expected))
+    expect(carried(updated).route?.label).not.toEqual({ x: 0, y: 0, w: 10, h: 10 })
+    expect(carried(updated).route?.label).not.toEqual(carried(expected).route?.label)
+    expect(carried(updated).route?.label?.y).toBe(263)
   })
 
   it('null delta returns the input arrays unchanged', () => {
     const real = drawnFrom(base)
-    expect(withPreviewFlow(real.nodes, real.edges, null, checked, base, packs).nodes).toBe(real.nodes)
-    expect(withPreviewFlow(real.nodes, real.edges, null, checked, base, packs).edges).toBe(real.edges)
+    expect(withPreviewFlow(real.nodes, real.edges, null, checked, base, packs, NONE).nodes).toBe(real.nodes)
+    expect(withPreviewFlow(real.nodes, real.edges, null, checked, base, packs, NONE).edges).toBe(real.edges)
   })
 })

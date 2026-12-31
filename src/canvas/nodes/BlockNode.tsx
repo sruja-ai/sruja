@@ -37,7 +37,9 @@ import { useHeightFollow } from './useHeightFollow.ts'
  * shows what is in the model.
  */
 export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
-  const node = useDiagram((state) => state.model.nodes.find((candidate) => candidate.id === id))
+  const storedNode = useDiagram((state) => state.model.nodes.find((candidate) => candidate.id === id))
+  const isGhost = storedNode === undefined && data.ghost !== undefined
+  const node = storedNode ?? data.ghost?.node
   const openId = useDiagrams((state) => state.id)
   // The store is asked only for pieces it holds; the About card is worked out beside the render, and
   // only when they move. A selector that computed it handed React a fresh object on every read, which
@@ -50,8 +52,10 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
   // How many comments were left beside this block, for the mark that says they are there.
   const comments = useDiagram((state) => (state.model.comments ?? []).filter((comment) => comment.target === id).length)
   const packs = useDiagram((state) => state.packs)
-  const width = useDiagram((state) => state.model.layout[id]?.w ?? DEFAULT_SIZE.w)
-  const height = useDiagram((state) => state.model.layout[id]?.h)
+  const storedWidth = useDiagram((state) => state.model.layout[id]?.w)
+  const storedHeight = useDiagram((state) => state.model.layout[id]?.h)
+  const width = storedNode ? (storedWidth ?? DEFAULT_SIZE.w) : (data.ghost?.layout.w ?? DEFAULT_SIZE.w)
+  const height = storedNode ? storedHeight : data.ghost?.layout.h
   const connection = useConnection()
   // Renaming is asked for from anywhere: a double-click here, or Enter with the block selected.
   const renaming = useUi((state) => state.renaming === id)
@@ -78,7 +82,8 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
     () => (measured: number) => blockHeight(lines, shape, node?.locked) + Math.max(0, measured - Math.max(wordsHeight(lines), wordsHeight({ name: lines.name, summary: shown.lines }))),
     [lines, shown, shape, node?.locked],
   )
-  const text = useHeightFollow<HTMLSpanElement>(id, lines, words, height, renaming)
+  // Keep stored height undefined for ghosts so useHeightFollow never settles a node not in the store.
+  const text = useHeightFollow<HTMLSpanElement>(id, lines, words, isGhost ? undefined : storedHeight, renaming)
 
   if (!node) return null
 
@@ -137,11 +142,11 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
       title={shown.text || undefined}
     >
       {shaped && <BlockOutline shape={shape} {...box} />}
-      <ResizeGesture id={id} visible={selected && !node.locked && !locked} minWidth={140} minHeight={52} />
+      <ResizeGesture id={id} visible={!isGhost && selected && !node.locked && !locked} minWidth={140} minHeight={52} />
 
       {/* The whole block accepts a link. It sits underneath everything else. */}
-      {acceptsLink && (
-        <Handle type="target" position={Position.Left} className={underPointer ? 'block__target connectingto' : 'block__target'} isConnectableStart={false} />
+      {(isGhost || acceptsLink) && (
+        <Handle type="target" position={Position.Left} className={!isGhost && underPointer ? 'block__target connectingto' : 'block__target'} isConnectable={isGhost ? false : undefined} isConnectableStart={false} />
       )}
 
       <span className="block__icon">
@@ -149,7 +154,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
       </span>
 
       <span className="block__text" ref={text}>
-        {renaming ? (
+        {!isGhost && renaming ? (
           <RenameBox id={id} name={node.name} label="Block name" />
         ) : (
           <span className="block__name">
@@ -172,8 +177,8 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
       </span>
 
       {/* The mark of another diagram this block opens hangs on the bottom edge, clear of the question count that keeps the top corner. It takes no room from the words. */}
-      {(node.opens !== undefined || hasInside || (node.views ?? []).length > 0) && <OpensMarker id={id} corner reaches={data.reaches} />}
-      {linkedSystem !== undefined && <LinkedSystemMark id={id} link={linkedSystem} />}
+      {!isGhost && (node.opens !== undefined || hasInside || (node.views ?? []).length > 0) && <OpensMarker id={id} corner reaches={data.reaches} />}
+      {!isGhost && linkedSystem !== undefined && <LinkedSystemMark id={id} link={linkedSystem} />}
       {node.locked && (
         <span className="block__lock" title="Locked. It stays put when blocks are moved; unlock it from its menu.">
           <Lock size={10} aria-hidden="true" />
@@ -194,7 +199,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
         </span>
       )}
       {/* The count of questions is a button: a press takes it to the review, and while the pointer rests on it or the keys hold it, its questions are listed beside it (QuestionTip.tsx). */}
-      {questions && (
+      {!isGhost && questions && (
         <button
           type="button"
           onDoubleClick={(event) => {
@@ -231,7 +236,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
           assumed
         </span>
       )}
-      {marked && fact.unknown && (
+      {!isGhost && marked && fact.unknown && (
         <button
           type="button"
           className="block__fact-unknown nodrag"
@@ -257,7 +262,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
 
       {/* Ownership and operational links shown on hover when set — the block's own, or what it
           inherits from its groups and the diagram (roadmap #166). */}
-      {(about.owner || aboutLinks(about).length > 0) && (
+      {!isGhost && (about.owner || aboutLinks(about).length > 0) && (
         <div className="block__about nodrag nopan" role="group" aria-label="About this block">
           {about.owner && <span className="block__about-owner">{about.owner}</span>}
           {aboutLinks(about).length > 0 && (
@@ -281,7 +286,11 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
         </div>
       )}
 
-      <ConnectDot id={id} />
+      {isGhost ? (
+        <Handle type="source" position={Position.Right} className="block__target" isConnectable={false} isConnectableEnd={false} />
+      ) : (
+        <ConnectDot id={id} />
+      )}
     </div>
   )
 }

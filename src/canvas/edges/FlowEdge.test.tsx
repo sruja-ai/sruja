@@ -208,3 +208,28 @@ describe('interactive edge controls', () => {
     useUi.setState({ viewOnly: false })
   })
 })
+
+describe('preview overlay edges', () => {
+  it('omits the wide link__hit path when data.preview is set and renders an inert removal mark for removed edges', () => {
+    const route: Route = {
+      d: 'M200 32L320 32',
+      points: [
+        { x: 200, y: 32 },
+        { x: 320, y: 32 },
+      ],
+      label: null,
+      lines: [],
+      whole: true,
+      badge: null,
+    }
+    const baseData: NonNullable<LinkFlowEdge['data']> = { call: 'sync', line: 'smooth', label: '', derived: true, route, questions: null }
+    const addedHtml = renderToStaticMarkup(<FlowEdge {...({ id: 'ab', data: { ...baseData, preview: 'added' }, selected: false } as unknown as EdgeProps<LinkFlowEdge>)} />)
+    expect(addedHtml).not.toContain('link__hit')
+    expect(addedHtml).not.toContain('edge__removed-mark')
+
+    const removedHtml = renderToStaticMarkup(<FlowEdge {...({ id: 'ab', data: { ...baseData, preview: 'removed' }, selected: false } as unknown as EdgeProps<LinkFlowEdge>)} />)
+    expect(removedHtml).not.toContain('link__hit')
+    expect(removedHtml).toContain('edge__removed-mark')
+    expect(removedHtml).toContain('translate(298 32)')
+  })
+})

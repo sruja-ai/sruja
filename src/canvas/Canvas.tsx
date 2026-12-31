@@ -112,7 +112,8 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const { cutAround, blockColours, comparisonShown, comparison, blockFocused, fadedAround, fadedConnection } = drawn
   // While a proposal is previewed, what it would add is drawn beside the drawing as ghosts, and the words on the
   // connections are gathered again, since a ghost may have moved a connection.
-  const preview = useMemo(() => (delta && checked ? withPreviewFlow(drawn.nodes, drawn.edges, delta, checked, model, packs) : null), [delta, checked, drawn.nodes, drawn.edges, model, packs])
+  const uiSelected = useUi((state) => state.selected)
+  const preview = useMemo(() => (delta && checked ? withPreviewFlow(drawn.nodes, drawn.edges, delta, checked, model, packs, new Set([...uiSelected.nodes, ...uiSelected.edges])) : null), [delta, checked, drawn.nodes, drawn.edges, model, packs, uiSelected])
   const nodes = preview?.nodes ?? drawn.nodes
   const edges = preview?.edges ?? drawn.edges
   const words = useMemo(() => (preview ? edges.flatMap((edge) => edge.data?.route?.label ?? []) : drawn.words), [preview, edges, drawn.words])

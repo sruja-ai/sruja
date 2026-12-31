@@ -1,3 +1,5 @@
+import { kindOf } from '../model/groups.ts'
+import type { Rect } from '../model/groups.ts'
 import type { Layout, Model, ModelEdge, ModelNode } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import type { PreviewDelta } from './previewDelta.ts'
@@ -21,9 +23,25 @@ const PROPOSED = '::proposed'
 /** A ghost connection takes no pointer: it cannot be picked, focused or deleted, and the canvas library draws no line of its own to pick it by. */
 const GHOST_EDGE = { selectable: false, focusable: false, deletable: false, interactionWidth: 0 } as const
 
-/** Whether two routes run along the same line, corner for corner. */
-function sameLine(one: Route, other: Route): boolean {
-  return one.points.length === other.points.length && one.points.every((point, at) => point.x === other.points[at]?.x && point.y === other.points[at]?.y)
+/** Whether two label or badge boxes sit at the same place and size. */
+function sameRect(one: Rect | null, other: Rect | null): boolean {
+  if (one === other) return true
+  if (one === null || other === null) return false
+  return one.x === other.x && one.y === other.y && one.w === other.w && one.h === other.h
+}
+
+/** Whether two routes share the same geometry, label box and badge box. */
+function sameRoute(one: Route, other: Route): boolean {
+  if (one.d !== other.d) return false
+  if (one.points.length !== other.points.length) return false
+  if (!one.points.every((point, at) => point.x === other.points[at]?.x && point.y === other.points[at]?.y)) return false
+  return sameRect(one.label, other.label) && sameRect(one.badge, other.badge)
+}
+
+/** Whether a proposal adds a group or a note, which cannot be previewed because only blocks carry ghost data. */
+export function previewUnsupported(delta: PreviewDelta, checked: Model): boolean {
+  const added = new Set(delta.addedNodes)
+  return checked.nodes.some((node) => added.has(node.id) && kindOf(node) !== 'block')
 }
 
 /** A connection as the diagram draws it, which always carries its data; the canvas library's type leaves it optional. */
@@ -43,7 +61,8 @@ function marked(node: DiagramFlowNode, preview: PreviewMark): DiagramFlowNode {
 /**
  * The drawing with the delta of a previewed proposal drawn beside it. `nodes` and `edges` are the diagram as it is
  * drawn; `base` is the diagram they were made from, and `checked` the draft Accept would write, which says where the
- * added blocks go. A null delta returns what was handed over.
+ * added blocks go. `selected` names the rendered ids currently selected, so ghosts can show selection without becoming
+ * selectable. Returns the inputs unchanged when `delta` is null or the proposal is unsupported.
  */
 export function withPreviewFlow(
   nodes: DiagramFlowNode[],
@@ -52,8 +71,9 @@ export function withPreviewFlow(
   checked: Model,
   base: Model,
   packs: readonly PackManifest[],
+  selected: ReadonlySet<string>,
 ): { nodes: DiagramFlowNode[]; edges: LinkFlowEdge[] } {
-  if (delta === null) return { nodes, edges }
+  if (delta === null || previewUnsupported(delta, checked)) return { nodes, edges }
 
   const addedNodes = new Set(delta.addedNodes)
   const retargeted = new Set(delta.retargeted.map(({ id }) => id))
@@ -86,9 +106,11 @@ export function withPreviewFlow(
   /** The connection with its line as the router drew it among the ghosts, where that moved it; one drawn without its words keeps them off its new line too. */
   const amongGhosts = (edge: Carried): Carried => {
     const before = edge.data.route
-    const after = routes.get(edge.id)
-    if (before === null || after === undefined || sameLine(before, after)) return edge
-    return { ...edge, data: { ...edge.data, route: before.label === null && before.lines.length === 0 ? { ...after, label: null, lines: [] } : after } }
+    const rawAfter = routes.get(edge.id)
+    if (before === null || rawAfter === undefined) return edge
+    const after = before.label === null && before.lines.length === 0 ? { ...rawAfter, label: null, lines: [] } : rawAfter
+    if (sameRoute(before, after)) return edge
+    return { ...edge, data: { ...edge.data, route: after } }
   }
   /** Whether the delta takes this connection away, as a removal or by retargeting it. */
   const taken = (id: string) => delta.removedEdges.includes(id) || retargeted.has(id)
@@ -105,29 +127,21 @@ export function withPreviewFlow(
   const missing = base.edges.filter((edge) => taken(edge.id) && !edges.some((handed) => handed.id === edge.id))
   const missingEdges = toFlowEdges({ ...drawn, edges: missing }, NONE, {}, routes).map(kept)
 
-  const ghostNodes = toFlowNodes(drawn, NONE, [], {}, packs)
+  const addedById = new Map(added.map(([node, at]) => [node.id, [node, at] as const]))
+  const ghostNodes = toFlowNodes(drawn, selected, [], {}, packs)
     .filter((node) => addedNodes.has(node.id))
-    // The node itself takes no pointer, before anything in it is drawn, so a drag that begins on it moves the view.
-    .map((node): DiagramFlowNode => ({ ...marked(node, 'added'), draggable: false, selectable: false, focusable: false, style: { ...node.style, pointerEvents: 'none' } }))
-  const ghosts = toFlowEdges({ ...drawn, edges: ghostEdges }, NONE, {}, routes).flatMap((edge): LinkFlowEdge[] => {
-    if (!carries(edge)) return []
-    const existing = edges.find((candidate) => candidate.id + PROPOSED === edge.id)
-    if (!existing || !carries(existing)) return [{ ...edge, ...GHOST_EDGE, data: { ...edge.data, preview: 'added' } }]
-    // The new route of a retargeted connection is the connection itself, with its words and questions, joining the blocks the checked draft names.
-    return [{
-      ...existing,
-      ...GHOST_EDGE,
-      id: edge.id,
-      source: edge.source,
-      target: edge.target,
-      selected: false,
-      className: undefined,
-      markerStart: edge.markerStart,
-      markerEnd: edge.markerEnd,
-      ariaLabel: edge.ariaLabel,
-      data: { ...existing.data, route: edge.data.route, preview: 'added' },
-    }]
-  })
+    .map((node): DiagramFlowNode => {
+      const entry = addedById.get(node.id)
+      const withGhost: DiagramFlowNode = node.type === 'block' && entry
+        ? { ...node, data: { ...node.data, preview: 'added', ghost: { node: entry[0], layout: entry[1] } } }
+        : marked(node, 'added')
+      // The node itself takes no pointer, before anything in it is drawn, so a drag that begins on it moves the view.
+      return { ...withGhost, draggable: false, selectable: false, focusable: false, style: { ...node.style, pointerEvents: 'none' } }
+    })
+  // Build every ghost edge (including retarget `::proposed` clones) from the checked draft so no stale fields survive.
+  const ghosts = toFlowEdges({ ...drawn, edges: ghostEdges }, selected, {}, routes).flatMap((edge): LinkFlowEdge[] => (
+    carries(edge) ? [{ ...edge, ...GHOST_EDGE, data: { ...edge.data, preview: 'added' } }] : []
+  ))
 
   return { nodes: [...keptNodes, ...ghostNodes], edges: [...keptEdges, ...missingEdges, ...ghosts] }
 }
