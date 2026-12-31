@@ -41,3 +41,27 @@ export function saveChat(key: string, state?: ConversationState) {
     return false
   }
 }
+
+// A writer belongs to one mounted conversation. Switching flushes its last
+// edit, while ending invalidates it before any cleanup or timer can run.
+export function chatWriter(key: string) {
+  let pending: ConversationState | undefined
+  let ended = false
+  return {
+    key,
+    stage(state: ConversationState) {
+      if (!ended) pending = state
+    },
+    flush() {
+      if (!pending) return
+      const state = pending
+      pending = undefined
+      return saveChat(key, state)
+    },
+    end() {
+      ended = true
+      pending = undefined
+      return saveChat(key)
+    },
+  }
+}

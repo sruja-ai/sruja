@@ -175,7 +175,20 @@ try {
     })
     await page.route('**/src/io/firebaseAuth.ts*', async route => {
       const response = await route.fetch()
-      const body = await response.text() + '\nconst testMember = {uid:"user",email:null,hd:"sruja.ai"}; api = {available:true,current:()=>testMember,whenChanged:()=>()=>{},idToken:async()=>"test-session"};'
+      const body = await response.text() + `
+        const testMember = {uid:"user",email:null,hd:"sruja.ai"}
+        let current = sessionStorage.delayLogin ? null : testMember
+        const listeners = new Set()
+        window.finishLogin = () => {
+          current = testMember
+          delete sessionStorage.delayLogin
+          for (const hear of listeners) hear(current)
+        }
+        api = {available:true, current:()=>current, whenChanged:hear=>{
+          listeners.add(hear)
+          return ()=>listeners.delete(hear)
+        }, idToken:async()=>"test-session"}
+      `
       await route.fulfill({ response, body })
     })
     await page.goto(origin + '/?draw=1')
@@ -194,6 +207,36 @@ try {
     assert.equal(await panel.getByRole('textbox').inputValue(), 'Add a worker')
     assert.equal(posts.length, 1)
     assert(!await page.evaluate(() => JSON.stringify(sessionStorage).includes('test-session')))
+    await page.evaluate(() => {
+      localStorage.setItem('sruja:auth:signed-in', '1')
+      sessionStorage.delayLogin = '1'
+    })
+    await page.reload()
+    await panel.getByText('Checking sign-in…').waitFor()
+    const end = panel.getByRole('button', { name: 'End chat' })
+    const locked = await end.isDisabled()
+    await page.evaluate(() => window.finishLogin())
+    const box = panel.getByRole('textbox')
+    await box.waitFor()
+    assert.equal(await box.inputValue(), 'Add a worker')
+    assert(await end.isEnabled())
+
+    // Hold the debounce so a slow CI machine also switches before the write.
+    const originalId = await page.evaluate(async () => {
+      const { useDiagrams } = await import('/src/state/diagrams.ts')
+      window.switchDiagram = id => useDiagrams.setState({ id })
+      const schedule = window.setTimeout.bind(window)
+      window.setTimeout = (fn, ms, ...args) => schedule(fn, ms === 180 ? 10000 : ms, ...args)
+      return useDiagrams.getState().id
+    })
+    await box.fill('Keep this edit')
+    await page.evaluate(() => window.switchDiagram('other'))
+    await panel.getByRole('textbox', { name: 'What should we draw?' }).waitFor()
+    assert.equal(await box.inputValue(), '')
+    await page.evaluate(id => window.switchDiagram(id), originalId)
+    await panel.getByRole('heading', { name: 'Payments' }).waitFor()
+    assert.deepEqual({ locked, message: await box.inputValue() }, { locked: true, message: 'Keep this edit' })
+    await box.fill('Clear this pending edit')
     await panel.getByRole('button', { name: 'End chat' }).click()
     await page.reload()
     await page.locator('.topbar').waitFor()

@@ -1,6 +1,6 @@
 import { ArrowRight, ArrowUp, ListOrdered, Mail, Minus, ShoppingBag, ShieldCheck, Undo2, Redo2 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { chatKey, restoreChat, saveChat, type Turn } from './chatSession.ts'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { chatKey, chatWriter, restoreChat, type Turn } from './chatSession.ts'
 import { rememberPanel } from '../io/drawingResume.ts'
 import { useUi } from '../state/ui.ts'
 import { useNarrowWindow } from '../state/layout.ts'
@@ -23,12 +23,14 @@ function notice(error: unknown) {
   return 'The assistant couldn’t complete this request. You can retry or continue in the editor.'
 }
 
-function leave(end: boolean, key?: string) {
-  if (end) {
-    if (key) saveChat(key)
+type Writer = ReturnType<typeof chatWriter>
+
+function leave(writer?: Writer) {
+  if (writer) {
+    if (!writer.end()) useUi.getState().toast('info', 'Could not clear chat storage. Close this tab to finish.')
     rememberPanel(useDiagrams.getState().id)
   }
-  useUi.setState({ drawingChat: end ? 'closed' : 'minimized' })
+  useUi.setState({ drawingChat: writer ? 'closed' : 'minimized' })
   requestAnimationFrame(() => document.getElementById('drawing-toggle')?.focus())
 }
 
@@ -41,6 +43,7 @@ export function DrawingChat({ visible }: { visible: boolean }) {
   const panelState = useUi(state => state.drawingChat)
   const ready = !!user || account.state === 'signed-out' || !firebaseAuth().available
   const storageKey = ready ? chatKey(id, ownerOf(user)) : undefined
+  const writer = useMemo(() => storageKey ? chatWriter(storageKey) : undefined, [storageKey])
   useEffect(() => {
     if (panelState !== 'closed') rememberPanel(id, panelState)
   }, [id, panelState])
@@ -54,41 +57,48 @@ export function DrawingChat({ visible }: { visible: boolean }) {
     return () => panel.close()
   }, [visible, narrow])
   return <dialog ref={dialog} className="drawing-chat" aria-label="Drawing chat"
-    onCancel={event => { event.preventDefault(); leave(false) }}
+    onCancel={event => { event.preventDefault(); leave() }}
     onKeyDown={event => {
       event.stopPropagation()
-      if (event.key === 'Escape') { event.preventDefault(); leave(false) }
+      if (event.key === 'Escape') { event.preventDefault(); leave() }
     }}>
     <header><img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width="24" height="24" /><strong tabIndex={-1}>Sruja chat</strong>
-      <button type="button" className="drawing-link" aria-label="Minimize" title="Minimize" onClick={() => leave(false)}><Minus size={18} /></button>
-      <button type="button" className="drawing-link" onClick={() => leave(true, storageKey)}>End chat</button>
+      <button type="button" className="drawing-link" aria-label="Minimize" title="Minimize" onClick={() => leave()}><Minus size={18} /></button>
+      <button type="button" className="drawing-link" disabled={!writer} onClick={() => { if (writer) leave(writer) }}>End chat</button>
     </header>
-    {storageKey ? <Conversation key={storageKey} storageKey={storageKey} user={user} />
+    {writer ? <Conversation key={writer.key} writer={writer} user={user} />
       : <p role="status">{account.state === 'unreachable' ? 'Reconnect to restore your chat.' : 'Checking sign-in…'}</p>}
   </dialog>
 }
 
-function Conversation({ user: initialUser, storageKey }: { user: SignedIn | null; storageKey: string }) {
+function Conversation({ user: initialUser, writer }: { user: SignedIn | null; writer: Writer }) {
   // The parent keys the conversation by owner. Token refreshes for the same
   // owner must not cancel an in-flight drawing.
   const [user] = useState(initialUser)
   const id = useDiagrams(state => state.id)
   const [sample, setSample] = useState(false)
   const [site, setSite] = useState<DrawingAccess | null>()
-  const [restored] = useState(() => restoreChat(storageKey))
+  const [restored] = useState(() => restoreChat(writer.key))
   const [message, setMessage] = useState(restored.message)
   const [turns, setTurns] = useState(restored.turns)
   const [undone, setUndone] = useState(restored.undone)
   const [saved, setSaved] = useState(true)
-  useEffect(() => {
-    const save = () => setSaved(saveChat(storageKey, { message, turns, undone }))
-    const timer = window.setTimeout(save, 180)
-    window.addEventListener('pagehide', save)
+  useLayoutEffect(() => {
+    const flush = () => { writer.flush() }
+    window.addEventListener('pagehide', flush)
     return () => {
-      window.clearTimeout(timer)
-      window.removeEventListener('pagehide', save)
+      window.removeEventListener('pagehide', flush)
+      flush()
     }
-  }, [message, turns, undone, storageKey])
+  }, [writer])
+  useLayoutEffect(() => {
+    writer.stage({ message, turns, undone })
+    const timer = window.setTimeout(() => {
+      const result = writer.flush()
+      if (result !== undefined) setSaved(result)
+    }, 180)
+    return () => window.clearTimeout(timer)
+  }, [message, turns, undone, writer])
   const [verify, setVerify] = useState(false)
   const [proof, setProof] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
@@ -179,8 +189,8 @@ function Conversation({ user: initialUser, storageKey }: { user: SignedIn | null
   const renderedPreview = useMemo(() => <Preview inChat key={JSON.stringify(previous ?? example)} draft={previous ?? example} open={draft => {
     if (active.current) stop()
     void useDiagrams.getState().importModel(draft.model, draft.title, () => useDiagrams.getState().id !== id)
-      .then(ok => { if (ok) leave(true, storageKey) })
-  }} />, [previous, id, stop, storageKey])
+      .then(ok => { if (ok) leave(writer) })
+  }} />, [previous, id, stop, writer])
   const review = useMemo(() => previous && JSON.stringify(drawingContext(previous), null, 2), [previous])
 
   const redo = undone.length > 0 && <button type="button" className="drawing-link" disabled={pending}

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { example } from '../mcp/example.ts'
 import { refusePageStorage } from '../testing/pageStorage.ts'
-import { chatKey, restoreChat, saveChat } from './chatSession.ts'
+import { chatKey, chatWriter, restoreChat, saveChat } from './chatSession.ts'
 import { rememberPanel, resumePanel } from '../io/drawingResume.ts'
 
 const key = chatKey('orders', 'alice')
@@ -63,4 +63,26 @@ it('resumes on the same editor address even when a browser reloads by navigating
   expect(resumePanel('orders', '')).toBe('minimized')
   rememberPanel('orders')
   expect(resumePanel('orders', '')).toBeUndefined()
+})
+
+it('flushes only the last pending edit to its original conversation', () => {
+  const writer = chatWriter(key)
+  writer.stage(saved)
+  writer.stage({ ...saved, message: 'Newest edit' })
+  expect(writer.flush()).toBe(true)
+  expect(writer.flush()).toBeUndefined()
+  expect(restoreChat(key).message).toBe('Newest edit')
+  expect(restoreChat(chatKey('billing', 'alice'))).toEqual(empty)
+})
+
+it('cannot restore an ended chat from a pending write or late cleanup', () => {
+  saveChat(key, saved)
+  const writer = chatWriter(key)
+  writer.stage({ ...saved, message: 'Pending' })
+  expect(writer.end()).toBe(true)
+  writer.flush()
+  expect(restoreChat(key)).toEqual(empty)
+  writer.stage(saved)
+  writer.flush()
+  expect(restoreChat(key)).toEqual(empty)
 })
