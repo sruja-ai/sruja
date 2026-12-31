@@ -247,6 +247,16 @@ The brief asked for the simplest option, recorded here.
   in a viewer, and the other tests look for words in the picture, which does not notice. A doubled
   quote in the key's first line was found on screen, and would have been in every SVG and PNG saved
   with the key.
+- **An Animated SVG is drawn from the model again, on one clock shared with the dot on the canvas and
+  the embedded Player.** Each step holds for the Player's time — at least 3 s, the caption's reading
+  time within the cap — and the presenter's own pace is unchanged. The file keeps the running clock,
+  the break and the "again" marks at the edge of a step, which the embedded Player leaves out. Reduced
+  motion is honoured where the SVG is inlined on a page, frozen by construction: every animated
+  property rests at a value a rule sets back — but no viewer's setting reaches an `<img>`, so the
+  export sheet shows a still there instead and says so. Ids are prefixed with a hash of the diagram
+  and the scenario, so two different files of one diagram on a page do not collide; two copies of one
+  file do, their ids being the same. A step that plays in another diagram is shown as words over the
+  whole home picture.
 
 ### Sharing
 

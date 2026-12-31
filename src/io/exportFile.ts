@@ -1,11 +1,13 @@
 import { GROUP_KINDS } from '../model/groups.ts'
 import type { GroupKind } from '../model/groups.ts'
+import { EXPORT_MAX_MS, PLAYER_HOLD_FLOOR_MS } from '../model/scenarioTimeline.ts'
 import type { Flow, Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { mermaidOf, svgOf } from './exports.ts'
 import type { ExportColours, ExportOptions } from './exports.ts'
 import type { SequenceScope } from '../model/sequence.ts'
 import type { SequenceNames } from './sequence.ts'
+import type { ScenarioLook } from './scenarioSvg.ts'
 import { downloadBlob, fileStem } from './importExport.ts'
 
 /*
@@ -14,11 +16,11 @@ import { downloadBlob, fileStem } from './importExport.ts'
  * `exports.ts`, which needs nothing from the browser.
  */
 
-export type ExportFormat = 'mermaid' | 'svg' | 'png'
+export type ExportFormat = 'mermaid' | 'svg' | 'png' | 'animated-svg'
 export type ExportLook = ExportOptions['look']
 
-const EXTENSIONS: Record<ExportFormat, string> = { mermaid: 'mmd', svg: 'svg', png: 'png' }
-const TYPES: Record<ExportFormat, string> = { mermaid: 'text/vnd.mermaid', svg: 'image/svg+xml', png: 'image/png' }
+const EXTENSIONS: Record<ExportFormat, string> = { mermaid: 'mmd', svg: 'svg', png: 'png', 'animated-svg': 'svg' }
+const TYPES: Record<ExportFormat, string> = { mermaid: 'text/vnd.mermaid', svg: 'image/svg+xml', png: 'image/png', 'animated-svg': 'image/svg+xml' }
 
 /** The longest side a picture may have, so a large diagram at a high scale cannot exhaust the memory. */
 const PIXEL_LIMIT = 8192
@@ -118,6 +120,24 @@ export async function exportSequence(
     return
   }
   downloadBlob(await pngFrom(svg, options.scale), filename)
+}
+
+/** Offers a scenario as one animated SVG file that plays by itself. */
+export async function exportScenarioSvg(
+  model: Model,
+  homeId: string,
+  packs: readonly PackManifest[],
+  flow: Flow,
+  options: { look: ScenarioLook; scale: number; legend?: boolean },
+  name?: string,
+): Promise<void> {
+  // Only the export sheet needs this emitter. Keep it out of ordinary export preloading.
+  const { scenarioSvgOf } = await import('./scenarioSvg.ts')
+  // The auto look is drawn in the light colours with the dark ones beside it, so a dark-mode viewer reads the file too.
+  const colours = coloursOf(options.look === 'dark' ? 'dark' : 'light')
+  const dark = options.look === 'auto' ? coloursOf('dark') : null
+  const svg = scenarioSvgOf(model, homeId, packs, flow, { ...options, floorMs: PLAYER_HOLD_FLOOR_MS, maxMs: EXPORT_MAX_MS }, colours, dark)
+  downloadBlob(new Blob([svg], { type: TYPES['animated-svg'] }), `${fileStem(name)}-${fileStem(flow.name)}.svg`)
 }
 
 /** Draws the picture on a canvas at the scale asked for, and reads the pixels back as a PNG. */

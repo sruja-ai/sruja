@@ -149,7 +149,7 @@ export function stageWhileAway(presenting: Presentation): Stage | null {
 }
 
 /** Whether the reader has asked for less motion. Travel is then replaced by a highlight, and the view moves at once. */
-function prefersReducedMotion(): boolean {
+export function prefersReducedMotion(): boolean {
   return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
