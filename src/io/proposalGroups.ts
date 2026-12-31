@@ -121,10 +121,12 @@ function legsBetween(added: readonly AddedLeg[], start: string, end: string): Ad
  * Groups structural operations by explicit dependencies, normalizing added and retargeted connections into the same
  * `{ removed, added }` representation so equivalent patches behave identically:
  * 1. An added or removed block groups with connection operations that reference that changed block.
- * 2. Multiple `from`/`to` updates on the same connection id stay in one group so a retarget cannot split.
+ * 2. Multiple `from`/`to` updates on the same connection id stay in one group so a retarget cannot split, and any
+ *    property changes (`props` / `removeProps`) on that retargeted connection move with it so old semantics are never left behind.
  * 3. A removed route (from `remove` or from the old side of a retarget) groups with the added/retargeted legs that lie
  *    on a directed replacement path between its endpoints (`from ⇝ to`) or, when it violates a bound decision in `base`,
- *    between the permitted service and violating caller (`serviceId ⇝ callerId`).
+ *    between the permitted service and violating caller in either direction (`serviceId ⇝ callerId` for event-driven
+ *    alternatives or `callerId ⇝ serviceId` for request-response alternatives).
  * Unrelated additions (such as an extra `Reporting → Orders` leg extending past the destination) and unrelated removals
  * (such as the permitted database write or a call sharing a hub service) stay in their own separate groups.
  */
@@ -171,22 +173,35 @@ export function withStructuralGroup(plan: ProposedChange): ProposedChange {
     }
   }
 
-  // Step 3: normalize added/retargeted/removed connections and keep both sides of each retarget together.
+  // Step 3: normalize added/retargeted/removed connections, keep both sides of each retarget together,
+  // and keep property updates/removals on a retargeted connection with the retarget so old semantics are not preserved.
   const { added, removed, retargets } = normalizeConnections(plan.base, plan.operations, structural)
   for (const entry of retargets.values()) {
     for (let at = 1; at < entry.indices.length; at++) union(entry.indices[0]!, entry.indices[at]!)
   }
+  const grouped = [...structural]
+  for (let index = 0; index < plan.operations.length; index++) {
+    const op = plan.operations[index]!
+    if (op.op !== 'update' || op.target !== 'connection' || typeof op.id !== 'string') continue
+    const entry = retargets.get(op.id)
+    if (!entry || grouped[index]) continue
+    const hasPropChange = (isRecord(op.changes) && 'props' in op.changes) || 'removeProps' in op
+    if (!hasPropChange) continue
+    grouped[index] = true
+    union(entry.indices[0]!, index)
+  }
 
   // Step 4: attach each removed route to the normalized legs on its directed replacement path.
+  // For bound decision violations, accept both event-driven (`serviceId ⇝ callerId`) and request-response (`callerId ⇝ serviceId`) routes.
   const violationsByEdge = new Map(decisionCheckOf(plan.base).violations.map((v) => [v.edgeId, v]))
   for (const leg of removed) {
     const violation = violationsByEdge.get(leg.edgeId)
     const replacement = violation !== undefined
-      ? legsBetween(added, violation.serviceId, violation.callerId)
+      ? [...legsBetween(added, violation.serviceId, violation.callerId), ...legsBetween(added, violation.callerId, violation.serviceId)]
       : legsBetween(added, leg.from, leg.to)
     for (const next of replacement) union(leg.index, next.index)
   }
 
-  const items = plan.items.map((item, index) => (structural[index] ? { ...item, group: `structural-${find(index)}` } : item))
+  const items = plan.items.map((item, index) => (grouped[index] ? { ...item, group: `structural-${find(index)}` } : item))
   return { ...plan, items }
 }

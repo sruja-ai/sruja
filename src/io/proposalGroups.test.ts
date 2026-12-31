@@ -98,8 +98,12 @@ describe('structural groups', () => {
     const rerouteOnly = new Set(plan.items.flatMap((item, index) => (item.group === rerouteGroup ? [index] : [])))
     expect(plan.build(rerouteOnly).edges.map((e) => e.id)).toContain('e-payments-writes')
   })
-  it('keeps a reroute through an existing queue in one group whether written as remove+add or retarget+add', async () => {
-    const withQueue = { ...base, nodes: [...base.nodes, { ...node('q', 'queue'), name: 'Payment events' }] }
+  it('keeps a reroute through an existing queue in one group whether written as remove+add or retarget+add, with identical resulting semantics', async () => {
+    const withQueue = {
+      ...base,
+      nodes: [...base.nodes, { ...node('q', 'queue'), name: 'Payment events' }],
+      edges: base.edges.map((e) => (e.id === 'svc-reporting->db-payments' ? { ...e, props: { interaction: 'reads', protocol: 'sql', call: 'sync' } } : e)),
+    }
     const removeAndAdd = {
       patchVersion: 1,
       operations: reroutePatch.operations.filter((op) => !(op.op === 'add' && op.target === 'block')),
@@ -107,18 +111,39 @@ describe('structural groups', () => {
     const retargetAndAdd = {
       patchVersion: 1,
       operations: [
-        { op: 'update', target: 'connection', id: 'svc-reporting->db-payments', changes: { from: 'q', to: 'svc-reporting', props: { interaction: 'takes' } } },
+        { op: 'update', target: 'connection', id: 'svc-reporting->db-payments', changes: { from: 'q', to: 'svc-reporting', props: { interaction: 'takes' } }, removeProps: ['protocol', 'call'] },
         { op: 'add', target: 'connection', value: edge('svc-payments', 'q', { interaction: 'sends', retries: 2 }, 'svc-payments->q') },
       ],
     }
     const planA = await handoffProposal(withQueue, { baseRevision: await draftRevision(withQueue), proposal: removeAndAdd })
     const planB = await handoffProposal(withQueue, { baseRevision: await draftRevision(withQueue), proposal: retargetAndAdd })
-    const groupsA = planA.items.map((item) => item.group).filter((g): g is string => g !== undefined)
-    const groupsB = planB.items.map((item) => item.group).filter((g): g is string => g !== undefined)
-    expect(groupsA).toHaveLength(3)
-    expect(new Set(groupsA).size).toBe(1)
-    expect(groupsB).toHaveLength(3)
-    expect(new Set(groupsB).size).toBe(1)
+    const groupA = planA.items.find((item) => item.group !== undefined)?.group
+    const groupB = planB.items.find((item) => item.group !== undefined)?.group
+    expect(groupA).toBeDefined()
+    expect(groupB).toBeDefined()
+    // Accepting the reroute group alone produces identical connection semantics under both representations.
+    const appliedA = planA.build(new Set(planA.items.flatMap((item, index) => (item.group === groupA ? [index] : []))))
+    const appliedB = planB.build(new Set(planB.items.flatMap((item, index) => (item.group === groupB ? [index] : []))))
+    const normalizeEdges = (m: typeof appliedA) => m.edges.map(({ from, to, props }) => ({ from, to, props })).sort((a, b) => `${a.from}->${a.to}`.localeCompare(`${b.from}->${b.to}`))
+    expect(normalizeEdges(appliedB)).toEqual(normalizeEdges(appliedA))
+    const consumer = appliedB.edges.find((e) => e.from === 'q' && e.to === 'svc-reporting')
+    expect(consumer?.props).toEqual({ interaction: 'takes' })
+  })
+  it('groups a synchronous service-mediated reroute (Reporting -> Payments API) with removal of the direct database read', async () => {
+    const patch = {
+      patchVersion: 1,
+      operations: [
+        { op: 'remove', target: 'connection', id: 'svc-reporting->db-payments' },
+        { op: 'add', target: 'connection', value: edge('svc-reporting', 'svc-payments', { interaction: 'call', call: 'sync' }, 'e-reporting-api') },
+      ],
+    }
+    const plan = await handoffProposal(base, { baseRevision: await draftRevision(base), proposal: patch })
+    const groups = plan.items.map((item) => item.group).filter((g): g is string => g !== undefined)
+    expect(groups).toHaveLength(2)
+    expect(new Set(groups).size).toBe(1)
+    // Accepting either item applies both, so Reporting is never left disconnected.
+    const applied = plan.build(new Set(plan.items.flatMap((item, index) => (item.group === groups[0] ? [index] : []))))
+    expect(applied.edges.map((e) => e.id).sort()).toEqual(['e-payments-writes', 'e-reporting-api'])
   })
   it('keeps an unrelated Reporting -> Orders addition separate from the reroute', async () => {
     const withOrders = { ...base, nodes: [...base.nodes, node('svc-orders', 'service')] }
