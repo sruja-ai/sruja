@@ -339,6 +339,7 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
           // Leave the drawing visible when Properties covers it on a small screen.
           ...(!options?.keepRecording && narrowWindow() ? { panelOpen: false } : {}),
           whole: viewToShow(target) === null,
+          recordedStep: options?.recordedStep,
           ...(options?.keepRecording ? { keepRecording: true } : {}),
           ...(options?.history !== undefined ? { history: options.history } : {}),
           stale,
