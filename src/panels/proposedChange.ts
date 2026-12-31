@@ -1,4 +1,4 @@
-import { PROPOSED } from '../canvas/previewFlow.ts'
+import { PROPOSED } from '../canvas/previewDelta.ts'
 import type { PreviewDelta } from '../canvas/previewDelta.ts'
 import type { FindingChanges } from '../io/findingChanges.ts'
 import { allItems, type ProposedChange } from '../io/proposedChange.ts'

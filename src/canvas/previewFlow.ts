@@ -1,12 +1,14 @@
-import { kindOf } from '../model/groups.ts'
 import type { Rect } from '../model/groups.ts'
 import type { Layout, Model, ModelEdge, ModelNode } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
+import { previewUnsupported, PROPOSED } from './previewDelta.ts'
 import type { PreviewDelta } from './previewDelta.ts'
 import { badgeReachesOf, routesOf } from './routing.ts'
 import type { BadgeReach, Route } from './routing.ts'
 import { toFlowEdges, toFlowNodes } from './toFlow.ts'
 import type { DiagramFlowNode, LinkFlowEdge, PreviewMark } from './toFlow.ts'
+
+export { previewUnsupported, PROPOSED }
 
 /*
  * The drawing as the canvas shows it while a proposal is previewed: the diagram as it is, with the delta of the
@@ -16,9 +18,6 @@ import type { DiagramFlowNode, LinkFlowEdge, PreviewMark } from './toFlow.ts'
  */
 
 const NONE: ReadonlySet<string> = new Set()
-
-/** What tells the ghost of a retargeted connection's new route from the old one, which keeps the connection's own id. */
-export const PROPOSED = '::proposed'
 
 /** A ghost connection takes no pointer: it cannot be picked, focused or deleted, and the canvas library draws no line of its own to pick it by. */
 const GHOST_EDGE = { selectable: false, focusable: false, deletable: false, interactionWidth: 0 } as const
@@ -43,12 +42,6 @@ function sameReaches(one: readonly BadgeReach[] | undefined, other: readonly Bad
   const a = one ?? []
   const b = other ?? []
   return a.length === b.length && a.every((reach, at) => reach.left === b[at]?.left && reach.right === b[at]?.right)
-}
-
-/** Whether a proposal adds a group or a note, which cannot be previewed because only blocks carry ghost data. */
-export function previewUnsupported(delta: PreviewDelta, checked: Model): boolean {
-  const added = new Set(delta.addedNodes)
-  return checked.nodes.some((node) => added.has(node.id) && kindOf(node) !== 'block')
 }
 
 /** A connection as the diagram draws it, which always carries its data; the canvas library's type leaves it optional. */

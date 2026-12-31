@@ -1,3 +1,4 @@
+import { kindOf } from '../model/groups.ts'
 import type { Model, ModelEdge } from '../model/types.ts'
 import { changedBetween } from '../io/proposal.ts'
 
@@ -5,6 +6,15 @@ import { changedBetween } from '../io/proposal.ts'
  * What the canvas draws as ghosts while a proposal is previewed: the difference between the
  * drawing and the draft that was checked for it, so what is drawn is what Accept would write.
  */
+
+/** What tells the ghost of a retargeted connection's new route from the old one, which keeps the connection's own id. */
+export const PROPOSED = '::proposed'
+
+/** Whether a proposal adds a group or a note, which cannot be previewed because only blocks carry ghost data. */
+export function previewUnsupported(delta: PreviewDelta, checked: Model): boolean {
+  const added = new Set(delta.addedNodes)
+  return checked.nodes.some((node) => added.has(node.id) && kindOf(node) !== 'block')
+}
 
 /**
  * The elements a checked draft adds, removes and retargets, by id. A retargeted connection keeps
