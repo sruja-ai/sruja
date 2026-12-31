@@ -318,8 +318,15 @@ export function placeBox(size: Size, route: Route, blocks: readonly Rect[], plac
     Math.min(box.y + box.h, block.y + block.h) - Math.max(box.y, block.y) > WORDS.padding / 2
   // Where nothing is clear, the words still keep off a badge where any place does, and out of the
   // blocks themselves: the count must not stand over them, and no place buries them past reading.
+  // Where none of that is left either, they stand just over the badge that was in the way, kept as
+  // far from it as words are from a block; a small overlap with a block's edge is as far as they read.
+  const avoidsObstacles = (box: Rect) =>
+    !touching(box, badges, WORDS.fromBlock) && !touching(box, placed, WORDS.fromBlock) && !touching(box, lines, 3) && !blocks.some((block) => deepIn(box, block))
   const unhidden = touching(middle, badges, WORDS.fromBlock)
-    ? candidates.find((box) => !touching(box, badges, WORDS.fromBlock) && !touching(box, placed, WORDS.fromBlock) && !touching(box, lines, 3) && !blocks.some((block) => deepIn(box, block)))
+    ? candidates.find(avoidsObstacles) ?? badges
+        .filter((badge) => touching(middle, [badge], WORDS.fromBlock))
+        .map((badge) => ({ ...middle, y: badge.y - WORDS.fromBlock - h }))
+        .find(avoidsObstacles)
     : undefined
   if (!steppable) return { box: unhidden ?? middle, clear: false }
   const covered = blocks.filter((block) => deepIn(middle, block))
