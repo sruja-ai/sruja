@@ -49,7 +49,7 @@ const previewOf = (html: string) => decodeURIComponent(/<img src="([^"]+)"/.exec
 
 /** Chooses a look on the sheet's Background select, the way a press on it would. */
 const chooseLook = (look: string) => {
-  const control = vi.mocked(jsxDEV).mock.calls.map(([, props]) => props).find((props) => props?.id === 'export-background')
+  const control = vi.mocked(jsxDEV).mock.calls.map(([, props]) => props as { id?: string; onChange?: (event: { target: { value: string } }) => void }).find(({ id }) => id === 'export-background')
   if (!control?.onChange) throw new Error('Missing the background select')
   control.onChange({ target: { value: look } })
   return panel.draw()
