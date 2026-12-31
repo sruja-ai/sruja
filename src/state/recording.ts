@@ -43,10 +43,7 @@ export function updateRecordingHomeModel(change: (model: Model) => Model): Model
   const { homeId, model, away } = recordingHomeModel()
   const next = change(model)
   if (next === model) return model
-  if (away) {
-    useDiagrams.getState().updateStoredModel(homeId, next)
-    return next
-  }
+  if (away && !useDiagrams.getState().updateStoredModel(homeId, next)) return null
   return next
 }
 
@@ -79,7 +76,7 @@ export async function recordInto(blockId: string): Promise<void> {
 
   if (away) {
     const next = appendStep(homeModel, flow.id, intoStep(currentModel, blockId, currentId))
-    diagrams.updateStoredModel(homeId, next)
+    if (!diagrams.updateStoredModel(homeId, next)) return
     ui.setStep(newestStepId(flow, next, flow.id))
   } else {
     ui.setStep(useDiagram.getState().addStep(flow.id, intoStep(currentModel, blockId)))
@@ -114,7 +111,7 @@ export async function recordBackUp(to?: string): Promise<void> {
     const flow = openFlowOf(homeModel, ctx.flowId)
     const last = flow?.steps.at(-1)
     if (flow && last && last.diagram === currentId && last.out !== true) {
-      diagrams.updateStoredModel(homeId, patchStep(homeModel, flow.id, last.id, { out: true }))
+      if (!diagrams.updateStoredModel(homeId, patchStep(homeModel, flow.id, last.id, { out: true }))) return
     }
   }
 
@@ -124,6 +121,7 @@ export async function recordBackUp(to?: string): Promise<void> {
   const nextStack = at < 0 ? [] : ctx.stack.slice(0, to === undefined ? at : at + 1)
   const targetId = nextStack.at(-1)?.diagramId ?? ctx.homeId
   await diagrams.back(targetId, { keepRecording: true, history: 'none' })
+  if (useDiagrams.getState().id !== targetId) return
   useUi.getState().setRecordingContext(nextStack.length === 0 ? null : { ...ctx, stack: nextStack })
 }
 
@@ -133,6 +131,7 @@ export async function stopRecording(): Promise<void> {
   const ctx = ui.recordingContext
   if (ctx && ctx.stack.length > 0) {
     await useDiagrams.getState().back(ctx.homeId, { history: 'none' })
+    if (useDiagrams.getState().id !== ctx.homeId) return
   }
   useUi.getState().setRecording(false)
   useUi.getState().setRecordingContext(null)
@@ -173,13 +172,13 @@ export function recordBlock(blockId: string, together = false): void {
     const last = steps.at(-1)
     if (!together || !last) {
       const next = appendStep(homeModel, flow.id, recordedStepIn(homeModel, flow, currentModel, blockId, currentId))
-      diagrams.updateStoredModel(homeId, next)
+      if (!diagrams.updateStoredModel(homeId, next)) return
       ui.setStep(newestStepId(flow, next, flow.id))
       return
     }
     const beforeLast = { id: flow.id, name: flow.name, steps: steps.slice(0, -1) }
     const next = appendParallelStep(homeModel, flow.id, last.id, recordedStepIn(homeModel, beforeLast, currentModel, blockId, currentId))
-    diagrams.updateStoredModel(homeId, next)
+    if (!diagrams.updateStoredModel(homeId, next)) return
     ui.setStep(newestStepId(flow, next, flow.id))
     return
   }

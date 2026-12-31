@@ -236,7 +236,7 @@ export type DiagramsState = Start & {
   /** The file the open diagram is linked to, if any. Set by `show`, `openRemote`, `saveRemoteAs`, and cleared when the file is gone. */
   file: FileRef | null
   /** Updates the stored model of a diagram kept in this browser (such as the home diagram while recording inside a child). */
-  updateStoredModel: (id: string, model: Model) => void
+  updateStoredModel: (id: string, model: Model) => boolean
   /** Opens a diagram as a new one among the saved ones. Nothing is saved or shown where `stale` returns true just before the save. */
   importModel: (model: Model, name: string, stale?: () => boolean) => Promise<boolean>
   /** Opens a multi-diagram bundle (such as a multi-level example), optionally replacing an empty untitled diagram in place. A bundle written with systems carries them and each diagram's place. */
@@ -542,10 +542,14 @@ export function useHasInside(diagramId: string, blockId: string): boolean {
  * The tree a save would keep, or nothing when it does not stand: a change that would leave a diagram with no system,
  * or with two over one block, is refused here rather than kept (the change, systems).
  */
-export function guardTree(saved: Saved): Saved | null {
+export function guardTree(saved: Saved, storedName?: string): Saved | null {
   const problems = treeProblems(saved)
   if (problems.length === 0) return saved
   console.error('A change would have left the diagrams in a state that cannot be kept, so it was refused.', problems.map((problem) => problem.detail).join(' '))
+  if (storedName !== undefined) {
+    useUi.getState().toast('error', TREE_NOT_KEPT, { detail: `The change to “${storedName}” was not applied.` })
+    return null
+  }
   useUi.getState().toast('error', TREE_NOT_KEPT, {
     detail: 'Use Undo to return to the last saved state, or download a copy first.',
     action: { label: 'Download it', run: () => downloadDiagram(useDiagram.getState().model, useDiagrams.getState().name) },
@@ -559,11 +563,11 @@ export function refreshKeptViews(): void {
   storageEpoch++
 }
 
-export function write(saved: Saved): boolean {
+export function write(saved: Saved, storedName?: string): boolean {
   // A tab that has fallen behind writes nothing, so what another tab kept stands; its card is already on show.
   if (isStale()) return false
   // A tree that does not stand is never kept; the change that made it is refused with a word in the console.
-  const guarded = guardTree(saved)
+  const guarded = guardTree(saved, storedName)
   if (guarded === null) return false
   // Where another tab has saved the open diagram since this one last saw or kept it, this save would
   // go over the newer version — unless it carries exactly what is kept, as a landing does when it
@@ -580,6 +584,11 @@ export function write(saved: Saved): boolean {
   // In the words of the save after a change, with the same action, so that where both have something to say there is one
   // message. About the browser and not about a diagram, so it is not taken away with the messages of the diagram on screen.
   if (!saveSaved(guarded, storage())) {
+    // A change made to another diagram is not in the open drawing a download would capture.
+    if (storedName !== undefined) {
+      useUi.getState().toast('error', `Could not save the change to “${storedName}”.`, { detail: 'Check browser storage and try again.' })
+      return false
+    }
     useUi.getState().toast('error', NOT_KEPT, {
       action: { label: 'Download it', run: () => downloadDiagram(useDiagram.getState().model, useDiagrams.getState().name) },
       stays: true,
@@ -1063,10 +1072,11 @@ export function createDiagramsState(): DiagramsState {
     updateStoredModel: (id, model) => {
       const saved = read()
       const existing = saved.diagrams.find((diagram) => diagram.id === id)
-      if (!existing) return
+      if (!existing) return false
       const next = upsertDiagram(saved, storedDiagram(model, existing.viewport, { id: existing.id, name: existing.name, systemId: existing.systemId, parent: existing.parent }))
-      write(next)
+      if (!write(next, existing.name)) return false
       useDiagrams.setState({ listing: summariesOf(next) })
+      return true
     },
 
     ...shareActions(ctx),
