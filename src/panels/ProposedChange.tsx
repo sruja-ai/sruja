@@ -31,13 +31,15 @@ const problem = (reason: unknown) => (reason instanceof Error
   : 'The proposal could not be checked.')
 const NO_GHOSTS: ReadonlySet<string> = new Set()
 
-/** Forgets the preview, and takes every ghost it drew out of the selection, so a highlight cannot outlive its ghost. The panel remembers what it drew, since the store may have forgotten the delta already, as when the diagram changed. */
-function hidePreview(ghosts: RefObject<ReadonlySet<string>>): void {
+/** Forgets the preview owned by `owner`, and takes every ghost it drew out of the selection, so a highlight cannot outlive its ghost. Leaves another mounted review's preview untouched. */
+function hidePreview(ghosts: RefObject<ReadonlySet<string>>, owner: symbol): void {
   const preview = useProposalPreview.getState()
-  const left = withoutGhosts(useUi.getState().selected, new Set([...ghosts.current, ...ghostIds(preview.delta)]))
+  if (preview.owner === owner || preview.owner === null) {
+    const left = withoutGhosts(useUi.getState().selected, new Set([...ghosts.current, ...ghostIds(preview.delta)]))
+    preview.clear(owner)
+    if (left) useUi.getState().select(left, { keepTab: true })
+  }
   ghosts.current = NO_GHOSTS
-  preview.clear()
-  if (left) useUi.getState().select(left, { keepTab: true })
 }
 
 export function AgentProposal({ mine, packs }: Props) {
@@ -124,6 +126,8 @@ export function ProposalReview({ plan, packs, recheck, onApplied, onEdit, onDisc
   /** Whether the proposal is drawn on the canvas: on until the person turns it off, and kept so through a re-check of the same proposal; a new proposal starts shown. */
   const [shown, setShown] = useState(true)
   const host = useRef<HTMLElement>(null)
+  /** Unique ownership token for this mounted review, so closing another review cannot clear this preview. */
+  const [owner] = useState(() => Symbol('proposal-preview'))
   /** Every ghost drawn for this panel so far. */
   const ghosts = useRef<ReadonlySet<string>>(NO_GHOSTS)
   const selected = useMemo(() => selectedItems(plan, accepted, rejected), [plan, accepted, rejected])
@@ -174,8 +178,8 @@ export function ProposalReview({ plan, packs, recheck, onApplied, onEdit, onDisc
   // A preview never outlives the drawing it was made for, nor the panel that asked for it.
   useEffect(() => {
     const off = clearOnDiagramChange()
-    return () => { off(); hidePreview(ghosts) }
-  }, [])
+    return () => { off(); hidePreview(ghosts, owner) }
+  }, [owner])
 
   // The preview follows the checked draft of the moment. Nothing is drawn, and the canvas is editable, while a new selection is
   // checked, when the check did not hold, when the proposal cannot be drawn, or when there is nothing in it to draw; a warning
@@ -183,14 +187,14 @@ export function ProposalReview({ plan, packs, recheck, onApplied, onEdit, onDisc
   useEffect(() => {
     if (review && drawn) {
       ghosts.current = new Set([...ghosts.current, ...ghostIds(drawn)])
-      useProposalPreview.getState().show(drawn, review.draft)
+      useProposalPreview.getState().show(drawn, review.draft, owner)
       return
     }
-    hidePreview(ghosts)
+    hidePreview(ghosts, owner)
     if (stale) return
     const warning = issue || (unsupported ? 'This proposal adds a group or a note, which cannot be previewed. Review the list instead.' : '')
-    if (warning) useProposalPreview.getState().warn(warning)
-  }, [review, drawn, stale, unsupported, issue])
+    if (warning) useProposalPreview.getState().warn(warning, owner)
+  }, [review, drawn, stale, unsupported, issue, owner])
 
   /** Marks a row's element on the canvas, as a review card does. A ghost is marked by its own id, which highlights it and nothing more. */
   function pick(target: RowTarget) {
@@ -244,7 +248,7 @@ export function ProposalReview({ plan, packs, recheck, onApplied, onEdit, onDisc
     if (!review || !accepted.size || busy || stale || useDiagrams.getState().id !== origin) return
     const refusal = applyDraft(plan.base, review.draft)
     if (refusal !== null) return setNotice(refusal)
-    hidePreview(ghosts)
+    hidePreview(ghosts, owner)
     if (onApplied) return onApplied()
     if (useUi.getState().timeline) useUi.getState().setTimeline(false)
     else useUi.getState().setComparing(false)
@@ -253,8 +257,8 @@ export function ProposalReview({ plan, packs, recheck, onApplied, onEdit, onDisc
 
   /** Ends the Ask the host made for this proposal, so no turn runs on for a proposal nobody is looking at; hiding the Ask alone would leave it running. */
   function endAsk() { if (ownsAsk) void cancelAsk() }
-  function edit() { endAsk(); hidePreview(ghosts); onEdit?.() }
-  function discard() { endAsk(); hidePreview(ghosts); onDiscard?.() }
+  function edit() { endAsk(); hidePreview(ghosts, owner); onEdit?.() }
+  function discard() { endAsk(); hidePreview(ghosts, owner); onDiscard?.() }
 
   /** Opens a decision's rationale as the marker's popover does: its target in Properties, with a way back to the connection and the view as they were. */
   function viewDecision(decisionId: string, connectionId: string) {

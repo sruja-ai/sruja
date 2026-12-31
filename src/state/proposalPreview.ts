@@ -17,28 +17,35 @@ type ProposalPreviewState = {
   checked: Model | null
   /** Why nothing can be previewed, in place of a preview. Never set beside a delta. */
   warning: string | null
-  /** Shows a delta, forgets any warning and locks the canvas. */
-  show: (delta: PreviewDelta, checked: Model) => void
-  /** Shows a warning in place of a preview and unlocks the canvas: nothing is previewed, so nothing needs the lock. */
-  warn: (message: string) => void
-  /** Forgets the delta, the draft and any warning, and unlocks the canvas. */
-  clear: () => void
+  /** The mounted review that owns the current preview or warning, so another review closing cannot clear it. */
+  owner: symbol | null
+  /** Shows a delta, forgets any warning, claims ownership and locks the canvas. */
+  show: (delta: PreviewDelta, checked: Model, owner?: symbol) => void
+  /** Shows a warning in place of a preview and unlocks the canvas, when owned by the caller or unowned. */
+  warn: (message: string, owner?: symbol) => void
+  /** Forgets the delta, the draft and any warning, and unlocks the canvas, when owned by the caller or unowned. */
+  clear: (owner?: symbol) => void
 }
 
-export const useProposalPreview = create<ProposalPreviewState>()((set) => ({
+const mayChange = (current: symbol | null, owner?: symbol) => owner === undefined || current === null || current === owner
+
+export const useProposalPreview = create<ProposalPreviewState>()((set, get) => ({
   delta: null,
   checked: null,
   warning: null,
-  show: (delta, checked) => {
-    set({ delta, checked, warning: null })
+  owner: null,
+  show: (delta, checked, owner) => {
+    set({ delta, checked, warning: null, owner: owner ?? null })
     useUi.getState().setPreviewLock(true)
   },
-  warn: (message) => {
-    set({ delta: null, checked: null, warning: message })
+  warn: (message, owner) => {
+    if (!mayChange(get().owner, owner)) return
+    set({ delta: null, checked: null, warning: message, owner: owner ?? null })
     useUi.getState().setPreviewLock(false)
   },
-  clear: () => {
-    set({ delta: null, checked: null, warning: null })
+  clear: (owner) => {
+    if (!mayChange(get().owner, owner)) return
+    set({ delta: null, checked: null, warning: null, owner: null })
     useUi.getState().setPreviewLock(false)
   },
 }))

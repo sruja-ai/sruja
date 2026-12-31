@@ -5,7 +5,10 @@ import { draftRevision, handoffProposal } from '../io/proposedChange.ts'
 import { moveBlocks } from '../model/ops.ts'
 import type { AskedTurn } from '../state/agentAsk.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
+import { core } from '../packs/core/manifest.ts'
 import { planFromExampleProposal, planFromLink, planFromPaste, ownsTurn } from './exploreAlternative.ts'
+
+const packs = [core]
 
 /*
  * "Explore alternative" on the #1125 marker plans a proposal from one of three places: the linked agent's
@@ -53,7 +56,9 @@ describe('planFromExampleProposal', () => {
   it('plans the untouched example with four structural items and the reason', async () => {
     const example = await loadReportingReroute()
     const plan = await planFromExampleProposal(example, example)
-    expect(plan.items.filter((i) => i.group === 'structural')).toHaveLength(4)
+    const groups = plan.items.map((i) => i.group).filter((g): g is string => g !== undefined)
+    expect(groups).toHaveLength(4)
+    expect(new Set(groups).size).toBe(1)
     expect(plan.reason).toBe(reportingRerouteProposal.reason)
     expect(plan.base).toBe(example)
   })
@@ -62,15 +67,36 @@ describe('planFromExampleProposal', () => {
 describe('a pasted proposal', () => {
   it('revisionless, is refused by handoffProposal', async () => {
     await expect(handoffProposal(await loadReportingReroute(), { proposal: reportingRerouteProposal.patch })).rejects.toThrow(/baseRevision/)
-    await expect(planFromPaste(await loadReportingReroute(), JSON.stringify({ proposal: reportingRerouteProposal.patch }))).rejects.toThrow(/baseRevision/)
+    await expect(planFromPaste(await loadReportingReroute(), JSON.stringify({ proposal: reportingRerouteProposal.patch }), packs)).rejects.toThrow(/baseRevision/)
   })
 
   it('carrying the revision of the drawing it was written for is planned against that drawing', async () => {
     const example = await loadReportingReroute()
-    const plan = await planFromPaste(example, '```json\n' + JSON.stringify({ baseRevision: await draftRevision(example), proposal: reportingRerouteProposal.patch }) + '\n```')
-    expect(plan.items.filter((i) => i.group === 'structural')).toHaveLength(4)
+    const plan = await planFromPaste(example, '```json\n' + JSON.stringify({ baseRevision: await draftRevision(example), proposal: reportingRerouteProposal.patch }) + '\n```', packs)
+    const groups = plan.items.map((i) => i.group).filter((g): g is string => g !== undefined)
+    expect(groups).toHaveLength(4)
+    expect(new Set(groups).size).toBe(1)
     // A paste says why in nothing the handoff reads, so the panel has no proposer's words to show.
     expect(plan.reason).toBeUndefined()
+  })
+
+  it('rejects a malformed patch whole before any item can be selected or applied', async () => {
+    const example = await loadReportingReroute()
+    const malformed = {
+      patchVersion: 1,
+      operations: [
+        { op: 'add', target: 'block', value: { id: 'bad-block', type: 'service', name: 123 } },
+        { op: 'remove', target: 'connection', id: 'e-reporting-reads' },
+      ],
+    }
+    await expect(planFromPaste(example, JSON.stringify({ baseRevision: await draftRevision(example), proposal: malformed }), packs)).rejects.toThrow()
+  })
+
+  it('still returns a plan when the complete patch has only a validation warning (such as a flow step on a removed connection)', async () => {
+    const example = await loadReportingReroute()
+    const withStep = { ...example, flows: [{ id: 'flow-1', name: 'Build a statement', steps: [{ id: 's1', type: 'message' as const, edge: 'e-reporting-reads', caption: 'Read charges' }] }] }
+    const plan = await planFromPaste(withStep, JSON.stringify({ baseRevision: await draftRevision(withStep), proposal: reportingRerouteProposal.patch }), packs)
+    expect(plan.items).toHaveLength(4)
   })
 })
 

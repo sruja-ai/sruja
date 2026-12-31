@@ -48,6 +48,7 @@ function TimelineContent() {
   const overviewOpen = useUi(s => s.overview)
   const presenting = useUi(s => s.presenting !== null)
   const staleTab = useUi(s => s.staleTab !== null)
+  const baseEditable = !viewOnly && !presenting && !staleTab
   const editable = !locked && !presenting && !staleTab
   const kept = useDiagramsKept()
   const model = useDiagram((state) => state.model)
@@ -159,12 +160,13 @@ function TimelineContent() {
   // Review baselines are partial. Only local snapshots and exact matches from team versions are complete.
   const candidate = effectiveFromId === 'current' ? toRevision : effectiveToId === 'current' ? fromRevision : null
   const snapshot = (candidate?.teamVersion || candidate?.source === 'local') && comparison && !awayFromPresent ? modelOf(candidate) : null
+  const activeReview = candidate !== null && reviewId === candidate.id
   const hasProposalChanges = useMemo(() => {
-    if (!snapshot || !editable) return false
+    if (!snapshot || !baseEditable) return false
     const changed = changedBetween(model, snapshot)
     return changed.blocksAdded.length > 0 || changed.blocksRemoved.length > 0 || changed.blocksChanged.length > 0 ||
       changed.connectionsAdded.length > 0 || changed.connectionsRemoved.length > 0 || changed.connectionsChanged.length > 0
-  }, [snapshot, editable, model])
+  }, [snapshot, baseEditable, model])
   const close = () => useUi.getState().setTimeline(false)
   const chooseFrom = (id: string) => {
     const next = selectTimelineEndpoint(id, effectiveFromId, loadError)
@@ -318,8 +320,9 @@ function TimelineContent() {
                 label={candidateDisplay?.withDate ?? candidate.label}
               />
             )}
-            {candidate && snapshot && editable && hasProposalChanges && (
-              reviewId === candidate.id
+            {/* Keep the active review mounted while its own preview holds previewLock; only block opening a new review when locked elsewhere. */}
+            {candidate && snapshot && hasProposalChanges && (activeReview ? baseEditable : editable) && (
+              activeReview
                 ? <DiagramProposal key={candidate.id} mine={model} other={snapshot} name={candidateDisplay?.label ?? candidate.label} packs={packs} />
                 : <button type="button" className="button" onClick={() => setReviewId(candidate.id)}>Choose individual changes</button>
             )}

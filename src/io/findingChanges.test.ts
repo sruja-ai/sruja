@@ -27,6 +27,17 @@ it('lists the violated decision finding as settled when the reroute removes the 
   expect(settled.find(f => f.ruleId === 'core-decision-database-access')?.outcome).toBe('violated')
 })
 
+it('does not report a bound decision as settled when a violating connection is retargeted to another forbidden caller', () => {
+  const read = access('svc-reporting', 'db-payments', 'reads', 'e-read')
+  const drawing = paymentsDrawing([read])
+  const base = withBindings({ ...drawing, nodes: [...drawing.nodes, node('svc-orders', 'service')] }, [bindingFor()])
+  const next = applyPatch(base, { patchVersion: 1, operations: [{ target: 'connection', op: 'update', id: 'e-read', changes: { from: 'svc-orders' } }] })
+  const { settled, added, worsened } = findingChanges(base, next, packs)
+  expect(settled.map(f => f.ruleId)).not.toContain('core-decision-database-access')
+  expect(added.map(f => f.ruleId)).not.toContain('core-decision-database-access')
+  expect(worsened.map(f => f.ruleId)).not.toContain('core-decision-database-access')
+})
+
 it('lists an advisory the proposed snapshot raises, which consequences() does not count', () => {
   const base = model([node('pay', 'service'), node('q', 'queue')])
   const next = applyPatch(base, { patchVersion: 1, operations: [{ target: 'connection', op: 'add', value: { id: 'e1', from: 'pay', to: 'q', props: { interaction: 'sends', retries: 2 } } }] })

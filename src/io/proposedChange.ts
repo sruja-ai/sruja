@@ -194,6 +194,15 @@ export async function handoffProposal(base: Model, input: unknown, browserRevisi
   return diagramProposal(base, next, 'Agent proposal', true)
 }
 
+/** Refuses a plan whose complete patch has shape or schema errors, while letting warnings (such as a recorded step on a removed connection) reach the review panel. */
+export async function assertValidPatch(plan: ProposedChange, packs: readonly PackManifest[]): Promise<void> {
+  const next = placeAdditions(plan.base, plan.build(allItems(plan)))
+  const problems = shapeProblems(next)
+  if (problems.length) throw new Error(problems[0])
+  const read = await parseModel(next, packs)
+  if (!read.ok) throw new Error(read.errors.join(' · '))
+}
+
 export async function checkedDraft(plan: ProposedChange, selected: ReadonlySet<number>, packs: readonly PackManifest[]) {
   // An added block gets its place before validation, which would otherwise stand it in a column at the right.
   const next = placeAdditions(plan.base, plan.build(selected))
@@ -231,7 +240,7 @@ export function matchedFindings(
   nextFindings: readonly Finding[],
   keyOf: (finding: Finding, target: string | null) => string,
   laterTarget: (finding: Finding) => string | null,
-): { added: Finding[]; worsened: Finding[] } {
+): { settled: Finding[]; added: Finding[]; worsened: Finding[] } {
   const previous = new Map<string, Finding[]>()
   for (const f of baseFindings) {
     const id = keyOf(f, laterTarget(f))
@@ -239,6 +248,7 @@ export function matchedFindings(
     bucket.push(f)
     previous.set(id, bucket)
   }
+  const settled: Finding[] = []
   const added: Finding[] = []
   const worsened: Finding[] = []
   for (const f of nextFindings) {
@@ -248,11 +258,17 @@ export function matchedFindings(
       // Each previous finding can account for only one current finding.
       const same = old.findIndex(before => !worse(before, f) && !worse(f, before))
       const at = same >= 0 ? same : old.findIndex(before => !worse(before, f))
-      if (at < 0) worsened.push(f)
-      old.splice(Math.max(0, at), 1)
+      if (at < 0) {
+        worsened.push(f)
+        old.splice(0, 1)
+      } else {
+        const [before] = old.splice(at, 1)
+        if (same < 0 && before !== undefined && worse(f, before)) settled.push(before)
+      }
     }
   }
-  return { added, worsened }
+  for (const remaining of previous.values()) settled.push(...remaining)
+  return { settled, added, worsened }
 }
 
 export function consequences(base: Model, next: Model, packs: readonly PackManifest[]) {

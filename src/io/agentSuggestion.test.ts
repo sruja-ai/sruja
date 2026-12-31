@@ -72,14 +72,17 @@ describe('isPatchStillCurrent', () => {
     expect(isPatchStillCurrent(read, live, withQueue)).toBe(true)
   })
 
-  it('checks the blocks a retarget names, and leaves an update of other connection fields alone', () => {
+  it('checks both resulting endpoints of a retarget, including the unchanged side, and leaves other connection updates alone', () => {
     const read = model([node('pay', 'service'), node('q', 'queue'), node('rpt', 'service')], [edge('pay', 'rpt', {}, 'e1')])
-    const renamed = { ...read, nodes: read.nodes.map((one) => (one.id === 'q' ? { ...one, name: 'Ledger events' } : one)) }
+    const renamedTo = { ...read, nodes: read.nodes.map((one) => (one.id === 'q' ? { ...one, name: 'Ledger events' } : one)) }
+    const renamedFrom = { ...read, nodes: read.nodes.map((one) => (one.id === 'pay' ? { ...one, name: 'Billing' } : one)) }
     const retarget = { patchVersion: 1, operations: [{ target: 'connection', op: 'update', id: 'e1', changes: { to: 'q' } }] }
-    expect(isPatchStillCurrent(read, renamed, retarget)).toBe(false)
+    expect(isPatchStillCurrent(read, renamedTo, retarget)).toBe(false)
+    expect(isPatchStillCurrent(read, renamedFrom, retarget)).toBe(false)
     expect(isPatchStillCurrent(read, read, retarget)).toBe(true)
     const retriesOnly = { patchVersion: 1, operations: [{ target: 'connection', op: 'update', id: 'e1', changes: { props: { retries: 2 } } }] }
-    expect(isPatchStillCurrent(read, renamed, retriesOnly)).toBe(true)
+    expect(isPatchStillCurrent(read, renamedTo, retriesOnly)).toBe(true)
+    expect(isPatchStillCurrent(read, renamedFrom, retriesOnly)).toBe(true)
   })
 
   it('is false for a patch without operations, or with one that is not an object', () => {

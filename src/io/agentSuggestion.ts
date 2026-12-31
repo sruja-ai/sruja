@@ -21,12 +21,27 @@ function contentOf(model: Model, target: unknown, id: unknown): string {
 
 const ENDS = ['from', 'to'] as const
 
+/** Both resulting block ids of an added or retargeted connection, falling back to the base edge for an endpoint the patch leaves unchanged. */
+function resultingEnds(base: Model, operation: Record<string, unknown>): unknown[] {
+  if (operation.target !== 'connection') return []
+  if (operation.op === 'add' && isRecord(operation.value)) {
+    const value = operation.value
+    return ENDS.map((end) => value[end]).filter((end) => end !== undefined)
+  }
+  if (operation.op === 'update' && isRecord(operation.changes) && ('from' in operation.changes || 'to' in operation.changes)) {
+    const existing = base.edges.find((edge) => edge.id === operation.id)
+    const from = 'from' in operation.changes && operation.changes.from !== undefined ? operation.changes.from : existing?.from
+    const to = 'to' in operation.changes && operation.changes.to !== undefined ? operation.changes.to : existing?.to
+    return [from, to].filter((end) => end !== undefined)
+  }
+  return []
+}
+
 /**
  * Whether everything the patch touches is the same in both drawings, so newer work is never overwritten. A connection
- * the patch adds or retargets stands on two blocks, so each of them must be as the agent read it too, whether or not
- * the patch names it: an added connection compares equal by its own id in both drawings, so a block renamed since, or
- * one the agent never saw, is what makes it stale. A block the same patch adds is in neither drawing, so it is no
- * newer work.
+ * the patch adds or retargets stands on two blocks, so both resulting endpoints must be as the agent read them too,
+ * whether or not the patch names both: renaming the unchanged side of a retarget makes the suggestion stale just as
+ * renaming the new target does. A block the same patch adds is in neither drawing, so it is no newer work.
  */
 export function isPatchStillCurrent(base: Model, live: Model, patch: Record<string, unknown>): boolean {
   if (!Array.isArray(patch.operations)) return false
@@ -34,8 +49,7 @@ export function isPatchStillCurrent(base: Model, live: Model, patch: Record<stri
     if (!isRecord(operation)) return false
     const id = isRecord(operation.value) ? operation.value.id : operation.id
     if (contentOf(base, operation.target, id) !== contentOf(live, operation.target, id)) return false
-    const ends = operation.target === 'connection' ? operation.value ?? operation.changes : undefined
-    return !isRecord(ends) || ENDS.every((end) => ends[end] === undefined || contentOf(base, 'block', ends[end]) === contentOf(live, 'block', ends[end]))
+    return resultingEnds(base, operation).every((end) => contentOf(base, 'block', end) === contentOf(live, 'block', end))
   })
 }
 

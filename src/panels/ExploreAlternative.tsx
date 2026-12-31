@@ -197,7 +197,7 @@ function FromOffline({ connectionId }: { connectionId: string }) {
       if (token === attempt.current) setMade({ source, outcome: { problem: proposalProblem(reason) } })
     }
   }
-  const again = () => (made?.source === 'example' ? plan('example', () => planFromExampleProposal(live, live)) : plan('paste', () => planFromPaste(live, text)))
+  const again = () => (made?.source === 'example' ? plan('example', () => planFromExampleProposal(live, live)) : plan('paste', () => planFromPaste(live, text, packs)))
 
   if (made && 'plan' in made.outcome) {
     return (
@@ -229,7 +229,7 @@ function FromOffline({ connectionId }: { connectionId: string }) {
             <textarea id="explore-proposal" className="text-input" rows={5} maxLength={150000} value={text} onChange={(event) => { attempt.current++; setText(event.target.value); setMade(null) }} />
           </label>
           <div className="decision-popover__actions">
-            <button type="button" className="button" disabled={!text.trim()} onClick={() => void plan('paste', () => planFromPaste(live, text))}>Check proposal</button>
+            <button type="button" className="button" disabled={!text.trim()} onClick={() => void plan('paste', () => planFromPaste(live, text, packs))}>Check proposal</button>
           </div>
         </>
       )}

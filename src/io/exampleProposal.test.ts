@@ -64,7 +64,9 @@ describe('the Reporting reroute example and its proposal', () => {
     expect(reportingRerouteProposal.patch.patchVersion).toBe(1)
     const example = await loadReportingReroute()
     const plan = await handoffProposal(example, { baseRevision: await draftRevision(example), proposal: reportingRerouteProposal.patch })
-    expect(plan.items.filter(item => item.group === 'structural')).toHaveLength(4)
+    const groups = plan.items.map(item => item.group).filter((group): group is string => group !== undefined)
+    expect(groups).toHaveLength(4)
+    expect(new Set(groups).size).toBe(1)
   })
 
   it('exampleProposalFor is offered only on the untouched example', async () => {

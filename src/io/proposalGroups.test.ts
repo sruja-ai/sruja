@@ -30,8 +30,28 @@ const original = diagramProposal(base, model(
 describe('structural groups', () => {
   it('a removed connection, an added block and its two added connections are one group of four', async () => {
     const plan = await handoffProposal(base, { baseRevision: await draftRevision(base), proposal: reroutePatch })
-    expect(plan.items.filter(i => i.group === 'structural')).toHaveLength(4)
+    const groups = plan.items.map(i => i.group).filter((g): g is string => g !== undefined)
+    expect(groups).toHaveLength(4)
+    expect(new Set(groups).size).toBe(1)
     expect(plan.operations).toHaveLength(plan.items.length)
+  })
+  it('keeps unrelated structural operations in separate groups so accepting one does not select the other', async () => {
+    const unrelated = model(
+      [...base.nodes, node('svc-orders', 'service'), node('svc-audit', 'service')],
+      [...base.edges, edge('svc-orders', 'svc-audit', { interaction: 'sends' }, 'svc-orders->svc-audit')],
+    )
+    const patch = {
+      patchVersion: 1,
+      operations: [
+        { op: 'add', target: 'block', value: { ...node('q-new', 'queue'), name: 'New queue' } },
+        { op: 'remove', target: 'connection', id: 'svc-orders->svc-audit' },
+      ],
+    }
+    const plan = await handoffProposal(unrelated, { baseRevision: await draftRevision(unrelated), proposal: patch })
+    expect(plan.items).toHaveLength(2)
+    expect(plan.items[0]!.group).toBeDefined()
+    expect(plan.items[1]!.group).toBeDefined()
+    expect(plan.items[0]!.group).not.toBe(plan.items[1]!.group)
   })
   it('a from/to update is structural; a label, name or props update is not', () => {
     expect(isStructural({ target: 'connection', op: 'update', id: 'e1', changes: { from: 'q' } })).toBe(true)
@@ -49,8 +69,13 @@ describe('structural groups', () => {
     expect(JSON.stringify(withStructuralGroup(original).build(all))).toBe(JSON.stringify(original.build(all)))
     expect(withStructuralGroup(original).build).toBe(original.build)
   })
-  it('a retarget written as a from update is one structural item; the label beside it and a rename are not', () => {
-    expect(original.items.map(item => item.group ?? 'none')).toEqual(['structural', 'none', 'structural', 'none'])
+  it('a retarget written as a from update is one structural item in its own component; the label beside it and a rename are not', () => {
+    const groups = original.items.map(item => item.group)
+    expect(groups[0]).toBeDefined()
+    expect(groups[1]).toBeUndefined()
+    expect(groups[2]).toBeDefined()
+    expect(groups[3]).toBeUndefined()
+    expect(groups[0]).not.toBe(groups[2])
     expect(original.operations[2]).toEqual({ target: 'connection', op: 'update', id: 'svc-reporting->db-payments', changes: { from: 'svc-payments' } })
     expect(original.operations[3]).toEqual({ target: 'connection', op: 'update', id: 'svc-reporting->db-payments', changes: { label: 'events' } })
   })

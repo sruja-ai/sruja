@@ -1,9 +1,8 @@
 import type { Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { runRules } from '../rules/engine.ts'
-import type { Finding } from '../rules/types.ts'
-import { compareDesigns } from './compare.ts'
-import { laterTargetOf } from './lostRetryEvidence.ts'
+import { findingKey, type Finding } from '../rules/types.ts'
+import { laterTargetOf, lostRetryEvidenceTest } from './lostRetryEvidence.ts'
 import { matchKeyOf, matchedFindings } from './proposedChange.ts'
 
 /** The findings a change between two snapshots settles, adds and makes worse, each listed rather than counted. */
@@ -11,13 +10,19 @@ export type FindingChanges = { settled: Finding[]; added: Finding[]; worsened: F
 
 /**
  * The findings a change from `base` to `next` settles, adds and makes worse, over every kind of finding: an advisory
- * question is listed beside a proven invariant. `settled` is what the comparison of the two drawings settles; `added`
- * and `worsened` read what the packs ask of each, dismissed questions included, matching a finding by its pack, rule,
- * target and property, so a question asked less seriously than before is in neither: a proven invariant that the
- * change leaves only asked gently is settled, not added or worsened.
+ * question is listed beside a proven invariant. All three lists match findings by the same identity (`matchKeyOf` and
+ * `laterTargetOf`) so retargeting a violating connection keeps its finding identity instead of falsely reporting it as
+ * settled. Settled excludes dismissed base findings and findings made uncheckable by dropped retry counts.
  */
 export function findingChanges(base: Model, next: Model, packs: readonly PackManifest[]): FindingChanges {
-  const asked = (m: Model) => runRules(m, packs, { includeDismissed: true })
-  const { added, worsened } = matchedFindings(asked(base), asked(next), matchKeyOf, laterTargetOf(base, next))
-  return { settled: compareDesigns(base, next, packs, packs).settled.flatMap(question => question.findings), added, worsened }
+  const baseOpen = new Set(runRules(base, packs).map(findingKey))
+  const baseAll = runRules(base, packs, { includeDismissed: true })
+  const nextAll = runRules(next, packs, { includeDismissed: true })
+  const isUnverified = lostRetryEvidenceTest(base, next, packs, nextAll, { includeDismissed: true })
+  const { settled, added, worsened } = matchedFindings(baseAll, nextAll, matchKeyOf, laterTargetOf(base, next))
+  return {
+    settled: settled.filter((finding) => baseOpen.has(findingKey(finding)) && !isUnverified(finding)),
+    added,
+    worsened,
+  }
 }

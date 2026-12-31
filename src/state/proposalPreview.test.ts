@@ -80,6 +80,23 @@ describe('the proposal preview store', () => {
     expect(useUi.getState().previewLock).toBe(true)
   })
 
+  it('closing or warning from a second review leaves the first review preview and lock intact', () => {
+    const first = Symbol('first')
+    const second = Symbol('second')
+    useProposalPreview.getState().show(delta, checked, first)
+    expect(useProposalPreview.getState().owner).toBe(first)
+    expect(useUi.getState().previewLock).toBe(true)
+    useProposalPreview.getState().clear(second)
+    expect(useProposalPreview.getState()).toMatchObject({ delta, checked, warning: null, owner: first })
+    expect(useUi.getState().previewLock).toBe(true)
+    useProposalPreview.getState().warn('Another warning', second)
+    expect(useProposalPreview.getState()).toMatchObject({ delta, checked, warning: null, owner: first })
+    expect(useUi.getState().previewLock).toBe(true)
+    useProposalPreview.getState().clear(first)
+    expect(useProposalPreview.getState()).toMatchObject({ ...EMPTY, owner: null })
+    expect(useUi.getState().previewLock).toBe(false)
+  })
+
   it('the preview neither sets nor clears viewOnly when it is already true (the phone case)', () => {
     useUi.setState({ viewOnly: true })
     useProposalPreview.getState().show(delta, checked)

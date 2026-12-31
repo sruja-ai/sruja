@@ -1,8 +1,9 @@
 import { planSuggestion, type AgentSuggestion } from '../io/agentSuggestion.ts'
 import { exampleProposalFor } from '../io/exampleProposal.ts'
-import { handoffProposal, type ProposedChange } from '../io/proposedChange.ts'
+import { assertValidPatch, handoffProposal, type ProposedChange } from '../io/proposedChange.ts'
 import { handoffReplyOf } from '../io/proposedChangeRequest.ts'
 import type { Model } from '../model/types.ts'
+import type { PackManifest } from '../packs/types.ts'
 import type { AskedTurn } from '../state/agentAsk.ts'
 import { browserRevision } from './browserReview.ts'
 
@@ -47,9 +48,14 @@ export async function planFromExampleProposal(live: Model, base: Model | null): 
   return { ...await planSuggestion(proposal, base, live), reason: proposal.reason }
 }
 
-/** A pasted reply as the handoff reads it, planned against `live`. The paste carries the revision of the drawing it was written for, so a stale one is refused as everywhere else. */
-export async function planFromPaste(live: Model, text: string): Promise<ProposedChange> {
-  return handoffProposal(live, handoffReplyOf(text), browserRevision())
+/**
+ * A pasted reply as the handoff reads it, planned against `live` and validated as a complete patch before any item can be
+ * accepted or applied. Validation warnings (such as a recorded step over a removed connection) still reach the review.
+ */
+export async function planFromPaste(live: Model, text: string, packs: readonly PackManifest[]): Promise<ProposedChange> {
+  const plan = await handoffProposal(live, handoffReplyOf(text), browserRevision())
+  await assertValidPatch(plan, packs)
+  return plan
 }
 
 /** Why a proposal could not be planned or checked, in words for the person: the handoff's own, with its operation numbers counted from one. */
