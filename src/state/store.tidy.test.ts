@@ -61,6 +61,57 @@ describe('tidying while the drawing is being edited', () => {
     expect(useDiagram.getState().model).toBe(edited)
   })
 
+  function nestedDrawing() {
+    const drawing = model([
+      node('outer', 'group'),
+      { ...node('inner', 'group'), parent: 'outer' },
+      { ...node('a', 'service'), parent: 'inner' },
+      { ...node('b', 'service'), parent: 'inner' },
+      { ...node('c', 'database'), parent: 'outer' },
+    ], [edge('a', 'b'), edge('a', 'c')])
+    drawing.layout = {
+      outer: { x: 0, y: 0, w: 700, h: 500 },
+      inner: { x: 40, y: 60, w: 400, h: 300 },
+      a: { x: 24, y: 60, w: 200, h: 64 },
+      b: { x: 24, y: 200, w: 200, h: 64 },
+      c: { x: 80, y: 380, w: 200, h: 64 },
+    }
+    return drawing
+  }
+
+  it.each(['move', 'resize', 'lock', 'ungroup'])('keeps nested groups together after a %s during layout', async edit => {
+    const drawing = nestedDrawing()
+    useDiagram.getState().openReady(drawing)
+    const running = useDiagram.getState().tidy('right')
+    const state = useDiagram.getState()
+    if (edit === 'move') state.gestureMove([{ id: 'b', x: 40, y: 200 }])
+    if (edit === 'resize') state.gestureResize('b', { w: 240, h: 80 })
+    if (edit === 'lock') state.setLocked(['outer'], true)
+    if (edit === 'ungroup') state.ungroup(['inner'])
+    state.endGesture()
+    const { model: edited, history } = useDiagram.getState()
+    const { tidyDiagram } = await vi.importActual<typeof import('../model/tidy.ts')>('../model/tidy.ts')
+    mockTidyCalls[0]!.resolve(await tidyDiagram(drawing, 'right'))
+    await running
+
+    expect(useDiagram.getState().model).toBe(edited)
+    expect(useDiagram.getState().history).toBe(history)
+  })
+
+  it('still lays out a nested group after a member is renamed', async () => {
+    const drawing = nestedDrawing()
+    useDiagram.getState().openReady(drawing)
+    const running = useDiagram.getState().tidy('right')
+    useDiagram.getState().updateBlock('b', { name: 'Orders' })
+    const { tidyDiagram } = await vi.importActual<typeof import('../model/tidy.ts')>('../model/tidy.ts')
+    const tidied = await tidyDiagram(drawing, 'right')
+    mockTidyCalls[0]!.resolve(tidied)
+    await running
+
+    expect(useDiagram.getState().model.layout).toEqual(tidied.layout)
+    expect(useDiagram.getState().model.nodes.find(n => n.id === 'b')?.name).toBe('Orders')
+  })
+
   it('ignores an older request when Tidy is run again on the same drawing', async () => {
     const first = useDiagram.getState().tidy('right')
     const second = useDiagram.getState().tidy('down')

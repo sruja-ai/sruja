@@ -10,7 +10,7 @@ import type { TidyDirection } from '../model/tidy.ts'
 import type { PaletteEntry } from '../packs/types.ts'
 import { alignBlocks, distributeBlocks, orderBlocks, setLocked } from '../model/arrange.ts'
 import type { Align, Order, Spread } from '../model/arrange.ts'
-import { absoluteOf, canJoin, descendants, groupSelection, storedOf } from '../model/groups.ts'
+import { absoluteOf, canJoin, descendants, groupSelection, isGroup, storedOf } from '../model/groups.ts'
 import { NOTE_TYPE, isNote } from '../model/notes.ts'
 import * as layers from '../model/layers.ts'
 import { ungroup } from '../model/ops.ts'
@@ -275,6 +275,15 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
       }
       if (request !== tidyRequest) return
       const now = useDiagram.getState().model
+      // A frame and its contents share one layout. Mixing revisions can shrink a group past a moved child.
+      if (now !== before) {
+        const grouped = (model: Model) => model.nodes.filter(node => node.parent || isGroup(node))
+        const old = grouped(before)
+        const current = grouped(now)
+        if (old.length !== current.length || current.some(({ id, parent, locked }, i) =>
+          old[i]!.id !== id || old[i]!.parent !== parent || old[i]!.locked !== locked || before.layout[id] !== now.layout[id],
+        )) return
+      }
       const layout = { ...now.layout }
       // Layout entries are immutable. A move or resize replaces the entry, while a rename keeps it.
       for (const { id, locked } of now.nodes) {
