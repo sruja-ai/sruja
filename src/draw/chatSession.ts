@@ -1,3 +1,4 @@
+import { CHAT_KEY_PREFIX, ownerOfChatKey, registerDrawingWriter } from '../io/drawingResume.ts'
 import { tabStorage } from '../io/storage.ts'
 import type { HostedDraft } from '../io/hostedDraft.ts'
 import { proposalOf } from '../io/portalAssistant.ts'
@@ -6,7 +7,7 @@ export type Turn = { message: string; draft: HostedDraft }
 export type ConversationState = { message: string; turns: Turn[]; undone: Turn[] }
 
 export function chatKey(id: string, owner: string | null) {
-  return 'sruja.drawing.v1.' + JSON.stringify([id, owner])
+  return CHAT_KEY_PREFIX + JSON.stringify([id, owner])
 }
 
 function validTurn(turn: Turn) {
@@ -45,23 +46,42 @@ export function saveChat(key: string, state?: ConversationState) {
 // A writer belongs to one mounted conversation. Switching flushes its last
 // edit, while ending invalidates it before any cleanup or timer can run.
 export function chatWriter(key: string) {
+  const owner = ownerOfChatKey(key)
   let pending: ConversationState | undefined
   let ended = false
+  let release = () => {}
+  const register = () => {
+    if (ended || typeof owner !== 'string') return
+    release()
+    release = registerDrawingWriter(owner, end)
+  }
+  const end = () => {
+    ended = true
+    pending = undefined
+    release()
+    release = () => {}
+    return saveChat(key)
+  }
+  register()
   return {
     key,
+    track() {
+      register()
+      return () => {
+        release()
+        release = () => {}
+      }
+    },
+    isEnded: () => ended,
     stage(state: ConversationState) {
       if (!ended) pending = state
     },
     flush() {
-      if (!pending) return
+      if (ended || !pending) return
       const state = pending
       pending = undefined
       return saveChat(key, state)
     },
-    end() {
-      ended = true
-      pending = undefined
-      return saveChat(key)
-    },
+    end,
   }
 }

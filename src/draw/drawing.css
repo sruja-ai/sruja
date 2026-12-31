@@ -145,6 +145,7 @@ dialog.drawing-chat {
   .drawing-preview .draft-checks label { gap: var(--space-4); }
   .drawing-preview .draft-checks small { margin: 0; }
   #draw-privacy { text-align: center; text-wrap: pretty; margin: var(--space-10) 0 0; }
+  #draw-privacy a { color: var(--accent-strong); }
   :is(button, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   small { font-size: var(--text-s); display: block; color: var(--ink-700); margin-block: 8px; }
   details { margin-block: 8px; font-size: var(--text-m); }

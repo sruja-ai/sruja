@@ -64,7 +64,27 @@ A general temporary assistant POST requires a fresh Turnstile proof for the edit
 
 The top-level daily limit covers all provider calls. Each audience also has its own daily limit and a daily per-address limit shared across its providers. Use positive integers. Quotas reset at UTC midnight. Every request is subject to a separate 20-per-minute address limit. Daily reservations are atomic and remain spent on upstream failures or cancellation. A limiter failure blocks the call. Counts use the existing TTL collection with keyed hashes for addresses and audiences. Rotating the hash key resets the scoped counts, so plan rotation at the UTC day boundary. These are request quotas, not currency limits.
 
-The service sends the submitted question (up to 2,000 characters), context (up to 16,000 characters) and Sruja’s instructions to one provider. It cannot retrieve a diagram through this route. Answers have a 1,200-token limit and drafts a 3,200-token limit, with a 35-second upstream deadline. The service does not save prompts or answers. Provider data and billing policies apply, even if the browser cancels. Only send material approved for that provider.
+The service sends the submitted question (up to 2,000 characters), context (up to 16,000 characters) and Sruja’s instructions to one provider. It cannot retrieve a diagram through this route. Answers have a 1,200-token limit and drafts a 3,200-token limit, with a 35-second upstream deadline. The service does not save prompts or answers. For OpenAI Responses (`/v1/responses`), the server sends `store: false` to disable 30-day application-state storage for standard foreground text requests, but OpenAI separately retains abuse-monitoring logs for up to 30 days by default (longer if required by law or needed to protect services or third parties from harm, plus documented feature-specific exceptions). Do not claim zero data retention. See [OpenAI's API data controls guide](https://developers.openai.com/api/docs/guides/your-data). Provider billing policies apply, even if the browser cancels. Only send material approved for that provider.
+
+#### Production drawing preflight and operator runbook
+
+Run the read-only metadata check before enabling drawing chat and after any deployment or configuration change. It reads no secret payloads, makes no changes, makes no paid calls and prints only status lines without raw config values, emails or credentials.
+
+```sh
+PROJECT_ID=your-project-id REGION=us-central1 ./server/infra/drawing-preflight.sh
+```
+
+Test the preflight logic offline with `bash server/infra/drawing-preflight.test.sh`.
+
+| Area | Expected state | Remediation if `FAIL` or `WARN` | How to verify |
+| --- | --- | --- | --- |
+| Request quotas | `ASSISTANT_POLICY` is `drawing-only` or JSON with `drawing.daily <= 100`, `drawing.perAddress <= 20`, no unintended audiences, `ASSISTANT_DRAWING_AGENT` unset or `responses`, `max-instances <= 5` | Update only the intended Cloud Run env vars (`gcloud run services update`) or remove `ASSISTANT_POLICY` and retire old revisions to stop paid calls | Re-run `drawing-preflight.sh`; confirm `GET /assistant/draw` returns expected mode/limit |
+| Extra test budget | `ASSISTANT_DRAWING_TEST_START` unset unless running a fixed 7-day Workspace test window (up to 100/account and 200/team extra per 24h) | Unset `ASSISTANT_DRAWING_TEST_START` after testing; never reset the timestamp on redeploy | Re-run `drawing-preflight.sh` and confirm `test_window=unset` or `expired` |
+| Secret permissions | Runtime and deployer accounts are distinct; runtime holds `roles/secretmanager.secretAccessor` on bound secrets; deployer and public principals do not | Remove unexpected accessor bindings with `gcloud secrets remove-iam-policy-binding`; keep provider keys only in Secret Manager, never GitHub Actions or browser env | Re-run `drawing-preflight.sh` (metadata only; never read secret payloads) |
+| Firestore TTL | `uploadCounts.expireAt` TTL is `ACTIVE` | Re-run the `uploadCounts` TTL command in `server/infra/setup.sh` and wait for `ACTIVE` | Re-run `drawing-preflight.sh` |
+| Monitoring and alerts | Enabled Cloud Monitoring alert policies cover Cloud Run error spikes, `429` rate limits and `drawing upstream` warnings | Create alert policies on Cloud Run request count/status and log-based metric for `drawing upstream` without logging prompt bodies | Re-run `drawing-preflight.sh` and confirm at least one enabled matching policy |
+| Provider spend controls (manual) | Dedicated OpenAI API project with hard/soft monthly spend caps and billing alerts; confirm API data-retention tier matches `public/privacy.html` | Configure budgets/limits in the OpenAI project dashboard before setting `ASSISTANT_POLICY` | Operator verifies in the provider console (not visible to `gcloud`) |
+| Turnstile widget (manual) | Widget restricted to the editor hostname; `TURNSTILE_HOSTNAME` set when serving one host | Update widget hostnames in Cloudflare Turnstile and align `TURNSTILE_HOSTNAME` | Operator verifies in the Turnstile dashboard |
 
 ## Configuring optional team features
 

@@ -2,22 +2,32 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { example } from '../mcp/example.ts'
 import { refusePageStorage } from '../testing/pageStorage.ts'
 import { chatKey, chatWriter, restoreChat, saveChat } from './chatSession.ts'
-import { rememberPanel, resumePanel } from '../io/drawingResume.ts'
+import { clearDrawingChats, noteDrawingAccount, ownerOfChatKey, rememberPanel, resumePanel, takeDrawingClearIncomplete } from '../io/drawingResume.ts'
 
 const key = chatKey('orders', 'alice')
 const turn = { message: 'Draw receipts', draft: example }
 const saved = { message: 'Add a worker', turns: [turn], undone: [turn] }
 const empty = { message: '', turns: [], undone: [] }
 
+let items: Map<string, string>
+
 beforeEach(() => {
-  const items = new Map<string, string>()
+  items = new Map<string, string>()
   vi.stubGlobal('sessionStorage', {
+    get length() { return items.size },
+    key: (index: number) => [...items.keys()][index] ?? null,
     getItem: (name: string) => items.get(name) ?? null,
     setItem: (name: string, value: string) => items.set(name, value),
     removeItem: (name: string) => items.delete(name),
   })
+  noteDrawingAccount(null)
+  takeDrawingClearIncomplete()
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  noteDrawingAccount(null)
+  takeDrawingClearIncomplete()
+  vi.unstubAllGlobals()
+})
 
 it('separates guest, account and diagram history and clears just the ended chat', () => {
   expect(saveChat(key, saved)).toBe(true)
@@ -85,4 +95,78 @@ it('cannot restore an ended chat from a pending write or late cleanup', () => {
   writer.stage(saved)
   writer.flush()
   expect(restoreChat(key)).toEqual(empty)
+})
+
+it('parses chat key owners safely including guest and diagram ids matching an owner string', () => {
+  expect(ownerOfChatKey(chatKey('orders', 'alice example.org'))).toBe('alice example.org')
+  expect(ownerOfChatKey(chatKey('alice example.org', null))).toBeNull()
+  expect(ownerOfChatKey('sruja.drawing.v1.{')).toBeUndefined()
+  expect(ownerOfChatKey('unrelated')).toBeUndefined()
+})
+
+it('clears all diagrams and pending writes for a departing account while preserving guest, other accounts and unrelated storage', () => {
+  const aliceA = chatKey('orders', 'alice example.org')
+  const aliceB = chatKey('billing', 'alice example.org')
+  const aliceGithub = chatKey('orders', 'alice null github')
+  const bob = chatKey('orders', 'bob example.org')
+  const guest = chatKey('orders', null)
+  const trickyGuest = chatKey('alice example.org', null)
+
+  saveChat(aliceA, saved)
+  saveChat(aliceB, { ...saved, message: 'Unsent B' })
+  saveChat(aliceGithub, { ...saved, message: 'GitHub turn' })
+  saveChat(bob, { ...saved, message: 'Bob turn' })
+  saveChat(guest, { ...saved, message: 'Guest turn' })
+  saveChat(trickyGuest, { ...saved, message: 'Tricky guest turn' })
+  sessionStorage.setItem('unrelated-key', 'keep-me')
+
+  noteDrawingAccount('alice example.org')
+  const writer = chatWriter(aliceA)
+  writer.stage({ ...saved, message: 'Pending Alice write' })
+
+  // Ordinary sign-in from null preserves guest and other accounts.
+  expect(restoreChat(guest).message).toBe('Guest turn')
+
+  // Switching to Bob clears Alice across all diagrams and invalidates Alice's pending writer.
+  noteDrawingAccount('bob example.org')
+  writer.flush()
+  writer.stage({ ...saved, message: 'Late Alice write' })
+  writer.flush()
+
+  expect(restoreChat(aliceA)).toEqual(empty)
+  expect(restoreChat(aliceB)).toEqual(empty)
+  expect(restoreChat(aliceGithub).message).toBe('GitHub turn')
+  expect(restoreChat(bob).message).toBe('Bob turn')
+  expect(restoreChat(guest).message).toBe('Guest turn')
+  expect(restoreChat(trickyGuest).message).toBe('Tricky guest turn')
+  expect(sessionStorage.getItem('unrelated-key')).toBe('keep-me')
+  expect(writer.isEnded()).toBe(true)
+
+  // Signing out clears Bob without affecting guest or Alice's GitHub chats.
+  noteDrawingAccount(null)
+  expect(restoreChat(bob)).toEqual(empty)
+  expect(restoreChat(guest).message).toBe('Guest turn')
+  expect(restoreChat(aliceGithub).message).toBe('GitHub turn')
+})
+
+it('reports clearing failure when storage throws during removal', () => {
+  const aliceA = chatKey('orders', 'alice example.org')
+  saveChat(aliceA, saved)
+  sessionStorage.removeItem = () => { throw new Error('blocked') }
+  expect(clearDrawingChats('alice example.org')).toBe(false)
+  noteDrawingAccount('alice example.org')
+  noteDrawingAccount(null)
+  expect(takeDrawingClearIncomplete()).toBe(true)
+  expect(takeDrawingClearIncomplete()).toBe(false)
+})
+
+it('preserves a tracked writer across release and normal diagram switch flush', () => {
+  const aliceA = chatKey('orders', 'alice example.org')
+  noteDrawingAccount('alice example.org')
+  const writer = chatWriter(aliceA)
+  const release = writer.track()
+  writer.stage({ ...saved, message: 'Switch save' })
+  expect(writer.flush()).toBe(true)
+  release()
+  expect(restoreChat(aliceA).message).toBe('Switch save')
 })

@@ -110,7 +110,11 @@
       </p>
       <ul>
         <li>You can draw without an account. Your diagrams stay in your browser unless you save or share them elsewhere.</li>
-        <li>Sending an optional AI question shares your question and diagram preview with OpenRouter and a model provider.</li>
+        <li>
+          Optional <strong>Drawing chat</strong> sends your brief (and, on revisions, the current draft) through Sruja's share service
+          to the OpenAI Responses API (<a href="#drawing-chat">Drawing chat</a>). It is separate from <strong>Ask about this diagram</strong>,
+          which sends your question and preview directly from your browser to OpenRouter on your own account.
+        </li>
         <li>
           <strong>Anyone with the link</strong> shares are encrypted in your browser. The share service cannot read them.
         </li>
@@ -133,17 +137,58 @@
         Your diagrams, preferences, links to files you opened and notes about links you shared are kept in your browser's
         local storage. For a team link, this includes a copy of what you last published. Undo history and unsent
         discussion messages are kept in session storage for the open tab. A diagram is sent to Sruja's share service only
-        when you share or publish it. Signing out does not remove diagrams from your browser.
+        when you share or publish it. Signing out does not remove diagrams from your browser, though it clears the
+        departing signed-in account's drawing chat history in this tab.
       </p>
 
-      <h2>Drawing chat</h2>
+      <h2 id="drawing-chat">Drawing chat (hosted, optional)</h2>
       <p>
-        This tab keeps up to six drawing chat turns per diagram and account, including undone turns, and the text
-        you are typing. Guest conversations are separate. Reloading restores the chat without sending a message.
-        Choose End chat to clear the current conversation. Browsers may restore session storage when reopening a tab.
-        When you send a revision, the service receives your message and the latest draft for processing by an
-        external AI service. Keep secrets and personal data out of chat.
+        Hosted drawing chat is separate from <strong>Ask about this diagram</strong> (OpenRouter below). When enabled on
+        the share service, requests go from your browser to Sruja's share service and then to the
+        <strong>OpenAI Responses</strong> API (<code>/v1/responses</code>), rather than directly to OpenRouter on your
+        own account. Previewing the sample sends nothing.
       </p>
+      <ul>
+        <li>
+          <strong>First messages:</strong> Sending a new brief transmits your message (up to 2,000 characters) with
+          Sruja's drawing instructions and preview tool schema. Your saved diagrams are not sent.
+        </li>
+        <li>
+          <strong>Revisions:</strong> Sending a revision transmits your message (up to 2,000 characters) together with
+          the current draft's title, proposal, questions, blocks and connections (up to 16,000 characters). Earlier
+          turns, saved diagrams, review checks and repository files are excluded.
+        </li>
+        <li>
+          <strong>Verification and abuse checks:</strong> Guests complete a Cloudflare Turnstile check before sending
+          (Cloudflare receives your IP address and browser signals). Signed-in callers send a Firebase ID token that the
+          share service verifies for access and quotas. Your identity, email address and verification proofs are not sent
+          to OpenAI. Preliminary server checks reject common pasted credentials and links on a best-effort basis; leave
+          secrets and personal data out of chat.
+        </li>
+        <li>
+          <strong>OpenAI data handling and retention:</strong> Sruja sends foreground text-only requests to OpenAI
+          Responses with <code>store: false</code>, which turns off OpenAI's 30-day application-state storage for
+          standard foreground requests. However, OpenAI separately retains abuse-monitoring logs (which may contain
+          prompts, responses and derived metadata) for <strong>up to 30 days by default</strong>, and may retain data
+          longer when required by law or reasonably necessary to protect its services or third parties from harm.
+          OpenAI also documents feature-specific retention exceptions (such as background mode, audio outputs, hosted
+          containers and CSAM review of flagged image or file inputs), which do not apply to Sruja's foreground
+          text-only drawing requests. By default, OpenAI does not use API data to train or improve its models unless an
+          organization opts in. Sruja does not claim zero data retention. See
+          <a href="https://developers.openai.com/api/docs/guides/your-data" rel="noreferrer">OpenAI's API data controls guide</a>
+          for current terms and exceptions.
+        </li>
+        <li>
+          <strong>Session storage and sign-out:</strong> This tab keeps up to six drawing chat turns per diagram and
+          account, including undone turns, and your unsent text in <code>sessionStorage</code>. Guest conversations and
+          each signed-in account are stored separately. Reloading restores the chat without resending a message.
+          Choose <strong>End chat</strong> to clear the current diagram's conversation. Signing out or switching
+          accounts (including auth events from another tab) clears the departing signed-in account's drawing chat
+          history, unsent text, undone turns and pending writes across all diagrams in this tab, even when the panel is
+          closed or minimized. Guest conversations, other accounts, saved diagrams and unrelated storage are preserved.
+          Browsers may still restore session storage when reopening a closed tab until cleared.
+        </li>
+      </ul>
 
       <h2>Ask about this diagram (optional)</h2>
       <p>
@@ -397,7 +442,7 @@
       </p>
 
       <footer>
-        <p>Last updated: 30 December 2026 · <a href="/terms.html">Terms of service</a> · <a href="/">Back to Sruja</a></p>
+        <p>Last updated: 31 December 2026 · <a href="/terms.html">Terms of service</a> · <a href="/">Back to Sruja</a></p>
       </footer>
     </main>
   </body>
