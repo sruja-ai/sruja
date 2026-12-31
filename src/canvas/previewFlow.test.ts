@@ -8,6 +8,7 @@ import type { Model } from '../model/types.ts'
 import { core } from '../packs/core/manifest.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
+import type { Finding } from '../rules/types.ts'
 import { CORNER, pieces } from './routeGeometry.ts'
 import { badgeReachesOf, LINK_GAP, routesOf } from './routing.ts'
 import { previewDelta } from './previewDelta.ts'
@@ -347,5 +348,27 @@ describe('the drawing with a previewed proposal', () => {
     const real = drawnFrom(base)
     expect(withPreviewFlow(real.nodes, real.edges, null, checked, base, packs, NONE).nodes).toBe(real.nodes)
     expect(withPreviewFlow(real.nodes, real.edges, null, checked, base, packs, NONE).edges).toBe(real.edges)
+  })
+
+  // The preview re-routes the drawing with the questions the canvas shows, blocks included: their count hangs over a
+  // corner, and the router keeps the words off it. Asked of the connections alone, an unrelated proposal that shifts a
+  // line drops the count from the router's view and walks the words back under the badge.
+  it('a questioned block keeps its count in the re-routed lines where an unrelated proposal moves them', () => {
+    const questioned: Model = {
+      version: 1,
+      nodes: [node('a', 'service'), node('b', 'service')],
+      edges: [{ ...edge('a', 'b', { call: 'sync', timeoutMs: 3000, retries: 0, circuitBreaker: true }, 'ab'), label: 'payment ledger' }],
+      layout: { a: { x: 100, y: 100, w: 200, h: 80 }, b: { x: 367, y: 44, w: 200, h: 80 } },
+      dismissed: [],
+      packs: [],
+    }
+    const findings: readonly Finding[] = [{ ruleId: 'some-rule', packId: 'core', severity: 'warn', targetId: 'a', question: 'Why?', why: 'Because.' }]
+    const nodes = toFlowNodes(questioned, NONE, findings, {}, packs)
+    const edges = toFlowEdges(questioned, NONE, {}, routesOf(questioned, new Set(['a']), packs, true), findings)
+    const unrelated = structuredClone(questioned)
+    unrelated.nodes.push(node('extra', 'service'))
+    unrelated.layout.extra = { x: 900, y: 900, w: 200, h: 80 }
+    const preview = withPreviewFlow(nodes, edges, previewDelta(questioned, unrelated), unrelated, questioned, packs, NONE, true)
+    expect(carried(preview.edges[0]!).route?.label).toEqual(carried(edges[0]!).route?.label)
   })
 })
