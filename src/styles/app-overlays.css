@@ -624,3 +624,10 @@
     padding-inline: var(--space-4);
   }
 }
+
+/* Keep the Overview label and a full Library target on narrow phones. */
+@media (width < 360px) {
+  .topbar:has(.topbar__named:not([data-naming])) .topbar__overview svg {
+    display: none;
+  }
+}
