@@ -598,6 +598,8 @@
     justify-content: center;
   }
 
+  /* Keep the Overview label and a full Library target even with the drawing chat button. */
+  .topbar:has(.topbar__named:not([data-naming])) .topbar__overview svg,
   .topbar:has(.topbar__named[data-naming]) .topbar__overview span {
     display: none;
   }
@@ -622,12 +624,5 @@
 
   .topbar .topbar__diagram {
     padding-inline: var(--space-4);
-  }
-}
-
-/* Keep the Overview label and a full Library target on narrow phones. */
-@media (width < 360px) {
-  .topbar:has(.topbar__named:not([data-naming])) .topbar__overview svg {
-    display: none;
   }
 }

@@ -164,16 +164,16 @@
 }
 
 /* On short screens keep the starting actions above the status bar. */
-@container (height < 530px) {
-  .canvas-empty__art {
+@container (height < 491px) {
+  .canvas-empty__art,
+  .canvas-empty__text,
+  .canvas-empty__sample-caption {
     display: none;
   }
 }
 
-@container (height < 420px) {
-  .canvas-empty__title,
-  .canvas-empty__text,
-  .canvas-empty__sample-caption {
+@container (height < 300px) {
+  .canvas-empty__title {
     display: none;
   }
 
@@ -184,7 +184,7 @@
 }
 
 /* Two columns on phones keep longer system fonts from pushing Orders behind the status bar. */
-@container (height < 300px) or (width < 500px) {
+@container (height < 300px) or (width < 560px) {
   .canvas-empty__content {
     width: min(100%, 680px);
     padding-block: 0;
@@ -207,13 +207,13 @@
   }
 }
 
-@container (width < 500px) {
+@container (width < 560px) and (height >= 300px) {
   .canvas-empty__actions > :last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
 }
 
-@container (height < 300px) and (width >= 500px) {
+@container (height < 300px) {
   .canvas-empty__actions {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 96px), 1fr));
   }
