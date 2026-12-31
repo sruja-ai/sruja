@@ -1,5 +1,5 @@
 import { currentAgentContext } from './currentAgentContext.ts'
-import { Circle, Copy, CornerUpLeft, GitBranch, Play, Plus, Rows3, Trash2 } from 'lucide-react'
+import { Circle, CopyPlus, CornerUpLeft, GitBranch, Play, Plus, Rows3, Trash2 } from 'lucide-react'
 import { useMemo } from 'react'
 import { addVariant as appendVariant, duplicateFlow as cloneFlow, flowsOf, moveStep as shiftStep, removeFlow as dropFlow, removeStep as dropStep, renameFlow as titleFlow, stepsOf, updateStep as patchStep } from '../model/flows.ts'
 import type { Flow, Model, Step } from '../model/types.ts'
@@ -226,21 +226,23 @@ function FlowEditor({ flowId, away }: { flowId: string; away: boolean }) {
               <IconButton label="Show as a sequence" disabled={steps.length === 0} onClick={() => useUi.getState().setSequencing(true)}>
                 <Rows3 size={16} />
               </IconButton>
+              <IconButton label="Make a variant: the same steps, then a different ending" onClick={branch}>
+                <GitBranch size={16} />
+              </IconButton>
+              <IconButton label="Make a copy of this scenario" onClick={() => duplicateFlow(flow.id)}>
+                <CopyPlus size={16} />
+              </IconButton>
+              <IconButton label="Delete this scenario. The diagram is not changed." onClick={() => removeFlow(flow.id)}>
+                <Trash2 size={16} />
+              </IconButton>
+              {/* A visible word separates clipboard context from duplicating a scenario (#1362), reusing #977's CopyAgentContext words mode. */}
               <CopyAgentContext
+                words="Copy context"
                 gather={async () => {
                   const current = await currentAgentContext(model)
                   return current ? current.context.flowAgentContext(model, useDiagram.getState().packs, flow.id, current.above, openId) : null
                 }}
               />
-              <IconButton label="Make a variant: the same steps, then a different ending" onClick={branch}>
-                <GitBranch size={16} />
-              </IconButton>
-              <IconButton label="Make a copy of this scenario" onClick={() => duplicateFlow(flow.id)}>
-                <Copy size={16} />
-              </IconButton>
-              <IconButton label="Delete this scenario. The diagram is not changed." onClick={() => removeFlow(flow.id)}>
-                <Trash2 size={16} />
-              </IconButton>
             </>
           )}
         </span>

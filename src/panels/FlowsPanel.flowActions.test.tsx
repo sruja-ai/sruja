@@ -3,6 +3,7 @@ import { jsxDEV } from 'react/jsx-dev-runtime'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { loadSaved, saveSaved, type StorageLike } from '../io/storage.ts'
+import { copyText } from '../io/systemClipboard.ts'
 import type { Model, Step } from '../model/types.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
@@ -13,6 +14,7 @@ import { FlowsPanel } from './FlowsPanel.tsx'
 
 vi.mock('react/jsx-dev-runtime', { spy: true })
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
+vi.mock('../io/systemClipboard.ts', () => ({ copyText: vi.fn() }))
 
 let hooks: ReturnType<typeof hookSlots>
 vi.mock('react', async (original) => ({
@@ -97,6 +99,8 @@ function keep(...diagrams: Parameters<typeof savedWith>[0]) {
 }
 
 beforeEach(() => {
+  vi.mocked(copyText).mockReset()
+  vi.mocked(copyText).mockResolvedValue(true)
   hooks = hookSlots()
   const entries = new Map<string, string>()
   storage = {
@@ -144,6 +148,32 @@ it('switches scenarios, discards cancelled and blank names, and saves a trimmed 
   const edited = type('input', label, '  Retry the payment  ')
   edited.onKeyDown({ key: 'Enter', currentTarget: { blur: edited.onBlur } })
   expect(liveFlows().map((flow) => flow.name)).toEqual(['Order request', 'Retry the payment'])
+})
+
+it('distinguishes copying agent context from duplicating a scenario in the toolbar (#1362)', async () => {
+  useDiagram.setState({ model: diagram(answer) })
+  const markup = draw()
+  const tools = markup.match(/<span class="flows__tools">[\s\S]*?<\/span>/)?.[0] ?? ''
+  const copyButton = tools.match(/<button[^>]*aria-label="Copy context for an agent"[\s\S]*?<\/button>/)?.[0] ?? ''
+  const duplicateButton = tools.match(/<button[^>]*aria-label="Make a copy of this scenario"[\s\S]*?<\/button>/)?.[0] ?? ''
+
+  expect(copyButton).toContain('title="Copy context for an agent"')
+  expect(copyButton).toContain('lucide-copy"')
+  expect(copyButton).toMatch(/>Copy context<\/button>$/)
+  expect(duplicateButton).toContain('lucide-copy-plus')
+  expect(duplicateButton).not.toContain('lucide-copy"')
+
+  click('Copy context for an agent')
+  await vi.waitFor(() => {
+    expect(vi.mocked(copyText)).toHaveBeenCalledTimes(1)
+  })
+  expect(vi.mocked(copyText).mock.calls[0]?.[0]).toContain(`Scenario: ${request.name}`)
+  expect(liveFlows()).toHaveLength(1)
+
+  vi.mocked(copyText).mockClear()
+  click('Make a copy of this scenario')
+  expect(liveFlows()).toHaveLength(2)
+  expect(vi.mocked(copyText)).not.toHaveBeenCalled()
 })
 
 it('copies a scenario, creates a different ending, and falls back when the selected scenario is deleted', () => {

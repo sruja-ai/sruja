@@ -112,8 +112,23 @@
 }
 
 .flows__editor > .flows__line > .flows__tools {
+  width: 100%;
+  margin-left: 0;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
+  gap: var(--space-4);
+}
+
+/* Keep the labelled context action aligned with the adjacent icon buttons (32px desktop, 44px touch). */
+.flows__editor > .flows__line > .flows__tools > .finding__action {
+  min-height: var(--control-l);
+}
+
+/* Open the icon tooltips above the first row so they do not cover the Copy context label below. */
+.flows .flows__editor > .flows__line > .flows__tools > .icon-button::after {
+  top: auto;
+  bottom: calc(100% + var(--space-6));
 }
 
 /* A long name is cut short with an ellipsis while it is not being written. */
