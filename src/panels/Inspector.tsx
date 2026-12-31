@@ -1,3 +1,4 @@
+import { DeploymentReview, type DeploymentResult } from '../check/DeploymentReview.tsx'
 import { X } from 'lucide-react'
 import { Suspense } from 'react'
 import { focusNextFrame } from './focusNextFrame.ts'
@@ -19,7 +20,7 @@ import { useChallengeProgress } from './challengeProgress.ts'
 const ChangesPanel = lazyPart(() => import('./ChangesPanel.tsx').then(part => ({ default: part.ChangesPanel })))
 
 /** The right-hand panel: the properties of what is selected, the challenge, the review questions, the layers and the scenarios. */
-export function Inspector({ insideMenuShown = false }: { insideMenuShown?: boolean } = {}) {
+export function Inspector({ insideMenuShown = false, deploymentResult }: { insideMenuShown?: boolean; deploymentResult?: DeploymentResult } = {}) {
   const picked = useUi(state => state.selected.nodes.length + state.selected.edges.length > 0)
   const open = useUi((state) => state.panelOpen)
   const tab = useUi((state) => state.tab)
@@ -100,7 +101,7 @@ export function Inspector({ insideMenuShown = false }: { insideMenuShown?: boole
         {shown === 'challenge' ? (
           <ChallengePanel />
         ) : shown === 'review' ? (
-          <Findings />
+          <>{deploymentResult && <DeploymentReview {...deploymentResult} />}<Findings /></>
         ) : shown === 'flows' ? (
           <FlowsPanel />
         ) : (

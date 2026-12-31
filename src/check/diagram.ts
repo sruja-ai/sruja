@@ -1,3 +1,5 @@
+import { blockSummary } from '../model/summary.ts'
+import { core } from '../packs/core/manifest.ts'
 import { sizeFor } from '../model/blockText.ts'
 import { tidyDiagram } from '../model/tidy.ts'
 import type { Model } from '../model/types.ts'
@@ -14,9 +16,11 @@ export async function deploymentDiagram(model: Model, portrait: boolean) {
     }
     return notes.length ? { ...node, notes: notes.join('\n\n') } : node
   })
-  const layout = Object.fromEntries(nodes.map(node => [
-    node.id, { ...model.layout[node.id]!, ...sizeFor(node.name, node.type) },
-  ]))
+  // Give the layout engine the same summary the editor measures on first paint.
+  const layout = Object.fromEntries(nodes.map(node => {
+    const summary = blockSummary([core], node.type, node.props, node.evidence)
+    return [node.id, { ...model.layout[node.id]!, ...sizeFor(node.name, summary) }]
+  }))
   const diagram = { ...model, nodes, layout }
   try {
     const tidy = await tidyDiagram(diagram, portrait ? 'down' : 'right')
