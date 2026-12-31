@@ -104,6 +104,10 @@ try {
           window.restoreStorage = () => { Storage.prototype.setItem = store }
         })
         await box.fill('Only in memory')
+        await page.evaluate(() => {
+          window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+          window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+        })
         await click('Open in Sruja')
         await panel.getByText(/Copy and clear your message/).waitFor()
         assert.equal(await box.inputValue(), 'Only in memory')

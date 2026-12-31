@@ -193,7 +193,7 @@ function Conversation({ user: initialUser, writer }: { user: SignedIn | null; wr
   // Keep the message with this diagram, even if Open beats the debounced write.
   const hasMessage = !!message
   const renderedPreview = useMemo(() => <Preview inChat key={JSON.stringify(previous ?? example)} draft={previous ?? example} open={draft => {
-    if (hasMessage && !(writer.flush() ?? saved)) {
+    if (hasMessage && writer.flush() === false) {
       setSaved(false)
       field.current?.focus()
       return
@@ -201,7 +201,7 @@ function Conversation({ user: initialUser, writer }: { user: SignedIn | null; wr
     if (active.current) stop()
     void useDiagrams.getState().importModel(draft.model, draft.title, () => writer.isEnded() || useDiagrams.getState().id !== id)
       .then(ok => { if (ok) leave('closed') })
-  }} />, [previous, id, stop, writer, hasMessage, saved])
+  }} />, [previous, id, stop, writer, hasMessage])
   const review = useMemo(() => previous && JSON.stringify(drawingContext(previous), null, 2), [previous])
 
   const redo = undone.length > 0 && <button type="button" className="drawing-link" disabled={pending}

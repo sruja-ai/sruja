@@ -78,9 +78,10 @@ export function chatWriter(key: string) {
     },
     flush() {
       if (ended || !pending) return
-      const state = pending
+      // A cached page can resume after pagehide. Keep a refused write available for another attempt.
+      if (!saveChat(key, pending)) return false
       pending = undefined
-      return saveChat(key, state)
+      return true
     },
     end,
   }
