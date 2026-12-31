@@ -1,7 +1,5 @@
 import { narrowWindow } from './layout.ts'
 import { insideName, newSystem, removeDiagram, storedDiagram, summariesOf, uniqueDiagramName, unlinked, upsertDiagram, viewToShow } from '../io/diagrams.ts'
-import { forgetFile } from '../io/files/links.ts'
-import { forgetShare } from '../io/shareRecords.ts'
 import { DEFAULT_VIEWPORT, UNTITLED_DIAGRAM, newDiagramId } from '../io/storage.ts'
 import type { Saved, StoredDiagram } from '../io/storage.ts'
 import { blocksWithInsides, childOfBlock, descendantIds, hangingWithBlocks, pathOf, stopsTo } from '../io/systems.ts'
@@ -10,7 +8,7 @@ import { emptyModel } from '../model/defaults.ts'
 import { loadDetail } from './loadDetail.ts'
 import * as ops from '../model/ops.ts'
 import { plural } from '../model/summary.ts'
-import { forgetFileWrite } from './fileWrites.ts'
+import { endRecordingOver, forgetKeptOf } from './goingDiagrams.ts'
 import { pushStep } from './structural.ts'
 import { useDiagram } from './store.ts'
 import { editingLocked } from './editingLock.ts'
@@ -76,22 +74,8 @@ export function stepActions(
     // Kept first: a browser that cannot keep anything is told so, and nothing is given up — the
     // recordings, the links, the visitor, all stay exactly as they were.
     if (!write({ ...saved, trail })) return
-    // A diagram going away ends a recording that lives in one of them or runs through one.
-    const recorder = useUi.getState()
-    if (
-      recorder.recording &&
-      recorder.recordingContext &&
-      going.some((gone) => recorder.recordingContext!.homeId === gone || recorder.recordingContext!.stack.some((visit) => visit.diagramId === gone))
-    ) {
-      recorder.setRecording(false)
-      recorder.setStep(null)
-    }
-    // What this browser knew of their links and files goes too. The shares and files stay where they are.
-    for (const gone of going) {
-      forgetShare(gone, storage())
-      forgetFile(gone, storage())
-      forgetFileWrite(gone, storage())
-    }
+    endRecordingOver(going)
+    forgetKeptOf(going, storage())
     // The one on screen may be one that goes: its name is given up here, so no save can put it back.
     if (going.includes(openId)) useDiagrams.setState({ id: '' })
     // Where the visitor lands: the nearest survivor above what went, or, when none of these was on the
@@ -365,22 +349,8 @@ export function stepActions(
       // Kept first: a browser that cannot keep anything is told so, and nothing is given up — the
       // recording, the links, the step, the list, all stay exactly as they were.
       if (!current().applySaved({ ...next, trail })) return
-      // A diagram going away ends a recording that lives in one of them or runs through one.
-      const recorder = useUi.getState()
-      if (
-        recorder.recording &&
-        recorder.recordingContext &&
-        unique.some((gone) => recorder.recordingContext!.homeId === gone || recorder.recordingContext!.stack.some((visit) => visit.diagramId === gone))
-      ) {
-        recorder.setRecording(false)
-        recorder.setStep(null)
-      }
-      // What this browser knew of their links and files goes too. The shares and files stay where they are.
-      for (const gone of unique) {
-        forgetShare(gone, storage())
-        forgetFile(gone, storage())
-        forgetFileWrite(gone, storage())
-      }
+      endRecordingOver(unique)
+      forgetKeptOf(unique, storage())
       pushStep({
         label: 'the blocks and their insides',
         diagrams: [
