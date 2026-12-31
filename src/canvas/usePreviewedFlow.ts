@@ -4,15 +4,13 @@ import type { PackManifest } from '../packs/types.ts'
 import { useProposalPreview } from '../state/proposalPreview.ts'
 import { showMarks } from '../state/reviewMarks.ts'
 import { useUi } from '../state/ui.ts'
-import type { useDrawnDiagram } from './useDrawnDiagram.ts'
-
-type Drawn = Pick<ReturnType<typeof useDrawnDiagram>, 'nodes' | 'edges' | 'words'>
+import type { DrawnFlow } from './toFlow.ts'
 
 /**
  * The drawing as the canvas shows it: with a checked proposal's ghosts beside it while one is previewed, else as
  * drawn. The words on the connections are gathered again from the connections shown, since a ghost may have moved one.
  */
-export function usePreviewedFlow(drawn: Drawn, model: Model, packs: readonly PackManifest[]): Drawn {
+export function usePreviewedFlow(drawn: DrawnFlow, model: Model, packs: readonly PackManifest[]): DrawnFlow {
   const preview = useProposalPreview(state => state.drawing)
   const selected = useUi(state => state.selected)
   const marked = useUi(showMarks)
