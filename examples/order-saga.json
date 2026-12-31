@@ -1057,7 +1057,7 @@
         },
         {
           "id": "hs7",
-          "type": "response",
+          "type": "message",
           "caption": "The gateway calls back: paid.",
           "edge": "e-pay-callback"
         },
