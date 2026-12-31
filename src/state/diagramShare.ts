@@ -50,6 +50,17 @@ function someSharedModel(ctx: DiagramsContext, holds: (model: Model) => boolean)
   }
 }
 
+/** Counts comments on the live drawing and everything the link will carry, without flushing edits. */
+export function sharedCommentCount(id: string, model: Model): number {
+  if (!id) return model.comments?.length ?? 0
+  try {
+    return publishBundleOf(id, model).reduce((count, entry) => count + (entry.model.comments?.length ?? 0), 0)
+  } catch {
+    // The share itself reports a bundle it cannot gather. Keep the live drawing's warning visible.
+    return model.comments?.length ?? 0
+  }
+}
+
 const hasEvidence = (model: Model): boolean => model.policyRecords !== undefined || [...model.nodes, ...model.edges].some((one) => one.evidence !== undefined)
 
 /** The bundle a share or download carries, as text. Evidence goes only when it is asked for. */
