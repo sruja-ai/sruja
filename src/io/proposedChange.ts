@@ -4,7 +4,7 @@ import type { Model, ModelEdge, ModelNode } from '../model/types.ts'
 import { parseModel } from '../model/validate.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { decisionCheckOf } from '../rules/decisionCheck.ts'
-import { mergeFindings, runRules } from '../rules/engine.ts'
+import { mergeFindings, presentationKey, runRules } from '../rules/engine.ts'
 import { findingKey, retryBound, type Finding } from '../rules/types.ts'
 import { compareDesigns } from './compare.ts'
 import { shapeProblems } from './drawingLimits.ts'
@@ -288,7 +288,30 @@ export function openDecisionIds(draft: Model, packs: readonly PackManifest[]): S
   ])
 }
 
-export function consequences(base: Model, next: Model, packs: readonly PackManifest[]) {
+/**
+ * What a proposal costs, counted the way the review counts: findings of one rule that read the same are
+ * one question, however many blocks and connections carry it, so a summary says what the review sidebar
+ * will say after Apply. A question the base already asks that the proposal meets in a new place is an
+ * occurrence: more places for an existing question, never another distinct blocker.
+ */
+export type ProposalRisk = {
+  /** Distinct questions settled, grouped as the review groups them. */
+  settled: number
+  /** Distinct blocker questions the proposal introduces that the review does not ask yet. */
+  added: number
+  /** Where those new blockers sit: the findings that carry them. */
+  addedPlaces: number
+  /** New blockers that rest on values nobody has confirmed. */
+  addedUnverified: number
+  /** New findings of blocker questions the base already asks: new places, not new blockers. */
+  occurrences: number
+  /** Distinct blocker questions made worse. */
+  worsened: number
+  /** Checks that lost coverage of the draft. */
+  unverified: number
+}
+
+export function consequences(base: Model, next: Model, packs: readonly PackManifest[]): ProposalRisk {
   const baseOpen = new Set(runRules(base, packs).map(findingKey))
   const baseAll = runRules(base, packs, { includeDismissed: true })
   const nextAll = runRules(next, packs, { includeDismissed: true })
@@ -300,7 +323,47 @@ export function consequences(base: Model, next: Model, packs: readonly PackManif
   const openDecisions = openDecisionIds(next, packs)
   const settledFindings = allMatched.settled.filter(f => baseOpen.has(findingKey(f)) && !isUnverified(f) && !(f.decisionBinding && openDecisions.has(f.decisionBinding.decisionId)))
   const review = compareDesigns(base, next, packs, packs)
-  return { settled: mergeFindings(settledFindings).length, added: added.length, worsened: worsened.length, unverified: review.unverified.length + (review.withdrawn?.length ?? 0) }
+  // The review's grouping is by everything but the target, so a question is known by its presentation key:
+  // a different outcome, strength or rule is another question, another place for the same words is not.
+  const known = new Set(mergeFindings(blockers(baseAll)).map(presentationKey))
+  const fresh = mergeFindings(added)
+  const newQuestions = fresh.filter(question => !known.has(presentationKey(question)))
+  const revisited = fresh.filter(question => known.has(presentationKey(question)))
+  return {
+    settled: mergeFindings(settledFindings).length,
+    added: newQuestions.length,
+    addedPlaces: newQuestions.reduce((sum, question) => sum + question.findings.length, 0),
+    addedUnverified: newQuestions.filter(question => question.outcome === 'unverified').length,
+    occurrences: revisited.reduce((sum, question) => sum + question.findings.length, 0),
+    worsened: mergeFindings(worsened).length,
+    unverified: review.unverified.length + (review.withdrawn?.length ?? 0),
+  }
+}
+
+/** The distinct blockers a proposal adds, with `thing` as the counted noun, how they came out and where they sit: "1 unverified blocking question in 3 places". With `fresh`, for a summary line with no verb of its own, it says how they came to be: "1 new unverified blocker in 3 places". Empty when it adds none. */
+export function addedBlockerWords(risk: Pick<ProposalRisk, 'added' | 'addedPlaces' | 'addedUnverified'>, thing: 'blocker' | 'blocking question' = 'blocker', fresh = false): string {
+  if (risk.added === 0) return ''
+  const noun = risk.added === 1 ? thing : `${thing}s`
+  const outcome = risk.addedUnverified === risk.added ? 'unverified ' : ''
+  const aside = outcome === '' && risk.addedUnverified > 0 ? ` (${risk.addedUnverified} unverified)` : ''
+  const places = risk.addedPlaces > risk.added ? ` in ${risk.addedPlaces} places` : ''
+  return `${risk.added} ${fresh ? 'new ' : ''}${outcome}${noun}${aside}${places}`
+}
+
+/** The proposal's new blockers for a summary line, in the review's words, with new places on questions it already asks: "1 new unverified blocker in 3 places · 2 more places on existing blockers". Empty when it does neither. */
+export function newBlockerWords(risk: Pick<ProposalRisk, 'added' | 'addedPlaces' | 'addedUnverified' | 'occurrences'>): string {
+  const parts: string[] = []
+  const added = addedBlockerWords(risk, 'blocker', true)
+  if (added) parts.push(added)
+  const occurrences = occurrenceWords(risk.occurrences)
+  if (occurrences) parts.push(occurrences)
+  return parts.join(' · ')
+}
+
+/** New places on blockers the review already asks about: more of an existing question, not another one. Empty when there are none. */
+export function occurrenceWords(occurrences: number): string {
+  if (occurrences === 0) return ''
+  return occurrences === 1 ? '1 more place on an existing blocker' : `${occurrences} more places on existing blockers`
 }
 
 /** Check the cumulative selection. Two individually harmless edits may interact; grouped (structural) items always wait for individual review. */
@@ -313,7 +376,8 @@ export async function acceptRest(plan: ProposedChange, accepted: ReadonlySet<num
     try {
       const next = await checkedDraft(plan, attempt, packs)
       const risk = consequences(current, next, packs)
-      if (risk.added || risk.worsened || risk.unverified) continue
+      // `occurrences` were counted in `added` before the grouping; a new place for an existing question still waits for a person.
+      if (risk.added || risk.occurrences || risk.worsened || risk.unverified) continue
       current = next
       selected.add(index)
     } catch {

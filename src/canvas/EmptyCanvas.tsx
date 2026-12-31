@@ -28,7 +28,7 @@ function declineWalkthrough(): void {
   if (useUi.getState().tips && walkthrough.at === null && !walkthrough.sampleRefused) putTheWalkthroughAway()
 }
 
-/** Start with the person’s own system. The Library holds the optional examples. */
+/** Start with the person’s own system: drawing, importing, the deployment check and an example route stand first, and the rest waits under More ways to start. The Library holds the examples. */
 export function EmptyCanvas() {
   const flow = useReactFlow()
   const t = useT()
@@ -38,7 +38,6 @@ export function EmptyCanvas() {
   const adding = useUi(state => state.quickAdd !== null)
   const starters = startersOf(packs)
   const untouchedSystem = useUntouchedSystem()
-  const hasMore = !untouchedSystem || !paletteOpen || starters.length > 0
 
   if (adding) return null
 
@@ -48,6 +47,9 @@ export function EmptyCanvas() {
     const placeAt = centreOfView(flow)
     ui.setQuickAdd({ ...flow.flowToScreenPosition(placeAt), fromEmptyCanvas: true, sketch: true, query: '', placeAt })
   }
+
+  // The deployment check opens here, in the same tab, and the way back is the browser's: what is drawn is kept in the browser.
+  const checkDeployment = <a className="button" href="?check=1">{t('empty.checkDeployment')}</a>
 
   return (
     <div className="canvas-empty">
@@ -60,25 +62,29 @@ export function EmptyCanvas() {
         <h2 className="canvas-empty__title">{t('empty.title')}</h2>
         {chatVisible ? <div className="canvas-empty__actions">
           <button type="button" className="button" id="empty-add-block" onClick={addBlock} aria-haspopup="dialog">{t('empty.addBlock')}</button>
-          <a className="button" href="?check=1" target="_blank" rel="noopener">Check architecture ↗</a>
+          {checkDeployment}
         </div> : <>
         <p className="canvas-empty__text">{t('empty.text')}</p>
         <div className="canvas-empty__actions">
           <button type="button" id="empty-add-block" className="button button--primary" onClick={addBlock} aria-haspopup="dialog">
             {t('empty.addBlock')}
           </button>
-          <button type="button" className="button" onClick={() => { declineWalkthrough(); useUi.getState().setDescribing(true) }} aria-haspopup="dialog">
-            {t('empty.describeSystem')}
-          </button>
           <button type="button" id="empty-import" className="button" onClick={() => { declineWalkthrough(); useUi.getState().setImporting(true) }} aria-haspopup="dialog">
             {t('empty.importExisting')}
           </button>
-          {import.meta.env.MODE !== 'standalone' && <button type="button" className="button" onClick={() => useUi.setState({ drawingChat: 'visible' })}>Drawing chat</button>}
-          <a className="button" href="?check=1" target="_blank" rel="noopener">Check architecture ↗</a>
+          {checkDeployment}
+          <button type="button" className="button" onClick={() => useUi.getState().setLibrary(true)}>
+            {t('empty.openExample')}
+          </button>
         </div>
-        {hasMore && <details className="canvas-empty__more">
+        <p className="canvas-empty__hint">{t('empty.checkHint')}</p>
+        <details className="canvas-empty__more">
           <summary>{t('empty.moreWays')}</summary>
           <div className="canvas-empty__options">
+            <button type="button" className="button" onClick={() => { declineWalkthrough(); useUi.getState().setDescribing(true) }} aria-haspopup="dialog">
+              {t('empty.describeSystem')}
+            </button>
+            {import.meta.env.MODE !== 'standalone' && <button type="button" className="button" onClick={() => useUi.setState({ drawingChat: 'visible' })}>Drawing chat</button>}
             {!untouchedSystem && (
               <button type="button" className="button" onClick={() => void useDiagrams.getState().create()}>
                 {t('empty.newSystem')}
@@ -96,7 +102,7 @@ export function EmptyCanvas() {
               </button>
             ))}
           </div>
-        </details>}
+        </details>
         </>}
       </div>
     </div>

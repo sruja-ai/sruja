@@ -173,6 +173,17 @@ function emptyFrame(index: number, step?: Step, caption = ''): Frame {
   return { step, index, whole: true, lit: new Set(), down: new Set(), travelling: [], caption, into: null }
 }
 
+/** The parts that play with a step: the step itself and every step of its parallel groups, the groups inside them included. */
+function partsOf(step: Step): Step[] {
+  const parts: Step[] = []
+  const gather = (step: Step): void => {
+    parts.push(step)
+    for (const part of step.parallel ?? []) gather(part)
+  }
+  gather(step)
+  return parts
+}
+
 function buildFrame(
   model: Pick<Model, 'nodes' | 'edges'>,
   step: Step,
@@ -233,7 +244,7 @@ export function frameOf(model: Pick<Model, 'flows' | 'nodes' | 'edges'>, flow: F
   const steps = stepsOf(model, flow)
   const step = steps[index]
   if (!step) return emptyFrame(index < 0 ? -1 : steps.length)
-  return buildFrame(model, step, index, kept, [step, ...(step.parallel ?? [])], (part) => part.diagram === undefined)
+  return buildFrame(model, step, index, kept, partsOf(step), (part) => part.diagram === undefined)
 }
 
 /**
@@ -252,7 +263,7 @@ export function frameAt(homeId: string, diagrams: ReadonlyMap<string, Pick<Model
   const place = places[index]!
   const targetModel = diagrams.get(place.diagramId)
   if (place.missing || !targetModel) {
-    const playing = [step, ...(step.parallel ?? [])]
+    const playing = partsOf(step)
     return {
       ...emptyFrame(index, step, playing.map((part) => part.caption).join('\n')),
       ...(step.actor === undefined ? {} : { actor: step.actor }),
@@ -264,7 +275,7 @@ export function frameAt(homeId: string, diagrams: ReadonlyMap<string, Pick<Model
   }
 
   const kept = new Set(diagrams.keys())
-  const frame = buildFrame(targetModel, step, index, kept, [step, ...(step.parallel ?? [])], (part) => (part.diagram ?? homeId) === place.diagramId, place.depth < MAX_INTO_DEPTH)
+  const frame = buildFrame(targetModel, step, index, kept, partsOf(step), (part) => (part.diagram ?? homeId) === place.diagramId, place.depth < MAX_INTO_DEPTH)
   return { ...frame, diagramId: place.diagramId, depth: place.depth, trail: place.trail }
 }
 
@@ -276,7 +287,7 @@ export function frameAt(homeId: string, diagrams: ReadonlyMap<string, Pick<Model
  * the diagram is skipped, so the step still plays.
  */
 export function homeFrameOf(model: Pick<Model, 'nodes' | 'edges'>, homeId: string, step: Step, index: number): { frame: Frame; elsewhere: number } {
-  const parts: Step[] = [step, ...(step.parallel ?? [])]
+  const parts = partsOf(step)
   const local = parts.filter((part) => (part.diagram ?? homeId) === homeId)
   const elsewhere = parts.length - local.length
   if (local.length === 0) return { frame: { ...emptyFrame(index, step, parts.map((part) => part.caption).join('\n')), whole: true }, elsewhere }

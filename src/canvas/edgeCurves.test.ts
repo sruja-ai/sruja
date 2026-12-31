@@ -3,8 +3,8 @@ import { Position } from '@xyflow/react'
 import type { Model } from '../model/types.ts'
 import { parseModel } from '../model/validate.ts'
 import { packsOfModel } from '../packs/appRegistry.ts'
-import { pointAlongPolyline, pointAlongRoute } from './edgeCurves.ts'
-import { curve, distance, looped, trace } from './routeHelpers.ts'
+import { pointAlongCubic, pointAlongPolyline, pointAlongRoute } from './edgeCurves.ts'
+import { curve, curveControls, distance, looped, trace } from './routeHelpers.ts'
 import type { Anchor } from './routeGeometry.ts'
 import { routesOf } from './routing.ts'
 import type { Route } from './routing.ts'
@@ -43,6 +43,21 @@ describe('pointAlongRoute', () => {
     const first = distance(pointAlongRoute(curved, 0.5), pointAlongRoute(curved, 0.6))
     const second = distance(pointAlongRoute(curved, 0.6), pointAlongRoute(curved, 0.7))
     expect(Math.abs(first - second) / Math.max(first, second)).toBeLessThan(0.02)
+  })
+
+  it('holds a long curved line inside the dot where a browser lays it', () => {
+    // A curved line between blocks 4000 apart, as the router draws it. A browser walks the drawn
+    // curve by distance, so the sampler has to hug the curve itself: a flattened piece stands
+    // within a unit of it, well inside the travel dot's radius of 5.
+    const from: Anchor = { x: 0, y: 0, side: Position.Right }
+    const to: Anchor = { x: 4000, y: 2400, side: Position.Left }
+    const route: Pick<Route, 'd' | 'points'> = { d: curve(from, to), points: [from, to] }
+    const drawn = Array.from({ length: 4097 }, (_, at) => pointAlongCubic(curveControls(from, to), at / 4096))
+
+    for (let step = 1; step < 20; step++) {
+      const miss = distance(pointAlongRoute(route, step * 0.05), pointAlongPolyline(drawn, step * 0.05))
+      expect(miss, `at ${step * 0.05} of the way`).toBeLessThan(1)
+    }
   })
 
   it('spends as much of a self-loop on one small share as on the next', () => {
