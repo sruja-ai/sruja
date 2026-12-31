@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.1](https://github.com/sruja-ai/sruja/compare/sruja-v0.25.0...sruja-v0.25.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **properties:** keep focus on Review after applying a block type ([#1401](https://github.com/sruja-ai/sruja/issues/1401)) ([ce5fd43](https://github.com/sruja-ai/sruja/commit/ce5fd43dfe782f0348ba8b02c865f9e833f6c606))
+
 ## [0.25.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.24.1...sruja-v0.25.0) (2026-12-31)
 
 
