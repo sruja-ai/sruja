@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { checkedDraft, consequences, type ProposedChange } from '../io/proposedChange.ts'
+import { addedBlockerWords, checkedDraft, consequences, occurrenceWords, type ProposedChange } from '../io/proposedChange.ts'
 import type { Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { draftStructureProblem } from '../state/draftStructure.ts'
@@ -52,7 +52,8 @@ export function SingleChangeReview({ plan, packs, onApplied, onDiscard }: { plan
         {!checked && 'Checking the change…'}
         {ready && (
           <ul className="proposal__effects">
-            {ready.impact.added > 0 && <li><strong>Adds {countOf(ready.impact.added, 'blocking question', 'blocking questions')}</strong></li>}
+            {ready.impact.added > 0 && <li><strong>Adds {addedBlockerWords(ready.impact, 'blocking question')}</strong></li>}
+            {ready.impact.occurrences > 0 && <li><strong>{occurrenceWords(ready.impact.occurrences)}</strong></li>}
             {ready.impact.worsened > 0 && <li><strong>Makes {countOf(ready.impact.worsened, 'question', 'questions')} worse</strong></li>}
             {ready.impact.settled > 0 && <li>Settles {countOf(ready.impact.settled, 'question', 'questions')}</li>}
             {item.unverified && <li>Nobody has confirmed this value yet</li>}
