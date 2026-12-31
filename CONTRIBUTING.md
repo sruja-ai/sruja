@@ -27,6 +27,23 @@ npm run dev        # http://localhost:5173
 
 The share service runs separately. For server setup and tests, see [server/README.md](server/README.md).
 
+### Check staged changes before committing
+
+Run `npm run precommit` from the repository root. To run it automatically, first check
+`git config --get core.hooksPath` and your existing Git hooks. If you already use a
+hook, call `node scripts/pre-commit.mjs` from it. Otherwise enable the checked-in hook with
+`git config --local core.hooksPath .githooks`. Use `--worktree` instead of `--local` to
+limit this to one checkout when `extensions.worktreeConfig` is enabled.
+
+The hook checks staged whitespace, including Markdown. For code it checks the 400-line
+rule and lint in a temporary copy of the index. Editor changes also build the default
+and team variants, check chunk sizes and measure the cold editor in Chromium.
+Install it once with `npx playwright install chromium` or set `BUDGET_BROWSER=chrome`
+for installed Chrome. Fetch `origin/main` for growth checks or set `SRUJA_BASE=upstream/main`
+on a fork. Without a merge base, absolute limits still apply. Both builds use your
+installed dependencies and exported environment variables. CI can differ with its
+deployment settings and platform. Keep running the risk-based checks below.
+
 ## Where to start
 
 If you work with coding agents, [give each agent a separate worktree](AGENTS.md#use-one-worktree-per-agent). See [who to ask for a second opinion or review](AGENTS.md#who-to-ask) and check existing assignments before starting another review.

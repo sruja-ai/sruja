@@ -16,6 +16,7 @@
     "node": ">=26"
   },
   "scripts": {
+    "precommit": "node scripts/pre-commit.mjs",
     "ask": "node scripts/ask.mjs",
     "dev": "vite",
     "build": "tsc -b && vite build",
