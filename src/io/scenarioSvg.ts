@@ -341,7 +341,9 @@ export function scenarioStillSvgOf(model: Model, homeId: string, packs: readonly
   const prefix = scenarioIdPrefix(homeId, flow.id)
   const scope = scopeOf(prefix)
   const look = options.look === 'auto' ? 'light' : options.look
-  const layers = svgLayers(model, packs, { look, scale: options.scale, legend: options.legend, idPrefix: prefix }, colours)
+  // The still carries the wrappers the dark rules read — a block's words, a group's label — with
+  // nothing hung on them, so under an auto look it turns dark with the viewer's own appearance.
+  const layers = svgLayers(model, packs, { look, scale: options.scale, legend: options.legend, idPrefix: prefix }, colours, undefined, { decorate: () => '', decorateWords: () => '' })
   const stillLines = wrappedLines(`${flow.name} · ${stepsOf(model, flow).length} steps`, 11, layers.width - 2 * BAND.pad)
   const band = BAND.header + stillLines.length * BAND.line + BAND.foot
   const root = rootOf(layers, band, options.scale, colours, flow.name, scope)

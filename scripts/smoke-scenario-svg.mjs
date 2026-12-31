@@ -50,7 +50,7 @@
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import { mkdtemp, rm } from 'node:fs/promises'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFile } from 'node:child_process'
@@ -372,6 +372,46 @@ try {
     assert(!shots[0].shot.equals(shots[1].shot), `${LABEL}: the still in an <img> draws the same pixels with and without its caption (${shots[0].shot.length} and ${shots[1].shot.length} bytes) — the caption is not shown`)
     console.log(`${LABEL}: the still in an <img> draws its caption (${shots[0].shot.length} bytes with it, ${shots[1].shot.length} without).`)
     await calm2.close()
+  }
+
+  // --- An Auto still in a dark viewer: the words of the blocks turn with it, in an <img> and inlined.
+  {
+    const stillAuto = scenarioStillSvgOf(model, homeId, [core], flow, { look: 'auto', scale: 1 }, colours, darkColours)
+    const darkView = await browser.newContext({ colorScheme: 'dark', viewport: { width: 1000, height: 700 } })
+
+    // Inlined, the sheet's rules are the page's rules: the block words and the ground read the dark colours.
+    const inline = await darkView.newPage()
+    await inline.setContent(`<!doctype html><html><body style="margin:0">${stillAuto}</body></html>`)
+    const read = await inline.evaluate(() => {
+      const words = document.querySelector('[data-block] text')
+      return {
+        words: words ? getComputedStyle(words).fill : '(no block words found)',
+        ground: getComputedStyle(document.querySelector('.background')).fill,
+        wrappers: document.querySelectorAll('[data-block]').length,
+      }
+    })
+    assert(read.wrappers > 0, `${LABEL}: the auto still carries no block wrappers for the dark rules to reach`)
+    assert.equal(read.words, rgb(darkColours.ink), `${LABEL}: under a dark appearance the inlined auto still's block words read ${read.words}, not the dark ink ${rgb(darkColours.ink)}`)
+    assert.equal(read.ground, rgb(darkColours.canvas), `${LABEL}: under a dark appearance the inlined auto still's ground reads ${read.ground}, not the dark canvas ${rgb(darkColours.canvas)}`)
+    console.log(`${LABEL}: under a dark appearance the inlined auto still reads block words ${read.words} on ${read.ground} (${read.wrappers} block wrappers).`)
+    await inline.close()
+
+    // As an <img> the file paints by its own rules alone; the shot is the evidence, and it is held
+    // against the same still with its dark block taken out, so a shot that ignores the sheet cannot pass.
+    const withoutDark = stillAuto.replace(/@media \(prefers-color-scheme: dark\) \{[\s\S]*?\n\}/, '')
+    assert(withoutDark !== stillAuto, `${LABEL}: the auto still's dark block could not be taken out for the comparison`)
+    const shots = []
+    for (const [name, markup] of [['still', stillAuto], ['bare', withoutDark]]) {
+      const at = await darkView.newPage({ viewport: { width: 1000, height: 700 } })
+      await at.setContent(`<!doctype html><html><body style="margin:0"><img id="still" src="data:image/svg+xml;base64,${Buffer.from(markup, 'utf8').toString('base64')}"></body></html>`)
+      await at.evaluate(() => document.querySelector('img#still').decode())
+      shots.push({ name, shot: await at.locator('img#still').screenshot() })
+      await at.close()
+    }
+    assert(!shots[0].shot.equals(shots[1].shot), `${LABEL}: the auto still in an <img> paints the same pixels with and without its dark block (${shots[0].shot.length} and ${shots[1].shot.length} bytes) — an image ignores the dark rules here`)
+    console.log(`${LABEL}: the auto still in an <img> paints its dark rules (${shots[0].shot.length} bytes with them, ${shots[1].shot.length} without).`)
+    if (BROWSER === 'webkit') writeFileSync(new URL('../docs/superpowers/scenario-svg-still-auto-dark-webkit.png', import.meta.url), shots[0].shot)
+    await darkView.close()
   }
 
   await page.close()

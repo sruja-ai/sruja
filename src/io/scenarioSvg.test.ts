@@ -425,15 +425,15 @@ describe('the looks', () => {
     expect(block).toContain(`${at('.background')} { fill: ${dark.canvas}; }`)
     expect(block).toContain(`${at('.block')} { fill: ${dark.panel}; stroke: ${dark.line}; }`)
     expect(block).toContain(`${at('.link')} { stroke: ${dark.link}; }`)
-    // The words of blocks and notes, and the words on connections, in the dark ink of each.
-    expect(block).toContain(`${at(`[data-block] text[fill="${colours.ink}"]`)} { fill: ${dark.ink}; }`)
-    expect(block).toContain(`${at(`[data-block] text[fill="${colours.inkSoft}"]`)} { fill: ${dark.inkSoft}; }`)
+    // The words of blocks and notes, and of a group's own label, and the words on connections, in the dark ink of each.
+    expect(block).toContain(`${at(`[data-block] text[fill="${colours.ink}"], [data-group] text[fill="${colours.ink}"]`)} { fill: ${dark.ink}; }`)
+    expect(block).toContain(`${at(`[data-block] text[fill="${colours.inkSoft}"], [data-group] text[fill="${colours.inkSoft}"]`)} { fill: ${dark.inkSoft}; }`)
     expect(block).toContain(`${at(`.link-words[fill="${colours.linkWords}"]`)} { fill: ${dark.linkWords}; }`)
     expect(block).toContain(`${at(`.link-words[fill="${colours.inkSoft}"]`)} { fill: ${dark.inkSoft}; }`)
     // The outline of a group and the words on it, in each kind's own dark colour.
     for (const kind of ['region', 'generic'] as const) {
       expect(block).toContain(`${at(`.group[fill="${colours.groups[kind]}"], .group[stroke="${colours.groups[kind]}"]`)} { fill: ${dark.groups[kind]}; stroke: ${dark.groups[kind]}; }`)
-      expect(block).toContain(`${at(`[data-block] text[fill="${colours.groups[kind]}"]`)} { fill: ${dark.groups[kind]}; }`)
+      expect(block).toContain(`${at(`[data-block] text[fill="${colours.groups[kind]}"], [data-group] text[fill="${colours.groups[kind]}"]`)} { fill: ${dark.groups[kind]}; }`)
     }
     expect(block).toContain(`${at('.legend text')} { fill: ${dark.ink}; }`)
     // The title's soft ink must out-rank the rule for the key's words, so its selector carries the key's own class.
@@ -459,6 +459,14 @@ describe('the looks', () => {
     expect(block).toContain(`${at('.anim-clock circle')} { fill: ${dark.panel}; stroke: ${dark.accent}; }`)
     expect(block).toContain(`${at('.anim-clock path')} { stroke: ${dark.accent}; }`)
     expect(svg).not.toContain('@media (prefers-color-scheme: dark)')
+  })
+
+  it('carries the wrappers the dark rules read on the still of an auto look, so its words turn dark too', () => {
+    const still = scenarioStillSvgOf(model, homeId, packs, flow, { look: 'auto', scale: 1 }, colours, dark)
+    expect(still).toContain('data-block=')
+    const block = still.slice(still.indexOf('@media (prefers-color-scheme: dark)'))
+    expect(block).toContain(`${at(`[data-block] text[fill="${colours.ink}"], [data-group] text[fill="${colours.ink}"]`)} { fill: ${dark.ink}; }`)
+    expect(block).toContain(`${at(`[data-block] text[fill="${colours.groups.generic}"], [data-group] text[fill="${colours.groups.generic}"]`)} { fill: ${dark.groups.generic}; }`)
   })
 
   it('bakes the dark colours of the band\u2019s words for a dark look', () => {

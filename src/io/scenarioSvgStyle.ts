@@ -42,8 +42,8 @@ function darkRules(colours: ExportColours, dark: ExportColours, prefix: string):
     ['.block', `fill: ${dark.panel}; stroke: ${dark.line}`],
     [`g[stroke="${colours.line}"]`, `stroke: ${dark.line}`],
     ['.link', `stroke: ${dark.link}`],
-    [`[data-block] text[fill="${colours.ink}"]`, `fill: ${dark.ink}`],
-    [`[data-block] text[fill="${colours.inkSoft}"]`, `fill: ${dark.inkSoft}`],
+    [`[data-block] text[fill="${colours.ink}"], [data-group] text[fill="${colours.ink}"]`, `fill: ${dark.ink}`],
+    [`[data-block] text[fill="${colours.inkSoft}"], [data-group] text[fill="${colours.inkSoft}"]`, `fill: ${dark.inkSoft}`],
     [`.link-words[fill="${colours.linkWords}"]`, `fill: ${dark.linkWords}`],
     [`.link-words[fill="${colours.inkSoft}"]`, `fill: ${dark.inkSoft}`],
     ['.legend text', `fill: ${dark.ink}`],
@@ -75,7 +75,7 @@ function darkRules(colours: ExportColours, dark: ExportColours, prefix: string):
     const over = dark.groups[kind]
     rules.push([`.group[fill="${light}"], .group[stroke="${light}"]`, `fill: ${over}; stroke: ${over}`])
     rules.push([`.legend-group rect[fill="${light}"], .legend-group rect[stroke="${light}"]`, `fill: ${over}; stroke: ${over}`])
-    rules.push([`[data-block] text[fill="${light}"]`, `fill: ${over}`])
+    rules.push([`[data-block] text[fill="${light}"], [data-group] text[fill="${light}"]`, `fill: ${over}`])
   }
   return rules
 }
