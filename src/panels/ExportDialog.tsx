@@ -5,13 +5,10 @@ import type { ExportFormat, ExportLook } from '../io/exportFile.ts'
 import { mermaidOf, svgOf } from '../io/exports.ts'
 import type { ScenarioLook } from '../io/scenarioSvg.ts'
 import { stepsOf } from '../model/flows.ts'
-import { EXPORT_MAX_MS, PLAYER_HOLD_FLOOR_MS, timelineOf } from '../model/scenarioTimeline.ts'
-import type { ScenarioTimeline } from '../model/scenarioTimeline.ts'
 import { copyText } from '../io/systemClipboard.ts'
 import { useDiagram } from '../state/store.ts'
 import { diagramsKept, useDiagrams } from '../state/diagrams.ts'
 import type { StoredDiagram } from '../io/storage.ts'
-import { prefersReducedMotion } from '../state/playback.ts'
 import { resolvedTheme, systemPrefersDark } from '../state/theme.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
@@ -25,6 +22,9 @@ import { Dialog } from './Dialog.tsx'
 
 /** How long the Copy button says it has copied. */
 const COPIED_FOR = 2000
+
+/** Whether the reader has asked for less motion, read from the browser the way the player reads it. */
+const prefersReducedMotion = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export function ExportDialog() {
   const open = useUi((state) => state.exporting)
@@ -56,20 +56,6 @@ const SCENARIO_LOOKS: readonly { value: ScenarioLook; label: string }[] = [
 ]
 
 const SCALES = [1, 2, 3]
-
-/** What the timeline of the chosen scenario says worth telling, before anything is saved: the steps another diagram plays, and a scenario the minute of the file trims. */
-function warningsOf(timeline: ScenarioTimeline): string[] {
-  const said: string[] = []
-  if (timeline.elsewhere > 0) {
-    said.push(
-      timeline.elsewhere === 1
-        ? '1 step happens in another diagram and is shown as words.'
-        : `${timeline.elsewhere} steps happen in another diagram and are shown as words.`,
-    )
-  }
-  if (timeline.trimmed) said.push(`Long scenario: the file shows the first ${timeline.trimmed.kept} of ${timeline.trimmed.total} steps (60 s).`)
-  return said
-}
 
 function ExportForm() {
   const model = useDiagram((state) => state.model)
@@ -105,29 +91,23 @@ function ExportForm() {
     const colours = coloursOf(look === 'transparent' ? 'current' : look)
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgOf(model, packs, { look, scale: 1, legend }, colours))}`
   }, [model, packs, look, legend, isScenario])
-  // The scenario on the clock the file keeps, or its still where the reader has asked for less motion. The
-  // emitter is fetched for this format alone, so the rest of the sheet never carries it.
-  const [scenarioPreview, setScenarioPreview] = useState<string | null>(null)
+  // The scenario on the clock the file keeps, or its still where the reader has asked for less motion, with what its timeline says worth telling. The emitter is fetched for this format alone, so the rest of the sheet never carries it, and the picture and its warnings arrive together when it does.
+  const [scenarioPreview, setScenarioPreview] = useState<{ url: string; warnings: string[] } | null>(null)
   useEffect(() => {
     if (!isScenario || flow === undefined) return
     let live = true
-    void import('../io/scenarioSvg.ts').then(({ scenarioStillSvgOf, scenarioSvgOf }) => {
+    void import('../io/scenarioSvg.ts').then(({ scenarioPreviewOf }) => {
       if (!live) return
       const colours = coloursOf(scenarioLook === 'dark' ? 'dark' : 'light')
       const dark = scenarioLook === 'auto' ? coloursOf('dark') : null
-      const svg = reducedMotion
-        ? scenarioStillSvgOf(model, homeId, packs, flow, { look: scenarioLook, scale: 1, legend }, colours, dark)
-        : scenarioSvgOf(model, homeId, packs, flow, { look: scenarioLook, scale: 1, legend, floorMs: PLAYER_HOLD_FLOOR_MS, maxMs: EXPORT_MAX_MS }, colours, dark)
-      setScenarioPreview(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`)
+      const { svg, warnings } = scenarioPreviewOf(model, homeId, packs, flow, { look: scenarioLook, scale: 1, legend }, colours, dark, reducedMotion)
+      setScenarioPreview({ url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, warnings })
     })
     return () => {
       live = false
     }
   }, [isScenario, flow, model, homeId, packs, scenarioLook, legend, reducedMotion])
-  const warnings = useMemo(
-    () => (isScenario && flow !== undefined ? warningsOf(timelineOf(model, homeId, flow, { floorMs: PLAYER_HOLD_FLOOR_MS, maxMs: EXPORT_MAX_MS, finalHoldMs: 0 })) : []),
-    [isScenario, flow, model, homeId],
-  )
+  const warnings = scenarioPreview?.warnings ?? []
 
   useEffect(() => {
     if (copying !== 'copied') return
@@ -267,7 +247,7 @@ function ExportForm() {
             <>
               <figure className="export__preview">
                 <div className="export__picture">
-                  <img src={scenarioPreview} alt="Preview of the scenario as it will be saved" />
+                  <img src={scenarioPreview.url} alt="Preview of the scenario as it will be saved" />
                 </div>
                 <figcaption className="export__caption">The scenario as it will play.</figcaption>
               </figure>

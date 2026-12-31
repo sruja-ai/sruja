@@ -148,7 +148,7 @@ describe('choosing Animated SVG', () => {
     expect(previewOf(chosen)).not.toContain('<animate')
   })
 
-  it('says step for the one part that plays in another diagram', () => {
+  it('says step for the one part that plays in another diagram', async () => {
     showing([
       {
         id: 'one-away',
@@ -160,14 +160,26 @@ describe('choosing Animated SVG', () => {
       },
     ])
     panel.draw()
-    expect(panel.click('Animated SVG')).toContain('1 step happens in another diagram and is shown as words.')
+    panel.click('Animated SVG')
+    const chosen = await vi.waitFor(() => {
+      const html = panel.draw()
+      expect(html).toContain('1 step happens in another diagram and is shown as words.')
+      return html
+    })
+    expect(chosen).toContain('1 step happens in another diagram and is shown as words.')
   })
 
-  it('says when the minute of the file trims a long scenario', () => {
+  it('says when the minute of the file trims a long scenario', async () => {
     const steps = Array.from({ length: 12 }, (_, at): Step => ({ id: `s${at + 1}`, type: 'note', caption: LONG_CAPTION }))
     showing([{ id: 'long', name: 'The whole outage', steps }])
     panel.draw()
-    expect(panel.click('Animated SVG')).toContain('Long scenario: the file shows the first 10 of 12 steps (60 s).')
+    panel.click('Animated SVG')
+    const trimmed = await vi.waitFor(() => {
+      const html = panel.draw()
+      expect(html).toContain('Long scenario: the file shows the first 10 of 12 steps (60 s).')
+      return html
+    })
+    expect(trimmed).toContain('Long scenario: the file shows the first 10 of 12 steps (60 s).')
   })
 })
 

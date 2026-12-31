@@ -5,13 +5,14 @@ import { stepsOf } from '../model/flows.ts'
 import { rectOf, kindOf } from '../model/groups.ts'
 import { TRAVEL_MS } from '../model/playback.ts'
 import type { Travel } from '../model/playback.ts'
-import { TRAVEL_CURVES, dotProgressAt, timelineOf } from '../model/scenarioTimeline.ts'
-import type { TimelineStep } from '../model/scenarioTimeline.ts'
+import { TRAVEL_CURVES, dotProgressAt, timelineOf, EXPORT_MAX_MS, PLAYER_HOLD_FLOOR_MS } from '../model/scenarioTimeline.ts'
+import type { ScenarioTimeline, TimelineStep } from '../model/scenarioTimeline.ts'
 import type { Flow, Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
-import { drawnBoxOf } from '../model/blockText.ts'
+import { drawnBoxOf } from './drawnBox.ts'
 import { svgNumber } from './exportSvgBlocks.ts'
 import { LINE_DASH, attribute, svgLayers } from './exportSvgPicture.ts'
+import { reversedPath } from './reversedPath.ts'
 import type { SvgPart } from './exportSvgPicture.ts'
 import type { ExportColours } from './exports.ts'
 import { BAND, captionBand, stillCaption, wrappedLines } from './scenarioCaption.ts'
@@ -31,6 +32,9 @@ export type ScenarioLook = 'light' | 'dark' | 'auto'
 
 /** What an export asks of the emitter: the look, the size, and the timing it shares with the player. */
 export type ScenarioSvgOptions = { look: ScenarioLook; scale: number; legend?: boolean; floorMs: number; maxMs: number }
+
+/** The timing of every file, re-said here for the saver and the sheet, which take them from the dynamic import that fetches this module. */
+export { EXPORT_MAX_MS, PLAYER_HOLD_FLOOR_MS } from '../model/scenarioTimeline.ts'
 
 /** How a step's picture is dimmed and shown, as the canvas dims and shows it. */
 const DIM = { block: 0.22, link: 0.15, down: 0.72 }
@@ -118,33 +122,6 @@ function motionKeys(step: TimelineStep, travel: Travel, totalMs: number): { keyP
     keyPoints: marks.map(([, fraction]) => `${Math.round(fraction * 10000) / 10000}`).join(';'),
     keyTimes: marks.map(([at]) => keyTime(at, totalMs)).join(';'),
   }
-}
-
-/**
- * The same line walked the other way, for a dot that goes back along it. The router writes only
- * the four commands the reader of a route accepts, and each is turned round by swapping its
- * control points with its ends.
- */
-function reversedPath(d: string): string {
-  const commands: { letter: string; numbers: number[] }[] = []
-  for (const [, letter, rest] of d.matchAll(/([MLQC])([^MLQC]+)/g)) commands.push({ letter: letter!, numbers: rest!.trim().split(/[\s,]+/).map(Number) })
-  if (commands.length < 2) return d
-  const endOf = (index: number): [number, number] => {
-    const own = commands[index]!
-    return own.letter === 'C' || own.letter === 'Q' ? [own.numbers.at(-2)!, own.numbers.at(-1)!] : [own.numbers[0]!, own.numbers[1]!]
-  }
-  const parts: string[] = []
-  const [lastX, lastY] = endOf(commands.length - 1)
-  parts.push(`M${lastX} ${lastY}`)
-  for (let at = commands.length - 1; at >= 1; at -= 1) {
-    const own = commands[at]!
-    const [x, y] = endOf(at - 1)
-    const numbers = own.numbers
-    if (own.letter === 'C') parts.push(`C${numbers[2]} ${numbers[3]} ${numbers[0]} ${numbers[1]} ${x} ${y}`)
-    else if (own.letter === 'Q') parts.push(`Q${numbers[0]} ${numbers[1]} ${x} ${y}`)
-    else parts.push(`L${x} ${y}`)
-  }
-  return parts.join('')
 }
 
 /** What accumulates for one element before its animation is written: when it turns to what, and what it rests at. The selector it is written under and the target it is aimed at are known where the element is handed over, with the name the file made up for it. */
@@ -373,4 +350,32 @@ export function scenarioStillSvgOf(model: Model, homeId: string, packs: readonly
     .filter(Boolean)
     .join('\n')
   + '\n'
+}
+
+/** What the timeline of the chosen scenario says worth telling, before anything is saved: the steps another diagram plays, and a scenario the minute of the file trims. */
+function warningsOf(timeline: ScenarioTimeline): string[] {
+  const said: string[] = []
+  if (timeline.elsewhere > 0) {
+    said.push(
+      timeline.elsewhere === 1
+        ? '1 step happens in another diagram and is shown as words.'
+        : `${timeline.elsewhere} steps happen in another diagram and are shown as words.`,
+    )
+  }
+  if (timeline.trimmed) said.push(`Long scenario: the file shows the first ${timeline.trimmed.kept} of ${timeline.trimmed.total} steps (60 s).`)
+  return said
+}
+
+/**
+ * What the export sheet shows of the chosen scenario before anything is saved: the file itself —
+ * the animation, or the still where the reader has asked for less motion — and what its timeline
+ * says worth telling. The sheet reads it through the dynamic import that fetches this module, so
+ * the timeline and the timing of the file never sit in a startup chunk.
+ */
+export function scenarioPreviewOf(model: Model, homeId: string, packs: readonly PackManifest[], flow: Flow, options: { look: ScenarioLook; scale: number; legend?: boolean }, colours: ExportColours, dark: ExportColours | null, reduced: boolean): { svg: string; warnings: string[] } {
+  const timeline = timelineOf(model, homeId, flow, { floorMs: PLAYER_HOLD_FLOOR_MS, maxMs: EXPORT_MAX_MS, finalHoldMs: 0 })
+  const svg = reduced
+    ? scenarioStillSvgOf(model, homeId, packs, flow, options, colours, dark)
+    : scenarioSvgOf(model, homeId, packs, flow, { ...options, floorMs: PLAYER_HOLD_FLOOR_MS, maxMs: EXPORT_MAX_MS }, colours, dark)
+  return { svg, warnings: warningsOf(timeline) }
 }

@@ -6,12 +6,12 @@ import { timelineOf } from '../model/scenarioTimeline.ts'
 import { wrapText } from '../model/text.ts'
 import type { Flow } from '../model/types.ts'
 import { core } from '../packs/core/manifest.ts'
-import { drawnBoxOf } from '../model/blockText.ts'
+import { drawnBoxOf } from './drawnBox.ts'
 import { hostileScenarioModel, scenarioModel } from '../testing/scenarioFixture.ts'
 import { illFormedTags } from '../testing/svgTags.ts'
 import type { ExportColours } from './exports.ts'
 import { attribute, svgLayers } from './exportSvgPicture.ts'
-import { scenarioIdPrefix, scenarioStillSvgOf, scenarioSvgOf } from './scenarioSvg.ts'
+import { scenarioIdPrefix, scenarioPreviewOf, scenarioStillSvgOf, scenarioSvgOf } from './scenarioSvg.ts'
 import type { ScenarioSvgOptions } from './scenarioSvg.ts'
 import { DANGER } from './scenarioSvgStyle.ts'
 
@@ -347,6 +347,17 @@ describe('the box a block is drawn with', () => {
     const outlines = [...section.matchAll(/<rect class="anim-outline" x="([^"]*)" y="([^"]*)" width="([^"]*)" height="([^"]*)"/g)]
     const outline = outlines.find((own) => Number(own[1]) === drawn.x - 3)
     expect(Number(outline![4])).toBe(drawn.h + 6)
+  })
+})
+
+describe('what the sheet shows of a scenario before anything is saved', () => {
+  it('returns the file itself, moving or still, with what its timeline says worth telling', () => {
+    const moving = scenarioPreviewOf(model, homeId, packs, flow, { look: 'light', scale: 1 }, colours, null, false)
+    expect(moving.svg).toContain('<animateMotion')
+    expect(moving.warnings).toContain('2 steps happen in another diagram and are shown as words.')
+    const still = scenarioPreviewOf(model, homeId, packs, flow, { look: 'light', scale: 1 }, colours, null, true)
+    expect(still.svg).not.toContain('<animate')
+    expect(still.warnings).toEqual(moving.warnings)
   })
 })
 

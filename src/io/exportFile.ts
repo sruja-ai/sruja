@@ -1,6 +1,5 @@
 import { GROUP_KINDS } from '../model/groups.ts'
 import type { GroupKind } from '../model/groups.ts'
-import { EXPORT_MAX_MS, PLAYER_HOLD_FLOOR_MS } from '../model/scenarioTimeline.ts'
 import type { Flow, Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { mermaidOf, svgOf } from './exports.ts'
@@ -132,8 +131,8 @@ export async function exportScenarioSvg(
   options: { look: ScenarioLook; scale: number; legend?: boolean },
   name?: string,
 ): Promise<void> {
-  // Only the export sheet needs this emitter. Keep it out of ordinary export preloading.
-  const { scenarioSvgOf } = await import('./scenarioSvg.ts')
+  // Only the export sheet needs this emitter, and the timing of the file beside it. Keep both out of ordinary export preloading.
+  const { scenarioSvgOf, PLAYER_HOLD_FLOOR_MS, EXPORT_MAX_MS } = await import('./scenarioSvg.ts')
   // The auto look is drawn in the light colours with the dark ones beside it, so a dark-mode viewer reads the file too.
   const colours = coloursOf(options.look === 'dark' ? 'dark' : 'light')
   const dark = options.look === 'auto' ? coloursOf('dark') : null
