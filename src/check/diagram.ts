@@ -1,3 +1,4 @@
+import { sizeFor } from '../model/blockText.ts'
 import { tidyDiagram } from '../model/tidy.ts'
 import type { Model } from '../model/types.ts'
 import { architectureIssues, finding } from './finding.ts'
@@ -13,7 +14,10 @@ export async function deploymentDiagram(model: Model, portrait: boolean) {
     }
     return notes.length ? { ...node, notes: notes.join('\n\n') } : node
   })
-  const diagram = { ...model, nodes }
+  const layout = Object.fromEntries(nodes.map(node => [
+    node.id, { ...model.layout[node.id]!, ...sizeFor(node.name, node.type) },
+  ]))
+  const diagram = { ...model, nodes, layout }
   try {
     const tidy = await tidyDiagram(diagram, portrait ? 'down' : 'right')
     // Leave room for the evidence labels between columns.

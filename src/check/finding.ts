@@ -12,7 +12,7 @@ export function finding(labels: string[], names = Array.from({ length: labels.le
   }
   if (gate?.startsWith('depends_on')) return {
     title: 'Rollout delay',
-    why: `${client} waits for ${dependency} to ${gate.endsWith('healthy') ? 'pass its health check' : 'finish successfully'}. A slow check or job could delay the rollout.`,
+    why: `${client} waits for ${dependency} to ${gate.endsWith('healthy') ? 'report healthy' : 'finish successfully'}. A slow check or job could delay the rollout.`,
     next: `Time a cold start of ${dependency} in staging. Compare the observed wait and timeout with the rollout window for ${client}.`,
   }
   return {
@@ -37,7 +37,7 @@ export function architectureIssues(model: Model) {
     }
     if (incoming.length > 1) {
       const clients = incoming.map(edge => model.nodes.find(n => n.id === edge.from)!.name)
-      issues.push({ id: node.id, title: 'Shared dependency', detail: `${clients.join(', ')} all reference ${node.name}. Test a rollout with each dependent before changing it.` })
+      issues.push({ id: node.id, title: 'Shared dependency', detail: `${node.name} is referenced by ${clients.join(', ')}. Test a rollout with each dependent before changing it.` })
     }
     return issues
   })
