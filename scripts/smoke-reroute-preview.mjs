@@ -229,6 +229,11 @@ async function bundled(browser, url, { phone = false, reducedMotion, offline = f
       assert.equal(await page.locator('.edge--preview-added').count(), 2, 'not two added connections are drawn')
       assert.equal(await page.locator('.edge--preview-removed').count(), 1, 'not one removed connection is marked')
       assert.match(await page.locator('.proposal-legend').innerText(), /3 added\s+1 removed/, 'the legend does not count the change')
+      // The summary counts distinct blockers the way the review does (#1403): one unverified question in its three places,
+      // with the edits' own assumptions named apart from it, where raw findings would say three new blockers.
+      assert.match(await panel(page).locator('[role="status"] strong').innerText(),
+        /2 resolved · 1 new unverified blocker in 3 places · 4 unresolved assumptions/,
+        'the summary does not count distinct blockers the way the review does')
       if (phone) {
         const second = page.locator('.topbar__second')
         assert.match(await second.innerText(), /Browser only/, 'the phone lost the line that says where the diagram lives')
@@ -301,6 +306,9 @@ async function bundled(browser, url, { phone = false, reducedMotion, offline = f
       assert.equal(await page.locator(`${GHOSTS}, .proposal-legend, #decision-popover`).count(), 0, 'something of the preview stayed')
       if (!phone) assert.doesNotMatch(await page.locator('footer.statusbar').innerText(), LOCKED, 'the lock stayed after Apply')
       assert.equal(await page.evaluate(() => window.sruja.diagram.getState().history.past.length), history + 1, 'Apply is not one history entry')
+      // The review counts what the summary promised: one unverified blocker, not three (issue #1403).
+      assert.match(await page.locator('#review-trigger').getAttribute('title'), /CI blockers · 0 proven · 1 unverified$/,
+        'the review does not count the applied route as one unverified blocker')
       await person.shot('3-applied')
       const undo = phone ? page.locator('.topbar__second').getByRole('button', { name: 'Undo' }) : page.getByRole('button', { name: 'Undo', exact: true })
       await undo.click()
