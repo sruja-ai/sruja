@@ -19,15 +19,28 @@ function contentOf(model: Model, target: unknown, id: unknown): string {
   return JSON.stringify([model.nodes.find((node) => node.id === id) ?? null, model.edges.filter((edge) => edge.from === id || edge.to === id)])
 }
 
-/** Whether everything the patch touches is the same in both drawings, so newer work is never overwritten. */
-function isPatchStillCurrent(base: Model, live: Model, patch: Record<string, unknown>): boolean {
+const ENDS = ['from', 'to'] as const
+
+/**
+ * Whether everything the patch touches is the same in both drawings, so newer work is never overwritten. A connection
+ * the patch adds or retargets stands on two blocks, so each of them must be as the agent read it too, whether or not
+ * the patch names it: an added connection compares equal by its own id in both drawings, so a block renamed since, or
+ * one the agent never saw, is what makes it stale. A block the same patch adds is in neither drawing, so it is no
+ * newer work.
+ */
+export function isPatchStillCurrent(base: Model, live: Model, patch: Record<string, unknown>): boolean {
   if (!Array.isArray(patch.operations)) return false
   return patch.operations.every((operation) => {
     if (!isRecord(operation)) return false
     const id = isRecord(operation.value) ? operation.value.id : operation.id
-    return contentOf(base, operation.target, id) === contentOf(live, operation.target, id)
+    if (contentOf(base, operation.target, id) !== contentOf(live, operation.target, id)) return false
+    const ends = operation.target === 'connection' ? operation.value ?? operation.changes : undefined
+    return !isRecord(ends) || ENDS.every((end) => ends[end] === undefined || contentOf(base, 'block', ends[end]) === contentOf(live, 'block', ends[end]))
   })
 }
+
+/** Why a suggestion is not planned: what it touches is not as the agent read it, or the drawing it read is no longer known. */
+export const SUGGESTION_STALE = 'You changed this part of the diagram after the agent read it. Discard this suggestion and ask the agent to look again.'
 
 /**
  * Builds the reviewable change for a suggestion against the drawing as it is now. `base` is the
@@ -36,7 +49,7 @@ function isPatchStillCurrent(base: Model, live: Model, patch: Record<string, unk
  */
 export async function planSuggestion(suggestion: AgentSuggestion, base: Model | null, live: Model): Promise<ProposedChange> {
   if (base === null || (base !== live && !isPatchStillCurrent(base, live, suggestion.patch))) {
-    throw new Error('You changed this part of the diagram after the agent read it. Discard this suggestion and ask the agent to look again.')
+    throw new Error(SUGGESTION_STALE)
   }
   // The link has already matched the revision to `base`, and what the patch touches is the same in `live`.
   const plan = await handoffProposal(live, { baseRevision: suggestion.baseRevision, proposal: suggestion.patch }, { model: live, value: suggestion.baseRevision })

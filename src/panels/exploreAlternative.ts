@@ -1,0 +1,44 @@
+import { planSuggestion, type AgentSuggestion } from '../io/agentSuggestion.ts'
+import { exampleProposalFor } from '../io/exampleProposal.ts'
+import { handoffProposal, type ProposedChange } from '../io/proposedChange.ts'
+import { handoffReplyOf } from '../io/proposedChangeRequest.ts'
+import type { Model } from '../model/types.ts'
+import { browserRevision } from './browserReview.ts'
+
+/*
+ * The pure half of "Explore alternative" on the #1125 marker: the plan each of its three sources makes, or the
+ * reason it cannot. The sources are the linked agent's suggestion, the bundled proposal of the shipped example, and
+ * a paste; each is checked against the drawing as it is now, and none is offered where it does not belong.
+ */
+
+/** The suggestion state of the link, as the planning reads it. */
+export type LinkSuggestion = { suggestion: AgentSuggestion | null; base: Model | null; diagramId: string | null }
+
+/**
+ * The change the linked agent suggests, planned against `live`: null when there is no suggestion, when the drawing
+ * the agent read is no longer known, or when the suggestion is for another diagram than `openId`. Throws when what
+ * the suggestion touches changed since the agent read it, or when the patch cannot be applied.
+ */
+export async function planFromLink(live: Model, link: LinkSuggestion, openId: string): Promise<ProposedChange | null> {
+  if (!link.suggestion || !link.base || link.diagramId !== openId) return null
+  return planSuggestion(link.suggestion, link.base, live)
+}
+
+/** The bundled proposal of the shipped "Reporting reroute" example, planned against `live` with its own revision. Throws when `live` is not that example untouched. */
+export async function planFromExampleProposal(live: Model, base: Model | null): Promise<ProposedChange> {
+  const proposal = await exampleProposalFor(live)
+  if (proposal === null) throw new Error('This proposal was written for the Reporting reroute example. Open that example first.')
+  return { ...await planSuggestion(proposal, base, live), reason: proposal.reason }
+}
+
+/** A pasted reply as the handoff reads it, planned against `live`. The paste carries the revision of the drawing it was written for, so a stale one is refused as everywhere else. */
+export async function planFromPaste(live: Model, text: string): Promise<ProposedChange> {
+  return handoffProposal(live, handoffReplyOf(text), browserRevision())
+}
+
+/** Why a proposal could not be planned or checked, in words for the person: the handoff's own, with its operation numbers counted from one. */
+export function proposalProblem(reason: unknown): string {
+  return reason instanceof Error
+    ? reason.message.replace(/operations\[(\d+)\]/g, (_, at) => `operation ${Number(at) + 1}`)
+    : 'The proposal could not be checked.'
+}

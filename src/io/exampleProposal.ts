@@ -1,4 +1,4 @@
-import type { Model } from '../model/types.ts'
+import type { Layout, Model } from '../model/types.ts'
 import { sameDiagram } from '../state/history.ts'
 import type { AgentSuggestion } from './agentSuggestion.ts'
 import { drawingText } from './drawings.ts'
@@ -36,9 +36,20 @@ export async function loadReportingReroute(): Promise<Model> {
   return read.model
 }
 
-/** Whether `model` is the shipped example whole, with nothing of it edited, moved or added since it loaded. */
+/**
+ * The drawing without the sizes the browser measures into `layout` as it draws: `useHeightFollow` settles a block
+ * at the height its words need, and a resize writes both sizes, where the file ships its own. A block's place is kept,
+ * since moving one is an edit. Everything else is compared as it is.
+ */
+type Placed = Omit<Model, 'layout'> & { layout: Record<string, Pick<Layout, 'x' | 'y'>> }
+
+function withoutMeasuredSizes(model: Model): Placed {
+  return { ...model, layout: Object.fromEntries(Object.entries(model.layout).map(([id, { x, y }]) => [id, { x, y }])) }
+}
+
+/** Whether `model` is the shipped example whole, with nothing of it edited, moved or added since it loaded. Sizes the browser measured into the layout do not count. */
 export async function isReportingRerouteExample(model: Model): Promise<boolean> {
-  return sameDiagram(model, await loadReportingReroute())
+  return sameDiagram(withoutMeasuredSizes(model), withoutMeasuredSizes(await loadReportingReroute()))
 }
 
 /** The example proposal bound to the revision of `live`, when `live` is the untouched shipped example; otherwise null. */

@@ -111,6 +111,18 @@
   margin: 0 0 var(--space-6);
 }
 
+/* The review and the paste box keep their own spacing and size inside the region, whatever order their style sheets load in. */
+.decision-popover__alt .proposal p {
+  margin: 0;
+}
+
+.decision-popover__alt textarea.text-input {
+  height: auto;
+  min-height: 7em;
+  font-size: var(--text-s);
+  line-height: var(--leading-body);
+}
+
 .decision-popover__actions {
   display: flex;
   flex-wrap: wrap;

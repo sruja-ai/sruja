@@ -74,6 +74,19 @@ describe('the Reporting reroute example and its proposal', () => {
     expect(await isReportingRerouteExample(example)).toBe(true)
     expect(await isReportingRerouteExample(moveBlocks(example, [{ id: 'svc-payments', x: 10, y: 10 }]))).toBe(false)
   })
+
+  it('is still the example once block sizes are measured into its layout, but not once a block is moved', async () => {
+    const example = await loadReportingReroute()
+    // Drawing the example settles each block's measured height through `resizeBlock`, and a width set by hand goes the same
+    // place: neither is an edit to what the proposal was written against, while a block's place is.
+    const measured = { ...example, layout: Object.fromEntries(Object.entries(example.layout).map(([id, at]) => [id, { ...at, w: at.w + 16, h: at.h + 30 }])) }
+    expect(JSON.stringify(measured)).not.toBe(JSON.stringify(example))
+    expect(await isReportingRerouteExample(measured)).toBe(true)
+    expect((await exampleProposalFor(measured))?.baseRevision).toBe(await draftRevision(measured))
+    const moved = moveBlocks(measured, [{ id: 'svc-payments', x: 10, y: 10 }])
+    expect(await isReportingRerouteExample(moved)).toBe(false)
+    expect(await exampleProposalFor(moved)).toBeNull()
+  })
 })
 
 /*
@@ -104,5 +117,20 @@ describe('the example as the app opens it from a link', () => {
     expect(live.nodes.map(node => node.id)).toEqual(['svc-orders', 'svc-payments', 'db-payments', 'svc-reporting'])
     expect(await isReportingRerouteExample(live)).toBe(true)
     expect((await exampleProposalFor(live))?.baseRevision).toBe(await draftRevision(live))
+  })
+
+  it('stays the example once the canvas has settled its blocks at the heights it measured, and stops once one is moved', async () => {
+    useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
+    await openExampleLink({ id: REPORTING_REROUTE_EXAMPLE, present: false })
+    const asShipped = useDiagram.getState().model
+    // What the canvas does on its first layout: every block taller than its file says (R28).
+    useDiagram.getState().settleBlocks(new Map(asShipped.nodes.map(node => [node.id, 94])))
+    const settled = useDiagram.getState().model
+    expect(settled.layout['svc-payments']?.h).toBe(94)
+    expect(settled.layout['svc-payments']?.x).toBe(asShipped.layout['svc-payments']?.x)
+    expect(await isReportingRerouteExample(settled)).toBe(true)
+    expect((await exampleProposalFor(settled))?.baseRevision).toBe(await draftRevision(settled))
+    useDiagram.getState().edit(current => moveBlocks(current, [{ id: 'svc-reporting', x: 60, y: 20 }]))
+    expect(await isReportingRerouteExample(useDiagram.getState().model)).toBe(false)
   })
 })

@@ -6,6 +6,7 @@ import { readDecisionBindings } from '../model/decisionBindings.ts'
 import { decisionCheckOf } from '../rules/decisionCheck.ts'
 import { blockName } from '../rules/decisionBindingWords.ts'
 import { presentationKey, questionsAbout } from '../rules/engine.ts'
+import { ExploreAlternative } from '../panels/ExploreAlternative.tsx'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { useDecisionPopover } from './decisionPopoverState.ts'
@@ -39,7 +40,9 @@ function markerBox(canvas: HTMLElement, anchor: Element): { x: number; y: number
  * Small explanation anchored to a connection when an engineer selects its quiet decision marker
  * (#1125). Shows the exact decision, why the team made it, and which endpoints conflict; offers
  * Explore alternative, View decision, and Keep drawing. Dismissal hides only the popover: it never
- * waives the decision, opens a blocking modal, steals focus, or triggers any network/agent call.
+ * waives the decision, opens a blocking modal, or steals focus. Nothing here calls the network on
+ * its own: Explore alternative (#1128) starts an Ask only on the person's press, and ends one only
+ * for a proposal it was reviewing.
  */
 
 export function DecisionPopover({ getViewport = () => ({ x: 0, y: 0, zoom: 1 }) }: { getViewport?: () => { x: number; y: number; zoom: number } }) {
@@ -105,9 +108,14 @@ export function DecisionPopover({ getViewport = () => ({ x: 0, y: 0, zoom: 1 }) 
     const vp = canvas.querySelector('.react-flow__viewport')
     const observer = vp ? new MutationObserver(position) : null
     if (vp && observer) observer.observe(vp, { attributes: true, attributeFilter: ['style'] })
+    // The explanation grows and shrinks with what is opened in it, as a proposal review does, so it is placed again
+    // whenever its own size changes, or a tall review would hang past the edge of the canvas.
+    const size = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(position)
+    size?.observe(el)
     window.addEventListener('resize', position)
     return () => {
       observer?.disconnect()
+      size?.disconnect()
       window.removeEventListener('resize', position)
     }
   }, [popover, detail, exploring])
@@ -264,15 +272,7 @@ export function DecisionPopover({ getViewport = () => ({ x: 0, y: 0, zoom: 1 }) 
 
       {exploring && (
         <div className="decision-popover__alt" role="region" aria-label="Explore alternative">
-          <p>No agent is connected. Edit the route manually — reconnect the endpoint handle on the canvas or update the connection type in Properties — and the check updates automatically.</p>
-          <div className="decision-popover__actions">
-            <button type="button" className="button" onClick={openInProperties}>
-              Edit route in Properties
-            </button>
-            <button type="button" className="button" onClick={showInReview}>
-              Show in Review
-            </button>
-          </div>
+          <ExploreAlternative decisionId={primaryDecisionId ?? ''} connectionId={detail.edgeId} onEditRoute={openInProperties} onShowInReview={showInReview} />
         </div>
       )}
 

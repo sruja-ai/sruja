@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { agentSuggestionOf, planSuggestion } from './agentSuggestion.ts'
+import { agentSuggestionOf, isPatchStillCurrent, planSuggestion } from './agentSuggestion.ts'
 
 const base = model([node('orders', 'service', { instances: 1 }), node('payments', 'service'), node('mail', 'service')], [edge('orders', 'payments', { call: 'sync', interaction: 'call', retries: 1 }, 'pay')])
 const suggest = (...operations: unknown[]) => ({ baseRevision: 'sha256:read', patch: { patchVersion: 1, operations }, reason: 'The client retries twice.', source: { file: 'src/pay.ts', line: 12 } })
@@ -31,8 +31,55 @@ describe('planSuggestion', () => {
     await expect(planSuggestion(suggest({ op: 'remove', target: 'block', id: 'mail' }), base, connected)).rejects.toThrow(CHANGED)
   })
 
+  it('refuses an added connection to a block renamed after the agent read, which the old check let through', async () => {
+    // The added id is in neither drawing, so it alone compares equal; its endpoint is what changed.
+    const renamed = model(base.nodes.map((one) => (one.id === 'mail' ? { ...one, name: 'Email' } : one)), base.edges)
+    const add = suggest({ op: 'add', target: 'connection', value: { id: 'to-mail', from: 'payments', to: 'mail', props: { interaction: 'sends' } } })
+    await expect(planSuggestion(add, base, renamed)).rejects.toThrow(CHANGED)
+  })
+
   it('refuses a patch that carries anything but blocks and connections', async () => {
     await expect(planSuggestion({ ...retries, patch: { ...retries.patch, decisions: [] } }, base, base)).rejects.toThrow()
+  })
+})
+
+describe('isPatchStillCurrent', () => {
+  const added = (to: string) => ({ patchVersion: 1, operations: [{ target: 'connection', op: 'add', value: { id: 'e1', from: 'pay', to, props: { interaction: 'sends' } } }] })
+
+  it('an added connection whose endpoint block changed after the agent read is stale', () => {
+    const read = model([node('pay', 'service'), node('rpt', 'service')])
+    const live = { ...read, nodes: read.nodes.map((one) => (one.id === 'rpt' ? { ...one, name: 'Finance reporting' } : one)) }
+    expect(isPatchStillCurrent(read, live, added('rpt'))).toBe(false)
+  })
+
+  it('an added connection whose endpoint id was absent when the agent read but exists now is stale', () => {
+    const read = model([node('pay', 'service')])
+    const live = model([node('pay', 'service'), node('q', 'queue')])
+    expect(isPatchStillCurrent(read, live, added('q'))).toBe(false)
+  })
+
+  it('keeps an added connection whose two blocks are as the agent read them, in a drawing changed elsewhere, or one the patch adds', () => {
+    const read = model([node('pay', 'service'), node('rpt', 'service')])
+    const live = { ...read, nodes: [...read.nodes, node('mail', 'service')] }
+    expect(isPatchStillCurrent(read, live, added('rpt'))).toBe(true)
+    // The queue is in neither drawing until the patch's first operation adds it: that is not newer work.
+    const withQueue = { patchVersion: 1, operations: [{ target: 'block', op: 'add', value: { id: 'q', type: 'queue', name: 'Events' } }, ...added('q').operations] }
+    expect(isPatchStillCurrent(read, live, withQueue)).toBe(true)
+  })
+
+  it('checks the blocks a retarget names, and leaves an update of other connection fields alone', () => {
+    const read = model([node('pay', 'service'), node('q', 'queue'), node('rpt', 'service')], [edge('pay', 'rpt', {}, 'e1')])
+    const renamed = { ...read, nodes: read.nodes.map((one) => (one.id === 'q' ? { ...one, name: 'Ledger events' } : one)) }
+    const retarget = { patchVersion: 1, operations: [{ target: 'connection', op: 'update', id: 'e1', changes: { to: 'q' } }] }
+    expect(isPatchStillCurrent(read, renamed, retarget)).toBe(false)
+    expect(isPatchStillCurrent(read, read, retarget)).toBe(true)
+    const retriesOnly = { patchVersion: 1, operations: [{ target: 'connection', op: 'update', id: 'e1', changes: { props: { retries: 2 } } }] }
+    expect(isPatchStillCurrent(read, renamed, retriesOnly)).toBe(true)
+  })
+
+  it('is false for a patch without operations, or with one that is not an object', () => {
+    expect(isPatchStillCurrent(base, base, {})).toBe(false)
+    expect(isPatchStillCurrent(base, base, { operations: [null] })).toBe(false)
   })
 })
 
