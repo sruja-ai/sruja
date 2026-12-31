@@ -279,6 +279,20 @@ describe('optional public drawing', () => {
     expect((await (await ordinary.call(undefined, team)).json()).limit).toBe(20)
   })
 
+  it('requires a valid UTC ISO timestamp to activate the testing budget', async () => {
+    const limit = async (start: string) => {
+      const { env, call } = setup({ ...testing, ASSISTANT_DRAWING_TEST_START: start }, route)
+      env.verifyFirebase = async () => tester
+      return (await (await call(undefined, team)).json()).limit
+    }
+    for (const start of ['12/30/2026', '2026-12-30', '2026-12-30T00:00:00', '2026-12-30T00:00:00+00:00',
+      '2026-12-29T24:00:00Z', '2026-12-30T00:00:00Z ']) {
+      expect(await limit(start), start).toBe(20)
+    }
+    expect(await limit('2026-12-30T00:00:00Z')).toBe(100)
+    expect(await limit('2026-12-30T00:00:00.000Z')).toBe(100)
+  })
+
   it('isolates 100 per tester and 200 per team from the public budget, including concurrent sends', async () => {
     const { env, call, fetch } = setup(testing, route)
     let uid = 'first'

@@ -58,6 +58,14 @@ function policy(config: NodeJS.ProcessEnv): Policy | undefined {
   } catch { return }
 }
 
+function utcStart(value?: string) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value)) return NaN
+  const start = Date.parse(value)
+  // Reject calendar rollover, including 24:00 and impossible days of the month.
+  const canonical = value.includes('.') ? value : value.replace(/Z$/, '.000Z')
+  return Number.isFinite(start) && new Date(start).toISOString() === canonical ? start : NaN
+}
+
 // This optional window is anchored to a fixed deployment setting, never process start.
 // Seven 24-hour buckets share no counters with the ordinary UTC-day pool.
 function testingWindow(start: number, at: number) {
@@ -160,7 +168,7 @@ export function assistant(db: ShareDb, config: NodeJS.ProcessEnv): NonNullable<E
   if (settings?.drawing) {
     try { drawingAgent() } catch { settings.drawing = undefined }
   }
-  const testStart = Date.parse(config.ASSISTANT_DRAWING_TEST_START ?? '')
+  const testStart = utcStart(config.ASSISTANT_DRAWING_TEST_START)
   const hashKey = config.LIMIT_HASH_KEY
   return async (request, env, allowed, at) => {
     if (!allowed || allowed.origin !== env.APP_ORIGIN || !allowed.origin.startsWith('https://')) return reply(403, null)
