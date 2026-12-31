@@ -71,6 +71,9 @@ try {
       assert(canvas.width > 0 && canvas.x + canvas.width <= right.x + 1)
     }
     await visibleAction('Verify you’re human')
+    await click('Verify you’re human')
+    assert(await panel.getByRole('button', { name: 'Send message' }).isDisabled())
+    await click('Cancel')
     assert.doesNotMatch(await panel.innerText(), /openai|cloudflare|gpt/i)
     await click('Preview a sample')
     await heading('Order receipts').waitFor()
@@ -128,6 +131,40 @@ try {
       assert.equal(calls.length, 4)
     }
     assert.deepEqual(errors, [])
+    await page.close()
+  }
+  for (const width of [390, 1360]) {
+    const page = await browser.newPage({ viewport: { width, height: 840 }, isMobile: width < 900, hasTouch: width < 900 })
+    page.setDefaultTimeout(9000)
+    const posts = []
+    const unexpected = []
+    await page.route('**/*', async route => {
+      const request = route.request()
+      const url = new URL(request.url())
+      if (url.origin === origin) return route.continue()
+      if (url.hostname === 'challenges.cloudflare.com') unexpected.push('challenge')
+      if (url.href !== 'https://mock.invalid/assistant/draw') return route.abort()
+      const headers = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'Content-Type, Authorization' }
+      if (request.method() === 'OPTIONS') return route.fulfill({ headers })
+      if (request.headers().authorization !== 'Bearer test-session') unexpected.push('identity')
+      if (request.method() === 'GET') return route.fulfill({ headers, json: { mode: 'signed-in', enabled: true, limit: 100 } })
+      posts.push(request.postDataJSON())
+      return route.fulfill({ headers, json: { answer: JSON.stringify(draft) } })
+    })
+    await page.route('**/src/io/firebaseAuth.ts*', async route => {
+      const response = await route.fetch()
+      const body = await response.text() + '\nconst testMember = {uid:"user",email:null,hd:"sruja.ai"}; api = {available:true,current:()=>testMember,whenChanged:()=>()=>{},idToken:async()=>"test-session"};'
+      await route.fulfill({ response, body })
+    })
+    await page.goto(origin + '/?draw=1')
+    const panel = page.getByRole('dialog', { name: 'Drawing chat' })
+    await panel.getByText('Up to 100 messages a day').waitFor()
+    assert.equal(await panel.getByText('Verify you’re human').count(), 0)
+    await panel.getByRole('textbox').fill('Draw a payment service')
+    await panel.getByRole('button', { name: 'Send message' }).click()
+    await panel.getByRole('heading', { name: 'Payments' }).waitFor()
+    assert.deepEqual(posts, [{ message: 'Draw a payment service', approved: true }])
+    assert.deepEqual(unexpected, [])
     await page.close()
   }
 } finally {

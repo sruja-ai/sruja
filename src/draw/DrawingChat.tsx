@@ -4,17 +4,19 @@ import type { HostedDraft } from '../io/hostedDraft.ts'
 import { useUi } from '../state/ui.ts'
 import { useNarrowWindow } from '../state/layout.ts'
 import { useDiagrams } from '../state/diagrams.ts'
+import { ownerOf, type SignedIn } from '../io/firebaseAuth.ts'
 import { useAccount, signedInAs } from '../state/account.ts'
 import { Preview } from '../mcp/DraftPreview.tsx'
 import { example } from '../mcp/example.ts'
 import { PersonCheck } from '../panels/PersonCheck.tsx'
-import { draw, drawingContext, drawingSite } from './drawingRequest.ts'
+import { draw, drawingContext, drawingSite, type DrawingAccess } from './drawingRequest.ts'
 import '../mcp/access.css'
 import './drawing.css'
 
 type Turn = { message: string; draft: HostedDraft }
 
 function notice(error: unknown) {
+  if (error instanceof Error && error.message === 'session') return 'Sign in again to continue drawing.'
   if (error instanceof Error && error.message === 'drawing_only') return 'I can only draw or revise software architecture. Describe your system or a change to the diagram.'
   if (error instanceof Error && error.message === 'unsupported') return 'Use a short system description without code, links, credentials or personal data.'
   if (error instanceof Error && error.message === 'quota') return 'The AI limit has been reached. Try later or continue in the editor.'
@@ -31,6 +33,7 @@ export function DrawingChat({ visible }: { visible: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const narrow = useNarrowWindow()
   const { account } = useAccount()
+  const user = signedInAs(account)
   useEffect(() => {
     const panel = dialog.current
     if (!panel || !visible) return
@@ -50,14 +53,17 @@ export function DrawingChat({ visible }: { visible: boolean }) {
       <button type="button" className="drawing-link" aria-label="Minimize" title="Minimize" onClick={() => leave(false)}><Minus size={18} /></button>
       <button type="button" className="drawing-link" onClick={() => leave(true)}>End chat</button>
     </header>
-    <Conversation key={signedInAs(account)?.uid ?? 'guest'} />
+    <Conversation key={ownerOf(user) ?? 'guest'} user={user} />
   </dialog>
 }
 
-function Conversation() {
+function Conversation({ user: initialUser }: { user: SignedIn | null }) {
+  // The parent keys the conversation by owner. Token refreshes for the same
+  // owner must not cancel an in-flight drawing.
+  const [user] = useState(initialUser)
   const id = useDiagrams(state => state.id)
   const [sample, setSample] = useState(false)
-  const [site, setSite] = useState<string>()
+  const [site, setSite] = useState<DrawingAccess | null>()
   const [message, setMessage] = useState('')
   const [turns, setTurns] = useState<Turn[]>([])
   const [verify, setVerify] = useState(false)
@@ -71,15 +77,18 @@ function Conversation() {
 
   useEffect(() => {
     const controller = new AbortController()
-    void drawingSite(controller.signal).then(setSite, () => {
-      if (!controller.signal.aborted) setSite('')
+    void drawingSite(controller.signal, user).then(setSite, reason => {
+      if (!controller.signal.aborted) {
+        setSite(null)
+        if (reason instanceof Error && reason.message === 'session') setError(notice(reason))
+      }
     })
     return () => {
       controller.abort()
       active.current?.abort()
       active.current = null
     }
-  }, [])
+  }, [user])
 
   useEffect(() => {
     if (!sample && !previous) return
@@ -120,13 +129,13 @@ function Conversation() {
   }
 
   async function submit() {
-    if (!site || !proof || active.current || !message.trim()) return
+    if (!site || (!user && !proof) || active.current || !message.trim()) return
     const controller = new AbortController()
     active.current = controller
     setError('')
     setPending(true)
     try {
-      const draft = await draw({ message, previous, proof }, controller.signal)
+      const draft = await draw({ message, previous, proof: proof ?? undefined }, controller.signal, user)
       if (controller.signal.aborted) return
       setTurns([...turns.slice(-5), { message, draft }])
       setMessage('')
@@ -145,7 +154,7 @@ function Conversation() {
     <div className="drawing-history">
       {!previous && !sample && <div className="drawing-welcome">
         <h2>What are you building?</h2>
-        <p>{site === '' ? 'Explore how an order becomes an email receipt and where retries can go wrong.' : 'Describe your product or workflow. Get an editable diagram and a risk to check in one reply.'}</p>
+        <p>{site === null ? 'Explore how an order becomes an email receipt and where retries can go wrong.' : 'Describe your product or workflow. Get an editable diagram and a risk to check in one reply.'}</p>
         <button type="button" className="drawing-example" disabled={pending} onClick={() => setSample(true)}>
           <span aria-hidden="true">
             <span><ShoppingBag size={18} />Orders</span><ArrowRight size={16} />
@@ -184,9 +193,9 @@ function Conversation() {
             autoComplete="off" maxLength={2000} rows={2} disabled={pending}
             value={message} onChange={event => setMessage(event.target.value)}
             placeholder={previous ? 'What would you change?' : 'We help clinics book appointments. Draw the booking flow.'} />
-          {site === '' ? <>
+          {site === null ? <>
             <div className="drawing-send">
-              <small role="status">Chat offline · Nothing is sent</small>
+              <small role="status">{error || 'Chat offline · Nothing is sent'}</small>
               <button className="button" aria-label="Send message" disabled><ArrowUp size={18} /></button>
             </div>
           </> : site && <>
@@ -194,13 +203,16 @@ function Conversation() {
             {previous && <details><summary>Review draft before sending</summary><pre>{JSON.stringify(drawingContext(previous), null, 2)}</pre></details>}
             <div ref={actions} className="drawing-actions">
               {pending ? <><p role="status">Drawing your proposal…</p><button className="button" onClick={stop}>Stop</button></>
-              : verify ? <>
-                <PersonCheck site={site} action="drawing" onProof={setProof} askAgain={0} />
+              : 'limit' in site ? <div className="drawing-send">
+                <small>Up to {site.limit} messages a day</small>
+                <button className="button button--primary" disabled={!message.trim()} onClick={() => void submit()}>Send message</button>
+              </div> : verify ? <>
+                <PersonCheck site={site.turnstile} action="drawing" onProof={setProof} askAgain={0} />
                 <button className="button button--primary" disabled={!proof || !message.trim()} onClick={() => void submit()}>Send message</button>
                 {' '}<button className="button" onClick={resetProof}>Cancel</button>
               </> : <div className="drawing-send">
                 <small>Up to 20 per IP · 100 total daily</small>
-                <button className="button button--primary" disabled={!message.trim()} onClick={() => setVerify(true)}>Verify you’re human</button>
+                <button className="button button--primary" onClick={() => setVerify(true)}>Verify you’re human</button>
               </div>}
               {error && <p role="alert">{error} Your diagram is unchanged.</p>}
             </div>

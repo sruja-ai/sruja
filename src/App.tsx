@@ -171,8 +171,7 @@ export function App({ draft }: { draft?: EditorDraft } = {}) {
       // A link that was followed is opened before anything is shown: its diagram is what the person came for. Once it has
       // opened, it is taken out of the address, so that a reload does not open another copy of it.
       const followed = await followPageLinks({ hash: window.location.hash, search: addressSearch }, (search, keepHash) => history.replaceState(history.state, '', location.pathname + search + (keepHash ? location.hash : '')), unavailableDiagramIds)
-      // A page the local link served opens the one file its command was started with, before anything is shown. The code
-      // that pairs and saves loads only there, so the hosted site carries none of it.
+      // Only a local link loads the pairing and saving code for the file its command opened.
       const openedLinked = localLink === null ? false : await (await import('./state/localLinkMode.ts')).openLinkedFile(localLink.code)
       if (draft && !await useDiagrams.getState().importModel(draft.model, draft.title)) throw new Error('Unable to open draft')
       if (draft?.view) useUi.setState(draft.view)

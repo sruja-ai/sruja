@@ -203,7 +203,7 @@
             "type": "externalSystem",
             "name": "Hosted AI provider",
             "props": {},
-            "notes": "Optional Anthropic or OpenAI inference. Drawing chat sends an approved message and optional draft with a bundled drawing skill and one tool schema, limited to 20 interactions per address and 100 total per UTC day. Only a validated draw_diagram call can return a preview. The in-process MCP tool cannot read saved diagrams or write hosted drafts. Architecture Check uses no AI. Other assistant requests use the approved prompt and selected context. Operator credentials, audience policy and daily limits are required.",
+            "notes": "Optional Anthropic or OpenAI inference. Drawing chat sends an approved message and optional draft with a bundled drawing skill and one tool schema, normally limited to 20 per account or guest address and 100 total per UTC day. Verified sign-in replaces the guest challenge. A temporary seven-day verified Workspace test pool permits an additional 100 per tester and 200 team-wide per 24 hours. Identity stays at the service. Only a validated draw_diagram call can return a preview. The in-process MCP tool cannot read saved diagrams or write hosted drafts. Architecture Check uses no AI. Other assistant requests use the approved prompt and selected context. Operator credentials, audience policy and daily limits are required.",
             "evidence": {
               "": {
                 "origin": "inferred",

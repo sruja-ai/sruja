@@ -23,7 +23,8 @@ export function PersonCheck({ site, onProof, askAgain, action }: { action?: stri
         // With nothing to show for a while, or when the check itself goes wrong, there is no proof to send.
         // Cloudflare can still call back after the check is taken off the page, so a late answer is dropped.
         const answer = (proof: string | null) => { if (live) onProof(proof) }
-        widget.current = check.render(at, { sitekey: site, ...(action && { action }), theme, callback: answer, 'expired-callback': () => answer(null), 'error-callback': () => answer(null) })
+        const compact = action === 'drawing' && at.clientWidth < 300
+        widget.current = check.render(at, { sitekey: site, ...(compact && { size: 'compact' }), ...(action && { action }), theme, callback: answer, 'expired-callback': () => answer(null), 'error-callback': () => answer(null) })
       })
       .catch(() => {
         if (live) setCouldNotLoad(true)

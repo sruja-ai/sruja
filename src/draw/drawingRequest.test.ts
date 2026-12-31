@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { shareServiceIs } from '../io/shareRequest.ts'
+import { firebaseAuth, firebaseAuthIs } from '../io/firebaseAuth.ts'
 import { example } from '../mcp/example.ts'
 import { draw, drawingContext, drawingSite } from './drawingRequest.ts'
 
+const original = firebaseAuth()
 const service = 'https://service.example'
 const signal = new AbortController().signal
 const input = { message: 'Add a queue', proof: 'verified' }
@@ -10,6 +12,7 @@ const answer = () => Response.json({ answer: JSON.stringify(example) })
 
 beforeEach(() => shareServiceIs(service))
 afterEach(() => {
+  firebaseAuthIs(original)
   shareServiceIs(null)
   vi.unstubAllGlobals()
 })
@@ -19,7 +22,7 @@ it('discovers the assistant without sending data, then creates a proposal withou
     mode: 'temporary', turnstile: 'site', enabled: true,
   })).mockResolvedValueOnce(answer())
   vi.stubGlobal('fetch', fetch)
-  expect(await drawingSite(signal)).toBe('site')
+  expect(await drawingSite(signal)).toEqual({ turnstile: 'site' })
   expect(fetch.mock.calls[0]![1].body).toBeUndefined()
   expect(await draw(input, signal)).toEqual(example)
   expect(fetch).toHaveBeenLastCalledWith(service + '/assistant/draw', expect.objectContaining({
@@ -60,4 +63,25 @@ it('rejects missing enablement, invalid drafts, links and incomplete responses w
   await expect(drawingSite(signal)).rejects.toThrow('unavailable')
   for (const error of ['invalid', 'invalid', 'quota', 'unavailable']) await expect(draw(input, signal)).rejects.toThrow(error)
   expect(fetch).toHaveBeenCalledTimes(5)
+})
+
+it('uses a signed session for discovery and drawing without a person check or identity in the payload', async () => {
+  const user = { uid: 'member', hd: 'sruja.ai', email: null }
+  firebaseAuthIs({ ...original, current: () => user, idToken: async () => 'test-session' })
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json({ mode: 'signed-in', enabled: true, limit: 100 })).mockResolvedValueOnce(answer())
+  vi.stubGlobal('fetch', fetch)
+  expect(await drawingSite(signal, user)).toEqual({ limit: 100 })
+  expect(await draw({ message: 'Draw a shop' }, signal, user)).toEqual(example)
+  for (const [, init] of fetch.mock.calls) expect(init.headers.Authorization).toBe('Bearer test-session')
+  expect(JSON.parse(fetch.mock.calls[1]![1].body)).toEqual({ message: 'Draw a shop', approved: true })
+})
+
+it('fails closed on missing tokens and owner changes before a send', async () => {
+  const user = { uid: 'member', hd: 'sruja.ai', email: null }
+  const fetch = vi.fn()
+  vi.stubGlobal('fetch', fetch)
+  firebaseAuthIs({ ...original, current: () => user, idToken: async () => null })
+  await expect(draw(input, signal, user)).rejects.toThrow('session')
+  await expect(draw(input, signal, { ...user, uid: 'other' })).rejects.toThrow('changed')
+  expect(fetch).not.toHaveBeenCalled()
 })

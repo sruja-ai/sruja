@@ -224,6 +224,68 @@ describe('optional public drawing', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
+  const signedDrawing = { message: drawing.message, approved: true }
+  const testing = { ...options(), ASSISTANT_POLICY: 'drawing-only', ASSISTANT_DRAWING_TEST_START: new Date(now).toISOString() }
+  const tester = { ...token, hd: 'sruja.ai', emailVerified: true, email: 'tester@sruja.ai' }
+
+  it('verifies signed callers for each request and never forwards identity or requests a challenge', async () => {
+    const { env, call, fetch } = setup(testing, route)
+    env.TURNSTILE_SECRET_KEY = undefined
+    expect((await call(signedDrawing)).status).toBe(403)
+    expect((await call(signedDrawing, { Authorization: 'Bearer invalid' })).status).toBe(401)
+    expect((await call({ ...signedDrawing, hd: 'sruja.ai' }, team)).status).toBe(400)
+    expect(await (await call(undefined, team)).json()).toEqual({ mode: 'signed-in', enabled: true, limit: 20 })
+    expect((await call(signedDrawing, team)).status).toBe(200)
+    env.verifyFirebase = async () => ({ ...token, signInProvider: 'github.com', personalGithub: true, uid: 'another' })
+    expect((await call(signedDrawing, team)).status).toBe(200)
+    env.verifyFirebase = async () => null
+    expect((await call(signedDrawing, team)).status).toBe(401)
+    expect(fetch).toHaveBeenCalledTimes(2)
+    for (const [url, init] of fetch.mock.calls) {
+      expect(url).toBe('https://api.openai.com/v1/chat/completions')
+      expect(JSON.parse(String(init?.body)).messages[1].content).toEqual(assistantMessage(drawing.message, ''))
+      expect(JSON.stringify(init)).not.toContain('Bearer member')
+    }
+  })
+
+  it('requires a fresh verified Workspace identity and a fixed seven-day window for the testing allowance', async () => {
+    const { call, env } = setup(testing, route)
+    const limit = async (at = now) => (await (await call(undefined, team, at)).json()).limit
+    for (const who of [
+      { ...tester, hd: 'other.org' }, { ...tester, email: 'tester@other.org' }, { ...tester, emailVerified: false },
+      { ...tester, signInProvider: 'github.com', personalGithub: true }, { ...tester, authTime: (now - 8 * DAY) / 1000 },
+    ]) {
+      env.verifyFirebase = async () => who
+      expect(await limit()).toBe(20)
+    }
+    env.verifyFirebase = async () => tester
+    expect(await limit(now - 1)).toBe(20)
+    expect(await limit()).toBe(100)
+    expect(await limit(now + 7 * DAY - 1)).toBe(100)
+    expect(await limit(now + 7 * DAY)).toBe(20)
+    const ordinary = setup(options(), route)
+    ordinary.env.verifyFirebase = async () => tester
+    expect((await (await ordinary.call(undefined, team)).json()).limit).toBe(20)
+  })
+
+  it('isolates 100 per tester and 200 per team from the public budget, including concurrent sends', async () => {
+    const { env, call, fetch } = setup(testing, route)
+    let uid = 'first'
+    env.verifyFirebase = async () => ({ ...tester, uid })
+    for (let i = 0; i < 100; i++) expect((await call(signedDrawing, team)).status).toBe(200)
+    env.clientAddress = () => '192.0.2.12'
+    expect((await call(signedDrawing, team)).status).toBe(429)
+    uid = 'second'
+    for (let i = 0; i < 99; i++) expect((await call(signedDrawing, team)).status).toBe(200)
+    const last = await Promise.all([call(signedDrawing, team), call(signedDrawing, team)])
+    expect(last.map(r => r.status).sort()).toEqual([200, 429])
+    uid = 'third'
+    expect((await call(signedDrawing, team)).status).toBe(429)
+    expect(fetch).toHaveBeenCalledTimes(200)
+    expect((await call(drawing)).status).toBe(200)
+    expect((await call(signedDrawing, team, now + DAY)).status).toBe(200)
+  })
+
   it('requires a dedicated proof and a validated drawing before inference', async () => {
     const { call, fetch } = setup(options(), route)
     expect(await (await call()).json()).toEqual({ mode: 'temporary', turnstile: 'site', enabled: true })

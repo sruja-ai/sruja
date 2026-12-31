@@ -16,6 +16,7 @@ type Input = { question: string; context: string; intent: AssistantIntent }
 
 // Explicit opt-in only. The named preset does not enable the general assistant.
 const drawingLimits = { daily: 100, perAddress: 20 }
+const testingLimits = { daily: 200, perAccount: 100 }
 const drawingOnly = { daily: drawingLimits.daily, drawing: drawingLimits }
 
 const positive = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0
@@ -57,16 +58,23 @@ function policy(config: NodeJS.ProcessEnv): Policy | undefined {
   } catch { return }
 }
 
-// Reserve all three UTC-day counters before sending. Never refund or retry an
-// uncertain provider result. Contention and outages must not allow an uncounted call.
-async function reserve(db: ShareDb, at: number, hashKey: string, scope: string, address: string, daily: number, budget: Budget) {
+// This optional window is anchored to a fixed deployment setting, never process start.
+// Seven 24-hour buckets share no counters with the ordinary UTC-day pool.
+function testingWindow(start: number, at: number) {
+  const index = Math.floor((at - start) / DAY)
+  return index >= 0 && index < 7 ? start + index * DAY : undefined
+}
+
+// Reserve atomically before sending. Never refund or retry an uncertain provider result.
+async function reserve(db: ShareDb, at: number, hashKey: string, scope: string, subject: string, daily: number, budget: Budget, testWindow?: number) {
   const day = Math.floor(at / DAY)
   const stamp = (parts: string[]) => createHmac('sha256', hashKey).update(JSON.stringify(parts)).digest('hex')
-  const limits = [daily, budget.daily, budget.perAddress]
-  // The public drawing ceiling must survive hash-key rotation across revisions.
+  const limits = testWindow !== undefined ? [testingLimits.daily, testingLimits.perAccount] : [daily, budget.daily, budget.perAddress]
   const audience = scope === 'drawing' ? scope : stamp([scope])
-  const docs = ['all', audience, stamp([scope, address])].map(id =>
-    db.collection('uploadCounts').doc('assistant-' + day + '-' + id))
+  const ids = testWindow !== undefined
+    ? ['team', stamp(['drawing-test', subject])].map(id => 'assistant-test-' + testWindow + '-' + id)
+    : ['all', audience, stamp([scope, subject])].map(id => 'assistant-' + day + '-' + id)
+  const docs = ids.map(id => db.collection('uploadCounts').doc(id))
   return db.runTransaction(async tx => {
     const snapshots = await Promise.all(docs.map(doc => tx.get(doc)))
     const counts = snapshots.map(s => s.exists ? s.data?.()?.count : 0)
@@ -126,14 +134,14 @@ export function assistant(db: ShareDb, config: NodeJS.ProcessEnv): NonNullable<E
   if (settings?.drawing) {
     try { drawingAgent() } catch { settings.drawing = undefined }
   }
+  const testStart = Date.parse(config.ASSISTANT_DRAWING_TEST_START ?? '')
   const hashKey = config.LIMIT_HASH_KEY
   return async (request, env, allowed, at) => {
     if (!allowed || allowed.origin !== env.APP_ORIGIN || !allowed.origin.startsWith('https://')) return reply(403, null)
     if (request.method !== 'GET' && request.method !== 'POST') return reply(405, allowed)
     const drawing = new URL(request.url).pathname === '/assistant/draw'
-    const workspace = request.headers.has('Authorization')
-    if (drawing && workspace) return reply(403, allowed)
-    const mode = workspace ? 'workspace' : 'temporary'
+    const authenticated = request.headers.has('Authorization')
+    const mode = authenticated ? (drawing ? 'signed-in' : 'workspace') : 'temporary'
     const disabled = () => request.method === 'GET' ? reply(200, allowed, drawing ? { mode, enabled: false } : { mode, providers: [] }) : reply(403, allowed)
     if (!settings || !hashKey || !env.UPLOADS) return disabled()
     const from = env.clientAddress(request)
@@ -144,17 +152,29 @@ export function assistant(db: ShareDb, config: NodeJS.ProcessEnv): NonNullable<E
       if (!(await env.UPLOADS.limit({ key: 'assistant:' + address })).success) return limited()
       let scope = drawing ? 'drawing' : 'temporary'
       let budget = drawing ? settings.drawing : settings.temporary
-      if (workspace) {
+      let subject = address
+      let testWindow: number | undefined
+      if (authenticated) {
         const who = await signedIn(request, env)
         if (!who || who === 'refused') return reply(401, allowed)
-        if (who.signInProvider !== 'google.com' || !who.hd || !signInIsFresh(who, at)) return disabled()
-        scope = who.hd
-        budget = settings.workspaces.get(scope)
+        if (drawing) {
+          if (!who.uid || who.needsSession) return reply(401, allowed)
+          subject = 'account:' + who.uid
+          if (who.signInProvider === 'google.com' && who.hd === 'sruja.ai' && who.emailVerified &&
+              who.email?.toLowerCase().endsWith('@sruja.ai') && signInIsFresh(who, at)) {
+            testWindow = testingWindow(testStart, at)
+          }
+        } else {
+          if (who.signInProvider !== 'google.com' || !who.hd || !signInIsFresh(who, at)) return disabled()
+          scope = who.hd
+          budget = settings.workspaces.get(scope)
+        }
       } else if (!env.TURNSTILE_SITE_KEY || !env.TURNSTILE_SECRET_KEY) return disabled()
       if (!budget) return disabled()
       if (request.method === 'GET') return reply(200, allowed, {
         mode, ...(drawing ? { enabled: true } : { providers: budget.providers.map(({ id, model }) => ({ id, model })) }),
-        ...(!workspace && { turnstile: env.TURNSTILE_SITE_KEY }),
+        ...(!authenticated && { turnstile: env.TURNSTILE_SITE_KEY }),
+        ...(drawing && authenticated && { limit: testWindow !== undefined ? testingLimits.perAccount : budget.perAddress }),
       })
 
       const body = await jsonOf(request, drawing ? 80000 : 120_000)
@@ -163,6 +183,7 @@ export function assistant(db: ShareDb, config: NodeJS.ProcessEnv): NonNullable<E
       if (!target) return reply(400, allowed)
       let input: Input
       if (drawing) {
+        if (authenticated && proof !== undefined) return reply(403, allowed)
         const draft = drawingInput(body)
         if (!draft) return reply(400, allowed)
         input = draft
@@ -174,9 +195,9 @@ export function assistant(db: ShareDb, config: NodeJS.ProcessEnv): NonNullable<E
           || (intent !== 'ask' && intent !== 'draft')) return reply(400, allowed)
         input = { question, context, intent }
       }
-      if (!workspace && (typeof proof !== 'string' || proof.length > 2048 ||
+      if (!authenticated && (typeof proof !== 'string' || proof.length > 2048 ||
         !await proves(proof, from, env.TURNSTILE_SECRET_KEY!, new URL(allowed.origin).hostname, drawing ? 'drawing' : 'assistant'))) return reply(403, allowed)
-      if (!await reserve(db, at, hashKey, scope, address, settings.daily, budget)) return limited()
+      if (!await reserve(db, at, hashKey, scope, subject, settings.daily, budget, testWindow)) return limited()
       const answer = await complete(target, input, request.signal, drawing)
       if (answer === null) return reply(422, allowed, { error: 'drawing_only' })
       return answer ? reply(200, allowed, { answer }) : reply(502, allowed)
