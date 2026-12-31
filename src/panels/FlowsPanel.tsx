@@ -238,6 +238,8 @@ function FlowEditor({ flowId, away }: { flowId: string; away: boolean }) {
             setHint((prev) => (sameHint(prev.hovered, next) ? prev : { ...prev, hovered: next }))
           }}
           onMouseLeave={() => setHint((prev) => (prev.hovered === null ? prev : { ...prev, hovered: null }))}
+          // A pointer press leaves keyboard mode, including clicking the already-focused button.
+          onPointerDown={() => setHint((prev) => (prev.focused === null ? prev : { ...prev, focused: null }))}
           onFocus={(event) => {
             const next = flowToolHintOf(event.target)
             if (next === null) return

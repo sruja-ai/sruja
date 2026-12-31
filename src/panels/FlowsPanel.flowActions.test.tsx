@@ -182,6 +182,86 @@ it('distinguishes copying agent context from duplicating a scenario in the toolb
   expect(vi.mocked(copyText)).not.toHaveBeenCalled()
 })
 
+it('clears stale keyboard focus hint when switching to a mouse click on another tool or the same tool (#1362)', () => {
+  const prevNode = globalThis.Node
+  const prevElement = globalThis.Element
+  class FakeNode {}
+  class FakeElement extends FakeNode {}
+  Object.defineProperty(globalThis, 'Node', { value: FakeNode, configurable: true })
+  Object.defineProperty(globalThis, 'Element', { value: FakeElement, configurable: true })
+
+  type ToolbarProps = {
+    className?: string
+    onMouseOver: (event: { target: unknown }) => void
+    onMouseLeave: () => void
+    onPointerDown?: () => void
+    onFocus: (event: { target: unknown }) => void
+    onBlur: (event: { relatedTarget: unknown; currentTarget: { contains: (node: unknown) => boolean } }) => void
+  }
+
+  const makeButton = (tip: string, ariaPressed = false, focusVisible = true) => {
+    const button = new FakeElement() as FakeElement & {
+      closest: (selector: string) => unknown
+      hasAttribute: (name: string) => boolean
+      getAttribute: (name: string) => string | null
+      matches: (selector: string) => boolean
+    }
+    button.closest = (selector) => (selector === 'button[data-tip]' ? button : null)
+    button.hasAttribute = (name) => name === 'aria-pressed' && ariaPressed
+    button.getAttribute = (name) => (name === 'data-tip' ? tip : null)
+    button.matches = (selector) => selector === ':focus-visible' && focusVisible
+    return button
+  }
+
+  const toolsProps = () => {
+    const hit = vi.mocked(jsxDEV).mock.calls
+      .find(([type, props]) => type === 'span' && (props as ToolbarProps).className === 'flows__tools')?.[1] as ToolbarProps | undefined
+    expect(hit).toBeDefined()
+    return hit!
+  }
+  const hintText = (markup: string) => markup.match(/<span class="flows__hint" aria-hidden="true">([^<]*)<\/span>/)?.[1] ?? ''
+
+  try {
+    useDiagram.setState({ model: diagram(answer) })
+    const duplicateBtn = makeButton('Duplicate scenario', false, true)
+    const recordBtnMouse = makeButton('Record steps', true, false)
+    const sequenceBtn = makeButton('Show sequence', false, false)
+
+    // 1. Keyboard Tab focuses Duplicate scenario.
+    draw()
+    toolsProps().onFocus({ target: duplicateBtn })
+    expect(hintText(draw())).toBe('Duplicate scenario')
+
+    // 2. Genuine Tab precedence: hovering Show sequence while Duplicate has keyboard focus keeps Duplicate.
+    toolsProps().onMouseOver({ target: sequenceBtn })
+    expect(hintText(draw())).toBe('Duplicate scenario')
+
+    // 3. Mouse clicks Record (hover Record, pointerdown, blur staying inside toolbar, non-focus-visible focus, toggle recording).
+    toolsProps().onMouseOver({ target: recordBtnMouse })
+    toolsProps().onPointerDown?.()
+    toolsProps().onBlur({ relatedTarget: recordBtnMouse, currentTarget: { contains: () => true } })
+    toolsProps().onFocus({ target: recordBtnMouse })
+    useUi.setState({ recording: true })
+    expect(hintText(draw())).toBe('Stop recording')
+
+    // 4. Moving the mouse to Show sequence updates the hint immediately (not stuck on Duplicate scenario).
+    toolsProps().onMouseOver({ target: sequenceBtn })
+    expect(hintText(draw())).toBe('Show sequence')
+
+    // 5. Tabbing to Duplicate then clicking the already-focused Duplicate button clears focused so leaving clears the hint.
+    toolsProps().onMouseLeave()
+    toolsProps().onFocus({ target: duplicateBtn })
+    expect(hintText(draw())).toBe('Duplicate scenario')
+    toolsProps().onMouseOver({ target: duplicateBtn })
+    toolsProps().onPointerDown?.()
+    toolsProps().onMouseLeave()
+    expect(hintText(draw())).toBe('')
+  } finally {
+    Object.defineProperty(globalThis, 'Node', { value: prevNode, configurable: true })
+    Object.defineProperty(globalThis, 'Element', { value: prevElement, configurable: true })
+  }
+})
+
 it('copies a scenario, creates a different ending, and falls back when the selected scenario is deleted', () => {
   useDiagram.setState({ model: diagram(answer) })
   draw()
