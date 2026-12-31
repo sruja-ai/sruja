@@ -18,7 +18,7 @@ The share service offers no paid models by default. Its runtime service account 
 
 1. Configure the exact HTTPS editor origin in `APP_ORIGIN` and include it in `ALLOWED_ORIGINS`. Confirm the trusted client address, the Firestore TTL on `uploadCounts.expireAt`, and a secret `LIMIT_HASH_KEY`.
 2. For each enabled provider, bind `ASSISTANT_ANTHROPIC_KEY` or `ASSISTANT_OPENAI_KEY` and set the corresponding `ASSISTANT_ANTHROPIC_MODEL` or `ASSISTANT_OPENAI_MODEL` to its model ID. Requests cannot override the model or URL.
-3. Set `ASSISTANT_POLICY` to a JSON object like the one below. Omit `temporary` to disable general public questions and drafts. Omit `drawing` to disable the drawing chat. Omit `workspaces` to disable organization-funded requests. Unsupported providers, missing provider credentials or invalid budgets disable the assistant.
+3. For drawing alone set `ASSISTANT_POLICY=drawing-only`. For a custom policy use a JSON object like the one below. Omit `temporary` to disable general public questions and drafts. Omit `drawing` to disable the drawing chat. Omit `workspaces` to disable organization-funded requests. Unsupported providers, missing provider credentials or invalid budgets disable the assistant.
 4. Test `GET /assistant` from the editor using the intended account. It returns the permitted model IDs, mode and, when needed, the public Turnstile site key. Remove `ASSISTANT_POLICY` and retire old service revisions to stop new paid calls.
 
 ```json
@@ -35,22 +35,24 @@ The share service offers no paid models by default. Its runtime service account 
 
 The drawing chat docks beside the canvas in the editor. The `?draw=1` link opens that same panel. The chat uses the existing share service. The optional `drawing` policy enables only the public drawing route. It requires the OpenAI secret binding above and both Turnstile keys. Set `ASSISTANT_DRAWING_MODEL` on the server to select the drawing model independently of the general assistant. The drawing route stays disabled without this setting. Confirm provider access, terms and spend controls before enabling it.
 
-Example for drawing alone, with three requests per address per day. Preserve existing audiences and their overall limit if adding this to a shared deployment.
+The `drawing-only` preset enables only diagram requests. It is equivalent to the following JSON. Preserve existing audiences and their overall limit if adding this to a shared deployment.
 
 ```json
 {
   "daily": 100,
-  "drawing": { "daily": 100, "perAddress": 3 }
+  "drawing": { "daily": 100, "perAddress": 20 }
 }
 ```
 
 `GET /assistant/draw` checks availability without submitting any diagram data. Each `POST` needs explicit approval, a fresh Turnstile proof for the editor host and the `drawing` action, and a message of up to 2,000 characters. Revisions include the current draft’s title, proposal, questions, blocks and connections, up to 16,000 characters. The client excludes earlier turns, saved diagrams, review checks and repository inputs. Visitors must leave sensitive information out of their messages. The server rejects bearer requests, source metadata and model overrides. The editor validates each draft before preview and opens a separate system only by explicit action.
 
+The first response should cover the main flow from trigger to outcome. The editor accepts a connected graph of 2–16 blocks with typed or labeled relationships. If no applicable actionable check is returned, the server supplies one from an actual edge without a second inference. The author should verify the inferred choices and scope.
+
 The drawing model must support a single function call. The backend discovers the bundled [drawing skill](src/skills/sruja-drawing/SKILL.md) and a restricted `draw_diagram` tool over an in-process MCP interface. The model cannot choose an MCP endpoint, resource, or additional tool. The preview uses the hosted draft schema without URLs or source fields. The editor tool has no grant, storage, network access or access to saved diagrams. The signed-in MCP endpoint is separate.
 
 Only one validated tool call is accepted. The skill handles descriptions of products, software systems and technical workflows, plus edits to the current draft. The server requires the matching scope and an exact subject phrase from this turn before dispatch. It strips both fields before calling the preview tool. The server discards free-form responses and returns a fixed error for unsupported requests. A refusal after inference still uses one slot. Preliminary checks for common credentials and links are best effort. The skill guides relevance, while the tool boundary enforces allowed operations and data shape. Do not rely on semantic filtering to detect every sensitive or off-topic phrase.
 
-The drawing budget must be between 1 and 100 reservations per UTC day across all instances using the same Firestore database. Global assistant and per-address limits also apply. A provider error or cancellation after reservation still spends a slot. The drawing counter survives hash-key rotation. Without this policy the sample remains available. Architecture Check has no AI endpoint.
+The drawing budget must be between 1 and 100 reservations per UTC day across all instances using the same Firestore database. The server caps drawings and revisions together at 20 per IPv4 address or IPv6 /64 each UTC day. Smaller configured limits are honored. Shared networks share an allowance. These anonymous limits cannot identify individual people. The global assistant limit also applies. A provider error or cancellation after reservation still spends a slot. The drawing counter survives hash-key rotation. Without this policy the sample remains available. Architecture Check has no AI endpoint.
 
 A general temporary assistant POST requires a fresh Turnstile proof for the editor host and the `assistant` action. This public option is available to anyone who passes that check. It requires both Turnstile keys. Workspace POSTs require a Firebase Google sign-in within seven days and an exact verified Workspace domain listed in the policy. A bearer request never falls back to the public budget. Use a separate deployment for organizations requiring isolated provider credentials.
 

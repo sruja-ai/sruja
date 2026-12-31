@@ -27,7 +27,10 @@ it('rejects mixed content, broken graphs, overlong payloads and private fields a
     content, tool_calls: [{ type: 'function', function: { name: 'draw_diagram', arguments: args } }],
   } }] }, 'unused', 'Draw our checkout', false)
   expect(call(JSON.stringify(graph))).toBeUndefined()
-  expect(call(JSON.stringify(scoped))).toBe(JSON.stringify(graph))
+  const preview = JSON.parse(call(JSON.stringify(scoped))!)
+  expect(preview).toMatchObject({ ...graph, checks: [{ blockType: 'service', outgoing: 'sends', suggestion: expect.any(String) }] })
+  expect(preview).not.toHaveProperty('scope')
+  expect(preview).not.toHaveProperty('subject')
   expect(call(JSON.stringify(scoped), 'Here is unrelated text')).toBeUndefined()
   expect(call('{')).toBeUndefined()
   expect(call(' '.repeat(32000) + JSON.stringify(scoped))).toBeUndefined()
@@ -37,4 +40,21 @@ it('rejects mixed content, broken graphs, overlong payloads and private fields a
     { checks: [{ question: 'Why?', why: 'Read https://example.org', blockType: 'queue' }] },
     { connections: [{ ...graph.connections[0], source: 'private' }] },
   ]) expect(call(JSON.stringify({ ...scoped, ...patch }))).toBeUndefined()
+})
+
+it('requires one connected drawing and keeps valid risk checks on the first turn', () => {
+  const draw = (args: unknown) => request('tools/call', { name: 'draw_diagram', arguments: args })
+  const isolated = [{ id: 'a', name: 'Mobile', type: 'client' }, { id: 'b', name: 'Gateway', type: 'service' }]
+  const separate = { ...graph, blocks: [...graph.blocks, ...isolated],
+    connections: [...graph.connections, { from: 'a', to: 'b', interaction: 'call' }] }
+  expect(draw(separate)).toHaveProperty('error')
+  expect(draw({ ...graph, blocks: [graph.blocks[0]], connections: [] })).toHaveProperty('error')
+  expect(draw({ ...graph, connections: [{ from: 'api', to: 'q' }] })).toHaveProperty('error')
+  const check = { blockType: 'queue', incoming: 'sends', question: 'Can messages expire?',
+    why: 'A delayed worker could miss a receipt.', suggestion: 'Pause the worker and inspect retention.' }
+  const joined = { ...separate, connections: [...separate.connections, { from: 'b', to: 'api', label: 'Checkout' }], checks: [check] }
+  expect(draw(joined)).toMatchObject({ result: { structuredContent: joined } })
+  expect(draw({ ...graph, checks: [{ ...check, blockType: 'database' }] })).toMatchObject({
+    result: { structuredContent: { checks: [{ blockType: 'service', outgoing: 'sends' }] } },
+  })
 })

@@ -23,7 +23,18 @@ const draft = { provider: 'anthropic', context: 'Orders -> Queue', intent: 'draf
 const text = { stop_reason: 'end_turn', content: [{ type: 'text', text: 'A draft' }] }
 const token = { uid: 'user', hd: 'example.org', signInProvider: 'google.com', authTime: now / 1000 }
 
-const graph = { title: 'Orders', proposal: 'Process orders', blocks: [{ id: 'api', type: 'service', name: 'API' }], connections: [] }
+const graph = {
+  title: 'Orders', proposal: 'Assume a web client. Persist orders before acknowledging checkout.',
+  blocks: [
+    { id: 'web', type: 'client', name: 'Storefront' },
+    { id: 'api', type: 'service', name: 'Order service' },
+    { id: 'db', type: 'database', name: 'Orders' },
+  ],
+  connections: [
+    { from: 'web', to: 'api', interaction: 'call', label: 'Place order' },
+    { from: 'api', to: 'db', interaction: 'writes', label: 'Save order' },
+  ],
+}
 const toolResponse = (args: object, name = 'draw_diagram') => ({
   choices: [{ finish_reason: 'tool_calls', message: { content: null, tool_calls: [
     { type: 'function', function: { name, arguments: JSON.stringify({ scope: 'product', subject: 'order service', ...args }) } },
@@ -226,7 +237,11 @@ describe('optional public drawing', () => {
     expect(fetch).not.toHaveBeenCalled()
     fetch.mockResolvedValueOnce(Response.json(proof))
     expect((await call(drawing)).status).toBe(403)
-    expect(await (await call(drawing)).json()).toEqual({ answer: JSON.stringify(graph) })
+    const first = await (await call(drawing)).json()
+    expect(JSON.parse(first.answer)).toMatchObject({
+      ...graph, checks: [{ blockType: 'service', outgoing: 'writes', suggestion: expect.stringContaining('replay') }],
+    })
+    expect(fetch.mock.calls.filter(([url]) => String(url).includes('api.openai.com'))).toHaveLength(1)
     const body = JSON.parse(String(fetch.mock.calls.at(-1)![1]?.body))
     expect(body.store).toBe(false)
     expect(body.model).toBe('drawing-model')
@@ -237,6 +252,7 @@ describe('optional public drawing', () => {
     expect(JSON.stringify(body.tools)).not.toMatch(/docsUrl|schemaUrl|source/)
     expect(JSON.parse(body.messages[1].content)).toEqual({ question: drawing.message, context: '' })
     expect(body.messages[0].content).toContain('Preserve unchanged IDs')
+    expect(body.messages[0].content).toContain('complete, editable architecture in the first response')
     expect(body.messages[1].content).not.toContain('human')
   })
 
@@ -302,10 +318,29 @@ describe('optional public drawing', () => {
     expect(fetch).toHaveBeenCalledTimes(2 * replies.length)
   })
 
+  it.each(['drawing-only', options().ASSISTANT_POLICY])('caps drawings and revisions at 20 per address, resetting at UTC midnight (%s)', async setting => {
+    const settings = { ...options(), ASSISTANT_POLICY: setting }
+    const { call, env, fetch } = setup(settings, route)
+    for (let i = 0; i < 19; i++) expect((await call(drawing)).status).toBe(200)
+    const revision = { ...drawing, previous: graph, message: 'Add a queue' }
+    fetch.mockResolvedValueOnce(Response.json({ ...proof, action: 'drawing' }))
+      .mockResolvedValueOnce(Response.json(toolResponse({ ...graph, scope: 'revision', subject: 'queue' })))
+    expect((await call(revision)).status).toBe(200)
+    expect((await call(drawing)).status).toBe(429)
+    expect(fetch.mock.calls.filter(([url]) => String(url).includes('api.openai.com'))).toHaveLength(20)
+    env.clientAddress = () => '192.0.2.2'
+    expect((await call(drawing)).status).toBe(200)
+    env.clientAddress = () => address
+    expect((await call(drawing, {}, now + DAY)).status).toBe(200)
+  })
+
   it('shares exactly 100 reservations across callers and concurrent requests per UTC day', async () => {
     const { call, env, fetch } = setup(options(), route)
-    for (let i = 0; i < 99; i++) expect((await call(drawing)).status).toBe(200)
-    env.clientAddress = () => '192.0.2.2'
+    for (let i = 0; i < 99; i++) {
+      env.clientAddress = () => '192.0.2.' + (1 + Math.floor(i / 20))
+      expect((await call(drawing)).status).toBe(200)
+    }
+    env.clientAddress = () => '192.0.2.6'
     const last = await Promise.all([call(drawing), call(drawing), call(drawing)])
     expect(last.map(r => r.status).sort()).toEqual([200, 429, 429])
     expect(fetch.mock.calls.filter(([url]) => String(url).includes('api.openai.com'))).toHaveLength(100)

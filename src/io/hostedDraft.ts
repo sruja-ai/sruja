@@ -48,6 +48,23 @@ export type HostedDraft = {
   connections: { from: string; to: string; label?: string; interaction?: string; source?: string }[]
 }
 
+export function matchingBlocks({ blocks, connections }: Omit<HostedDraft, 'title'>, { blockType, incoming, outgoing }: DraftCheck) {
+  return blocks.filter(block => block.type === blockType
+    && (!incoming || connections.some(edge => edge.to === block.id && (edge.interaction ?? 'unspecified') === incoming))
+    && (!outgoing || connections.some(edge => edge.from === block.id && (edge.interaction ?? 'unspecified') === outgoing)))
+}
+
+// Do not seed a new review with unrelated or repeated questions.
+export function relevantChecks(draft: Omit<HostedDraft, 'title'>): DraftCheck[] {
+  const seen = new Set<string>()
+  return (draft.checks ?? []).filter(check => {
+    const key = check.question.trim().toLowerCase()
+    if (seen.has(key) || !matchingBlocks(draft, check).length) return false
+    seen.add(key)
+    return true
+  })
+}
+
 function fields(value: unknown, keys: string[]): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).every(key => keys.includes(key))
 }

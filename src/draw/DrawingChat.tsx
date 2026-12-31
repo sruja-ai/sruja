@@ -145,7 +145,7 @@ function Conversation() {
     <div className="drawing-history">
       {!previous && !sample && <div className="drawing-welcome">
         <h2>What are you building?</h2>
-        <p>{site === '' ? 'Explore how an order becomes an email receipt and where retries can go wrong.' : 'Describe your product, software system or workflow. Sruja will draw it.'}</p>
+        <p>{site === '' ? 'Explore how an order becomes an email receipt and where retries can go wrong.' : 'Describe your product or workflow. Get an editable diagram and a risk to check in one reply.'}</p>
         <button type="button" className="drawing-example" disabled={pending} onClick={() => setSample(true)}>
           <span aria-hidden="true">
             <span><ShoppingBag size={18} />Orders</span><ArrowRight size={16} />
@@ -199,7 +199,7 @@ function Conversation() {
                 <button className="button button--primary" disabled={!proof || !message.trim()} onClick={() => void submit()}>Send message</button>
                 {' '}<button className="button" onClick={resetProof}>Cancel</button>
               </> : <div className="drawing-send">
-                <small>Shared limit of 100 messages a day</small>
+                <small>Up to 20 per IP · 100 total daily</small>
                 <button className="button button--primary" disabled={!message.trim()} onClick={() => setVerify(true)}>Verify you’re human</button>
               </div>}
               {error && <p role="alert">{error} Your diagram is unchanged.</p>}

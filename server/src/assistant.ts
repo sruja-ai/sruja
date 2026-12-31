@@ -14,6 +14,10 @@ type Budget = { providers: Provider[]; daily: number; perAddress: number }
 type Policy = { daily: number; temporary?: Budget; drawing?: Budget; workspaces: Map<string, Budget> }
 type Input = { question: string; context: string; intent: AssistantIntent }
 
+// Explicit opt-in only. The named preset does not enable the general assistant.
+const drawingLimits = { daily: 100, perAddress: 20 }
+const drawingOnly = { daily: drawingLimits.daily, drawing: drawingLimits }
+
 const positive = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0
 
 // All paid access requires explicit budgets and credentials. A partially configured
@@ -21,7 +25,8 @@ const positive = (n: unknown): n is number => typeof n === 'number' && Number.is
 function policy(config: NodeJS.ProcessEnv): Policy | undefined {
   if (!config.ASSISTANT_POLICY || !config.LIMIT_HASH_KEY) return
   try {
-    const { daily, temporary, drawing, workspaces = {} } = JSON.parse(config.ASSISTANT_POLICY)
+    const { daily, temporary, drawing, workspaces = {} } = config.ASSISTANT_POLICY === 'drawing-only'
+      ? drawingOnly : JSON.parse(config.ASSISTANT_POLICY)
     if (!positive(daily) || !workspaces || typeof workspaces !== 'object' || Array.isArray(workspaces)) return
     function budget(raw: unknown, modelSetting?: string): Budget {
       const { providers, daily, perAddress } = raw as Record<string, unknown>
@@ -45,7 +50,8 @@ function policy(config: NodeJS.ProcessEnv): Policy | undefined {
     if (drawing !== undefined) {
       if (!drawing || Object.keys(drawing).some(k => k !== 'daily' && k !== 'perAddress')) return
       drawingBudget = budget({ ...drawing, providers: ['openai'] }, 'ASSISTANT_DRAWING_MODEL')
-      if (drawingBudget.daily > 100) return
+      if (drawingBudget.daily > drawingLimits.daily) return
+      drawingBudget.perAddress = Math.min(drawingBudget.perAddress, drawingLimits.perAddress)
     }
     return { daily, drawing: drawingBudget, temporary: temporary === undefined ? undefined : budget(temporary), workspaces: domains }
   } catch { return }
