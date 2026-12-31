@@ -347,7 +347,6 @@ shellTest('coverage gate fails for every outcome combination except success/succ
   }
 })
 
-
 shellTest('only the successful main queue run for the pushed SHA can supply tests and coverage', () => {
   const scope = job('scope')
   assert.ok(scope.includes("queue: ${{ steps.queue.outcome == 'success' && steps.queue.outputs.run || '' }}"))
@@ -358,7 +357,10 @@ shellTest('only the successful main queue run for the pushed SHA can supply test
     id: 123, event: 'merge_group', conclusion: 'success', head_sha: after,
     head_repository: { full_name: 'owner/repo' }, head_branch: 'gh-readonly-queue/main/pr-1'
   }
+  const root = mkdtempSync(join(tmpdir(), 'queue-ci-'))
+  const output = join(root, 'output')
   function trial(runs, status = 0) {
+    writeFileSync(output, '')
     const result = spawnSync('bash', ['-eo', 'pipefail', '-c', `
       gh() {
         [[ "$2" == "repos/owner/repo/actions/workflows/ci.yml/runs?event=merge_group&head_sha=$GITHUB_SHA&status=success" ]] || return 1
@@ -367,17 +369,21 @@ shellTest('only the successful main queue run for the pushed SHA can supply test
       }
       ${lookup}
     `], { encoding: 'utf8', env: {
-      PATH: process.env.PATH, GITHUB_OUTPUT: '/dev/stdout', GITHUB_SHA: after,
+      PATH: process.env.PATH, GITHUB_OUTPUT: output, GITHUB_SHA: after,
       GITHUB_REPOSITORY: 'owner/repo', RUNS: JSON.stringify({ workflow_runs: runs }), STATUS: String(status)
     } })
     assert.equal(result.status, status, result.stderr)
-    return result.stdout.match(/^run=.+$/m)?.[0]
+    return readFileSync(output, 'utf8').trim()
   }
-  assert.equal(trial([run]), 'run=123')
-  assert.equal(trial([]), undefined)
-  assert.equal(trial([run], 1), undefined)
-  for (const mismatch of [
-    { head_sha: before }, { event: 'pull_request' }, { conclusion: 'failure' },
-    { head_repository: { full_name: 'fork/repo' } }, { head_branch: 'gh-readonly-queue/dev/pr-1' }
-  ]) assert.equal(trial([{ ...run, ...mismatch }]), undefined)
+  try {
+    assert.equal(trial([run]), 'run=123')
+    assert.equal(trial([]), '')
+    assert.equal(trial([run], 1), '')
+    for (const mismatch of [
+      { head_sha: before }, { event: 'pull_request' }, { conclusion: 'failure' },
+      { head_repository: { full_name: 'fork/repo' } }, { head_branch: 'gh-readonly-queue/dev/pr-1' }
+    ]) assert.equal(trial([{ ...run, ...mismatch }]), '')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })
