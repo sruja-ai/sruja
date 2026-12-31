@@ -108,6 +108,15 @@ describe('the Ask on the agent link', () => {
     for (const call of calls) expect(call).toContain('useMemo(')
   })
 
+  it('offers Stop without claiming the agent started while confirming a lost reply', () => {
+    useAgentLink.setState({ status: 'linked', isAllowed: true, client: { name: 'Codex', access: 'in /p' }, diagramId: 'orders' })
+    useAgentAsk.setState({ isOpen: true, turn: { requestId: 'ask-1', baseRevision: REVISION, state: 'running', unconfirmed: true, progress: [], answer: null, reason: null, usage: null, diagramId: 'orders' } })
+    const checking = strip(text())
+    expect(checking).toContain('Checking whether Codex received your question')
+    expect(checking).toContain('Stop')
+    expect(checking).not.toMatch(/Send|is thinking/)
+  })
+
   it('offers Stop and no Send while the turn runs, shows what the client did, and then the answer', () => {
     useAgentLink.setState({ status: 'linked', isAllowed: true, client: { name: 'Codex', access: 'in /p' }, fileName: 'orders.json', diagramId: 'orders', revision: REVISION })
     useAgentAsk.setState({ isOpen: true, turn: { requestId: 'ask-1', baseRevision: REVISION, state: 'running', progress: ['Running: ls architecture'], answer: null, reason: null, usage: null, diagramId: 'orders' } })
