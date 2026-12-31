@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import type { AskClientInfo, AskTurn } from '../io/agentAsk.ts'
+import type { ViolatedBinding } from '../io/askScope.ts'
+import type { Model } from '../model/types.ts'
 import { ask, cancelAsk, closeAsk, openAsk, useAgentAsk } from '../state/agentAsk.ts'
 import { useAgentLink } from '../state/agentLink.ts'
 import { useDiagrams } from '../state/diagrams.ts'
@@ -15,6 +17,12 @@ import './agentLink.css'
  * page before the person sends. Selecting or dragging sends nothing; only Send does. Drawn only
  * when the link was started with a client and the person allowed sharing.
  */
+
+/** A violated binding as the person reads it: the decision, the one permitted caller and this connection, by the names on the drawing and then by the ids that travel. */
+function violatedAbout(model: Model, one: ViolatedBinding): string {
+  const name = (id: string) => model.nodes.find((node) => node.id === id)?.name ?? id
+  return `Decision ${one.decisionId}: only ${name(one.serviceId)} (${one.serviceId}) may reach ${name(one.databaseId)} (${one.databaseId}) directly; this connection is ${name(one.callerId)} (${one.callerId}) → ${name(one.databaseId)}`
+}
 
 /** The Ask button, and the dialog while it is open. */
 export function AgentAsk() {
@@ -90,7 +98,7 @@ function AgentAskDialog({ client, fileName, diagramId }: { client: AskClientInfo
   }
 
   const about = askedAbout(model, selected)
-  const { decisions, uncertain } = askScope(model, selected)
+  const { decisions, uncertain, violated } = askScope(model, selected)
   return (
     <Dialog title={`Ask ${client.name}`} onClose={closeAsk}>
       <div className="agent-ask">
@@ -107,6 +115,10 @@ function AgentAskDialog({ client, fileName, diagramId }: { client: AskClientInfo
           <dd>{[...selected.nodes, ...selected.edges].join(', ') || 'None'}</dd>
           <dt>Decision</dt>
           <dd>{decisions.length > 0 ? decisions.map((decision) => `${decision.target} · ${decision.statement} (${decision.status}${decision.date ? `, ${decision.date}` : ''})`).join(' ') : 'No decision is recorded on the selection.'}</dd>
+          {violated.length > 0 && <>
+            <dt>Violates a decision</dt>
+            <dd>{violated.map((one) => violatedAbout(model, one)).join(' ')}</dd>
+          </>}
           <dt>Linked diagram</dt>
           <dd>{fileName}, with your unsaved changes</dd>
           <dt>{client.name} receives</dt>

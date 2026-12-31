@@ -102,7 +102,7 @@ describe('the page side of the local link', () => {
 
     expect(await client.readOpen()).toEqual({ revision: 'sha256:open', suggestion: null, client: { name: 'Codex', access: 'Codex runs in /p.' } })
 
-    const request = { requestId: 'ask-1', question: 'How?', baseRevision: `sha256:${'a'.repeat(64)}`, selection: { nodes: [], edges: ['read'] } }
+    const request = { requestId: 'ask-1', question: 'How?', baseRevision: `sha256:${'a'.repeat(64)}`, selection: { nodes: [], edges: ['read'] }, violated: [] }
     expect(await client.askTurn(request)).toEqual({ requestId: 'ask-1' })
     expect(asked.at(-1)).toMatchObject({ path: '/link/ask', method: 'POST', body: request, headers: { authorization: `Bearer ${SECRET}` } })
     expect(await client.readTurn()).toEqual(turn)
@@ -124,7 +124,7 @@ describe('the page side of the local link', () => {
       return { status: 404, body: { error: 'no such request' } }
     })
     const client = localLinkClient(SECRET, ORIGIN, fetch)
-    await expect(client.askTurn({ requestId: 'ask-1', question: 'How?', baseRevision: `sha256:${'a'.repeat(64)}`, selection: { nodes: [], edges: ['read'] } })).rejects.toMatchObject({ status: 409, error: 'stale', reason: 'the diagram changed since you looked' })
+    await expect(client.askTurn({ requestId: 'ask-1', question: 'How?', baseRevision: `sha256:${'a'.repeat(64)}`, selection: { nodes: [], edges: ['read'] }, violated: [] })).rejects.toMatchObject({ status: 409, error: 'stale', reason: 'the diagram changed since you looked' })
     await expect(client.readTurn()).rejects.toMatchObject({ status: 410 })
     // A link without an Ask has no request to send to.
     await expect(client.cancelTurn('ask-1')).rejects.toMatchObject({ status: 404 })
