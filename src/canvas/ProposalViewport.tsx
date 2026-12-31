@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
-import { getViewportForBounds, useNodesInitialized, useReactFlow, type Rect } from '@xyflow/react'
+import { getViewportForBounds, useNodesInitialized, useReactFlow, useNodesStore, type Rect } from '@xyflow/react'
 import { flowElement } from './overlays.ts'
 import { movePassing } from './passingMove.ts'
 import type { PreviewDelta } from './previewDelta.ts'
@@ -9,6 +9,9 @@ import type { PreviewDelta } from './previewDelta.ts'
 export function ProposalViewport({ drawn }: { drawn: PreviewDelta | null }) {
   const flow = useReactFlow()
   const measured = useNodesInitialized()
+  // The dock can resize before the canvas has received the added nodes. The pane
+  // won't resize again just because a node arrived, so subscribe to readiness too.
+  const ready = useNodesStore(state => !drawn || drawn.addedNodes.every(id => state.nodeLookup.has(id)))
   const bounds = useRef<Rect | null>(null)
 
   useLayoutEffect(() => {
@@ -20,12 +23,10 @@ export function ProposalViewport({ drawn }: { drawn: PreviewDelta | null }) {
 
   useLayoutEffect(() => {
     const element = flowElement()
-    if (!element || !measured) return
+    if (!element || !measured || !ready) return
     const fit = () => {
       const { clientWidth: width, clientHeight: height } = element
       if (!width || !height) return
-      // Wait for the canvas to render the same additions as the panel.
-      if (drawn?.addedNodes.some(id => !flow.getNode(id))) return
       if (drawn || !bounds.current) bounds.current = flow.getNodesBounds(flow.getNodes())
       const view = getViewportForBounds(bounds.current, width, height, 0, 1, {
         left: 16, right: 16, top: Math.min(64, height / 3), bottom: 10,
@@ -40,6 +41,6 @@ export function ProposalViewport({ drawn }: { drawn: PreviewDelta | null }) {
       observer.disconnect()
       cancelAnimationFrame(frame)
     }
-  }, [flow, measured, drawn])
+  }, [flow, measured, ready, drawn])
   return null
 }
