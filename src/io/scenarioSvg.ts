@@ -273,7 +273,7 @@ export function scenarioSvgOf(model: Model, homeId: string, packs: readonly Pack
       if (travel.kind === 'timeout') {
         const fill = stepped([[from, '0 60'], [Math.min(from + TRAVEL_MS, to), '15 45']], '0 60', totalMs)
         shown.push(
-          `<g class="anim-clock" ${hang}><circle r="9" fill="${colours.panel}" stroke="${colours.accent}" stroke-width="1.5"/><path d="M0 -5L0 0L4 0" fill="none" stroke="${colours.accent}" stroke-width="1.5" stroke-linecap="round"/><path class="anim-clock-fill" d="M0 -9A9 9 0 0 1 9 0" pathLength="60" fill="none" stroke="${colours.accent}" stroke-width="2.5" stroke-linecap="round">${write('.anim-clock-fill', 'stroke-dasharray', fill.values, fill.keyTimes, 'linear', '0 60')}</path></g>`,
+          `<g class="anim-clock" ${hang}><circle r="9" fill="${colours.panel}" stroke="${colours.accent}" stroke-width="1.5"/><path d="M0 -5L0 0L4 0" fill="none" stroke="${colours.accent}" stroke-width="1.5" stroke-linecap="round"/><path class="anim-clock-fill" d="M0 -9A9 9 0 0 1 9 0" fill="none" stroke="${colours.accent}" stroke-width="2.5" stroke-linecap="round">${write('.anim-clock-fill', 'stroke-dasharray', fill.values, fill.keyTimes, 'linear', '0 60')}</path></g>`,
         )
       } else if (travel.kind === 'breaker') {
         shown.push(`<g class="anim-break" ${hang} stroke="${danger.warn}" stroke-width="2" stroke-linecap="round"><path d="M-6 3L6 -3"/><path d="M-6 8L6 2"/></g>`)

@@ -414,6 +414,42 @@ try {
     await darkView.close()
   }
 
+  // --- The timeout's clock: at the end of its run the arc is painted to its end on the path's own length.
+  {
+    const timeout = dots.find((dot) => dot.travel.kind === 'timeout' && !dot.travel.back)
+    assert(timeout, `${LABEL}: the fixture's timeline has no timeout travel for the clock to follow`)
+    const at = await browser.newPage({ viewport: { width: 1000, height: 700 } })
+    await at.setContent(`<!doctype html><html><body style="margin:0">${file}</body></html>`)
+    const readClock = async (ms) =>
+      at.evaluate(([t]) => {
+        const svg = document.querySelector('svg')
+        svg.pauseAnimations()
+        svg.setCurrentTime(t / 1000)
+        return new Promise((done) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            const fill = document.querySelector('.anim-clock-fill')
+            done({
+              dash: (fill && getComputedStyle(fill).strokeDasharray || '').match(/[\d.]+/g)?.map(Number) ?? [],
+              normalised: fill ? fill.getAttribute('pathLength') : '(no clock)',
+            })
+          }))
+        })
+      }, [ms])
+    const begun = await readClock(timeout.step.startMs)
+    assert(begun.dash.length === 2 && Math.abs(begun.dash[0]) < 0.01 && Math.abs(begun.dash[1] - 60) < 0.01, `${LABEL}: at ${timeout.step.startMs} ms the clock reads ${JSON.stringify(begun.dash)}, not an unpainted 0 60`)
+    assert.equal(begun.normalised, null, `${LABEL}: the clock arc carries pathLength="${begun.normalised}" — the presenter's dash pattern is read on a normalised length`)
+    const end = Math.min(timeout.step.startMs + 1600, timeout.step.startMs + timeout.step.holdMs)
+    const done = await readClock(end)
+    assert(done.dash.length === 2 && Math.abs(done.dash[0] - 15) < 0.01 && Math.abs(done.dash[1] - 45) < 0.01, `${LABEL}: at ${end} ms the clock reads ${JSON.stringify(done.dash)}, not a painted 15 45 on its own length`)
+    assert.equal(done.normalised, null, `${LABEL}: the clock arc carries pathLength="${done.normalised}" — the presenter's dash pattern is read on a normalised length`)
+    console.log(`${LABEL}: the timeout's clock goes from ${JSON.stringify(begun.dash)} to ${JSON.stringify(done.dash)} at ${end} ms on a path with no pathLength.`)
+    if (BROWSER === 'chromium') {
+      const shot = await at.locator('g.anim-clock').screenshot()
+      writeFileSync(new URL('../docs/superpowers/scenario-svg-clock-full-chromium.png', import.meta.url), shot)
+    }
+    await at.close()
+  }
+
   await page.close()
   console.log(`${LABEL}: all the checks held — the file plays in an <img>, the dots sit on the shared timeline inline (worst strict read ${worst.units.toFixed(3)} units), and reduced motion freezes the inline file.`)
 } finally {

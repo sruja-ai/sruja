@@ -256,6 +256,9 @@ describe('what a step does to the picture', () => {
     const clock = tagsOf(stepSection(3), 'animate').find((tag) => attrOf(tag, 'attributeName') === 'stroke-dasharray')
     expect(stepSection(3)).toContain('anim-clock-fill')
     expect(attrOf(clock!, 'values')).toBe('0 60;0 60;15 45;15 45')
+    // The presenter's path is the reference: its dash pattern is read on the arc's own length, with nothing normalising it.
+    expect(stepSection(3)).not.toContain('pathLength')
+    expect(stepSection(3)).toContain('d="M0 -9A9 9 0 0 1 9 0"')
     expect(stepSection(4)).toContain('>again</text>')
     expect(stepSection(5)).toContain('d="M-6 3L6 -3"')
     expect(stepSection(1)).not.toContain('anim-clock')
