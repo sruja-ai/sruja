@@ -77,6 +77,28 @@ describe('svgOf', () => {
     expect(illFormedTags(svg)).toEqual([])
   })
 
+  it('tells a group from a block, in the group it is wrapped in and in what the hook is told', () => {
+    const grouped = model([node('lake', 'group'), node('svc1', 'service')], [])
+    const svg = assembled(svgLayers(grouped, packs, { look: 'light', scale: 1 }, colours, undefined, { decorate }))
+
+    expect(count(svg, '<g data-group="')).toBe(1)
+    expect(count(svg, '<g data-block="')).toBe(1)
+    expect(count(svg, '<!--group:lake-->')).toBe(1)
+    expect(count(svg, '<!--block:svc1-->')).toBe(1)
+    expect(svg).not.toContain('<!--block:lake-->')
+    expect(illFormedTags(svg)).toEqual([])
+  })
+
+  it('turns away an id prefix that would not survive a file or a reference to one', () => {
+    for (const bad of ['R&D-', 'North West-', '1st-', '<x>-']) {
+      expect(() => svgLayers(shop, packs, { look: 'light', scale: 1, idPrefix: bad }, colours)).toThrowError(/id prefix/)
+    }
+    // The plain prefixes of the tests above, and an empty one, stay welcome.
+    for (const good of ['s1-', 'a', '_', '']) {
+      expect(() => svgLayers(shop, packs, { look: 'light', scale: 1, idPrefix: good }, colours)).not.toThrowError()
+    }
+  })
+
   it('hands the picture back in layers, and svgPicture puts them together into the same bytes', () => {
     const layers = svgLayers(shop, packs, { look: 'light', scale: 1, legend: true }, colours)
 
