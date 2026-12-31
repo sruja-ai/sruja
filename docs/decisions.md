@@ -252,8 +252,10 @@ The brief asked for the simplest option, recorded here.
   time within the cap — and the presenter's own pace is unchanged. The file keeps the running clock,
   the break and the "again" marks at the edge of a step, which the embedded Player leaves out. Reduced
   motion is honoured where the SVG is inlined on a page, frozen by construction: every animated
-  property rests at a value a rule sets back — but no viewer's setting reaches an `<img>`, so the
-  export sheet shows a still there instead and says so. Ids are prefixed with a hash of the diagram
+  property rests at a value a rule sets back — but under Playwright's emulation the rule was not
+  honoured inside an `<img>` in Chrome and WebKit, and a real system setting was not tested, so the
+  export sheet shows a still there instead and says so. Inside an `<img>` the Auto look follows the
+  viewer's system appearance, not a site's own theme. Ids are prefixed with a hash of the diagram
   and the scenario, so two different files of one diagram on a page do not collide; two copies of one
   file do, their ids being the same. A step that plays in another diagram is shown as words over the
   whole home picture.

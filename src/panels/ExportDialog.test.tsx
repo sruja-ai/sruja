@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { jsxDEV } from 'react/jsx-dev-runtime'
 // The mock of react is built on the panel's slots, and it runs while the state modules load, so this
 // import stands before theirs.
 import { panelReactHooks, panelTest } from '../testing/panelTest.ts'
@@ -45,6 +46,14 @@ const openOrders = () => showing([orders.flow])
 
 /** The drawing of the one picture on the sheet, taken back out of its data address. */
 const previewOf = (html: string) => decodeURIComponent(/<img src="([^"]+)"/.exec(html)?.[1] ?? '')
+
+/** Chooses a look on the sheet's Background select, the way a press on it would. */
+const chooseLook = (look: string) => {
+  const control = vi.mocked(jsxDEV).mock.calls.map(([, props]) => props).find((props) => props?.id === 'export-background')
+  if (!control?.onChange) throw new Error('Missing the background select')
+  control.onChange({ target: { value: look } })
+  return panel.draw()
+}
 
 beforeEach(() => {
   panel.reset()
@@ -111,6 +120,19 @@ describe('choosing Animated SVG', () => {
     // Two parts of its steps play in another diagram, and the sheet says so before anything is saved.
     expect(chosen).toContain('2 steps happen in another diagram and are shown as words.')
     expect(previewOf(chosen)).toContain('<animateMotion')
+    // The reduced-motion limit is the format's own, said whatever the reader's setting is, and the
+    // auto look follows the viewer's computer, not this page. React writes an apostrophe escaped.
+    expect(chosen).toContain('may still see it move when it is shown as an image')
+    expect(chosen).toContain('Auto follows the viewer&#x27;s system appearance, not the web page&#x27;s own theme.')
+  })
+
+  it('says the auto note only while the auto look is chosen', () => {
+    openOrders()
+    panel.draw()
+    const chosen = panel.click('Animated SVG')
+    expect(chosen).toContain('Auto follows the viewer&#x27;s system appearance, not the web page&#x27;s own theme.')
+    const lit = chooseLook('light')
+    expect(lit).not.toContain('Auto follows')
   })
 
   it('shows a still with its note when the reader has asked for less motion', async () => {

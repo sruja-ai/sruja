@@ -78,6 +78,7 @@ export async function exportDiagram(
   name?: string,
   insides?: ReadonlySet<string>,
 ): Promise<void> {
+  if (format === 'animated-svg') throw new Error('An animated SVG is saved by the scenario export, not here.')
   const filename = `${fileStem(name)}.${EXTENSIONS[format]}`
 
   if (format === 'mermaid') {

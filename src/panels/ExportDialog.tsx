@@ -227,6 +227,9 @@ function ExportForm() {
                     </option>
                   ))}
                 </select>
+                {isScenario && scenarioLook === 'auto' && (
+                  <span className="field__hint">Auto follows the viewer's system appearance, not the web page's own theme.</span>
+                )}
               </label>
               <label className="field">
                 <span className="field__label">Scale</span>
@@ -268,9 +271,7 @@ function ExportForm() {
                 </div>
                 <figcaption className="export__caption">The scenario as it will play.</figcaption>
               </figure>
-              {reducedMotion && (
-                <p className="panel-hint">A viewer who has turned on reduced motion may still see it move when it is shown as an image; a page can inline the SVG to respect it.</p>
-              )}
+              <p className="panel-hint">A viewer who has turned on reduced motion may still see it move when it is shown as an image; a page can inline the SVG to respect it.</p>
             </>
           )
         ) : drawing ? (
