@@ -10,6 +10,12 @@ import type { ExportColours } from './exports.ts'
 /** What one animated property rests at: the element it sits on, the property, and the value it keeps when nothing moves it. */
 export type Reset = { selector: string; property: string; resting: string }
 
+/** The colours of the cross and of the break, for each look. */
+export const DANGER: Record<'light' | 'dark', { cross: string; onCross: string; warn: string }> = {
+  light: { cross: '#c8324a', onCross: '#ffffff', warn: '#9a5700' },
+  dark: { cross: '#f78a9b', onCross: '#0f1218', warn: '#e3a548' },
+}
+
 /** The one writer of animation: it returns the `<animate>` markup and records what rests where, so the reduced-motion block freezes exactly what moves. */
 export type Writer = (selector: string, property: string, values: string, keyTimes: string, calcMode: 'discrete' | 'linear', resting: string, target?: string) => string
 
@@ -30,7 +36,7 @@ export function hiddenStep(write: Writer, keys: Keys, selector: string, step: { 
  * a selector and the declarations it carries; the sheet puts the file's own scope in front of
  * every selector, so two files on one page never colour each other.
  */
-function darkRules(colours: ExportColours, dark: ExportColours): Array<[selector: string, declarations: string]> {
+function darkRules(colours: ExportColours, dark: ExportColours, prefix: string): Array<[selector: string, declarations: string]> {
   const rules: Array<[string, string]> = [
     ['.background', `fill: ${dark.canvas}`],
     ['.block', `fill: ${dark.panel}; stroke: ${dark.line}`],
@@ -48,6 +54,21 @@ function darkRules(colours: ExportColours, dark: ExportColours): Array<[selector
     [`.anim-caption text[fill="${colours.ink}"]`, `fill: ${dark.ink}`],
     [`.anim-caption text[fill="${colours.inkSoft}"]`, `fill: ${dark.inkSoft}`],
     ['.anim-still text', `fill: ${dark.inkSoft}`],
+    // The parts of the animation, each in its dark counterpart: the line drawn over a travelled
+    // connection, both arrows of the file, the outlines, the cross, the break and the word again
+    // with the ground behind its halo, the dots both ways, and the disc and hands of the clock.
+    [`[id="${prefix}arrow"] path`, `fill: ${dark.link}; stroke: ${dark.link}`],
+    [`[id="${prefix}arrowA"] path`, `fill: ${dark.accent}; stroke: ${dark.accent}`],
+    ['.anim-travel-line', `stroke: ${dark.accent}`],
+    ['.anim-outline', `stroke: ${dark.accent}`],
+    ['.anim-cross circle', `fill: ${DANGER.dark.cross}`],
+    ['.anim-cross text', `fill: ${DANGER.dark.onCross}`],
+    ['.anim-break', `stroke: ${DANGER.dark.warn}`],
+    ['.anim-again text', `fill: ${dark.accent}; stroke: ${dark.canvas}`],
+    [`.anim-dot circle[fill="${colours.accent}"]`, `fill: ${dark.accent}; stroke: ${dark.panel}`],
+    [`.anim-dot circle[fill="${colours.panel}"]`, `fill: ${dark.panel}; stroke: ${dark.accent}`],
+    ['.anim-clock circle', `fill: ${dark.panel}; stroke: ${dark.accent}`],
+    ['.anim-clock path', `stroke: ${dark.accent}`],
   ]
   for (const kind of GROUP_KINDS) {
     const light = colours.groups[kind]
@@ -74,8 +95,8 @@ export type SheetOf = { colours: ExportColours; dark: ExportColours | null; scop
  * is left out altogether.
  */
 export function styleElement(records: readonly Reset[], what: SheetOf): string {
-  const { colours, dark, scope } = what
-  const at = (selector: string) => selector.split(',').map((one) => `${scope} ${one.trim()}`).join(', ')
+  const { colours, dark, scope, prefix } = what
+  const at = (selector: string) => selector.split(',').map((one) => `.${scope} ${one.trim()}`).join(', ')
   const frozen = new Map<string, string>()
   for (const { selector, property, resting } of records) {
     const key = `${selector}|${property}`
@@ -92,7 +113,7 @@ export function styleElement(records: readonly Reset[], what: SheetOf): string {
   }
   if (dark !== null) {
     lines.push('@media (prefers-color-scheme: dark) {')
-    for (const [selector, declarations] of darkRules(colours, dark)) lines.push(`  ${at(selector)} { ${declarations}; }`)
+    for (const [selector, declarations] of darkRules(colours, dark, prefix)) lines.push(`  ${at(selector)} { ${declarations}; }`)
     lines.push('}')
   }
   if (lines.length === 0) return ''

@@ -91,7 +91,9 @@ export function svgLayers(model: Model, packs: readonly PackManifest[], options:
   const total = height + (key?.height ?? 0)
 
   const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${svgNumber(left)} ${svgNumber(top)} ${svgNumber(width)} ${svgNumber(total)}" width="${svgNumber(width * options.scale)}" height="${svgNumber(total * options.scale)}" font-family="${attribute(colours.font)}">`
-  const defs = `<defs><marker id="${prefix}arrow" viewBox="-10 -10 20 20" refX="0" refY="0" markerWidth="16" markerHeight="16" markerUnits="strokeWidth" orient="auto-start-reverse"><path d="M-9 -5L0 0L-9 5Z" fill="${colours.link}" stroke="${colours.link}" stroke-width="1" stroke-linejoin="round"/></marker>${
+  // A decorated picture carries a second arrow in the accent colour, for the line an animated export draws over a travelled connection. The static picture asks for neither and is written exactly as before.
+  const accentArrow = decorate ? `<marker id="${prefix}arrowA" viewBox="-10 -10 20 20" refX="0" refY="0" markerWidth="16" markerHeight="16" markerUnits="strokeWidth" orient="auto-start-reverse"><path d="M-9 -5L0 0L-9 5Z" fill="${colours.accent}" stroke="${colours.accent}" stroke-width="1" stroke-linejoin="round"/></marker>` : ''
+  const defs = `<defs><marker id="${prefix}arrow" viewBox="-10 -10 20 20" refX="0" refY="0" markerWidth="16" markerHeight="16" markerUnits="strokeWidth" orient="auto-start-reverse"><path d="M-9 -5L0 0L-9 5Z" fill="${colours.link}" stroke="${colours.link}" stroke-width="1" stroke-linejoin="round"/></marker>${accentArrow}${
     words.length === 0 ? '' : cutUnder(words, { x: left, y: top, w: width, h: height }, prefix)
   }</defs>`
   // Under the key as well as under the drawing: the key's words are drawn for this colour, and would be hard to read on whatever
@@ -162,7 +164,8 @@ export function svgLayers(model: Model, packs: readonly PackManifest[], options:
 /* The key to the picture                                                                           */
 /* ---------------------------------------------------------------------------------------------- */
 
-const LINE_DASH = { waits: '', sends: ' stroke-dasharray="5 5"', unspecified: ' stroke-dasharray="1 5"' }
+/** How the edge of a line is drawn for what the connection says it does: a call waits, a send runs ahead, and what is left unspecified runs dotted. */
+export const LINE_DASH = { waits: '', sends: ' stroke-dasharray="5 5"', unspecified: ' stroke-dasharray="1 5"' }
 
 /** How the key is set out: in columns of this width, a row this high, with a title above each part. A line's sample, the air after an entry, and where the words of a block start after its tile, are here too. */
 const KEY = { size: 12, row: 22, title: 16, column: 200, part: 14, text: 11, line: 44, tile: 26, gap: 24 }

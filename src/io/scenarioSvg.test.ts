@@ -13,6 +13,7 @@ import type { ExportColours } from './exports.ts'
 import { attribute, svgLayers } from './exportSvgPicture.ts'
 import { scenarioIdPrefix, scenarioStillSvgOf, scenarioSvgOf } from './scenarioSvg.ts'
 import type { ScenarioSvgOptions } from './scenarioSvg.ts'
+import { DANGER } from './scenarioSvgStyle.ts'
 
 const packs = [core]
 const colours: ExportColours = {
@@ -52,7 +53,7 @@ const count = (text: string, part: string) => text.split(part).length - 1
 
 /** The class the file's own root carries, and a selector named under it, so its rules reach the file alone. */
 const scope = `s${prefix}`
-const at = (selector: string) => selector.split(',').map((one) => `${scope} ${one.trim()}`).join(', ')
+const at = (selector: string) => selector.split(',').map((one) => `.${scope} ${one.trim()}`).join(', ')
 
 /** The markup between two landmarks, read as a reader would scan for them. */
 const between = (markup: string, from: string, to: string): string => {
@@ -224,28 +225,30 @@ describe('what a step does to the picture', () => {
     expect(valueAt(dim!, middleOf(1), timeline.totalMs)).toBe('1')
   })
 
-  it('draws a travelled connection in the accent colour, wider while the dot is on it', () => {
+  it('draws the travelled connection as an accent overlay, and animates no stroke on the line itself', () => {
+    expect(svg).not.toContain('attributeName="stroke"')
+    expect(svg).not.toContain('attributeName="stroke-width"')
     const link = between(svg, '<g data-link="orders-&gt;db"', '<g data-block="gateway"')
-    const aimed = tagsOf(link, 'animate').filter((tag) => attrOf(tag, 'href') === `#${prefix}e1`)
-    const stroke = aimed.find((tag) => attrOf(tag, 'attributeName') === 'stroke')
-    const width = aimed.find((tag) => attrOf(tag, 'attributeName') === 'stroke-width')
-    expect(stroke).toBeDefined()
-    expect(width).toBeDefined()
-    expect(valueAt(stroke!, middleOf(3), timeline.totalMs)).toBe(colours.accent)
-    expect(valueAt(stroke!, middleOf(0), timeline.totalMs)).toBe(colours.link)
-    expect(valueAt(width!, middleOf(3), timeline.totalMs)).toBe('2.5')
-    expect(valueAt(width!, middleOf(0), timeline.totalMs)).toBe('1.5')
+    const overlay = link.slice(link.indexOf('<g class="anim-travel"'))
+    const route = routesOf(model, undefined, packs).get('orders->db')!
+    expect(overlay).toContain(`<path class="anim-travel-line" d="${route.d}" fill="none" stroke="${colours.accent}" stroke-width="2.5"`)
+    expect(overlay).toContain(`marker-end="url(#${prefix}arrowA)"`)
+    const shown = tagsOf(overlay, 'animate').find((tag) => attrOf(tag, 'attributeName') === 'opacity')
+    expect(valueAt(shown!, middleOf(3), timeline.totalMs)).toBe('1')
+    expect(valueAt(shown!, middleOf(0), timeline.totalMs)).toBe('0')
   })
 
   it('moves the arrow of a connection to its start while its dot goes back', () => {
     const link = between(svg, '<g data-link="gateway-&gt;orders"', '<g data-link="orders-&gt;db"')
-    const end = tagsOf(link, 'animate').find((tag) => attrOf(tag, 'attributeName') === 'marker-end')
-    const start = tagsOf(link, 'animate').find((tag) => attrOf(tag, 'attributeName') === 'marker-start')
-    expect(end).toBeDefined()
-    expect(start).toBeDefined()
+    // The drawn line's own arrow stands down while the dot walks the other way, and comes back after.
+    const drawn = tagsOf(link, 'animate').find((tag) => attrOf(tag, 'attributeName') === 'marker-end' && attrOf(tag, 'href') === `#${prefix}e0`)
+    const overlay = tagsOf(link, 'animate').filter((tag) => attrOf(tag, 'href') === '')
+    const start = overlay.find((tag) => attrOf(tag, 'attributeName') === 'marker-start')
+    const end = overlay.find((tag) => attrOf(tag, 'attributeName') === 'marker-end')
+    expect(valueAt(drawn!, middleOf(2), timeline.totalMs)).toBe('none')
+    expect(valueAt(drawn!, middleOf(1), timeline.totalMs)).toBe(`url(#${prefix}arrow)`)
+    expect(valueAt(start!, middleOf(2), timeline.totalMs)).toBe(`url(#${prefix}arrowA)`)
     expect(valueAt(end!, middleOf(2), timeline.totalMs)).toBe('none')
-    expect(valueAt(start!, middleOf(2), timeline.totalMs)).toBe(`url(#${prefix}arrow)`)
-    expect(valueAt(end!, middleOf(1), timeline.totalMs)).toBe(`url(#${prefix}arrow)`)
     expect(dotGroups.some((group) => group.includes(`fill="${colours.panel}" stroke="${colours.accent}" stroke-width="2.5"`))).toBe(true)
   })
 
@@ -363,7 +366,7 @@ describe('the reduced-motion block', () => {
       for (const line of sheet.split('\n')) {
         if (!line.includes('{') || line.trim().startsWith('@media')) continue
         for (const selector of line.trim().slice(0, line.trim().lastIndexOf('{')).split(',')) {
-          expect(selector.trim().startsWith(`${scope} `), selector).toBe(true)
+          expect(selector.trim().startsWith(`.${scope} `), selector).toBe(true)
         }
       }
     }
@@ -380,19 +383,21 @@ describe('the reduced-motion block', () => {
     // The reset names the group by the id the file made up for it, never by the id of the diagram.
     const dbGroup = /<g data-block="db" id="([^"]*)"/.exec(svg)![1]!
     expect(reduce).toContain(`[id="${dbGroup}"] { filter: none !important; }`)
-    expect(reduce).toContain(`path[id="${prefix}e1"] { stroke: ${colours.link} !important;`)
+    // A travelled connection is an overlay that stands down under the rule, and no light colour is named.
+    expect(reduce).toContain(`${at('.anim-travel')} { opacity: 0 !important; }`)
+    expect(reduce).not.toContain(colours.link)
   })
 
   it('carries the still caption in the animated file, hidden until reduced motion asks for it', () => {
     expect(svg).toContain('class="anim-still"')
     expect(svg).toContain('Place an order · 11 steps')
-    expect(style).toContain(`${scope} .anim-still { display: none; }`)
-    expect(reduce).toContain(`${scope} .anim-still { display: inline; }`)
+    expect(style).toContain(`.${scope} .anim-still { display: none; }`)
+    expect(reduce).toContain(`.${scope} .anim-still { display: inline; }`)
   })
 
   it('keeps the still caption hidden until reduced motion asks for it', () => {
     const before = style.slice(0, style.indexOf('@media (prefers-reduced-motion: reduce)'))
-    expect(before).toContain(`${scope} .anim-still { display: none; }`)
+    expect(before).toContain(`.${scope} .anim-still { display: none; }`)
     expect(before).not.toContain('.anim-step')
     expect(before).not.toContain('.anim-dot')
     expect(before).not.toContain('.anim-caption')
@@ -427,6 +432,21 @@ describe('the looks', () => {
     expect(block).toContain(`${at(`.anim-caption text[fill="${colours.ink}"]`)} { fill: ${dark.ink}; }`)
     expect(block).toContain(`${at(`.anim-caption text[fill="${colours.inkSoft}"]`)} { fill: ${dark.inkSoft}; }`)
     expect(block).toContain(`${at('.anim-still text')} { fill: ${dark.inkSoft}; }`)
+    // The parts of the animation, each in its dark counterpart: the line over a travelled
+    // connection, both arrows, the outlines, the cross, the break and the word again, the dots,
+    // and the disc of the clock.
+    expect(block).toContain(`${at('.anim-travel-line')} { stroke: ${dark.accent}; }`)
+    expect(block).toContain(`${at(`[id="${prefix}arrow"] path`)} { fill: ${dark.link}; stroke: ${dark.link}; }`)
+    expect(block).toContain(`${at(`[id="${prefix}arrowA"] path`)} { fill: ${dark.accent}; stroke: ${dark.accent}; }`)
+    expect(block).toContain(`${at('.anim-outline')} { stroke: ${dark.accent}; }`)
+    expect(block).toContain(`${at('.anim-cross circle')} { fill: ${DANGER.dark.cross}; }`)
+    expect(block).toContain(`${at('.anim-cross text')} { fill: ${DANGER.dark.onCross}; }`)
+    expect(block).toContain(`${at('.anim-break')} { stroke: ${DANGER.dark.warn}; }`)
+    expect(block).toContain(`${at('.anim-again text')} { fill: ${dark.accent}; stroke: ${dark.canvas}; }`)
+    expect(block).toContain(`${at(`.anim-dot circle[fill="${colours.accent}"]`)} { fill: ${dark.accent}; stroke: ${dark.panel}; }`)
+    expect(block).toContain(`${at(`.anim-dot circle[fill="${colours.panel}"]`)} { fill: ${dark.panel}; stroke: ${dark.accent}; }`)
+    expect(block).toContain(`${at('.anim-clock circle')} { fill: ${dark.panel}; stroke: ${dark.accent}; }`)
+    expect(block).toContain(`${at('.anim-clock path')} { stroke: ${dark.accent}; }`)
     expect(svg).not.toContain('@media (prefers-color-scheme: dark)')
   })
 

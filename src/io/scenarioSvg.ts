@@ -1,5 +1,6 @@
 import { pointAlongRoute } from '../canvas/edgeCurves.ts'
 import { routesOf } from '../canvas/routing.ts'
+import { callOf } from '../model/connections.ts'
 import { stepsOf } from '../model/flows.ts'
 import { rectOf, kindOf } from '../model/groups.ts'
 import { TRAVEL_MS } from '../model/playback.ts'
@@ -10,11 +11,11 @@ import type { Flow, Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { drawnBoxOf } from '../model/blockText.ts'
 import { svgNumber } from './exportSvgBlocks.ts'
-import { attribute, svgLayers } from './exportSvgPicture.ts'
+import { LINE_DASH, attribute, svgLayers } from './exportSvgPicture.ts'
 import type { SvgPart } from './exportSvgPicture.ts'
 import type { ExportColours } from './exports.ts'
 import { BAND, captionBand, stillCaption, wrappedLines } from './scenarioCaption.ts'
-import { styleElement, scopeOf, hiddenStep } from './scenarioSvgStyle.ts'
+import { DANGER, styleElement, scopeOf, hiddenStep } from './scenarioSvgStyle.ts'
 import type { Keys, Reset, Writer } from './scenarioSvgStyle.ts'
 
 /*
@@ -36,12 +37,6 @@ const DIM = { block: 0.22, link: 0.15, down: 0.72 }
 
 /** How far above its words the clock and the break hang, and how far below them the word again sits. */
 const MARK = { lift: 22, drop: 24 }
-
-/** The colours of the cross and of the break, for each look. */
-const DANGER: Record<'light' | 'dark', { cross: string; onCross: string; warn: string }> = {
-  light: { cross: '#c8324a', onCross: '#ffffff', warn: '#9a5700' },
-  dark: { cross: '#f78a9b', onCross: '#0f1218', warn: '#e3a548' },
-}
 
 /** The id every id of the file carries, from the diagram and the scenario: the first eight digits of an FNV-1a hash of the two. */
 export function scenarioIdPrefix(homeId: string, flowId: string): string {
@@ -187,6 +182,7 @@ export function scenarioSvgOf(model: Model, homeId: string, packs: readonly Pack
   const dur = `${totalMs / 1000}s`
   const records: Reset[] = []
   const write = animator(records, dur)
+  const keys: Keys = (breaks, resting) => stepped(breaks, resting, totalMs)
   const routes = routesOf(model, undefined, packs)
   const look = options.look === 'auto' ? 'light' : options.look
   const danger = DANGER[look]
@@ -194,7 +190,8 @@ export function scenarioSvgOf(model: Model, homeId: string, packs: readonly Pack
   const blocks = new Map<string, Turns[]>()
   const links = new Map<string, Turns[]>()
   const words = new Map<string, Turns[]>()
-  const paths = new Map<string, Turns[]>()
+  /** The windows of the clip in which a connection's dot is on the line, and the ways it walks them. */
+  const travels = new Map<string, { from: number; to: number; back: boolean }[]>()
 
   for (const step of timeline.steps) {
     const from = step.startMs
@@ -212,18 +209,11 @@ export function scenarioSvgOf(model: Model, homeId: string, packs: readonly Pack
       turnIn(blocks, id, 'opacity', '1').breaks.push([from, `${DIM.down}`], [to, '1'])
       turnIn(blocks, id, 'filter', 'none').breaks.push([from, `url(#${prefix}grey)`], [to, 'none'])
     }
-    // A travelled connection is drawn in the accent colour and a unit wider while the dot is on it,
-    // and its arrow stands at its start while the dot walks the line the other way. The line's own
-    // path is aimed at by the id the file made up for it, since a group's colour never reaches a
-    // child that carries its own.
     for (const travel of step.frame.travelling) {
       if (!routes.has(travel.edge)) continue
-      turnIn(paths, travel.edge, 'stroke', colours.link).breaks.push([from, colours.accent], [to, colours.link])
-      turnIn(paths, travel.edge, 'stroke-width', '1.5').breaks.push([from, '2.5'], [to, '1.5'])
-      if (travel.back) {
-        turnIn(paths, travel.edge, 'marker-end', `url(#${prefix}arrow)`).breaks.push([from, 'none'], [to, `url(#${prefix}arrow)`])
-        turnIn(paths, travel.edge, 'marker-start', 'none').breaks.push([from, `url(#${prefix}arrow)`], [to, 'none'])
-      }
+      const own = travels.get(travel.edge) ?? []
+      own.push({ from, to, back: travel.back })
+      travels.set(travel.edge, own)
     }
   }
 
@@ -237,16 +227,48 @@ export function scenarioSvgOf(model: Model, homeId: string, packs: readonly Pack
         return write(selector, turn.property, values, keyTimes, turn.calcMode, turn.resting, target)
       })
       .join('')
+  // One turn of an element to one property, written at once from its breakpoints and its resting value.
+  const turn = (selector: string, property: string, marks: [number, string][], resting: string, target = ''): string => {
+    const { values, keyTimes } = keys(marks, resting)
+    return write(selector, property, values, keyTimes, 'discrete', resting, target)
+  }
+  // The line drawn over a travelled connection while the dot is on it: the line again, in the accent
+  // colour and a unit wider, with an arrow of its own. The drawn line keeps its own stroke, which the
+  // dark rules of an auto look reach and the reduced-motion block never has to name; only its arrow
+  // stands down while the dot walks the other way, and the whole overlay stands down under the rule.
+  const travelFor = (part: SvgPart): string => {
+    if (part.kind !== 'link') return ''
+    const windows = travels.get(part.id)
+    if (windows === undefined || windows.length === 0) return ''
+    const route = routes.get(part.id)
+    if (route === undefined) return ''
+    const back = windows.filter((own) => own.back)
+    const said = callOf(model.edges.find((own) => own.id === part.id)!)
+    const dash = LINE_DASH[said === 'sync' ? 'waits' : said === 'async' ? 'sends' : 'unspecified']
+    const shown = turn('.anim-travel', 'opacity', windows.flatMap((own) => [[own.from, '1'], [own.to, '0']]), '0')
+    // The accent arrow moves to the start of the line for a window the dot walks the other way, as the drawn line's arrow did.
+    const overArrows =
+      back.length === 0
+        ? ''
+        : turn('.anim-travel-line', 'marker-end', back.flatMap((own) => [[own.from, 'none'], [own.to, `url(#${prefix}arrowA)`]]), `url(#${prefix}arrowA)`)
+          + turn('.anim-travel-line', 'marker-start', back.flatMap((own) => [[own.from, `url(#${prefix}arrowA)`], [own.to, 'none']]), 'none')
+    // The drawn line's own arrow stands down for such a window, and is aimed at by the id the file made up for it.
+    const ownArrow =
+      back.length === 0
+        ? ''
+        : turn(`path[id="${part.pathId}"]`, 'marker-end', back.flatMap((own) => [[own.from, 'none'], [own.to, `url(#${prefix}arrow)`]]), `url(#${prefix}arrow)`, `#${part.pathId}`)
+    const line = `<path class="anim-travel-line" d="${route.d}" fill="none" stroke="${colours.accent}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"${dash} marker-end="url(#${prefix}arrowA)">${overArrows}</path>`
+    return `<g class="anim-travel" opacity="0">${shown}${ownArrow}${line}</g>`
+  }
   const decorate = (part: SvgPart): string => {
     if (part.kind !== 'link') return writeTurns(blocks.get(part.id) ?? [], `[id="${part.name}"]`)
-    return [writeTurns(links.get(part.id) ?? [], `[id="${part.name}"]`), writeTurns(paths.get(part.id) ?? [], `path[id="${part.pathId}"]`, `#${part.pathId}`)].join('')
+    return [writeTurns(links.get(part.id) ?? [], `[id="${part.name}"]`), travelFor(part)].join('')
   }
   const decorateWords = (part: SvgPart): string => writeTurns(words.get(part.id) ?? [], `[id="${part.name}"]`)
 
   const layers = svgLayers(model, packs, { look, scale: options.scale, legend: options.legend, idPrefix: prefix }, colours, undefined, { decorate, decorateWords })
 
   const nameOf = (id: string) => model.nodes.find((own) => own.id === id)?.name ?? id
-  const keys: Keys = (breaks, resting) => stepped(breaks, resting, totalMs)
 
   // What one step lays over the picture: the outline of what it lights, the cross of what is out of
   // action, and the marks of how its dot travels. A step that changes nothing lays nothing.
@@ -263,7 +285,7 @@ export function scenarioSvgOf(model: Model, homeId: string, packs: readonly Pack
     }
     for (const id of step.frame.down) {
       const box = rectOf(model, id)
-      shown.push(`<g transform="translate(${svgNumber(box.x + box.w - 1)} ${svgNumber(box.y + 1)})"><circle r="10" fill="${danger.cross}"/><text text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" fill="${danger.onCross}">✕</text></g>`)
+      shown.push(`<g class="anim-cross" transform="translate(${svgNumber(box.x + box.w - 1)} ${svgNumber(box.y + 1)})"><circle r="10" fill="${danger.cross}"/><text text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="700" fill="${danger.onCross}">✕</text></g>`)
     }
     for (const travel of step.frame.travelling) {
       const route = routes.get(travel.edge)
