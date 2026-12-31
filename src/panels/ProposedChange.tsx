@@ -16,12 +16,12 @@ import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { clearOnDiagramChange, useProposalPreview } from '../state/proposalPreview.ts'
 import { useUi } from '../state/ui.ts'
-import { blockingLabel, severityLabel } from '../rules/severity.ts'
-import { findingKey, type Finding } from '../rules/types.ts'
+import { findingKey } from '../rules/types.ts'
 import { applyDraft } from './applyDraft.ts'
 import { browserRevision } from './browserReview.ts'
 import { acceptGroup, addressedDecisions, couldNotRun, declineGroup, flowsOverRemoved, ghostIds, groupDeclined, hasContent, leftOutPacks, rowTarget, selectedItems, targetTitle, unresolvedDecisionLines, withoutGhosts, type RowTarget } from './proposedChange.ts'
 import { ScopedEditRequest } from './ProposedChangeRequest.tsx'
+import { ProposedFinding } from './ProposedFinding.tsx'
 import './proposedChange.css'
 
 type Props = { mine: Model; packs: readonly PackManifest[] }
@@ -386,27 +386,5 @@ export function ProposalReview({ plan, packs, recheck, onApplied, onEdit, onDisc
         </div>
       </>}
     </section>
-  )
-}
-
-/** A question the engine asks of the proposed drawing and not of the current one, drawn as a review card is. It can be read and opened; nothing here is put aside or answered, since the drawing it asks about is not the one on screen. */
-function ProposedFinding({ finding, model }: { finding: Finding; model: Model }) {
-  const impact = finding.kind !== 'invariant' ? 'Suggestion · does not block checks' : finding.outcome === 'unverified' ? 'Needs confirmation · blocks checks' : 'Rule broken · blocks checks'
-  return (
-    <li className={`finding is-${finding.severity}`}>
-      <div className="finding__main">
-        <span className="finding__top">
-          <span className="finding__severity">{severityLabel(finding.severity)}</span>
-          <span className="finding__subject"><span className="finding__target">{targetTitle(model, finding.targetId)}</span></span>
-        </span>
-        <span className="finding__kind" title={blockingLabel(finding)}>{impact}</span>
-        <span className="finding__question">{finding.question}</span>
-      </div>
-      <details className="proposal__why">
-        <summary className="link-button">Why this question</summary>
-        <p>{finding.why}</p>
-        {finding.suggestion !== undefined && <p>{finding.suggestion}</p>}
-      </details>
-    </li>
   )
 }
