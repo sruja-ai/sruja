@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.24.1](https://github.com/sruja-ai/sruja/compare/sruja-v0.24.0...sruja-v0.24.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **agents:** preserve concurrent actions and reply direction in copied scenarios ([#1365](https://github.com/sruja-ai/sruja/issues/1365)) ([f2b2fff](https://github.com/sruja-ai/sruja/commit/f2b2fff49167d74eb6cdb1004aad6f10ecb9d6ed))
+* **cli:** distinguish incomplete source reviews from scans with no matches ([#1368](https://github.com/sruja-ai/sruja/issues/1368)) ([e8e759c](https://github.com/sruja-ai/sruja/commit/e8e759cb7811a0f9556d7022c6a471b76e17dabd))
+* **cli:** keep mapped source checks working in large Git repositories ([#1367](https://github.com/sruja-ai/sruja/issues/1367)) ([0d71bdf](https://github.com/sruja-ai/sruja/commit/0d71bdf0045355867767da72d813f66a9c5bf782))
+* **flows:** preserve parallel step order when recording the next caller ([#1364](https://github.com/sruja-ai/sruja/issues/1364)) ([7a94d48](https://github.com/sruja-ai/sruja/commit/7a94d4872cb5791bc99e93d9a6c33c3e0e782860))
+* **flows:** separate Copy context from duplication and keep hints clear of controls ([#1369](https://github.com/sruja-ai/sruja/issues/1369)) ([fc35ad1](https://github.com/sruja-ai/sruja/commit/fc35ad197e0f3f10da5dd2e42c2c6fb16d17a4c5)), refs [#1362](https://github.com/sruja-ai/sruja/issues/1362)
+* **model:** reopen confirmed relationships when a connection moves ([#1366](https://github.com/sruja-ai/sruja/issues/1366)) ([001161b](https://github.com/sruja-ai/sruja/commit/001161bb1bf9fcb4c32519c631d0ec619e758071)), refs [#1361](https://github.com/sruja-ai/sruja/issues/1361)
+* **playback:** show the payment callback arriving from the gateway ([#1363](https://github.com/sruja-ai/sruja/issues/1363)) ([31300cf](https://github.com/sruja-ai/sruja/commit/31300cfe38406582101a25fa24cea8b1fed17395))
+
 ## [0.24.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.23.0...sruja-v0.24.0) (2026-12-30)
 
 
