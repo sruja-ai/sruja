@@ -133,6 +133,8 @@ export type Arrival = {
   journeyStep?: string | null
   /** True when moving between levels while recording a scenario, keeping recording and the Flows tab open. */
   keepRecording?: boolean
+  /** A step into a child that belongs in the home diagram only if this landing succeeds. */
+  recordedStep?: { homeId: string; before: Model; after: Model }
   /**
    * What the browser's history is to do about this landing: write a new entry (a person's own move),
    * stand in the place of the current one (a landing that took the place of one that went — an
@@ -195,7 +197,7 @@ export type DiagramsState = Start & {
   showBlockInParent: (diagramId: string) => Promise<void>
   open: (id: string, options?: { pick?: string | null; history?: HistoryPolicy; trail?: Stop[]; tab?: Tab; selected?: { nodes: string[]; edges: string[] }; panelOpen?: boolean; journey?: string | null; journeyStep?: string | null }) => Promise<void>
   /** Opens the diagram a block opens, and remembers the way back. Says whether it did: the diagram may not be kept here. */
-  openFrom: (blockId: string, options?: { keepRecording?: boolean; history?: HistoryPolicy; view?: string }) => Promise<boolean>
+  openFrom: (blockId: string, options?: Pick<Arrival, 'keepRecording' | 'history' | 'recordedStep'> & { view?: string }) => Promise<boolean>
   /** Goes back to a diagram above: the nearest one, or one named. The block that opened the next diagram is picked. */
   back: (diagram?: string, options?: { keepRecording?: boolean; history?: HistoryPolicy }) => Promise<void>
   /** Goes up one level, to the diagram the tree names as this one's parent, with the block it hangs from picked. */
@@ -657,6 +659,16 @@ export function createDiagramsState(): DiagramsState {
       useUi.getState().toast('info', 'The diagram on screen changed while another was opening. Please try again.')
       return false
     }
+    // Save the step and the landing together, so retrying a failed visit records it only once.
+    const step = arrival.recordedStep
+    const home = step && saved.diagrams.find((d) => d.id === step.homeId)
+    if (step) {
+      if (!home || !sameDiagram(home.model, step.before)) {
+        useUi.getState().toast('info', 'The saved diagrams changed while opening. Please try again.')
+        return false
+      }
+      saved = upsertDiagram(saved, { ...home, model: step.after, savedAt: Date.now() })
+    }
     // A stand-in names the block it stands for and takes its name and type, so every child agrees with
     // the original after a reload, a download and upload, or a share. An old `standIn: true` is
     // upgraded here too, once, when its diagram is opened.
@@ -694,7 +706,7 @@ export function createDiagramsState(): DiagramsState {
     // The save is written before anything on the page moves: a keeper that refuses it leaves the
     // visitor, the drawing, the recording and the history exactly as they were, and the landing can
     // be asked for again.
-    if (!write(kept)) return false
+    if (!write(kept, home?.name)) return false
     arrival.onKept?.()
     // A person's own move leaves a new entry for the destination; the entry being left keeps the
     // screen and journey the person actually had when they moved on, so Back returns to them.

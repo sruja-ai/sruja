@@ -227,10 +227,10 @@ describe('the marker of a block that opens another diagram', () => {
 
   const recordedSteps = () => loadSaved(storage).saved?.diagrams.find((d) => d.id === 'lake')?.model.flows?.[0]?.steps ?? []
 
-  function refuseSaves() {
+  function refuseSaves(landing?: string) {
     const write = storage.setItem
     storage.setItem = (key, value) => {
-      if (key === STORAGE_KEY) throw new Error('Storage is full')
+      if (key === STORAGE_KEY && (!landing || JSON.parse(value).open === landing)) throw new Error('Storage is full')
       write(key, value)
     }
     return () => { storage.setItem = write }
@@ -287,6 +287,27 @@ describe('the marker of a block that opens another diagram', () => {
       resetForTests()
       useUi.setState({ staleTab: null })
     }
+  })
+
+  it.each(['Stop', 'Back up'])('%s ends recording if another tab removed the home diagram', async (action) => {
+    await recordInsideDetail()
+    lakeRemovedElsewhere()
+    if (action === 'Stop') await stopRecording()
+    else await recordBackUp()
+    expect(diagrams().id).toBe('detail')
+    expect(useUi.getState()).toMatchObject({ recording: false, recordingContext: null, stepId: null })
+  })
+
+  it('keeps recording if Stop cannot save the return to the home diagram', async () => {
+    await recordInsideDetail()
+    const retry = refuseSaves('lake')
+    await stopRecording()
+    expect(diagrams().id).toBe('detail')
+    expect(useUi.getState().recordingContext?.homeId).toBe('lake')
+    retry()
+    await stopRecording()
+    expect(diagrams().id).toBe('lake')
+    expect(useUi.getState().recording).toBe(false)
   })
 
   it('enters the child diagram when a marker is clicked while recording, records steps into it, and backs up with out: true', async () => {
@@ -378,10 +399,13 @@ describe('the marker of a block that opens another diagram', () => {
 
     recordBlock('cache1')
     const stepId = useUi.getState().stepId
-    const retry = refuseSaves()
+    const before = recordedSteps()
+    // Allow all earlier writes. Refuse only the landing after the marker was clicked.
+    const retry = refuseSaves('detail2')
     openFromMarker('cache1')
     await settled()
     expect(diagrams().id).toBe('detail')
+    expect(recordedSteps()).toEqual(before)
     expect(useUi.getState().stepId).toBe(stepId)
     retry()
     openFromMarker('cache1')

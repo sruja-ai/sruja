@@ -74,17 +74,15 @@ export async function recordInto(blockId: string): Promise<void> {
     return
   }
 
-  if (away) {
-    const next = appendStep(homeModel, flow.id, intoStep(currentModel, blockId, currentId))
-    if (!diagrams.updateStoredModel(homeId, next)) return
-    ui.setStep(newestStepId(flow, next, flow.id))
-  } else {
-    ui.setStep(useDiagram.getState().addStep(flow.id, intoStep(currentModel, blockId)))
-  }
+  const recordedStep = away
+    ? { homeId, before: homeModel, after: appendStep(homeModel, flow.id, intoStep(currentModel, blockId, currentId)) }
+    : undefined
+  if (!away) ui.setStep(useDiagram.getState().addStep(flow.id, intoStep(currentModel, blockId)))
 
   const fromName = diagrams.name
-  const opened = await diagrams.openFrom(blockId, { keepRecording: true, history: 'none' })
+  const opened = await diagrams.openFrom(blockId, { keepRecording: true, recordedStep, history: 'none' })
   if (!opened) return
+  if (recordedStep) ui.setStep(newestStepId(flow, recordedStep.after, flow.id))
   const entered = useDiagrams.getState()
   const visit = { diagramId: entered.id, diagramName: entered.name, blockId }
   useUi.getState().setRecordingContext(
@@ -121,7 +119,11 @@ export async function recordBackUp(to?: string): Promise<void> {
   const nextStack = at < 0 ? [] : ctx.stack.slice(0, to === undefined ? at : at + 1)
   const targetId = nextStack.at(-1)?.diagramId ?? ctx.homeId
   await diagrams.back(targetId, { keepRecording: true, history: 'none' })
-  if (useDiagrams.getState().id !== targetId) return
+  const after = useDiagrams.getState()
+  if (after.id !== targetId) {
+    if (!after.trail.some((stop) => stop.diagram === ctx.homeId)) finishRecording()
+    return
+  }
   useUi.getState().setRecordingContext(nextStack.length === 0 ? null : { ...ctx, stack: nextStack })
 }
 
@@ -131,10 +133,15 @@ export async function stopRecording(): Promise<void> {
   const ctx = ui.recordingContext
   if (ctx && ctx.stack.length > 0) {
     await useDiagrams.getState().back(ctx.homeId, { history: 'none' })
-    if (useDiagrams.getState().id !== ctx.homeId) return
+    const after = useDiagrams.getState()
+    // A refused save can be retried. A removed home is pruned from the trail and cannot be revisited.
+    if (after.id !== ctx.homeId && after.trail.some((stop) => stop.diagram === ctx.homeId)) return
   }
+  finishRecording()
+}
+
+function finishRecording(): void {
   useUi.getState().setRecording(false)
-  useUi.getState().setRecordingContext(null)
   useUi.getState().setStep(null)
 }
 
