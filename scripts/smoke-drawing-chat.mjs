@@ -20,6 +20,7 @@ try {
   for (const [width, height] of [[1360, 860], [390, 844], [320, 568], [844, 390], [900, 700], [1024, 768], [1600, 900]]) {
     const page = await browser.newPage({ viewport: { width, height }, isMobile: width < 900, hasTouch: width < 900 })
     page.setDefaultTimeout(10000)
+    let offline = false
     const calls = []
     const errors = []
     page.on('pageerror', error => errors.push(error.message))
@@ -29,6 +30,7 @@ try {
       if (request.url() !== 'https://mock.invalid/assistant/draw') return route.abort()
       const headers = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'Content-Type' }
       if (request.method() === 'OPTIONS') return route.fulfill({ headers })
+      if (offline && request.method() === 'GET') return route.fulfill({ headers, status: 503 })
       if (request.method() === 'GET') return route.fulfill({ headers, json: {
         mode: 'temporary', providers: [{ id: 'openai' }], turnstile: 'site',
       } })
@@ -93,6 +95,21 @@ try {
     await click('Open in Sruja')
     await page.waitForFunction(() => JSON.parse(localStorage.sruja || 'null')?.diagrams.some(d => d.name === 'Payments'))
     await panel.waitFor({ state: 'hidden' })
+    if (width === 390 || width === 1360) {
+      offline = true
+      if (width === 390) await page.goto(origin + '/?draw=1')
+      else await page.click('#drawing-toggle')
+      await visibleAction('Draw flow')
+      await panel.getByRole('textbox').fill('Web -> API -> Database')
+      await click('Draw flow')
+      await heading('Web flow').waitFor()
+      await panel.getByRole('textbox').fill('API → Queue')
+      await click('Add flow')
+      await panel.getByRole('img', { name: /Database, Queue/ }).waitFor()
+      await click('Open in Sruja')
+      await panel.waitFor({ state: 'hidden' })
+      assert.equal(calls.length, 3)
+    }
     assert.deepEqual(errors, [])
     await page.close()
   }

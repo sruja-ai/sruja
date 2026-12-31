@@ -8,6 +8,7 @@ import { Preview } from '../mcp/DraftPreview.tsx'
 import { example } from '../mcp/example.ts'
 import { PersonCheck } from '../panels/PersonCheck.tsx'
 import { draw, drawingContext, drawingSite } from './drawingRequest.ts'
+import { localFlow } from './localFlow.ts'
 import '../mcp/access.css'
 import './drawing.css'
 
@@ -90,7 +91,7 @@ function Conversation() {
 
   useEffect(() => {
     const input = field.current
-    if (site && input && window.matchMedia('(width >= 900px)').matches &&
+    if (site !== undefined && input && window.matchMedia('(width >= 900px)').matches &&
         document.activeElement === input.closest('dialog')?.querySelector('header button')) input.focus()
   }, [site])
 
@@ -141,9 +142,12 @@ function Conversation() {
     <div className="drawing-history">
       {!previous && <>
         {!sample && (site === '' ? <>
-          <h2>Draw locally</h2>
-          <p role="status">The drawing assistant is unavailable here. Your work stays in this browser.</p>
-          <button className="button button--primary" onClick={() => { leave(false); useUi.getState().setDescribing(true) }}>Draw from an outline</button>{' '}
+          <h2>What should we draw?</h2>
+          <p role="status">The drawing assistant is unavailable here. Connect blocks with arrows to draw locally.</p>
+          {!message && <button className="button" onClick={() => {
+            setMessage('Web → Orders API → Postgres')
+            field.current?.focus()
+          }}>Try a flow</button>}{' '}
         </> : <>
           <h2>What are you building?</h2>
           <p>Describe your system for a diagram and a risk to check. Your canvas stays private.</p>
@@ -172,12 +176,27 @@ function Conversation() {
         }} />
       </div>}
     </div>
-    {site !== '' && <section className="drawing-compose">
-        {site === undefined ? <p role="status">Checking assistant availability…</p> : <>
-
+    <section className="drawing-compose">
+        {site === undefined && <p role="status">Checking assistant availability…</p>}
           <textarea ref={field} id="draw-message" aria-label={previous ? 'What would you change?' : 'What should we draw?'} autoComplete="off" maxLength={2000} rows={2} disabled={pending}
             value={message} onChange={event => setMessage(event.target.value)}
-            placeholder={previous ? 'What would you change?' : 'A store calls an orders API backed by PostgreSQL.'} />
+            placeholder={site === '' ? (previous ? 'Add a flow, e.g. Orders API → Queue' : 'Web → Orders API → Postgres') : previous ? 'What would you change?' : 'A store calls an orders API backed by PostgreSQL.'} />
+          {site === '' ? <>
+            <small>Local mode · Nothing is sent</small>
+            <div ref={actions}>
+              <button className="button button--primary" disabled={!message.trim()} onClick={() => {
+                const draft = localFlow(message, previous)
+                if (!draft) {
+                  setError('Use arrows to add a new connection, like API → Database. Keep the diagram to 16 blocks.')
+                  return
+                }
+                revise([...turns.slice(-5), { message, draft }])
+                setMessage('')
+              }}>{previous ? 'Add flow' : 'Draw flow'}</button>
+              {!previous && <button className="drawing-link" onClick={() => { leave(false); useUi.getState().setDescribing(true) }}>Draw from an outline</button>}
+              {error && <p role="alert">{error}</p>}
+            </div>
+          </> : site && <>
           <small>Sending shares your message{previous ? ' and the current draft' : ''} with OpenAI. Omit secrets and personal data. Everyone shares 100 messages per day.</small>
           {previous && <details><summary>Review draft before sending</summary><pre>{JSON.stringify(drawingContext(previous), null, 2)}</pre></details>}
           <div ref={actions}>
@@ -190,6 +209,6 @@ function Conversation() {
             {error && <p role="alert">{error} Your diagram is unchanged.</p>}
           </div>
         </>}
-    </section>}
+    </section>
   </div>
 }

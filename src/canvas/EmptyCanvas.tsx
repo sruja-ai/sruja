@@ -122,7 +122,7 @@ export function EmptyCanvas() {
           <button type="button" id="empty-import" className="button" onClick={() => { declineWalkthrough(); useUi.getState().setImporting(true) }} aria-haspopup="dialog">
             {t('empty.importExisting')}
           </button>
-          {import.meta.env.MODE !== 'standalone' && <button type="button" className="button" onClick={() => useUi.setState({ drawingChat: 'visible' })}>Draw with Sruja</button>}
+          {import.meta.env.MODE !== 'standalone' && <button type="button" className="button" onClick={() => useUi.setState({ drawingChat: 'visible' })}>Drawing chat</button>}
           <a className="button" href="?check=1" target="_blank" rel="noopener">Check architecture ↗</a>
         </div>
         {/* The offer of a first review stands here, once: guided while it may be taken, and beside it the same sample unguided.

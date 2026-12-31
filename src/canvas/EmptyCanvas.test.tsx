@@ -64,7 +64,7 @@ describe('the empty canvas', () => {
     useUi.setState({ tips: true })
     const [start, more] = draw().split('<details class="canvas-empty__more">')
     expect(start?.match(/<button /g)).toHaveLength(6)
-    const order = ['Add a block', 'Describe your system', 'Import existing system', 'Draw with Sruja', 'Take the walkthrough', 'Orders example']
+    const order = ['Add a block', 'Describe your system', 'Import existing system', 'Drawing chat', 'Take the walkthrough', 'Orders example']
     const positions = order.map(name => start?.indexOf(name) ?? -1)
     expect(positions.every(position => position >= 0)).toBe(true)
     expect(positions).toEqual([...positions].sort((a, b) => a - b))
