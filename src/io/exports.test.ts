@@ -6,6 +6,7 @@ import { parseModel } from '../model/validate.ts'
 import { core } from '../packs/core/manifest.ts'
 import { packsOfModel } from '../packs/appRegistry.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
+import { illFormedTags } from '../testing/svgTags.ts'
 import { LINE_MEANING, OPENS_MEANING } from '../model/legend.ts'
 import { textWidth } from '../model/text.ts'
 import type { ExportColours } from './exports.ts'
@@ -24,30 +25,6 @@ const colours: ExportColours = {
   accentSoft: '#edf1fe',
   font: 'sans-serif',
   groups: { region: '#0d8096', zone: '#2f9e6e', cluster: '#117a8b', project: '#4f6bed', network: '#7a5af8', team: '#d98e04', generic: '#64748b' },
-}
-
-/** A tag that is well formed: a name, then attributes that are each a name and a value in double quotes. */
-const WELL_FORMED_TAG = /^<(?:[a-z][\w:-]*(?:\s+[\w:-]+="[^"]*")*\s*\/?|\/[a-z][\w:-]*\s*|!--[\s\S]*--|\?[\s\S]*\?)>$/i
-
-/**
- * The tags of a markup that are not well formed. A picture that is not well formed does not open in a viewer, and
- * looking for words in it, as the other tests do, would not notice.
- */
-function illFormedTags(markup: string): string[] {
-  const bad: string[] = []
-  for (let at = markup.indexOf('<'); at !== -1; at = markup.indexOf('<', at + 1)) {
-    // A tag ends at the first > that is outside quotes.
-    let quoted = false
-    let end = at
-    for (; end < markup.length; end++) {
-      if (markup[end] === '"') quoted = !quoted
-      if (markup[end] === '>' && !quoted) break
-    }
-    const tag = markup.slice(at, end + 1)
-    if (!WELL_FORMED_TAG.test(tag)) bad.push(tag.slice(0, 60))
-    at = end
-  }
-  return bad
 }
 
 const note = (id: string, name: string) => ({ ...node(id, 'note'), name })
