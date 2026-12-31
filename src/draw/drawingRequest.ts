@@ -1,4 +1,3 @@
-import { lunaModel } from '../io/assistantPrompt.ts'
 import type { HostedDraft } from '../io/hostedDraft.ts'
 import { proposalOf } from '../io/portalAssistant.ts'
 import { shareServiceAddress, sharingOn } from '../io/shareRequest.ts'
@@ -25,7 +24,7 @@ async function request(signal: AbortSignal, input?: Message) {
 export async function drawingSite(signal: AbortSignal): Promise<string> {
   const data = await request(signal)
   const provider = data?.providers?.[0]
-  if (data?.mode !== 'temporary' || provider?.id !== 'openai' || provider.model !== lunaModel ||
+  if (data?.mode !== 'temporary' || provider?.id !== 'openai' ||
     typeof data.turnstile !== 'string' || !data.turnstile) throw new Error('unavailable')
   return data.turnstile
 }

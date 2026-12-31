@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { shareServiceIs } from '../io/shareRequest.ts'
 import { example } from '../mcp/example.ts'
-import { draw, drawingContext, drawingSite } from './luna.ts'
+import { draw, drawingContext, drawingSite } from './drawingRequest.ts'
 
 const service = 'https://service.example'
 const signal = new AbortController().signal
@@ -14,9 +14,9 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('discovers Luna without sending data, then creates a proposal without prior context', async () => {
+it('discovers the assistant without sending data, then creates a proposal without prior context', async () => {
   const fetch = vi.fn().mockResolvedValueOnce(Response.json({
-    mode: 'temporary', turnstile: 'site', providers: [{ id: 'openai', model: 'gpt-6-luna' }],
+    mode: 'temporary', turnstile: 'site', providers: [{ id: 'openai' }],
   })).mockResolvedValueOnce(answer())
   vi.stubGlobal('fetch', fetch)
   expect(await drawingSite(signal)).toBe('site')
@@ -50,8 +50,8 @@ it('does not send with absent proof, cancellation or no service', async () => {
   expect(fetch).not.toHaveBeenCalled()
 })
 
-it('rejects other models, invalid drafts, links and incomplete responses without retries', async () => {
-  const fetch = vi.fn().mockResolvedValueOnce(Response.json({ mode: 'temporary', providers: [{ id: 'openai', model: 'other' }], turnstile: 'test' }))
+it('rejects other providers, invalid drafts, links and incomplete responses without retries', async () => {
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json({ mode: 'temporary', providers: [{ id: 'other' }], turnstile: 'test' }))
     .mockResolvedValueOnce(Response.json({ answer: 'Not JSON' }))
     .mockResolvedValueOnce(Response.json({ answer: JSON.stringify({ ...example, blocks: example.blocks.map(b => ({ ...b, source: 'untrusted' })) }) }))
     .mockResolvedValueOnce(new Response('private', { status: 429 }))

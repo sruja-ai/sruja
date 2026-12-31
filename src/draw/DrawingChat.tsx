@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import type { HostedDraft } from '../io/hostedDraft.ts'
-import { Preview, type OpenDraft } from '../mcp/DraftPreview.tsx'
+import { useUi } from '../state/ui.ts'
+import { useNarrowWindow } from '../state/layout.ts'
+import { useDiagrams } from '../state/diagrams.ts'
+import { useAccount, signedInAs } from '../state/account.ts'
+import { Preview } from '../mcp/DraftPreview.tsx'
 import { example } from '../mcp/example.ts'
 import { PersonCheck } from '../panels/PersonCheck.tsx'
-import { draw, drawingContext, drawingSite } from './luna.ts'
+import { draw, drawingContext, drawingSite } from './drawingRequest.ts'
 import '../mcp/access.css'
 import './drawing.css'
 
@@ -11,11 +15,44 @@ type Turn = { message: string; draft: HostedDraft }
 
 function notice(error: unknown) {
   if (error instanceof Error && error.message === 'quota') return 'The AI limit has been reached. Try later or continue in the editor.'
-  if (error instanceof Error && error.message === 'invalid') return 'Luna did not return a usable diagram. Try describing a smaller system.'
-  return 'Luna could not complete this request. You can retry or continue in the editor.'
+  if (error instanceof Error && error.message === 'invalid') return 'The assistant couldn’t draw this diagram. Try describing a smaller system.'
+  return 'The assistant couldn’t complete this request. You can retry or continue in the editor.'
 }
 
-export function DrawingChat({ open }: { open: OpenDraft }) {
+function leave(end: boolean) {
+  useUi.setState({ drawingChat: end ? 'closed' : 'minimized' })
+  requestAnimationFrame(() => document.getElementById('drawing-toggle')?.focus())
+}
+
+export function DrawingChat({ visible }: { visible: boolean }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const narrow = useNarrowWindow()
+  const { account } = useAccount()
+  useEffect(() => {
+    const panel = dialog.current
+    if (!panel || !visible) return
+    if (narrow) panel.showModal()
+    else panel.show()
+    if (!narrow) panel.querySelector('textarea')?.focus()
+    return () => panel.close()
+  }, [visible, narrow])
+  return <dialog ref={dialog} className="drawing-chat" aria-label="Drawing chat"
+    onCancel={event => { event.preventDefault(); leave(false) }}
+    onKeyDown={event => {
+      event.stopPropagation()
+      if (event.key === 'Escape') { event.preventDefault(); leave(false) }
+    }}>
+    <header><strong>Drawing chat</strong>
+      <button type="button" className="button" onClick={() => leave(false)}>Minimize</button>
+      <button type="button" className="button" onClick={() => leave(true)}>End chat</button>
+    </header>
+    <Conversation key={signedInAs(account)?.uid ?? 'guest'} />
+  </dialog>
+}
+
+function Conversation() {
+  const id = useDiagrams(state => state.id)
+  const [sample, setSample] = useState(false)
   const [site, setSite] = useState<string>()
   const [message, setMessage] = useState('')
   const [turns, setTurns] = useState<Turn[]>([])
@@ -30,15 +67,13 @@ export function DrawingChat({ open }: { open: OpenDraft }) {
 
   useEffect(() => {
     const controller = new AbortController()
-    const title = document.title
-    document.title = 'Draw with Luna · Sruja'
     void drawingSite(controller.signal).then(setSite, () => {
       if (!controller.signal.aborted) setSite('')
     })
     return () => {
-      document.title = title
       controller.abort()
       active.current?.abort()
+      active.current = null
     }
   }, [])
 
@@ -48,6 +83,7 @@ export function DrawingChat({ open }: { open: OpenDraft }) {
   }
 
   function revise(next: Turn[]) {
+    setSample(false)
     setTurns(next)
     setError('')
     resetProof()
@@ -85,25 +121,33 @@ export function DrawingChat({ open }: { open: OpenDraft }) {
     }
   }
 
-  return <main className="drawing-chat">
-    <header><a href="./"><img width="28" height="28" src="./favicon.svg" alt="" /> Sruja</a>
-      <a href="?check=1">Check a deployment →</a></header>
-    <div className="drawing-grid">
-      <section className="drawing-compose">
-        <b>GPT-6 Luna</b>
-        <h1>{previous ? 'Refine your diagram' : 'Describe your system'}</h1>
-        {turns.length === 0 && <p>Tell Luna what connects to what. Review the diagram, ask for changes and open it in Sruja when you’re ready.</p>}
-        {turns.length > 1 && <details><summary>Earlier turns ({turns.length - 1})</summary>
+  return <div className="drawing-body">
+    <div className="drawing-history">
+      {!previous && <>
+        <h2>What are you building?</h2>
+        <p>Describe your system to get a draft and a risk to check. Your current canvas stays private.</p>
+        <button type="button" className="button" disabled={pending} onClick={() => setSample(!sample)}>{sample ? 'Hide sample' : 'Preview a sample'}</button>
+      </>}
+      {turns.length > 1 && <details><summary>Earlier turns ({turns.length - 1})</summary>
           {turns.slice(0, -1).map(({ message, draft }, i) => <div key={i}><p className="drawing-message">{message}</p><p>{draft.proposal}</p></div>)}
         </details>}
-        {previous && <>
+      {previous && <>
           <p className="drawing-message">{turns.at(-1)!.message}</p>
-          <p>{previous.proposal}</p>
-          {previous.questions?.[0] && <p><strong>{previous.questions[0]}</strong></p>}
           <button type="button" className="button" disabled={pending} onClick={() => revise(turns.slice(0, -1))}>Undo last turn</button>
           {' '}<button type="button" className="button" disabled={pending} onClick={() => { setMessage(''); revise([]) }}>Start over</button>
         </>}
-        {site === undefined ? <p role="status">Checking Luna availability…</p> : site ? <>
+      {(previous || sample) && <div className="drawing-preview mcp-page" tabIndex={-1} ref={preview}>
+        {!previous && <strong>Sample · No AI request</strong>}
+        {!previous && site && <button className="button" disabled={pending} onClick={() => revise([{ message: 'Start with the receipts sample.', draft: example }])}>Use this sample</button>}
+        <Preview key={JSON.stringify(previous ?? example)} draft={previous ?? example} open={draft => {
+          if (active.current) stop()
+          void useDiagrams.getState().importModel(draft.model, draft.title, () => useDiagrams.getState().id !== id)
+            .then(ok => { if (ok) leave(true) })
+        }} />
+      </div>}
+    </div>
+    <section className="drawing-compose">
+        {site === undefined ? <p role="status">Checking assistant availability…</p> : site ? <>
           <label htmlFor="draw-message">{previous ? 'What would you change?' : 'What should we draw?'}</label>
           <textarea ref={field} id="draw-message" autoComplete="off" maxLength={2000} rows={4} disabled={pending}
             value={message} onChange={event => setMessage(event.target.value)}
@@ -117,23 +161,12 @@ export function DrawingChat({ open }: { open: OpenDraft }) {
           {pending ? <><p role="status">Drawing your proposal…</p><button className="button" onClick={stop}>Stop</button></>
             : verify ? <>
               <PersonCheck site={site} action="drawing" onProof={setProof} askAgain={0} />
-              <button className="button button--primary" disabled={!proof || !message.trim()} onClick={() => void submit()}>Send to Luna</button>
+              <button className="button button--primary" disabled={!proof || !message.trim()} onClick={() => void submit()}>Send message</button>
               {' '}<button className="button" onClick={resetProof}>Cancel</button>
             </> : <button className="button button--primary" disabled={!message.trim()} onClick={() => setVerify(true)}>Verify with Cloudflare</button>}
-        </> : <p role="status">Luna is unavailable here. Explore the sample or choose Describe your system in the editor to draw from an outline locally.</p>}
+        </> : <p role="status">The drawing assistant is unavailable here. You can still preview a sample or draw locally.</p>}
+        {site === '' && <button className="button" onClick={() => { leave(false); useUi.getState().setDescribing(true) }}>Draw from an outline</button>}
         {error && <p role="alert">{error} Your diagram is unchanged.</p>}
-        {previous && <button className="button" onClick={() => preview.current?.focus()}>View current diagram ↓</button>}
-        <p><a href="./">Open editor →</a></p>
-      </section>
-      <div className="drawing-preview mcp-page" tabIndex={-1} ref={preview}>
-        <strong>{previous ? 'Your draft' : 'Sample · No AI request'}</strong>
-        {!previous && site && <button className="button" onClick={() => revise([{ message: 'Start with the receipts sample.', draft: example }])}>Use this sample</button>}
-        <Preview key={JSON.stringify(previous ?? example)} draft={previous ?? example} open={draft => {
-          active.current?.abort()
-          open(draft)
-        }} />
-        {previous && <button className="button" onClick={() => field.current?.focus()}>Ask for changes ↑</button>}
-      </div>
-    </div>
-  </main>
+    </section>
+  </div>
 }

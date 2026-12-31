@@ -29,6 +29,7 @@ const TeamsFinishNotice = lazyPart(() => import('./panels/TeamsFinishNotice.tsx'
 import { DetailDialog } from './panels/DetailDialog.tsx'
 // The overview is the one page-sized part of the shell, and it is not needed until it is asked
 // for: it loads when the reader first opens it, so the drawing's first paint carries none of it.
+const DrawingChat = import.meta.env.MODE === 'standalone' ? null : lazyPart(() => import('./draw/DrawingChat.tsx').then(part => ({ default: part.DrawingChat })))
 const AgentLinkBar = lazyPart(() => import('./panels/AgentLinkBar.tsx').then((part) => ({ default: part.AgentLinkBar })))
 const SystemOverview = lazyPart(() => import('./panels/SystemOverview.tsx').then((part) => ({ default: part.SystemOverview })))
 import { TidySheet } from './panels/TidySheet.tsx'
@@ -107,6 +108,7 @@ export function App({ draft }: { draft?: EditorDraft } = {}) {
   const locale = useLocale((state) => state.locale)
   // While presenting, only the canvas and the caption bar are on show.
   const presenting = useUi((state) => state.presenting !== null)
+  const drawingChat = useUi(state => state.drawingChat)
   const overview = useUi((state) => state.overview)
   const describing = useUi((state) => state.describing)
   const importing = useUi((state) => state.importing)
@@ -174,7 +176,12 @@ export function App({ draft }: { draft?: EditorDraft } = {}) {
       const openedLinked = localLink === null ? false : await (await import('./state/localLinkMode.ts')).openLinkedFile(localLink.code)
       if (draft && !await useDiagrams.getState().importModel(draft.model, draft.title)) throw new Error('Unable to open draft')
       if (draft?.view) useUi.setState(draft.view)
-      useUi.getState().setTips(await welcome(first, followed.opened || openedLinked || !!draft))
+      const drawing = DrawingChat && addressSearch === '?draw=1' && !window.location.hash && !draft && !openedLinked && !followed.opened
+      if (drawing) {
+        history.replaceState(history.state, '', location.pathname)
+        useUi.setState({ drawingChat: 'visible', overview: false })
+      }
+      useUi.getState().setTips(await welcome(first, followed.opened || openedLinked || !!draft || !!drawing))
       // A system opened from a link for the first time offers a tour of what is beneath it.
       if (followed.opened) offerTourIfNew()
       offerRefusedVersion()
@@ -285,6 +292,9 @@ export function App({ draft }: { draft?: EditorDraft } = {}) {
         )}
         {/* In the shell's footer track, so the canvas body and the overview always shrink above it. */}
         <AppFoot />
+        {DrawingChat && drawingChat !== 'closed' && <Suspense fallback={null}>
+          <DrawingChat key={openId} visible={drawingChat === 'visible' && !overview && !presenting} />
+        </Suspense>}
         {localLink && !presenting && <Suspense fallback={null}><AgentLinkBar /></Suspense>}
         {presenting && <PresentBar />}
         <Shortcuts />

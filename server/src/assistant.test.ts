@@ -186,14 +186,14 @@ describe('opt-in hosted assistant', () => {
   })
 })
 
-describe('optional public Luna drawing', () => {
+describe('optional public drawing', () => {
   const route = '/assistant/draw'
   const drawing = { message: 'Draw an order service', approved: true, proof: 'human' }
   const options = (daily = 100, perAddress = 100, global = 200) => ({
-    ...config, ASSISTANT_POLICY: JSON.stringify({ daily: global, drawing: { daily, perAddress } }),
+    ...config, ASSISTANT_DRAWING_MODEL: 'drawing-model', ASSISTANT_POLICY: JSON.stringify({ daily: global, drawing: { daily, perAddress } }),
   })
 
-  it.each([config, options(101), options(0), options(10, 0), { ...options(), ASSISTANT_OPENAI_KEY: '' }])('requires a separate valid policy %#', async settings => {
+  it.each([config, options(101), { ...options(), ASSISTANT_DRAWING_MODEL: '' }, options(0), options(10, 0), { ...options(), ASSISTANT_OPENAI_KEY: '' }])('requires a separate valid policy %#', async settings => {
     const { call, fetch } = setup(settings, route)
     expect((await (await call()).json()).providers).toEqual([])
     expect((await call(drawing)).status).toBe(403)
@@ -208,7 +208,7 @@ describe('optional public Luna drawing', () => {
 
   it('requires a dedicated proof and a validated drawing before inference', async () => {
     const { call, fetch } = setup(options(), route)
-    expect((await (await call()).json()).turnstile).toBe('site')
+    expect(await (await call()).json()).toEqual({ mode: 'temporary', turnstile: 'site', providers: [{ id: 'openai' }] })
     for (const bad of [{ approved: false }, { message: '' }, { message: 'x'.repeat(2001) },
       { previous: {} }, { model: 'another' }, { context: 'private' }, { provider: 'anthropic' }, { question: 'custom' }]) {
       expect((await call({ ...drawing, ...bad })).status).toBe(400)
@@ -221,7 +221,7 @@ describe('optional public Luna drawing', () => {
     expect(await (await call(drawing)).json()).toEqual({ answer: 'Answer' })
     const body = JSON.parse(String(fetch.mock.calls.at(-1)![1]?.body))
     expect(body.store).toBe(false)
-    expect(body.model).toBe('gpt-6-luna')
+    expect(body.model).toBe('drawing-model')
     expect(JSON.parse(body.messages[1].content)).toEqual({ question: drawing.message, context: '' })
     expect(body.messages[0].content).toContain('Preserve unchanged IDs')
     expect(body.messages[1].content).not.toContain('human')

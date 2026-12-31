@@ -18,5 +18,3 @@ export function assistantPrompt(intent: AssistantIntent, mode: 'embedded' | 'ext
     'Use known IDs, no self links. Interactions: call, sends, takes, reads, writes, read-write, stream, uses, depends, implements, unspecified. ' + messageFlow +
     ' Keep title and names under 80 characters, proposal under 400 and up to five questions under 180 each. Optionally include up to three checks, each with blockType, question and why for a specific risk. Do not include URLs or extra fields.'
 }
-
-export const lunaModel = 'gpt-6-luna'

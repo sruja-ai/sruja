@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto'
 import { isIP } from 'node:net'
-import { assistantMessage, assistantPrompt, lunaModel, type AssistantIntent } from '../../src/io/assistantPrompt.ts'
+import { assistantMessage, assistantPrompt, type AssistantIntent } from '../../src/io/assistantPrompt.ts'
 import { validDraft } from '../../src/io/hostedDraft.ts'
 import { counted, DAY, proves, readToLimit, reply, signedIn } from './http.ts'
 import { jsonOf } from './mcp/oauth.ts'
@@ -22,7 +22,7 @@ function policy(config: NodeJS.ProcessEnv): Policy | undefined {
   try {
     const { daily, temporary, drawing, workspaces = {} } = JSON.parse(config.ASSISTANT_POLICY)
     if (!positive(daily) || !workspaces || typeof workspaces !== 'object' || Array.isArray(workspaces)) return
-    function budget(raw: unknown, fixedModel?: string): Budget {
+    function budget(raw: unknown, modelSetting?: string): Budget {
       const { providers, daily, perAddress } = raw as Record<string, unknown>
       if (!Array.isArray(providers) || !providers.length || new Set(providers).size !== providers.length
         || !positive(daily) || !positive(perAddress)) throw new Error('Invalid assistant budget')
@@ -30,7 +30,7 @@ function policy(config: NodeJS.ProcessEnv): Policy | undefined {
         if (id !== 'anthropic' && id !== 'openai') throw new Error('Unknown provider')
         const prefix = 'ASSISTANT_' + id.toUpperCase()
         const key = config[prefix + '_KEY']
-        const model = fixedModel ?? config[prefix + '_MODEL']
+        const model = config[modelSetting ?? prefix + '_MODEL']
         if (!key?.trim() || !model || !/^[a-zA-Z0-9._:-]{1,128}$/.test(model)) throw new Error('Missing provider configuration')
         return { id, key, model }
       }) }
@@ -43,7 +43,7 @@ function policy(config: NodeJS.ProcessEnv): Policy | undefined {
     let drawingBudget: Budget | undefined
     if (drawing !== undefined) {
       if (!drawing || Object.keys(drawing).some(k => k !== 'daily' && k !== 'perAddress')) return
-      drawingBudget = budget({ ...drawing, providers: ['openai'] }, lunaModel)
+      drawingBudget = budget({ ...drawing, providers: ['openai'] }, 'ASSISTANT_DRAWING_MODEL')
       if (drawingBudget.daily > 100) return
     }
     return { daily, drawing: drawingBudget, temporary: temporary === undefined ? undefined : budget(temporary), workspaces: domains }
@@ -143,7 +143,7 @@ export function assistant(db: ShareDb, config: NodeJS.ProcessEnv): NonNullable<E
       } else if (!env.TURNSTILE_SITE_KEY || !env.TURNSTILE_SECRET_KEY) return disabled()
       if (!budget) return disabled()
       if (request.method === 'GET') return reply(200, allowed, {
-        mode, providers: budget.providers.map(({ id, model }) => ({ id, model })),
+        mode, providers: budget.providers.map(({ id, model }) => drawing ? { id } : { id, model }),
         ...(!workspace && { turnstile: env.TURNSTILE_SITE_KEY }),
       })
 

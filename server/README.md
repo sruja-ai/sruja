@@ -18,7 +18,7 @@ The share service offers no paid models by default. Its runtime service account 
 
 1. Configure the exact HTTPS editor origin in `APP_ORIGIN` and include it in `ALLOWED_ORIGINS`. Confirm the trusted client address, the Firestore TTL on `uploadCounts.expireAt`, and a secret `LIMIT_HASH_KEY`.
 2. For each enabled provider, bind `ASSISTANT_ANTHROPIC_KEY` or `ASSISTANT_OPENAI_KEY` and set the corresponding `ASSISTANT_ANTHROPIC_MODEL` or `ASSISTANT_OPENAI_MODEL` to its model ID. Requests cannot override the model or URL.
-3. Set `ASSISTANT_POLICY` to a JSON object like the one below. Omit `temporary` to disable general public questions and drafts. Omit `drawing` to disable the Luna drawing chat. Omit `workspaces` to disable organization-funded requests. Unsupported providers, missing provider credentials or invalid budgets disable the assistant.
+3. Set `ASSISTANT_POLICY` to a JSON object like the one below. Omit `temporary` to disable general public questions and drafts. Omit `drawing` to disable the drawing chat. Omit `workspaces` to disable organization-funded requests. Unsupported providers, missing provider credentials or invalid budgets disable the assistant.
 4. Test `GET /assistant` from the editor using the intended account. It returns the permitted model IDs, mode and, when needed, the public Turnstile site key. Remove `ASSISTANT_POLICY` and retire old service revisions to stop new paid calls.
 
 ```json
@@ -31,9 +31,9 @@ The share service offers no paid models by default. Its runtime service account 
 }
 ```
 
-### Drawing chat with GPT-6 Luna
+### Drawing chat
 
-The editor’s `?draw=1` page uses the existing share service. The optional `drawing` policy enables only the public drawing route. It requires the OpenAI secret binding above and both Turnstile keys. The server fixes the drawing model to `gpt-6-luna` independently of the general assistant’s model configuration. Confirm provider access, terms and spend controls before enabling it.
+The drawing chat docks beside the canvas in the editor. The `?draw=1` link opens that same panel. The chat uses the existing share service. The optional `drawing` policy enables only the public drawing route. It requires the OpenAI secret binding above and both Turnstile keys. Set `ASSISTANT_DRAWING_MODEL` on the server to select the drawing model independently of the general assistant. The drawing route stays disabled without this setting. Confirm provider access, terms and spend controls before enabling it.
 
 Example for drawing alone, with three requests per address per day. Preserve existing audiences and their overall limit if adding this to a shared deployment.
 

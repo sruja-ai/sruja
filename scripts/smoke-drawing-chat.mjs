@@ -1,0 +1,88 @@
+// VITE_SHARE_SERVICE=https://mock.invalid npm run dev -- --port 5370
+// No external service calls. Turnstile and both drawing responses are simulated.
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+
+const origin = 'http://localhost:5370'
+const draft = {
+  title: 'Payments', proposal: 'Store an order before charging.',
+  blocks: [{ id: 'api', name: 'Orders', type: 'service' }, { id: 'db', name: 'Postgres', type: 'database' }],
+  connections: [{ from: 'api', to: 'db', interaction: 'writes' }],
+  questions: ['How should we handle retries?'],
+}
+const revision = {
+  ...draft, title: 'Queued payments',
+  blocks: [...draft.blocks, { id: 'jobs', name: 'Payment queue', type: 'queue' }],
+  connections: [...draft.connections, { from: 'api', to: 'jobs', interaction: 'sends' }],
+}
+const browser = await chromium.launch()
+try {
+  for (const width of [1360, 390, 1024, 1600]) {
+    const page = await browser.newPage({ viewport: { width, height: 860 }, isMobile: width < 500, hasTouch: width < 500 })
+    page.setDefaultTimeout(10000)
+    const calls = []
+    const errors = []
+    page.on('pageerror', error => errors.push(error.message))
+    await page.route('**/*', async route => {
+      const request = route.request()
+      if (new URL(request.url()).origin === origin) return route.continue()
+      if (request.url() !== 'https://mock.invalid/assistant/draw') return route.abort()
+      const headers = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'Content-Type' }
+      if (request.method() === 'OPTIONS') return route.fulfill({ headers })
+      if (request.method() === 'GET') return route.fulfill({ headers, json: {
+        mode: 'temporary', providers: [{ id: 'openai' }], turnstile: 'site',
+      } })
+      calls.push(request.postDataJSON())
+      if (calls.length > 2) return route.fulfill({ headers, status: 429 })
+      return route.fulfill({ headers, json: { answer: JSON.stringify(calls.length === 1 ? draft : revision) } })
+    })
+    await page.addInitScript(() => {
+      window.turnstile = {
+        render(_, options) {
+          if (options.action === 'drawing') options.callback('test-proof')
+          return 'widget'
+        },
+        remove() {},
+      }
+    })
+    const panel = page.getByRole('dialog', { name: 'Drawing chat' })
+    const click = name => panel.getByRole('button', { name, exact: true }).click()
+    const heading = name => panel.getByRole('heading', { name, exact: true })
+    await page.goto(origin + '/?draw=1')
+    await panel.locator('#draw-message').waitFor()
+    if (width >= 900) {
+      const right = await panel.boundingBox()
+      const canvas = await page.locator('.app__canvas').boundingBox()
+      assert(canvas.width > 0 && canvas.x + canvas.width <= right.x + 1)
+    }
+    await click('Try a store prompt')
+    await click('Verify with Cloudflare')
+    assert.equal(calls.length, 0)
+    await click('Send message')
+    await heading('Payments').waitFor()
+    assert(!calls[0].previous)
+    await click('Minimize')
+    await page.click('#drawing-toggle')
+    await heading('Payments').waitFor()
+    await page.fill('#draw-message', 'Add a queue')
+    await click('Verify with Cloudflare')
+    await click('Send message')
+    await heading('Queued payments').waitFor()
+    assert.deepEqual(calls[1].previous.blocks, draft.blocks)
+    assert.deepEqual(calls[1].previous.questions, draft.questions)
+    await page.fill('#draw-message', 'Add a cache')
+    await click('Verify with Cloudflare')
+    await click('Send message')
+    await panel.getByRole('alert').waitFor()
+    assert(await heading('Queued payments').isVisible())
+    await click('Undo last turn')
+    await heading('Payments').waitFor()
+    await click('Open in Sruja')
+    await page.waitForFunction(() => JSON.parse(localStorage.sruja || 'null')?.diagrams.some(d => d.name === 'Payments'))
+    await panel.waitFor({ state: 'hidden' })
+    assert.deepEqual(errors, [])
+    await page.close()
+  }
+} finally {
+  await browser.close()
+}
