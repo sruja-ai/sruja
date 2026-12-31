@@ -151,7 +151,11 @@ export function SystemOverview({ tour }: { tour?: ReactNode } = {}) {
                 onClick={() => setTab(one.id)}
               >
                 {one.label}
-                {one.id === 'journeys' && (recorded ? words.journeys.length > 0 : traced.length > 0) && <span className="ovpage__tab-count">{recorded ? words.journeys.length : traced.length}</span>}
+                {one.id === 'journeys' && (recorded ? words.journeys.length > 0 : traced.length > 0) && (
+                  <span className="ovpage__tab-count" title={recorded ? `${words.journeys.length} recorded` : `${traced.length} traced, not recorded`}>
+                    {recorded ? words.journeys.length : traced.length}
+                  </span>
+                )}
                 {one.id === 'review' && review.total > 0 && <span className="ovpage__tab-count" title={questionWords(review.counts)}>{review.total}</span>}
               </button>
             ))}
@@ -267,7 +271,7 @@ function OverviewHome({
       <section className="overview__section overview__keyjourneys" aria-labelledby="overview-keyjourneys-heading">
         <h3 className="overview__subheading" id="overview-keyjourneys-heading">
           Key journeys
-          <span className="overview__context-from">{recorded ? (words.chosen ? 'as chosen' : 'first of the recordings, in drawing order') : 'none recorded'}</span>
+          <span className="overview__context-from">{recorded ? (words.chosen ? 'as chosen' : 'first of the recordings, in drawing order') : traced.length > 0 ? 'traced, none recorded' : 'none recorded'}</span>
         </h3>
         <OverviewKeyJourneys members={members} words={words} traced={traced} onSeeAll={onSeeJourneys} />
       </section>
