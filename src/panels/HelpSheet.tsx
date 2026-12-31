@@ -1,3 +1,4 @@
+import { ExternalLink } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { ComponentType } from 'react'
 import { OpensIcon } from '../canvas/icons.tsx'
@@ -5,6 +6,11 @@ import { LINE_MEANING } from '../model/legend.ts'
 import type { HelpGuidesProps } from './HelpGuides.tsx'
 import { SHORTCUTS, filterShortcuts } from './shortcuts.ts'
 import type { Shortcut } from './shortcuts.ts'
+
+const resources = [
+  { name: 'Documentation', href: 'https://github.com/sruja-ai/sruja#getting-started' },
+  { name: 'Source on GitHub', href: 'https://github.com/sruja-ai/sruja' },
+]
 
 /** Every shortcut and guide, with a box at the top to find one. */
 export function HelpSheet() {
@@ -23,7 +29,8 @@ export function HelpSheet() {
   }, [])
 
   // A guide may still match while they are on their way, so nothing is said to be missing yet.
-  const nothing = groups.length > 0 || isLoading ? null : (
+  const links = resources.filter(item => item.name.toLowerCase().includes(query.trim().toLowerCase()))
+  const nothing = groups.length > 0 || links.length > 0 || isLoading ? null : (
     <p className="popover__text" role="status">
       Nothing matches "{query.trim()}".
     </p>
@@ -41,6 +48,16 @@ export function HelpSheet() {
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
+
+      {links.length > 0 && (
+        <div className="help__resources">
+          {links.map(({ name, href }) => (
+            <a key={href} className="link-button" href={href} target="_blank" rel="noopener noreferrer">
+              {name} <ExternalLink size={12} aria-hidden="true" /><span className="visually-hidden">(opens in a new tab)</span>
+            </a>
+          ))}
+        </div>
+      )}
 
       {groups.map((group) => (
         <section key={group.title} aria-label={group.title}>
