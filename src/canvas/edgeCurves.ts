@@ -1,4 +1,5 @@
 import type { Point } from '../model/ops.ts'
+import type { Route } from './routing.ts'
 
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value))
 
@@ -101,4 +102,84 @@ export function closestTOnCubic(controls: readonly [Point, Point, Point, Point],
     }
   }
   return clamp(Math.round(bestT * 1000) / 1000, 0.05, 0.95)
+}
+
+/** The commands a route's path is written with, and how many numbers one of their coordinate sets takes. */
+const ARITY: Record<string, number> = { M: 2, L: 2, Q: 4, C: 6 }
+
+/** How many straight pieces a curved one is flattened into, so its length can be walked like a polyline's. */
+const PIECES = 16
+
+const PATH_TOKEN = /([A-Za-z])|(-?\d+(?:\.\d+)?)/g
+
+/** One command of a path: its letter, and the numbers of the coordinate set it is written with. */
+type PathCommand = { letter: string; numbers: number[] }
+
+/**
+ * Reads the commands of a path, each with its one coordinate set: the router writes every set
+ * behind its own letter, and no other letters, so anything else is a path that cannot be walked.
+ */
+function commandsOf(d: string): PathCommand[] {
+  const commands: PathCommand[] = []
+  let letter: string | null = null
+  let numbers: number[] = []
+  const seal = (): void => {
+    if (letter !== null && numbers.length === ARITY[letter]) commands.push({ letter, numbers })
+  }
+  for (const [, word, digits] of d.matchAll(PATH_TOKEN)) {
+    if (word !== undefined) {
+      if (!(word in ARITY)) throw new Error(`pointAlongRoute: unsupported command "${word}"`)
+      seal()
+      letter = word
+      numbers = []
+      continue
+    }
+    if (letter !== null) numbers.push(Number(digits))
+  }
+  seal()
+  return commands
+}
+
+/** The point this share of the way from `from` to `to`. */
+const between = (from: Point, to: Point, share: number): Point => ({ x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share })
+
+/** The corners and curves of a path as one chain of straight pieces: every curve flattened, so the whole can be walked like a polyline. */
+function flattened(d: string): Point[] {
+  const points: Point[] = []
+  let at: Point | null = null
+  const read = (numbers: readonly number[], index: number): Point => ({ x: numbers[index * 2]!, y: numbers[index * 2 + 1]! })
+  for (const { letter, numbers } of commandsOf(d)) {
+    if (letter === 'M' || letter === 'L') {
+      at = read(numbers, 0)
+      points.push(at)
+      continue
+    }
+    if (at === null) continue
+    const from = at
+    const to = read(numbers, letter === 'Q' ? 1 : 2)
+    for (let piece = 1; piece <= PIECES; piece++) {
+      const share = piece / PIECES
+      if (letter === 'Q') {
+        // A quadratic has no helper of its own: its point is the inside of the two lerp lines, de Casteljau's way.
+        const control = read(numbers, 0)
+        points.push(between(between(from, control, share), between(control, to, share), share))
+      } else {
+        points.push(pointAlongCubic([from, read(numbers, 0), read(numbers, 1), to], share))
+      }
+    }
+    at = to
+  }
+  return points
+}
+
+/**
+ * Returns the world point at normalized arc-length fraction `t` (0..1) along the way a connection is
+ * drawn, its round corners and curved lines included: read from the path itself, so the point is
+ * where a browser lays anything that travels it. Fewer than two corners has nowhere to go, and
+ * stands at `points[0]` as `pointAlongPolyline` does.
+ */
+export function pointAlongRoute(route: Pick<Route, 'd' | 'points'>, t: number): Point {
+  if (route.points.length < 2) return pointAlongPolyline(route.points, t)
+  const flat = flattened(route.d)
+  return pointAlongPolyline(flat.length === 0 ? route.points : flat, t)
 }
