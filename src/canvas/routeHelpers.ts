@@ -297,9 +297,11 @@ export function longestFirst(route: Route): [Point, Point][] {
  * arrives at. Where a block, another line or words already placed cover that place, the box steps
  * along the line, and then stands beside it. When `steppable`, and no place along the line is
  * clear, it steps just over or under a block it would stand on; where nothing is clear, the
- * middle of the line is as good as anywhere.
+ * middle of the line is as good as anywhere. The rects in `badges` — a block's count standing
+ * over its corner — are not stood under even in that last resort, where any place keeps the
+ * words clear of them.
  */
-export function placeBox(size: Size, route: Route, blocks: readonly Rect[], placed: readonly Rect[], lines: readonly Rect[], steppable: boolean): { box: Rect; clear: boolean } {
+export function placeBox(size: Size, route: Route, blocks: readonly Rect[], placed: readonly Rect[], lines: readonly Rect[], steppable: boolean, badges: readonly Rect[] = []): { box: Rect; clear: boolean } {
   const { w, h } = size
   const candidates = longestFirst(route).flatMap(([from, to]) => {
     const middle = onStretch(from, to, 1 / 2, w, h)
@@ -309,7 +311,11 @@ export function placeBox(size: Size, route: Route, blocks: readonly Rect[], plac
   const found = candidates.find(clear)
   if (found) return { box: found, clear: true }
   const middle = candidates[0]!
-  if (!steppable) return { box: middle, clear: false }
+  // Where nothing is clear, the words still keep off a badge where any place does: the count must not stand over them.
+  const unhidden = touching(middle, badges, WORDS.fromBlock)
+    ? candidates.find((box) => !touching(box, badges, WORDS.fromBlock) && !touching(box, placed, WORDS.fromBlock) && !touching(box, lines, 3))
+    : undefined
+  if (!steppable) return { box: unhidden ?? middle, clear: false }
   // Only a box that sits well inside a block — further in on both axes than the half of the
   // padding a word may go under a block where it still fits its stretch — steps aside.
   const deep = (block: Rect) =>
@@ -322,7 +328,7 @@ export function placeBox(size: Size, route: Route, blocks: readonly Rect[], plac
     { ...middle, y: block.y + block.h + step },
   ])
   const steppedClear = stepped.find(clear)
-  return { box: steppedClear ?? middle, clear: steppedClear !== undefined }
+  return { box: steppedClear ?? unhidden ?? middle, clear: steppedClear !== undefined }
 }
 
 /** A box of words with its middle at a given point of a straight piece of a line, kept clear of both ends of the piece: the arrow counts for more than a corner. */

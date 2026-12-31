@@ -6,6 +6,7 @@ import type { Rect } from '../model/groups.ts'
 import type { Layout, Model, ModelEdge, ModelNode } from '../model/types.ts'
 import { edge, node } from '../testing/fixtures.ts'
 import type { LineStyle } from '../model/types.ts'
+import { core } from '../packs/core/manifest.ts'
 
 /** A block 200 wide and 64 tall, with its top-left corner where given. */
 const shape = (id: string, x = 0, y = 0, w = 200, h = 64): Shape => ({ id, x, y, w, h })
@@ -569,6 +570,22 @@ describe('the badges a block carries over its corners', () => {
     }
     const [route] = routesOf(m, new Set(['a']), [], true).values()
     const { w, h } = reachInto(route!.label!, countZoneOf(shape('a', 100, 100, 160, 30)))
+    expect(Math.min(w, h)).toBeLessThanOrEqual(0)
+  })
+
+  // Where the words fold to fit a narrow gap but no clear place comes of it, they stand beside the
+  // line rather than under the count: the last-resort place keeps the corner's room too.
+  it('keeps folded words that find no clear place of their own off the count at the corner', () => {
+    const m: Model = {
+      version: 1,
+      nodes: [node('a', 'service'), node('b', 'service')],
+      edges: [{ ...edge('a', 'b', { call: 'sync', timeoutMs: 3000, retries: 0, circuitBreaker: true }, 'ab'), label: 'payment ledger' }],
+      layout: { a: { x: 100, y: 100, w: 200, h: 80 }, b: { x: 352, y: 44, w: 200, h: 80 } },
+      dismissed: [],
+      packs: [],
+    }
+    const [route] = routesOf(m, new Set(['a']), [core], true).values()
+    const { w, h } = reachInto(route!.label!, countZoneOf(shape('a', 100, 100, 200, 80)))
     expect(Math.min(w, h)).toBeLessThanOrEqual(0)
   })
 })

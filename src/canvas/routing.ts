@@ -155,6 +155,7 @@ export function routeLinks(shapes: readonly Shape[], links: readonly Link[]): Ma
     const level = (box: Rect) => box.x < right && box.x + box.w > left
     const others = lines.filter((line) => line.id !== link.id && level(line))
     const blocks = [...allBlocks, ...badgeCorners].filter(level)
+    const badges = badgeCorners.filter(level)
     const placed = allPlaced.filter(level)
     let at: { box: Rect; clear: boolean }
     let set: string[] = [link.label]
@@ -174,7 +175,7 @@ export function routeLinks(shapes: readonly Shape[], links: readonly Link[]): Ma
       // The words that do not fit the longest stretch are folded onto lines no wider than it (below);
       // only where they already fit can their box step over a block it would stand on, since folding
       // keeps the words on their line where the room is tight.
-      at = placeBox({ w: words + withBadge, h: WORDS.height + extraHeight }, route, blocks, placed, others, !(stretch > 0 && words + withBadge > stretch + WORDS.padding))
+      at = placeBox({ w: words + withBadge, h: WORDS.height + extraHeight }, route, blocks, placed, others, !(stretch > 0 && words + withBadge > stretch + WORDS.padding), badges)
       if (link.label && stretch > 0 && !at.clear && words + withBadge > stretch + WORDS.padding) {
         const fold = (room: number) => wrapWholeWords(link.label, WORDS.size, room, WORDS.mostLines)
         // As wide as leaves them as far from the blocks as words are kept where there is the room; and, where a word is then
@@ -184,7 +185,7 @@ export function routeLinks(shapes: readonly Shape[], links: readonly Link[]): Ma
         // The box that lines take up with the badge after them.
         const sized = (lines: readonly string[]): Size => ({ w: Math.max(assumptionWidth, Math.max(...lines.map((line) => textWidth(line, WORDS.size))) + WORDS.padding) + withBadge, h: lines.length * WORDS.height + extraHeight })
         if (near.whole) {
-          at = placeBox(sized(near.lines), route, blocks, placed, others, false)
+          at = placeBox(sized(near.lines), route, blocks, placed, others, false, badges)
           set = near.lines
         } else {
           // No whole word for the gap. Before any is left out, the words stand over the two blocks the line joins, above them
@@ -199,7 +200,7 @@ export function routeLinks(shapes: readonly Shape[], links: readonly Link[]): Ma
               whole = near.whole
             }
           } else {
-            at = placeBox(sized(near.lines), route, blocks, placed, others, false)
+            at = placeBox(sized(near.lines), route, blocks, placed, others, false, badges)
             set = near.lines
             whole = near.whole
           }
