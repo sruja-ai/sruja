@@ -84,14 +84,17 @@ function Conversation({ user: initialUser, writer }: { user: SignedIn | null; wr
   const [undone, setUndone] = useState(restored.undone)
   const [saved, setSaved] = useState(true)
   useLayoutEffect(() => {
+    const release = writer.track()
     const flush = () => { writer.flush() }
     window.addEventListener('pagehide', flush)
     return () => {
       window.removeEventListener('pagehide', flush)
       flush()
+      release()
     }
   }, [writer])
   useLayoutEffect(() => {
+    if (writer.isEnded()) return
     writer.stage({ message, turns, undone })
     const timer = window.setTimeout(() => {
       const result = writer.flush()
@@ -170,7 +173,7 @@ function Conversation({ user: initialUser, writer }: { user: SignedIn | null; wr
     setPending(true)
     try {
       const draft = await draw({ message, previous, proof: proof ?? undefined }, controller.signal, user)
-      if (controller.signal.aborted) return
+      if (controller.signal.aborted || writer.isEnded()) return
       setUndone([])
       setTurns([...turns.slice(-5), { message, draft }])
       setMessage('')
@@ -271,7 +274,7 @@ function Conversation({ user: initialUser, writer }: { user: SignedIn | null; wr
             </div>
           </>}
         </div>
-        {site && <small id="draw-privacy">An external AI service receives your message{previous ? ' and draft' : ''}. Leave out secrets and personal data.</small>}
+        {site && <small id="draw-privacy">Sruja sends your message{previous ? ' and current draft' : ''} via its share service to OpenAI Responses. Leave out secrets and personal data. <a href={`${import.meta.env.BASE_URL}privacy.html#drawing-chat`} target="_blank" rel="noreferrer">Privacy details</a></small>}
     </section>
   </div>
 }

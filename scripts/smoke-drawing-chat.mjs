@@ -78,7 +78,10 @@ try {
     await click('Verify you’re human')
     assert(await panel.getByRole('button', { name: 'Send message' }).isDisabled())
     await click('Cancel')
-    assert.doesNotMatch(await panel.innerText(), /openai|cloudflare|gpt/i)
+    const privacyText = await panel.locator('#draw-privacy').innerText()
+    assert.match(privacyText, /OpenAI Responses/)
+    assert.match(await panel.locator('#draw-privacy a').getAttribute('href') ?? '', /privacy\.html#drawing-chat$/)
+    assert.doesNotMatch(privacyText, /cloudflare|gpt/i)
     await click('Preview a sample')
     await heading('Order receipts').waitFor()
     const path = panel.locator('.draft-frame')
@@ -160,6 +163,8 @@ try {
     page.setDefaultTimeout(9000)
     const posts = []
     const unexpected = []
+    let expectGuest = false
+    const leakedAuthAfterSignOut = []
     await page.route('**/*', async route => {
       const request = route.request()
       const url = new URL(request.url())
@@ -168,7 +173,12 @@ try {
       if (url.href !== 'https://mock.invalid/assistant/draw') return route.abort()
       const headers = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'Content-Type, Authorization' }
       if (request.method() === 'OPTIONS') return route.fulfill({ headers })
-      if (request.headers().authorization !== 'Bearer test-session') unexpected.push('identity')
+      const authHeader = request.headers().authorization
+      if (expectGuest) {
+        if (authHeader) leakedAuthAfterSignOut.push(authHeader)
+        return route.fulfill({ headers, json: { mode: 'temporary', enabled: true, turnstile: 'site' } })
+      }
+      if (authHeader !== 'Bearer test-session') unexpected.push('identity')
       if (request.method() === 'GET') return route.fulfill({ headers, json: { mode: 'signed-in', enabled: true, limit: 100 } })
       posts.push(request.postDataJSON())
       return route.fulfill({ headers, json: { answer: JSON.stringify(draft) } })
@@ -177,16 +187,31 @@ try {
       const response = await route.fetch()
       const body = await response.text() + `
         const testMember = {uid:"user",email:null,hd:"sruja.ai"}
+        const otherMember = {uid:"bob",email:null,hd:"sruja.ai"}
         let current = sessionStorage.delayLogin ? null : testMember
         const listeners = new Set()
+        const broadcast = () => {
+          who = current
+          for (const hear of listeners) hear(current)
+          for (const hear of heard) hear(current)
+        }
         window.finishLogin = () => {
           current = testMember
           delete sessionStorage.delayLogin
-          for (const hear of listeners) hear(current)
+          broadcast()
         }
+        window.mockAuthEvent = next => {
+          current = next
+          broadcast()
+        }
+        window.failNextSignOut = false
         api = {available:true, current:()=>current, whenChanged:hear=>{
           listeners.add(hear)
           return ()=>listeners.delete(hear)
+        }, signOut: async () => {
+          if (window.failNextSignOut) { window.failNextSignOut = false; throw new Error('sign-out failed') }
+          current = null
+          broadcast()
         }, idToken:async()=>"test-session"}
       `
       await route.fulfill({ response, body })
@@ -245,6 +270,79 @@ try {
     await panel.getByText('Up to 100 messages a day').waitFor()
     assert.equal(await panel.getByRole('textbox').inputValue(), '')
     assert.equal(await panel.getByRole('heading', { name: 'Payments' }).count(), 0)
+
+    // Verify clearing across diagrams on sign-out and cross-tab account switch (preserving guest, other accounts, diagrams and unrelated storage).
+    await page.evaluate(() => {
+      const sampleDraft = { title: 'Payments', proposal: 'Store first', blocks: [{ id: 'a', name: 'A', type: 'service' }, { id: 'b', name: 'B', type: 'database' }], connections: [{ from: 'a', to: 'b', interaction: 'writes' }] }
+      const entry = message => JSON.stringify({ message, turns: [{ message: 'Brief', draft: sampleDraft }], undone: [{ message: 'Undone', draft: sampleDraft }] })
+      sessionStorage.setItem('sruja.drawing.v1.' + JSON.stringify(['d1', 'user sruja.ai']), entry('Alice d1'))
+      sessionStorage.setItem('sruja.drawing.v1.' + JSON.stringify(['d2', 'user sruja.ai']), entry('Alice d2'))
+      sessionStorage.setItem('sruja.drawing.v1.' + JSON.stringify(['d1', 'bob sruja.ai']), entry('Bob d1'))
+      sessionStorage.setItem('sruja.drawing.v1.' + JSON.stringify(['d1', null]), entry('Guest d1'))
+      sessionStorage.setItem('unrelated-chat-test', 'keep')
+    })
+    const diagramBefore = await page.evaluate(() => localStorage.getItem('sruja'))
+    // Failed sign-out must NOT clear Alice's chats.
+    await page.evaluate(async () => {
+      window.failNextSignOut = true
+      const { firebaseAuth } = await import('/src/io/firebaseAuth.ts')
+      await firebaseAuth().signOut().catch(() => {})
+    })
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('sruja.drawing.v1.' + JSON.stringify(['d1', 'user sruja.ai'])) !== null), true)
+
+    // Pending debounced write while minimized must NOT restore cleared data after cross-tab sign-out.
+    await panel.getByRole('textbox').fill('Pending unsent Alice text')
+    await panel.getByRole('button', { name: 'Minimize' }).click()
+    expectGuest = true
+    await page.evaluate(() => window.mockAuthEvent(null))
+    await page.waitForTimeout(250)
+    const afterSignOut = await page.evaluate(() => ({
+      aliceKeys: Object.keys(sessionStorage).filter(k => k.startsWith('sruja.drawing.v1.') && k.includes('user sruja.ai')),
+      bobKept: sessionStorage.getItem('sruja.drawing.v1.' + JSON.stringify(['d1', 'bob sruja.ai'])) !== null,
+      guestKept: sessionStorage.getItem('sruja.drawing.v1.' + JSON.stringify(['d1', null])) !== null,
+      unrelatedKept: sessionStorage.getItem('unrelated-chat-test'),
+      diagramKept: localStorage.getItem('sruja'),
+    }))
+    assert.deepEqual(afterSignOut.aliceKeys, [])
+    assert.equal(afterSignOut.bobKept, true)
+    assert.equal(afterSignOut.guestKept, true)
+    assert.equal(afterSignOut.unrelatedKept, 'keep')
+    assert.equal(afterSignOut.diagramKept, diagramBefore)
+    assert.deepEqual(leakedAuthAfterSignOut, [])
+
+    // Account switch while panel is closed must clear departing signed-in account across all diagrams.
+    await page.click('#drawing-toggle')
+    await panel.getByRole('button', { name: 'End chat' }).click()
+    await panel.waitFor({ state: 'hidden' })
+    assert.equal(await panel.count(), 0)
+    expectGuest = false
+    await page.evaluate(() => {
+      window.mockAuthEvent({ uid: 'user', email: null, hd: 'sruja.ai' })
+      sessionStorage.setItem('sruja.drawing.v1.' + JSON.stringify(['closed1', 'user sruja.ai']), JSON.stringify({ message: 'Closed 1', turns: [], undone: [] }))
+      sessionStorage.setItem('sruja.drawing.v1.' + JSON.stringify(['closed2', 'user sruja.ai']), JSON.stringify({ message: 'Closed 2', turns: [], undone: [] }))
+    })
+    await page.evaluate(() => window.mockAuthEvent({ uid: 'bob', email: null, hd: 'sruja.ai' }))
+    const afterSwitch = await page.evaluate(() => ({
+      aliceKeys: Object.keys(sessionStorage).filter(k => k.startsWith('sruja.drawing.v1.') && k.includes('user sruja.ai')),
+      bobKept: sessionStorage.getItem('sruja.drawing.v1.' + JSON.stringify(['d1', 'bob sruja.ai'])) !== null,
+      guestKept: sessionStorage.getItem('sruja.drawing.v1.' + JSON.stringify(['d1', null])) !== null,
+    }))
+    assert.deepEqual(afterSwitch.aliceKeys, [])
+    assert.equal(afterSwitch.bobKept, true)
+    assert.equal(afterSwitch.guestKept, true)
+
+    // Blocked storage removal while panel is closed must still toast immediately via the root listener.
+    expectGuest = true
+    await page.evaluate(() => {
+      sessionStorage.setItem('sruja.drawing.v1.' + JSON.stringify(['blocked', 'bob sruja.ai']), JSON.stringify({ message: 'Blocked', turns: [], undone: [] }))
+      const origRemove = sessionStorage.removeItem.bind(sessionStorage)
+      window.__origRemove = origRemove
+      sessionStorage.removeItem = () => { throw new Error('blocked') }
+      window.mockAuthEvent(null)
+    })
+    await page.getByText('Could not clear chat storage. Close this tab to finish.').waitFor()
+    assert.equal(await panel.count(), 0)
+
     assert.deepEqual(unexpected, [])
     await page.close()
   }
