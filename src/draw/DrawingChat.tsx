@@ -1,4 +1,4 @@
-import { ArrowRight, ArrowUp, ListOrdered, Mail, MessageSquare, Minus, ShoppingBag } from 'lucide-react'
+import { ArrowRight, ArrowUp, ListOrdered, Mail, Minus, ShoppingBag, ShieldCheck, Undo2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { HostedDraft } from '../io/hostedDraft.ts'
 import { useUi } from '../state/ui.ts'
@@ -49,7 +49,7 @@ export function DrawingChat({ visible }: { visible: boolean }) {
       event.stopPropagation()
       if (event.key === 'Escape') { event.preventDefault(); leave(false) }
     }}>
-    <header><MessageSquare size={16} aria-hidden="true" /><strong tabIndex={-1}>Sruja chat</strong>
+    <header><img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width="24" height="24" /><strong tabIndex={-1}>Sruja chat</strong>
       <button type="button" className="drawing-link" aria-label="Minimize" title="Minimize" onClick={() => leave(false)}><Minus size={18} /></button>
       <button type="button" className="drawing-link" onClick={() => leave(true)}>End chat</button>
     </header>
@@ -153,32 +153,34 @@ function Conversation({ user: initialUser }: { user: SignedIn | null }) {
   return <div className="drawing-body">
     <div className="drawing-history">
       {!previous && !sample && <div className="drawing-welcome">
+        <div className="drawing-path" aria-hidden="true">
+          <span><ShoppingBag size={18} />Orders</span><ArrowRight size={16} />
+          <span><ListOrdered size={18} />Queue</span><ArrowRight size={16} />
+          <span><Mail size={18} />Worker</span>
+        </div>
         <h2>What are you building?</h2>
-        <p>{site === null ? 'Explore how an order becomes an email receipt and where retries can go wrong.' : 'Describe your product or workflow. Get an editable diagram and a risk to check in one reply.'}</p>
-        <button type="button" className="drawing-example" disabled={pending} onClick={() => setSample(true)}>
-          <span aria-hidden="true">
-            <span><ShoppingBag size={18} />Orders</span><ArrowRight size={16} />
-            <span><ListOrdered size={18} />Queue</span><ArrowRight size={16} />
-            <span><Mail size={18} />Worker</span>
-          </span>
-          Preview a sample
-        </button>
-        {site && !message && <button type="button" className="drawing-link" onClick={() => {
-          setMessage('We run an online store. Draw how an order goes through checkout and payment.')
-          field.current?.focus()
-        }}>Try a store prompt</button>}
+        <p>{site === null ? 'Explore how an order becomes an email receipt and where retries can go wrong.' : 'Describe your system to get an editable diagram and a risk to check.'}</p>
+        <div className="drawing-starters">
+          <button type="button" className="drawing-link" disabled={pending} onClick={() => setSample(true)}>Preview a sample</button>
+          {site && !message && <button type="button" className="drawing-link" onClick={() => {
+            setMessage('We run an online store. Draw how an order goes through checkout and payment.')
+            field.current?.focus()
+          }}>Try a store prompt</button>}
+        </div>
       </div>}
       {turns.length > 1 && <details><summary>Earlier turns ({turns.length - 1})</summary>
           {turns.slice(0, -1).map(({ message, draft }, i) => <div key={i}><p className="drawing-message">{message}</p><p>{draft.proposal}</p></div>)}
         </details>}
       {previous && <>
           <p className="drawing-message">{turns.at(-1)!.message}</p>
-          <button type="button" className="drawing-link" disabled={pending} onClick={() => revise(turns.slice(0, -1))}>Undo last turn</button>
+          <button type="button" className="drawing-link" disabled={pending} onClick={() => revise(turns.slice(0, -1))}><Undo2 size={14} />Undo last turn</button>
           {turns.length > 1 && <button type="button" className="drawing-link" disabled={pending} onClick={() => { setMessage(''); revise([]) }}>Start over</button>}
         </>}
       {(previous || sample) && <div className="drawing-preview mcp-page" tabIndex={-1} ref={preview}>
-        {!previous && <button className="drawing-link" disabled={pending} onClick={() => setSample(false)}>Hide sample</button>}
-        {!previous && site && <button className="button" disabled={pending} onClick={() => revise([{ message: 'Start with the receipts sample.', draft: example }])}>Use this sample</button>}
+        {!previous && <div className="drawing-sample-actions">
+          <button className="drawing-link" disabled={pending} onClick={() => setSample(false)}>Hide sample</button>
+          {site && <button className="button" disabled={pending} onClick={() => revise([{ message: 'Start with the receipts sample.', draft: example }])}>Use this sample</button>}
+        </div>}
         <Preview inChat key={JSON.stringify(previous ?? example)} draft={previous ?? example} open={draft => {
           if (active.current) stop()
           void useDiagrams.getState().importModel(draft.model, draft.title, () => useDiagrams.getState().id !== id)
@@ -187,37 +189,45 @@ function Conversation({ user: initialUser }: { user: SignedIn | null }) {
       </div>}
     </div>
     <section className="drawing-compose">
-        {site === undefined && <p role="status">Checking assistant availability…</p>}
+        {site && previous && <details><summary>Review draft before sending</summary><pre>{JSON.stringify(drawingContext(previous), null, 2)}</pre></details>}
         <div className="drawing-input">
           <textarea ref={field} id="draw-message" aria-label={previous ? 'What would you change?' : 'What should we draw?'}
             autoComplete="off" maxLength={2000} rows={2} disabled={pending}
             value={message} onChange={event => setMessage(event.target.value)}
-            placeholder={previous ? 'What would you change?' : 'We help clinics book appointments. Draw the booking flow.'} />
-          {site === null ? <>
+            aria-describedby={site ? 'draw-privacy' : undefined}
+            onKeyDown={event => {
+              if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.nativeEvent.isComposing) {
+                event.preventDefault()
+                void submit()
+              }
+            }}
+            placeholder={previous ? 'What would you change?' : 'Describe your product or workflow…'} />
+          {site === undefined ? <small role="status">Connecting to chat…</small> : site === null ? <>
             <div className="drawing-send">
               <small role="status">{error || 'Chat offline · Nothing is sent'}</small>
               <button className="button" aria-label="Send message" disabled><ArrowUp size={18} /></button>
             </div>
-          </> : site && <>
-            <small>Sending shares your message{previous ? ' and this draft' : ''} with an external AI service. Omit secrets and personal data.</small>
-            {previous && <details><summary>Review draft before sending</summary><pre>{JSON.stringify(drawingContext(previous), null, 2)}</pre></details>}
+          </> : <>
             <div ref={actions} className="drawing-actions">
-              {pending ? <><p role="status">Drawing your proposal…</p><button className="button" onClick={stop}>Stop</button></>
+              {pending ? <div className="drawing-send"><small role="status">Drawing your diagram…</small><button className="button" onClick={stop}>Stop</button></div>
               : 'limit' in site ? <div className="drawing-send">
                 <small>Up to {site.limit} messages a day</small>
-                <button className="button button--primary" disabled={!message.trim()} onClick={() => void submit()}>Send message</button>
+                <button className="button button--primary" disabled={!message.trim()} aria-keyshortcuts="Meta+Enter Control+Enter" title="Send message (⌘ or Ctrl + Enter)" onClick={() => void submit()}>Send message <ArrowUp size={16} /></button>
               </div> : verify ? <>
                 <PersonCheck site={site.turnstile} action="drawing" onProof={setProof} askAgain={0} />
-                <button className="button button--primary" disabled={!proof || !message.trim()} onClick={() => void submit()}>Send message</button>
-                {' '}<button className="button" onClick={resetProof}>Cancel</button>
+                <div className="drawing-send">
+                  <button className="drawing-link" onClick={resetProof}>Cancel</button>
+                  <button className="button button--primary" disabled={!proof || !message.trim()} onClick={() => void submit()}>Send message</button>
+                </div>
               </> : <div className="drawing-send">
-                <small>Up to 20 per IP · 100 total daily</small>
-                <button className="button button--primary" onClick={() => setVerify(true)}>Verify you’re human</button>
+                <small>20 per IP · 100 total daily</small>
+                <button className="button button--primary" onClick={() => setVerify(true)}><ShieldCheck size={16} />Verify you’re human</button>
               </div>}
               {error && <p role="alert">{error} Your diagram is unchanged.</p>}
             </div>
           </>}
         </div>
+        {site && <small id="draw-privacy">An external AI service receives your message{previous ? ' and draft' : ''}. Leave out secrets and personal data.</small>}
     </section>
   </div>
 }

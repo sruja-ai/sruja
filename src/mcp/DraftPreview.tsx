@@ -46,6 +46,17 @@ export function Preview({ draft, open, canKeep, inChat }: { inChat?: boolean; dr
   if ('teamContext' in draft && draft.teamContext === true) model.teamContext = true
   const [zoom, setZoom] = useState(false)
   const drawing = { ...model, nodes: model.nodes.filter(node => node.id !== 'note:proposal') }
+  // A single chain fits a narrow conversation vertically. Keep the editor and
+  // downloaded layout intact, and preserve the original spacing for branches.
+  const vertical = inChat && new Set(drawing.nodes.map(n => model.layout[n.id]!.y)).size === 1
+  if (vertical) {
+    drawing.layout = { ...model.layout }
+    const ordered = [...drawing.nodes].sort((a, b) => model.layout[a.id]!.x - model.layout[b.id]!.x)
+    ordered.forEach(({ id }, index) => {
+      const box = model.layout[id]!
+      drawing.layout[id] = { ...box, x: 0, y: index * (box.h + 72) }
+    })
+  }
   const svg = svgOf(drawing, [core], { look: 'light', scale: 1, statedOnly: true }, coloursOf('light'))
   const openButton = <button type="button" className="button button--primary" onClick={async () => {
     if (!canKeep || await canKeep()) open({ title: draft.title, model, view: draftView })
@@ -62,10 +73,10 @@ export function Preview({ draft, open, canKeep, inChat }: { inChat?: boolean; dr
   return <section>
     <h2>{draft.title}</h2>
     <p>{draft.proposal}</p>
-    {inChat && <small>Opens a new system in this browser. Your current system stays unchanged.</small>}
+    {inChat && <small>Opens a new system without changing your current one.</small>}
     {inChat && openButton}{' '}
     <button type="button" className="button" onClick={() => setZoom(!zoom)}>{zoom ? 'Fit diagram' : 'Zoom in'}</button>
-    <div className="draft-frame" tabIndex={0} role="region" aria-label="Architecture diagram">
+    <div className="draft-frame" data-path={vertical ? drawing.nodes.length : undefined} tabIndex={0} role="region" aria-label="Architecture diagram">
       <img className={zoom ? 'draft-preview zoomed' : 'draft-preview'} alt={draft.blocks.map(b => b.name).join(', ')} src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)} />
     </div>
     {!!draft.questions?.length && <ul>{draft.questions.map((q, i) => <li key={i}>{q}</li>)}</ul>}

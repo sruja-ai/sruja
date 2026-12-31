@@ -25,72 +25,83 @@ dialog.drawing-chat {
   overflow-wrap: anywhere;
 
   &[open] { display: flex; flex-direction: column; }
-  header { display: flex; align-items: center; gap: 8px; padding: 8px 12px 8px 18px; border-bottom: 1px solid var(--line); }
-  header strong { outline: none; flex: 1; font-size: 14px; }
+  header { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px 8px 18px; border-bottom: 1px solid var(--line); }
+  header strong { outline: none; flex: 1; font-size: var(--text-xl); letter-spacing: -.02em; }
   .drawing-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
   .drawing-history, .drawing-compose { overflow-y: auto; overscroll-behavior: contain; padding: 16px; }
   .drawing-history { flex: 1; }
   .drawing-history:has(.drawing-welcome) { display: flex; }
-  .drawing-welcome { width: 100%; max-width: 320px; margin: auto; text-align: center; }
+  .drawing-welcome { width: 100%; max-width: 330px; margin: auto; text-align: center; }
   .drawing-welcome p { color: var(--ink-700); text-wrap: balance; }
-  .drawing-example {
-    display: grid;
-    gap: 12px;
-    justify-items: center;
-    width: 100%;
-    padding: 14px 0 10px;
-    border: 0;
-    border-radius: 12px;
-    color: var(--accent-strong);
-    background: transparent;
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
+  .drawing-path {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: var(--space-6);
+    color: var(--ink-500);
+    margin-bottom: var(--space-24);
   }
-  .drawing-example:hover { background: var(--canvas); }
-  .drawing-example > span { display: flex; gap: 6px; align-items: center; color: var(--ink-500); }
-  .drawing-example span span {
+  .drawing-path span {
     display: grid;
     justify-items: center;
-    gap: 5px;
-    padding: 10px 0;
-    width: 68px;
+    gap: var(--space-6);
+    padding: var(--space-10) 0;
+    width: 70px;
     border: 1px solid var(--line);
-    border-radius: 10px;
-    box-shadow: var(--shadow-s);
-    background: var(--panel);
-    color: var(--ink-900);
-    font-size: 12px;
+    border-radius: var(--radius-m);
+    color: var(--ink-700);
+    font-size: var(--text-s);
+    font-weight: var(--weight-medium);
   }
-  .drawing-example span span svg { color: var(--accent-strong); }
-  .drawing-example:hover span span { border-color: var(--accent); }
+  .drawing-path span svg { color: var(--accent-strong); }
+  .drawing-path span:nth-of-type(2) {
+    border-color: transparent;
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+  }
+  .drawing-starters {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-top: var(--space-16);
+    gap: var(--space-4);
+  }
+  .drawing-starters .drawing-link { font-weight: var(--weight-medium); }
+  .drawing-starters .drawing-link:first-child { color: var(--accent-strong); background: var(--accent-soft); }
+  .drawing-starters .drawing-link:first-child:hover { background: var(--accent-ring); }
   .drawing-compose { max-height: 65%; padding: 10px 14px max(14px, env(safe-area-inset-bottom)); }
-  .drawing-message { padding: 10px 14px; margin-left: 10%; border-radius: 14px; background: var(--accent-soft); white-space: pre-wrap; }
-  h2 { font-size: 20px; margin: 0 0 8px; line-height: 1.2; }
+  .drawing-message { padding: 10px 14px; width: fit-content; max-width: 90%; margin-left: auto; border-radius: 14px 14px 4px 14px; background: var(--accent-soft); white-space: pre-wrap; }
+  h2 { font-size: var(--text-3xl); letter-spacing: -.025em; text-wrap: balance; margin: 0 0 8px; line-height: 1.2; }
   p { margin: 10px 0; }
   .drawing-preview { padding: 0; height: auto; overflow: visible; font-size: inherit; }
   .drawing-preview:focus { outline: none; }
 
   .drawing-link {
-    padding: 0 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-6);
+    border-radius: var(--radius-s);
+    padding: 0 10px;
     min-height: 34px;
     border: none;
     background: transparent;
     color: var(--ink-700);
     font: inherit;
+    font-size: var(--text-m);
     cursor: pointer;
   }
-  .drawing-link:hover { color: var(--accent-strong); text-decoration: underline; }
+  .drawing-link:hover { color: var(--ink-900); background: var(--canvas); }
   .drawing-link:disabled { opacity: .55; cursor: default; }
-  header .drawing-link { font-size: 13px; }
+  header .drawing-link { min-width: 34px; padding-inline: var(--space-6); }
   .drawing-history > .drawing-link { color: var(--accent-strong); }
   .drawing-input {
     padding: 10px 12px;
     border: 1px solid var(--line-strong);
     border-radius: 14px;
-    box-shadow: var(--shadow-s);
+    background: var(--raised);
   }
-  .drawing-input:has(textarea:focus) { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .drawing-input:has(textarea:focus) { border-color: var(--accent); outline: 2px solid var(--accent-soft); }
   textarea {
     display: block;
     padding: 2px;
@@ -99,7 +110,9 @@ dialog.drawing-chat {
     color: inherit;
     width: 100%;
     resize: none;
-    font-size: 16px;
+    font-size: var(--text-xl);
+    caret-color: var(--accent-strong);
+    line-height: 1.5;
     field-sizing: content;
     min-height: 3em;
     max-height: 8em;
@@ -107,18 +120,42 @@ dialog.drawing-chat {
   textarea:focus { outline: none; }
   textarea::placeholder { color: var(--ink-500); }
   .drawing-send { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .drawing-send .button { flex-shrink: 0; padding-inline: 8px; }
-  .drawing-send small { margin: 0; text-wrap: balance; }
-  header .drawing-link { display: inline-flex; align-items: center; }
-  .button { white-space: normal; }
-  small { display: block; color: var(--ink-700); margin-block: 8px; }
-  details { margin-block: 8px; }
+  .drawing-send small { margin: 0; text-wrap: balance; line-height: 1.35; }
+
+  .button { white-space: normal; min-height: var(--space-36); }
+  .button--primary { background: var(--accent-strong); border-color: var(--accent-strong); }
+  .button--primary:enabled:hover {
+    background: color-mix(in srgb, var(--accent-strong) 90%, var(--ink-900));
+  }
+  .drawing-send .button { flex-shrink: 0; gap: var(--space-6); padding-inline: var(--space-10); }
+  .drawing-actions { margin-top: var(--space-8); }
+  .drawing-actions [role="alert"] { color: var(--high); font-size: var(--text-m); }
+  .drawing-sample-actions { display: flex; align-items: center; justify-content: space-between; }
+  .drawing-preview { scroll-margin-top: var(--space-16); }
+  .drawing-preview section { border: 0; margin: 0; padding: 0; }
+  .drawing-preview h2 { margin-top: var(--space-16); }
+  .drawing-preview .draft-frame { border-radius: var(--radius-m); }
+  .drawing-preview .draft-frame:not(:has(.zoomed)) { max-height: none; }
+  .drawing-preview .draft-preview:not(.zoomed) { object-fit: contain; background: var(--canvas); }
+  .drawing-preview .draft-frame:is([data-path="1"], [data-path="2"]) .draft-preview:not(.zoomed) { max-height: 250px; }
+  .drawing-preview .draft-frame[data-path="3"] .draft-preview:not(.zoomed) { max-height: 330px; }
+  .drawing-preview ul { padding-inline-start: var(--space-20); }
+  .drawing-preview .draft-checks { border: none; padding: 0; }
+  .drawing-preview .draft-checks legend { padding: 0; }
+  .drawing-preview .draft-checks label { gap: var(--space-4); }
+  .drawing-preview .draft-checks small { margin: 0; }
+  #draw-privacy { text-align: center; text-wrap: pretty; margin: var(--space-10) 0 0; }
+  :is(button, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  small { font-size: var(--text-s); display: block; color: var(--ink-700); margin-block: 8px; }
+  details { margin-block: 8px; font-size: var(--text-m); }
   summary { cursor: pointer; color: var(--accent-strong); }
-  pre { white-space: pre-wrap; font-size: 12px; }
+  pre { max-height: 20dvh; overflow: auto; white-space: pre-wrap; font-size: 12px; }
   .share__check { overflow-x: auto; margin-bottom: 8px; }
   @media (width < 900px) {
     position: fixed;
     inset: 0;
+    header .drawing-link { min-width: 44px; }
+    textarea { font-size: var(--text-2xl); }
     .drawing-link, .button { min-height: 44px; }
   }
   @media (width < 900px) and (width >= 680px) and (height < 540px) {
@@ -127,12 +164,16 @@ dialog.drawing-chat {
   }
   @media (height < 640px) {
     .drawing-welcome p { margin: 4px 0; }
-    .drawing-example { padding-block: 4px; gap: 5px; }
-    .drawing-example span span { padding: 4px 0; }
+    .drawing-body:has(.share__check) .drawing-path { display: none; }
+    .drawing-path { margin-bottom: var(--space-12); }
+    .drawing-starters { margin-top: var(--space-8); }
+    .drawing-path span { padding: 4px 0; }
     .drawing-history { padding: 10px; }
   }
   @media (width < 360px) {
     header, .drawing-compose { padding: 8px; }
-    header .drawing-link { padding-inline: 4px; }
+    .drawing-send .button { padding-inline: var(--space-8); }
+    .drawing-send .button--primary svg { display: none; }
+    .drawing-starters .drawing-link { padding-inline: 6px; }
   }
 }
