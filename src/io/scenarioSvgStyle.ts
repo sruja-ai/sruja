@@ -11,11 +11,11 @@ import type { ExportColours } from './exports.ts'
 export type Reset = { selector: string; property: string; resting: string }
 
 /**
- * The dark rules of an auto look: one for each colour the picture draws, in the classes and
- * attributes it is drawn with, so a dark-mode viewer reads the whole picture. They are plain
- * rules — an animated value still wins over them, so a travelled connection keeps its accent
- * stroke while the dot is on it. A note's tint is a block type's own colour, which does not
- * change with the theme, so only its words are swapped here.
+ * The dark rules of an auto look: one for each colour the picture and the file's own words draw,
+ * in the classes and attributes they are drawn with, so a dark-mode viewer reads the whole file.
+ * They are plain rules — an animated value still wins over them, so a travelled connection keeps
+ * its accent stroke while the dot is on it. A note's tint is a block type's own colour, which
+ * does not change with the theme, so only its words are swapped here.
  */
 function darkRules(colours: ExportColours, dark: ExportColours): string[] {
   const rules = [
@@ -28,10 +28,13 @@ function darkRules(colours: ExportColours, dark: ExportColours): string[] {
     `  .link-words[fill="${colours.linkWords}"] { fill: ${dark.linkWords}; }`,
     `  .link-words[fill="${colours.inkSoft}"] { fill: ${dark.inkSoft}; }`,
     `  .legend text { fill: ${dark.ink}; }`,
-    `  .legend-title { fill: ${dark.inkSoft}; }`,
+    `  .legend .legend-title { fill: ${dark.inkSoft}; }`,
     `  .legend-line path { stroke: ${dark.link}; }`,
     `  .opens circle { fill: ${dark.accentSoft}; stroke: ${dark.canvas}; }`,
     `  .opens path { stroke: ${dark.accent}; }`,
+    `  .anim-caption text[fill="${colours.ink}"] { fill: ${dark.ink}; }`,
+    `  .anim-caption text[fill="${colours.inkSoft}"] { fill: ${dark.inkSoft}; }`,
+    `  .anim-still text { fill: ${dark.inkSoft}; }`,
   ]
   for (const kind of GROUP_KINDS) {
     const light = colours.groups[kind]

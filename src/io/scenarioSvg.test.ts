@@ -342,9 +342,24 @@ describe('the looks', () => {
       expect(block).toContain(`[data-block] text[fill="${colours.groups[kind]}"] { fill: ${dark.groups[kind]}; }`)
     }
     expect(block).toContain(`.legend text { fill: ${dark.ink}; }`)
-    expect(block).toContain(`.legend-title { fill: ${dark.inkSoft}; }`)
+    // The title's soft ink must out-rank the rule for the key's words, so its selector carries the key's own class.
+    expect(block).toContain(`.legend .legend-title { fill: ${dark.inkSoft}; }`)
     expect(block).toContain(`.legend-line path { stroke: ${dark.link}; }`)
+    // The caption band and the still line are the emitter's own words, and they turn dark with the rest.
+    expect(block).toContain(`.anim-caption text[fill="${colours.ink}"] { fill: ${dark.ink}; }`)
+    expect(block).toContain(`.anim-caption text[fill="${colours.inkSoft}"] { fill: ${dark.inkSoft}; }`)
+    expect(block).toContain(`.anim-still text { fill: ${dark.inkSoft}; }`)
     expect(svg).not.toContain('@media (prefers-color-scheme: dark)')
+  })
+
+  it('bakes the dark colours of the band\u2019s words for a dark look', () => {
+    const baked = scenarioSvgOf(model, homeId, packs, flow, { ...options, look: 'dark' }, dark, null)
+    const group = baked.split('<g class="anim-caption">')[1]!
+    expect(group).toContain(`fill="${dark.inkSoft}"`)
+    expect(group).toContain(`fill="${dark.ink}"`)
+    expect(group).not.toContain(`fill="${colours.ink}"`)
+    const still = scenarioStillSvgOf(model, homeId, packs, flow, { look: 'dark', scale: 1 }, dark, null)
+    expect(still).toContain(`fill="${dark.inkSoft}"`)
   })
 })
 
