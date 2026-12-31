@@ -362,6 +362,25 @@ describe('what the sheet shows of a scenario before anything is saved', () => {
     expect(still.svg).not.toContain('<animate')
     expect(still.warnings).toEqual(moving.warnings)
   })
+
+  it('counts the kept steps a part of which plays in another diagram, not the parts themselves', () => {
+    // One step, and the parallel part it carries, both play in another diagram: two parts, one step.
+    const away: Flow = {
+      id: 'away',
+      name: 'One step away',
+      steps: [{
+        id: 'a1',
+        type: 'message',
+        edge: 'gateway->orders',
+        diagram: 'other',
+        caption: 'The order is taken elsewhere.',
+        parallel: [{ id: 'a2', type: 'note', diagram: 'other', caption: 'Their runbook follows along.' }],
+      }],
+    }
+    const { warnings } = scenarioPreviewOf(model, homeId, packs, away, { look: 'light', scale: 1 }, colours, null, false)
+    expect(warnings).toContain('1 step happens in another diagram and is shown as words.')
+    expect(warnings).not.toContain('2 steps happen in another diagram and are shown as words.')
+  })
 })
 
 describe('the reduced-motion block', () => {

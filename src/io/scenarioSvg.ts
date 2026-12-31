@@ -354,14 +354,16 @@ export function scenarioStillSvgOf(model: Model, homeId: string, packs: readonly
   + '\n'
 }
 
-/** What the timeline of the chosen scenario says worth telling, before anything is saved: the steps another diagram plays, and a scenario the minute of the file trims. */
+/** What the timeline of the chosen scenario says worth telling, before anything is saved: the kept steps a part of which plays in another diagram, and a scenario the minute of the file trims. */
 function warningsOf(timeline: ScenarioTimeline): string[] {
+  // The copy says steps, so the count is of steps: the kept ones that carry a part another diagram plays.
+  const away = timeline.steps.filter((step) => step.elsewhere > 0).length
   const said: string[] = []
-  if (timeline.elsewhere > 0) {
+  if (away > 0) {
     said.push(
-      timeline.elsewhere === 1
+      away === 1
         ? '1 step happens in another diagram and is shown as words.'
-        : `${timeline.elsewhere} steps happen in another diagram and are shown as words.`,
+        : `${away} steps happen in another diagram and are shown as words.`,
     )
   }
   if (timeline.trimmed) said.push(`Long scenario: the file shows the first ${timeline.trimmed.kept} of ${timeline.trimmed.total} steps (60 s).`)
