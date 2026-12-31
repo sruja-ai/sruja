@@ -1,0 +1,341 @@
+import { describe, expect, it } from 'vitest'
+import { routesOf } from '../canvas/routing.ts'
+import { rectOf } from '../model/groups.ts'
+import { timelineOf } from '../model/scenarioTimeline.ts'
+import { wrapText } from '../model/text.ts'
+import type { Flow } from '../model/types.ts'
+import { core } from '../packs/core/manifest.ts'
+import { scenarioModel } from '../testing/scenarioFixture.ts'
+import { illFormedTags } from '../testing/svgTags.ts'
+import type { ExportColours } from './exports.ts'
+import { svgLayers } from './exportSvgPicture.ts'
+import { scenarioIdPrefix, scenarioStillSvgOf, scenarioSvgOf } from './scenarioSvg.ts'
+import type { ScenarioSvgOptions } from './scenarioSvg.ts'
+
+const packs = [core]
+const colours: ExportColours = {
+  canvas: '#f5f6f8',
+  panel: '#ffffff',
+  ink: '#15181e',
+  inkSoft: '#667085',
+  linkWords: '#3b4252',
+  line: '#d2d7e0',
+  link: '#9aa3b2',
+  accent: '#4f6bed',
+  accentSoft: '#edf1fe',
+  font: 'sans-serif',
+  groups: { region: '#0d8096', zone: '#2f9e6e', cluster: '#117a8b', project: '#4f6bed', network: '#7a5af8', team: '#d98e04', generic: '#64748b' },
+}
+const dark: ExportColours = {
+  canvas: '#0f1218',
+  panel: '#161a22',
+  ink: '#e8eaf0',
+  inkSoft: '#8a91a0',
+  linkWords: '#9098a7',
+  line: '#2a2f39',
+  link: '#6a7383',
+  accent: '#7d95f4',
+  accentSoft: 'rgba(125, 149, 244, 0.16)',
+  font: 'sans-serif',
+  groups: { region: '#4fc3d9', zone: '#4cc08c', cluster: '#56c8d8', project: '#8fa4f6', network: '#a48ffb', team: '#ecb24a', generic: '#8792a6' },
+}
+
+const options: ScenarioSvgOptions = { look: 'light', scale: 1, floorMs: 3000, maxMs: 60000 }
+const { model, homeId, flow } = scenarioModel()
+const prefix = scenarioIdPrefix(homeId, flow.id)
+const svg = scenarioSvgOf(model, homeId, packs, flow, options, colours, null)
+const timeline = timelineOf(model, homeId, flow, { floorMs: 3000, maxMs: 60000, finalHoldMs: 0 })
+
+const count = (text: string, part: string) => text.split(part).length - 1
+
+/** The markup between two landmarks, read as a reader would scan for them. */
+const between = (markup: string, from: string, to: string): string => {
+  const start = markup.indexOf(from)
+  return markup.slice(start, markup.indexOf(to, start))
+}
+
+/** The tags of one name, each ending at the first > outside quotes; a name is not read inside a longer one. */
+const tagsOf = (markup: string, name: string): string[] => {
+  const tags: string[] = []
+  let at = markup.indexOf(`<${name}`)
+  while (at !== -1) {
+    if (/[A-Za-z]/.test(markup[at + name.length + 1] ?? '')) {
+      at = markup.indexOf(`<${name}`, at + 1)
+      continue
+    }
+    let quoted = false
+    let end = at
+    for (; end < markup.length; end += 1) {
+      if (markup[end] === '"') quoted = !quoted
+      if (markup[end] === '>' && !quoted) break
+    }
+    tags.push(markup.slice(at, end + 1))
+    at = markup.indexOf(`<${name}`, end)
+  }
+  return tags
+}
+
+const attrOf = (tag: string, name: string): string => new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1] ?? ''
+
+/** The value an element's key frames hold at one instant of the clip. */
+const valueAt = (tag: string, ms: number, totalMs: number): string => {
+  const times = attrOf(tag, 'keyTimes').split(';').map(Number)
+  const values = attrOf(tag, 'values').split(';')
+  let held = values[0] ?? ''
+  for (const [at, time] of times.entries()) if (time * totalMs <= ms) held = values[at] ?? held
+  return held
+}
+
+const middleOf = (at: number) => timeline.steps[at]!.startMs + timeline.steps[at]!.holdMs / 2
+
+/** The overlay group of one step of the flow, up to where the next overlay begins or the dots do. */
+const stepSection = (index: number) => {
+  const start = svg.indexOf(`<g class="anim-step" data-step="${index}">`)
+  if (start === -1) return ''
+  const next = svg.indexOf('<g class="anim-step"', start + 1)
+  const dots = svg.indexOf('<g class="anim-dot">', start + 1)
+  return svg.slice(start, next === -1 ? dots : Math.min(next, dots))
+}
+
+/** The caption group of one step of the flow, the groups standing in the order the steps play. */
+const captionGroup = (index: number) => svg.split('<g class="anim-caption">')[index + 1]!
+
+/** The dot groups, each carrying its own hide animate and its own motion. */
+const dotGroups = svg.split('<g class="anim-dot">').slice(1)
+
+/** The outline a lit block is drawn with, its box grown by three units. */
+const outlineOf = (id: string) => {
+  const box = rectOf(model, id)
+  return `<rect x="${box.x - 3}" y="${box.y - 3}" width="${box.w + 6}" height="${box.h + 6}" rx="10" fill="none" stroke="${colours.accent}" stroke-width="2"/>`
+}
+
+describe('the animated file', () => {
+  it('is well formed and draws the diagram once', () => {
+    expect(illFormedTags(svg)).toEqual([])
+    expect(count(svg, 'class="block"')).toBe(4)
+  })
+
+  it('runs every animation on the clip clock, with key times that rise and only motion resets that drop', () => {
+    const dur = `${timeline.totalMs / 1000}s`
+    const tags = [...tagsOf(svg, 'animate'), ...tagsOf(svg, 'animateMotion')]
+    expect(tags.length).toBeGreaterThan(0)
+    for (const tag of tags) {
+      expect(attrOf(tag, 'dur')).toBe(dur)
+      const times = attrOf(tag, 'keyTimes').split(';').map(Number)
+      expect(times[0]).toBe(0)
+      expect(times.at(-1)).toBe(1)
+      for (let at = 1; at < times.length; at += 1) {
+        expect(times[at]).toBeGreaterThanOrEqual(times[at - 1]!)
+        expect(times[at]).toBeLessThanOrEqual(1)
+        if (times[at] === times[at - 1]) {
+          expect(tag.startsWith('<animateMotion')).toBe(true)
+          const points = attrOf(tag, 'keyPoints').split(';')
+          expect(points[at - 1]).toBe('1')
+          expect(points[at]).toBe('0')
+        }
+      }
+    }
+    for (const tag of tagsOf(svg, 'animateMotion')) {
+      expect(attrOf(tag, 'keyPoints').split(';')).toHaveLength(attrOf(tag, 'keyTimes').split(';').length)
+      expect(attrOf(tag, 'calcMode')).toBe('linear')
+    }
+  })
+})
+
+describe('what a step does to the picture', () => {
+  it('dims the blocks a step leaves out of its light, at the opacity the canvas dims them', () => {
+    const dim = tagsOf(between(svg, '<g data-block="gateway">', '<g data-block="orders">'), 'animate').find((tag) => attrOf(tag, 'attributeName') === 'opacity')
+    expect(dim).toBeDefined()
+    expect(attrOf(dim!, 'calcMode')).toBe('discrete')
+    expect(valueAt(dim!, middleOf(3), timeline.totalMs)).toBe('0.22')
+    expect(valueAt(dim!, middleOf(1), timeline.totalMs)).toBe('1')
+  })
+
+  it('draws a travelled connection in the accent colour, wider while the dot is on it', () => {
+    const link = between(svg, '<g data-link="orders-&gt;db">', '<g data-block="gateway">')
+    const aimed = tagsOf(link, 'animate').filter((tag) => attrOf(tag, 'href') === `#${prefix}e1`)
+    const stroke = aimed.find((tag) => attrOf(tag, 'attributeName') === 'stroke')
+    const width = aimed.find((tag) => attrOf(tag, 'attributeName') === 'stroke-width')
+    expect(stroke).toBeDefined()
+    expect(width).toBeDefined()
+    expect(valueAt(stroke!, middleOf(3), timeline.totalMs)).toBe(colours.accent)
+    expect(valueAt(stroke!, middleOf(0), timeline.totalMs)).toBe(colours.link)
+    expect(valueAt(width!, middleOf(3), timeline.totalMs)).toBe('2.5')
+    expect(valueAt(width!, middleOf(0), timeline.totalMs)).toBe('1.5')
+  })
+
+  it('moves the arrow of a connection to its start while its dot goes back', () => {
+    const link = between(svg, '<g data-link="gateway-&gt;orders">', '<g data-link="orders-&gt;db">')
+    const end = tagsOf(link, 'animate').find((tag) => attrOf(tag, 'attributeName') === 'marker-end')
+    const start = tagsOf(link, 'animate').find((tag) => attrOf(tag, 'attributeName') === 'marker-start')
+    expect(end).toBeDefined()
+    expect(start).toBeDefined()
+    expect(valueAt(end!, middleOf(2), timeline.totalMs)).toBe('none')
+    expect(valueAt(start!, middleOf(2), timeline.totalMs)).toBe(`url(#${prefix}arrow)`)
+    expect(valueAt(end!, middleOf(1), timeline.totalMs)).toBe(`url(#${prefix}arrow)`)
+    expect(dotGroups.some((group) => group.includes(`fill="${colours.panel}" stroke="${colours.accent}" stroke-width="2.5"`))).toBe(true)
+  })
+
+  it('hangs the marks of the presenter beside the words: a filling clock, the break, and the word again', () => {
+    const clock = tagsOf(stepSection(3), 'animate').find((tag) => attrOf(tag, 'attributeName') === 'stroke-dasharray')
+    expect(stepSection(3)).toContain('anim-clock-fill')
+    expect(attrOf(clock!, 'values')).toBe('0 60;0 60;15 45;15 45')
+    expect(stepSection(4)).toContain('>again</text>')
+    expect(stepSection(5)).toContain('d="M-6 3L6 -3"')
+    expect(stepSection(1)).not.toContain('anim-clock')
+  })
+
+  it('greys a block out of action with a cross, and outlines the blocks a step lights', () => {
+    const db = between(svg, '<g data-block="db">', '<g data-block="queue">')
+    const filter = tagsOf(db, 'animate').find((tag) => attrOf(tag, 'attributeName') === 'filter')
+    expect(filter).toBeDefined()
+    expect(valueAt(filter!, middleOf(6), timeline.totalMs)).toBe(`url(#${prefix}grey)`)
+    expect(valueAt(filter!, middleOf(3), timeline.totalMs)).toBe('none')
+    expect(stepSection(6)).toContain('✕')
+    expect(stepSection(3)).toContain(outlineOf('orders'))
+    expect(stepSection(3)).toContain(outlineOf('db'))
+    expect(stepSection(1)).toContain(outlineOf('gateway'))
+    expect(stepSection(0)).toBe('')
+  })
+})
+
+describe('the caption band', () => {
+  it('reads the counter and the route above the words, for every kept step', () => {
+    expect(count(svg, 'class="anim-caption"')).toBe(timeline.steps.length)
+    const group = captionGroup(1)
+    expect(group).toContain('2 / 11')
+    expect(group).toContain('Gateway → Orders API')
+    expect(group).toContain('The gateway asks Orders API to place the order.')
+    const header = tagsOf(group, 'text')[0]!
+    const words = tagsOf(group, 'tspan')[0]!
+    expect(Number(attrOf(header, 'y'))).toBeLessThan(Number(attrOf(words, 'y')))
+  })
+
+  it('grows the band for the caption that wraps to the most lines', () => {
+    const layers = svgLayers(model, packs, { look: 'light', scale: 1 }, colours)
+    const box = /viewBox="([^"]*)"/
+      .exec(svg)![1]!
+      .split(' ')
+      .map(Number)
+    const band = box[3]! - layers.total
+    const width = box[2]!
+    const lines = (text: string) =>
+      text
+        .split('\n')
+        .flatMap((line) => wrapText(line, 12, width)).length
+    const most = Math.max(...timeline.steps.map((step) => lines(step.frame.caption)))
+    expect(most).toBeGreaterThan(1)
+    expect(band).toBeGreaterThanOrEqual(16 + most * 15)
+    expect(count(captionGroup(6), '<tspan')).toBeGreaterThanOrEqual(wrapText(timeline.steps[6]!.frame.caption, 12, width).length)
+  })
+})
+
+describe('the reduced-motion block', () => {
+  const style = between(svg, '<style>', '</style>')
+  const reduce = style.slice(style.indexOf('@media (prefers-reduced-motion: reduce)'))
+
+  it('has a reset for everything the file animates, and freezes the groups that move', () => {
+    const reset = new Set([...reduce.matchAll(/([a-z-]+): [^;}\n]*!important/g)].map((match) => match[1]!))
+    const moved = new Set(tagsOf(svg, 'animate').map((tag) => attrOf(tag, 'attributeName')))
+    expect([...moved].sort()).toEqual([...reset].sort())
+    expect(style).not.toContain(':has(')
+    expect(reduce).toContain('.anim-step, .anim-dot, .anim-caption, .anim-clock-fill { display: none; }')
+    expect(reduce).toContain('.anim-still { display: inline; }')
+    expect(style).toContain('.anim-still { display: none; }')
+    expect(reduce).toContain('[data-block="db"] { filter: none !important; }')
+    expect(reduce).toContain(`path[id="${prefix}e1"] { stroke: ${colours.link} !important;`)
+  })
+
+  it('keeps the still caption hidden until reduced motion asks for it', () => {
+    const before = style.slice(0, style.indexOf('@media (prefers-reduced-motion: reduce)'))
+    expect(before).toContain('.anim-still { display: none; }')
+    expect(before).not.toContain('.anim-step')
+    expect(before).not.toContain('.anim-dot')
+    expect(before).not.toContain('.anim-caption')
+  })
+})
+
+describe('the looks', () => {
+  it('writes the dark rules of an auto look, and none for light', () => {
+    const auto = scenarioSvgOf(model, homeId, packs, flow, { ...options, look: 'auto', legend: true }, colours, dark)
+    expect(auto).toContain('@media (prefers-color-scheme: dark)')
+    const block = auto.slice(auto.indexOf('@media (prefers-color-scheme: dark)'))
+    expect(block).toContain('.background')
+    expect(block).toContain('.block')
+    expect(block).toContain('.legend text')
+    expect(svg).not.toContain('@media (prefers-color-scheme: dark)')
+  })
+})
+
+describe('the ids', () => {
+  it('carries the scenario prefix on every id, and two scenarios of one diagram share none', () => {
+    expect(prefix).toMatch(/^[0-9a-f]{8}$/)
+    for (const match of svg.matchAll(/\sid="([^"]*)"/g)) expect(match[1]!.startsWith(prefix)).toBe(true)
+    const second: Flow = { id: 'second', name: 'Second', steps: [{ id: 'b1', type: 'intro', caption: 'One.' }, { id: 'b2', type: 'conclusion', caption: 'Two.' }] }
+    const other = scenarioSvgOf(model, homeId, packs, second, options, colours, null)
+    // An id stands once in each file's markup; the style names an id again where it resets one, and that is a reference, not a second element.
+    const ids = [...`${svg}${other}`.matchAll(/\sid="([^"]*)"/g)].map((match) => match[1]!)
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+})
+
+describe('steps that play in another diagram', () => {
+  it('plays the local part of a remote parent, and reads both captions', () => {
+    const group = captionGroup(8)
+    expect(group).toContain('Another team walks their own runbook.')
+    expect(group).toContain('The queue keeps taking orders here.')
+    const here = dotGroups.filter((group2) => valueAt(tagsOf(group2, 'animate')[0]!, middleOf(8), timeline.totalMs) === '1')
+    expect(here.length).toBeGreaterThan(0)
+    const motion = tagsOf(here[0]!, 'animateMotion')[0]!
+    expect(attrOf(motion, 'path')).toBe(routesOf(model, undefined, packs).get('orders->queue')!.d)
+  })
+
+  it('shows the whole diagram for a step whose parts all play elsewhere, and reads its caption', () => {
+    const step = timeline.steps[9]!
+    expect(step.frame.whole).toBe(true)
+    const window = middleOf(9)
+    for (const tag of tagsOf(svg, 'animate')) {
+      const values = attrOf(tag, 'values')
+      if (attrOf(tag, 'attributeName') !== 'opacity' || !(values.includes('0.22') || values.includes('0.15'))) continue
+      expect(valueAt(tag, window, timeline.totalMs)).toBe('1')
+    }
+    expect(captionGroup(9)).toContain('Their runbook says to wait the breaker out.')
+  })
+
+  it('carries the timeline\u2019s count of what was kept and of what plays elsewhere', () => {
+    expect(timeline.trimmed).toBeNull()
+    expect(timeline.elsewhere).toBe(2)
+    expect(timeline.steps).toHaveLength(11)
+  })
+})
+
+describe('the still', () => {
+  it('draws the picture with nothing moving and nothing dimmed, and its caption waits for reduced motion', () => {
+    const still = scenarioStillSvgOf(model, homeId, packs, flow, { look: 'light', scale: 1 }, colours, null)
+    expect(illFormedTags(still)).toEqual([])
+    expect(still).not.toContain('<animate')
+    expect(still).not.toContain('animateMotion')
+    expect(still).toContain('class="anim-still"')
+    expect(still).toContain('Place an order · 11 steps')
+    expect(still).toContain('.anim-still { display: none; }')
+    expect(still).toContain('.anim-still { display: inline; }')
+    expect(still).not.toContain(' opacity="0.')
+  })
+})
+
+describe('a step that names what is no longer in the diagram', () => {
+  it('renders as its caption, and throws nothing', () => {
+    const ghost: Flow = { ...flow, steps: [...flow.steps, { id: 'ghost', type: 'message', edge: 'gone->nowhere', caption: 'A step whose connection is gone.' }] }
+    const file = scenarioSvgOf(model, homeId, packs, ghost, options, colours, null)
+    expect(illFormedTags(file)).toEqual([])
+    expect(file).toContain('A step whose connection is gone.')
+  })
+
+  it('renders a flow of only an intro and a conclusion with two captions and no dot', () => {
+    const tiny: Flow = { id: 'tiny', name: 'Tiny', steps: [{ id: 't1', type: 'intro', caption: 'Before.' }, { id: 't2', type: 'conclusion', caption: 'After.' }] }
+    const file = scenarioSvgOf(model, homeId, packs, tiny, options, colours, null)
+    expect(count(file, 'class="anim-caption"')).toBe(2)
+    expect(file).not.toContain('<animateMotion')
+    expect(file).not.toContain('class="anim-step"')
+  })
+})

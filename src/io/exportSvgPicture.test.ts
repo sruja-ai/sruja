@@ -56,6 +56,35 @@ describe('svgOf', () => {
     expect(illFormedTags(svg)).toEqual([])
   })
 
+  it('carries an id on each drawn connection line only when a hook decorates, and hands the id to the hook', () => {
+    const seen: SvgPart[] = []
+    const decorated = assembled(
+      svgLayers(shop, packs, { look: 'light', scale: 1 }, colours, undefined, {
+        decorate: (part) => {
+          seen.push(part)
+          return ''
+        },
+      }),
+    )
+
+    expect(seen).toContainEqual({ kind: 'link', id: 'to-db', pathId: 'e0' })
+    expect(decorated).toContain('<path class="link" id="e0"')
+    expect(decorated).toContain('<path class="link" id="e1"')
+    // Without a hook the line is written as it always was, with no id of its own.
+    expect(svgOf(shop, packs, { look: 'light', scale: 1 }, colours)).not.toContain('id="e')
+  })
+
+  it('wraps the words of a connection in a group carrying its id, with the decoration inside, when asked', () => {
+    const labelled = model([node('a', 'service'), node('b', 'database')], [{ ...edge('a', 'b'), label: 'orders' }])
+    const wrapped = assembled(svgLayers(labelled, packs, { look: 'light', scale: 1 }, colours, undefined, { decorateWords: () => '<!--words-->' }))
+
+    expect(wrapped).toContain('<g data-link-words="a-&gt;b">')
+    expect(wrapped).toContain('<!--words--></g>')
+    expect(illFormedTags(wrapped)).toEqual([])
+    // Not asked, nothing extra is written.
+    expect(assembled(svgLayers(labelled, packs, { look: 'light', scale: 1 }, colours))).not.toContain('data-link-words')
+  })
+
   it('carries the prefix on every id and every reference to one, so two pictures share no id', () => {
     const svg = assembled(svgLayers(shop, packs, { look: 'light', scale: 1, idPrefix: 's1-' }, colours))
 
