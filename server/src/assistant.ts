@@ -86,6 +86,27 @@ async function reserve(db: ShareDb, at: number, hashKey: string, scope: string, 
   })
 }
 
+// Upstream errors can echo credentials or entire inputs. Only report fixed
+// categories and numeric status, never the response, message or request ID.
+async function drawingFailure(response: Response) {
+  let category = 'other'
+  try {
+    const body = await readToLimit(response, 8192)
+    if (body.ok) {
+      const error = JSON.parse(new TextDecoder().decode(body.bytes))?.error
+      const known = ['model_not_found', 'invalid_api_key', 'insufficient_quota', 'rate_limit_exceeded',
+        'invalid_function_parameters', 'unsupported_parameter', 'unsupported_value', 'invalid_request_error',
+        'permission_denied', 'invalid_model', 'access_denied', 'billing_hard_limit_reached']
+      category = known.find(label => label === error?.code) ?? known.find(label => label === error?.type) ?? category
+      if (response.status === 400 && typeof error?.message === 'string') {
+        if (/not supported.*chat.completions|only supported.*responses|not a chat model/i.test(error.message)) category = 'endpoint'
+        else if (/invalid schema/i.test(error.message)) category = 'schema'
+      }
+    }
+  } catch { /* Never log a decoding or transport error. */ }
+  console.warn('drawing upstream', response.status, category)
+}
+
 async function complete({ id, key, model }: Provider, { question, context, intent }: Input, signal: AbortSignal, drawing = false) {
   const agent = drawing ? drawingAgent() : undefined
   const system = agent?.instructions ?? assistantPrompt(intent)
@@ -105,7 +126,8 @@ async function complete({ id, key, model }: Provider, { question, context, inten
       : { model, max_completion_tokens: tokens, store: false, ...agent?.options, messages: [{ role: 'system', content: system }, user] }),
   })
   if (!response.ok) {
-    await response.body?.cancel()
+    if (drawing) await drawingFailure(response)
+    else await response.body?.cancel()
     return
   }
   const result = await readToLimit(response, 192_000)

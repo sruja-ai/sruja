@@ -228,6 +228,16 @@ describe('optional public drawing', () => {
   const testing = { ...options(), ASSISTANT_POLICY: 'drawing-only', ASSISTANT_DRAWING_TEST_START: new Date(now).toISOString() }
   const tester = { ...token, hd: 'sruja.ai', emailVerified: true, email: 'tester@sruja.ai' }
 
+  it('reports only fixed failure categories and status for drawing failures', async () => {
+    const { call, fetch } = setup(testing, route)
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    for (const code of ['model_not_found', 'untrusted diagnostic']) {
+      fetch.mockResolvedValueOnce(Response.json({ error: { code, message: drawing.message, type: 'private' } }, { status: 404 }))
+      expect((await call(signedDrawing, team)).status).toBe(502)
+    }
+    expect(log.mock.calls).toEqual([['drawing upstream', 404, 'model_not_found'], ['drawing upstream', 404, 'other']])
+  })
+
   it('verifies signed callers for each request and never forwards identity or requests a challenge', async () => {
     const { env, call, fetch } = setup(testing, route)
     env.TURNSTILE_SECRET_KEY = undefined
