@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { AskClientInfo, AskTurn } from '../io/agentAsk.ts'
+import type { AskClientInfo } from '../io/agentAsk.ts'
 import { ask, cancelAsk, closeAsk, openAsk, useAgentAsk } from '../state/agentAsk.ts'
 import { useAgentLink } from '../state/agentLink.ts'
 import { useDiagrams } from '../state/diagrams.ts'
@@ -53,13 +53,15 @@ function AgentAskDialog({ client, fileName, diagramId }: { client: AskClientInfo
     )
   }
 
-  const mine: AskTurn | null = turn !== null && turn.diagramId === diagramId ? turn : null
+  const mine = turn !== null && turn.diagramId === diagramId ? turn : null
 
   if (mine?.state === 'running') {
     return (
       <Dialog title={`Ask ${client.name}`} onClose={closeAsk}>
         <div className="agent-ask">
-          <p role="status">{client.name} is thinking… You can keep drawing.</p>
+          <p role="status">{mine.unconfirmed
+            ? `Checking whether ${client.name} received your question. It may already be running and incurring charges.`
+            : `${client.name} is thinking… You can keep drawing.`}</p>
           {refusal !== null && <p role="alert">{refusal}</p>}
           {mine.progress.length > 0 && (
             <ol className="agent-ask__progress" aria-label="What the client did">

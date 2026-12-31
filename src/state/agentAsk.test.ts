@@ -42,7 +42,7 @@ beforeEach(async () => {
   vi.useFakeTimers()
   held = null
   clientNamed = { name: 'Codex', access: 'Codex runs in /p.' }
-  for (const mock of [askTurn, readTurn, cancelTurn]) mock.mockClear()
+  for (const mock of [askTurn, readTurn, cancelTurn]) mock.mockReset()
   useAgentAsk.setState({ isOpen: false, turn: null, refusal: null, isSending: false })
   await linked()
   select()
@@ -125,10 +125,77 @@ it('sends nothing without a client, a shared revision or a selection, and says w
   await ask('How?')
   expect(now()).toMatchObject({ isSending: false, turn: null, refusal: 'the diagram changed since you looked' })
 
+  expect(readTurn).not.toHaveBeenCalled()
   askTurn.mockRejectedValueOnce(new TypeError('fetch failed'))
   await ask('How?')
   expect(now().turn).toBeNull()
   expect(now().refusal).not.toBeNull()
+})
+
+it('recovers a question accepted before the response was lost and stops only that request', async () => {
+  askTurn.mockImplementationOnce(async ({ requestId }) => {
+    held = { ...running(requestId), progress: ['Reading the drawing'] }
+    throw new LinkRefused(0, 'offline')
+  })
+  await ask('How?')
+  const { requestId } = askTurn.mock.calls[0]![0]
+  expect(now()).toMatchObject({ isSending: false, refusal: null, turn: { requestId, state: 'running', progress: ['Reading the drawing'] } })
+  await ask('Send again?')
+  await cancelAsk()
+  expect(cancelTurn).toHaveBeenCalledExactlyOnceWith(requestId)
+  expect(now().turn?.state).toBe('cancelled')
+  expect(askTurn).toHaveBeenCalledOnce()
+})
+
+it('keeps Stop available while a lost acknowledgement and the first read are both unresolved', async () => {
+  askTurn.mockRejectedValueOnce(new LinkRefused(0, 'offline'))
+  readTurn.mockRejectedValueOnce(new LinkRefused(0, 'offline'))
+  await ask('How?')
+  const { requestId } = askTurn.mock.calls[0]![0]
+  expect(now().turn).toMatchObject({ requestId, state: 'running', unconfirmed: true })
+  await ask('Again?')
+  expect(askTurn).toHaveBeenCalledOnce()
+  await cancelAsk()
+  expect(cancelTurn).toHaveBeenCalledExactlyOnceWith(requestId)
+  await vi.advanceTimersByTimeAsync(ASK_POLL_MS * 2)
+  expect(readTurn).toHaveBeenCalledOnce()
+  expect(now().turn?.state).toBe('cancelled')
+})
+
+it('follows only reads after a damaged acknowledgement and recovers an answer without replaying Send', async () => {
+  askTurn.mockImplementationOnce(async ({ requestId }) => {
+    held = answered(requestId)
+    throw new LinkRefused(500, 'not sent')
+  })
+  readTurn.mockRejectedValueOnce(new LinkRefused(0, 'offline'))
+  await ask('How?')
+  await vi.advanceTimersByTimeAsync(ASK_POLL_MS)
+  expect(now().turn).toMatchObject({ state: 'answered', answer: 'Through an event.' })
+  expect(askTurn).toHaveBeenCalledOnce()
+  expect(cancelTurn).not.toHaveBeenCalled()
+})
+
+it.each(['different request', 'different revision'])('does not adopt or stop a %s while checking a lost reply', async mismatch => {
+  askTurn.mockImplementationOnce(async ({ requestId }) => {
+    held = mismatch === 'different request' ? running('another') : { ...running(requestId), baseRevision: 'sha256:' + 'b'.repeat(64) }
+    throw new LinkRefused(0, 'offline')
+  })
+  await ask('How?')
+  expect(readTurn).toHaveBeenCalledOnce()
+  expect(now().turn).toBeNull()
+  expect(now().refusal).not.toBeNull()
+  await cancelAsk()
+  expect(cancelTurn).not.toHaveBeenCalled()
+})
+
+it('stops the original request if its response was lost while the diagram changed', async () => {
+  askTurn.mockRejectedValueOnce(new LinkRefused(0, 'offline'))
+  const pending = ask('How?')
+  useDiagrams.setState({ id: 'elsewhere' })
+  await pending
+  expect(cancelTurn).toHaveBeenCalledExactlyOnceWith(askTurn.mock.calls[0]![0].requestId)
+  expect(readTurn).not.toHaveBeenCalled()
+  expect(now().turn).toBeNull()
 })
 
 it('cancels the running turn by its id, and nothing the link says afterwards is shown', async () => {
