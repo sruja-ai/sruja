@@ -52,16 +52,15 @@ it('does not resurrect stale content after storage fills or throw when blocked',
   } finally { restore() }
 })
 
-it('only reopens the same panel on reload', () => {
-  const navigation = { type: 'navigate' }
-  vi.stubGlobal('performance', { getEntriesByType: () => [navigation] })
+it('resumes on the same editor address even when a browser reloads by navigating', () => {
   rememberPanel('orders', 'visible')
-  expect(resumePanel('orders')).toBeUndefined()
-  navigation.type = 'reload'
-  expect(resumePanel('billing')).toBeUndefined()
-  expect(resumePanel('orders')).toBe('visible')
+  expect(resumePanel('billing', '')).toBeUndefined()
+  expect(resumePanel('orders', '?diagram=billing')).toBeUndefined()
+  expect(resumePanel('orders', '?diagram=orders&overview=home')).toBeUndefined()
+  expect(resumePanel('orders', '?system=shop&diagram=orders')).toBe('visible')
+  expect(resumePanel('orders', '')).toBe('visible')
   rememberPanel('orders', 'minimized')
-  expect(resumePanel('orders')).toBe('minimized')
+  expect(resumePanel('orders', '')).toBe('minimized')
   rememberPanel('orders')
-  expect(resumePanel('orders')).toBeUndefined()
+  expect(resumePanel('orders', '')).toBeUndefined()
 })

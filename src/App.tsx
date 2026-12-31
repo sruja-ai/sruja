@@ -175,7 +175,7 @@ export function App({ draft }: { draft?: EditorDraft } = {}) {
       if (draft?.view) useUi.setState(draft.view)
       const explicit = addressSearch === '?draw=1'
       const drawing = DrawingChat && !window.location.hash && !draft && !openedLinked && !followed.opened &&
-        (explicit ? 'visible' : resumePanel(useDiagrams.getState().id))
+        (explicit ? 'visible' : resumePanel(useDiagrams.getState().id, addressSearch))
       if (drawing) {
         if (explicit) history.replaceState(history.state, '', location.pathname)
         useUi.setState({ drawingChat: drawing, ...(drawing === 'visible' && { overview: false }) })
