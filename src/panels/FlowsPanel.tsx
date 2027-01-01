@@ -1,6 +1,6 @@
 import { currentAgentContext } from './currentAgentContext.ts'
 import { Circle, CopyPlus, CornerUpLeft, GitBranch, Play, Plus, Rows3, Trash2 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { Suspense, useMemo, useState } from 'react'
 import { addVariant as appendVariant, duplicateFlow as cloneFlow, flowsOf, moveStep as shiftStep, removeFlow as dropFlow, removeStep as dropStep, renameFlow as titleFlow, stepsOf, updateStep as patchStep } from '../model/flows.ts'
 import type { Flow, Model, Step } from '../model/types.ts'
 import { openFlowOf, present, recordBackUp, recordingHomeModel, stopRecording, updateRecordingHomeModel } from '../state/playback.ts'
@@ -13,7 +13,11 @@ import { IconButton } from './IconButton.tsx'
 import { CopyAgentContext } from './CopyAgentContext.tsx'
 import { useDraft } from './useDraft.ts'
 import { StepRow } from './StepRow.tsx'
+import { CreateBrief } from './CreateBrief.tsx'
+import { lazyPart } from './lazyPart.ts'
 import { Otherwise } from './Otherwise.tsx'
+
+const BriefEditor = lazyPart(() => import('./BriefEditor.tsx').then((part) => ({ default: part.BriefEditor })))
 
 /*
  * The Flows tab: the scenarios of the diagram, and the steps of the one open. A step chosen here
@@ -50,6 +54,7 @@ export function FlowsPanel() {
 
   return (
     <div className="flows">
+      <CreateBrief key={open?.id} flows={flows} current={open} />
       {!recording && flows.length > 0 && (
         <button type="button" className="flows__journeys" onClick={() => visitOverview('journeys')}>
           <CornerUpLeft size={14} aria-hidden="true" />
@@ -103,7 +108,7 @@ export function FlowsPanel() {
               </button>
             </>
           )}
-          {open && <FlowEditor key={open.id} flowId={open.id} away={away} />}
+          {open?.brief ? <Suspense fallback="Opening brief…"><BriefEditor key={open.id} model={model} flow={open} /></Suspense> : open && <FlowEditor key={open.id} flowId={open.id} away={away} />}
         </>
       )}
     </div>
@@ -113,6 +118,7 @@ export function FlowsPanel() {
 /** What is said about a scenario in the list: whose steps it shares, and how many it has. */
 function detailOf(model: Model, flow: Flow): string {
   const count = stepsOf(model, flow).length
+  if (flow.brief) return `Brief · ${count} scenes`
   const steps = `${count} ${count === 1 ? 'step' : 'steps'}`
   if (flow.base === undefined) return steps
   const base = flowsOf(model).find((own) => own.id === flow.base)

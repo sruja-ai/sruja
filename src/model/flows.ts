@@ -46,6 +46,8 @@ function stepIdsIn(flows: readonly Flow[]): Set<string> {
   const ids = new Set<string>()
   const visit = (step: Step): void => {
     ids.add(step.id)
+    // Never recycle the id of a removed implementation while a requirement still refers to it.
+    for (const target of step.scene?.implementations ?? []) ids.add(target)
     step.parallel?.forEach(visit)
   }
   for (const flow of flows) flow.steps.forEach(visit)
@@ -122,13 +124,21 @@ export function duplicateFlow(model: Model, id: string): Model {
   let name = `${flow.name} (copy)`
   for (let n = 2; flows.some((own) => own.name === name); n++) name = `${flow.name} (copy ${n})`
   // Every step gets a new id, those inside a parallel group included.
+  const replacements = new Map<string, string>()
   const copied = (step: Step): Step => {
     const copy: Step = { ...structuredClone(step), id: freshId(stepIds, 's') }
     stepIds.add(copy.id)
+    replacements.set(step.id, copy.id)
     if (copy.parallel) copy.parallel = copy.parallel.map(copied)
     return copy
   }
   const copy: Flow = { id: freshId(new Set(flows.map((own) => own.id)), 'flow'), name, steps: flow.steps.map(copied) }
+  if (flow.brief) {
+    copy.brief = true
+    for (const { scene } of copy.steps) {
+      if (scene?.implementations) scene.implementations = scene.implementations.map((target) => replacements.get(target) ?? target)
+    }
+  }
   if (flow.externalLinks) copy.externalLinks = structuredClone(flow.externalLinks)
 
   return { ...model, flows: [...flows, copy] }
@@ -359,6 +369,27 @@ export function intoStep(model: Pick<Model, 'nodes'>, blockId: string, diagramId
   return diagramId === undefined ? base : { ...base, diagram: diagramId }
 }
 
+function withoutTargets(blocks: ReadonlySet<string>, connections: ReadonlySet<string>) {
+  return function detach(step: Step): Step {
+    const parallel = step.parallel?.map(detach)
+    if (step.diagram !== undefined) {
+      return parallel ? { ...step, parallel } : step
+    }
+    const next: Step = { ...step }
+    if (next.nodes) next.nodes = next.nodes.filter((id) => !blocks.has(id))
+    if (next.failedNodes) next.failedNodes = next.failedNodes.filter((id) => !blocks.has(id))
+    if (next.edge !== undefined && connections.has(next.edge)) delete next.edge
+    if (step.scene && (next.edge !== step.edge || next.nodes?.length !== step.nodes?.length || next.failedNodes?.length !== step.failedNodes?.length)) {
+      next.scene = { ...step.scene, missingFocus: true }
+    }
+    if (parallel) next.parallel = parallel
+    for (const key of ['nodes', 'failedNodes', 'parallel'] as const) {
+      if (next[key] !== undefined && next[key]!.length === 0) delete next[key]
+    }
+    return next
+  }
+}
+
 /**
  * Takes blocks and connections that are being removed out of every step that names them. A step
  * keeps its caption and its kind, and only loses what pointed at what is gone.
@@ -368,21 +399,7 @@ export function forget(model: Model, nodeIds: readonly string[], edgeIds: readon
   const blocks = new Set(nodeIds)
   const connections = new Set(edgeIds)
 
-  const forgetIn = (step: Step): Step => {
-    const parallel = step.parallel?.map(forgetIn)
-    if (step.diagram !== undefined) {
-      return parallel ? { ...step, parallel } : step
-    }
-    const next: Step = { ...step }
-    if (next.nodes) next.nodes = next.nodes.filter((id) => !blocks.has(id))
-    if (next.failedNodes) next.failedNodes = next.failedNodes.filter((id) => !blocks.has(id))
-    if (next.edge !== undefined && connections.has(next.edge)) delete next.edge
-    if (parallel) next.parallel = parallel
-    for (const key of ['nodes', 'failedNodes', 'parallel'] as const) {
-      if (next[key] !== undefined && next[key]!.length === 0) delete next[key]
-    }
-    return next
-  }
+  const forgetIn = withoutTargets(blocks, connections)
 
   return { ...model, flows: model.flows.map((flow) => ({ ...flow, steps: flow.steps.map(forgetIn) })) }
 }
@@ -466,7 +483,9 @@ export function retainDiagramMarks(model: Model, diagramId: string, scope: FlowS
 export function repointEdges(model: Model, edges: ReadonlyMap<string, string>): Model {
   if (model.flows === undefined || edges.size === 0) return model
   let changed = false
+  const detach = withoutTargets(new Set(), new Set(edges.keys()))
   const repoint = (step: Step): Step => {
+    if (step.scene) return detach(step)
     const parallel = step.parallel?.map(repoint)
     const next: Step = step.diagram === undefined && step.edge !== undefined && edges.has(step.edge) ? { ...step, edge: edges.get(step.edge) } : step
     if (parallel && parallel.some((own, at) => own !== step.parallel![at])) changed = true
@@ -486,7 +505,9 @@ export function repointBlocks(model: Model, blocks: ReadonlyMap<string, string>)
   if (model.flows === undefined || blocks.size === 0) return model
   let changed = false
   const inPlaceOf = (ids: string[] | undefined): string[] | undefined => (ids === undefined ? undefined : [...new Set(ids.map((id) => blocks.get(id) ?? id))])
+  const detach = withoutTargets(new Set(blocks.keys()), new Set())
   const repoint = (step: Step): Step => {
+    if (step.scene) return detach(step)
     const parallel = step.parallel?.map(repoint)
     if (step.diagram !== undefined) {
       if (parallel && parallel.some((own, at) => own !== step.parallel![at])) {

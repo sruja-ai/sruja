@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { outlineOf } from '../model/brief.ts'
+import { useUi } from '../state/ui.ts'
 import { coloursOf } from '../io/exportFile.ts'
 import { exportScenarioSvg } from '../io/exportScenario.ts'
 import type { Flow, Model } from '../model/types.ts'
@@ -62,7 +64,7 @@ export function ExportScenarioControls({ model, homeId, packs, playable, scenari
   // sheet stand for nothing while the fetch for them is still on its way: an older picture does not show,
   // and an older "could not be loaded" does not stay.
   const [brought, setBrought] = useState<{ inputs: unknown[]; outcome: { url: string; warnings: string[] } | null } | null>(null)
-  const inputs = [flow, model, homeId, packs, scenarioLook, legend, reducedMotion]
+  const inputs = [flow, model, homeId, packs, scenarioLook, scale, legend, reducedMotion]
   const settled = brought !== null && brought.inputs.length === inputs.length && brought.inputs.every((own, at) => Object.is(own, inputs[at]))
   const preview = settled ? brought.outcome : null
   const loadError = settled && brought.outcome === null
@@ -72,7 +74,7 @@ export function ExportScenarioControls({ model, homeId, packs, playable, scenari
   // remains, the sheet's old picture goes at once, before anything new is asked for.
   useEffect(() => {
     onPreview(flow === undefined ? null : undefined)
-  }, [flow, model, homeId, packs, scenarioLook, legend, reducedMotion, onPreview])
+  }, [flow, model, homeId, packs, scenarioLook, scale, legend, reducedMotion, onPreview])
 
   // The emitter is fetched for this format alone, so the rest of the sheet never carries it, and the picture and
   // its warnings arrive together when it does. The download is handed to the sheet only then, so nothing is saved
@@ -86,7 +88,7 @@ export function ExportScenarioControls({ model, homeId, packs, playable, scenari
     }
     // The choices the fetch is made for, held beside its outcome, so the sheet can tell an older outcome from
     // the choices now on it.
-    const choices = [flow, model, homeId, packs, scenarioLook, legend, reducedMotion]
+    const choices = [flow, model, homeId, packs, scenarioLook, scale, legend, reducedMotion]
     let live = true
     onDownloadChange(null)
     void import('../io/scenarioSvg.ts')
@@ -94,9 +96,10 @@ export function ExportScenarioControls({ model, homeId, packs, playable, scenari
         if (!live) return
         const colours = coloursOf(scenarioLook === 'dark' ? 'dark' : 'light')
         const dark = scenarioLook === 'auto' ? coloursOf('dark') : null
-        const { svg, warnings: found } = scenarioPreviewOf(model, homeId, packs, flow, { look: scenarioLook, scale: 1, legend }, colours, dark, reducedMotion)
-        const url = previewUrl(svg)
+        const { svg, warnings: found } = scenarioPreviewOf(model, homeId, packs, flow, { look: scenarioLook, scale: flow.brief ? scale : 1, legend }, colours, dark, reducedMotion)
+        const url = svg ? previewUrl(svg) : ''
         setBrought({ inputs: choices, outcome: { url, warnings: found } })
+        if (!svg) return onPreview(null)
         onPreview(url)
         onDownloadChange({ download: () => exportScenarioSvg(model, homeId, packs, flow, { look: scenarioLook, scale, legend }, name) })
       })
@@ -131,6 +134,17 @@ export function ExportScenarioControls({ model, homeId, packs, playable, scenari
           ))}
         </label>
       )}
+      {flow?.brief && <>
+        {preview?.url === '' && <button type="button" className="button" onClick={() => {
+          const ui = useUi.getState()
+          ui.setExporting(false)
+          ui.setFlow(flow.id)
+          ui.setTab('flows')
+          useUi.setState({ panelOpen: true })
+        }}>Edit scenes</button>}
+        {reducedMotion && <p className="panel-hint">Reduced motion shows the closing scene here. The download includes the full animation.</p>}
+        <details><summary>Plain-text outline</summary><textarea name="export-outline" className="text-input" aria-label="Plain-text outline" readOnly value={outlineOf(model, flow)} /></details>
+      </>}
       {loadError && (
         <p className="panel-hint" role="status">The preview could not be loaded. Check the connection and choose the scenario again.</p>
       )}

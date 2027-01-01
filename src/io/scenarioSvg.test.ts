@@ -604,3 +604,27 @@ describe('a step that names what is no longer in the diagram', () => {
     expect(file).not.toContain('class="anim-step"')
   })
 })
+
+it('exports a whole brief or nothing, escaping prose and excluding unselected data', () => {
+  const { model, homeId } = scenarioModel()
+  const flow: Flow = { id: 'brief', name: 'A "title"', brief: true, steps: [
+    { id: 'a', type: 'message', edge: 'gateway->orders', caption: '<script> & '.repeat(20), scene: { purpose: 'Implementation', heading: '<Encrypt>', durationMs: 54000 } },
+    { id: 'b', type: 'note', caption: 'Final outcome', scene: { purpose: 'Outcome', heading: 'Close', durationMs: 6000 } },
+  ] }
+  const options = { look: 'auto', scale: 2, floorMs: 3000, maxMs: 60000 } as const
+  model.nodes[0]!.notes = 'Private notes'
+  const preview = (reduce = false) => scenarioPreviewOf(model, homeId, packs, flow, options, colours, dark, reduce)
+  const svg = scenarioSvgOf(model, homeId, packs, flow, options, colours, dark)
+  expect(preview().svg).toBe(svg)
+  expect(preview().warnings.join(' ')).toContain('Long text')
+  expect(svg).toContain('&lt;script&gt; &amp;')
+  expect(svg).toContain('&lt;Encrypt&gt;')
+  expect(svg).toContain('Final outcome')
+  expect(svg).toContain('dur="60s"')
+  expect(svg).not.toMatch(/<script|Private notes|href=/)
+  expect(preview(true).svg).not.toContain('<animate')
+  flow.steps[1]!.scene!.durationMs = 6100
+  expect(preview().svg).toBe('')
+  expect(preview().warnings[0]).toContain('0.1 s over')
+  expect(() => scenarioSvgOf(model, homeId, packs, flow, options, colours, dark)).toThrow(/Shorten/)
+})

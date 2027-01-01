@@ -505,6 +505,8 @@
 }
 
 .present__actor {
+  overflow-wrap: anywhere;
+  max-width: 100%;
   align-self: flex-start;
   padding: 1px var(--space-8);
   border-radius: var(--radius-pill);
@@ -719,4 +721,33 @@
   .present__count {
     display: none;
   }
+}
+
+.brief-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
+
+.brief,
+.brief .flows__editor,
+.brief .text-input {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.brief textarea.text-input {
+  height: auto;
+  resize: vertical;
+}
+
+.brief .flows__list {
+  max-height: 30dvh;
+  overflow-y: auto;
+  padding: var(--space-4);
+}
+
+.brief .flows__pick {
+  padding: var(--space-4) var(--space-6);
 }

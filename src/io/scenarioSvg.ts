@@ -1,3 +1,4 @@
+import { briefSvg } from './briefSvg.ts'
 import { pointAlongRoute } from '../canvas/edgeCurves.ts'
 import { routesOf } from '../canvas/routing.ts'
 import { callOf } from '../model/connections.ts'
@@ -5,7 +6,7 @@ import { stepsOf } from '../model/flows.ts'
 import { rectOf, kindOf } from '../model/groups.ts'
 import { TRAVEL_MS } from '../model/playback.ts'
 import type { Travel } from '../model/playback.ts'
-import { TRAVEL_CURVES, dotProgressAt, timelineOf, EXPORT_MAX_MS, PLAYER_HOLD_FLOOR_MS } from '../model/scenarioTimeline.ts'
+import { briefTimeline, TRAVEL_CURVES, dotProgressAt, timelineOf, EXPORT_MAX_MS, PLAYER_HOLD_FLOOR_MS } from '../model/scenarioTimeline.ts'
 import type { ScenarioTimeline, TimelineStep } from '../model/scenarioTimeline.ts'
 import type { Flow, Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
@@ -15,7 +16,7 @@ import { LINE_DASH, attribute, svgLayers } from './exportSvgPicture.ts'
 import { reversedPath } from './reversedPath.ts'
 import type { SvgPart } from './exportSvgPicture.ts'
 import type { ExportColours } from './exports.ts'
-import { BAND, captionBand, stillCaption, wrappedLines } from './scenarioCaption.ts'
+import { briefCaption, BAND, captionBand, stillCaption, wrappedLines } from './scenarioCaption.ts'
 import { DANGER, styleElement, scopeOf, hiddenStep } from './scenarioSvgStyle.ts'
 import type { Keys, Reset, Writer } from './scenarioSvgStyle.ts'
 
@@ -152,6 +153,15 @@ function rootOf(layers: { left: number; top: number; width: number; total: numbe
  * scenario is `scenarioStillSvgOf`.
  */
 export function scenarioSvgOf(model: Model, homeId: string, packs: readonly PackManifest[], flow: Flow, options: ScenarioSvgOptions, colours: ExportColours, dark: ExportColours | null): string {
+  if (flow.brief) {
+    const timeline = briefTimeline(model, flow)
+    if (timeline.totalMs > Math.min(options.maxMs, EXPORT_MAX_MS)) throw new RangeError('Shorten the brief before exporting.')
+    return briefSvg(model, flow, timeline, scopeOf(scenarioIdPrefix(homeId, flow.id)), options.scale, colours, dark, (step, path) => {
+      const travel = step.frame.travelling[0]!
+      const { keyPoints, keyTimes } = motionKeys(step, travel, timeline.totalMs)
+      return `<animateMotion path="${path}" keyPoints="${keyPoints}" keyTimes="${keyTimes}" calcMode="linear" dur="${timeline.totalMs / 1000}s" repeatCount="indefinite"/>`
+    }, false, options.look === 'dark')
+  }
   const timeline = timelineOf(model, homeId, flow, { floorMs: options.floorMs, maxMs: options.maxMs, finalHoldMs: 0 })
   const prefix = scenarioIdPrefix(homeId, flow.id)
   const scope = scopeOf(prefix)
@@ -338,6 +348,7 @@ export function scenarioSvgOf(model: Model, homeId: string, packs: readonly Pack
  * reduced-motion rule is honoured, which is where this still stands in for the animation.
  */
 export function scenarioStillSvgOf(model: Model, homeId: string, packs: readonly PackManifest[], flow: Flow, options: { look: ScenarioLook; scale: number; legend?: boolean }, colours: ExportColours, dark: ExportColours | null): string {
+  if (flow.brief) return briefSvg(model, flow, briefTimeline(model, flow), scopeOf(scenarioIdPrefix(homeId, flow.id)), options.scale, colours, dark, () => '', true, options.look === 'dark')
   const prefix = scenarioIdPrefix(homeId, flow.id)
   const scope = scopeOf(prefix)
   const look = options.look === 'auto' ? 'light' : options.look
@@ -377,6 +388,16 @@ function warningsOf(timeline: ScenarioTimeline): string[] {
  * the timeline and the timing of the file never sit in a startup chunk.
  */
 export function scenarioPreviewOf(model: Model, homeId: string, packs: readonly PackManifest[], flow: Flow, options: { look: ScenarioLook; scale: number; legend?: boolean }, colours: ExportColours, dark: ExportColours | null, reduced: boolean): { svg: string; warnings: string[] } {
+  if (flow.brief) {
+    const timeline = briefTimeline(model, flow)
+    if (timeline.totalMs > EXPORT_MAX_MS) return { svg: '', warnings: [`${(timeline.totalMs - EXPORT_MAX_MS) / 1000} s over the 60 s limit. Edit scenes in Flows before downloading.`] }
+    const warnings = [`${timeline.totalMs / 1000} s · ${timeline.steps.length} scenes · loops`]
+    if (timeline.steps.some((step) => briefCaption(step, colours.ink).long)) warnings.push('Long text expands the frame. Check readability on phones.')
+    if (flow.steps.some((step) => step.scene?.missingFocus)) warnings.push('Missing focus. Reconnect in Flows.')
+    const svg = reduced ? scenarioStillSvgOf(model, homeId, packs, flow, options, colours, dark)
+      : scenarioSvgOf(model, homeId, packs, flow, { ...options, floorMs: PLAYER_HOLD_FLOOR_MS, maxMs: EXPORT_MAX_MS }, colours, dark)
+    return { svg, warnings }
+  }
   const timeline = timelineOf(model, homeId, flow, { floorMs: PLAYER_HOLD_FLOOR_MS, maxMs: EXPORT_MAX_MS, finalHoldMs: 0 })
   const svg = reduced
     ? scenarioStillSvgOf(model, homeId, packs, flow, options, colours, dark)

@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="ss4f248e1f" width="1440" height="1234" viewBox="0 0 720 617" role="img" aria-label="Who can open a forwarded diagram?" font-family="system-ui,sans-serif">
+<desc>Who can open a forwarded diagram?
+
+1. Who can open a forwarded diagram?
+A teammate needs to read a snapshot without creating an account.
+You, Web app
+
+2. Keep the contents private
+The share service must store the snapshot without being able to read it.
+Web app, Share service
+Implementation · 4, 5
+
+3. Share a snapshot
+The author chooses “Anyone with the link” in the web app.
+You → Web app
+
+4. Encrypt before upload
+The browser encrypts the diagram, then sends only the encrypted copy.
+Web app → Share service
+
+5. Store the encrypted copy
+The share service saves that copy in Cloud Storage.
+Share service → Shared copies
+
+6. Keep the key in the link
+The browser adds the key after the # in the link. That part stays out of the upload.
+Web app
+
+7. Forward the link, forward the key
+Anyone who receives the full link gets the key too. The author cannot choose who sees a forwarded copy.
+
+8. No sign-in needed
+A teammate can open the snapshot with the full link. Share it only with people you trust.
+You, Web app</desc>
+<style>.ss4f248e1f{--paper:#f5f6f8;--card:#ffffff;--ink:#15181e;--line:#d2d7e0;--accent:#4f6bed;--soft:#edf1fe;--warning:#9a5700}
+@media(prefers-color-scheme:dark){.ss4f248e1f{--paper:#14161b;--card:#1c1f26;--ink:#eceef3;--line:#39404d;--accent:#7d95f4;--soft:rgba(125, 149, 244, 0.16);--warning:#e3a548}}
+@media(prefers-reduced-motion:reduce){.ss4f248e1f .scene{display:none} .ss4f248e1f .scene:last-of-type{display:inline;opacity:1!important} .ss4f248e1f circle{display:none}}</style>
+<rect width="100%" height="100%" fill="var(--paper)"/>
+<rect x="40" y="593" width="640" height="6" rx="3" fill="var(--line)"/>
+<g class="scene" data-step="0" opacity="1">
+<animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.004263565891472868;0.1003875968992248;0.10465116279069768;1" dur="51.6s" repeatCount="indefinite"/>
+<text x="40" y="58" font-size="23" font-weight="700" fill="var(--accent)">1 / 8　PROBLEM</text>
+<g transform="translate(0 0)"><text x="40" y="122" font-size="40" font-weight="700" fill="var(--ink)">Who can open a forwarded</text><text x="40" y="170" font-size="40" font-weight="700" fill="var(--ink)">diagram?</text><text x="40" y="223" font-size="30" font-weight="400" fill="var(--ink)">A teammate needs to read a snapshot</text><text x="40" y="262" font-size="30" font-weight="400" fill="var(--ink)">without creating an account.</text></g>
+<g transform="translate(0 339)"><g transform="translate(106 0)">
+<rect width="508" height="76" rx="16" fill="var(--card)" stroke="var(--accent)" stroke-width="3"/>
+<path transform="translate(20 23) scale(1.25)" d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10M3 22v-2a6 6 0 0 1 6-6h6a6 6 0 0 1 6 6v2" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+<text x="66" y="47" font-size="26" font-weight="600" fill="var(--ink)">You</text></g><g transform="translate(106 148)">
+<rect width="508" height="76" rx="16" fill="var(--card)" stroke="var(--accent)" stroke-width="3"/>
+<path transform="translate(20 23) scale(1.25)" d="M2 3h20v18H2zM2 9h20M6 6h1M10 6h1" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+<text x="66" y="47" font-size="26" font-weight="600" fill="var(--ink)">Web app</text></g></g>
+<rect x="40" y="593" width="80" height="6" rx="3" fill="var(--accent)"/></g>
+<g class="scene" data-step="1" opacity="0">
+<animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.10465116279069768;0.10891472868217054;0.22054263565891472;0.2248062015503876;1" dur="51.6s" repeatCount="indefinite"/>
+<text x="40" y="58" font-size="23" font-weight="700" fill="var(--accent)">2 / 8　REQUIREMENT</text>
+<g transform="translate(0 0)"><text x="40" y="122" font-size="40" font-weight="700" fill="var(--ink)">Keep the contents private</text><text x="40" y="175" font-size="30" font-weight="400" fill="var(--ink)">The share service must store the</text><text x="40" y="214" font-size="30" font-weight="400" fill="var(--ink)">snapshot without being able to read it.</text></g>
+<g transform="translate(0 339)"><g transform="translate(106 0)">
+<rect width="508" height="76" rx="16" fill="var(--card)" stroke="var(--accent)" stroke-width="3"/>
+<path transform="translate(20 23) scale(1.25)" d="M2 3h20v18H2zM2 9h20M6 6h1M10 6h1" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+<text x="66" y="47" font-size="26" font-weight="600" fill="var(--ink)">Web app</text></g><g transform="translate(106 148)">
+<rect width="508" height="76" rx="16" fill="var(--card)" stroke="var(--accent)" stroke-width="3"/>
+<path transform="translate(20 23) scale(1.25)" d="M2 3h20v7H2zM2 14h20v7H2zM6 6.5h2M6 17.5h2" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+<text x="66" y="47" font-size="26" font-weight="600" fill="var(--ink)">Share service</text></g></g>
+<rect x="40" y="593" width="160" height="6" rx="3" fill="var(--accent)"/></g>
+<g class="scene" data-step="2" opacity="0">
+<animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.2248062015503876;0.22906976744186047;0.3251937984496124;0.32945736434108525;1" dur="51.6s" repeatCount="indefinite"/>
+<text x="40" y="58" font-size="23" font-weight="700" fill="var(--accent)">3 / 8　USER ACTION</text>
+<g transform="translate(0 0)"><text x="40" y="122" font-size="40" font-weight="700" fill="var(--ink)">Share a snapshot</text><text x="40" y="175" font-size="30" font-weight="400" fill="var(--ink)">The author chooses “Anyone with the</text><text x="40" y="214" font-size="30" font-weight="400" fill="var(--ink)">link” in the web app.</text></g>
+<g transform="translate(0 339)"><g transform="translate(106 0)">
+<rect width="508" height="76" rx="16" fill="var(--card)" stroke="var(--accent)" stroke-width="3"/>
+<path transform="translate(20 23) scale(1.25)" d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10M3 22v-2a6 6 0 0 1 6-6h6a6 6 0 0 1 6 6v2" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+<text x="66" y="47" font-size="26" font-weight="600" fill="var(--ink)">You</text></g><g transform="translate(106 148)">
+<rect width="508" height="76" rx="16" fill="var(--card)" stroke="var(--accent)" stroke-width="3"/>
+<path transform="translate(20 23) scale(1.25)" d="M2 3h20v18H2zM2 9h20M6 6h1M10 6h1" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+<text x="66" y="47" font-size="26" font-weight="600" fill="var(--ink)">Web app</text></g><g transform="translate(360 78) rotate(90)">
+<path d="M0 0H64m-12 -11 12 11-12 11" stroke="var(--accent)" stroke-width="4" fill="none"/>
+<circle r="9" fill="var(--accent)" stroke="var(--paper)" stroke-width="3"><animateMotion path="M0 0H64" keyPoints="0;0;1;0;1;0;1;0;0.375;0.375" keyTimes="0;0.224806;0.255814;0.255814;0.286822;0.286822;0.317829;0.317829;0.329457;1" calcMode="linear" dur="51.6s" repeatCount="indefinite"/></circle></g></g>
+<rect x="40" y="593" width="240" height="6" rx="3" fill="var(--accent)"/></g>
+<g class="scene" data-step="3" opacity="0">
+<animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.32945736434108525;0.33372093023255817;0.4298449612403101;0.43410852713178294;1" dur="51.6s" repeatCount="indefinite"/>
+<text x="40" y="58" font-size="23" font-weight="700" fill="var(--accent)">4 / 8　IMPLEMENTATION</text>
+<g transform="translate(0 0)"><text x="40" y="122" font-size="40" font-weight="700" fill="var(--ink)">Encrypt before upload</text><text x="40" y="175" font-size="30" font-weight="400" fill="var(--ink)">The browser encrypts the diagram, then</text><text x="40" y="214" font-size="30" font-weight="400" fill="var(--ink)">sends only the encrypted copy.</text></g>
+<g transform="translate(0 339)"><g transform="translate(106 0)">
+<rect width="508" height="76" rx="16" fill="var(--card)" stroke="var(--accent)" stroke-width="3"/>
+<path transform="translate(20 23) scale(1.25)" d="M2 3h20v18H2zM2 9h20M6 6h1M10 6h1" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+<text x="66" y="47" font-size="26" font-weight="600" fill="var(--ink)">Web app</text></g><g transform="translate(106 148)">
+<rect width="508" height="76" rx="16" fill="var(--card)" stroke="var(--accent)" stroke-width="3"/>
+<path transform="translate(20 23) scale(1.25)" d="M2 3h20v7H2zM2 14h20v7H2zM6 6.5h2M6 17.5h2" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+<text x="66" y="47" font-size="26" font-weight="600" fill="var(--ink)">Share service</text></g><g transform="translate(360 78) rotate(90)">
+<path d="M0 0H64m-12 -11 12 11-12 11" stroke="var(--accent)" stroke-width="4" fill="none"/>
+<circle r="9" fill="var(--accent)" stroke="var(--paper)" stroke-width="3"><animateMotion path="M0 0H64" keyPoints="0;0;1;0;1;0;1;0;0.375;0.375" keyTimes="0;0.329457;0.360465;0.360465;0.391473;0.391473;0.422481;0.422481;0.434109;1" calcMode="linear" dur="51.6s" repeatCount="indefinite"/></circle></g></g>
+<rect x="40" y="593" width="320" height="6" rx="3" fill="var(--accent)"/></g>
+<g class="scene" data-step="4" opacity="0">
+<animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.43410852713178294;0.4383720930232558;0.5189922480620155;0.5232558139534884;1" dur="51.6s" repeatCount="indefinite"/>
+<text x="40" y="58" font-size="23" font-weight="700" fill="var(--accent)">5 / 8　IMPLEMENTATION</text>
+<g transform="translate(0 0)"><text x="40" y="122" font-size="40" font-weight="700" fill="var(--ink)">Store the encrypted copy</text><text x="40" y="175" font-size="30" font-weight="400" fill="var(--ink)">The share service saves that copy in</text><text x="40" y="214" font-size="30" font-weight="400" fill="var(--ink)">Cloud Storage.</text></g>
+<g transform="translate(0 413)"><g transform="translate(40 0)">
+<rect width="270" height="76" rx="16" fill="var(--card)" stroke="var(--accent)" stroke-width="3"/>
+<path transform="translate(20 23) scale(1.25)" d="M2 3h20v7H2zM2 14h20v7H2zM6 6.5h2M6 17.5h2" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+<text x="66" y="47" font-size="26" font-weight="600" fill="var(--ink)">Share service</text></g><g transform="translate(410 0)">
+<rect width="270" height="76" rx="16" fill="var(--card)" stroke="var(--accent)" stroke-width="3"/>
+<path transform="translate(20 23) scale(1.25)" d="M2 5h8l3 3h9v13H2z" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+<text x="66" y="47" font-size="26" font-weight="600" fill="var(--ink)">Shared copies</text></g><g transform="translate(312 38) rotate(0)">
+<path d="M0 0H92m-12 -11 12 11-12 11" stroke="var(--accent)" stroke-width="4" fill="none"/>
+<circle r="9" fill="var(--accent)" stroke="var(--paper)" stroke-width="3"><animateMotion path="M0 0H92" keyPoints="0;0;1;0;1;0;0.875;0.875" keyTimes="0;0.434109;0.465116;0.465116;0.496124;0.496124;0.523256;1" calcMode="linear" dur="51.6s" repeatCount="indefinite"/></circle></g></g>
+<rect x="40" y="593" width="400" height="6" rx="3" fill="var(--accent)"/></g>
+<g class="scene" data-step="5" opacity="0">
+<animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.5232558139534884;0.5275193798449612;0.6779069767441861;0.6821705426356589;1" dur="51.6s" repeatCount="indefinite"/>
+<text x="40" y="58" font-size="23" font-weight="700" fill="var(--accent)">6 / 8　DECISION</text>
+<g transform="translate(0 0)"><text x="40" y="122" font-size="40" font-weight="700" fill="var(--ink)">Keep the key in the link</text><text x="40" y="175" font-size="30" font-weight="400" fill="var(--ink)">The browser adds the key after the # in</text><text x="40" y="214" font-size="30" font-weight="400" fill="var(--ink)">the link. That part stays out of the</text><text x="40" y="253" font-size="30" font-weight="400" fill="var(--ink)">upload.</text></g>
+<g transform="translate(0 413)"><g transform="translate(106 0)">
+<rect width="508" height="76" rx="16" fill="var(--card)" stroke="var(--accent)" stroke-width="3"/>
+<path transform="translate(20 23) scale(1.25)" d="M2 3h20v18H2zM2 9h20M6 6h1M10 6h1" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+<text x="66" y="47" font-size="26" font-weight="600" fill="var(--ink)">Web app</text></g></g>
+<rect x="40" y="593" width="480" height="6" rx="3" fill="var(--accent)"/></g>
+<g class="scene" data-step="6" opacity="0">
+<animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.6821705426356589;0.6864341085271318;0.8445736434108527;0.8488372093023255;1" dur="51.6s" repeatCount="indefinite"/>
+<text x="40" y="58" font-size="23" font-weight="700" fill="var(--warning)">7 / 8　TRADE-OFF</text>
+<g transform="translate(0 112)"><text x="40" y="122" font-size="40" font-weight="700" fill="var(--ink)">Forward the link, forward the</text><text x="40" y="170" font-size="40" font-weight="700" fill="var(--ink)">key</text><text x="40" y="223" font-size="30" font-weight="400" fill="var(--ink)">Anyone who receives the full link gets</text><text x="40" y="262" font-size="30" font-weight="400" fill="var(--ink)">the key too. The author cannot choose</text><text x="40" y="301" font-size="30" font-weight="400" fill="var(--ink)">who sees a forwarded copy.</text></g>
+<g transform="translate(0 451)"></g>
+<rect x="40" y="593" width="560" height="6" rx="3" fill="var(--warning)"/></g>
+<g class="scene" data-step="7" opacity="0">
+<animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.8488372093023255;0.8531007751937985;0.9957364341085271;1" dur="51.6s" repeatCount="indefinite"/>
+<text x="40" y="58" font-size="23" font-weight="700" fill="var(--accent)">8 / 8　OUTCOME</text>
+<g transform="translate(0 0)"><text x="40" y="122" font-size="40" font-weight="700" fill="var(--ink)">No sign-in needed</text><text x="40" y="175" font-size="30" font-weight="400" fill="var(--ink)">A teammate can open the snapshot with</text><text x="40" y="214" font-size="30" font-weight="400" fill="var(--ink)">the full link. Share it only with people you</text><text x="40" y="253" font-size="30" font-weight="400" fill="var(--ink)">trust.</text></g>
+<g transform="translate(0 339)"><g transform="translate(106 0)">
+<rect width="508" height="76" rx="16" fill="var(--card)" stroke="var(--accent)" stroke-width="3"/>
+<path transform="translate(20 23) scale(1.25)" d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10M3 22v-2a6 6 0 0 1 6-6h6a6 6 0 0 1 6 6v2" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+<text x="66" y="47" font-size="26" font-weight="600" fill="var(--ink)">You</text></g><g transform="translate(106 148)">
+<rect width="508" height="76" rx="16" fill="var(--card)" stroke="var(--accent)" stroke-width="3"/>
+<path transform="translate(20 23) scale(1.25)" d="M2 3h20v18H2zM2 9h20M6 6h1M10 6h1" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+<text x="66" y="47" font-size="26" font-weight="600" fill="var(--ink)">Web app</text></g></g>
+<rect x="40" y="593" width="640" height="6" rx="3" fill="var(--accent)"/></g>
+</svg>

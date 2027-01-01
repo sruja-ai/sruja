@@ -61,7 +61,7 @@ export async function recordInto(blockId: string): Promise<void> {
   const { homeId, model: homeModel, away } = recordingHomeModel()
   const flowId = away && ctx ? ctx.flowId : ui.flowId
   const flow = openFlowOf(homeModel, flowId)
-  if (!flow) return
+  if (!flow || flow.brief) return
 
   const opens = currentModel.nodes.find((node) => node.id === blockId)?.opens
   const target = opens === undefined ? undefined : diagrams.listing.find((own) => own.id === opens)
@@ -193,7 +193,7 @@ export function recordBlock(blockId: string, together = false): void {
   const diagram = useDiagram.getState()
   // The scenario open in the Flows tab, which is the first one until another is named.
   const flow = openFlowOf(diagram.model, ui.flowId)
-  if (!flow) return
+  if (!flow || flow.brief) return
 
   const steps = stepsOf(diagram.model, flow)
   const last = steps.at(-1)
