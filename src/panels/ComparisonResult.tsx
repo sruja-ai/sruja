@@ -1,3 +1,4 @@
+import type { PlanPair } from '../io/targetHistory.ts'
 import { DecisionChanges } from './DecisionChanges.tsx'
 import { useEffect, useMemo, useState } from 'react'
 import { aboutOf, compareDesigns } from '../io/compare.ts'
@@ -50,7 +51,7 @@ type ComparisonResultProps = {
   otherName: string
   /** Lists the blocks and connections that differ above the questions. Left off for deployed files, which have a list of their own to accept from. */
   withDrawing?: boolean
-  evolution?: { openName: string; reverse: boolean; labels?: readonly PlanLabel[] }
+  evolution?: { openName: string; reverse: boolean; labels?: readonly PlanLabel[]; pair?: PlanPair; onSaved?: () => void }
   /** Marks the differences on the open diagram. It is given the packs the other design was read with. */
   onShow?: (otherPacks: readonly PackManifest[], labels?: readonly PlanLabel[]) => void
 }
@@ -83,7 +84,7 @@ export function ComparisonResult({ mine, other, packs, otherName, withDrawing = 
     <div className="compare__result">
       {evolution && <TargetPlan current={{ model: current, packs: currentPacks }} target={{ model: target, packs: targetPacks }}
         currentName={reverse ? otherName : evolution.openName} targetName={reverse ? evolution.openName : otherName}
-        reverse={evolution.reverse} labels={evolution.labels} onShow={onShow && (labels => onShow(otherPacks, labels))} />}
+        pair={evolution.pair} onSaved={evolution.onSaved} reverse={evolution.reverse} labels={evolution.labels} onShow={onShow && (labels => onShow(otherPacks, labels))} />}
       {withDrawing && !evolution && <DrawingDifferences mine={mine} other={other} packs={packs} otherPacks={otherPacks} otherName={otherName} onShow={onShow && (() => onShow(otherPacks))} />}
       {withDrawing && said.decisions && <DecisionChanges changes={said.decisions} />}
       {withDrawing && said.policies && (

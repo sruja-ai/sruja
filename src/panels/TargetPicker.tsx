@@ -31,7 +31,7 @@ export function TargetPicker({ openName, options, picked, pick, reverse, swap }:
           <button type="button" className="button" onClick={swap}>Swap roles</button>
           <div><h3>Target</h3>{reverse ? open : choose}</div>
         </div>
-        <p>Compare one diagram at a time. These roles describe your design intent. Neither drawing changes.</p>
+        {!picked && <p>Plan changes without editing either diagram.</p>}
       </>}
       {!picked && <>
         <p>Need a target? Duplicate the system in the Library, edit the copy, then compare it with the original. If the copy is open, swap roles.</p>

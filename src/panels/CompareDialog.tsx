@@ -1,5 +1,6 @@
-import { Suspense, useMemo, useState } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
 import { loadSaved, pageStorage } from '../io/storage.ts'
+import { savedPairs, type PlanPair } from '../io/targetHistory.ts'
 import { comparisonMarks, markedBlocks } from '../canvas/comparisonMarks.ts'
 import type { DiagramSummary } from '../io/storage.ts'
 import type { Model } from '../model/types.ts'
@@ -69,6 +70,30 @@ function CompareForm() {
     setOther(modelOf(summary.id))
   }
 
+  const [plans, setPlans] = useState<PlanPair[]>([])
+  const [refresh, setRefresh] = useState(0)
+  useEffect(() => {
+    if (mode !== 'target') return
+    let active = true
+    void savedPairs(openId).then(pairs => {
+      if (!active) return
+      const available = pairs.filter(pair => others.some(option => option.id === (pair.currentId === openId ? pair.targetId : pair.currentId)))
+      setPlans(available)
+      // Never replace a manual choice or a return from the comparison banner.
+      if (!picked && available.length === 1) {
+        const pair = available[0]!
+        const reversed = pair.targetId === openId
+        const choice = others.find(option => option.id === (reversed ? pair.currentId : pair.targetId))
+        if (choice) {
+          setPicked(choice)
+          setOther(modelOf(choice.id))
+          setReverse(reversed)
+        }
+      }
+    }).catch(() => { if (active) setPlans([]) })
+    return () => { active = false }
+  }, [mode, openId, others, picked, refresh])
+
   const labels = marked?.plan?.base === mine && marked.otherId === picked?.id &&
     marked.openRole === (reverse ? 'target' : 'current') && sameValue(marked.other.model, other)
     ? marked.plan.labels : undefined
@@ -86,6 +111,8 @@ function CompareForm() {
     ui.setComparing(false)
   }
 
+  const pair = picked ? (reverse ? { currentId: picked.id, targetId: openId } : { currentId: openId, targetId: picked.id }) : undefined
+  const showPlans = plans.some(link => link.currentId !== pair?.currentId || link.targetId !== pair?.targetId)
   return (
     <Dialog wide={mode === 'target'} title="Compare designs" onClose={() => useUi.getState().setComparing(false)}>
       <div className="compare">
@@ -93,11 +120,34 @@ function CompareForm() {
         <div id="compare-tab-panel" role="tabpanel" aria-labelledby={`compare-tab-${mode}`}>
           {mode === 'target' ? (
             <>
+              {showPlans && <label className="target-resume">Saved plans
+                <select className="text-input" name="resume-plan" value="" onChange={event => {
+                  const pair = plans[Number(event.target.value)]
+                  if (!pair) return
+                  const reversed = pair.targetId === openId
+                  const choice = others.find(option => option.id === (reversed ? pair.currentId : pair.targetId))
+                  if (choice) {
+                    setReverse(reversed)
+                    pick(choice)
+                  }
+                }}>
+                  <option value="" disabled>Choose a saved plan</option>
+                  {plans.map(({ currentId, targetId }, index) => {
+                    const name = (id: string) => id === openId ? openName : others.find(option => option.id === id)?.name
+                    return <option key={index} value={index}>{name(currentId)} → {name(targetId)}</option>
+                  })}
+                </select>
+              </label>}
               <TargetPicker openName={openName} options={others} picked={picked} pick={pick} reverse={reverse} swap={() => setReverse(!reverse)} />
               {picked && !other && <p role="alert">This diagram is no longer available. Choose another diagram.</p>}
               {picked && other && (
                 <ComparisonResult key={JSON.stringify([picked.id, reverse])} mine={mine} other={other} packs={packs}
-                  otherName={picked.name} withDrawing onShow={showOnDiagram} evolution={{ openName, reverse, labels }} />
+                  otherName={picked.name} withDrawing onShow={showOnDiagram} evolution={{ openName, reverse, labels,
+                    pair,
+                    onSaved: () => {
+                      if (marked?.openRole && marked.otherId === picked.id) useUi.getState().setComparisonShown(null)
+                      setRefresh(value => value + 1)
+                    } }} />
               )}
             </>
           ) : mode === 'proposal' ? (

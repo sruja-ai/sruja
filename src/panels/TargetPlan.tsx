@@ -4,11 +4,16 @@ import { targetChanges } from '../io/targetChanges.ts'
 import { copyText } from '../io/systemClipboard.ts'
 import type { PlanLabel } from '../state/uiCanvas.ts'
 import { assumptionCount } from '../canvas/factState.ts'
+import type { PlanPair } from '../io/targetHistory.ts'
+import { implementationProgress, implementationStatuses } from '../model/implementationProgress.ts'
+import { PlanHistory } from './PlanHistory.tsx'
+import { useTargetHistory } from './useTargetHistory.ts'
 
-const statuses = ['Built', 'In progress', 'Planned', 'Under consideration', 'Needs improvement', 'Deprecated']
 const actions = { add: 'Add', change: 'Change', remove: 'Remove' }
 
 type Props = {
+  pair?: PlanPair
+  onSaved?: () => void
   current: Design
   target: Design
   currentName: string
@@ -22,14 +27,31 @@ function setting({ label, before, after }: SettingChange) {
   return before === undefined || after === undefined ? `${label} differs` : `${label} · ${before} → ${after}`
 }
 
-export function TargetPlan({ current, target, currentName, targetName, reverse, labels, onShow }: Props) {
+export function TargetPlan({ pair, onSaved, current, target, currentName, targetName, reverse, labels, onShow }: Props) {
   const { model: before, packs: beforePacks } = current
   const { model: after, packs: afterPacks } = target
   const rows = useMemo(() => targetChanges(drawingDifferences(
     { model: before, packs: beforePacks }, { model: after, packs: afterPacks }, true,
   )), [before, beforePacks, after, afterPacks])
-  const [visible, setVisible] = useState(!!labels?.length)
-  const [status, setStatus] = useState(() => new Map(labels?.map(label => [label.key, label.status])))
+  const { ready, history, latest, stale, busy, error, persist } = useTargetHistory(pair, before, after, onSaved)
+  const [show, setVisible] = useState<boolean>()
+  const [draft, setDraft] = useState<{ before: Design['model']; after: Design['model']; values: Map<string, string> }>()
+  const saved = stale ? undefined : latest
+  const local = draft?.before === before && draft.after === after ? draft.values : undefined
+  const status = local ?? new Map((saved?.items ?? labels ?? []).map(label => [label.key, label.status]))
+  const visible = show ?? [...status.values()].some(Boolean)
+  const items = rows.map(row => ({
+    key: row.key,
+    item: [actions[row.change] + ' ' + row.kind + ' · ' + row.label, ...row.settings.map(setting)].join(' · '),
+    status: status.get(row.key) ?? '',
+  }))
+  const progress = implementationProgress(saved?.items ?? [], items)
+  const remaining = [...implementationStatuses.slice(1), ''].flatMap(value => {
+    const count = items.filter(item => item.status === value).length
+    return count ? [count + ' ' + (value || 'Unspecified').toLowerCase()] : []
+  })
+  const changed = !saved || JSON.stringify(items) !== JSON.stringify(saved.items)
+  const saveBeforeHighlight = !!latest && !!local && changed
   const [notice, setNotice] = useState('')
   const canMark = rows.some(row => reverse ? row.targetId !== undefined : row.currentId !== undefined)
   const evidence = `Items with assumptions · Current ${assumptionCount(before)} · Target ${assumptionCount(after)}`
@@ -38,6 +60,14 @@ export function TargetPlan({ current, target, currentName, targetName, reverse, 
     const value = status.get(row.key)
     return value ? [{ key: row.key, item: `${actions[row.change]} ${row.label}`, status: value }] : []
   }) : []
+
+  async function save(clear: boolean) {
+    setNotice('')
+    if (await persist(clear ? null : items)) {
+      setDraft({ before, after, values: status })
+      setNotice(clear ? 'Plan removed. The open changes are unsaved.' : '')
+    }
+  }
 
   async function copy() {
     const lines = rows.map(row => [
@@ -51,21 +81,29 @@ export function TargetPlan({ current, target, currentName, targetName, reverse, 
 
   return (
     <section className="compare__drawing target-plan" aria-label="Transition plan">
-      <h3 className="compare__drawing-title">Transition plan</h3>
       <div className="target-counts" role="status">
+        <h3 className="compare__drawing-title">Transition plan</h3>
         <span>{rows.filter(row => row.change === 'add').length} to add</span>
         <span>{rows.filter(row => row.change === 'change').length} to change</span>
         <span>{rows.filter(row => row.change === 'remove').length} to remove</span>
       </div>
       <p>{evidence}</p>
+      {stale && <p className="plan-warning">A diagram changed. Review the changes again. Earlier statuses are in plan history.</p>}
+      {rows.length > 0 && <p className="plan-progress" aria-live="polite">
+        {progress.unspecified === progress.total ? 'No implementation statuses reported.' : <>
+          <strong>{progress.built} of {progress.total} built</strong>{remaining.map(text => <span key={text}> · {text}</span>)} · Self-reported
+        </>}
+      </p>}
+      {pair && <div className="target-tools">
+        <button type="button" className="button button--primary" disabled={!ready || busy || !changed} onClick={() => void save(false)}>
+          {busy ? 'Saving…' : latest ? 'Save progress' : 'Save plan'}
+        </button>
+        {ready && <span role="status">{changed ? 'Unsaved · This browser only' : 'Saved locally · ' + new Date(latest!.at).toLocaleTimeString()}</span>}
+      </div>}
+      {error && <p role="alert">{error}</p>}
+      {notice && <span role="status">{notice}</span>}
+      {history.length > 0 && <PlanHistory history={history} busy={busy} clear={() => void save(true)} />}
       {rows.length === 0 ? <p>No block, connection or setting differences found.</p> : <>
-        <div className="target-tools">
-          {canMark && onShow && <button type="button" className="button" onClick={() => onShow(assigned)}>
-            Highlight on {reverse ? 'target' : 'current'} diagram
-          </button>}
-          <button type="button" className="button" onClick={() => void copy()}>Copy plan</button>
-          {notice && <span role="status">{notice}</span>}
-        </div>
         <label className="target-toggle">
           <input type="checkbox" name="implementation-status" checked={visible} onChange={event => {
             setVisible(event.target.checked)
@@ -73,7 +111,7 @@ export function TargetPlan({ current, target, currentName, targetName, reverse, 
           }} />
           Show implementation status
         </label>
-        {visible && <p>These labels are temporary. Copy the plan to keep them before closing, swapping roles or editing.</p>}
+        {changed && (local || labels) && <p>Save before closing or switching diagrams.</p>}
         <ul className="compare__list">
           {rows.map(row => (
             <li className="target-row" key={row.key}>
@@ -83,16 +121,23 @@ export function TargetPlan({ current, target, currentName, targetName, reverse, 
                 {row.settings.map((change, i) => <div key={i}>{setting(change)}</div>)}
               </div>
               {visible && <select name="change-status" className="text-input" aria-label={`Implementation status for ${actions[row.change]} ${row.label}`}
-                value={status.get(row.key) ?? ''} onChange={event => {
-                  setStatus(new Map(status).set(row.key, event.target.value))
+                disabled={busy || (!!pair && !ready && !error)} value={status.get(row.key) ?? ''} onChange={event => {
+                  setDraft({ before, after, values: new Map(status).set(row.key, event.target.value) })
                   setNotice('')
                 }}>
                 <option value="">Unspecified</option>
-                {statuses.map(value => <option key={value}>{value}</option>)}
+                {implementationStatuses.map(value => <option key={value}>{value}</option>)}
               </select>}
             </li>
           ))}
         </ul>
+        {saveBeforeHighlight && canMark && onShow && <p>Save progress before highlighting these changes.</p>}
+        <div className="target-tools">
+          {canMark && onShow && <button type="button" className="button" disabled={busy || saveBeforeHighlight} onClick={() => onShow(assigned)}>
+            Highlight on {reverse ? 'target' : 'current'} diagram
+          </button>}
+          <button type="button" className="button" onClick={() => void copy()}>Copy plan</button>
+        </div>
       </>}
       <p className="compare__about">Matching uses names, types and connection endpoints. A rename can appear as a removal and an addition. Settings include diagram defaults. Verify deployment separately.</p>
     </section>

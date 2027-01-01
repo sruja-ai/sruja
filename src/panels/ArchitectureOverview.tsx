@@ -6,6 +6,7 @@ import type { SystemReview } from '../io/systemReview.ts'
 import { counted } from '../model/notes.ts'
 import type { Model } from '../model/types.ts'
 import { keptSaved, useDiagrams } from '../state/diagrams.ts'
+import { useUi } from '../state/ui.ts'
 import { visitOverview } from '../state/overviewNavigation.ts'
 import { DiagramActions } from './ChangesPanel.tsx'
 import { comparableDiagrams } from './compareChoices.ts'
@@ -28,7 +29,22 @@ export function ArchitectureOverview({ review, members, openId, openName, model 
   const target = first?.targets[0]
   const evidence = first && target && evidenceWordOf(members, first.diagramId, target.targetId)
   const listing = useDiagrams(state => state.listing)
-  const choices = useMemo(() => comparableDiagrams(listing, keptSaved(listing), openId).length, [listing, openId])
+  const choices = useMemo(() => comparableDiagrams(listing, keptSaved(listing), openId), [listing, openId])
+  const comparing = useUi(state => state.comparing)
+  const [planRead, setPlanRead] = useState<{ choices: typeof choices; count: number }>()
+  const planCount = planRead?.choices === choices ? planRead.count : 0
+  useEffect(() => {
+    if (comparing) return
+    let active = true
+    void import('../io/targetHistory.ts').then(module => module.savedPairs(openId)).then(pairs => {
+      const ids = new Set(choices.map(choice => choice.id))
+      const count = pairs.filter(pair => ids.has(pair.currentId === openId ? pair.targetId : pair.currentId)).length
+      if (active) setPlanRead({ choices, count })
+    }).catch(() => { if (active) setPlanRead(undefined) })
+    return () => { active = false }
+  }, [comparing, openId, choices])
+  const planLabel = planCount ? planCount + (planCount === 1 ? ' saved plan' : ' saved plans')
+    : choices.length ? 'Choose a saved design' : 'How to create a target'
   const { blocks } = counted(model.nodes)
   const assumptions = assumptionCount(model)
   const [refresh, setRefresh] = useState(0)
@@ -57,7 +73,7 @@ export function ArchitectureOverview({ review, members, openId, openName, model 
     <div className="architecture-tools">
       <h3>Open diagram · {openName}</h3>
       <p>{blocks} {blocks === 1 ? 'block' : 'blocks'} · {model.edges.length} {model.edges.length === 1 ? 'connection' : 'connections'} · {assumptions} {assumptions === 1 ? 'item' : 'items'} with assumptions</p>
-      <DiagramActions onAssessed={() => setRefresh(value => value + 1)} maturity={maturity} target={choices ? 'Choose a saved design' : 'How to create a target'} />
+      <DiagramActions onAssessed={() => setRefresh(value => value + 1)} maturity={maturity} target={planLabel} />
     </div>
   </section>
 }

@@ -93,13 +93,25 @@ function updateRetention(removed: string[], added: string[], saved: Saved) {
     for (const id of removed) store.put(now + recoveryPeriod, ['removed', id])
     for (const id of added) store.delete(['removed', id])
     if (sweep) {
+      const expired = new Set<string>()
       const markers = store.openCursor(IDBKeyRange.bound(['removed'], ['removed', []]))
       markers.onsuccess = () => {
         const cursor = markers.result
-        if (!cursor) return
+        if (!cursor) {
+          if (expired.size) {
+            const keys = store.getAllKeys(IDBKeyRange.bound(['plan'], ['plan', []]))
+            keys.onsuccess = () => {
+              for (const key of keys.result) {
+                if (Array.isArray(key) && key.some((part, i) => i > 0 && typeof part === 'string' && expired.has(part))) store.delete(key)
+              }
+            }
+          }
+          return
+        }
         if (cursor.value <= now && Array.isArray(cursor.key)) {
           const id = cursor.key[1] as string
           if (!saved.diagrams.some(d => d.id === id)) {
+            expired.add(id)
             store.delete(id)
             store.delete(['maturity', id])
           }
