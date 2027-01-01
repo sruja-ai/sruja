@@ -516,6 +516,28 @@ const reachInto = (box: Rect, zone: Rect): { w: number; h: number } => ({
 })
 
 describe('the badges a block carries over its corners', () => {
+  it.each([
+    { x: 240, y: 146, counted: true },
+    { x: 340, y: 108, counted: false },
+  ])('keeps a nearby connection above the full top of a badge at $x, $y', ({ x, y, counted }) => {
+    const mark = { ...shape('mark', x, y, 100, 60), counted, unproven: !counted }
+    const [route] = routeLinks([shape('a', 0, 100, 160), shape('b', 640, 100, 160), mark], [
+      link('l', 'a', 'b', 'sends payment', 'angled'),
+    ]).values()
+    const { w, h } = reachInto(route!.label!, { x: counted ? x + mark.w - 13 : x - 11, y: y - 11, w: 24, h: 11 })
+    expect(Math.min(w, h)).toBeLessThanOrEqual(0)
+  })
+
+  it.each(['count', 'evidence'])('keeps wrapped words clear of the side of the %s badge', (kind) => {
+    const a = { ...shape('a', 0, 100, 160, 62), counted: kind === 'count' }
+    const b = { ...shape('b', 262, 100, 160, 62), unproven: kind === 'evidence' }
+    const [route] = routeLinks([a, b], [
+      link('l', 'a', 'b', 'synchronous payment ledger writes retry retry', 'angled'),
+    ]).values()
+    const { w, h } = reachInto(route!.label!, { x: a.counted ? a.w : b.x - 11, y: 89, w: 11, h: 24 })
+    expect(Math.min(w, h)).toBeLessThanOrEqual(0)
+  })
+
   // A count hangs at a block's top-right corner at every zoom, and words placed tight against the
   // block ran under it: at the audited fit of 65% the count covered the start of these very words.
   // The corner's room is an obstacle now, so the words stand beside the line instead.

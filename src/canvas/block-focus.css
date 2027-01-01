@@ -168,6 +168,15 @@
   }
 }
 
+/* Quick actions occupy the bottom row. Fit all, when present, already sits above them. */
+.canvas:has(.selection-bar) .canvas-block-focus {
+  bottom: calc(var(--space-20) + var(--space-48) + var(--space-4));
+}
+
+.canvas:has(.selection-bar):where(:has(> :is(.canvas-fitall, .tool-hint))) .canvas-block-focus {
+  bottom: calc(var(--space-32) * 4 + var(--space-8));
+}
+
 /* The key and the small map take the foot of the canvas, so with either this goes to the top, under the play button. */
 .canvas:has(> .legend:not([hidden])) .canvas-block-focus,
 .canvas:has(.react-flow__minimap) .canvas-block-focus {
