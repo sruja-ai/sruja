@@ -1,4 +1,4 @@
-import { briefSvg } from './briefSvg.ts'
+import { briefSvg, briefWarnings } from './briefSvg.ts'
 import { pointAlongRoute } from '../canvas/edgeCurves.ts'
 import { routesOf } from '../canvas/routing.ts'
 import { callOf } from '../model/connections.ts'
@@ -16,7 +16,7 @@ import { LINE_DASH, attribute, svgLayers } from './exportSvgPicture.ts'
 import { reversedPath } from './reversedPath.ts'
 import type { SvgPart } from './exportSvgPicture.ts'
 import type { ExportColours } from './exports.ts'
-import { briefCaption, BAND, captionBand, stillCaption, wrappedLines } from './scenarioCaption.ts'
+import { BAND, captionBand, stillCaption, wrappedLines } from './scenarioCaption.ts'
 import { DANGER, styleElement, scopeOf, hiddenStep } from './scenarioSvgStyle.ts'
 import type { Keys, Reset, Writer } from './scenarioSvgStyle.ts'
 
@@ -388,19 +388,12 @@ function warningsOf(timeline: ScenarioTimeline): string[] {
  * the timeline and the timing of the file never sit in a startup chunk.
  */
 export function scenarioPreviewOf(model: Model, homeId: string, packs: readonly PackManifest[], flow: Flow, options: { look: ScenarioLook; scale: number; legend?: boolean }, colours: ExportColours, dark: ExportColours | null, reduced: boolean): { svg: string; warnings: string[] } {
-  if (flow.brief) {
-    const timeline = briefTimeline(model, flow)
-    if (timeline.totalMs > EXPORT_MAX_MS) return { svg: '', warnings: [`${(timeline.totalMs - EXPORT_MAX_MS) / 1000} s over the 60 s limit. Edit scenes in Flows before downloading.`] }
-    const warnings = [`${timeline.totalMs / 1000} s · ${timeline.steps.length} scenes · loops`]
-    if (timeline.steps.some((step) => briefCaption(step, colours.ink).long)) warnings.push('Long text expands the frame. Check readability on phones.')
-    if (flow.steps.some((step) => step.scene?.missingFocus)) warnings.push('Missing focus. Reconnect in Flows.')
-    const svg = reduced ? scenarioStillSvgOf(model, homeId, packs, flow, options, colours, dark)
-      : scenarioSvgOf(model, homeId, packs, flow, { ...options, floorMs: PLAYER_HOLD_FLOOR_MS, maxMs: EXPORT_MAX_MS }, colours, dark)
-    return { svg, warnings }
-  }
-  const timeline = timelineOf(model, homeId, flow, { floorMs: PLAYER_HOLD_FLOOR_MS, maxMs: EXPORT_MAX_MS, finalHoldMs: 0 })
+  const timeline = flow.brief ? briefTimeline(model, flow)
+    : timelineOf(model, homeId, flow, { floorMs: PLAYER_HOLD_FLOOR_MS, maxMs: EXPORT_MAX_MS, finalHoldMs: 0 })
+  const warnings = flow.brief ? briefWarnings(flow, timeline) : warningsOf(timeline)
+  if (flow.brief && timeline.totalMs > EXPORT_MAX_MS) return { svg: '', warnings }
   const svg = reduced
     ? scenarioStillSvgOf(model, homeId, packs, flow, options, colours, dark)
     : scenarioSvgOf(model, homeId, packs, flow, { ...options, floorMs: PLAYER_HOLD_FLOOR_MS, maxMs: EXPORT_MAX_MS }, colours, dark)
-  return { svg, warnings: warningsOf(timeline) }
+  return { svg, warnings }
 }

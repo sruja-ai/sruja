@@ -2,6 +2,7 @@ import { rectOf } from '../model/groups.ts'
 import { isNote } from '../model/notes.ts'
 import { outlineOf } from '../model/brief.ts'
 import type { Flow, Model } from '../model/types.ts'
+import { EXPORT_MAX_MS } from '../model/scenarioTimeline.ts'
 import type { ScenarioTimeline, TimelineStep } from '../model/scenarioTimeline.ts'
 import { attribute } from './exportSvgPicture.ts'
 import { escapeSvgText } from './exportSvgBlocks.ts'
@@ -93,4 +94,14 @@ ${still ? freeze : `@media(prefers-reduced-motion:reduce){${freeze}}`}</style>
 ${body.join('\n')}
 </svg>
 `
+}
+
+export function briefWarnings(flow: Flow, timeline: ScenarioTimeline): string[] {
+  if (timeline.totalMs > EXPORT_MAX_MS) {
+    return [`${(timeline.totalMs - EXPORT_MAX_MS) / 1000} s over the 60 s limit. Edit scenes in Flows before downloading.`]
+  }
+  const warnings = [`${timeline.totalMs / 1000} s · ${timeline.steps.length} scenes · loops`]
+  if (timeline.steps.some((step) => briefCaption(step, 'var(--ink)').long)) warnings.push('Long text expands the frame. Check readability on phones.')
+  if (flow.steps.some((step) => step.scene?.missingFocus)) warnings.push('Missing focus. Reconnect in Flows.')
+  return warnings
 }
