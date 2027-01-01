@@ -1,10 +1,11 @@
+import { compareWith } from './comparisonMarks.ts'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { model } from '../testing/fixtures.ts'
 import { ComparisonBanner } from './ComparisonBanner.tsx'
 import type { ComparisonMarks } from './comparisonMarks.ts'
 
-const shown = { otherId: 'd2', otherName: 'With a queue', other: { model: model([], []), packs: [] } }
+const shown = { otherId: 'd2', otherName: 'With a queue', marksFor: compareWith({ model: model([], []), packs: [] }) }
 const marksOf = (counts: ComparisonMarks['counts']): ComparisonMarks => ({ blocks: new Map(), connections: new Map(), dimmed: { blocks: new Set(), connections: new Set() }, counts })
 const markup = (counts: ComparisonMarks['counts']) => renderToStaticMarkup(<ComparisonBanner shown={shown} marks={marksOf(counts)} />)
 

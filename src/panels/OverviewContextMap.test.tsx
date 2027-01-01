@@ -6,7 +6,7 @@ import type { StoredDiagram } from '../io/storage.ts'
 import { model, node } from '../testing/fixtures.ts'
 import { systemContextOf } from './systemOverview.ts'
 import { OverviewContextMap, OverviewMapDetails } from './OverviewContextMap.tsx'
-import { badgeAt, bundlesOf, ownEcho, settleZoom, stepZoom } from './overviewContextDrawing.ts'
+import { badgeAt, bundlesOf, ownEcho, settleZoom, sheetRoomOf, stepZoom } from './overviewContextDrawing.ts'
 
 /** A block that says its own name, the way a drawn one does. */
 const named = (id: string, type: string, name = id) => ({ ...node(id, type), name })
@@ -231,6 +231,26 @@ describe('the joins that share a line', () => {
     expect(ownEcho(false, 450, 450)).toBe(true)
     expect(ownEcho(false, 540, 450)).toBe(false)
     expect(ownEcho(true, 450, 450)).toBe(false)
+  })
+
+  it('keeps the usable room anchored to CSS max-height so zooming past the clamp never snaps back', () => {
+    // Desktop 1440x900: 540px border-box max-height with 1px top/bottom border => 538px usable height,
+    // regardless of whether the SVG currently renders at 365px (Fit) or 792px (Actual size).
+    const desktopFitted = sheetRoomOf({ width: 725, height: 367, borderX: 2, borderY: 2, padX: 0, padY: 0, maxHeight: 540, borderBox: true })
+    const desktopActual = sheetRoomOf({ width: 725, height: 540, borderX: 2, borderY: 2, padX: 0, padY: 0, maxHeight: 540, borderBox: true })
+    expect(desktopFitted).toEqual({ width: 723, height: 538 })
+    expect(desktopActual).toEqual(desktopFitted)
+
+    // Mobile 390x844: fractional 62vh (523.28px) floors cleanly to 521px so sub-pixel clamping cannot snap zoom back.
+    const mobileBefore = sheetRoomOf({ width: 358, height: 523, borderX: 2, borderY: 2, padX: 0, padY: 0, maxHeight: 523.28, borderBox: true })
+    const mobileAfter = sheetRoomOf({ width: 358, height: 523.28, borderX: 2, borderY: 2, padX: 0, padY: 0, maxHeight: 523.28, borderBox: true })
+    expect(mobileBefore).toEqual({ width: 356, height: 521 })
+    expect(mobileAfter).toEqual(mobileBefore)
+
+    // Content-box does not subtract border/padding from maxHeight; max-height: none falls back to measured height.
+    expect(sheetRoomOf({ width: 400, height: 300, borderX: 2, borderY: 2, padX: 4, padY: 4, maxHeight: 500, borderBox: false })).toEqual({ width: 394, height: 500 })
+    expect(sheetRoomOf({ width: 400, height: 300, borderX: 2, borderY: 2, padX: 0, padY: 0, maxHeight: Number.NaN, borderBox: true })).toEqual({ width: 398, height: 298 })
+    expect(sheetRoomOf({ width: 0, height: 300, borderX: 2, borderY: 2, padX: 0, padY: 0, maxHeight: 540, borderBox: true })).toEqual({ width: 0, height: 0 })
   })
 })
 

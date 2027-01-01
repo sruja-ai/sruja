@@ -83,10 +83,10 @@ export function followAccount(listen: (account: Account) => void): () => void {
 }
 
 /** Returns the account and keeps it up to date. `checkAgain` retries after `unreachable`. */
-export function useAccount(): { account: Account; checkAgain: () => void } {
+export function useAccount(enabled = true): { account: Account; checkAgain: () => void } {
   const [account, setAccount] = useState(accountNow)
   const [checks, setChecks] = useState(0)
-  useEffect(() => followAccount(setAccount), [checks])
+  useEffect(() => enabled ? followAccount(setAccount) : undefined, [checks, enabled])
   return {
     account,
     checkAgain: () => {

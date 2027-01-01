@@ -67,7 +67,7 @@ export function AssistantPanel(props: Props) {
     </header>
     {waiting ? <p role="status">Check your sign-in before using the assistant.</p>
       : <Conversation key={JSON.stringify([id, ownerOf(user)])} user={user} visible={props.visible} close={props.close} />}
-  </dialog>, document.body)
+  </dialog>, document.querySelector('.app') ?? document.body)
 }
 
 /** The chat itself, apart from the dialog that holds it, so tests can draw it without a portal. */

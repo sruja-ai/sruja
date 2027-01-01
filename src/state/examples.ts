@@ -4,7 +4,6 @@ import { loadDeployedReader } from '../io/deployed/loadReader.ts'
 import { tidyDiagram } from '../model/tidy.ts'
 import { ordersBundle } from '../io/example.ts'
 import type { ExampleBundleEntry } from '../io/example.ts'
-import { titleOf, drawingText } from '../io/drawings.ts'
 import type { ExampleLink } from '../io/exampleLink.ts'
 import { importDiagram } from '../io/importExport.ts'
 import { isUntouchedSystem } from '../io/untouchedSystem.ts'
@@ -30,9 +29,9 @@ export type Sample = Offered<Example & { packName: string; others?: readonly Exa
 
 const namedBy = (packs: readonly PackManifest[]) => (packId: string) => packs.find((pack) => pack.id === packId)?.name ?? packId
 
-/** The example that is always there: a two-level order-processing system, drawn with the packs that are on. */
-function ordersExample(packs: readonly PackManifest[]): Sample {
-  const bundle = ordersBundle(packs)
+/** The walkthrough uses only core so it can still start offline. */
+export function ordersExample(): Sample {
+  const bundle = ordersBundle([core])
   return {
     id: bundle.id,
     packId: core.id,
@@ -44,34 +43,16 @@ function ordersExample(packs: readonly PackManifest[]): Sample {
   }
 }
 
-/** The examples for a set of packs: the core one, then the sample of each pack that has one. */
-export function examplesFor(packs: readonly PackManifest[]): Sample[] {
+/** Only the optional samples. Opening one should not construct another Orders diagram. */
+export function packSamplesFor(packs: readonly PackManifest[]): Sample[] {
   const nameOf = namedBy(packs)
-  return [ordersExample([core]), ...examplesOf(packs).map(({ packId, ...example }) => ({ ...example, packId, packName: nameOf(packId) }))]
+  return examplesOf(packs).map(({ packId, ...example }) => ({ ...example, packId, packName: nameOf(packId) }))
 }
 
-let asked: Promise<Sample[]> | undefined
-
-/**
- * Every example that can be opened here: the core one, then the sample of each bundled pack in
- * turn, whether or not that pack is switched on. The bundled packs are loaded the first time this
- * is asked for, and never as part of the first page load.
- */
-let read: Sample[] | undefined
-
-export function bundledExamples(): Promise<Sample[]> {
-  asked ??= (async () => {
-    await packRegistry.whenLoaded()
-    const packs = (await packRegistry.list()).flatMap((entry) => (entry.pack ? [entry.pack] : []))
-    read = examplesFor([core, ...packs.filter((pack) => pack.id !== core.id)])
-    return read
-  })()
-  return asked
-}
-
-/** The examples when they have been read already, without waiting: nothing until then. */
-export function bundledExamplesIfReady(): Sample[] | undefined {
-  return read
+/** The registry caches the packs. Read its current list so a successful retry restores missing examples. */
+export async function bundledPackExamples(): Promise<Sample[]> {
+  const entries = await packRegistry.list()
+  return packSamplesFor(entries.flatMap(entry => entry.pack ? [entry.pack] : []))
 }
 
 /**
@@ -200,26 +181,40 @@ export type LinkOpened = 'in place' | 'new' | 'not known' | 'kept' | 'refused'
  * Then the person is asked first, by a message that stays, with the way to open the example all the same.
  */
 export async function openExampleLink(link: ExampleLink, { asked = false, confirmed }: { asked?: boolean; confirmed?: () => void } = {}): Promise<LinkOpened> {
-  const sample = (await bundledExamples()).find((candidate) => candidate.id === link.id)
   let found: (Pick<Sample, 'name' | 'model'> & { id?: string; others?: readonly ExampleBundleEntry[] }) | undefined
-  if (sample) found = sample
+  if (link.id === 'orders') found = ordersExample()
   else {
-    const text = await drawingText(link.id)
+    // Website drawings declare their own packs. Load the file index only for links, and let the
+    // importer decide whether a drawing actually needs any optional packs.
+    let text: string | null
+    let name: string
+    try {
+      const { drawingText, titleOf } = await import('../io/drawings.ts')
+      text = await drawingText(link.id)
+      name = titleOf(link.id)
+    } catch {
+      useUi.getState().toast('error', 'The example could not be downloaded. Check the connection and open the link again.')
+      return 'not known'
+    }
     if (text === null) {
-      useUi.getState().toast('info', `There is no example called "${link.id}".`)
-      return 'not known'
+      found = (await bundledPackExamples()).find(candidate => candidate.id === link.id)
+      if (!found) {
+        useUi.getState().toast('info', `There is no example called "${link.id}".`)
+        return 'not known'
+      }
+    } else {
+      // Read as a file is, so a drawing that does not hold together opens no half of itself.
+      const result = await importDiagram(text)
+      if (!result.ok) {
+        useUi.getState().toast('error', `The example "${name}" could not be opened. Nothing was changed.`, { detail: result.errors[0] })
+        return 'not known'
+      }
+      // A file that holds several diagrams opens all of them, so the blocks whose markers open
+      // another level find that level here (spec 19: the payments platform the testers walk). The
+      // root's own id in the file travels too: the overview's chosen journeys name the diagrams
+      // that record them by that id, and lose their choice if it is discarded here.
+      found = { id: result.id, name, model: result.model, others: result.others }
     }
-    // Read as a file is, so a drawing that does not hold together opens no half of itself.
-    const result = await importDiagram(text)
-    if (!result.ok) {
-      useUi.getState().toast('error', `The example "${titleOf(link.id)}" could not be opened. Nothing was changed.`, { detail: result.errors[0] })
-      return 'not known'
-    }
-    // A file that holds several diagrams opens all of them, so the blocks whose markers open
-    // another level find that level here (spec 19: the payments platform the testers walk). The
-    // root's own id in the file travels too: the overview's chosen journeys name the diagrams
-    // that record them by that id, and lose their choice if it is discarded here.
-    found = { id: result.id, name: titleOf(link.id), model: result.model, others: result.others }
   }
 
   // The asking is honest because of how the example is added: the diagram on screen was made this visit, and while the browser
@@ -255,6 +250,22 @@ export async function openExampleLink(link: ExampleLink, { asked = false, confir
     } else {
       useUi.getState().toast('info', 'That diagram is not in the example the link opened.')
     }
+  } else if (link.block) {
+    // Block IDs are local to a diagram. Only search the example we just opened.
+    const opened = [
+      { id: useDiagrams.getState().id, model: found.model },
+      ...(found.others ?? []).map((entry) => ({ id: localIdOf(entry.id), model: entry.model })),
+    ]
+    const matches = opened.filter((one) => one.model.nodes.some((node) => node.id === link.block))
+    if (matches.length === 1) {
+      const target = matches[0]!
+      if (target.id !== useDiagrams.getState().id) await useDiagrams.getState().open(target.id)
+      if (useDiagrams.getState().id === target.id) selectedBlock = link.block
+    } else if (matches.length > 1) {
+      useUi.getState().toast('info', 'That block appears in more than one diagram. Include the diagram in the link.')
+    } else {
+      useUi.getState().toast('info', 'That block is not in the example the link opened.')
+    }
   }
   // Apply Review after resolving any child diagram so opening the target diagram cannot clear it,
   // and keep the marks scoped to this landing without overwriting the user's saved preference.
@@ -262,7 +273,7 @@ export async function openExampleLink(link: ExampleLink, { asked = false, confir
     useUi.setState({ tab: 'review', reviewMarks: true, reviewMarksFromLink: true, reviewField: undefined })
   }
   // Select the connection only after opening succeeds (including any unsaved-work confirmation).
-  if (link.id === 'shared-document' && link.review && !link.present && !link.diagram) {
+  if (link.id === 'shared-document' && link.review && !link.present && !link.diagram && !link.block) {
     useUi.getState().select({ edges: ['save-edit'] }, { keepTab: true, fromReview: true })
     useWalkthrough.setState({ quickReviewId: useDiagrams.getState().id, at: null, sampleId: null, sampleRefused: false })
   }

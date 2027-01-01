@@ -8,7 +8,6 @@ import type { FileProvider, ProviderId } from '../io/files/types.ts'
 import { shareServiceIs } from '../io/share.ts'
 import { DEFAULT_VIEWPORT, saveSaved } from '../io/storage.ts'
 import { createDiagramsState, useDiagrams } from '../state/diagrams.ts'
-import { bundledExamples } from '../state/examples.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { model, node } from '../testing/fixtures.ts'
@@ -64,8 +63,7 @@ afterEach(() => {
   useProviders(null)
 })
 
-it('says under the examples why there is no Workspace directory where team links are not set up', async () => {
-  await bundledExamples()
+it('says under the examples why there is no Workspace directory where team links are not set up', () => {
   const html = renderToStaticMarkup(<Library />)
   expect(html).toContain('Team links are not set up on this site')
   expect(html.indexOf('Team links are not set up')).toBeGreaterThan(html.indexOf('>Examples<'))
@@ -84,11 +82,11 @@ describe('the Library', () => {
   })
 
   it('holds the four sections, starting and opening above them all', async () => {
-    await bundledExamples()
     const who = { uid: 'user-1', email: 'a@example.com', hd: 'example.com' }
     firebaseAuthIs(as({ current: () => who }))
     shareServiceIs('https://share.example')
 
+    await vi.waitFor(() => expect(renderToStaticMarkup(<Library />)).toContain('Watching'))
     const html = renderToStaticMarkup(<Library />)
     const head = html.indexOf('library__head')
     const device = html.indexOf('On this device')
@@ -133,8 +131,7 @@ describe('the Library', () => {
     expect(panelsCss).toMatch(/@media\s*\(width < 600px\)\s*\{\s*\.library__opens\s*\{[^}]*?flex-direction:\s*column/s)
   })
 
-  it('spreads the sections over two columns on a wide window, the examples beside the device rows', async () => {
-    await bundledExamples()
+  it('spreads the sections over two columns on a wide window, the examples beside the device rows', () => {
     useProviders([fakeProvider('local', 'this computer', true)])
 
     const html = renderToStaticMarkup(<Library />)
@@ -257,19 +254,22 @@ describe('the Library', () => {
     expect(library).toMatch(/mode === 'team'/)
   })
 
-  it('shows My links and Watching only where a share service is on, with sign-in at the head of My links', () => {
+  it('keeps account lists and provider buttons out of the signed-out Library', async () => {
     firebaseAuthIs(as())
     expect(renderToStaticMarkup(<Library />)).not.toContain('My links')
 
     shareServiceIs('https://share.example')
     const html = renderToStaticMarkup(<Library />)
     expect(html).toContain('My links')
-    expect(html).toContain('Sign in with Google')
+    expect(html).not.toContain('Sign in with Google')
+    expect(html).not.toContain('Loading directory')
+    expect(html).not.toContain('Loading links')
+    expect(html).not.toContain('Watching')
 
     // Signed in, the watched links stand under their own heading, as My links has always held them.
     const who = { uid: 'user-1', email: 'a@example.com', hd: 'example.com' }
     firebaseAuthIs(as({ current: () => who }))
-    expect(renderToStaticMarkup(<Library />)).toContain('Watching')
+    await vi.waitFor(() => expect(renderToStaticMarkup(<Library />)).toContain('Watching'))
   })
 
   it('draws none of My links where sign-in is not in this build', () => {
@@ -279,12 +279,12 @@ describe('the Library', () => {
     expect(renderToStaticMarkup(<Library />)).not.toContain('My links')
   })
 
-  it('draws the examples it has read, and stands them under the device rows', async () => {
-    await bundledExamples()
+  it('keeps Examples collapsed under the device rows until asked', () => {
     useDiagrams.setState({ listing: [{ id: 'd1', name: 'Orders system', savedAt: savedAt(1) }] })
 
     const html = renderToStaticMarkup(<Library />)
-    expect(html).toMatch(/<details[^>]*><summary[^>]*>Examples<\/summary>[\s\S]*GCP data lake[\s\S]*<\/details>/)
+    expect(html).toContain('>Examples<')
+    expect(html).not.toContain('sample__open')
     expect(html).not.toMatch(/<details[^>]*open[^>]*><summary[^>]*>Examples/)
     expect(html).toContain('href="https://sruja.ai/examples/"')
     expect(html.indexOf('library__diagrams')).toBeLessThan(html.indexOf('Examples'))

@@ -271,6 +271,12 @@
   max-height: 360px;
 }
 
+/* The picture's room while it is still on its way: the same height, so nothing moves when it lands. */
+.export__picture--waiting {
+  color: var(--ink-500);
+  font-size: var(--text-m);
+}
+
 .export__caption {
   font-size: var(--text-s);
   line-height: var(--leading-body);
@@ -330,6 +336,20 @@
 
 .export .dialog__actions {
   grid-column: 1 / -1;
+}
+
+/* Where the sheet's body scrolls under its head (a phone, a short window, a finger), the actions are the end of
+   that body and used to sit below the fold. They stay at the foot of the window, so Cancel and Download are in
+   sight however long the choices and the picture are. */
+@media (width < 600px), (height < 500px), (pointer: coarse) {
+  .export .dialog__actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin-top: var(--space-4);
+    padding-block: var(--space-8);
+    background: var(--raised);
+  }
 }
 
 @media (width < 720px) {

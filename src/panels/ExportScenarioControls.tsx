@@ -15,7 +15,7 @@ import type { ScenarioLook } from '../io/scenarioSvg.ts'
  */
 
 /** Whether the reader has asked for less motion, read from the browser the way the player reads it. */
-const prefersReducedMotion = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const reducedMotionNow = (): boolean => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** The looks of a file that plays by itself: it can be drawn for the viewer's own appearance, and it is never clear. */
 const SCENARIO_LOOKS: readonly { value: ScenarioLook; label: string }[] = [
@@ -39,8 +39,8 @@ export type ExportScenarioControlsProps = {
   scale: number
   legend: boolean
   name?: string
-  /** Hands the preview picture to the sheet's <img>, or takes it back when the choices it was drawn for move, or when the fetch goes without result. */
-  onPreview: (url: string | null) => void
+  /** Undefined while loading, null if unavailable, otherwise the preview URL. */
+  onPreview: (url: string | null | undefined) => void
   /** Hands the download of the animated file to the sheet's button, or takes it back while nothing is on screen. */
   onDownloadChange: (handed: { download: () => Promise<void> } | null) => void
 }
@@ -48,7 +48,16 @@ export type ExportScenarioControlsProps = {
 export function ExportScenarioControls({ model, homeId, packs, playable, scenario, onScenarioChange, scenarioLook, onScenarioLookChange, scale, legend, name, onPreview, onDownloadChange }: ExportScenarioControlsProps) {
   // Which scenario the file plays, as its place among those with something to play.
   const flow = playable[Math.min(scenario, playable.length - 1)]
-  const reducedMotion = prefersReducedMotion()
+  // The wish can change while the sheet is open, so the browser is asked once and then followed, rather than
+  // asked at every draw: a sheet left open over a change of the setting would otherwise keep the old answer.
+  const [reducedMotion, setReducedMotion] = useState(reducedMotionNow)
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const query = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const follow = (): void => setReducedMotion(query.matches)
+    query.addEventListener('change', follow)
+    return () => query.removeEventListener('change', follow)
+  }, [])
   // The outcome of the last fetch of the emitter, with the choices it was fetched for. The choices on the
   // sheet stand for nothing while the fetch for them is still on its way: an older picture does not show,
   // and an older "could not be loaded" does not stay.
@@ -62,7 +71,7 @@ export function ExportScenarioControls({ model, homeId, packs, playable, scenari
   // The picture on the sheet belongs to the choices it was drawn for. When they move, or when no scenario
   // remains, the sheet's old picture goes at once, before anything new is asked for.
   useEffect(() => {
-    onPreview(null)
+    onPreview(flow === undefined ? null : undefined)
   }, [flow, model, homeId, packs, scenarioLook, legend, reducedMotion, onPreview])
 
   // The emitter is fetched for this format alone, so the rest of the sheet never carries it, and the picture and

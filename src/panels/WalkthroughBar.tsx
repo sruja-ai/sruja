@@ -1,6 +1,6 @@
 import { openFindingProperties } from './reviewFocus.ts'
 import { X } from 'lucide-react'
-import { Suspense, useRef } from 'react'
+import { useRef } from 'react'
 import type { MouseEvent } from 'react'
 import { useLandscapeReview } from '../state/layout.ts'
 import { useDiagrams } from '../state/diagrams.ts'
@@ -10,12 +10,10 @@ import { useEditingLocked, useViewOnlyChrome } from '../state/editingLock.ts'
 import { useWalkthrough } from '../state/walkthrough.ts'
 import { IconButton } from './IconButton.tsx'
 import { putTheWalkthroughAway, startOwnDiagramAfterWalkthrough, startWalkthrough } from './walkthroughOffer.ts'
-import { lazyPart } from './lazyPart.ts'
+import { WalkthroughStep } from './WalkthroughStep.tsx'
 import { useT } from '../i18n/useT.ts'
 import type { Translate } from '../i18n/catalog.ts'
 import './walkthrough.css'
-
-const WalkthroughStep = lazyPart(() => import('./WalkthroughStep.tsx').then(part => ({ default: part.WalkthroughStep })))
 
 /** Whether an activation came from the keys: a pointer's click has a count of its own, and the keys have none. Where nothing is given, the keys are assumed, as a sheet drawn plainly has no event to go by. */
 const byKeys = (event?: MouseEvent<HTMLButtonElement>) => (event?.detail ?? 0) === 0
@@ -78,7 +76,7 @@ export function WalkthroughBar() {
         if (event.key === 'Escape') dismiss()
       }}
     >
-      {at === null ? <WalkthroughOffer refused={sampleRefused} canvasEmpty={!hasDrawing} dismiss={dismiss} t={t} /> : <Suspense fallback={null}><WalkthroughStep reached={at} dismiss={dismiss} startOwn={startOwnDiagramAfterWalkthrough} openProperties={openFindingProperties} t={t} /></Suspense>}
+      {at === null ? <WalkthroughOffer refused={sampleRefused} canvasEmpty={!hasDrawing} dismiss={dismiss} t={t} /> : <WalkthroughStep reached={at} dismiss={dismiss} startOwn={startOwnDiagramAfterWalkthrough} openProperties={openFindingProperties} t={t} />}
     </section>
   )
 }

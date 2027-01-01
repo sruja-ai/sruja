@@ -2,7 +2,6 @@ import { useEffect, useRef } from 'react'
 import { useUi } from '../state/ui.ts'
 import type { ShownComparison } from '../state/uiCanvas.ts'
 import type { ComparisonMarks } from './comparisonMarks.ts'
-import './comparison.css'
 
 /** Names the design being compared, says what the marks mean, and offers the ways out. Draws nothing while `marks` is null. */
 export function ComparisonBanner({ shown, marks }: { shown: ShownComparison; marks: ComparisonMarks | null }) {

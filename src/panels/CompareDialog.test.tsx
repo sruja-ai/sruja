@@ -1,3 +1,4 @@
+import { compareWith } from '../canvas/comparisonMarks.ts'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { saveSaved } from '../io/storage.ts'
@@ -140,7 +141,7 @@ describe('the comparison of two designs', () => {
     })
 
     it('still opens on it when it is already marked on the canvas', () => {
-      useUi.setState({ comparisonShown: { otherId: 'inside', otherName: 'Service, inside', other: { model: model(), packs: [core] } } })
+      useUi.setState({ comparisonShown: { otherId: 'inside', otherName: 'Service, inside', marksFor: compareWith({ model: model(), packs: [core] }) } })
       expect(text()).toContain('What is drawn differently')
       expect(text()).toContain('Service, inside')
     })

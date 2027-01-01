@@ -21,7 +21,11 @@ export function DeploymentReview({ target, steps, labels, result }: DeploymentRe
     steps.slice(0, -1).every((step, i) =>
       model.nodes.some(n => n.id === step.blockId && n.name === step.name) &&
       model.edges.some(e => e.id === step.edgeId && e.from === step.blockId && e.to === steps[i + 1]?.blockId && e.label === labels[i]))
-  if (!current || (!edge && model.edges.some(e => e.to === target.id))) return null
+  if (!current || (!edge && model.edges.some(e => e.to === target.id))) {
+    // The finding was made from a file. Once the drawing no longer shows the path it was found on, it is not the
+    // file's finding any more: it goes, and says so, rather than vanishing without a word.
+    return <p className="panel-hint" role="status">The Architecture Check finding no longer matches this drawing: it changed since the file was read.</p>
+  }
 
   return <section className="deployment-review" aria-label="Architecture Check">
     <small>Architecture Check · File evidence at import</small>

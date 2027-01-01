@@ -114,6 +114,28 @@
   color: var(--warn);
 }
 
+/* Plain meanings of the technical words in the question. */
+.finding__terms {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+  font-size: var(--text-s);
+  line-height: var(--leading-body);
+  color: var(--ink-700);
+}
+
+.finding__terms dt,
+.finding__terms dd {
+  display: inline;
+  margin: 0;
+}
+
+.finding__terms dt {
+  font-weight: var(--weight-semibold);
+  color: var(--ink-900);
+}
+
 /* Where a question comes from, for orientation. */
 .finding__ref {
   display: flex;

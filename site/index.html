@@ -134,18 +134,28 @@
               <span class="finding__severity">Consider</span>
               <p class="finding__question">What happens when the downstream hangs?</p>
               <p class="finding__why">No timeout has been chosen for this call yet. Until one is, it waits as long as the downstream takes.</p>
+              <dl class="finding__terms">
+                <div><dt>Downstream:</dt> <dd>the part that receives the request and has to answer it.</dd></div>
+                <div><dt>Timeout:</dt> <dd>how long to wait for an answer before giving up.</dd></div>
+              </dl>
               <span class="finding__target">Session server → Edit log</span>
             </article>
             <article class="finding finding--warn">
               <span class="finding__severity">Consider</span>
               <p class="finding__question">What happens to its state when an instance dies?</p>
               <p class="finding__why">This service keeps state of its own: sessions, local files or data held in memory. A request that lands on another instance does not find it, and what one instance held is gone when that instance goes.</p>
+              <dl class="finding__terms">
+                <div><dt>Instance:</dt> <dd>one running copy of a service.</dd></div>
+              </dl>
               <span class="finding__target">Session server</span>
             </article>
             <article class="finding finding--info">
               <span class="finding__severity">Info</span>
               <p class="finding__question">What happens if the write and the event disagree?</p>
               <p class="finding__why">Session server writes to Edit log and sends to Events. If the write holds and the send does not, whatever takes the event never hears of the change. If the send holds and the write does not, it hears of one that never happened.</p>
+              <dl class="finding__terms">
+                <div><dt>Event:</dt> <dd>a message that tells other parts something happened.</dd></div>
+              </dl>
               <span class="finding__target">Session server</span>
             </article>
             <p class="panel-demo__foot"><a class="textlink" href="https://app.sruja.ai/?example=shared-document&amp;review=1">Open Review on the example</a></p>
