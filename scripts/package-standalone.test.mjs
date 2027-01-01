@@ -71,7 +71,9 @@ it('leaves out what names sruja.ai as the address of the site', async () => {
     const unpacked = await unpack(made.tarball, join(where.root, 'unpacked'))
 
     const page = await readFile(join(unpacked, 'index.html'), 'utf8')
-    expect(page).not.toContain('sruja.ai')
+    // The checklist opens only on click. Hosted metadata, scripts and resource URLs must still be absent.
+    const checklist = '<a href="https://sruja.ai/system-design-review-checklist/" target="_blank" rel="noreferrer">'
+    expect(page.replaceAll(checklist, '')).not.toContain('sruja.ai')
     expect(page).toContain('<noscript>')
     expect(page).toContain('name="twitter:description"')
     // The measurement blocks went, and nothing around them went with them.

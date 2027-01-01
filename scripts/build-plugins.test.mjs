@@ -118,7 +118,10 @@ describe('the plugin build', () => {
     // The editor beside it is what the local link serves, and nothing else reaches it.
     expect(await readdir(join(built, 'codex/sruja/cli'))).toEqual(['editor', 'package.json', 'sruja.js'])
     expect(JSON.parse(await readFile(join(built, 'codex/sruja/cli/editor/files.json'), 'utf8')).files).toEqual(expect.arrayContaining(['index.html']))
-    expect(await readFile(join(built, 'codex/sruja/cli/editor/index.html'), 'utf8')).not.toContain('https://sruja.ai/')
+    const page = await readFile(join(built, 'codex/sruja/cli/editor/index.html'), 'utf8')
+    // The checklist opens only on click. Hosted metadata, scripts and resource URLs must still be absent.
+    const checklist = '<a href="https://sruja.ai/system-design-review-checklist/" target="_blank" rel="noreferrer">'
+    expect(page.replaceAll(checklist, '')).not.toContain('sruja.ai')
     // Nothing is asked of a package that is not there: the only modules left to Node are its own.
     // ajv keeps a few `require("...")` calls as text, for the source it would write into a validator
     // it generates; those are strings, not loads, so a load is a call that stands outside quotes.
