@@ -451,12 +451,12 @@ firebase deploy --only hosting --project "$PROJECT_ID"
 ```
 
 1. Configure the custom domain on the Hosting site and wait for DNS and the HTTPS certificate. Check that `/mcp` returns 401 without a token and the discovery endpoints return JSON. Check that `/mcp/approve` and `/s/` are not forwarded.
-2. Set the repository variable `MCP_ORIGIN` and the running service's `MCP_ORIGIN` to `https://connect.sruja.ai` without a trailing slash. The editor build and service must agree. Publish the editor with that variable. A manual **Check** alone does not publish.
+2. A server change on main automatically deploys the service using the repository variable `MCP_ORIGIN`. Keep the current issuer until the new hostname is ready. Coordinate a publishing window and set the variable to `https://connect.sruja.ai` without a trailing slash. Deploy the service and publish the editor with that variable. New approvals can fail while they disagree. A manual **Check** alone does not publish.
 3. Verify `https://connect.sruja.ai/.well-known/oauth-protected-resource/mcp` names `https://connect.sruja.ai/mcp` and the authorization server metadata names the same issuer. Check [Connect your AI assistant](https://app.sruja.ai/?mcp=1#setup) and reconnect any clients configured with the former address.
 
 The old `sruja-mcp` site under `server/infra/mcp-hosting` is retained for rollback. To roll back, restore the earlier issuer, the matching server code and the editor build together. A token for one audience does not grant access to another. Do not redirect token requests between hosts.
 
-Hosting can share a proxy address across users. Monitor the Slack callback address limit during the pilot. Keep MCP tool limits per account.
+Hosting can share a proxy address across users. The callback limits well-formed requests to 20 per link per minute on each service instance. Keep MCP tool limits per account.
 
 ## Workspace connector policy
 

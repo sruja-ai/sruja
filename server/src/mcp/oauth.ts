@@ -65,11 +65,12 @@ function unique(params: URLSearchParams) {
 }
 
 // OpenAI's plugin portal can omit the resource even when supplied in the ZIP.
-// Only this registered redirect on this issuer has an unambiguous default.
+// Keep the previous production issuer usable during cutover and rollback.
+// Only the configured issuer determines the default resource, never a request header.
 // Never replace an explicit value. Both callers reject duplicate parameters.
 function requestedResource(params: URLSearchParams, issuer: string) {
   const resource = params.get('resource')
-  if (resource === null && issuer === 'https://connect.sruja.ai'
+  if (resource === null && (issuer === 'https://connect.sruja.ai' || issuer === 'https://mcp.sruja.ai')
       && params.get('redirect_uri') === SRUJA_CHATGPT_CALLBACK
       && params.get('client_id') === clientId(SRUJA_CHATGPT_CALLBACK)) return issuer + '/mcp'
   return resource

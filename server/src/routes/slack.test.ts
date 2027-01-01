@@ -9,6 +9,7 @@ import { answer, type Env } from '../service.ts'
 import { shareRecords } from '../shareRecords.ts'
 import type { SlackInstall, SlackInstallRefused, SlackLookup, SlackProvider, SlackSend } from '../slackProvider.ts'
 import { noticeHistoryKey } from '../slackRules.ts'
+import { minuteWindow } from '../minuteWindow.ts'
 
 const NOW = Date.UTC(2026, 11, 24)
 const ID = 'abcdefghijklmnop'
@@ -366,16 +367,20 @@ describe('connecting a team link to Slack', () => {
     expect(await stored()).toBeUndefined()
   })
 
-  it('counts the page Slack answers by address, since nobody is signed in there, and hands on nothing past the limit', async () => {
+  it('ignores malformed callbacks and limits each link independently behind the same proxy', async () => {
     const { start, answered, slack, finish } = await world('named')
     const { state } = await start()
-    const limit = vi.fn(async () => ({ success: false }))
-    const page = await answered('1.2.3', state, { UPLOADS: { limit } })
-    expect(page.status).toBe(400)
-    expect(limit).toHaveBeenCalledWith({ key: 'slack-callback:192.0.2.1' })
+    const window = minuteWindow(() => NOW)
+    const limit = vi.fn(async ({ key, max = 20 }: { key: string; max?: number }) => ({ success: window.limit({ key, max }) }))
+    const over = { UPLOADS: { limit } }
+    expect((await answered('1', 'bad', over)).status).toBe(400)
+    expect((await answered('', state, over)).status).toBe(400)
+    expect(limit).not.toHaveBeenCalled()
+    for (let i = 0; i < 21; i++) expect((await answered('1', state.replace(ID, OTHER), over)).status).toBe(400)
+    expect(limit).toHaveBeenCalledWith({ key: `slack-callback:${OTHER}`, max: 20 })
     expect(slack.calls).toEqual([])
-    limit.mockResolvedValue({ success: true })
-    expect((await answered('1.2.3', state, { UPLOADS: { limit } })).status).toBe(302)
+    for (let i = 0; i < 20; i++) expect((await answered('1.2.3', state, over)).status).toBe(302)
+    expect((await answered('1.2.3', state, over)).status).toBe(400)
     expect((await finish(state)).status).toBe(200)
     expect(slack.calls).toHaveLength(2)
   })
