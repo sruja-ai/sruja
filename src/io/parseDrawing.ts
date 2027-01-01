@@ -1,5 +1,4 @@
 import { isRecord, isText } from '../model/guards.ts'
-import { resolveFlowDiagrams } from '../model/flows.ts'
 import type { ResourceMatchConflict } from '../model/resourceMatches.ts'
 import type { Model } from '../model/types.ts'
 import { parseModel } from '../model/validate.ts'
@@ -127,6 +126,8 @@ async function importBundle(entries: unknown[], registry: Registry, whole?: Reco
   }
 
   // Validate steps that belong to other diagrams now that every diagram in the bundle is parsed.
+  // parseModel has already loaded the flow reader. Keep it out of the editor startup graph.
+  const { resolveFlowDiagrams } = await import('../model/flowsRead.ts')
   const byId = new Map(diagrams.map((diagram) => [diagram.id, diagram.model]))
   const resolved = diagrams.map((diagram, at) => {
     const stepWarnings: string[] = []

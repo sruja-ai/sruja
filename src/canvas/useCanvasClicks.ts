@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import type { MouseEvent as ReactMouseEvent } from 'react'
 import { childOfBlock } from '../io/systems.ts'
+import { focusPatch } from '../model/brief.ts'
 import { isNote } from '../model/notes.ts'
 import { keptSaved, useDiagrams } from '../state/diagrams.ts'
 import { narrowWindow } from '../state/layout.ts'
@@ -72,6 +73,18 @@ export function useCanvasClicks(fadedAround: string | null = null) {
 
   // While recording, a click on a block adds it to the open flow as a step. With the connect tool, one click picks
   // where the link starts and the next, on another block, where it ends.
+  const pickSceneTarget = (id: string, edge: boolean) => {
+    const ui = useUi.getState()
+    const store = useDiagram.getState()
+    const flow = store.model.flows?.find((own) => own.id === ui.flowId)
+    if (!ui.recording || !flow?.brief || ui.recordingContext) return false
+    const step = flow.steps.find((own) => own.id === ui.stepId)
+    if (step?.scene && !editingLocked(ui)) {
+      const nodes = [...new Set([...(step.nodes ?? []), id])]
+      store.updateStep(flow.id, step.id, edge ? focusPatch(step, undefined, id) : focusPatch(step, nodes))
+    }
+    return true
+  }
   const onNodeClick = (event: ReactMouseEvent, node: { id: string }) => {
     const ui = useUi.getState()
     const hasInside = () => {
@@ -88,7 +101,7 @@ export function useCanvasClicks(fadedAround: string | null = null) {
     if (!thing) return
     // A note is not part of the story: a scenario is a path through blocks and connections.
     if (ui.recording) {
-      if (!isNote(thing)) recordBlock(node.id, event.shiftKey)
+      if (!isNote(thing) && !pickSceneTarget(node.id, false)) recordBlock(node.id, event.shiftKey)
       return
     }
     if (ui.tool === 'connect' && !editingLocked(ui)) connectClick(node.id)
@@ -100,7 +113,9 @@ export function useCanvasClicks(fadedAround: string | null = null) {
     }
   }
 
-  const onEdgeClick = (_event: ReactMouseEvent, edge: { id: string }) => openPropertiesOf(edge.id, false)
+  const onEdgeClick = (_event: ReactMouseEvent, edge: { id: string }) => {
+    if (!pickSceneTarget(edge.id, true)) openPropertiesOf(edge.id, false)
+  }
 
   return { openMenu, onPointerDownCapture, onNodeClick, onEdgeClick }
 }

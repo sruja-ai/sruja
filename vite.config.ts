@@ -32,6 +32,9 @@ const startupModules: Plugin = {
       if (chunk.moduleIds.some(id => /\/(comparisonMarks|drawingDifferences)\.ts$/.test(id))) {
         this.error('Load drawing differences with Compare designs, outside editor startup.')
       }
+      if (chunk.moduleIds.some(id => /\/(flowsRead\.ts|FlowsPanel\.tsx|briefOutline\.ts)$/.test(id))) {
+        this.error('Load the flow reader on import and the scene editor and outline on demand.')
+      }
       if (chunk.moduleIds.some(id => /\/(previewFlow\.ts|ProposalLegend\.tsx)$/.test(id))) {
         this.error('Load the proposal drawing with the review, outside editor startup.')
       }

@@ -322,14 +322,25 @@ export type Model = {
   [key: string]: unknown
 }
 
-/** What kind of beat a step of a flow is. It decides how the step is shown while the flow plays. */
-export type StepType = 'intro' | 'message' | 'response' | 'process' | 'timeout' | 'retry' | 'fallback' | 'note' | 'conclusion'
+export const STEP_TYPES = ['intro', 'message', 'response', 'process', 'timeout', 'retry', 'fallback', 'note', 'conclusion'] as const
+export type StepType = typeof STEP_TYPES[number]
+
+export const SCENE_PURPOSES = ['Problem', 'Requirement', 'User action', 'Implementation', 'Decision', 'Trade-off', 'Outcome'] as const
+export type Scene = {
+  purpose: typeof SCENE_PURPOSES[number]
+  heading: string
+  durationMs?: number
+  implementations?: string[]
+  open?: true
+  missingFocus?: true
+}
 
 /**
  * One beat of a flow's story. It names blocks and connections by id. One that is not in the
  * diagram is left out when the file is read, with a warning, and skipped when the flow plays.
  */
 export type Step = {
+  scene?: Scene
   id: string
   type: StepType
   /** What the audience reads for this step, in plain words. */
@@ -357,6 +368,7 @@ export type Step = {
  * names that flow in `base` and the step it branches after, so the shared steps are edited once.
  */
 export type Flow = {
+  brief?: true
   id: string
   name: string
   steps: Step[]

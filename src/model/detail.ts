@@ -1,7 +1,7 @@
 import { policiesOf } from './appliedPolicies.ts'
 import { freshId, GROUP_PREFIX, idPrefix, nextId, recordTargets, takenIds, targetOf } from './defaults.ts'
 import { cleanEdgeLayout, translateEdgeWaypoints } from './edgeLayout.ts'
-import { forget, repointBlocks, repointEdges } from './flows.ts'
+import { forget, repointBlocks, repointEdges } from './flowTargets.ts'
 import { belowOf } from './levels.ts'
 import { absoluteOf, boundsOf, descendants, isGroup, rectOf, storedOf } from './groups.ts'
 import type { Rect } from './groups.ts'

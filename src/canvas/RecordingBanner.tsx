@@ -14,6 +14,15 @@ export function RecordingBanner() {
   const liveFlow = useDiagram((state) => openFlowOf(state.model, flowId))
   const away = recordingContext !== null && recordingContext.stack.length > 0
   const homeFlow = away ? diagramsKept().find((own) => own.id === recordingContext.homeId)?.model.flows?.find((own) => own.id === recordingContext.flowId) : undefined
+  if (!away && liveFlow?.brief) return position(
+    <div className="canvas-banner" role="status" ref={attach}>
+      <span className="canvas-banner__text">Choose blocks or a connection.</span>
+      <button type="button" className="button" onClick={() => {
+        useUi.getState().setRecording(false)
+        useUi.setState({ panelOpen: true, tab: 'flows' })
+      }}>Finish focus</button>
+    </div>
+  )
   return position(
     <div className="canvas-banner" role="status" ref={attach}>
       <span className="canvas-banner__dot" aria-hidden="true" />

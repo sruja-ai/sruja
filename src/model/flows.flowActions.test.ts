@@ -2,9 +2,11 @@ import { expect, it } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import {
-  addVariant, dropDiagramSteps, endOfIn, forget, intoStep, readFlows, recordedStepIn,
-  removeStep, repointBlocks, repointEdges, resolveFlowDiagrams, retainDiagramMarks, stepsOf, whatIfStep,
+  addVariant, endOfIn, intoStep, recordedStepIn,
+  removeStep, stepsOf, whatIfStep,
 } from './flows.ts'
+import { dropDiagramSteps, forget, repointBlocks, repointEdges, retainDiagramMarks } from './flowTargets.ts'
+import { readFlows, resolveFlowDiagrams } from './flowsRead.ts'
 import type { Flow, Step } from './types.ts'
 
 const step = (id: string, fields: Partial<Step> = {}): Step => ({ id, type: 'process', caption: id, ...fields })

@@ -1,5 +1,5 @@
 import type { PackManifest } from '../packs/types.ts'
-import type { ReadFlowsOptions } from './flows.ts'
+import type { ReadFlowsOptions } from './flowsRead.ts'
 import type { ResourceMatchIssues } from './resourceMatches.ts'
 import type { Model } from './types.ts'
 

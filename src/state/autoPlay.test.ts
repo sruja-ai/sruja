@@ -144,6 +144,22 @@ describe('the timer', () => {
     vi.unstubAllGlobals()
   })
 
+  it.each([false, true])('includes the camera in a custom scene duration with reduced motion %s', (reduced) => {
+    const drawing = useDiagram.getState()
+    const id = drawing.addBrief('f1', false)
+    const brief = useDiagram.getState().model.flows!.at(-1)!
+    const step = brief.steps[1]!
+    drawing.updateStep(id, step.id, { scene: { ...step.scene!, durationMs: 5100 } })
+    present(id, undefined, 1)
+    stubPage(reduced)
+    setAutoPlaying(true)
+    rerender()
+    vi.advanceTimersByTime(5099)
+    expect(useUi.getState().presenting?.index).toBe(1)
+    vi.advanceTimersByTime(1)
+    expect(useUi.getState().presenting?.index).toBe(2)
+  })
+
   it('plays through to the end and stops', () => {
     show({ playing: true })
     // The first step: the camera's move, then five words.

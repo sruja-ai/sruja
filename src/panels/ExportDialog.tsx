@@ -58,13 +58,16 @@ function ExportForm() {
   const packs = useDiagram((state) => state.packs)
   const name = useDiagrams((state) => state.name)
   const homeId = useDiagrams.getState().id
-  const [format, setFormat] = useState<ExportFormat>('svg')
+  const playable = useMemo(() => (model.flows ?? []).filter((flow) => stepsOf(model, flow).length > 0), [model])
+  const ui = useUi.getState()
+  const brief = playable.findIndex((flow) => flow.brief && ui.tab === 'flows' && flow.id === ui.flowId)
+  const [format, setFormat] = useState<ExportFormat>(brief >= 0 ? 'animated-svg' : 'svg')
   // The picture starts in the theme the app is in.
   const [look, setLook] = useState<ExportLook>(() => (resolvedTheme(useUi.getState().theme, systemPrefersDark()) === 'dark' ? 'dark' : 'light'))
   // How the file is coloured for whoever opens it: by default it follows their own appearance.
   const [scenarioLook, setScenarioLook] = useState<ScenarioLook>('auto')
   // Which scenario the file plays, as its place among those with something to play. Kept while the sheet is open.
-  const [scenario, setScenario] = useState(0)
+  const [scenario, setScenario] = useState(Math.max(0, brief))
   const [scale, setScale] = useState(2)
   // Whether the picture carries its key. What was chosen last time is kept.
   const [legend, setLegend] = useState(() => useUi.getState().legendInExport)
@@ -78,8 +81,6 @@ function ExportForm() {
   const [scenarioDownload, setScenarioDownload] = useState<{ download: () => Promise<void> } | null>(null)
   const close = () => useUi.getState().setExporting(false)
 
-  // A scenario is offered only where one has something to play.
-  const playable = useMemo(() => (model.flows ?? []).filter((flow) => stepsOf(model, flow).length > 0), [model])
   const isScenario = format === 'animated-svg'
   const formats = playable.length > 0 ? [...FORMATS, SCENARIO_FORMAT] : FORMATS
 
@@ -208,7 +209,7 @@ function ExportForm() {
                 </select>
                 <span className="field__hint">{format === 'png' ? 'Larger stays sharp on a projector. 2× is usually enough.' : 'The size the picture opens at. It can be resized later.'}</span>
               </label>
-              <label className="choice">
+              {!(isScenario && playable[scenario]?.brief) && <label className="choice">
                 <input
                   id="export-legend"
                   type="checkbox"
@@ -219,7 +220,7 @@ function ExportForm() {
                   }}
                 />
                 <span>Legend: what each colour stands for, under the picture.</span>
-              </label>
+              </label>}
             </>
           )}
         </div>
