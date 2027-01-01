@@ -208,6 +208,12 @@ describe('the look as a system', () => {
     expect(format.some((rule) => rule.property === 'height')).toBe(false)
   })
 
+  it("keeps the export sheet's actions at the foot of the window where its body scrolls", () => {
+    // The actions are the end of the sheet's scrolling body, so on a phone they used to sit below the fold.
+    const actions = Object.entries(sheets).filter(([path]) => path.endsWith('sheets.css')).flatMap(([, css]) => declarations(css ?? '', 'sheets.css')).filter((rule) => rule.selector === '.export .dialog__actions')
+    expect(actions.find((rule) => rule.property === 'position')?.value).toBe('sticky')
+  })
+
   it('takes every colour, weight, space between lines, space and layer from a token, or has a reason written here', () => {
     const found = Object.entries(sheets).flatMap(([path, css]) => handWritten(css ?? '', path.split('/').pop() ?? path))
     expect(found).toEqual([])
