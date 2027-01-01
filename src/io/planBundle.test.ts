@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import system from '../../architecture/system.json?raw'
 import { packRegistry } from '../packs/appRegistry.ts'
 import { parseDrawing } from './parseDrawing.ts'
-import { decodePlan, encodePlan, type PlanBundle } from './planBundle.ts'
+import { decodePlan, encodePlan, maxPlanBytes, retainRevisions, type PlanBundle } from './planBundle.ts'
 import { draftRevision } from './proposedChange.ts'
 
 async function example(): Promise<PlanBundle> {
@@ -49,5 +49,71 @@ describe('account plan bundles', () => {
 
   it('limits UTF-8 bytes before parsing', async () => {
     await expect(decodePlan('€'.repeat(240_000))).rejects.toThrow(/too large/)
+  })
+})
+
+async function revise(previous: PlanBundle, id: string) {
+  const target = structuredClone(previous.target)
+  target.model.nodes[0]!.name += id
+  const entry = { ...structuredClone(previous.history[0]!), id, target: await draftRevision(target.model) }
+  return retainRevisions({ current: previous.current, target, history: [entry, ...previous.history] }, previous)
+}
+
+describe('recoverable account drawings', () => {
+  it('keeps v1 for status changes and captures both exact drawings when a design changes', async () => {
+    const first = await example()
+    const original = await encodePlan(first)
+    expect(JSON.parse(original).version).toBe(1)
+    const status = { ...first.history[0]!, id: 'new-status' }
+    const second = retainRevisions({ ...first, history: [status, ...first.history] }, first)
+    expect(second.revisions).toBeUndefined()
+    const current = { ...second.current, id: 'private', link: 'secret' }
+    const edited = await revise({ ...second, current }, 'edit')
+    expect(edited.revisions).toEqual([{ id: status.id, current: first.current, target: first.target }])
+    const text = await encodePlan(edited)
+    expect(JSON.parse(text).version).toBe(2)
+    expect(await decodePlan(text)).toEqual({ ...edited, current: second.current })
+    expect(await encodePlan(first)).toBe(original)
+  })
+
+  it('keeps the five newest distinct earlier designs and preserves all progress history', async () => {
+    let plan = await example()
+    for (let i = 1; i <= 7; i++) plan = await revise(plan, String(i))
+    expect(plan.revisions?.map(pair => pair.id)).toEqual(['6', '5', '4', '3', '2'])
+    expect(plan.history).toHaveLength(9)
+    const pair = plan.revisions![2]!
+    const restored = { ...plan.history.find(row => row.id === pair.id)!, id: 'restored' }
+    const next = retainRevisions({
+      current: pair.current, target: pair.target, history: [restored, ...plan.history],
+    }, plan)
+    expect(next.revisions?.map(row => row.id)).toEqual(['7', '6', '5', '3', '2'])
+    expect(await decodePlan(await encodePlan(next))).toEqual(next)
+  })
+
+  it('budgets exact UTF-8 bytes including the envelope without silently trimming on encode', async () => {
+    const plan = await revise(await revise(await example(), 'edit'), 'edit2')
+    const remaining = maxPlanBytes - new TextEncoder().encode(await encodePlan(plan)).length
+    const chunk = plan.history.length * 3
+    for (const row of plan.history) row.items[0]!.item += '€'.repeat(Math.floor(remaining / chunk))
+    const items = plan.history[0]!.items
+    items[0]!.item += 'x'.repeat(remaining % chunk)
+    expect(retainRevisions(plan).revisions).toHaveLength(2)
+    expect(new TextEncoder().encode(await encodePlan(plan))).toHaveLength(maxPlanBytes)
+    items[0]!.item += '!'
+    await expect(encodePlan(plan)).rejects.toThrow(/too large/)
+    expect(retainRevisions(plan).revisions?.map(row => row.id)).toEqual(['edit'])
+    expect(plan.revisions).toHaveLength(2)
+  })
+
+  it('rejects malformed, duplicate, unrelated and mismatched recovery copies', async () => {
+    const plan = await revise(await example(), 'edited')
+    const pair = plan.revisions![0]!
+    for (const revisions of [
+      [], [pair, pair], [pair, { ...pair, id: 'initial' }], Array(6).fill(pair),
+      [{ ...pair, id: 'unknown' }], [{ ...pair, id: 'edited' }],
+      [{ ...pair, link: 'secret' }], [{ ...pair, current: { ...pair.current, owner: 'secret' } }],
+      [{ ...pair, current: pair.target }], [{ ...pair, target: plan.target }],
+    ]) await expect(decodePlan(JSON.stringify({ version: 2, ...plan, revisions }))).rejects.toThrow()
+    await expect(decodePlan(JSON.stringify({ version: 1, ...plan }))).rejects.toThrow()
   })
 })
