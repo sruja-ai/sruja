@@ -1,3 +1,4 @@
+import { CodeFindings } from './CodeFindings.tsx'
 import { useMemo, useState } from 'react'
 import type { AskClientInfo } from '../io/agentAsk.ts'
 import { ask, cancelAsk, closeAsk, openAsk, useAgentAsk } from '../state/agentAsk.ts'
@@ -82,7 +83,9 @@ function AgentAskDialog({ client, fileName, diagramId }: { client: AskClientInfo
       <Dialog title={`Ask ${client.name}`} onClose={closeAsk}>
         <div className="agent-ask">
           {outcome !== null && <p role="status">{outcome}</p>}
-          {mine.answer !== null && <p className="agent-ask__answer">{mine.answer}</p>}
+          {mine.answer !== null && (mine.codeCheck && mine.state === 'answered'
+            ? <CodeFindings text={mine.answer} check={mine.codeCheck} />
+            : <p className="agent-ask__answer">{mine.answer}</p>)}
           {mine.reason !== null && mine.reason !== outcome && <p>{mine.reason}</p>}
           {mine.usage !== null && <p className="agent-ask__used">Used {mine.usage.inputTokens.toLocaleString()} input and {mine.usage.outputTokens.toLocaleString()} output tokens.</p>}
           <div className="agent-link__actions">
@@ -123,6 +126,9 @@ function AgentAskDialog({ client, fileName, diagramId }: { client: AskClientInfo
           <dd>{client.access}</dd>
         </dl>
         <p className="form__notice">Each Send is one turn of the client, billed to its account. A question is never sent again on its own.</p>
+        <p>Check against code asks for source citations and gaps for the selected items. The result is advisory.</p>
+        <button type="button" className="button" disabled={isSending || !about.length || about.length > 10}
+          onClick={() => void ask('', 'code')}>Check against code with {client.name}</button>
         <label className="field">
           <span className="field__label">Question</span>
           <textarea id="agent-ask-question" name="agent-ask-question" className="text-input" rows={3} maxLength={1000} value={question} onChange={(event) => setQuestion(event.target.value)} />

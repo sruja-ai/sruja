@@ -136,7 +136,7 @@ describe('the mark of comments on a connection', () => {
 
 describe('fact states on a connection (#938)', () => {
   it('shows no mark for confirmed or plain connections, marks assumed and unknown, and hides marks while presenting', async () => {
-    useUi.setState({ presenting: null, reviewMarks: true })
+    useUi.setState({ presenting: null, reviewMarks: true, showAssumptions: false })
     useDiagram.setState(createInitialState(), true)
     await useDiagram.getState().open(
       model(
@@ -155,6 +155,8 @@ describe('fact states on a connection (#938)', () => {
         [{ ...edge('a', 'b', { timeoutMs: 2000 }, 'ab'), evidence: { timeoutMs: { origin: 'generated', confidence: 0.4 } } }],
       ),
     )
+    expect(drawn(['sends'], true)).not.toContain('link__fact-assumed')
+    useUi.setState({ showAssumptions: true })
     const assumed = drawn(['sends'], true)
     expect(assumed).toContain('is-assumed')
     expect(assumed).toContain('link__fact-underline')
@@ -164,7 +166,7 @@ describe('fact states on a connection (#938)', () => {
     useUi.setState({ presenting: { flowId: 'f1', index: 0, away: null } })
     expect(drawn(['sends'], true)).not.toContain('link__fact-assumed')
 
-    useUi.setState({ presenting: null, reviewMarks: true })
+    useUi.setState({ presenting: null, reviewMarks: true, showAssumptions: false })
     await useDiagram.getState().open(
       model(
         [node('a', 'service'), node('b', 'database')],

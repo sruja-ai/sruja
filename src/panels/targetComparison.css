@@ -1,0 +1,242 @@
+.target-picker,
+.target-plan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-8);
+  font-size: var(--text-m);
+  overflow-wrap: anywhere;
+}
+
+.target-picker p,
+.target-plan p,
+.target-pair h3 {
+  margin: 0;
+}
+
+.target-pair,
+.target-row {
+  display: grid;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.target-pair {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  padding: var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+}
+
+.target-pair h3 {
+  font-size: var(--text-s);
+  color: var(--ink-500);
+  margin-bottom: var(--space-4);
+}
+
+.target-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  border-top: 1px solid var(--line);
+  padding: var(--space-8) 0;
+}
+
+.target-row strong {
+  display: block;
+}
+
+.target-row select,
+.target-pair select {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--space-44);
+}
+
+.target-counts,
+.target-tools,
+.target-toggle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-12);
+}
+
+.target-counts {
+  color: var(--accent-strong);
+  font-weight: var(--weight-semibold);
+}
+
+.target-toggle {
+  min-height: var(--space-44);
+  cursor: pointer;
+}
+
+@media (width < 720px) {
+  .target-pair,
+  .target-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+
+  .target-tools button,
+  .target-pair button {
+    min-height: var(--space-44);
+  }
+}
+
+.target-resume,
+.plan-history section {
+  display: grid;
+  gap: var(--space-6);
+  grid-template-columns: minmax(0, 1fr);
+  padding-block: var(--space-8);
+}
+
+.plan-history section {
+  border-top: 1px solid var(--line);
+}
+
+.plan-history summary {
+  cursor: pointer;
+  padding-block: var(--space-8);
+}
+
+.plan-progress,
+.plan-warning {
+  background: var(--accent-soft);
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--radius-s);
+}
+
+.target-resume select {
+  min-height: var(--space-44);
+  max-width: 100%;
+}
+
+.plan-warning .button:disabled,
+.target-tools .button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.target-counts h3 {
+  color: var(--ink-900);
+}
+
+.target-tools [role='status'] {
+  font-size: var(--text-s);
+  color: var(--ink-700);
+}
+
+@media (width < 720px) {
+  .compare .describe__tabs {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .compare .describe__tab {
+    grid-column: span 2;
+    padding-inline: var(--space-4);
+    overflow-wrap: anywhere;
+    min-height: var(--space-44);
+  }
+
+  .compare .describe__tab:nth-child(n+4) {
+    grid-column: span 3;
+  }
+
+  .target-pair {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .target-pair > div:has(select) {
+    grid-column: 1 / -1;
+  }
+
+  .target-pair button {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .target-pair:has(> div:first-child select) button {
+    grid-row: 2;
+  }
+
+  .target-counts h3 {
+    width: 100%;
+  }
+}
+
+.target-picker .account-plan {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-height: var(--space-44);
+  height: auto;
+  text-align: left;
+  justify-content: flex-start;
+}
+
+.plan-history .target-resume {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin-block: var(--space-8);
+}
+
+.plan-artwork {
+  overflow: auto;
+  max-height: 50vh;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+}
+
+.plan-artwork img {
+  display: block;
+  max-width: none;
+  height: auto;
+}
+
+@media (width < 720px) {
+  .target-tools.plan-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-8);
+  }
+}
+
+.plan-editor,
+.plan-editor label {
+  display: grid;
+  gap: var(--space-8);
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.plan-editor {
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  padding: var(--space-12);
+  gap: var(--space-12);
+}
+
+.plan-editor-row {
+  display: grid;
+  align-items: end;
+  gap: var(--space-8);
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.plan-editor .text-input,
+.plan-editor .button {
+  min-width: 0;
+  min-height: var(--space-44);
+}
+
+.plan-editor textarea.text-input {
+  height: auto;
+  resize: vertical;
+}
+
+@media (width < 720px) {
+  .plan-editor-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

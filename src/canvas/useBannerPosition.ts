@@ -15,7 +15,7 @@ export function useBannerPosition() {
   const attach = useCallback((node: HTMLDivElement | null) => {
     if (!node) return
     banner.current = node
-    const controls = () => [node, ...node.querySelectorAll('button')]
+    const controls = () => [node, ...node.querySelectorAll<HTMLElement>('button, summary')]
     controls()[focused.current]?.focus({ preventScroll: true })
     return () => {
       focused.current = controls().findIndex(control => control === document.activeElement)

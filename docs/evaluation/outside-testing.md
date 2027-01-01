@@ -22,6 +22,9 @@ secrets or anything else confidential.
 - **The agent**, working for the owner, prepares the material, this page among it, and summarises
   the sheets when they arrive.
 
+For the narrower [two-minute sketch trial](first-review.md), use its separate prompt and
+worksheet. Keep those observations separate from imports and the longer task below.
+
 ## Before a session
 
 1. Send only the invitation below a few days ahead. Keep the timed script private. Ask for five to ten

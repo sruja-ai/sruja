@@ -4,6 +4,7 @@ import type { SlackProvider } from './slackProvider.ts'
 import type { TeamsServiceProvider } from './teamsReviewAuth.ts'
 import type { ShareRecord, ShareStore } from './records.ts'
 import { allowedFrom, reply } from './http.ts'
+import { privatePlans } from './routes/plans.ts'
 import { teamAccess } from './routes/access.ts'
 import { cancelTeam } from './routes/cancel.ts'
 import { teamDependants } from './routes/dependants.ts'
@@ -64,6 +65,8 @@ export type Env = {
   verifyFirebase?: (token: string) => Promise<{ uid: string; hd?: string; personalGoogle?: boolean; personalGithub?: boolean; authTime?: number; signInProvider?: string; email?: string; emailVerified?: boolean } | null>
   /** Owned and team links. Without it, only anonymous sealed shares are kept. */
   RECORDS?: ShareStore
+  /** Account-only target plans, separate from link and team data. */
+  PLAN_DB?: import('./shareDb.ts').ShareDb
   /** Tells a team link's chat channels: one post per webhook url. Wired in `main.ts` with `fetch`; tests stand in. */
   NOTIFY?: { post(url: string, text: string): Promise<boolean> }
   /** Whether people may write feedback. Reading it, and keeping it through a publish, work either way. */
@@ -125,6 +128,7 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
     return env.MCP.handle(request, env, allowed, now())
   }
   if (pathname === '/config') return answerConfig(request, env, allowed)
+  if (pathname === '/plans' || pathname.startsWith('/plans/')) return privatePlans(request, env, allowed, now(), pathname)
   if (pathname === '/directory' && request.method === 'GET') return searchDirectory(request, env, allowed, now)
   if (pathname === '/reviews' && request.method === 'GET') return reviewsWaiting(request, env, allowed, now())
 

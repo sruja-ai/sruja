@@ -227,3 +227,40 @@ it('flags a service change inside one publication without disclosing IDs', () =>
   expect(differenceCount(diff)).toBe(1)
   expect(JSON.stringify(diff)).not.toMatch(/private1|private2|sensitive|abcdefghijklmnop/)
 })
+
+it('distinguishes a default, an unknown setting and an inferred value in a transition plan', () => {
+  const current = orders()
+  const target = orders()
+  const service = current.nodes[1]!
+  const next = target.nodes[1]!
+  next.props.instances = 2
+  next.evidence = { instances: { origin: 'inferred' } }
+  const plan = () => drawingDifferences({ model: current, packs: [core] }, { model: target, packs: [core] }, true)
+  expect(plan().changed[0]?.changes[0]).toMatchObject({ before: '1 (default)', after: '2 (unconfirmed)' })
+  service.evidence = { '': { origin: 'imported', tool: 'outline import' } }
+  expect(plan().changed[0]?.changes[0]).toMatchObject({ before: 'unknown', after: '2 (unconfirmed)' })
+  expect(compare(current, target).changed[0]?.changes[0]).toMatchObject({ before: '1', after: '2' })
+})
+
+it('distinguishes an unknown setting from the same explicit default in either direction', () => {
+  const first = orders()
+  const second = orders()
+  for (const item of [first, second]) item.nodes[1]!.evidence = { '': { origin: 'imported', tool: 'outline import' } }
+  second.nodes[1]!.props.instances = 1
+  const a = { model: first, packs: [core] }
+  const b = { model: second, packs: [core] }
+  expect(drawingDifferences(a, b, true).changed[0]?.changes[0]).toMatchObject({ before: 'unknown', after: '1' })
+  expect(drawingDifferences(b, a, true).changed[0]?.changes[0]).toMatchObject({ before: '1', after: 'unknown' })
+  expect(drawingDifferences(a, b).changed).toEqual([])
+})
+
+it('keeps an unknown imported timeout distinct from an explicitly unset timeout', () => {
+  const a = { model: orders(), packs: [core] }
+  const b = { model: orders(), packs: [core] }
+  for (const item of [a, b]) item.model.edges[0]!.evidence = { '': { origin: 'imported', tool: 'outline import' } }
+  b.model.edges[0]!.props.timeoutMs = null
+  const difference = () => drawingDifferences(a, b, true).changed[0]?.changes[0]
+  expect(difference()).toMatchObject({ before: 'unknown', after: 'not set' })
+  b.model.edges[0]!.props.timeoutMs = 4000
+  expect(difference()).toMatchObject({ before: 'unknown', after: '4000' })
+})

@@ -1,0 +1,40 @@
+.code-check {
+  display: grid;
+  gap: var(--space-12);
+  font-size: var(--text-m);
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.code-check article {
+  display: grid;
+  gap: var(--space-6);
+  padding-top: var(--space-12);
+  border-top: 1px solid var(--line);
+}
+
+.code-check p,
+.code-check h3 {
+  margin: 0;
+  font-size: inherit;
+}
+
+.code-check textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: var(--space-44);
+}
+
+.code-check__choices {
+  display: grid;
+  max-height: 24vh;
+  overflow: auto;
+}
+
+.code-check__choices label {
+  display: flex;
+  gap: var(--space-8);
+  align-items: center;
+  min-height: var(--space-44);
+  cursor: pointer;
+}

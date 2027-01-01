@@ -1,0 +1,56 @@
+.changes-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-16);
+  padding: var(--space-16);
+  overflow-wrap: anywhere;
+}
+
+.ovpage__panel .changes-panel {
+  padding: 0;
+}
+
+.changes-panel > h3 {
+  font-size: var(--text-l);
+  margin: 0;
+}
+
+/* Fit the available panel, including the narrow inspector on a wide screen. */
+.changes-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: var(--space-8);
+}
+
+.changes-group > h4 {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--text-m);
+  font-weight: var(--weight-semibold);
+}
+
+.changes-group > button {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  min-height: var(--space-44);
+  text-align: start;
+  color: var(--accent-strong);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font-size: var(--text-m);
+  font-weight: var(--weight-semibold);
+  border-radius: var(--radius-s);
+  padding: var(--space-8) var(--space-12);
+}
+
+.changes-group > button:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.changes-group > button > span {
+  font-size: var(--text-s);
+  font-weight: var(--weight-regular);
+  color: var(--ink-700);
+}

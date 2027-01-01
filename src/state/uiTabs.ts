@@ -8,6 +8,7 @@ import type { UiState } from './ui.ts'
 export type Tab = 'changes' | 'review' | 'properties' | 'challenge' | 'flows'
 
 export type TabsSlice = {
+  showAssumptions: boolean
   reviewMarks: boolean
   /** True when review marks were enabled temporarily for a landing link rather than saved by the user. */
   reviewMarksFromLink?: boolean
@@ -20,6 +21,7 @@ export type TabsSlice = {
 export const createTabsSlice: StateCreator<UiState, [], [], TabsSlice> = (set, get) => {
   const reviewMarks = rememberedMarks()
   return {
+    showAssumptions: false,
     reviewMarks,
     reviewMarksFromLink: false,
     tab: reviewMarks ? 'review' : 'properties',

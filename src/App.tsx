@@ -342,7 +342,7 @@ function useFileDrop(ready: boolean): boolean {
       if (!carriesFiles(event)) return
       // Saying it is allowed is what lets the drop happen at all.
       event.preventDefault()
-      if (!ready) return
+      if (!ready || document.querySelector('dialog.plan-canvas[open]')) return
       if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
       setOver(true)
     }
@@ -355,7 +355,7 @@ function useFileDrop(ready: boolean): boolean {
       event.preventDefault()
       setOver(false)
       const file = event.dataTransfer?.files[0]
-      if (ready && file) void useDiagrams.getState().importFile(file)
+      if (ready && file && !document.querySelector('dialog.plan-canvas[open]')) void useDiagrams.getState().importFile(file)
     }
 
     window.addEventListener('dragover', onDragOver)

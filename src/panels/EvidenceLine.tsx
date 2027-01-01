@@ -20,13 +20,16 @@ const dayOf = (at: string): string => at.slice(0, 10)
  */
 export function EvidenceLine({ entry, onConfirm, what }: { entry: Evidence; onConfirm?: () => void; what?: string }) {
   const by = entry.origin === 'human' && isPartialSource(entry.tool) ? entry.actor : (entry.tool ?? entry.actor)
+  const showActor = entry.actor && by === entry.tool && entry.actor !== by
   const confirmed = isConfirmed(entry)
-  const assumed = needsConfirmation(entry)
+  const unknown = entry.certainty === 'unknown'
+  const assumed = !unknown && needsConfirmation(entry)
   const hasDetails = by !== undefined || entry.at !== undefined || entry.confidence !== undefined
 
   return (
     <span className={`evidence evidence--${entry.origin}`}>
       <span className="evidence__origin">{ORIGIN_WORD[entry.origin]}</span>
+      {unknown && <span>Unknown</span>}
       {assumed && <span className="evidence__assumed">assumed</span>}
       {confirmed ? (
         <span className="evidence__confirmed">
@@ -46,7 +49,8 @@ export function EvidenceLine({ entry, onConfirm, what }: { entry: Evidence; onCo
         <details className="evidence__details">
           <summary className="evidence__details-summary">Details</summary>
           <span className="evidence__details-body">
-            {by !== undefined && <span className="evidence__detail">by {by}</span>}
+            {showActor && <span className="evidence__detail">by {entry.actor}</span>}
+            {by !== undefined && <span className="evidence__detail">{showActor ? 'Source' : 'by'} {by}</span>}
             {entry.at !== undefined && <span className="evidence__detail">on {dayOf(entry.at)}</span>}
             {entry.confidence !== undefined && <span className="evidence__detail">confidence {entry.confidence}</span>}
           </span>

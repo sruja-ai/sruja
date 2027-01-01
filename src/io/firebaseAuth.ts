@@ -149,7 +149,9 @@ function wire(): AuthApi {
     // The sign-in code comes with Firebase, not on the press: a browser can block a popup that opens long after it.
     const [{ initializeApp, getApps, getApp }, authMod, signInMod] = await Promise.all([import('firebase/app'), import('firebase/auth'), import('./confirmSignIn.ts')])
     const app = getApps().length ? getApp() : initializeApp(config)
-    auth = authMod.getAuth(app)
+    auth = 'clients' in globalThis && 'registration' in globalThis
+      ? authMod.initializeAuth(app, { persistence: authMod.indexedDBLocalPersistence })
+      : authMod.getAuth(app)
     ofUser = signInMod.ofUser
     // `onAuthStateChanged` reports only another uid. Another tab can sign the same uid in with the other provider. This one also runs on each hourly refresh.
     auth.onIdTokenChanged((user) => {

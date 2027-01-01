@@ -17,7 +17,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "README.md#what-is-sruja, README.md#who-is-it-for, src/panels/SingleChangeReview.tsx:65",
+                "tool": "README.md#getting-started, src/rules/shown.ts",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -33,7 +33,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "README.md#getting-started, README.md#who-is-it-for, src/state/diagramShare.ts:247, src/state/diagramShare.ts:252, src/panels/AgentLinkBar.tsx:90",
+                "tool": "src/state/diagrams.ts:561, src/rules/shown.ts, src/state/diagramShare.ts:247",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -43,13 +43,13 @@
             "type": "service",
             "name": "Share service",
             "props": {},
-            "notes": "Handles sign-in and sharing. It can read team versions. For an encrypted copy, the key stays in the link.",
+            "notes": "Handles sign-in and sharing. It can read team versions and account plans. The signed-in owner can opt to sync two drawings and their implementation history. For an encrypted copy, the key stays in the link.",
             "opens": "sharing",
             "evidence": {
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/src/main.ts:118, server/src/main.ts:128, server/README.md:8, server/src/session.ts:18",
+                "tool": "server/src/main.ts:157, server/src/main.ts:166, server/src/routes/team.ts, server/src/routes/share.ts",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -64,7 +64,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Claude",
-                "tool": "public/privacy.html, server/src/session.ts",
+                "tool": "src/io/confirmSignIn.ts:134, server/src/firebaseSession.ts:69",
                 "at": "2026-12-27T18:00:00.000Z"
               }
             }
@@ -79,7 +79,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/README.md:8, server/src/main.ts:67",
+                "tool": "server/src/main.ts:96, server/src/routes/share.ts:105",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -91,18 +91,18 @@
             "props": {
               "backups": true
             },
-            "notes": "Versions that teammates can review. They are kept in Firestore and backed up daily; each backup is kept for 7 days.",
+            "notes": "Firestore stores team versions for review. Separate account records hold private plans and a per-owner index. Writes check the previous version in a transaction. If no backup schedule exists, setup creates daily backups with seven-day retention. Check the active schedule and restore history separately.",
             "evidence": {
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/README.md:9, server/src/main.ts:75",
+                "tool": "server/src/main.ts:76, server/src/routes/team.ts:85",
                 "at": "2026-12-27T16:19:40.452Z"
               },
               "backups": {
                 "origin": "inferred",
                 "actor": "Claude",
-                "tool": "docs/sharing-deploy.md",
+                "tool": "server/infra/setup.sh:106, docs/sharing-deploy.md#restore-team-links-from-a-backup",
                 "at": "2026-12-27T18:00:00.000Z"
               }
             }
@@ -112,12 +112,12 @@
             "type": "externalSystem",
             "name": "Messages",
             "props": {},
-            "notes": "Google SMTP sends an email when a sign-in is added. Slack and Teams review notices are optional.",
+            "notes": "When configured, the service emails sign-in notices through Google SMTP and can send Slack review notices. The server entry point provides no Teams client.",
             "evidence": {
               "": {
                 "origin": "inferred",
                 "actor": "Claude",
-                "tool": "server/src/signInNotice.ts, server/README.md",
+                "tool": "server/src/main.ts:63, server/src/mailer.ts:17, server/src/signInNotice.ts, server/src/main.ts:126",
                 "at": "2026-12-27T18:00:00.000Z"
               }
             }
@@ -132,7 +132,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "README.md#google-drive",
+                "tool": "src/io/files/googleDrive.ts",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -142,12 +142,12 @@
             "type": "externalSystem",
             "name": "Sentry & Umami",
             "props": {},
-            "notes": "Crash reports and cookieless visit counts from the hosted app. Sentry receives the crashes and Umami counts the visits.",
+            "notes": "The hosted app can send crash reports to Sentry and count visits with Umami.",
             "evidence": {
               "": {
                 "origin": "inferred",
                 "actor": "Claude",
-                "tool": "public/privacy.html, src/io/errorReport.ts",
+                "tool": "src/io/errorReport.ts:56, index.html:274",
                 "at": "2026-12-27T18:00:00.000Z"
               }
             }
@@ -162,7 +162,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/mcp/linkTools.ts:20, src/mcp/setup.ts, server/src/mcp/endpoint.ts, server/src/mcp/oauth.ts",
+                "tool": "cli/src/mcp/tools.ts, src/panels/AgentLinkBar.tsx:38, src/mcp/setup.ts, server/src/mcp/diagrams.ts:53",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -178,7 +178,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/run.ts:46, cli/src/run.ts:267, cli/src/mcp/linkTools.ts:201",
+                "tool": "cli/src/run.ts:152, cli/src/run.ts:337, cli/src/mcp/linkTools.ts:154",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -203,7 +203,7 @@
             "type": "externalSystem",
             "name": "Hosted AI provider",
             "props": {},
-            "notes": "Optional Anthropic or OpenAI inference. Drawing chat sends an approved message and optional draft with a bundled drawing skill and one tool schema, normally limited to 20 per account or guest address and 100 total per UTC day. Verified sign-in replaces the guest challenge. A temporary seven-day verified Workspace test pool permits an additional 100 per tester and 200 team-wide per 24 hours. Identity stays at the service. Only a validated draw_diagram call can return a preview. The in-process MCP tool cannot read saved diagrams or write hosted drafts. Architecture Check uses no AI. Other assistant requests use the approved prompt and selected context. Operator credentials, audience policy and daily limits are required.",
+            "notes": "Optional Anthropic or OpenAI inference. Drawing chat sends an approved message and optional draft with a bundled drawing skill and one tool schema, normally limited to 20 per account or guest address and 100 total per UTC day. Verified sign-in replaces the guest challenge. A temporary seven-day verified Workspace test pool permits an additional 100 per tester and 200 team-wide per 24 hours. Identity stays at the service. Only a validated draw_diagram call can return a preview. The in-process MCP tool cannot read saved diagrams or write hosted drafts. Architecture Check uses no AI. For other hosted answers or drafts, the service sends the system prompt, question and selected context. Operator credentials, audience policy and daily limits are required.",
             "evidence": {
               "": {
                 "origin": "inferred",
@@ -241,7 +241,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "README.md#getting-started, server/README.md:8, src/panels/AgentLinkBar.tsx:37",
+                "tool": "README.md#getting-started, src/state/store.ts",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -259,13 +259,13 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "src/state/diagramShare.ts:247, src/state/diagramShare.ts:248",
+                "tool": "src/state/diagramShare.ts:247, src/state/diagramShare.ts:248, src/io/accountPlans.ts",
                 "at": "2026-12-27T16:19:40.452Z"
               },
               "timeoutMs": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "src/io/share.ts:59, src/io/shareRequest.ts:101",
+                "tool": "src/io/share.ts:66, src/io/shareRequest.ts:101",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -297,7 +297,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/src/firebaseSession.ts:60, server/src/firebaseSession.ts:95, server/src/firebaseSession.ts:115",
+                "tool": "server/src/firebaseSession.ts:69, server/src/firebaseSession.ts:105",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -329,7 +329,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/README.md:9",
+                "tool": "server/src/routes/team.ts:85, server/src/main.ts:76, server/src/routes/plans.ts",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -345,7 +345,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/README.md:61, server/README.md:103",
+                "tool": "server/src/main.ts:63, server/src/main.ts:121, server/src/main.ts:126",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -361,7 +361,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "README.md#google-drive",
+                "tool": "src/io/files/googleDrive.ts:85, src/io/files/googleDrive.ts:116",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -377,7 +377,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "src/io/errorReport.ts:56",
+                "tool": "src/io/errorReport.ts:90, index.html:274",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -417,7 +417,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/mcp/linkTools.ts:203, cli/src/mcp/linkTools.ts:150, cli/src/link/session.ts:224",
+                "tool": "cli/src/mcp/linkTools.ts:138, cli/src/link/session.ts:233",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -433,7 +433,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/link/serveLink.ts:189, src/state/agentLink.ts:90, src/panels/AgentLinkBar.tsx:54",
+                "tool": "cli/src/link/serveLink.ts:210, src/state/agentLink.ts:106, src/panels/AgentLinkBar.tsx:38",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -786,7 +786,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "src/state/diagrams.ts:94, src/state/diagrams.ts:1071, README.md#getting-started",
+                "tool": "src/state/store.ts, src/state/diagrams.ts:94",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -796,12 +796,12 @@
             "type": "adapter",
             "name": "Local copies",
             "props": {},
-            "notes": "Keeps saved diagrams in this browser.",
+            "notes": "Keeps saved diagrams and local plan history in this browser. Pending account progress uses browser storage scoped to the service and signed-in user. It includes change labels, statuses and revision references. Opting in stores both account diagrams and plan history in IndexedDB on this device. The account canvas automatically queues edits to both diagrams and history in IndexedDB after a pause, separate from the local Library. The compact editor queues changes on explicit save. Offline copies and queued changes can include earlier drawing pairs. A confirmed restore queues both drawings or selected changes across either drawing, including reviewed dependencies, as one new revision with unspecified statuses. The queue preserves the replaced drawing pair. Signing out hides these copies but retains them.",
             "evidence": {
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "src/state/diagrams.ts:35, README.md#who-is-it-for",
+                "tool": "src/state/diagrams.ts:561, src/io/offlineProgress.ts, src/io/progressJournal.ts, src/io/offlinePlans.ts, src/io/offlineDesigns.ts, src/panels/PlanCanvas.tsx, src/io/canvasAutosave.ts, src/panels/useCanvasSaving.ts",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -816,7 +816,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "README.md#getting-started",
+                "tool": "src/rules/shown.ts",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -826,12 +826,12 @@
             "type": "adapter",
             "name": "Share links",
             "props": {},
-            "notes": "Encrypts an open-link copy, uploads it and builds the link with its key.",
+            "notes": "Encrypts an open-link copy, uploads it and builds the link with its key. Account plans use authenticated requests and have no share link. An open plan checks for new versions and syncs status edits automatically. The editor retries queued progress on reconnect or sign-in, even with the comparison closed. A service worker caches the editor and can retry progress and queued diagram saves for opted-in plans with a restored account session on supported browsers. Diagram sync checks the account revision and preserves earlier progress. Account plans can retain up to five earlier drawing pairs within 700 KB. Restores use the same conditional writes. Competing diagrams pause sync. Conflicting changes to one status need a choice.",
             "evidence": {
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "src/state/diagramShare.ts:247, src/state/diagramShare.ts:252",
+                "tool": "src/state/diagramShare.ts:247, src/state/diagramShare.ts:252, src/panels/AccountPlans.tsx, src/io/progressSync.ts, src/model/mergePlanProgress.ts, src/io/resumeProgress.ts, src/offline/background.ts, src/io/designSync.ts, src/io/saveDesign.ts, src/io/planBundle.ts, src/panels/PlanHistory.tsx, src/io/selectiveRestore.ts",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -846,7 +846,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "src/io/confirmSignIn.ts:100, src/io/confirmSignIn.ts:147, src/io/confirmSignIn.ts:161",
+                "tool": "src/io/confirmSignIn.ts:141, src/io/confirmSignIn.ts:147, src/io/confirmSignIn.ts:161",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -894,7 +894,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "src/state/diagrams.ts:35, README.md#who-is-it-for",
+                "tool": "src/state/diagrams.ts:561, src/io/offlineProgress.ts, src/io/progressJournal.ts, src/io/offlinePlans.ts, src/io/offlineDesigns.ts, src/panels/PlanCanvas.tsx, src/io/canvasAutosave.ts, src/panels/useCanvasSaving.ts",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -910,7 +910,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "README.md#getting-started",
+                "tool": "src/state/store.ts:179, src/rules/shown.ts",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -942,7 +942,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "src/state/diagramShare.ts:103",
+                "tool": "src/state/diagramShare.ts:76, src/io/confirmSignIn.ts:147",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -958,7 +958,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "src/panels/AgentLinkBar.tsx:90",
+                "tool": "src/panels/SingleChangeReview.tsx, src/panels/AgentLinkBar.tsx:92",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1054,7 +1054,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/src/main.ts:118, server/src/main.ts:128",
+                "tool": "server/src/main.ts:157, server/src/main.ts:166",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1069,7 +1069,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/src/routes/session.ts:189, server/src/session.ts:102, server/src/session.ts:129",
+                "tool": "server/src/routes/session.ts:197, server/src/session.ts, server/src/firebaseSession.ts:125",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1079,12 +1079,12 @@
             "type": "component",
             "name": "Links",
             "props": {},
-            "notes": "Distinguishes encrypted copies from team versions and routes review requests.",
+            "notes": "Distinguishes encrypted copies from team versions and routes review requests. Private plan requests require a verified sign-in.",
             "evidence": {
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/src/service.ts:137, server/src/service.ts:165, server/src/service.ts:191, server/src/service.ts:194",
+                "tool": "server/src/service.ts:161, server/src/service.ts:193, server/src/service.ts:219, server/src/service.ts:222",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1109,12 +1109,12 @@
             "type": "adapter",
             "name": "Team data",
             "props": {},
-            "notes": "Keeps team versions in Firestore.",
+            "notes": "Keeps team versions in Firestore. Account plans use separate owner-scoped records.",
             "evidence": {
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/src/main.ts:75, server/README.md:9",
+                "tool": "server/src/main.ts:76, server/src/routes/team.ts:85",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1124,12 +1124,12 @@
             "type": "component",
             "name": "Team reviews",
             "props": {},
-            "notes": "Review requests require the review feature to be enabled. Private Slack messages require setup.",
+            "notes": "Creating review requests requires review writes to be enabled. Private Slack messages require separate setup.",
             "evidence": {
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/src/service.ts:165, server/src/main.ts:80, server/README.md:530",
+                "tool": "server/src/routes/review.ts:35, server/src/main.ts:113, server/src/main.ts:121",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1147,7 +1147,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/src/main.ts:119",
+                "tool": "server/src/main.ts:157",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1163,7 +1163,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/src/main.ts:128",
+                "tool": "server/src/main.ts:166",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1179,7 +1179,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/src/service.ts:194",
+                "tool": "server/src/service.ts:222",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1195,7 +1195,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/src/service.ts:137",
+                "tool": "server/src/service.ts:161",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1211,7 +1211,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "server/src/service.ts:165",
+                "tool": "server/src/service.ts:193",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1285,7 +1285,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/run.ts:46, cli/src/run.ts:316",
+                "tool": "cli/src/run.ts:114, cli/src/run.ts:120",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1295,12 +1295,12 @@
             "type": "component",
             "name": "File review",
             "props": {},
-            "notes": "Reads a single drawing and runs its review rules.",
+            "notes": "Runs review rules on each diagram in a file. MCP review previews take one diagram at a time.",
             "evidence": {
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/review.ts:35, cli/src/review.ts:79",
+                "tool": "cli/src/review.ts:73, cli/src/review.ts:101",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1330,7 +1330,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/link/linkHost.ts:37, cli/src/link/serveLink.ts:17",
+                "tool": "cli/src/link/linkHost.ts:41, cli/src/link/serveLink.ts:140",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1345,7 +1345,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/link/session.ts:224, cli/src/link/session.ts:232",
+                "tool": "cli/src/link/session.ts:233, cli/src/link/session.ts:241",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1360,7 +1360,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/mcp/linkTools.ts:147, cli/src/mcp/linkTools.ts:164",
+                "tool": "cli/src/mcp/linkTools.ts:128, cli/src/mcp/linkTools.ts:135, cli/src/mcp/suggestionCheck.ts",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1378,7 +1378,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/run.ts:125",
+                "tool": "cli/src/run.ts:152",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1394,7 +1394,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/run.ts:316",
+                "tool": "cli/src/run.ts:342",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1410,7 +1410,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/mcp/linkTools.ts:201",
+                "tool": "cli/src/mcp/linkTools.ts:154",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1426,7 +1426,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/mcp/linkTools.ts:210",
+                "tool": "cli/src/mcp/linkTools.ts:135",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1442,7 +1442,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/link/session.ts:228",
+                "tool": "cli/src/mcp/linkTools.ts:138, cli/src/link/session.ts:233",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -1458,7 +1458,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "cli/src/link/serveLink.ts:189",
+                "tool": "cli/src/link/serveLink.ts:210, src/state/agentLink.ts:106",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }

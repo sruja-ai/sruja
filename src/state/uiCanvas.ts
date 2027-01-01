@@ -40,8 +40,17 @@ export type QuickAdd = {
   askExisting?: boolean
 }
 
+/** Temporary delivery labels stay with the two drawings the reader assessed. */
+export type PlanLabel = { key: string; item: string; status: string }
+
 /** The design whose differences are marked on the open diagram, as it was read when the comparison was made. */
-export type ShownComparison = { otherId: string; otherName: string; marksFor: (mine: Design) => ComparisonMarks }
+export type ShownComparison = {
+  openRole?: 'current' | 'target'
+  plan?: { other: Design['model']; base: Design['model']; labels: readonly PlanLabel[] }
+  otherId: string
+  otherName: string
+  marksFor: (mine: Design) => ComparisonMarks
+}
 
 /** A block for the canvas to bring into view once its diagram is drawn. */
 export type FocusRequest = {

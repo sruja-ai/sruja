@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
-import { edge, node } from '../testing/fixtures.ts'
-import { edgeFactState, nodeFactState } from './factState.ts'
+import { edge, model, node } from '../testing/fixtures.ts'
+import { assumptionCount, edgeFactState, nodeFactState } from './factState.ts'
 
 describe('nodeFactState', () => {
   it('returns none when no evidence exists even if values are present', () => {
@@ -114,5 +114,30 @@ describe('edgeFactState', () => {
     })
     expect(result.state).toBe('unknown')
     expect(result.unknown).toBe(true)
+  })
+})
+
+describe('assumptionCount', () => {
+  it('leaves out notes and only promises labels for items with a marker', () => {
+    const evidence = { '': { origin: 'generated' } } as const
+    const drawing = model([{ ...node('a', 'note'), evidence }, { ...node('b', 'group'), evidence }], [])
+    expect(assumptionCount(drawing)).toBe(1)
+    expect(assumptionCount(drawing, true)).toBe(0)
+  })
+
+  it('counts items once and leaves the remaining assumption after one confirmation', () => {
+    const inferred = { origin: 'inferred' } as const
+    const drawing = (confirmed: boolean) => model([
+      node('a', 'service'),
+      { ...node('b', 'service'), evidence: { '': { ...inferred, confirmed: true } } },
+    ], [{ ...edge('a', 'b'), evidence: { '': { ...inferred, confirmed }, timeoutMs: inferred } }])
+    expect(assumptionCount(drawing(false))).toBe(1)
+    expect(assumptionCount(drawing(true))).toBe(1)
+  })
+
+  it('keeps an explicitly unknown retry count visible without calling it an assumption', () => {
+    const call = { ...edge('a', 'b'), evidence: { retries: { origin: 'human', certainty: 'unknown' } } } as const
+    expect(edgeFactState(call)).toMatchObject({ state: 'unknown', unknownKeys: ['retries'] })
+    expect(assumptionCount(model([], [call]))).toBe(0)
   })
 })

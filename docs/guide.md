@@ -71,7 +71,7 @@ The [README](../README.md#getting-started) walks through a first review. Here ar
 | Check a decision against the drawing | On an accepted decision under **Decisions**, choose **Check this decision against the drawing**, pick the database and the one service the decision permits, read what it means for the connections already drawn, then **Confirm**. The review asks about any other service that reaches straight into the database, and `sruja check` blocks on it. Renaming a block keeps the check. Removing one, or superseding the decision, leaves the check unresolved until you bind the replacement or choose **Stop checking this decision**. |
 | Show or hide panels | Use **Show diagrams** for the diagram tree and **Review panel** for the inspector. **More** contains the layer bands and mini-map controls. |
 | Change the theme | **More** (top right), under Theme: match the computer, light, dark or projector. |
-| Move between views | Switch between **Diagram** and **Overview**. Use **About**, **Questions** or **Changes** to inspect the same selection. The Sruja button opens the Library. |
+| Move between views | In **Diagram**, use **About**, **Questions** or **Changes** to inspect the same selection. In **Overview**, use **Review** for system questions and **Changes** for the open drawing. The Sruja button opens the Library. |
 | Find the documentation or source code | Open **Help** and choose **Documentation** for Getting started or **Source on GitHub** for the repository. Each opens in a new tab. |
 | See what comes after a block | Select a block, open **Add a block → Browse categories** and find **Likely next**. Each suggestion explains why it might fit. |
 | Start from a piece | Choose **Add a block → Browse categories → Start from a piece**, or use a starter on an empty canvas. |
@@ -88,6 +88,11 @@ The [README](../README.md#getting-started) walks through a first review. Here ar
 | Link to a record in another tool | Select a block or a connection, or nothing for the diagram itself, and press **Add a link** under **Links** in the inspector. A scenario open in the **Flows** tab has the same section. Any HTTP or HTTPS address works, including an internal one, and its host is always shown. Sruja never opens or reads the address by itself. When the same address is linked from other places in the diagram, they are listed under it: press one to go there, or **Show all on the diagram** to select the blocks and connections together. **What this link touches** lists every place in the system with that link, in any of its diagrams, and apart from them what depends on those blocks and connections. Links stay in your own files and are left out of shared copies. |
 | Show that a block is another team's system | Select the block and press **Link to a published system** under **Another team’s system**, then choose from your Workspace directory. The block keeps its own name and shows the team on its top edge. Click that mark, or **Open system** in the inspector, to open a copy of what the team published; the message that follows takes you back. On a touch screen, use **Open system**. Someone without access sees that the system cannot be opened, and never its name. **Change** and **Remove link** are in the same place. |
 | Mark a diagram as checked | In the inspector, with nothing selected, press **Mark as checked** to record who checked the diagram and when. |
+| Find a risk and decide what to do next | Open **Overview**. **Review now** takes you to the first affected item in the highest-priority open question across the system. **All questions** opens the full review. The counts and tools under **Open diagram** cover only the drawing you have open. |
+| Find diagram tools | Choose **All changes** in Overview or **Changes** on the canvas. **Plan and assess** groups target plans, code checks and maturity. **Compare and apply** covers proposals, other designs and deployment files. **History** opens diagram versions. For paired drawings, use **Current vs target → Plan history**. |
+| Check a drawing against code | For a personal drawing, open **Changes → Check against code**. Select up to ten items and review the prompt before copying it to your coding agent. Paste its JSON reply to inspect references. Agent findings do not confirm diagram facts. For team diagrams use an [approved MCP connection](remote-mcp.md). |
+| Assess architecture maturity | Open **Changes → Architecture maturity** and [check the evidence for each area](#architecture-maturity). |
+| Plan a target architecture | In **Changes → Current vs target**, choose a saved diagram. Use **Swap roles** if the open drawing is your target. [Compare the two designs](#current-vs-target) without applying edits. |
 | See how two designs differ | Choose **More → Compare designs**, pick the other diagram, then **Show on the diagram**. To try a change, duplicate the diagram in the **Library** first and change the copy. The diagrams above and inside the open one are not offered, because they show another level of the same design. Solid outlines are only in this design, dashed ones are set differently, and the rest is dimmed. |
 | Compare or start from what is deployed | Choose **More → Compare with what is deployed…**, or to start a diagram from it take the **Deployed file** tab of **Import existing system** on an empty canvas (or the **From deployed file** tab in **Describe a system**), and pick a `docker-compose.yml`, Kubernetes manifest, or `terraform show -json` file. Everything is read in the browser and nothing changes until you accept a difference. A file that only says one service depends on another, or gives it the other's address in an environment setting such as `CART_ADDR: cart:7070`, gives an unspecified connection: click it to say what it does. Only the name of the service is taken from a setting, never its value, and settings kept in a Secret, a ConfigMap or an env file are not read. A value the file gives differently, such as 3 instances against 1, is listed with a button to take it. **Add all missing** only adds: these files often leave connections out, so renames and removals are accepted one at a time. |
 | Use the layers a pack brings | Layers offers them in one click while that pack is on and the diagram lacks them, such as "Add 6 layers from GCP data lake". |
@@ -142,6 +147,98 @@ For personal diagrams outside managed workspaces, the same **Ask AI** panel can 
 To work in Claude Code or Codex, [connect to a published diagram](remote-mcp.md), or choose **Use Claude or Codex by copy and paste** above. The **Connect via MCP** link in the panel opens [MCP connections](https://app.sruja.ai/?mcp=1), where you can also revoke access. These tools work independently of OpenRouter.
 
 The [OpenRouter PKCE flow](https://openrouter.ai/docs/guides/overview/auth/oauth) requires HTTPS or local development on localhost, popups and a browser with BroadcastChannel. The site host receives a one-time code and state in the callback URL. The dedicated return page clears them from the address. Only the tab with the matching verifier can redeem the code. The verifier and key stay in memory. If you close or deny the popup, choose **Stop**. The browser waits up to two minutes to connect and 45 seconds for a response. If a request times out, check your OpenRouter activity before retrying.
+
+## Architecture maturity
+
+Open **Changes → Architecture maturity** for the current diagram. Assess components, connections and scenarios separately. Inspect the listed items and sources to see which claims still need confirmation. Item counts can overlap when a block has both an assumption and an unknown setting.
+
+| Stage | What supports it |
+| --- | --- |
+| Concept | No component, connection between components or scenario with steps is drawn for that area. |
+| Designed | At least one example is drawn. This says nothing about completeness or implementation. |
+| Reviewed | You cite who reviewed the design, when and with what outcome. |
+| Validated | You also cite a passing test or source check with the revision and result. |
+| Operationally verified | You also cite a dated observation in a named running environment and its outcome. |
+
+For example, the Sruja sharing flow describes how a link is created. A reviewer could check who encrypts the snapshot. A test could check that the browser sends ciphertext. To make a claim about a deployed environment, the reviewer would still need evidence from that environment.
+
+The last three stages are self-reported. Record evidence that covers the area under review and describe any limits. A citation does not resolve a question, confirm a fact or approve a version. Use **Undo last stage** to correct an entry and **Copy assessment** to keep a summary with the references you submitted. Use **Save assessment** to keep a dated snapshot of all three areas. Only submitted references are included. Closing discards unsaved changes. Keep secrets out of references.
+
+Open **Assessment history** to see the stages, summaries and references from each save. Compare each entry with the one before it. A lower stage can reflect missing evidence after a revision. It does not establish that the running system changed. Only the latest save can prefill the assessment, and only if the diagram revision still matches. Even a layout edit can change the revision.
+
+History stays with this diagram in this browser profile. It is visible to others using the same profile and is separate from downloaded diagrams, shared links and team versions. Clearing browser data can remove it. **Clear assessment history** requires confirmation and leaves the open assessment unsaved. Diagram deletion follows the local version recovery period.
+
+## Current vs target
+
+Open the current drawing and choose **Changes → Current vs target**. Pick a saved design at the same level. To explore a new direction, duplicate your system in the Library, edit the copy and use **Swap roles** to make that copy the target. The comparison covers one pair of diagrams at a time.
+
+Read settings from current to target. For example, **Instances · 1 (default) → 2** means the current design relies on a default and the target specifies two instances. Check the deployment before making claims about running instances. The review separates new and shared questions from those no longer raised, hidden by review changes or missing retry evidence.
+
+Turn on **Show implementation status** to label individual changes. A target-only block starts with its status unspecified. **Highlight** marks differences on the open diagram. Expand **Implementation status** in the canvas banner to see your labels. **Copy plan** includes the change list. A local copy includes visible labels. An account plan includes all labels, even when hidden, so you can recover edits after a conflict. Hiding the controls keeps the labels. They are self-reported and do not confirm evidence, record approval or change either diagram.
+
+**Save plan** remembers the two diagrams, their roles, revision identifiers, change list and labels in this browser profile. **Save progress** adds a dated entry. Save before closing, changing diagrams or swapping roles. Anyone using this profile can read these plans. Shared links and diagram exports exclude them.
+
+Reopen **Current vs target** from either diagram. A single saved plan opens automatically. Use **Saved plans** to choose between several. **Plan history** shows the changes in status between saves. If either drawing changes, including layout edits, earlier statuses stay in history and the new comparison starts with unspecified statuses. A change that disappears does not count as built.
+
+**Forget plan** removes the selected direction and its history after confirmation. Both drawings remain in the Library. Deleting a drawing also puts its plans on the local version recovery schedule.
+
+### Sync a plan across devices
+
+When sign-in and the share service are configured, open **Changes → Current vs target**. Save the local plan first. Expand **Sync across devices**, check the account, then choose **Create account plan**. This sends both selected diagrams, including notes, and the complete saved change history to the service. The service can read these records. Nested diagrams, local file connections and the rest of your Library stay on this device.
+
+On another device, sign in to the same account and choose **Current vs target → Open account plans**. Pick an account plan. Status edits sync automatically after a one-second pause. **Sync progress** sends them immediately. While the plan is open and visible, Sruja checks for newer drawings and progress every 20 seconds and when you return to the tab or reconnect.
+
+Different changes merge automatically when both devices have the same diagram revisions. If the same item has two different edits, compare the earlier status with **Mine** and **Account**. Choose **Keep mine** or **Use account** for each conflict, then **Apply choices**. When a diagram has changed, copy your unsynced edits before choosing **Discard edits and review latest**. No statuses carry over automatically to a new diagram revision.
+
+#### Recover an earlier account drawing
+
+Open an account plan, then expand **Plan history**. Choose **Preview revision** to compare each open drawing with the result of a restore. Switch between **Current** and **Target** to inspect both sides of the plan. The numbers on the buttons count changed items and diagram-level categories.
+
+The preview reads from **Open drawing** to **After restore**. A red minus marks a removal, a green plus marks an addition and a blue delta marks a change. Select a block or connection in the list to focus both views. **Show all** returns to the full drawing. Items match by ID, so a rename or move can appear as one change. A diagram change says nothing about deployment.
+
+Use **Download diagram** for a separate JSON copy of the selected drawing. **Cancel preview** leaves the plan unchanged.
+
+Select one or more blocks and connections to recover together. Switch between **Current** and **Target** without losing your selection. Click a selected row again to deselect it. **Show all** resets the zoom and **Clear selection** removes all choices.
+
+For a changed item, choose the entire item or an individual setting. Use **Also include** to select additional settings. Each setting keeps the evidence recorded with its historical value. Connection interaction and call mode stay together. If the endpoints or block type changed, restore the whole item to keep evidence in context.
+
+Choose **Review selection**. Inspect both previews and the **Required changes** list. For example, restoring a missing connection can also restore its endpoint blocks and their parent groups. Removing a block can remove or rewire its connections. Check for changes to group contents, too. If a flow, comment or review record would be left without its subject, the restore stops. **Back to changes** keeps your choices so you can adjust them without saving.
+
+**Confirm restore** saves the selection and its dependencies together as one revision. Earlier progress reports stay in history. The new revision starts with unspecified statuses.
+
+With no row selected, choose **Restore as new revision** and **Confirm restore** to restore both drawings. This starts a fresh set of unspecified implementation statuses and keeps earlier reports. The replaced drawings become the newest recovery point. To undo a restore, preview that point and restore it in turn. The local Library stays unchanged.
+
+A restore uses the same device queue as diagram edits. Finish pending edits first. Offline, wait for the device save message. A competing drawing change pauses sync for review. If the plan cannot retain the replaced drawings within its size limit, download the earlier pair instead.
+
+Account plans retain up to five distinct earlier drawing pairs within 700 KB, including the active drawings and progress history. The number can shrink as the plan grows. Several edits made before sync can form one revision. Older entries without stored drawings show progress only. Update Sruja on your other devices before editing these plans. Older editors cannot read the new recovery format.
+
+#### Working offline
+
+While online, open an account plan and choose **Offline access → Make available offline**. Wait for **Available offline**. On this browser, reopen the editor under the same account and go to **Changes → Current vs target → Available offline on this device**. Choose the plan and expand **View diagrams** to switch between current and target, zoom or download a drawing. The saved version can be out of date. You can update implementation statuses offline.
+
+To edit a saved account drawing, select **Current** or **Target** and choose **Open canvas**. The canvas works on a separate draft. Your local Library drawing stays unchanged. For small changes you can also use **Edit diagram**.
+
+- Choose a block type and press **Add block**, or drag the button onto the canvas. Move a block by dragging it and resize it from the lower right corner. Drag a connection from the right dot of one block to the left dot of another.
+- On a phone, use **Details** to select a block or connection, edit settings, set its position and size or choose a destination and press **Connect**. Hide Details for more drawing space.
+- Use **Auto layout** to arrange the drawing, **Fit all** to see it, and Undo or Redo to step through edits. Locked blocks stay in place. Deleting a group keeps its contents.
+
+**Open canvas** saves edits automatically after a short pause (about half a second). Finish a number or property field by pressing Enter or leaving the field. **Done**, Close, Escape and Ctrl/Cmd+S save pending changes before closing the canvas. The compact **Edit diagram** form still requires **Save diagram**.
+
+Both editors store the diagram pair and history on this device and queue the change for automatic sync. Wait for **Saved on this device** or **Synced** before reloading. Closing a tab earlier can lose the latest edits. If saving fails, fix the field or retry. Download a copy before leaving if the error persists.
+
+An open plan checks for account updates on focus, reconnect and about every 20 seconds while visible. A clean canvas can adopt a new drawing and reset its undo history. Additional offline saves update the pending revision. Implementation statuses start fresh on the new revision. Finish syncing one kind of edit before switching between progress and drawing changes.
+
+If another device revises the diagrams first, automatic sync pauses. Expand **View account version** to compare it with your pending diagrams. Download your work before choosing **Discard diagram edits** to use the account version. Download and discard are also available from the comparison if the account plan is removed.
+
+Use a trusted browser profile. **Remove offline copy** deletes the saved plan on this device and leaves pending edits and the account plan intact. Signing out hides copies but retains them. Clearing site data or browser storage eviction can erase copies and unsynced edits. You need a connection if you have to sign in again.
+
+If you lose connectivity while editing an open account plan, wait for **Saved on this device** before leaving. Pending statuses, change labels and revision references stay in this browser across reloads and sign-out. If a request may already have reached the service, Sruja pauses editing until it checks the result. Copy your edits before leaving if browser storage is unavailable.
+
+When the editor is running online with the original account signed in, pending progress and diagram edits retry even with the comparison closed. For plans made available offline, browsers with Background Sync may also retry after the editor closes while your session is valid. Timing depends on the browser. Reopen Sruja online to resume if necessary. Open **Current vs target → Pending edits on this device** to copy or discard edits, or choose **Review plan** to resolve conflicts. A removed plan is never recreated automatically. Plans you haven’t saved for offline access require a connection to open.
+
+To upload changes from your separate local Library, edit the original local drawing and save the updated comparison. Under **Sync across devices**, use **Find existing plan** and choose the original destination, then **Update account plan**. New diagram revisions start with fresh statuses. Earlier progress stays in history. Unrelated plans and conflicting edits cannot replace each other.
+
+Each account can store up to ten plans of 700 KB each. Uploading local diagrams and revising account diagrams require your explicit action. Local saves remain independent, so you can still work during an outage. **Plan history → Delete from account** removes the account copy. Offline copies can remain on other devices. Forgetting a local plan or signing out leaves the account copy intact. If a plan cannot be opened, **Delete unopened plan** lets you confirm removal from the list.
 
 ## Review a proposed change
 

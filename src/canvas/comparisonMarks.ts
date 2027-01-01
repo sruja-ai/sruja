@@ -15,13 +15,13 @@ export type ComparisonMarks = {
 }
 
 /** Keep the other design and the diff code together in the on-demand Compare sheet. */
-export function compareWith(other: Design) {
-  return (mine: Design) => comparisonMarks(mine, other)
+export function compareWith(other: Design, showSources = false) {
+  return (mine: Design) => comparisonMarks(mine, other, showSources)
 }
 
 /** Returns what to mark on the open diagram when it is compared with another design. */
-export function comparisonMarks(mine: Design, other: Design): ComparisonMarks {
-  const { onlyInMine, onlyInOther, changed } = drawingDifferences(mine, other)
+export function comparisonMarks(mine: Design, other: Design, showSources = false): ComparisonMarks {
+  const { onlyInMine, onlyInOther, changed } = drawingDifferences(mine, other, showSources)
   const marksOf = (onlyHere: readonly { id: string }[], kind: 'block' | 'connection') =>
     new Map<string, DifferenceMark>([
       ...onlyHere.map((row) => [row.id, 'only-here'] as const),
