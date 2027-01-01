@@ -1038,9 +1038,11 @@ describe('the keys, pressed into the app itself', () => {
   })
 
   describe('the arrows outside the connect tool', () => {
-    it('leaves shortcuts inside the modeless assistant while the canvas stays editable', async () => {
-      const target = new StubElement(['dialog.assistant'])
+    it.each(['dialog.assistant', 'dialog.drawing-chat'])('leaves shortcuts inside %s while the canvas stays editable', async (dialog) => {
+      const target = new StubElement([dialog])
       useUi.setState({ selected: { nodes: ['b1'], edges: [] } })
+      expect(press('Escape', { target }).prevented).toBe(false)
+      expect(useUi.getState().selected.nodes).toEqual(['b1'])
       press('ArrowRight')
       expect(press('z', { ctrl: true, target }).prevented).toBe(false)
       expect(press('z', { meta: true, shift: true, target }).prevented).toBe(false)

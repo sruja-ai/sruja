@@ -2,6 +2,7 @@ import { ArrowRight, ArrowUp, ListOrdered, Mail, Minus, ShoppingBag, ShieldCheck
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { chatKey, chatWriter, restoreChat, type Turn } from './chatSession.ts'
 import { rememberPanel } from '../io/drawingResume.ts'
+import { focusNextFrame } from '../panels/focusNextFrame.ts'
 import { useUi } from '../state/ui.ts'
 import { useNarrowWindow } from '../state/layout.ts'
 import { useDiagrams } from '../state/diagrams.ts'
@@ -28,7 +29,7 @@ type Writer = ReturnType<typeof chatWriter>
 function leave(panel: 'minimized' | 'closed' = 'minimized') {
   if (panel === 'closed') rememberPanel(useDiagrams.getState().id)
   useUi.setState({ drawingChat: panel })
-  requestAnimationFrame(() => document.getElementById('drawing-toggle')?.focus())
+  focusNextFrame(() => document.getElementById('drawing-toggle'))
 }
 
 function endChat(writer: Writer) {

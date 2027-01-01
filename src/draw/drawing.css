@@ -1,10 +1,4 @@
-/* Give the conversation its own track beside the canvas without shrinking the toolbar. */
-@media (width >= 900px) {
-  .app:has(> .drawing-chat[open]) {
-    grid-template-columns: minmax(0, 1fr) clamp(340px, 30vw, 460px);
-  }
-  .app:has(> .drawing-chat[open]) > .topbar { grid-column: 1 / -1; }
-}
+@import '../panels/chatLayout.css';
 
 dialog.drawing-chat {
   grid-column: 2;
