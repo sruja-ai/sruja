@@ -12,6 +12,8 @@ import { useUi } from '../state/ui.ts'
 import { MyLinks } from './MyLinks.tsx'
 import { clearSignInRefusal } from './signInRefusal.ts'
 
+// The hook harness has one shared set of slots. RestrictedList has its own account-scoped tests.
+vi.mock('./RestrictedShare.tsx', () => ({ RestrictedList: () => null }))
 vi.mock('react/jsx-dev-runtime', { spy: true })
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
