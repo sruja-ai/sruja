@@ -53,6 +53,14 @@ try {
       assert.ok(box.x + box.width <= fit.x || fit.x + fit.width <= box.x || fit.y + fit.height <= box.y || box.y + box.height <= fit.y,
         `Fit all overlaps ${selector} at ${width}×${height}`)
     }
+    if (width === 844) {
+      await panel.getByText('Flows', { exact: true }).tap()
+      await page.getByRole('button', { name: 'Record a new scenario' }).tap()
+      const banner = page.locator('.canvas-banner')
+      await banner.waitFor()
+      const recordingFit = await pill.boundingBox()
+      assert.ok(recordingFit.x + recordingFit.width <= (await banner.boundingBox()).x, 'Fit all covers recording instructions')
+    }
     const before = await zoom(page)
     await activate(pill.getByRole('button', { name: action, exact: true }))
     await pill.waitFor({ state: 'hidden' })
