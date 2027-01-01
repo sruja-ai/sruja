@@ -39,8 +39,8 @@ export type ExportScenarioControlsProps = {
   scale: number
   legend: boolean
   name?: string
-  /** Hands the preview picture to the sheet's <img>, or takes it back when the choices it was drawn for move, or when the fetch goes without result. */
-  onPreview: (url: string | null) => void
+  /** Undefined while loading, null if unavailable, otherwise the preview URL. */
+  onPreview: (url: string | null | undefined) => void
   /** Hands the download of the animated file to the sheet's button, or takes it back while nothing is on screen. */
   onDownloadChange: (handed: { download: () => Promise<void> } | null) => void
 }
@@ -71,7 +71,7 @@ export function ExportScenarioControls({ model, homeId, packs, playable, scenari
   // The picture on the sheet belongs to the choices it was drawn for. When they move, or when no scenario
   // remains, the sheet's old picture goes at once, before anything new is asked for.
   useEffect(() => {
-    onPreview(null)
+    onPreview(flow === undefined ? null : undefined)
   }, [flow, model, homeId, packs, scenarioLook, legend, reducedMotion, onPreview])
 
   // The emitter is fetched for this format alone, so the rest of the sheet never carries it, and the picture and

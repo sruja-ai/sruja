@@ -1,3 +1,4 @@
+import { jsxDEV } from 'react/jsx-dev-runtime'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // The mock of react is built on the panel's slots, and it runs while the state modules load, so this
@@ -97,6 +98,18 @@ describe('choosing Animated SVG', () => {
     expect(chosen).toContain('id="export-scale"')
     expect(chosen).toContain('id="export-legend"')
     expect(chosen).not.toContain('id="export-scenario"')
+    expect(panel.button(/Download \.svg/).disabled).toBe(true)
+  })
+
+  it('stops announcing progress when the controls report an unavailable preview', () => {
+    openOrders()
+    panel.draw()
+    panel.click('Animated SVG')
+    const controls = vi.mocked(jsxDEV).mock.calls
+      .map(([, props]) => props as { onPreview?: (url: string | null) => void })
+      .findLast(props => props.onPreview)
+    controls!.onPreview!(null)
+    expect(panel.draw()).not.toContain('Making the preview')
     expect(panel.button(/Download \.svg/).disabled).toBe(true)
   })
 

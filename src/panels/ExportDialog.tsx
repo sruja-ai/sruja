@@ -71,8 +71,8 @@ function ExportForm() {
   const [working, setWorking] = useState(false)
   // What came of the last copy: nothing yet, it worked, or the browser would not allow it.
   const [copying, setCopying] = useState<'idle' | 'copied' | 'refused'>('idle')
-  // The animated preview handed back by the controls, as a data address for the sheet's own <img>.
-  const [scenarioPreview, setScenarioPreview] = useState<string | null>(null)
+  // Undefined while loading, null when unavailable, otherwise the preview URL.
+  const [scenarioPreview, setScenarioPreview] = useState<string | null | undefined>(undefined)
   // The download of the animated file, handed back by the controls once its preview — and with it the warnings —
   // is on screen. Nothing until then, so the Download button stands closed while they are on their way.
   const [scenarioDownload, setScenarioDownload] = useState<{ download: () => Promise<void> } | null>(null)
@@ -229,7 +229,7 @@ function ExportForm() {
             {mermaid}
           </pre>
         ) : isScenario ? (
-          scenarioPreview ? (
+          scenarioPreview === null ? null : scenarioPreview ? (
             <figure className="export__preview">
               <div className="export__picture">
                 <img src={scenarioPreview} alt="Preview of the scenario as it will be saved" />

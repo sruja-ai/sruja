@@ -279,6 +279,7 @@ describe('the fetch behind the preview', () => {
         return html
       })
       expect(said).not.toContain('happens in another diagram')
+      expect(shown).toBeNull()
       expect(handed).toBeNull()
     } finally {
       giveBack()
