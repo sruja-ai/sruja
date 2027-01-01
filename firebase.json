@@ -3,17 +3,6 @@
     {
       "site": "sruja-home",
       "public": "dist-home",
-      "rewrites": [
-        { "source": "/slack/callback", "run": { "serviceId": "sruja-share", "region": "asia-south1" } },
-        { "source": "/slack/events", "run": { "serviceId": "sruja-share", "region": "asia-south1" } },
-        { "source": "/mcp", "run": { "serviceId": "sruja-share", "region": "asia-south1" } },
-        { "source": "/mcp/authorize", "run": { "serviceId": "sruja-share", "region": "asia-south1" } },
-        { "source": "/mcp/register", "run": { "serviceId": "sruja-share", "region": "asia-south1" } },
-        { "source": "/mcp/token", "run": { "serviceId": "sruja-share", "region": "asia-south1" } },
-        { "source": "/.well-known/oauth-protected-resource", "run": { "serviceId": "sruja-share", "region": "asia-south1" } },
-        { "source": "/.well-known/oauth-protected-resource/mcp", "run": { "serviceId": "sruja-share", "region": "asia-south1" } },
-        { "source": "/.well-known/oauth-authorization-server", "run": { "serviceId": "sruja-share", "region": "asia-south1" } }
-      ],
       "headers": [
         {
           "source": "**",

@@ -8,13 +8,13 @@ In the editor, **More → Advanced tools → Connect your AI assistant** generat
 
 | Option | Address or command | When to use it |
 | --- | --- | --- |
-| **Hosted MCP** | `https://sruja.ai/mcp` | No install. Try a temporary draft session or connect approved published diagrams. See [remote-mcp.md](remote-mcp.md). |
+| **Hosted MCP** | `https://connect.sruja.ai/mcp` | No install. Try a temporary draft session or connect approved published diagrams. See [remote-mcp.md](remote-mcp.md). |
 | **Self-hosted HTTPS** | `https://<your-operator-host>/mcp` | Your organization [deploys the editor and share service](sharing-deploy.md#self-host-the-connector) and controls storage and access. |
 | **Local CLI (stdio)** | `sruja mcp --project /path/to/project` | Keep diagram reads on your machine with no Sruja account or network calls from Sruja. Requires Node.js 22.18+ (22.x), 24.2+ (24.x), or 26+. See [cli.md](cli.md). |
 
 Before using the examples, choose one server entry per connection.
 
-- Replace `<MCP_URL>` with `https://sruja.ai/mcp` (hosted) or your operator's HTTPS `/mcp` URL (self-hosted).
+- Replace `<MCP_URL>` with `https://connect.sruja.ai/mcp` (hosted) or your operator's HTTPS `/mcp` URL (self-hosted).
 - Replace `/path/to/project` with the absolute path to the project folder. `--project` exposes only its `architecture/` subfolder.
 - If `sruja` is not installed globally, replace `sruja` with `npx -y @sruja/cli` (for example, `npx -y @sruja/cli mcp --project /path/to/project`).
 

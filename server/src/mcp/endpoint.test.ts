@@ -81,7 +81,7 @@ describe('one diagram per browser grant', () => {
     expect((await authorize(request)).status).toBe(400)
     w.env.MCP!.issuer = 'https://mcp.sruja.ai'
     expect((await authorize(request)).status).toBe(400)
-    const origin = 'https://sruja.ai'
+    const origin = 'https://connect.sruja.ai'
     w.env.MCP!.issuer = origin
     for (const uri of [client, 'https://chatgpt.com/connector_platform_oauth_redirect']) {
       const other = new URLSearchParams((await w.begin(uri)).params)

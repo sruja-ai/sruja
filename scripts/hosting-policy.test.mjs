@@ -6,16 +6,18 @@ const { test } = process.env.VITEST ? await import('vitest') : await import('nod
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 
-test('the public site forwards only Slack callbacks, signed events and MCP client routes', () => {
-  const { hosting } = JSON.parse(read('firebase.json'))
-  const home = hosting.find(site => site.site === 'sruja-home')
+test('the connector site forwards only Slack callbacks, signed events and MCP client routes', () => {
+  const { hosting } = JSON.parse(read('server/infra/connect-hosting/firebase.json'))
+  assert.equal(hosting.site, 'sruja-connect')
   const paths = [
     '/slack/callback', '/slack/events', '/mcp', '/mcp/authorize', '/mcp/register', '/mcp/token',
     '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp',
     '/.well-known/oauth-authorization-server',
   ]
-  assert.deepEqual(home.rewrites, paths.map(source => ({ source, run: { serviceId: 'sruja-share', region: 'asia-south1' } })))
-  assert.equal(hosting.find(site => site.site === 'sruja-app').rewrites, undefined)
+  assert.deepEqual(hosting.rewrites, paths.map(source => ({ source, run: { serviceId: 'sruja-share', region: 'asia-south1' } })))
+  const headers = hosting.headers.find(rule => rule.source === '**').headers
+  assert.equal(headers.find(h => h.key === 'Cache-Control').value, 'no-store')
+  assert.equal(headers.find(h => h.key === 'Referrer-Policy').value, 'no-referrer')
 })
 
 test('the security policy of the app allows the inline script of index.html, and no other', () => {

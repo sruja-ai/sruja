@@ -266,7 +266,7 @@ the initial [manifest](https://docs.slack.dev/reference/app-manifest/) without e
 The browser walkthrough uses simulated Slack responses.
 
 ```sh
-export SLACK_CALLBACK_ORIGIN="https://sruja.ai"
+export SLACK_CALLBACK_ORIGIN="https://connect.sruja.ai"
 node scripts/slack-manifest.mjs
 node scripts/smoke-slack-notify.mjs
 ```
@@ -288,8 +288,8 @@ credentials, changing settings or deploying. Use a development workspace control
    team ID from `app.slack.com/client/T…/…`. Separate pairs with commas, one domain per team and
    one team per domain. Never infer membership from the Slack subdomain. Restrict Firestore to
    the service, enable TTL on `slackWorkspaces.expiresAt` and verify the policy is active.
-   The home site in `firebase.json` forwards exactly `/slack/callback` and `/slack/events` to the share service.
-   Keep the site’s existing Slack community invitation at `/slack/`. Use the public HTTPS origin for
+   The [connector site](#give-the-connector-its-own-address) forwards `/slack/callback` and `/slack/events` to the share service.
+   Use this public HTTPS origin for
    both Slack URLs. Check that the callback response is never cached and uses `no-referrer`.
    Exclude OAuth callback query strings from request logs and tracing, including any Hosting request logs. Keep `SLACK_NOTIFY=false`.
 4. Deploy the service with those settings. With the pilot configured, the signed
@@ -441,11 +441,18 @@ The `^;^` makes `;` the separator between settings, so the comma in the value st
 
 ## Give the connector its own address
 
-AI clients connect to `https://sruja.ai/mcp`. The home site in the root `firebase.json` forwards the client endpoint, authorization, registration, token exchange and three OAuth discovery paths to the share service in `asia-south1`. The editor calls the service directly for consent, temporary sessions and sharing. Keep the issuer independent of incoming Host headers.
+AI clients connect to `https://connect.sruja.ai/mcp`. The dedicated Firebase Hosting site in `server/infra/connect-hosting/firebase.json` forwards the client endpoint, authorization, registration, token exchange and three OAuth discovery paths to the share service in `asia-south1`. The editor calls the service directly for consent, temporary sessions and sharing. Keep the issuer independent of incoming Host headers.
 
-1. Publish the Hosting routes through the normal website workflow. Check that `/mcp` returns 401 without a token and the discovery endpoints return JSON. Check that `/mcp/approve` and `/s/` are not forwarded.
-2. Set the repository variable `MCP_ORIGIN` and the running service's `MCP_ORIGIN` to `https://sruja.ai` without a trailing slash. The editor build and service must agree. Publish the editor with that variable. A manual **Check** alone does not publish.
-3. Verify `https://sruja.ai/.well-known/oauth-protected-resource/mcp` names `https://sruja.ai/mcp` and the authorization server metadata names the same issuer. Check [Connect your AI assistant](https://app.sruja.ai/?mcp=1#setup) and reconnect any clients configured with the former address.
+Deploy this site separately from the website. For a fresh project, create a Hosting site first and replace the site ID, service ID and region with your own.
+
+```sh
+cd server/infra/connect-hosting
+firebase deploy --only hosting --project "$PROJECT_ID"
+```
+
+1. Configure the custom domain on the Hosting site and wait for DNS and the HTTPS certificate. Check that `/mcp` returns 401 without a token and the discovery endpoints return JSON. Check that `/mcp/approve` and `/s/` are not forwarded.
+2. Set the repository variable `MCP_ORIGIN` and the running service's `MCP_ORIGIN` to `https://connect.sruja.ai` without a trailing slash. The editor build and service must agree. Publish the editor with that variable. A manual **Check** alone does not publish.
+3. Verify `https://connect.sruja.ai/.well-known/oauth-protected-resource/mcp` names `https://connect.sruja.ai/mcp` and the authorization server metadata names the same issuer. Check [Connect your AI assistant](https://app.sruja.ai/?mcp=1#setup) and reconnect any clients configured with the former address.
 
 The old `sruja-mcp` site under `server/infra/mcp-hosting` is retained for rollback. To roll back, restore the earlier issuer, the matching server code and the editor build together. A token for one audience does not grant access to another. Do not redirect token requests between hosts.
 

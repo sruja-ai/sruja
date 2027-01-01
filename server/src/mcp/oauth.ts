@@ -69,7 +69,7 @@ function unique(params: URLSearchParams) {
 // Never replace an explicit value. Both callers reject duplicate parameters.
 function requestedResource(params: URLSearchParams, issuer: string) {
   const resource = params.get('resource')
-  if (resource === null && issuer === 'https://sruja.ai'
+  if (resource === null && issuer === 'https://connect.sruja.ai'
       && params.get('redirect_uri') === SRUJA_CHATGPT_CALLBACK
       && params.get('client_id') === clientId(SRUJA_CHATGPT_CALLBACK)) return issuer + '/mcp'
   return resource
