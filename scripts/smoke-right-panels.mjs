@@ -83,8 +83,13 @@ async function checkPanels(page, url, phone) {
   await escape(ai, more)
   await checkToolbar(page)
   if (!await inspector.isVisible()) await activate(review)
-  await activate(phone ? button('Close review panel') : review)
-  await inspector.waitFor({ state: 'hidden' })
+  if (phone) {
+    await activate(button('Close review panel'))
+    await inspector.waitFor({ state: 'hidden' })
+  } else {
+    await page.locator('.inspector [role="tab"]:focus').waitFor()
+    await escape(inspector, review)
+  }
   // The phone dialog first focuses its heading. Escape there must not also clear the canvas selection.
   const block = page.locator('.react-flow__node').first()
   if (phone) await block.tap()

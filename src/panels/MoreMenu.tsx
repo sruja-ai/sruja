@@ -27,6 +27,7 @@ import { ChallengeList } from './ChallengeList.tsx'
 import { Popover } from './Popover.tsx'
 import { carryOut, moreItems } from './more.ts'
 import { usePopover } from './popover.ts'
+import { focusNextFrame } from './focusNextFrame.ts'
 
 const Assistant = import.meta.env.MODE === 'standalone' ? null : lazyPart(() => import('./AssistantPanel.tsx').then(part => ({ default: part.AssistantPanel })))
 const HelpSheet = lazyPart(() => import('./HelpSheet.tsx').then(part => ({ default: part.HelpSheet })))
@@ -53,7 +54,7 @@ export function MoreMenu() {
   }
   const leaveChat = (end: boolean) => {
     useUi.setState({ askAi: end ? 'closed' : 'minimized' })
-    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('#assistant-toggle, button[aria-label="More"]')?.focus())
+    focusNextFrame(() => document.querySelector<HTMLButtonElement>('#assistant-toggle, button[aria-label="More"]'))
   }
   const page = useUi((state) => state.morePage)
   const setPage = useUi((state) => state.setMorePage)
