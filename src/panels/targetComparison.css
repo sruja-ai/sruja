@@ -200,3 +200,43 @@
     gap: var(--space-8);
   }
 }
+
+.plan-editor,
+.plan-editor label {
+  display: grid;
+  gap: var(--space-8);
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.plan-editor {
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  padding: var(--space-12);
+  gap: var(--space-12);
+}
+
+.plan-editor-row {
+  display: grid;
+  align-items: end;
+  gap: var(--space-8);
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.plan-editor .text-input,
+.plan-editor .button {
+  min-width: 0;
+  min-height: var(--space-44);
+}
+
+.plan-editor textarea.text-input {
+  height: auto;
+  resize: vertical;
+}
+
+@media (width < 720px) {
+  .plan-editor-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
