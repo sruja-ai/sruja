@@ -1,0 +1,36 @@
+.plan-canvas-fields,
+.plan-canvas-section {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-12);
+  overflow-wrap: anywhere;
+}
+
+.plan-canvas-fields .text-input {
+  min-width: 0;
+  width: 100%;
+  min-height: var(--space-44);
+}
+
+.plan-canvas-fields textarea.text-input {
+  height: auto;
+  resize: vertical;
+}
+
+.plan-canvas-fields summary,
+.plan-canvas-lock {
+  cursor: pointer;
+  padding-block: var(--space-8);
+}
+
+.plan-canvas-lock {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.plan-canvas-section {
+  border-top: 1px solid var(--line);
+  padding-block: var(--space-12);
+}
