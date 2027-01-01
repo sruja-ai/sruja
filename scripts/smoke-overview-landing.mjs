@@ -8,13 +8,25 @@ let browser
 try {
   await vite.listen()
   browser = await chromium.launch()
-  async function example(width, id) {
-    const page = await browser.newPage({ viewport: { width, height: width === 390 ? 844 : 900 }, hasTouch: width === 390, reducedMotion: 'reduce' })
+  async function example(width, id, height = width === 390 ? 844 : 900) {
+    const page = await browser.newPage({ viewport: { width, height }, hasTouch: width < 720, reducedMotion: 'reduce' })
     page.setDefaultTimeout(6000)
     await page.goto(vite.resolvedUrls.local[0] + '?example=' + id)
     return page
   }
   const zoom = page => page.locator('.react-flow__viewport').evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a)
+  for (const [width, height] of [[320, 690], [390, 844], [667, 375]]) {
+    const page = await example(width, 'payments-platform&d=pay-top', height)
+    const pill = page.locator('.canvas-fitall')
+    await pill.waitFor()
+    const fit = await pill.boundingBox()
+    const controls = await page.locator('.react-flow__controls').boundingBox()
+    assert.ok(fit.x >= controls.x + controls.width || fit.y + fit.height <= controls.y, `Fit all overlaps zoom controls at ${width}×${height}`)
+    assert.ok(fit.x >= 0 && fit.x + fit.width <= width, 'Fit all stays on screen')
+    await page.locator('.canvas-fitall__away').tap()
+    await pill.waitFor({ state: 'hidden' })
+    await page.close()
+  }
   {
     // This map fits at both heights, so only the sheet's CSS height limit changes.
     const page = await example(1440, 'bank-nightly-batch')
@@ -56,6 +68,10 @@ try {
       if (width === 1440) await page.locator('#topbar-overview').click()
       const cards = page.locator('.context-cards')
       await cards.waitFor()
+      if (width === 390) {
+        const resume = await page.locator('.ovpage__switch').boundingBox()
+        assert.ok(resume.height >= 44, id + ' Resume diagram has a full touch target')
+      }
       assert.equal(await cards.locator('h4').count(), 3)
       assert.equal(await page.locator('.overview-map').count(), 0)
       assert.equal(await page.locator('.ovpage__scroll').evaluate(el => el.scrollWidth <= el.clientWidth), true)
