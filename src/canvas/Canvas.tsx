@@ -140,6 +140,13 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
     return () => cancelAnimationFrame(frame)
   }, [focusRequest, nodesInitialized, flow])
 
+  const applyZoom = useZoomDetail(surface, labelOverlay, flow, nodes, blockFocused, setZoomedOut)
+
+  // These controls change the space available for names without moving the camera.
+  useEffect(() => {
+    if (zoomedOut) applyZoom(flow.getZoom(), true)
+  }, [zoomedOut, legendShown, miniMapShown, flow, applyZoom])
+
   // The canvas changes size when a panel opens or closes, or the window is made wider or narrower. Where the whole diagram was on
   // show, and the view has not been moved by hand since it was fitted, it is fitted again in the canvas as it is sized now, so none
   // of it goes off screen. What the view was fitted to is the size before the change, which is remembered here. While presenting
@@ -154,6 +161,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       seen.h = canvas.clientHeight
       if (before.w === seen.w && before.h === seen.h) return
       if (useUi.getState().presenting) return
+      if (canvas.dataset.zoomDetail === 'low') applyZoom(flow.getZoom(), true)
       // The docked comparison fits its own smaller surface, even as the agent bar resizes.
       if (useUi.getState().viewFollows && !canvas.querySelector('.proposal--canvas')) keepWhole(flow, before, cameraTime(250))
       setFitAllShown((shown) => (shown && diagramWhollyInView(flow) ? false : shown))
@@ -161,9 +169,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
     })
     observer.observe(canvas)
     return () => observer.disconnect()
-  }, [flow])
-
-  const applyZoom = useZoomDetail(surface, labelOverlay, flow, nodes, blockFocused, setZoomedOut)
+  }, [flow, applyZoom])
 
   // The controls standing over the canvas stand back over the drawing once it is on show, and again whenever it changes.
   useEffect(() => {

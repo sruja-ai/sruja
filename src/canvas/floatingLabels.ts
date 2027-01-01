@@ -230,7 +230,7 @@ export function syncFloatingLabels(
     }
   }
   addObstacles('.group:not([data-name-hidden="true"]) .group__title')
-  addObstacles('.block__badge.is-blocking, .link__badge.is-blocking, .link__decision-marker.is-violated')
+  addObstacles('.opens-marker, .block__badge.is-blocking, .link__badge.is-blocking, .link__decision-marker.is-violated')
   const idle: FloatingLabelTarget[] = []
   const viewport = { x: 0, y: 0, ...bounds }
   // A requested label must see the same obstacles during movement and after the view settles.
