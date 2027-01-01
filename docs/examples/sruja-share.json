@@ -1,0 +1,124 @@
+{
+  "version": 1,
+  "packs": [
+    {
+      "id": "core",
+      "version": "1.0.0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "person",
+      "type": "user",
+      "name": "You",
+      "props": {}
+    },
+    {
+      "id": "app",
+      "type": "client",
+      "name": "Web app",
+      "props": {}
+    },
+    {
+      "id": "server",
+      "type": "service",
+      "name": "Share service",
+      "props": {}
+    },
+    {
+      "id": "files",
+      "type": "fileStore",
+      "name": "Shared copies",
+      "props": {}
+    }
+  ],
+  "edges": [
+    {
+      "id": "draw",
+      "from": "person",
+      "to": "app",
+      "label": "Edits",
+      "line": "straight",
+      "props": {}
+    },
+    {
+      "id": "upload",
+      "from": "app",
+      "to": "server",
+      "label": "Uploads",
+      "line": "straight",
+      "props": {
+        "timeoutMs": 60000
+      }
+    },
+    {
+      "id": "store",
+      "from": "server",
+      "to": "files",
+      "label": "Saves copy",
+      "line": "straight",
+      "props": {}
+    }
+  ],
+  "layout": {
+    "person": {
+      "x": 0,
+      "y": 0,
+      "w": 176,
+      "h": 80
+    },
+    "app": {
+      "x": 312,
+      "y": 0,
+      "w": 176,
+      "h": 80
+    },
+    "server": {
+      "x": 312,
+      "y": 160,
+      "w": 176,
+      "h": 96
+    },
+    "files": {
+      "x": 0,
+      "y": 160,
+      "w": 176,
+      "h": 80
+    }
+  },
+  "flows": [
+    {
+      "id": "share",
+      "name": "Share a diagram",
+      "steps": [
+        {
+          "id": "share-1",
+          "type": "message",
+          "caption": "Choose Anyone with the link to share a snapshot.",
+          "edge": "draw"
+        },
+        {
+          "id": "share-2",
+          "type": "message",
+          "caption": "The browser encrypts the diagram and sends the encrypted copy.",
+          "edge": "upload"
+        },
+        {
+          "id": "share-3",
+          "type": "message",
+          "caption": "The service saves that copy in Cloud Storage.",
+          "edge": "store"
+        },
+        {
+          "id": "share-4",
+          "type": "message",
+          "caption": "The browser makes a link containing the key. Anyone with the full link can open the copy.",
+          "nodes": [
+            "app"
+          ]
+        }
+      ]
+    }
+  ],
+  "dismissed": []
+}

@@ -11,34 +11,35 @@
 
 **Draw your architecture. See where it can fail.**
 
+You’re editing a document with a teammate. You type a sentence and the server
+tries to save it. The edit log never replies. How long should the server wait?
+
 Sruja reviews your architecture as you draw. It points to the connection
 that needs a decision and shows what changes when you make one.
 
-## Would you approve two retries?
+**[Try the example in your browser](https://app.sruja.ai/?example=shared-document&review=1)** · [Explore other systems](https://sruja.ai/examples/)
 
-Payments is timing out. Your coding agent suggests that Orders retry twice.
-Follow the proposal through [Sruja’s own architecture](https://app.sruja.ai/?example=sruja),
-then count how many calls a single checkout could send to Payments.
-
-![Sruja’s CLI passes the agent’s suggestion to the web app for review. Checkout already tries Orders up to three times. If Orders also gets three tries, one checkout could reach Payments nine times instead of three.](docs/images/sruja-agent-review.svg)
-
-**[Try the proposed design](https://app.sruja.ai/?example=checkout-incident&review=1)**. On a phone, choose **Resume diagram** then **See 6 questions**.
-In **Review**, open **What happens when retries stack on retries?**
-Set **Retries** on **Orders → Payments** to **0**. The warning clears,
-and Checkout still gets its two retries.
-
-[Download the video (MP4, 21 seconds)](docs/images/sruja-agent-review.mp4?raw=1) · [Explore other systems](https://sruja.ai/examples/)
-
-To make your own version, import [the flow (JSON)](docs/examples/agent-retry-review.json?raw=1)
-and choose **Export → Animated SVG**. We added call counts and close-ups to the export above.
-
-## Getting started
+Set a 1.5-second timeout on the highlighted connection. Watch one question
+disappear. The other two are still worth asking.
 
 Free and open source. No installation or sign-in required.
 
-In the [shared document example](https://app.sruja.ai/?example=shared-document&review=1),
-the edit log never replies. Set a 1.5-second timeout on the highlighted
-connection. Watch one question disappear. The other two are still worth asking.
+## Who can open a forwarded diagram link?
+
+You choose **Anyone with the link** and send a diagram to a teammate.
+They forward it. Can the next person read it? Can Sruja’s share service?
+
+[![The browser encrypts the diagram before upload. The share service stores the encrypted copy. The browser puts the key in the link.](docs/images/sruja-share.svg)](https://app.sruja.ai/?example=sruja&present=1)
+
+**Anyone with the full link can open the diagram.** The key travels with
+the link, so the share service can store the copy without seeing its contents.
+
+[Step through the flow](https://app.sruja.ai/?example=sruja&present=1) · [Explore Sruja’s architecture](https://app.sruja.ai/?example=sruja) · [Download the video (MP4, 17 seconds)](docs/images/sruja-share.mp4?raw=1)
+
+To reproduce this animation, import [the four blocks from Sruja’s architecture](docs/examples/sruja-share.json?raw=1)
+and choose **More → Export → Animated SVG**. Select **Share a diagram** and turn off **Legend**.
+
+## Getting started
 
 [Open Sruja](https://app.sruja.ai/) and pick one request your app handles.
 Connect a service to a database, or choose **Import existing system** to bring
@@ -59,8 +60,6 @@ timeout, but only your team can decide how long a request should wait.
 
 Use it on your own to sketch a design, or walk your team through a flow before you
 build it. Your diagrams stay in this browser unless you share them or save them elsewhere.
-
-[Play Sruja’s sharing flow](https://app.sruja.ai/?example=sruja&present=1)
 
 ## Go deeper
 
