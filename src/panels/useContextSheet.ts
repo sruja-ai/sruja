@@ -25,9 +25,15 @@ export function useContextSheet() {
   useEffect(() => {
     const seen = sheet.current
     if (!seen || typeof ResizeObserver !== 'function') return
-    const watch = new ResizeObserver(() => measure(seen))
+    // A height-only window resize can change the vh limit without resizing a short sheet.
+    const refresh = () => measure(seen)
+    const watch = new ResizeObserver(refresh)
     watch.observe(seen)
-    return () => watch.disconnect()
+    window.addEventListener('resize', refresh)
+    return () => {
+      window.removeEventListener('resize', refresh)
+      watch.disconnect()
+    }
   }, [measure])
 
   return { sheet, room, measureRoom: () => sheet.current ? measure(sheet.current) : room }
