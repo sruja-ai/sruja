@@ -22,9 +22,9 @@ the downstream hangs?”** To answer, we had to separate what runs today
 from what the code allows.
 
 **Sign-in email is configured. Private Slack and Teams review notifications
-are off.** The animation compares the timeout settings in the code.
+are planned.** The animation compares the timeout settings in the code.
 
-[![Email requests a seven-second timeout. The disabled Slack and Teams clients default to five seconds per request.](docs/images/sruja-review.svg)](https://app.sruja.ai/?example=sruja&review=1)
+[![Email requests a seven-second timeout. The clients for the planned Slack and Teams integrations default to five seconds per request.](docs/images/sruja-review.svg)](https://app.sruja.ai/?example=sruja&review=1)
 
 The [email sender](server/src/mailer.ts) requests seven seconds. The
 [Slack](server/src/slackProvider.ts) and [Teams](server/src/teamsReviewTransport.ts)

@@ -21,13 +21,13 @@
     },
     {
       "id": "slack",
-      "name": "Slack (off)",
+      "name": "Slack (planned)",
       "type": "externalSystem",
       "props": {}
     },
     {
       "id": "teams",
-      "name": "Teams (off)",
+      "name": "Teams (planned)",
       "type": "externalSystem",
       "props": {}
     }
@@ -96,7 +96,7 @@
         {
           "id": "review-1",
           "type": "message",
-          "caption": "Email is configured. Slack and Teams review notifications are off.",
+          "caption": "Email is configured. Slack and Teams review notifications are planned.",
           "nodes": [
             "server",
             "email",
@@ -113,13 +113,13 @@
         {
           "id": "review-3",
           "type": "message",
-          "caption": "The inactive Slack client sets a 5-second default per request.",
+          "caption": "The planned Slack integration uses a 5-second default per request in code.",
           "edge": "send-slack"
         },
         {
           "id": "review-4",
           "type": "message",
-          "caption": "The Teams client also defaults to 5 seconds. The server has no Teams provider.",
+          "caption": "The planned Teams integration has the same 5-second default in code.",
           "edge": "send-teams"
         },
         {
