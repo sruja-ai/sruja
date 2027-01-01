@@ -11,31 +11,36 @@
 
 **Draw your architecture. See where it can fail.**
 
-You’re editing a document with a teammate. You type a sentence and the server
-tries to save it. The edit log never replies. How long should the server wait?
-
 Sruja reviews your architecture as you draw. It points to the connection
 that needs a decision and shows what changes when you make one.
 
-**[Try the example in your browser](https://app.sruja.ai/?example=shared-document&review=1)** · [Explore other systems](https://sruja.ai/examples/)
+**[Try a review in your browser](https://app.sruja.ai/?example=shared-document&review=1)** · [Explore other systems](https://sruja.ai/examples/)
 
-Set a 1.5-second timeout on the highlighted connection. Watch one question
-disappear. The other two are still worth asking.
+## One link. Two stored copies.
+
+You share a diagram for the first time using **Anyone with the link**.
+Sruja saves the encrypted copy, but the reply gets lost.
+**What happens when you try again?**
+
+![Sruja’s share service saves a copy. After a 60-second timeout, a manual retry uses a new ID. Storage now holds two encrypted copies, and the link opens only the second.](docs/images/sruja-share.svg)
+
+The browser remembers the share ID only after it gets a reply. When you
+retry, it picks a new ID and storage keeps both copies. How would you
+design the retry so it updates the original copy?
+
+[Explore Sruja’s architecture](https://app.sruja.ai/?example=sruja) · [Play the normal flow](https://app.sruja.ai/?example=sruja&present=1) · [Download the video (MP4, 20 seconds)](docs/images/sruja-share.mp4?raw=1)
+
+Open [the scenario file](docs/examples/sruja-share-timeout.json?raw=1)
+in Sruja to edit the steps in **Flows** and try **Export → Animated SVG**.
+We added larger captions and live counts to the export above.
+
+## Getting started
 
 Free and open source. No installation or sign-in required.
 
-## How Sruja shares a diagram
-
-Choose **Anyone with the link** and your browser encrypts the diagram.
-The share service gets the encrypted copy. The key stays in the link.
-We used Sruja’s **Animated SVG** export to show this flow from
-[our own architecture](architecture/system.json).
-
-[![The browser encrypts the diagram, the share service stores the encrypted copy, and the browser puts the key in the sharing link.](docs/images/sruja-share.svg)](https://app.sruja.ai/?example=sruja&present=1)
-
-[Step through the flow](https://app.sruja.ai/?example=sruja&present=1) · [Explore the full architecture](https://app.sruja.ai/?example=sruja) · [Download the video (MP4, 17 seconds)](docs/images/sruja-share.mp4?raw=1)
-
-## Getting started
+In the [shared document example](https://app.sruja.ai/?example=shared-document&review=1),
+the edit log never replies. Set a 1.5-second timeout on the highlighted
+connection. Watch one question disappear. The other two are still worth asking.
 
 [Open Sruja](https://app.sruja.ai/) and pick one request your app handles.
 Connect a service to a database, or choose **Import existing system** to bring

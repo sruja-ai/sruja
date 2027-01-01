@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "packs": [{ "id": "core", "version": "1.0.0" }],
+  "nodes": [
+    { "id": "app", "type": "client", "name": "Web app", "props": {} },
+    { "id": "server", "type": "service", "name": "Share service", "props": {} },
+    { "id": "files", "type": "fileStore", "name": "Shared copies", "props": {} }
+  ],
+  "edges": [
+    { "id": "upload", "from": "app", "to": "server", "line": "straight", "props": { "timeoutMs": 60000 } },
+    { "id": "store", "from": "server", "to": "files", "line": "straight", "props": {} }
+  ],
+  "layout": {
+    "app": { "x": 0, "y": 0, "w": 160, "h": 112 },
+    "server": { "x": 244, "y": 0, "w": 160, "h": 112 },
+    "files": { "x": 488, "y": 0, "w": 160, "h": 112 }
+  },
+  "flows": [
+    {
+      "id": "lost-reply",
+      "name": "One link, two stored copies",
+      "steps": [
+        { "id": "send", "type": "message", "edge": "upload", "caption": "Your browser uploads an encrypted diagram." },
+        { "id": "save", "type": "message", "edge": "store", "caption": "Storage keeps the first encrypted copy." },
+        { "id": "wait", "type": "timeout", "edge": "upload", "caption": "No reply. The browser times out after 60 seconds." },
+        { "id": "again", "type": "retry", "edge": "upload", "caption": "You retry. The browser picks a new share ID." },
+        { "id": "save-again", "type": "message", "edge": "store", "caption": "Storage treats the new ID as a separate upload." },
+        { "id": "receive", "type": "response", "edge": "upload", "caption": "The link opens only the second copy." }
+      ]
+    }
+  ],
+  "dismissed": []
+}
