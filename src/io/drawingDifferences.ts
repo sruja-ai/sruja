@@ -218,16 +218,20 @@ const unrecordedIn = (edge: ModelEdge): Pick<Settings, 'unrecorded'> => (hasReco
 
 type Settings = { props: Props; fields: readonly PropField[]; unrecorded?: string; source?: { item: ModelNode | ModelEdge; packs: readonly PackManifest[] } }
 
+function unknownSetting({ item, packs }: NonNullable<Settings['source']>, key: string) {
+  return item.evidence?.[key]?.certainty === 'unknown' || (item.props[key] === undefined &&
+    ('from' in item ? isFromPartialSource(item.evidence) : isUnknownSetting(packs, item, key)))
+}
+
 /** Qualify values only after matching, so provenance cannot turn a connection into a different one. */
 function describedValue({ props, source, unrecorded }: Settings, key: string, field?: PropField) {
   const value = unrecorded === key ? NOT_SET : valueText(props[key], field)
   if (!source) return value
-  const { item, packs } = source
+  const { item } = source
   const evidence = item.evidence?.[key]
-  if (evidence?.certainty === 'unknown') return 'unknown'
+  if (unknownSetting(source, key)) return 'unknown'
   if (value === NOT_SET) return value
   if (item.props[key] === undefined) {
-    if ('from' in item ? isFromPartialSource(item.evidence) : isUnknownSetting(packs, item, key)) return 'unknown'
     return value + (key === 'interaction' ? ' (derived)' : ' (default)')
   }
   return evidence && needsConfirmation(evidence) ? value + ' (unconfirmed)' : value
@@ -242,10 +246,7 @@ function propChanges(mine: Settings, other: Settings): SettingChange[] {
     if (sameValue(before ?? null, after ?? null)) {
       // Equal effective values may conceal a missing fact in a partial import.
       if (!mine.source || !other.source) return []
-      const unknown = ({ item, packs }: NonNullable<Settings['source']>) =>
-        item.evidence?.[key]?.certainty === 'unknown' || (item.props[key] === undefined &&
-          ('from' in item ? isFromPartialSource(item.evidence) : isUnknownSetting(packs, item, key)))
-      if (unknown(mine.source) === unknown(other.source)) return []
+      if (unknownSetting(mine.source, key) === unknownSetting(other.source, key)) return []
     }
     return [{ label: field?.label ?? key, before: describedValue(mine, key, field), after: describedValue(other, key, field) }]
   })

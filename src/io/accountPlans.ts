@@ -25,6 +25,32 @@ function info(value: unknown): PlanInfo {
   return { id: value.id, version: value.version, name: value.name, at: value.at }
 }
 
+// The fetch timeout ends at headers. Cancel the stream too if a body stalls,
+// so a reconnect can retry without leaving another active download behind.
+async function readReply(reply: Response): Promise<unknown> {
+  if (!reply.body) return null
+  const reader = reply.body.getReader()
+  let stalled = false
+  const timer = setTimeout(() => {
+    stalled = true
+    void reader.cancel().catch(() => {})
+  }, WAIT_READ)
+  try {
+    const decoder = new TextDecoder()
+    let text = ''
+    while (true) {
+      const chunk = await reader.read()
+      if (stalled) throw new Error('Sync timed out. Check your connection and retry.')
+      if (chunk.done) break
+      text += decoder.decode(chunk.value, { stream: true })
+    }
+    try { return JSON.parse(text + decoder.decode()) } catch { return null }
+  } finally {
+    clearTimeout(timer)
+    reader.releaseLock()
+  }
+}
+
 async function request(uid: string, id = '', method = 'GET', data?: object): Promise<unknown> {
   const auth = firebaseAuth()
   const check = () => {
@@ -42,19 +68,7 @@ async function request(uid: string, id = '', method = 'GET', data?: object): Pro
   }, data ? WAIT_SEND : WAIT_READ)
   check()
   if (typeof reply === 'string') throw new Error('No reply. Check your connection and reopen account plans before retrying.')
-  // Header arrival ends the fetch timeout. A stalled body must release the sync queue too.
-  let timer: ReturnType<typeof setTimeout> | undefined
-  let value: unknown
-  try {
-    value = await Promise.race([
-      reply.json().catch(() => null),
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('Sync timed out. Check your connection and retry.')), WAIT_READ)
-      }),
-    ])
-  } finally {
-    clearTimeout(timer)
-  }
+  const value = await readReply(reply)
   check()
   if (reply.status === 409) {
     if (isRecord(value) && value.error === 'full') throw new Error('Account plan limit reached. Remove a plan before adding another.')

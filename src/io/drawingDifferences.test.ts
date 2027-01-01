@@ -253,3 +253,14 @@ it('distinguishes an unknown setting from the same explicit default in either di
   expect(drawingDifferences(b, a, true).changed[0]?.changes[0]).toMatchObject({ before: '1', after: 'unknown' })
   expect(drawingDifferences(a, b).changed).toEqual([])
 })
+
+it('keeps an unknown imported timeout distinct from an explicitly unset timeout', () => {
+  const a = { model: orders(), packs: [core] }
+  const b = { model: orders(), packs: [core] }
+  for (const item of [a, b]) item.model.edges[0]!.evidence = { '': { origin: 'imported', tool: 'outline import' } }
+  b.model.edges[0]!.props.timeoutMs = null
+  const difference = () => drawingDifferences(a, b, true).changed[0]?.changes[0]
+  expect(difference()).toMatchObject({ before: 'unknown', after: 'not set' })
+  b.model.edges[0]!.props.timeoutMs = 4000
+  expect(difference()).toMatchObject({ before: 'unknown', after: '4000' })
+})

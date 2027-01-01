@@ -30,10 +30,12 @@ it('releases reads and writes when headers arrive without a body', async () => {
   vi.useFakeTimers()
   const send = vi.mocked(askShareServiceFor)
   for (const operation of [() => openPlan('me', info.id), () => removePlan('me', info)]) {
-    send.mockResolvedValueOnce(new Response(new ReadableStream()))
+    const cancel = vi.fn()
+    send.mockResolvedValueOnce(new Response(new ReadableStream({ cancel })))
     const check = expect(operation()).rejects.toThrow(/timed out/)
     await vi.advanceTimersByTimeAsync(WAIT_READ)
     await check
+    expect(cancel).toHaveBeenCalledOnce()
   }
   expect(forgetCachedPlan).not.toHaveBeenCalled()
   send.mockResolvedValueOnce(Response.json({ plans: [info] }))
