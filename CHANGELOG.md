@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.1](https://github.com/sruja-ai/sruja/compare/sruja-v0.26.0...sruja-v0.26.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **assistant:** clarify what Ask AI sends and keep follow-ups in view ([#1438](https://github.com/sruja-ai/sruja/issues/1438)) ([4a64c88](https://github.com/sruja-ai/sruja/commit/4a64c8874a4f7ece2afc4baeeb1f8d1c00502d6d))
+
 ## [0.26.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.25.1...sruja-v0.26.0) (2027-01-01)
 
 
