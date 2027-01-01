@@ -65,7 +65,7 @@
   "layout": {
     "server": {
       "x": 0,
-      "y": 152,
+      "y": 112,
       "w": 176,
       "h": 96
     },
@@ -77,17 +77,63 @@
     },
     "slack": {
       "x": 400,
-      "y": 160,
+      "y": 120,
       "w": 176,
       "h": 80
     },
     "teams": {
       "x": 400,
-      "y": 320,
+      "y": 240,
       "w": 176,
       "h": 80
     }
   },
-  "flows": [],
+  "flows": [
+    {
+      "id": "review",
+      "name": "Review notification timeouts",
+      "steps": [
+        {
+          "id": "review-1",
+          "type": "message",
+          "caption": "Three notification paths. Can one timeout cover them all?",
+          "nodes": [
+            "server",
+            "email",
+            "slack",
+            "teams"
+          ]
+        },
+        {
+          "id": "review-2",
+          "type": "message",
+          "caption": "The email code requests a 7-second timeout for a sign-in notice.",
+          "edge": "send-email"
+        },
+        {
+          "id": "review-3",
+          "type": "message",
+          "caption": "The Slack client defaults to 5 seconds per request.",
+          "edge": "send-slack"
+        },
+        {
+          "id": "review-4",
+          "type": "message",
+          "caption": "Teams also defaults to 5 seconds per request. The server has no Teams provider connected.",
+          "edge": "send-teams"
+        },
+        {
+          "id": "review-5",
+          "type": "message",
+          "caption": "Split the arrow so each connection can have its own timeout.",
+          "nodes": [
+            "email",
+            "slack",
+            "teams"
+          ]
+        }
+      ]
+    }
+  ],
   "dismissed": []
 }

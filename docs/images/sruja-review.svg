@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="sse7ae27e0" viewBox="-48 -48 672 474" width="1344" height="948" font-family="ui-sans-serif, system-ui, -apple-system, &quot;Segoe UI&quot;, Roboto, &quot;Helvetica Neue&quot;, Arial, sans-serif" role="img" aria-label="Review notification timeouts">
+<style>
+.sse7ae27e0 .anim-still { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .sse7ae27e0 [id="se7ae27e0l0"] { opacity: 1 !important; }
+  .sse7ae27e0 .anim-travel { opacity: 0 !important; }
+  .sse7ae27e0 [id="se7ae27e0l1"] { opacity: 1 !important; }
+  .sse7ae27e0 [id="se7ae27e0l2"] { opacity: 1 !important; }
+  .sse7ae27e0 [id="se7ae27e0w0"] { opacity: 1 !important; }
+  .sse7ae27e0 [id="se7ae27e0w1"] { opacity: 1 !important; }
+  .sse7ae27e0 [id="se7ae27e0w2"] { opacity: 1 !important; }
+  .sse7ae27e0 [id="se7ae27e0b0"] { opacity: 1 !important; }
+  .sse7ae27e0 [id="se7ae27e0b1"] { opacity: 1 !important; }
+  .sse7ae27e0 [id="se7ae27e0b2"] { opacity: 1 !important; }
+  .sse7ae27e0 [id="se7ae27e0b3"] { opacity: 1 !important; }
+  .sse7ae27e0 .anim-step { opacity: 1 !important; }
+  .sse7ae27e0 .anim-dot { opacity: 1 !important; }
+  .sse7ae27e0 .anim-caption { opacity: 1 !important; }
+  .sse7ae27e0 .anim-step, .sse7ae27e0 .anim-dot, .sse7ae27e0 .anim-caption, .sse7ae27e0 .anim-clock-fill { display: none; }
+  .sse7ae27e0 .anim-still { display: inline; }
+}
+@media (prefers-color-scheme: dark) {
+  .sse7ae27e0 .background { fill: #14161b; }
+  .sse7ae27e0 .block { fill: #1c1f26; stroke: #39404d; }
+  .sse7ae27e0 g[stroke="#d2d7e0"] { stroke: #39404d; }
+  .sse7ae27e0 .link { stroke: #6a7383; }
+  .sse7ae27e0 [data-block] text[fill="#15181e"], .sse7ae27e0 [data-group] text[fill="#15181e"] { fill: #eceef3; }
+  .sse7ae27e0 [data-block] text[fill="#667085"], .sse7ae27e0 [data-group] text[fill="#667085"] { fill: #9098a7; }
+  .sse7ae27e0 .link-words[fill="#3b4250"] { fill: #c3c8d3; }
+  .sse7ae27e0 .link-words[fill="#667085"] { fill: #9098a7; }
+  .sse7ae27e0 .legend text { fill: #eceef3; }
+  .sse7ae27e0 .legend .legend-title { fill: #9098a7; }
+  .sse7ae27e0 .legend-line path { stroke: #6a7383; }
+  .sse7ae27e0 .opens circle { fill: rgba(125, 149, 244, 0.16); stroke: #14161b; }
+  .sse7ae27e0 .opens path { stroke: #7d95f4; }
+  .sse7ae27e0 .anim-caption text[fill="#15181e"] { fill: #eceef3; }
+  .sse7ae27e0 .anim-caption text[fill="#667085"] { fill: #9098a7; }
+  .sse7ae27e0 .anim-still text { fill: #9098a7; }
+  .sse7ae27e0 [id="se7ae27e0arrow"] path { fill: #6a7383; stroke: #6a7383; }
+  .sse7ae27e0 [id="se7ae27e0arrowA"] path { fill: #7d95f4; stroke: #7d95f4; }
+  .sse7ae27e0 .anim-travel-line { stroke: #7d95f4; }
+  .sse7ae27e0 .anim-outline { stroke: #7d95f4; }
+  .sse7ae27e0 .anim-cross circle { fill: #f78a9b; }
+  .sse7ae27e0 .anim-cross text { fill: #0f1218; }
+  .sse7ae27e0 .anim-break { stroke: #e3a548; }
+  .sse7ae27e0 .anim-again text { fill: #7d95f4; stroke: #14161b; }
+  .sse7ae27e0 .anim-dot circle[fill="#4f6bed"] { fill: #7d95f4; stroke: #1c1f26; }
+  .sse7ae27e0 .anim-dot circle[fill="#ffffff"] { fill: #1c1f26; stroke: #7d95f4; }
+  .sse7ae27e0 .anim-clock circle { fill: #1c1f26; stroke: #7d95f4; }
+  .sse7ae27e0 .anim-clock path { stroke: #7d95f4; }
+  .sse7ae27e0 .group[fill="#0d8096"], .sse7ae27e0 .group[stroke="#0d8096"] { fill: #4fc3d9; stroke: #4fc3d9; }
+  .sse7ae27e0 .legend-group rect[fill="#0d8096"], .sse7ae27e0 .legend-group rect[stroke="#0d8096"] { fill: #4fc3d9; stroke: #4fc3d9; }
+  .sse7ae27e0 [data-block] text[fill="#0d8096"], .sse7ae27e0 [data-group] text[fill="#0d8096"] { fill: #4fc3d9; }
+  .sse7ae27e0 .group[fill="#2f9e6e"], .sse7ae27e0 .group[stroke="#2f9e6e"] { fill: #4cc08c; stroke: #4cc08c; }
+  .sse7ae27e0 .legend-group rect[fill="#2f9e6e"], .sse7ae27e0 .legend-group rect[stroke="#2f9e6e"] { fill: #4cc08c; stroke: #4cc08c; }
+  .sse7ae27e0 [data-block] text[fill="#2f9e6e"], .sse7ae27e0 [data-group] text[fill="#2f9e6e"] { fill: #4cc08c; }
+  .sse7ae27e0 .group[fill="#117a8b"], .sse7ae27e0 .group[stroke="#117a8b"] { fill: #56c8d8; stroke: #56c8d8; }
+  .sse7ae27e0 .legend-group rect[fill="#117a8b"], .sse7ae27e0 .legend-group rect[stroke="#117a8b"] { fill: #56c8d8; stroke: #56c8d8; }
+  .sse7ae27e0 [data-block] text[fill="#117a8b"], .sse7ae27e0 [data-group] text[fill="#117a8b"] { fill: #56c8d8; }
+  .sse7ae27e0 .group[fill="#4f6bed"], .sse7ae27e0 .group[stroke="#4f6bed"] { fill: #8fa4f6; stroke: #8fa4f6; }
+  .sse7ae27e0 .legend-group rect[fill="#4f6bed"], .sse7ae27e0 .legend-group rect[stroke="#4f6bed"] { fill: #8fa4f6; stroke: #8fa4f6; }
+  .sse7ae27e0 [data-block] text[fill="#4f6bed"], .sse7ae27e0 [data-group] text[fill="#4f6bed"] { fill: #8fa4f6; }
+  .sse7ae27e0 .group[fill="#7a5af8"], .sse7ae27e0 .group[stroke="#7a5af8"] { fill: #a48ffb; stroke: #a48ffb; }
+  .sse7ae27e0 .legend-group rect[fill="#7a5af8"], .sse7ae27e0 .legend-group rect[stroke="#7a5af8"] { fill: #a48ffb; stroke: #a48ffb; }
+  .sse7ae27e0 [data-block] text[fill="#7a5af8"], .sse7ae27e0 [data-group] text[fill="#7a5af8"] { fill: #a48ffb; }
+  .sse7ae27e0 .group[fill="#8a5200"], .sse7ae27e0 .group[stroke="#8a5200"] { fill: #ecb24a; stroke: #ecb24a; }
+  .sse7ae27e0 .legend-group rect[fill="#8a5200"], .sse7ae27e0 .legend-group rect[stroke="#8a5200"] { fill: #ecb24a; stroke: #ecb24a; }
+  .sse7ae27e0 [data-block] text[fill="#8a5200"], .sse7ae27e0 [data-group] text[fill="#8a5200"] { fill: #ecb24a; }
+  .sse7ae27e0 .group[fill="#64748b"], .sse7ae27e0 .group[stroke="#64748b"] { fill: #8792a6; stroke: #8792a6; }
+  .sse7ae27e0 .legend-group rect[fill="#64748b"], .sse7ae27e0 .legend-group rect[stroke="#64748b"] { fill: #8792a6; stroke: #8792a6; }
+  .sse7ae27e0 [data-block] text[fill="#64748b"], .sse7ae27e0 [data-group] text[fill="#64748b"] { fill: #8792a6; }
+}
+</style>
+<defs><marker id="se7ae27e0arrow" viewBox="-10 -10 20 20" refX="0" refY="0" markerWidth="16" markerHeight="16" markerUnits="strokeWidth" orient="auto-start-reverse"><path d="M-9 -5L0 0L-9 5Z" fill="#848d9c" stroke="#848d9c" stroke-width="1" stroke-linejoin="round"/></marker><marker id="se7ae27e0arrowA" viewBox="-10 -10 20 20" refX="0" refY="0" markerWidth="16" markerHeight="16" markerUnits="strokeWidth" orient="auto-start-reverse"><path d="M-9 -5L0 0L-9 5Z" fill="#4f6bed" stroke="#4f6bed" stroke-width="1" stroke-linejoin="round"/></marker><mask id="se7ae27e0link-words" maskUnits="userSpaceOnUse" x="-48" y="-48" width="672" height="416"><rect x="-48" y="-48" width="672" height="416" fill="white"/><rect x="241.5" y="84" width="93.01" height="24" fill="black"/><rect x="241.7" y="148" width="92.6" height="24" fill="black"/><rect x="241.7" y="212" width="92.6" height="24" fill="black"/></mask></defs>
+<defs><filter id="se7ae27e0grey"><feColorMatrix type="saturate" values="0"/></filter></defs>
+<rect class="background" x="-48" y="-48" width="672" height="474" fill="#f5f6f8"/>
+<g mask="url(#se7ae27e0link-words)">
+<g data-link="send-email" id="se7ae27e0l0"><path class="link" id="se7ae27e0e0" d="M176 124L400 68" fill="none" stroke="#848d9c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#se7ae27e0arrow)"/><animate attributeName="opacity" calcMode="discrete" values="1;0.15;0.15;0.15;1" keyTimes="0;0.363636;0.527273;0.8;1" dur="22s" repeatCount="indefinite"/><g class="anim-travel" opacity="0"><animate attributeName="opacity" calcMode="discrete" values="0;1;0;0" keyTimes="0;0.163636;0.363636;1" dur="22s" repeatCount="indefinite"/><path class="anim-travel-line" d="M176 124L400 68" fill="none" stroke="#4f6bed" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#se7ae27e0arrowA)"></path></g></g>
+<g data-link="send-slack" id="se7ae27e0l1"><path class="link" id="se7ae27e0e1" d="M176 160L400 160" fill="none" stroke="#848d9c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#se7ae27e0arrow)"/><animate attributeName="opacity" calcMode="discrete" values="1;0.15;1;0.15;0.15;1" keyTimes="0;0.163636;0.363636;0.527273;0.8;1" dur="22s" repeatCount="indefinite"/><g class="anim-travel" opacity="0"><animate attributeName="opacity" calcMode="discrete" values="0;1;0;0" keyTimes="0;0.363636;0.527273;1" dur="22s" repeatCount="indefinite"/><path class="anim-travel-line" d="M176 160L400 160" fill="none" stroke="#4f6bed" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#se7ae27e0arrowA)"></path></g></g>
+<g data-link="send-teams" id="se7ae27e0l2"><path class="link" id="se7ae27e0e2" d="M176 196L400 252" fill="none" stroke="#848d9c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#se7ae27e0arrow)"/><animate attributeName="opacity" calcMode="discrete" values="1;0.15;0.15;1;0.15;1" keyTimes="0;0.163636;0.363636;0.527273;0.8;1" dur="22s" repeatCount="indefinite"/><g class="anim-travel" opacity="0"><animate attributeName="opacity" calcMode="discrete" values="0;1;0;0" keyTimes="0;0.527273;0.8;1" dur="22s" repeatCount="indefinite"/><path class="anim-travel-line" d="M176 196L400 252" fill="none" stroke="#4f6bed" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#se7ae27e0arrowA)"></path></g></g>
+</g>
+<g data-link-words="send-email" id="se7ae27e0w0"><text class="link-words" x="288" y="96" text-anchor="middle" dominant-baseline="central" font-size="11.5" font-weight="500" fill="#3b4250">Sign-in notice</text><animate attributeName="opacity" calcMode="discrete" values="1;0.15;0.15;0.15;1" keyTimes="0;0.363636;0.527273;0.8;1" dur="22s" repeatCount="indefinite"/></g>
+<g data-link-words="send-slack" id="se7ae27e0w1"><text class="link-words" x="288" y="160" text-anchor="middle" dominant-baseline="central" font-size="11.5" font-weight="500" fill="#3b4250">Review notice</text><animate attributeName="opacity" calcMode="discrete" values="1;0.15;1;0.15;0.15;1" keyTimes="0;0.163636;0.363636;0.527273;0.8;1" dur="22s" repeatCount="indefinite"/></g>
+<g data-link-words="send-teams" id="se7ae27e0w2"><text class="link-words" x="288" y="224" text-anchor="middle" dominant-baseline="central" font-size="11.5" font-weight="500" fill="#3b4250">Review notice</text><animate attributeName="opacity" calcMode="discrete" values="1;0.15;0.15;1;0.15;1" keyTimes="0;0.163636;0.363636;0.527273;0.8;1" dur="22s" repeatCount="indefinite"/></g>
+<g data-block="server" id="se7ae27e0b0"><g><rect class="block" x="0" y="112" width="176" height="96" rx="10" fill="#ffffff" stroke="#d2d7e0" stroke-width="1"/><rect x="12" y="144" width="32" height="32" rx="8" fill="#4F6BED" fill-opacity="0.13"/><g transform="translate(19 151)"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4F6BED" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg></g><text x="54" font-size="13" font-weight="600" fill="#15181e"><tspan x="54" y="137">Share service</tspan></text><text x="54" font-size="11.5" font-weight="500" fill="#667085"><tspan x="54" y="154">1 instance</tspan><tspan x="54" y="169">(default)</tspan><tspan x="54" y="184">stateless (default)</tspan></text></g><animate attributeName="opacity" calcMode="discrete" values="1;0.22;1" keyTimes="0;0.8;1" dur="22s" repeatCount="indefinite"/></g>
+<g data-block="email" id="se7ae27e0b1"><g><rect class="block" x="400" y="0" width="176" height="80" rx="10" fill="#ffffff" stroke="#d2d7e0" stroke-width="1" stroke-dasharray="5 4"/><rect x="412" y="24" width="32" height="32" rx="8" fill="#D2557B" fill-opacity="0.13"/><g transform="translate(419 31)"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#D2557B" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg></g><text x="454" font-size="13" font-weight="600" fill="#15181e"><tspan x="454" y="32">Email</tspan></text><text x="454" font-size="11.5" font-weight="500" fill="#667085"><tspan x="454" y="49">run by others</tspan></text></g><animate attributeName="opacity" calcMode="discrete" values="1;0.22;0.22;1;1" keyTimes="0;0.363636;0.527273;0.8;1" dur="22s" repeatCount="indefinite"/></g>
+<g data-block="slack" id="se7ae27e0b2"><g><rect class="block" x="400" y="120" width="176" height="80" rx="10" fill="#ffffff" stroke="#d2d7e0" stroke-width="1" stroke-dasharray="5 4"/><rect x="412" y="144" width="32" height="32" rx="8" fill="#D2557B" fill-opacity="0.13"/><g transform="translate(419 151)"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#D2557B" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg></g><text x="454" font-size="13" font-weight="600" fill="#15181e"><tspan x="454" y="152">Slack</tspan></text><text x="454" font-size="11.5" font-weight="500" fill="#667085"><tspan x="454" y="169">run by others</tspan></text></g><animate attributeName="opacity" calcMode="discrete" values="1;0.22;1;0.22;1;1" keyTimes="0;0.163636;0.363636;0.527273;0.8;1" dur="22s" repeatCount="indefinite"/></g>
+<g data-block="teams" id="se7ae27e0b3"><g><rect class="block" x="400" y="240" width="176" height="80" rx="10" fill="#ffffff" stroke="#d2d7e0" stroke-width="1" stroke-dasharray="5 4"/><rect x="412" y="264" width="32" height="32" rx="8" fill="#D2557B" fill-opacity="0.13"/><g transform="translate(419 271)"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#D2557B" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg></g><text x="454" font-size="13" font-weight="600" fill="#15181e"><tspan x="454" y="272">Teams</tspan></text><text x="454" font-size="11.5" font-weight="500" fill="#667085"><tspan x="454" y="289">run by others</tspan></text></g><animate attributeName="opacity" calcMode="discrete" values="1;0.22;0.22;1;1" keyTimes="0;0.163636;0.363636;0.527273;1" dur="22s" repeatCount="indefinite"/></g>
+<g class="anim-step" data-step="0"><animate attributeName="opacity" calcMode="discrete" values="1;0;0" keyTimes="0;0.163636;1" dur="22s" repeatCount="indefinite"/><rect class="anim-outline" x="-3" y="109" width="182" height="102" rx="10" fill="none" stroke="#4f6bed" stroke-width="2"/><rect class="anim-outline" x="397" y="-3" width="182" height="86" rx="10" fill="none" stroke="#4f6bed" stroke-width="2"/><rect class="anim-outline" x="397" y="117" width="182" height="86" rx="10" fill="none" stroke="#4f6bed" stroke-width="2"/><rect class="anim-outline" x="397" y="237" width="182" height="86" rx="10" fill="none" stroke="#4f6bed" stroke-width="2"/></g>
+<g class="anim-step" data-step="1"><animate attributeName="opacity" calcMode="discrete" values="0;1;0;0" keyTimes="0;0.163636;0.363636;1" dur="22s" repeatCount="indefinite"/><rect class="anim-outline" x="-3" y="109" width="182" height="102" rx="10" fill="none" stroke="#4f6bed" stroke-width="2"/><rect class="anim-outline" x="397" y="-3" width="182" height="86" rx="10" fill="none" stroke="#4f6bed" stroke-width="2"/></g>
+<g class="anim-step" data-step="2"><animate attributeName="opacity" calcMode="discrete" values="0;1;0;0" keyTimes="0;0.363636;0.527273;1" dur="22s" repeatCount="indefinite"/><rect class="anim-outline" x="-3" y="109" width="182" height="102" rx="10" fill="none" stroke="#4f6bed" stroke-width="2"/><rect class="anim-outline" x="397" y="117" width="182" height="86" rx="10" fill="none" stroke="#4f6bed" stroke-width="2"/></g>
+<g class="anim-step" data-step="3"><animate attributeName="opacity" calcMode="discrete" values="0;1;0;0" keyTimes="0;0.527273;0.8;1" dur="22s" repeatCount="indefinite"/><rect class="anim-outline" x="-3" y="109" width="182" height="102" rx="10" fill="none" stroke="#4f6bed" stroke-width="2"/><rect class="anim-outline" x="397" y="237" width="182" height="86" rx="10" fill="none" stroke="#4f6bed" stroke-width="2"/></g>
+<g class="anim-step" data-step="4"><animate attributeName="opacity" calcMode="discrete" values="0;1;0" keyTimes="0;0.8;1" dur="22s" repeatCount="indefinite"/><rect class="anim-outline" x="397" y="-3" width="182" height="86" rx="10" fill="none" stroke="#4f6bed" stroke-width="2"/><rect class="anim-outline" x="397" y="117" width="182" height="86" rx="10" fill="none" stroke="#4f6bed" stroke-width="2"/><rect class="anim-outline" x="397" y="237" width="182" height="86" rx="10" fill="none" stroke="#4f6bed" stroke-width="2"/></g>
+<g class="anim-dot"><animate attributeName="opacity" calcMode="discrete" values="0;1;0;0" keyTimes="0;0.163636;0.363636;1" dur="22s" repeatCount="indefinite"/><circle r="5" fill="#4f6bed" stroke="#ffffff" stroke-width="1.5"><animateMotion path="M176 124L400 68" keyPoints="0;0;1;0;1;0;0.75;0.75" keyTimes="0;0.163636;0.236364;0.236364;0.309091;0.309091;0.363636;1" calcMode="linear" dur="22s" repeatCount="indefinite"/></circle></g>
+<g class="anim-dot"><animate attributeName="opacity" calcMode="discrete" values="0;1;0;0" keyTimes="0;0.363636;0.527273;1" dur="22s" repeatCount="indefinite"/><circle r="5" fill="#4f6bed" stroke="#ffffff" stroke-width="1.5"><animateMotion path="M176 160L400 160" keyPoints="0;0;1;0;1;0;0.25;0.25" keyTimes="0;0.363636;0.436364;0.436364;0.509091;0.509091;0.527273;1" calcMode="linear" dur="22s" repeatCount="indefinite"/></circle></g>
+<g class="anim-dot"><animate attributeName="opacity" calcMode="discrete" values="0;1;0;0" keyTimes="0;0.527273;0.8;1" dur="22s" repeatCount="indefinite"/><circle r="5" fill="#4f6bed" stroke="#ffffff" stroke-width="1.5"><animateMotion path="M176 196L400 252" keyPoints="0;0;1;0;1;0;1;0;0.75;0.75" keyTimes="0;0.527273;0.6;0.6;0.672727;0.672727;0.745455;0.745455;0.8;1" calcMode="linear" dur="22s" repeatCount="indefinite"/></circle></g>
+<g class="anim-caption"><animate attributeName="opacity" calcMode="discrete" values="1;0;0" keyTimes="0;0.163636;1" dur="22s" repeatCount="indefinite"/><text x="0" y="380" font-size="11" font-weight="700" fill="#667085"><tspan x="0">1 / 5 · Review notification timeouts</tspan></text><text x="0" font-size="12" font-weight="400" fill="#15181e"><tspan x="0" y="395">Three notification paths. Can one timeout cover them all?</tspan></text></g>
+<g class="anim-caption"><animate attributeName="opacity" calcMode="discrete" values="0;1;0;0" keyTimes="0;0.163636;0.363636;1" dur="22s" repeatCount="indefinite"/><text x="0" y="380" font-size="11" font-weight="700" fill="#667085"><tspan x="0">2 / 5 · Share service → Email</tspan></text><text x="0" font-size="12" font-weight="400" fill="#15181e"><tspan x="0" y="395">The email code requests a 7-second timeout for a sign-in notice.</tspan></text></g>
+<g class="anim-caption"><animate attributeName="opacity" calcMode="discrete" values="0;1;0;0" keyTimes="0;0.363636;0.527273;1" dur="22s" repeatCount="indefinite"/><text x="0" y="380" font-size="11" font-weight="700" fill="#667085"><tspan x="0">3 / 5 · Share service → Slack</tspan></text><text x="0" font-size="12" font-weight="400" fill="#15181e"><tspan x="0" y="395">The Slack client defaults to 5 seconds per request.</tspan></text></g>
+<g class="anim-caption"><animate attributeName="opacity" calcMode="discrete" values="0;1;0;0" keyTimes="0;0.527273;0.8;1" dur="22s" repeatCount="indefinite"/><text x="0" y="380" font-size="11" font-weight="700" fill="#667085"><tspan x="0">4 / 5 · Share service → Teams</tspan></text><text x="0" font-size="12" font-weight="400" fill="#15181e"><tspan x="0" y="395">Teams also defaults to 5 seconds per request. The server has no Teams provider connected.</tspan></text></g>
+<g class="anim-caption"><animate attributeName="opacity" calcMode="discrete" values="0;1;0" keyTimes="0;0.8;1" dur="22s" repeatCount="indefinite"/><text x="0" y="380" font-size="11" font-weight="700" fill="#667085"><tspan x="0">5 / 5 · Review notification timeouts</tspan></text><text x="0" font-size="12" font-weight="400" fill="#15181e"><tspan x="0" y="395">Split the arrow so each connection can have its own timeout.</tspan></text></g>
+<g class="anim-still"><text x="0" y="380" font-size="11" font-weight="700" fill="#667085"><tspan x="0">Review notification timeouts · 5 steps</tspan></text></g>
+</svg>
