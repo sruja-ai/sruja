@@ -200,20 +200,6 @@ describe('the look as a system', () => {
     expect(Object.keys(components).length).toBeGreaterThan(10)
   })
 
-  it("keeps the export sheet's format names on one line", () => {
-    // Four format names share a narrow column; the longest, Animated SVG, used to wrap and grow past the control.
-    // One line keeps it inside the control's own height, which stays the height of every such control.
-    const format = Object.entries(sheets).filter(([path]) => path.endsWith('inspector.css')).flatMap(([, css]) => declarations(css ?? '', 'inspector.css')).filter((rule) => rule.selector === '.export .segmented__option')
-    expect(format.find((rule) => rule.property === 'white-space')?.value).toBe('nowrap')
-    expect(format.some((rule) => rule.property === 'height')).toBe(false)
-  })
-
-  it("keeps the export sheet's actions at the foot of the window where its body scrolls", () => {
-    // The actions are the end of the sheet's scrolling body, so on a phone they used to sit below the fold.
-    const actions = Object.entries(sheets).filter(([path]) => path.endsWith('sheets.css')).flatMap(([, css]) => declarations(css ?? '', 'sheets.css')).filter((rule) => rule.selector === '.export .dialog__actions')
-    expect(actions.find((rule) => rule.property === 'position')?.value).toBe('sticky')
-  })
-
   it('takes every colour, weight, space between lines, space and layer from a token, or has a reason written here', () => {
     const found = Object.entries(sheets).flatMap(([path, css]) => handWritten(css ?? '', path.split('/').pop() ?? path))
     expect(found).toEqual([])
@@ -263,6 +249,20 @@ describe('the look as a system', () => {
   // The quiet sign-in waits on the choice it serves, and waits readable: Google's own themes are
   // used for the quieting, never a fade, which dimmed the words below the contrast minimum on the
   // light sheet and washed the standard-colour mark over the dark one (review of #552).
+  it("keeps the export sheet's format names on one line", () => {
+    // Four format names share a narrow column; the longest, Animated SVG, used to wrap and grow past the control.
+    // One line keeps it inside the control's own height, which stays the height of every such control.
+    const format = Object.entries(sheets).filter(([path]) => path.endsWith('inspector.css')).flatMap(([, css]) => declarations(css ?? '', 'inspector.css')).filter((rule) => rule.selector === '.export .segmented__option')
+    expect(format.find((rule) => rule.property === 'white-space')?.value).toBe('nowrap')
+    expect(format.some((rule) => rule.property === 'height')).toBe(false)
+  })
+
+  it("keeps the export sheet's actions at the foot of the window where its body scrolls", () => {
+    // The actions are the end of the sheet's scrolling body, so on a phone they used to sit below the fold.
+    const actions = Object.entries(sheets).filter(([path]) => path.endsWith('sheets.css')).flatMap(([, css]) => declarations(css ?? '', 'sheets.css')).filter((rule) => rule.selector === '.export .dialog__actions')
+    expect(actions.find((rule) => rule.property === 'position')?.value).toBe('sticky')
+  })
+
   it('keeps the waiting sign-in opaque and readable in every theme, its colours Google\u2019s own', () => {
     const sheet = Object.entries(sheets).find(([path]) => path.endsWith('sheets.css'))?.[1] ?? ''
     const said = declarations(sheet, 'sheets.css')
