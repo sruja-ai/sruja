@@ -375,7 +375,18 @@
           <strong>Notices:</strong> Sruja sends no email about team links. News of watched links and discussions appears in the app. If the
           owner connects a chat channel (Google Chat, Slack, Microsoft Teams or Azure Logic Apps), each update sends it
           the title, version number, publisher's email address, note, a summary of the changes and the link. That service
-          then keeps the message under its own terms. Links for named people send no chat messages.
+          then keeps the message under its own terms. Sruja pauses channel announcements for links limited to named people.
+        </li>
+        <li>
+          <strong>Private Slack reviews:</strong> if enabled, the owner can connect a Slack workspace to a team link,
+          including one limited to named people. Sruja stores one encrypted bot token per invited workspace on the share service.
+          It sends the owner's email to Slack to verify the connection. When the owner or a publisher chooses
+          to notify an assigned reviewer, Sruja looks up that person's email in Slack. The private message contains
+          the version number and a link. Disconnecting removes the connection for that link only. When Slack
+          reports an uninstall or bot revocation, Sruja removes the workspace token. Otherwise Sruja stops
+          using it after 30 days. Automatic deletion can take a day or more, with up to seven more days in backups.
+          Messages already sent remain
+          in Slack under the workspace's retention settings.
         </li>
       </ul>
 
@@ -476,7 +487,7 @@
       </p>
 
       <footer>
-        <p>Last updated: 31 December 2026 · <a href="/terms.html">Terms of service</a> · <a href="/">Back to Sruja</a></p>
+        <p>Last updated: 1 January 2027 · <a href="/terms.html">Terms of service</a> · <a href="/">Back to Sruja</a></p>
       </footer>
     </main>
   </body>

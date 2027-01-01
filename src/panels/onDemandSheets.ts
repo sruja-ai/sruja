@@ -18,7 +18,8 @@ export type OnDemandSheet = {
 
 export const ON_DEMAND_SHEETS: readonly OnDemandSheet[] = [
   { name: 'Custom blocks', preload: true, load: () => import('./CustomBlocksSheet.tsx').then((part) => part.CustomBlocksSheet), isOpen: (ui) => ui.customBlocks, close: (ui) => ui.setCustomBlocks(false) },
-  { name: 'Export', preload: true, load: () => import('./ExportDialog.tsx').then(part => part.ExportDialog), isOpen: ui => ui.exporting, close: ui => ui.setExporting(false) },
+  { name: 'Illustrate', load: () => import('./IllustrateDialog.tsx').then(part => part.IllustrateDialog), isOpen: ui => ui.exporting && !!ui.illustration, close: ui => ui.setExporting(false) },
+  { name: 'Export', preload: true, load: () => import('./ExportDialog.tsx').then(part => part.ExportDialog), isOpen: ui => ui.exporting && !ui.illustration, close: ui => ui.setExporting(false) },
   {
     name: 'Share',
     load: () => import('./ShareDialog.tsx').then((part) => part.ShareDialog),

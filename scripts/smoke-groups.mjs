@@ -15,7 +15,7 @@ import { checkTooltips } from './smoke-tooltips.mjs'
 import { checkRetryReview } from './smoke-retry-review.mjs'
 import { checkConnections } from './smoke-connections.mjs'
 import { checkOutline } from './smoke-outline.mjs'
-import { checkMobileDialogs } from './smoke-mobile-dialogs.mjs'
+import { checkExportScenarioFocus, checkMobileDialogs } from './smoke-mobile-dialogs.mjs'
 import { checkConcerns } from './smoke-concerns.mjs'
 import { checkProjectLinks } from './smoke-project-links.mjs'
 import { checkLibraryActions } from './smoke-library-actions.mjs'
@@ -117,6 +117,7 @@ export const SMOKE_GROUPS = {
     checkStartupRecovery,
     checkDrill,
     checkMobileDialogs,
+    checkExportScenarioFocus,
     checkLibraryActions,
     checkProjectLinks,
     checkConcerns,

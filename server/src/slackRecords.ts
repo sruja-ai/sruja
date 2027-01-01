@@ -5,6 +5,7 @@ import { decidedBy, liveReview, reviewData, type SlackNoticeRecord, type StoredR
 import { withReader } from './readerTransaction.ts'
 import { alreadyNotified, generationOf, noticeEntryFor, noticeHistoryKey, readSlack, readSlackPending, SLACK_CONNECT_FOR, slackCanNotify, slackInstalledBy, type SlackInstallation, type SlackNoticeRequest, type SlackPending } from './slackRules.ts'
 import { belongsTo, isLive, isSameLink, isSameOwner, readJson } from './shareDocs.ts'
+import type { SlackWorkspaces } from './slackWorkspaces.ts'
 import type { SlackInstall } from './slackProvider.ts'
 import type { ShareDb, ShareDoc, ShareTransaction } from './shareDb.ts'
 
@@ -19,7 +20,7 @@ const pendingIn = (data: Record<string, unknown>) => readSlackPending(readJson(d
 const ranOut = (pending: { at: string }, now: Date) => now.getTime() - Date.parse(pending.at) > SLACK_CONNECT_FOR
 
 /** What the link and the review still say about telling this reviewer, as they are in the transaction. */
-type Due = { doc: ShareDoc; review: StoredReview; email: string; generation: number; installation: SlackInstallation }
+type Due = { doc: ShareDoc; review: StoredReview; email: string; generation: number; installation: SlackInstallation; token: string }
 
 /**
  * Everything a notice needs to stand, read in the transaction that read the link as it is now: the sender may publish, the link
@@ -27,7 +28,7 @@ type Due = { doc: ShareDoc; review: StoredReview; email: string; generation: num
  * still an undecided reviewer who can open the link. Asked once before a claim and once before a post, since a lookup in Slack
  * takes a moment and the link can change meanwhile.
  */
-async function noticeDue(tx: ShareTransaction, db: ShareDb, current: ShareRecord, sender: Person, asked: SlackNoticeRequest, now: Date): Promise<Due | SlackRefusal> {
+async function noticeDue(tx: ShareTransaction, db: ShareDb, current: ShareRecord, sender: Person, asked: SlackNoticeRequest, now: Date, workspaces?: SlackWorkspaces): Promise<Due | SlackRefusal> {
   if (!mayPublish(current, sender.uid, now)) return { error: 'review-role' }
   if (asked.linkMadeAt !== current.createdAt.toISOString()) return { error: 'review-missing' }
   const installation = current.slack
@@ -47,12 +48,18 @@ async function noticeDue(tx: ShareTransaction, db: ShareDb, current: ShareRecord
   if (decidedBy(review, reviewer)) return { error: 'reviewer-decided' }
   // Access is rechecked on the link as it is now: a reader taken off the link is not told where it is.
   if (reviewer.uid === undefined ? !mayReadAddress(current, email) : !mayRead(current, reviewer.uid)) return { error: 'reviewer-shut-out' }
-  return { doc, review, email, generation: generationOf(review, email), installation }
+  const grant = workspaces && installation.grantId ? await workspaces.read(current, now, tx) : null
+  const token = workspaces
+    ? (grant && grant.id === installation.grantId && grant.teamId === installation.teamId ? grant.token : undefined)
+    : installation.token
+  if (!token) return { error: 'slack-none' }
+  return { doc, review, email, generation: generationOf(review, email), installation, token }
 }
 
-export function slackRecords(db: ShareDb, clock: () => Date = () => new Date()) {
+export function slackRecords(db: ShareDb, clock: () => Date = () => new Date(), slackWorkspaces?: SlackWorkspaces) {
   const at = (id: string) => db.collection('shares').doc(id)
   return {
+    slackWorkspaces,
     async pendingSlackConnect(id: string, state: string, now: Date): Promise<{ by: string; redirect: string } | null> {
       const data = (await at(id).get()).data?.()
       if (!data) return null
@@ -107,8 +114,11 @@ export function slackRecords(db: ShareDb, clock: () => Date = () => new Date()) 
         // The claimed state the owner sent back must still be the one waiting on this link, for this owner, and still within its ten minutes.
         if (!pending || pending.finishId !== finishId || pending.state !== state || pending.by !== by || ranOut(pending, now)) return 'refused'
         if (pending.expectedTeamId !== undefined && installation.teamId !== pending.expectedTeamId) return 'refused'
+        const binding = slackWorkspaces ? await slackWorkspaces.install(tx, link, installation, clock(), pending.at) :
+          { id: crypto.randomUUID(), teamId: installation.teamId, teamName: installation.teamName, token: installation.token, scopes: installation.scopes, by, at: now.toISOString() }
+        if (!binding) return 'refused'
         await tx.update(at(id), {
-          slack: JSON.stringify({ id: crypto.randomUUID(), teamId: installation.teamId, teamName: installation.teamName, token: installation.token, scopes: installation.scopes, by, at: now.toISOString() }),
+          slack: JSON.stringify(binding),
           slackPending: db.deleteField,
         })
         return 'ok'
@@ -126,7 +136,7 @@ export function slackRecords(db: ShareDb, clock: () => Date = () => new Date()) 
     },
     async claimSlackNotice(link: ShareRecord, sender: Person, asked: SlackNoticeRequest): Promise<SlackClaim | SlackRefusal | false> {
       return withReader(db, clock, link.id, link, sender.uid, async (tx, current, _data, now) => {
-        const due = await noticeDue(tx, db, current, sender, asked, now)
+        const due = await noticeDue(tx, db, current, sender, asked, now, slackWorkspaces)
         if ('error' in due) return due
         const before = alreadyNotified(due.review, due.installation.teamId, due.email, due.generation)
         if (before) {
@@ -141,12 +151,12 @@ export function slackRecords(db: ShareDb, clock: () => Date = () => new Date()) 
           notified: { ...(due.review.notified ?? {}), [due.email]: entry },
           notifiedByWorkspace: { ...(due.review.notifiedByWorkspace ?? {}), [historyKey]: entry },
         }))
-        return { claimId, slackId: due.installation.id, token: due.installation.token, teamId: due.installation.teamId, email: due.email, generation: due.generation, linkMadeAt: current.createdAt.toISOString(), version: asked.version }
+        return { claimId, slackId: due.installation.id, token: due.token, teamId: due.installation.teamId, email: due.email, generation: due.generation, linkMadeAt: current.createdAt.toISOString(), version: asked.version }
       })
     },
     async recheckSlackNotice(link: ShareRecord, sender: Person, asked: SlackNoticeRequest, claim: SlackClaim): Promise<boolean> {
       return withReader(db, clock, link.id, link, sender.uid, async (tx, current, _data, now) => {
-        const due = await noticeDue(tx, db, current, sender, asked, now)
+        const due = await noticeDue(tx, db, current, sender, asked, now, slackWorkspaces)
         if ('error' in due) return false
         // The claim itself: still the one waiting, made under the installation and workspace that are there now, for this generation of the place.
         if (due.installation.id !== claim.slackId || due.installation.teamId !== claim.teamId) return false

@@ -29,6 +29,7 @@ export type MoreAction =
   | 'download'
   | 'save-drive'
   | 'export'
+  | 'illustrate'
   | 'help'
   | 'share'
   | 'publish'
@@ -135,11 +136,12 @@ const describeTool: MoreItem = { label: 'Describe a system', action: 'describe',
 
 const tidyTool: MoreItem = { label: 'Tidy diagram', action: 'tidy' }
 
+const illustrateTool: MoreItem = { label: 'Illustrate', action: 'illustrate', hint: 'Isometric diagrams and animated SVGs' }
 const exportTool: MoreItem = { label: 'Export', action: 'export', hint: 'A picture, or Mermaid text' }
 
 /** Only commands that open a sheet. Searching never runs a change or downloads a file. */
 export function findTools(query: string, overview: boolean): readonly MoreItem[] {
-  const tools = [exportTool, ...comparisonTools, describeTool, ...(overview ? [] : [tidyTool]), ...advancedTools]
+  const tools = [exportTool, ...comparisonTools, illustrateTool, describeTool, ...(overview ? [] : [tidyTool]), ...advancedTools]
   const words = query.trim().toLowerCase()
   if (!words) return tools.slice(0, 3)
   const terms = words.replace(/^>/, '').trim().split(/\s+/)
@@ -186,6 +188,7 @@ export function moreItems(view: MoreView, t: Translate): MoreSection[] {
         ...(view.hasFileLinks ? [{ label: 'Choose links for a copy…', action: 'file-links' as const }] : []),
         // Where a place to keep files is set up: the sheet asks which folder, and links the diagram to what it made.
         ...(view.hasDriveProvider ? [{ label: 'Save to Google Drive…', action: 'save-drive' as const }] : []),
+        illustrateTool,
         exportTool,
       ],
     },
@@ -242,6 +245,7 @@ const SHEETS: Partial<Record<MoreAction, (ui: UiState) => void>> = {
   // Asks which folder, then links what it made to this diagram.
   'save-drive': (ui) => ui.setDriveSaving(true),
   search: (ui) => ui.setSearchOpen(true),
+  illustrate: (ui) => ui.setExporting(true, {}),
   export: (ui) => ui.setExporting(true),
   share: (ui) => ui.setSharing(true),
   publish: (ui) => ui.setPublishing(true),

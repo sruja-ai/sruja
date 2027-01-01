@@ -4,6 +4,7 @@ import { VERSION_HEADER } from '../../../src/io/shareProtocol.ts'
 import { firestoreShareDb } from '../firestoreShareDb.ts'
 import { answer, type Env } from '../service.ts'
 import { shareRecords } from '../shareRecords.ts'
+import { slackWorkspaces } from '../slackWorkspaces.ts'
 import type { SlackProvider } from '../slackProvider.ts'
 
 const DIAGRAM = { version: 1, nodes: [{ id: 'shop', name: 'Checkout', type: 'service' }], edges: [] }
@@ -18,16 +19,20 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('connects a link, and claims, send
   let post = 'ok'
   const provider: SlackProvider = {
     authorizeUrl: (redirect, state) => `https://slack.com/oauth/v2/authorize?state=${state}&redirect_uri=${encodeURIComponent(redirect)}`,
-    install: async () => ({ teamId: 'T-ACME', teamName: 'Acme', token: TOKEN, scopes: ['chat:write', 'users:read', 'users:read.email'], authedUserId: 'USANA0001' }),
+    install: async () => ({ teamId: 'TACME', teamName: 'Acme', token: TOKEN, scopes: ['chat:write', 'users:read', 'users:read.email'], authedUserId: 'USANA0001' }),
     // The owner's own address is looked up at the finish, and the reviewer's at the notice.
-    lookupByEmail: async (_token, email) => ({ ok: true, user: { id: email.startsWith('sana') ? 'USANA0001' : 'UBEN0001', team_id: 'T-ACME', profile: { email } } }),
+    lookupByEmail: async (_token, email) => ({ ok: true, user: { id: email.startsWith('sana') ? 'USANA0001' : 'UBEN0001', team_id: 'TACME', profile: { email } } }),
     postDirect: async (_token, userId, text) => {
       posts.push(`${userId}:${text}`)
       return post === 'ok' ? { ok: true, ts: '1' } : { ok: false, reason: post as 'uncertain' }
     },
   }
+  const store = firestoreShareDb(db)
+  const appId = 'A' + id.toUpperCase()
+  const grant = db.collection('slackWorkspaces').doc(appId + '-TACME')
+  const workspaces = slackWorkspaces(store, { appId, pairs: 'example.org=TACME', key: btoa('x'.repeat(32)) }, () => made)
   const env: Env = {
-    RECORDS: shareRecords(firestoreShareDb(db), () => made), REVIEW_WRITES: true, SLACK_NOTIFY: true, SLACK: provider,
+    RECORDS: shareRecords(store, () => made, workspaces), REVIEW_WRITES: true, SLACK_NOTIFY: true, SLACK: provider,
     SLACK_CALLBACK_ORIGIN: 'https://share.example', APP_ORIGIN: 'https://app.example', clientAddress: () => '192.0.2.1',
     SHARES: { head: async () => null, get: async () => null, put: async () => {}, delete: async () => {} },
   }
@@ -61,8 +66,11 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('connects a link, and claims, send
     expect(finished.status).toBe(200)
     expect(finished.text).not.toContain(TOKEN)
     const stored = (await linkDoc.get()).data()!
-    expect(JSON.parse(String(stored.slack))).toMatchObject({ teamId: 'T-ACME', teamName: 'Acme', token: TOKEN, by: 'sana', scopes: ['chat:write', 'users:read', 'users:read.email'] })
+    expect(JSON.parse(String(stored.slack))).toMatchObject({ teamId: 'TACME', teamName: 'Acme', grantId: expect.any(String), by: 'sana', scopes: ['chat:write', 'users:read', 'users:read.email'] })
     expect(JSON.parse(String(stored.slack)).id).toMatch(/^[0-9a-f-]{36}$/)
+    const encrypted = (await grant.get()).data()
+    expect(encrypted?.ciphertext).toEqual(expect.any(String))
+    expect(JSON.stringify([stored, encrypted])).not.toContain(TOKEN)
     expect(stored.slackPending).toBeUndefined()
 
     // Five senders at once: one claim lands, one message goes, and the rest are told what became of it.
@@ -73,7 +81,7 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('connects a link, and claims, send
     expect(five.filter((one) => one.body.duplicate === true)).toHaveLength(4)
     const row = reviews.doc('1')
     const after = (await row.get()).data()!
-    expect(JSON.parse(String(after.review)).notified['sben@example.org']).toMatchObject({ teamId: 'T-ACME', generation: 0, state: 'sent', by: 'sana', ts: '1' })
+    expect(JSON.parse(String(after.review)).notified['sben@example.org']).toMatchObject({ teamId: 'TACME', generation: 0, state: 'sent', by: 'sana', ts: '1' })
     // The settle changed the review alone: the fields a query asks for stand.
     expect(after.waitingFor).toEqual(['sben@example.org'])
     expect(after.n).toBe(1)
@@ -84,7 +92,7 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('connects a link, and claims, send
 
     // A publish rewrites the link document and carries the installation; the review is kept.
     expect((await call('sana', 'PUT', '', { title: 'Shop', diagram: { ...DIAGRAM, nodes: [...DIAGRAM.nodes, { id: 'pay', name: 'Payments', type: 'service' }] }, days: 30 }, 1)).status).toBe(200)
-    expect(JSON.parse(String((await linkDoc.get()).data()!.slack)).teamId).toBe('T-ACME')
+    expect(JSON.parse(String((await linkDoc.get()).data()!.slack)).teamId).toBe('TACME')
     expect((await row.get()).exists).toBe(true)
     expect((await call('sana', 'POST', '/review', { action: 'request', linkMadeAt: made.toISOString(), version: 2, reviewers: ['sben@example.org'] })).status).toBe(201)
 
@@ -107,12 +115,16 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('connects a link, and claims, send
     expect(await call('sben', 'POST', '/slack', notice(1))).toMatchObject({ status: 409, body: { error: 'slack-none' } })
     expect(await call('sana', 'DELETE', '/slack')).toMatchObject({ status: 403 })
 
-    // The new owner disconnects nothing, and the link takes everything with it when it stops.
+    expect((await call('sben', 'POST', '/slack', { action: 'use-workspace' })).status).toBe(200)
+    expect((await call('sben', 'GET', '/slack')).body.connected).toBe(true)
+    // Disconnecting the link keeps the shared grant.
     expect((await call('sben', 'DELETE', '/slack')).status).toBe(204)
+    expect((await grant.get()).data()?.ciphertext).toBe(encrypted?.ciphertext)
     expect((await call('sben', 'DELETE')).status).toBe(204)
     expect((await reviews.get()).empty).toBe(true)
     expect((await linkDoc.get()).exists).toBe(false)
   } finally {
+    await grant.delete()
     await db.recursiveDelete(linkDoc)
     await db.terminate()
   }

@@ -64,6 +64,7 @@ The [README](../README.md#getting-started) walks through a first review. Here ar
 | Keep a file, open a file | Download under **More** (top right), beside Save to Google Drive… where Drive is set up. Open a file… stands at the head of the **Library**, and **Import existing system** on an empty canvas opens one too, saying first where it will be kept. A file dropped anywhere on the page opens as a new diagram, and Ctrl/Cmd+S saves the open one as a file. The line under the diagram's name says where the open diagram lives — only in this browser, saved to its file, its link and how far your changes have gone out — and a click on it goes there: the Library, the save, the download, Share, or the newer version beside this one. A save that could not be kept is said first, with the download beside it. When blocks open other diagrams, the file holds them all, and opens whole. |
 | Share a link, or publish to your team | The labelled button on the top bar — **Publish** where this diagram's team link is your own, **Share** for anyone else. Share asks one thing: who is the link for? Anyone with the link opens an encrypted copy (the key is in the link; the server that keeps it cannot read it); **My team** lets you choose your Workspace or named readers. Each publish creates a new version. A link made here is copied from the sheet, brought up to date after the diagram changes, and stopped. A link works for a year from the last time it was made. |
 | Share from a personal Google account | Sign in with Google and choose **Share → My team → Only people I name**. Enter verified Google account emails, choose **Make the link**, then confirm who will gain access and copy the link to send yourself (no email is sent). The first time they open it, access follows that account. Remove them in **Link settings** to revoke access. The link stays out of the Workspace directory. |
+| Illustrate a diagram | **More → Illustrate** creates an [isometric SVG](#illustrate-a-diagram) of your diagram, a scenario or a stacked retry finding. |
 | Keep a picture, or Mermaid text | Export under **More** (top right), or in that list. SVG, PNG or Mermaid, with a choice of background and scale for the pictures, and of whether a picture carries a legend under it. The sheet shows what comes out before it is saved, and the Mermaid text can be copied from it. |
 | Show what the colours mean | "Legend" in the status line. It is off until you ask for it, and it stays on in a presentation. It is worked out from what is in the diagram, so it never disagrees with the drawing. |
 | Add blocks and questions for a domain | Open **Packs** from the diagram settings or the block catalogue. |
@@ -106,6 +107,28 @@ the next change brings it back.
 Messages belong to the diagram they are about. One that says something went wrong stays until it is
 read, and goes when another diagram is opened or a new one is started. The same message is never
 shown twice over: the one that came later takes the first one's place.
+
+## Illustrate a diagram
+
+Open **More → Illustrate** and choose what to show.
+
+- **Whole diagram** lays out blocks and connections on an isometric grid.
+  Moving dots show the direction of calls. Notes and group boundaries are omitted.
+- **Scenario** follows the steps you recorded in **Flows**, including replies,
+  timeouts and retries. Choose a scenario on the current diagram lasting up to
+  60 seconds. The still shows the participating blocks together.
+- **Stacked retries** compares the maximum number of calls on a path before
+  and after removing retries from the final connection. You can also select
+  **Animate this finding** in Review. The preview leaves your diagram unchanged.
+  To make the change, edit the connection in the diagram.
+
+Choose **Animated** for a loop or **Still** for a single picture. **Download SVG**
+saves the preview locally. Animated files show a still when the viewer requests
+reduced motion. Check the preview before sharing. The file includes block names
+and can include the full text of scenario captions even when the picture shortens them.
+
+To play the animation on GitHub, commit the SVG and reference it as a Markdown
+image, for example `![Checkout retries](docs/images/checkout-review.svg)`.
 
 ## Ask AI beside your diagram
 

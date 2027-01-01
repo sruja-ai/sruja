@@ -30,6 +30,7 @@ const lessons = JSON.parse(await readFile(from('site/examples/lessons.json'), 'u
 const pages = new Map([['examples/', renderGallery(lessons)], ...renderGuides(lessons)])
 // Wrap the editorial pages in the same navigation and metadata as the walkthroughs.
 for (const [slug, title, description] of [
+  ['integrations/slack', 'Sruja Reviews for Slack', 'Send a private message to an assigned architecture reviewer. Learn how the pilot works, what admins approve and how to disconnect.'],
   ['features', 'Software architecture design and review features', 'Explore diagram imports, architecture checks, animated flows, AI drafts, team reviews and CI policies. See what works locally and what needs a connection.'],
   ['docs', 'Sruja documentation and quick start', 'Draw your first connection, answer a review question, import a system and share a diagram. Find guides for coding agents, policy checks and self-hosting.'],
   ['whats-new', 'What’s new in Sruja', 'Explore Sruja release highlights and try new architecture review, diagramming and coding agent workflows.'],

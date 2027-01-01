@@ -122,6 +122,7 @@ export type SlackRefusal =
 export type SlackSettlement = { state: 'sent' | 'failed' | 'uncertain' | 'revoked'; ts?: string }
 
 export type ShareStore = {
+  slackWorkspaces?: import('./slackWorkspaces.ts').SlackWorkspaces
   /** `tellPeople` adds a new message to the notices of the people it is for. */
   feedback(link: ShareRecord, person: Person, asked?: FeedbackRequest | 'tasks', tellPeople?: boolean): Promise<FeedbackResult | false>
   /**

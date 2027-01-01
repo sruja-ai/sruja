@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="sse7ae27e0" width="1440" height="892" viewBox="0 0 720 446" role="img" aria-label="What if email hangs?" font-family="system-ui,sans-serif">
+<desc>What if email hangs?
+
+1. You add GitHub sign-in
+Sruja sends a security notice.
+You → Share service
+
+2. Email stops responding
+Sruja flags the missing timeout. How long should you wait?
+Share service → Email, Email
+
+3. 7 seconds, then stop
+We found the limit in the code and added it to the diagram.
+Share service → Email
+
+4. Sign-in still works
+Sruja logs the email failure and lets you sign in.
+You → Share service</desc>
+<style>.sse7ae27e0{--paper:#f5f6f8;--card:#ffffff;--ink:#15181e;--line:#d2d7e0;--accent:#4f6bed;--soft:#edf1fe;--warning:#9a5700}
+@media(prefers-color-scheme:dark){.sse7ae27e0{--paper:#14161b;--card:#1c1f26;--ink:#eceef3;--line:#39404d;--accent:#7d95f4;--soft:rgba(125, 149, 244, 0.16);--warning:#e3a548}}
+@media(prefers-reduced-motion:reduce){.sse7ae27e0 .scene{display:none} .sse7ae27e0 .scene:last-of-type{display:inline;opacity:1!important} .sse7ae27e0 circle{display:none}}</style>
+<rect width="100%" height="100%" fill="var(--paper)"/>
+<rect x="40" y="422" width="640" height="6" rx="3" fill="var(--line)"/>
+<g class="scene" data-step="0" opacity="1">
+<animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.014285714285714285;0.18051948051948052;0.19480519480519481;1" dur="15.4s" repeatCount="indefinite"/>
+<text x="40" y="58" font-size="23" font-weight="700" fill="var(--accent)">1 / 4　USER ACTION</text>
+<g transform="translate(0 0)"><text x="40" y="122" font-size="40" font-weight="700" fill="var(--ink)">You add GitHub sign-in</text><text x="40" y="175" font-size="30" font-weight="400" fill="var(--ink)">Sruja sends a security notice.</text></g>
+<g transform="translate(0 284)"><g transform="translate(40 0)">
+<rect width="270" height="76" rx="16" fill="var(--card)" stroke="var(--accent)" stroke-width="3"/>
+<path transform="translate(20 23) scale(1.25)" d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10M3 22v-2a6 6 0 0 1 6-6h6a6 6 0 0 1 6 6v2" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+<text x="66" y="47" font-size="26" font-weight="600" fill="var(--ink)">You</text></g><g transform="translate(410 0)">
+<rect width="270" height="76" rx="16" fill="var(--card)" stroke="var(--accent)" stroke-width="3"/>
+<path transform="translate(20 23) scale(1.25)" d="M2 3h20v7H2zM2 14h20v7H2zM6 6.5h2M6 17.5h2" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+<text x="66" y="47" font-size="26" font-weight="600" fill="var(--ink)">Share service</text></g><g transform="translate(312 38) rotate(0)">
+<path d="M0 0H92m-12 -11 12 11-12 11" stroke="var(--accent)" stroke-width="4" fill="none"/>
+<circle r="9" fill="var(--accent)" stroke="var(--paper)" stroke-width="3"><animateMotion path="M0 0H92" keyPoints="0;1;0;0.875;0.875" keyTimes="0;0.103896;0.103896;0.194805;1" calcMode="linear" dur="15.4s" repeatCount="indefinite"/></circle></g></g>
+<rect x="40" y="422" width="160" height="6" rx="3" fill="var(--accent)"/></g>
+<g class="scene" data-step="1" opacity="0">
+<animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.19480519480519481;0.20909090909090908;0.45324675324675323;0.4675324675324675;1" dur="15.4s" repeatCount="indefinite"/>
+<text x="40" y="58" font-size="23" font-weight="700" fill="var(--accent)">2 / 4　PROBLEM</text>
+<g transform="translate(0 0)"><text x="40" y="122" font-size="40" font-weight="700" fill="var(--ink)">Email stops responding</text><text x="40" y="175" font-size="30" font-weight="400" fill="var(--ink)">Sruja flags the missing timeout. How</text><text x="40" y="214" font-size="30" font-weight="400" fill="var(--ink)">long should you wait?</text></g>
+<g transform="translate(0 284)"><g transform="translate(40 0)">
+<rect width="270" height="76" rx="16" fill="var(--card)" stroke="var(--accent)" stroke-width="3"/>
+<path transform="translate(20 23) scale(1.25)" d="M2 3h20v7H2zM2 14h20v7H2zM6 6.5h2M6 17.5h2" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+<text x="66" y="47" font-size="26" font-weight="600" fill="var(--ink)">Share service</text></g><g transform="translate(410 0)">
+<rect width="270" height="76" rx="16" fill="var(--card)" stroke="var(--warning)" stroke-width="3"/>
+<path transform="translate(20 23) scale(1.25)" d="M3 3h18v18H3z" fill="none" stroke="var(--warning)" stroke-width="2" stroke-linejoin="round"/>
+<text x="66" y="47" font-size="26" font-weight="600" fill="var(--ink)">Email</text></g><g transform="translate(312 38) rotate(0)">
+<path d="M0 0H92m-12 -11 12 11-12 11" stroke="var(--accent)" stroke-width="4" fill="none"/>
+<circle r="9" fill="var(--accent)" stroke="var(--paper)" stroke-width="3"><animateMotion path="M0 0H92" keyPoints="0;0;0.62;0.62" keyTimes="0;0.194805;0.298701;1" calcMode="linear" dur="15.4s" repeatCount="indefinite"/></circle></g></g>
+<rect x="40" y="422" width="320" height="6" rx="3" fill="var(--accent)"/></g>
+<g class="scene" data-step="2" opacity="0">
+<animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.4675324675324675;0.4818181818181818;0.7259740259740259;0.7402597402597403;1" dur="15.4s" repeatCount="indefinite"/>
+<text x="40" y="58" font-size="23" font-weight="700" fill="var(--accent)">3 / 4　DECISION</text>
+<g transform="translate(0 0)"><text x="40" y="122" font-size="40" font-weight="700" fill="var(--ink)">7 seconds, then stop</text><text x="40" y="175" font-size="30" font-weight="400" fill="var(--ink)">We found the limit in the code and added</text><text x="40" y="214" font-size="30" font-weight="400" fill="var(--ink)">it to the diagram.</text></g>
+<g transform="translate(0 284)"><g transform="translate(40 0)">
+<rect width="270" height="76" rx="16" fill="var(--card)" stroke="var(--accent)" stroke-width="3"/>
+<path transform="translate(20 23) scale(1.25)" d="M2 3h20v7H2zM2 14h20v7H2zM6 6.5h2M6 17.5h2" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+<text x="66" y="47" font-size="26" font-weight="600" fill="var(--ink)">Share service</text></g><g transform="translate(410 0)">
+<rect width="270" height="76" rx="16" fill="var(--card)" stroke="var(--accent)" stroke-width="3"/>
+<path transform="translate(20 23) scale(1.25)" d="M3 3h18v18H3z" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+<text x="66" y="47" font-size="26" font-weight="600" fill="var(--ink)">Email</text></g><g transform="translate(312 38) rotate(0)">
+<path d="M0 0H92m-12 -11 12 11-12 11" stroke="var(--accent)" stroke-width="4" fill="none"/>
+<circle r="9" fill="var(--accent)" stroke="var(--paper)" stroke-width="3"><animateMotion path="M0 0H92" keyPoints="0;0;1;0;1;0;0.625;0.625" keyTimes="0;0.467532;0.571429;0.571429;0.675325;0.675325;0.74026;1" calcMode="linear" dur="15.4s" repeatCount="indefinite"/></circle></g></g>
+<rect x="40" y="422" width="480" height="6" rx="3" fill="var(--accent)"/></g>
+<g class="scene" data-step="3" opacity="0">
+<animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.7402597402597403;0.7545454545454545;0.9857142857142858;1" dur="15.4s" repeatCount="indefinite"/>
+<text x="40" y="58" font-size="23" font-weight="700" fill="var(--accent)">4 / 4　OUTCOME</text>
+<g transform="translate(0 0)"><text x="40" y="122" font-size="40" font-weight="700" fill="var(--ink)">Sign-in still works</text><text x="40" y="175" font-size="30" font-weight="400" fill="var(--ink)">Sruja logs the email failure and lets you</text><text x="40" y="214" font-size="30" font-weight="400" fill="var(--ink)">sign in.</text></g>
+<g transform="translate(0 284)"><g transform="translate(40 0)">
+<rect width="270" height="76" rx="16" fill="var(--card)" stroke="var(--accent)" stroke-width="3"/>
+<path transform="translate(20 23) scale(1.25)" d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10M3 22v-2a6 6 0 0 1 6-6h6a6 6 0 0 1 6 6v2" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+<text x="66" y="47" font-size="26" font-weight="600" fill="var(--ink)">You</text></g><g transform="translate(410 0)">
+<rect width="270" height="76" rx="16" fill="var(--card)" stroke="var(--accent)" stroke-width="3"/>
+<path transform="translate(20 23) scale(1.25)" d="M2 3h20v7H2zM2 14h20v7H2zM6 6.5h2M6 17.5h2" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+<text x="66" y="47" font-size="26" font-weight="600" fill="var(--ink)">Share service</text></g><g transform="translate(312 38) rotate(0) translate(96 0) scale(-1 1)">
+<path d="M0 0H92m-12 -11 12 11-12 11" stroke="var(--accent)" stroke-width="4" fill="none"/>
+<circle r="9" fill="var(--accent)" stroke="var(--paper)" stroke-width="3"><animateMotion path="M0 0H92" keyPoints="0;0;1;0;1;0;0.5" keyTimes="0;0.74026;0.844156;0.844156;0.948052;0.948052;1" calcMode="linear" dur="15.4s" repeatCount="indefinite"/></circle></g></g>
+<rect x="40" y="422" width="640" height="6" rx="3" fill="var(--accent)"/></g>
+</svg>

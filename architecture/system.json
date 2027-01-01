@@ -112,7 +112,7 @@
             "type": "externalSystem",
             "name": "Messages",
             "props": {},
-            "notes": "When configured, the service emails sign-in notices through Google SMTP and can send Slack review notices. The server entry point provides no Teams client.",
+            "notes": "When configured, the service emails sign-in notices through Google SMTP and can send Slack review notices. Slack sends signed uninstall and token revocation events. The server entry point provides no Teams client.",
             "evidence": {
               "": {
                 "origin": "inferred",
@@ -347,6 +347,26 @@
                 "actor": "Codex",
                 "tool": "server/src/main.ts:63, server/src/main.ts:121, server/src/main.ts:126",
                 "at": "2026-12-27T16:19:40.452Z"
+              }
+            }
+          },
+          {
+            "id": "slackEvents",
+            "from": "alerts",
+            "to": "server",
+            "label": "Slack revocations",
+            "line": "straight",
+            "props": {
+              "call": "async",
+              "interaction": "sends",
+              "protocol": "http"
+            },
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Codex",
+                "tool": "server/src/slackEvents.ts, server/src/slackWorkspaces.ts",
+                "at": "2027-01-01T17:17:59.581Z"
               }
             }
           },
@@ -1109,7 +1129,7 @@
             "type": "adapter",
             "name": "Team data",
             "props": {},
-            "notes": "Keeps team versions in Firestore. Account plans use separate owner-scoped records. When restricted sharing is enabled, a separate collection holds single-drawing pictures and named viewer grants. The service checks the verified Google account before returning a picture.",
+            "notes": "Keeps team versions in Firestore. An encrypted Slack installation expires after 30 days. Links reference the installation only after explicit opt-in. Account plans use separate owner-scoped records. When restricted sharing is enabled, a separate collection holds single-drawing pictures and named viewer grants. The service checks the verified Google account before returning a picture.",
             "evidence": {
               "": {
                 "origin": "inferred",
@@ -1124,7 +1144,7 @@
             "type": "component",
             "name": "Team reviews",
             "props": {},
-            "notes": "Creating review requests requires review writes to be enabled. Private Slack messages require separate setup.",
+            "notes": "Creating review requests requires review writes to be enabled. Private Slack messages require a verified company domain mapped to a Slack workspace. The service checks the installation and reviewer access again before sending.",
             "evidence": {
               "": {
                 "origin": "inferred",

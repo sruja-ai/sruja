@@ -26,9 +26,6 @@ export function LensSwitch() {
     if (active === 'questions' && lens === active) {
       useUi.getState().hideReview()
       rememberCurrentVisit()
-    } else if (active === lens && lens !== 'about') {
-      useUi.getState().togglePanel()
-      rememberCurrentVisit()
     } else {
       visitLens(lens)
     }

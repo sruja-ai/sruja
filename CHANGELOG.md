@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.27.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.26.1...sruja-v0.27.0) (2027-01-01)
+
+
+### Features
+
+* **collaboration:** let one approved reader control a live drawing ([#1448](https://github.com/sruja-ai/sruja/issues/1448)) ([49704a8](https://github.com/sruja-ai/sruja/commit/49704a8bef2b938b09d3e15549cbf777a9f6646d))
+* **editor:** hand off live control and review edits before saving ([#1449](https://github.com/sruja-ai/sruja/issues/1449)) ([531e236](https://github.com/sruja-ai/sruja/commit/531e23665926db5a0ac3b863ec5baec8717fdbf8))
+* **flows:** link product requirements to implementation scenes and export animated briefs ([#1462](https://github.com/sruja-ai/sruja/issues/1462)) ([7c2538e](https://github.com/sruja-ai/sruja/commit/7c2538eb01384e437e05131891a9af67ff0ea325))
+* review architecture evidence, track target plans and recover offline edits ([#1467](https://github.com/sruja-ai/sruja/issues/1467)) ([c45dcb5](https://github.com/sruja-ai/sruja/commit/c45dcb507ae925139eb8f4503b93d638f2af856e))
+* **review:** explain technical words in review questions ([#1458](https://github.com/sruja-ai/sruja/issues/1458)) ([0e410d8](https://github.com/sruja-ai/sruja/commit/0e410d8e71972c2f39bec8d98013d4681af25cbd))
+* **share:** invite external viewers to a restricted drawing ([#1469](https://github.com/sruja-ai/sruja/issues/1469)) ([f9c51ff](https://github.com/sruja-ai/sruja/commit/f9c51ff4eb4276cf4fc02801481f66fce704c98e))
+
+
+### Bug Fixes
+
+* **canvas:** keep Fit all clear of zoom controls on phones ([#1457](https://github.com/sruja-ai/sruja/issues/1457)) ([a865d67](https://github.com/sruja-ai/sruja/commit/a865d674608b5c17dc2a6d1723488782dd55ddcf))
+* **canvas:** keep Fit all reachable beside Review in landscape ([#1461](https://github.com/sruja-ai/sruja/issues/1461)) ([20cd956](https://github.com/sruja-ai/sruja/commit/20cd9564060a7317899ac2cffba80ccaef626828))
+* **canvas:** keep focus controls and connection labels clear of overlays ([#1459](https://github.com/sruja-ai/sruja/issues/1459)) ([ab6c552](https://github.com/sruja-ai/sruja/commit/ab6c5525279090b734ee8bf842c8fe34cab6008f))
+* **canvas:** keep recording and comparison controls clear of floating Review ([#1464](https://github.com/sruja-ai/sruja/issues/1464)) ([7e9e427](https://github.com/sruja-ai/sruja/commit/7e9e427b64206b2a25fdfd461d3904a19555d081))
+* **canvas:** leave room for zoom when the landscape status bar wraps ([#1463](https://github.com/sruja-ai/sruja/issues/1463)) ([277c7ff](https://github.com/sruja-ai/sruja/commit/277c7ff16816a3ae53c9f0dc71c7daec418d7524))
+* **canvas:** show full block names in clear space at low zoom ([#1441](https://github.com/sruja-ai/sruja/issues/1441)) ([48e9f57](https://github.com/sruja-ai/sruja/commit/48e9f579084aca02dbd37103c4783d05081b316f)), refs [#1406](https://github.com/sruja-ai/sruja/issues/1406)
+* **editor:** clear false draft status after publishing live edits ([#1466](https://github.com/sruja-ai/sruja/issues/1466)) ([bbc8e17](https://github.com/sruja-ai/sruja/commit/bbc8e17ee1a44a8fc2aeaad297736add3eb1aab7))
+* **editor:** keep the drawing and toolbar usable when switching right panels ([#1453](https://github.com/sruja-ai/sruja/issues/1453)) ([6c10d5f](https://github.com/sruja-ai/sruja/commit/6c10d5f112fa1bb95c014d31ab52a1f92c853e08))
+* **examples:** open an unambiguous block link without a diagram ID ([#1443](https://github.com/sruja-ai/sruja/issues/1443)) ([707bd34](https://github.com/sruja-ai/sruja/commit/707bd3443ff5a2e1438c91a6ff8dab629758dfd7))
+* **export:** keep Animated SVG on one line, say when its preview loads, and keep actions in sight on phones ([#1451](https://github.com/sruja-ai/sruja/issues/1451)) ([37fa673](https://github.com/sruja-ai/sruja/commit/37fa6730bcb744e19ea0d496eeb53790aa76fc2f))
+* **onboarding:** theme the deployment check, keep the four starts on one row, and translate the drawing chat ([#1452](https://github.com/sruja-ai/sruja/issues/1452)) ([809dab7](https://github.com/sruja-ai/sruja/commit/809dab7e0575b079b33352a701ea957ec2ab7154))
+* **overview:** preserve context map zoom and touch selection while scrolling ([#1444](https://github.com/sruja-ai/sruja/issues/1444)) ([1a40ac2](https://github.com/sruja-ai/sruja/commit/1a40ac24ef9d1b669b0be1753977d57b2d5c02b0))
+* **review:** align proposal risk wording and shorten journey counts on phones ([#1456](https://github.com/sruja-ai/sruja/issues/1456)) ([4abb4dc](https://github.com/sruja-ai/sruja/commit/4abb4dca12d3f213d25ef7c9a56fc6c537fe458c))
+* **review:** distinguish parallel requests in timeout advice ([#1442](https://github.com/sruja-ai/sruja/issues/1442)) ([bd93567](https://github.com/sruja-ai/sruja/commit/bd935677ae4dd6034908df25ce193813ff707e52))
+* **review:** distinguish parallel requests in timeout advice without losing saved answers ([bd93567](https://github.com/sruja-ai/sruja/commit/bd935677ae4dd6034908df25ce193813ff707e52))
+* **review:** let Escape clear the canvas highlight from a finding ([#1455](https://github.com/sruja-ai/sruja/issues/1455)) ([f6b93d8](https://github.com/sruja-ai/sruja/commit/f6b93d84da39deacf6c15752180356c96de53330))
+* **site:** show the full checkout playback and review in smaller WebP screenshots ([#1445](https://github.com/sruja-ai/sruja/issues/1445)) ([a28f3a5](https://github.com/sruja-ai/sruja/commit/a28f3a51898b726aef4f262c54e7c0aee67186f6))
+* **startup:** offer troubleshooting and a review checklist when loading stalls ([#1465](https://github.com/sruja-ai/sruja/issues/1465)) ([65da0dd](https://github.com/sruja-ai/sruja/commit/65da0dda41f7fa835de19a15ae3536d40460a700))
+
+
+### Performance Improvements
+
+* **editor:** defer Firebase and example packs in the Library ([#1454](https://github.com/sruja-ai/sruja/issues/1454)) ([6963025](https://github.com/sruja-ai/sruja/commit/696302552843dc2bae83362540293fbc6aabe046))
+* **editor:** keep the cold editor below 500 KB gzip ([#1447](https://github.com/sruja-ai/sruja/issues/1447)) ([2650cc5](https://github.com/sruja-ai/sruja/commit/2650cc518e6b1c2d51dfa58b68ed4f4cb32e27f5)), refs [#846](https://github.com/sruja-ai/sruja/issues/846)
+
 ## [0.26.1](https://github.com/sruja-ai/sruja/compare/sruja-v0.26.0...sruja-v0.26.1) (2027-01-01)
 
 

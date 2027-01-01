@@ -73,13 +73,16 @@ export function slackConnectionWords(connection: SlackConnection, owner: boolean
   if (connection.connected) {
     return `Connected to the Slack workspace ${connection.workspace.name}. Only the reviewers you name get a private message with the version number and a link to that version: no diagram data, notes, or email addresses, and nothing posted to a channel.`
   }
+  if (owner && connection.available) {
+    return 'Sruja Reviews is installed in ' + connection.available + '. Choose Use workspace to verify your Slack membership and connect only this link. You choose when to send a message.'
+  }
   if (connection.revoked) {
     return owner
-      ? 'Slack no longer accepts this link’s app. Connect it again to send notifications, or disconnect it to choose another workspace; until then, copy the message instead.'
+      ? 'This Slack connection is no longer active. Connect it again to send messages or disconnect this link. You can still copy the message.'
       : 'Slack was disconnected from this link. The owner can connect it again; copy the message instead.'
   }
   return owner
-    ? 'Connect this link to your Slack workspace to tell each reviewer privately. You pick the workspace in Slack itself; no teammate list is read, and no channel is posted to.'
+    ? 'Connect this link to your Slack workspace. Use the same email as in Sruja. Slack asks for permission to view members so Sruja can look up individual email addresses. Connecting sends no messages. If Slack asks for admin approval, start again here after approval.'
     : 'The owner can connect Slack to this link to send private notifications. Copy the message instead.'
 }
 
@@ -115,7 +118,7 @@ export function slackFinishWords(outcome: SlackFinishOutcome): string {
     case 'slack-owner':
       return 'The Slack account that approved is not the one with the address you sign in to Sruja with, so the workspace was not connected. Approve as yourself in Slack, or make sure you are signed in to Sruja with the same email address.'
     case 'slack-team':
-      return 'Slack approved a different workspace than expected, so nothing was connected. Go back to Sruja and connect the intended workspace, or disconnect the earlier one first.'
+      return 'Slack approved a different workspace than expected, so nothing was connected. Go back to Sruja and connect the invited workspace.'
     case 'slack-scope':
       return 'The Slack app was not given every permission Sruja needs to confirm your account, so the workspace was not connected. Go back to Sruja and connect again with every requested permission.'
     case 'slack-limited':

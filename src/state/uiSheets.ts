@@ -54,6 +54,7 @@ export type SheetsSlice = {
   moreOpenerId: string | null
   /** Whether the sheet for exporting the diagram is open. */
   exporting: boolean
+  illustration?: { target?: string }
   /** Whether the comparison sheet is open. */
   comparing: boolean
   /** Whether the architecture evolution timeline dialog is open. */
@@ -139,7 +140,7 @@ export type SheetsSlice = {
   /** Opens or closes the system search (`Ctrl/Cmd+K`). */
   setSearchOpen: (open: boolean) => void
   setMorePage: (page: MorePage | null, openerId?: string) => void
-  setExporting: (open: boolean) => void
+  setExporting: (open: boolean, illustration?: { target?: string }) => void
   setComparing: (open: boolean, mode?: CompareMode) => void
   setTimeline: (open: boolean) => void
   setTimelineVisit: (copyId: string, present: TimelinePresent | null) => void
@@ -234,7 +235,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
 
   setSearchOpen: (searchOpen) => set((state) => ({ searchOpen: state.presenting ? false : searchOpen })),
   setMorePage: (morePage, openerId) => set({ morePage, moreOpenerId: openerId ?? null }),
-  setExporting: (exporting) => set({ exporting }),
+  setExporting: (exporting, illustration) => set({ exporting, illustration: exporting ? illustration : undefined }),
   setComparing: (comparing, mode) => set((state) => ({ comparing, compareMode: mode ?? (comparing ? state.compareMode : 'diagrams') })),
   setTimeline: (timeline) => set({ timeline }),
   setTimelineVisit: (copyId, present) =>

@@ -208,18 +208,20 @@ December. If that is longer than was meant, `SHARE_DAYS` is the one setting.
   limit is the right-most `X-Forwarded-For` entry, which Google's front end appends.
 - **Addresses of the older kind written in the newer one are counted together** by the limit, as
   `::ffff:203.0.113.7` is. Where it was, it would limit more and not less.
-- **A Slack notification carries a bot token, and a page with no sign-in (27 December, #1078).** The
-  token Slack issues for a link's workspace is kept on the link's Firestore document, read only by
-  the service account, as a channel's webhook address is; no answer, log or browser storage carries
-  it. The fixed callback page Slack sends the browser back to, `/slack/callback`, exchanges nothing:
+- **Private Slack review notifications.** Each invited Google Workspace domain maps to one Slack team.
+  The service stores one AES-GCM encrypted token per workspace, with a 30-day cutoff. It checks
+  ownership and full membership before binding a link to an installation. Only metadata and an
+  installation reference go on the link. Slack signs lifecycle events with HMAC-SHA256. The service
+  verifies the raw body and a five-minute timestamp window before processing uninstall or bot
+  revocation. Reinstalling cannot silently enable old links. The fixed callback page Slack sends the browser back to, `/slack/callback`, exchanges nothing:
   it checks the one-time `state` the service wrote for the link's owner (good for ten minutes,
   counted by address as an anonymous put is) and redirects the code and state to the app in the URL
   fragment alone. The app strips the fragment immediately and completes the connect with an
   authenticated `POST /s/<name>/slack` (`action: 'finish'`) from the owner's verified session.
   Before exchanging the code, the service atomically claims the pending state (`finishId`) so
   concurrent or replayed finishes exchange nothing, then confirms Slack's `authed_user.id` matches
-  the owner's verified email as a full member of that workspace (and matches `expectedTeamId` when
-  provided or when reconnecting a revoked installation). Changing link ownership deletes both
+  the owner's verified email as a full member of that workspace and confirms the installation matches
+  the invited team ID. Changing link ownership deletes both
   `slack` and `slackPending` in the same transaction, and any stale grant from a previous owner is
   refused. Each notice revalidates the claim, installation, reviewer, decision and access in a
   transaction immediately before posting (a tiny window remains once handed to Slack), and settles
