@@ -69,10 +69,10 @@ export async function restrictedList() {
 }
 
 export async function restrictedImage(id: string) {
-  const { image, title, expiresAt } = await request(id)
-  if (typeof image !== 'string' || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(image)
+  const { image, title, expiresAt, version } = await request(id)
+  if (typeof version !== 'number' || typeof image !== 'string' || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(image)
     || typeof title !== 'string' || typeof expiresAt !== 'string' || !isLinkMadeAt(expiresAt)) throw new Error('Cannot open drawing.')
-  return { image, title, expiresAt }
+  return { image, title, expiresAt, version }
 }
 
 export async function restrictedChange(link: Restricted, action: 'add' | 'remove' | 'stop', emails: string[] = []) {

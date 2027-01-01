@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
-import { prepareRestricted, restrictedChange, restrictedEnabled, restrictedList, restrictedUrl, type Restricted } from '../io/restricted.ts'
+import { prepareRestricted, restrictedImage, restrictedChange, restrictedEnabled, restrictedList, restrictedUrl, type Restricted } from '../io/restricted.ts'
 import { READER_LIMIT } from '../io/shareProtocol.ts'
 import { copyText } from '../io/systemClipboard.ts'
 import { previewReaders } from './readerPreview.ts'
@@ -52,7 +52,22 @@ function RestrictedAccess({ preview, initial, onStop }: { preview?: Preview; ini
   const [retry, setRetry] = useState(false)
   const [stopping, setStopping] = useState(false)
   const [stopped, setStopped] = useState(false)
-  const [published, setPublished] = useState(false)
+  const [shown, setShown] = useState<{ version: number; image: string }>()
+  const published = shown?.version === link?.version && shown !== undefined
+  const needsReview = !!link && !published
+  async function reviewPicture(current: Restricted) {
+    setBusy(true)
+    try {
+      const saved = await restrictedImage(current.id)
+      if (saved.version !== current.version) throw new Error('Version changed')
+      setShown({ version: current.version, image: saved.image })
+      setNotice('')
+    } catch {
+      setNotice('Could not confirm this version. Reopen the link to check its current picture.')
+    } finally {
+      setBusy(false)
+    }
+  }
   const who = firebaseAuth().current()
   const readers = link?.readers ?? []
   const { emails, skipped, invalid, overflow } = previewReaders(draft, readers.map(email => ({ email })), who?.email)
@@ -61,7 +76,7 @@ function RestrictedAccess({ preview, initial, onStop }: { preview?: Preview; ini
   const url = link && restrictedUrl(link.id)
 
   async function run(action: 'publish' | 'add' | 'remove' | 'stop', email?: string) {
-    if (busy || (action === 'add' && !ready)) return
+    if (busy || (action === 'add' && (!ready || needsReview))) return
     setNotice('')
     setBusy(true)
     let current = link
@@ -69,7 +84,7 @@ function RestrictedAccess({ preview, initial, onStop }: { preview?: Preview; ini
       if (preview && (!current || action === 'publish')) {
         current = await preview.publish(days)
         setLink(current)
-        setPublished(true)
+        setShown({ version: current.version, image: preview.image })
         if (action === 'publish') {
           setNotice('Restricted drawing updated.')
           return
@@ -129,7 +144,7 @@ function RestrictedAccess({ preview, initial, onStop }: { preview?: Preview; ini
     {link && url && <>
       <strong>{link.title} · v{link.version} · until {link.expiresAt.slice(0, 10)}</strong>
       <label className="field"><span className="field__label">Restricted link</span>
-        <input className="text-input" readOnly value={url} onFocus={event => event.target.select()} />
+        <input name="restricted-url" className="text-input" readOnly value={url} onFocus={event => event.target.select()} />
       </label>
       <div className="share__roster-row">
         <button className="button" type="button" disabled={busy} onClick={() => void copyText(url).then(ok => setNotice(ok ? 'Copied. Send the link to your viewers.' : 'Select and copy the restricted link above.'))}>Copy restricted link</button>
@@ -141,21 +156,21 @@ function RestrictedAccess({ preview, initial, onStop }: { preview?: Preview; ini
       <span>{email} · Viewer {external(email) && <strong>· External</strong>}</span>
       <button type="button" className="text-button" disabled={busy} aria-label={'Remove ' + email} onClick={() => void run('remove', email)}>Remove</button>
     </div>)}
-    {preview && !published && <>
-      <strong>{preview.title}</strong>
+    {preview && (!link || (initial && !draft.trim() && link.version === initial.version)) && <>
+      <strong>{link ? 'Local preview for the next update · ' : ''}{preview.title}</strong>
       <img src={preview.image} alt="Preview of the restricted drawing" />
       <p className="share__note">Just this drawing, without linked diagrams, comments or Workspace history. We can read the image.</p>
       <label className="field"><span className="field__label">Link expires on {new Date(openedAt + days * 86400000).toISOString().slice(0, 10)} UTC</span>
-        <select disabled={busy} value={days} onChange={event => setDays(Number(event.target.value) as Restricted['days'])}>
+        <select name="restricted-days" disabled={busy} value={days} onChange={event => setDays(Number(event.target.value) as Restricted['days'])}>
           {[30,90,365].map(n => <option key={n} value={n}>{n} days from publication</option>)}
         </select>
       </label>
-      {link && link.revision !== initial?.revision && <p className="share__note">Reopen Share to confirm the new viewer list before updating the drawing.</p>}
-      {link && <button className="button" type="button" disabled={busy || !!draft.trim() || link.revision !== initial?.revision} onClick={() => void run('publish')}>Update restricted link</button>}
+      {link && initial && link.revision !== initial.revision && <p className="share__note">Reopen Share to confirm the new viewer list before updating the drawing.</p>}
+      {link && initial && <button className="button" type="button" disabled={busy || !!draft.trim() || link.revision !== initial?.revision} onClick={() => void run('publish')}>Update restricted link</button>}
     </>}
     <label className="field">
       <span className="field__label">Add viewers by Google sign-in email</span>
-      <textarea maxLength={32000} className="text-input share__members" rows={2} disabled={busy} placeholder="Separate email addresses with commas" value={draft} onChange={event => {
+      <textarea name="restricted-emails" maxLength={32000} className="text-input share__members" rows={2} disabled={busy} placeholder="Separate email addresses with commas" value={draft} onChange={event => {
         setDraft(event.target.value)
         setNotice('')
         setRetry(false)
@@ -169,9 +184,16 @@ function RestrictedAccess({ preview, initial, onStop }: { preview?: Preview; ini
       {emails.map(email => <div key={email}>{email} {external(email) && <strong>· External</strong>}</div>)}
     </div>}
     {!link && <p className="share__note">No email is sent. Copy the link after publishing and send it yourself.</p>}
-    <button className="button button--primary" type="button" disabled={!ready || busy} onClick={() => void run('add')}>
+    {ready && link && published && <>
+      <strong>Viewers will see this published picture · v{link.version}</strong>
+      <img src={shown.image} alt="Published picture for invited viewers" />
+    </>}
+    {needsReview ? <>
+      <p className="share__note">Adding viewers shares the published picture. To publish local changes first, clear the addresses and update the link in Share.</p>
+      <button className="button" type="button" disabled={!ready || busy} onClick={() => void reviewPicture(link)}>Review published picture</button>
+    </> : <button className="button button--primary" type="button" disabled={!ready || busy} onClick={() => void run('add')}>
       {retry ? 'Retry' : link ? 'Add viewers' : 'Create restricted link and add viewers'}
-    </button>
+    </button>}
     <p role="status" className="share__note">{busy ? 'Saving…' : notice}</p>
     {link && (stopping ? <div className="share__roster-row">
       <p>Stop this restricted link for everyone?</p>

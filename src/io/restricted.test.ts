@@ -70,7 +70,7 @@ it('rejects metadata-only replies, non-PNG content and malformed owner lists', a
   await expect(restrictedImage(id)).rejects.toThrow()
   await expect(restrictedList()).rejects.toThrow()
   shareFetchIs(async () => Response.json({ ...link, image }))
-  expect(await restrictedImage(id)).toEqual({ title, image, expiresAt: madeAt })
+  expect(await restrictedImage(id)).toEqual({ title, image, expiresAt: madeAt, version: 1 })
 })
 
 it('binds access changes to the exact revision and drops replies after account switches', async () => {

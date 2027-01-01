@@ -11,7 +11,7 @@ vi.mock('react', async original => ({
 }))
 vi.mock('../io/firebaseAuth.ts', () => ({ firebaseAuth: () => ({ current: () => ({ email: 'owner@work.test', hd: 'work.test' }) }) }))
 const api = vi.hoisted(() => ({
-  prepareRestricted: vi.fn(), restrictedChange: vi.fn(), restrictedList: vi.fn(), restrictedEnabled: vi.fn(),
+  restrictedImage: vi.fn(), prepareRestricted: vi.fn(), restrictedChange: vi.fn(), restrictedList: vi.fn(), restrictedEnabled: vi.fn(),
   restrictedUrl: (id: string) => 'https://example.test/#restricted=' + id,
 }))
 vi.mock('../io/restricted.ts', () => api)
@@ -97,4 +97,20 @@ it('keeps an unavailable service from offering restricted links', async () => {
   draw()
   expect(await settle()).toBe('')
   expect(api.restrictedList).not.toHaveBeenCalled()
+})
+
+it('shows the stored version before inviting anyone to a previously published picture', async () => {
+  api.prepareRestricted.mockResolvedValue({target:link, title:'Orders', image:'local-picture', publish})
+  api.restrictedImage.mockResolvedValue({version:1, image:'stored-picture'})
+  api.restrictedChange.mockResolvedValue(link)
+  draw()
+  expect(await settle()).toContain('local-picture')
+  expect(type('guest@away.test')).not.toContain('local-picture')
+  click('Review published picture')
+  expect(await settle()).toContain('stored-picture')
+  expect(api.restrictedChange).not.toHaveBeenCalled()
+  click('Add viewers')
+  await settle()
+  expect(api.restrictedChange).toHaveBeenCalledWith(link, 'add', ['guest@away.test'])
+  expect(publish).not.toHaveBeenCalled()
 })
