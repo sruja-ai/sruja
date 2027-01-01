@@ -443,15 +443,15 @@ if (PERF) {
     if (BROWSER !== 'firefox') assert.equal(await phone.evaluate(() => matchMedia('(pointer: coarse)').matches), true, 'the page does not see a finger as its pointer')
     assert((await outside(phone)).length === 0, `something stands outside the window: ${JSON.stringify(await outside(phone))}`)
 
-    // While the diagram is only looked at, the bar keeps its controls to one row, with the lens switch (About,
-    // Questions, Changes) standing as its own extra row, and every control is a finger's size.
+    // While the diagram is only looked at, the bar keeps its controls to one row, with the lens switch (Diagram,
+    // Review, Flows, Changes) standing as its own extra row, and every control is a finger's size.
     await phone.getByRole('button', { name: 'System overview' }).waitFor()
     const bar = await phone.locator('.topbar').boundingBox()
     assert(bar.height < 130, `the bar is more than its two rows while the diagram is only looked at: ${bar.height} tall`)
     const lens = await phone.locator('.lens-switch').boundingBox()
     assert(lens !== null && lens.height > 0, 'the lens switch is not on the bar')
     assert(lens.height < bar.height - 40, `the lens switch is not its own row of the bar: the bar is ${bar.height} tall, the switch ${lens.height}`)
-    for (const name of ['About', 'Questions', 'Changes']) {
+    for (const name of ['Diagram', 'Review', 'Flows', 'Changes']) {
       assert.equal(await phone.locator('.lens-switch').getByRole('button', { name, exact: true }).count(), 1, `${name} is not on the lens switch`)
     }
     for (const control of await controls(phone)) assert(control.wide >= TARGET - 0.5 && control.tall >= TARGET - 0.5, `${control.what} is ${control.wide} by ${control.tall}: too small for a finger`)

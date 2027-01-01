@@ -27,19 +27,22 @@
   min-width: min(280px, 78vw);
 }
 
-/* The switch between the drawing and the overview: two named sides, the one on show marked. */
+/* System-level destinations, separate from the active diagram tools. */
 .topbar__switch {
   display: inline-flex;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-pill);
-  overflow: hidden;
+  border-inline-start: 1px solid var(--line);
+  padding-inline-start: var(--space-4);
 }
 
+.topbar__switch .all-systems-link,
 .topbar__switch-side {
+  white-space: nowrap;
+  gap: var(--space-4);
+  border-radius: var(--radius-s);
   border: none;
   background: none;
-  padding: var(--space-4) var(--space-12);
-  color: var(--ink-500);
+  padding: var(--space-4) var(--space-6);
+  color: var(--ink-700);
   font-size: var(--text-s);
   font-weight: var(--weight-medium);
   min-height: var(--control-m);
@@ -47,13 +50,9 @@
   align-items: center;
 }
 
-.topbar__switch-side:hover {
+.topbar__switch button:hover {
+  background: var(--panel-quiet);
   color: var(--ink-900);
-}
-
-.topbar__switch-side[aria-pressed='true'] {
-  background: var(--accent-soft);
-  color: var(--accent-strong);
 }
 
 .overview__empty {

@@ -456,6 +456,12 @@ describe('the questions a selected thing is asked', () => {
     useUi.setState({ panelOpen: true, tab: 'properties', selected: { nodes: ['svc1'], edges: [] }, toasts: [] })
   })
 
+  it('expands a warning that blocks CI on a connection', () => {
+    useUi.setState({ selected: { nodes: [], edges: ['svc1->db1'] } })
+    useDiagram.setState({ findings: [asked('svc1->db1', { severity: 'warn', kind: 'invariant' })] })
+    expect(renderToStaticMarkup(<Inspector />)).toContain('<details class="questions" open="">')
+  })
+
   it('expands high severity questions and keeps other questions available by count', () => {
     useDiagram.setState({ findings: [asked('svc1', { severity: 'info' })] })
     expect(renderToStaticMarkup(<Inspector />)).toContain('<details class="questions"><summary class="questions__title">Open questions (1)')

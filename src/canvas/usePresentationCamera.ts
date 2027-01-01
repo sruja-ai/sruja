@@ -3,11 +3,27 @@ import { useCallback, useEffect, useRef } from 'react'
 import { cameraTime, enterDiagram, goingInto, useStage } from '../state/playback.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { feet, flowElement } from './overlays.ts'
 import { usePresentFocus } from './presentFocus.ts'
 import { fitViewNow, fullyOnScreen, roomFor, fitWithoutZoomingIn, FIT_ROOM, STEP_VIEW, WHOLE_VIEW } from './focus.ts'
 
 /** How long the view rests on a block before the presentation goes into the diagram it opens: the time the camera takes to close in, and a moment on the block itself. */
 const INTO_HOLD = 1100
+
+/** Manual framing is useful as long as a step still has a visible subject. */
+function visibleSubject(flow: ReactFlowInstance, ids: string[]): boolean {
+  const canvas = flowElement()
+  if (!canvas || !ids.length) return true
+  const { x, y, zoom } = flow.getViewport()
+  const covers = feet()
+  return ids.some(id => {
+    const box = flow.getNodesBounds([id])
+    const cx = x + (box.x + box.width / 2) * zoom
+    const cy = y + (box.y + box.height / 2) * zoom
+    return cx >= 0 && cx < canvas.clientWidth && cy >= 0 && cy < canvas.clientHeight &&
+      !covers.some(r => cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h)
+  })
+}
 
 /**
  * The camera while a presentation is on: each step fills the view with what it lights, the presenter can turn the
@@ -47,6 +63,12 @@ export function usePresentationCamera(flow: ReactFlowInstance): void {
       const switched = asked.current !== fullView
       asked.current = fullView
       if (followCamera || switched) fitStepOnShow(cameraTime(450))
+      else if (!fullView && !stage.frame.whole) {
+        const subjects = stage.frame.lit.size ? [...stage.frame.lit] : [...stage.frame.down]
+        if (!visibleSubject(flow, subjects)) {
+          fitViewNow(flow, roomFor({ ...STEP_VIEW, nodes: subjects.map(id => ({ id })), duration: 0 }))
+        }
+      }
       return
     }
 

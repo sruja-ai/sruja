@@ -81,18 +81,19 @@ describe('the top bar', () => {
 
   it('names the two sides of the drawing and the overview, and marks the one on show', () => {
     const html = renderToStaticMarkup(<Toolbar />)
-    // The switch is two named sides, not an icon to decode: what is on show is pressed.
-    expect(html).toContain('aria-label="The drawing, or the overview"')
-    expect(html).toMatch(/id="topbar-diagram"[^>]*aria-pressed="true"/)
-    expect(html).toMatch(/id="topbar-overview"[^>]*aria-pressed="false"/)
+    const navigation = html.match(/class="lens-switch"[^>]*>(.*?)<\/div>/)?.[1] ?? ''
+    expect(navigation.replace(/<[^>]+>/g, '')).toMatch(/^DiagramReview( \d+)?FlowsChanges$/)
+    expect(navigation.match(/aria-pressed="true"/g)).toHaveLength(1)
+    expect(html).toContain('id="topbar-overview"')
+    expect(html).not.toContain('id="topbar-diagram"')
 
     useUi.setState({ overview: true })
     const open = renderToStaticMarkup(<Toolbar />)
     expect(open).not.toContain('Present a scenario')
     expect(open).not.toContain('topbar__crumb')
     expect(open).not.toContain('Review panel')
-    expect(open).toMatch(/id="topbar-diagram"[^>]*aria-pressed="false"/)
-    expect(open).toMatch(/id="topbar-overview"[^>]*aria-pressed="true"/)
+    expect(open).toContain('id="topbar-diagram"')
+    expect(open).not.toContain('class="lens-switch"')
   })
 
   it('opens the Library from the single brand button on desktop, and leaves the diagram title non-interactive', () => {

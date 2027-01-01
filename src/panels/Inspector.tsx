@@ -35,7 +35,7 @@ export function Inspector({ insideMenuShown = false, deploymentResult }: { insid
   const body = useCallback((el: HTMLDivElement | null) => {
     if (!el) return
     const active = document.activeElement
-    if (active instanceof HTMLElement && active.matches('#review-trigger, button[aria-label="Review panel"]')) opener.current = active
+    if (active instanceof HTMLElement && active.matches('.lens-switch button, #review-trigger, button[aria-label="Review panel"]')) opener.current = active
     const saved = last.current
     if (saved?.diagram === diagram && saved.tab === tab) el.scrollTop = saved.top
     return () => { last.current = { diagram, tab, top: el.scrollTop } }

@@ -11,7 +11,7 @@ export async function checkStartHere(browser, url) {
         page.setDefaultTimeout(12000)
         await page.goto(new URL('?example=' + example, url).href)
         await resumeIfLanded(page)
-        await page.locator('.lens-switch').getByRole('button', { name: 'Questions', exact: true }).click()
+        await page.locator('.lens-switch').getByRole('button', { name: 'Review', exact: true }).click()
         await page.locator('.review').first().waitFor()
         const cards = page.locator('.review__group .finding')
         const first = page.getByRole('region', { name: 'Start here' })

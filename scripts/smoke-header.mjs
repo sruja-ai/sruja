@@ -12,7 +12,7 @@ const readBar = (page) =>
       .filter((one) => one.offsetParent !== null)
       .map((one) => {
         const { left, right, top, bottom } = one.getBoundingClientRect()
-        return { name: (one.getAttribute('aria-label') ?? one.innerText).trim().replace(/^Questions \d+$/, 'Questions'), left, right, top, bottom }
+        return { name: (one.getAttribute('aria-label') ?? one.innerText).trim().replace(/^Review \d+$/, 'Review'), left, right, top, bottom }
       })
     const name = bar.querySelector('.topbar__diagram-name')
     const line = bar.querySelector('.topbar__line-row')
@@ -183,10 +183,10 @@ async function checkPhoneRow(browser, url) {
       const bar = await readBar(page)
       const at = `390px, ${what}`
       checkFits(bar, 390, at)
-      // The lens switch (About, Questions, Changes) stands as its own extra row on a phone; the bar's own controls stay on one line.
-      const lens = bar.controls.filter(({ name }) => ['All systems', 'About', 'Questions', 'Changes'].includes(name))
-      const others = bar.controls.filter(({ name }) => !['All systems', 'About', 'Questions', 'Changes'].includes(name))
-      assert.equal(lens.length, 4, `${at}: the lens switch does not hold All systems and its three lenses`)
+      // The lens switch (Diagram, Review, Flows, Changes) stands as its own extra row on a phone; the bar's own controls stay on one line.
+      const lens = bar.controls.filter(({ name }) => ['Diagram', 'Review', 'Flows', 'Changes'].includes(name))
+      const others = bar.controls.filter(({ name }) => !['Diagram', 'Review', 'Flows', 'Changes'].includes(name))
+      assert.equal(lens.length, 4, `${at}: the lens switch does not hold the four activities`)
       const lensMiddles = new Set(lens.map(({ top, bottom }) => Math.round((top + bottom) / 2)))
       assert.equal(lensMiddles.size, 1, `${at}: the lens switch stands on ${lensMiddles.size} lines`)
       const middles = new Set(others.map(({ top, bottom }) => Math.round((top + bottom) / 2)))
@@ -227,8 +227,8 @@ async function checkPhoneEditing(browser, url) {
         checkFits({ controls: [...bar.controls, kept] }, width, at)
         assert(kept.right - kept.left >= 60, `${at}: “${kept.name}” has no room to be read`)
         // The lens switch keeps its own row on a phone; the bar's own controls keep to two.
-        const lens = bar.controls.filter(({ name }) => ['All systems', 'About', 'Questions', 'Changes'].includes(name))
-        const others = bar.controls.filter(({ name }) => !['All systems', 'About', 'Questions', 'Changes'].includes(name))
+        const lens = bar.controls.filter(({ name }) => ['Diagram', 'Review', 'Flows', 'Changes'].includes(name))
+        const others = bar.controls.filter(({ name }) => !['Diagram', 'Review', 'Flows', 'Changes'].includes(name))
         const lensRows = new Set(lens.map(({ top }) => Math.round(top)))
         assert.equal(lensRows.size, 1, `${at}: the lens switch stands on ${lensRows.size} rows`)
         const rows = new Set(others.map(({ top }) => Math.round(top)))

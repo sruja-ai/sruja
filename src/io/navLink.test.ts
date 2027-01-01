@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Saved } from './storage.ts'
-import { addressFor, lensOf, overviewForLens, landingFor, localRouteIn, searchFor } from './navLink.ts'
+import { addressFor, lensForTab, lensOf, overviewForLens, landingFor, localRouteIn, searchFor } from './navLink.ts'
 import { node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
 
 /*
@@ -92,6 +92,8 @@ it('validates lenses and keeps legacy overview destinations', () => {
   expect(overviewForLens('review')).toBe('review')
   expect(overviewForLens('ownership', 'about')).toBe('ownership')
   expect(overviewForLens('home', 'questions')).toBe('review')
+  expect(lensForTab('flows')).toBe('flows')
+  expect(overviewForLens('home', lensForTab('journeys'))).toBe('journeys')
   expect(overviewForLens('review', 'changes')).toBe('changes')
   expect(searchFor('?lens=invalid', 's1', 'd1')).toBe('?system=s1&diagram=d1')
   expect(searchFor('', 's1', 'd1', undefined, 'questions')).toBe('?system=s1&diagram=d1&lens=questions')

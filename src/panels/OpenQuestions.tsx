@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { findingKey } from '../rules/types.ts'
 import type { Finding } from '../rules/types.ts'
 import { severityLabel } from '../rules/severity.ts'
@@ -18,10 +18,21 @@ export function OpenQuestions({ targetId }: { targetId: string }) {
   // would take that for a change it never saw coming.
   const findings = useDiagram((state) => state.findings)
   const asked = useMemo(() => findings.filter((finding) => finding.targetId === targetId), [findings, targetId])
+  if (asked.length === 0) return null
+  return <QuestionList key={targetId} asked={asked} />
+}
+
+function QuestionList({ asked }: { asked: Finding[] }) {
+  const important = asked.some(finding => finding.kind === 'invariant' || finding.severity === 'high')
+  // Only set the initial disclosure state. Resolving one question must not fold the remaining list.
+  const [initiallyOpen] = useState(important)
+  const list = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    if (important && list.current) list.current.open = true
+  }, [important])
+
   const { setDismissed } = useDiagram.getState()
   const { toast } = useUi.getState()
-
-  if (asked.length === 0) return null
 
   // Putting one aside is one step, with the way back beside it, the way the review's card does it.
   const putAside = (finding: Finding) => {
@@ -32,12 +43,12 @@ export function OpenQuestions({ targetId }: { targetId: string }) {
   }
 
   return (
-    <details key={targetId} className="questions" open={asked.some((finding) => finding.severity === 'high')}>
+    <details ref={list} className="questions" open={initiallyOpen}>
       <summary className="questions__title">Open questions ({asked.length})</summary>
       <ul className="questions__list">
         {asked.map((finding) => (
           <li key={findingKey(finding)} className={`questions__item is-${finding.severity}`}>
-            <span className="questions__severity">{severityLabel(finding.severity)}</span>
+            <span className="questions__severity">{finding.kind === 'invariant' ? 'Blocks CI' : severityLabel(finding.severity)}</span>
             <span className="questions__words">
               <span className="questions__question">{finding.question}</span>
               {finding.suggestion && <span className="questions__hint">{finding.suggestion}</span>}

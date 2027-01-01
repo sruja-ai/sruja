@@ -137,14 +137,20 @@ try {
         // The phone labels questions outside this diagram separately from the Review action.
         const other = status.locator('.statusbar__system')
         await other.filter({ hasText: '21 questions in other diagrams' }).waitFor()
+        for (const phoneWidth of [320, 390]) {
+          await page.setViewportSize({ width: phoneWidth, height })
+          assert(await status.evaluate(el => el.offsetHeight <= 78), 'Status took an extra row at ' + phoneWidth)
+          assert(await other.isVisible())
+          assert((await status.innerText()).includes(local))
+        }
         assert.equal(await other.getAttribute('title'), total + ' in the whole system (' + local + ' in this diagram).')
       } else {
         await status.filter({ hasText: total }).waitFor()
       }
       assert((await status.innerText()).includes(local))
-      const questions = page.locator('.lens-switch').getByRole('button', { name: 'Questions', exact: true })
+      const questions = page.locator('.lens-switch').getByRole('button', { name: 'Review', exact: true })
       assert.equal(await questions.getAttribute('aria-pressed'), 'false')
-      assert.equal(await questions.innerText(), 'Questions ' + local.split(' ')[0])
+      assert.equal(await questions.innerText(), 'Review ' + local.split(' ')[0])
       const marks = page.locator('.block__badge, .link__badge, .opens-marker__counts, .block--assumed, .link__fact-underline, [class*="__fact-"]')
       assert.equal(await marks.count(), 0)
       assert.equal(await page.locator('.review__summary').count(), 0)
@@ -162,12 +168,13 @@ try {
       assert.equal(await questions.getAttribute('aria-pressed'), 'true')
       await page.locator('.review__summary').filter({ hasText: local }).waitFor()
       await page.reload()
-      await page.locator('.lens-switch [aria-pressed=true]').filter({ hasText: 'Questions' }).waitFor()
+      await page.locator('.lens-switch [aria-pressed=true]').filter({ hasText: 'Review' }).waitFor()
       await marks.first().waitFor({ state: 'attached' })
       await page.getByText('Whole system', { exact: true }).first().click()
       await page.locator('.review__summary').filter({ hasText: total }).waitFor()
       await page.getByRole('button', { name: 'Review panel', exact: true }).click()
-      if (width === 390) await page.locator('#diagrams-toggle').tap()
+      const diagrams = page.locator('#diagrams-toggle')
+      if (await diagrams.getAttribute('aria-expanded') === 'false') await diagrams.click()
       await page.locator('.map-panel__hint').filter({ hasText: total }).waitFor()
       await page.locator('.map-tree__name').first().waitFor()
       if (width === 390) {

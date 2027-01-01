@@ -41,8 +41,8 @@ afterEach(() => {
  * A talk on the first step of a two-step service-to-database flow, on a canvas 1024 by 900 with the talk's bar at its
  * foot. The observers the camera asks for are kept, so the test can tell them the canvas changed size.
  */
-function scene({ presenting = true, follow = true, full = false } = {}) {
-  const size = { w: 1024, h: 900 }
+function scene({ presenting = true, follow = true, full = false, width = 1024, offset = 0 } = {}) {
+  const size = { w: width, h: 900 }
   const element = { get clientWidth() { return size.w }, get clientHeight() { return size.h } }
   // The canvas around the flow, sized as the flow is.
   const canvas = {
@@ -65,6 +65,7 @@ function scene({ presenting = true, follow = true, full = false } = {}) {
   const flow = {
     getNodes: () => [{ id: 'svc' }, { id: 'db' }],
     getNodesBounds: () => BLOCK,
+    getViewport: () => ({ x: offset, y: 0, zoom: 1 }),
     setViewport,
   } as unknown as ReactFlowInstance
   useDiagram.setState({
@@ -122,6 +123,15 @@ describe('the camera of a talk on a canvas that changes size', () => {
     const { setViewport, resize } = scene()
     resize(1024, 900)
     expect(setViewport).toHaveBeenCalledTimes(1)
+  })
+
+  it('recovers an offscreen step on a phone with following off', () => {
+    const { setViewport } = scene({ follow: false, width: 390, offset: -3000 })
+    expect(setViewport).toHaveBeenCalledTimes(1)
+    const { x, zoom } = setViewport.mock.calls[0]![0]
+    const center = x + (BLOCK.x + BLOCK.width / 2) * zoom
+    expect(center).toBeGreaterThan(0)
+    expect(center).toBeLessThan(390)
   })
 
   it('leaves the camera to a presenter who turned following off', () => {
