@@ -1,0 +1,144 @@
+// Two independent browser profiles, real share routes and isolated test accounts.
+import { chromium } from 'playwright'
+import assert from 'node:assert/strict'
+import { createServer } from 'vite'
+import { answer } from '../server/src/service.ts'
+import { aFakeDb } from '../server/test/shareDb.ts'
+
+const vite = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false } })
+await vite.listen()
+const url = vite.resolvedUrls.local[0]
+const browser = await chromium.launch()
+const errors = []
+const service = {
+  PLAN_DB: aFakeDb(), ALLOWED_ORIGINS: new URL(url).origin, clientAddress: () => '192.0.2.1',
+  verifyFirebase: async uid => ({ uid, personalGoogle: true, authTime: Date.now() / 1000, signInProvider: 'google.com' }),
+}
+let writes = 0
+async function device(width, uid, saved) {
+  const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: width < 500, reducedMotion: 'reduce' })
+  page.setDefaultTimeout(12000)
+  page.on('pageerror', e => errors.push(e.message))
+  await page.route(/\/plans(?:\/[^/]+)?$/, async route => {
+    const request = route.request()
+    if (request.method() === 'PUT') writes++
+    const reply = await answer(new Request(request.url(), {
+      method: request.method(), headers: { ...request.headers(), origin: new URL(url).origin }, body: request.postData(),
+    }), service)
+    await route.fulfill({ status: reply.status, body: await reply.text(), contentType: 'application/json' })
+  })
+  if (saved) await page.addInitScript(s => { if (!localStorage.sruja) localStorage.sruja = JSON.stringify(s) }, saved)
+  await page.goto(url)
+  await page.evaluate(async uid => {
+    const { firebaseAuthIs } = await import('/src/io/firebaseAuth.ts')
+    const { shareServiceIs } = await import('/src/io/shareRequest.ts')
+    shareServiceIs(location.origin)
+    let user = { uid, email: uid + '@example.org', personalGoogle: true }
+    const listeners = new Set()
+    firebaseAuthIs({ available: true, current: () => user, idToken: async () => user.uid, whenChanged: fn => {
+      listeners.add(fn)
+      fn(user)
+      return () => listeners.delete(fn)
+    } })
+    window.identify = id => {
+      user = { uid: id, email: id + '@example.org', personalGoogle: true }
+      for (const fn of listeners) fn(user)
+    }
+  }, uid)
+  await page.getByRole('button', { name: 'Changes', exact: true }).first().click()
+  await page.getByRole('button', { name: /^Current vs target/ }).first().click()
+  const d = page.getByRole('dialog', { name: 'Compare designs' })
+  await d.waitFor()
+  const click = locator => width < 500 ? locator.tap() : locator.click()
+  const button = name => click(d.getByRole('button', { name, exact: true }))
+  const status = d.locator('select[name="change-status"]').first()
+  const open = async () => {
+    await button('Open account plans')
+    await click(d.locator('.account-plan'))
+    await d.getByText(/Account plan ·/).waitFor()
+  }
+  const check = async () => {
+    assert.ok(await d.evaluate(el => [el, ...el.querySelectorAll('.target-picker,.target-plan,.target-tools,.dialog__body')]
+      .every(e => e.scrollWidth <= e.clientWidth + 1)))
+    if (process.env.PLAN_SHOTS) await page.screenshot({ path: process.env.PLAN_SHOTS + '/sync-' + width + '.png' })
+  }
+  return { page, d, button, status, open, check }
+}
+try {
+  const fixture = await browser.newPage()
+  await fixture.goto(url + '?example=sruja&review=1')
+  await fixture.waitForFunction(() => JSON.parse(localStorage.sruja || '{}').diagrams?.length === 4)
+  const saved = await fixture.evaluate(() => JSON.parse(localStorage.sruja))
+  const root = saved.diagrams.find(d => d.id === saved.open)
+  const model = structuredClone(root.model)
+  model.nodes.push({ id: 'q1', name: 'Notification queue', type: 'queue', props: {} })
+  model.layout.q1 = { x: 0, y: 750, w: 200, h: 64 }
+  const name = 'Notification delivery proposal'
+  saved.systems.future = { ...saved.systems[root.systemId], id: 'future', name, rootDiagramId: 'future', lastOpenedDiagramId: 'future' }
+  saved.diagrams.push({ ...root, id: 'future', name, model, systemId: 'future', parent: null })
+  await fixture.close()
+  const a = await device(1440, 'owner', saved)
+  await a.d.getByLabel('Target diagram', { exact: true }).selectOption('future')
+  await a.d.getByLabel('Show implementation status').check()
+  await a.status.selectOption('Planned')
+  await a.button('Save plan')
+  await a.d.getByText('Sync across devices').click()
+  assert.equal(writes, 0)
+  await a.button('Create account plan')
+  await a.d.getByText(/Account plan ·/).waitFor()
+  await a.check()
+  const b = await device(390, 'owner')
+  await b.open()
+  assert.equal(await b.status.inputValue(), 'Planned')
+  await b.status.selectOption('In progress')
+  await b.button('Sync progress')
+  await b.d.getByText('Plan history (2)').waitFor()
+  await b.check()
+  await a.status.selectOption('Built')
+  await a.button('Sync progress')
+  await a.d.getByText(/Another device changed/).waitFor()
+  assert.equal(await a.status.inputValue(), 'Built')
+  await a.button('Back to local plans')
+  await a.open()
+  assert.equal(await a.status.inputValue(), 'In progress')
+  const c = await device(320, 'other')
+  await c.button('Open account plans')
+  await c.d.getByText(/No account plans yet/).waitFor()
+  await a.button('Back to local plans')
+  await a.page.keyboard.press('Escape')
+  await a.page.evaluate(() => {
+    const library = JSON.parse(localStorage.sruja)
+    library.diagrams.find(item => item.id === 'future').model.nodes.at(-1).name = 'Revised queue'
+    localStorage.sruja = JSON.stringify(library)
+  })
+  await a.page.getByRole('button', { name: 'Changes', exact: true }).first().click()
+  await a.page.getByRole('button', { name: /^Current vs target/ }).first().click()
+  await a.d.getByText(/A diagram changed/).waitFor()
+  await a.button('Save progress')
+  await a.d.getByText('Sync across devices').click()
+  await a.button('Find existing plan')
+  await a.d.getByLabel('Destination').selectOption({ index: 1 })
+  await a.button('Update account plan')
+  await a.d.getByText('Plan history (3)').waitFor()
+  await b.button('Back to local plans')
+  await b.open()
+  await b.d.getByText('Revised queue', { exact: true }).waitFor()
+  await b.d.getByText('Plan history (3)').click()
+  await b.d.getByText(/Planned → In progress/).waitFor()
+  await b.page.evaluate(() => window.identify('other'))
+  await b.d.getByText('other@example.org').waitFor()
+  assert.equal(await b.d.getByText(/Notification queue/).count(), 0)
+  assert.ok(!await b.page.evaluate(() => localStorage.sruja?.includes('Notification queue')))
+  await a.d.getByText('Plan history (3)').click()
+  await a.button('Delete from account')
+  await a.button('Remove account plan')
+  await a.d.getByText(/Saved locally/).waitFor()
+  await a.d.getByText('Plan history (2)').waitFor()
+  await a.button('Open account plans')
+  await a.d.getByText(/No account plans yet/).waitFor()
+  assert.deepEqual(errors, [])
+  console.log('Account sync, stale saves, account isolation, deletion and untouched local plans passed')
+} finally {
+  await browser.close()
+  await vite.close()
+}

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { PlanSnapshot } from '../io/targetHistory.ts'
 import { implementationProgress } from '../model/implementationProgress.ts'
 
-export function PlanHistory({ history, clear, busy }: { history: PlanSnapshot[]; clear: () => void; busy: boolean }) {
+export function PlanHistory({ history, clear, busy, account }: { account?: boolean; history: PlanSnapshot[]; clear: () => void; busy: boolean }) {
   const [confirm, setConfirm] = useState(false)
   return <details className="plan-history">
     <summary>Plan history ({history.length})</summary>
@@ -24,11 +24,11 @@ export function PlanHistory({ history, clear, busy }: { history: PlanSnapshot[];
       </section>
     })}
     {confirm ? <>
-      <p>Remove this plan and its history from this browser? Both diagrams stay in your Library. This cannot be undone.</p>
+      <p>Remove this plan and its history from {account ? 'your account on all devices' : 'this browser'}? Local diagrams stay in your Library. This cannot be undone.</p>
       <div className="target-tools">
         <button className="button" type="button" disabled={busy} onClick={() => setConfirm(false)}>Cancel</button>
-        <button className="button" type="button" disabled={busy} onClick={clear}>Remove saved plan</button>
+        <button className="button" type="button" disabled={busy} onClick={clear}>{account ? 'Remove account plan' : 'Remove saved plan'}</button>
       </div>
-    </> : <button className="button" type="button" disabled={busy} onClick={() => setConfirm(true)}>Forget plan</button>}
+    </> : <button className="button" type="button" disabled={busy} onClick={() => setConfirm(true)}>{account ? 'Delete from account' : 'Forget plan'}</button>}
   </details>
 }

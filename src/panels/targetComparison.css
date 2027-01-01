@@ -163,3 +163,18 @@
     width: 100%;
   }
 }
+
+.target-picker .account-plan {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-height: var(--space-44);
+  height: auto;
+  text-align: left;
+  justify-content: flex-start;
+}
+
+.plan-history .target-resume {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin-block: var(--space-8);
+}

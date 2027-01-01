@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import { loadSaved, pageStorage } from '../io/storage.ts'
+import { AccountPlans } from './AccountPlans.tsx'
 import { savedPairs, type PlanPair } from '../io/targetHistory.ts'
 import { comparisonMarks, markedBlocks } from '../canvas/comparisonMarks.ts'
 import type { DiagramSummary } from '../io/storage.ts'
@@ -119,7 +120,7 @@ function CompareForm() {
         <CompareTabs mode={mode} />
         <div id="compare-tab-panel" role="tabpanel" aria-labelledby={`compare-tab-${mode}`}>
           {mode === 'target' ? (
-            <>
+            <AccountPlans>
               {showPlans && <label className="target-resume">Saved plans
                 <select className="text-input" name="resume-plan" value="" onChange={event => {
                   const pair = plans[Number(event.target.value)]
@@ -149,7 +150,7 @@ function CompareForm() {
                       setRefresh(value => value + 1)
                     } }} />
               )}
-            </>
+            </AccountPlans>
           ) : mode === 'proposal' ? (
             <AgentProposal key={openId} mine={mine} packs={packs} />
           ) : mode === 'resources' ? (

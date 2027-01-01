@@ -178,6 +178,16 @@ Turn on **Show implementation status** to label individual changes. A target-onl
 
 Reopen **Current vs target** from either diagram. A single saved plan opens automatically. Use **Saved plans** to choose between several. **Plan history** shows the changes in status between saves. If either drawing changes, including layout edits, earlier statuses stay in history and the new comparison starts with unspecified statuses. A change that disappears does not count as built.
 
+### Sync a plan across devices
+
+When sign-in and the share service are configured, open **Changes → Current vs target**. Save the local plan first. Expand **Sync across devices**, check the account, then choose **Create account plan**. This sends both selected diagrams, including notes, and the complete saved change history to the service. The service can read these records. Nested diagrams, local file connections and the rest of your Library stay on this device.
+
+On another device, sign in to the same account and choose **Current vs target → Open account plans**. Pick a plan, edit implementation statuses and choose **Sync progress**. Reopen it on other devices to fetch updates. If someone saved a newer version, copy your edits before reopening. The service rejects stale saves and deletions.
+
+To revise a design, edit the original local drawing and save the updated comparison. Under **Sync across devices**, use **Find existing plan** and choose the original destination, then **Update account plan**. New diagram revisions start with fresh statuses. Earlier progress stays in history. Unrelated plans and conflicting edits cannot replace each other.
+
+Each account can store up to ten plans of 700 KB each. Sync is explicit. Local saves remain independent, so you can still work during an outage. **Plan history → Delete from account** removes the account copy across devices. Forgetting a local plan or signing out leaves the account copy intact.
+
 **Forget plan** removes the selected direction and its history after confirmation. Both drawings remain in the Library. Deleting a drawing also puts its plans on the local version recovery schedule.
 
 ## Review a proposed change

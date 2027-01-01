@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useContext, useMemo, useState } from 'react'
 import { drawingDifferences, type Design, type SettingChange } from '../io/drawingDifferences.ts'
 import { targetChanges } from '../io/targetChanges.ts'
 import { copyText } from '../io/systemClipboard.ts'
@@ -6,6 +6,7 @@ import type { PlanLabel } from '../state/uiCanvas.ts'
 import { assumptionCount } from '../canvas/factState.ts'
 import type { PlanPair } from '../io/targetHistory.ts'
 import { implementationProgress, implementationStatuses } from '../model/implementationProgress.ts'
+import { PlanSync } from './planSync.ts'
 import { PlanHistory } from './PlanHistory.tsx'
 import { useTargetHistory } from './useTargetHistory.ts'
 
@@ -33,7 +34,15 @@ export function TargetPlan({ pair, onSaved, current, target, currentName, target
   const rows = useMemo(() => targetChanges(drawingDifferences(
     { model: before, packs: beforePacks }, { model: after, packs: afterPacks }, true,
   )), [before, beforePacks, after, afterPacks])
-  const { ready, history, latest, stale, busy, error, persist } = useTargetHistory(pair, before, after, onSaved)
+  const sync = useContext(PlanSync)
+  const localPlan = useTargetHistory(pair, before, after, onSaved)
+  const cloud = sync?.bundle
+  const { ready, history, latest, stale, error, persist } = cloud ? {
+    ready: true, history: cloud.history, latest: cloud.history[0], stale: false, error: '', persist: sync.persist,
+  } : localPlan
+  const busy = localPlan.busy || !!sync?.busy
+  const [destination, setDestination] = useState('')
+  const selected = sync?.plans?.find(plan => plan.id === destination)
   const [show, setVisible] = useState<boolean>()
   const [draft, setDraft] = useState<{ before: Design['model']; after: Design['model']; values: Map<string, string> }>()
   const saved = stale ? undefined : latest
@@ -94,15 +103,32 @@ export function TargetPlan({ pair, onSaved, current, target, currentName, target
           <strong>{progress.built} of {progress.total} built</strong>{remaining.map(text => <span key={text}> · {text}</span>)} · Self-reported
         </>}
       </p>}
-      {pair && <div className="target-tools">
+      {(pair || cloud) && <div className="target-tools">
         <button type="button" className="button button--primary" disabled={!ready || busy || !changed} onClick={() => void save(false)}>
-          {busy ? 'Saving…' : latest ? 'Save progress' : 'Save plan'}
+          {busy ? 'Saving…' : cloud ? 'Sync progress' : latest ? 'Save progress' : 'Save plan'}
         </button>
-        {ready && <span role="status">{changed ? 'Unsaved · This browser only' : 'Saved locally · ' + new Date(latest!.at).toLocaleTimeString()}</span>}
+        {ready && <span role="status">{changed ? (cloud ? 'Unsynced changes' : 'Unsaved · This browser only')
+          : (cloud ? 'Synced · ' : 'Saved locally · ') + new Date(latest!.at).toLocaleString()}</span>}
       </div>}
+      {sync && pair && !changed && <details className="plan-history">
+        <summary>Sync across devices</summary>
+        <p>Save both diagrams, notes and plan history to {sync.identity}. The Sruja service can read them. Nested diagrams stay here.</p>
+        <p>Continue in the account plan on any device. Local copies stay separate.</p>
+        {!sync.plans && <button type="button" className="button" disabled={busy} onClick={sync.browse}>Find existing plan</button>}
+        {!!sync.plans?.length && <label className="target-resume">Destination
+          <select className="text-input" value={selected?.id ?? ''} disabled={busy} onChange={event => setDestination(event.target.value)}>
+            <option value="">New account plan</option>
+            {sync.plans.map(plan => <option key={plan.id} value={plan.id}>{plan.name} · {new Date(plan.at).toLocaleString()}</option>)}
+          </select>
+        </label>}
+        {selected && <p>Replace the two account diagrams with these revisions and keep earlier progress in history.</p>}
+        <button type="button" className="button button--primary" disabled={busy} onClick={() => sync.upload({
+          current: { name: currentName, model: before }, target: { name: targetName, model: after }, history,
+        }, selected)}>{selected ? 'Update account plan' : 'Create account plan'}</button>
+      </details>}
       {error && <p role="alert">{error}</p>}
       {notice && <span role="status">{notice}</span>}
-      {history.length > 0 && <PlanHistory history={history} busy={busy} clear={() => void save(true)} />}
+      {history.length > 0 && <PlanHistory account={!!cloud} history={history} busy={busy} clear={() => void save(true)} />}
       {rows.length === 0 ? <p>No block, connection or setting differences found.</p> : <>
         <label className="target-toggle">
           <input type="checkbox" name="implementation-status" checked={visible} onChange={event => {
