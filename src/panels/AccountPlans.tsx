@@ -6,7 +6,7 @@ import type { PlanBundle } from '../io/planBundle.ts'
 import { OfflineAccess } from './OfflineAccess.tsx'
 import { useDesignQueue } from './useDesignQueue.ts'
 import { PendingDesign } from './DesignQueue.tsx'
-import { holdDesign } from '../io/designSync.ts'
+import { designConflict, holdDesign, onDesignSaved } from '../io/designSync.ts'
 import { progressScope } from '../io/progressJournal.ts'
 import { saveDesign } from '../io/saveDesign.ts'
 import type { DesignEdit } from '../io/offlineDesigns.ts'
@@ -20,6 +20,9 @@ import { SignInButtons } from './SignInButtons.tsx'
 import { PlanSync } from './planSync.ts'
 
 type Props = { children: ReactNode; guardRef: RefObject<(() => boolean) | null> }
+// Keep account I/O in the comparison bundle when loading the canvas.
+const canvasIO = { designConflict, holdDesign, onDesignSaved, progressScope, saveDesign }
+export type CanvasIO = typeof canvasIO
 const noPlan = () => undefined
 const noSubscribe = () => () => {}
 type View = {
@@ -175,7 +178,7 @@ function Connected({ children, guardRef }: Props) {
         <details className="plan-history" onToggle={event => setDrawings(event.currentTarget.open)}>
           <summary onClick={event => { if (editing) event.preventDefault() }}>View diagrams</summary>
           {drawings && <PlanDrawings bundle={bundle}
-            canvasAccount={{ uid, plan: progress.plan, previous: pending, removed: progress.removed, problem: progress.error }}
+            canvasAccount={{ io: canvasIO, uid, plan: progress.plan, previous: pending, removed: progress.removed, problem: progress.error }}
             onEditing={value => update({ editing: value ? { plan: progress.plan, previous: pending, canvas: value === 'canvas' } : undefined })}
             edit={editing || editable ? async (side, model) => {
               if (!editing) throw new Error('Reopen this diagram.')

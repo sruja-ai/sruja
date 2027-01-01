@@ -18,6 +18,7 @@ const context = await chromium.launchPersistentContext('', {
   viewport: { width: 390, height: 844 }, hasTouch: true, channel: 'chromium',
 })
 const secondBrowser = await chromium.launch()
+let loseReply = false
 let writes = 0
 const accepted = []
 let online = true
@@ -46,6 +47,11 @@ const server = createServer(async (req, res) => {
       const change = JSON.parse(Buffer.concat(chunks).toString())
       accepted.push({ previous: change.version, ...JSON.parse(body), bundle: JSON.parse(change.text) })
       writes++
+      if (loseReply) {
+        loseReply = false
+        res.destroy()
+        return
+      }
     }
     res.writeHead(response.status, { 'Content-Type': 'application/json' })
     res.end(body)
@@ -315,6 +321,31 @@ try {
   assert.equal(await peer.getByLabel('Connection label', { exact: true }).inputValue(), 'Offline dispatch')
   await peer.locator('select[name=canvas-selection]').selectOption({ index: 1 })
   assert.equal(await peer.getByRole('textbox', { name: 'Block notes' }).inputValue(), 'Latest phone revision')
+  // Commit a write but drop the response. The peer must see that revision
+  // without reopening, and can then build on it before the first device retries.
+  await button(peer, 'Fit all')
+  loseReply = true
+  const lost = observer.waitForEvent('requestfailed', request => request.method() === 'PUT')
+  await notes.fill('Committed without reply')
+  await button(canvas, 'Fit all')
+  await lost
+  await context.setOffline(true)
+  await savedHere.waitFor()
+  await other.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await peer.getByText('Committed without reply', { exact: true }).first().waitFor()
+  await peer.locator('select[name=canvas-selection]').selectOption({ index: 1 })
+  const peerNotes = peer.getByRole('textbox', { name: 'Block notes' })
+  assert.equal(await peerNotes.inputValue(), 'Committed without reply')
+  const peerSent = other.waitForResponse(reply => reply.request().method() === 'PUT' && reply.ok())
+  await peerNotes.fill('Newer peer revision')
+  await peerSent
+  await peer.locator('footer').filter({ hasText: /Synced/ }).waitFor()
+  await context.setOffline(false)
+  await synced.waitFor()
+  await canvas.getByText('Newer peer revision', { exact: true }).first().waitFor()
+  await canvas.locator('select[name=canvas-selection]').selectOption({ index: 1 })
+  assert.equal(await notes.inputValue(), 'Newer peer revision')
+  console.log('Open receiving canvas adopted peer revisions after a lost acknowledgement')
   await button(peer, 'Done')
   await button(remote, 'Edit diagram')
   console.log('Offline revision survived reload and the latest revision reached an independent browser')

@@ -1,15 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { AccountPlan } from '../io/accountPlans.ts'
 import { CanvasAutosave } from '../io/canvasAutosave.ts'
-import { designConflict, holdDesign, onDesignSaved } from '../io/designSync.ts'
+import type { CanvasIO } from './AccountPlans.tsx'
 import type { DesignEdit } from '../io/offlineDesigns.ts'
-import { progressScope } from '../io/progressJournal.ts'
-import { saveDesign } from '../io/saveDesign.ts'
 import { isNote } from '../model/notes.ts'
 import type { Model } from '../model/types.ts'
 import { sameDiagram } from '../state/history.ts'
 
 export type CanvasAccount = {
+  io: CanvasIO
   uid: string
   plan: AccountPlan
   previous?: DesignEdit
@@ -35,6 +34,7 @@ class CanvasCursor {
 export function useCanvasSaving(account: CanvasAccount, side: 'current' | 'target', initial: Model,
   focused: boolean, uncommitted: boolean, adopt: (model: Model) => void) {
   const { uid, plan } = account
+  const { designConflict, holdDesign, onDesignSaved, progressScope, saveDesign } = account.io
   const scope = progressScope(uid)
   const [cursor] = useState(() => new CanvasCursor(account))
   const [pending, setPending] = useState(account.previous)
@@ -64,7 +64,13 @@ export function useCanvasSaving(account: CanvasAccount, side: 'current' | 'targe
     })
     const unsubscribe = onDesignSaved((savedScope, saved, token) => {
       if (savedScope !== scope || saved.info.id !== plan.info.id || cursor.previous?.token !== token) return
-      cursor.advance(saved)
+      // A retry can find our write in history with a newer drawing on top.
+      // Keep the visible revision as the edit base until we actually display
+      // that newer drawing. Otherwise the next edit could overwrite it.
+      const expected = cursor.previous.bundle.history[0]!
+      const head = saved.bundle.history[0]!
+      cursor.advance(head.current === expected.current && head.target === expected.target
+        ? saved : { info: cursor.previous.base, bundle: cursor.previous.bundle })
       setPending(undefined)
     })
     return () => {
@@ -75,7 +81,7 @@ export function useCanvasSaving(account: CanvasAccount, side: 'current' | 'targe
       // StrictMode mounts effects twice on the same instance.
       queueMicrotask(() => { if (!mounted.current) writer.dispose() })
     }
-  }, [cursor, scope, plan.info.id, writer])
+  }, [cursor, scope, plan.info.id, writer, holdDesign, onDesignSaved])
 
   useLayoutEffect(() => {
     const base = { ...cursor }
@@ -109,6 +115,7 @@ export function useCanvasSaving(account: CanvasAccount, side: 'current' | 'targe
   const message = uncommitted ? 'Finish the field to save' :
     status.state === 'saving' || status.state === 'dirty' ? 'Saving on this device…' :
     pending ? 'Saved on this device · ' + (account.removed ? 'Plan unavailable' : conflict ? 'Conflict · Review after closing' : 'Sync pending') :
-    plan.fromDevice ? 'Offline copy' : account.problem ? 'Sync paused' : 'Synced'
+    account.removed ? 'Plan unavailable' : plan.fromDevice ? 'Offline copy' : account.problem ? 'Sync paused' :
+    focused && cursor.plan.info.version !== plan.info.version ? 'Account changed · Leave field to refresh' : 'Synced'
   return { writer, message, problem: status.error }
 }
