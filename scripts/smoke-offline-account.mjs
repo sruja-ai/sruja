@@ -399,10 +399,69 @@ try {
   await button(remote, 'Cancel editing')
   assert.equal(writes, beforeBackground + 1)
   console.log('Closed editor synced a diagram and open peer refreshed')
+
+  // The closed editor has the last background save cached. Recover the preceding
+  // drawing pair on the other device without disturbing that offline copy.
   await context.setOffline(true)
+  const beforeRestore = accepted.at(-1)
+  const source = accepted.at(-2).bundle
+  const original = beforeRestore.bundle
+  assert.equal(original.version, 2)
+  assert.notDeepEqual(source.current, original.current)
+  assert.equal(original.revisions[0].id, source.history[0].id)
+  const preview = remote.locator('[aria-label="Revision preview"]')
+  const previewLatest = async length => {
+    const summary = remote.getByText('Plan history (' + length + ')', { exact: true })
+    await summary.waitFor()
+    if (!await summary.evaluate(el => el.closest('details').open)) await summary.click()
+    await remote.getByRole('button', { name: 'Preview revision', exact: true }).first().click()
+    await preview.waitFor()
+  }
+  await other.setViewportSize({ width: 390, height: 844 })
+  await previewLatest(original.history.length)
+  for (const side of ['Current', 'Target']) {
+    await button(preview, side)
+    await preview.locator('.plan-artwork img').evaluate(img => img.decode())
+    const download = other.waitForEvent('download')
+    await button(preview, 'Download diagram')
+    const file = await download
+    assert.deepEqual(JSON.parse(await readFile(await file.path(), 'utf8')), source[side.toLowerCase()].model)
+    await file.delete()
+  }
+  assert.ok(await preview.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+  if (process.env.PLAN_SHOTS) await other.screenshot({ path: process.env.PLAN_SHOTS + '/revision-preview-phone.png' })
+  await button(preview, 'Cancel preview')
+  await preview.waitFor({ state: 'hidden' })
+  assert.equal(writes, beforeBackground + 1)
+
+  await other.setViewportSize({ width: 1366, height: 900 })
+  await previewLatest(original.history.length)
+  await button(preview, 'Restore as new revision')
+  assert.equal(writes, beforeBackground + 1)
+  const confirmed = other.waitForResponse(reply => reply.request().method() === 'PUT' && reply.ok())
+  await button(preview, 'Confirm restore')
+  await confirmed
+  assert.equal(writes, beforeBackground + 2)
+  const recovery = accepted.at(-1)
+  assert.equal(recovery.previous, beforeRestore.version)
+  assert.deepEqual(recovery.bundle.current, source.current)
+  assert.deepEqual(recovery.bundle.target, source.target)
+  const [newHead, ...retained] = recovery.bundle.history
+  assert.deepEqual(retained, original.history)
+  assert.ok(!retained.some(row => row.id === newHead.id))
+  assert.ok(newHead.items.length > 0 && newHead.items.every(item => item.status === ''))
+  const undoRestore = recovery.bundle.revisions[0]
+  assert.equal(undoRestore.id, original.history[0].id)
+  assert.deepEqual(undoRestore.current, original.current)
+  assert.deepEqual(undoRestore.target, original.target)
+  await previewLatest(recovery.bundle.history.length)
+  await button(preview, 'Cancel preview')
+  assert.equal(writes, beforeBackground + 2)
+  console.log('Read-only downloads, cancellation, conditional restore and recovery of the replaced revision passed')
+
   const latest = await compare(blank)
   await latest.locator('.account-plan').first().click()
-  await latest.getByText('Plan history (' + accepted.at(-1).bundle.history.length + ')').waitFor()
+  await latest.getByText('Plan history (' + original.history.length + ')').waitFor()
   await latest.getByText('View diagrams').click()
   await button(latest, 'Edit diagram')
   assert.match(await latest.locator('select[name=plan-block]').textContent(), /Background edit/)
