@@ -4,7 +4,7 @@ import { localHistoryTransaction } from './localVersions.ts'
 import { decodePlan, encodePlan, type PlanBundle } from './planBundle.ts'
 
 /** Retain the account version that the edit started from, independently of the refreshed offline copy. */
-export type DesignEdit = { id: string; token: string; base: PlanInfo; bundle: PlanBundle }
+export type DesignEdit = { id: string; token: string; base: PlanInfo; bundle: PlanBundle; restoreId?: string }
 
 const prefix = 'offlineDesign'
 const uuid = (value: unknown): value is string =>
@@ -27,14 +27,23 @@ function validBase(base: unknown, id: string): base is PlanInfo {
     && typeof base.at === 'number' && Number.isSafeInteger(base.at) && base.at >= 0 && base.at <= 8640000000000000
 }
 
+// A restore replaces both named drawings, including a side whose model
+// is unchanged. Keep that intent local to this queued write.
+function validRestore(bundle: PlanBundle, restoreId: unknown) {
+  if (restoreId === undefined) return true
+  const [head, base] = bundle.history
+  return !!head && !!base && bundle.revisions?.some(row => row.id === base.id) &&
+    bundle.history.slice(2).some(row => row.id === restoreId && row.current === head.current && row.target === head.target)
+}
+
 async function unpack(id: string, value: unknown): Promise<DesignEdit> {
   if (typeof value !== 'string') throw new Error(invalid)
   const row: unknown = JSON.parse(value)
-  if (!isRecord(row) || Object.keys(row).length !== 3 || !uuid(row.token)
+  if (!isRecord(row) || Object.keys(row).length !== ('restoreId' in row ? 4 : 3) || !uuid(row.token)
     || !validBase(row.base, id) || typeof row.text !== 'string') throw new Error(invalid)
   const bundle = await decodePlan(row.text)
-  if (bundle.history.length < 2) throw new Error(invalid)
-  return { id, token: row.token, base: row.base, bundle }
+  if (bundle.history.length < 2 || !validRestore(bundle, row.restoreId)) throw new Error(invalid)
+  return { id, token: row.token, base: row.base, bundle, ...(typeof row.restoreId === 'string' && { restoreId: row.restoreId }) }
 }
 
 function stored(key: string[]) {
@@ -81,8 +90,8 @@ export async function writeDesign(scope: string, id: string, expectedToken: stri
   const row = structuredClone(next)
   if ((expectedToken !== undefined && !uuid(expectedToken)) || (row !== null && (
     row.id !== id || !uuid(row.token) || row.token === expectedToken || !validBase(row.base, id)
-    || row.bundle.history.length < 2))) throw new Error(invalid)
-  const replacement = row && JSON.stringify({ token: row.token, base: row.base, text: await encodePlan(row.bundle) })
+    || row.bundle.history.length < 2 || !validRestore(row.bundle, row.restoreId)))) throw new Error(invalid)
+  const replacement = row && JSON.stringify({ token: row.token, base: row.base, restoreId: row.restoreId, text: await encodePlan(row.bundle) })
   const previous = await stored(key)
   const current = previous === undefined ? undefined : await unpack(id, previous)
   if (current?.token !== expectedToken) return false

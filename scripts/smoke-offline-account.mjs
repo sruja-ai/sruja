@@ -439,8 +439,10 @@ try {
   await button(preview, 'Restore as new revision')
   assert.equal(writes, beforeBackground + 1)
   const confirmed = other.waitForResponse(reply => reply.request().method() === 'PUT' && reply.ok())
+  if (process.env.PLAN_SHOTS) await other.screenshot({ path: process.env.PLAN_SHOTS + '/revision-confirm-desktop.png' })
   await button(preview, 'Confirm restore')
   await confirmed
+  await remote.getByText(/Restored to your account as a new revision/).waitFor()
   assert.equal(writes, beforeBackground + 2)
   const recovery = accepted.at(-1)
   assert.equal(recovery.previous, beforeRestore.version)
@@ -471,6 +473,7 @@ try {
   const offlinePreview = latest.locator('[aria-label="Revision preview"]')
   await button(offlinePreview, 'Restore as new revision')
   await button(offlinePreview, 'Confirm restore')
+  await latest.getByText(/Restored on this device/).waitFor()
   await latest.getByText(/Diagram edits saved on this device/).waitFor()
   assert.equal(writes, beforeBackground + 2)
   blank.once('dialog', dialog => dialog.accept())

@@ -1,4 +1,4 @@
-import { useContext, useState } from 'react'
+import { useContext, useLayoutEffect, useRef, useState } from 'react'
 import { PlanSync } from './planSync.ts'
 import { PlanDrawings } from './PlanDrawings.tsx'
 import type { PlanBundle } from '../io/planBundle.ts'
@@ -12,6 +12,13 @@ function RevisionPreview({ revision, number, close }: { revision: Revision; numb
   const [confirm, setConfirm] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const title = useRef<HTMLElement>(null)
+  const warning = useRef<HTMLParagraphElement>(null)
+  useLayoutEffect(() => {
+    const anchor = confirm ? warning.current : title.current
+    anchor?.focus({ preventScroll: true })
+    anchor?.scrollIntoView({ block: confirm ? 'center' : 'start' })
+  }, [confirm])
   async function apply() {
     if (!restore || saving) return
     setSaving(true)
@@ -24,14 +31,14 @@ function RevisionPreview({ revision, number, close }: { revision: Revision; numb
     }
   }
   return <section aria-label="Revision preview" className="target-picker">
-    <strong>Preview · Revision #{number}</strong>
+    <strong ref={title} tabIndex={-1}>Preview · Revision #{number}</strong>
     <PlanDrawings bundle={revision} />
-    {confirm && <p className="plan-warning">Restore both drawings from #{number}? This creates a new revision with unspecified statuses. The previous drawings stay in history. The revision saves on this device and syncs automatically when online.</p>}
+    {confirm && <p ref={warning} tabIndex={-1} className="plan-warning">Restore both drawings from #{number}? Current becomes “{revision.current.name}” and Target becomes “{revision.target.name}”. Statuses start fresh. The previous drawings stay in history. This saves locally and syncs when online.</p>}
     {error && <p role="alert">{error}</p>}
     {!restore && !saving && <p>Resolve pending changes and open an editable account plan to restore.</p>}
     <div className="target-tools">
       <button type="button" className="button" disabled={saving} onClick={close}>Cancel preview</button>
-      <button type="button" className="button button--primary" disabled={!restore || saving}
+      <button key={confirm ? 'confirm' : 'preview'} type="button" className="button button--primary" disabled={!restore || saving}
         onClick={() => confirm ? void apply() : setConfirm(true)}>
         {saving ? 'Restoring…' : confirm ? 'Confirm restore' : 'Restore as new revision'}
       </button>

@@ -41,11 +41,11 @@ export async function saveDesign(uid: string, plan: AccountPlan, previous: Desig
 export function restoreRevision(uid: string, plan: AccountPlan, revisionId: string) {
   const source = plan.bundle.revisions?.find(row => row.id === revisionId)
   if (!source) throw new Error('This revision has no saved drawings. Reopen plan history.')
-  return queuePair(uid, plan, undefined, { current: source.current, target: source.target }, progressScope(uid), true)
+  return queuePair(uid, plan, undefined, { current: source.current, target: source.target }, progressScope(uid), revisionId)
 }
 
 async function queuePair(uid: string, plan: AccountPlan, previous: DesignEdit | undefined,
-  pair: Pick<PlanBundle, 'current' | 'target'>, scope: string, restoring = false): Promise<DesignEdit> {
+  pair: Pick<PlanBundle, 'current' | 'target'>, scope: string, restoreId?: string): Promise<DesignEdit> {
   const base = previous?.base ?? plan.info
   const id = base.id
   const history = previous ? previous.bundle.history.slice(1) : plan.bundle.history
@@ -65,13 +65,13 @@ async function queuePair(uid: string, plan: AccountPlan, previous: DesignEdit | 
   const bundle = previous
     ? retainRevisions({ ...next, revisions: previous.bundle.revisions })
     : retainRevisions(next, plan.bundle)
-  if (restoring && !bundle.revisions?.some(row => row.id === history[0]!.id)) {
+  if (restoreId && !bundle.revisions?.some(row => row.id === history[0]!.id)) {
     throw new Error('Restore would exceed 700 KB with the latest drawings preserved. Download the earlier drawings instead.')
   }
   await encodePlan(bundle).catch(() => { throw new Error('Check the diagram and plan size. Only supported plans up to 700 KB can sync.') })
   if (await readProgress(scope, id)) throw new Error('Finish syncing implementation progress first.')
   if (firebaseAuth().current()?.uid !== uid || progressScope(uid) !== scope) throw new Error('Reopen this account plan.')
-  const edit = { id, base, token: crypto.randomUUID(), bundle }
+  const edit = { id, base, token: crypto.randomUUID(), bundle, restoreId }
   if (!await writeDesign(scope, id, previous?.token, edit)) throw new Error('Another tab changed this edit. Reopen the plan before saving.')
   notifyQueue()
   void requestBackgroundSync()

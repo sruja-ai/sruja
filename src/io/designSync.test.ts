@@ -42,6 +42,28 @@ describe('queued account diagrams', () => {
     expect(writeDesign).toHaveBeenCalledWith(expect.any(String), 'a', 'first', null)
   })
 
+  it('restores the previewed names even when one drawing has the same model hash', async () => {
+    const original = { ...head, id: 'source' }
+    const restore = { ...edit, restoreId: original.id, bundle: { ...edit.bundle, history: [head, base, original] } }
+    vi.mocked(readDesign).mockResolvedValue(restore)
+    vi.mocked(openPlan).mockResolvedValue({ ...remote, bundle: { ...remote.bundle, history: [...remote.bundle.history, original] } })
+    expect(await sendDesign('owner', restore)).toBe('saved')
+    expect(syncPlan).toHaveBeenCalledWith('owner', expect.objectContaining({
+      current: edit.bundle.current, target: edit.bundle.target,
+      revisions: [{ id: 'status', current: drawing, target: drawing }],
+    }), remote.info)
+  })
+
+  it('pauses a restore if intervening history crowds out the recovery copy', async () => {
+    const restore = { ...edit, restoreId: 'source' }
+    vi.mocked(readDesign).mockResolvedValue(restore)
+    const large = { ...drawing, name: 'a'.repeat(360000) }
+    vi.mocked(openPlan).mockResolvedValue({ ...remote, bundle: { ...remote.bundle, target: large, current: large } })
+    expect(await sendDesign('owner', restore)).toBe('review')
+    expect(syncPlan).not.toHaveBeenCalled()
+    expect(writeDesign).not.toHaveBeenCalled()
+  })
+
   it('acknowledges undo to the original diagrams without a write or status reset', async () => {
     const undone = { ...edit, bundle: { ...edit.bundle, history: [{ ...head, target: base.target }, base] } }
     vi.mocked(readDesign).mockResolvedValue(undone)

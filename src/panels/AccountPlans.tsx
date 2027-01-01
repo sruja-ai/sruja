@@ -33,6 +33,7 @@ type View = {
   error?: string
   unreadable?: PlanInfo
   confirming?: boolean
+  restored?: string
   editing?: { plan: AccountPlan; previous?: DesignEdit; canvas: boolean }
 }
 
@@ -50,7 +51,7 @@ function Connected({ children, guardRef }: Props) {
   const [view, setView] = useState<View>({ session: { uid } })
   // Reset only the account shelf. Keep the local editor mounted while Firebase restores a session.
   if (view.session.uid !== uid) setView({ session: { uid } })
-  const { session, plans, active, busy = false, error, unreadable, confirming, editing } = view
+  const { session, plans, active, busy = false, error, unreadable, confirming, editing, restored } = view
   function update(patch: Partial<Omit<View, 'session'>>) {
     setView(current => current.session === session ? { ...current, ...patch } : current)
   }
@@ -79,7 +80,7 @@ function Connected({ children, guardRef }: Props) {
   const accountPlan = editing && !editing.canvas ? editing.plan : progress?.plan
   const bundle = local?.bundle ?? accountPlan?.bundle
   const locked = !!editing || !!pending
-  const editable = queue && !queue.problem && !busy && !progress?.draft && !progress?.pending &&
+  const editable = !pending?.restoreId && queue && !queue.problem && !busy && !progress?.draft && !progress?.pending &&
     !progress?.invalid && !progress?.removed && !progress?.saving && !progress?.storageError
   useEffect(() => {
     if (!editing || editing.canvas) return
@@ -122,11 +123,13 @@ function Connected({ children, guardRef }: Props) {
   }
 
   return <PlanSync.Provider value={!who ? null : { identity, busy: busy || !!progress?.saving || locked, editingDesign: locked, bundle,
+    restored: !!restored && restored === bundle?.history[0]?.id ? pending ? 'device' : 'account' : undefined,
     restoreRevision: editable && !locked && active && progress ? async id => {
       if (active.read() !== progress) throw new Error('The plan changed. Preview the revision again.')
       update({ busy: true })
       try {
-        await restoreRevision(uid, progress.plan, id)
+        const saved = await restoreRevision(uid, progress.plan, id)
+        update({ restored: saved.bundle.history[0]!.id })
       } finally {
         update({ busy: false })
       }

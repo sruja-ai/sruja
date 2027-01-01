@@ -21,14 +21,13 @@ export function nextDesign(edit: DesignEdit, remote: AccountPlan): PlanBundle | 
   // adding a revision or resetting progress in the account.
   if (head.current === base.current && head.target === base.target) return remote.bundle
   const next = retainRevisions({
-    current: head.current === base.current ? remote.bundle.current : edit.bundle.current,
-    target: head.target === base.target ? remote.bundle.target : edit.bundle.target,
+    current: !edit.restoreId && head.current === base.current ? remote.bundle.current : edit.bundle.current,
+    target: !edit.restoreId && head.target === base.target ? remote.bundle.target : edit.bundle.target,
     history: [head, ...remote.bundle.history],
   }, remote.bundle)
   // A status-only update can consume the space needed for a recovery copy
   // between confirmation and upload. Keep the restore queued in that case.
-  const restoring = edit.bundle.history.slice(2).some(row => row.current === head.current && row.target === head.target)
-  if (restoring && !next.revisions?.some(row => row.id === remote.bundle.history[0]!.id)) return
+  if (edit.restoreId && !next.revisions?.some(row => row.id === remote.bundle.history[0]!.id)) return
   return next
 }
 
