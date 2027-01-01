@@ -103,6 +103,7 @@ const env: Omit<Env, 'clientAddress'> = {
   // Without this the owner path never runs: every Authorization is refused.
   verifyFirebase: session?.verifyFirebase,
   RECORDS: records,
+  PLAN_DB: firestoreShareDb(firestore),
   NOTIFY,
   // Live sessions answer no socket and no `/live` path until they run: the switch alone is not enough.
   LIVE_SESSIONS: storage.enabled,

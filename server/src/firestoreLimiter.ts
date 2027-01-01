@@ -23,11 +23,11 @@ const MINUTE = 60 * 1000
 const COLLECTION = 'uploadCounts'
 
 /**
- * The keys that are an account's only bound. Feedback, review, notice and access requests have no Turnstile behind
+ * The keys that are an account's only bound. Feedback, review, notice, plan and access requests have no Turnstile behind
  * them, so when the count cannot be read they are refused rather than let through uncounted. MCP and assistant
  * calls also require a working limiter.
  */
-const ACCOUNT_ONLY_KEYS = ['feedback:', 'feedback-read:', 'review:', 'review-read:', 'reviews:', 'notices:', 'notices-read:', 'access:']
+const ACCOUNT_ONLY_KEYS = ['feedback:', 'feedback-read:', 'review:', 'review-read:', 'reviews:', 'notices:', 'notices-read:', 'access:', 'plans:']
 
 export type Limiter = { limit(options: { key: string; max?: number }): Promise<{ success: boolean }> }
 
