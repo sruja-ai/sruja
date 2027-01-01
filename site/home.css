@@ -210,6 +210,9 @@ button { font: inherit; cursor: pointer; }
 .finding--warn .finding__severity { border-color: #e6b45c; background: var(--amber-soft); color: var(--amber-ink); }
 .finding__question { margin-top: 8px; font: 700 1.02rem/1.35 var(--display); letter-spacing: -0.01em; }
 .finding__why { margin-top: 6px; font-size: 0.95rem; line-height: 1.5; color: var(--ink-soft); }
+.finding__terms { margin: 8px 0 0; font-size: 0.88rem; line-height: 1.5; color: var(--ink-soft); }
+.finding__terms dt, .finding__terms dd { display: inline; margin: 0; }
+.finding__terms dt { font-weight: 600; color: var(--ink); }
 .finding__target { display: inline-block; margin-top: 10px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--canvas); color: var(--ink-soft); font: 600 0.78rem var(--display); }
 .panel-demo__foot { padding: 0 18px 14px; }
 .panel-demo__foot .textlink { margin-top: 0; }
