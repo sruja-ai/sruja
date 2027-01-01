@@ -62,6 +62,23 @@ describe('offline diagram edits', () => {
     expect(await queuedDesigns(owner)).toEqual([first])
   })
 
+  it('keeps the scope of a selective restore through reload and rejects a mismatched drawing', async () => {
+    const first = await edit()
+    const { current, target, history } = first.bundle
+    first.bundle.revisions = [{ id: 'base', current, target }]
+    history.push({ ...history[1]!, id: 'older' })
+    const model = { ...current.model, dismissed: ['rule:diagram'] }
+    first.bundle.current = { ...current, model }
+    history[0]!.current = await draftRevision(model)
+    first.restoreId = { source: 'older', side: 'target' }
+    await expect(writeDesign(owner, first.id, undefined, first)).rejects.toThrow()
+    first.restoreId = { source: 'missing', side: 'current' }
+    await expect(writeDesign(owner, first.id, undefined, first)).rejects.toThrow()
+    first.restoreId = { source: 'older', side: 'current' }
+    expect(await writeDesign(owner, first.id, undefined, first)).toBe(true)
+    expect(await readDesign(owner, first.id)).toEqual(first)
+  })
+
   it('never clears newer edits or recreates one removed by another tab', async () => {
     const first = await edit()
     const next = { ...first, token: crypto.randomUUID() }

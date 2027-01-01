@@ -196,7 +196,7 @@ The preview reads from **Open drawing** to **After restore**. A red minus marks 
 
 Use **Download diagram** for a separate JSON copy of the selected drawing. **Cancel preview** leaves the plan unchanged.
 
-To recover one change, select a row for a block or connection. For a changed item, use **Restore from** to choose the entire item or one changed setting. Choose **Review selection**, inspect the resulting drawing and choose **Confirm restore**. Only the selected drawing changes. A restored setting carries its historical evidence. Connection interaction and call mode stay together. Use **Back to changes** to reconsider without saving.
+To recover one change, select a row for a block or connection. For a changed item, use **Restore from** to choose the entire item or one changed setting. Choose **Review selection**, inspect the resulting drawing and choose **Confirm restore**. Only the selected drawing changes. A restored setting carries its historical evidence. Connection interaction and call mode stay together. When the endpoints or block type have changed, restore the whole item to keep evidence in its original context. Use **Back to changes** to reconsider without saving.
 
 Restore an endpoint or parent group before restoring its connection or child. Remove dependent connections first when removing a block. Sruja stops a selection that would remove other work, such as a flow reference or comment. Each confirmed selection creates one revision.
 
