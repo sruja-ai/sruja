@@ -81,6 +81,7 @@ describe('automatic progress sync', () => {
   it('reconciles a lost write response without duplicating progress', async () => {
     const engine = new ProgressSync('user', plan('one'))
     const saved = plan('two', 'Built')
+    saved.bundle.history.push(plan('one').bundle.history[0]!)
     vi.mocked(syncPlan).mockRejectedValueOnce(new Error()).mockRejectedValueOnce(new StaleAccountPlan())
     vi.mocked(openPlan).mockResolvedValue(saved)
     engine.edit('queue', 'Built')
@@ -135,6 +136,15 @@ describe('recovering offline progress against the current account copy', () => {
     id: 'id', token: crypto.randomUUID(), at: 1, version: 'one', base,
     items: [{ key: 'queue', item: 'Offline label', status: 'Built' }],
   }
+
+  it('keeps a queued status separate from a restored copy of the same drawings', async () => {
+    const remote = plan('restored', 'Planned')
+    remote.bundle.history.push({ ...base, id: 'middle', target: 'other' }, base)
+    const sync = await ProgressSync.restore('owner', remote, stored)
+    await sync.save()
+    expect(sync.read().earlier).toEqual(stored.items)
+    expect(syncPlan).not.toHaveBeenCalled()
+  })
 
   it('leaves competing edits for the owner to resolve after reload', async () => {
     const remote = plan('two', 'In progress')

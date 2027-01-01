@@ -1,6 +1,16 @@
 import type { PlanSnapshot } from '../io/targetHistory.ts'
 import type { ImplementationItem } from './implementationProgress.ts'
 
+// Equal fingerprints can recur after a restore. Only uninterrupted status edits
+// can advance a queued edit's base without the owner reviewing it.
+export function continuousRevision(history: readonly PlanSnapshot[], base: PlanSnapshot): boolean {
+  for (const row of history) {
+    if (row.current !== base.current || row.target !== base.target) return false
+    if (row.id === base.id) return true
+  }
+  return false
+}
+
 export type PlanProgressConflict = { key: string; item: string; base: string; local: string; remote: string }
 export type PlanProgressMerge =
   | { kind: 'revision' }

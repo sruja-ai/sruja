@@ -1,3 +1,4 @@
+import { continuousRevision } from '../model/mergePlanProgress.ts'
 import { InvalidAccountPlan, MissingAccountPlan, openPlan, syncPlan, type AccountPlan } from './accountPlans.ts'
 import { readDesign, writeDesign, type DesignEdit } from './offlineDesigns.ts'
 import { notifyQueue, progressScope, queueKey } from './progressJournal.ts'
@@ -6,9 +7,7 @@ import { retainRevisions, type PlanBundle } from './planBundle.ts'
 
 export function designConflict(edit: DesignEdit, remote: PlanBundle) {
   const base = edit.bundle.history[1]!
-  const head = remote.history[0]!
-  return head.current !== base.current || head.target !== base.target ||
-    !remote.history.some(row => row.id === base.id && row.current === base.current && row.target === base.target)
+  return !continuousRevision(remote.history, base)
 }
 
 /** Only an explicitly saved design may replace a diagram. Keep account history and

@@ -26,6 +26,7 @@ describe('updating an account plan from the original local comparison', () => {
   })
 
   it('refuses unrelated, repeated or competing uploads', () => {
+    expect(() => advancePlan(plan(revised, original), plan(phone, entry('middle', 'other'), original))).toThrow()
     expect(() => advancePlan(plan(local), plan(original))).toThrow()
     expect(() => advancePlan(plan(original), plan(phone, original))).toThrow()
     expect(() => advancePlan(plan(local, original), plan(phone, original))).toThrow()

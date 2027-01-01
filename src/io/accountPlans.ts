@@ -1,3 +1,4 @@
+import { continuousRevision } from '../model/mergePlanProgress.ts'
 import { isRecord } from '../model/guards.ts'
 import { cachedPlans, forgetCachedPlan, refreshCachedPlan } from './offlinePlans.ts'
 import { progressScope } from './progressJournal.ts'
@@ -41,7 +42,19 @@ async function request(uid: string, id = '', method = 'GET', data?: object): Pro
   }, data ? WAIT_SEND : WAIT_READ)
   check()
   if (typeof reply === 'string') throw new Error('No reply. Check your connection and reopen account plans before retrying.')
-  const value: unknown = await reply.json().catch(() => null)
+  // Header arrival ends the fetch timeout. A stalled body must release the sync queue too.
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let value: unknown
+  try {
+    value = await Promise.race([
+      reply.json().catch(() => null),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Sync timed out. Check your connection and retry.')), WAIT_READ)
+      }),
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
   check()
   if (reply.status === 409) {
     if (isRecord(value) && value.error === 'full') throw new Error('Account plan limit reached. Remove a plan before adding another.')
@@ -49,7 +62,7 @@ async function request(uid: string, id = '', method = 'GET', data?: object): Pro
   }
   if (reply.status === 429) throw new Error('Sync paused. Wait a minute before trying again.')
   if (reply.status === 401 || reply.status === 403) throw new Error('Sign in again to access account plans.')
-  if (reply.status === 404) throw new MissingAccountPlan('This plan is unavailable. Reopen account plans.')
+  if (reply.status === 404 && id && method === 'GET' && isRecord(value) && value.error === 'none') throw new MissingAccountPlan('This plan is unavailable. Reopen account plans.')
   if (!reply.ok) throw new Error('Could not sync. Check your account plans before retrying.')
   return value
 }
@@ -73,7 +86,7 @@ export async function openPlan(uid: string, id: string): Promise<AccountPlan> {
   })
   const meta = info(result)
   if (meta.id !== id || !isRecord(result) || typeof result.text !== 'string') throw new Error(invalid)
-  const bundle = await decodePlan(result.text).catch(() => { throw new Error(invalid) })
+  const bundle = await decodePlan(result.text).catch(() => { throw new InvalidAccountPlan(invalid) })
   const plan = { info: meta, bundle }
   if (previous && previous !== meta.version) await refreshCachedPlan(scope, plan, previous).catch(() => false)
   return plan
@@ -114,7 +127,7 @@ export function advancePlan(local: PlanBundle, remote: PlanBundle): PlanBundle {
   if (common === 0) throw new Error('No newer local save. Open the account plan for the latest progress.')
   const base = local.history[common]!
   const same = (a: typeof head, b: typeof head) => a.current === b.current && a.target === b.target
-  if (head.id !== base.id && (!same(head, base) || same(head, local.history[0]!))) throw new Error(conflict)
+  if (!continuousRevision(remote.history, base) || (head.id !== base.id && same(head, local.history[0]!))) throw new Error(conflict)
   // When only the local drawings advanced, retain intervening account progress under its original revision.
   const additions = local.history.slice(0, common)
   if (head.id !== base.id && additions.some(row => same(row, head))) {

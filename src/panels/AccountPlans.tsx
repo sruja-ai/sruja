@@ -1,7 +1,7 @@
 import { useState, useEffect, useSyncExternalStore, type RefObject, type ReactNode } from 'react'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { sharingOn } from '../io/shareRequest.ts'
-import { listPlans, openPlan, removePlan, syncPlan, updatePlan, type AccountPlan, type PlanInfo } from '../io/accountPlans.ts'
+import { InvalidAccountPlan, listPlans, openPlan, removePlan, syncPlan, updatePlan, type AccountPlan, type PlanInfo } from '../io/accountPlans.ts'
 import type { PlanBundle } from '../io/planBundle.ts'
 import { OfflineAccess } from './OfflineAccess.tsx'
 import { useDesignQueue } from './useDesignQueue.ts'
@@ -63,7 +63,7 @@ function Connected({ children, guardRef }: Props) {
       await action()
       return true
     } catch (reason) {
-      update({ error: reason instanceof Error ? reason.message : 'Could not sync this plan.', unreadable: opening })
+      update({ error: reason instanceof Error ? reason.message : 'Could not sync this plan.', unreadable: reason instanceof InvalidAccountPlan ? opening : undefined })
       return false
     } finally {
       update({ busy: false })

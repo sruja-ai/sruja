@@ -4,7 +4,7 @@ import { forgetCachedPlan } from './offlinePlans.ts'
 import { readProgress, type OfflineProgress } from './offlineProgress.ts'
 import { openProgress, progressScope, ProgressJournal, queueKey } from './progressJournal.ts'
 import type { ImplementationItem } from '../model/implementationProgress.ts'
-import { mergePlanProgress } from '../model/mergePlanProgress.ts'
+import { continuousRevision, mergePlanProgress } from '../model/mergePlanProgress.ts'
 import { listPlans, openPlan, syncPlan, InvalidAccountPlan, MissingAccountPlan, StaleAccountPlan, type AccountPlan } from './accountPlans.ts'
 
 type Merge = Extract<ReturnType<typeof mergePlanProgress>, { kind: 'progress' }>
@@ -66,7 +66,7 @@ export class ProgressSync {
       return sync
     }
     const original = history.find(row => row.id === record.base.id)
-    const merged = original && original.current === record.base.current && original.target === record.base.target
+    const merged = original && continuousRevision(history, record.base)
       ? mergePlanProgress(original, record.items, history[0]!) : undefined
     if (!merged || merged.kind === 'revision') {
       sync.view = { plan, earlier: record.items, durable: true, pending: { remote: plan, merge: null } }
@@ -255,7 +255,9 @@ export class ProgressSync {
           return this.finish(remote)
         }
         this.attempted = undefined
-        const merged = mergePlanProgress(plan.bundle.history[0]!, draft, remote.bundle.history[0]!)
+        const base = plan.bundle.history[0]!
+        const merged = continuousRevision(remote.bundle.history, base)
+          ? mergePlanProgress(base, draft, remote.bundle.history[0]!) : { kind: 'revision' as const }
         if (merged.kind === 'revision' || merged.conflicts.length) {
           this.set({ ...this.view, saving: false, pending: { remote, merge: merged.kind === 'revision' ? null : merged } })
           return

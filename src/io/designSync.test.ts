@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyModel } from '../model/defaults.ts'
 import { MissingAccountPlan, openPlan, syncPlan, type AccountPlan } from './accountPlans.ts'
 import { readDesign, writeDesign, type DesignEdit } from './offlineDesigns.ts'
-import { sendDesign } from './designSync.ts'
+import { designConflict, sendDesign } from './designSync.ts'
 
 vi.mock('./accountPlans.ts', async original => ({
   ...await original<typeof import('./accountPlans.ts')>(), openPlan: vi.fn(), syncPlan: vi.fn(),
@@ -25,6 +25,11 @@ const remote: AccountPlan = {
 }
 
 describe('queued account diagrams', () => {
+  it('does not replace a restored pair with an edit from before the intervening revision', () => {
+    expect(designConflict(edit, remote.bundle)).toBe(false)
+    expect(designConflict(edit, { ...remote.bundle, history: [remote.bundle.history[0]!, head, base] })).toBe(true)
+  })
+
   beforeEach(() => {
     vi.resetAllMocks()
     user.uid = 'owner'
