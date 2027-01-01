@@ -215,7 +215,7 @@ describe('the page before the app has started', () => {
 
   it('shows the localized loading line in the static shell while the catalog loads', () => {
     const start = page.indexOf('id="startup-loading"')
-    const loading = page.slice(page.indexOf('>', start) + 1, page.indexOf('<div id="startup-failed"'))
+    const loading = page.slice(page.indexOf('>', start) + 1, page.indexOf('<p>', start))
     const message = (lang: 'en' | 'es') => {
       const other = lang === 'en' ? 'es' : 'en'
       return words(

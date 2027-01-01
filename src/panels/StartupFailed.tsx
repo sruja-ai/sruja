@@ -16,6 +16,11 @@ export function StartupFailed({ savesKeptChanging }: { savesKeptChanging: boolea
         <p className="crash__text">
           {savesKeptChanging ? t('startup.unloaded.savesChanging') : t('startup.unloaded.notArrived')}
         </p>
+        {!savesKeptChanging && (
+          <a className="crash__text" href="https://sruja.ai/system-design-review-checklist/" target="_blank" rel="noreferrer">
+            {t('startup.unloaded.checklist')}
+          </a>
+        )}
         <div className="crash__actions">
           <button type="button" className="button button--primary" onClick={() => window.location.reload()}>
             {t('startup.unloaded.reload')}

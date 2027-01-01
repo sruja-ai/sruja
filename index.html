@@ -164,10 +164,6 @@
           --shadow: 0 16px 40px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.06);
           color-scheme: dark;
         }
-
-        #startup-loading {
-          color: #c3c8d3;
-        }
       }
 
       #startup-failed[hidden] {
@@ -179,6 +175,13 @@
         text-align: center;
         color: #3b4250;
         font: 15px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        #startup-loading {
+          color: #c3c8d3;
+          background: #15181e;
+        }
       }
 
       #startup-loading[hidden] {
@@ -227,7 +230,20 @@
         overflow-wrap: anywhere;
       }
 
-      /* One button is all there is to press, so it is a finger's reach everywhere. */
+      #startup-loading p {
+        animation: show-startup-help 0s 8s backwards;
+      }
+
+      @keyframes show-startup-help {
+        from { visibility: hidden; }
+      }
+
+      #startup-loading a,
+      #startup-failed a {
+        color: inherit;
+        text-decoration: underline;
+      }
+
       #startup-failed button {
         box-sizing: border-box;
         align-self: flex-end;
@@ -300,6 +316,15 @@
       <div id="startup-loading">
         <span class="i18n-en" lang="en">Loading Sruja…</span>
         <span class="i18n-es" lang="es">Cargando Sruja…</span>
+        <p>
+          <span class="i18n-en" lang="en">Still waiting? Check your connection, then reload the page.</span>
+          <span class="i18n-es" lang="es">¿Sigues esperando? Revisa tu conexión y vuelve a cargar la página.</span>
+          <br />
+          <a href="https://sruja.ai/system-design-review-checklist/" target="_blank" rel="noreferrer">
+            <span class="i18n-en" lang="en">Design review checklist</span>
+            <span class="i18n-es" lang="es">Lista de revisión del diseño</span>
+          </a>
+        </p>
       </div>
       <div id="startup-failed" role="alert" hidden>
         <div>
@@ -311,6 +336,10 @@
             <span class="i18n-en" lang="en">Part of the app did not arrive. Check your connection, then reload. The diagrams saved in this browser are still here.</span>
             <span class="i18n-es" lang="es">Parte de la aplicación no llegó. Revisa tu conexión y vuelve a cargar. Los diagramas guardados en este navegador siguen aquí.</span>
           </p>
+          <a href="https://sruja.ai/system-design-review-checklist/" target="_blank" rel="noreferrer">
+            <span class="i18n-en" lang="en">Design review checklist</span>
+            <span class="i18n-es" lang="es">Lista de revisión del diseño</span>
+          </a>
           <button type="button">
             <span class="i18n-en" lang="en">Reload</span>
             <span class="i18n-es" lang="es">Volver a cargar</span>

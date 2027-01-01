@@ -9,6 +9,7 @@ export const esMessages: Record<MessageKey, string> = {
   'startup.unloaded.title': 'Sruja no pudo terminar de cargar',
   'startup.unloaded.notArrived': 'Parte de la aplicación no llegó. Revisa tu conexión y vuelve a cargar. Los diagramas guardados en este navegador siguen aquí.',
   'startup.unloaded.savesChanging': 'Tus diagramas se estaban guardando en otra pestaña mientras esta se abría. Espera un momento y vuelve a cargar. Los diagramas guardados en este navegador siguen aquí.',
+  'startup.unloaded.checklist': 'Lista de revisión del diseño',
   'startup.unloaded.reload': 'Volver a cargar',
   'startup.noscript.about': 'Sruja ayuda a un equipo a dibujar cómo funciona su sistema, detectar riesgos a tiempo y revisar cambios en conjunto.',
   'startup.noscript.needsJs': 'Funciona en tu navegador y necesita JavaScript. Activa JavaScript para este sitio y vuelve a cargar la página.',

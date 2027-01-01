@@ -7,6 +7,7 @@ export const enMessages = {
   'startup.unloaded.title': 'Sruja could not finish loading',
   'startup.unloaded.notArrived': 'Part of the app did not arrive. Check your connection, then reload. The diagrams saved in this browser are still here.',
   'startup.unloaded.savesChanging': 'Your diagrams were being saved in another tab while this one opened. Wait a moment, then reload. The diagrams saved in this browser are still here.',
+  'startup.unloaded.checklist': 'Design review checklist',
   'startup.unloaded.reload': 'Reload',
   'startup.noscript.about': 'Sruja helps a team draw how its system works, spot risks early and review changes together.',
   'startup.noscript.needsJs': 'It runs in your browser and needs JavaScript. Turn JavaScript on for this site, then reload the page.',
