@@ -52,7 +52,7 @@ function RevisionPreview({ revision, number, close }: { revision: Revision; numb
     {sync?.bundle && <RevisionComparison key={confirm ? 'confirm' : 'compare'} open={sync.bundle}
       saved={preview ?? revision} number={number} choose={restore && !confirm ? choose : undefined} partial={preview && picked?.side} />}
     {confirm && <p ref={warning} tabIndex={-1} className="plan-warning">
-      {picked ? <>{picked.setting !== undefined ? 'Restore the selected setting for' : picked.change === 'removed' ? 'Remove' : 'Restore'} “{picked.label}” on {picked.side === 'current' ? 'Current' : 'Target'} only? The other drawing stays unchanged.</>
+      {picked ? <>{picked.setting !== undefined ? 'Restore ' + (picked.kind === 'connection' && ['interaction', 'call'].includes(picked.setting) ? 'interaction and call' : picked.setting) + ' for' : picked.change === 'removed' ? 'Remove' : 'Restore'} “{picked.label}” on {picked.side === 'current' ? 'Current' : 'Target'} only? The other drawing stays unchanged.</>
         : <>Restore both drawings from #{number}? Current becomes “{revision.current.name}” and Target becomes “{revision.target.name}”.</>} Statuses start fresh. The previous drawings stay in history. This saves locally and syncs when online.</p>}
     {error && <p role="alert">{error}</p>}
     {!restore && !saving && <p>Resolve pending changes and open an editable account plan to restore.</p>}

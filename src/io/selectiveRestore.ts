@@ -27,6 +27,8 @@ export function changedSettings(open: Model, saved: Model, row: Pick<Selection, 
   const a = item(open, row)
   const b = item(saved, row)
   if (!a || !b || ('type' in a && 'type' in b && a.type !== b.type)) return []
+  // Evidence from one route must never appear as confirmation of a different route.
+  if ('from' in a && 'from' in b && (a.from !== b.from || a.to !== b.to)) return []
   const names = new Set([...Object.keys(a.props), ...Object.keys(b.props)])
   const changes = [...names].filter(key => Object.hasOwn(a.props, key) !== Object.hasOwn(b.props, key) ||
     !sameValue(a.props[key], b.props[key]) || !sameValue(a.evidence?.[key], b.evidence?.[key]))

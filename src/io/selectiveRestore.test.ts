@@ -45,6 +45,20 @@ describe('selective revision recovery', () => {
     expect(value.current.model.nodes[0]).toEqual(saved.current.model.nodes[0])
   })
 
+  it('keeps historical confirmations tied to the original endpoints', () => {
+    const saved = pair(drawing())
+    const open = pair(drawing())
+    const prior = saved.current.model.edges[0]!
+    prior.props.protocol = 'grpc'
+    prior.evidence = { protocol: { origin: 'inferred', confirmedBy: 'Ann' } }
+    open.current.model.edges[0]!.props.protocol = 'http'
+    open.current.model.edges[0]!.to = 'c'
+    open.current.model.nodes.push({ id: 'c', name: 'Other', type: 'service', props: {} })
+    expect(changedSettings(open.current.model, saved.current.model, edge)).toEqual([])
+    expect(() => selectiveRestore(open, saved, { ...edge, setting: 'protocol' })).toThrow(/setting/)
+    expect(selectiveRestore(open, saved, edge).current.model.edges[0]).toEqual(prior)
+  })
+
   it('couples interaction with derived call but preserves an unrelated label', () => {
     const open = pair(drawing())
     open.current.model.edges[0]!.label = 'Latest'

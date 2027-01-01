@@ -104,7 +104,7 @@ function DrawingComparison({ open, saved, number, diff, side, choose, partial }:
     </div>}
     {choose && selected && !!settings.length && <label className="revision-scope">
       Restore from #{number}
-      <select key={selected.kind + ':' + selected.id} className="text-input" defaultValue=""
+      <select name="restore-scope" key={selected.kind + ':' + selected.id} className="text-input" defaultValue=""
         onChange={event => choose({ ...selected, side, setting: settings[event.target.selectedIndex - 1] })}>
         <option value="">Entire {selected.kind}</option>
         {settings.map((key, i) => <option value={i} key={key}>Only {selected.kind === 'connection' && ['interaction', 'call'].includes(key)
