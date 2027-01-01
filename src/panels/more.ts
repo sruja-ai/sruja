@@ -31,6 +31,7 @@ export type MoreAction =
   | 'download'
   | 'save-drive'
   | 'export'
+  | 'illustrate'
   | 'help'
   | 'share'
   | 'publish'
@@ -156,6 +157,7 @@ export function moreItems(view: MoreView, t: Translate): MoreSection[] {
         ...(view.hasFileLinks ? [{ label: 'Choose links for a copy…', action: 'file-links' as const }] : []),
         // Where a place to keep files is set up: the sheet asks which folder, and links the diagram to what it made.
         ...(view.hasDriveProvider ? [{ label: 'Save to Google Drive…', action: 'save-drive' as const }] : []),
+        { label: 'Illustrate', action: 'illustrate', hint: 'Isometric diagrams and animated SVGs' },
         { label: 'Export', action: 'export', hint: 'A picture, or Mermaid text' },
       ],
     },
@@ -219,6 +221,7 @@ export function moreItems(view: MoreView, t: Translate): MoreSection[] {
 const SHEETS: Partial<Record<MoreAction, (ui: UiState) => void>> = {
   // Asks which folder, then links what it made to this diagram.
   'save-drive': (ui) => ui.setDriveSaving(true),
+  illustrate: (ui) => ui.setExporting(true, {}),
   export: (ui) => ui.setExporting(true),
   share: (ui) => ui.setSharing(true),
   publish: (ui) => ui.setPublishing(true),

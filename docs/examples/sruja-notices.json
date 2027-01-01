@@ -8,6 +8,12 @@
   ],
   "nodes": [
     {
+      "id": "owner",
+      "type": "user",
+      "name": "You",
+      "props": {}
+    },
+    {
       "id": "server",
       "type": "service",
       "name": "Share service",
@@ -21,18 +27,26 @@
     },
     {
       "id": "slack",
-      "name": "Slack",
+      "name": "Slack (planned)",
       "type": "externalSystem",
       "props": {}
     },
     {
       "id": "teams",
-      "name": "Teams",
+      "name": "Teams (planned)",
       "type": "externalSystem",
       "props": {}
     }
   ],
   "edges": [
+    {
+      "id": "add-login",
+      "label": "Add GitHub sign-in",
+      "from": "owner",
+      "to": "server",
+      "line": "straight",
+      "props": {}
+    },
     {
       "id": "send-email",
       "from": "server",
@@ -65,7 +79,7 @@
   "layout": {
     "server": {
       "x": 0,
-      "y": 152,
+      "y": 112,
       "w": 176,
       "h": 96
     },
@@ -77,17 +91,78 @@
     },
     "slack": {
       "x": 400,
-      "y": 160,
+      "y": 120,
       "w": 176,
       "h": 80
     },
     "teams": {
       "x": 400,
-      "y": 320,
+      "y": 240,
+      "w": 176,
+      "h": 80
+    },
+    "owner": {
+      "x": -344,
+      "y": 120,
       "w": 176,
       "h": 80
     }
   },
-  "flows": [],
+  "flows": [
+    {
+      "id": "review",
+      "name": "What if email hangs?",
+      "steps": [
+        {
+          "id": "review-1",
+          "scene": {
+            "purpose": "User action",
+            "heading": "You add GitHub sign-in",
+            "durationMs": 3000
+          },
+          "caption": "Sruja sends a security notice.",
+          "type": "message",
+          "edge": "add-login"
+        },
+        {
+          "id": "review-2",
+          "scene": {
+            "purpose": "Problem",
+            "heading": "Email stops responding",
+            "durationMs": 4200
+          },
+          "caption": "Sruja flags the missing timeout. How long should you wait?",
+          "type": "timeout",
+          "edge": "send-email",
+          "failedNodes": [
+            "email"
+          ]
+        },
+        {
+          "id": "review-3",
+          "scene": {
+            "purpose": "Decision",
+            "heading": "7 seconds, then stop",
+            "durationMs": 4200
+          },
+          "caption": "We found the limit in the code and added it to the diagram.",
+          "type": "message",
+          "edge": "send-email"
+        },
+        {
+          "id": "review-4",
+          "scene": {
+            "purpose": "Outcome",
+            "heading": "Sign-in still works",
+            "durationMs": 4000
+          },
+          "caption": "Sruja logs the email failure and lets you sign in.",
+          "type": "response",
+          "edge": "add-login"
+        }
+      ],
+      "brief": true
+    }
+  ],
   "dismissed": []
 }
