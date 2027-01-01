@@ -33,7 +33,10 @@ try {
       } })
     })
     await page.goto(vite.resolvedUrls.local[0] + '?example=orders')
-    await page.locator('.ovpage, .react-flow__node').first().waitFor()
+    // Phones open the system overview. Select the connection on the diagram,
+    // where the navigation bar offers Changes for the current selection.
+    if (width === 390) await button('Back to the diagram').click()
+    await page.locator('.react-flow__node').first().waitFor()
     if (width === 1440) {
       const orders = page.locator('.react-flow__node').filter({ hasText: 'Orders API' }).first()
       await orders.click()
