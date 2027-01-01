@@ -611,6 +611,12 @@
 
   /* A short canvas may have just one row above zoom. Share it with Add and Play. */
   @container (height < 300px) {
+    /* A wrapped status line can leave just 103px. Trim the frame around the zoom buttons. */
+    .app__body:has(> .inspector) .react-flow__controls {
+      margin-bottom: var(--space-4);
+      padding-block: 0;
+    }
+
     .app__body:has(> .inspector) .canvas-play {
       top: var(--space-4);
     }
