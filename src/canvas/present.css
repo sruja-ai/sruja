@@ -476,6 +476,18 @@
     translate: none;
     max-width: 32%;
   }
+
+  /* Use the compact Play button while Fit all shares the same row. */
+  @container (height < 300px) {
+    .canvas:has(> .canvas-fitall) .canvas-play {
+      width: var(--space-44);
+      justify-content: center;
+    }
+
+    .canvas:has(> .canvas-fitall) .canvas-play span {
+      display: none;
+    }
+  }
 }
 
 @media (width < 600px) and (height < 500px) and (orientation: landscape) and (any-pointer: coarse) {

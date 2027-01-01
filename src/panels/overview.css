@@ -57,6 +57,7 @@
 
 .ovpage__switch {
   display: grid;
+  min-height: var(--control-l);
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--space-4) var(--space-12);
   align-items: center;

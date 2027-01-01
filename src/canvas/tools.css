@@ -572,12 +572,30 @@
 
 @media (pointer: coarse) {
   .canvas-fitall__fit, .canvas-fitall__away {
+    flex-shrink: 0;
     min-height: var(--space-44);
     min-width: var(--space-44);
   }
   .canvas-fitall {
     width: max-content;
     bottom: calc(var(--space-32) * 2);
+  }
+  /* Leave room for the vertical zoom controls, including their padding and inset. */
+  @container (width < 560px) and (height >= 300px) {
+    .canvas-fitall {
+      left: calc(var(--control-l) + var(--space-32));
+      right: var(--space-12);
+      margin-inline: auto;
+      translate: none;
+      gap: var(--space-4);
+      padding-left: var(--space-8);
+    }
+  }
+  /* Leave a gap above the zoom row and below the focus controls on a short canvas. */
+  @container (height < 300px) {
+    .canvas-fitall {
+      bottom: calc(var(--space-44) + var(--space-32));
+    }
   }
 }
 
