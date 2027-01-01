@@ -1,0 +1,96 @@
+.revision-compare .plan-controls,
+.revision-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-12);
+}
+
+.revision-pair > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+  align-content: start;
+}
+
+.revision-pair .plan-artwork {
+  background: #fff;
+  max-height: 38vh;
+}
+
+.revision-pair span,
+.revision-changes small {
+  color: var(--ink-700);
+  font-size: var(--text-s);
+  display: block;
+}
+
+.revision-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  font-weight: var(--weight-semibold);
+}
+
+.revision-compare [data-change] {
+  padding: 3px 8px;
+  border-radius: var(--radius-s);
+}
+
+.revision-compare [data-change="added"] {
+  color: #065f46;
+  background: #d1fae5;
+}
+
+.revision-compare [data-change="removed"] {
+  color: #9f1239;
+  background: #ffe4e6;
+}
+
+.revision-compare [data-change="changed"] {
+  color: #1e40af;
+  background: #dbeafe;
+}
+
+.revision-changes {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+  max-height: 28vh;
+  overflow: auto;
+}
+
+.revision-changes button {
+  min-height: var(--space-44);
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-8);
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+
+.revision-changes button:hover,
+.revision-changes button[aria-pressed=true] {
+  background: var(--accent-soft);
+  border-color: var(--accent-strong);
+}
+
+@media (width < 720px) {
+  .revision-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .revision-pair .plan-artwork {
+    max-height: 25vh;
+  }
+
+  .revision-actions {
+    gap: var(--space-6);
+  }
+}

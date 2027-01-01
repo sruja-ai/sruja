@@ -190,7 +190,11 @@ Different changes merge automatically when both devices have the same diagram re
 
 #### Recover an earlier account drawing
 
-Open an account plan, then expand **Plan history**. Choose **Preview revision** to inspect **Current** and **Target**. Use **Download diagram** for a separate JSON copy of the selected drawing. **Cancel preview** leaves the plan unchanged.
+Open an account plan, then expand **Plan history**. Choose **Preview revision** to compare each open drawing with the result of a restore. Switch between **Current** and **Target** to inspect both sides of the plan. The numbers on the buttons count changed items and diagram-level categories.
+
+The preview reads from **Open drawing** to **After restore**. A red minus marks a removal, a green plus marks an addition and a blue delta marks a change. Select a block or connection in the list to focus both views. **Show all** returns to the full drawing. Items match by ID, so a rename or move can appear as one change. A diagram change says nothing about deployment.
+
+Use **Download diagram** for a separate JSON copy of the selected drawing. **Cancel preview** leaves the plan unchanged.
 
 Choose **Restore as new revision** and **Confirm restore** to restore both drawings. This starts a fresh set of unspecified implementation statuses and keeps earlier reports. The replaced drawings become the newest recovery point. To undo a restore, preview that point and restore it in turn. The local Library stays unchanged.
 

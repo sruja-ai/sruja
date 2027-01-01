@@ -1,6 +1,6 @@
 import { useContext, useLayoutEffect, useRef, useState } from 'react'
 import { PlanSync } from './planSync.ts'
-import { PlanDrawings } from './PlanDrawings.tsx'
+import { RevisionComparison } from './RevisionComparison.tsx'
 import type { PlanBundle } from '../io/planBundle.ts'
 import type { PlanSnapshot } from '../io/targetHistory.ts'
 import { implementationProgress } from '../model/implementationProgress.ts'
@@ -8,7 +8,8 @@ import { implementationProgress } from '../model/implementationProgress.ts'
 type Revision = NonNullable<PlanBundle['revisions']>[number]
 
 function RevisionPreview({ revision, number, close }: { revision: Revision; number: number; close: () => void }) {
-  const restore = useContext(PlanSync)?.restoreRevision
+  const sync = useContext(PlanSync)
+  const restore = sync?.restoreRevision
   const [confirm, setConfirm] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -32,7 +33,7 @@ function RevisionPreview({ revision, number, close }: { revision: Revision; numb
   }
   return <section aria-label="Revision preview" className="target-picker">
     <strong ref={title} tabIndex={-1}>Preview · Revision #{number}</strong>
-    <PlanDrawings bundle={revision} />
+    {sync?.bundle && <RevisionComparison open={sync.bundle} saved={revision} number={number} />}
     {confirm && <p ref={warning} tabIndex={-1} className="plan-warning">Restore both drawings from #{number}? Current becomes “{revision.current.name}” and Target becomes “{revision.target.name}”. Statuses start fresh. The previous drawings stay in history. This saves locally and syncs when online.</p>}
     {error && <p role="alert">{error}</p>}
     {!restore && !saving && <p>Resolve pending changes and open an editable account plan to restore.</p>}
