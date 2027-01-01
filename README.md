@@ -24,6 +24,17 @@ disappear. The other two are still worth asking.
 
 Free and open source. No installation or sign-in required.
 
+## How Sruja shares a diagram
+
+Choose **Anyone with the link** and your browser encrypts the diagram.
+The share service gets the encrypted copy. The key stays in the link.
+We used Sruja’s **Animated SVG** export to show this flow from
+[our own architecture](architecture/system.json).
+
+[![The browser encrypts the diagram, the share service stores the encrypted copy, and the browser puts the key in the sharing link.](docs/images/sruja-share.svg)](https://app.sruja.ai/?example=sruja&present=1)
+
+[Step through the flow](https://app.sruja.ai/?example=sruja&present=1) · [Explore the full architecture](https://app.sruja.ai/?example=sruja) · [Download the video (MP4, 17 seconds)](docs/images/sruja-share.mp4?raw=1)
+
 ## Getting started
 
 [Open Sruja](https://app.sruja.ai/) and pick one request your app handles.
@@ -45,8 +56,6 @@ timeout, but only your team can decide how long a request should wait.
 
 Use it on your own to sketch a design, or walk your team through a flow before you
 build it. Your diagrams stay in this browser unless you share them or save them elsewhere.
-
-[Explore Sruja’s own architecture](https://app.sruja.ai/?example=sruja) · [Play the sharing flow](https://app.sruja.ai/?example=sruja&present=1)
 
 ## Go deeper
 
