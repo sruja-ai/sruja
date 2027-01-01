@@ -8,7 +8,7 @@ import { installCatalog, resetCatalogs, translatorFor } from '../i18n/catalog.ts
 import { useLocale } from '../i18n/localeStore.ts'
 import { enMessages } from '../i18n/messages.en.ts'
 import { esMessages } from '../i18n/messages.es.ts'
-import { carryOut, moreItems as moreItemsWith, unseenCount } from './more.ts'
+import { carryOut, findTools, moreItems as moreItemsWith, unseenCount } from './more.ts'
 import type { MoreAction, MoreView } from './more.ts'
 
 const en = translatorFor('en')
@@ -19,6 +19,17 @@ const everything: MoreView = { hasLayers: true, layersShown: true, paletteOpen: 
 const items = (view: MoreView) => moreItems(view).flatMap((section) => section.items)
 
 describe('what the More sheet offers', () => {
+  it('searches tools by name or hint and respects the overview', () => {
+    expect(findTools('kubernetes', false).map(tool => tool.action)).toEqual(['compare-deployed'])
+    expect(findTools('> policy', false).map(tool => tool.action)).toEqual(['policy'])
+    expect(findTools('tidy', true)).toEqual([])
+    const all = findTools('>', false)
+    expect(all.map(tool => tool.action)).toContain('tidy')
+    expect(all.map(tool => tool.action)).not.toContain('download')
+    expect(findTools('', false)).toHaveLength(3)
+    expect(items({ ...everything, phone: true })).toContainEqual({ label: 'Find a block or tool', action: 'search' })
+  })
+
   it('holds everything that was taken off the top bar', () => {
     expect(labels(moreItems(everything))).toEqual([
       'Download',

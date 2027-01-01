@@ -88,7 +88,7 @@ export function CustomBlockList({
         <button
           type="button"
           id={SHEET_IDS.add}
-          className="button"
+          className="button button--primary"
           disabled={full}
           aria-describedby={full ? `${SHEET_IDS.add}-hint` : undefined}
           onClick={onAdd}

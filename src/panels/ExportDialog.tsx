@@ -274,7 +274,7 @@ function ExportForm() {
             </>
           )}
           <span className="dialog__spacer" />
-          <button type="button" className="button" onClick={close}>
+          <button type="button" className="button button--quiet" onClick={close}>
             Cancel
           </button>
           <button type="button" className="button button--primary" disabled={working || (isScenario && !scenarioDownload)} onClick={() => void download()}>

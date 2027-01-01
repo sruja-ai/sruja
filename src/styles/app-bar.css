@@ -182,6 +182,12 @@
 }
 
 @media (width < 600px) {
+  /* Keep review and system warnings in reach without repeating diagram size on a phone. */
+  .statusbar--labelled .statusbar__size,
+  .statusbar--labelled .statusbar__totals:not(:has(.statusbar__system)) {
+    display: none;
+  }
+
   .statusbar--labelled {
     padding-inline: var(--space-6);
     column-gap: var(--space-6);
@@ -596,7 +602,14 @@
   color: var(--high);
 }
 
-.button--danger:hover {
+.button:disabled {
+  background: var(--panel-quiet);
+  color: var(--ink-500);
+  border-color: var(--line);
+  cursor: not-allowed;
+}
+
+.button--danger:hover:not(:disabled) {
   border-color: var(--high);
   background: color-mix(in srgb, var(--high) 20%, var(--panel));
 }

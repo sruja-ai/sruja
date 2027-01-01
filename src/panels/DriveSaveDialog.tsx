@@ -55,7 +55,7 @@ export function DriveSaveDialog({ onClose }: { onClose: () => void }) {
       </label>
 
       <div className="dialog__actions">
-        <button type="button" className="button" onClick={onClose}>
+        <button type="button" className="button button--quiet" onClick={onClose}>
           Cancel
         </button>
         <span className="dialog__spacer" />

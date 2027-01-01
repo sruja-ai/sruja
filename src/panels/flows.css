@@ -70,9 +70,8 @@
 }
 
 .flows__pick.is-active {
-  border-color: var(--accent);
   background: var(--accent-soft);
-  color: var(--ink-900);
+  color: var(--accent-strong);
 }
 
 .flows__pick-name {

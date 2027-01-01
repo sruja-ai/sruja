@@ -166,12 +166,18 @@ function CompareForm() {
           ) : mode === 'deployed' ? (
             <CompareDeployed mine={mine} packs={packs} />
           ) : others.length === 0 ? (
-            <p className="dialog__text">
-              There is no other version of this design to compare with yet. Open the Library, duplicate this diagram and change the copy. Then come back here to compare the two.
-            </p>
+            <div className="dialog__form">
+              <p className="dialog__text">To compare two designs, duplicate this diagram in the Library and edit the copy.</p>
+              <button type="button" className="button button--primary" onClick={() => {
+                if (!canLeave()) return
+                const ui = useUi.getState()
+                ui.setComparing(false)
+                ui.setLibrary(true)
+              }}>Open Library</button>
+            </div>
           ) : (
             <>
-              <p className="dialog__text">Pick the design to compare against. See what is drawn differently, and which review questions the change settles, keeps and adds.</p>
+              <p className="dialog__text">Select a design to compare diagrams and review questions.</p>
               <ul className="compare__picker">
                 {others.map((diagram) => (
                   <li key={diagram.id}>

@@ -50,7 +50,7 @@ export function EmptyCanvas() {
   }
 
   // The deployment check opens here, in the same tab, and the way back is the browser's: what is drawn is kept in the browser.
-  const checkDeployment = <a className="button" href="?check=1">{t('empty.checkDeployment')}</a>
+  const checkDeployment = <a className="button" href="?check=1" title={t('empty.checkHint')} aria-describedby={chatVisible ? undefined : 'deployment-hint'}>{t('empty.checkDeployment')}</a>
 
   return (
     <div className="canvas-empty">
@@ -78,7 +78,7 @@ export function EmptyCanvas() {
             {t('empty.openExample')}
           </button>
         </div>
-        <p className="canvas-empty__hint">{t('empty.checkHint')}</p>
+        <p className="visually-hidden canvas-empty__hint" id="deployment-hint">{t('empty.checkHint')}</p>
         <details className="canvas-empty__more">
           <summary>{t('empty.moreWays')}</summary>
           <div className="canvas-empty__options">

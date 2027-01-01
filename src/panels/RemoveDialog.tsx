@@ -42,7 +42,7 @@ function RemoveSheet({ request }: { request: Request }) {
         the group.
       </p>
       <div className="dialog__actions">
-        <button type="button" className="button" onClick={close}>
+        <button type="button" className="button button--quiet" onClick={close}>
           Cancel
         </button>
         <button type="button" className="button button--danger" onClick={removeBlocks}>

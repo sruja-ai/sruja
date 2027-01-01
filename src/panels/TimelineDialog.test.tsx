@@ -86,6 +86,7 @@ describe('TimelineDialog (#281)', () => {
     expect(text).toContain('This diagram')
     expect(text).toContain('This browser keeps named versions')
     expect(text).toContain('No earlier revisions are recorded yet.')
+    expect(html).not.toContain('aria-label="Changes between revisions"')
   })
 
   it('offers one way back while the present is shown, and the return to it from an older revision', async () => {

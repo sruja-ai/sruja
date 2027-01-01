@@ -73,7 +73,7 @@ export function FlowsPanel() {
         <div className="empty-state">
           <h2 className="empty-state__title">No scenario yet</h2>
           <p className="empty-state__text">
-            A scenario walks an audience through the diagram one step at a time, with a line to read for each. Record one by clicking blocks in the order things happen.
+            Select blocks in order to record a scenario. You can add a caption to each step.
           </p>
           <button type="button" className="button button--primary" onClick={add}>
             <Circle size={14} aria-hidden="true" />

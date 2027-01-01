@@ -165,7 +165,7 @@ function ImportForm() {
                   if (file) void chooseDiagram(file, previewFirst)
                 }}
               />
-              <button type="button" className="button" onClick={() => {
+              <button type="button" className="button button--primary" onClick={() => {
                 setPreviewFirst(false)
                 diagramInput.current?.click()
               }}>
@@ -205,7 +205,7 @@ function ImportForm() {
           )}
         </div>
         {source !== 'file' && (
-          <button type="button" className="button" disabled={text.trim() === ''} onClick={() => void draw(source)}>
+          <button type="button" className="button button--primary" disabled={text.trim() === ''} onClick={() => void draw(source)}>
             {working ? 'Drawing…' : showsFirst ? 'Show types' : 'Draw it'}
           </button>
         )}

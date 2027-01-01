@@ -103,9 +103,9 @@ function SequenceForm() {
             </pre>
           </details>
           <div className="dialog__actions">
-            <button type="button" className="button" onClick={() => void copy()}>
+            <button type="button" className="button button--primary" onClick={() => void copy()}>
               {copying === 'copied' ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-              {copying === 'copied' ? 'Copied' : 'Copy'}
+              {copying === 'copied' ? 'Copied' : 'Copy Mermaid'}
             </button>
             <span className={copying === 'refused' ? 'export__note is-warning' : 'export__note'} role="status">
               {copying === 'copied' && 'The text is on the clipboard. Paste it anywhere that draws Mermaid.'}

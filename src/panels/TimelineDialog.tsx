@@ -277,7 +277,7 @@ function TimelineContent() {
         )}
         {confirmedEmpty && !history.error && (
           <p className="timeline__notice">
-            <History size={14} aria-hidden="true" /> No earlier revisions are recorded yet. Save a version before trying a change, or edit the drawing to start automatic history.
+            <History size={14} aria-hidden="true" /> No earlier revisions are recorded yet. Edits start automatic history.
           </p>
         )}
 
@@ -297,7 +297,7 @@ function TimelineContent() {
           />
 
           <div>
-            <TimelineDiffPanel
+            {(!confirmedEmpty || history.error) && <TimelineDiffPanel
               hasHistory={hasHistory}
               confirmedEmpty={confirmedEmpty}
               fromRevision={fromRevision}
@@ -310,7 +310,7 @@ function TimelineContent() {
               loadError={loadError}
               comparison={comparison}
               onSelectTarget={showTargetOnCanvas}
-            />
+            />}
             {candidate && snapshot && editable && (
               <RestoreVersion
                 key={candidate.id}

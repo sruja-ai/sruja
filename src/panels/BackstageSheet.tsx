@@ -139,7 +139,7 @@ export function BackstageSheet() {
             event.target.value = ''
           }}
         />
-        <button type="button" className="button" onClick={() => fileInput.current?.click()}>
+        <button type="button" className="button button--primary" onClick={() => fileInput.current?.click()}>
           Choose a catalog file…
         </button>
       </div>

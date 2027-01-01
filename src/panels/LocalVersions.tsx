@@ -54,7 +54,7 @@ export function NameVersion({ id, model, saved }: {
       <form className="timeline__save" onSubmit={event => { event.preventDefault(); void save() }}>
         <input ref={inputRef} name="versionName" className="text-input" aria-label="Version name" placeholder="Name this version" maxLength={80}
           value={name} disabled={busy} onChange={event => { setName(event.target.value); setNotice('') }} />
-        <button ref={submitRef} className="button" type="submit" disabled={busy || !name.trim()}>Save version</button>
+        <button ref={submitRef} className="button button--primary" type="submit" disabled={busy || !name.trim()}>Save version</button>
       </form>
       {notice && <p className="timeline__note" role="status">{notice}</p>}
     </div>

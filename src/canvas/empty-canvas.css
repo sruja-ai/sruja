@@ -86,15 +86,6 @@
   color: var(--ink-700);
 }
 
-/* What the deployment check reads, said where its entry stands. */
-.canvas-empty__hint {
-  margin: var(--space-8) auto 0;
-  max-width: 52ch;
-  font-size: var(--text-s);
-  line-height: var(--leading-body);
-  color: var(--ink-700);
-}
-
 .canvas-empty__actions {
   display: flex;
   flex-wrap: wrap;
@@ -142,8 +133,7 @@
 /* On short screens keep the starting actions above the status bar. */
 @container (height < 491px) {
   .canvas-empty__art,
-  .canvas-empty__text,
-  .canvas-empty__hint {
+  .canvas-empty__text {
     display: none;
   }
 }

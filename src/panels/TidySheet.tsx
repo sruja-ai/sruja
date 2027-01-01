@@ -72,7 +72,7 @@ function TidyForm() {
         </fieldset>
         <p className="dialog__text">Locked blocks and notes stay where they are.</p>
         <div className="dialog__actions">
-          <button type="button" className="button" disabled={working} onClick={() => useUi.getState().setTidying(false)}>
+          <button type="button" className="button button--quiet" disabled={working} onClick={() => useUi.getState().setTidying(false)}>
             Cancel
           </button>
           <button type="button" className="button button--primary" disabled={working} onClick={() => void run()}>

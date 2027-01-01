@@ -700,6 +700,11 @@ mark.map-tree__hit {
   color: var(--ink-500);
 }
 
+.search-dialog__box:focus-within {
+  border-color: var(--accent);
+  background: var(--panel);
+}
+
 .search-dialog__box input {
   flex: 1;
   min-width: 0;
@@ -726,7 +731,7 @@ mark.map-tree__hit {
   display: flex;
   align-items: center;
   gap: var(--space-8);
-  min-height: var(--space-36);
+  min-height: var(--space-44);
   padding: var(--space-4) var(--space-8);
   border: 1px solid transparent;
   border-radius: var(--radius-s);

@@ -44,10 +44,11 @@
   min-width: 0;
   max-height: calc(100dvh - var(--space-48));
   overflow-y: auto;
+  scroll-padding-block: calc(var(--space-48) + var(--space-16)) var(--space-16);
   display: flex;
   flex-direction: column;
-  gap: var(--space-14);
-  padding: var(--space-18) var(--space-20) var(--space-16);
+  gap: var(--space-16);
+  padding: var(--space-20) var(--space-24);
   border: 1px solid var(--line);
   border-radius: var(--radius-l);
   background: var(--raised);
@@ -58,6 +59,16 @@
 
 .dialog__body {
   display: contents;
+}
+
+/* Desktop cards scroll as a unit. Leave space above keyboard targets for the header. */
+.dialog__header {
+  position: sticky;
+  top: calc(-1 * var(--space-20));
+  z-index: 2;
+  margin-top: calc(-1 * var(--space-20));
+  padding-block: var(--space-16) var(--space-8);
+  background: var(--raised);
 }
 
 /* Keep dismissal outside the scroll area, including on short landscape screens. */
@@ -88,6 +99,12 @@
     min-width: 0;
   }
 
+  .dialog__header {
+    position: static;
+    margin-top: 0;
+    padding-block: 0;
+  }
+
   .dialog__header .icon-button {
     min-width: var(--space-44);
     min-height: var(--space-44);
@@ -106,7 +123,7 @@
 .dialog__title {
   margin: 0;
   font-size: var(--text-2xl);
-  font-weight: var(--weight-bold);
+  font-weight: var(--weight-semibold);
   letter-spacing: -0.01em;
 }
 
@@ -130,6 +147,27 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-12);
+}
+
+.dialog__actions > .button,
+.dialog__form > .button {
+  justify-content: center;
+  min-height: var(--control-l);
+  height: auto;
+  max-width: 100%;
+  padding-block: var(--space-8);
+  overflow-wrap: anywhere;
+}
+
+.dialog__actions > .button--quiet {
+  background: transparent;
+  color: var(--ink-700);
+  border-color: transparent;
+}
+
+.dialog__actions > .button--quiet:hover {
+  background: var(--panel-quiet);
+  color: var(--ink-900);
 }
 
 .dialog__actions {
