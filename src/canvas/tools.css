@@ -638,12 +638,6 @@
       padding: 0 var(--space-2);
     }
 
-    /* The banner replaces Add and Play. Use the space Add left free. */
-    .app__body:has(> .inspector) .canvas-banner ~ .canvas-fitall {
-      left: var(--space-16);
-      right: auto;
-    }
-
     .app__body:has(> .inspector) .canvas-fitall__fit {
       padding-inline: var(--space-6);
     }

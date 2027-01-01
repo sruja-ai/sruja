@@ -1,0 +1,109 @@
+.canvas-banner {
+  position: absolute;
+  top: var(--space-16);
+  left: 50%;
+  translate: -50% 0;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  max-width: calc(100% - var(--space-32));
+  padding: var(--space-8) var(--space-8) var(--space-8) var(--space-14);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+  box-shadow: var(--shadow-m);
+  font-size: var(--text-l);
+  color: var(--ink-700);
+}
+
+.canvas-banner strong {
+  color: var(--ink-900);
+}
+
+.canvas-banner__dot {
+  flex: none;
+  width: var(--space-8);
+  height: var(--space-8);
+  border-radius: 50%;
+  background: var(--high);
+  animation: record-blink 1.4s ease-in-out infinite;
+}
+
+@keyframes record-blink {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .canvas-banner__dot {
+    animation: none;
+  }
+}
+
+.canvas-banner .button {
+  flex: none;
+  border-radius: var(--radius-pill);
+}
+
+/* Beside a floating Review panel there may be only 280px left on the drawing.
+   The footer has the width for the name, instructions and actions together. */
+.app__foot > .canvas-banner {
+  position: static;
+  translate: none;
+  width: 100%;
+  max-width: none;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  padding: 0 var(--space-8);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  gap: var(--space-8);
+  font-size: var(--text-s);
+}
+
+.app__foot .canvas-banner__text {
+  min-width: 0;
+  flex: 1;
+  max-height: var(--space-44);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.app__foot .comparison-banner__actions {
+  flex: none;
+}
+
+/* Wrap the counts within one control's height, leaving Help and Legend in reach. */
+.app__foot:has(> .canvas-banner) .statusbar {
+  flex-wrap: nowrap;
+  padding-block: 0;
+  overflow-x: auto;
+}
+
+.app__foot:has(> .canvas-banner) :is(.statusbar__side--right, .statusbar .button) {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+.app__foot:has(> .canvas-banner) :is(.statusbar__side:first-child, .statusbar__totals) {
+  min-width: 0;
+  max-height: var(--space-44);
+  overflow: auto;
+}
+
+/* The shortest landscape canvas has room for two 46px rows. */
+@container (height < 300px) {
+  .app:has(.app__foot > .canvas-banner) .canvas .react-flow__controls {
+    margin-bottom: 0;
+    padding-block: 0;
+  }
+
+  .app:has(.app__foot > .canvas-banner) .canvas .canvas-fitall {
+    top: 0;
+    bottom: auto;
+    padding-block: 0;
+  }
+}

@@ -68,13 +68,19 @@ try {
       assert.ok(box.x + box.width <= fit.x || fit.x + fit.width <= box.x || fit.y + fit.height <= box.y || box.y + box.height <= fit.y,
         `Fit all overlaps ${selector} at ${width}×${height}`)
     }
-    if (width === 844) {
+    const recording = height === 320 || width === 844
+    if (recording) {
       await panel.getByText('Flows', { exact: true }).tap()
       await page.getByRole('button', { name: 'Record a new scenario' }).tap()
       const banner = page.locator('.canvas-banner')
       await banner.waitFor()
+      const stop = banner.getByRole('button', { name: 'Stop recording' })
+      await stop.tap({ trial: true })
+      const box = await banner.boundingBox()
       const recordingFit = await pill.boundingBox()
-      assert.ok(recordingFit.x + recordingFit.width <= (await banner.boundingBox()).x, 'Fit all covers recording instructions')
+      assert.ok(box.y >= recordingFit.y + recordingFit.height && box.y + box.height <= height, 'recording clears Fit all and stays on screen')
+      assert.ok(recordingFit.y + recordingFit.height <= (await page.locator('.react-flow__controls').boundingBox()).y,
+        'recording leaves room for zoom below Fit all')
     }
     const before = await zoom(page)
     await activate(pill.getByRole('button', { name: action, exact: true }))
@@ -83,6 +89,11 @@ try {
       await page.waitForFunction(scale => new DOMMatrix(getComputedStyle(document.querySelector('.react-flow__viewport')).transform).a < scale, before)
     } else assert.equal(await zoom(page), before, 'dismiss keeps the current zoom')
     assert.ok(await panel.isVisible(), 'the action leaves Review open')
+    if (recording) {
+      await page.locator('.canvas-banner').getByRole('button', { name: 'Stop recording' }).tap()
+      await page.locator('.canvas-banner').waitFor({ state: 'hidden' })
+      assert.ok(await panel.isVisible(), 'stopping recording leaves Review open')
+    }
     await page.close()
   }
   {
