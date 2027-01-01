@@ -95,7 +95,7 @@ JSON
 gcloud storage buckets update "gs://${BUCKET}" --project="${PROJECT_ID}" --lifecycle-file="${lifecycle}"
 rm -f "${lifecycle}"
 
-say "Firestore in Native mode, with a TTL on uploadCounts.expireAt, shares.expiresAt, versions.expiresAt, watchers.expiresAt, hooks.expiresAt, threads.expiresAt, reviews.expiresAt, teamsBindings.expiresAt, teamsBindPending.expiresAt, waiting.expiresAt and cancelledPublishes.expiresAt, and indexes on watchers.uid, reviews.waitingFor and shares.dependsOn + shares.expiresAt"
+say "Firestore in Native mode, with a TTL on uploadCounts.expireAt, shares.expiresAt, restrictedLinks.expiresAt, versions.expiresAt, watchers.expiresAt, hooks.expiresAt, threads.expiresAt, reviews.expiresAt, teamsBindings.expiresAt, teamsBindPending.expiresAt, waiting.expiresAt and cancelledPublishes.expiresAt, and indexes on watchers.uid, reviews.waitingFor and shares.dependsOn + shares.expiresAt"
 if gcloud firestore databases describe --database='(default)' --project="${PROJECT_ID}" >/dev/null 2>&1; then
   echo "already there"
 else
@@ -120,6 +120,12 @@ gcloud firestore fields ttls update expiresAt \
   --enable-ttl \
   --project="${PROJECT_ID}" \
   --async || true
+# Restricted PNGs and their grants expire together. Keep the random id reserved.
+gcloud firestore fields ttls update expiresAt \
+  --collection-group=restrictedLinks \
+  --enable-ttl \
+  --project="${PROJECT_ID}" \
+  --async || printf 'Warning: Verify restrictedLinks.expiresAt TTL before enabling restricted links.\n' >&2
 # Every kept version of a team link carries the expiry of its link — a version stops when its link stops — so the
 # history goes away with it. The versions live under the link's document, hence the collection group.
 gcloud firestore fields ttls update expiresAt \

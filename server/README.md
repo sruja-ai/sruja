@@ -12,6 +12,22 @@ Both modes use `/s/<name>`. [The request handler](src/service.ts) routes request
 [snapshot](src/routes/share.ts) or [team](src/routes/team.ts) handlers. The browser and service share
 [protocol constants](../src/io/shareProtocol.ts). Firestore also tracks upload rates.
 
+## Restricted drawing links
+
+The separate `/restricted` routes are off by default. Only enable `RESTRICTED_LINKS=true`
+after an independent access review, with Google sign-in configured and a TTL policy on
+`restrictedLinks.expiresAt` in the default Firestore database. Check the deny-all browser
+rules before enabling. Disabling the flag hides the capability and rejects reads and writes.
+Older services cannot open these links through their team or encrypted snapshot routes.
+
+The service keeps the latest PNG, owner, Workspace domain and named grants in
+`restrictedLinks`. The request including base64 must fit in 512 KiB. A viewer signs in with the
+invited Google address and the first open binds the address to the account UID. Each read
+checks access and expiry, even before TTL removes an expired document. Stopping a link
+deletes its document. A permanent `restrictedIds` marker holds only the random link ID
+and a boolean to prevent URL reuse. A `restrictedQuotas` document keyed by a hash of
+the owner UID holds the latest creation time to serialize concurrent quota checks.
+
 ## Optional hosted architecture assistant
 
 The share service offers no paid models by default. Its runtime service account needs access to the provider secrets you enable. Keep keys in Secret Manager and bind them to the Cloud Run service. Never set them as browser build variables. Use dedicated API projects, choose text models supported by [Anthropic Messages](https://platform.claude.com/docs/en/api/messages/create) or [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create), and set spend controls with each provider.
