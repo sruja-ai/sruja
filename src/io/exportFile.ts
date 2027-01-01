@@ -122,7 +122,7 @@ export async function exportSequence(
 }
 
 /** Draws the picture on a canvas at the scale asked for, and reads the pixels back as a PNG. */
-async function pngFrom(svg: string, scale: number): Promise<Blob> {
+export async function pngFrom(svg: string, scale: number): Promise<Blob> {
   const picture = new Image()
   picture.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
   await picture.decode()
