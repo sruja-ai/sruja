@@ -79,7 +79,7 @@ export function slackConnectionWords(connection: SlackConnection, owner: boolean
       : 'Slack was disconnected from this link. The owner can connect it again; copy the message instead.'
   }
   return owner
-    ? 'Connect this link to your Slack workspace to tell each reviewer privately. You pick the workspace in Slack itself; no teammate list is read, and no channel is posted to.'
+    ? 'Connect this link to your Slack workspace. Use the same email as in Sruja. Slack asks for permission to view members so Sruja can look up individual email addresses. Connecting sends no messages.'
     : 'The owner can connect Slack to this link to send private notifications. Copy the message instead.'
 }
 

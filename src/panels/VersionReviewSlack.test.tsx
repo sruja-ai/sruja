@@ -94,6 +94,34 @@ describe('VersionReviewSlack', () => {
     expect(() => panel.button('Check again')).toThrow()
   })
 
+  it('rechecks the workspace on the popup signal without trusting its contents or sending a message', async () => {
+    const close = vi.fn()
+    const channel = { onmessage: vi.fn(), close }
+    window.BroadcastChannel = vi.fn(function () { return channel }) as unknown as typeof BroadcastChannel
+    ready({ connected: false })
+    io.startSlackConnect.mockResolvedValue({ ok: true, value: { url: 'https://slack.com/oauth/v2/authorize?state=s1' } })
+    panel.draw()
+    panel.click('Connect Slack')
+    await settled()
+    panel.draw()
+    expect(window.BroadcastChannel).toHaveBeenCalledWith('sruja-slack-' + SHARE)
+    channel.onmessage({ data: { connected: true } })
+    expect(connectionState.refresh).not.toHaveBeenCalled()
+    channel.onmessage({ data: 'refresh' })
+    expect(connectionState.refresh).toHaveBeenCalledOnce()
+    expect(textOf(panel.draw())).toContain('Check again')
+    expect(textOf(panel.draw())).not.toContain('Notify in Slack')
+    ready(connected)
+    const html = textOf(panel.draw())
+    expect(html).toContain('Notify in Slack')
+    expect(html).not.toContain('Finish in the Slack window')
+    expect(html).not.toContain('Check again')
+    panel.draw()
+    expect(close).toHaveBeenCalledOnce()
+    expect(connectionState.refresh).toHaveBeenCalledOnce()
+    expect(io.notifyReviewerInSlack).not.toHaveBeenCalled()
+  })
+
   it('opens one window and starts one connect while a connect is under way, and takes no disconnect then', async () => {
     ready({ connected: false, revoked: true })
     const page = promiseGate()

@@ -51,11 +51,13 @@ If you named the wrong person, choose **Ask someone else** beside them. This wor
 
 ### Tell a reviewer in Slack
 
+If you do not see **Connect Slack**, choose **Copy review message** and paste it into a private Slack conversation or Google Chat. This works without a chat app. The recipient still needs access to the link.
+
 When [Slack notifications are enabled](../server/README.md#private-slack-notification-of-a-review), a review card offers a private Slack message beside each reviewer still to decide, under **Share version N for review**. Sruja sends no email.
 
-1. **Connect.** The owner chooses **Connect Slack** on a review card. A Slack window opens and the owner picks the workspace there. Only that workspace is connected to the link, and the owner can disconnect it at any time. No teammate list is read, and nothing is posted to a channel. Slack's install screen names three permissions: sending a message as the app, finding a person by their address, and viewing people in the workspace. The last is there only because Slack grants the address lookup with it and never without it; Sruja does not list the workspace's people.
+1. **Connect.** The owner chooses **Connect Slack** on a review card. In the Slack window, pick the workspace and use the same email as in Sruja. Return to the review card and verify the workspace name. If it has not appeared, choose **Check again**. Only that workspace is connected to the link, and the owner can disconnect it at any time. No teammate list is read, and nothing is posted to a channel. Slack's install screen names three permissions: sending a message as the app, finding a person by their address, and viewing people in the workspace. The last is there only because Slack grants the address lookup with it and never without it; Sruja does not list the workspace's people.
 2. **Notify.** The owner or a publisher chooses **Notify in Slack** beside a reviewer. Sruja asks Slack for the account with that reviewer's address in the connected workspace and sends it one private message: the version number and a link that opens exactly that version. The message carries no diagram data, note or address, and Slack's preview of the link is turned off.
-3. **Decide in Sruja.** The reviewer opens the link and decides on the version as above. Nothing is decided in Slack.
+3. **Decide in Sruja.** The reviewer opens the link, chooses **More → Version review** and approves that version or asks for changes. A later publication needs a separate decision.
 
 Slack finds the person by address alone. A display name is never matched, and nobody is given access by being told: if the reviewer cannot open the link, Sruja says so and sends nothing. The same is true for a guest or a bot in Slack, an address Slack does not hold, or a reviewer who has been replaced or has already decided. Each request checks all of this again before sending.
 

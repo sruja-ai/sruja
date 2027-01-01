@@ -1,4 +1,5 @@
 import { isRecord, isText } from '../model/guards.ts'
+import { signalSlackConnection } from './slackConnectionChange.ts'
 export { slackFinishIn } from './slackFinishAddress.ts'
 import { sharePath } from './shareProtocol.ts'
 import { askShareServiceFor, readRefusal, WAIT_ASK, WAIT_READ } from './shareRequest.ts'
@@ -80,8 +81,10 @@ export function startSlackConnect(id: string, token: string): Promise<Reply<{ ur
  * only for the owner whose connect it was: the workspace is not connected unless this account owns the link and Slack's approver holds
  * this account's address.
  */
-export function finishSlackConnect(link: string, code: string, state: string, token: string): Promise<Reply<{ workspace: string }>> {
-  return askSlack(`${sharePath(link)}/slack`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'finish', code, state }) }, readConnected, WAIT_READ)
+export async function finishSlackConnect(link: string, code: string, state: string, token: string): Promise<Reply<{ workspace: string }>> {
+  const reply = await askSlack(`${sharePath(link)}/slack`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'finish', code, state }) }, readConnected, WAIT_READ)
+  if (reply.ok) signalSlackConnection(link)
+  return reply
 }
 
 /** What the service's answer to a finished connect came to, without its words. `handoff` is what to try again once the owner is signed in. */

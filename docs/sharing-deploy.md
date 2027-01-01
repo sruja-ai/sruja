@@ -254,38 +254,58 @@ curl https://sruja-share-xxxxx-uc.a.run.app/config      # what it asks for and w
 
 ### The Slack app, for private review notifications (optional)
 
-Nothing here is needed until [private Slack notifications](../server/README.md#private-slack-notification-of-a-review)
-are wanted, and a maintainer approves the new credential. No Slack app is made by any script.
+Use this for [private messages to assigned reviewers](team-links.md#tell-a-reviewer-in-slack).
+For publish announcements in Slack or Google Chat, use **Link settings → Tell a channel**
+on a Workspace-wide link. Keep restricted diagrams limited to named readers.
 
-1. In Slack, make an app with a bot token and exactly three scopes: `chat:write`, `users:read.email`
-   and `users:read`. The last is asked for only because Slack requires it to be requested at the same time as
-   `users:read.email`; Sruja never lists a workspace's people with it. The install screen will say *View people in a
-   workspace*, so tell the owner who connects before they see it. Under *Redirect URLs* add the service's single fixed
-   callback: the service address from step 8 followed by `/slack/callback`, for example
-   `https://sruja-share-xxxxx-uc.a.run.app/slack/callback`. One registered URL covers every link because the link id
-   travels in the one-time `state`; a custom domain from step 9 needs its own entry.
-2. Put the app's client secret in Secret Manager, as the Turnstile secret was in step 6:
+**Prepare offline.** From the repository root, use the share service origin from step 8.
+The first command prints a [Slack app manifest](https://docs.slack.dev/reference/app-manifest/).
+The second tests the review flow in Chromium with a simulated Slack API. Neither creates
+an app, needs credentials or sends a Slack message.
+
+```sh
+export SLACK_CALLBACK_ORIGIN="https://sruja-share-xxxxx-uc.a.run.app"
+node scripts/slack-manifest.mjs
+node scripts/smoke-slack-notify.mjs
+```
+
+**Before installation**, verify [version review](../server/README.md#turning-reviews-on)
+with two accounts. Get an independent access review and maintainer approval for credentials
+and rollout. The service stores a bot token on each connected link in Firestore. Anyone who
+can read that record can use the token. The site switch applies to the whole build. For a
+private pilot, use a dedicated deployment or confirm who will see the controls.
+
+1. In [Slack apps](https://api.slack.com/apps), choose **Create New App → From a manifest**,
+   select the pilot workspace and paste the JSON. Check the one redirect URL ends in
+   `/slack/callback` on the intended service. The three bot scopes are `chat:write`,
+   `users:read.email` and `users:read`. Slack requires the last two together. Sruja looks
+   up the owner and selected reviewer individually. Keep the app internal to this workspace.
+2. In Secret Manager, create `slack-client-secret` with the app's client secret as its first version.
+   Grant the Cloud Run runtime account **Secret Manager Secret Accessor** on that secret only.
+   Keep the secret out of shell history, repository variables and the site build.
+3. Set `SLACK_CLIENT_ID` to the app's client ID. Confirm `APP_ORIGIN` points at the editor
+   that started the connection and `SLACK_CALLBACK_ORIGIN` matches the manifest. Update the
+   approved service using the secret version number (here, `1`).
 
    ```sh
-   echo -n 'the-slack-client-secret' | \
-     gcloud secrets versions add slack-client-secret --data-file=- --project="$PROJECT_ID"
-   gcloud secrets add-iam-policy-binding slack-client-secret \
-     --member="serviceAccount:$RUNTIME_SERVICE_ACCOUNT" --role=roles/secretmanager.secretAccessor \
-     --project="$PROJECT_ID"
+   gcloud run services update "$SERVICE" --project="$PROJECT_ID" --region="$REGION" --quiet \
+     --update-env-vars="SLACK_NOTIFY=true,SLACK_CLIENT_ID=${SLACK_CLIENT_ID},SLACK_CALLBACK_ORIGIN=${SLACK_CALLBACK_ORIGIN}" \
+     --update-secrets="SLACK_CLIENT_SECRET=slack-client-secret:1"
    ```
 
-3. After approval, set the settings on the running service, as [the service's own notes](../server/README.md#updating-an-existing-service)
-   say, with the service address as `SLACK_CALLBACK_ORIGIN`:
+4. Build the editor with `VITE_SLACK_NOTIFY=1` and `VITE_VERSION_REVIEW=1`. On the hosted site,
+   those are GitHub repository variables. The service switch controls the routes independently.
+   Recheck the service settings and secret binding after rerunning `setup.sh`, which replaces both.
+5. Use a synthetic diagram and two full workspace members with matching Sruja and Slack emails.
+   Request a review on version 1, connect as the owner, and confirm no message arrives until
+   **Notify in Slack**. Verify one private message with no preview. Publish version 2, then open
+   the message on a phone and approve version 1 in **More → Version review**. Confirm the owner
+   sees version 2 still waiting for its own review. Verify **Copy review message** still works.
 
-   ```sh
-   gcloud run services update "$SERVICE" --project "$PROJECT_ID" --region="$REGION" \
-     --update-env-vars SLACK_NOTIFY=true,SLACK_CLIENT_ID="$SLACK_CLIENT_ID",SLACK_CALLBACK_ORIGIN="https://sruja-share-xxxxx-uc.a.run.app" \
-     --update-secrets SLACK_CLIENT_SECRET=slack-client-secret:latest
-   ```
-
-4. Set the GitHub repository variable `VITE_SLACK_NOTIFY` to `1`, with `VITE_VERSION_REVIEW` set as well, and
-   start a new build of `main`. Until then the site shows no Slack controls, and the service answers
-   every `/slack` path as a path that is not there.
+**Stop the pilot.** Disconnect each link while the controls are available. Remove the app in
+Slack to revoke its grant. Disconnecting a link alone only forgets its token. Set
+`SLACK_NOTIFY=false` on the service, remove its Slack secret binding and rebuild the editor
+without `VITE_SLACK_NOTIFY`. Messages already posted remain in Slack. Review decisions stay in Sruja.
 
 ### 9. Optional: map a custom domain
 
