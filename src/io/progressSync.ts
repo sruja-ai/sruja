@@ -40,7 +40,7 @@ export class ProgressSync {
     this.view = { plan }
   }
 
-  /** Only an authenticated read may supply the drawings. Stored labels never replace server labels. */
+  /** A cached plan may be viewed offline. A fresh account read supplies the drawings before sync. */
   static async restore(uid: string, plan: AccountPlan, queued?: OfflineProgress) {
     const sync = new ProgressSync(uid, plan)
     const scope = progressScope(uid)
@@ -133,6 +133,12 @@ export class ProgressSync {
     const refresh = () => {
       if (!document.hidden && navigator.onLine) void this.refresh()
     }
+    const reconnect = () => {
+      if (this.view.draft || !document.hidden) void this.refresh()
+    }
+    const leaving = () => {
+      if (this.view.draft && this.view.durable && !this.view.pending) void requestBackgroundSync()
+    }
     const preventLoss = (event: BeforeUnloadEvent) => {
       if (this.view.draft && !this.view.durable) {
         event.preventDefault()
@@ -141,7 +147,8 @@ export class ProgressSync {
     }
     const poll = setInterval(refresh, 20_000)
     window.addEventListener('focus', refresh)
-    window.addEventListener('online', refresh)
+    window.addEventListener('online', reconnect)
+    window.addEventListener('pagehide', leaving)
     document.addEventListener('visibilitychange', refresh)
     window.addEventListener('beforeunload', preventLoss)
     return () => {
@@ -154,7 +161,8 @@ export class ProgressSync {
       clearTimeout(this.timer)
       clearInterval(poll)
       window.removeEventListener('focus', refresh)
-      window.removeEventListener('online', refresh)
+      window.removeEventListener('online', reconnect)
+      window.removeEventListener('pagehide', leaving)
       document.removeEventListener('visibilitychange', refresh)
       window.removeEventListener('beforeunload', preventLoss)
     }
@@ -208,7 +216,7 @@ export class ProgressSync {
     if (removed) {
       error = 'This account plan is unavailable. Copy any edits before leaving.'
       if (this.journal) void forgetCachedPlan(this.journal.scope, this.view.plan.info.id).catch(() => {})
-    } else if (this.view.durable && !invalid) void requestBackgroundSync()
+    }
     this.set({ ...this.view, saving: false, removed, invalid, error })
   }
 

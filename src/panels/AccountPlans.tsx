@@ -90,8 +90,8 @@ function Connected({ children, guardRef }: Props) {
   return <PlanSync.Provider value={!who ? null : { identity, busy: busy || !!progress?.saving, bundle,
     engine: active, upload, plans, browse, remove: () => run(async () => {
       if (!progress || progress.draft) throw new Error('Review unsynced edits first.')
-      await removePlan(uid, progress.plan.info)
-      update({ active: undefined, plans: undefined })
+      const warning = await removePlan(uid, progress.plan.info)
+      update({ active: undefined, plans: undefined, error: warning })
     }) }}>
     {!who ? <details className="plan-history">
       <summary>Sync across devices</summary>
@@ -118,11 +118,11 @@ function Connected({ children, guardRef }: Props) {
       {error && <p role="alert">{error}</p>}
       {unreadable && <div className="target-tools">
         {confirming ? <>
-          <p>Remove {unreadable.name} and its history from all devices? This cannot be undone.</p>
+          <p>Remove {unreadable.name} and its history from your account? Other devices may retain offline copies. This cannot be undone.</p>
           <button type="button" className="button" onClick={() => update({ confirming: false })}>Cancel</button>
           <button type="button" className="button" onClick={() => void run(async () => {
-            await removePlan(uid, unreadable)
-            update({ plans: plans?.filter(plan => plan.id !== unreadable.id) })
+            const warning = await removePlan(uid, unreadable)
+            update({ error: warning, plans: plans?.filter(plan => plan.id !== unreadable.id) })
           })}>Remove account plan</button>
         </> : <button type="button" className="button" onClick={() => update({ confirming: true })}>Delete unopened plan</button>}
       </div>}

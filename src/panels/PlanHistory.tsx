@@ -24,7 +24,7 @@ export function PlanHistory({ history, clear, busy, account }: { account?: boole
       </section>
     })}
     {confirm ? <>
-      <p>Remove this plan and its history from {account ? 'your account on all devices' : 'this browser'}? Local diagrams stay in your Library. This cannot be undone.</p>
+      <p>Remove this plan and its history from {account ? 'your account' : 'this browser'}?{account && ' Other devices may retain offline copies.'} Local diagrams stay in your Library. This cannot be undone.</p>
       <div className="target-tools">
         <button className="button" type="button" disabled={busy} onClick={() => setConfirm(false)}>Cancel</button>
         <button className="button" type="button" disabled={busy} onClick={clear}>{account ? 'Remove account plan' : 'Remove saved plan'}</button>

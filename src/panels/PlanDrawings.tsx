@@ -14,7 +14,7 @@ export function PlanDrawings({ bundle }: { bundle: PlanBundle }) {
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
   }, [model])
   return <section className="target-picker" aria-label="Plan diagrams">
-    <div className="target-tools">
+    <div className="target-tools plan-controls">
       {(['current', 'target'] as const).map(key =>
         <button key={key} type="button" className={side === key ? 'button button--primary' : 'button'}
           aria-pressed={side === key} onClick={() => { setSide(key); setZoom(1) }}>{key === 'current' ? 'Current' : 'Target'}</button>)}

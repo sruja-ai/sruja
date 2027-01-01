@@ -20,11 +20,27 @@ function plan(version: string, status = ''): AccountPlan {
 }
 
 afterEach(() => {
+  vi.unstubAllGlobals()
   vi.useRealTimers()
   vi.resetAllMocks()
 })
 
 describe('automatic progress sync', () => {
+  it('sends an open draft on reconnect even when the editor is hidden', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('window', new EventTarget())
+    vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: true }))
+    vi.stubGlobal('navigator', { onLine: true })
+    vi.mocked(syncPlan).mockResolvedValue(plan('two', 'Built'))
+    const engine = new ProgressSync('user', plan('one'))
+    const stop = engine.start()
+    engine.edit('queue', 'Built')
+    window.dispatchEvent(new Event('online'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(syncPlan).toHaveBeenCalledTimes(1)
+    stop()
+  })
+
   it('coalesces rapid edits and cancels a reverted selection', async () => {
     vi.useFakeTimers()
     const saved = plan('two', 'Planned')

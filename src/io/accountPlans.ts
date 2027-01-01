@@ -97,7 +97,12 @@ export async function syncPlan(uid: string, bundle: PlanBundle, previous?: PlanI
 export async function removePlan(uid: string, plan: PlanInfo) {
   const result = await request(uid, plan.id, 'DELETE', { version: plan.version })
   if (!isRecord(result) || result.ok !== true) throw new Error(invalid)
-  await forgetCachedPlan(progressScope(uid), plan.id)
+  try {
+    await forgetCachedPlan(progressScope(uid), plan.id)
+  } catch {
+    return 'Removed from your account. Check this device for a remaining offline copy.'
+  }
+  return undefined
 }
 
 /** A local save can advance its own branch, never replace unrelated or independently revised drawings. */

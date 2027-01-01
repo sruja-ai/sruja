@@ -141,6 +141,7 @@ try {
   await view.getByText(/Saved on this device/).waitFor()
   assert.equal(writes, 1)
   console.log('Fresh offline navigation, both drawings and progress passed')
+  await phone.waitForFunction(async () => (await (await navigator.serviceWorker.ready).sync.getTags()).includes('sruja-progress'))
   await phone.close()
   online = true
   await context.setOffline(false)
@@ -150,16 +151,23 @@ try {
     for (const reg of event.registrations) if (reg.scopeURL === origin + '/') resolve(reg.registrationId)
   }))
   await cdp.send('ServiceWorker.enable')
-  const registrationId = await registration
+  const registrationId = await Promise.race([registration, new Promise((_, reject) =>
+    setTimeout(() => reject(new Error('No offline worker registration')), 10000).unref())])
   if (writes === 1) await cdp.send('ServiceWorker.dispatchSyncEvent', { origin, registrationId, tag: 'sruja-progress', lastChance: false })
-  await observer.waitForFunction(() => true)
   for (let i = 0; i < 100 && writes === 1; i++) await new Promise(resolve => setTimeout(resolve, 100))
   assert.equal(writes, 2)
   console.log('Background update with editor closed passed')
+  await observer.setViewportSize({ width: 1366, height: 900 })
+  await context.setOffline(true)
+  online = false
   const back = await compare(observer)
   await back.locator('.account-plan').first().click()
   await back.getByText('Plan history (2)').waitFor()
   assert.equal(await back.locator('[name=change-status]').first().inputValue(), 'Built')
+  await back.getByText('View diagrams').click()
+  await back.locator('.plan-artwork img').evaluate(img => img.decode())
+  assert.ok(await back.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+  if (process.env.PLAN_SHOTS) await observer.screenshot({ path: process.env.PLAN_SHOTS + '/account-offline-desktop.png' })
   await back.getByText('Available offline', { exact: true }).click()
   await button(back, 'Remove offline copy')
   await back.getByText(/Removed this offline copy/).waitFor()
