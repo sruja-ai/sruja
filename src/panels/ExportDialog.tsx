@@ -12,6 +12,7 @@ import type { StoredDiagram } from '../io/storage.ts'
 import { resolvedTheme, systemPrefersDark } from '../state/theme.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
+import { downloadFailedWords } from './exportWords.ts'
 import { lazyPart } from './lazyPart.ts'
 
 /**
@@ -70,8 +71,8 @@ function ExportForm() {
   const [working, setWorking] = useState(false)
   // What came of the last copy: nothing yet, it worked, or the browser would not allow it.
   const [copying, setCopying] = useState<'idle' | 'copied' | 'refused'>('idle')
-  // The animated preview handed back by the controls, as a data address for the sheet's own <img>.
-  const [scenarioPreview, setScenarioPreview] = useState<string | null>(null)
+  // Undefined while loading, null when unavailable, otherwise the preview URL.
+  const [scenarioPreview, setScenarioPreview] = useState<string | null | undefined>(undefined)
   // The download of the animated file, handed back by the controls once its preview — and with it the warnings —
   // is on screen. Nothing until then, so the Download button stands closed while they are on their way.
   const [scenarioDownload, setScenarioDownload] = useState<{ download: () => Promise<void> } | null>(null)
@@ -111,7 +112,10 @@ function ExportForm() {
         await exportDiagram(model, packs, format, { look, scale, legend }, name, insides)
       }
     } catch {
-      useUi.getState().toast('error', 'The picture could not be made. An SVG or Mermaid may still work.')
+      // The sheet stays open, so another format is one press away instead of a reopened sheet.
+      useUi.getState().toast('error', downloadFailedWords(format))
+      setWorking(false)
+      return
     }
     setWorking(false)
     close()
@@ -225,13 +229,19 @@ function ExportForm() {
             {mermaid}
           </pre>
         ) : isScenario ? (
-          scenarioPreview && (
+          scenarioPreview === null ? null : scenarioPreview ? (
             <figure className="export__preview">
               <div className="export__picture">
                 <img src={scenarioPreview} alt="Preview of the scenario as it will be saved" />
               </div>
               <figcaption className="export__caption">The scenario as it will play.</figcaption>
             </figure>
+          ) : (
+            // The picture is asked for as its own fetch. Its room is kept, and says so, until the picture
+            // arrives, so the sheet neither collapses and jumps back nor shows nothing where it will be.
+            <div className="export__preview" role="status">
+              <div className="export__picture export__picture--waiting">Making the preview…</div>
+            </div>
           )
         ) : drawing ? (
           // The drawing stands on checks when nothing is painted behind it, so clear space can be told from white.
