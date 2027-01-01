@@ -89,12 +89,14 @@ afterEach(() => {
 describe('the Ask AI conversation', () => {
   it('starts with no context even when a block is selected, and says what that means', () => {
     const html = panel.draw()
-    expect(html).toContain('No context included')
+    expect(html).toContain('Exclude current diagram')
     expect(html).not.toContain('No current diagram')
-    expect(html).toContain('One block is selected. Nothing about them is sent unless you choose Selected blocks.')
+    expect(html).toContain('One block is selected. Nothing from the diagram is sent unless you choose Selected blocks or Current diagram.')
     expect(html).toContain('No diagram context included. Leave out secrets.')
     expect(html).not.toContain('Context to copy')
     expect(html).not.toContain('Context to send')
+    // The agent route stays discoverable from the panel whatever model is chosen.
+    expect(html).toContain('Connect via MCP')
   })
 
   it('sends the selected block only after it is chosen by name', () => {
@@ -113,7 +115,7 @@ describe('the Ask AI conversation', () => {
     panel.reset()
     useDiagrams.setState({ id: 'other' })
     const fresh = panel.draw()
-    expect(fresh).toContain('No context included')
+    expect(fresh).toContain('Exclude current diagram')
     expect(fresh).not.toContain('&quot;orders&quot;')
     expect(field('assistant-question').value).toBe('')
   })
@@ -148,6 +150,8 @@ describe('the Ask AI conversation', () => {
     expect(proposal).toContain('Proposed diagram · check before opening')
     expect(proposal).toContain('preview:Queue proposal')
     expect(proposal).not.toContain('no AI request')
+    // With a hosted model the agent route stays discoverable beside the copy-and-paste one.
+    expect(proposal).toContain('Connect via MCP')
     // The safe default held at the boundary: nothing but the question went to the provider.
     expect(vi.mocked(hostedAsk).mock.calls[0]?.[1]?.context).toBe('')
   })

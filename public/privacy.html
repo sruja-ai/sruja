@@ -203,9 +203,12 @@
         the key at OpenRouter. You can <a href="https://openrouter.ai/settings/keys" rel="noreferrer">revoke it there</a>.
       </p>
       <p>
-        Only when you choose Send question does the browser send your question and the chosen context — the
-        previewed block names, types and connections, or the selected blocks alone — directly to OpenRouter for
-        processing by a model provider. With no context chosen, only the question is sent. OpenRouter charges your account.
+        Only when you choose Send question or Generate proposal does the browser send your question and the
+        chosen context directly to OpenRouter for processing by a model provider. The chosen context can be the
+        selected blocks alone, the previewed block names, types and connections, one other local diagram you
+        pick, accepted decisions you choose to include, documentation and schema URLs you choose to include, and
+        the previous question and answer when you include it. With the current diagram excluded and nothing else
+        chosen, only the question is sent. The exact text is shown before sending. OpenRouter charges your account.
         Review the <a href="https://openrouter.ai/docs/guides/privacy/provider-logging" rel="noreferrer">provider policies</a>
         before sending sensitive information. The editor does not save the questions or answers in your drawing.
       </p>
@@ -240,7 +243,8 @@
         <li>
           <strong>How Google user data is used:</strong> Sruja reads and writes your chosen Drive diagram file so you can
           open and save it in the editor. For a diagram opened from Drive, sending a
-          question with OpenRouter in the Ask AI panel shares only your question and the chosen context with OpenRouter and a
+          question or draft request with OpenRouter in the Ask AI panel shares only your question and the chosen context with
+          OpenRouter and a
           model provider. The Drive file
           itself, its file ID and your Google access token stay out of the request. Sruja does not sell Google user
           data or use it for advertising or model training. Sruja's use of information received from Google APIs adheres to the

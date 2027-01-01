@@ -87,6 +87,13 @@ try {
     assert.doesNotMatch(privacyText, /cloudflare|gpt/i)
     await click('Preview a sample')
     await heading('Order receipts').waitFor()
+    // The sample comes into view where it stands, and both ways to use it stay visible (#1408).
+    await visibleAction('Continue in chat')
+    await visibleAction('Hide sample')
+    await panel.locator('.drawing-preview').evaluate(el => {
+      const pane = el.closest('.drawing-history').getBoundingClientRect()
+      if (el.getBoundingClientRect().top < pane.top - 1) throw new Error('the sample did not come into view')
+    })
     const path = panel.locator('.draft-frame')
     assert.equal(await path.evaluate(el => el.scrollHeight <= el.clientHeight + 1), true)
     await panel.locator('.drawing-history').evaluate(el => { el.scrollTop = el.scrollHeight })

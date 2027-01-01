@@ -218,7 +218,9 @@ export function Conversation({ user, visible, close }: { user: SignedIn | null; 
       }
     }
   }
-  const draft = sample ? example : previous?.intent === 'draft' && proposalOf(previous.answer)
+  // Parse once per turn, not once per keystroke: a fresh draft object for the same answer would
+  // bring the proposal back into view every time the question or the scope is edited.
+  const draft = useMemo(() => sample ? example : previous?.intent === 'draft' && proposalOf(previous.answer), [sample, previous])
   // A new proposal or the sample is the thing to look at, so it comes into view where it stands,
   // instead of waiting below the edge of the panel.
   useEffect(() => {
@@ -260,13 +262,13 @@ export function Conversation({ user, visible, close }: { user: SignedIn | null; 
         {eligible ? <>
           <label>Diagram context
             <select name="assistant-scope" value={options.scope} onChange={e => choose({ ...options, scope: e.target.value as Scope })}>
-              <option value="none">No context included</option>
+              <option value="none">Exclude current diagram</option>
               <option value="selection">Selected blocks ({selected.length})</option>
               <option value="diagram">Current diagram</option>
             </select>
           </label>
           {options.scope === 'none' && selected.length > 0 && <p>
-            {selected.length === 1 ? 'One block is' : `${selected.length} blocks are`} selected. Nothing about them is sent unless you choose Selected blocks.
+            {selected.length === 1 ? 'One block is' : `${selected.length} blocks are`} selected. Nothing from the diagram is sent unless you choose Selected blocks or Current diagram.
           </p>}
           {other.length > 0 && <label>Compare with
             <select name="assistant-related" value={options.related} onChange={e => choose({ ...options, related: e.target.value })}>
@@ -318,6 +320,7 @@ export function Conversation({ user, visible, close }: { user: SignedIn | null; 
     <footer>
       <button type="button" className="button" disabled={pending} onClick={() => setSample(!sample)}>{sample ? 'Hide sample' : 'Try sample draft'}</button>
       {turns.length > 0 && <button type="button" className="button" disabled={pending} onClick={() => reset()}>Clear chat</button>}
+      {!manual && <p>You can also work from Claude or Codex directly: <a href="?mcp=1#setup" target="_blank" rel="noreferrer">Connect via MCP</a>.</p>}
       <p>Review AI answers before acting. Up to six turns stay in this tab until you end the chat, switch diagrams or reload.</p>
     </footer>
   </div>
