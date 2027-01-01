@@ -8,8 +8,8 @@ const server = await preview({ configFile: false, base: '/editor/', preview: { h
 let browser
 try {
   browser = await chromium.launch()
-  for (const [width, height] of [[1440, 900], [390, 844]]) {
-    const phone = width === 390
+  for (const [width, height] of [[1440, 900], [390, 844], [320, 640]]) {
+    const phone = width < 600
     const page = await browser.newPage({ viewport: { width, height }, hasTouch: phone, reducedMotion: 'reduce' })
     page.setDefaultTimeout(12_000)
     const errors = []
@@ -30,6 +30,15 @@ try {
     const overview = page.getByRole('region', { name: 'Architecture overview' })
     const allChanges = overview.getByRole('button', { name: 'All changes' })
     await allChanges.waitFor()
+    assert.equal(await page.getByRole('group', { name: 'Navigation', exact: true }).count(), 0)
+    const systems = page.getByRole('button', { name: 'All systems', exact: true })
+    await systems.waitFor()
+    const tabs = page.getByRole('tablist', { name: 'Parts of the overview' })
+    assert.deepEqual(await tabs.getByRole('tab').evaluateAll(items => items.slice(0, 3).map(item => {
+      const tab = item.getBoundingClientRect()
+      const row = item.parentElement.getBoundingClientRect()
+      return tab.left >= row.left && tab.right <= row.right ? item.firstChild.textContent : 'clipped'
+    })), ['Overview', 'Review', 'Changes'])
     await checkLayout(overview, 'overview')
     await activate(allChanges)
     const changes = page.getByRole('tabpanel', { name: 'Changes' })
@@ -37,6 +46,7 @@ try {
       await changes.getByRole('heading', { name, exact: true }).waitFor()
     }
     await page.getByRole('tab', { name: 'Changes', selected: true }).waitFor()
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'overview-tab-changes')
     await checkLayout(changes, 'changes')
 
     await activate(changes.getByRole('button', { name: /^Check against code/ }))
@@ -45,6 +55,10 @@ try {
     await dialog.waitFor({ state: 'hidden' })
     await changes.waitFor()
     await activate(page.getByRole('tab', { name: 'Overview', exact: true }))
+    await allChanges.waitFor()
+    await activate(systems)
+    await page.getByRole('dialog', { name: 'All systems' }).waitFor()
+    await page.keyboard.press('Escape')
     await allChanges.waitFor()
     assert.deepEqual(errors, [])
     console.log(width, 'Overview → Changes → Check against code → Changes → Overview passed')

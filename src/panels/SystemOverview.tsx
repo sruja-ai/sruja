@@ -2,7 +2,7 @@ import { ArchitectureOverview } from './ArchitectureOverview.tsx'
 import { ChangesPanel } from './ChangesPanel.tsx'
 import type { ReactNode } from 'react'
 import { questionWords } from '../io/reviewCounts.ts'
-import { visitOverview } from '../state/overviewNavigation.ts'
+import { AllSystemsLink } from './LensSwitch.tsx'
 import { ArrowRight, ChevronDown, ChevronRight, Pencil } from 'lucide-react'
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { packRegistry } from '../packs/appRegistry.ts'
@@ -20,7 +20,7 @@ import { OverviewEditor } from './OverviewEditor.tsx'
 import { OverviewJourneys, OverviewKeyJourneys } from './OverviewJourneys.tsx'
 import { OverviewConcerns } from './OverviewConcerns.tsx'
 import { OverviewOwnership, OverviewReview } from './OverviewOps.tsx'
-import { backToDiagram, revealSelectedTab, TABS, type TabId, walkTabs } from './overviewTabs.ts'
+import { backToDiagram, openOverviewTab, revealSelectedTab, TABS, walkTabs } from './overviewTabs.ts'
 import { useHorizontalScrollCue } from './scrollCue.ts'
 import { derivedPathsOf, overviewWordsOf, recordsJourneysOf, recordedJourneysOf } from './overviewJourneys.ts'
 import type { OverviewWords } from './overviewJourneys.ts'
@@ -54,7 +54,6 @@ export function SystemOverview({ tour }: { tour?: ReactNode } = {}) {
   const tabCue = useHorizontalScrollCue<HTMLDivElement>(String(review.total))
   const tabRow = tabCue.ref
   const tab = useUi((state) => state.overviewTab)
-  const setTab = (next: TabId) => visitOverview(next)
   const [writing, setWriting] = useState(false)
   const [journeysPath, setJourneysPath] = useState<string | null>(null)
 
@@ -91,13 +90,14 @@ export function SystemOverview({ tour }: { tour?: ReactNode } = {}) {
 /** Shows the Journeys tab, with the traced path named opened as the reader lands. */
   const seeJourneys = (pathId?: string): void => {
     setJourneysPath(pathId ?? null)
-    setTab('journeys')
+    openOverviewTab('journeys')
   }
 
   if (read === null) {
     return (
       <main className="ovpage" ref={page} tabIndex={-1} aria-label="System overview">
         <div className="ovpage__scroll">
+          <AllSystemsLink />
           <p className="overview__empty">Open a diagram, and the system it belongs to is read here: who uses it, what it reaches, and every diagram beneath it.</p>
         </div>
       </main>
@@ -135,16 +135,19 @@ export function SystemOverview({ tour }: { tour?: ReactNode } = {}) {
           </div>
           {/* This button only returns to the drawing, so it is named for the return and the diagram it returns to,
               never for the edit the bar's own button starts. */}
-          <button type="button" className="ovpage__switch" aria-label={`Resume diagram ${openName}`} onClick={backToDiagram}>
-            <span>Resume diagram</span>
-            {!diagramNameRepeatsHeading && <strong>{openName}</strong>}
-            <ArrowRight size={16} aria-hidden="true" />
-          </button>
+          <div className="ovpage__destinations">
+            <AllSystemsLink />
+            <button type="button" className="ovpage__switch" aria-label={`Resume diagram ${openName}`} onClick={backToDiagram}>
+              <span>Resume diagram</span>
+              {!diagramNameRepeatsHeading && <strong>{openName}</strong>}
+              <ArrowRight size={16} aria-hidden="true" />
+            </button>
+          </div>
         </header>
 
         {tour}
         <div className={['ovpage__tabs-wrap', tabCue.left && 'is-more-left', tabCue.right && 'is-more-right'].filter(Boolean).join(' ')}>
-          <div ref={tabRow} className="ovpage__tabs" role="tablist" aria-label="Parts of the overview" onKeyDown={(event) => walkTabs(event, tab, setTab)}>
+          <div ref={tabRow} className="ovpage__tabs" role="tablist" aria-label="Parts of the overview" onKeyDown={(event) => walkTabs(event, tab)}>
             {TABS.map((one) => (
               <button
                 key={one.id}
@@ -155,7 +158,7 @@ export function SystemOverview({ tour }: { tour?: ReactNode } = {}) {
                 aria-controls={`overview-panel-${one.id}`}
                 tabIndex={tab === one.id ? 0 : -1}
                 className="ovpage__tab"
-                onClick={() => setTab(one.id)}
+                onClick={() => openOverviewTab(one.id)}
               >
                 {one.label}
                 {one.id === 'journeys' && (recorded ? words.journeys.length > 0 : traced.length > 0) && (

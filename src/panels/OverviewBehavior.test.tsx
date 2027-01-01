@@ -236,22 +236,23 @@ describe('walking the system overview page', () => {
       return preventDefault
     }
     expect(walk('ArrowRight').mock.calls).toHaveLength(1)
-    expect(useUi.getState().overviewTab).toBe('journeys')
+    expect(useUi.getState().overviewTab).toBe('review')
     walk('ArrowRight')
-    expect(useUi.getState().overviewTab).toBe('diagrams')
+    expect(useUi.getState().overviewTab).toBe('changes')
     walk('ArrowLeft')
-    expect(useUi.getState().overviewTab).toBe('journeys')
-    // The row is a ring: past the last part stands the first, and before the first stands the last.
-    useUi.setState({ overviewTab: 'changes' })
+    expect(useUi.getState().overviewTab).toBe('review')
+    walk('End')
+    expect(useUi.getState().overviewTab).toBe('ownership')
     walk('ArrowRight')
     expect(useUi.getState().overviewTab).toBe('home')
     walk('ArrowLeft')
-    expect(useUi.getState().overviewTab).toBe('changes')
-    expect(focused).toEqual(['overview-tab-journeys', 'overview-tab-diagrams', 'overview-tab-journeys', 'overview-tab-home', 'overview-tab-changes'])
-    // A key that is not a walk belongs to the page: nothing moves, and the key is not taken.
+    expect(useUi.getState().overviewTab).toBe('ownership')
+    walk('Home')
+    expect(useUi.getState().overviewTab).toBe('home')
+    expect(focused).toEqual(['review', 'changes', 'review', 'ownership', 'home', 'ownership', 'home'].map(tab => 'overview-tab-' + tab))
     expect(walk('Enter').mock.calls).toHaveLength(0)
-    expect(useUi.getState().overviewTab).toBe('changes')
-    expect(focused).toHaveLength(5)
+    expect(useUi.getState().overviewTab).toBe('home')
+    expect(focused).toHaveLength(7)
   })
 
   it('lands on a diagram of the system from its row, puts the page away, and marks that row as last viewed', async () => {

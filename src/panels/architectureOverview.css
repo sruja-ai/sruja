@@ -34,7 +34,7 @@
 }
 
 .architecture-overview p,
-.architecture-tools button span {
+.architecture-tools > button span {
   color: var(--ink-700);
   font-size: var(--text-s);
 }
@@ -57,12 +57,12 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-.architecture-tools h3,
+.architecture-tools__heading,
 .architecture-tools p {
   grid-column: 1 / -1;
 }
 
-.architecture-tools button {
+.architecture-tools > button {
   text-align: left;
   display: grid;
   align-content: start;
@@ -76,13 +76,37 @@
   color: var(--accent-strong);
 }
 
-.architecture-tools button:hover {
+.architecture-tools > button:hover {
   background: var(--accent-soft);
   border-color: var(--accent);
 }
 
-.architecture-tools button span {
+.architecture-tools > button span {
   font-weight: var(--weight-regular);
+}
+
+.architecture-tools__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.architecture-tools__heading button {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: var(--space-4);
+  background: none;
+  border: none;
+  color: var(--accent-strong);
+  font-size: var(--text-m);
+  font-weight: var(--weight-semibold);
+  min-height: var(--control-l);
+}
+
+.architecture-tools__heading button:hover {
+  text-decoration: underline;
 }
 
 @media (width < 980px) {
@@ -102,18 +126,14 @@
   }
 
   .architecture-tools {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .architecture-tools button:not(:last-of-type) span {
-    display: none;
+  .architecture-tools__heading button {
+    min-height: var(--space-44);
   }
 
-  .architecture-tools button:last-of-type {
-    grid-column: 1 / -1;
-  }
-
-  .architecture-tools button {
+  .architecture-tools > button {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -122,7 +142,7 @@
     min-height: var(--space-44);
   }
 
-  .architecture-tools button span {
+  .architecture-tools > button span {
     max-width: 48%;
     text-align: right;
   }

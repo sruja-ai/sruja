@@ -1,4 +1,5 @@
-import { resumeDiagram } from '../state/overviewNavigation.ts'
+import { visitLens } from '../state/lensNavigation.ts'
+import { resumeDiagram, visitOverview } from '../state/overviewNavigation.ts'
 
 /** Scrolls the row sideways until the selected tab is whole. The page itself never moves, as scrollIntoView could make it. */
 export function revealSelectedTab(row: HTMLElement): void {
@@ -14,21 +15,35 @@ export function backToDiagram(): void {
 }
 export const TABS = [
   { id: 'home', label: 'Overview' },
+  { id: 'review', label: 'Review' },
+  { id: 'changes', label: 'Changes' },
   { id: 'journeys', label: 'Journeys' },
   { id: 'diagrams', label: 'Diagrams' },
   { id: 'ownership', label: 'Ownership' },
-  { id: 'review', label: 'Review' },
-  { id: 'changes', label: 'Changes' },
 ] as const
 
 export type TabId = (typeof TABS)[number]['id']
 
-/** Left and right walk the tabs, the way a row of tabs is walked. */
-export function walkTabs(event: React.KeyboardEvent, at: TabId, go: (tab: TabId) => void): void {
-  if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
-  const at_ = TABS.findIndex((one) => one.id === at)
-  const next = event.key === 'ArrowRight' ? (at_ + 1) % TABS.length : (at_ + TABS.length - 1) % TABS.length
-  go(TABS[next]!.id)
-  document.getElementById(`overview-tab-${TABS[next]!.id}`)?.focus()
+/** Shortcuts replace their own panel. Keep keyboard focus on the destination tab. */
+export function openOverviewTab(tab: TabId): void {
+  if (tab === 'changes' || tab === 'review') visitLens(tab === 'changes' ? 'changes' : 'questions')
+  else visitOverview(tab)
+  globalThis.document?.getElementById(`overview-tab-${tab}`)?.focus()
+}
+
+export function walkTabs(event: React.KeyboardEvent, at: TabId): void {
+  const index = TABS.findIndex(one => one.id === at)
+  let next: number
+  switch (event.key) {
+    case 'Home': next = 0; break
+    case 'End': next = TABS.length - 1; break
+    case 'ArrowLeft': next = (index + TABS.length - 1) % TABS.length; break
+    case 'ArrowRight': next = (index + 1) % TABS.length; break
+    default: return
+  }
   event.preventDefault()
+  const tab = TABS[next]!.id
+  // Traversing the row with arrow keys should not add a history entry per key.
+  visitOverview(tab)
+  document.getElementById(`overview-tab-${tab}`)?.focus()
 }

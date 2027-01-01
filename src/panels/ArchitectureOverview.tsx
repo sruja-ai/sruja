@@ -7,7 +7,8 @@ import { counted } from '../model/notes.ts'
 import type { Model } from '../model/types.ts'
 import { keptSaved, useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
-import { visitOverview } from '../state/overviewNavigation.ts'
+import { ArrowRight } from 'lucide-react'
+import { openOverviewTab } from './overviewTabs.ts'
 import { DiagramActions } from './ChangesPanel.tsx'
 import { comparableDiagrams } from './compareChoices.ts'
 import { jumpTo } from './overviewJump.ts'
@@ -63,7 +64,12 @@ export function ArchitectureOverview({ review, members, openId, openName, model 
         <div className="architecture-links">
           <button type="button" className="button button--primary" onClick={event =>
             void jumpTo(first.diagramId, target.targetId, target.key, members, event.detail > 0)}>Review now</button>
-          <button type="button" className="button" onClick={() => visitOverview('review')}>All questions</button>
+          <button type="button" className="button" onClick={() => openOverviewTab('review')}>All questions</button>
+        </div>
+      </> : review.total ? <>
+        <h3>Open questions across this system</h3>
+        <div className="architecture-links">
+          <button type="button" className="button button--primary" onClick={() => openOverviewTab('review')}>All questions</button>
         </div>
       </> : <>
         <h3>No open questions</h3>
@@ -71,7 +77,10 @@ export function ArchitectureOverview({ review, members, openId, openName, model 
       </>}
     </div>
     <div className="architecture-tools">
-      <h3>Open diagram · {openName}</h3>
+      <div className="architecture-tools__heading">
+        <h3>Open diagram · {openName}</h3>
+        <button type="button" onClick={() => openOverviewTab('changes')}>All changes <ArrowRight size={16} aria-hidden="true" /></button>
+      </div>
       <p>{blocks} {blocks === 1 ? 'block' : 'blocks'} · {model.edges.length} {model.edges.length === 1 ? 'connection' : 'connections'} · {assumptions} {assumptions === 1 ? 'item' : 'items'} with assumptions</p>
       <DiagramActions onAssessed={() => setRefresh(value => value + 1)} maturity={maturity} target={planLabel} />
     </div>
