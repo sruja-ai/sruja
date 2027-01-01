@@ -38,7 +38,7 @@ import { ToolHint } from './ToolHint.tsx'
 import { SelectionFrame } from './SelectionFrame.tsx'
 import { LinkWordsCut } from './LinkWordsCut.tsx'
 import { ComparisonBanner } from './ComparisonBanner.tsx'
-import { RecordingBanner } from './RecordingBanner.tsx'
+import { BannerPosition } from './BannerPosition.tsx'
 import { PlayButton } from './PlayButton.tsx'
 import { CanvasAdd } from './CanvasAdd.tsx'
 import { useCanvasChangeHandlers } from './useCanvasChangeHandlers.ts'
@@ -71,6 +71,7 @@ function leaveWhole(): void {
 
 const nodeTypes = { block: BlockNode, group: GroupNode, note: NoteNode }
 const edgeTypes = { flow: FlowEdge }
+const RecordingBanner = lazyPart(() => import('./RecordingBanner.tsx').then((part) => ({ default: part.RecordingBanner })))
 const SnapGuides = lazyPart(() => import('./SnapGuides.tsx').then((part) => ({ default: part.SnapGuides })))
 const SelectionBar = lazyPart(() => import('./SelectionBar.tsx').then((part) => ({ default: part.SelectionBar })))
 const DecisionReturnSync = lazyPart(() => import('./edges/DecisionMarkerButton.tsx').then((part) => ({ default: part.DecisionReturnSync })))
@@ -336,8 +337,8 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           <DeleteDialog />
         </>
       )}
-      {recording && <RecordingBanner />}
-      {comparisonShown && <ComparisonBanner shown={comparisonShown} marks={comparison} />}
+      {recording && <BannerPosition><Suspense fallback={null}><RecordingBanner /></Suspense></BannerPosition>}
+      {comparisonShown && comparison && <BannerPosition><ComparisonBanner shown={comparisonShown} marks={comparison} /></BannerPosition>}
       {/* The key to the marks a previewed proposal leaves on the canvas, at its foot. */}
       {proposalLegend}
       {/* The questions of a badge are listed beside it, over everything on the canvas. A talk shows the diagram and nothing else. */}

@@ -201,49 +201,6 @@
   cursor: crosshair;
 }
 
-.canvas-banner {
-  position: absolute;
-  top: var(--space-16);
-  left: 50%;
-  translate: -50% 0;
-  z-index: 8;
-  display: flex;
-  align-items: center;
-  gap: var(--space-12);
-  max-width: calc(100% - var(--space-32));
-  padding: var(--space-8) var(--space-8) var(--space-8) var(--space-14);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-  background: var(--panel);
-  box-shadow: var(--shadow-m);
-  font-size: var(--text-l);
-  color: var(--ink-700);
-}
-
-.canvas-banner strong {
-  color: var(--ink-900);
-}
-
-.canvas-banner__dot {
-  flex: none;
-  width: var(--space-8);
-  height: var(--space-8);
-  border-radius: 50%;
-  background: var(--high);
-  animation: record-blink 1.4s ease-in-out infinite;
-}
-
-@keyframes record-blink {
-  50% {
-    opacity: 0.3;
-  }
-}
-
-.canvas-banner .button {
-  flex: none;
-  border-radius: var(--radius-pill);
-}
-
 /* ---------- The way into a presentation: one button whenever a scenario can be played ---------- */
 
 .canvas-play {
@@ -317,10 +274,6 @@
   }
 
   .link__clock-fill {
-    animation: none;
-  }
-
-  .canvas-banner__dot {
     animation: none;
   }
 

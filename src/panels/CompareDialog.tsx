@@ -1,5 +1,6 @@
 import { Suspense, useMemo, useState } from 'react'
 import { loadSaved, pageStorage } from '../io/storage.ts'
+import '../canvas/banner.css'
 import '../canvas/comparison.css'
 import { compareWith, markedBlocks } from '../canvas/comparisonMarks.ts'
 import type { DiagramSummary } from '../io/storage.ts'

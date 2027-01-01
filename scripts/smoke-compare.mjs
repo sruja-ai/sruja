@@ -51,6 +51,38 @@ export async function checkCompare(browser, url) {
   await alone.getByText(/duplicate this diagram and change the copy/).waitFor()
   assert.equal(await alone.locator('.compare__choice').count(), 0, 'the inside of a block is offered as another design')
   await first.close()
+  // Compare a large drawing with Review floating over its right side.
+  for (const [width, height] of [[600, 320], [844, 390]]) {
+    const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, reducedMotion: 'reduce' })
+    try {
+      await page.addInitScript(value => localStorage.setItem('sruja', value), prepared.saved)
+      await page.goto(url + '?example=payments-platform&d=pay-top')
+      const fit = page.locator('.canvas-fitall')
+      await fit.waitFor()
+      const tap = name => page.getByRole('button', { name, exact: true }).tap()
+      await tap('Review panel')
+      await tap('More')
+      await tap(/^Compare designs/)
+      await tap(PROPOSAL)
+      await tap('Show on the diagram')
+      const banner = page.getByRole('group', { name: 'Comparison with ' + PROPOSAL })
+      await banner.waitFor()
+      const title = await banner.locator('strong').boundingBox()
+      const panel = await page.locator('.inspector').boundingBox()
+      assert.ok(title.y >= panel.y + panel.height && title.y + title.height <= height, 'the comparison name clears Review')
+      if (width === 600) {
+        const pill = await fit.boundingBox()
+        assert.ok(pill && pill.y + pill.height <= title.y, 'Fit all leaves the comparison heading visible')
+      }
+      await banner.getByRole('button', { name: 'Back to comparison' }).tap()
+      await page.getByRole('dialog', { name: 'Compare designs' }).waitFor()
+      await page.keyboard.press('Escape')
+      await banner.getByRole('button', { name: 'Stop', exact: true }).tap()
+      await banner.waitFor({ state: 'hidden' })
+    } finally {
+      await page.close()
+    }
+  }
   for (const [width, height] of [[1440, 900], [390, 844]]) {
     const at = `${width}px`
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: width === 390, reducedMotion: 'reduce' })

@@ -1,3 +1,4 @@
+import './banner.css'
 import { useDiagram } from '../state/store.ts'
 import { diagramsKept, useDiagrams } from '../state/diagrams.ts'
 import { openFlowOf, recordBackUp, stopRecording } from '../state/playback.ts'
@@ -14,7 +15,7 @@ export function RecordingBanner() {
   return (
     <div className="canvas-banner" role="status">
       <span className="canvas-banner__dot" aria-hidden="true" />
-      <span>
+      <span className="canvas-banner__text">
         Recording <strong>{away ? (homeFlow?.name ?? recordingContext.homeName) : liveFlow?.name}</strong>
         {away ? <> inside <strong>{diagramName}</strong></> : null}. Click blocks in the order things happen. Hold Shift for a step that happens at the same time as the last.
       </span>

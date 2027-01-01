@@ -21,7 +21,7 @@ export function ComparisonBanner({ shown, marks }: { shown: ShownComparison; mar
   const { onlyHere, changed, onlyThere } = marks.counts
   return (
     <div className="canvas-banner comparison-banner" role="group" aria-label={`Comparison with ${shown.otherName}`} tabIndex={-1} ref={banner}>
-      <span className="comparison-banner__text">
+      <span className="canvas-banner__text comparison-banner__text">
         Compared with <strong>{shown.otherName}</strong>
         {onlyHere > 0 && <span className="comparison-key is-only-here">{onlyHere} only here</span>}
         {changed > 0 && <span className="comparison-key is-changed">{changed} set differently</span>}
