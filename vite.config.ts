@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 import { build, type Plugin } from 'vite'
@@ -75,11 +76,43 @@ const player: Plugin = {
   },
 }
 
+// Isolate the service worker and its account-sync dependencies from editor startup.
+// Only generated editor assets are listed. The player, public directory and APIs stay out.
+const offlineShell: Plugin = {
+  name: 'sruja-offline-shell',
+  apply: 'build',
+  async writeBundle({ dir }, bundle) {
+    if (!dir) return
+    const files = Object.keys(bundle).filter(path => path === 'index.html' ||
+      /^assets\/[^/]+\.(js|css|woff2?|png|webp|svg|wasm)$/.test(path)).sort().map(path => {
+      const file = bundle[path]!
+      const digest = createHash('sha256').update(file.type === 'chunk' ? file.code : file.source).digest('base64')
+      return [path, 'sha256-' + digest]
+    })
+    if (!files.some(([path]) => path === 'index.html')) this.error('Missing editor HTML in offline manifest.')
+    const manifest = JSON.stringify(files)
+    await build({
+      configFile: false, base: './', publicDir: false,
+      define: {
+        __SHELL_FILES__: manifest,
+        __SHELL_VERSION__: JSON.stringify(createHash('sha256').update(manifest).digest('hex')),
+      },
+      build: {
+        outDir: dir, emptyOutDir: false, modulePreload: false,
+        rolldownOptions: {
+          input: 'src/offline/shell.ts',
+          output: { format: 'iife', codeSplitting: false, entryFileNames: 'offline-sw.js' },
+        },
+      },
+    })
+  },
+}
+
 export default defineConfig({
   // The page finds its files by a path relative to itself, so one build is served from sruja.ai, from the
   // repository's own address, and from any folder it is put in.
   base: './',
-  plugins: [startupModules, player, react(), reloadWhenStateChanges()],
+  plugins: [startupModules, player, offlineShell, react(), reloadWhenStateChanges()],
   build: {
     rolldownOptions: {
       output: {
