@@ -8,9 +8,19 @@ import { preview } from 'vite'
 
 const { maxEditorGzipBytes } = JSON.parse(readFileSync(new URL('./bundle-budget.json', import.meta.url)))
 const outDir = process.argv[2] ?? 'dist'
-// No request alone would also pass if the directory were folded into the entry or shared chunk.
-const directoryChunks = readdirSync(join(outDir, 'assets')).filter(name => /^WorkspaceDirectory-.+\.js$/.test(name))
-assert.equal(directoryChunks.length, 1, 'Expected a separate WorkspaceDirectory JS chunk')
+// Also check the files exist, so folding one into the entry cannot silently bypass the request check.
+const assets = readdirSync(join(outDir, 'assets'))
+function deferredAsset(name, extension) {
+  const files = assets.filter(file => file.startsWith(name + '-') && file.endsWith('.' + extension))
+  assert.equal(files.length, 1, 'Expected a separate ' + name + ' ' + extension + ' file')
+  return files[0]
+}
+const deferred = [
+  deferredAsset('WorkspaceDirectory', 'js'),
+  deferredAsset('packs', 'js'),
+  deferredAsset('SystemOverview', 'js'),
+  deferredAsset('SystemOverview', 'css'),
+]
 const server = await preview({
   build: { outDir },
   preview: { host: '127.0.0.1', port: 0 },
@@ -44,7 +54,9 @@ try {
     for (const name of ['CustomBlocksSheet', 'ExportDialog', 'ImportSheet']) {
       assert(requests.some(request => request.url().includes('/' + name + '-')), 'Missing idle preload for ' + name)
     }
-    assert(!requests.some(request => new URL(request.url()).pathname.endsWith('/' + directoryChunks[0])), 'Workspace directory loaded before opening the Library')
+    for (const file of deferred) {
+      assert(!requests.some(request => new URL(request.url()).pathname.endsWith('/' + file)), file + ' loaded on a blank canvas')
+    }
     console.log('Cold editor JS + CSS through idle:', total, '/', maxEditorGzipBytes, 'gzip bytes')
     assert(total <= maxEditorGzipBytes, 'Editor exceeds its gzip budget by ' + (total - maxEditorGzipBytes) + ' bytes')
   } finally {

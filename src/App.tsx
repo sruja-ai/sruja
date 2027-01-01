@@ -58,6 +58,7 @@ import { observeOpenDiagram } from './state/reviewStats.ts'
 // that opens an example from a link, then merges without a conflict.
 import { usePhoneWindow } from './state/layout.ts'
 import { prefsOf } from './state/prefs.ts'
+import { syncInspector } from './state/syncInspector.ts'
 import { startupPrefs } from './state/startupPrefs.ts'
 import { useDiagram } from './state/store.ts'
 import { resolvedTheme, systemPrefersDark } from './state/theme.ts'
@@ -76,7 +77,7 @@ import './panels/decision-binding.css'
 import './panels/flows.css'
 import './panels/sheets.css'
 import './panels/map.css'
-import './panels/overview.css'
+import './panels/overview-shell.css'
 import './panels/responsibilities.css'
 
 // Read once, so React's development double-invocation of effects cannot restore twice.
@@ -186,6 +187,8 @@ export function App({ draft }: { draft?: EditorDraft } = {}) {
       setTalkOfLink(followed.talk)
       if (followed.slack) setSlackFinish(followed.slack)
       if (followed.teams) setTeamsFinish(followed.teams)
+      // Mount only the panels that will stay open. Diagram settings fetch all optional packs on mount.
+      syncInspector(noRoomForPanels(), Boolean(draft?.deploymentResult))
       setReady(true)
     }
     start().catch((error: unknown) => {
@@ -215,14 +218,7 @@ export function App({ draft }: { draft?: EditorDraft } = {}) {
   const picked = useUi(state => state.selected.nodes.length + state.selected.edges.length > 0) && !noRoom
   const blank = model.nodes.length === 0 && !model.challenge
   useEffect(() => {
-    // Opening properties by touch clears the saved preference. Only a layout or content
-    // transition should apply the default again, or it closes the panel just opened.
-    const ui = useUi.getState()
-    if (deploymentResult && ui.tab === 'review' && ui.panelOpen) return
-    const inspecting = noRoom && ui.selected.nodes.length + ui.selected.edges.length > 0
-    if (ready && !ui.panelsChosen.panel && !inspecting && !ui.previewLock) { // Selecting a preview row highlights it in place. A proposed element has no editable properties.
-      useUi.setState({ panelOpen: !blank && !noRoom && (ui.reviewMarks || picked || Boolean(model.challenge)) })
-    }
+    if (ready) syncInspector(noRoom, Boolean(deploymentResult))
   }, [blank, noRoom, ready, model.challenge, picked, deploymentResult])
 
   useTheme(theme)
