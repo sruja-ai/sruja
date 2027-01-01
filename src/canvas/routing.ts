@@ -178,14 +178,32 @@ export function routeLinks(shapes: readonly Shape[], links: readonly Link[]): Ma
       // only where they already fit can their box step over a block it would stand on, since folding
       // keeps the words on their line where the room is tight.
       at = placeBox({ w: words + withBadge, h: WORDS.height + extraHeight }, route, blocks, placed, others, !(stretch > 0 && words + withBadge > stretch + WORDS.padding), badges)
+      const sized = (lines: readonly string[]): Size => ({
+        w: Math.max(assumptionWidth, Math.max(...lines.map(line => textWidth(line, WORDS.size))) + WORDS.padding) + withBadge,
+        h: lines.length * WORDS.height + extraHeight,
+      })
+      // A steep segment may have no clear place for a single long line.
+      // Try narrower boxes near the segment before accepting an overlap.
+      // The SVG title keeps the complete text if three lines are insufficient.
+      if (link.label && stretch === 0 && !at.clear) {
+        for (const em of [18, 12, 8, 5]) {
+          const width = em * WORDS.size
+          if (width >= words - WORDS.padding) continue
+          const folded = wrapWholeWords(link.label, WORDS.size, width, WORDS.mostLines)
+          const candidate = placeBox(sized(folded.lines), route, blocks, placed, others, false, badges)
+          if (!candidate.clear) continue
+          at = candidate
+          set = folded.lines
+          whole = folded.whole
+          break
+        }
+      }
       if (link.label && stretch > 0 && !at.clear && words + withBadge > stretch + WORDS.padding) {
         const fold = (room: number) => wrapWholeWords(link.label, WORDS.size, room, WORDS.mostLines)
         // As wide as leaves them as far from the blocks as words are kept where there is the room; and, where a word is then
         // too wide for its line, as near as the blocks themselves.
         const far = fold(stretch - 2 * (WORDS.fromBlock + WORDS.padding / 2) - withBadge)
         const near = far.whole ? far : fold(stretch - withBadge)
-        // The box that lines take up with the badge after them.
-        const sized = (lines: readonly string[]): Size => ({ w: Math.max(assumptionWidth, Math.max(...lines.map((line) => textWidth(line, WORDS.size))) + WORDS.padding) + withBadge, h: lines.length * WORDS.height + extraHeight })
         if (near.whole) {
           at = placeBox(sized(near.lines), route, blocks, placed, others, false, badges)
           set = near.lines

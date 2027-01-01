@@ -95,10 +95,12 @@ failure behavior before deciding whether to keep two instances ready.
 
 ### Visual friction to retest
 
-Open the Sruja example at 1440 × 900, let the canvas settle at 65% and inspect the gap
-between Command line and Web app. The Coding agent → Share service label measured 378 CSS
-pixels wide and crossed both blocks and Local link. Uploads also overlapped Ask, draft or
-revise. The [router](../../src/canvas/routing.ts) skips wrapping on steep lines and the
-[placement fallback](../../src/canvas/routeHelpers.ts) can reuse an occupied midpoint.
-At 44% the canvas hides labels. Check whether engineers can trace these connections
-and whether they mistake the default instance count for an observed value.
+At the rehearsal build, the Coding agent → Share service label measured 378 CSS
+pixels wide at 65% zoom and crossed Command line, Web app and Local link. Uploads also
+overlapped Ask, draft or revise. The [router](../../src/canvas/routing.ts) now tries
+narrower lines when a steep connection has no clear space. A desktop recheck at
+1440 × 900 found both labels clear of the blocks and each other. A long label may end
+with an ellipsis. Hover over it for the full text or inspect the connection's properties.
+
+Check whether engineers can trace these connections at normal zoom and whether they
+mistake the default instance count for an observed value.
