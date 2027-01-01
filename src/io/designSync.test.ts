@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyModel } from '../model/defaults.ts'
 import { MissingAccountPlan, openPlan, syncPlan, type AccountPlan } from './accountPlans.ts'
 import { readDesign, writeDesign, type DesignEdit } from './offlineDesigns.ts'
-import { designAcknowledged, designConflict, drainedUndo, sendDesign } from './designSync.ts'
+import { designAcknowledged, designConflict, drainedDesign, sendDesign } from './designSync.ts'
 
 vi.mock('./accountPlans.ts', async original => ({
   ...await original<typeof import('./accountPlans.ts')>(), openPlan: vi.fn(), syncPlan: vi.fn(),
@@ -42,11 +42,11 @@ describe('queued account diagrams', () => {
   it('recognizes a drained undo only after checking storage, identity and uninterrupted history', async () => {
     const undo = { ...edit, bundle: { ...edit.bundle, history: [{ ...base, id: 'undo' }, base] } }
     vi.mocked(readDesign).mockResolvedValueOnce(undo).mockResolvedValue(undefined)
-    expect(await drainedUndo('owner', undo, remote)).toBe(false)
-    expect(await drainedUndo('owner', undo, remote)).toBe(true)
-    expect(await drainedUndo('another', undo, remote)).toBe(false)
-    expect(await drainedUndo('owner', edit, remote)).toBe(false)
-    expect(await drainedUndo('owner', undo, { ...remote, bundle: { ...remote.bundle, history: [head, base] } })).toBe(false)
+    expect(await drainedDesign('owner', undo, remote)).toBe(false)
+    expect(await drainedDesign('owner', undo, remote)).toBe(true)
+    expect(await drainedDesign('another', undo, remote)).toBe(false)
+    expect(await drainedDesign('owner', edit, remote)).toBe(false)
+    expect(await drainedDesign('owner', undo, { ...remote, bundle: { ...remote.bundle, history: [head, base] } })).toBe(false)
   })
 
   beforeEach(() => {
