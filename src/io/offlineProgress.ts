@@ -43,7 +43,7 @@ function checkScope(scope: string) {
   if (typeof scope !== 'string' || !scope.trim()) throw new Error('Missing account scope')
 }
 
-export async function queuedProgress(scope: string): Promise<OfflineProgress[]> {
+export async function queuedProgress(scope: string, unreadable?: () => void): Promise<OfflineProgress[]> {
   checkScope(scope)
   return localHistoryTransaction<OfflineProgress[]>('readonly', (store, result) => {
     const rows: OfflineProgress[] = []
@@ -53,9 +53,9 @@ export async function queuedProgress(scope: string): Promise<OfflineProgress[]> 
       if (!cursor) return result(rows)
       const { key, value } = cursor
       if (!Array.isArray(key) || key.length !== 3 || !validOfflineProgress(value) || value.id !== key[2]) {
-        return store.transaction.abort()
-      }
-      rows.push(value)
+        // One unreadable plan must never prevent recovery of unrelated edits.
+        unreadable?.()
+      } else rows.push(value)
       cursor.continue()
     }
   })

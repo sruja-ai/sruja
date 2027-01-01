@@ -43,11 +43,22 @@ export class ProgressSync {
     const sync = new ProgressSync(uid, plan)
     const scope = progressScope(uid)
     const id = plan.info.id
-    const record = queued ?? await readProgress(scope, id)
+    let record = queued
+    if (!record) {
+      try {
+        record = await readProgress(scope, id)
+      } catch {
+        // The plan can still be read. Do not overwrite an unreadable local queue.
+        sync.view = { plan, storageError: true, invalid: true }
+        return sync
+      }
+    }
     sync.journal = new ProgressJournal(scope, id, record)
     if (!record) return sync
     const history = plan.bundle.history
-    if (record.attempted && history.some(row => row.id === record.attempted)) {
+    const before = new Map(record.base.items.map(item => [item.key, item.status]))
+    if (record.items.every(item => item.status === before.get(item.key)) ||
+      (record.attempted && history.some(row => row.id === record.attempted))) {
       await sync.finish(plan)
       return sync
     }
@@ -77,6 +88,17 @@ export class ProgressSync {
         this.set({ ...this.view, durable: ok, storageError: !ok })
       }
     })
+  }
+
+  private async revert(plan: AccountPlan, draft: ImplementationItem[]) {
+    this.set({ plan, draft, saving: true })
+    // Replace a previous queued edit before deletion. Even if cleanup fails, a replay is now a no-op.
+    this.keep(plan, draft)
+    if (!await this.checkpoint) {
+      this.set({ plan, draft, storageError: true, error: 'Could not store the reversal.' })
+      return
+    }
+    await this.finish(plan)
   }
 
   private async finish(plan: AccountPlan) {
@@ -122,6 +144,9 @@ export class ProgressSync {
     return () => {
       this.closed = true
       openProgress.delete(key)
+      if (this.view.draft && !this.view.invalid && !this.view.pending && !this.view.removed) {
+        window.dispatchEvent(new Event('sruja-resume-progress'))
+      }
       clearTimeout(this.timer)
       clearInterval(poll)
       window.removeEventListener('focus', refresh)
@@ -133,15 +158,14 @@ export class ProgressSync {
 
   edit = (key: string, status: string) => {
     const { plan, draft, saving, pending, removed } = this.view
-    if (saving || pending || removed || this.closed || (draft && this.view.error && !this.view.offline)) return
+    if (saving || pending || removed || this.view.invalid || this.closed || (draft && this.view.error && !this.view.offline)) return
     const base = plan.bundle.history[0]!.items
     const items = (draft ?? base).map(item => item.key === key ? { ...item, status } : item)
     clearTimeout(this.timer)
     this.attempted = undefined
     if (items.every((item, i) => item.status === base[i]!.status)) {
       if (!this.journal) return this.set({ plan })
-      this.set({ plan, saving: true })
-      void this.finish(plan)
+      void this.revert(plan, items)
       return
     }
     this.set({ plan, draft: items })
@@ -185,6 +209,9 @@ export class ProgressSync {
     const { plan, draft, pending, saving, removed } = this.view
     if (!draft || saving || pending || removed || this.closed || this.view.invalid) return
     clearTimeout(this.timer)
+    if (this.journal && draft.every((item, i) => item.status === plan.bundle.history[0]!.items[i]?.status)) {
+      return this.revert(plan, draft)
+    }
     if (this.journal && navigator.onLine === false) {
       if (this.checkpoint) await this.checkpoint
       if (this.view.draft === draft) this.set({ ...this.view, offline: !this.view.error || this.view.offline, error: this.view.durable

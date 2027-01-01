@@ -140,11 +140,12 @@ export function TargetPlan({ pair, onSaved, current, target, currentName, target
         }, selected)}>{selected ? 'Update account plan' : 'Create account plan'}</button>
       </details>}
       {engine && live?.pending && <ResolveProgress key={live.pending.remote.info.version} sync={engine} />}
+      {live?.earlier && <button type="button" className="button" onClick={() => void copy()}>Copy earlier edits</button>}
       {live?.storageError && <p role="alert">Could not update offline storage. Check for changes in another tab and copy your edits before leaving.</p>}
       {error && !live?.storageError && <p role="alert">{error}</p>}
       {engine && error && !live?.removed && !changed && <button className="button" type="button" onClick={() => void engine.refresh()}>Retry sync</button>}
       {notice && <span role="status">{notice}</span>}
-      {history.length > 0 && <PlanHistory key={cloud ? latest?.id : undefined} account={!!cloud} history={history} busy={busy || (!!cloud && changed) || !!live?.removed} clear={() => void save(true)} />}
+      {history.length > 0 && <PlanHistory key={cloud ? latest?.id : undefined} account={!!cloud} history={history} busy={busy || (!!cloud && changed) || !!live?.pending || !!live?.removed || !!live?.storageError} clear={() => void save(true)} />}
       {rows.length === 0 ? <p>No block, connection or setting differences found.</p> : <>
         <label className="target-toggle">
           <input type="checkbox" name="implementation-status" checked={visible} onChange={event => {
@@ -163,7 +164,7 @@ export function TargetPlan({ pair, onSaved, current, target, currentName, target
                 {row.settings.map((change, i) => <div key={i}>{setting(change)}</div>)}
               </div>
               {visible && <select name="change-status" className="text-input" aria-label={`Implementation status for ${actions[row.change]} ${row.label}`}
-                disabled={busy || !!live?.pending || !!(live?.draft && error && !live.offline) || live?.removed || (!!pair && !ready && !error)} value={status.get(row.key) ?? ''} onChange={event => {
+                disabled={busy || live?.invalid || !!live?.pending || !!(live?.draft && error && !live.offline) || live?.removed || (!!pair && !ready && !error)} value={status.get(row.key) ?? ''} onChange={event => {
                   if (engine) engine.edit(row.key, event.target.value)
                   else setDraft({ before, after, values: new Map(status).set(row.key, event.target.value) })
                   setNotice('')
@@ -179,7 +180,7 @@ export function TargetPlan({ pair, onSaved, current, target, currentName, target
           {canMark && onShow && <button type="button" className="button" disabled={busy || saveBeforeHighlight} onClick={() => onShow(assigned)}>
             Highlight on {reverse ? 'target' : 'current'} diagram
           </button>}
-          <button type="button" className="button" onClick={() => void copy()}>Copy plan</button>
+          {!live?.earlier && <button type="button" className="button" onClick={() => void copy()}>Copy plan</button>}
         </div>
       </>}
       <p className="compare__about">Matching uses names, types and connection endpoints. A rename can appear as a removal and an addition. Settings include diagram defaults. Verify deployment separately.</p>

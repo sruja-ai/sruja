@@ -1,5 +1,5 @@
 import { firebaseAuth } from './firebaseAuth.ts'
-import { openPlan } from './accountPlans.ts'
+import { MissingAccountPlan, openPlan } from './accountPlans.ts'
 import { openProgress, progressScope, queueKey } from './progressJournal.ts'
 import { queuedProgress } from './offlineProgress.ts'
 import { ProgressSync } from './progressSync.ts'
@@ -9,7 +9,8 @@ const running = new Set<string>()
 /** Fetch the authoritative drawings first. Never upload a stored diagram or create a missing plan. */
 export async function resumeProgress(uid: string) {
   const scope = progressScope(uid)
-  if (running.has(scope)) return
+  if (running.has(scope)) return true
+  let again = false
   running.add(scope)
   try {
     const current = () => firebaseAuth().current()?.uid === uid && progressScope(uid) === scope
@@ -21,11 +22,17 @@ export async function resumeProgress(uid: string) {
         const plan = await openPlan(uid, row.id)
         if (!current() || openProgress.has(key)) continue
         const sync = await ProgressSync.restore(uid, plan, row)
-        if (current() && !openProgress.has(key)) await sync.save()
-      } catch {
+        if (current() && !openProgress.has(key)) {
+          await sync.save()
+          const result = sync.read()
+          if (result.error && !result.invalid && !result.removed && !result.storageError) again = true
+        }
+      } catch (reason) {
+        if (!(reason instanceof MissingAccountPlan)) again = true
         // Retain disconnected, removed and unsupported plans for recovery in Current vs target.
       }
     }
+    return again
   } finally {
     running.delete(scope)
   }

@@ -67,7 +67,9 @@ function Connected({ children, guardRef }: Props) {
       const current = active.read()
       if (current.durable) return true
       if (current.saving) return false
-      return !current.draft || window.confirm('Discard unsynced account edits and leave this comparison?')
+      if (!current.draft) return true
+      if (!current.storageError) return false
+      return window.confirm('Leave without saving the latest edit? Earlier device edits may still sync.')
     }
     return () => {
       guardRef.current = null

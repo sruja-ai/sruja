@@ -175,6 +175,31 @@ try {
   await a.button('Back to local plans')
   await a.open()
   assert.equal(await a.status.inputValue(), 'Built')
+  // Offline selections can be edited again. An interrupted cleanup must never resurrect an undone status.
+  await a.page.evaluate(() => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+    const remove = IDBObjectStore.prototype.delete
+    IDBObjectStore.prototype.delete = function (key) {
+      if (key[0] === 'offlineProgress') {
+        IDBObjectStore.prototype.delete = remove
+        this.transaction.abort()
+        return
+      }
+      return remove.call(this, key)
+    }
+  })
+  await a.second.selectOption('Deprecated')
+  await a.d.getByText(/Saved on this device/).waitFor()
+  await a.second.selectOption('Planned')
+  await a.d.getByText(/Could not update offline storage/).waitFor()
+  const undone = await a.page.evaluate(async () => {
+    const { progressScope } = await import('/src/io/progressJournal.ts')
+    const { queuedProgress } = await import('/src/io/offlineProgress.ts')
+    const [row] = await queuedProgress(progressScope('owner'))
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
+    return row.items[1].status
+  })
+  assert.equal(undone, 'Planned')
   // Leave and reload after a failed PUT. The comparison must stay closed throughout recovery.
   a.disconnect(true)
   const failedSave = a.page.waitForEvent('requestfailed', req =>
@@ -185,6 +210,20 @@ try {
   assert.equal(await a.second.inputValue(), 'In progress')
   await a.page.keyboard.press('Escape')
   await a.d.waitFor({ state: 'hidden' })
+  // An unrelated damaged row must not hide or block a valid pending edit.
+  await a.page.evaluate(async () => {
+    const { progressScope } = await import('/src/io/progressJournal.ts')
+    const { localHistoryTransaction } = await import('/src/io/localVersions.ts')
+    await localHistoryTransaction('readwrite', store =>
+      store.put({ invalid: true }, ['offlineProgress', progressScope('owner'), crypto.randomUUID()]))
+  })
+  await a.compare()
+  await a.d.getByText(/Pending edits on this device/).click()
+  await a.d.getByText(/Some device edits could not be read/).waitFor()
+  await a.button('Copy edits')
+  assert.match(await a.page.evaluate(() => window.copied), /Retry queue · In progress/)
+  if (process.env.PLAN_SHOTS) await a.page.screenshot({ path: process.env.PLAN_SHOTS + '/pending-1440.png' })
+  await a.page.keyboard.press('Escape')
   await a.page.reload()
 
   // Another account on the same browser must not replay the owner's queued write or query its plan.

@@ -188,7 +188,13 @@ On another device, sign in to the same account and choose **Current vs target â†
 
 Different changes merge automatically when both devices have the same diagram revisions. If the same item has two different edits, compare the earlier status with **Mine** and **Account**. Choose **Keep mine** or **Use account** for each conflict, then **Apply choices**. When a diagram has changed, copy your unsynced edits before choosing **Discard edits and review latest**. No statuses carry over automatically to a new diagram revision.
 
-If a save is interrupted, keep the tab open. Sruja pauses editing while it checks whether the service saved your changes. You can retry or copy the plan. Unsynced edits exist only in this tab and are lost on sign-out, account change or reload.
+#### Working offline
+
+If you lose connectivity while editing an open account plan, wait for **Saved on this device** before leaving. Pending statuses, change labels and revision references stay in this browser across reloads and sign-out. If a request may already have reached the service, Sruja pauses editing until it checks the result. Copy your edits before leaving if browser storage is unavailable.
+
+When the editor is running online with the original account signed in, pending progress retries even with the comparison closed. If you closed the app, reopen it to resume. Open **Current vs target â†’ Pending edits on this device** to copy or discard edits, or choose **Review plan** to resolve conflicts. A removed plan is never recreated automatically. Opening the full account plan requires a connection.
+
+Use a trusted browser profile. Clearing site data removes pending edits. Signing out hides them in Sruja but leaves them in the profile for the same account to resume.
 
 To revise a design, edit the original local drawing and save the updated comparison. Under **Sync across devices**, use **Find existing plan** and choose the original destination, then **Update account plan**. New diagram revisions start with fresh statuses. Earlier progress stays in history. Unrelated plans and conflicting edits cannot replace each other.
 

@@ -15,7 +15,9 @@ export function OfflineEdits({ uid, busy, open }: Props) {
     let request = 0
     function load() {
       const current = ++request
-      void queuedProgress(scope).then(records => {
+      void queuedProgress(scope, () => {
+        if (current === request) setNotice('Some device edits could not be read and have been left untouched.')
+      }).then(records => {
         if (current === request) setRows(records)
       }).catch(() => {
         if (current === request) setNotice('Offline edits are unavailable. Check browser storage.')
