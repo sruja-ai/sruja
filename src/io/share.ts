@@ -16,6 +16,8 @@ export type { Refusal, Reply } from './shareRequest.ts'
 
 export type ShareConfig = {
   liveSessions?: true
+  /** The service lets the owner of a live session hand control of the drawing to one reader at a time. */
+  liveControl?: true
   personalTeams?: true
   /** Set when the service accepts GitHub accounts. */
   githubSignIn?: true
@@ -47,6 +49,7 @@ async function fetchShareConfig(): Promise<Reply<ShareConfig>> {
     ...(said.personalTeams === true ? { personalTeams: true } : {}),
     ...(said.githubSignIn === true ? { githubSignIn: true } : {}),
     ...(import.meta.env.VITE_LIVE_SESSIONS === '1' && said.liveSessions === true ? { liveSessions: true } : {}),
+    ...(import.meta.env.VITE_LIVE_SESSIONS === '1' && said.liveSessions === true && said.liveControl === true ? { liveControl: true } : {}),
   } }
 }
 

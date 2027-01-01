@@ -98,6 +98,8 @@ export type Env = {
   LIVE_SESSIONS?: boolean
   /** What the `/live` route asks of the live sessions of this instance. The whole of them is `live/liveHub.ts`, which `main.ts` wires with `LIVE_SESSIONS`; this file is type-checked with the page, which has no Node types. */
   LIVE?: { status(record: ShareRecord): Promise<LiveStatus> }
+  /** Whether the owner of a live session may let one reader write for a while (`LIVE_CONTROL`). Off by default: the owner alone writes, and `/config` says nothing of it. */
+  LIVE_CONTROL?: boolean
 }
 
 // Helpers the routes answer with, kept importable from here where they were first defined.

@@ -57,8 +57,33 @@ export class LiveClient {
     this.send({ type: 'start', token: this.uid, linkMadeAt })
   }
 
-  join(linkMadeAt: string, session?: string): void {
-    this.send({ type: 'join', token: this.uid, linkMadeAt, ...(session === undefined ? {} : { session }) })
+  join(linkMadeAt: string, session?: string, showName?: boolean): void {
+    this.send({ type: 'join', token: this.uid, linkMadeAt, ...(session === undefined ? {} : { session }), ...(showName === undefined ? {} : { showName }) })
+  }
+
+  request(): void {
+    this.send({ type: 'request' })
+  }
+
+  grant(id: string): void {
+    this.send({ type: 'grant', id })
+  }
+
+  decline(id: string): void {
+    this.send({ type: 'decline', id })
+  }
+
+  release(): void {
+    this.send({ type: 'release' })
+  }
+
+  take(): void {
+    this.send({ type: 'take' })
+  }
+
+  /** A frame of changes, as the editor sends one, under the generation the sender holds where it is a reader's. */
+  frame(n: number, changes: unknown[], g?: number): void {
+    this.send({ type: 'frame', n, changes, ...(g === undefined ? {} : { g }) })
   }
 
   /** The first message of this type not read yet, typed as that message, or a failure after `ms`. */
@@ -121,9 +146,9 @@ export async function waitFor(ready: () => boolean, ms = 2000): Promise<void> {
 /** Lets what was started run before the next step, where a socket is involved and no message says it is done. */
 export const settle = (ms = 60) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
-export type LiveWorldOptions = { sessionDb?: LiveDb; instances?: number; timing?: Partial<LiveTiming>; flag?: boolean }
+export type LiveWorldOptions = { sessionDb?: LiveDb; instances?: number; timing?: Partial<LiveTiming>; flag?: boolean; control?: boolean }
 
-export async function liveWorld(audience: 'named' | 'workspace' = 'named', { instances = 1, timing, flag = true, sessionDb }: LiveWorldOptions = {}) {
+export async function liveWorld(audience: 'named' | 'workspace' = 'named', { instances = 1, timing, flag = true, control = false, sessionDb }: LiveWorldOptions = {}) {
   // A watch the test delays is waited for only a moment, a room's word on the link grows old within it, and a read is
   // given only a moment to come back: so no test sits near the timeout of its messages.
   const waits: Partial<LiveTiming> = { linkWaitMs: 300, linkFreshMs: 300, linkReadMs: 300, ...timing }
@@ -171,7 +196,7 @@ export async function liveWorld(audience: 'named' | 'workspace' = 'named', { ins
   const hubs: LiveSessions[] = []
   const servers: Server[] = []
   for (let instance = 0; instance < instances; instance++) {
-    const hub = liveSessions({ db: sessionDb ?? db, linkDb, records, verifyFirebase, allowedOrigins: ORIGIN, now: () => at, timing: waits })
+    const hub = liveSessions({ db: sessionDb ?? db, linkDb, records, verifyFirebase, allowedOrigins: ORIGIN, now: () => at, timing: waits, control })
     const server = createServer((req, res) => {
       void answer(toRequest(req), env, () => at).then((response) => writeResponse(res, response))
     })
@@ -186,6 +211,7 @@ export async function liveWorld(audience: 'named' | 'workspace' = 'named', { ins
     RECORDS: records,
     LIVE_SESSIONS: flag,
     LIVE: flag ? hubs[0]! : undefined,
+    LIVE_CONTROL: flag && control,
     ALLOWED_ORIGINS: ORIGIN,
     clientAddress: () => '192.0.2.1',
     verifyFirebase,

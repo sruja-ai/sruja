@@ -71,6 +71,18 @@ export type Peer = {
   admittedLink: string
   /** The writer alone: the key it writes with, and the last numbers it had kept. */
   writer?: string
+  /** This socket's own key, made by the service: a grant of control is bound to it, and to no other socket of the same account. */
+  key: string
+  /** The generation of control this socket holds, while it holds control: the owner's from its `start`, a reader's from its grant. */
+  controlG?: number
+  /** This reader has held control in the session: a frame from it after that is refused, where one from a reader that never did closes the socket. */
+  heldControl?: boolean
+  /** This reader's request waiting for the owner, and when it runs out, in milliseconds. */
+  requestId?: string
+  requestExpiresAt?: number
+  /** What this socket was last told of control: the generation, and the requests waiting, so each is sent once until it changes. */
+  toldG?: number
+  toldRequests?: string
   writtenN: number
   writtenBaseN: number
   rate?: FrameRate
@@ -87,6 +99,9 @@ export type Peer = {
   renews: number
   authTimer?: NodeJS.Timeout
 }
+
+/** Whether this socket holds control of the drawing now, as the room last heard: the generation it holds is the session's. */
+export const holdsControl = (peer: Peer): boolean => peer.controlG !== undefined
 
 export type Room = {
   id: string
@@ -121,6 +136,8 @@ export type LiveDeps = {
   verifyFirebase: (token: string) => Promise<Who | null>
   /** The pages that may open a socket, one origin each, separated by commas. A socket has no CORS: this is the whole of it. */
   allowedOrigins: string
+  /** Whether the owner may let one reader write for a while (`LIVE_CONTROL`). Off, the owner alone writes and nothing is said of control to any socket. */
+  control?: boolean
   now?: () => number
   timing?: Partial<LiveTiming>
 }
@@ -145,6 +162,8 @@ export type Admitting = {
   recheck(room: Room): void
   /** Brings a reader up to a session, one catch-up at a time. */
   catchUp(room: Room, peer: Peer, session: LiveSession): Promise<void>
+  /** Tells a socket just admitted who controls the session, and the owner what waits, by the session as the admission read it: the watch may not have spoken of it yet. */
+  admitted(peer: Peer, session: LiveSession): void
 }
 
 /** Who the token is for, or the code to close the socket with. */
@@ -261,6 +280,7 @@ export async function admitStart(hub: Admitting, peer: Peer, message: LiveStart)
     }
     hub.counts.started++
     hub.say(peer, { type: 'started', session: started.id })
+    hub.admitted(peer, started)
   } catch (error) {
     await undo()
     throw error
@@ -315,6 +335,7 @@ export async function admitJoin(hub: Admitting, peer: Peer, message: LiveJoin): 
   peer.showName = message.showName === true
   hub.counts.joined++
   hub.say(peer, { type: 'joined', session: session.id, n: session.n })
+  hub.admitted(peer, session)
   // The snapshot came with the read at the join: no second read for the first one.
   if (session.base) room.base = session.base
   await hub.catchUp(room, peer, session)
