@@ -109,7 +109,7 @@ it('distinguishes creating an account plan from replacing a chosen destination',
   expect(account.upload).toHaveBeenLastCalledWith(bundle, info)
 })
 
-it('treats offline drafts as editable but blocks further edits on an online failure', () => {
+it('treats offline drafts as editable but blocks further edits on a sync error', () => {
   cloud()
   live = { plan, draft: items, error: 'Retry needed', offline: true }
   panel.draw()

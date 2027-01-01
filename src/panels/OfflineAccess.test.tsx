@@ -103,7 +103,7 @@ it('never opens missing or other-account copies', async () => {
   expect(api.show).not.toHaveBeenCalled()
 })
 
-it('ignores a stale read after refocus and reports a later storage failure', async () => {
+it('ignores a stale read after refocus and reports a later storage error', async () => {
   let finish!: (rows: typeof info[]) => void
   const slow = new Promise<typeof info[]>(resolve => { finish = resolve })
   api.cachedPlans.mockReturnValueOnce(slow)

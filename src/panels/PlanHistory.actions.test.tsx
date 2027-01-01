@@ -156,7 +156,7 @@ it('narrows settings, reverts choices and rejects stale confirmation', () => {
   expect(restore).not.toHaveBeenCalled()
 })
 
-it('keeps the preview open on a failed full restore and supports retry', async () => {
+it('keeps the preview open on a full restore error and supports retry', async () => {
   preview()
   expect(panel.click('Restore as new revision')).toContain('Restore both drawings')
   restore.mockRejectedValueOnce(new Error('Account unavailable'))

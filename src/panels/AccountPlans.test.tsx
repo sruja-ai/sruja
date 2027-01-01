@@ -105,13 +105,13 @@ it('keeps the local editor available with sharing off, auth unavailable or signe
   expect(api.listPlans).not.toHaveBeenCalled()
 })
 
-it('separates a failed request from a corrupt plan and only deletes after confirmation', async () => {
+it('separates a network error from a corrupt plan and only deletes after confirmation', async () => {
   await list()
   api.openPlan.mockRejectedValueOnce(new Error('Offline'))
   panel.click(/^Order plan/)
-  const failed = await settled()
-  expect(failed).toContain('Offline')
-  expect(failed).not.toContain('Delete unopened plan')
+  const offlineView = await settled()
+  expect(offlineView).toContain('Offline')
+  expect(offlineView).not.toContain('Delete unopened plan')
   api.openPlan.mockRejectedValueOnce(new InvalidAccountPlan('Unreadable'))
   panel.click(/^Order plan/)
   await settled()

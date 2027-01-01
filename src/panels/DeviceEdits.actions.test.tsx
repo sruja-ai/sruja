@@ -116,7 +116,7 @@ it('locks the selected side until a valid connected draft is saved', async () =>
   expect(target.model.nodes).toEqual([node('API', 'service')])
 })
 
-it.each([new Error('No space'), null])('retains a downloadable draft after a failed save (%s)', async reason => {
+it.each([new Error('No space'), null])('retains a downloadable draft after a save error (%s)', async reason => {
   panel.draw()
   panel.click('Edit diagram')
   panel.click('Add block')
