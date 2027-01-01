@@ -92,7 +92,7 @@ export class ProgressSync {
 
   private async revert(plan: AccountPlan, draft: ImplementationItem[]) {
     this.set({ plan, draft, saving: true })
-    // Replace a previous queued edit before deletion. Even if cleanup fails, a replay is now a no-op.
+    // Replace a previous queued edit before deletion. An interrupted cleanup now leaves a no-op for replay.
     this.keep(plan, draft)
     if (!await this.checkpoint) {
       this.set({ plan, draft, storageError: true, error: 'Could not store the reversal.' })

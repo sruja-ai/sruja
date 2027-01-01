@@ -112,3 +112,50 @@ describe('automatic progress sync', () => {
     expect(syncPlan).not.toHaveBeenCalled()
   })
 })
+
+describe('recovering offline progress against the current account copy', () => {
+  const base = plan('one', 'Planned').bundle.history[0]!
+  const stored = {
+    id: 'id', token: crypto.randomUUID(), at: 1, version: 'one', base,
+    items: [{ key: 'queue', item: 'Offline label', status: 'Built' }],
+  }
+
+  it('leaves competing edits for the owner to resolve after reload', async () => {
+    const remote = plan('two', 'In progress')
+    remote.bundle.history.push(base)
+    const sync = await ProgressSync.restore('owner', remote, stored)
+    await sync.save()
+    expect(sync.read().pending?.merge?.conflicts).toEqual([
+      { key: 'queue', item: 'Queue', base: 'Planned', local: 'Built', remote: 'In progress' },
+    ])
+    expect(syncPlan).not.toHaveBeenCalled()
+  })
+
+  it('keeps earlier labels available for copying without carrying statuses across drawing revisions', async () => {
+    const remote = plan('two')
+    remote.bundle.history[0]!.target = 'replacement'
+    remote.bundle.history.push(base)
+    const sync = await ProgressSync.restore('owner', remote, stored)
+    await sync.save()
+    expect(sync.read().earlier).toEqual(stored.items)
+    expect(sync.read().pending?.merge).toBeNull()
+    expect(sync.read().draft).toBeUndefined()
+    expect(syncPlan).not.toHaveBeenCalled()
+  })
+
+  it('combines a separate remote edit with queued local progress, keeping authoritative labels', async () => {
+    const remote = plan('two', 'Planned')
+    const worker = { key: 'worker', item: 'Worker', status: '' }
+    remote.bundle.history[0]!.items.push({ ...worker, status: 'In progress' })
+    const original = { ...base, items: [...base.items, worker] }
+    remote.bundle.history.push(original)
+    const sync = await ProgressSync.restore('owner', remote, {
+      ...stored, base: original, items: [...stored.items, worker],
+    })
+    expect(sync.read().draft).toEqual([
+      { key: 'queue', item: 'Queue', status: 'Built' },
+      { ...worker, status: 'In progress' },
+    ])
+    expect(sync.read().pending).toBeUndefined()
+  })
+})
