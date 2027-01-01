@@ -274,7 +274,7 @@ node scripts/smoke-slack-notify.mjs
 **Operator setup.** Obtain an independent access review and maintainer approval before provisioning
 credentials, changing settings or deploying. Use a development workspace controlled by Sruja.
 
-1. Create **Sruja Reviews** from the initial manifest at [Slack apps](https://api.slack.com/apps).
+1. Create **Sruja** from the initial manifest at [Slack apps](https://api.slack.com/apps).
    Check the bot scopes against the [permission table](../server/README.md#private-slack-notification-of-a-review).
    Keep user scopes, token rotation and organization-wide deployment off for this pilot.
 2. Store the client secret, signing secret and an independent random 32-byte base64 key as separate
