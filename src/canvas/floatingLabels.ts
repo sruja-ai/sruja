@@ -1,3 +1,6 @@
+import { connectionBoxes, placeIdleLabels } from './idleLabels.ts'
+import { STANDING_CONTROLS } from './chromeOverContent.ts'
+import { boxHolds, boxesOverlap } from './labelBoxes.ts'
 import { applyLowZoomLabels } from './zoomDetail.ts'
 export { applyLowZoomLabels }
 
@@ -21,18 +24,11 @@ export type PlacedFloatingLabel = FloatingLabelTarget & {
   placed: ScreenRect
 }
 
+const LABEL_HEIGHT = 20
+const SETTLE_MS = 160
 const GAP = 4
 const EDGE_MARGIN = 6
 const EXTRA_STEPS = 4
-
-function intersects(a: ScreenRect, b: ScreenRect, pad = 2): boolean {
-  return !(
-    a.x + a.w + pad <= b.x ||
-    b.x + b.w + pad <= a.x ||
-    a.y + a.h + pad <= b.y ||
-    b.y + b.h + pad <= a.y
-  )
-}
 
 function overlapArea(a: ScreenRect, b: ScreenRect): number {
   const ox = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x))
@@ -95,9 +91,9 @@ export function placeFloatingLabels(
     const candidates = candidatePositions(target, bounds)
     let chosen: ScreenRect | null = null
     for (const candidate of candidates) {
-      const hitsObstacle = obstacles.some((obs) => intersects(candidate, obs))
+      const hitsObstacle = obstacles.some((obs) => boxesOverlap(candidate, obs, 2))
       if (hitsObstacle) continue
-      const hitsLabel = placedLabels.some((prev) => intersects(candidate, prev))
+      const hitsLabel = placedLabels.some((prev) => boxesOverlap(candidate, prev, 2))
       if (hitsLabel) continue
       chosen = candidate
       break
@@ -139,10 +135,8 @@ function measureLabelWidth(text: string, fontFamily: string): number {
 function readBlockName(block: HTMLElement): string {
   const nameEl = block.querySelector<HTMLElement>('.block__name')
   if (!nameEl) return ''
-  const parts = nameEl.querySelectorAll<HTMLElement>('.block__line')
-  return (parts.length > 0
-    ? [...parts].map((part) => part.textContent ?? '').join(' ')
-    : (nameEl.textContent ?? '')).trim()
+  // The lines inside the block may already have been shortened with an ellipsis.
+  return (nameEl.dataset?.fullName ?? nameEl.textContent ?? '').trim()
 }
 
 export type FloatingLabelEdge = {
@@ -156,6 +150,8 @@ export type FloatingLabelState = {
   hoveredId: string | null
   keyFocusId: string | null
   edges?: readonly FloatingLabelEdge[]
+  /** Automatic labels wait for the view to settle after panning or zooming. */
+  showIdleNames?: boolean
 }
 
 /**
@@ -178,7 +174,8 @@ export function syncFloatingLabels(
   const candidateNodes = new Set<HTMLElement>()
   const edgeEndpointIds = new Set<string>()
 
-  for (const el of surface.querySelectorAll<HTMLElement>('.react-flow__node.selected')) {
+  const selectedNodes = surface.querySelectorAll<HTMLElement>('.react-flow__node.selected')
+  for (const el of selectedNodes) {
     candidateNodes.add(el)
   }
   if (blockFocused) {
@@ -188,18 +185,16 @@ export function syncFloatingLabels(
   }
   // When a single connection is selected (such as a review jump to a call), keep its hidden-name
   // endpoint blocks labelled so the highlighted arrow does not connect anonymous icons.
-  if (state.edges) {
-    const selectedEdges = surface.querySelectorAll<HTMLElement | SVGElement>('.react-flow__edge.selected[data-id]')
-    if (selectedEdges.length === 1) {
-      const edgeId = selectedEdges[0]?.getAttribute('data-id')
-      const match = edgeId ? state.edges.find((edge) => edge.id === edgeId) : undefined
-      if (match) {
-        for (const nodeId of [match.source, match.target]) {
-          const el = surface.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(nodeId)}"]`)
-          if (el) {
-            candidateNodes.add(el)
-            edgeEndpointIds.add(nodeId)
-          }
+  const selectedEdges = surface.querySelectorAll<HTMLElement | SVGElement>('.react-flow__edge.selected[data-id]')
+  if (state.edges && selectedEdges.length === 1) {
+    const edgeId = selectedEdges[0]?.getAttribute('data-id')
+    const match = edgeId ? state.edges.find((edge) => edge.id === edgeId) : undefined
+    if (match) {
+      for (const nodeId of [match.source, match.target]) {
+        const el = surface.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(nodeId)}"]`)
+        if (el) {
+          candidateNodes.add(el)
+          edgeEndpointIds.add(nodeId)
         }
       }
     }
@@ -210,7 +205,11 @@ export function syncFloatingLabels(
     if (el) candidateNodes.add(el)
   }
 
-  if (candidateNodes.size === 0) {
+  // Selected blocks and connections keep their focused view. Hover and keyboard labels take priority.
+  const showIdleNames = state.showIdleNames !== false && !blockFocused && selectedNodes.length === 0 && selectedEdges.length === 0
+    && !surface.classList?.contains('canvas--presenting') && !surface.classList?.contains('canvas--recording')
+
+  if (candidateNodes.size === 0 && !showIdleNames) {
     if (overlay.childElementCount > 0) overlay.replaceChildren()
     return
   }
@@ -219,65 +218,78 @@ export function syncFloatingLabels(
   const obstacles: ScreenRect[] = []
   const targets: FloatingLabelTarget[] = []
 
-  // Keep floating block names clear of visible group titles (e.g. "Booking core" at 12%).
-  for (const titleEl of surface.querySelectorAll<HTMLElement>('.group:not([data-name-hidden="true"]) .group__title')) {
-    const rawRect = titleEl.getBoundingClientRect()
-    if (rawRect.width <= 0 || rawRect.height <= 0) continue
-    obstacles.push({
-      x: rawRect.left - surfaceRect.left,
-      y: rawRect.top - surfaceRect.top,
-      w: rawRect.width,
-      h: rawRect.height,
-    })
+  const rectOf = (el: Element): ScreenRect => {
+    const r = el.getBoundingClientRect()
+    return { x: r.left - surfaceRect.left, y: r.top - surfaceRect.top, w: r.width, h: r.height }
   }
-
-  // Keep floating pills clear of blocks whose in-box names remain shown.
-  for (const shownBlock of surface.querySelectorAll<HTMLElement>('.react-flow__node > .block[data-name-shown="true"]')) {
-    const nodeEl = shownBlock.parentElement
-    if (!nodeEl || candidateNodes.has(nodeEl)) continue
-    const rawRect = nodeEl.getBoundingClientRect()
-    if (rawRect.width <= 0 || rawRect.height <= 0) continue
-    obstacles.push({
-      x: rawRect.left - surfaceRect.left,
-      y: rawRect.top - surfaceRect.top,
-      w: rawRect.width,
-      h: rawRect.height,
-    })
+  const addObstacles = (selector: string) => {
+    for (const el of surface.querySelectorAll(selector)) {
+      const box = rectOf(el)
+      // A horizontal or vertical path has one zero dimension.
+      if (box.w || box.h) obstacles.push(box)
+    }
+  }
+  addObstacles('.group:not([data-name-hidden="true"]) .group__title')
+  addObstacles('.block__badge.is-blocking, .link__badge.is-blocking, .link__decision-marker.is-violated')
+  const idle: FloatingLabelTarget[] = []
+  const viewport = { x: 0, y: 0, ...bounds }
+  // A requested label must see the same obstacles during movement and after the view settles.
+  for (const block of surface.querySelectorAll<HTMLElement>('.react-flow__node > .block')) {
+    const node = block.parentElement
+    if (!node || candidateNodes.has(node)) continue
+    const rect = rectOf(node)
+    if (rect.w <= 0 || rect.h <= 0) continue
+    obstacles.push(rect)
+    if (!showIdleNames || !block.hasAttribute('data-name-hidden') || !boxHolds(viewport, rect)) continue
+    const id = node.getAttribute('data-id')
+    const text = readBlockName(block)
+    if (!id || !text) continue
+    idle.push({ id, text, rect, labelW: measureLabelWidth(text, fontFamily), labelH: LABEL_HEIGHT, primary: false })
   }
 
   for (const nodeEl of candidateNodes) {
     const block = nodeEl.querySelector<HTMLElement>(':scope > .block')
     if (!block) continue
-    const rawRect = nodeEl.getBoundingClientRect()
-    const rect: ScreenRect = {
-      x: rawRect.left - surfaceRect.left,
-      y: rawRect.top - surfaceRect.top,
-      w: rawRect.width,
-      h: rawRect.height,
-    }
+    const rect = rectOf(nodeEl)
     obstacles.push(rect)
     if (!block.hasAttribute('data-name-hidden')) continue
     const id = nodeEl.getAttribute('data-id') ?? ''
     const text = readBlockName(block)
     if (!id || !text) continue
     const labelW = Math.min(bounds.w - EDGE_MARGIN * 2, measureLabelWidth(text, fontFamily))
-    const labelH = 20
     targets.push({
       id,
       text,
       rect,
       labelW,
-      labelH,
+      labelH: LABEL_HEIGHT,
       primary: nodeEl.classList.contains('selected') || edgeEndpointIds.has(id) || id === state.hoveredId || id === state.keyFocusId,
     })
   }
 
-  if (targets.length === 0) {
+  if (targets.length || idle.length) {
+    addObstacles('.react-flow__panel, .legend, .note, ' + STANDING_CONTROLS)
+    const paths = surface.querySelectorAll<SVGPathElement>('.react-flow__edge-path')
+    const matrix = paths[0]?.getScreenCTM()
+    if (matrix) {
+      for (const path of paths) {
+        const d = path.getAttribute('d')
+        if (d) obstacles.push(...connectionBoxes(d, matrix.a, matrix.e - surfaceRect.left, matrix.f - surfaceRect.top))
+      }
+    }
+  }
+  const placed = placeFloatingLabels(targets, obstacles, bounds)
+  if (idle.length) {
+    const groups = Array.from(surface.querySelectorAll('.react-flow__node > .group'), rectOf)
+    for (const item of placed) obstacles.push(item.placed)
+    const frame = { x: EDGE_MARGIN, y: EDGE_MARGIN, w: bounds.w - 2 * EDGE_MARGIN, h: bounds.h - 2 * EDGE_MARGIN }
+    placed.push(...placeIdleLabels(idle, obstacles, groups, frame))
+  }
+  if (placed.length === 0) {
     if (overlay.childElementCount > 0) overlay.replaceChildren()
     return
   }
 
-  const placed = placeFloatingLabels(targets, obstacles, bounds)
   const fragment = document.createDocumentFragment()
   for (const item of placed) {
     const pill = document.createElement('div')
@@ -309,6 +321,7 @@ export function createLowZoomController(
 ) {
   let detail: 'full' | 'low' = 'full'
   let bucket = -1
+  let settleTimer: ReturnType<typeof setTimeout> | null = null
   let hoveredId: string | null = blockIdFromTarget(surface.querySelector('.react-flow__node[data-id]:hover'))
   const active = document.activeElement
   let keyFocusId: string | null = active && surface.contains(active) ? blockIdFromTarget(active) : null
@@ -322,7 +335,7 @@ export function createLowZoomController(
     return counts
   }
 
-  const sync = () => syncFloatingLabels(surface, overlay, { detail, hoveredId, keyFocusId, edges: getEdges() })
+  const sync = () => syncFloatingLabels(surface, overlay, { detail, hoveredId, keyFocusId, edges: getEdges(), showIdleNames: settleTimer === null })
 
   const onPointerOver = (event: PointerEvent) => {
     if (event.pointerType === 'touch') return
@@ -359,6 +372,12 @@ export function createLowZoomController(
   return {
     update(nextDetail: 'full' | 'low', zoom: number, forceMeasure: boolean) {
       detail = nextDetail
+      // Avoid measuring the whole scene on each frame of a pan or pinch.
+      if (settleTimer !== null) clearTimeout(settleTimer)
+      settleTimer = detail === 'low' ? setTimeout(() => {
+        settleTimer = null
+        sync()
+      }, SETTLE_MS) : null
       const nextBucket = Math.round(zoom * 50)
       if (forceMeasure || (nextDetail === 'low' && nextBucket !== bucket)) {
         bucket = nextBucket
@@ -372,6 +391,8 @@ export function createLowZoomController(
       surface.removeEventListener('pointerout', onPointerOut)
       surface.removeEventListener('focusin', onFocusIn)
       surface.removeEventListener('focusout', onFocusOut)
+      if (settleTimer !== null) clearTimeout(settleTimer)
+      settleTimer = null
       if (overlay.childElementCount > 0) overlay.replaceChildren()
     },
   }
