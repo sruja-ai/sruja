@@ -113,6 +113,29 @@ describe('choosing Animated SVG', () => {
     expect(panel.button(/Download \.svg/).disabled).toBe(true)
   })
 
+  it('closes the download again when the last scenario loses its steps while the sheet is open', () => {
+    openOrders()
+    panel.draw()
+    panel.click('Animated SVG')
+    // The controls hand the sheet its download once their preview is on screen.
+    const stale = vi.fn(async () => undefined)
+    const controls = vi.mocked(jsxDEV).mock.calls
+      .map(([, props]) => props as { onDownloadChange?: (handed: { download: () => Promise<void> } | null) => void })
+      .findLast(props => props.onDownloadChange)
+    controls!.onDownloadChange!({ download: stale })
+    panel.draw()
+    expect(panel.button(/Download \.svg/).disabled).toBe(false)
+    // The scenario loses its last step while the sheet is open, from a live share, a second tab or a collaborator's
+    // undo. The controls go with it, but the download they handed over stays with the sheet.
+    showing([])
+    panel.draw()
+    expect(panel.button(/Download \.svg/).disabled).toBe(true)
+    // The rule holds in the handler too, not only on the button.
+    panel.button(/Download \.svg/).onClick()
+    expect(stale).not.toHaveBeenCalled()
+    expect(exportDiagram).not.toHaveBeenCalled()
+  })
+
   it('says the preview is on its way, in the room the picture takes', () => {
     openOrders()
     panel.draw()

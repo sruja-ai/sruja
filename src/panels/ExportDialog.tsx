@@ -108,10 +108,15 @@ function ExportForm() {
   }, [copying])
 
   const download = async () => {
+    // The animated file is saved only through the download the controls handed over, and never once no scenario has a
+    // step. That holds for a download handed over before the last step went, which stays with the sheet after the
+    // controls unmount.
+    const animated = isScenario ? scenarioDownload : null
+    if (isScenario && (nothingToPlay || !animated)) return
     setWorking(true)
     try {
-      if (isScenario && scenarioDownload) {
-        await scenarioDownload.download()
+      if (animated) {
+        await animated.download()
       } else {
         // A block with a diagram inside it keeps the mark in the picture (the change, systems).
         const insides = new Set(
@@ -297,7 +302,7 @@ function ExportForm() {
           <button type="button" className="button" onClick={close}>
             Cancel
           </button>
-          <button type="button" className="button button--primary" disabled={working || (isScenario && !scenarioDownload)} onClick={() => void download()}>
+          <button type="button" className="button button--primary" disabled={working || (isScenario && (nothingToPlay || !scenarioDownload))} onClick={() => void download()}>
             <Download size={14} aria-hidden="true" />
             {working ? 'Making it…' : `Download .${extension}`}
           </button>
