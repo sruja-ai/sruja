@@ -1,3 +1,4 @@
+import { libraryExample } from './smoke-landing.mjs'
 import assert from 'node:assert/strict'
 import { checkStartHere } from './smoke-start-here.mjs'
 import { checkAnswerDraft } from './smoke-answer-draft.mjs'
@@ -98,10 +99,9 @@ export async function checkKeyboardReview(browser, url) {
       await page.locator('#tab-review:focus').waitFor()
 
       await page.goto(url)
-      // The first action is always enabled; the sample's button waits for the bundled samples, and the walk tabs on to it.
-      await page.locator('.canvas-empty__actions button:first-child:enabled').waitFor()
-      await page.locator('.canvas-empty__sample-actions button:not([disabled])').last().waitFor()
-      await button('Take the walkthrough').waitFor()
+      await page.locator('#empty-add-block:enabled').waitFor()
+      assert.equal(await button('Orders example').count(), 0)
+      assert.equal(await button('Take the walkthrough').count(), 0)
       await press(tab)
       await reach(button('Skip to canvas'), 'skip navigation', 0)
       await press('Enter')
@@ -111,27 +111,29 @@ export async function checkKeyboardReview(browser, url) {
       await page.locator('#quick-add-name:focus').waitFor()
       await press('Escape')
       await page.locator('#empty-add-block:focus').waitFor()
-      // Starting a diagram of your own puts the walkthrough's offer away for good, so its button leaves the sample route,
-      // and the caption above the unguided sample no longer promises a guided one.
-      assert.equal(await button('Take the walkthrough').count(), 0)
-      const caption = await page.locator('.canvas-empty__sample-caption').innerText()
-      assert(!caption.includes('New to Sruja?'), `${width}px: the caption still offers the walkthrough: ${caption}`)
-      assert(caption.includes('Orders example'), `${width}px: the caption no longer names the sample: ${caption}`)
-      await press(tab)
-      await reach(button('Describe your system'), 'Describe your system', 0)
-      await press(tab)
-      await reach(page.locator('#empty-import'), 'Import existing system', 0)
-      await press(tab)
-      await reach(button('Orders example'), 'Orders example', 0)
-      await press('Shift+' + tab)
-      await reach(page.locator('#empty-import'), 'Import existing system', 0)
-      await press('Shift+' + tab)
-      await reach(button('Describe your system'), 'Describe your system', 0)
-      await press('Shift+' + tab)
-      await reach(page.locator('#empty-add-block'), 'Add a block', 0)
-      for (let step = 0; step < 3; step++) await press(tab)
-      await reach(button('Orders example'), 'Orders example', 0)
-      await press('Enter')
+      const start = page.locator('.canvas-empty')
+      const route = [
+        [page.locator('#empty-add-block'), 'Add a block'],
+        [page.locator('#empty-import'), 'Import existing system'],
+        [start.getByRole('link', { name: /Check a deployment/ }), 'Check a deployment'],
+        [button('Open an example'), 'Open an example'],
+        [start.locator('summary'), 'More ways to start'],
+        [button('Describe your system'), 'Describe your system'],
+        [start.getByRole('button', { name: 'Drawing chat', exact: true }), 'Drawing chat'],
+      ]
+      // The grouped starts sit behind the summary, so it opens first and every stop on the route is reachable.
+      await start.locator('summary').press('Enter')
+      await start.locator('.canvas-empty__options button', { hasText: 'Describe your system' }).waitFor()
+      await page.locator('#empty-add-block').focus()
+      for (const backwards of [false, true, false]) {
+        const stops = backwards ? route.slice(0, -1).reverse() : route.slice(1)
+        for (const [control, label] of stops) {
+          await press(backwards ? 'Shift+' + tab : tab)
+          await reach(control, label, 0)
+        }
+      }
+      const orders = await libraryExample(page, undefined, control => control.press('Enter'))
+      await orders.press('Enter')
       if (width < 600) {
         // The overview is shown first on a phone (#932), and its page takes the focus; the drawing is one switch away.
         await page.locator('.ovpage').waitFor()

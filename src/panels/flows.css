@@ -112,8 +112,46 @@
 }
 
 .flows__editor > .flows__line > .flows__tools {
+  width: 100%;
+  margin-left: 0;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
+  gap: var(--space-4);
+}
+
+/* Row below the scenario icon buttons: inline hover/focus hint on the left, Copy context on the right. */
+.flows__actions {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+/* Keep the inline hint inside the existing space left of Copy context so nothing shifts or gets covered. */
+.flows__hint {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--text-s);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-none);
+  color: var(--ink-500);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Keep the labelled context action aligned with the adjacent icon buttons (32px desktop, 44px touch). */
+.flows__actions > .finding__action {
+  flex: none;
+  min-height: var(--control-l);
+}
+
+/* Suppress floating tooltips only where the inline hint row is rendered, leaving all other tooltips unchanged. */
+.flows .flows__editor > .flows__line:has(.flows__actions) > .flows__tools > .icon-button::after {
+  display: none;
 }
 
 /* A long name is cut short with an ellipsis while it is not being written. */

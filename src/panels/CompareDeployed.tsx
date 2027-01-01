@@ -15,6 +15,7 @@ import { calendarToday } from '../model/today.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { editingLocked, useViewOnlyChrome } from '../state/editingLock.ts'
 import { DeployedValueChanges } from './DeployedValueChanges.tsx'
 import { useDeploymentPlan } from './useDeploymentPlan.ts'
 import { ProposalReview } from './ProposedChange.tsx'
@@ -28,7 +29,8 @@ import { ComparisonResult } from './ComparisonResult.tsx'
  */
 
 export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly PackManifest[] }) {
-  const canEdit = useUi((state) => !state.viewOnly)
+  const canEdit = useUi((state) => !editingLocked(state))
+  const viewOnly = useViewOnlyChrome()
   const request = useRef(0)
   const fileInput = useRef<HTMLInputElement>(null)
   const [filename, setFilename] = useState('')
@@ -206,7 +208,7 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
               </button>
             </div>
           )}
-          {!canEdit && <p className="form__notice" role="status">This diagram is view-only. You can review the comparison here.</p>}
+          {viewOnly && <p className="form__notice" role="status">This diagram is view-only. You can review the comparison here.</p>}
           {!hasChanges ? (
             <p className="dialog__text">This diagram matches everything {filename} says.</p>
           ) : (

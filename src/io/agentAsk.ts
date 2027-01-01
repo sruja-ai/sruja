@@ -1,4 +1,5 @@
 import { isRecord } from '../model/guards.ts'
+import type { ViolatedBinding } from './askScope.ts'
 
 /*
  * What the page reads of an Ask: the client the link runs, and the one turn it holds. Both come
@@ -21,8 +22,8 @@ export type AskTurn = {
   usage: { inputTokens: number; outputTokens: number } | null
 }
 
-/** What the page sends to start a turn: the question, bound to the request, what is picked and the revision the page saw. */
-export type AskRequest = { requestId: string; question: string; baseRevision: string; selection: { nodes: string[]; edges: string[] } }
+/** What the page sends to start a turn: the question, bound to the request, what is picked, the revision the page saw, and the bound decisions the picked connections contradict. The link builds the prompt from what was shared, so it names those from its own reading of the drawing. */
+export type AskRequest = { requestId: string; question: string; baseRevision: string; selection: { nodes: string[]; edges: string[] }; violated: ViolatedBinding[] }
 
 /** The most characters of an answer the page shows. A longer one is refused, not cut: the person should not read half an answer. */
 export const MAX_TURN_ANSWER_CHARS = 20_000

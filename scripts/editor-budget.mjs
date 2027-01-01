@@ -1,13 +1,28 @@
 // Measure the cold editor through idle, including dynamic imports that index.html cannot list.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { chromium } from 'playwright'
 import { preview } from 'vite'
 
 const { maxEditorGzipBytes } = JSON.parse(readFileSync(new URL('./bundle-budget.json', import.meta.url)))
+const outDir = process.argv[2] ?? 'dist'
+// Also check the files exist, so folding one into the entry cannot silently bypass the request check.
+const assets = readdirSync(join(outDir, 'assets'))
+function deferredAsset(name, extension) {
+  const files = assets.filter(file => file.startsWith(name + '-') && file.endsWith('.' + extension))
+  assert.equal(files.length, 1, 'Expected a separate ' + name + ' ' + extension + ' file')
+  return files[0]
+}
+const deferred = [
+  deferredAsset('WorkspaceDirectory', 'js'),
+  deferredAsset('packs', 'js'),
+  deferredAsset('SystemOverview', 'js'),
+  deferredAsset('SystemOverview', 'css'),
+]
 const server = await preview({
-  build: { outDir: process.argv[2] ?? 'dist' },
+  build: { outDir },
   preview: { host: '127.0.0.1', port: 0 },
 })
 try {
@@ -38,6 +53,9 @@ try {
     }
     for (const name of ['CustomBlocksSheet', 'ExportDialog', 'ImportSheet']) {
       assert(requests.some(request => request.url().includes('/' + name + '-')), 'Missing idle preload for ' + name)
+    }
+    for (const file of deferred) {
+      assert(!requests.some(request => new URL(request.url()).pathname.endsWith('/' + file)), file + ' loaded on a blank canvas')
     }
     console.log('Cold editor JS + CSS through idle:', total, '/', maxEditorGzipBytes, 'gzip bytes')
     assert(total <= maxEditorGzipBytes, 'Editor exceeds its gzip budget by ' + (total - maxEditorGzipBytes) + ' bytes')

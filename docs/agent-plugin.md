@@ -1,6 +1,6 @@
 # The Sruja plugin for coding agents
 
-The plugin teaches Claude Code or Codex how to map a project into Sruja. Ask
+The plugin teaches Claude Code, Codex or Gemini CLI how to map a project into Sruja. Ask
 "Map this project in Sruja" and the agent reads the project, writes a diagram
 file into the project's `architecture/` folder, and reviews it with the bundled
 Sruja command-line tool.
@@ -13,7 +13,8 @@ npm install
 npm run build:plugins
 ```
 
-This writes both plugins and their marketplaces to `dist-plugins/`.
+This writes the Claude Code and Codex plugins (and their marketplaces) plus the
+Gemini CLI extension to `dist-plugins/`.
 
 ## Who needs it
 
@@ -40,12 +41,14 @@ is a plain JSON file in your repository.
 ### Why the Codex plugin has no MCP server
 
 Claude Code replaces `${CLAUDE_PLUGIN_ROOT}` and `${CLAUDE_PROJECT_DIR}` in a
-plugin's `.mcp.json` args, so a server there can be pointed at your project.
-Codex never tells a plugin server which project it is in, so a Codex MCP server
-could not find your `architecture/` folder. The Codex plugin therefore ships no
-MCP server. The skill and its script do the work in both clients.
+plugin's `.mcp.json` args, and Gemini CLI replaces `${extensionPath}`, `${/}`
+and `${workspacePath}` in `gemini-extension.json`, so a server there can be
+pointed at your project. Codex never tells a plugin server which project it is
+in, so a Codex MCP server could not find your `architecture/` folder. The Codex
+plugin therefore ships no MCP server. The skill and its script do the work in
+all three clients.
 
-In Claude Code you can also ask the agent to open your diagram in the Sruja editor and suggest
+In Claude Code and Gemini CLI you can also ask the agent to open your diagram in the Sruja editor and suggest
 changes there. For Codex this needs one command:
 [let the agent open the editor](cli.md#let-the-agent-open-the-editor).
 
@@ -71,6 +74,25 @@ codex plugin add sruja@sruja
 ```
 
 Check with `codex plugin list`.
+
+## Install in Gemini CLI
+
+Install the published extension directly:
+
+```sh
+gemini extensions install https://github.com/sruja-ai/sruja-gemini-extension
+```
+
+Or validate and link a local build from `dist-plugins/gemini/sruja`:
+
+```sh
+gemini extensions validate /path/to/sruja/dist-plugins/gemini/sruja
+gemini extensions link /path/to/sruja/dist-plugins/gemini/sruja
+```
+
+Check with `gemini extensions list`. The published repository carries the
+`gemini-cli-extension` GitHub topic for indexing in the
+[Gemini CLI Extensions Gallery](https://geminicli.com/extensions).
 
 ## Turn it on for a team (Claude Code)
 
@@ -99,7 +121,7 @@ in their own checkout.
 
 ## A first request to try
 
-Open your project in Claude Code or Codex and ask:
+Open your project in Claude Code, Codex or Gemini CLI and ask:
 
 > Map this project in Sruja.
 
@@ -126,6 +148,10 @@ command: refresh a Git marketplace with `codex plugin marketplace upgrade`, then
 reinstall with `codex plugin remove sruja@sruja` followed by
 `codex plugin add sruja@sruja`.
 
+```sh
+gemini extensions update sruja
+```
+
 ## Remove
 
 ```sh
@@ -136,6 +162,10 @@ claude plugin marketplace remove sruja
 ```sh
 codex plugin remove sruja@sruja
 codex plugin marketplace remove sruja
+```
+
+```sh
+gemini extensions uninstall sruja
 ```
 
 Removing the plugin leaves the `architecture/` folder in your project untouched.

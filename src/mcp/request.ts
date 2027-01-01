@@ -1,8 +1,10 @@
+import { isMcpCallback } from '../io/shareProtocol.ts'
 import type { ChangeReview } from './changeReview.ts'
 import { validChange, validDraft, type HostedDraft } from '../io/hostedDraft.ts'
 import { checkActive, withDeadline } from '../io/requestDeadline.ts'
 import { ownerOf, type AuthApi, type SignedIn } from '../io/firebaseAuth.ts'
 import { shareServiceAddress, sharingOn } from '../io/shareRequest.ts'
+import { mcpServiceAddress } from './serviceAddress.ts'
 
 export class SignInNeeded extends Error {}
 export class ConflictError extends Error {}
@@ -84,17 +86,20 @@ function references(primary: DiagramSelection, related: DiagramSelection[]) {
   return { ...reference(primary), ...(related.length && { related: related.map(reference) }) }
 }
 
-const loopback = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):([1-9]\d{0,4})\/(?:oauth\/)?callback(?:\/[A-Za-z0-9_-]{1,128})?$/
-
 /** Use exactly the destination displayed to the owner, without URL normalization or a preexisting query. */
 export function approvalFor(request: string): Approval | null {
   const params = new URLSearchParams(request)
   const callback = params.get('redirect_uri')
   const state = params.get('state')
   if (!callback || !state?.trim() || state.length > 1024 || params.getAll('state').length !== 1 || params.getAll('redirect_uri').length !== 1) return null
-  const port = loopback.exec(callback)?.[1]
-  if (callback !== 'https://claude.ai/api/mcp/auth_callback' && (!port || Number(port) > 65535 || new URL(callback).href !== callback)) return null
+  if (!isMcpCallback(callback)) return null
   return { request, callback, state }
+}
+
+/** The hosted assistant that receives the approval, or null for a tool on this computer. It does not prove who asked. */
+export function returnsTo({ callback }: Approval): 'Claude' | 'ChatGPT' | null {
+  const { origin } = new URL(callback)
+  return origin === 'https://claude.ai' ? 'Claude' : origin === 'https://chatgpt.com' ? 'ChatGPT' : null
 }
 
 export function approvedRedirect({ callback, state }: Approval, redirect: unknown, issuer: string): string | null {
@@ -163,7 +168,7 @@ export function requestsFor(auth: AuthApi, user: SignedIn, signal: AbortSignal) 
       const result = await request<{ redirect: string }>('approve', {
         request: approval.request, ...(snapshot && references({ snapshot, diagram, decisionKeys }, related)), ...(drafts && { drafts }),
       })
-      const url = approvedRedirect(approval, result.redirect, new URL(service).origin)
+      const url = approvedRedirect(approval, result.redirect, new URL(mcpServiceAddress()).origin)
       if (!url) throw new Error('Unexpected destination')
       return url
     },

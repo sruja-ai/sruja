@@ -93,6 +93,8 @@ export type CanvasSlice = {
   focusRequest: FocusRequest | null
   /** Whether the canvas is in view-friendly mode (pan, zoom, inspect, review, play flows without dragging blocks). Defaults to on below 600px. */
   viewOnly: boolean
+  /** Whether a proposal preview holds edits while its ghosts are on the canvas, apart from view-friendly mode. */
+  previewLock: boolean
   /** Whether the person toggled view-friendly mode by hand: once chosen, resizing the window leaves it alone. */
   viewOnlyChosen: boolean
   /** Whether the view moves to each step while presenting. */
@@ -132,6 +134,8 @@ export type CanvasSlice = {
   setFocusRequest: (request: FocusRequest | null) => void
   /** Switches view-friendly mode on or off by hand, overriding the phone-size default for this visit. */
   toggleViewOnly: () => void
+  /** Holds or releases edits while a proposal preview is on the canvas, touching nothing else. */
+  setPreviewLock: (locked: boolean) => void
   /** Sets view-friendly mode to match whether the window is phone-sized, until the person toggles it by hand. */
   followPhone: (phone: boolean) => void
   setTips: (shown: boolean) => void
@@ -165,6 +169,7 @@ export const createCanvasSlice: StateCreator<UiState, [], [], CanvasSlice> = (se
   showRequest: null,
   focusRequest: null,
   viewOnly: false,
+  previewLock: false,
   viewOnlyChosen: false,
   followCamera: true,
   tips: false,
@@ -200,6 +205,7 @@ export const createCanvasSlice: StateCreator<UiState, [], [], CanvasSlice> = (se
   setShowRequest: (showRequest) => set({ showRequest }),
   setFocusRequest: (focusRequest) => set({ focusRequest }),
   toggleViewOnly: () => set((state) => ({ viewOnly: !state.viewOnly, viewOnlyChosen: true })),
+  setPreviewLock: (locked) => set({ previewLock: locked }),
   followPhone: (phone) => set((state) => (state.viewOnlyChosen ? state : { viewOnly: phone })),
   setTips: (tips) => set({ tips }),
   setFollowCamera: (on) => set({ followCamera: on }),

@@ -13,6 +13,15 @@ const PORT = /:(?:\d{2,5}|\$\{[^}]*\})$/
  */
 export function servicesAddressedIn(environment: Readonly<Record<string, string>>, namespaceByService: ReadonlyMap<string, string | undefined>): string[] {
   const found = new Set<string>()
+  for (const host of addressedHosts(environment)) {
+    const service = serviceOfHost(host, namespaceByService)
+    if (service !== undefined) found.add(service)
+  }
+  return [...found]
+}
+
+/** Hosts may be sensitive. Resolve them locally and keep only matched services. */
+export function* addressedHosts(environment: Readonly<Record<string, string>>) {
   for (const [setting, value] of Object.entries(environment)) {
     if (INCOMING_SETTING.test(setting)) continue
     for (const part of value.split(/[\s,;]+/)) {
@@ -20,11 +29,9 @@ export function servicesAddressedIn(environment: Readonly<Record<string, string>
       const authority = withoutScheme.split(/[/?#]/)[0]!
       const address = authority.slice(authority.lastIndexOf('@') + 1)
       if (withoutScheme === part && !PORT.test(address) && !ADDRESS_SETTING.test(setting)) continue
-      const service = serviceOfHost(address.replace(PORT, ''), namespaceByService)
-      if (service !== undefined) found.add(service)
+      yield address.replace(PORT, '')
     }
   }
-  return [...found]
 }
 
 /** Returns the service a host names: by its own name, or by its cluster name such as `cart.shop.svc.cluster.local`. */

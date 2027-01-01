@@ -1,3 +1,4 @@
+import { libraryExample } from './smoke-landing.mjs'
 import assert from 'node:assert/strict'
 
 /*
@@ -30,7 +31,7 @@ export async function checkTooltips(browser, url) {
     const awayFromAll = () => page.mouse.move(viewport.width / 2, viewport.height - 200)
     try {
       await page.goto(url)
-      await page.getByRole('button', { name: 'Orders example', exact: true }).waitFor()
+      await page.locator('#empty-add-block').waitFor()
       const openers = page.locator('.topbar .icon-button[aria-haspopup]')
       const names = await openers.evaluateAll((all) => all.map((one) => one.getAttribute('aria-label')))
       assert(names.includes('More'), `${at}: the bar has no More button`)
@@ -60,7 +61,7 @@ export async function checkTooltips(browser, url) {
         }
       }
       // The menu of a row of the Library hands the focus back the same way.
-      await page.getByRole('button', { name: 'Orders example', exact: true }).click()
+      await (await libraryExample(page)).click()
       await page.locator('.react-flow__node').first().waitFor()
       await page.locator('.topbar__home').press('Enter')
       const actions = page.getByRole('dialog', { name: 'Library' }).getByRole('button', { name: /^Actions for / }).first()

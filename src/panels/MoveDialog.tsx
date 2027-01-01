@@ -4,6 +4,7 @@ import { childOfBlock, descendantIds, pathOf } from '../io/systems.ts'
 import { keptSaved, useDiagrams } from '../state/diagrams.ts'
 import { Dialog } from './Dialog.tsx'
 import { useUi } from '../state/ui.ts'
+import { useEditingLocked } from '../state/editingLock.ts'
 
 /*
  * The choosing of a new place for a diagram (the systems change, phase 5B): a system, then a block
@@ -19,7 +20,7 @@ type FreeBlock = { diagramId: string; blockId: string; blockName: string; path: 
 export function MoveDialog({ chosenSystemId: given }: { chosenSystemId?: string } = {}) {
   const moving = useUi((state) => state.movingInto)
   const picked = useUi((state) => state.movingIntoPicked)
-  const viewOnly = useUi((state) => state.viewOnly)
+  const locked = useEditingLocked()
   const presenting = useUi((state) => state.presenting)
   const listing = useDiagrams((state) => state.listing)
   const all = keptSaved(listing)
@@ -44,7 +45,7 @@ export function MoveDialog({ chosenSystemId: given }: { chosenSystemId?: string 
     if (await useDiagrams.getState().setChildBlock(moving.childId, diagramId, blockId)) close()
   }
 
-  const changing = viewOnly || presenting !== null
+  const changing = locked || presenting !== null
   const at = given ?? picked
   const chosen = at === null ? undefined : systems[at]
   const mineId = kept.find((diagram) => diagram.id === moving.childId)?.systemId

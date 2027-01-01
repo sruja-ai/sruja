@@ -1,24 +1,25 @@
 import { AssumptionToggle } from './AssumptionToggle.tsx'
-import { openInvestigations, reviewSections, useCardFocus, useCardReasons } from './prioritySections.ts'
+import { reviewSections, useCardFocus, useCardReasons } from './prioritySections.ts'
 import { reviewCounts, questionWords } from '../io/reviewCounts.ts'
 import { Info } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
 import { overlappingIds, separateOverlaps } from '../model/overlaps.ts'
 import { isDeploymentFinding, questionInputs } from '../packs/core/deployment.ts'
-import { presentationKey, questionKey, groupFindings, mergeFindings, runRules } from '../rules/engine.ts'
+import { presentationKey, questionKey, groupFindings, mergeFindings } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
-import { findingCardKey, findingKey } from '../rules/types.ts'
+import { findingsByStanding } from './reviewFindings.ts'
 import type { Comment } from '../model/types.ts'
 import type { Finding } from '../rules/types.ts'
 import { useOverlaps } from '../state/overlaps.ts'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
+import { editingLocked } from '../state/editingLock.ts'
 import { Segmented } from './fields.tsx'
 import { useSystemReview } from '../state/systemReview.ts'
 import type { ReviewScope, ReviewView } from '../state/ui.ts'
 import type { ReviewSection } from '../state/uiReview.ts'
-import { emptyReview, severalOf, toggled } from './reviewWords.ts'
+import { severalOf, toggled } from './reviewWords.ts'
 import { FindingCard, AccountStatus } from './FindingCard.tsx'
 import { DeploymentAssumptions, DiagramsInside, OverlapNote, ReviewSummary } from './ReviewSections.tsx'
 import { DecisionCheckCoverage } from './DecisionCheckCoverage.tsx'
@@ -28,7 +29,7 @@ import { useBlockerJump, useReviewReturn } from './reviewFocus.ts'
 import { ReviewLimits } from './ReviewLimits.tsx'
 import { landingOfReturn, returnWordOf } from './reviewReturn.ts'
 import { WholeSystem } from './WholeSystem.tsx'
-import { EmptyReview } from './EmptyReview.tsx'
+import { EmptyDiagramReview, EmptyReview } from './EmptyReview.tsx'
 import { ReviewStats } from './ReviewStats.tsx'
 import { ResponsibleNames } from './ResponsibleNames.tsx'
 import { ReviewToolbar } from './ReviewToolbar.tsx'
@@ -47,7 +48,7 @@ const MARK_HOLDS = 5000
  */
 export function Findings() {
   const model = useDiagram((state) => state.model)
-  const canEdit = useUi(state => !state.viewOnly && state.presenting === null)
+  const canEdit = useUi(state => !editingLocked(state) && state.presenting === null)
   const reviewOpen = useUi((state) => state.reviewOpen)
   const packs = useDiagram((state) => state.packs)
   const open = useDiagram((state) => state.findings)
@@ -62,30 +63,9 @@ export function Findings() {
   const deploymentShown = useUi((state) => state.reviewDeploymentOpen)
   const system = useSystemReview(true)
 
-  // The store keeps the open questions. The ones put aside are worked out here, only to offer them back, and the ones
-  // answered with a comment (spec 15) are gathered to show what was answered. Each finding is known by the card the
-  // review groups it into, which is the key an answer is kept under. The invariants are counted here too, put aside or
-  // answered or not, since neither keeps one out of the CLI's `blocking`. Proven breaks are counted apart from the ones that
-  // rest on an unconfirmed value: those ask a person to confirm it, and a new sketch is full of them.
-  const { putAside, answered, broken, toConfirm, investigations } = useMemo(() => {
-    const dismissed = new Set(model.dismissed)
-    const answeredKeys = new Set((model.comments ?? []).map((comment) => comment.target))
-    const included = runRules(model, packs, { includeDismissed: true })
-    const cardOf = new Map<string, string>()
-    const all = mergeFindings(included)
-    const counts = reviewCounts(all)
-    for (const question of all) {
-      const key = questionKey(question)
-      for (const finding of question.findings) cardOf.set(findingCardKey(finding), key)
-    }
-    return {
-      investigations: openInvestigations(model, included),
-      putAside: included.filter((finding) => dismissed.has(findingKey(finding))),
-      answered: included.filter((finding) => !dismissed.has(findingKey(finding)) && answeredKeys.has(cardOf.get(findingCardKey(finding)) ?? '')),
-      broken: counts.proven,
-      toConfirm: counts.unverified,
-    }
-  }, [model, packs])
+  // The ones put aside are worked out here, only to offer them back, and the ones answered with a comment are
+  // gathered to show what was answered. The invariants are counted here too, put aside or answered or not.
+  const { putAside, answered, broken, toConfirm, investigations } = useMemo(() => findingsByStanding(model, packs), [model, packs])
   // An empty canvas with nothing recorded has nothing to filter. The scope stays while another diagram of the system asks something.
   const showsView = model.nodes.length > 0 || open.length + putAside.length + answered.length > 0
   const showsScope = showsView || system.diagrams.length > 0
@@ -259,7 +239,7 @@ export function Findings() {
 
       {scope === 'diagram' && overlapped.length > 0 && <OverlapNote count={overlapped.length} ids={overlapped} fixable={fixable} />}
 
-      {scope === 'diagram' && open.length === 0 && <EmptyReview text={emptyReview(model, { putAside: putAside.length, answered: answered.length, canEdit })} />}
+      {scope === 'diagram' && open.length === 0 && <EmptyDiagramReview model={model} packs={packs} putAside={putAside.length} answered={answered.length} canEdit={canEdit} />}
 
       {scope === 'diagram' && view === 'conceptual' && conceptualOpen.length === 0 && deploymentCards.length > 0 && (
         <EmptyReview text={`No design questions right now. ${deploymentCards.length} about running it ${deploymentCards.length === 1 ? 'is' : 'are'} grouped below.`} />

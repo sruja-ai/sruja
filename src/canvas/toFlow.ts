@@ -4,10 +4,11 @@ import { outlineOf } from '../model/blockShapes.ts'
 import type { BlockShape } from '../model/blockShapes.ts'
 import { callOf, describeConnection, wordsOf } from '../model/connections.ts'
 import { depthOf, kindOf, parentsFirst, storedOf } from '../model/groups.ts'
+import type { Rect } from '../model/groups.ts'
 import { blockSummary } from '../model/summary.ts'
 import { lineOf } from '../model/lines.ts'
 import type { Travel } from '../model/playback.ts'
-import type { LineStyle, Model } from '../model/types.ts'
+import type { Layout, LineStyle, Model, ModelNode } from '../model/types.ts'
 import { isKindOf, typeLabel } from '../packs/resolve.ts'
 import type { PackManifest } from '../packs/types.ts'
 import type { Finding, Severity } from '../rules/types.ts'
@@ -27,7 +28,10 @@ type Questions = { count: number; severity: Severity; blocking?: boolean }
 /** Which way a connection carries a dot for the step on show: out towards its target, or back towards its source. */
 type Going = 'call' | 'back' | 'timeout' | 'retry' | 'breaker'
 
-export type BlockFlowNode = Node<{ questions: Questions | null; reaches?: BadgeReach[]; shape?: BlockShape }, 'block'>
+/** How an element is drawn while a proposal is previewed: a ghost of what Accept would add, or what it would take away. */
+export type PreviewMark = 'added' | 'removed'
+
+export type BlockFlowNode = Node<{ questions: Questions | null; reaches?: BadgeReach[]; shape?: BlockShape; preview?: PreviewMark; ghost?: { node: ModelNode; layout: Layout } }, 'block'>
 /** A group carries nothing of its own: it reads its name and kind from the diagram store, as a block does. */
 export type GroupFlowNode = Node<Record<string, never>, 'group'>
 /** A note, likewise: it reads its words from the diagram store. */
@@ -50,7 +54,12 @@ export type LinkFlowEdge = Edge<{
   playKey?: string
   /** How the connection differs from the design on comparison. */
   difference?: DifferenceMark
+  /** How the connection is drawn while a proposal is previewed, as a block is. */
+  preview?: PreviewMark
 }, 'flow'>
+
+/** The canvas elements and connection label boxes shared by the original drawing and its preview. */
+export type DrawnFlow = { nodes: DiagramFlowNode[]; edges: LinkFlowEdge[]; words: Rect[] }
 
 /** How blocks are marked beyond the selection. Each set names blocks by id. */
 export type NodeMarks = {

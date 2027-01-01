@@ -1,3 +1,4 @@
+import { draftView, type EditorDraft } from './draftView.ts'
 import { proposalReview } from '../io/proposalReview.ts'
 import { example } from './example.ts'
 import { ChangePreview } from './ChangePreview.tsx'
@@ -15,7 +16,7 @@ import { firebaseAuth, ownerOf, type SignedIn } from '../io/firebaseAuth.ts'
 import { SignInButtons } from '../panels/SignInButtons.tsx'
 import { requestsFor, SignInNeeded } from './request.ts'
 
-export type OpenDraft = (draft: { title: string; model: ReturnType<typeof buildDraft> }) => void
+export type OpenDraft = (draft: EditorDraft) => void
 
 const prompt = 'Draft the architecture I describe as one JSON object for Sruja. Return JSON only. Use this example shape, replacing the content. Use up to 40 blocks with short unique letter-first IDs, 80 connections between different IDs and 5 questions. Use types service, client, user, database, cache, queue, job or externalSystem. Omit interaction if uncertain. No secrets or personal data.\n' + JSON.stringify(example) + '\nMy system: '
 
@@ -29,7 +30,7 @@ function parseGuest(text: string): HostedDraft | null {
   }
 }
 
-export function Preview({ draft, open, canKeep }: { draft: HostedDraft; open: OpenDraft; canKeep?: () => Promise<boolean> }) {
+export function Preview({ draft, open, canKeep, inChat }: { inChat?: boolean; draft: HostedDraft; open: OpenDraft; canKeep?: () => Promise<boolean> }) {
   const references = [
     ...draft.blocks.flatMap(block => [
       block.source && [block.name, block.source],
@@ -43,11 +44,42 @@ export function Preview({ draft, open, canKeep }: { draft: HostedDraft; open: Op
   const reviewed = { ...draft, checks: checks.filter((_, index) => !excluded.includes(index)) }
   const model = buildDraft(reviewed)
   if ('teamContext' in draft && draft.teamContext === true) model.teamContext = true
-  const svg = svgOf(model, [core], { look: 'light', scale: 1 }, coloursOf('light'))
+  const [zoom, setZoom] = useState(false)
+  const drawing = { ...model, nodes: model.nodes.filter(node => node.id !== 'note:proposal') }
+  // A single chain fits a narrow conversation vertically. Keep the editor and
+  // downloaded layout intact, and preserve the original spacing for branches.
+  const vertical = inChat && new Set(drawing.nodes.map(n => model.layout[n.id]!.y)).size === 1
+  if (vertical) {
+    drawing.layout = { ...model.layout }
+    const ordered = [...drawing.nodes].sort((a, b) => model.layout[a.id]!.x - model.layout[b.id]!.x)
+    ordered.forEach(({ id }, index) => {
+      const box = model.layout[id]!
+      drawing.layout[id] = { ...box, x: 0, y: index * (box.h + 72) }
+    })
+  }
+  const svg = svgOf(drawing, [core], { look: 'light', scale: 1, statedOnly: true }, coloursOf('light'))
+  const openButton = <button type="button" className="button button--primary" onClick={async () => {
+    if (!canKeep || await canKeep()) open({ title: draft.title, model, view: draftView })
+  }}>Open in Sruja</button>
+  const actions = <div className="mcp-actions">
+      <button type="button" className="button" onClick={async () => {
+        if (!canKeep || await canKeep()) downloadDiagram(model, draft.title)
+      }}>Download JSON</button>
+      <button type="button" className="button" onClick={async () => {
+        if (!canKeep || await canKeep()) downloadBlob(new Blob([proposalReview(reviewed)], { type: 'text/markdown;charset=utf-8' }), fileStem(draft.title) + '-review.md')
+      }}>Download review notes</button>
+      {!inChat && openButton}
+    </div>
   return <section>
     <h2>{draft.title}</h2>
     <p>{draft.proposal}</p>
-    <img className="draft-preview" alt={draft.blocks.map(b => b.name).join(', ')} src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)} />
+    {inChat && <small>Opens a new system without changing your current one.</small>}
+    {inChat && openButton}{' '}
+    <button type="button" className="button" onClick={() => setZoom(!zoom)}>{zoom ? 'Fit diagram' : 'Zoom in'}</button>
+    <div className="draft-frame" data-path={vertical ? drawing.nodes.length : undefined} tabIndex={0} role="region" aria-label="Architecture diagram">
+      <img className={zoom ? 'draft-preview zoomed' : 'draft-preview'} alt={draft.blocks.map(b => b.name).join(', ')} src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)} />
+    </div>
+    {!!draft.questions?.length && <ul>{draft.questions.map((q, i) => <li key={i}>{q}</li>)}</ul>}
     {references.length > 0 && <details>
       <summary>Review sources and links ({references.length})</summary>
       <p>These references came from the assistant. Verify them before sharing the file.</p>
@@ -64,19 +96,11 @@ export function Preview({ draft, open, canKeep }: { draft: HostedDraft; open: Op
         <span className="draft-reason">{check.why} {check.suggestion}</span>
       </label>)}
     </fieldset>}
-    <p>This AI draft needs review. Opening it adds a new system to this browser’s library. Nothing is published.</p>
-    <p>For team review, download the diagram and save it in your team’s proposal folder.</p>
-    <div className="mcp-actions">
-      <button type="button" className="button" onClick={async () => {
-        if (!canKeep || await canKeep()) downloadDiagram(model, draft.title)
-      }}>Download JSON</button>
-      <button type="button" className="button" onClick={async () => {
-        if (!canKeep || await canKeep()) downloadBlob(new Blob([proposalReview(reviewed)], { type: 'text/markdown;charset=utf-8' }), fileStem(draft.title) + '-review.md')
-      }}>Download review notes</button>
-      <button type="button" className="button button--primary" onClick={async () => {
-        if (!canKeep || await canKeep()) open({ title: draft.title, model })
-      }}>Open in Sruja</button>
-    </div>
+    {!inChat && <>
+      <p>This AI draft needs review. Opening it adds a new system to this browser’s library. Nothing is published.</p>
+      <p>For team review, download the diagram and save it in your team’s proposal folder.</p>
+    </>}
+    {inChat ? <details><summary>Downloads</summary>{actions}</details> : actions}
   </section>
 }
 
@@ -171,7 +195,7 @@ export function PrivateDraft({ id, open }: { id: string; open: OpenDraft }) {
 }
 
 export function TemporaryDraft({ id, open }: { id: string; open: OpenDraft }) {
-  const [draft, setDraft] = useState<HostedDraft>()
+  const [draft, setDraft] = useState<HostedDraft | ChangeReview>()
   const [unavailable, setUnavailable] = useState(false)
   useEffect(() => {
     let live = true
@@ -181,6 +205,10 @@ export function TemporaryDraft({ id, open }: { id: string; open: OpenDraft }) {
   return <>
     <h1>Review your temporary draft</h1>
     {unavailable ? <p role="alert">This draft is unavailable. Open the original link in the browser profile that started the session, within 15 minutes.</p>
+      : draft && 'change' in draft ? <ChangePreview review={draft} open={open} recheck={async () => {
+        const current = await temporaryPreview(id)
+        return 'change' in current && current.change.baseRevision === draft.change.baseRevision
+      }} />
       : draft ? <Preview key={JSON.stringify(draft.checks)} draft={draft} open={open} /> : <p role="status">Opening draft…</p>}
     <p><a href="?mcp=1">Manage session</a></p>
   </>

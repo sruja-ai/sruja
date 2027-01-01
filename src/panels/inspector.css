@@ -145,6 +145,7 @@
 
 .empty-state__text {
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: var(--text-l);
   line-height: var(--leading-body);
 }

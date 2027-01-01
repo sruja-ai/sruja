@@ -1,5 +1,5 @@
 import { readFeedback } from '../feedbackRules.ts'
-import { readToLimit, reply, type Allowed } from '../http.ts'
+import { readToLimit, reply, withinReadBudget, type Allowed } from '../http.ts'
 import type { ShareRecord } from '../records.ts'
 import type { Env } from '../service.ts'
 import { verifiedPerson } from './reader.ts'
@@ -25,9 +25,11 @@ export async function teamFeedback(request: Request, env: Env, record: ShareReco
     if (!person.email) return reply(403, allowed, { error: 'word' })
   } else if (request.method === 'GET') {
     // The full list costs a link read and up to a hundred thread reads, so it is counted like a write. The tasks
-    // projection is not counted: the portfolio scan calls it once per link. A direct caller can reach it
-    // without a count; giving the projections a budget of their own is #1002.
-    if (new URL(request.url).searchParams.get('view') !== 'tasks' && env.UPLOADS && !(await env.UPLOADS.limit({ key: `feedback-read:${person.uid}` })).success) return reply(429, allowed, { error: 'often' })
+    // projection costs the same store read, but the portfolio scan calls it once per link, so it takes the account's
+    // wider read budget instead (#1002).
+    if (new URL(request.url).searchParams.get('view') === 'tasks') {
+      if (!(await withinReadBudget(env, person.uid))) return reply(429, allowed, { error: 'often' })
+    } else if (env.UPLOADS && !(await env.UPLOADS.limit({ key: `feedback-read:${person.uid}` })).success) return reply(429, allowed, { error: 'often' })
   } else return reply(404, allowed, { error: 'unknown' })
 
   const asked = request.method === 'POST' ? await readChange(request) : undefined

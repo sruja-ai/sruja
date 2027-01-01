@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { TemporaryAccess } from './TemporaryAccess.tsx'
-import { shareServiceAddress } from '../io/shareRequest.ts'
+import { mcpServiceAddress } from './serviceAddress.ts'
 import { assistants, mcpEndpoint, stepsFor, type Assistant, type Step } from './setup.ts'
 
 function Snippet({ step }: { step: Step }) {
@@ -24,7 +24,7 @@ function Snippet({ step }: { step: Step }) {
 }
 
 export function ConnectAssistant() {
-  const hosted = mcpEndpoint(shareServiceAddress())
+  const hosted = mcpEndpoint(mcpServiceAddress())
   const [assistant, setAssistant] = useState<Assistant>('Codex')
   const [mode, setMode] = useState(hosted ? 'hosted' : 'local')
   const [address, setAddress] = useState('')
@@ -64,7 +64,7 @@ export function ConnectAssistant() {
       </> : <p>No Sruja install needed. Your selected context and hosted drafts are processed by the server, even with a local model.</p>}
     {steps.length > 0 && <section key={assistant + mode + endpoint}>
       {!local && (assistant === 'Claude Code' || assistant === 'Codex') && <>
-        <p>Have your browser ready before starting login. For an account-free draft, choose <strong>Verify with Cloudflare</strong> and then <strong>Start a temporary session</strong>. Keep using the same browser profile.</p>
+        <p>Have your browser ready before starting login. For an account-free draft, choose <strong>Allow and try with samples</strong>. Keep using the same browser profile.</p>
         {mode === 'hosted' && <TemporaryAccess approval={null} />}
       </>}
       {steps.map(step => <Snippet key={step.title} step={step} />)}

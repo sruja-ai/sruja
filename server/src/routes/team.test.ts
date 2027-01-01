@@ -6,7 +6,8 @@ import type { Who } from '../http.ts'
 import type { ShareRecord } from '../records.ts'
 import type { Env } from '../service.ts'
 import { shareRecords } from '../shareRecords.ts'
-import { admitOwner, putTeam, teamHead, teamHooks, teamOneVersion, teamOpen, teamVersions, teamWatch } from './team.ts'
+import { teamHooks } from './hooks.ts'
+import { admitOwner, putTeam, teamHead, teamOneVersion, teamOpen, teamVersions, teamWatch } from './team.ts'
 
 const mockAuth = { verifyIdToken: vi.fn(), getUser: vi.fn(), setCustomUserClaims: vi.fn() }
 vi.mock('firebase-admin/app', () => ({ getApps: () => [], initializeApp: vi.fn() }))

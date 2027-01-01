@@ -1,8 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { edge, model, node } from '../testing/fixtures.ts'
 import { firebaseAuth, firebaseAuthIs } from './firebaseAuth.ts'
 import { accountChange, ask, connect, connected, disconnect, validModel } from './openRouter.ts'
-import { openRouterPreview } from './openRouterPreview.ts'
 
 const origin = 'https://app.example'
 const credential = 'mock-private-key'
@@ -182,15 +180,4 @@ describe('browser OpenRouter', () => {
     expect(validModel('example/name:online')).toBe(false)
     expect(validModel('example/' + 'a'.repeat(151))).toBe(false)
   })
-})
-
-it('previews only bounded block names, types and directed visible endpoints', () => {
-  const diagram = model([
-    { ...node('private-id', 'service', { owner: 'secret' }), name: 'Orders', notes: 'private note' },
-    node('Ledger', 'database'), node('private', 'note'), node('group', 'group'),
-  ], [edge('private-id', 'Ledger', { url: 'secret' }), edge('private', 'Ledger')])
-  expect(openRouterPreview(diagram)).toEqual({ text: '1. "Orders" ("service")\n2. "Ledger" ("database")\n1 → 2', partial: false })
-  const large = model(Array.from({ length: 31 }, (_, i) => node('x '.repeat(75) + i, 'service')))
-  expect(openRouterPreview(large).partial).toBe(true)
-  expect(openRouterPreview(large).text.split('\n')).toHaveLength(30)
 })

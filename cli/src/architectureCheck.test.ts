@@ -1,7 +1,8 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { architectureCheck } from './architectureCheck.ts'
 
@@ -42,6 +43,7 @@ it('compares committed drawings and bundles, skips metadata and continues past d
   write('api.json', drawing('Uncommitted'))
   const result = await check()
   expect(result.status).toBe(1)
+  expect(result.summary).not.toContain('Source changes')
   expect(result.summary).toContain('Old → New')
   expect(result.summary).toContain('"Orders": Old → Changed')
   expect(result.summary).toContain('package.json` holds no diagram this version can read; skipped')
@@ -65,7 +67,10 @@ it('keeps a repaired base distinct from unrelated JSON and escapes Markdown', as
 })
 
 it('reports a missing base as an operational failure', async () => {
-  expect((await check('missing')).status).toBe(2)
+  const result = await check(cwd + '/missing')
+  expect(result.status).toBe(2)
+  expect(result.summary).toContain('Error:')
+  expect(result.summary + result.log).not.toContain(cwd)
 })
 
 it('quotes workflow commands in diagnostics and handles long Markdown delimiters', async () => {
@@ -78,7 +83,7 @@ it('quotes workflow commands in diagnostics and handles long Markdown delimiters
   commit()
   const result = await check()
   expect(result.log).toContain('fake command')
-  expect(result.log).not.toContain('::error::')
+  expect(result.log + result.summary).not.toContain('::error::')
   expect(result.summary).toContain('\n' + '`'.repeat(90_001) + '\n')
 })
 
@@ -153,6 +158,44 @@ it('refuses a committed symlink even if it resolves to the intended drawing', as
 
 const cited = (tool: string) => ({ origin: 'inferred', tool, confirmedBy: 'Team' })
 
+it('limits a no-match result to reviewed files', async () => {
+  write('system.json', drawing('Orders'))
+  commit()
+  write('new.ts', 1)
+  commit()
+  const result = await check()
+  expect(result.status).toBe(0)
+  expect(result.summary).toContain('No changed paths matched in the files reviewed')
+  expect(result.summary).toContain('Unmapped paths: 1.')
+  expect(result.summary).not.toMatch(/nothing to compare|unavailable|Scan limit reached/)
+})
+
+it('keeps a failed Git inventory advisory without printing Git diagnostics', () => {
+  write('system.json', drawing('Orders'))
+  commit()
+  write('new.ts', 1)
+  commit()
+  // Fail only the source inventory. Base resolution and diagram comparison use real Git.
+  writeFileSync(join(cwd, 'git'), `#!/bin/sh
+if [ "$1" = ls-tree ] || { [ "$1" = -c ] && [ "$3" = ls-tree ]; }; then
+  echo "::error::private $PWD ##[warning]" >&2
+  exit 1
+fi
+PATH="$ORIGINAL_PATH" exec git "$@"
+`, { mode: 0o755 })
+  const cli = fileURLToPath(new URL('./main.ts', import.meta.url))
+  const result = spawnSync(process.execPath, [cli, 'architecture-check', 'HEAD~1'], {
+    cwd, encoding: 'utf8', env: { ...process.env, ORIGINAL_PATH: process.env.PATH, PATH: cwd + ':' + process.env.PATH },
+  })
+  expect(result.status, result.stderr).toBe(0)
+  expect(result.stdout).toContain('## Source changes (advisory)')
+  expect(result.stdout).toContain('Source review unavailable')
+  expect(result.stdout).toContain('Git')
+  expect(result.stdout).toContain('retry')
+  expect(result.stdout + result.stderr).not.toMatch(/private|::error::|##\[|nothing to compare|No changed paths matched/)
+  expect(result.stdout + result.stderr).not.toContain(cwd)
+})
+
 it('reports committed citations, distinguishing replaced base lines from shifted lines', async () => {
   const path = 'deploy site.yml'
   const source = (text: string) => writeFileSync(join(cwd, path), text)
@@ -171,6 +214,7 @@ it('reports committed citations, distinguishing replaced base lines from shifted
   write('system.json', drawing('Local'))
   const result = await check()
   expect(result.status).toBe(0)
+  expect(result.summary).toContain('1 changed path matched in the files reviewed')
   expect(result.summary).toContain('Orders [api] (owner: Operations) instances=3 may be out of date (changed deploy site.yml:2, cited line edited directly)')
   expect(result.summary).toContain('Orders → Store [sql] (owner: unknown) retries=0 may be out of date (changed deploy site.yml:3)')
   expect(result.summary).not.toContain('nothing to compare')
@@ -230,8 +274,27 @@ it('keeps incomplete scans and malformed mappings advisory', async () => {
   commit()
   const result = await check()
   expect(result.status).toBe(0)
+  expect(result.summary).toContain('No changed paths matched in the files reviewed')
+  expect(result.summary).not.toMatch(/nothing to compare|Scan complete|unavailable/)
   expect(result.summary).toContain('Invalid mappings: 1.')
   expect(result.summary).toContain('Scan limit reached. Skipped 1 JSON files.')
+})
+
+it('keeps matches and the skipped count together when the byte budget runs out', async () => {
+  write('api.json', {
+    ...drawing('Orders'), nodes: [{ ...drawing('Orders').nodes[0], evidence: { type: cited('api.ts') } }],
+  })
+  // Four 4 MiB files plus the drawing fit in the 20 MiB scan budget.
+  const metadata = '{}'.padEnd(4 * 1024 * 1024)
+  for (let i = 0; i < 6; i++) writeFileSync(join(cwd, `metadata-${i}.json`), metadata)
+  commit()
+  write('api.ts', 1)
+  commit()
+  const result = await check()
+  expect(result.status).toBe(0)
+  expect(result.summary).toContain('1 changed path matched in the files reviewed')
+  expect(result.summary).toContain('Scan limit reached. Skipped 2 JSON files.')
+  expect(result.summary).not.toMatch(/nothing to compare|Scan complete|unavailable/)
 })
 
 it('limits advisory drawings to the selected project but matches repository-relative sources', async () => {
@@ -247,6 +310,7 @@ it('limits advisory drawings to the selected project but matches repository-rela
   commit()
   const result = await linkedCheck('diagrams')
   expect(result.status, result.log).toBe(0)
+  expect(result.summary).toContain('selected project')
   expect(result.summary).toMatch(/Inside .*type=.*service.*may be out of date/)
   expect(result.summary).not.toContain('Outside')
 })
@@ -262,6 +326,7 @@ it('bounds output while counting paths beyond the displayed matches', async () =
   const result = await check()
   expect(result.status).toBe(0)
   expect(result.summary.match(/may be out of date/g)).toHaveLength(100)
+  expect(result.summary).toContain('102 changed paths matched in the files reviewed')
   expect(result.summary).toContain('2 additional matches omitted.')
   expect(result.summary).toContain('Unmapped paths: 0.')
 })

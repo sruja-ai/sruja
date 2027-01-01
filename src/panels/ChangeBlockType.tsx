@@ -1,6 +1,6 @@
 import { TypeHints } from './TypeHints.tsx'
 import { useT } from '../i18n/useT.ts'
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { planBlockTypeChange, supportsTypeChange } from '../model/changeBlockType.ts'
 import { isGroup } from '../model/groups.ts'
 import { isNote } from '../model/notes.ts'
@@ -17,14 +17,22 @@ export function ChangeBlockType({ node }: { node: ModelNode }) {
   const choice = type ?? (unclassified ? node.type : null)
   const toggle = useRef<HTMLButtonElement>(null)
   const picker = useRef<HTMLSelectElement>(null)
+  const restoreFocus = useRef(false)
+  // Apply can replace the picker. Focus its replacement during this commit so
+  // the next frame cannot pull focus back from a newly chosen control.
+  useLayoutEffect(() => {
+    if (!restoreFocus.current || type !== null) return
+    restoreFocus.current = false
+    const target = toggle.current ?? picker.current
+    target?.focus()
+  }, [type])
   if (!supportsTypeChange(node, packs)) return null
 
   const plan = type ? planBlockTypeChange(model, packs, node.id, type) : null
   const current = choice === null ? undefined : paletteEntry(packs, node.type)
   const close = () => {
+    restoreFocus.current = true
     setType(null)
-    // The first Apply replaces the picker with the Change type button.
-    requestAnimationFrame(() => (toggle.current ?? picker.current)?.focus())
   }
   return (
     <div

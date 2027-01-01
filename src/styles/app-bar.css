@@ -255,14 +255,14 @@
   color: var(--accent-strong);
 }
 
-/* A way out of the app: the guide and the source. Quiet as the rest of the line until it is pointed at. Its name keeps to one line. */
 .statusbar__link {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4);
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
   color: var(--ink-500);
-  text-decoration: none;
   white-space: nowrap;
+  cursor: pointer;
 }
 
 .statusbar__link:hover,
@@ -294,14 +294,9 @@
   font-weight: var(--weight-bold);
 }
 
-/*
- * A short line gives up what is written elsewhere first: the names of the other packs, which the Packs menu shows too, and
- * the way to the source, which stands beside the guide in the repository. The way to the guide stays, as the only one
- * from the app.
- */
+/* Keep Help available at phone widths. Pack names are also available in Packs. */
 @media (width < 900px) {
-  .statusbar__packs,
-  .statusbar__link--spare {
+  .statusbar__packs {
     display: none;
   }
 }
@@ -713,9 +708,15 @@
   }
 
   .topbar {
-    gap: var(--space-6);
+    gap: var(--space-4);
     /* A little more on the right, so the actions at the end do not stand against the edge of the window. */
     padding-inline: var(--space-4) var(--space-8);
+  }
+
+  /* The drawing chat adds one icon. Recover its space from gaps and label padding
+     so the diagram name and the icon targets can keep their widths. */
+  .topbar__actions {
+    gap: 0;
   }
 
   .topbar__divider {
@@ -731,7 +732,7 @@
   }
 
   .lens-switch button {
-    padding-inline: var(--space-4);
+    padding-inline: var(--space-2);
   }
 }
 
@@ -755,7 +756,7 @@
   }
 
   .topbar .topbar__switch-side {
-    padding-inline: var(--space-6);
+    padding-inline: var(--space-4);
   }
 
   .topbar .topbar__diagram {

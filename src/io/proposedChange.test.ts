@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import type { Model } from '../model/types.ts'
 import { updateConnection } from '../model/ops.ts'
 import { core } from '../packs/core/manifest.ts'
+import { mergeFindings, runRules } from '../rules/engine.ts'
 import { node, model, edge } from '../testing/fixtures.ts'
-import { acceptRest, allItems, checkedDraft, consequences, diagramProposal, draftRevision, handoffProposal } from './proposedChange.ts'
+import { laterTargetOf } from './lostRetryEvidence.ts'
+import { loadReportingReroute, reportingRerouteProposal } from './exampleProposal.ts'
+import { acceptRest, allItems, addedBlockerWords, checkedDraft, consequences, diagramProposal, draftRevision, handoffProposal, matchKeyOf, matchedFindings, newBlockerWords, occurrenceWords, type ProposedChange } from './proposedChange.ts'
 import { deployedProposal } from './deployed/proposal.ts'
 import { diffDeployed } from './deployed/diff.ts'
 
@@ -119,6 +123,20 @@ describe('proposals against a frozen local draft', () => {
     expect(consequences(before, draft, packs).added).toBe(0)
   })
 
+  it('accounts a retry finding to the same connection numbered afresh, and only a retry finding', () => {
+    const base = retries(2, 2)
+    // The same two lines as an import numbers them again, with the inner count raised.
+    const next = model(base.nodes, [edge('a', 'b', { call: 'sync', retries: 2 }, 'x1'), edge('b', 'c', { call: 'sync', retries: 3 }, 'x2')])
+    const asked = (m: Model) => runRules(m, packs, { includeDismissed: true })
+    const { added, worsened } = matchedFindings(asked(base), asked(next), matchKeyOf, laterTargetOf(base, next))
+    // The amplification is about b → c however it is numbered: the same finding, with more calls behind it.
+    expect(worsened.map(f => [f.ruleId, f.targetId])).toEqual([['core-retry-amplification', 'x2']])
+    // Other rules keep their own id semantics, so they are asked anew of the renumbered lines.
+    expect(added.map(f => f.ruleId)).toContain('core-retry-without-breaker')
+    expect(added.filter(f => f.ruleId === 'core-retry-amplification')).toEqual([])
+    expect(consequences(base, next, packs)).toMatchObject({ added: 0, worsened: 1 })
+  })
+
   it('uses the deployment matcher and preserves the environment when accepting one value', async () => {
     const file = model([node('api', 'service', { instances: 5 })])
     const plan = deployedProposal(base, diffDeployed(base, file, packs), packs, 'compose:prod', 'compose.yml')
@@ -127,5 +145,82 @@ describe('proposals against a frozen local draft', () => {
     expect(draft.nodes[0]!.props.instances).toBe(5)
     expect(draft.nodes[1]).toEqual(base.nodes[1])
     expect(draft.deployed?.scope).toBe('compose:prod')
+  })
+})
+
+/*
+ * What a proposal costs, counted the way the review counts: findings of one rule that read the same
+ * are one question, however many blocks and connections carry it (#1403). The review sidebar says one
+ * unverified blocker in three places, so the proposal summary must not say three new blockers, and a
+ * question the base already asks gains places, not another blocker.
+ */
+
+describe('blocker counts and places a proposal summary gives', () => {
+  it('counts the Reporting reroute as one new unverified blocker in three places, as the review groups them', async () => {
+    const example = await loadReportingReroute()
+    const plan = await handoffProposal(example, { baseRevision: await draftRevision(example), proposal: reportingRerouteProposal.patch })
+    const draft = await checkedDraft(plan, allItems(plan), packs)
+    // The review's own grouping: one card with three places, where the base asked none of it.
+    const cards = mergeFindings(runRules(draft, packs, { includeDismissed: true }).filter(f => f.kind === 'invariant'))
+    expect(cards.map(card => card.findings.length)).toEqual([3])
+    expect(consequences(example, draft, packs)).toMatchObject({
+      settled: 2, added: 1, addedPlaces: 3, addedUnverified: 1, occurrences: 0, worsened: 0,
+    })
+  })
+
+  it('counts a new occurrence of a question the base already asks as a place, not another blocker', () => {
+    const guessed = { origin: 'inferred' as const, tool: 'example' }
+    const base = model([node('a', 'service'), node('b', 'service'), node('c', 'service')], [
+      { ...edge('a', 'b', {}, 'e1'), evidence: { '': guessed } },
+    ])
+    const next = model(base.nodes, [
+      { ...edge('a', 'b', {}, 'e1'), evidence: { '': guessed } },
+      { ...edge('b', 'c', {}, 'e2'), evidence: { '': guessed } },
+    ])
+    expect(consequences(base, next, packs)).toMatchObject({ added: 0, addedPlaces: 0, occurrences: 1, worsened: 0 })
+  })
+
+  it('keeps different rules and outcomes on different blockers, whatever carries them', () => {
+    const before = model([node('a', 'service'), node('b', 'service'), node('c', 'service')])
+    const next = model([...before.nodes, { ...node('store', 'database', { replicas: 3 }), evidence: { replicas: { origin: 'inferred', tool: 'example' } } }], [
+      edge('a', 'b', { call: 'sync', retries: 3 }, 'e1'), edge('b', 'c', { call: 'sync', retries: 2 }, 'e2'),
+    ])
+    // A proven amplification and an unconfirmed value: two questions by the review's grouping, one of them unverified.
+    const cards = mergeFindings(runRules(next, packs, { includeDismissed: true }).filter(f => f.kind === 'invariant'))
+    expect(cards.map(card => [card.ruleId, card.outcome])).toEqual(expect.arrayContaining([
+      ['core-retry-amplification', 'violated'], ['core-unconfirmed-evidence', 'unverified'],
+    ]))
+    expect(consequences(before, next, packs)).toMatchObject({ added: 2, addedPlaces: 2, addedUnverified: 1, occurrences: 0 })
+  })
+
+  it('keeps an added occurrence of an existing question out of the automatic selection', async () => {
+    const guessed = { origin: 'inferred' as const, tool: 'example' }
+    const base = model([node('a', 'service'), node('b', 'service'), node('c', 'service')], [
+      { ...edge('a', 'b', {}, 'e1'), evidence: { '': guessed } },
+    ])
+    const draft = model(base.nodes, [base.edges[0]!, { ...edge('b', 'c', {}, 'e2'), evidence: { '': guessed } }])
+    // The item flags and the structural group are the first lines of defence; this plan has neither, so
+    // the risk check itself is what refuses the edit: a proposal whose row reads as plain must still
+    // stop at a new place of a question the base already asks, instead of taking it in with the rest.
+    const plan: ProposedChange = {
+      base, source: 'Test', operations: [],
+      items: [{ label: 'Add the guessed connection', detail: '', unverified: false, manual: false }],
+      build: selected => (selected.has(0) ? draft : base),
+    }
+    expect(await acceptRest(plan, new Set(), new Set(), packs)).toEqual(new Set())
+  })
+
+  it('words the new blockers as the review counts them: distinct questions, places and outcome', () => {
+    expect(newBlockerWords({ added: 1, addedPlaces: 3, addedUnverified: 1, occurrences: 0 })).toBe('1 new unverified blocker in 3 places')
+    expect(newBlockerWords({ added: 2, addedPlaces: 2, addedUnverified: 0, occurrences: 0 })).toBe('2 new blockers')
+    expect(newBlockerWords({ added: 2, addedPlaces: 4, addedUnverified: 1, occurrences: 0 })).toBe('2 new blockers (1 unverified) in 4 places')
+    expect(newBlockerWords({ added: 0, addedPlaces: 0, addedUnverified: 0, occurrences: 0 })).toBe('')
+    expect(newBlockerWords({ added: 0, addedPlaces: 0, addedUnverified: 0, occurrences: 2 })).toBe('2 more places on existing blockers')
+    expect(addedBlockerWords({ added: 2, addedPlaces: 2, addedUnverified: 1 }, 'blocking question')).toBe('2 blocking questions (1 unverified)')
+    expect(addedBlockerWords({ added: 1, addedPlaces: 3, addedUnverified: 1 }, 'blocking question')).toBe('1 unverified blocking question in 3 places')
+    expect(addedBlockerWords({ added: 0, addedPlaces: 0, addedUnverified: 0 })).toBe('')
+    expect(occurrenceWords(1)).toBe('1 more place on an existing blocker')
+    expect(occurrenceWords(3)).toBe('3 more places on existing blockers')
+    expect(occurrenceWords(0)).toBe('')
   })
 })

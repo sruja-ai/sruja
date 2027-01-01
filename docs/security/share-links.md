@@ -101,7 +101,12 @@ key in the link. That is the mode: the person making it is told, in the Share sh
   saved channels. Widening access to the Workspace resumes notices for future publishes.
 - **How old the sign-in is.** Team create, open, update and stop need a sign-in newer than seven days. A refresh
   token keeps minting ID tokens with the old `hd` for as long as the session lasts; Google does not tell us an account
-  was suspended. A 401 asks the person to sign in again, which re-runs `/me/session`.
+  was suspended. A 401 asks the person to sign in again, which re-runs `/me/session`. My links and Watched links ask
+  too, so an old sign-in never shows a list with the team links missing.
+- **When someone leaves.** The seven days are the longest a person who has left can still open links, not the moment they
+  lose access. An operator ends it at once by disabling their account in the Firebase console, under Authentication.
+- **Whose address it is.** Firebase keeps the first address of an account when another Google account is linked to it. The
+  service records the address Google verified for the linked account at sign-in, and trusts no other for a link that names people.
 - **Wrong domain.** 403 `team`. No token at all: 404 `none` on a bare GET (so the link does not say it is a team link)
   and a clear "Sign in to open this team link" when the app is already following one.
 - **Personal Google accounts** can make team links for named readers only, never for a Workspace or the directory.

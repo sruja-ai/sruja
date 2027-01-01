@@ -1,4 +1,5 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
+import type { AskRequest } from '../../../src/io/agentAsk.ts'
 import { isRecord } from '../../../src/model/guards.ts'
 import { MAX_STRING_CHARS, shapeProblems } from '../limits.ts'
 import { revisionOf } from '../readInput.ts'
@@ -13,6 +14,9 @@ import { CODE_LIFETIME_MS, MAX_PENDING_SUGGESTIONS, MAX_REASON_CHARS, MAX_SOURCE
 
 /** What blocks the person has picked, by id. */
 export type Selection = { nodes: string[]; edges: string[] }
+
+/** What the page posts to start one turn of an Ask: the page's own `AskRequest`, so the two sides cannot drift apart. `ask.ts` checks the id, the question, the revision and the selection; the prompt is built from what was shared, so its violations are the link's own reading of the drawing and never the request's copy. */
+export type AskInput = AskRequest
 
 /** The diagram the page has open, as it is on screen now, with the revision made from it. */
 export type OpenDiagram = { name: string; diagram: Record<string, unknown>; selection: Selection; revision: string }
@@ -88,7 +92,7 @@ class Session {
   #left = false
   #stopped = false
   #opened: OpenDiagram | null = null
-  #waiting: Suggestion[] = []
+  #waiting: { suggestion: Suggestion; suggestionId: string }[] = []
   #onPair = new Set<() => void>()
   #onUnshare = new Set<() => void>()
 
@@ -163,7 +167,13 @@ class Session {
 
   /** The suggestion waiting for the person, or null when none does. */
   get suggestion(): Suggestion | null {
-    return this.#waiting[0] ?? null
+    return this.#waiting[0]?.suggestion ?? null
+  }
+
+  /** Only the paired editor clears suggestions. The agent's tools keep their original shape. */
+  get suggestionForPage(): (Suggestion & { suggestionId: string }) | null {
+    const waiting = this.#waiting[0]
+    return waiting ? { ...waiting.suggestion, suggestionId: waiting.suggestionId } : null
   }
 
   pair(code: unknown): Pairing {
@@ -232,16 +242,16 @@ class Session {
     if (opened === null) return { ok: false, reason: 'nothing-open' }
     if (suggestion.baseRevision !== opened.revision) return { ok: false, reason: 'stale' }
     // A suggestion made against a diagram that is no longer open cannot be taken as it was, so it makes room; one still current waits for the person.
-    this.#waiting = this.#waiting.filter((waiting) => waiting.baseRevision === opened.revision)
+    this.#waiting = this.#waiting.filter((waiting) => waiting.suggestion.baseRevision === opened.revision)
     if (this.#waiting.length >= MAX_PENDING_SUGGESTIONS) return { ok: false, reason: 'waiting' }
-    this.#waiting.push(suggestion)
+    this.#waiting.push({ suggestion, suggestionId: randomUUID() })
     return { ok: true, held: suggestion }
   }
 
-  /** Clears the waiting suggestion made for this revision, once the person has accepted or discarded it. Returns whether one was cleared. */
-  clearSuggestion(baseRevision: unknown): boolean {
+  /** A late clear cannot remove a replacement for the same revision. Older pages send only the revision. */
+  clearSuggestion(baseRevision: unknown, suggestionId?: unknown): boolean {
     const before = this.#waiting.length
-    this.#waiting = this.#waiting.filter((waiting) => waiting.baseRevision !== baseRevision)
+    this.#waiting = this.#waiting.filter((waiting) => waiting.suggestion.baseRevision !== baseRevision || (suggestionId !== undefined && suggestionId !== waiting.suggestionId))
     return this.#waiting.length < before
   }
 

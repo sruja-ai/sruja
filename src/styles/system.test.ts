@@ -160,8 +160,11 @@ const tokens: string = (import.meta.glob<string>(['./tokens.css'], { eager: true
 function tokenValues(css: string): Record<string, Record<string, string>> {
   const found: Record<string, Record<string, string>> = {}
   for (const [, head, body] of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    const values = (found[head?.trim() ?? ''] ??= {})
-    for (const [, name, value] of (body ?? '').matchAll(/(--[\w-]+):\s*([^;]+);/g)) if (name && value) values[name] = value.trim()
+    // One rule may serve several selectors: the light tokens apply to :root and to an element that names the light theme.
+    for (const selector of (head ?? '').split(',').map((one) => one.trim()).filter(Boolean)) {
+      const values = (found[selector] ??= {})
+      for (const [, name, value] of (body ?? '').matchAll(/(--[\w-]+):\s*([^;]+);/g)) if (name && value) values[name] = value.trim()
+    }
   }
   return found
 }

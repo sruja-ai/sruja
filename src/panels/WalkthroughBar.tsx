@@ -6,6 +6,7 @@ import { useLandscapeReview } from '../state/layout.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { useEditingLocked, useViewOnlyChrome } from '../state/editingLock.ts'
 import { useWalkthrough } from '../state/walkthrough.ts'
 import { IconButton } from './IconButton.tsx'
 import { putTheWalkthroughAway, startOwnDiagramAfterWalkthrough, startWalkthrough } from './walkthroughOffer.ts'
@@ -27,7 +28,7 @@ function restoreFocus(back: Element | null): void {
 
 /**
  * The bar of the first review (#243), in the row of the tips above the panels and the canvas, so it covers nothing and
- * nothing covers it. On an empty canvas the first screen carries the offer itself (canvas/EmptyCanvas.tsx); the bar offers
+ * nothing covers it. The Library holds the opt-in walkthrough. The bar offers
  * only over the sample, where it is one press away from the guided route, and it says when the sample could not be opened.
  * It never stands over a diagram of the person's own. Chosen, it says one step at a time how to resolve one question of the
  * sample, moving on as the diagram shows a step done, and it can be put away at any point. While a talk is on it is not on
@@ -57,17 +58,10 @@ export function WalkthroughBar() {
     backTo.current = null
   }
 
-  if (!presenting && quickReviewId !== null && openId === quickReviewId) return <QuickReview />
-  // Keep the drawing usable on a short screen. An active walkthrough or an error stays visible.
   if (presenting) return null
-  if (at === null) {
-    // An empty canvas: the first screen carries the offer, so the bar says only when the sample could not be opened.
-    if (!hasDrawing && !sampleRefused) return null
-    // A drawing: the offer over the sample, or where it was asked for from More, or after a refusal; put away for good once.
-    if (hasDrawing && (!offered || !(overSample || askedFor || sampleRefused))) return null
-    // Off a short touch screen unless it says an error or was asked for by name: what was asked for is wanted, as a running step is.
-    if (hasDrawing && landscape && !sampleRefused && !askedFor) return null
-  }
+  if (!sampleRefused && quickReviewId !== null && openId === quickReviewId) return <QuickReview />
+  // An explicit request or its retry is independent of the automatic hint on a sample.
+  if (at === null && !askedFor && !sampleRefused && (!hasDrawing || !offered || !overSample || landscape)) return null
   return (
     // The canvas leaves Escape to what is focused inside (canvas/keyboard.ts).
     <section
@@ -93,7 +87,8 @@ export function WalkthroughBar() {
 function QuickReview() {
   const edge = useDiagram(state => state.model.edges.find(e => e.id === 'save-edit' && e.from === 'session' && e.to === 'log'))
   const missing = useDiagram(state => state.findings.some(f => f.targetId === 'save-edit' && f.ruleId === 'core-no-timeout'))
-  const viewOnly = useUi(state => state.viewOnly)
+  const locked = useEditingLocked()
+  const viewOnly = useViewOnlyChrome()
   const done = !missing && Number(edge?.props.timeoutMs) > 0
   if (!edge || (!missing && !done)) return null
   return (
@@ -108,7 +103,7 @@ function QuickReview() {
           <button className="button button--primary" type="button" onClick={() => void startOwnDiagramAfterWalkthrough()}>Start my own diagram</button>
         ) : viewOnly ? (
           <button className="button button--primary" type="button" onClick={() => useUi.getState().toggleViewOnly()}>Enable editing</button>
-        ) : (
+        ) : locked ? null : (
           <button className="button button--primary" type="button" onClick={() => useDiagram.getState().updateEdge(edge.id, { props: { timeoutMs: 1500 } })}>Set a 1.5 s timeout</button>
         )}
         <IconButton label="Close the example tip" onClick={() => useWalkthrough.getState().end()}>
@@ -123,7 +118,7 @@ function QuickReview() {
 function WalkthroughOffer({ refused, canvasEmpty, dismiss, t }: { refused: boolean; canvasEmpty: boolean; dismiss: (event?: MouseEvent<HTMLButtonElement>) => void; t: Translate }) {
   return (
     <>
-      {/* A refusal is said as it arrives, since the first screen's button that was pressed is gone and the keys follow to the bar. */}
+      {/* A refusal is said as it arrives, since the Library has closed and the keys follow to the bar. */}
       <p className="walkthrough__text" aria-live={refused ? 'polite' : undefined}>{refused ? t('walkthrough.refused') : t('walkthrough.offer')}</p>
       <div className="tips__end">
         {/* Plain on an empty canvas, where the bar says only that the sample could not be opened and the first screen's own buttons are the primary ones. */}

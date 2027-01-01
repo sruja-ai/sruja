@@ -33,6 +33,8 @@ export type TimelineRevision = {
   model?: Model
   /** Team version metadata for fetching or opening a published revision. */
   teamVersion?: { n: number; share: string; landing?: Landing }
+  /** In-memory kind for a local browser version (never alters saved format). */
+  localKind?: 'named' | 'automatic' | 'backup'
   /** True when the revision can be opened directly on the canvas. */
   openable: boolean
 }
@@ -218,6 +220,9 @@ export function isConfirmedEmptyHistory(
   return !state.legacyCheckedWithoutBaseline && !state.baselineSnapshotUnavailable
 }
 
+/** The summary of a comparison that found nothing it reports. */
+export const NO_STRUCTURAL_CHANGES = 'No structural changes between these revisions.'
+
 /**
  * Compares two revision models and links recorded decisions whose targets changed or apply to the
  * whole diagram. Pure; never infers architectural events that are not present in either revision.
@@ -295,18 +300,31 @@ export function diffTimelineRevisions(
   if (counts.removed > 0) parts.push(`${counts.removed} removed`)
   if (counts.renamed > 0) parts.push(`${counts.renamed} renamed`)
   if (counts.changed > 0) parts.push(`${counts.changed} changed`)
-  const layoutChanged = baseline === null && before.nodes.some((node) => {
-    if (!afterNames.has(node.id)) return false
-    const previous = before.layout[node.id]
-    const next = after.layout[node.id]
-    return previous !== undefined && next !== undefined && (
-      previous.x !== next.x || previous.y !== next.y || previous.w !== next.w || previous.h !== next.h
-    )
-  })
+  const layoutChanged = baseline === null && (
+    before.nodes.some((node) => {
+      if (!afterNames.has(node.id)) return false
+      const previous = before.layout[node.id]
+      const next = after.layout[node.id]
+      return previous !== undefined && next !== undefined && (
+        previous.x !== next.x || previous.y !== next.y || previous.w !== next.w || previous.h !== next.h
+      )
+    }) ||
+    !sameValue(before.edgeLayout ?? {}, after.edgeLayout ?? {})
+  )
   if (layoutChanged) parts.push('Layout changed')
   const commentsChanged = baseline === null && !sameValue(before.comments ?? [], after.comments ?? [])
   if (commentsChanged) parts.push('Comments changed')
-  const summaryText = parts.length === 0 ? 'No structural changes between these revisions.' : parts.join(', ')
+  const reviewRecordsChanged = baseline === null && (
+    !sameValue(before.dismissed ?? [], after.dismissed ?? []) ||
+    !sameValue(before.dismissalNotes ?? {}, after.dismissalNotes ?? {}) ||
+    !sameValue(before.checked ?? null, after.checked ?? null) ||
+    !sameValue(before.reviewBaseline ?? null, after.reviewBaseline ?? null) ||
+    !sameValue(before.enabledRules ?? [], after.enabledRules ?? []) ||
+    !sameValue(before.decisionBindings ?? null, after.decisionBindings ?? null) ||
+    !sameValue(before.policyRecords ?? null, after.policyRecords ?? null)
+  )
+  if (reviewRecordsChanged) parts.push('Review records changed')
+  const summaryText = parts.length === 0 ? NO_STRUCTURAL_CHANGES : parts.join(', ')
 
   const changedIds = new Set(items.map((item) => item.id))
   const currentIds = new Set([

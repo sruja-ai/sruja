@@ -1,7 +1,7 @@
 {
   "name": "sruja",
   "private": true,
-  "version": "0.22.0",
+  "version": "0.26.1",
   "type": "module",
   "description": "Draw a cloud backend system from building blocks and get the design-review questions worth answering before the design meeting.",
   "license": "MIT OR Apache-2.0",
@@ -16,6 +16,7 @@
     "node": ">=26"
   },
   "scripts": {
+    "precommit": "node scripts/pre-commit.mjs",
     "ask": "node scripts/ask.mjs",
     "dev": "vite",
     "build": "tsc -b && vite build",
@@ -50,6 +51,7 @@
     "smoke:badges": "vite build --emptyOutDir --outDir dist-badges && SMOKE_DIST=dist-badges SMOKE_BROWSER=chromium node scripts/smoke-badges.mjs",
     "smoke:firefox": "SMOKE_BROWSER=firefox node scripts/smoke-webkit.mjs",
     "smoke:perf": "vite build --minify false --emptyOutDir --outDir dist-perf && SMOKE_PERF=1 SMOKE_DIST=dist-perf SMOKE_BROWSER=chromium node scripts/smoke-webkit.mjs",
+    "smoke:scenario": "node scripts/smoke-scenario-svg.mjs",
     "simulate:drawing": "node scripts/smoke-drawing.mjs",
     "acceptance": "node scripts/phase3-acceptance.mjs",
     "acceptance:phase4": "node scripts/phase4-acceptance.mjs",
@@ -68,6 +70,7 @@
     "zustand": "^5.1.1"
   },
   "devDependencies": {
+    "@babel/parser": "7.29.21",
     "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",

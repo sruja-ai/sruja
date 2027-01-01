@@ -28,6 +28,8 @@ export async function drawingText(id: string): Promise<string | null> {
   if (id === 'shared-document') return (await import('../../docs/examples/editing-together.json?raw')).default
   // The retry walkthrough links to the same incident used by the CLI walkthrough.
   if (id === 'checkout-incident') return (await import('../../docs/examples/checkout-incident.json?raw')).default
+  // The reroute preview's example proposal is written against this drawing, which is a feature example and not one of the evaluation's.
+  if (id === 'reporting-reroute') return (await import('../../docs/examples/reporting-reroute.json?raw')).default
   const file = id === OWN_ARCHITECTURE ? ownArchitecture['../../architecture/system.json'] : files[`../../examples/${id}.json`]
   if (!file) return null
   return JSON.stringify(await file())

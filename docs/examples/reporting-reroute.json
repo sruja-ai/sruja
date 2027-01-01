@@ -1,0 +1,142 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "svc-orders",
+      "type": "service",
+      "name": "Orders API",
+      "props": {
+        "instances": 2,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "svc-payments",
+      "type": "service",
+      "name": "Payments",
+      "props": {
+        "instances": 3,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Takes a charge through approval, capture and refund. The only service allowed to touch the Payments DB directly."
+    },
+    {
+      "id": "db-payments",
+      "type": "database",
+      "name": "Payments DB",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "Every charge and its outcome: asked, approved, captured, refunded, disputed."
+    },
+    {
+      "id": "svc-reporting",
+      "type": "service",
+      "name": "Reporting",
+      "props": {
+        "instances": 2,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "notes": "Builds the merchant statements. Reads the charge records straight from the Payments DB today."
+    }
+  ],
+  "edges": [
+    {
+      "id": "e-orders-call",
+      "from": "svc-orders",
+      "to": "svc-payments",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Create or refund a charge"
+    },
+    {
+      "id": "e-payments-writes",
+      "from": "svc-payments",
+      "to": "db-payments",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql"
+      },
+      "label": "Each charge and its outcome"
+    },
+    {
+      "id": "e-reporting-reads",
+      "from": "svc-reporting",
+      "to": "db-payments",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "Statements straight from the charge records"
+    }
+  ],
+  "layout": {
+    "svc-orders": {
+      "x": 40,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "svc-payments": {
+      "x": 340,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "db-payments": {
+      "x": 640,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "svc-reporting": {
+      "x": 340,
+      "y": 320,
+      "w": 200,
+      "h": 64
+    }
+  },
+  "dismissed": [],
+  "packs": [
+    {
+      "id": "core",
+      "version": "1.0.0"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "d1",
+      "target": "db-payments",
+      "statement": "Only Payments may directly access Payments DB",
+      "context": "Limit who touches payment data.",
+      "status": "accepted"
+    }
+  ],
+  "decisionBindings": [
+    {
+      "version": 1,
+      "decisionId": "d1",
+      "serviceId": "svc-payments",
+      "databaseId": "db-payments"
+    }
+  ]
+}

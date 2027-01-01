@@ -51,6 +51,7 @@ export type SheetsSlice = {
   searchOpen: boolean
   /** The page the More sheet is on, under the top bar, or null when it is closed. The ? key opens it on the shortcuts. */
   morePage: MorePage | null
+  moreOpenerId: string | null
   /** Whether the sheet for exporting the diagram is open. */
   exporting: boolean
   /** Whether the comparison sheet is open. */
@@ -137,7 +138,7 @@ export type SheetsSlice = {
 
   /** Opens or closes the system search (`Ctrl/Cmd+K`). */
   setSearchOpen: (open: boolean) => void
-  setMorePage: (page: MorePage | null) => void
+  setMorePage: (page: MorePage | null, openerId?: string) => void
   setExporting: (open: boolean) => void
   setComparing: (open: boolean, mode?: CompareMode) => void
   setTimeline: (open: boolean) => void
@@ -185,6 +186,7 @@ export type SheetsSlice = {
 export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (set) => ({
   searchOpen: false,
   morePage: null,
+  moreOpenerId: null,
   exporting: false,
   comparing: false,
   timeline: false,
@@ -231,7 +233,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   detail: null,
 
   setSearchOpen: (searchOpen) => set((state) => ({ searchOpen: state.presenting ? false : searchOpen })),
-  setMorePage: (morePage) => set({ morePage }),
+  setMorePage: (morePage, openerId) => set({ morePage, moreOpenerId: openerId ?? null }),
   setExporting: (exporting) => set({ exporting }),
   setComparing: (comparing, mode) => set((state) => ({ comparing, compareMode: mode ?? (comparing ? state.compareMode : 'diagrams') })),
   setTimeline: (timeline) => set({ timeline }),

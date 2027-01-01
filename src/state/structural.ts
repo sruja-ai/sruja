@@ -9,6 +9,7 @@ import { diagramsWithLive, keptSave, useDiagrams } from './diagrams.ts'
 import { useDiagram } from './store.ts'
 import { changedElsewhereSince, withGrownHeights } from './staleTab.ts'
 import type { StructuralStep } from './structuralStep.ts'
+import { editingLocked } from './editingLock.ts'
 import { useUi } from './ui.ts'
 import { forgetRedoSeqs, lastContentSeq, lastTouchSeq, nextRedoSeq, nextSeq, onContentChange, holdContentSeq, releaseContentSeq, takeBackRedoSeq } from './editClock.ts'
 
@@ -291,13 +292,13 @@ export function stepBackAny(): Promise<void> {
   // Nothing changes in what is only looked at, and nothing in a talk — taking a step back is a
   // change like any other, whoever's history answers.
   const ui = useUi.getState()
-  if (ui.viewOnly || ui.presenting !== null) return Promise.resolve()
+  if (editingLocked(ui) || ui.presenting !== null) return Promise.resolve()
   return queued(stepBackAnyNow)
 }
 
 async function stepBackAnyNow(): Promise<void> {
-  // Nothing changes in what is only looked at, and nothing in a talk — taking a step back is a
-  // change like any other, whoever's history answers.
+  // A held arrow may still be waiting for its timer. Record it before choosing a history.
+  useDiagram.getState().finishNudge()
   if (structuralIsNewest()) {
     await stepBackNow()
     return
@@ -367,13 +368,14 @@ async function stepBackAnyNow(): Promise<void> {
 /** The one key forward: the newer history answers — whole dispatch inside the queue, as back is. */
 export function stepForwardAny(): Promise<void> {
   const ui = useUi.getState()
-  if (ui.viewOnly || ui.presenting !== null) return Promise.resolve()
+  if (editingLocked(ui) || ui.presenting !== null) return Promise.resolve()
   return queued(stepForwardAnyNow)
 }
 
 async function stepForwardAnyNow(): Promise<void> {
   const ui = useUi.getState()
-  if (ui.viewOnly || ui.presenting !== null) return
+  if (editingLocked(ui) || ui.presenting !== null) return
+  useDiagram.getState().finishNudge()
   if (structuralFutureIsNewest()) {
     await stepForwardNow()
     return

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { coloursOf } from '../io/exportFile.ts'
 import { svgOf } from '../io/exports.ts'
 import { downloadDiagram } from '../io/importExport.ts'
+import { newBlockerWords } from '../io/proposedChange.ts'
 import type { OpenDraft } from './DraftPreview.tsx'
 import { prepareReview, type ChangeReview } from './changeReview.ts'
 
@@ -67,7 +68,7 @@ export function ChangePreview({ review, recheck, open }: {
     {issue && <p role="alert">{issue}</p>}
     {preview && plan && <>
       <img className="draft-preview" alt="Diagram with selected edits" src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgOf(preview.next, plan.packs, { look: 'light', scale: 1 }, coloursOf('light')))} />
-      <p role="status">{preview.effect.added} new blockers · {preview.effect.worsened} worsened · {preview.effect.unverified} checks lost coverage</p>
+      <p role="status">{[newBlockerWords(preview.effect) || 'no new blockers', `${preview.effect.worsened} worsened`, `${preview.effect.unverified} checks lost coverage`].join(' · ')}</p>
       {preview.blockers.length > 0 && <details>
         <summary>Review all blocking questions ({preview.blockers.length})</summary>
         {preview.blockers.map((b, i) => <p key={i}><strong>{b.question}</strong> {b.targets} — {b.why}</p>)}

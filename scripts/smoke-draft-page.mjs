@@ -4,7 +4,7 @@
  * scripts/smoke-webkit.mjs runs in the engine `SMOKE_BROWSER` names.
  */
 import assert from 'node:assert/strict'
-import { openDiagrams, resumeIfLanded } from './smoke-landing.mjs'
+import { libraryExample, openDiagrams, resumeIfLanded } from './smoke-landing.mjs'
 
 /** The keys the app keeps under: the diagrams (STORAGE_KEY, src/io/storage.ts) and the steps back of the tab (UNDO_KEY, src/state/undoKeeper.ts). */
 export const KEPT = 'sruja'
@@ -35,7 +35,7 @@ export async function settled(s, page) {
   // The page comes back where it was left, and the overview stands in place of the drawing.
   if (await page.locator('.ovpage').isVisible()) await s.activate(page.getByRole('button', { name: /Resume diagram/ }))
   await page.locator('.react-flow__node, .canvas-empty').first().waitFor()
-  if ((await page.locator('.react-flow__node').count()) === 0) await s.activate(page.getByRole('button', { name: 'Orders example' }))
+  if ((await page.locator('.react-flow__node').count()) === 0) await s.activate(await libraryExample(page, undefined, s.activate))
   if (s.phone) await resumeIfLanded(page, BLOCK)
   else await page.locator(BLOCK).waitFor()
   // A phone only looks at the diagram until someone asks to draw in it.

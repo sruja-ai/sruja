@@ -1,6 +1,6 @@
 import { READER_LIMIT } from '../../../src/io/shareProtocol.ts'
 import type { AccessRequest, AccessRequestOn } from '../../../src/io/linkAccess.ts'
-import { readToLimit, reply, type Allowed } from '../http.ts'
+import { readToLimit, reply, withinReadBudget, type Allowed } from '../http.ts'
 import type { ShareRecord } from '../records.ts'
 import type { Env } from '../service.ts'
 import { accessFor, changeAccess, changeShownAccess, mayPublish, mayRead, workspaceWide, type AccessOutcome } from '../accessRules.ts'
@@ -63,6 +63,7 @@ async function renewalAccess(request: Request, env: Env, record: ShareRecord | n
   if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
   if (!record || record.mode !== 'team' || !matchesTeam(record, who, at) ||
     record.ownerUid !== who.uid || !mayPublish(record, who.uid, new Date(at))) return reply(404, allowed, { error: 'none' })
+  if (!(await withinReadBudget(env, who.uid))) return reply(429, allowed, { error: 'often' })
   return reply(200, allowed, { part: 'owner', audience: workspaceWide(record) ? 'workspace' : 'named' })
 }
 
@@ -75,7 +76,10 @@ export async function teamAccess(request: Request, env: Env, name: string, recor
   if (access instanceof Response) return access
   // An invitation or an offer is for whoever holds the address, so one that is not verified counts as none.
   const person = verifiedPerson(access.who)
-  if (request.method === 'GET') return reply(200, allowed, accessFor(access.record, person, now()))
+  if (request.method === 'GET') {
+    if (!(await withinReadBudget(env, person.uid))) return reply(429, allowed, { error: 'often' })
+    return reply(200, allowed, accessFor(access.record, person, now()))
+  }
   if (request.method !== 'POST') return null
 
   if (env.UPLOADS && !(await env.UPLOADS.limit({ key: `access:${person.uid}` })).success) return reply(429, allowed, { error: 'often' })

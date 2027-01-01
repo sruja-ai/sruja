@@ -1,5 +1,116 @@
 # Changelog
 
+## [0.26.1](https://github.com/sruja-ai/sruja/compare/sruja-v0.26.0...sruja-v0.26.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **assistant:** clarify what Ask AI sends and keep follow-ups in view ([#1438](https://github.com/sruja-ai/sruja/issues/1438)) ([4a64c88](https://github.com/sruja-ai/sruja/commit/4a64c8874a4f7ece2afc4baeeb1f8d1c00502d6d))
+
+## [0.26.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.25.1...sruja-v0.26.0) (2027-01-01)
+
+
+### Features
+
+* **export:** animated SVG of a scenario on a shared timeline ([#1433](https://github.com/sruja-ai/sruja/issues/1433)) ([92331c9](https://github.com/sruja-ai/sruja/commit/92331c9da66d3b334f8739ebbdd9b1977469534c))
+* **playback:** add the shared scenario timeline, travel curves and route sampler ([#1425](https://github.com/sruja-ai/sruja/issues/1425)) ([6a9da72](https://github.com/sruja-ai/sruja/commit/6a9da72417db18370723bf63d878135fc43ea472))
+
+
+### Bug Fixes
+
+* **canvas:** keep connection labels clear of block badges ([#1431](https://github.com/sruja-ai/sruja/issues/1431)) ([d42ddb9](https://github.com/sruja-ai/sruja/commit/d42ddb98cfdfe0ed29ab21a89eafb1bd4d21cc0e))
+* **check:** keep the selected deployment risk visible in Review ([#1423](https://github.com/sruja-ai/sruja/issues/1423)) ([943a258](https://github.com/sruja-ai/sruja/commit/943a25817965b260e277cbf8ebf3b6197fb890af))
+* **onboarding:** give the blank canvas three clear routes and a same-tab deployment check ([55886db](https://github.com/sruja-ai/sruja/commit/55886dbcedc5bb3f8f1107aa35b88f3fcfedd698)), refs [#1407](https://github.com/sruja-ai/sruja/issues/1407)
+* **onboarding:** simplify the blank canvas and open deployment checks in the same tab ([#1428](https://github.com/sruja-ai/sruja/issues/1428)) ([55886db](https://github.com/sruja-ai/sruja/commit/55886dbcedc5bb3f8f1107aa35b88f3fcfedd698))
+* **overview:** label traced paths as not recorded in key journeys ([#1434](https://github.com/sruja-ai/sruja/issues/1434)) ([7bb2c82](https://github.com/sruja-ai/sruja/commit/7bb2c82b196bd44c486e6a4c9c77846db1c0c840))
+* **review:** count distinct blockers and affected places in proposal previews ([#1426](https://github.com/sruja-ai/sruja/issues/1426)) ([eefbef7](https://github.com/sruja-ai/sruja/commit/eefbef7b03f160b7c38148b9697b239e50d1ce84))
+* **review:** count distinct blockers and places in proposal summaries ([#1403](https://github.com/sruja-ai/sruja/issues/1403)) ([eefbef7](https://github.com/sruja-ai/sruja/commit/eefbef7b03f160b7c38148b9697b239e50d1ce84))
+
+## [0.25.1](https://github.com/sruja-ai/sruja/compare/sruja-v0.25.0...sruja-v0.25.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **properties:** keep focus on Review after applying a block type ([#1401](https://github.com/sruja-ai/sruja/issues/1401)) ([ce5fd43](https://github.com/sruja-ai/sruja/commit/ce5fd43dfe782f0348ba8b02c865f9e833f6c606))
+
+## [0.25.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.24.1...sruja-v0.25.0) (2026-12-31)
+
+
+### Features
+
+* **canvas:** preview one proposed reroute on the drawing and apply it as one undoable edit ([#1373](https://github.com/sruja-ai/sruja/issues/1373)) ([fa27fc1](https://github.com/sruja-ai/sruja/commit/fa27fc1711ae53eff08de32785c09a43f5e880b5)), refs [#1382](https://github.com/sruja-ai/sruja/issues/1382)
+* **onboarding:** check deployment risks or draft a diagram from a brief ([#1374](https://github.com/sruja-ai/sruja/issues/1374)) ([42b083e](https://github.com/sruja-ai/sruja/commit/42b083e7e993768385d4c86d0accf010fe85091c)), refs [#1302](https://github.com/sruja-ai/sruja/issues/1302)
+
+
+### Bug Fixes
+
+* **browser:** fit phone actions with wider fonts and wait for link details ([#1397](https://github.com/sruja-ai/sruja/issues/1397)) ([817910c](https://github.com/sruja-ai/sruja/commit/817910caa4c592033bc8705b6acb75c4e3649fb5))
+* **browser:** keep diagram titles and onboarding actions reachable ([#1383](https://github.com/sruja-ai/sruja/issues/1383)) ([b873462](https://github.com/sruja-ai/sruja/commit/b873462149d52aa6259cd8c71c94f15d86f0c581))
+* **drawing:** clear departing account chats, clarify privacy, and add preflight ([#1380](https://github.com/sruja-ai/sruja/issues/1380)) ([be4e6e4](https://github.com/sruja-ai/sruja/commit/be4e6e491bce163c266eaf4865dfb7a6bae8b4f0))
+
+## [0.24.1](https://github.com/sruja-ai/sruja/compare/sruja-v0.24.0...sruja-v0.24.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **agents:** preserve concurrent actions and reply direction in copied scenarios ([#1365](https://github.com/sruja-ai/sruja/issues/1365)) ([f2b2fff](https://github.com/sruja-ai/sruja/commit/f2b2fff49167d74eb6cdb1004aad6f10ecb9d6ed))
+* **cli:** distinguish incomplete source reviews from scans with no matches ([#1368](https://github.com/sruja-ai/sruja/issues/1368)) ([e8e759c](https://github.com/sruja-ai/sruja/commit/e8e759cb7811a0f9556d7022c6a471b76e17dabd))
+* **cli:** keep mapped source checks working in large Git repositories ([#1367](https://github.com/sruja-ai/sruja/issues/1367)) ([0d71bdf](https://github.com/sruja-ai/sruja/commit/0d71bdf0045355867767da72d813f66a9c5bf782))
+* **flows:** preserve parallel step order when recording the next caller ([#1364](https://github.com/sruja-ai/sruja/issues/1364)) ([7a94d48](https://github.com/sruja-ai/sruja/commit/7a94d4872cb5791bc99e93d9a6c33c3e0e782860))
+* **flows:** separate Copy context from duplication and keep hints clear of controls ([#1369](https://github.com/sruja-ai/sruja/issues/1369)) ([fc35ad1](https://github.com/sruja-ai/sruja/commit/fc35ad197e0f3f10da5dd2e42c2c6fb16d17a4c5)), refs [#1362](https://github.com/sruja-ai/sruja/issues/1362)
+* **model:** reopen confirmed relationships when a connection moves ([#1366](https://github.com/sruja-ai/sruja/issues/1366)) ([001161b](https://github.com/sruja-ai/sruja/commit/001161bb1bf9fcb4c32519c631d0ec619e758071)), refs [#1361](https://github.com/sruja-ai/sruja/issues/1361)
+* **playback:** show the payment callback arriving from the gateway ([#1363](https://github.com/sruja-ai/sruja/issues/1363)) ([31300cf](https://github.com/sruja-ai/sruja/commit/31300cfe38406582101a25fa24cea8b1fed17395))
+
+## [0.24.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.23.0...sruja-v0.24.0) (2026-12-30)
+
+
+### Features
+
+* **mcp:** ask for one decision on the connection permission page ([#1352](https://github.com/sruja-ai/sruja/issues/1352)) ([5d84d02](https://github.com/sruja-ai/sruja/commit/5d84d0281317bfb5e0d1465e5a72237b1c0a01f4))
+* **plugins:** add Gemini CLI extension build target ([#1343](https://github.com/sruja-ai/sruja/issues/1343)) ([d0f0f83](https://github.com/sruja-ai/sruja/commit/d0f0f830bcd00850c37b1f85005c4b1d6c5c9c5b))
+
+
+### Bug Fixes
+
+* **mcp:** bind omitted resource to the Sruja ChatGPT client only ([#1350](https://github.com/sruja-ai/sruja/issues/1350)) ([0a23228](https://github.com/sruja-ai/sruja/commit/0a2322864dd988e21fb67ee8ed936c8337187ee8))
+* **mcp:** explain when a connection has no diagram selected ([#1349](https://github.com/sruja-ai/sruja/issues/1349)) ([5b7e8e9](https://github.com/sruja-ai/sruja/commit/5b7e8e9499a646ea58ec7e20018773ebdbfc1b8b))
+* **release:** upload signed CLI assets before publishing immutable releases ([#1353](https://github.com/sruja-ai/sruja/issues/1353)) ([c7cc5af](https://github.com/sruja-ai/sruja/commit/c7cc5af086be4525e6c9a6dfd8f55ff624fe3129))
+
+
+### Performance Improvements
+
+* **editor:** reduce cold downloads and restore startup budgets ([#1351](https://github.com/sruja-ai/sruja/issues/1351)) ([85d6050](https://github.com/sruja-ai/sruja/commit/85d60503786f8a89a30a704c2d26dc42a51b9b8b))
+
+## [0.23.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.22.0...sruja-v0.23.0) (2026-12-30)
+
+
+### Features
+
+* **cli:** compare confirmed retry settings across mapped revisions ([#1322](https://github.com/sruja-ai/sruja/issues/1322)) ([7108a38](https://github.com/sruja-ai/sruja/commit/7108a3830308b60375ad747efb54e529c7ff8aac))
+* **library:** show examples beside local diagrams on wide screens ([#1315](https://github.com/sruja-ai/sruja/issues/1315)) ([260fb1f](https://github.com/sruja-ai/sruja/commit/260fb1f1ad4411ef38bddf2c7f3666d9d99e181b))
+* **mcp:** accept the exact OpenAI OAuth callback in registration and consent ([#1333](https://github.com/sruja-ai/sruja/issues/1333)) ([56355d4](https://github.com/sruja-ai/sruja/commit/56355d499e4462c675bfa22271fa36d64f25deb8))
+* **mcp:** serve the hosted connector from mcp.sruja.ai ([#1337](https://github.com/sruja-ai/sruja/issues/1337)) ([21b0ff1](https://github.com/sruja-ai/sruja/commit/21b0ff118967ebd83c0de26f9ce062cd4f5bad36))
+* **mcp:** try selected sample diagrams and private proposals without an account ([#1340](https://github.com/sruja-ai/sruja/issues/1340)) ([4e53e12](https://github.com/sruja-ai/sruja/commit/4e53e12b9034f65d92dca35a88e3fd5b71029416))
+
+
+### Bug Fixes
+
+* **canvas:** show an exit for focused review connections ([#1321](https://github.com/sruja-ai/sruja/issues/1321)) ([8f4c6e9](https://github.com/sruja-ai/sruja/commit/8f4c6e90fea0a9360964e83ac6a9f0abd54ada63))
+* **history:** identify versions and show what a restore will do ([#1335](https://github.com/sruja-ai/sruja/issues/1335)) ([5c1c91d](https://github.com/sruja-ai/sruja/commit/5c1c91dcd8e1db03bb4c717f1808439cfac97dc2))
+* **import:** preserve both directions of Mermaid connections ([#1326](https://github.com/sruja-ai/sruja/issues/1326)) ([9dba8ea](https://github.com/sruja-ai/sruja/commit/9dba8ea804e755f30da95b0cb1175e9df42546cc))
+* **import:** retain distinct Mermaid labels on repeated connections ([#1324](https://github.com/sruja-ai/sruja/issues/1324)) ([723e394](https://github.com/sruja-ai/sruja/commit/723e394ace37e46dd3c1cbe0cbc786bb2281fbe6)), refs [#1312](https://github.com/sruja-ai/sruja/issues/1312)
+* **import:** stop losing Mermaid arrows with semicolons, edge ids or unspaced labels ([#1334](https://github.com/sruja-ai/sruja/issues/1334)) ([ecb2857](https://github.com/sruja-ai/sruja/commit/ecb285748e0721e46fa5ca4c60bcaf58ee958aaa))
+* **mcp:** allow the exact ChatGPT callback assigned to Sruja ([#1348](https://github.com/sruja-ai/sruja/issues/1348)) ([8aed2b5](https://github.com/sruja-ai/sruja/commit/8aed2b5ac8ba97ca8958b215fd5328ebe5d01b6d))
+* **mcp:** limit tool calls per account so hosted Claude users do not share one limit ([#1336](https://github.com/sruja-ai/sruja/issues/1336)) ([69b874d](https://github.com/sruja-ai/sruja/commit/69b874dd8b180b1b56cdf60dcbc72f41c7b33208))
+* **mcp:** open AI drafts with a readable diagram and optional review marks ([#1347](https://github.com/sruja-ai/sruja/issues/1347)) ([18fcd6c](https://github.com/sruja-ai/sruja/commit/18fcd6c5cc169b2f10bb0a4c8938de6f478f90af))
+* **mcp:** open review links with trailing punctuation and explain damaged ones ([#1345](https://github.com/sruja-ai/sruja/issues/1345)) ([ae99241](https://github.com/sruja-ai/sruja/commit/ae99241ea1639e28689e13dd6e616ffa33e761a5))
+* **mcp:** recheck related diagrams before keeping a proposal ([#1342](https://github.com/sruja-ai/sruja/issues/1342)) ([936b1c7](https://github.com/sruja-ai/sruja/commit/936b1c75308c0b5c5290b110c1a53fd240fbfbb5)), refs [#1300](https://github.com/sruja-ai/sruja/issues/1300)
+* **mcp:** recheck the diagram and its policy before keeping a proposal ([#1329](https://github.com/sruja-ai/sruja/issues/1329)) ([127ec70](https://github.com/sruja-ai/sruja/commit/127ec7078677f873b0e40313319427d4339b5ea8))
+* **review:** guide a first sketch from a block name to type-specific checks ([#1320](https://github.com/sruja-ai/sruja/issues/1320)) ([9ba273c](https://github.com/sruja-ai/sruja/commit/9ba273c3c49ec3b66c8da368e114bf31e1d6bca6)), refs [#848](https://github.com/sruja-ai/sruja/issues/848)
+* **server:** answer a live team link and a missing id the same to a bare delete or put ([#1330](https://github.com/sruja-ai/sruja/issues/1330)) ([e944d64](https://github.com/sruja-ai/sruja/commit/e944d64c728b54d3420300a834f2e5e3ec2b7225)), refs [#1059](https://github.com/sruja-ai/sruja/issues/1059)
+* **server:** limit team reads per account ([#1332](https://github.com/sruja-ai/sruja/issues/1332)) ([9c4ce5d](https://github.com/sruja-ai/sruja/commit/9c4ce5d834c4aedadfb4df584330da8c9ee05295))
+* **server:** trust only the current Google address and refuse old sign-ins in My links ([#1331](https://github.com/sruja-ai/sruja/issues/1331)) ([25ec9b1](https://github.com/sruja-ai/sruja/commit/25ec9b1496b1e2ea93177e32a98912511d24c12f))
+
 ## [0.22.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.21.0...sruja-v0.22.0) (2026-12-30)
 
 

@@ -3,6 +3,7 @@ import { ArrowUpRight, ChevronLeft, ChevronRight, CodeXml, Maximize, Minimize, N
 import type { Model } from '../model/types.ts'
 import { stepsOf } from '../model/flows.ts'
 import { frameAt, stepHoldMs } from '../model/playback.ts'
+import { PLAYER_HOLD_FLOOR_MS } from '../model/scenarioTimeline.ts'
 import { plural } from '../model/summary.ts'
 import { exampleEmbedCode } from '../io/embed.ts'
 import { EmbedCode } from './EmbedCode.tsx'
@@ -81,7 +82,7 @@ export function Player({ drawing, app }: Source) {
     const timer = setTimeout(() => {
       if (done) setPlaying(false)
       else setIndex(i => i + 1)
-    }, Math.max(3000, stepHoldMs(frame)))
+    }, stepHoldMs(frame, PLAYER_HOLD_FLOOR_MS))
     return () => clearTimeout(timer)
   }, [frame, done, playing])
   useEffect(() => {

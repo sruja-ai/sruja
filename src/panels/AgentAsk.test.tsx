@@ -25,6 +25,12 @@ const drawing = model(
   [edge('read', 'reporting', 'payments', { retries: 3 }), edge('log', 'payments', 'audit', {})],
 )
 const withDecision: typeof drawing = { ...drawing, decisions: [{ id: 'd1', target: 'read', statement: 'Only Payments may reach the database directly.', context: 'After the incident.', status: 'accepted', date: '2026-11-02' }] }
+// The same drawing with d1 bound: only Audit may reach Payments DB directly, and the picked connection is Reporting reading it.
+const withBinding: typeof drawing = {
+  ...withDecision,
+  edges: [edge('read', 'reporting', 'payments', { retries: 3, interaction: 'reads' }), edge('log', 'payments', 'audit', {})],
+  decisionBindings: [{ version: 1, decisionId: 'd1', serviceId: 'audit', databaseId: 'payments' }],
+}
 
 const text = () => renderToStaticMarkup(<AgentAsk />)
 const strip = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
@@ -73,6 +79,42 @@ describe('the Ask on the agent link', () => {
     useAgentLink.setState({ status: 'linked', isAllowed: true, client: { name: 'Codex', access: 'in /p' }, fileName: 'orders.json', diagramId: 'orders', revision: REVISION })
     useAgentAsk.setState({ isOpen: true })
     expect(strip(text())).toContain('No decision is recorded on the selection.')
+  })
+
+  it('names, before anything is sent, the binding the picked connection violates, and nothing of the kind without one', () => {
+    useAgentLink.setState({ status: 'linked', isAllowed: true, client: { name: 'Codex', access: 'in /p' }, fileName: 'orders.json', diagramId: 'orders', revision: REVISION })
+    useAgentAsk.setState({ isOpen: true })
+    useDiagram.setState({ model: withBinding })
+    const shown = strip(text())
+    expect(shown).toContain('Violates a decision')
+    expect(shown).toContain('Decision d1: only Audit (audit) may reach Payments DB (payments) directly; this connection is Reporting (reporting) → Payments DB')
+    // The decision's own words are still said beside it, and the summary of what the client receives names the ids.
+    expect(shown).toContain('Only Payments may reach the database directly.')
+    expect(shown).toContain('the decision, database, service, caller and connection ids')
+    expect(useAgentAsk.getState()).toMatchObject({ isOpen: true, turn: null, isSending: false })
+    // Without a binding on the decision, there is no such row.
+    useDiagram.setState({ model: withDecision })
+    const without = strip(text())
+    expect(without).toContain('Only Payments may reach the database directly.')
+    expect(without).not.toContain('Violates a decision')
+    expect(without).not.toContain('Decision d1:')
+  })
+
+  it('asks the rule engine for the scope once per drawing and pick, not on each keystroke of the question', () => {
+    // Nothing in this suite draws the dialog twice, so the source is read: every call of askScope sits inside useMemo.
+    const source = import.meta.glob<string>('./AgentAsk.tsx', { eager: true, query: '?raw', import: 'default' })['./AgentAsk.tsx'] ?? ''
+    const calls = source.split('\n').filter((line) => line.includes('askScope(') && !line.startsWith('import '))
+    expect(calls.length).toBeGreaterThan(0)
+    for (const call of calls) expect(call).toContain('useMemo(')
+  })
+
+  it('offers Stop without claiming the agent started while confirming a lost reply', () => {
+    useAgentLink.setState({ status: 'linked', isAllowed: true, client: { name: 'Codex', access: 'in /p' }, diagramId: 'orders' })
+    useAgentAsk.setState({ isOpen: true, turn: { requestId: 'ask-1', baseRevision: REVISION, state: 'running', unconfirmed: true, progress: [], answer: null, reason: null, usage: null, diagramId: 'orders' } })
+    const checking = strip(text())
+    expect(checking).toContain('Checking whether Codex received your question')
+    expect(checking).toContain('Stop')
+    expect(checking).not.toMatch(/Send|is thinking/)
   })
 
   it('offers Stop and no Send while the turn runs, shows what the client did, and then the answer', () => {

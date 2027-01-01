@@ -86,24 +86,9 @@ describe('the comparison of two designs', () => {
     expect(said).toContain('Orders DB')
   })
 
-  // Bringing the result into view is done in a page, which a server that draws a page once has none of. So it is
-  // read from the source, as the review's cards are. The sheet itself is the one that scrolls, so the picker that a
-  // long list fills is held to a height of its own in the style sheet.
-  it('brings the result into view when a design is picked, and keeps the picker to a height of its own', () => {
-    const [result] = Object.values(import.meta.glob<string>('./ProposedChange.tsx', { eager: true, query: '?raw', import: 'default' }))
-    const [dialog] = Object.values(import.meta.glob<string>('./CompareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
-    const [sheet] = Object.values(import.meta.glob<string>('./sheets.css', { eager: true, query: '?raw', import: 'default' }))
-
-    // The result is drawn below the list, out of view once the list fills the sheet: a pick brings it into view...
-    expect(result).toMatch(/scrollIntoView\(\{ block: 'start' \}\)/)
-    // ...and the focus stays where it was, in the list: whoever picked with the keys keeps their place in it.
-    expect(result).not.toMatch(/querySelector<HTMLElement>\('\.compare__group-title'\)\?\.focus\(\)/)
-    expect(result).not.toContain('tabIndex={-1}')
-    // Each pick of its own is brought into view, not only the first.
-    expect(dialog).toContain('<DiagramProposal key={`proposal-${picked.id}`}')
-    // The list of diagrams scrolls on its own, so a long one does not push the result out of the sheet.
-    expect(sheet).toMatch(/\.compare__picker\s*\{[^}]*?max-height:[^}]*?overflow-y:\s*auto/s)
-  })
+  // Whether a pick brings the result to the start of the sheet, whether a second, different pick does
+  // it again, whether the keyboard keeps its place in the list, and whether a long list scrolls at a
+  // height of its own, is walked in the browser in scripts/smoke-compare.mjs.
 
   // Whether the packs of the build are read, and what a read that comes to nothing leaves on the page,
   // is asked of the result itself in ComparisonResult.test.tsx, on a page whose effect is run by hand.
@@ -176,10 +161,5 @@ describe('the comparison of two designs', () => {
   })
 })
 
-describe('the environment of a deployed import (whole-PR review)', () => {
-  it('starts empty, so the scope is not the source twice over', () => {
-    const [source] = Object.values(import.meta.glob<string>('./CompareDeployed.tsx', { eager: true, query: '?raw', import: 'default' }))
-    expect(source).toMatch(/setScopeName\(''\)/)
-    expect(source).not.toMatch(/setScopeName\(res\.source\)/)
-  })
-})
+// Whether the environment of a deployed import starts empty, and starts over for a second file, is
+// asked of the panel itself in CompareDeployedBehavior.test.tsx, on a page whose events are worked by hand.

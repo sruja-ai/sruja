@@ -5,7 +5,7 @@ import type { Saved, StorageLike } from '../io/storage.ts'
 import { createDiagramsState, useDiagramStorage, useDiagrams } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
-import { model, node } from '../testing/fixtures.ts'
+import { edge, model, node } from '../testing/fixtures.ts'
 import overviewCss from './overview.css?raw'
 import { SystemOverview } from './SystemOverview.tsx'
 
@@ -148,6 +148,108 @@ describe('the system overview page', () => {
     openOn('bare')
     const empty = renderToStaticMarkup(<SystemOverview />)
     expect(empty).toContain('none recorded')
+  })
+
+  it('does not say "none recorded" beside journeys that are traced from the drawing', () => {
+    // Connections are drawn but no flow is recorded: the ways through are traced, so the heading says both.
+    saved = paymentsSaved('system-context')
+    const top = saved.diagrams.find((one) => one.id === 'pay-top')!
+    top.model = { ...top.model, flows: [] }
+    saveSaved(saved, storage)
+    openOn('pay-components')
+    const shown = renderToStaticMarkup(<SystemOverview />)
+    expect(shown).toContain('>traced, none recorded</span>')
+    expect(shown).not.toContain('>none recorded</span>')
+  })
+
+  describe('traced paths against recorded flows', () => {
+    /** A one-diagram system with its people and joins drawn and no flow recorded. */
+    const drawnWithoutFlows = (people: string[], joins: readonly (readonly [string, string])[], owner: Pick<Saved, 'systems'> & { systemId: string }): Saved => ({
+      version: 3,
+      systems: owner.systems,
+      open: 'top',
+      prefs: {},
+      diagrams: [
+        {
+          ...diagram(
+            'top',
+            'Shop platform',
+            model(
+              [named('platform', 'softwareSystem', 'Shop platform'), ...people.map((id) => named(id, 'user', id))],
+              joins.map(([from, to], index) => edge(from, to, { interaction: 'uses' }, `join-${index}`)),
+            ),
+            null,
+            'system-context',
+          ),
+          systemId: owner.systemId,
+        },
+      ],
+    })
+    const shopSystem = { systemId: 's1', systems: { s1: { id: 's1', name: 'Shop platform', rootDiagramId: 'top', createdAt: '', updatedAt: '' } } }
+
+    it.each([
+      ['no', [], 'none recorded', null],
+      ['one', [['shopper', 'platform']], 'traced, none recorded', '1 traced'],
+      ['several', [['shopper', 'platform'], ['admin', 'platform']], 'traced, none recorded', '2 traced'],
+    ] as const)('with %s traced paths, names the heading and the count as traced', (_, joins, heading, count) => {
+      saved = drawnWithoutFlows(['shopper', 'admin'], [...joins], shopSystem)
+      saveSaved(saved, storage)
+      openOn('top')
+      const shown = renderToStaticMarkup(<SystemOverview />)
+      expect(shown).toContain(`>${heading}</span>`)
+      if (count === null) {
+        expect(shown).not.toContain('ovpage__tab-count')
+      } else {
+        // The count is visible text, so the tab's accessible name reads it too.
+        expect(shown).toMatch(new RegExp(`id="overview-tab-journeys"[^>]*>Journeys<span class="ovpage__tab-count">${count}</span></button>`))
+      }
+    })
+
+    it('reads a local-only drawing, with no saved system, the same way', () => {
+      saved = drawnWithoutFlows(['shopper'], [['shopper', 'platform']], { systemId: '', systems: {} })
+      saveSaved(saved, storage)
+      openOn('top')
+      const shown = renderToStaticMarkup(<SystemOverview />)
+      expect(shown).toContain('>traced, none recorded</span>')
+      expect(shown).toContain('>1 traced</span>')
+    })
+
+    it('reads an imported drawing with no C4 level the same way', () => {
+      saved = drawnWithoutFlows(['shopper', 'admin'], [['shopper', 'platform'], ['admin', 'platform']], shopSystem)
+      saved.diagrams[0]!.model = { ...saved.diagrams[0]!.model, level: undefined }
+      saveSaved(saved, storage)
+      openOn('top')
+      const shown = renderToStaticMarkup(<SystemOverview />)
+      expect(shown).toContain('>traced, none recorded</span>')
+      expect(shown).toContain('>2 traced</span>')
+    })
+  })
+
+  describe('recorded journeys against a chosen subset', () => {
+    /** The payments system with two recorded flows; the first is chosen when `chosen` is set. */
+    const withTwoFlows = (chosen: boolean): void => {
+      saved = paymentsSaved('system-context', chosen ? { journeys: [{ diagram: 'pay-top', flow: 'flow-tap' }] } : undefined)
+      const top = saved.diagrams.find((one) => one.id === 'pay-top')!
+      top.model = {
+        ...top.model,
+        flows: [...(top.model.flows ?? []), { id: 'flow-refund', name: 'A refund to the card', steps: [{ id: 's1', type: 'intro', caption: 'A refund is asked.' }] }],
+      }
+      saveSaved(saved, storage)
+      openOn('pay-components')
+    }
+
+    it('counts every recorded journey when none is chosen', () => {
+      withTwoFlows(false)
+      const shown = renderToStaticMarkup(<SystemOverview />)
+      expect(shown).toContain('>2 recorded</span>')
+    })
+
+    it('counts a chosen subset against every recorded journey, so one of two is not read as one recorded', () => {
+      withTwoFlows(true)
+      const shown = renderToStaticMarkup(<SystemOverview />)
+      expect(shown).toContain('>1 of 2 recorded</span>')
+      expect(shown).not.toContain('>1 recorded</span>')
+    })
   })
 
   it('is the one main landmark of the page while it is open, with a system to show or without one', () => {

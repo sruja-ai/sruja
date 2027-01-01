@@ -6,6 +6,7 @@ import type { CSSProperties } from 'react'
 import { NOTE_LEAST, NOTE_PADDING, NOTE_SIZE, NOTE_TEXT } from '../../model/notes.ts'
 import { paletteEntry } from '../../packs/resolve.ts'
 import { useDiagram } from '../../state/store.ts'
+import { useEditingLocked } from '../../state/editingLock.ts'
 import { useUi } from '../../state/ui.ts'
 import type { NoteFlowNode } from '../toFlow.ts'
 import { useHeightFollow } from './useHeightFollow.ts'
@@ -22,7 +23,7 @@ export function NoteNode({ id, selected }: NodeProps<NoteFlowNode>) {
   const height = useDiagram((state) => state.model.layout[id]?.h)
   // Writing is asked for from anywhere: a double-click here, or Enter with the note selected.
   const renaming = useUi((state) => state.renaming === id)
-  const viewOnly = useUi((state) => state.viewOnly)
+  const locked = useEditingLocked()
 
   // The browser wraps a note's words, as it wraps them in the box they are written in, so that they break the same way before
   // and after writing. The note is made as tall as it measures them to be.
@@ -34,12 +35,12 @@ export function NoteNode({ id, selected }: NodeProps<NoteFlowNode>) {
 
   return (
     <div className="note" style={{ '--block': paletteEntry(packs, node.type)?.colour ?? 'var(--ink-400)' } as CSSProperties}>
-      <ResizeGesture id={id} visible={selected && !node.locked && !viewOnly} minWidth={NOTE_LEAST.w} minHeight={NOTE_LEAST.h} />
+      <ResizeGesture id={id} visible={selected && !node.locked && !locked} minWidth={NOTE_LEAST.w} minHeight={NOTE_LEAST.h} />
       <div ref={words}>
         {renaming ? (
           <NoteEditor id={id} text={node.name} />
         ) : (
-          <span className="note__lines" onDoubleClick={() => !viewOnly && useUi.getState().setRenaming(id)}>
+          <span className="note__lines" onDoubleClick={() => !locked && useUi.getState().setRenaming(id)}>
             {node.name === '' ? (
               // A note with nothing in it yet says how to write in it.
               <span className="note__line note__placeholder">Write here…</span>

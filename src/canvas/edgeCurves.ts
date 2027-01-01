@@ -1,4 +1,5 @@
 import type { Point } from '../model/ops.ts'
+import type { Route } from './routing.ts'
 
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value))
 
@@ -101,4 +102,117 @@ export function closestTOnCubic(controls: readonly [Point, Point, Point, Point],
     }
   }
   return clamp(Math.round(bestT * 1000) / 1000, 0.05, 0.95)
+}
+
+/** The commands a route's path is written with, and how many numbers one of their coordinate sets takes. */
+const ARITY: Record<string, number> = { M: 2, L: 2, Q: 4, C: 6 }
+
+/** How far a curve's controls may sit off the chord that stands for them, in world units, and how deep a curve may be cut in half. */
+const FLATNESS = 0.25
+const MAX_DEPTH = 12
+
+const PATH_TOKEN = /([A-Za-z])|(-?\d+(?:\.\d+)?)/g
+
+/** One command of a path: its letter, and the numbers of the coordinate set it is written with. */
+type PathCommand = { letter: string; numbers: number[] }
+
+/**
+ * Reads the commands of a path, each with its one coordinate set: the router writes every set
+ * behind its own letter, and no other letters, so anything else is a path that cannot be walked.
+ */
+function commandsOf(d: string): PathCommand[] {
+  const commands: PathCommand[] = []
+  let letter: string | null = null
+  let numbers: number[] = []
+  const seal = (): void => {
+    if (letter !== null && numbers.length === ARITY[letter]) commands.push({ letter, numbers })
+  }
+  for (const [, word, digits] of d.matchAll(PATH_TOKEN)) {
+    if (word !== undefined) {
+      if (!(word in ARITY)) throw new Error(`pointAlongRoute: unsupported command "${word}"`)
+      seal()
+      letter = word
+      numbers = []
+      continue
+    }
+    if (letter !== null) numbers.push(Number(digits))
+  }
+  seal()
+  return commands
+}
+
+/** The point this share of the way from `from` to `to`. */
+const between = (from: Point, to: Point, share: number): Point => ({ x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share })
+
+/** How far a point sits from the chord from `from` to `to`: a curve whose controls all hide this close to the chord is stood for by the chord alone. */
+function offChord(point: Point, from: Point, to: Point): number {
+  const dx = to.x - from.x
+  const dy = to.y - from.y
+  const lengthSq = dx * dx + dy * dy
+  if (lengthSq === 0) return Math.hypot(point.x - from.x, point.y - from.y)
+  const share = clamp(((point.x - from.x) * dx + (point.y - from.y) * dy) / lengthSq, 0, 1)
+  return Math.hypot(point.x - from.x - dx * share, point.y - from.y - dy * share)
+}
+
+/**
+ * The pieces of one curve, cut in half until every control sits within the flatness of its chord,
+ * de Casteljau's way, so each piece joins the curve where it cuts it. A flat curve stands for
+ * itself: a chord reads within the flatness everywhere, so a browser walking the curve by distance
+ * is met within a fraction of a unit at every share of the way.
+ */
+function flattenCurve(from: Point, controls: readonly Point[], to: Point, depth: number, points: Point[]): void {
+  if (depth === 0 || controls.every((control) => offChord(control, from, to) <= FLATNESS)) {
+    points.push(to)
+    return
+  }
+  if (controls.length === 1) {
+    const control = controls[0]!
+    const into = between(from, control, 0.5)
+    const outOf = between(control, to, 0.5)
+    const at = between(into, outOf, 0.5)
+    flattenCurve(from, [into], at, depth - 1, points)
+    flattenCurve(at, [outOf], to, depth - 1, points)
+    return
+  }
+  const first = controls[0]!
+  const second = controls[1]!
+  const into = between(from, first, 0.5)
+  const middle = between(first, second, 0.5)
+  const outOf = between(second, to, 0.5)
+  const nearIn = between(into, middle, 0.5)
+  const nearOut = between(middle, outOf, 0.5)
+  const at = between(nearIn, nearOut, 0.5)
+  flattenCurve(from, [into, nearIn], at, depth - 1, points)
+  flattenCurve(at, [nearOut, outOf], to, depth - 1, points)
+}
+
+/** The corners and curves of a path as one chain of straight pieces: every curve flattened where its bow stands proud, so the whole can be walked like a polyline. */
+function flattened(d: string): Point[] {
+  const points: Point[] = []
+  let at: Point | null = null
+  const read = (numbers: readonly number[], index: number): Point => ({ x: numbers[index * 2]!, y: numbers[index * 2 + 1]! })
+  for (const { letter, numbers } of commandsOf(d)) {
+    if (letter === 'M' || letter === 'L') {
+      at = read(numbers, 0)
+      points.push(at)
+      continue
+    }
+    if (at === null) continue
+    const to = read(numbers, letter === 'Q' ? 1 : 2)
+    flattenCurve(at, letter === 'Q' ? [read(numbers, 0)] : [read(numbers, 0), read(numbers, 1)], to, MAX_DEPTH, points)
+    at = to
+  }
+  return points
+}
+
+/**
+ * Returns the world point at normalized arc-length fraction `t` (0..1) along the way a connection is
+ * drawn, its round corners and curved lines included: read from the path itself, so the point is
+ * where a browser lays anything that travels it. Fewer than two corners has nowhere to go, and
+ * stands at `points[0]` as `pointAlongPolyline` does.
+ */
+export function pointAlongRoute(route: Pick<Route, 'd' | 'points'>, t: number): Point {
+  if (route.points.length < 2) return pointAlongPolyline(route.points, t)
+  const flat = flattened(route.d)
+  return pointAlongPolyline(flat.length === 0 ? route.points : flat, t)
 }

@@ -6,9 +6,34 @@ import { TEST_RUNNER_EXCLUDES } from './scripts/testRunnerExcludes.ts'
 // Only modules reachable by static imports from an entry belong in startup JS.
 // Two lazy sheets sharing a helper should not pull it into the first load.
 const startup = new Set<string>()
+// Startup modules whose static imports reach the canvas library. The canvas chunk imports the shared chunk, so a
+// shared module that imports the canvas library closes a cycle, which the bundler breaks by folding the canvas
+// library into the shared chunk (seen when a lazy sheet took the canvas viewport helper, under VITE_LIVE_SESSIONS).
+// Such modules stay with the entry instead.
+const pullsCanvas = new Set<string>()
+const CANVAS_LIBRARY = /node_modules[\\/]@xyflow[\\/]/
 const startupModules: Plugin = {
   name: 'startup-modules',
   apply: 'build',
+  generateBundle(_, bundle) {
+    const chunks = Object.values(bundle).filter(file => file.type === 'chunk')
+    const shared = chunks.find(chunk => chunk.name === 'shared')
+    // The generated runtime is the only static dependency allowed below shared.
+    if (!chunks.some(chunk => chunk.name === 'canvas') || !shared ||
+        shared.imports.some(file => !file.includes('rolldown-runtime-'))) {
+      this.error('Keep the canvas library separate and the shared startup chunk free of application imports.')
+    }
+    const initial = new Set(chunks.filter(chunk => chunk.isEntry))
+    for (const chunk of initial) {
+      for (const file of chunk.imports) {
+        const dependency = bundle[file]
+        if (dependency?.type === 'chunk') initial.add(dependency)
+      }
+      if (chunk.moduleIds.some(id => /\/(previewFlow\.ts|ProposalLegend\.tsx)$/.test(id))) {
+        this.error('Load the proposal drawing with the review, outside editor startup.')
+      }
+    }
+  },
   buildEnd() {
     startup.clear()
     for (const id of this.getModuleIds()) {
@@ -17,6 +42,18 @@ const startupModules: Plugin = {
     // Set iteration visits newly added dependencies once, even across cycles.
     for (const id of startup) {
       for (const dependency of this.getModuleInfo(id)?.importedIds ?? []) startup.add(dependency)
+    }
+    pullsCanvas.clear()
+    for (const id of startup) {
+      if (this.getModuleInfo(id)?.importedIds.some((dependency) => CANVAS_LIBRARY.test(dependency))) pullsCanvas.add(id)
+    }
+    // Climbing the same graph: a module that imports one of these pulls the library in too, until a pass adds none.
+    for (let grew = true; grew;) {
+      grew = false
+      for (const id of startup) {
+        if (pullsCanvas.has(id)) continue
+        if (this.getModuleInfo(id)?.importedIds.some((dependency) => pullsCanvas.has(dependency))) { pullsCanvas.add(id); grew = true }
+      }
     }
   },
 }
@@ -53,12 +90,12 @@ export default defineConfig({
             // Cache rule packs separately while keeping the legend available as soon as the canvas loads.
             { name: 'packs', test: /src[\\/]packs[\\/][^\\/]+[\\/]manifest\.ts$/ },
             { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
-            { name: 'canvas', test: /node_modules[\\/]@xyflow[\\/]/ },
+            { name: 'canvas', test: CANVAS_LIBRARY },
             { name: 'icons', test: /node_modules[\\/]lucide-react[\\/]/ },
             // What the first load shares with the parts fetched later. It loads at startup too, so it has a budget of its own
             // in scripts/bundle-budget.json, under a name that stays the same.
             // Keep canvas glyphs with the icon library when a lazy viewer uses them too.
-            { name: 'shared', test: (id) => startup.has(id) && id.includes('/src/') && !id.includes('/canvas/icon'), minShareCount: 2, priority: -1 },
+            { name: 'shared', test: (id) => startup.has(id) && !pullsCanvas.has(id) && id.includes('/src/') && !id.includes('/canvas/icon'), minShareCount: 2, priority: -1 },
           ],
         },
       },

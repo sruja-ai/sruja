@@ -5,6 +5,7 @@ import { RESPONSIBILITY_LIMIT, RESPONSIBILITY_TEXT_LIMIT, responsibilitiesOf, re
 import type { Responsibility } from '../model/types.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { useEditingLocked } from '../state/editingLock.ts'
 import { IconButton } from './IconButton.tsx'
 
 const SUGGESTED_ASPECTS = ['security', 'cost', 'reliability', 'data', 'operations']
@@ -14,7 +15,7 @@ const NEW = -1
 /** The list of who is responsible for each aspect, and the form that changes it. It is information only: nothing here gives anyone rights, and no question reads it. */
 export function ResponsibilitiesEditor() {
   const saved = useDiagram((state) => state.model.responsibilities)
-  const viewOnly = useUi((state) => state.viewOnly)
+  const locked = useEditingLocked()
   const list = useMemo(() => responsibilitiesOf(saved), [saved])
   // The form of an entry belongs to the list it was opened from: after an undo, the same place may hold another entry.
   // `opening` is the key of the form: a new one for each opening, so no form starts with the text of another.
@@ -76,7 +77,7 @@ export function ResponsibilitiesEditor() {
       {list.length > 0 && (
         <ul className="responsibilities__list">
           {responsibilityLines(list).map((line, at) =>
-            form && isOpen(at) && !viewOnly ? (
+            form && isOpen(at) && !locked ? (
               // The key stays while the entry moves up a place, so what is typed stays when an entry before it is removed.
               <li key={`form-${form.opening}`}>
                 <ResponsibilityForm firstFieldId={changeId(at)} entry={list[at]} {...unsaved} onSave={(entry) => save(at, entry)} onClose={() => close(at)} />
@@ -84,7 +85,7 @@ export function ResponsibilitiesEditor() {
             ) : (
               <li key={at} className="responsibilities__row">
                 <span className="responsibilities__line">{line}</span>
-                {!viewOnly && (
+                {!locked && (
                   <>
                     <IconButton id={changeId(at)} label={`Change: ${line}`} tip="Change" onClick={() => open(at)}>
                       <Pencil size={14} aria-hidden="true" />
@@ -99,7 +100,7 @@ export function ResponsibilitiesEditor() {
           )}
         </ul>
       )}
-      {viewOnly ? (
+      {locked ? (
         list.length === 0 && <p className="form__notice">Nobody is named yet.</p>
       ) : list.length >= RESPONSIBILITY_LIMIT ? (
         <p id={addId} tabIndex={-1} className="form__notice">{RESPONSIBILITY_LIMIT} is the most a diagram keeps.</p>

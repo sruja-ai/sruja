@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { firebaseAuth, onSignInChange } from '../io/firebaseAuth.ts'
+import { firebaseAuth, onSignInChange, ownerOf } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
+import { noteDrawingAccount } from '../io/drawingResume.ts'
 import { noteSignIn, SIGN_IN_NOTE, signInNote } from '../io/signInNote.ts'
 
 /**
@@ -37,6 +38,7 @@ export function followAccount(listen: (account: Account) => void): () => void {
   if (!auth.available) return () => {}
   let isOver = false
   const hear = (who: SignedIn | null) => {
+    noteDrawingAccount(ownerOf(who))
     if (!isOver) listen(who ? { state: 'signed-in', who } : { state: 'signed-out' })
   }
   let stopAuth = onSignInChange(hear)

@@ -2,6 +2,8 @@
 
 Connect to [Sruja’s hosted MCP service](https://app.sruja.ai/?mcp=1) without installing Sruja. Use a **temporary session** to try a new design without an email address. Sign in for longer-lived private drafts or to work from an approved diagram. Your AI client controls which source files it can inspect. For setup snippets covering OpenCode 2, Ollama, Cursor, VS Code Copilot, Gemini CLI, self-hosted HTTPS servers, and the local CLI, see [Connect coding agents to Sruja](coding-agents.md).
 
+For help with the connector, email [support@sruja.ai](mailto:support@sruja.ai). Leave out private diagrams, tokens and share links.
+
 ## Start without a connector
 
 For a first sketch, [open the draft preview](https://app.sruja.ai/?mcp=1#try), copy the prompt into Claude or Codex and paste the JSON response back. The preview runs in your browser. No Sruja login or hosted draft storage is needed. Connect MCP if you want the assistant to return a private preview link or read a diagram you approve.
@@ -24,21 +26,21 @@ The assistant can include a sanitized `source` on blocks and connections, and ex
 For [Claude on the web](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp), add a custom connector named Sruja with the remote address below. Use OAuth and automatic client registration. Choose Connect to open Sruja in the browser.
 
 ```text
-https://sruja-share-ksharmhuhq-el.a.run.app/mcp
+https://mcp.sruja.ai/mcp
 ```
 
 For [Codex](https://developers.openai.com/codex/mcp), run the following in a terminal.
 If the first command already opens the browser, finish there. Use the second command to reconnect.
 
 ```sh
-codex mcp add sruja --url https://sruja-share-ksharmhuhq-el.a.run.app/mcp
+codex mcp add sruja --url https://mcp.sruja.ai/mcp
 codex mcp login sruja
 ```
 
 For [Claude Code](https://code.claude.com/docs/en/mcp), add the server once in your project.
 
 ```sh
-claude mcp add --transport http sruja https://sruja-share-ksharmhuhq-el.a.run.app/mcp
+claude mcp add --transport http sruja https://mcp.sruja.ai/mcp
 ```
 
 When you have your browser ready, run `claude mcp login sruja` in the same project, or choose Sruja in `/mcp`. Keep the terminal open. Approve only the newest request. For an account-free session, follow the temporary session steps below.
@@ -51,11 +53,13 @@ account credentials.
 
 ## Draw without a Sruja account
 
-1. Start the connection in the AI client. Only continue if you started the request and recognize the callback. Under **Temporary session**, choose **Verify with Cloudflare**, then **Start a temporary session**. The option requires a configured human check and a client requesting draft access.
+1. Start the connection in the AI client. Only continue if you started the request and recognize the callback. Under **Try it with samples**, choose **Allow and try with samples** and complete the Cloudflare check. The connection then starts by itself. The option requires a configured human check. To draw, the client must request draft access.
 2. Ask the assistant to “Use Sruja to draw checkout, an order queue and a receipt worker. Add two reliability questions and give me the preview link.”
 3. Open the returned link in the same browser profile that completed the check. Choose **Open in Sruja** to keep an editable copy in the local library. Review it before sharing. A different browser, private window or embedded viewer may not have the temporary key. Reopen the link in the original browser in that case.
 
-The temporary session allows **three new drafts in 15 minutes**. It cannot read team diagrams or publish. No key needs to be pasted. The AI client holds the OAuth token. A separate random key in this browser’s local storage opens the previews. URLs contain only a draft ID. Use sample data. Sruja processes and temporarily stores the draft, and the AI client may retain the conversation.
+The same session can read two samples, **Checkout** (Orders writes to Store) and **Shipping** (Dispatch writes to Shipments), so you can ask questions across them. Checkout is primary, and proposed changes go to a separate copy of it. The session allows only what your client requested: one that asks only to read gets no drafts, and one that asks only for drafts gets no samples. To change permissions, reconnect with a client that requests different ones.
+
+The temporary session allows **three new drafts in 15 minutes** when enabled, including proposals. It cannot read team diagrams or publish. No key needs to be pasted. The AI client holds the OAuth token. A separate random key in this browser’s local storage opens the previews. URLs contain only a draft ID. Use sample data. Sruja processes and temporarily stores the draft, and the AI client may retain the conversation.
 
 Choose **End session** in [MCP connections](https://app.sruja.ai/?mcp=1) to disable the token and preview links early. Expiry also ends access. Copies you chose to keep remain in the browser. A [local example](https://app.sruja.ai/?mcp=1#try) works without a connected client. Where WebMCP is available, you can invite a browser agent to send one preview without reading your library.
 
@@ -97,8 +101,8 @@ These controls apply to hosted MCP. They cannot recall text sent to an assistant
 
 1. Only approve a request you started. Check the callback address in the browser. A local callback
    alone cannot prove which program made the request.
-2. Sign in, select a primary published diagram and optionally add up to five related diagrams. Check the
-   version, name and counts. Optionally select up to 20 accepted decisions across the selection. Review every word of the statements before sharing. Choose **Deny** to leave without granting access.
+2. Sign in and select a published diagram. Under **More options**, you can add up to five related diagrams. Check the
+   name and counts. Optionally select up to 20 accepted decisions across the selection. Review every word of the statements before sharing. Choose **Deny** to leave without granting access.
 3. Choose **Allow read access**. This replaces your previous connection. Return to the tool and
    ask “Use Sruja's read_diagram to list what connects to the orders database.”
 
@@ -111,6 +115,9 @@ answer against the diagram, especially if someone else contributed labels or nam
 in its history. Access expires after at most one hour, or earlier when the underlying sign-in window
 or link expires, sharing permissions or ownership change, the link stops, or a new version is published.
 There is no automatic renewal. Reconnect from the tool to choose a version again.
+
+If your assistant says it can only create drafts, the connection has no diagram selected. Reconnect Sruja in
+your assistant and select a published diagram before approving, or choose **Allow and try with samples**.
 
 ### Trace dependencies across systems
 
@@ -139,7 +146,7 @@ accepts loopback callbacks on explicit ports and the hosted Claude callback. It 
 a client metadata URL. Code exchange requires S256 PKCE, the registered client and callback,
 and the exact resource URL. The supported scopes are `diagram:read` and `draft:create`. The returned access token is limited to the capabilities selected at consent. Existing read-only grants remain read-only.
 
-Temporary sessions require server-side Turnstile verification with the editor hostname and `mcp_temporary` action. The registration, authorization and tool endpoints have per-address limits. A failed limiter refuses MCP requests. Draft saves check the current grant and quota in a transaction and deduplicate repeated identical calls. Requests with draft access are capped at 192 KiB. Other OAuth and read requests are capped at 16 KiB. Temporary drafts and signed-in drafts live in `mcp/drafts/waiting`. The service checks access deadlines on each retrieval. TTL cleanup is asynchronous. Never rely on application limits alone for volumetric traffic protection.
+Temporary sessions require server-side Turnstile verification with the editor hostname and `mcp_temporary` action. Requests from a connected client, including setup and tool discovery, are limited to 20 a minute for each account or temporary session, because hosted AI apps send requests for many people from the same addresses. Consent, temporary session and disconnect requests are limited per browser address. If the limiter is unavailable, those requests are refused. Discovery, registration, the consent redirect and the single-use code exchange have no application limit. Draft saves check the current grant and quota in a transaction and deduplicate repeated identical calls. Requests with draft access are capped at 192 KiB. Other OAuth and read requests are capped at 16 KiB. Temporary drafts and signed-in drafts live in `mcp/drafts/waiting`. The service checks access deadlines on each retrieval. TTL cleanup is asynchronous. Never rely on application limits alone for volumetric traffic protection.
 
 Signed-in users approve through a Firebase-authenticated page. Each account has one document
 under `mcp/grants/waiting`, isolated from notices. The existing Firestore collection group TTL on
@@ -149,6 +156,6 @@ the code digest with a token digest and drops the callback and challenge. Neithe
 diagram body. Every read checks the approved account, applicable policy and delegation, link creation time, version, sharing revision,
 ownership generation and expiry against the current link.
 
-The deployment uses `SHARE_SERVICE_URL` as the HTTPS issuer via `MCP_ORIGIN`. The consent origin
-defaults to `https://app.sruja.ai`. [Self-hosted deployments](sharing-deploy.md#self-host-the-connector) set `APP_ORIGIN` to their own allowed HTTPS editor origin. Omit `MCP_ORIGIN` to disable the hosted routes. Keep the
+The deployment uses the `MCP_ORIGIN` repository variable as the HTTPS issuer, or `SHARE_SERVICE_URL` when it is not set. Sruja's own is `https://mcp.sruja.ai`, a [Firebase Hosting site that only forwards](sharing-deploy.md#give-the-connector-its-own-address) to the share service. The consent origin
+defaults to `https://app.sruja.ai`. [Self-hosted deployments](sharing-deploy.md#self-host-the-connector) set `APP_ORIGIN` to their own allowed HTTPS editor origin. To disable the hosted routes, remove `MCP_ORIGIN` from the running service's environment. Deleting only the repository variable falls back to `SHARE_SERVICE_URL`. Keep the
 [Firestore TTL policies](sharing-deploy.md) enabled. This deployment is separate from local stdio MCP.

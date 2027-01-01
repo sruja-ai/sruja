@@ -11,8 +11,12 @@ import type { Io } from './run.ts'
 type Version = { kind: 'drawing'; reviews: Review[] }
   | { kind: 'json' | 'invalid' | 'unreadable'; reason: string }
 
+function escapeCommands(text: string): string {
+  return text.replaceAll('::', '\\u003a\\u003a').replaceAll('##[', '\\u0023\\u0023[')
+}
+
 function diagnostic(message: string): string {
-  return JSON.stringify(message.slice(0, 4000)).replaceAll('::', '\\u003a\\u003a').replaceAll('##[', '\\u0023\\u0023[')
+  return escapeCommands(JSON.stringify(message.slice(0, 4000)))
 }
 
 function ticks(text: string, minimum: number): string {
@@ -118,7 +122,7 @@ export async function architectureCheck(args: readonly string[], io: Io, cwd = p
       const path = status?.match(/^[RC]/) ? fields[i++]! : oldPath
       if (!oldMode || !mode || !oldId || !id || !status || !path) throw new Error('invalid Git change record')
       const result = summary(await read(oldMode, oldId, oldPath), await read(mode, id, path), path)
-      io.out(result.text)
+      io.out(escapeCommands(result.text))
       if (result.error) {
         // Keep diagnostics on one line and prevent workflow commands in untrusted input.
         io.err(diagnostic(result.error))
@@ -126,24 +130,28 @@ export async function architectureCheck(args: readonly string[], io: Io, cwd = p
       } else if (!result.skipped) diagrams++
     }
     if (!errors && !diagrams) {
+      io.out('## Source changes (advisory)\n')
       try {
         const { lines, matched } = await sourceAdvisory(git, base, head, async (mode, id, path) => {
           const version = await read(mode, id, path)
           return version?.kind === 'drawing' ? version.reviews : undefined
         }, root)
-        if (!matched) io.out('No diagram files changed; nothing to compare.')
+        const scope = root && root !== '.' ? 'selected project' : 'repository'
+        const count = matched ? `${matched} changed path${matched === 1 ? '' : 's'}` : 'No changed paths'
+        io.out(`${count} matched in the files reviewed for this ${scope}.`)
+        io.out('Unmapped changes may still affect the architecture. Review them manually.\n')
         const text = lines.map(line => diagnostic(line).slice(1, -1)).join('\n')
         const fence = ticks(text, 3)
-        io.out(`## Source changes (advisory)\n\n${fence}\n${text}\n${fence}`)
-      } catch {
-        io.out('Source change advisory unavailable. No diagram files changed.')
+        io.out(`${fence}\n${text}\n${fence}`)
+      } catch (error) {
+        const reason = error instanceof Error && 'status' in error
+          ? 'Git could not read the committed changes or files.'
+          : 'The source scan failed while processing the committed files.'
+        io.out(`Source review unavailable. ${reason} Check that both revisions and their Git objects are available locally, then retry or review the changes manually.`)
       }
     }
-  } catch (error) {
-    if (error instanceof Error) {
-      io.err(diagnostic(error.message))
-      if (error.cause instanceof Error) io.err(diagnostic(error.cause.message))
-    }
+  } catch {
+    // Git and loader errors can contain private paths, arguments and arbitrary stderr.
     io.out('Error: ' + failure)
     io.err(failure)
     return 2

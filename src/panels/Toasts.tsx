@@ -1,5 +1,6 @@
 import { CircleCheck, CircleExclamationPoint, Info, X } from 'lucide-react'
 import { useEffect } from 'react'
+import { onDrawingClearIncomplete } from '../io/drawingResume.ts'
 import { useUi } from '../state/ui.ts'
 import type { Toast } from '../state/ui.ts'
 
@@ -10,6 +11,10 @@ import type { Toast } from '../state/ui.ts'
 export function Toasts() {
   const toasts = useUi((state) => state.toasts)
   const presenting = useUi((state) => state.presenting !== null)
+  // Always mounted at app root, so sign-out cleanup warnings appear even when DrawingChat is closed.
+  useEffect(() => onDrawingClearIncomplete(() => {
+    useUi.getState().toast('info', 'Could not clear chat storage. Close this tab to finish.')
+  }), [])
   if (presenting) return null
   return (
     <div className="toasts" role="region" aria-label="Messages">

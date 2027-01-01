@@ -1,12 +1,12 @@
+import { sampleBase, sampleRecord } from './sample.ts'
 import { managePolicy, personalPolicy, workspaceOf, workspacePolicy, type Policy } from './policy.ts'
-import { accessRevision, delegate, delegationFor, listed, revision } from './delegation.ts'
+import { eligible, accessRevision, delegate, delegationFor, listed, revision, serves } from './delegation.ts'
 import { readDraft } from './drafts.ts'
 import { fieldsOf, listOf, modelsOf } from '../../../src/io/directoryEntry.ts'
 import { SHARE_ID } from '../../../src/io/shareProtocol.ts'
-import { mayRead } from '../accessRules.ts'
 import { reply, type Allowed, type Who } from '../http.ts'
-import type { ListedShare, ShareRecord, ShareStore, ShareSummary } from '../records.ts'
-import { matchesTeam, signInForTeam, signInIsFresh, TEAM_SESSION_MS } from '../routes/reader.ts'
+import type { ShareRecord, ShareStore } from '../records.ts'
+import { signInForTeam, signInIsFresh, TEAM_SESSION_MS } from '../routes/reader.ts'
 import type { Env } from '../service.ts'
 import { approve, connection, digest, jsonOf, ownerGrant, type Context, type DiagramScope, type Selection } from './oauth.ts'
 
@@ -14,7 +14,7 @@ const text = (value: unknown) => typeof value === 'string' ? value : ''
 
 // Use position as an opaque selector within this immutable version. Published files may
 // have missing or duplicate diagram IDs. Never spread a stored object into a tool result.
-function diagrams(record: ShareRecord) {
+function diagrams(record: Pick<ShareRecord, 'id' | 'createdAt' | 'version' | 'diagramJson'>) {
   return modelsOf(JSON.parse(record.diagramJson!)).map(({ name, model }, index) => {
     const { nodes, edges, decisions } = fieldsOf(model)
     const blocks = listOf(nodes).flatMap(({ id, type, name }) =>
@@ -40,34 +40,21 @@ function diagrams(record: ShareRecord) {
   })
 }
 
-function accessible(link: ShareSummary | ListedShare, uid: string, at: number) {
-  return link.mode === 'team' && link.expiresAt.getTime() > at && mayRead(link, uid)
-}
-
-function eligible(link: ShareSummary | ListedShare, who: Who, at: number) {
-  return accessible(link, who.uid, at) && matchesTeam(link, who, at) && signInIsFresh(who, at)
-}
-
 // Fetch each selected publication once. Every selected version must still be available,
 // even when the caller only asks about the primary diagram.
 export async function authorized(store: ShareStore, grant: Selection, { db, at }: Context, who?: Who) {
   const scopes = [grant, ...grant.related ?? []]
+  if (grant.temporary) return sampleBase(grant) ? scopes.map(scope => ({ record: sampleRecord, scope })) : null
   const records = new Map<string, ShareRecord>()
   const policies = new Map<string, Policy>()
   const result = []
   for (const scope of scopes) {
     const record = records.get(scope.link) ?? await store.get(scope.link)
-    if (!record?.diagramJson || !accessible(record, grant.owner, at)) return null
+    if (!record) return null
     const domain = record.teamDomain ?? ''
     const rules = record.personalTeam ? personalPolicy : policies.get(domain) ?? await workspacePolicy(db, domain)
     if (!record.personalTeam) policies.set(domain, rules)
-    if (rules.access === 'off' || (!rules.decisions && scope.decisionKeys?.length) || (!rules.proposals && grant.drafts)
-      || revision(record, rules) !== scope.revision
-      || record.createdAt.getTime() !== scope.createdAt || (record.version ?? 1) !== scope.version
-      || (who && (who.uid !== grant.owner || !eligible(record, who, at)))) return null
-    if (scope.delegation) {
-      if ((scope.decisionKeys?.length && rules.access !== 'readers') || delegationFor(record, scope.diagram, rules) !== scope.delegation) return null
-    } else if (record.ownerUid !== grant.owner) return null
+    if (!serves(record, grant, scope, rules, at, who)) return null
     records.set(scope.link, record)
     result.push({ record, scope })
   }
@@ -120,7 +107,7 @@ export async function consent(request: Request, url: URL, env: Env, allowed: All
   if (request.method === 'GET' && url.pathname === '/mcp/draft') {
     if (!signInIsFresh(who, at)) return reply(401, allowed)
     const draft = await readDraft(text(url.searchParams.get('id')), who.uid, context)
-    if (draft && 'snapshot' in draft) {
+    if (draft && 'snapshot' in draft && draft.snapshot) {
       // Fetch the original only for the signed-in owner, never for the MCP client.
       const { snapshot } = draft
       const record = (await authorized(store, snapshot, context, who))?.[0]?.record

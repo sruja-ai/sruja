@@ -6,6 +6,7 @@ import { keptSaved, useDiagrams } from '../state/diagrams.ts'
 import { narrowWindow } from '../state/layout.ts'
 import { recordBlock, stepPresentation } from '../state/playback.ts'
 import { useDiagram } from '../state/store.ts'
+import { editingLocked } from '../state/editingLock.ts'
 import { useUi } from '../state/ui.ts'
 import { connectClick } from './connectTool.ts'
 
@@ -64,7 +65,7 @@ export function useCanvasClicks(fadedAround: string | null = null) {
     event.preventDefault()
     const ui = useUi.getState()
     // Nothing is changed while presenting, or when the diagram is only looked at.
-    if (ui.presenting || ui.viewOnly) return
+    if (ui.presenting || editingLocked(ui)) return
     if (id && !ui.selected[target === 'node' ? 'nodes' : 'edges'].includes(id)) ui.select({ nodes: target === 'node' ? [id] : [], edges: target === 'edge' ? [id] : [] })
     ui.setContextMenu({ x: event.clientX, y: event.clientY, target })
   }
@@ -90,9 +91,9 @@ export function useCanvasClicks(fadedAround: string | null = null) {
       if (!isNote(thing)) recordBlock(node.id, event.shiftKey)
       return
     }
-    if (ui.tool === 'connect' && !ui.viewOnly) connectClick(node.id)
+    if (ui.tool === 'connect' && !editingLocked(ui)) connectClick(node.id)
     else {
-      const awaitDoubleClick = !ui.viewOnly || hasInside()
+      const awaitDoubleClick = !editingLocked(ui) || hasInside()
       // The second click of a double-click is not a repeat: its first click may be what focused the block.
       if (fadedAroundAtPress.current === node.id && !(event.detail > 1)) clearFocusOnRepeatClick(node.id, awaitDoubleClick)
       else openPropertiesOf(node.id, awaitDoubleClick)

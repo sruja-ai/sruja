@@ -1,7 +1,9 @@
+import { markOverviewLanding } from '../state/overviewNavigation.ts'
 import { core } from '../packs/core/manifest.ts'
 import { examplesFor, openExample } from '../state/examples.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
+import { viewOnlyChrome } from '../state/editingLock.ts'
 import { useWalkthrough } from '../state/walkthrough.ts'
 import { putTheTipsAway, startANewSystem } from './tips.ts'
 
@@ -27,12 +29,13 @@ export async function startWalkthrough(): Promise<void> {
   const opened = await openExample(orders)
   if (opened === 'refused') {
     useWalkthrough.getState().refuseSample()
-    // The bar now says so, and the keys go on from its own button: where the walkthrough was asked for from the first screen,
+    // The bar now says so, and the keys go on from its own button: when requested from the Library,
     // the button that was pressed is gone by now.
     focusWalkthroughAction()
     return
   }
-  // On show whatever the width of the window: the questions are what the sample is for.
+  // A requested walkthrough needs the drawing even when a phone would normally open its overview.
+  markOverviewLanding(useDiagrams.getState().id)
   useUi.getState().showReview()
   useWalkthrough.getState().start(useDiagrams.getState().id)
   // The step's own part leads the focus to its action once it has loaded (WalkthroughStep.tsx).
@@ -48,7 +51,7 @@ export function putTheWalkthroughAway(): void {
 export async function startOwnDiagramAfterWalkthrough(): Promise<void> {
   // A phone starts with the diagram only looked at, and nothing is started in that mode: starting one of your own is the switch to drawing.
   const ui = useUi.getState()
-  if (ui.viewOnly) ui.toggleViewOnly()
+  if (viewOnlyChrome(ui)) ui.toggleViewOnly()
   await startANewSystem()
   useWalkthrough.getState().end()
 }

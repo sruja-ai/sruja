@@ -1,6 +1,7 @@
 import { codeQuestion, type CodeCheck } from '../io/codeCheck.ts'
 import { create } from 'zustand'
 import type { AskTurn } from '../io/agentAsk.ts'
+import { askScope } from '../io/askScope.ts'
 import { LinkRefused } from '../io/localLink/client.ts'
 import { agentLinkClient, sharedDrawingIs, useAgentLink } from './agentLink.ts'
 import { useDiagrams } from './diagrams.ts'
@@ -18,7 +19,7 @@ import { useUi } from './ui.ts'
 export const ASK_POLL_MS = 1000
 
 /** The turn with the diagram it was asked of, so it is shown only there. */
-export type AskedTurn = AskTurn & { diagramId: string; codeCheck?: CodeCheck }
+export type AskedTurn = AskTurn & { diagramId: string; codeCheck?: CodeCheck; unconfirmed?: true }
 
 type AgentAskState = {
   isOpen: boolean
@@ -35,12 +36,6 @@ export const useAgentAsk = create<AgentAskState>()(() => EMPTY)
 let pollTimer: ReturnType<typeof setTimeout> | undefined
 // A read that began before the turn was cancelled or the link ended can still carry the old turn, so it is ignored.
 let readTurn = 0
-
-/** Why a send did not go, in the link's words where it gave any. */
-function refusalOf(error: unknown): string {
-  if (error instanceof LinkRefused) return error.reason ?? (error.status === 0 ? 'The link to your coding agent did not answer.' : 'The link did not take the question.')
-  return 'The question could not be sent.'
-}
 
 function stopPolling(): void {
   clearTimeout(pollTimer)
@@ -89,7 +84,13 @@ async function read(): Promise<void> {
     const held = await client.readTurn()
     // The turn may have been cancelled or the link ended while the read was on its way.
     if (at !== readTurn || useAgentAsk.getState().turn?.requestId !== turn.requestId) return
-    if (held === null || held.requestId !== turn.requestId || held.baseRevision !== turn.baseRevision) return endTurn('The link no longer holds this question.')
+    if (held === null || held.requestId !== turn.requestId || held.baseRevision !== turn.baseRevision) {
+      if (turn.unconfirmed) {
+        useAgentAsk.setState({ turn: null, refusal: 'The link could not confirm this question. It was not sent again.' })
+        return
+      }
+      return endTurn('The link no longer holds this question.')
+    }
     useAgentAsk.setState({ turn: checkedTurn({ ...held, diagramId: turn.diagramId, codeCheck: turn.codeCheck }), ...(held.state !== 'running' && { refusal: null }) })
     if (held.state === 'running') return follows()
   } catch (error) {
@@ -108,9 +109,10 @@ function endTurn(reason: string): void {
 }
 
 /**
- * Sends one question to the link's client, bound to the diagram on screen, what is picked and the
- * revision the link last gave. Sends nothing while a turn runs or a send is on its way, and says
- * why in `refusal` when the link does not take it. Then follows the turn until it settles.
+ * Sends one question to the link's client, bound to the diagram on screen, what is picked, the
+ * revision the link last gave and the bound decisions the picked connections contradict. Sends
+ * nothing while a turn runs or a send is on its way, and says why in `refusal` when the link does
+ * not take it. Then follows the turn until it settles.
  */
 export async function ask(question: string, mode?: 'code'): Promise<void> {
   const { turn, isSending } = useAgentAsk.getState()
@@ -129,12 +131,19 @@ export async function ask(question: string, mode?: 'code'): Promise<void> {
   const requestId = crypto.randomUUID()
   const codeCheck = mode === 'code' ? { request: requestId, targets: [...selection.nodes, ...selection.edges] } : undefined
   if (codeCheck) question = codeQuestion(requestId, true)
+  // What the dialog said would leave: the bindings of the picked connections, read from the drawing the link has.
+  const { violated } = askScope(useDiagram.getState().model, selection)
   useAgentAsk.setState({ isSending: true, refusal: null })
+  let unconfirmed = false
   try {
-    await client.askTurn({ requestId, question, baseRevision: link.revision, selection })
+    await client.askTurn({ requestId, question, baseRevision: link.revision, selection, violated })
   } catch (error) {
-    if (ticket !== generation) return
-    return refuse(refusalOf(error))
+    // A refusal is final. A missing or unreadable reply can follow a billable start.
+    if (error instanceof LinkRefused && error.status >= 400 && error.status < 500) {
+      if (ticket === generation) refuse(error.reason ?? 'The link did not take the question.')
+      return
+    }
+    unconfirmed = true
   }
   if (ticket !== generation) {
     if (client === agentLinkClient()) void client.cancelTurn(requestId).catch(() => {})
@@ -142,8 +151,15 @@ export async function ask(question: string, mode?: 'code'): Promise<void> {
   }
   useAgentAsk.setState({
     isSending: false,
-    turn: { requestId, baseRevision: link.revision, state: 'running', progress: [], answer: null, reason: null, usage: null, diagramId: link.diagramId, codeCheck },
+    turn: {
+      requestId, baseRevision: link.revision, diagramId: link.diagramId,
+      state: 'running', progress: [], answer: null, reason: null, usage: null,
+      ...(codeCheck && { codeCheck }),
+      ...(unconfirmed && { unconfirmed: true }),
+    },
   })
+  // Make Stop available before the read. Only read the original request, never send it again.
+  if (unconfirmed) return read()
   follows()
 }
 

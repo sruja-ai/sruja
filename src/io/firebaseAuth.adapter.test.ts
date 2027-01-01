@@ -61,6 +61,7 @@ async function visit(user = account(), restored: User | null = null) {
   })
   const credential = vi.fn<() => { idToken: string } | null>(() => ({ idToken: 'google-id' }))
   const githubCredential = vi.fn<() => { accessToken: string } | null>(() => ({ accessToken: 'github-access' }))
+  const setCustomParameters = vi.fn()
   const addScope = vi.fn()
   const signOut = vi.fn(async () => { auth.currentUser = null })
   const signInWithCredential = vi.fn(async () => {
@@ -70,6 +71,7 @@ async function visit(user = account(), restored: User | null = null) {
   vi.doMock('firebase/auth', () => ({
     getAuth: () => auth,
     GoogleAuthProvider: class {
+      setCustomParameters = setCustomParameters
       static credentialFromResult = credential
     },
     GithubAuthProvider: class {
@@ -82,7 +84,7 @@ async function visit(user = account(), restored: User | null = null) {
     signInWithCredential,
   }))
   const { firebaseAuth } = await import('./firebaseAuth.ts')
-  return { api: firebaseAuth(), auth, initializeApp, getApp, popup, credential, addScope, signOut, signInWithCredential }
+  return { api: firebaseAuth(), auth, initializeApp, getApp, popup, credential, setCustomParameters, addScope, signOut, signInWithCredential }
 }
 
 it('keeps Firebase unloaded for an incomplete configuration', async () => {
@@ -103,11 +105,13 @@ it('keeps Firebase unloaded for an incomplete configuration', async () => {
 
 it('confirms the Google credential with the Firebase token, then refreshes the claim before publishing', async () => {
   const user = account()
-  const { api, initializeApp } = await visit(user)
+  const { api, initializeApp, setCustomParameters, popup } = await visit(user)
   expect(api.available).toBe(true)
   expect(initializeApp).not.toHaveBeenCalled()
   request.mockResolvedValue(Response.json({ uid: user.uid, hd: 'example.org' }))
   const result = await api.signInWithGoogle()
+  expect(setCustomParameters).toHaveBeenCalledExactlyOnceWith({ prompt: 'select_account' })
+  expect(setCustomParameters).toHaveBeenCalledBefore(popup)
   expect(initializeApp).toHaveBeenCalledExactlyOnceWith(config)
   expect(request).toHaveBeenCalledExactlyOnceWith('https://share.example.org/me/session', {
     method: 'POST',

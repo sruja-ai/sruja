@@ -895,6 +895,27 @@ describe('the publish flow', () => {
     expect(last()?.trouble).toBeNull()
   })
 
+  it('counts inner and live comments in both sharing warnings without saving the preview', async () => {
+    const parent = await openOrders(false)
+    await useDiagrams.getState().zoomIn('svc1')
+    const db = useDiagram.getState().addBlock('database', { x: 20, y: 20 })
+    useDiagram.getState().addComment(db, 'Ada', 'Keep a replica?')
+    await useDiagrams.getState().up()
+    expect(useDiagrams.getState().id).toBe(parent)
+
+    const write = vi.spyOn(storage, 'setItem')
+    const checkBoth = (expected: string) => {
+      for (const html of [draw(), inTeamMode({ team: TEAM_LINK })]) {
+        expect(words(html)).toContain(expected)
+        expect(words(html)).toContain('A comment carries the name of whoever wrote it.')
+      }
+      expect(write).not.toHaveBeenCalled()
+    }
+    checkBoth('1 comment goes with the link.')
+    useDiagram.getState().addComment('svc1', 'Ben', 'Who owns this service?')
+    checkBoth('2 comments go with the link.')
+  })
+
   it('tells the team of a change inside a drawing beneath, named for itself', async () => {
     // The link carries a system: the overview and the drawing beneath it, published as they stand.
     // Since the publish, only the drawing beneath changed — and the note says so, under its name.

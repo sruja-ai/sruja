@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { isMcpCallback, SRUJA_CHATGPT_CALLBACK } from '../../../src/io/shareProtocol.ts'
 import { fieldsOf } from '../../../src/io/directoryEntry.ts'
 import { readToLimit, reply } from '../http.ts'
 import type { ShareDb } from '../shareDb.ts'
@@ -25,9 +26,7 @@ export const ownerGrant = (db: ShareDb, owner: string, temporary = false) => gra
 // Public clients have no secret. Their registration binds exactly the approved callback.
 // No caller-provided branding or metadata URL is ever trusted or fetched.
 function clientId(uri: string): string | null {
-  const callback = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):[1-9]\d{0,4}\/(?:oauth\/)?callback(?:\/[\w-]{1,128})?$/
-  if (uri !== 'https://claude.ai/api/mcp/auth_callback' && !(callback.test(uri) && URL.canParse(uri) && new URL(uri).href === uri)) return null
-  return digest('sruja-client:' + uri)
+  return isMcpCallback(uri) ? digest('sruja-client:' + uri) : null
 }
 
 export async function bodyOf(request: Request, type = 'application/json', limit = 16384) {
@@ -65,6 +64,17 @@ function unique(params: URLSearchParams) {
   return new Set(params.keys()).size === params.size
 }
 
+// OpenAI's plugin portal can omit the resource even when supplied in the ZIP.
+// Only this registered redirect on this issuer has an unambiguous default.
+// Never replace an explicit value. Both callers reject duplicate parameters.
+function requestedResource(params: URLSearchParams, issuer: string) {
+  const resource = params.get('resource')
+  if (resource === null && issuer === 'https://mcp.sruja.ai'
+      && params.get('redirect_uri') === SRUJA_CHATGPT_CALLBACK
+      && params.get('client_id') === clientId(SRUJA_CHATGPT_CALLBACK)) return issuer + '/mcp'
+  return resource
+}
+
 function authorization(params: URLSearchParams, issuer: string) {
   const redirect = params.get('redirect_uri') ?? ''
   const client = params.get('client_id')
@@ -75,7 +85,7 @@ function authorization(params: URLSearchParams, issuer: string) {
   const resource = issuer + '/mcp'
   if (!client || !unique(params) || (clientId(redirect) !== client && pairedClient(redirect)?.id !== client) || params.get('response_type') !== 'code'
       || !state || state.length > 1024 || params.get('code_challenge_method') !== 'S256' || !key.test(challenge)
-      || params.get('resource') !== resource) return null
+      || requestedResource(params, issuer) !== resource) return null
   return { client, redirect, challenge, state, resource }
 }
 
@@ -115,9 +125,10 @@ export async function bearer(request: Request, { db, issuer, at }: Context) {
 async function exchange(request: Request, { db, at, issuer }: Context) {
   const params = new URLSearchParams(await bodyOf(request, 'application/x-www-form-urlencoded') ?? '')
   const code = params.get('code') ?? ''
+  const audience = requestedResource(params, issuer)
   const verifier = params.get('code_verifier') ?? ''
   if (!unique(params) || params.get('grant_type') !== 'authorization_code' || !/^[\w.~-]{43,128}$/.test(verifier)
-      || params.get('resource') !== issuer + '/mcp') return invalid()
+      || audience !== issuer + '/mcp') return invalid()
   const row = await lookup(db, code)
   if (!row) return invalid('invalid_grant')
   const token = secret()
@@ -127,7 +138,7 @@ async function exchange(request: Request, { db, at, issuer }: Context) {
     const pending = (await tx.get(doc)).data?.() as Pending | undefined
     if (!pending || pending.digest !== digest(code) || pending.challenge !== digest(verifier)
         || pending.client !== params.get('client_id') || pending.redirect !== params.get('redirect_uri')
-        || pending.resource !== params.get('resource') || pending.exchangeBy <= at) return null
+        || pending.resource !== audience || pending.exchangeBy <= at) return null
     const { owner, link, diagram, version, createdAt, revision, resource, until, drafts = false, temporary = false, decisionKeys, delegation, related } = pending
     await tx.set(doc, { ...(delegation && { delegation }), ...(related && { related }), ...(decisionKeys && { decisionKeys }), drafts, temporary, owner, link, diagram, version, createdAt, revision, resource, until, digest: digest(token), expiresAt: new Date(until) })
     return { until, scope: [link && 'diagram:read', drafts && 'draft:create'].filter(Boolean).join(' ') }

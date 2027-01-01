@@ -297,9 +297,11 @@ export function longestFirst(route: Route): [Point, Point][] {
  * arrives at. Where a block, another line or words already placed cover that place, the box steps
  * along the line, and then stands beside it. When `steppable`, and no place along the line is
  * clear, it steps just over or under a block it would stand on; where nothing is clear, the
- * middle of the line is as good as anywhere.
+ * middle of the line is as good as anywhere. The rects in `badges` — a block's count standing
+ * over its corner — are not stood under even in that last resort, where any place keeps the
+ * words clear of them.
  */
-export function placeBox(size: Size, route: Route, blocks: readonly Rect[], placed: readonly Rect[], lines: readonly Rect[], steppable: boolean): { box: Rect; clear: boolean } {
+export function placeBox(size: Size, route: Route, blocks: readonly Rect[], placed: readonly Rect[], lines: readonly Rect[], steppable: boolean, badges: readonly Rect[] = []): { box: Rect; clear: boolean } {
   const { w, h } = size
   const candidates = longestFirst(route).flatMap(([from, to]) => {
     const middle = onStretch(from, to, 1 / 2, w, h)
@@ -309,20 +311,32 @@ export function placeBox(size: Size, route: Route, blocks: readonly Rect[], plac
   const found = candidates.find(clear)
   if (found) return { box: found, clear: true }
   const middle = candidates[0]!
-  if (!steppable) return { box: middle, clear: false }
-  // Only a box that sits well inside a block — further in on both axes than the half of the
-  // padding a word may go under a block where it still fits its stretch — steps aside.
-  const deep = (block: Rect) =>
-    Math.min(middle.x + middle.w, block.x + block.w) - Math.max(middle.x, block.x) > WORDS.padding / 2 &&
-    Math.min(middle.y + middle.h, block.y + block.h) - Math.max(middle.y, block.y) > WORDS.padding / 2
-  const covered = blocks.filter(deep)
+  // A box sits well inside a block — further in on both axes than the half of the padding a word
+  // may go under a block where it still fits its stretch — where the words would not read.
+  const deepIn = (box: Rect, block: Rect) =>
+    Math.min(box.x + box.w, block.x + block.w) - Math.max(box.x, block.x) > WORDS.padding / 2 &&
+    Math.min(box.y + box.h, block.y + block.h) - Math.max(box.y, block.y) > WORDS.padding / 2
+  // Where nothing is clear, the words still keep off a badge where any place does, and out of the
+  // blocks themselves: the count must not stand over them, and no place buries them past reading.
+  // Where none of that is left either, they stand just over the badge that was in the way, kept as
+  // far from it as words are from a block; a small overlap with a block's edge is as far as they read.
+  const avoidsObstacles = (box: Rect) =>
+    !touching(box, badges, WORDS.fromBlock) && !touching(box, placed, WORDS.fromBlock) && !touching(box, lines, 3) && !blocks.some((block) => deepIn(box, block))
+  const unhidden = touching(middle, badges, WORDS.fromBlock)
+    ? candidates.find(avoidsObstacles) ?? badges
+        .filter((badge) => touching(middle, [badge], WORDS.fromBlock))
+        .map((badge) => ({ ...middle, y: badge.y - WORDS.fromBlock - h }))
+        .find(avoidsObstacles)
+    : undefined
+  if (!steppable) return { box: unhidden ?? middle, clear: false }
+  const covered = blocks.filter((block) => deepIn(middle, block))
   const step = BADGE.size / 2 + WORDS.fromBlock
   const stepped = covered.flatMap((block) => [
     { ...middle, y: block.y - step - h },
     { ...middle, y: block.y + block.h + step },
   ])
   const steppedClear = stepped.find(clear)
-  return { box: steppedClear ?? middle, clear: steppedClear !== undefined }
+  return { box: steppedClear ?? unhidden ?? middle, clear: steppedClear !== undefined }
 }
 
 /** A box of words with its middle at a given point of a straight piece of a line, kept clear of both ends of the piece: the arrow counts for more than a corner. */

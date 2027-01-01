@@ -8,13 +8,13 @@ In the editor, **More → Advanced tools → Connect your AI assistant** generat
 
 | Option | Address or command | When to use it |
 | --- | --- | --- |
-| **Hosted MCP** | `https://sruja-share-ksharmhuhq-el.a.run.app/mcp` | No install. Try a temporary draft session or connect approved published diagrams. See [remote-mcp.md](remote-mcp.md). |
+| **Hosted MCP** | `https://mcp.sruja.ai/mcp` | No install. Try a temporary draft session or connect approved published diagrams. See [remote-mcp.md](remote-mcp.md). |
 | **Self-hosted HTTPS** | `https://<your-operator-host>/mcp` | Your organization [deploys the editor and share service](sharing-deploy.md#self-host-the-connector) and controls storage and access. |
 | **Local CLI (stdio)** | `sruja mcp --project /path/to/project` | Keep diagram reads on your machine with no Sruja account or network calls from Sruja. Requires Node.js 22.18+ (22.x), 24.2+ (24.x), or 26+. See [cli.md](cli.md). |
 
 Before using the examples, choose one server entry per connection.
 
-- Replace `<MCP_URL>` with `https://sruja-share-ksharmhuhq-el.a.run.app/mcp` (hosted) or your operator's HTTPS `/mcp` URL (self-hosted).
+- Replace `<MCP_URL>` with `https://mcp.sruja.ai/mcp` (hosted) or your operator's HTTPS `/mcp` URL (self-hosted).
 - Replace `/path/to/project` with the absolute path to the project folder. `--project` exposes only its `architecture/` subfolder.
 - If `sruja` is not installed globally, replace `sruja` with `npx -y @sruja/cli` (for example, `npx -y @sruja/cli mcp --project /path/to/project`).
 
@@ -37,6 +37,8 @@ OpenCode 2.6.7 and Codex completed OAuth against a local test service with simul
 
 Sruja's hosted OAuth server uses S256 PKCE and dynamic client registration without fetching client metadata URLs. It accepts only:
 
+- `https://chatgpt.com/connector/oauth/JZr30P1cyix_` for the Sruja plugin’s assigned OpenAI callback. Other connector IDs are rejected.
+- `https://chatgpt.com/connector_platform_oauth_redirect` for [OpenAI clients using issuer identification](https://developers.openai.com/plugins/build/auth). The authorization response includes the exact issuer in `iss`. Callback support alone does not indicate a published plugin or a verified production connection.
 - `https://claude.ai/api/mcp/auth_callback`
 - Loopback callbacks on an explicit port matching `http://localhost:<port>/callback`, `http://127.0.0.1:<port>/callback`, or `http://[::1]:<port>/callback` (with an optional `/oauth/callback` path or `/<id>` suffix, and no query string or fragment).
 

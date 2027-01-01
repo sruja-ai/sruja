@@ -110,7 +110,12 @@
       </p>
       <ul>
         <li>You can draw without an account. Your diagrams stay in your browser unless you save or share them elsewhere.</li>
-        <li>Sending an optional AI question shares your question and diagram preview with OpenRouter and a model provider.</li>
+        <li>
+          Optional <strong>Drawing chat</strong> sends your brief (and, on revisions, the current draft) through Sruja's share service
+          to the OpenAI Responses API (<a href="#drawing-chat">Drawing chat</a>). It is separate from asking with your own
+          <strong>OpenRouter</strong> account in the <strong>Ask AI</strong> panel (<a href="#ask-about-this-diagram">Ask about this diagram</a>),
+          which sends your question and chosen context directly from your browser to OpenRouter on your own account.
+        </li>
         <li>
           <strong>Anyone with the link</strong> shares are encrypted in your browser. The share service cannot read them.
         </li>
@@ -133,12 +138,64 @@
         Your diagrams, preferences, links to files you opened and notes about links you shared are kept in your browser's
         local storage. For a team link, this includes a copy of what you last published. Undo history and unsent
         discussion messages are kept in session storage for the open tab. A diagram is sent to Sruja's share service only
-        when you share or publish it. Signing out does not remove diagrams from your browser.
+        when you share or publish it. Signing out does not remove diagrams from your browser, though it clears the
+        departing signed-in account's drawing chat history in this tab.
       </p>
 
-      <h2>Ask about this diagram (optional)</h2>
+      <h2 id="drawing-chat">Drawing chat (hosted, optional)</h2>
       <p>
-        Connecting opens OpenRouter to authorize a key on your own account. The site host receives
+        Hosted drawing chat is separate from asking with your own <strong>OpenRouter</strong> account in the
+        <strong>Ask AI</strong> panel (below). When enabled on
+        the share service, requests go from your browser to Sruja's share service and then to the
+        <strong>OpenAI Responses</strong> API (<code>/v1/responses</code>), rather than directly to OpenRouter on your
+        own account. Previewing the sample sends nothing.
+      </p>
+      <ul>
+        <li>
+          <strong>First messages:</strong> Sending a new brief transmits your message (up to 2,000 characters) with
+          Sruja's drawing instructions and preview tool schema. Your saved diagrams are not sent.
+        </li>
+        <li>
+          <strong>Revisions:</strong> Sending a revision transmits your message (up to 2,000 characters) together with
+          the current draft's title, proposal, questions, blocks and connections (up to 16,000 characters). Earlier
+          turns, saved diagrams, review checks and repository files are excluded.
+        </li>
+        <li>
+          <strong>Verification and abuse checks:</strong> Guests complete a Cloudflare Turnstile check before sending
+          (Cloudflare receives your IP address and browser signals). Signed-in callers send a Firebase ID token that the
+          share service verifies for access and quotas. Your identity, email address and verification proofs are not sent
+          to OpenAI. Preliminary server checks reject common pasted credentials and links on a best-effort basis; leave
+          secrets and personal data out of chat.
+        </li>
+        <li>
+          <strong>OpenAI data handling and retention:</strong> Sruja sends foreground text-only requests to OpenAI
+          Responses with <code>store: false</code>, which turns off OpenAI's 30-day application-state storage for
+          standard foreground requests. However, OpenAI separately retains abuse-monitoring logs (which may contain
+          prompts, responses and derived metadata) for <strong>up to 30 days by default</strong>, and may retain data
+          longer when required by law or reasonably necessary to protect its services or third parties from harm.
+          OpenAI also documents feature-specific retention exceptions (such as background mode, audio outputs, hosted
+          containers and CSAM review of flagged image or file inputs), which do not apply to Sruja's foreground
+          text-only drawing requests. By default, OpenAI does not use API data to train or improve its models unless an
+          organization opts in. Sruja does not claim zero data retention. See
+          <a href="https://developers.openai.com/api/docs/guides/your-data" rel="noreferrer">OpenAI's API data controls guide</a>
+          for current terms and exceptions.
+        </li>
+        <li>
+          <strong>Session storage and sign-out:</strong> This tab keeps up to six drawing chat turns per diagram and
+          account, including undone turns, and your unsent text in <code>sessionStorage</code>. Guest conversations and
+          each signed-in account are stored separately. Reloading restores the chat without resending a message.
+          Choose <strong>End chat</strong> to clear the current diagram's conversation. Signing out or switching
+          accounts (including auth events from another tab) clears the departing signed-in account's drawing chat
+          history, unsent text, undone turns and pending writes across all diagrams in this tab, even when the panel is
+          closed or minimized. Guest conversations, other accounts, saved diagrams and unrelated storage are preserved.
+          Browsers may still restore session storage when reopening a closed tab until cleared.
+        </li>
+      </ul>
+
+      <h2 id="ask-about-this-diagram">Ask about this diagram (optional)</h2>
+      <p>
+        In the <strong>Ask AI</strong> panel, choosing an OpenRouter model and connecting opens OpenRouter to
+        authorize a key on your own account. The site host receives
         a one-time code and state in the return URL. A separate page clears them from the address. Only the
         browser tab with the matching verifier can exchange the code directly with OpenRouter.
         Sruja keeps the key in tab memory until you disconnect, close the tab, reload, sign in, switch accounts
@@ -146,8 +203,12 @@
         the key at OpenRouter. You can <a href="https://openrouter.ai/settings/keys" rel="noreferrer">revoke it there</a>.
       </p>
       <p>
-        Only when you choose Send does the browser send your question and the previewed block names, types and
-        connections directly to OpenRouter for processing by a model provider. OpenRouter charges your account.
+        Only when you choose Send question or Generate proposal does the browser send your question and the
+        chosen context directly to OpenRouter for processing by a model provider. The chosen context can be the
+        selected blocks alone, the previewed block names, types and connections, one other local diagram you
+        pick, accepted decisions you choose to include, documentation and schema URLs you choose to include, and
+        the previous question and answer when you include it. With the current diagram excluded and nothing else
+        chosen, only the question is sent. The exact text is shown before sending. OpenRouter charges your account.
         Review the <a href="https://openrouter.ai/docs/guides/privacy/provider-logging" rel="noreferrer">provider policies</a>
         before sending sensitive information. The editor does not save the questions or answers in your drawing.
       </p>
@@ -181,8 +242,10 @@
         </li>
         <li>
           <strong>How Google user data is used:</strong> Sruja reads and writes your chosen Drive diagram file so you can
-          open and save it in the editor. For a diagram opened from Drive, choosing Send in Ask about this diagram
-          shares only your question and the displayed preview with OpenRouter and a model provider. The Drive file
+          open and save it in the editor. For a diagram opened from Drive, sending a
+          question or draft request with OpenRouter in the Ask AI panel shares only your question and the chosen context with
+          OpenRouter and a
+          model provider. The Drive file
           itself, its file ID and your Google access token stay out of the request. Sruja does not sell Google user
           data or use it for advertising or model training. Sruja's use of information received from Google APIs adheres to the
           <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
@@ -321,11 +384,26 @@
 
       <h2>Remote MCP connections (optional)</h2>
       <p>
-        If you approve a tool, it can read one published diagram for up to an hour. It receives the
-        diagram name, block IDs, names and types, and connection IDs, endpoints and labels. The tool
-        and its model provider may keep this data. Sruja stores the account and diagram reference,
-        expiry, and a credential digest in Firestore. Expired grants are scheduled for deletion.
+        When you connect an AI assistant such as ChatGPT, you choose what it can do. For up to an hour,
+        it can read the published diagram you select and up to five related diagrams you explicitly add,
+        subject to your access and team policy. It can receive diagram names, block IDs, names and types,
+        connection IDs, endpoints and labels, references between selected diagrams and the accepted
+        decision statements you choose. The assistant and its model provider may retain what they receive.
+        Sruja stores account and diagram references, permission choices, expiry and a credential digest in
+        Firestore. Expired grants are scheduled for deletion.
         <a href="https://app.sruja.ai/?mcp=1">Disconnect a tool</a> to stop future reads.
+      </p>
+      <p>
+        If you allow drafts, the assistant can send diagram content and proposed changes to Sruja.
+        This can include names, connections, questions, suggested checks and source references. Sruja
+        can read this content and stores it in Firestore with an owner reference and expiry. Signed-in
+        previews expire after 24 hours. Creating a draft does not publish it or change the original.
+      </p>
+      <p>
+        A temporary session uses a Cloudflare Turnstile check and allows up to three drafts in 15 minutes
+        without signing in. It cannot read team diagrams. A key in your browser's local storage opens
+        these previews. Use sample data only. Ending the session or letting it expire stops access.
+        Expired drafts are scheduled for deletion, which may take longer. Copies you save separately remain.
       </p>
 
       <h2>Hosting and IP addresses</h2>
@@ -364,15 +442,16 @@
       </p>
 
       <h2>Contact and source code</h2>
+      <p>Sruja is an independent project by Dilip Kumar Kola.</p>
       <p>
         Sruja is open source at <a href="https://github.com/sruja-ai/sruja">github.com/sruja-ai/sruja</a>. For privacy
-        questions or to report an issue, open an issue in that repository or see
+        questions or help, email <a href="mailto:support@sruja.ai">support@sruja.ai</a>. To report a problem, open an issue in that repository or see
         <a href="https://github.com/sruja-ai/sruja/blob/main/SECURITY.md">SECURITY.md</a>.
         Issues are public, so leave out email addresses, share links and private diagrams.
       </p>
 
       <footer>
-        <p>Last updated: 29 December 2026 · <a href="/terms.html">Terms of service</a> · <a href="/">Back to Sruja</a></p>
+        <p>Last updated: 31 December 2026 · <a href="/terms.html">Terms of service</a> · <a href="/">Back to Sruja</a></p>
       </footer>
     </main>
   </body>

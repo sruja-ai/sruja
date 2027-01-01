@@ -34,7 +34,7 @@ audit found nothing to record against it; findings are numbered and detailed bel
 | Palette: Blocks/Map tabs, names toggle, search, block items, starters, likely-next, packs footer | `panels/Palette.tsx` | Pass on names and click-to-add; the tablist's keys are F5. |
 | Map panel: filter box, tree rows (twisty, name, actions menu, rename box) | `panels/MapPanel.tsx`, `panels/MapTreeRow.tsx`, `panels/MapRail.tsx` | Tree keys and roles pass; the row menu's keyboard path is F6; the compact rail's initials are F4. |
 | Inspector: Review/Properties/Flows/Challenge tabs and their panels | `panels/Inspector.tsx`, `panels/Findings.tsx`, `panels/FindingCard.tsx`, `panels/FlowsPanel.tsx`, `panels/BlockForm.tsx`, `panels/NoteForm.tsx`, `panels/LinkForm.tsx`, `panels/SharedForm.tsx`, `panels/DiagramPage.tsx`, `panels/ChallengePanel.tsx` | Tabs follow the APG pattern (roving tabindex, arrows, `aria-controls`). The why-toggle's size is F11; heading order is A5. |
-| Status bar: counts, review count, overlaps, packs, Documentation/Source links, Legend toggle, zoom | `panels/StatusBar.tsx` | Pass. Links say "(opens in a new tab)"; the Legend is `aria-pressed`. |
+| Status bar: counts, review count, overlaps, packs, Help, Legend toggle, zoom | `panels/StatusBar.tsx` | Pass. Escape returns focus to Help. Links inside Help announce new tabs; the Legend is `aria-pressed`. |
 | Version bar | `panels/VersionBar.tsx` | Pass. |
 | Toasts | `panels/Toasts.tsx` | Live region stands from load and announces politely; errors announce politely too (F8). |
 | Present bar (the presenting chrome) | `panels/PresentBar.tsx` | Names, roles and step keys pass; nothing moves the keys into it when the talk starts (F1). |

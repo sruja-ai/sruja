@@ -20,8 +20,12 @@ export type AuthModule = typeof import('firebase/auth')
 type ProviderSetup = { authProvider: AuthProvider; proofOf: (result: UserCredential) => SignInProof | null }
 
 function googleSetup({ GoogleAuthProvider }: AuthModule): ProviderSetup {
+  // A browser can otherwise silently select the personal account again
+  // immediately after signing out to switch to a Workspace account.
+  const authProvider = new GoogleAuthProvider()
+  authProvider.setCustomParameters({ prompt: 'select_account' })
   return {
-    authProvider: new GoogleAuthProvider(),
+    authProvider,
     proofOf: (result) => {
       const googleIdToken = GoogleAuthProvider.credentialFromResult(result)?.idToken
       return googleIdToken ? { googleIdToken } : null

@@ -70,7 +70,8 @@ export function AssistantPanel(props: Props) {
   </dialog>, document.body)
 }
 
-function Conversation({ user, visible, close }: { user: SignedIn | null; visible: boolean; close: () => void }) {
+/** The chat itself, apart from the dialog that holds it, so tests can draw it without a portal. */
+export function Conversation({ user, visible, close }: { user: SignedIn | null; visible: boolean; close: () => void }) {
   const [session] = useState(accountChange)
   const [service, setService] = useState<AssistantOptions>()
   const [loaded, setLoaded] = useState(!sharingOn())
@@ -90,6 +91,7 @@ function Conversation({ user, visible, close }: { user: SignedIn | null; visible
   const [preview, setPreview] = useState(() => capture(empty))
   const request = useRef<AbortController | null>(null)
   const answer = useRef<HTMLDivElement>(null)
+  const proposal = useRef<HTMLElement>(null)
   const model = useDiagram(state => state.model)
   const id = useDiagrams(state => state.id)
   const selected = useUi(state => state.selected.nodes)
@@ -216,9 +218,20 @@ function Conversation({ user, visible, close }: { user: SignedIn | null; visible
       }
     }
   }
-  const draft = sample ? example : previous?.intent === 'draft' && proposalOf(previous.answer)
+  // Parse once per turn, not once per keystroke: a fresh draft object for the same answer would
+  // bring the proposal back into view every time the question or the scope is edited.
+  const draft = useMemo(() => sample ? example : previous?.intent === 'draft' && proposalOf(previous.answer), [sample, previous])
+  // A new proposal or the sample is the thing to look at, so it takes the focus and comes into view
+  // where it stands. The draft keeps its identity while the question is typed or the scope is
+  // changed, so nothing here takes the focus back.
+  useEffect(() => {
+    if (visible && draft) {
+      proposal.current?.focus({ preventScroll: true })
+      proposal.current?.scrollIntoView({ block: 'start' })
+    }
+  }, [draft, visible])
   return <div className="assistant__body">
-    <p className="assistant__intro">Explore an idea or draft a new system. Only you can add it to your library.</p>
+    <p className="assistant__intro">Draft a new system or ask about the one open. You choose who answers and what context is sent — by default none. Only you can add a draft to your library.</p>
     <fieldset disabled={pending} className="assistant__form">
       {!loaded ? <p role="status">Checking available models…</p> : !provider ?
         <p role="status">No model is enabled for this workspace. Ask an administrator to configure a provider.</p> : <>
@@ -235,7 +248,7 @@ function Conversation({ user, visible, close }: { user: SignedIn | null; visible
         {manual ? <p>Use your own AI app. Check for secrets before copying. Your clipboard may sync across devices. <a href="?mcp=1#setup" target="_blank" rel="noreferrer">Connect via MCP</a> for direct agent access.</p> : router ? <>
           {provider === 'custom' && <label>OpenRouter model ID<input name="assistant-custom" placeholder="provider/model" maxLength={150} value={custom} onChange={e => { reset(false); setCustom(e.target.value) }} /></label>}
           <div className="assistant__row">
-            <span>Uses your OpenRouter credits. Your key stays in this tab.</span>
+            <span>Uses your OpenRouter credits. Your question and chosen context go to OpenRouter and its model provider. Your key stays in this tab.</span>
             <button type="button" className="button" onClick={() => {
               if (active && connected()) { disconnect(); setActive(false); reset() }
               else void run(true)
@@ -253,11 +266,15 @@ function Conversation({ user, visible, close }: { user: SignedIn | null; visible
         {eligible ? <>
           <label>Diagram context
             <select name="assistant-scope" value={options.scope} onChange={e => choose({ ...options, scope: e.target.value as Scope })}>
-              <option value="none">No current diagram</option>
+              <option value="none">Exclude current diagram</option>
               <option value="selection">Selected blocks ({selected.length})</option>
               <option value="diagram">Current diagram</option>
             </select>
           </label>
+          {options.scope === 'none' && <p>
+            The current diagram is excluded. The previous question and answer, if included, can still carry details from it.
+            {selected.length > 0 && ' For a question about your selection, choose Selected blocks and check the preview.'}
+          </p>}
           {other.length > 0 && <label>Compare with
             <select name="assistant-related" value={options.related} onChange={e => choose({ ...options, related: e.target.value })}>
               <option value="">No other diagram</option>
@@ -300,11 +317,15 @@ function Conversation({ user, visible, close }: { user: SignedIn | null; visible
       <strong>{previous.question}</strong>
       {previous.intent === 'ask' && <p>{previous.answer}</p>}
     </section>}
-    {sample && <strong>Sample proposal · no AI request</strong>}
-    {draft && <div className="mcp-page"><Preview key={JSON.stringify(draft)} draft={draft} open={open} /></div>}
+    {draft && <section ref={proposal} tabIndex={-1} aria-label={sample ? 'Sample proposal' : 'Proposed diagram'}>
+      <strong>{sample ? 'Sample proposal · no AI request' : 'Proposed diagram · check before opening'}</strong>
+      {sample && <p>A built-in example to look at here. Open in Sruja adds it as a separate system and leaves your diagram unchanged.</p>}
+      <div className="mcp-page"><Preview key={JSON.stringify(draft)} draft={draft} open={open} /></div>
+    </section>}
     <footer>
       <button type="button" className="button" disabled={pending} onClick={() => setSample(!sample)}>{sample ? 'Hide sample' : 'Try sample draft'}</button>
       {turns.length > 0 && <button type="button" className="button" disabled={pending} onClick={() => reset()}>Clear chat</button>}
+      {!manual && <p>You can also work from Claude or Codex directly: <a href="?mcp=1#setup" target="_blank" rel="noreferrer">Connect via MCP</a>.</p>}
       <p>Review AI answers before acting. Up to six turns stay in this tab until you end the chat, switch diagrams or reload.</p>
     </footer>
   </div>

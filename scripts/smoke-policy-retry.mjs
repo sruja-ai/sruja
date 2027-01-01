@@ -8,8 +8,7 @@ export async function checkPolicyRetry(browser, url) {
     page.setDefaultTimeout(5000)
     try {
       const button = (name) => page.getByRole('button', { name })
-      await page.goto(url)
-      await button('Orders example').click()
+      await page.goto(url + '?example=orders')
       // The example opens as the system overview on a phone-sized screen (#932); the walk resumes the drawing from there.
       await page.locator('.ovpage, .ovpage-loading, .react-flow__node').first().waitFor()
       await page.waitForTimeout(500)

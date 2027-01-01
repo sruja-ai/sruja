@@ -189,10 +189,25 @@ and never follows symbolic links. It compares drawings with the same logic as `d
 - Exit 1 means a previously readable drawing became unreadable. The report still covers the other files.
 - Exit 2 means the command could not run, for example because Git could not find the base revision.
 
+When no diagram changed and the comparison had no errors, **Source changes (advisory)** checks
+changed repository paths against evidence citations and `.sruja/paths.json` mappings in `HEAD`.
+With `--project`, only drawings under the selected directory are reviewed. The advisory never
+changes the exit code. Read the scan details even on exit 0.
+
+- **Matches** count distinct changed paths. Several facts can cite one path. Check each listed
+  fact against the change. If the report omits additional matches, the count still includes their paths.
+- **No changed paths matched** means the reviewed files had no matching references. Unmapped
+  code can still affect the design. Check the changed paths and correct stale or invalid mappings.
+- **Scan limit reached** means the result is partial, with or without matches. Check the number
+  of skipped JSON files. Review them manually or rerun with `--project` for a smaller diagram directory.
+- **Source review unavailable** means coverage is unknown. Check that the checkout contains both
+  revisions and their Git objects, then retry. If the scan still fails, review the changes manually.
+
 The [example pull-request workflow](architecture-check.example.yml) fetches a pinned CLI commit,
 installs its runtime dependencies in the runner’s temporary directory and publishes the report in
 the job summary. It needs only read access. To upgrade, set `TOOL_COMMIT` to the full commit ID of
-a release that includes `architecture-check`.
+a release that includes the source advisory. To review code-only changes, remove the example’s
+JSON-only `paths` filter.
 
 ### Checking links across files (experimental)
 

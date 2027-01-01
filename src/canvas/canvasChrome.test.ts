@@ -10,6 +10,8 @@ import { describe, expect, it } from 'vitest'
 const [canvas] = Object.values(import.meta.glob<string>('./Canvas.tsx', { eager: true, query: '?raw', import: 'default' }))
 // Where the end of a move of the view is handled, since the canvas kept it in a hook of its own.
 const [keptView] = Object.values(import.meta.glob<string>('./useKeptView.ts', { eager: true, query: '?raw', import: 'default' }))
+// Where the first fit of a drawing on arrival is made, for the same reason.
+const [openingFit] = Object.values(import.meta.glob<string>('./useOpeningFit.ts', { eager: true, query: '?raw', import: 'default' }))
 const [keys] = Object.values(import.meta.glob<string>('./keyboard.ts', { eager: true, query: '?raw', import: 'default' }))
 const [app] = Object.values(import.meta.glob<string>(['../App.tsx'], { eager: true, query: '?raw', import: 'default' }))
 const page = app ?? ''
@@ -43,7 +45,8 @@ describe('what the canvas draws beside the diagram', () => {
   })
 
   it('shows the partial diagram notice only when blocks lie outside the canvas and clears it when they fit', () => {
-    expect(canvas).toMatch(/if \(!diagramWhollyInView\(flow\)\) setFitAllShown\(true\)/)
+    // The notice is raised by the first fit, and put away again as the canvas resizes or a move of the view ends.
+    expect(openingFit).toMatch(/if \(!diagramWhollyInView\(flow\)\) setFitAllShown\(true\)/)
     expect(canvas).toMatch(/setFitAllShown\(\(shown\) => \(shown && diagramWhollyInView\(flow\) \? false : shown\)\)/)
     expect(canvas).toMatch(/setFitAllShown\(\(shown\) => \(shown && diagramWhollyInView\(flow, next\) \? false : shown\)\)/)
   })

@@ -1,7 +1,7 @@
 import type { Props } from '../../model/types.ts'
 import { buildDeployedModel, typeFromImage } from './shared.ts'
 import type { DeployedReadResult, DraftBlock, DraftLink } from './shared.ts'
-import { servicesAddressedIn } from './serviceAddresses.ts'
+import { addressedHosts } from './serviceAddresses.ts'
 import { parseYamlDocuments } from './yaml.ts'
 
 type K8sObject = {
@@ -24,6 +24,8 @@ export function readKubernetes(text: string): DeployedReadResult {
   if (!docs.ok) return docs
 
   const resources = flattenItems(docs.values)
+  const namespaceOf = (res: K8sObject) => res.metadata?.namespace || 'default'
+  const multiple = new Set(resources.map(namespaceOf)).size > 1
   const warnings: string[] = []
   const blocks: DraftBlock[] = []
   const links: DraftLink[] = []
@@ -31,18 +33,25 @@ export function readKubernetes(text: string): DeployedReadResult {
   type Workload = {
     key: string
     name: string
+    namespace: string
     labels: Record<string, string>
   }
   const workloads: Workload[] = []
-  const environments: { key: string; environment: Record<string, string> }[] = []
-  const namespaceByService = new Map<string, string | undefined>()
-  const services: { key: string; name: string; serviceName: string; selector: Record<string, string>; svcType: string }[] = []
-  const ingresses: { key: string; name: string; backends: string[] }[] = []
+  const environments: { key: string; namespace: string; environment: Record<string, string> }[] = []
+  const services: { key: string; name: string; namespace: string; selector: Record<string, string>; svcType: string }[] = []
+  const ingresses: { key: string; name: string; namespace: string; backends: string[] }[] = []
 
   for (const res of resources) {
     const kind = typeof res.kind === 'string' ? res.kind : ''
     const name = typeof res.metadata?.name === 'string' ? res.metadata.name.trim() : ''
     if (!kind || !name) continue
+    const namespace = namespaceOf(res)
+    if (typeof namespace !== 'string' || !/^[a-z0-9-]+$/.test(namespace)) {
+      warnings.push('Skipped a resource with an invalid namespace.')
+      continue
+    }
+    const display = multiple ? name + '.' + namespace : name
+    const key = `${kind}:${namespace}:${name}`
 
     const spec = (res.spec && typeof res.spec === 'object' ? res.spec : {}) as Record<string, unknown>
 
@@ -61,82 +70,67 @@ export function readKubernetes(text: string): DeployedReadResult {
       }
       if (kind === 'StatefulSet' && type === 'service') props.stateless = false
 
-      const key = `workload:${kind}:${name}`
-      blocks.push({ key, name, type, props })
-      const labels = {
-        ...stringMap(res.metadata?.labels),
-        ...stringMap(tplMeta.labels),
-      }
-      workloads.push({ key, name, labels })
-      environments.push({ key, environment: containerEnvironment(tplSpec) })
+      blocks.push({ key, name: display, type, props })
+      workloads.push({ key, name, namespace, labels: stringMap(tplMeta.labels) })
+      environments.push({ key, namespace, environment: containerEnvironment(tplSpec) })
       continue
     }
 
     if (kind === 'CronJob' || kind === 'Job') {
-      const key = `workload:${kind}:${name}`
-      blocks.push({ key, name, type: 'job' })
+      blocks.push({ key, name: display, type: 'job' })
       const jobSpec = kind === 'CronJob' ? childOf(childOf(spec, 'jobTemplate'), 'spec') : spec
-      environments.push({ key, environment: containerEnvironment(childOf(childOf(jobSpec, 'template'), 'spec')) })
+      environments.push({ key, namespace, environment: containerEnvironment(childOf(childOf(jobSpec, 'template'), 'spec')) })
       continue
     }
 
     if (kind === 'Service') {
       const svcType = typeof spec.type === 'string' ? spec.type : 'ClusterIP'
       const selector = stringMap(spec.selector)
-      const key = `service:${name}`
-      services.push({ key, name, serviceName: name, selector, svcType })
-      namespaceByService.set(name, res.metadata?.namespace)
+      services.push({ key, name, namespace, selector, svcType })
       continue
     }
 
     if (kind === 'Ingress') {
-      const key = `ingress:${name}`
       const backends = ingressBackends(spec)
-      ingresses.push({ key, name, backends })
+      ingresses.push({ key, name: display, namespace, backends })
       continue
     }
   }
 
-  const serviceByName = new Map<string, (typeof services)[number] & { isDoor: boolean }>()
+  // A short DNS name and an Ingress backend resolve in the caller's namespace.
+  // A qualified DNS address can explicitly name a Service in another namespace.
+  const targets = new Map<string, string[]>()
   for (const svc of services) {
-    const matchedWorkloads = matchSelector(workloads, svc.selector)
+    const matched = matchSelector(workloads.filter(w => w.namespace === svc.namespace), svc.selector)
     const explicitDoor = svc.svcType === 'LoadBalancer' || svc.svcType === 'NodePort'
-    const sameNameWorkload = matchedWorkloads.some((w) => w.name === svc.serviceName)
-    const createDoor = explicitDoor || matchedWorkloads.length === 0 || !sameNameWorkload
-    if (createDoor) {
-      blocks.push({ key: svc.key, name: svc.name, type: 'loadBalancer' })
-      for (const target of matchedWorkloads) {
-        links.push({ from: svc.key, to: target.key })
-      }
-      serviceByName.set(svc.serviceName, { ...svc, isDoor: true })
+    const qualified = svc.name + '.' + svc.namespace
+    if (explicitDoor || !matched.some(w => w.name === svc.name)) {
+      blocks.push({ key: svc.key, name: multiple ? qualified : svc.name, type: 'loadBalancer' })
+      for (const target of matched) links.push({ from: svc.key, to: target.key })
+      targets.set(qualified, [svc.key])
     } else {
-      serviceByName.set(svc.serviceName, { ...svc, isDoor: false })
+      targets.set(qualified, matched.map(w => w.key))
     }
   }
 
   for (const ing of ingresses) {
     blocks.push({ key: ing.key, name: ing.name, type: 'apiGateway' })
     for (const backendName of ing.backends) {
-      const svc = serviceByName.get(backendName)
-      if (svc?.isDoor) {
-        links.push({ from: ing.key, to: svc.key })
-      } else if (svc) {
-        for (const target of matchSelector(workloads, svc.selector)) {
-          links.push({ from: ing.key, to: target.key })
-        }
+      const local = targets.get(backendName + '.' + ing.namespace)
+      if (local) {
+        for (const to of local) links.push({ from: ing.key, to })
       } else {
-        const direct = workloads.find((w) => w.name === backendName)
+        const direct = workloads.find(w => w.namespace === ing.namespace && w.name === backendName)
         if (direct) links.push({ from: ing.key, to: direct.key })
         else warnings.push(`Ingress "${ing.name}": backend service "${backendName}" was not found in the file.`)
       }
     }
   }
 
-  for (const { key, environment } of environments) {
-    for (const serviceName of servicesAddressedIn(environment, namespaceByService)) {
-      const service = serviceByName.get(serviceName)!
-      const targets = service.isDoor ? [service] : matchSelector(workloads, service.selector)
-      for (const target of targets) links.push({ from: key, to: target.key, interaction: 'unspecified' })
+  for (const { key, namespace, environment } of environments) {
+    for (const host of addressedHosts(environment)) {
+      const qualified = host.includes('.') ? host.replace(/^([^.]+\.[^.]+)\.svc(?:\.cluster\.local)?$/, '$1') : host + '.' + namespace
+      for (const to of targets.get(qualified) ?? []) links.push({ from: key, to, interaction: 'unspecified' })
     }
   }
 

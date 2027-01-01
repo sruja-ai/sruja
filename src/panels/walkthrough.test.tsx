@@ -197,12 +197,18 @@ describe('the offer of the walkthrough', () => {
     expect(useWalkthrough.getState().at).toBeNull()
   })
 
-  it('is not shown on an empty canvas, where the first screen carries the offer, and is primary over the sample', async () => {
+  it('stays off an empty canvas and is primary over the sample', async () => {
     useUi.setState({ tips: true })
     expect(panel.draw()).toBe('')
 
     await openSample()
     expect(panel.draw()).toContain('class="button button--primary walkthrough__action"')
+  })
+
+  it('shows the walkthrough on a blank canvas when explicitly requested from More', () => {
+    useUi.setState({ tips: true })
+    useWalkthrough.getState().ask()
+    expect(panel.draw()).toContain('Take the walkthrough')
   })
 
   it('is not shown over a diagram of the person’s own, even on a first visit, whatever way its first block arrived', async () => {
@@ -332,6 +338,20 @@ describe('the walkthrough, chosen', () => {
     expect(useDiagram.getState().model.nodes).toHaveLength(sample.nodes.length)
   })
 
+  it('keeps retry available after a Library request even if tips were dismissed', async () => {
+    useDiagramStorage(noStorage())
+    await useDiagram.getState().open(model([node('mine', 'service')]))
+    useUi.setState({ tips: false })
+
+    await startWalkthrough()
+    expect(words(panel.draw())).toContain(en('walkthrough.refused'))
+    expect(words(panel.draw())).toContain('Take the walkthrough')
+    expect(useDiagram.getState().model.nodes.map(item => item.id)).toEqual(['mine'])
+
+    panel.click('Not now')
+    expect(panel.draw()).toBe('')
+  })
+
   it('leads the focus to its next action once the sample is open', async () => {
     const action = { focus: vi.fn() }
     vi.mocked(document.querySelector).mockImplementation((selector: string) => (selector === '.walkthrough__action' ? (action as unknown as Element) : null))
@@ -455,9 +475,31 @@ describe('the bar of the walkthrough', () => {
     expect(said).toContain('Done')
   })
 
+  it('keeps the timeout step through navigation and follows the question through Undo and Redo', async () => {
+    await taken()
+    useUi.getState().select({ edges: ['e6'] })
+    expect(words(panel.draw())).toContain('Step 3 of 3')
+    useDiagram.getState().setProperties([], ['e6'], { timeoutMs: 1500 })
+    expect(words(panel.draw())).toContain('The question is gone')
+    expect(walkthroughQuestion(useDiagram.getState().findings, 'e6')).toBeNull()
+
+    useUi.getState().select({})
+    useUi.getState().showReview()
+    useDiagram.getState().undo()
+    expect(walkthroughQuestion(useDiagram.getState().findings, 'e6')).toBe(card)
+    const undone = words(panel.draw())
+    expect(undone).not.toContain('The question is gone')
+    expect(undone).toContain('Step 3 of 3')
+    expect(undone).toContain('Show the Timeout field')
+
+    useDiagram.getState().redo()
+    expect(walkthroughQuestion(useDiagram.getState().findings, 'e6')).toBeNull()
+    expect(words(panel.draw())).toContain('The question is gone')
+  })
+
   it('puts the walkthrough and the offer away for good with Done', async () => {
     await taken()
-    useWalkthrough.getState().reach('done')
+    useDiagram.getState().setProperties([], ['e6'], { timeoutMs: 1500 })
     panel.draw()
 
     panel.click('Done')
@@ -470,7 +512,7 @@ describe('the bar of the walkthrough', () => {
 
   it('starts a blank system of the person’s own with its button, keeping the sample, and lets it be drawn in', async () => {
     await taken()
-    useWalkthrough.getState().reach('done')
+    useDiagram.getState().setProperties([], ['e6'], { timeoutMs: 1500 })
     // A phone starts with the diagram only looked at; starting one of your own is the switch to drawing.
     useUi.setState({ viewOnly: true })
     panel.draw()

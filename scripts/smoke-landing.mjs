@@ -40,3 +40,11 @@ export async function openDiagrams(page) {
   await page.locator('.diagram-sidebar .palette').waitFor()
   return toggle
 }
+
+/** Reach the offline samples through the same opt-in disclosure as a visitor. */
+export async function libraryExample(page, name = 'Orders system example', activate = control => control.click()) {
+  await activate(page.getByRole('button', { name: /^(Sruja — )?Library/ }).first())
+  const section = page.locator('.library__examples')
+  await activate(section.locator('summary'))
+  return section.getByRole('button', { name: new RegExp('^' + name) })
+}

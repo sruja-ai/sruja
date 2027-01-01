@@ -23,6 +23,13 @@ function withProposal(saved) {
   model.layout[renamed.id].x += 40
   kept.systems.proposal = { ...kept.systems[root.systemId], id: 'proposal', name: PROPOSAL, rootDiagramId: 'proposal-root', lastOpenedDiagramId: 'proposal-root' }
   kept.diagrams.push({ ...root, id: 'proposal-root', name: PROPOSAL, model, systemId: 'proposal', parent: null })
+  // A dozen more versions fill the picker past the height of its own (the style sheet holds the list
+  // to 400px), so the walk can see a long list scroll in its own height while each pick brings the
+  // result into view below it. Each one is a system of its own: a system keeps one diagram at its root.
+  for (let n = 1; n <= 12; n++) {
+    kept.systems[`another-${n}`] = { ...kept.systems[root.systemId], id: `another-${n}`, name: `Another place ${n}`, rootDiagramId: `another-${n}`, lastOpenedDiagramId: `another-${n}` }
+    kept.diagrams.push({ ...root, id: `another-${n}`, name: `Another version ${n}`, model: structuredClone(model), systemId: `another-${n}`, parent: null })
+  }
   // The same work seen on a phone with the marked blocks at the top of the canvas, where the banner comes to stand.
   const at = root.model.layout[removed]
   const onPhone = structuredClone(kept)
@@ -64,6 +71,60 @@ export async function checkCompare(browser, url) {
       await act(page.getByRole('button', { name: 'More', exact: true }))
       await act(page.getByRole('button', { name: /^Compare designs/ }))
       const dialog = page.getByRole('dialog', { name: 'Compare designs' })
+      // On the keyboard pass, a walk of its own at a short window's height: a long save fills the picker
+      // past the height of its own, so the sheet scrolls itself and the result stands below the fold until
+      // a pick brings it to the start of the sheet — and a second, different pick brings it there again,
+      // leaving the keyboard where it was, in the list.
+      if (width === 1440) {
+        const seeded = await page.evaluate(() => localStorage.getItem('sruja'))
+        const shortContext = await browser.newContext({ viewport: { width: 1440, height: 500 }, reducedMotion: 'reduce' })
+        await shortContext.addInitScript((value) => { if (!localStorage.getItem('sruja')) localStorage.setItem('sruja', value) }, seeded)
+        const walk = await shortContext.newPage()
+        walk.setDefaultTimeout(10000)
+        await walk.goto(url)
+        await resumeIfLanded(walk)
+        await walk.getByRole('button', { name: 'More', exact: true }).press('Enter')
+        await walk.getByRole('button', { name: /^Compare designs/ }).press('Enter')
+        const sheet = walk.getByRole('dialog', { name: 'Compare designs' })
+        const picker = sheet.locator('.compare__picker')
+        await picker.waitFor()
+        assert(await picker.evaluate((list) => {
+          const style = getComputedStyle(list)
+          return (style.overflowY === 'auto' || style.overflowY === 'scroll') && list.scrollHeight > list.clientHeight + 1
+        }), `${at}: the long list does not scroll at a height of its own`)
+        // Check the new result by name so the previous proposal cannot satisfy the second pick.
+        const pick = async (name) => {
+          const button = sheet.getByRole('button', { name, exact: true })
+          const focused = () => button.evaluate((element) => document.activeElement === element)
+          assert(await focused(), `${at}: expected keyboard focus on ${name} before Enter`)
+          await walk.keyboard.press('Enter')
+          await sheet.getByRole('heading', { name: `Proposed change · ${name}`, exact: true }).waitFor()
+          await walk.waitForFunction(() => {
+            const proposal = document.querySelector('section.proposal')
+            const scroller = proposal?.closest('.dialog__card')
+            if (!scroller) return false
+            const offset = proposal.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+            return offset >= -1 && offset <= 8
+          }, undefined, { timeout: 10000 }).catch((cause) => {
+            throw new Error(`${at}: picking ${name} did not bring its result to the start of the sheet`, { cause })
+          })
+          assert(await focused(), `${at}: picking ${name} moved the keyboard off the list`)
+        }
+        await sheet.getByRole('button', { name: PROPOSAL, exact: true }).focus()
+        await pick(PROPOSAL)
+        // Move focus separately from activation. Let the browser finish revealing the next
+        // button before Enter triggers the proposal's own scroll.
+        await sheet.evaluate((card) => { card.scrollTop = 0 })
+        await walk.keyboard.press('Tab')
+        await walk.waitForFunction(() => {
+          const proposal = document.querySelector('section.proposal')
+          const scroller = proposal?.closest('.dialog__card')
+          return scroller && proposal.getBoundingClientRect().top >= scroller.getBoundingClientRect().bottom - 1
+        })
+        await pick('Another version 1')
+        await walk.close()
+        await shortContext.close()
+      }
       await act(dialog.getByRole('button', { name: PROPOSAL, exact: true }))
 
       const savedModels = () => page.evaluate(() => JSON.parse(localStorage.getItem('sruja')).diagrams.map(d => d.model))

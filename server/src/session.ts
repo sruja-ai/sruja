@@ -29,8 +29,8 @@ export type SessionReply = { ok: true; value: SessionOk } | { ok: false; error: 
 export type SessionDeps = {
   /** Who the Firebase ID token is for, or nothing when it does not verify. */
   verifyFirebase(bearer: string): Promise<Who | null>
-  /** What Google's ID token says, checked against the Firebase Google provider's client id. */
-  verifyGoogle(googleIdToken: string): Promise<{ sub: string; hd?: string } | null>
+  /** What Google's ID token says, checked against the Firebase Google provider's client id. The address is there only when Google verified it. */
+  verifyGoogle(googleIdToken: string): Promise<{ sub: string; hd?: string; email?: string } | null>
   /** Who GitHub's access token belongs to. Absent where GitHub sign-in is off. */
   verifyGithub?(accessToken: string): Promise<GithubAccount | null>
   /** The Firebase user, or nothing when there is none. Never created here. */
@@ -126,6 +126,9 @@ export async function startSession(request: SessionRequest, deps: SessionDeps, n
     kept.personalGoogle = true
     kept.personalGoogleSub = google.sub
   }
+  // The address of this Google account, since Firebase keeps the first one. Empty when Google verified none, so that the
+  // address Firebase holds is not trusted in its place.
+  kept.googleEmail = google.email ?? ''
   await deps.setCustomClaims(caller.uid, kept)
   // Sent to the address the account has now. The one GitHub confirmed may be old, and belong to someone else since.
   if (isGoogleAdded && user.email && user.emailVerified) await tellOwner(deps, user.email, 'Google', startedAt)

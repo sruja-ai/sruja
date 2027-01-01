@@ -36,6 +36,29 @@ const proposal = {
   checks: [{ blockType: 'queue', incoming: 'sends', question: 'Can a duplicate receipt be delivered?', why: 'The publisher may retry.' }],
   connections: [{ from: 'api', to: 'queue', interaction: 'sends', label: 'Send receipt' }],
 }
+/** Opens a consent page whose person check answers only when told to, even after it was taken off the page. */
+const openPendingCheck = async (context, state) => {
+  const page = await context.newPage()
+  const sessions = []
+  page.on('request', request => { if (request.method() === 'POST' && request.url().startsWith(issuer + '/mcp/temporary')) sessions.push(request.url()) })
+  await page.route('https://challenges.cloudflare.com/**', route => route.fulfill({
+    contentType: 'application/javascript', body: 'window.proofs=[];window.turnstile={render(el,o){window.proofs.push(()=>o.callback("test"));return "id"},remove(){}}',
+  }))
+  await page.clock.install()
+  await page.goto(url + '/?mcp=1#' + new URLSearchParams({ ...Object.fromEntries(params), state }))
+  const start = async () => {
+    const before = await page.evaluate(() => window.proofs?.length ?? 0)
+    await page.getByText('Allow and try with samples').click()
+    await page.waitForFunction(count => window.proofs?.length > count, before)
+  }
+  const answersAreIgnored = async () => {
+    await page.evaluate(() => window.proofs.forEach(prove => prove()))
+    await page.evaluate(() => new Promise(done => { const { port1, port2 } = new MessageChannel(); port1.onmessage = done; port2.postMessage(0) }))
+    assert.deepEqual(sessions, [])
+    assert.match(page.url(), /mcp=1/)
+  }
+  return { page, start, answersAreIgnored }
+}
 const original = globalThis.fetch
 try {
   globalThis.fetch = async address => {
@@ -65,13 +88,27 @@ try {
     const stale = await context.newPage()
     await stale.clock.install()
     await stale.goto(url + '/?mcp=1#' + new URLSearchParams({ ...Object.fromEntries(params), state: 'earlier' }))
-    await stale.getByText('Verify with Cloudflare', { exact: true }).waitFor()
+    await stale.getByText('Allow and try with samples').waitFor()
     await stale.clock.fastForward(91000)
     await stale.getByText('Is your tool still waiting for this request?').waitFor()
-    assert.equal(await stale.getByText('Verify with Cloudflare', { exact: true }).isVisible(), false)
+    // A person check that answers after a pause, Cancel or Deny must not connect.
+    const checking = await openPendingCheck(context, 'pending')
+    await checking.start()
+    await checking.page.getByText('Cancel', { exact: true }).click()
+    await checking.answersAreIgnored()
+    await checking.start()
+    await checking.page.clock.fastForward(91000)
+    await checking.page.getByText('Is your tool still waiting for this request?').waitFor()
+    await checking.answersAreIgnored()
+    await checking.page.getByText('My tool is still waiting').click()
+    await checking.start()
+    await checking.page.getByText('Deny', { exact: true }).click()
+    await checking.page.getByText('Request denied').waitFor()
+    await checking.answersAreIgnored()
+    await checking.page.close()
+    assert.equal(await stale.getByText('Allow and try with samples').isVisible(), false)
     await stale.getByText('My tool is still waiting').click()
-    await stale.getByText('Verify with Cloudflare', { exact: true }).click()
-    await stale.getByText('Start a temporary session').click()
+    await stale.getByText('Allow and try with samples').click()
     await stale.waitForURL(callback + '**')
     // Simulate a listener that disappeared before exchanging the code.
     await setup.getByText(/Waiting for the tool to finish/).waitFor()
@@ -83,8 +120,8 @@ try {
     const page = await context.newPage()
     page.on('pageerror', error => console.error(error.message))
     await page.goto(url + '/?mcp=1#' + params)
-    await page.getByText('Verify with Cloudflare').click()
-    await page.getByText('Start a temporary session').click()
+    await page.getByText(/read two sample diagrams and create up to three private drafts/).waitFor()
+    await page.getByText('Allow and try with samples').click()
     await page.waitForURL(callback + '**')
     const { access_token } = await client('/mcp/token', new URLSearchParams({
       grant_type: 'authorization_code', code: new URL(page.url()).searchParams.get('code'), code_verifier: verifier,
@@ -102,7 +139,11 @@ try {
     await other.getByText(/This draft is unavailable/).waitFor({ timeout: 6000 })
     await other.close()
     const preview = await context.newPage()
+    await preview.addInitScript(() => localStorage.setItem('sruja:review-marks', 'on'))
     await preview.goto(link)
+    await preview.getByRole('button', { name: 'Zoom in' }).click()
+    assert.ok(await preview.locator('.draft-frame').evaluate(el => el.scrollWidth > el.clientWidth))
+    await preview.getByRole('button', { name: 'Fit diagram' }).click()
     await preview.getByText(proposal.title).waitFor()
     assert.equal(new URL(preview.url()).hash, '')
     const question = preview.getByRole('checkbox', { name: /duplicate receipt/ })
@@ -121,10 +162,33 @@ try {
     assert.equal(await preview.evaluate(() => localStorage.getItem('sruja')), null)
     await preview.getByText('Open in Sruja').click()
     await preview.locator('.react-flow__node').filter({ hasText: 'Orders' }).first().waitFor()
+    assert.equal(await preview.locator('.block__fact-assumed, .link__fact-assumed').count(), 0)
+    assert.equal(await preview.evaluate(() => localStorage.getItem('sruja:review-marks')), 'on')
     await preview.reload()
     await preview.locator('.react-flow__node').filter({ hasText: 'Receipts' }).first().waitFor()
     const kept = await preview.evaluate(() => localStorage.getItem('sruja'))
     assert.equal(kept.includes('Can a duplicate receipt be delivered?'), width !== 390)
+    await preview.close()
+    const invoke = async (name, input) => (await client('/mcp', JSON.stringify({
+      jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: input },
+    }), { 'Content-Type': 'application/json', Authorization: 'Bearer ' + access_token })).result.content[0].text
+    const graph = JSON.parse(await invoke('read_diagram', {}))
+    assert.equal(graph.name, 'Checkout')
+    const change = await invoke('propose_change', {
+      title: 'Add receipts', proposal: 'Queue receipts', baseRevision: graph.baseRevision,
+      addBlocks: [{ id: 'queue', type: 'queue', name: 'Sample receipts' }],
+      addConnections: [{ id: 'send', from: 'orders', to: 'queue', interaction: 'sends' }], removeConnections: [],
+    })
+    const review = await context.newPage()
+    await review.goto(change.split(' ').at(-1).replace(editor, url))
+    await review.getByRole('button', { name: 'Open as a copy' }).click()
+    const resume = review.getByRole('button', { name: 'Resume diagram' })
+    const queue = review.locator('.react-flow__node').filter({ hasText: 'Sample receipts' }).first()
+    await resume.or(queue).first().waitFor()
+    if (await resume.isVisible()) await resume.click()
+    await queue.waitFor()
+    await review.close()
+    assert.deepEqual(JSON.parse(await invoke('read_diagram', {})), graph)
     console.log('Temporary session, profile isolation, import and reload passed at width', width)
     await checkChanges(context, width)
     await context.close()
@@ -188,13 +252,34 @@ async function checkChanges(context, width) {
   await page.getByText('Allow all current readers to connect this version').click()
   await page.getByText('Readers can now connect this diagram.').waitFor()
   user.uid = owner
+  // Closing the samples ends their person check, so it cannot replace a choice made below it.
+  await page.evaluate(() => localStorage.clear())
+  const samples = await openPendingCheck(context, 'samples')
+  await samples.page.getByText('Use samples instead').click()
+  await samples.start()
+  assert.equal(await samples.page.locator('#allow-drafts').isVisible(), false)
+  // Answer inside the closing click, before the page has redrawn.
+  await samples.page.evaluate(() => window.addEventListener('click', () => window.proofs.forEach(prove => prove()), { once: true }))
+  await samples.page.getByText('Use samples instead').click()
+  await samples.page.getByText('Checking that you are a person…').waitFor({ state: 'detached' })
+  await samples.page.locator('#allow-drafts').check()
+  await samples.answersAreIgnored()
+  await samples.page.close()
   await page.goto(url + '/?mcp=1&connect=1#' + params)
   await page.locator('#allow-drafts').check()
+  const draftsOnly = page.getByText('No diagram is selected.')
+  await draftsOnly.waitFor()
   await page.locator('#mcp-link').selectOption(link)
-  await page.locator('#mcp-diagram').selectOption('0')
+  await draftsOnly.waitFor({ state: 'detached' })
+  await page.getByText('More options').click()
   const decision = page.getByRole('checkbox', { name: /Avoid synchronous/ })
   assert.equal(await decision.isChecked(), false)
   await decision.check()
+  await page.getByText('Add related diagram').click()
+  // Closing More options drops the unfinished diagram, which would otherwise keep Allow off.
+  await page.getByText('More options').click()
+  await page.getByRole('button', { name: 'Allow reading and drafts · 1 decision' }).and(page.locator(':enabled')).waitFor()
+  await page.getByText('More options').click()
   await page.getByText('Add related diagram').click()
   await page.locator('#mcp-related-link').selectOption(partner)
   await page.locator('#mcp-related-diagram').selectOption('0')

@@ -1,8 +1,8 @@
 import { propertiesOf } from './connections.ts'
 import { cleanEdgeLayoutEntry, reverseEdgeLayout } from './edgeLayout.ts'
-import { evidenceAfterChange } from './evidence.ts'
+import { evidenceAfterChange, isConfirmed } from './evidence.ts'
 import { canJoin } from './groups.ts'
-import type { EdgeLayout, LineStyle, Model, ModelEdge, Props } from './types.ts'
+import type { EdgeLayout, EvidenceRecord, LineStyle, Model, ModelEdge, Props } from './types.ts'
 
 /**
  * What can be changed on a connection: which blocks it joins, how it is drawn, and its properties.
@@ -18,11 +18,7 @@ export function updateEdge(model: Model, id: string, patch: EdgePatch): Model {
   const ends = { from: patch.from ?? edge.from, to: patch.to ?? edge.to }
   const next = restyled(edge, patch)
   if (canJoin(model, ends.from, ends.to)) Object.assign(next, ends)
-  const retries = next.evidence?.retries
-  if (retries?.certainty === 'verified' && (next.from !== edge.from || next.to !== edge.to)) {
-    const { confirmedBy: _by, confirmedAt: _at, confirmed: _confirmed, ...rest } = retries
-    next.evidence = { ...next.evidence, retries: { ...rest, certainty: 'assumed' } }
-  }
+  if (next.evidence && (next.from !== edge.from || next.to !== edge.to)) next.evidence = evidenceAfterReroute(next.evidence)
 
   if (JSON.stringify(next) === JSON.stringify(edge)) return model
   const updated: Model = { ...model, edges: model.edges.map((candidate) => (candidate === edge ? next : candidate)) }
@@ -57,6 +53,23 @@ export function setEdgeLayout(model: Model, id: string, entry: EdgeLayout | null
     return rest
   }
   return { ...model, edgeLayout: nextLayout }
+}
+
+/**
+ * Evidence of a connection whose ends changed: the confirmation of the connection itself ('') and a
+ * verified retry count are dropped, since both were given for the old route. Their origin and history
+ * stay, and so does the evidence of every other property.
+ */
+function evidenceAfterReroute(evidence: EvidenceRecord): EvidenceRecord {
+  const next = { ...evidence }
+  for (const key of ['', 'retries']) {
+    const entry = next[key]
+    // A retry count is only tied to its route once verified.
+    if (!entry || !(entry.certainty === 'verified' || (key === '' && isConfirmed(entry)))) continue
+    const { confirmedBy: _by, confirmedAt: _at, confirmed: _confirmed, ...rest } = entry
+    next[key] = entry.certainty ? { ...rest, certainty: 'assumed' } : rest
+  }
+  return next
 }
 
 function restyled(edge: ModelEdge, patch: EdgePatch): ModelEdge {

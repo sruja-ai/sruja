@@ -38,7 +38,7 @@ export function deployedProposal(base: Model, diff: DeployedDiff, packs: readonl
   for (const node of diff.missingNodes) add('removeNodes', node.id, 'Remove ' + node.name, 'Also removes its connections. Check that the file is complete.', true)
   const at = calendarToday()
   return {
-    base, source, items,
+    base, source, items, operations: actions,
     build(selected) {
       if (!selected.size) return base
       const choices: Partial<Record<keyof AcceptedDeployed, Set<string>>> = {}
