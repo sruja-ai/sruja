@@ -26,8 +26,8 @@ export type TimelinePresent = {
  * yields to a talk, so the slice reads the presentation slice.
  */
 
-/** A page of the sheet under the top bar's More button: its rows, the challenges, every shortcut, or the account in a narrow window. */
-export type MorePage = 'file-links' | 'main' | 'challenges' | 'shortcuts' | 'account'
+/** A page of the sheet under the top bar's More button: its rows, every shortcut, or the account in a narrow window. */
+export type MorePage = 'file-links' | 'main' | 'shortcuts' | 'account'
 
 /** A heading of the Library that it can open at. */
 export type LibraryPlace = 'my-links' | 'watching'

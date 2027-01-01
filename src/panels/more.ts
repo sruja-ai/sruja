@@ -6,7 +6,6 @@ import { useDiagrams } from '../state/diagrams.ts'
 import type { Theme, UiState } from '../state/ui.ts'
 import { useUi } from '../state/ui.ts'
 import { viewOnlyChrome } from '../state/editingLock.ts'
-import { useWalkthrough } from '../state/walkthrough.ts'
 
 /*
  * What the More sheet offers, worked out from what is on screen. It is plain data, like the menu of a right click on
@@ -14,7 +13,6 @@ import { useWalkthrough } from '../state/walkthrough.ts'
  */
 
 export type MoreAction =
-  | 'challenges'
   | 'compare'
   | 'timeline'
   | 'discussion'
@@ -25,7 +23,6 @@ export type MoreAction =
   | 'tidy'
   | 'describe'
   | 'custom-blocks'
-  | 'walkthrough'
   | 'policy'
   | 'file-links'
   | 'download'
@@ -185,11 +182,8 @@ export function moreItems(view: MoreView, t: Translate): MoreSection[] {
       ],
     },
     {
-      key: 'learn',
-      title: 'Learn',
+      key: 'help',
       items: [
-        { label: 'Challenges', action: 'challenges', hint: 'Fix a small design until every goal is met' },
-        { label: 'Walkthrough', action: 'walkthrough', hint: 'A first review, step by step, in a small sample' },
         { label: 'Help and shortcuts', action: 'help', shortcut: '?' },
       ],
     },
@@ -245,7 +239,7 @@ export function carryOut(action: MoreAction): void {
     ui.setMorePage('file-links')
     return
   }
-  if (action === 'challenges' || action === 'account') {
+  if (action === 'account') {
     ui.setMorePage(action)
     return
   }
@@ -259,14 +253,6 @@ export function carryOut(action: MoreAction): void {
   }
   if (action === 'help') {
     ui.setMorePage('shortcuts')
-    return
-  }
-  // The walkthrough's offer comes back, even where it was put away: the row is the way to find it again. Asked for by name,
-  // the offer stands over any diagram, not only over a sample (panels/WalkthroughBar.tsx), until it is put away or taken.
-  if (action === 'walkthrough') {
-    ui.setTips(true)
-    useWalkthrough.getState().ask()
-    ui.setMorePage(null)
     return
   }
   if (action.startsWith('theme:')) {

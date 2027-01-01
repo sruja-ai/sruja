@@ -26,7 +26,7 @@ goals, hints, and a short debrief. It teaches by drawing, with the review as the
 
 ## How it is used
 
-- Under **More**, **Challenges** lists them in order, each with what it teaches and a mark once it has been cleared.
+- Under **Library → Examples**, **Challenges** lists them in order, each with what it teaches and a mark once it has been cleared.
 - Opening one works as opening an example: in place of an empty, unnamed diagram, otherwise as a new diagram beside
   the rest. The diagram carries the challenge's id in its file, under `challenge`, so it survives a reload, a download and
   a share link.

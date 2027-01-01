@@ -19,7 +19,7 @@ type WalkthroughState = {
   sampleId: string | null
   /** The browser could not keep the sample, so the walkthrough could not start. */
   sampleRefused: boolean
-  /** The walkthrough was asked for by name (More → Walkthrough), so its offer stands over any diagram until it is put away or taken. */
+  /** The walkthrough was asked for explicitly, so its offer stands over any diagram until it is put away or taken. */
   askedFor: boolean
   /** The diagram opened as a sample, wherever it was opened from, so the bar offers over it by its id and never by reading a diagram's names. */
   openedSample: string | null

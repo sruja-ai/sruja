@@ -3,14 +3,12 @@ import { Suspense, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { IconButton } from './IconButton.tsx'
 import { Dialog } from './Dialog.tsx'
-import { challengeSample } from '../challenges/open.ts'
 import { useLocale } from '../i18n/localeStore.ts'
 import { useT } from '../i18n/useT.ts'
 import { availableProviders, providerOf } from '../io/files/providers.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { sharingOn } from '../io/share.ts'
 import { signedInAs, useAccount } from '../state/account.ts'
-import { openExample } from '../state/examples.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useNoRoomForPanels, usePhoneWindow, useRoomForAssistant } from '../state/layout.ts'
@@ -23,7 +21,6 @@ import { choicesOf } from '../state/fileChoices.ts'
 import { AccountPage } from './AccountMenu.tsx'
 import { FileLinks } from './FileLinks.tsx'
 import { lazyPart } from './lazyPart.ts'
-import { ChallengeList } from './ChallengeList.tsx'
 import { Popover } from './Popover.tsx'
 import { carryOut, moreItems } from './more.ts'
 import { usePopover } from './popover.ts'
@@ -36,7 +33,7 @@ const CHOOSE = 'Choose context for AI'
 const BrowserReview = lazyPart(() => import('./BrowserReview.tsx').then(part => ({ default: part.BrowserReview })))
 
 /** What each page is called for someone who cannot see it. The rows are the sheet itself; the others are what they hold. */
-const PAGE_NAMES = { 'file-links': 'Choose links for a copy', main: 'More', challenges: 'Challenges', shortcuts: 'Help and shortcuts', account: 'Account' } satisfies Record<MorePage, string>
+const PAGE_NAMES = { 'file-links': 'Choose links for a copy', main: 'More', shortcuts: 'Help and shortcuts', account: 'Account' } satisfies Record<MorePage, string>
 
 /**
  * The sheet under the top bar's More button: everything that was taken off the bar so that the bar stays quiet.
@@ -58,7 +55,6 @@ export function MoreMenu() {
   }
   const page = useUi((state) => state.morePage)
   const setPage = useUi((state) => state.setMorePage)
-  const cleared = useUi((state) => state.cleared)
   const openerId = useUi(state => state.moreOpenerId)
   const open = page !== null
   const popover = usePopover(useMemo(() => ({ open, openerId, setOpen: (on: boolean) => setPage(on ? 'main' : null) }), [open, openerId, setPage]))
@@ -92,20 +88,6 @@ export function MoreMenu() {
         setPage(null)
       }} />}
       {page === 'file-links' && <FileLinks />}
-      {page === 'challenges' && (
-        <>
-          {back}
-          <p className="popover__text">Fix a small system until every goal is met, then read why it matters.</p>
-          {/* Opening one is the last thing the sheet does. */}
-          <ChallengeList
-            cleared={cleared}
-            onOpen={(challenge) => {
-              void openExample(challengeSample(challenge))
-              setPage(null)
-            }}
-          />
-        </>
-      )}
       {page === 'shortcuts' && <Suspense fallback={<p role="status">Loading…</p>}><HelpSheet /></Suspense>}
       {page === 'account' && (
         <>
