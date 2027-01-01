@@ -70,7 +70,7 @@ export async function startService(vite, initial = FIRST, over = {}) {
   const { shareFetchIs, shareServiceIs } = await load('/src/io/share.ts')
   const { changeLinkAccess } = await load('/src/io/teamAccess.ts')
   const service = fakeTeamService(Date.now, false, over)
-  for (const uid of ['ana', 'ben']) service.signUp(uid, DOMAIN)
+  for (const uid of ['ana', 'ben', 'cat']) service.signUp(uid, DOMAIN)
   service.signUp('eve', 'other.example')
   shareServiceIs(SERVICE)
   shareFetchIs(service.request)
