@@ -159,6 +159,43 @@ describe('the panel state', () => {
     expect(now().paletteNamesByHand).toBe(false)
   })
 
+  describe('the right-hand workspace', () => {
+    beforeEach(() => {
+      useUi.setState({ panelOpen: true, drawingChat: 'closed', askAi: 'closed', panelsChosen: { palette: false, panel: true } })
+    })
+
+    it('shows one right panel at a time and keeps the others minimized', () => {
+      now().showChat('drawingChat')
+      expect([now().panelOpen, now().drawingChat, now().askAi]).toEqual([false, 'visible', 'closed'])
+
+      now().showReview()
+      expect([now().panelOpen, now().drawingChat, now().askAi]).toEqual([true, 'minimized', 'closed'])
+
+      now().showChat('askAi')
+      expect([now().panelOpen, now().drawingChat, now().askAi]).toEqual([false, 'minimized', 'visible'])
+
+      now().togglePanel()
+      expect([now().panelOpen, now().drawingChat, now().askAi]).toEqual([true, 'minimized', 'minimized'])
+    })
+
+    it('puts the chat away when a question badge opens Review', () => {
+      now().showChat('askAi')
+      now().showQuestions({ node: 'api' }, ['missing-timeout'])
+      expect(now().panelOpen).toBe(true)
+      expect(now().askAi).toBe('minimized')
+    })
+
+    it('does not reopen the review over a visible drawing chat or Ask AI when the window changes', () => {
+      useUi.setState({ panelOpen: false, panelsChosen: { palette: false, panel: false }, drawingChat: 'visible' })
+      now().followWindow(false)
+      expect(now().panelOpen).toBe(false)
+
+      useUi.setState({ drawingChat: 'minimized', askAi: 'visible' })
+      now().followWindow(false)
+      expect(now().panelOpen).toBe(false)
+    })
+  })
+
   it('starts with the map following the window, and holds the whole map asked for in a window that keeps it a rail', () => {
     expect(now().mapByHand).toBe(false)
 

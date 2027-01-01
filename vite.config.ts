@@ -29,6 +29,9 @@ const startupModules: Plugin = {
         const dependency = bundle[file]
         if (dependency?.type === 'chunk') initial.add(dependency)
       }
+      if (chunk.moduleIds.some(id => /\/(comparisonMarks|drawingDifferences)\.ts$/.test(id))) {
+        this.error('Load drawing differences with Compare designs, outside editor startup.')
+      }
       if (chunk.moduleIds.some(id => /\/(previewFlow\.ts|ProposalLegend\.tsx)$/.test(id))) {
         this.error('Load the proposal drawing with the review, outside editor startup.')
       }
@@ -87,6 +90,8 @@ export default defineConfig({
         // that already has one keeps it when the app itself is put out again.
         codeSplitting: {
           groups: [
+            // The Library lists labels and counts without importing the drawings and their rules.
+            { name: 'exampleCatalog', test: /[\\/]exampleCatalog\.ts$/ },
             // Cache rule packs separately while keeping the legend available as soon as the canvas loads.
             { name: 'packs', test: /src[\\/]packs[\\/][^\\/]+[\\/]manifest\.ts$/ },
             { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },

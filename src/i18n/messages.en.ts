@@ -15,6 +15,7 @@ export const enMessages = {
   'empty.text': 'Name a block and choose its type now or later. Open Review to see questions about your design.',
   'empty.reviewTypeHint': 'What is “{name}”? Choose a type, such as Service or Database, so Review can run the checks for that type.',
   'empty.describeSystem': 'Describe your system',
+  'empty.drawingChat': 'Drawing chat',
   'empty.addBlock': 'Add a block',
   'empty.importExisting': 'Import existing system',
   'empty.moreWays': 'More ways to start',

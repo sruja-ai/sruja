@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { createCanvasSlice } from './uiCanvas.ts'
 import { createFlowsSlice } from './uiFlows.ts'
-import { createPanelsSlice } from './uiPanels.ts'
+import { createPanelsSlice, minimizedChats } from './uiPanels.ts'
 import { createPresentationSlice } from './uiPresentation.ts'
 import { createReviewSlice } from './uiReview.ts'
 import { createSelectionSlice } from './uiSelection.ts'
@@ -74,3 +74,11 @@ export const useUi = create<UiState>()((set, get, api) => ({
   setTheme: (theme) => set({ theme }),
   setSaved: (saved) => set({ saved }),
 }))
+
+// The toolbar, question badges and navigation can each open the inspector. Hand its space back
+// on that transition, including when a caller restores a view directly with setState.
+useUi.subscribe((ui, before) => {
+  if (ui.panelOpen && !before.panelOpen && (ui.drawingChat === 'visible' || ui.askAi === 'visible')) {
+    useUi.setState(minimizedChats(ui))
+  }
+})

@@ -117,7 +117,7 @@ These write or check files a visitor never needs. The [README](README.md#run-it)
 | --- | --- |
 | `npm run schema` | Write `src/model/schema.json` again after a change to the core pack. |
 | `npm run icons` | Write `public/favicon.ico` and the phone's icon again, from the two drawings of the mark in `public/`: `favicon.svg`, and `favicon-16.svg` for 16 pixels. |
-| `npm run budget:editor` | Open a fresh editor in Chromium and cap first-party JS and CSS through idle at `maxEditorGzipBytes` in `scripts/bundle-budget.json`. Run after building. Use `BUDGET_BROWSER=chrome` for installed Chrome. Only Export, Custom blocks and Import preload among the optional sheets. |
+| `npm run budget:editor` | Open a fresh editor in Chromium and cap first-party JS and CSS through idle at `maxEditorGzipBytes` in `scripts/bundle-budget.json`. Run after building. Use `BUDGET_BROWSER=chrome` for installed Chrome. Keep the blank editor below 500,000 gzip bytes. Only Export, Custom blocks and Import preload among the optional sheets. Workspace directory, My links, optional packs, Compare designs, System Overview and the example file index stay unloaded. Opening the Library keeps optional packs unloaded. A fresh signed-out Library also defers Firebase, Workspace, links and waiting lists until sign-in. Expanding Examples loads the catalog, and choosing a pack example loads the packs. |
 | `npm run budget` | Check raw and gzip limits for entry and shared in `scripts/bundle-budget.json`. Lazy elkjs only warns. PRs also limit gzip growth per startup chunk against the base built with the same settings. PRs and pushes to main run both budget checks on the site build and again with team features enabled. |
 
 ## Adding a pack

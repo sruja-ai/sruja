@@ -12,8 +12,9 @@
 }
 
 .canvas-empty__content {
-  /* Keep the actions near the instruction on a wide canvas. */
-  width: min(100%, 560px);
+  /* Wide enough for the four starts to hold one row in either language (Spanish runs longer); still narrow
+     enough to keep them near the instruction. The phone and short-canvas rules below bring it in. */
+  width: min(100%, 760px);
   margin: auto;
   padding: var(--space-6);
   overflow-y: auto;

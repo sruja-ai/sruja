@@ -1,3 +1,4 @@
+import { jsxDEV } from 'react/jsx-dev-runtime'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // The mock of react is built on the panel's slots, and it runs while the state modules load, so this
@@ -5,12 +6,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { panelReactHooks, panelTest } from '../testing/panelTest.ts'
 import type { Flow } from '../model/types.ts'
 import { core } from '../packs/core/manifest.ts'
+import { exportDiagram } from '../io/exportFile.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { scenarioModel } from '../testing/scenarioFixture.ts'
 import { ExportDialog } from './ExportDialog.tsx'
+
+// The file goes to the browser's downloads, which nothing here has. What is asked of the download is what is followed.
+vi.mock('../io/exportFile.ts', async (original) => ({
+  ...(await original<typeof import('../io/exportFile.ts')>()),
+  exportDiagram: vi.fn(),
+}))
 
 // The stores are read as they are now, the way a server reads them. The state and effects of the sheet are kept
 // between draws, so that a press on one of its controls can be followed to what it draws next.
@@ -54,6 +62,7 @@ beforeEach(() => {
 afterEach(() => {
   panel.dispose()
   vi.unstubAllGlobals()
+  vi.mocked(exportDiagram).mockReset()
 })
 
 describe('the formats of the export sheet', () => {
@@ -90,5 +99,43 @@ describe('choosing Animated SVG', () => {
     expect(chosen).toContain('id="export-legend"')
     expect(chosen).not.toContain('id="export-scenario"')
     expect(panel.button(/Download \.svg/).disabled).toBe(true)
+  })
+
+  it('stops announcing progress when the controls report an unavailable preview', () => {
+    openOrders()
+    panel.draw()
+    panel.click('Animated SVG')
+    const controls = vi.mocked(jsxDEV).mock.calls
+      .map(([, props]) => props as { onPreview?: (url: string | null) => void })
+      .findLast(props => props.onPreview)
+    controls!.onPreview!(null)
+    expect(panel.draw()).not.toContain('Making the preview')
+    expect(panel.button(/Download \.svg/).disabled).toBe(true)
+  })
+
+  it('says the preview is on its way, in the room the picture takes', () => {
+    openOrders()
+    panel.draw()
+    const chosen = panel.click('Animated SVG')
+    // The picture is asked for as its own fetch. Until it comes, its room is kept and says so, so the
+    // sheet neither collapses and jumps back when the picture arrives nor shows nothing where it will be.
+    expect(chosen).toMatch(/<(?:figure|div|p)[^>]*class="export__preview[^"]*"[^>]*role="status"/)
+    expect(chosen).toContain('Making the preview')
+  })
+})
+
+describe('a download that could not be made', () => {
+  it('keeps the sheet open and names the format that was chosen', async () => {
+    openOrders()
+    vi.mocked(exportDiagram).mockRejectedValueOnce(new Error('refused'))
+    panel.draw()
+    panel.click(/Download \.svg/)
+    await vi.waitFor(() => {
+      panel.draw()
+      expect(useUi.getState().toasts.map((toast) => toast.message)).toContain('The SVG could not be made. A PNG or Mermaid may still work.')
+    })
+    // The sheet stays, so another format is one press away instead of a reopened sheet.
+    expect(useUi.getState().exporting).toBe(true)
+    expect(panel.draw()).toContain('>PNG</button>')
   })
 })

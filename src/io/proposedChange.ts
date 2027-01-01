@@ -366,6 +366,16 @@ export function occurrenceWords(occurrences: number): string {
   return occurrences === 1 ? '1 more place on an existing blocker' : `${occurrences} more places on existing blockers`
 }
 
+/** The counts that come after the blockers' words in a proposal's summary line: what was made worse, what the person assumed without confirmation, and what lost coverage, each said only when it is not zero: "2 worse · 1 unresolved assumption · 3 checks lost coverage". The hosted preview and the editor's panel both read it. Empty when there is nothing to say. */
+export function riskWords(risk: Pick<ProposalRisk, 'worsened' | 'unverified'>, assumptions: number): string {
+  const count = (n: number, thing: string) => `${n} ${n === 1 ? thing : `${thing}s`}`
+  return [
+    risk.worsened > 0 ? `${risk.worsened} worse` : '',
+    assumptions > 0 ? count(assumptions, 'unresolved assumption') : '',
+    risk.unverified > 0 ? `${count(risk.unverified, 'check')} lost coverage` : '',
+  ].filter(Boolean).join(' · ')
+}
+
 /** Check the cumulative selection. Two individually harmless edits may interact; grouped (structural) items always wait for individual review. */
 export async function acceptRest(plan: ProposedChange, accepted: ReadonlySet<number>, rejected: ReadonlySet<number>, packs: readonly PackManifest[]) {
   const selected = new Set(accepted)

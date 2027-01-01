@@ -1,87 +1,91 @@
+/* The deployment check is a page of its own, reached from the empty canvas and from the site. It is drawn from
+   the same tokens as the editor, and takes the editor's theme (main.tsx sets it before the page mounts), so the
+   hand from the editor to the check and back is not a change of colour, and a dark appearance is kept. The page
+   was once written by hand in light greens, which stayed light whatever the theme. */
 .architecture-check {
   height: 100%;
   overflow: auto;
   overflow-wrap: anywhere;
-  background: radial-gradient(ellipse at top, #e4f4ee, transparent 62%), #f6f8f7;
-  color: #172f2d;
-  font-size: 16px;
-  line-height: 1.5;
-  padding: 0 20px 60px;
-  color-scheme: light;
+  background: var(--canvas);
+  color: var(--ink-900);
+  font-size: var(--text-l);
+  line-height: var(--leading-body);
+  padding: 0 var(--space-20) var(--space-48);
 
   header, header a, .ac-row, .ac-path {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-10);
   }
   header {
     margin: auto;
     max-width: 1080px;
     justify-content: space-between;
-    padding: 22px 0;
+    padding: var(--space-20) 0;
   }
   a, .ac-kicker, .ac-sample, .ac-drop, summary {
-    color: #096450;
-    font-weight: 600;
+    color: var(--accent-strong);
+    font-weight: var(--weight-semibold);
     text-decoration: none;
   }
-  header a:first-child { font-size: 22px; color: inherit; }
-  section { max-width: 680px; margin: clamp(16px, 6vh, 84px) auto 0; }
-  .ac-kicker { text-transform: uppercase; letter-spacing: .13em; font-size: 13px; }
+  header a:first-child { font-size: var(--text-3xl); color: inherit; }
+  section { max-width: 680px; margin: var(--space-32) auto 0; }
+  .ac-kicker { text-transform: uppercase; letter-spacing: .13em; font-size: var(--text-m); }
   h1 {
-    font-size: clamp(34px, 6vw, 58px);
-    line-height: 1.06;
-    letter-spacing: -.048em;
-    margin: 14px 0;
+    font-size: var(--text-3xl);
+    line-height: var(--leading-tight);
+    letter-spacing: -.02em;
+    margin: var(--space-14) 0;
   }
   h1:focus { outline: none; }
-  p { margin: 8px 0 16px; color: #435955; }
-  section > p { font-size: 18px; max-width: 52ch; }
+  p { margin: var(--space-8) 0 var(--space-16); color: var(--ink-700); }
+  section > p { font-size: var(--text-xl); max-width: 52ch; }
   .ac-card {
-    background: white;
-    border: 1px solid #d4e4df;
-    border-radius: 20px;
-    padding: clamp(16px, 4vw, 30px);
-    margin: 24px 0 16px;
-    box-shadow: 0 10px 40px #103e3010;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-l);
+    padding: var(--space-20);
+    margin: var(--space-24) 0 var(--space-16);
+    box-shadow: var(--shadow-m);
   }
   input, button, select {
-    background: white;
+    background: var(--panel);
+    color: var(--ink-900);
     min-width: 0;
-    min-height: 46px;
-    padding: 10px 14px;
-    border: 1px solid #a9bdb7;
-    border-radius: 10px;
-    font-size: 16px;
+    min-height: var(--space-44);
+    padding: var(--space-10) var(--space-14);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-m);
+    font-size: var(--text-l);
   }
-  button { font-weight: 600; }
-  button:hover, select:hover, input:focus { border-color: #097860; box-shadow: 0 0 0 2px #19755626; }
+  button { font-weight: var(--weight-semibold); }
+  button:hover, select:hover, input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-ring); }
   button:disabled { opacity: .6; cursor: wait; }
-  label { display: block; font-size: 14px; font-weight: 600; margin: 0 0 8px; }
+  label { display: block; font-size: var(--text-l); font-weight: var(--weight-semibold); margin: 0 0 var(--space-8); }
   input, .ac-row label { flex: 1; min-width: 0; }
-  select { width: 100%; display: block; margin-top: 6px; }
-  .ac-primary, [aria-pressed=true] { color: white; background: #086451; border-color: #086451; }
-  .ac-primary:hover { background: #034d3d; }
-  small { display: block; font-size: 14px; color: #536760; margin: 10px 0; }
-  .ac-drop { width: 100%; border-style: dashed; margin-top: 12px; background: #f7fbf9; padding: 20px; }
-  .ac-drop small { margin: 5px 0 0; font-weight: 400; }
+  select { width: 100%; display: block; margin-top: var(--space-6); }
+  .ac-primary, [aria-pressed=true] { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+  .ac-primary:hover { background: var(--accent-strong); }
+  small { display: block; font-size: var(--text-l); color: var(--ink-500); margin: var(--space-10) 0; }
+  .ac-drop { width: 100%; border-style: dashed; margin-top: var(--space-12); background: var(--panel-quiet); padding: var(--space-20); }
+  .ac-drop small { margin: var(--space-4) 0 0; font-weight: var(--weight-regular); }
   .ac-sample { background: none; border-color: transparent; display: block; margin: auto; }
-  [role=alert] { color: #9d3725; background: #fff4ed; padding: 12px; }
-  .ac-result { margin-top: 10px; }
-  .ac-result h1 { font-size: clamp(30px, 5vw, 44px); margin-bottom: 22px; }
-  .ac-result .ac-card { margin-top: 8px; }
+  [role=alert] { color: var(--high); background: var(--high-soft); padding: var(--space-12); }
+  .ac-result { margin-top: var(--space-10); }
+  .ac-result h1 { font-size: var(--text-3xl); margin-bottom: var(--space-20); }
+  .ac-result .ac-card { margin-top: var(--space-8); }
   .ac-path { flex-wrap: wrap; }
-  h2 { font-size: 17px; margin: 18px 0 6px; }
-  code { color: #655118; background: #fff7db; padding: 2px 6px; font-size: 14px; }
-  .ac-next { margin: 16px 0; background: #e7f6ee; padding: 14px 18px; border-radius: 10px; }
+  h2 { font-size: var(--text-2xl); margin: var(--space-18) 0 var(--space-6); }
+  code { color: var(--warn); background: var(--warn-soft); padding: var(--space-2) var(--space-6); font-size: var(--text-l); }
+  .ac-next { margin: var(--space-16) 0; background: var(--accent-soft); padding: var(--space-14) var(--space-18); border-radius: var(--radius-m); }
   .ac-next h2 { margin-top: 0; }
-  summary { padding: 12px 0; cursor: pointer; }
-  pre { white-space: pre-wrap; font-size: 14px; }
-  @media (width < 560px) {
+  summary { padding: var(--space-12) 0; cursor: pointer; }
+  pre { white-space: pre-wrap; font-size: var(--text-l); }
+  @media (width < 600px) {
     .ac-row { display: grid; grid-template-columns: minmax(0, 1fr); }
-    section { margin-top: 10px; }
-    header { padding: 16px 0; }
-    .ac-path button { padding: 8px; font-size: 14px; }
+    section { margin-top: var(--space-10); }
+    header { padding: var(--space-16) 0; }
+    .ac-path button { padding: var(--space-8); font-size: var(--text-l); }
   }
 }
 

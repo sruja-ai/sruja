@@ -124,6 +124,9 @@ describe('the empty canvas', () => {
     }
     expect(start).not.toContain('Describir tu sistema')
     expect(more).toContain('Describir tu sistema')
+    // The drawing chat was the one start left in English beside its translated neighbours.
+    expect(more).toContain('Chat para dibujar')
+    expect(more).not.toContain('Drawing chat')
     expect(more).toContain('<summary>Más formas de empezar</summary>')
     expect(more).not.toContain(esMessages['walkthrough.take'])
     expect(more).not.toContain(esMessages['library.examples'])

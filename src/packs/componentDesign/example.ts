@@ -1,3 +1,4 @@
+import { componentDesignSummary } from '../exampleCatalog.ts'
 import type { Interaction } from '../../model/connections.ts'
 import type { ModelEdge, ModelNode, Props } from '../../model/types.ts'
 import { core } from '../core/manifest.ts'
@@ -85,9 +86,7 @@ const placed = [
 ]
 
 export const bookingExample: Example = {
-  id: 'component-booking',
-  name: 'Booking service, inside',
-  description: 'The inside of one service in four layers, with a circle of dependencies and a layer reaching below it, each asked about.',
+  ...componentDesignSummary,
   // The example is a file like any other: it lists the packs it was drawn with, core first.
   model: {
     version: 1,

@@ -6,7 +6,7 @@ import { mergeFindings, runRules } from '../rules/engine.ts'
 import { node, model, edge } from '../testing/fixtures.ts'
 import { laterTargetOf } from './lostRetryEvidence.ts'
 import { loadReportingReroute, reportingRerouteProposal } from './exampleProposal.ts'
-import { acceptRest, allItems, addedBlockerWords, checkedDraft, consequences, diagramProposal, draftRevision, handoffProposal, matchKeyOf, matchedFindings, newBlockerWords, occurrenceWords, type ProposedChange } from './proposedChange.ts'
+import { acceptRest, allItems, addedBlockerWords, checkedDraft, consequences, diagramProposal, draftRevision, handoffProposal, matchKeyOf, matchedFindings, newBlockerWords, occurrenceWords, riskWords, type ProposedChange } from './proposedChange.ts'
 import { deployedProposal } from './deployed/proposal.ts'
 import { diffDeployed } from './deployed/diff.ts'
 
@@ -222,5 +222,15 @@ describe('blocker counts and places a proposal summary gives', () => {
     expect(occurrenceWords(1)).toBe('1 more place on an existing blocker')
     expect(occurrenceWords(3)).toBe('3 more places on existing blockers')
     expect(occurrenceWords(0)).toBe('')
+  })
+
+  // The hosted proposal preview said "0 worsened · 0 checks lost coverage" where the editor's said nothing,
+  // and "worsened" where the editor said "worse": one summary line for both.
+  it('words the counts after the blockers the same way in both previews, and says nothing of a zero', () => {
+    expect(riskWords({ worsened: 0, unverified: 0 }, 0)).toBe('')
+    expect(riskWords({ worsened: 2, unverified: 1 }, 0)).toBe('2 worse · 1 check lost coverage')
+    expect(riskWords({ worsened: 0, unverified: 0 }, 1)).toBe('1 unresolved assumption')
+    expect(riskWords({ worsened: 0, unverified: 3 }, 2)).toBe('2 unresolved assumptions · 3 checks lost coverage')
+    expect(riskWords({ worsened: 1, unverified: 1 }, 1)).toBe('1 worse · 1 unresolved assumption · 1 check lost coverage')
   })
 })

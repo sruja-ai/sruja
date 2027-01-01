@@ -15,6 +15,25 @@ try {
     return page
   }
   const zoom = page => page.locator('.react-flow__viewport').evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a)
+  {
+    // This map fits at both heights, so only the sheet's CSS height limit changes.
+    const page = await example(1440, 'bank-nightly-batch')
+    await page.locator('#topbar-overview').click()
+    await page.getByRole('button', { name: 'Show every participant' }).click()
+    await page.getByRole('button', { name: 'Actual size of the context' }).click()
+    const map = page.locator('.overview-map__svg')
+    const widthAfterLayout = () => map.evaluate(async svg => {
+      // Let the resize observer and the resulting React update settle before measuring.
+      for (let frame = 0; frame < 4; frame++) await new Promise(resolve => requestAnimationFrame(resolve))
+      return svg.getBoundingClientRect().width
+    })
+    const actual = await widthAfterLayout()
+    await page.setViewportSize({ width: 1440, height: 800 })
+    assert.equal(await widthAfterLayout(), actual)
+    await page.getByRole('button', { name: 'Zoom into the context' }).click()
+    assert.ok(await widthAfterLayout() > actual, 'the first zoom holds after a height-only resize')
+    await page.close()
+  }
   for (const [width, id] of [[390, 'payments-platform&d=pay-top'], [390, 'payments-platform&d=pay-top&b=platform'], [1440, 'hospital-appointments']]) {
     const page = await example(width, id)
     if (id.includes('&b=')) {
@@ -94,7 +113,12 @@ try {
       }
       await activate(box)
       if (width === 1440) {
-        await page.locator('.overview-map__group').nth(1).hover()
+        const other = page.locator('.overview-map__group').nth(1)
+        await page.mouse.move(0, 0)
+        await other.dispatchEvent('pointerover', { pointerType: 'touch' })
+        assert.equal(await box.getAttribute('aria-pressed'), 'true', 'touch entry keeps the selection')
+        await other.hover()
+        assert.equal(await other.getAttribute('aria-pressed'), 'true', 'mouse entry previews the other box')
         await page.mouse.move(0, 0)
       }
       assert.equal(await box.getAttribute('aria-pressed'), 'true')

@@ -9,6 +9,7 @@ import { loadCatalog } from './i18n/catalog.ts'
 import { useLocale } from './i18n/localeStore.ts'
 import { reportAppError, reportUncaughtErrors } from './io/errorReport.ts'
 import { pageStorage } from './io/storage.ts'
+import { resolvedTheme, storedTheme } from './state/theme.ts'
 
 const shell = window as Window & { __srujaMcp?: string | null; __srujaStartupFailed?: () => void }
 const request = shell.__srujaMcp
@@ -17,6 +18,9 @@ delete shell.__srujaMcp
 if (request !== undefined || new URLSearchParams(window.location.search).getAll('mcp').includes('1')) {
   void import('./mcp/startMcp.tsx').then(({ startMcp }) => startMcp(request ?? null, startEditor)).catch(() => shell.__srujaStartupFailed?.())
 } else if (location.search === '?check=1' && !location.hash) {
+  // The check page mounts no app, so nothing would set the theme: it takes the one the editor would show — the
+  // choice kept in the browser, else the computer's — so going from the editor to the check is not a change of colour.
+  document.documentElement.dataset.theme = resolvedTheme(storedTheme(pageStorage()) ?? 'system')
   const root = createRoot(document.getElementById('root')!)
   void import('./check/ArchitectureCheck.tsx').then(({ ArchitectureCheck }) => {
     root.render(<ArchitectureCheck explore={draft => {

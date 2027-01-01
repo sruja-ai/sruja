@@ -1,10 +1,12 @@
+@import './chatLayout.css';
+
 dialog.assistant {
   position: fixed;
-  inset: var(--space-8) var(--space-8) var(--space-8) auto;
+  inset: calc(var(--topbar-h) + var(--space-8)) var(--space-8) var(--space-8) auto;
   width: min(26rem, calc(100vw - 16px));
   max-width: none;
   max-height: none;
-  height: calc(100% - 16px);
+  height: auto;
   padding: 0;
   margin: 0;
   background: var(--panel);
@@ -15,7 +17,25 @@ dialog.assistant {
   overflow-wrap: anywhere;
   font-size: var(--text-l);
   line-height: var(--leading-body);
-  z-index: var(--z-popover);
+}
+@media (width < 900px) {
+  dialog.assistant { z-index: var(--z-popover); }
+}
+/* Beside the canvas it takes the review's track, leaving the toolbar to the top bar. */
+@media not (width < 900px) {
+  dialog.assistant[open] {
+    grid-column: 2;
+    grid-row: 2 / -1;
+    position: static;
+    inset: auto;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    border: 0;
+    border-left: 1px solid var(--line);
+    border-radius: 0;
+    box-shadow: none;
+  }
 }
 .assistant[open] { display: flex; flex-direction: column; }
 .assistant > header, .assistant__row, .assistant footer {
@@ -68,6 +88,13 @@ dialog.assistant {
 .assistant summary { cursor: pointer; }
 .assistant [role=status]:empty { display: none; }
 @media (width < 600px) {
+  dialog.assistant {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+  }
   .assistant > header { padding: var(--space-8); }
   .assistant__row { flex-wrap: wrap; }
   .assistant__body { padding: var(--space-12); }

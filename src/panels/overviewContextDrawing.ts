@@ -75,3 +75,28 @@ export function settleZoom(topologyChanged: boolean, zoom: number, fit: number, 
 export function ownEcho(widthMoved: boolean, roomHeight: number, drawnHeight: number): boolean {
   return !widthMoved && Math.abs(roomHeight - drawnHeight) <= 1
 }
+
+/** Measurements taken from the map sheet element to compute its usable room. */
+export type SheetMeasurements = {
+  width: number
+  height: number
+  borderX: number
+  borderY: number
+  padX: number
+  padY: number
+  maxHeight: number
+  borderBox: boolean
+}
+
+/** The usable content room of the context sheet: its inner width (excluding border/padding, so a
+    scrollbar never fakes a resize) and its CSS height ceiling when clamped (so zooming past
+    max-height never triggers a resize snapback). */
+export function sheetRoomOf(measured: SheetMeasurements): { width: number; height: number } {
+  const width = Math.max(0, measured.width - measured.borderX - measured.padX)
+  if (!(width > 0)) return { width: 0, height: 0 }
+  const fallback = Math.max(0, measured.height - measured.borderY - measured.padY)
+  const cap = Number.isFinite(measured.maxHeight) && measured.maxHeight > 0
+    ? Math.max(0, measured.maxHeight - (measured.borderBox ? measured.borderY + measured.padY : 0))
+    : fallback
+  return { width: Math.floor(width), height: Math.floor(cap) }
+}

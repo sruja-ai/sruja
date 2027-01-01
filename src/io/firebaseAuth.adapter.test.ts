@@ -87,6 +87,16 @@ async function visit(user = account(), restored: User | null = null) {
   return { api: firebaseAuth(), auth, initializeApp, getApp, popup, credential, setCustomParameters, addScope, signOut, signInWithCredential }
 }
 
+it('prepares sign-in once without opening a popup or requesting a session', async () => {
+  const { api, initializeApp, popup } = await visit()
+  expect(initializeApp).not.toHaveBeenCalled()
+  await Promise.all([api.prepareSignIn!(), api.prepareSignIn!()])
+  expect(initializeApp).toHaveBeenCalledOnce()
+  expect(popup).not.toHaveBeenCalled()
+  expect(request).not.toHaveBeenCalled()
+  expect(api.current()).toBeNull()
+})
+
 it('keeps Firebase unloaded for an incomplete configuration', async () => {
   vi.stubEnv('VITE_FIREBASE_AUTH_DOMAIN', undefined)
   const { api, initializeApp } = await visit()

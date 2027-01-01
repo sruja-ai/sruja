@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import lessons from '../../site/examples/lessons.json'
+import { packRegistry } from '../packs/appRegistry.ts'
 import { overlapsOf } from '../model/overlaps.ts'
 import { importDiagram } from '../io/importExport.ts'
 import { drawingIds, drawingText, titleOf } from '../io/drawings.ts'
@@ -172,6 +173,21 @@ describe('a link to an example', () => {
     expect(new Set(kept.map((diagram) => diagram.model.checked?.at)).size).toBe(4)
   })
 
+  it.each(['orders', 'learn-ride-matching', 'system-ride-matching-late'])('opens %s without listing the optional packs', async id => {
+    const list = vi.spyOn(packRegistry, 'list')
+    try {
+      expect(await openExampleLink({ id, present: false })).toMatch(/^(new|in place)$/)
+      expect(list).not.toHaveBeenCalled()
+    } finally {
+      list.mockRestore()
+    }
+  })
+
+  it('still resolves a pack sample by its link', async () => {
+    expect(await openExampleLink({ id: 'aws-orders', present: false })).toMatch(/^(new|in place)$/)
+    expect(useDiagrams.getState().name).toBe('Orders on AWS')
+  })
+
   it('opens the order example beside a diagram that is kept, which is left as it was', async () => {
     useDiagrams.getState().adopt({ id: 'd1', name: 'Work in progress', viewport: null, listing: [] })
     await useDiagram.getState().open(model([node('svc1', 'service')]))
@@ -235,6 +251,73 @@ describe('a link to an example', () => {
     await vi.waitFor(() => expect(useDiagrams.getState().name).toBe('Maps'))
     // The link's talk, and its coming out of the address, are the caller's, through this.
     expect(confirmed).toHaveBeenCalledOnce()
+  })
+
+  it('selects a block named by &b= without &d= on a single-diagram example', async () => {
+    useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
+    useUi.setState({ selected: { nodes: [], edges: [] } })
+
+    expect(await openExampleLink({ id: 'hospital-appointments', present: false, block: 'deskApp' })).toBe('in place')
+
+    expect(useDiagrams.getState().name).toBe('Hospital appointments')
+    expect(useUi.getState().selected.nodes).toEqual(['deskApp'])
+  })
+
+  it('selects a block named by &b= without &d= when unique on the root of a multi-diagram example', async () => {
+    useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
+    useUi.setState({ selected: { nodes: [], edges: [] } })
+
+    expect(await openExampleLink({ id: 'payments-platform', present: false, block: 'platform' })).toBe('in place')
+    expect(useDiagrams.getState().name).toBe('Payments platform')
+    expect(useUi.getState().selected.nodes).toEqual(['platform'])
+  })
+
+  it('opens the child diagram and selects a block named by &b= without &d= when unique in a multi-diagram example', async () => {
+    useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
+    useUi.setState({ selected: { nodes: [], edges: [] } })
+
+    expect(await openExampleLink({ id: 'payments-platform', present: false, block: 'svc-payments', review: true })).toBe('in place')
+    expect(useDiagrams.getState().name).toBe('Payments platform, the containers')
+    expect(useUi.getState().tab).toBe('review')
+    expect(useUi.getState().selected.nodes).toEqual(['svc-payments'])
+  })
+
+  it('refuses to guess when &b= without &d= matches blocks in multiple diagrams', async () => {
+    useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
+    useUi.setState({ selected: { nodes: [], edges: [] } })
+
+    expect(await openExampleLink({ id: 'payments-platform', present: false, block: 'n1' })).toBe('in place')
+    expect(useDiagrams.getState().name).toBe('Payments platform')
+    expect(useUi.getState().selected.nodes).toEqual([])
+    expect(useUi.getState().toasts.at(-1)?.message).toBe('That block appears in more than one diagram. Include the diagram in the link.')
+  })
+
+  it('reports when &b= without &d= is not found in the opened example', async () => {
+    useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
+    useUi.setState({ selected: { nodes: [], edges: [] } })
+
+    expect(await openExampleLink({ id: 'payments-platform', present: false, block: 'no-such-block' })).toBe('in place')
+    expect(useDiagrams.getState().name).toBe('Payments platform')
+    expect(useUi.getState().selected.nodes).toEqual([])
+    expect(useUi.getState().toasts.at(-1)?.message).toBe('That block is not in the example the link opened.')
+  })
+
+  it('preserves &d= links on a multi-diagram example', async () => {
+    useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
+    useUi.setState({ selected: { nodes: [], edges: [] } })
+
+    expect(await openExampleLink({ id: 'payments-platform', present: false, diagram: 'pay-containers' })).toBe('in place')
+    expect(useDiagrams.getState().name).toBe('Payments platform, the containers')
+    expect(useUi.getState().selected.nodes).toEqual([])
+  })
+
+  it('preserves combined &d=&b= links on a multi-diagram example', async () => {
+    useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
+    useUi.setState({ selected: { nodes: [], edges: [] } })
+
+    expect(await openExampleLink({ id: 'payments-platform', present: false, diagram: 'pay-containers', block: 'svc-payments' })).toBe('in place')
+    expect(useDiagrams.getState().name).toBe('Payments platform, the containers')
+    expect(useUi.getState().selected.nodes).toEqual(['svc-payments'])
   })
 
   it('asks about nothing where the diagram on screen is empty, whatever is kept of it', async () => {

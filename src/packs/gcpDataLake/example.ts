@@ -1,3 +1,4 @@
+import { gcpDataLakeSummary } from '../exampleCatalog.ts'
 import type { Flow, Model, ModelEdge, ModelNode, Props } from '../../model/types.ts'
 import { core } from '../core/manifest.ts'
 import type { Example } from '../types.ts'
@@ -254,9 +255,7 @@ const flows: Flow[] = [
 ]
 
 export const dataLakeExample: Example = {
-  id: 'gcp-data-lake',
-  name: 'GCP data lake',
-  description: 'Sources on the left, three zones in the middle, serving on the right, and governance across the top.',
+  ...gcpDataLakeSummary,
   // The example is a file like any other: it lists the packs it was drawn with, core first.
   model: {
     version: 1,

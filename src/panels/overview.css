@@ -195,6 +195,21 @@
   color: var(--accent-strong);
 }
 
+/* Keep Ownership visible on phones. The tab's accessible name includes the full count. */
+.ovpage__tab-count-short {
+  display: none;
+}
+
+@media (width < 600px) {
+  .ovpage__tab-count-words {
+    display: none;
+  }
+
+  .ovpage__tab-count-short {
+    display: inline;
+  }
+}
+
 .ovpage__panel {
   min-width: 0;
 }
