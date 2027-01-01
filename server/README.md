@@ -804,6 +804,8 @@ never reset by a transfer: the new controller is told the last frame kept and se
 socket to write on from there. A socket that holds control is sent nothing back of what it keeps; every other socket, the
 owner's included, is sent what readers are sent, so the owner's copy is current when control comes back.
 
+With control enabled the service refuses a delta with `base` before evicting any change from the 16-frame, 64 KiB buffer. The writer resends that sequence as a full snapshot. A new writer receives all accepted changes before control.
+
 Control returns to the owner, one more generation, on `{"type":"release"}` from the controller; on `{"type":"take"}` from
 the owner at any time; when the controller's socket goes for any reason, its instance writing the return by the key and
 generation it held, only where the document still names them (a reader-only instance does this as it stops or when its

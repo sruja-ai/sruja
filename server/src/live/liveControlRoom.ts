@@ -121,10 +121,13 @@ export async function reconcileControl(hub: ControlHost, room: Room, session: Li
 }
 
 /** A reader's socket is going: control and its request go with it, by the key it holds, only where the session still says they are its. A request the owner granted just as the socket went is returned by the key alone. What this could not return, its lease or the sweep does. */
-export function leaveControl(db: LiveDeps['db'], peer: Peer, date: () => Date): Promise<unknown> {
-  if (peer.controlG === undefined && peer.requestId === undefined) return Promise.resolve()
-  const back = returnControl(db, peer.room.id, { session: peer.session, key: peer.key, ...(peer.controlG === undefined ? {} : { g: peer.controlG }) }, date()).catch(fault)
-  return peer.requestId === undefined ? back : back.then(() => withdrawControl(db, peer.room.id, { session: peer.session, key: peer.key }).catch(fault))
+export async function leaveControl(db: LiveDeps['db'], peer: Peer, date: () => Date): Promise<void> {
+  if (peer.controlG === undefined && !peer.requestId && peer.room.session?.controller?.key !== peer.key) return
+  const leaving = { session: peer.session, key: peer.key }
+  // Withdraw first so a grant cannot race in after the return. A socket key
+  // never reconnects, including while catch-up has yet to assign controlG.
+  if (peer.requestId) await withdrawControl(db, peer.room.id, leaving).catch(fault)
+  await returnControl(db, peer.room.id, leaving, date()).catch(fault)
 }
 
 /** What time ends of control, on every instance: a grant's lease is renewed by its holder's instance, or, having run out, returned by whichever instance finds it so, never renewed again; a request nobody answered in time is removed and its reader told. */
@@ -179,7 +182,8 @@ async function givable(hub: ControlHost, peer: Peer): Promise<LiveSession | unde
 function toldAgain(hub: ControlHost, peer: Peer, control: boolean): void {
   const now = peer.room.session
   if (!now || !peer.room.peers.has(peer)) return
-  if (control) tellControl(hub, peer, now, true)
+  // A repeat response cannot grant a new turn ahead of reconcileControl.
+  if (control && (!holdsNow(peer, now) || peer.sentN >= now.n)) tellControl(hub, peer, now, true)
   tellRequests(hub, peer, now, true)
 }
 
