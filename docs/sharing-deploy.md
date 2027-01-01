@@ -310,6 +310,27 @@ credentials, changing settings or deploying. Use a development workspace control
    **Use workspace** on a different link. Confirm no OAuth prompt and no message on connection.
    Test disconnect, denied access, uninstall, and fresh opt-in after reinstall.
 
+**Verify retention and callback logging before activation.** Check every log sink that routes Cloud Run
+requests, including any organization exports. The following example adds a narrow exclusion for OAuth
+callback requests to the default sink. Inspect existing exclusions first and skip it if already covered.
+Do not log the callback query in application logs, load balancers or trace exporters. Use a synthetic
+callback with no OAuth code to confirm the exclusion while an ordinary health request still appears.
+
+```sh
+gcloud firestore fields ttls update expiresAt --collection-group=slackWorkspaces --enable-ttl --project "$PROJECT_ID"
+gcloud firestore fields ttls list --project "$PROJECT_ID" --filter="name:slackWorkspaces"
+gcloud logging sinks list --project "$PROJECT_ID"
+gcloud logging sinks describe _Default --project "$PROJECT_ID" --format='yaml(exclusions)'
+gcloud logging sinks update _Default --project "$PROJECT_ID" \
+  --add-exclusion='name=sruja-slack-oauth,filter=resource.type="cloud_run_revision" AND resource.labels.service_name="sruja-share" AND httpRequest.requestUrl=~"^https?://[^/]+/slack/callback[?]"'
+```
+
+**Code rollback.** Before rolling back to a release without workspace isolation, route traffic only
+to a revision where Slack is off. Verify the destination revision has no Slack credentials and
+`SLACK_NOTIFY` is absent or false. Earlier code can otherwise accept installations outside the pilot
+and save tokens on links. Keep the signed event handler available until revocation is verified or
+revoke and remove the workspace credentials before retiring it. Never restore grants from backups.
+
 **Stop the pilot.** Disable sends with `SLACK_NOTIFY=false`. Leave the event endpoint and invitation
 mapping in place while the workspace admin removes the app. Verify the encrypted token is gone,
 then remove the configuration, secret bindings and editor switch. If the event never arrives,
