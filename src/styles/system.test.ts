@@ -207,6 +207,13 @@ describe('the look as a system', () => {
     expect(button.find((rule) => rule.property === 'text-decoration')?.value).toBe('none')
   })
 
+  it("keeps the empty canvas's four starts on one row of a wide canvas", () => {
+    // In 560px the four starts wrapped three and one, the one alone under the others. The first rule is the wide
+    // canvas's; the narrower containers have their own below it.
+    const widths = Object.entries(sheets).filter(([path]) => path.endsWith('empty-canvas.css')).flatMap(([, css]) => declarations(css ?? '', 'empty-canvas.css')).filter((rule) => rule.selector === '.canvas-empty__content' && rule.property === 'width')
+    expect(widths[0]?.value).toBe('min(100%, 760px)')
+  })
+
   it('takes every colour, weight, space between lines, space and layer from a token, or has a reason written here', () => {
     const found = Object.entries(sheets).flatMap(([path, css]) => handWritten(css ?? '', path.split('/').pop() ?? path))
     expect(found).toEqual([])
