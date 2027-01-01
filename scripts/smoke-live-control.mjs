@@ -287,6 +287,16 @@ async function walk(engine) {
     assert(version.diagramJson.includes('Live guest API'))
     assert(version.diagramJson.includes('Owner final'))
     assert(!version.diagramJson.includes('private.example'))
+    // Compare the live editor with the same serialized bundle the owner publishes.
+    const draft = await owner.evaluate(async diagramJson => {
+      const { useDiagram } = await import('/src/state/store.ts')
+      const { useDiagrams, publishBundleOf } = await import('/src/state/diagrams.ts')
+      const { unpublishedChangesOf } = await import('/src/panels/unpublishedChanges.ts')
+      const { id } = useDiagrams.getState()
+      return unpublishedChangesOf({ diagramJson, includesEvidence: true },
+        publishBundleOf(id, useDiagram.getState().model))
+    }, version.diagramJson)
+    assert.equal(draft, 0, 'Publishing kept live edits must clear the draft indicator')
     await start()
     const stale = await tab.evaluate(() => new Promise(resolve => {
       const old = new WebSocket(window.liveSocket.url)

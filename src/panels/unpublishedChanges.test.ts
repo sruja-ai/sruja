@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { retain } from '../live/retain.ts'
 import { sharedModel } from '../model/sharedModel.ts'
 import type { Evidence, Model } from '../model/types.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
@@ -87,4 +88,13 @@ describe('unpublishedChangesOf, for a record that does not say whether evidence 
     // Taking the link away is a change, since the published copy still has it.
     expect(unpublishedChangesOf({ diagramJson: bundleText([kept(linked)]) }, [kept(drawing())])).toBe('changed')
   })
+})
+
+it('ignores missing optional fields after publishing retained live edits but still counts a subsequent rename', () => {
+  const before = drawing()
+  const edited = retain(before, { ...before, nodes: [...before.nodes, node('guest', 'service')] })
+  const record = publishedAs(edited, false)
+  expect(unpublishedChangesOf(record, [kept(edited)])).toBe(0)
+  const renamed = { ...edited, nodes: edited.nodes.map(n => n.id === 'guest' ? { ...n, name: 'Updated' } : n) }
+  expect(unpublishedChangesOf(record, [kept(renamed)])).toBe(1)
 })
