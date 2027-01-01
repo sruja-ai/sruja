@@ -9,6 +9,8 @@ import type { ScenarioLook } from '../io/scenarioSvg.ts'
  * are fetched only when the Animated SVG format is chosen, so the rest of the sheet never carries them.
  * They hand the preview picture back to the sheet's own <img>, and its download to the sheet's own
  * Download button, which stands closed until the picture — and with it the warnings — is on screen.
+ * Both go when the choices they were made for move, when the fetch goes without result, or when no
+ * scenario remains.
  */
 
 /** Whether the reader has asked for less motion, read from the browser the way the player reads it. */
@@ -36,8 +38,8 @@ export type ExportScenarioControlsProps = {
   scale: number
   legend: boolean
   name?: string
-  /** Hands the preview picture, as a data address, to the sheet's <img>. */
-  onPreview: (url: string) => void
+  /** Hands the preview picture to the sheet's <img>, or takes it back when the choices it was drawn for move, or when the fetch goes without result. */
+  onPreview: (url: string | null) => void
   /** Hands the download of the animated file to the sheet's button, or takes it back while nothing is on screen. */
   onDownloadChange: (handed: { download: () => Promise<void> } | null) => void
 }
@@ -56,12 +58,22 @@ export function ExportScenarioControls({ model, homeId, packs, playable, scenari
   const loadError = settled && brought.outcome === null
   const warnings = preview?.warnings ?? []
 
+  // The picture on the sheet belongs to the choices it was drawn for. When they move, or when no scenario
+  // remains, the sheet's old picture goes at once, before anything new is asked for.
+  useEffect(() => {
+    onPreview(null)
+  }, [flow, model, homeId, packs, scenarioLook, legend, reducedMotion, onPreview])
+
   // The emitter is fetched for this format alone, so the rest of the sheet never carries it, and the picture and
   // its warnings arrive together when it does. The download is handed to the sheet only then, so nothing is saved
   // before the warnings are on screen; while the emitter is on its way, or when it does not arrive, the sheet
   // holds nothing to save and says so.
   useEffect(() => {
-    if (flow === undefined) return
+    if (flow === undefined) {
+      // No scenario to show or save: nothing is handed to the sheet's button, so it stands closed.
+      onDownloadChange(null)
+      return
+    }
     // The choices the fetch is made for, held beside its outcome, so the sheet can tell an older outcome from
     // the choices now on it.
     const choices = [flow, model, homeId, packs, scenarioLook, legend, reducedMotion]
@@ -79,9 +91,10 @@ export function ExportScenarioControls({ model, homeId, packs, playable, scenari
         onDownloadChange({ download: () => exportScenarioSvg(model, homeId, packs, flow, { look: scenarioLook, scale, legend }, name) })
       })
       .catch(() => {
-        // The picture stays empty and the download stays closed; the sheet says the fetch went without result.
+        // The picture goes and the download stays closed; the sheet says the fetch went without result.
         if (!live) return
         setBrought({ inputs: choices, outcome: null })
+        onPreview(null)
         onDownloadChange(null)
       })
     return () => {

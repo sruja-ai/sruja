@@ -32,8 +32,8 @@ const orders = scenarioModel()
 const LONG_CAPTION =
   'Orders DB takes no writes while it is down, so every order that arrives during the outage waits on the queue instead of being written, and the team watches the backlog grow until the database comes back and takes over.'
 
-/** The preview the controls handed to the sheet, taken back out of its data address. */
-let shown: string | undefined
+/** The preview the controls handed to the sheet, taken back out of its data address. Nothing when it is taken back. */
+let shown: string | null | undefined
 
 /** The download the controls handed to the sheet's button, or nothing while it is closed. */
 let handed: { download: () => Promise<void> } | null
@@ -92,6 +92,7 @@ beforeEach(() => {
   props.playable = [orders.flow]
   props.scenario = 0
   props.scenarioLook = 'auto'
+  props.scale = 2
   // The controls ask the browser two things a server cannot answer: nothing directly, but the picture reads the
   // theme's colours of it, and the reader's wish for less motion. A browser is stood in that answers neither.
   vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) })
@@ -185,6 +186,34 @@ describe('the scenario controls of the export sheet', () => {
     })
     expect(trimmed).toContain('Long scenario: the file shows the first 10 of 12 steps (60 s).')
   })
+
+  it('falls back to the first scenario when the chosen index falls out of range', async () => {
+    const away: Flow = {
+      id: 'one-away',
+      name: 'One away',
+      steps: [
+        { id: 'a1', type: 'message', edge: 'gateway->orders', caption: 'The gateway asks Orders API to place the order.' },
+        { id: 'a2', type: 'note', diagram: 'other', caption: 'Another team walks their own runbook.' },
+      ],
+    }
+    props.model = { ...orders.model, flows: [orders.flow, away] }
+    props.playable = [orders.flow, away]
+    panel.draw()
+    choose('export-scenario', '1')
+    await vi.waitFor(() => {
+      panel.draw()
+      expect(previewSvgOf()).toContain('The gateway asks Orders API')
+    })
+    props.model = { ...orders.model, flows: [orders.flow] }
+    props.playable = [orders.flow]
+    const back = panel.draw()
+    expect(back).toContain('value="0"')
+    expect(back).toContain('>Place an order</option>')
+    await vi.waitFor(() => {
+      panel.draw()
+      expect(previewSvgOf()).toContain('A customer orders')
+    })
+  })
 })
 
 describe('the fetch behind the preview', () => {
@@ -222,6 +251,61 @@ describe('the fetch behind the preview', () => {
     } finally {
       giveBack()
     }
+  })
+
+  it('takes the preview and the download back when the last scenario goes while the sheet stays open', async () => {
+    panel.draw()
+    await vi.waitFor(() => {
+      panel.draw()
+      expect(previewSvgOf()).toContain('<animateMotion')
+    })
+    expect(handed).not.toBeNull()
+    props.playable = []
+    const gone = panel.draw()
+    expect(previewSvgOf()).toBe('')
+    expect(gone).not.toContain('>Scenario</span>')
+    expect(handed).toBeNull()
+  })
+
+  it('clears the preview and closes the download when a later generation does not arrive', async () => {
+    panel.draw()
+    await vi.waitFor(() => {
+      panel.draw()
+      expect(previewSvgOf()).toContain('<animateMotion')
+    })
+    expect(handed).not.toBeNull()
+    const giveBack = withoutEmitter('gone')
+    try {
+      // A new generation is asked for by any change of the choices; the model is one of them.
+      props.model = { ...orders.model }
+      await vi.waitFor(() => {
+        const html = panel.draw()
+        expect(html).toContain('The preview could not be loaded. Check the connection and choose the scenario again.')
+        return html
+      })
+      expect(previewSvgOf()).toBe('')
+      expect(handed).toBeNull()
+    } finally {
+      giveBack()
+    }
+  })
+
+  it('refreshes the download on a scale change while the preview stays drawn at 1×', async () => {
+    panel.draw()
+    await vi.waitFor(() => {
+      panel.draw()
+      expect(previewSvgOf()).toContain('<animateMotion')
+    })
+    const firstDownload = handed!.download
+    props.scale = 3
+    await vi.waitFor(() => {
+      panel.draw()
+      expect(handed).not.toBeNull()
+      expect(handed?.download).not.toBe(firstDownload)
+    })
+    await handed!.download()
+    expect(vi.mocked(exportScenarioSvg)).toHaveBeenCalledWith(orders.model, 'home', [core], orders.flow, { look: 'auto', scale: 3, legend: true }, 'Orders system')
+    expect(previewSvgOf()).toContain('<animateMotion')
   })
 })
 
