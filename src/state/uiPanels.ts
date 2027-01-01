@@ -7,8 +7,18 @@ import type { UiState } from './ui.ts'
  * of the window's own comings and goings. Showing the review reaches into the tab slice.
  */
 
+type ChatState = 'closed' | 'visible' | 'minimized'
+
+/** A minimized chat stays mounted with its unsent draft. */
+export function minimizedChats({ drawingChat, askAi }: PanelsSlice) {
+  const minimize = (chat: ChatState): ChatState => chat === 'visible' ? 'minimized' : chat
+  return { drawingChat: minimize(drawingChat), askAi: minimize(askAi) }
+}
+
 export type PanelsSlice = {
-  drawingChat: 'closed' | 'visible' | 'minimized'
+  drawingChat: ChatState
+  askAi: ChatState
+  showChat: (chat: 'drawingChat' | 'askAi') => void
   paletteOpen: boolean
   panelOpen: boolean
   /** Whether the left panel shows the blocks or the system map. */
@@ -62,6 +72,8 @@ export type PanelsSlice = {
 
 export const createPanelsSlice: StateCreator<UiState, [], [], PanelsSlice> = (set) => ({
   drawingChat: 'closed',
+  askAi: 'closed',
+  showChat: (chat) => set(state => ({ ...minimizedChats(state), [chat]: 'visible', panelOpen: false })),
   paletteOpen: true,
   panelOpen: true,
   panelsBeforeHide: null,
@@ -97,7 +109,9 @@ export const createPanelsSlice: StateCreator<UiState, [], [], PanelsSlice> = (se
   followWindow: (narrow) =>
     set((state) => ({
       paletteOpen: state.panelsChosen.palette ? state.paletteOpen : !narrow,
-      panelOpen: state.panelsChosen.panel ? state.panelOpen : !narrow,
+      panelOpen: state.drawingChat === 'visible' || state.askAi === 'visible'
+        ? false
+        : state.panelsChosen.panel ? state.panelOpen : !narrow,
     })),
   togglePaletteCompact: () => set((state) => ({ paletteCompact: !state.paletteCompact })),
   togglePaletteNarrowRail: () => set((state) => ({ paletteNarrowRail: !state.paletteNarrowRail })),

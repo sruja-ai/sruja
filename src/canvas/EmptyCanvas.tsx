@@ -84,7 +84,7 @@ export function EmptyCanvas() {
             <button type="button" className="button" onClick={() => { declineWalkthrough(); useUi.getState().setDescribing(true) }} aria-haspopup="dialog">
               {t('empty.describeSystem')}
             </button>
-            {import.meta.env.MODE !== 'standalone' && <button type="button" className="button" onClick={() => useUi.setState({ drawingChat: 'visible' })}>{t('empty.drawingChat')}</button>}
+            {import.meta.env.MODE !== 'standalone' && <button type="button" className="button" onClick={() => useUi.getState().showChat('drawingChat')}>{t('empty.drawingChat')}</button>}
             {!untouchedSystem && (
               <button type="button" className="button" onClick={() => void useDiagrams.getState().create()}>
                 {t('empty.newSystem')}
