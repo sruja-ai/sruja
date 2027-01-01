@@ -49,7 +49,7 @@ export function keepFrame(host: FrameHost, peer: Peer, message: LiveFrame): void
         if (!kept.ok) return say(peer, { type: 'refused', reason: kept.reason, ...(kept.n === undefined ? {} : { n: kept.n }), ...(kept.kept === undefined ? {} : { kept: kept.kept }) })
         let written: Awaited<ReturnType<typeof writeFrame>>
         try {
-          written = await writeFrame(deps.db, peer.room.id, holderOf(peer, message), kept as KeptFrame, date(), LEASE_MS)
+          written = await writeFrame(deps.db, peer.room.id, holderOf(peer, message), kept as KeptFrame, date(), LEASE_MS, deps.control)
         } catch (error) {
           // Not kept, and nothing wrong with the frame: its number is still the next one, and the sender is told to send it again.
           fault(error)

@@ -645,6 +645,70 @@ describe('what the review of #1192 found', () => {
     world.db.held.delete(ownersWatch())
     world.db.release(sessionPath())
   }
+  it('requests a replacement snapshot before a lagging owner could lose a move', async () => {
+    const { owner, reader, g } = await handed(world)
+    world.db.held.add(ownersWatch())
+    for (let n = 2; n <= LIVE_LIMITS.ring + 1; n++) {
+      reader.frame(n, MOVE(n), g)
+      expect(await reader.next('ack')).toMatchObject({ n })
+    }
+    const n = LIVE_LIMITS.ring + 2
+    reader.frame(n, MOVE(n), g)
+    expect(await reader.next(['ack', 'refused'])).toMatchObject({ type: 'refused', reason: 'base', kept: n - 1 })
+    expect((await stored(world)).recent[0]?.n).toBe(2)
+    const snapshot = { ...SNAPSHOT, layout: { a: { x: n, y: n, w: 200, h: 64 } } }
+    reader.send({ type: 'frame', n, snapshot, g })
+    await reader.next('ack')
+    reader.release()
+    await reader.next('control')
+    releaseOwnersWatch()
+    expect(await owner.next(['snapshot', 'control'])).toMatchObject({ type: 'snapshot', n, diagram: snapshot })
+    expect(await owner.next('control')).toMatchObject({ you: true, n })
+  })
+
+  it('does not let a repeated take skip a pending snapshot', async () => {
+    const { owner, reader, g } = await handed(world)
+    world.db.held.add(ownersWatch())
+    reader.send({ type: 'frame', n: 2, g, snapshot: SNAPSHOT })
+    await reader.next('ack')
+    reader.release()
+    await reader.next('control')
+    const read = world.db.holdReadsOf(sessionPath() + ':base')
+    try {
+      releaseOwnersWatch()
+      await waitFor(() => read.asked > 0)
+      owner.take()
+      await owner.next('requests')
+      expect(owner.messages.some(msg => msg.type === 'control')).toBe(false)
+    } finally { read.release() }
+    expect(await owner.next(['snapshot', 'control'])).toMatchObject({ type: 'snapshot', n: 2 })
+    expect(await owner.next('control')).toMatchObject({ you: true, n: 2 })
+  })
+
+  it('returns a grant if the reader disconnects before its catch-up read finishes', async () => {
+    const { owner, reader } = await ownerAndReader(world, true)
+    reader.request()
+    const asked = await reader.next('request')
+    await owner.next('requests')
+    const held = sessionPath() + '#1'
+    world.db.held.add(held)
+    owner.send({ type: 'frame', n: 2, snapshot: SNAPSHOT })
+    await owner.next('ack')
+    owner.grant(asked.id!)
+    await owner.next('control')
+    const read = world.db.holdReadsOf(sessionPath() + ':base')
+    try {
+      world.db.held.delete(held)
+      world.db.release(sessionPath())
+      await waitFor(() => read.asked > 0)
+      reader.close()
+      await reader.closed
+      await settle()
+    } finally { read.release() }
+    expect((await stored(world)).controller).toBeUndefined()
+    expect(await owner.next('control')).toMatchObject({ you: true, n: 2 })
+  })
+
   const ring = async () => JSON.parse((await raw(world)).recentJson as string).map((one: { n: number }) => one.n)
 
   it('refuses the owner’s frame that names no generation once any transfer has passed, and one naming any other', async () => {

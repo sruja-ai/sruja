@@ -72,7 +72,7 @@ export type LiveBase = { id: string; n: number; diagram: unknown }
 export type FrameHolder = { writer: string; g?: number } | { key: string; g: number; session: string }
 
 /** What keeping a frame came to where its number was not kept: refused as a duplicate or a gap by the document, with the number the document holds. */
-export type FrameRefused = { refused: 'stale' | 'gap'; kept: number }
+export type FrameRefused = { refused: 'stale' | 'gap' | 'base'; kept: number }
 
 /** What a read of both documents asks for: the session's fields, and the snapshot's. A watch asks for nothing less than the whole session document, which is why that one is kept small. */
 const READ_FIELDS = ['id', 'linkMadeAt', 'ownerUid', 'writer', 'startedAt', 'n', 'baseN', 'count', 'wantBase', 'controlGen', 'controller', 'requests', 'end', 'endedAt', 'expiresAt', 'recentJson', 'baseJson']
@@ -236,7 +236,7 @@ const endFields = (db: LiveDb, end: LiveEnd, now: Date): Record<string, unknown>
  * ended here and now, as any instance would end it, with the snapshot removed in the same transaction. A reader's
  * frame moves its grant's lease forward as the owner's moves the session's.
  */
-export function writeFrame(db: LiveDb, linkId: string, holder: FrameHolder, frame: KeptFrame, now: Date, leaseMs: number): Promise<'ok' | 'gone' | 'control' | 'lease' | 'limit' | FrameRefused> {
+export function writeFrame(db: LiveDb, linkId: string, holder: FrameHolder, frame: KeptFrame, now: Date, leaseMs: number, control = false): Promise<'ok' | 'gone' | 'control' | 'lease' | 'limit' | FrameRefused> {
   return db.runTransaction(async (tx) => {
     const doc = sessionDoc(db, linkId)
     const current = sessionOf((await tx.get(doc)).data?.())
@@ -274,7 +274,13 @@ export function writeFrame(db: LiveDb, linkId: string, holder: FrameHolder, fram
       await tx.set(baseDoc(db, linkId), { id: current.id, n: frame.n, baseJson: frame.snapshot, expiresAt: new Date(now.getTime() + DAY) })
     } else {
       // The ring is bounded in frames and in bytes, so the document every instance watches stays small.
-      const recent = [...current.recent.filter((one) => one.n > current.baseN), { n: frame.n, changes: frame.changes ?? [] }].slice(-LIVE_LIMITS.ring)
+      const recent = [...current.recent.filter((one) => one.n > current.baseN), { n: frame.n, changes: frame.changes ?? [] }]
+      // With handoffs any participant may become the next writer. Keep a complete
+      // snapshot + changes at all times, even when a listener skips the transfer.
+      if (control && (recent.length > LIVE_LIMITS.ring || utf8Bytes(JSON.stringify(recent)) > LIVE_LIMITS.ringBytes)) {
+        return { refused: 'base', kept: current.n }
+      }
+      if (recent.length > LIVE_LIMITS.ring) recent.splice(0, recent.length - LIVE_LIMITS.ring)
       while (recent.length > 1 && utf8Bytes(JSON.stringify(recent)) > LIVE_LIMITS.ringBytes) recent.shift()
       await tx.update(doc, { n: frame.n, recentJson: JSON.stringify(recent), count, expiresAt, ...grant })
     }
