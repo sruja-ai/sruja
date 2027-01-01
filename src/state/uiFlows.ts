@@ -28,6 +28,7 @@ export type FlowsSlice = {
 
   setFlow: (id: string | null) => void
   setStep: (id: string | null) => void
+  startRecording: (flowId: string) => void
   setRecording: (on: boolean) => void
   setRecordingContext: (context: RecordingContext | null) => void
 }
@@ -41,6 +42,11 @@ export const createFlowsSlice: StateCreator<UiState, [], [], FlowsSlice> = (set)
   // Another flow open means no step of the old one is chosen, and nothing is being recorded into it.
   setFlow: (id) => set({ flowId: id, stepId: null, recording: false, recordingContext: null }),
   setStep: (id) => set({ stepId: id }),
+  // Bind a new recording to the visible scenario, even after undo removed the old selection.
+  startRecording: (flowId) => set((state) => ({
+    flowId, stepId: state.flowId === flowId ? state.stepId : null, recording: true,
+    recordingContext: state.recording ? state.recordingContext : null,
+  })),
   setRecording: (on) => set((state) => ({ recording: on, recordingContext: on ? state.recordingContext : null })),
   setRecordingContext: (recordingContext) => set({ recordingContext }),
 })

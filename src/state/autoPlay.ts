@@ -97,7 +97,7 @@ export function useAutoPlay(stage: Stage | null): void {
     const timer = setTimeout(() => {
       // The reader may have paused between the timer being armed and the view catching up.
       if (useUi.getState().presenting?.playing) void stepPresentation('next', { keepPlaying: true })
-    }, cameraTime(STEP_CAMERA_MS) + stepHoldMs(shown.frame))
+    }, (shown.frame.step.scene ? 0 : cameraTime(STEP_CAMERA_MS)) + stepHoldMs(shown.frame))
     return () => clearTimeout(timer)
   }, [playing, shown])
 }

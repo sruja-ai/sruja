@@ -61,3 +61,19 @@ export function captionBand(steps: readonly BandStep[], still: readonly string[]
   })
   return { band: BAND.header + most * BAND.line + BAND.foot, captions }
 }
+
+/** Keep the headline and claim at phone reading size. Grow the shared frame instead of truncating prose. */
+export function briefCaption(step: TimelineStep, ink: string) {
+  const scene = step.frame.step!.scene!
+  const heading = wrappedLines(scene.heading || scene.purpose, 40, 624)
+  const words = wrappedLines(step.frame.caption, 30, 624)
+  let baseline = 74
+  const lines = (parts: string[], size: number, weight: number, height: number) => parts.map((line) => {
+    baseline += height
+    return `<text x="40" y="${baseline}" font-size="${size}" font-weight="${weight}" fill="${ink}">${escapeSvgText(line)}</text>`
+  }).join('')
+  const title = lines(heading, 40, 700, 48)
+  baseline += 14
+  const body = lines(words, 30, 400, 39)
+  return { text: title + body, height: baseline + 38, long: heading.length > 1 || words.length > 4 }
+}

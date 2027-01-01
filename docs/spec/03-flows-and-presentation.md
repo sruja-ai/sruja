@@ -20,6 +20,29 @@ A flow turns the diagram into a guided story, so the architecture can be explain
 - **Step:** one beat of the story. It has a caption and highlights nodes or edges. A step can also carry an optional actor label, such as "Patient" or "Billing system".
 - **Variant:** a flow copied from another with changes, typically a failure case. A step in a variant can mark a node as failed so it shows in red.
 
+### Product briefs
+
+[Watch the 51.6-second SVG](../examples/share-brief.svg) or [open its editable diagram](../examples/share-brief.json) in Sruja. The file contains the four blocks and three connections used by **Share a diagram** in [Sruja’s system](../../architecture/system.json). It keeps that flow beside the finished brief. The SVG is the unmodified **Auto**, **2×** download.
+
+1. In **Flows**, select **Who can open a forwarded diagram?** Choose scene 2 to see which implementation scenes address the storage requirement. Scene 4 follows the encrypted upload. Scene 5 follows the write to storage.
+2. Select scene 1, choose **Preview from 1**, and press Space. Use the arrow keys to step, then Escape to return. **Animated SVG** shows the export loop. Pick **Light**, **Dark** or **Auto**, then download.
+3. To make your own version, choose **Create product brief**. Start from **Share a diagram** or the current diagram. Prompts cover Problem, Requirement, User action, Implementation, Decision, Trade-off and Outcome. Turn them off to start with only the copied steps or one blank scene.
+4. For this example, keep upload and storage separate. Change the last copied step to Decision and remove the empty Decision. Choose **Pick on canvas** to focus the browser, or use the focus list with a keyboard. Use **Text only** for the forwarding warning. Link both implementation scenes from the requirement. The author supplies the claims. A highlight does not establish that the implementation protects the data.
+
+#### File and editing behavior
+
+A brief is a standalone flow with `brief: true` in the same diagram file. Each step has a `scene` object. Its `purpose` is one of the seven prompts, independent of the animation `type`. An empty `heading` uses the purpose. The words stay in `caption`, and focus uses the diagram's `nodes` or `edge` IDs. Copying a flow expands its inherited and parallel steps into editable scenes. A target in another diagram needs a local replacement.
+
+A requirement's `implementations` array names steps in that brief by ID. Reordering leaves links intact and duplication remaps them. Choose **Open requirement** to leave a question unresolved. Removing an implementation or changing its purpose prompts the author to reconnect it. Deleting a diagram target sets `missingFocus` and preserves the prose. Choose a new target or explicitly clear focus. Renaming a block updates its displayed name and leaves the caption alone. Each change uses diagram undo and redo.
+
+#### Timing and accessibility
+
+Automatic timing allows one second for orientation plus 2.5 words per second, with a four-second minimum. Enter seconds to set `durationMs` from 2,000 through 60,000, or clear the field to restore automatic timing. The live camera moves within this time. Playback starts paused. The export repeats the complete sequence and refuses a brief longer than 60 seconds. Ordinary scenarios retain their existing timing and export limits.
+
+The SVG shows the focused blocks using their live names and relative positions. A pair keeps its dominant axis, with a dot following the direction of travel. Long captions expand the common frame. Split a long scene if its words become hard to read. No script, remote font, block notes or evidence is needed.
+
+Reduced motion keeps the live controls available and shows the closing scene in the export preview. The file includes the animation and a reduced-motion rule. Some image hosts ignore that preference or suppress animation. Include the **Plain-text outline** beside an embedded image so readers can follow every scene and its targets at their own pace.
+
 ### Data model additions
 
 Flows live next to the model and the layout, and refer to nodes, edges, groups and layers by id, following Naming and model conventions.
@@ -110,6 +133,6 @@ A step can go into the diagram a block it lights opens, and the next step is bac
 
 ### Open questions
 
-- Should flows be able to show timing, such as a step taking two seconds, or stay purely sequential?
+- Should ordinary scenarios support the same custom timing as product briefs?
 - Do presenters need branching, such as a step that offers two possible next steps, or is a straight line enough for v1?
 - Should the player work from a shareable link that opens straight into present mode?

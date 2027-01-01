@@ -1,5 +1,5 @@
 import { drawingProblems } from '../../src/io/drawingLimits.ts'
-import { resolveFlowDiagrams } from '../../src/model/flows.ts'
+import { resolveFlowDiagrams } from '../../src/model/flowsRead.ts'
 import type { ResourceMatchIssues } from '../../src/model/resourceMatches.ts'
 import type { Model } from '../../src/model/types.ts'
 import { parseModel } from '../../src/model/validate.ts'

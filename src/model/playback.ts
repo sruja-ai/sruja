@@ -52,9 +52,10 @@ export const MAX_STEP_HOLD_MS = 6000
  * `READ_WORDS_PER_SECOND` and the dot's run when a dot travels, within the floor and the cap. The
  * floor is the caller's: the embedded player holds every step at least `PLAYER_HOLD_FLOOR_MS`.
  */
-export function stepHoldMs(frame: Pick<Frame, 'caption' | 'travelling'>, floorMs = MIN_STEP_HOLD_MS): number {
+export function stepHoldMs(frame: Pick<Frame, 'caption' | 'travelling'> & { step?: Step }, floorMs = MIN_STEP_HOLD_MS): number {
   const words = frame.caption.split(/\s+/).filter(Boolean).length
   const reading = (words / READ_WORDS_PER_SECOND) * 1000
+  if (frame.step?.scene) return frame.step.scene.durationMs ?? Math.max(4000, Math.round(reading) + 1000)
   const motion = frame.travelling.length > 0 ? TRAVEL_MS : 0
   return Math.min(MAX_STEP_HOLD_MS, Math.max(floorMs, reading, motion))
 }
@@ -222,7 +223,7 @@ function buildFrame(
     step,
     index,
     // An intro or a conclusion shows the whole diagram, unless it goes into another one: the view then rests on what the step lights first.
-    whole: (step.type === 'intro' || step.type === 'conclusion') && into === undefined,
+    whole: !step.scene && (step.type === 'intro' || step.type === 'conclusion') && into === undefined,
     lit,
     down,
     travelling,

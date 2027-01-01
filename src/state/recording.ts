@@ -2,16 +2,16 @@ import { addParallelStep as appendParallelStep, addStep as appendStep, flowsOf, 
 import { MAX_INTO_DEPTH } from '../model/playback.ts'
 import type { Flow, Model, Step } from '../model/types.ts'
 import { diagramsKept, useDiagrams } from './diagrams.ts'
-import { openFlowOf } from './playback.ts'
 import { useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
 
-/*
- * What a recording does: the clicks and the drafted steps that go into the scenario open in the
- * Flows tab, across the diagrams its markers open, and the way back out of them — all of it screen
- * state, like the talk it walks beside (playback.ts). The scenario open in the Flows tab is that
- * module's `openFlowOf`, which the canvas and the recording share.
- */
+// Undo can remove the selected brief. Never redirect a recording to the display fallback.
+function recordingFlow(model: Model, id: string | null): Flow | undefined {
+  const flows = flowsOf(model)
+  const flow = id === null ? flows[0] : flows.find((own) => own.id === id)
+  if (!flow) useUi.getState().setRecording(false)
+  return flow?.brief ? undefined : flow
+}
 
 /** Finds the newest step id in a flow after appending a step to a model. */
 function newestStepId(before: Flow, after: Model, flowId: string): string | null {
@@ -60,7 +60,7 @@ export async function recordInto(blockId: string): Promise<void> {
   const currentId = diagrams.id
   const { homeId, model: homeModel, away } = recordingHomeModel()
   const flowId = away && ctx ? ctx.flowId : ui.flowId
-  const flow = openFlowOf(homeModel, flowId)
+  const flow = recordingFlow(homeModel, flowId)
   if (!flow) return
 
   const opens = currentModel.nodes.find((node) => node.id === blockId)?.opens
@@ -106,7 +106,7 @@ export async function recordBackUp(to?: string): Promise<void> {
   const currentId = diagrams.id
   const { homeId, model: homeModel, away } = recordingHomeModel()
   if (away) {
-    const flow = openFlowOf(homeModel, ctx.flowId)
+    const flow = recordingFlow(homeModel, ctx.flowId)
     const last = flow?.steps.at(-1)
     if (flow && last && last.diagram === currentId && last.out !== true) {
       if (!diagrams.updateStoredModel(homeId, patchStep(homeModel, flow.id, last.id, { out: true }))) return
@@ -124,6 +124,7 @@ export async function recordBackUp(to?: string): Promise<void> {
     if (!after.trail.some((stop) => stop.diagram === ctx.homeId)) finishRecording()
     return
   }
+  if (!useUi.getState().recording) return
   useUi.getState().setRecordingContext(nextStack.length === 0 ? null : { ...ctx, stack: nextStack })
 }
 
@@ -171,7 +172,7 @@ export function recordBlock(blockId: string, together = false): void {
   if (ctx && ctx.stack.length > 0 && ctx.homeId !== diagrams.id) {
     const { homeId, model: homeModel, away } = recordingHomeModel()
     if (!away) return
-    const flow = openFlowOf(homeModel, ctx.flowId)
+    const flow = recordingFlow(homeModel, ctx.flowId)
     if (!flow) return
     const currentModel = useDiagram.getState().model
     const currentId = diagrams.id
@@ -192,7 +193,7 @@ export function recordBlock(blockId: string, together = false): void {
 
   const diagram = useDiagram.getState()
   // The scenario open in the Flows tab, which is the first one until another is named.
-  const flow = openFlowOf(diagram.model, ui.flowId)
+  const flow = recordingFlow(diagram.model, ui.flowId)
   if (!flow) return
 
   const steps = stepsOf(diagram.model, flow)

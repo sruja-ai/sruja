@@ -233,10 +233,10 @@ export function sameTalk(before: Presentation, current: Presentation | null): bo
   return before.generation === undefined ? current === before : current.generation === before.generation
 }
 
-function startTalk(flow: Flow, origin = presentationOrigin()): void {
+function startTalk(flow: Flow, origin = presentationOrigin(), index = 0): void {
   const generation = ++nextTalk
   useUi.setState({
-    presenting: { flowId: flow.id, index: 0, away: null, origin, generation },
+    presenting: { flowId: flow.id, index, away: null, origin, generation },
     flowId: flow.id,
     stepId: null,
     recording: false,
@@ -268,16 +268,16 @@ function takeOpener(): void {
 }
 
 /**
- * Starts presenting at the first step of a flow. The page asks to fill the screen; when that is
+ * Starts presenting at the chosen step, or the first by default. The page asks to fill the screen; when that is
  * not allowed, the presentation still runs in the window, and its bar has the way to the screen.
  */
-export function present(flowId?: string, origin = presentationOrigin()): void {
+export function present(flowId?: string, origin = presentationOrigin(), index = 0): void {
   const model = useDiagram.getState().model
   const flow = flowToTalk(model, flowId)
   if (!flow || stepsOf(model, flow).length === 0) return
 
   takeOpener()
-  startTalk(flow, origin)
+  startTalk(flow, origin, index)
   fillScreen()
 }
 

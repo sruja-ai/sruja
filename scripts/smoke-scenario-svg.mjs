@@ -450,6 +450,59 @@ try {
     await at.close()
   }
 
+  // The checked-in brief is the actual download from the editor, including its scale and auto colours.
+  {
+    const example = JSON.parse(readFileSync(new URL('../docs/examples/share-brief.json', import.meta.url), 'utf8'))
+    const svg = readFileSync(new URL('../docs/examples/share-brief.svg', import.meta.url), 'utf8')
+    const brief = example.flows.find((flow) => flow.brief)
+    const timeline = timelineOf(example, 'home', brief, { floorMs: PLAYER_HOLD_FLOOR_MS, maxMs: EXPORT_MAX_MS, finalHoldMs: 0 })
+    assert(!timeline.trimmed && timeline.totalMs >= 30000)
+    assert.doesNotMatch(svg, /<script|<foreignObject|\bhref=|@import|url\(/i)
+    const url = 'data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64')
+    for (const width of [390, 1440]) {
+      const shots = []
+      for (const colorScheme of ['light', 'dark']) {
+        const at = await browser.newPage({ viewport: { width, height: 1400 }, colorScheme, offline: true })
+        const requests = []
+        at.on('request', (request) => requests.push(request.url()))
+        await at.setContent(`<!doctype html><style>body{margin:0}img,svg{width:100%;height:auto}</style><img src="${url}">`)
+        await at.evaluate(() => document.images[0].decode())
+        await at.waitForTimeout(410)
+        shots.push(await at.locator('img').screenshot())
+        await at.setContent(`<!doctype html><style>body{margin:0}svg{width:100%;height:auto}</style>${svg}`)
+        for (const [index, step] of [...timeline.steps, timeline.steps[0]].entries()) {
+          const time = index === timeline.steps.length ? timeline.totalMs : step.startMs
+          const frame = await at.evaluate(async (ms) => {
+            const root = document.querySelector('svg')
+            root.pauseAnimations()
+            root.setCurrentTime((ms + 500) / 1000)
+            await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+            const box = root.getBoundingClientRect()
+            const active = [...root.querySelectorAll('.scene')].filter((group) => Number(getComputedStyle(group).opacity) > 0.9)
+            const text = [...active[0].querySelectorAll('text')]
+            return {
+              indices: active.map((group) => Number(group.dataset.step)),
+              text: text.map((line) => line.textContent).join(' '),
+              clipped: text.some((line) => {
+                const rect = line.getBoundingClientRect()
+                return rect.x < 0 || rect.y < 0 || rect.right > box.right || rect.bottom > box.bottom
+              }),
+            }
+          }, time)
+          assert.deepEqual(frame.indices, [step.index])
+          assert(!frame.clipped && frame.text.includes(step.frame.caption), JSON.stringify(frame))
+          for (const id of step.frame.lit) assert(frame.text.includes(example.nodes.find((node) => node.id === id).name))
+        }
+        await at.emulateMedia({ reducedMotion: 'reduce' })
+        assert.equal(await at.locator('.scene:visible').count(), 1)
+        assert.match(await at.locator('.scene:visible').textContent(), /No sign-in needed/)
+        assert.deepEqual(requests, [])
+        await at.close()
+      }
+      assert(!shots[0].equals(shots[1]), `${LABEL} brief should follow image appearance at ${width}px`)
+    }
+    console.log(`${LABEL} offline brief at 390 and 1440 px, both themes, every scene and loop, reduced motion`)
+  }
   await page.close()
   console.log(`${LABEL}: all the checks held — the file plays in an <img>, the dots sit on the shared timeline inline (worst strict read ${worst.units.toFixed(3)} units), and reduced motion freezes the inline file.`)
 } finally {

@@ -3,7 +3,9 @@ import { edge, model, node } from '../testing/fixtures.ts'
 import { removeElements } from './ops.ts'
 import type { Flow, Model, Step } from './types.ts'
 import { core } from '../packs/core/manifest.ts'
-import { addFlow, addStep, dropDiagramSteps, duplicateFlow, endOfIn, flowsOf, intoStep, moveStep, readFlows, recordedStepIn, removeFlow, removeStep, renameFlow, repointBlocks, repointEdges, retainDiagramMarks, stepsOf, updateStep, whatIfStep } from './flows.ts'
+import { addFlow, addStep, duplicateFlow, endOfIn, flowsOf, intoStep, moveStep, recordedStepIn, removeFlow, removeStep, renameFlow, stepsOf, updateStep, whatIfStep } from './flows.ts'
+import { dropDiagramSteps, repointBlocks, repointEdges, retainDiagramMarks } from './flowTargets.ts'
+import { readFlows } from './flowsRead.ts'
 
 const hop = (id: string, edgeId: string): Step => ({ id, type: 'message', caption: 'A calls B', edge: edgeId })
 const note = (id: string, caption = 'Something happens'): Step => ({ id, type: 'note', caption })

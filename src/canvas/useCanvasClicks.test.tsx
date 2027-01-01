@@ -78,6 +78,15 @@ const stage = () => capture(useStage)!
 const event = () => ({ stopPropagation: vi.fn(), preventDefault: vi.fn() })
 const click = (id: string, shiftKey = false) => capture(useCanvasClicks).onNodeClick({ shiftKey } as MouseEvent, { id })
 
+it('never records into another flow after undoing a brief during focus selection', () => {
+  const { model, addBrief, undo } = useDiagram.getState()
+  useUi.setState({ flowId: addBrief(undefined, true), recording: true })
+  undo()
+  click('db')
+  expect(useDiagram.getState().model.flows).toEqual(model.flows)
+  expect(ui().recording).toBe(false)
+})
+
 function marker() {
   const wrap = capture(() => OpensMarker({ id: 'api' }))!
   const button = wrap.props.children[0] as ReactElement<HTMLAttributes<HTMLButtonElement>>

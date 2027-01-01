@@ -112,6 +112,8 @@ export function Player({ drawing, app }: Source) {
   const travel = frame?.travelling[0]
   const edge = model.edges.find(item => item.id === travel?.edge)
   const ends = edge && [edge.from, edge.to].map(id => model.nodes.find(node => node.id === id)?.name)
+  const scene = frame?.step?.scene
+  const heading = scene?.heading || scene?.purpose
   const route = ends && (travel?.back ? ends.reverse() : ends).join(' → ')
   return <main className="player" aria-label="Sruja diagram player" tabIndex={0} onKeyDown={event => {
     if (!flow || !(event.target instanceof HTMLElement) || event.target.closest('select, input, a, dialog')) return
@@ -139,8 +141,8 @@ export function Player({ drawing, app }: Source) {
       {flow && <>
         <div className="caption" aria-live="polite" aria-atomic="true">
           {preview ? <><strong>System overview</strong>Press Play to follow “{flow.name}” in {plural(count, 'step')}.</> :
-            !started ? <><strong>{flow.name} · {plural(count, 'step')}</strong>{frame?.caption || route}</> :
-            <><strong>{route || frame?.actor || flow.name}</strong>{frame?.caption || edge?.label}</>}
+            !started ? <><strong>{flow.name} · {plural(count, 'step')}</strong>{heading ? [heading, frame?.caption].filter(Boolean).join(' · ') : frame?.caption || route}</> :
+            <><strong>{heading || route || frame?.actor || flow.name}</strong>{frame?.caption || (!scene && edge?.label)}</>}
         </div>
         <input name="player-step" type="range" aria-label="Step" min={walkthrough ? 0 : 1} max={count} value={position} aria-valuetext={preview ? 'System overview' : undefined} onChange={event => seek(Number(event.target.value) - 1)} />
       </>}

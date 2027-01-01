@@ -102,3 +102,8 @@ export function timelineOf(model: Model, homeId: string, flow: Flow, options: Ti
     elsewhere,
   }
 }
+
+/** Measure the entire brief before applying the download limit. */
+export function briefTimeline(model: Model, flow: Flow): ScenarioTimeline {
+  return timelineOf(model, '', flow, { floorMs: PLAYER_HOLD_FLOOR_MS, maxMs: Infinity, finalHoldMs: 0 })
+}
