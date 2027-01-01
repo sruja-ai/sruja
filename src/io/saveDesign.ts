@@ -1,3 +1,4 @@
+import { selectiveRestore, type Selection } from './selectiveRestore.ts'
 import type { Model } from '../model/types.ts'
 import { packsOfModel } from '../packs/appRegistry.ts'
 import { requestBackgroundSync } from '../offline/register.ts'
@@ -38,14 +39,18 @@ export async function saveDesign(uid: string, plan: AccountPlan, previous: Desig
 }
 
 /** Resolve the selection against the pinned account plan. Never replay old progress. */
-export function restoreRevision(uid: string, plan: AccountPlan, revisionId: string) {
+export function restoreRevision(uid: string, plan: AccountPlan, revisionId: string, selection?: Selection) {
   const source = plan.bundle.revisions?.find(row => row.id === revisionId)
   if (!source) throw new Error('This revision has no saved drawings. Reopen plan history.')
+  if (selection) {
+    const pair = selectiveRestore(plan.bundle, source, selection)
+    return queuePair(uid, plan, undefined, pair, progressScope(uid), { source: revisionId, side: selection.side })
+  }
   return queuePair(uid, plan, undefined, { current: source.current, target: source.target }, progressScope(uid), revisionId)
 }
 
 async function queuePair(uid: string, plan: AccountPlan, previous: DesignEdit | undefined,
-  pair: Pick<PlanBundle, 'current' | 'target'>, scope: string, restoreId?: string): Promise<DesignEdit> {
+  pair: Pick<PlanBundle, 'current' | 'target'>, scope: string, restoreId?: DesignEdit['restoreId']): Promise<DesignEdit> {
   const base = previous?.base ?? plan.info
   const id = base.id
   const history = previous ? previous.bundle.history.slice(1) : plan.bundle.history
@@ -68,7 +73,10 @@ async function queuePair(uid: string, plan: AccountPlan, previous: DesignEdit | 
   if (restoreId && !bundle.revisions?.some(row => row.id === history[0]!.id)) {
     throw new Error('Restore would exceed 700 KB with the latest drawings preserved. Download the earlier drawings instead.')
   }
-  await encodePlan(bundle).catch(() => { throw new Error('Check the diagram and plan size. Only supported plans up to 700 KB can sync.') })
+  await encodePlan(bundle).catch(() => {
+    if (typeof restoreId === 'object') throw new Error('This selection cannot be saved on its own. Check for missing dependencies or restore both drawings.')
+    throw new Error('Check the diagram and plan size. Only supported plans up to 700 KB can sync.')
+  })
   if (await readProgress(scope, id)) throw new Error('Finish syncing implementation progress first.')
   if (firebaseAuth().current()?.uid !== uid || progressScope(uid) !== scope) throw new Error('Reopen this account plan.')
   const edit = { id, base, token: crypto.randomUUID(), bundle, restoreId }

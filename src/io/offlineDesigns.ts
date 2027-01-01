@@ -4,7 +4,7 @@ import { localHistoryTransaction } from './localVersions.ts'
 import { decodePlan, encodePlan, type PlanBundle } from './planBundle.ts'
 
 /** Retain the account version that the edit started from, independently of the refreshed offline copy. */
-export type DesignEdit = { id: string; token: string; base: PlanInfo; bundle: PlanBundle; restoreId?: string }
+export type DesignEdit = { id: string; token: string; base: PlanInfo; bundle: PlanBundle; restoreId?: string | { source: string; side: 'current' | 'target' } }
 
 const prefix = 'offlineDesign'
 const uuid = (value: unknown): value is string =>
@@ -27,13 +27,19 @@ function validBase(base: unknown, id: string): base is PlanInfo {
     && typeof base.at === 'number' && Number.isSafeInteger(base.at) && base.at >= 0 && base.at <= 8640000000000000
 }
 
-// A restore replaces both named drawings, including a side whose model
-// is unchanged. Keep that intent local to this queued write.
-function validRestore(bundle: PlanBundle, restoreId: unknown) {
+// A full restore includes both names. A selective restore must keep the other
+// drawing and still retain a recovery copy of the head it replaced.
+function validRestore(bundle: PlanBundle, restoreId: unknown): restoreId is DesignEdit['restoreId'] {
   if (restoreId === undefined) return true
   const [head, base] = bundle.history
-  return !!head && !!base && bundle.revisions?.some(row => row.id === base.id) &&
-    bundle.history.slice(2).some(row => row.id === restoreId && row.current === head.current && row.target === head.target)
+  if (!head || !base || !bundle.revisions?.some(row => row.id === base.id)) return false
+  if (isRecord(restoreId)) {
+    const { side, source } = restoreId
+    if (Object.keys(restoreId).length !== 2 || (side !== 'current' && side !== 'target')) return false
+    const unchanged = side === 'current' ? 'target' : 'current'
+    return head[unchanged] === base[unchanged] && head[side] !== base[side] && bundle.history.slice(2).some(row => row.id === source)
+  }
+  return bundle.history.slice(2).some(row => row.id === restoreId && row.current === head.current && row.target === head.target)
 }
 
 async function unpack(id: string, value: unknown): Promise<DesignEdit> {
@@ -43,7 +49,7 @@ async function unpack(id: string, value: unknown): Promise<DesignEdit> {
     || !validBase(row.base, id) || typeof row.text !== 'string') throw new Error(invalid)
   const bundle = await decodePlan(row.text)
   if (bundle.history.length < 2 || !validRestore(bundle, row.restoreId)) throw new Error(invalid)
-  return { id, token: row.token, base: row.base, bundle, ...(typeof row.restoreId === 'string' && { restoreId: row.restoreId }) }
+  return { id, token: row.token, base: row.base, bundle, ...(row.restoreId !== undefined && { restoreId: row.restoreId }) }
 }
 
 function stored(key: string[]) {

@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import type { PlanBundle } from '../io/planBundle.ts'
 import { revisionDiff, type RevisionRow } from '../io/revisionDiff.ts'
 import { revisionPicture, revisionViews } from '../io/revisionPicture.ts'
+import { changedSettings, type Selection } from '../io/selectiveRestore.ts'
 import { downloadDiagram } from '../io/importExport.ts'
 import './revisionComparison.css'
 
@@ -16,7 +17,12 @@ function compare(open: Drawing, saved: Drawing) {
   return { rows, notes, count: rows.length + notes.length }
 }
 
-export function RevisionComparison({ open, saved, number }: { open: Pair; saved: Pair; number: number }) {
+export type PickedChange = Selection & Pick<RevisionRow, 'label' | 'change'>
+type Choose = (selection?: PickedChange) => void
+
+export function RevisionComparison({ open, saved, number, choose, partial }: {
+  open: Pair; saved: Pair; number: number; choose?: Choose; partial?: Side
+}) {
   const { current: now, target: goal } = open
   const { current: earlier, target: earlierGoal } = saved
   const diffs = useMemo(() => ({
@@ -24,23 +30,26 @@ export function RevisionComparison({ open, saved, number }: { open: Pair; saved:
   }), [now, earlier, goal, earlierGoal])
   const [side, setSide] = useState<Side>(diffs.current.count || !diffs.target.count ? 'current' : 'target')
   return <section className="target-picker revision-compare" aria-label="Revision comparison">
-    <p>Changes if you restore both drawings</p>
-    <div className="target-tools plan-controls">
+    <p>{partial ? 'Selected change only · ' + (partial === 'current' ? 'Current' : 'Target') :
+      'Select a change to restore it individually, or review both drawings.'}</p>
+    {!partial && <div className="target-tools plan-controls">
       {(['current', 'target'] as const).map(key => <button key={key} type="button"
         className={side === key ? 'button button--primary' : 'button'} aria-pressed={side === key}
-        onClick={() => setSide(key)}>{key === 'current' ? 'Current' : 'Target'}<span aria-hidden="true"> · {diffs[key].count}</span></button>)}
-    </div>
-    <DrawingComparison key={side} open={open[side]} saved={saved[side]} number={number} diff={diffs[side]} />
+        onClick={() => { if (side !== key) { choose?.(); setSide(key) } }}>{key === 'current' ? 'Current' : 'Target'}<span aria-hidden="true"> · {diffs[key].count}</span></button>)}
+    </div>}
+    <DrawingComparison key={side} choose={choose} side={side} partial={!!partial} open={open[side]} saved={saved[side]} number={number} diff={diffs[side]} />
   </section>
 }
 
-function DrawingComparison({ open, saved, number, diff }: {
+function DrawingComparison({ open, saved, number, diff, side, choose, partial }: {
+  side: Side; choose?: Choose; partial: boolean
   open: Drawing; saved: Drawing; number: number; diff: ReturnType<typeof compare>
 }) {
   const panes = useRef<(HTMLDivElement | null)[]>([])
   const [zoom, setZoom] = useState(1)
   const [selected, select] = useState<RevisionRow>()
   const { rows, notes } = diff
+  const settings = selected && choose ? changedSettings(open.model, saved.model, selected) : []
   const left = useMemo(() => revisionPicture(open.model, rows), [open, rows])
   const right = useMemo(() => revisionPicture(saved.model, rows), [saved, rows])
   const views = useMemo(() => revisionViews(left, right, selected), [left, right, selected])
@@ -50,6 +59,7 @@ function DrawingComparison({ open, saved, number, diff }: {
   function focus(row?: RevisionRow) {
     setZoom(1)
     select(row)
+    choose?.(row && { ...row, side })
     for (const pane of panes.current) pane?.scrollTo(0, 0)
   }
   return <>
@@ -62,7 +72,7 @@ function DrawingComparison({ open, saved, number, diff }: {
     </div>
     <div className="revision-pair">
       {[open, saved].map((drawing, index) => {
-        const title = index ? 'After restore · #' + number : 'Open drawing'
+        const title = index ? partial ? 'After selection' : 'After restore · #' + number : 'Open drawing'
         return <div key={title}>
           <strong>{title}{selected?.change === (index ? 'removed' : 'added') && ' · Item absent'}</strong>
           <div className="plan-artwork" data-theme="light" tabIndex={0} role="region" aria-label={title}
@@ -92,9 +102,18 @@ function DrawingComparison({ open, saved, number, diff }: {
           {!!row.details.length && <small>{row.details.join(' · ')}</small>}</span>
       </button>)}
     </div>}
-    <div className="target-tools">
+    {choose && selected && !!settings.length && <label className="revision-scope">
+      Restore from #{number}
+      <select key={selected.kind + ':' + selected.id} className="text-input" defaultValue=""
+        onChange={event => choose({ ...selected, side, setting: settings[event.target.selectedIndex - 1] })}>
+        <option value="">Entire {selected.kind}</option>
+        {settings.map((key, i) => <option value={i} key={key}>Only {selected.kind === 'connection' && ['interaction', 'call'].includes(key)
+          ? 'interaction and call' : key}</option>)}
+      </select>
+    </label>}
+    {!partial && <div className="target-tools">
       <button className="button" type="button" onClick={() => downloadDiagram(saved.model, saved.name)}>Download diagram</button>
       <span>Revision #{number} · {saved.model.nodes.length} blocks · {saved.model.edges.length} connections</span>
-    </div>
+    </div>}
   </>
 }

@@ -20,9 +20,10 @@ export function nextDesign(edit: DesignEdit, remote: AccountPlan): PlanBundle | 
   // Undo may restore the exact pre-sync design. Acknowledge it without
   // adding a revision or resetting progress in the account.
   if (head.current === base.current && head.target === base.target) return remote.bundle
+  const fullRestore = typeof edit.restoreId === 'string'
   const next = retainRevisions({
-    current: !edit.restoreId && head.current === base.current ? remote.bundle.current : edit.bundle.current,
-    target: !edit.restoreId && head.target === base.target ? remote.bundle.target : edit.bundle.target,
+    current: !fullRestore && head.current === base.current ? remote.bundle.current : edit.bundle.current,
+    target: !fullRestore && head.target === base.target ? remote.bundle.target : edit.bundle.target,
     history: [head, ...remote.bundle.history],
   }, remote.bundle)
   // A status-only update can consume the space needed for a recovery copy

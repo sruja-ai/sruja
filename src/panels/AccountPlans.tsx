@@ -124,11 +124,11 @@ function Connected({ children, guardRef }: Props) {
 
   return <PlanSync.Provider value={!who ? null : { identity, busy: busy || !!progress?.saving || locked, editingDesign: locked, bundle,
     restored: !!restored && restored === bundle?.history[0]?.id ? pending ? 'device' : 'account' : undefined,
-    restoreRevision: editable && !locked && active && progress ? async id => {
+    restoreRevision: editable && !locked && active && progress ? async (id, selection) => {
       if (active.read() !== progress) throw new Error('The plan changed. Preview the revision again.')
       update({ busy: true })
       try {
-        const saved = await restoreRevision(uid, progress.plan, id)
+        const saved = await restoreRevision(uid, progress.plan, id, selection)
         update({ restored: saved.bundle.history[0]!.id })
       } finally {
         update({ busy: false })

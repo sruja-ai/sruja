@@ -196,7 +196,11 @@ The preview reads from **Open drawing** to **After restore**. A red minus marks 
 
 Use **Download diagram** for a separate JSON copy of the selected drawing. **Cancel preview** leaves the plan unchanged.
 
-Choose **Restore as new revision** and **Confirm restore** to restore both drawings. This starts a fresh set of unspecified implementation statuses and keeps earlier reports. The replaced drawings become the newest recovery point. To undo a restore, preview that point and restore it in turn. The local Library stays unchanged.
+To recover one change, select a row for a block or connection. For a changed item, use **Restore from** to choose the entire item or one changed setting. Choose **Review selection**, inspect the resulting drawing and choose **Confirm restore**. Only the selected drawing changes. A restored setting carries its historical evidence. Connection interaction and call mode stay together. Use **Back to changes** to reconsider without saving.
+
+Restore an endpoint or parent group before restoring its connection or child. Remove dependent connections first when removing a block. Sruja stops a selection that would remove other work, such as a flow reference or comment. Each confirmed selection creates one revision.
+
+With no row selected, choose **Restore as new revision** and **Confirm restore** to restore both drawings. This starts a fresh set of unspecified implementation statuses and keeps earlier reports. The replaced drawings become the newest recovery point. To undo a restore, preview that point and restore it in turn. The local Library stays unchanged.
 
 A restore uses the same device queue as diagram edits. Finish pending edits first. Offline, wait for the device save message. A competing drawing change pauses sync for review. If the plan cannot retain the replaced drawings within its size limit, download the earlier pair instead.
 

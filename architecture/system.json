@@ -796,7 +796,7 @@
             "type": "adapter",
             "name": "Local copies",
             "props": {},
-            "notes": "Keeps saved diagrams and local plan history in this browser. Pending account progress uses browser storage scoped to the service and signed-in user. It includes change labels, statuses and revision references. Opting in stores both account diagrams and plan history in IndexedDB on this device. The account canvas automatically queues edits to both diagrams and history in IndexedDB after a pause, separate from the local Library. The compact editor queues changes on explicit save. Offline copies and queued changes can include earlier drawing pairs. A confirmed restore queues a new revision with unspecified statuses. Signing out hides these copies but retains them.",
+            "notes": "Keeps saved diagrams and local plan history in this browser. Pending account progress uses browser storage scoped to the service and signed-in user. It includes change labels, statuses and revision references. Opting in stores both account diagrams and plan history in IndexedDB on this device. The account canvas automatically queues edits to both diagrams and history in IndexedDB after a pause, separate from the local Library. The compact editor queues changes on explicit save. Offline copies and queued changes can include earlier drawing pairs. A confirmed restore queues both drawings or a selection on one drawing as a new revision with unspecified statuses. The queue preserves the replaced drawing pair. Signing out hides these copies but retains them.",
             "evidence": {
               "": {
                 "origin": "inferred",
@@ -831,7 +831,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "src/state/diagramShare.ts:247, src/state/diagramShare.ts:252, src/panels/AccountPlans.tsx, src/io/progressSync.ts, src/model/mergePlanProgress.ts, src/io/resumeProgress.ts, src/offline/background.ts, src/io/designSync.ts, src/io/saveDesign.ts, src/io/planBundle.ts, src/panels/PlanHistory.tsx",
+                "tool": "src/state/diagramShare.ts:247, src/state/diagramShare.ts:252, src/panels/AccountPlans.tsx, src/io/progressSync.ts, src/model/mergePlanProgress.ts, src/io/resumeProgress.ts, src/offline/background.ts, src/io/designSync.ts, src/io/saveDesign.ts, src/io/planBundle.ts, src/panels/PlanHistory.tsx, src/io/selectiveRestore.ts",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
