@@ -35,7 +35,8 @@ try {
   assert.ok(!files.keys.includes('sruja-shell:' + root + '::old'))
   assert.ok(files.urls.includes(root + 'index.html'))
   assert.ok(files.urls.some(url => url.endsWith('.js')))
-  assert.ok(files.urls.every(url => url === root + 'index.html' ||
+  assert.ok(files.urls.includes(root + 'favicon.svg'))
+  assert.ok(files.urls.every(url => url === root + 'index.html' || url === root + 'favicon.svg' ||
     (url.startsWith(root + 'assets/') && !url.includes('/player/') && !url.includes('?'))))
 
   await context.setOffline(true)

@@ -165,6 +165,7 @@ try {
   await context.setOffline(true)
   online = false
   const back = await compare(observer)
+  await observer.locator('.topbar__logo').first().evaluate(img => img.decode())
   await back.locator('.account-plan').first().click()
   await back.getByText('Plan history (2)').waitFor()
   assert.equal(await back.locator('[name=change-status]').first().inputValue(), 'Built')

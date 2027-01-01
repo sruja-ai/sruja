@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
@@ -77,7 +78,7 @@ const player: Plugin = {
 }
 
 // Isolate the service worker and its account-sync dependencies from editor startup.
-// Only generated editor assets are listed. The player, public directory and APIs stay out.
+// Only generated editor assets and the toolbar icon are listed. The player and APIs stay out.
 const offlineShell: Plugin = {
   name: 'sruja-offline-shell',
   apply: 'build',
@@ -90,6 +91,8 @@ const offlineShell: Plugin = {
       return [path, 'sha256-' + digest]
     })
     if (!files.some(([path]) => path === 'index.html')) this.error('Missing editor HTML in offline manifest.')
+    const icon = await readFile('public/favicon.svg')
+    files.push(['favicon.svg', 'sha256-' + createHash('sha256').update(icon).digest('base64')])
     const manifest = JSON.stringify(files)
     await build({
       configFile: false, base: './', publicDir: false,
