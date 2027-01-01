@@ -43,7 +43,7 @@
             "type": "service",
             "name": "Share service",
             "props": {},
-            "notes": "Handles sign-in and sharing. It can read team versions and account plans. The signed-in owner can opt to sync two drawings and their implementation history. For an encrypted copy, the key stays in the link.",
+            "notes": "Handles sign-in and sharing. Firebase Hosting forwards the Slack callback, signed Slack events, MCP client requests and OAuth discovery from sruja.ai. Editor consent and team data use the service directly. It can read team versions and account plans. The signed-in owner can opt to sync two drawings and their implementation history. For an encrypted copy, the key stays in the link.",
             "opens": "sharing",
             "evidence": {
               "": {

@@ -6,6 +6,18 @@ const { test } = process.env.VITEST ? await import('vitest') : await import('nod
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 
+test('the public site forwards only Slack callbacks, signed events and MCP client routes', () => {
+  const { hosting } = JSON.parse(read('firebase.json'))
+  const home = hosting.find(site => site.site === 'sruja-home')
+  const paths = [
+    '/slack/callback', '/slack/events', '/mcp', '/mcp/authorize', '/mcp/register', '/mcp/token',
+    '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp',
+    '/.well-known/oauth-authorization-server',
+  ]
+  assert.deepEqual(home.rewrites, paths.map(source => ({ source, run: { serviceId: 'sruja-share', region: 'asia-south1' } })))
+  assert.equal(hosting.find(site => site.site === 'sruja-app').rewrites, undefined)
+})
+
 test('the security policy of the app allows the inline script of index.html, and no other', () => {
   const app = JSON.parse(read('firebase.json')).hosting.find((site) => site.site === 'sruja-app')
   const policy = app.headers.flatMap((rule) => rule.headers).find((header) => header.key === 'Content-Security-Policy').value

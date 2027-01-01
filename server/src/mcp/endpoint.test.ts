@@ -79,7 +79,9 @@ describe('one diagram per browser grant', () => {
     request.delete('resource')
     const authorize = (p: URLSearchParams) => w.call('/mcp/authorize?' + p)
     expect((await authorize(request)).status).toBe(400)
-    const origin = 'https://mcp.sruja.ai'
+    w.env.MCP!.issuer = 'https://mcp.sruja.ai'
+    expect((await authorize(request)).status).toBe(400)
+    const origin = 'https://sruja.ai'
     w.env.MCP!.issuer = origin
     for (const uri of [client, 'https://chatgpt.com/connector_platform_oauth_redirect']) {
       const other = new URLSearchParams((await w.begin(uri)).params)
@@ -108,6 +110,8 @@ describe('one diagram per browser grant', () => {
     }
     const { access_token } = (await token(exchange)).body
     expect((await w.read(access_token, 'tools/list')).body.result.tools).toMatchObject([{ name: 'read_diagram' }])
+    w.env.MCP!.issuer = 'https://mcp.sruja.ai'
+    expect((await w.read(access_token, 'tools/list')).status).toBe(401)
     w.env.MCP!.issuer = issuer
     expect((await w.read(access_token, 'tools/list')).status).toBe(401)
   })
