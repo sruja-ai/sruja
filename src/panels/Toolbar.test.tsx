@@ -79,10 +79,11 @@ describe('the top bar', () => {
     expect(bar).toEqual(['Hide diagrams', 'Sruja — Library', 'Undo', 'Redo', 'Review panel', 'Drawing chat', 'More'])
   })
 
-  it('names the two sides of the drawing and the overview, and marks the one on show', () => {
+  it('shows four ordered activities with one active and a separate overview switch', () => {
     const html = renderToStaticMarkup(<Toolbar />)
     const navigation = html.match(/class="lens-switch"[^>]*>(.*?)<\/div>/)?.[1] ?? ''
-    expect(navigation.replace(/<[^>]+>/g, '')).toMatch(/^DiagramReview( \d+)?FlowsChanges$/)
+    const activities = Array.from(navigation.matchAll(/<button\b[^>]*>([^<]*)/g), match => match[1])
+    expect(activities).toEqual(['Diagram', 'Review', 'Flows', 'Changes'])
     expect(navigation.match(/aria-pressed="true"/g)).toHaveLength(1)
     expect(html).toContain('id="topbar-overview"')
     expect(html).not.toContain('id="topbar-diagram"')
