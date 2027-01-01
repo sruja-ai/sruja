@@ -2,7 +2,7 @@ import { Frame, Maximize, Minus, Plus } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { wrapText } from '../model/text.ts'
 import { type ContextLayoutEdge, contextLayoutOf, contextLayoutVerticalOf, fitOf } from './overviewLayout.ts'
-import { badgeAt, bundleIdOfJoin, bundlesOf, NARROW_SHEET, ownEcho, settleZoom, stepZoom, type JoinBundle } from './overviewContextDrawing.ts'
+import { badgeAt, bundleIdOfJoin, bundlesOf, NARROW_SHEET, ownEcho, settleZoom, sheetRoomOf, stepZoom, type JoinBundle } from './overviewContextDrawing.ts'
 import type { OverviewTarget, SystemContext } from './systemOverview.ts'
 import { IconButton } from './IconButton.tsx'
 import { renderedTextWidth } from './renderedTextWidth.ts'
@@ -79,16 +79,31 @@ export function OverviewContextMap({ context, systemName, onOpen }: { context: S
   const outside = context.participants.filter((one) => one.role === 'external').length
   const said = `${context.participants.length} around ${systemName}: ${people} people or apps, ${outside} outside, with the drawn joins between them. Choose one to see its connections.`
 
+  const measureRoom = useCallback((seen: HTMLDivElement) => {
+    const rect = seen.getBoundingClientRect()
+    const style = getComputedStyle(seen)
+    return sheetRoomOf({
+      width: rect.width,
+      height: rect.height,
+      borderX: (parseFloat(style.borderLeftWidth) || 0) + (parseFloat(style.borderRightWidth) || 0),
+      borderY: (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.borderBottomWidth) || 0),
+      padX: (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0),
+      padY: (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0),
+      maxHeight: parseFloat(style.maxHeight),
+      borderBox: style.boxSizing === 'border-box',
+    })
+  }, [])
+
   useEffect(() => {
     const seen = sheet.current
     if (!seen || typeof ResizeObserver !== 'function') return
-    const watch = new ResizeObserver((entries) => {
-      const rect = entries[0]?.contentRect
-      setRoom({ width: rect?.width ?? 0, height: rect?.height ?? 0 })
+    const watch = new ResizeObserver(() => {
+      const next = measureRoom(seen)
+      setRoom((prev) => (prev.width === next.width && prev.height === next.height ? prev : next))
     })
     watch.observe(seen)
     return () => watch.disconnect()
-  }, [])
+  }, [measureRoom])
 
   // A new topology takes the fit of the whole drawing — its own size on a narrow sheet, so the
   // words stay readable and the lines reliable to tap, with Fit there for who wants it all at once.
@@ -304,7 +319,14 @@ export function OverviewContextMap({ context, systemName, onOpen }: { context: S
         <IconButton label="Zoom into the context" onClick={() => step(ZOOM_STEP)}>
           <Plus size={16} />
         </IconButton>
-        <IconButton label="Fit the context to its sheet" onClick={() => setZoom(fitOf(room, layout))}>
+        <IconButton
+          label="Fit the context to its sheet"
+          onClick={() => {
+            const current = sheet.current ? measureRoom(sheet.current) : room
+            setRoom((prev) => (prev.width === current.width && prev.height === current.height ? prev : current))
+            setZoom(fitOf(current, layout))
+          }}
+        >
           <Maximize size={16} />
         </IconButton>
         <IconButton label="Actual size of the context" onClick={() => setZoom(1)}>
