@@ -25,6 +25,7 @@ import { derivedPathsOf, overviewWordsOf, recordsJourneysOf, recordedJourneysOf 
 import type { OverviewWords } from './overviewJourneys.ts'
 import { blockRowsOf, overviewDataOf, systemContextOf } from './systemOverview.ts'
 import type { OverviewBlockRow, OverviewDiagramRow, OverviewSystem, OverviewTarget, SystemContext } from './systemOverview.ts'
+import './overview.css'
 
 const DependantSystems = import.meta.env.VITE_DEPENDANTS === '1' ? lazyPart(() => import('./DependantSystems.tsx').then((part) => ({ default: part.DependantSystems }))) : null
 
