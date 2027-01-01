@@ -238,7 +238,7 @@ function Results({ portfolio }: { portfolio: Portfolio }) {
             </optgroup>)}
           </select>
         </label>
-        <label className="field">Applied policy
+        {(portfolio.inventory.length > 0 || policy) && <label className="field">Applied policy
           <select name="portfolio-policy" className="text-input" value={policy} onChange={event => setPolicy(event.target.value)}>
             <option value="">Any policy or none</option>
             {portfolio.inventory.map(p => {
@@ -246,7 +246,7 @@ function Results({ portfolio }: { portfolio: Portfolio }) {
               return <option value={key} key={key}>{appliedPolicyOptionLabel(p, drawings.length)}</option>
             })}
           </select>
-        </label>
+        </label>}
       </div>
       {issue && FOLLOW_UP_NOTES[issue] && <p className="share__note">{FOLLOW_UP_NOTES[issue]}</p>}
       {policy && (

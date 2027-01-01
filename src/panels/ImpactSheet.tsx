@@ -36,7 +36,7 @@ export function ImpactSheet() {
   return (
     <Dialog title="Change impact" onClose={close} wide>
       <p className="impact__lead">
-        What could be affected if <strong>{name}</strong> changes or stops working, and what it leans on. This is read from the diagram: it shows how trouble could travel, not that it will.
+        See what depends on <strong>{name}</strong> and what it leans on. The diagram shows possible effects of a change or outage.
       </p>
       {journeys.length > 0 && (
         <section className="impact__group" aria-label="Journeys that use it">
@@ -44,12 +44,14 @@ export function ImpactSheet() {
           <ul className="impact__paths">
             {journeys.map((journey) => (
               <li key={journey.flowId} className="impact__path">
-                <strong>{journey.name}</strong>
-                {journey.steps.map((step) => (
-                  <span key={step.number} className="impact__reach">
-                    Step {step.number}: {step.caption}
-                  </span>
-                ))}
+                <details className="dialog__details">
+                  <summary>{journey.name} · {journey.steps.length} {journey.steps.length === 1 ? 'step' : 'steps'}</summary>
+                  {journey.steps.map((step) => (
+                    <span key={step.number} className="impact__reach">
+                      Step {step.number}: {step.caption}
+                    </span>
+                  ))}
+                </details>
               </li>
             ))}
           </ul>

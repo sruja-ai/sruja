@@ -32,8 +32,8 @@ export function OpenQuestions({ targetId }: { targetId: string }) {
   }
 
   return (
-    <section className="questions" aria-label="Open questions">
-      <h3 className="questions__title">Open questions</h3>
+    <details key={targetId} className="questions" open={asked.some((finding) => finding.severity === 'high')}>
+      <summary className="questions__title">Open questions ({asked.length})</summary>
       <ul className="questions__list">
         {asked.map((finding) => (
           <li key={findingKey(finding)} className={`questions__item is-${finding.severity}`}>
@@ -57,6 +57,6 @@ export function OpenQuestions({ targetId }: { targetId: string }) {
       <button type="button" className="link-button questions__more" onClick={() => useUi.getState().showReview()}>
         Answer them in the review
       </button>
-    </section>
+    </details>
   )
 }

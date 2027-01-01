@@ -177,7 +177,7 @@ export function Findings() {
   return (
     <div className="review" onClickCapture={rememberFocus}>
       <header className="review__header">
-        <h2 className="panel-title">Questions to consider</h2>
+        <h2 className="visually-hidden">Questions to consider</h2>
         {/* The review looks at the diagram on screen, or at every diagram of the system it belongs to. The choice
             is kept while a question of the system is followed from one diagram to another. */}
         {showsScope && (

@@ -165,9 +165,9 @@ export function moreItems(view: MoreView, t: Translate): MoreSection[] {
       items: [
         { label: 'Describe a system', action: 'describe', hint: 'From an outline or Mermaid flowchart' },
         // Tidying lays out the drawing, which is not on show under the overview.
-        ...(view.overviewOpen ? [] : [{ label: 'Tidy diagram', action: 'tidy' as const, hint: 'Lay it out left to right, along its connections' }]),
-        { label: 'Compare designs', action: 'compare', hint: 'What a change settles, keeps and adds' },
-        { label: 'Version history', action: 'timeline', hint: 'Save, compare and restore versions' },
+        ...(view.overviewOpen ? [] : [{ label: 'Tidy diagram', action: 'tidy' as const }]),
+        { label: 'Compare designs', action: 'compare' },
+        { label: 'Version history', action: 'timeline' },
         ...(view.discussion ? [{ label: 'Team discussion', action: 'discussion' as const, hint: 'What the readers of its team link ask and answer' }] : []),
         ...(view.versionReview ? [{ label: 'Version review', action: 'version-review' as const, hint: 'Which version of its team link is approved, and by whom' }] : []),
       ],

@@ -110,9 +110,18 @@
   letter-spacing: -0.01em;
 }
 
+.dialog__details > summary {
+  cursor: pointer;
+  padding-block: var(--space-8);
+  min-height: var(--control-l);
+  font-size: var(--text-m);
+  font-weight: var(--weight-medium);
+  color: var(--accent-strong);
+}
+
 .dialog__text {
   margin: 0;
-  font-size: var(--text-xl);
+  font-size: var(--text-l);
   line-height: var(--leading-body);
   color: var(--ink-700);
 }

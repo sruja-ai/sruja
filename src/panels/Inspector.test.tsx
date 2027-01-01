@@ -456,6 +456,13 @@ describe('the questions a selected thing is asked', () => {
     useUi.setState({ panelOpen: true, tab: 'properties', selected: { nodes: ['svc1'], edges: [] }, toasts: [] })
   })
 
+  it('expands high severity questions and keeps other questions available by count', () => {
+    useDiagram.setState({ findings: [asked('svc1', { severity: 'info' })] })
+    expect(renderToStaticMarkup(<Inspector />)).toContain('<details class="questions"><summary class="questions__title">Open questions (1)')
+    useDiagram.setState({ findings: [asked('svc1')] })
+    expect(renderToStaticMarkup(<Inspector />)).toContain('<details class="questions" open="">')
+  })
+
   it('opens a block\u2019s properties with its open questions, before the settings', () => {
     useDiagram.setState({ findings: [asked('svc1'), asked('db1', { ruleId: 'no-replica', question: 'What happens if the primary goes down?' })] })
 

@@ -120,11 +120,7 @@ export function SystemOverview({ tour }: { tour?: ReactNode } = {}) {
         <header className="ovpage__head">
           <div className="ovpage__head-main">
             <h2 className="ovpage__name">{system.name}</h2>
-            {words.purpose !== null ? (
-              <p className="ovpage__purpose">{words.purpose}</p>
-            ) : (
-              <p className="ovpage__purpose ovpage__purpose--unknown">What this system is for is not written down yet.</p>
-            )}
+            {words.purpose !== null && <p className="ovpage__purpose">{words.purpose}</p>}
             {/* Offered in view-only mode too, which a phone starts in: that mode guards the drawing, and these words have a sheet of their own. */}
             <button type="button" className="ovpage__improve" onClick={() => setWriting(true)}>
               <Pencil size={14} aria-hidden="true" />

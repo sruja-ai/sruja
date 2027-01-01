@@ -96,9 +96,12 @@ function SequenceForm() {
           <figure className="sequence__picture">
             <img src={picture ?? ''} alt={`The scenario "${flow.name}" drawn as lifelines`} />
           </figure>
-          <pre className="export__code" tabIndex={0} aria-label="The Mermaid text of the sequence">
-            {mermaid}
-          </pre>
+          <details className="dialog__details" open={copying === 'refused'}>
+            <summary>Mermaid source</summary>
+            <pre className="export__code" tabIndex={0} aria-label="The Mermaid text of the sequence">
+              {mermaid}
+            </pre>
+          </details>
           <div className="dialog__actions">
             <button type="button" className="button" onClick={() => void copy()}>
               {copying === 'copied' ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}

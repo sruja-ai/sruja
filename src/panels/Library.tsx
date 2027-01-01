@@ -188,10 +188,10 @@ function LibrarySheet() {
             <SampleList close={close} />
 
             {!teamLinksOn && (
-              <section className="library__section">
-                <h3 className="help__heading">Workspace</h3>
+              <details className="library__section dialog__details">
+                <summary>Workspace availability</summary>
                 <p className="share__note">Team links are not set up on this site, so there is no Workspace directory.</p>
-              </section>
+              </details>
             )}
           </div>
         </div>

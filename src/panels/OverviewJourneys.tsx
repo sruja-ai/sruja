@@ -63,7 +63,12 @@ export function OverviewJourneys({
   const summaries = journeySummariesOf(members, words)
   const recorded = summaries.length > 0
 
-  if (recorded) return <JourneyList summaries={summaries} neutral={!words.chosen} />
+  if (recorded) return (
+    <>
+      {!words.chosen && <p className="overview__note">Journeys in drawing order</p>}
+      <JourneyList summaries={summaries} />
+    </>
+  )
   if (derived.length > 0) {
     return (
       <>
@@ -76,7 +81,7 @@ export function OverviewJourneys({
 }
 
 /** The recorded scenarios, with separate controls for playback and editing. */
-function JourneyList({ summaries, neutral }: { summaries: readonly JourneySummary[]; neutral: boolean }) {
+function JourneyList({ summaries }: { summaries: readonly JourneySummary[] }) {
   return (
     <ul className="overview__journeys">
       {summaries.map((journey) => {
@@ -112,7 +117,6 @@ function JourneyList({ summaries, neutral }: { summaries: readonly JourneySummar
             <button type="button" className="overview__choose" aria-label={`Edit ${journey.name}`} onClick={() => void followJourney(journey)}>
               Edit
             </button>
-            {neutral && <span className="overview__journey-order">in drawing order</span>}
           </li>
         )
       })}

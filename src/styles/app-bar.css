@@ -558,19 +558,24 @@
   height: var(--control-l);
   padding: 0 var(--space-14);
   border-radius: var(--radius-s);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line);
   background: var(--panel);
   font-size: var(--text-l);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-medium);
   color: var(--ink-900);
-  box-shadow: var(--shadow-s);
   transition:
     background-color var(--dur-fast) var(--ease),
     border-color var(--dur-fast) var(--ease);
 }
 
 .button:hover {
+  border-color: var(--line-strong);
   background: var(--panel-quiet);
+}
+
+.button--primary,
+.button--danger {
+  font-weight: var(--weight-semibold);
 }
 
 .button--primary {

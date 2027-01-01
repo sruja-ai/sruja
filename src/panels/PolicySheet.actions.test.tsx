@@ -87,7 +87,7 @@ it('keeps a file decision through URL retries and moves only superseded outcomes
   for (const outcome of ['Could not import policy.', 'Import complete.', 'Could not import policy.']) {
     panel.click('Fetch')
     await vi.waitFor(() => expect(panel.draw()).toContain(outcome))
-    const [current = ''] = panel.draw().split('<details')
+    const [current = ''] = panel.draw().split('<details class="policy__said">')
     expect(current).toContain('File: team.json')
     expect(current.includes('HTTP 503')).toBe(outcome !== 'Import complete.')
     expect(panel.draw()).toContain('Deferred until migration')

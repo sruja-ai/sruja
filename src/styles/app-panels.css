@@ -1324,7 +1324,7 @@ button.topbar__line:focus-visible {
 /* Starting and opening stand at the head, above every list, so they are found without scrolling. */
 .library__head {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: stretch;
   gap: var(--space-8);
   padding-bottom: var(--space-12);
@@ -1363,7 +1363,25 @@ button.topbar__line:focus-visible {
   }
 }
 
+.library__head > .library__opens {
+  flex: 2 1 340px;
+}
+
+.library__main > .library__opens > .button {
+  background: transparent;
+  color: var(--accent-strong);
+  border: 0;
+  justify-content: center;
+  height: auto;
+  padding: var(--space-6);
+}
+
+.library__main > .library__opens > .button:hover {
+  background: var(--accent-soft);
+}
+
 .library__new {
+  flex: 1 1 180px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1439,6 +1457,15 @@ button.topbar__line:focus-visible {
 @media (width < 600px) {
   .library__opens {
     flex-direction: column;
+  }
+
+  .library__main > .library__opens {
+    flex-direction: row;
+  }
+
+  .library__main > .library__opens > .library__action {
+    flex: 1 1 120px;
+    width: auto;
   }
 
   .library__opens > .library__action {

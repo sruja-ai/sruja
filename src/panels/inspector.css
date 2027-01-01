@@ -513,6 +513,12 @@ select.text-input {
   justify-self: start;
 }
 
+.policy__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
 .policy__confirmation {
   min-height: var(--space-44);
   flex-shrink: 0;
@@ -546,9 +552,8 @@ select.text-input {
 }
 
 .policy__pick {
-  padding: var(--space-8);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-m);
+  padding-block: var(--space-8);
+  border-top: 1px solid var(--line);
 }
 
 .policy__row {
@@ -1513,6 +1518,7 @@ select.text-input {
 }
 
 /* Tooltips in the list open to the left of their button, so they stay inside the panel. */
+.form__header .icon-button::after,
 .layers .icon-button::after {
   left: auto;
   right: 0;
@@ -1533,12 +1539,12 @@ select.text-input {
 }
 
 .questions__title {
-  margin: 0 0 var(--space-4);
-  font-size: var(--text-s);
-  font-weight: var(--weight-bold);
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  color: var(--ink-500);
+  cursor: pointer;
+  padding-block: var(--space-8);
+  min-height: var(--control-l);
+  font-size: var(--text-m);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-700);
 }
 
 .questions__list {
@@ -1772,6 +1778,10 @@ select.text-input {
   overflow-wrap: anywhere;
 }
 .impact__kind,
+.impact__path .impact__reach {
+  display: block;
+}
+
 .impact__reach,
 .impact__teams {
   color: var(--ink-500);
