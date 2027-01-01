@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { jsxDEV } from 'react/jsx-dev-runtime'
 // The mock of react is built on the panel's slots, so this import stands before the panel's own.
 import { panelReactHooks, panelTest } from '../testing/panelTest.ts'
-import { exportScenarioSvg } from '../io/exportFile.ts'
+import { exportScenarioSvg } from '../io/exportScenario.ts'
 import type { Flow, Step } from '../model/types.ts'
 import { core } from '../packs/core/manifest.ts'
 import { scenarioModel } from '../testing/scenarioFixture.ts'
@@ -11,8 +11,7 @@ import { ExportScenarioControls } from './ExportScenarioControls.tsx'
 import type { ExportScenarioControlsProps } from './ExportScenarioControls.tsx'
 
 // The file goes to the browser's downloads, which nothing here has. What is asked of the download is what is followed.
-vi.mock('../io/exportFile.ts', async (original) => ({
-  ...(await original<typeof import('../io/exportFile.ts')>()),
+vi.mock('../io/exportScenario.ts', () => ({
   exportScenarioSvg: vi.fn(),
 }))
 

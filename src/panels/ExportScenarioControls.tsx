@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { coloursOf, exportScenarioSvg } from '../io/exportFile.ts'
+import { coloursOf } from '../io/exportFile.ts'
+import { exportScenarioSvg } from '../io/exportScenario.ts'
 import type { Flow, Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import type { ScenarioLook } from '../io/scenarioSvg.ts'
