@@ -3,6 +3,7 @@ import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { sharingOn } from '../io/shareRequest.ts'
 import { listPlans, openPlan, removePlan, syncPlan, updatePlan, type AccountPlan, type PlanInfo } from '../io/accountPlans.ts'
 import type { PlanBundle } from '../io/planBundle.ts'
+import { OfflineEdits } from './OfflineEdits.tsx'
 import { ProgressSync } from '../io/progressSync.ts'
 import { packsOfModel } from '../packs/appRegistry.ts'
 import { signedInAs, useAccount } from '../state/account.ts'
@@ -54,8 +55,8 @@ function Connected({ children, guardRef }: Props) {
       update({ busy: false })
     }
   }
-  function show(plan: AccountPlan) {
-    update({ active: new ProgressSync(uid, plan), plans: undefined })
+  async function show(plan: AccountPlan) {
+    update({ active: await ProgressSync.restore(uid, plan), plans: undefined })
   }
   const progress = useSyncExternalStore(active?.subscribe ?? noSubscribe, active?.read ?? noPlan)
   const bundle = progress?.plan.bundle
@@ -64,6 +65,7 @@ function Connected({ children, guardRef }: Props) {
     const stop = active.start()
     guardRef.current = () => {
       const current = active.read()
+      if (current.durable) return true
       if (current.saving) return false
       return !current.draft || window.confirm('Discard unsynced account edits and leave this comparison?')
     }
@@ -104,6 +106,7 @@ function Connected({ children, guardRef }: Props) {
         </>}
         {busy && <span role="status">Connecting…</span>}
       </div>
+      {!active && <OfflineEdits key={uid} uid={uid} busy={busy} open={id => void run(async () => show(await openPlan(uid, id)))} />}
       {error && <p role="alert">{error}</p>}
       {unreadable && <div className="target-tools">
         {confirming ? <>
@@ -125,7 +128,7 @@ function Connected({ children, guardRef }: Props) {
       <div className="target-picker">
         <strong>Current · {bundle.current.name}</strong>
         <strong>Target · {bundle.target.name}</strong>
-        <p>Progress syncs automatically while open. Local diagrams stay separate.</p>
+        <p>Progress syncs automatically. Pending edits stay in this browser until synced.</p>
       </div>
       <ComparisonResult key={progress.plan.info.id} mine={bundle.current.model} other={bundle.target.model}
         packs={packsOfModel(bundle.current.model)} otherName={bundle.target.name} withDrawing

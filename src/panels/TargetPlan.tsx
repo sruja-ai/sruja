@@ -92,6 +92,11 @@ export function TargetPlan({ pair, onSaved, current, target, currentName, target
       ...row.settings.map(setting),
       (visible || cloud) && status.get(row.key) ? `Implementation · ${status.get(row.key)}` : '',
     ].filter(Boolean).join(' · '))
+    if (live?.earlier) {
+      const earlier = live.earlier.map(item => item.item + ' · ' + (item.status || 'Unspecified'))
+      setNotice(await copyText(earlier.join('\n')) ? 'Earlier edits copied.' : 'Could not copy edits.')
+      return
+    }
     const text = [`Current · ${currentName}`, `Target · ${targetName}`, evidence, 'Design comparison. Verify deployment separately.', ...lines].join('\n')
     setNotice(await copyText(text) ? 'Plan copied.' : 'Could not copy the plan.')
   }
@@ -135,7 +140,8 @@ export function TargetPlan({ pair, onSaved, current, target, currentName, target
         }, selected)}>{selected ? 'Update account plan' : 'Create account plan'}</button>
       </details>}
       {engine && live?.pending && <ResolveProgress key={live.pending.remote.info.version} sync={engine} />}
-      {error && <p role="alert">{error}</p>}
+      {live?.storageError && <p role="alert">Could not update offline storage. Check for changes in another tab and copy your edits before leaving.</p>}
+      {error && !live?.storageError && <p role="alert">{error}</p>}
       {engine && error && !live?.removed && !changed && <button className="button" type="button" onClick={() => void engine.refresh()}>Retry sync</button>}
       {notice && <span role="status">{notice}</span>}
       {history.length > 0 && <PlanHistory key={cloud ? latest?.id : undefined} account={!!cloud} history={history} busy={busy || (!!cloud && changed) || !!live?.removed} clear={() => void save(true)} />}
@@ -157,7 +163,7 @@ export function TargetPlan({ pair, onSaved, current, target, currentName, target
                 {row.settings.map((change, i) => <div key={i}>{setting(change)}</div>)}
               </div>
               {visible && <select name="change-status" className="text-input" aria-label={`Implementation status for ${actions[row.change]} ${row.label}`}
-                disabled={busy || !!live?.pending || !!(live?.draft && error) || live?.removed || (!!pair && !ready && !error)} value={status.get(row.key) ?? ''} onChange={event => {
+                disabled={busy || !!live?.pending || !!(live?.draft && error && !live.offline) || live?.removed || (!!pair && !ready && !error)} value={status.get(row.key) ?? ''} onChange={event => {
                   if (engine) engine.edit(row.key, event.target.value)
                   else setDraft({ before, after, values: new Map(status).set(row.key, event.target.value) })
                   setNotice('')

@@ -1,3 +1,5 @@
+import { readProgress, type OfflineProgress } from './offlineProgress.ts'
+import { openProgress, progressScope, ProgressJournal, queueKey } from './progressJournal.ts'
 import type { ImplementationItem } from '../model/implementationProgress.ts'
 import { mergePlanProgress } from '../model/mergePlanProgress.ts'
 import { listPlans, openPlan, syncPlan, InvalidAccountPlan, MissingAccountPlan, StaleAccountPlan, type AccountPlan } from './accountPlans.ts'
@@ -12,6 +14,10 @@ type ProgressView = {
   error?: string
   removed?: boolean
   invalid?: boolean
+  durable?: boolean
+  storageError?: boolean
+  earlier?: ImplementationItem[]
+  offline?: boolean
 }
 
 /** One session per open account plan. A local Library comparison never starts this controller. */
@@ -24,10 +30,63 @@ export class ProgressSync {
   // A lost response may hide a committed save. Never supersede later edits by replaying it.
   private attempted?: string
   private closed = false
+  private journal?: ProgressJournal
+  private checkpoint?: Promise<boolean>
 
   constructor(uid: string, plan: AccountPlan) {
     this.uid = uid
     this.view = { plan }
+  }
+
+  /** Only an authenticated read may supply the drawings. Stored labels never replace server labels. */
+  static async restore(uid: string, plan: AccountPlan, queued?: OfflineProgress) {
+    const sync = new ProgressSync(uid, plan)
+    const scope = progressScope(uid)
+    const id = plan.info.id
+    const record = queued ?? await readProgress(scope, id)
+    sync.journal = new ProgressJournal(scope, id, record)
+    if (!record) return sync
+    const history = plan.bundle.history
+    if (record.attempted && history.some(row => row.id === record.attempted)) {
+      await sync.finish(plan)
+      return sync
+    }
+    const original = history.find(row => row.id === record.base.id)
+    const merged = original && original.current === record.base.current && original.target === record.base.target
+      ? mergePlanProgress(original, record.items, history[0]!) : undefined
+    if (!merged || merged.kind === 'revision') {
+      sync.view = { plan, earlier: record.items, durable: true, pending: { remote: plan, merge: null } }
+      return sync
+    }
+    if (merged.conflicts.length) {
+      sync.view = { plan, draft: merged.items, durable: true, pending: { remote: plan, merge: merged } }
+      return sync
+    }
+    sync.view = { plan, draft: merged.items, durable: true }
+    if (record.version === plan.info.version) sync.attempted = record.attempted
+    return sync
+  }
+
+  private keep(plan: AccountPlan, items: ImplementationItem[]) {
+    if (!this.journal) return
+    this.attempted ??= crypto.randomUUID()
+    const checkpoint = this.journal.keep(plan, items, this.attempted)
+    this.checkpoint = checkpoint
+    void checkpoint.then(ok => {
+      if (this.checkpoint === checkpoint && this.view.draft === items) {
+        this.set({ ...this.view, durable: ok, storageError: !ok })
+      }
+    })
+  }
+
+  private async finish(plan: AccountPlan) {
+    this.attempted = undefined
+    this.checkpoint = undefined
+    if (this.journal && !await this.journal.clear()) {
+      this.set({ plan, storageError: true })
+      return
+    }
+    this.set({ plan })
   }
 
   read = () => this.view
@@ -43,11 +102,14 @@ export class ProgressSync {
 
   start = () => {
     this.closed = false
+    const key = queueKey(progressScope(this.uid), this.view.plan.info.id)
+    openProgress.add(key)
+    if (this.view.draft && !this.view.pending) this.timer = setTimeout(() => void this.save(), 1000)
     const refresh = () => {
       if (!document.hidden) void this.refresh()
     }
     const preventLoss = (event: BeforeUnloadEvent) => {
-      if (this.view.draft) {
+      if (this.view.draft && !this.view.durable) {
         event.preventDefault()
         event.returnValue = true
       }
@@ -59,6 +121,7 @@ export class ProgressSync {
     window.addEventListener('beforeunload', preventLoss)
     return () => {
       this.closed = true
+      openProgress.delete(key)
       clearTimeout(this.timer)
       clearInterval(poll)
       window.removeEventListener('focus', refresh)
@@ -70,12 +133,19 @@ export class ProgressSync {
 
   edit = (key: string, status: string) => {
     const { plan, draft, saving, pending, removed } = this.view
-    if (saving || pending || removed || this.closed || (draft && this.view.error)) return
+    if (saving || pending || removed || this.closed || (draft && this.view.error && !this.view.offline)) return
     const base = plan.bundle.history[0]!.items
     const items = (draft ?? base).map(item => item.key === key ? { ...item, status } : item)
     clearTimeout(this.timer)
-    if (items.every((item, i) => item.status === base[i]!.status)) return this.set({ plan })
+    this.attempted = undefined
+    if (items.every((item, i) => item.status === base[i]!.status)) {
+      if (!this.journal) return this.set({ plan })
+      this.set({ plan, saving: true })
+      void this.finish(plan)
+      return
+    }
     this.set({ plan, draft: items })
+    this.keep(plan, items)
     this.timer = setTimeout(() => { void this.save() }, 1000)
   }
 
@@ -105,6 +175,7 @@ export class ProgressSync {
     const invalid = reason instanceof InvalidAccountPlan
     let error = 'Sync paused. Check your connection or sign-in and retry.'
     if (this.view.draft) error = 'Sync paused. Your edits stay in this tab. Editing resumes after sync. Retry or copy the plan before leaving.'
+    if (this.view.durable) error = 'Saved on this device. Sync will retry automatically when connected.'
     if (invalid) error = reason.message
     if (removed) error = 'This account plan is unavailable. Copy any edits before leaving.'
     this.set({ ...this.view, saving: false, removed, invalid, error })
@@ -114,7 +185,13 @@ export class ProgressSync {
     const { plan, draft, pending, saving, removed } = this.view
     if (!draft || saving || pending || removed || this.closed || this.view.invalid) return
     clearTimeout(this.timer)
-    this.set({ plan, draft, saving: true })
+    if (this.journal && navigator.onLine === false) {
+      if (this.checkpoint) await this.checkpoint
+      if (this.view.draft === draft) this.set({ ...this.view, offline: !this.view.error || this.view.offline, error: this.view.durable
+        ? 'Saved on this device. Sync will retry automatically when connected.' : 'Offline. Copy your edits before leaving.' })
+      return
+    }
+    this.set({ ...this.view, saving: true, offline: false, error: undefined })
     try {
       await this.write(plan, draft)
     } catch (reason) {
@@ -125,12 +202,12 @@ export class ProgressSync {
         if (this.closed) return
         if (this.attempted && remote.bundle.history.some(row => row.id === this.attempted)) {
           this.attempted = undefined
-          return this.set({ plan: remote })
+          return this.finish(remote)
         }
         this.attempted = undefined
         const merged = mergePlanProgress(plan.bundle.history[0]!, draft, remote.bundle.history[0]!)
         if (merged.kind === 'revision' || merged.conflicts.length) {
-          this.set({ plan, draft, pending: { remote, merge: merged.kind === 'revision' ? null : merged } })
+          this.set({ ...this.view, saving: false, pending: { remote, merge: merged.kind === 'revision' ? null : merged } })
           return
         }
         // One conditional retry. Another simultaneous writer leaves a draft for the next sync.
@@ -144,23 +221,32 @@ export class ProgressSync {
 
   private async write(plan: AccountPlan, items: ImplementationItem[]) {
     const latest = plan.bundle.history[0]!
-    if (items.every((item, i) => item.status === latest.items[i]?.status)) return this.set({ plan })
+    if (items.every((item, i) => item.status === latest.items[i]?.status)) return this.finish(plan)
+    if (this.journal) {
+      this.keep(plan, items)
+      if (!await this.checkpoint) throw new Error('Cannot checkpoint these edits.')
+      if (this.closed || this.journal.scope !== progressScope(this.uid)) return
+    }
     this.attempted ??= crypto.randomUUID()
     const entry = { ...latest, id: this.attempted, at: Date.now(), items }
     const bundle = { ...plan.bundle, history: [entry, ...plan.bundle.history] }
     const saved = await syncPlan(this.uid, bundle, plan.info)
-    this.attempted = undefined
-    this.set({ plan: saved })
+    await this.finish(saved)
   }
 
   resolve = (choices: Map<string, string>) => {
     const pending = this.view.pending
     if (!pending) return
     const { merge, remote } = pending
-    if (!merge) return this.set({ plan: remote })
+    if (!merge) {
+      this.set({ ...this.view, saving: true })
+      void this.finish(remote)
+      return
+    }
     if (merge.conflicts.some(c => !choices.has(c.key))) return
     const draft = merge.items.map(item => ({ ...item, status: choices.get(item.key) ?? item.status }))
     this.set({ plan: remote, draft })
+    this.keep(remote, draft)
     void this.save()
   }
 }
