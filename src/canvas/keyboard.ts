@@ -11,6 +11,7 @@ import { childOfBlock } from '../io/systems.ts'
 import { joinsLikeBlock } from '../model/groups.ts'
 import { useDiagram } from '../state/store.ts'
 import { copiedInTab, forgetCut, markCut } from '../state/copied.ts'
+import { editingLocked } from '../state/editingLock.ts'
 import { useUi } from '../state/ui.ts'
 import { focusMapFilter } from '../panels/mapFilter.ts'
 import { deferToFocusedItem, focusBlock, keepItemFocus } from './focusedItem.ts'
@@ -143,6 +144,7 @@ export function useShortcuts(): void {
     // The local editor remains mounted while the reader views the remote drawing.
     const liveSurfaceOpen = () => !!document.querySelector('.app__body > .live-view') || document.querySelector('.live-strip [role="dialog"][aria-modal="true"]') !== null
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.target instanceof Element && event.target.closest('dialog.assistant')) return
       if (liveSurfaceOpen() && !((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's')) return
       // While presenting no key changes the diagram: the keys belong to the presentation.
       if (useUi.getState().presenting) {
@@ -214,7 +216,7 @@ export function useShortcuts(): void {
       // A menu or a dialog that is open handles the keys itself.
       if (ui.contextMenu || ui.exporting || ui.removing || ui.deleting || ui.detail) return
       // While the diagram is only looked at, no key changes it. The keys that move the view and open a sheet go on.
-      if (ui.viewOnly && editsTheDiagram(event)) return
+      if (editingLocked(ui) && editsTheDiagram(event)) return
       if (deferToFocusedItem(event, ui)) return
       // What the key does from here is the table's to say: the first handler whose key it is takes it, the way the first
       // matching branch of the chain this table came from did, and a key none of them takes is left to the browser.
@@ -233,7 +235,7 @@ export function useShortcuts(): void {
       // Nothing is pasted while the overview is on show: there is no canvas on show to paste into.
       if (useUi.getState().overview) return
       // Nothing is pasted while the diagram is only looked at.
-      if (useUi.getState().viewOnly) return
+      if (editingLocked(useUi.getState())) return
       // Reading the clipboard can throw — a paste nested past any bound once did — and a throw must
       // not reach the canvas: a toast says why nothing arrived, and the browser keeps its own paste.
       let clipboard: Clipboard | null = null
@@ -334,9 +336,10 @@ function onPresentKey(event: KeyboardEvent): void {
 /** The keys held with Ctrl or Cmd. */
 function onCommandKey(event: KeyboardEvent, key: string, flow: ReactFlowInstance): void {
   if (key === 'z' || key === 'y') {
+    // An uncommitted name has its own text history. Blurring it could commit a title or undo the source block.
+    if (event.target instanceof Element && event.target.closest('#quick-add-name, #draft-system-name, #quick-add-search, #palette-search')) return
     event.preventDefault()
-    // Undo always means "the last change", never "the last letter I typed": the newer of the
-    // diagram's own history and a structural step answers (the change, undo).
+    // For a committed field the newer of the diagram and structural histories answers.
     finishEditing()
     if (key === 'y' || event.shiftKey) void stepForwardAny()
     else void stepBackAny()
@@ -364,19 +367,19 @@ function onCommandKey(event: KeyboardEvent, key: string, flow: ReactFlowInstance
 
   // While a sheet, a menu or a dialog is in front it has the keys: a chord pressed there changes nothing behind it.
   if (isTyping(event.target) || useUi.getState().renaming !== null || aSheetIsOpen()) return
-  const { selected, viewOnly } = useUi.getState()
+  const { selected } = useUi.getState(), locked = editingLocked(useUi.getState())
   if (key === 'enter') {
     event.preventDefault()
     present()
   } else if (key === 'c') copySelection()
   // While the diagram is only looked at, a chord may copy and choose, and may not cut, double or group.
-  else if (key === 'x' && !viewOnly) {
+  else if (key === 'x' && !locked) {
     cutSelection()
-  } else if (key === 'd' && !viewOnly) {
+  } else if (key === 'd' && !locked) {
     event.preventDefault()
     const result = useDiagram.getState().duplicate(selected.nodes)
     showPasted(flow, result.nodeIds, result.edgeIds)
-  } else if (key === 'g' && !viewOnly) {
+  } else if (key === 'g' && !locked) {
     event.preventDefault()
     if (event.shiftKey) requestUngroup(selected.nodes)
     else useDiagram.getState().group(selected.nodes)
@@ -411,9 +414,6 @@ export function cutSelection(): void {
   requestRemoval(nodes, edges, { cutting: true })
 }
 
-/** The moves of one held-down key are one step, closed a moment after the last repeat. */
-let nudging: { selection: string; timer?: ReturnType<typeof setTimeout> } | null = null
-
 function nudge(event: KeyboardEvent, direction: { dx: number; dy: number }): void {
   const diagram = useDiagram.getState()
   const selected = new Set(useUi.getState().selected.nodes)
@@ -427,24 +427,13 @@ function nudge(event: KeyboardEvent, direction: { dx: number; dy: number }): voi
   if (movable.length === 0) return
 
   const step = event.shiftKey ? 10 : 1
-  const selection = movable.map((node) => node.id).join(',')
-  if (nudging?.selection !== selection) {
-    diagram.endGesture()
-    diagram.beginGesture()
-    nudging = { selection }
-  }
-  diagram.gestureMove(
+  diagram.nudgeBlocks(
     movable.map((node) => ({
       id: node.id,
       x: (diagram.model.layout[node.id]?.x ?? 0) + direction.dx * step,
       y: (diagram.model.layout[node.id]?.y ?? 0) + direction.dy * step,
     })),
   )
-  clearTimeout(nudging.timer)
-  nudging.timer = setTimeout(() => {
-    useDiagram.getState().endGesture()
-    nudging = null
-  }, 700)
 }
 
 /** Opens the quick-add box at the pointer, or in the middle of the canvas when the pointer is elsewhere. */
@@ -453,8 +442,9 @@ function openQuickAdd(flow: ReactFlowInstance, seed: string): void {
   const spot = pointer ?? (canvas ? { x: canvas.left + canvas.width / 2, y: canvas.top + canvas.height / 2 } : { x: 0, y: 0 })
   // With one block selected, the new one is joined to it. Otherwise it goes where the pointer is.
   const chosen = useUi.getState().selected.nodes
-  const connectFrom = chosen.length === 1 ? chosen[0] : undefined
-  useUi.getState().setQuickAdd({ x: spot.x, y: spot.y, query: seed, placeAt: connectFrom ? undefined : flow.screenToFlowPosition(spot), connectFrom })
+  const source = chosen.length === 1 ? useDiagram.getState().model.nodes.find(node => node.id === chosen[0]) : undefined
+  const connectFrom = source && joinsLikeBlock(source) ? source.id : undefined
+  useUi.getState().setQuickAdd({ x: spot.x, y: spot.y, query: seed, sketch: seed !== '', preferFrame: true, placeAt: connectFrom ? undefined : flow.screenToFlowPosition(spot), connectFrom })
 }
 
 function zoomBy(flow: ReactFlowInstance, factor: number): void {
@@ -549,8 +539,16 @@ const KEY_HANDLERS: KeyHandler[] = [
       if (key === 'Enter' || key === 'F2') {
         // Enter on a button, a menu item or a tab is for that control.
         const { nodes, edges } = ui.selected
+        if (event.repeat || isControl(event.target)) return
+        // F2 with one connection selected edits its label inline on the canvas.
+        if (key === 'F2' && nodes.length === 0 && edges.length === 1 && edges[0] !== undefined) {
+          event.preventDefault()
+          event.stopPropagation()
+          ui.setRenamingEdge(edges[0])
+          return
+        }
         const [only] = nodes
-        if (only === undefined || nodes.length !== 1 || edges.length !== 0 || event.repeat || isControl(event.target)) return
+        if (only === undefined || nodes.length !== 1 || edges.length !== 0) return
         event.preventDefault()
         event.stopPropagation()
         // F2 always names. Enter goes in when the block has an inside, and names one that has none,

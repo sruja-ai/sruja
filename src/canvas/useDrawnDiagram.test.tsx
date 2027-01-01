@@ -1,7 +1,9 @@
+import { previewDrawing } from './previewDrawing.ts'
 import type { ReactFlowInstance } from '@xyflow/react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useDiagram } from '../state/store.ts'
+import { useProposalPreview } from '../state/proposalPreview.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { revealTarget } from './focus.ts'
@@ -13,6 +15,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
   useUi.setState(useUi.getInitialState(), true)
   useDiagram.setState(useDiagram.getInitialState(), true)
+  useProposalPreview.setState(useProposalPreview.getInitialState(), true)
 })
 
 const diagram = {
@@ -145,10 +148,19 @@ it('lets layer focus and comparison win over single-block focus', () => {
 })
 
 it('keeps the Review connection and both endpoints at full strength until selection is cleared', () => {
+  let fadedConnection: string | null = null
+  function Diagram() {
+    fadedConnection = useDrawnDiagram().fadedConnection
+    return null
+  }
   useUi.getState().select({ edges: ['api->db'] }, { keepTab: true, fromReview: true })
   expect(marks()).toEqual({ nodes: ['worker'], edges: ['worker->db'] })
+  renderToStaticMarkup(<Diagram />)
+  expect(fadedConnection).toBe('api->db')
   useUi.getState().select({})
   expect(marks()).toEqual({ nodes: [], edges: [] })
+  renderToStaticMarkup(<Diagram />)
+  expect(fadedConnection).toBeNull()
 })
 
 it.each(['projector', 'forced-colors', 'prefers-contrast'] as const)(
@@ -289,4 +301,28 @@ it('limits badges to design questions without dropping evidence from the review'
   expect(block).toContain(designCount + ' open question')
   expect(link).not.toContain('open question')
   expect(useDiagram.getState().findings).toBe(findings)
+})
+
+it('expands cutAround to include checked nodes while a proposal preview delta is active', () => {
+  useDiagram.setState({ model: diagram })
+  const readBounds = () => {
+    let bounds: ReturnType<typeof useDrawnDiagram>['cutAround']
+    function Probe() {
+      bounds = useDrawnDiagram().cutAround
+      return null
+    }
+    renderToStaticMarkup(<Probe />)
+    return bounds
+  }
+  const baseBounds = readBounds()!
+  const checked = {
+    ...diagram,
+    nodes: [...diagram.nodes, node('far', 'queue')],
+    layout: { ...diagram.layout, far: { x: 1400, y: 900, w: 200, h: 64 } },
+  }
+  useProposalPreview.getState().show(previewDrawing({ addedNodes: ['far'], removedNodes: [], addedEdges: [], removedEdges: [], retargeted: [] }, checked))
+  const previewBounds = readBounds()!
+  expect(previewBounds.x + previewBounds.w).toBeGreaterThanOrEqual(1600)
+  expect(previewBounds.y + previewBounds.h).toBeGreaterThanOrEqual(964)
+  expect(previewBounds.w).toBeGreaterThan(baseBounds.w)
 })

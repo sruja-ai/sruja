@@ -236,16 +236,70 @@ describe('the sheet for importing a system', () => {
     expect(view.draw()).toContain('value="Checkout"')
   })
 
+  it('explains why a blank deployment cannot be drawn', async () => {
+    const view = sheet()
+    view.press('Deployed file')
+    view.choose('import-deployed-file', fileOf('  ', 'blank.yml'))
+    await view.settle(() => expect(said(view.draw())).toContain('is empty'))
+    expect(view.find('button', { children: 'Draw it' }).disabled).toBe(true)
+  })
+
+  it('ignores late deployment reads after replacing the file or switching tabs', async () => {
+    const view = sheet()
+    view.press('Deployed file')
+    const slow = fileOf(COMPOSE, 'slow.yml')
+    let finish!: (text: string) => void
+    vi.spyOn(slow, 'text').mockImplementation(() => new Promise(resolve => { finish = resolve }))
+    const choose = (file: File) => view.choose('import-deployed-file', file)
+    choose(slow)
+    choose(fileOf(COMPOSE, 'newer.yml'))
+    await view.settle(() => expect(view.draw()).toContain('Chosen: newer.yml'))
+    finish(COMPOSE)
+    await Promise.resolve()
+    expect(view.draw()).toContain('value="newer"')
+
+    choose(slow)
+    view.draw()
+    expect(view.find('button', { children: 'Draw it' }).disabled).toBe(true)
+    view.press('Mermaid')
+    view.press('Deployed file')
+    finish(COMPOSE)
+    await Promise.resolve()
+    expect(view.draw()).not.toContain('slow.yml')
+    expect(view.find('button', { children: 'Draw it' }).disabled).toBe(true)
+  })
+
+  it('keeps a name typed during a read and clears the selection when the next file is unreadable', async () => {
+    const view = sheet()
+    view.press('Deployed file')
+    view.choose('import-deployed-file', fileOf(COMPOSE, 'web.yml'))
+    view.controlName('Billing')
+    await view.settle(() => expect(view.draw()).toContain('Chosen: web.yml'))
+    expect(view.draw()).toContain('value="Billing"')
+
+    const broken = fileOf('', 'broken.yml')
+    vi.spyOn(broken, 'text').mockRejectedValue(new Error('unreadable'))
+    view.choose('import-deployed-file', broken)
+    await view.settle(() => expect(said(view.draw())).toContain('could not be read'))
+    expect(view.find('button', { children: 'Draw it' }).disabled).toBe(true)
+    expect(view.draw()).not.toContain('Chosen: web.yml')
+    expect(view.draw()).toContain('value="Billing"')
+  })
+
   it('refuses a deployed file over 5 MiB before calling text() and stays usable for a smaller file', async () => {
     const view = sheet()
     view.press('Deployed file')
 
+    view.choose('import-deployed-file', fileOf(COMPOSE, 'alpha.yml'))
+    await view.settle(() => expect(view.draw()).toContain('Chosen: alpha.yml'))
     const huge = new File([new Uint8Array(MAX_RESOURCE_FILE_BYTES + 1)], 'huge-compose.yml')
     const read = vi.spyOn(huge, 'text')
     view.choose('import-deployed-file', huge)
 
     const refused = await view.settle(() => expect(said(view.draw())).toBe('"huge-compose.yml" is larger than 5 MiB. Open a smaller file.'))
     expect(refused).toContain('<li>Open a smaller file.</li>')
+    expect(refused).not.toContain('Chosen: alpha.yml')
+    expect(view.find('button', { children: 'Draw it' }).disabled).toBe(true)
     expect(read).not.toHaveBeenCalled()
     expect(useUi.getState().importing).toBe(true)
     expect(useUi.getState().toasts).toEqual([])

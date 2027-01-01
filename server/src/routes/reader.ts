@@ -3,9 +3,11 @@ import type { Env } from '../service.ts'
 import { isAcceptedSignIn, isPersonalAccount, signedIn, type Who } from '../http.ts'
 import type { LinkIdentity, ShareRecord, ShareStore } from '../records.ts'
 
+export const TEAM_SESSION_MS = 7 * 24 * 60 * 60 * 1000
+
 /** A refresh token can keep an old Workspace claim after someone leaves the company. */
 export function signInIsFresh(who: Who, now: number): boolean {
-  return typeof who.authTime === 'number' && now - who.authTime * 1000 <= 7 * 24 * 60 * 60 * 1000
+  return typeof who.authTime === 'number' && now - who.authTime * 1000 <= TEAM_SESSION_MS
 }
 
 type ReadableLink = LinkIdentity & Pick<ShareRecord, 'id' | 'access' | 'expiresAt'>
@@ -81,11 +83,12 @@ async function drain(records: ShareStore, link: ReadableLink, queue: Claim[], do
  */
 export async function signInForTeam(request: Request, env: Env, at: number): Promise<Who | 'refused' | null> {
   const auth = await signedIn(request, env)
-  if (auth === 'refused') return 'refused'
-  if (auth === null) return null
-  if (auth.needsSession) return 'refused'
+  return auth === null || auth === 'refused' || signInServesTeams(auth, at) ? auth : 'refused'
+}
+
+/** Whether a verified sign-in may be used for team links: confirmed since the last account change, and new enough. */
+export function signInServesTeams(who: Who, at: number): boolean {
+  if (who.needsSession) return false
   // Named-only personal links check freshness in matchesTeam or on first publish.
-  if (!auth.hd && !isPersonalAccount(auth)) return auth
-  if (!signInIsFresh(auth, at)) return 'refused'
-  return auth
+  return (!who.hd && !isPersonalAccount(who)) || signInIsFresh(who, at)
 }

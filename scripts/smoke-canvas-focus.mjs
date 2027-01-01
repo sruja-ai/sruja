@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { resumeIfLanded } from './smoke-landing.mjs'
+import { libraryExample, resumeIfLanded } from './smoke-landing.mjs'
 import { cardOf, openExampleReview } from './smoke-review-return.mjs'
 
 /** Navigate the restored Orders example using only keys, including nested review badges. */
@@ -38,7 +38,7 @@ export async function checkCanvasFocus(browser, url) {
 
     try {
       await page.goto(url)
-      await page.getByRole('button', { name: 'Try a review', exact: true }).click()
+      await (await libraryExample(page)).click()
       // The example opens as the system overview on a phone-sized screen (#932), as it does again after a reload
       // that kept no view of its own; the walk resumes the drawing from there.
       await resumeIfLanded(page)
@@ -157,6 +157,14 @@ export async function checkReviewHighlight(browser, url) {
         assert.equal(await page.locator(selector).first().evaluate(element => element.getAnimations().length), 0)
       }
 
+      const connectionPill = page.locator('.canvas-block-focus[aria-label="Connection focus"]')
+      await connectionPill.waitFor()
+      assert.match(await connectionPill.textContent(), /Focusing Connection: Notification service/)
+      if (hasTouch) await activate(connectionPill.getByRole('button', { name: 'Show all', exact: true }))
+      else await page.keyboard.press('Escape')
+      await connectionPill.waitFor({ state: 'detached' })
+      await page.waitForFunction(() => document.querySelector('.react-flow__edge[data-id="e6"].selected') === null && document.querySelector('.react-flow .is-dimmed') === null)
+
       if (hasTouch) await activate(page.getByRole('button', { name: 'Review panel', exact: true }))
       const block = cardOf(page, 'What happens when this instance dies?', 'Orders API').locator('.finding__main')
       if (hasTouch) await activate(block)
@@ -226,10 +234,10 @@ async function checkLayerJump(browser, url) {
     try {
       if (mode === 'forced colors') await page.emulateMedia({ forcedColors: 'active' })
       await page.goto(url)
-      await page.getByRole('button', { name: 'Try a review', exact: true }).click()
+      await (await libraryExample(page)).click()
       if (mode === 'projector') {
         await page.getByRole('button', { name: 'More', exact: true }).click()
-        await page.getByRole('button', { name: 'View', exact: true }).click()
+        await page.getByRole('button', { name: 'Theme', exact: true }).click()
         await page.getByRole('radio', { name: /^Projector/ }).click()
         await page.locator('html[data-theme="projector"]').waitFor()
         await page.keyboard.press('Escape')

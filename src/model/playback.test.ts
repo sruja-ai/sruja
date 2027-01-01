@@ -122,6 +122,31 @@ describe('the frame of a step', () => {
     expect(frame.caption).toBe('Step s1\nStep s2\nWrites the audit record.')
   })
 
+  it('plays the nested parts of a parallel group with their parent too, each caption on its own line', () => {
+    const flow: Flow = {
+      ...browse,
+      steps: [
+        {
+          ...hop('s1', 'web->api'),
+          parallel: [{ ...hop('s2', 'api->db'), parallel: [hop('s3', 'api->web')] }],
+        },
+      ],
+    }
+
+    const frame = frameOf(m, flow, 0)
+
+    expect(frame).toMatchObject({
+      whole: false,
+      lit: new Set(['web', 'api', 'db']),
+      travelling: [
+        { edge: 'web->api', back: false, kind: 'call' },
+        { edge: 'api->db', back: false, kind: 'call' },
+        { edge: 'api->web', back: false, kind: 'call' },
+      ],
+    })
+    expect(frame.caption).toBe('Step s1\nStep s2\nStep s3')
+  })
+
   it('skips a block or a connection that is not in the diagram, and still shows the step', () => {
     const flow: Flow = { ...browse, steps: [{ id: 's1', type: 'timeout', caption: 'The cache is gone.', edge: 'ghost->web', nodes: ['ghost', 'web'], failedNodes: ['ghost'] }] }
 

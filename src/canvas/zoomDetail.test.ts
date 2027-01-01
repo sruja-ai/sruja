@@ -5,12 +5,13 @@ import {
   LOW_ZOOM_BLOCK_PX,
   MIN_SCREEN_NAME_PX,
   nextZoomDetail,
-  selectVisibleBlockNames,
   ZOOM_DETAIL_ENTER_LOW,
   ZOOM_DETAIL_EXIT_LOW,
   zoomMeasureBucket,
 } from './zoomDetail.ts'
-import type { BlockNameCandidate, LabelBox } from './zoomDetail.ts'
+import { selectVisibleBlockNames } from './visibleBlockNames.ts'
+import type { BlockNameCandidate } from './visibleBlockNames.ts'
+import type { LabelBox } from './labelBoxes.ts'
 
 // Deterministic fixed-width character estimator for unit tests.
 const measure = (text: string, fontSizePx: number) => text.length * fontSizePx * 0.56
@@ -207,6 +208,107 @@ describe('applyLowZoomLabels DOM updates', () => {
     block.querySelector = (selector: string) => (selector === '.block__name' ? nameEl : null)
     return block
   }
+
+  function makeGroup(id: string, name: string, width: number, height: number, zoom: number, x: number, y: number) {
+    const wrapper = makeElement({
+      attrs: { 'data-id': id },
+      rect: { left: x, top: y, width: width * zoom, height: height * zoom },
+      style: { width: `${width}px`, height: `${height}px` },
+    })
+    const nameEl = makeElement({ text: name })
+    const group = makeElement()
+    group.parentElement = wrapper
+    group.querySelector = (selector: string) => (selector === '.group__name' ? nameEl : null)
+    return group
+  }
+
+  /** A list as the DOM returns it: iterable, with a length, indexes and forEach, and none of the methods of an array. Typed as the array the fakes hand out, so a caller that relies on an array method fails here as it would in the page. */
+  function domList<T>(items: readonly T[]): T[] {
+    const list = { length: items.length, forEach: (visit: (item: T) => void) => items.forEach(visit), [Symbol.iterator]: () => items[Symbol.iterator]() }
+    items.forEach((item, at) => Object.assign(list, { [at]: item }))
+    return list as unknown as T[]
+  }
+
+  it('keeps a nested group name inside its own box when floating it would write it over its parent\u2019s name or across the edge of another group', () => {
+    // The lake and its three zones from the GCP data lake at fit-to-screen. A zone's top is 24 under the lake's and the
+    // zones are 16 apart, and a name at 14 px on screen is about 31 canvas units tall, so none of them can float.
+    const zoom = 0.525
+    const lake = makeGroup('lake', 'Data lake', 360, 576, zoom, 100, 200)
+    const raw = makeGroup('zone-raw', 'Raw zone', 300, 152, zoom, 130, 200 + 24 * zoom)
+    const curated = makeGroup('zone-curated', 'Curated zone', 300, 152, zoom, 130, 200 + 192 * zoom)
+    const consumption = makeGroup('zone-consumption', 'Consumption zone', 300, 192, zoom, 130, 200 + 360 * zoom)
+    // A group on its own, with nothing above it: its name floats.
+    const edge = makeGroup('edge', 'Edge', 300, 152, zoom, 800, 200)
+    const surface = makeElement({ rect: { left: 0, top: 0, width: 1440, height: 900 } })
+    // In the DOM a group inside another may come first: the outer one is still placed first.
+    surface.querySelectorAll = (selector: string) => domList(selector === '.react-flow__node[data-id] > .group' ? [consumption, raw, curated, lake, edge] : [])
+
+    const prevComputedStyle = globalThis.getComputedStyle
+    globalThis.getComputedStyle = (() => ({ fontFamily: 'sans-serif' })) as unknown as typeof getComputedStyle
+    try {
+      applyLowZoomLabels(surface as unknown as HTMLElement, 'low', zoom)
+
+      for (const el of [lake, raw, curated, consumption, edge]) expect(el.getAttribute('data-name-shown')).toBe('true')
+      expect(lake.getAttribute('data-title-inside')).toBeNull()
+      // Over the lake's name, and across the lake's top edge.
+      expect(raw.getAttribute('data-title-inside')).toBe('true')
+      // Across the bottom edge of the zone above, with no name in the way.
+      expect(curated.getAttribute('data-title-inside')).toBe('true')
+      expect(consumption.getAttribute('data-title-inside')).toBe('true')
+      expect(edge.getAttribute('data-title-inside')).toBeNull()
+
+      applyLowZoomLabels(surface as unknown as HTMLElement, 'full', 1)
+      for (const el of [lake, raw, curated, consumption, edge]) expect(el.getAttribute('data-title-inside')).toBeNull()
+    } finally {
+      globalThis.getComputedStyle = prevComputedStyle
+    }
+  })
+
+  it('floats a nested group name inside its parent when nothing is in its way', () => {
+    // A zone 100 under the top of its lake, with nothing between: its name floats over the lake's fill, clear of its edge.
+    const zoom = 0.525
+    const lake = makeGroup('lake', 'Data lake', 360, 576, zoom, 100, 200)
+    const zone = makeGroup('zone', 'Landing zone', 300, 152, zoom, 130, 200 + 100 * zoom)
+    const surface = makeElement({ rect: { left: 0, top: 0, width: 1440, height: 900 } })
+    surface.querySelectorAll = (selector: string) => domList(selector === '.react-flow__node[data-id] > .group' ? [lake, zone] : [])
+
+    const prevComputedStyle = globalThis.getComputedStyle
+    globalThis.getComputedStyle = (() => ({ fontFamily: 'sans-serif' })) as unknown as typeof getComputedStyle
+    try {
+      applyLowZoomLabels(surface as unknown as HTMLElement, 'low', zoom)
+
+      expect(zone.getAttribute('data-name-shown')).toBe('true')
+      expect(zone.getAttribute('data-title-inside')).toBeNull()
+    } finally {
+      globalThis.getComputedStyle = prevComputedStyle
+    }
+  })
+
+  it('hides a nested group name whose place inside its group would cover a block, as a block\u2019s own name is hidden', () => {
+    // A phone at 20 per cent: a name at 13 px on screen is 15 px tall, and the raw zone's bucket stands 11 under the zone's top,
+    // so the name neither floats (the lake's name is there) nor fits inside its zone. The lake's name, with nothing above it, floats.
+    const zoom = 0.2034
+    const lake = makeGroup('lake', 'Data lake', 360, 576, zoom, 100, 200)
+    const raw = makeGroup('zone-raw', 'Raw zone', 300, 152, zoom, 130, 200 + 24 * zoom)
+    const bucket = makeBlock('cs-raw', 'Raw bucket', 240, 80, zoom, 160, 200 + 76 * zoom)
+    const surface = makeElement({ rect: { left: 0, top: 0, width: 390, height: 844 } })
+    surface.querySelectorAll = (selector: string) =>
+      domList(selector === '.react-flow__node[data-id] > .group' ? [raw, lake] : selector === '.react-flow__node[data-id] > .block' ? [bucket] : [])
+
+    const prevComputedStyle = globalThis.getComputedStyle
+    globalThis.getComputedStyle = (() => ({ fontFamily: 'sans-serif' })) as unknown as typeof getComputedStyle
+    try {
+      applyLowZoomLabels(surface as unknown as HTMLElement, 'low', zoom)
+
+      expect(lake.getAttribute('data-name-shown')).toBe('true')
+      expect(lake.getAttribute('data-title-inside')).toBeNull()
+      expect(raw.getAttribute('data-name-hidden')).toBe('true')
+      expect(raw.getAttribute('data-name-shown')).toBeNull()
+      expect(raw.getAttribute('data-title-inside')).toBeNull()
+    } finally {
+      globalThis.getComputedStyle = prevComputedStyle
+    }
+  })
 
   it('applies --low-zoom-font only to fitting names, hides overflowing ones, and clears all low-zoom styles on exit', () => {
     const zoom = 0.34

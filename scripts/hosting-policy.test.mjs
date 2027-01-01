@@ -24,3 +24,13 @@ test('the security policy of the app lets it compile the schema of a saved diagr
   // Ajv compiles with eval, for whichever packs are active. Without this, opening the app again with a diagram fails.
   assert.match(policy, /script-src [^;]*'unsafe-eval'/)
 })
+
+test('the security policy of the home page lets the stars request through', () => {
+  const home = JSON.parse(read('firebase.json')).hosting.find((site) => site.site === 'sruja-home')
+  const policy = home.headers.flatMap((rule) => rule.headers).find((header) => header.key === 'Content-Security-Policy').value
+  const connect = policy.split('; ').find((directive) => directive.startsWith('connect-src '))
+  // The count of GitHub stars is the one cross-origin request home.js makes; a policy without it
+  // keeps every visitor on the fallback link, and only the browser console ever says why.
+  assert.match(read('site/home.js'), /fetch\('https:\/\/api\.github\.com/)
+  assert.match(connect, /https:\/\/api\.github\.com/)
+})

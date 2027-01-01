@@ -68,6 +68,7 @@ describe('syncFloatingLabels selection, hover, focus, and obstacle avoidance', (
 
   function makeFakeDom(
     nodes: Array<{ id: string; text: string; rect: ScreenRect; hidden: boolean; shown?: boolean; selected?: boolean }>,
+    selectedEdgeIds: string[] = [],
   ) {
     const makeEl = (id: string, text: string, rect: ScreenRect, hidden: boolean, shown: boolean, selected: boolean) => {
       const nameEl = { textContent: text, querySelectorAll: () => [] }
@@ -86,6 +87,7 @@ describe('syncFloatingLabels selection, hover, focus, and obstacle avoidance', (
       return { node, block, id, hidden, shown, selected }
     }
 
+    const selectedEdgeEls = selectedEdgeIds.map((id) => ({ getAttribute: (k: string) => (k === 'data-id' ? id : null) }))
     const items = nodes.map((n) => makeEl(n.id, n.text, n.rect, n.hidden, n.shown === true, n.selected === true))
     const surface = {
       hasAttribute: () => false, // no data-block-focus
@@ -97,7 +99,8 @@ describe('syncFloatingLabels selection, hover, focus, and obstacle avoidance', (
       },
       querySelectorAll: (sel: string) => {
         if (sel === '.react-flow__node.selected') return items.filter((i) => i.selected).map((i) => i.node)
-        if (sel === '.react-flow__node > .block[data-name-shown="true"]') return items.filter((i) => i.shown).map((i) => i.block)
+        if (sel === '.react-flow__node > .block') return items.map((i) => i.block)
+        if (sel === '.react-flow__edge.selected[data-id]') return selectedEdgeEls
         return []
       },
     }
@@ -173,6 +176,71 @@ describe('syncFloatingLabels selection, hover, focus, and obstacle avoidance', (
         keyFocusId: 'hiddenSel',
       })
       expect(children).toHaveLength(0)
+    } finally {
+      globalThis.document = prevDoc
+      globalThis.getComputedStyle = prevStyle
+      globalThis.CSS = prevCss
+    }
+  })
+
+  it('labels hidden-name endpoints of a single selected connection at low zoom without labelling unrelated blocks or multiple selected edges', () => {
+    const prevDoc = globalThis.document
+    const prevStyle = globalThis.getComputedStyle
+    const prevCss = globalThis.CSS
+    globalThis.getComputedStyle = (() => ({ fontFamily: 'sans-serif' })) as unknown as typeof getComputedStyle
+    globalThis.CSS = { escape: (s: string) => s } as typeof CSS
+    globalThis.document = {
+      createElement: (tag: string) => {
+        if (tag === 'canvas') return { getContext: () => null }
+        const attrs = new Map<string, string>()
+        return {
+          className: '',
+          textContent: '',
+          style: {} as Record<string, string>,
+          attrs,
+          setAttribute(k: string, v: string) { attrs.set(k, v) },
+          getAttribute(k: string) { return attrs.get(k) ?? null },
+        }
+      },
+      createDocumentFragment: () => {
+        const pills: FakePill[] = []
+        return { pills, appendChild(p: FakePill) { pills.push(p) } }
+      },
+    } as unknown as Document
+
+    try {
+      const nodes = [
+        { id: 'svc2', text: 'Notification service', rect: { x: 180, y: 400, w: 89, h: 22 }, hidden: true },
+        { id: 'ext1', text: 'Email provider', rect: { x: 290, y: 400, w: 69, h: 22 }, hidden: true },
+        { id: 'lb1', text: 'Load balancer', rect: { x: 20, y: 300, w: 69, h: 22 }, hidden: true },
+        { id: 'svc1', text: 'Orders API', rect: { x: 120, y: 300, w: 86, h: 22 }, hidden: false, shown: true },
+      ]
+      const edges = [
+        { id: 'e6', source: 'svc2', target: 'ext1' },
+        { id: 'e1', source: 'lb1', target: 'svc1' },
+      ]
+
+      const single = makeFakeDom(nodes, ['e6'])
+      syncFloatingLabels(single.surface as unknown as HTMLElement, single.overlay as unknown as HTMLElement, {
+        detail: 'low',
+        hoveredId: null,
+        keyFocusId: null,
+        edges,
+      })
+
+      expect(single.children.map((p) => p.getAttribute('data-for'))).toEqual(['svc2', 'ext1'])
+      expect(single.children.map((p) => p.textContent)).toEqual(['Notification service', 'Email provider'])
+      expect(single.children.every((p) => p.className.includes('is-primary'))).toBe(true)
+
+      const multiple = makeFakeDom(nodes, ['e6', 'e1'])
+      syncFloatingLabels(multiple.surface as unknown as HTMLElement, multiple.overlay as unknown as HTMLElement, {
+        detail: 'low',
+        hoveredId: null,
+        keyFocusId: null,
+        edges,
+      })
+
+      expect(multiple.children).toHaveLength(0)
     } finally {
       globalThis.document = prevDoc
       globalThis.getComputedStyle = prevStyle

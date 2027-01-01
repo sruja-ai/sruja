@@ -424,6 +424,66 @@ describe('checking that a person asked', () => {
     expect(store.size).toBe(0)
   })
 
+  it('gives the check five seconds to answer, and keeps nothing when it does not', async () => {
+    const stop = new AbortController()
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+      setTimeout(() => stop.abort(new Error('The check took too long')), 0)
+      return stop.signal
+    })
+    const asked = vi.fn((_url: string, init: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      init.signal?.addEventListener('abort', () => reject(init.signal?.reason ?? new Error('stopped')))
+    }))
+    vi.stubGlobal('fetch', asked)
+    try {
+      const made = await put({ headers: { 'X-Sruja-Proof': 'a-proof' } }, checked())
+
+      expect(timeout).toHaveBeenCalledWith(5000)
+      expect((asked.mock.calls[0] as unknown as [string, RequestInit])[1].signal).toBe(stop.signal)
+      expect(made.status).toBe(403)
+      expect(await made.json()).toEqual({ error: 'proof' })
+      expect(store.size).toBe(0)
+    } finally {
+      timeout.mockRestore()
+    }
+  })
+
+  it('refuses the proof when the check names another host than the one required', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, hostname: 'elsewhere.example' }))))
+
+    const made = await put({ headers: { 'X-Sruja-Proof': 'a-proof' } }, from('203.0.113.7', { ...checked(), TURNSTILE_HOSTNAME: 'sruja.ai' }))
+
+    expect(made.status).toBe(403)
+    expect(await made.json()).toEqual({ error: 'proof' })
+    expect(store.size).toBe(0)
+  })
+
+  it('keeps the share when the check names the host that is required', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, hostname: 'sruja.ai' }))))
+
+    const made = await put({ headers: { 'X-Sruja-Proof': 'a-proof' } }, from('203.0.113.7', { ...checked(), TURNSTILE_HOSTNAME: 'sruja.ai' }))
+
+    expect(made.status).toBe(201)
+    expect(store.size).toBe(1)
+  })
+
+  it('compares the required host without regard to case or surrounding space', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, hostname: 'sruja.ai' }))))
+
+    const made = await put({ headers: { 'X-Sruja-Proof': 'a-proof' } }, from('203.0.113.7', { ...checked(), TURNSTILE_HOSTNAME: ' SRUJA.AI ' }))
+
+    expect(made.status).toBe(201)
+    expect(store.size).toBe(1)
+  })
+
+  it('does not ask which host the check names where no host is required', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, hostname: 'elsewhere.example' }))))
+
+    const made = await put({ headers: { 'X-Sruja-Proof': 'a-proof' } }, from('203.0.113.7', checked()))
+
+    expect(made.status).toBe(201)
+    expect(store.size).toBe(1)
+  })
+
   it('takes a share away on the word alone, where a check is set up', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true }))))
     await put({ headers: { 'X-Sruja-Proof': 'a-proof' } }, checked())
@@ -1200,6 +1260,57 @@ describe('a team link', () => {
       expect([live.status, await live.json()]).toEqual([404, { error: 'none' }])
       expect([missing.status, await missing.json()]).toEqual([404, { error: 'none' }])
     }
+  })
+
+  /** Asks the same of a live team link, an expired one and an id nothing was kept under, and returns the three answers. */
+  const probeBareLink = async (method: 'PUT' | 'DELETE', settings: Env, headers: Record<string, string>, body?: BodyInit) => {
+    const at = made + 2 * DAY
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', 'teamprobe0000001')
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', 'teamprobe0000002')
+    records.set('teamprobe0000002', { ...records.get('teamprobe0000002')!, expiresAt: new Date(made + DAY) })
+    const answers = []
+    for (const id of ['teamprobe0000001', 'teamprobe0000002', 'teamprobe0000003']) {
+      const back = await answer(new Request(`https://share.example/s/${id}`, { method, headers, ...(method === 'PUT' ? { body: body ?? 'not sealed' } : {}) }), settings, () => at)
+      answers.push([back.status, await back.json()])
+    }
+    return answers
+  }
+
+  it.each([[{}], [{ Authorization: 'Bearer ' }], [{ Authorization: 'Basic x' }]] as Record<string, string>[][])('answers a bare DELETE or PUT with only an edit word the same for a live team link and a missing id (%j)', async (auth) => {
+    const headers = { ...auth, 'X-Sruja-Edit': WORD }
+    for (const back of await probeBareLink('DELETE', as(), headers)) expect(back).toEqual([404, { error: 'none' }])
+
+    // No proof that a person asked: refused as any anonymous upload is.
+    for (const back of await probeBareLink('PUT', as(), headers)) expect(back).toEqual([403, { error: 'proof' }])
+    expect(records.has('teamprobe0000001')).toBe(true)
+  })
+
+  it('answers a bare DELETE or PUT on a sign-in over seven days old the same for a live team link and a missing id', async () => {
+    const stale = as({ authTime: Math.floor((made - 8 * DAY) / 1000) })
+    const headers = { Authorization: 'Bearer firebase' }
+    for (const back of await probeBareLink('DELETE', stale, headers)) expect(back).toEqual([401, { error: 'word' }])
+    for (const back of await probeBareLink('PUT', stale, headers)) expect(back).toEqual([400, { error: 'shape' }])
+    expect(records.has('teamprobe0000001')).toBe(true)
+  })
+
+  it('never replaces a live team link with a sealed share, whoever sends it', async () => {
+    const id = 'teamprobe0000004'
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', id)
+    const before = records.get(id)
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true }))))
+    for (const headers of [{ 'X-Sruja-Proof': 'proof' }, { Authorization: 'Bearer firebase' }] as Record<string, string>[]) {
+      const back = await put({ headers }, as(), `/s/${id}`)
+      expect([back.status, await back.json()]).toEqual([403, { error: 'word' }])
+    }
+    expect(records.get(id)).toEqual(before)
+    expect(await as().SHARES.head(id)).toBeNull()
+  })
+
+  it('still lets an owner with an old sign-in stop their own sealed share', async () => {
+    const id = 'anonstale0000001'
+    expect((await put({ headers: { Authorization: 'Bearer firebase' } }, as(), `/s/${id}`)).status).toBe(201)
+    const stale = as({ authTime: Math.floor((made - 8 * DAY) / 1000) })
+    expect((await answer(new Request(`https://share.example/s/${id}`, { method: 'DELETE', headers: { Authorization: 'Bearer firebase' } }), stale, () => made)).status).toBe(204)
   })
 
   it('still opens a live anonymous sealed share with no Firestore record on an unverifiable bearer', async () => {

@@ -24,4 +24,14 @@
   background: var(--accent-soft);
   font-weight: var(--weight-semibold);
 }
-.slow-hop p:last-child { color: var(--ink-500); font-size: var(--text-s); }
+.slow-hop > p:last-child { color: var(--ink-500); font-size: var(--text-s); }
+.slow-hop > details > summary {
+  cursor: pointer;
+  font-weight: var(--weight-semibold);
+  padding-block: var(--space-8);
+}
+.slow-hop section {
+  display: grid;
+  gap: var(--space-8);
+  margin-top: var(--space-12);
+}

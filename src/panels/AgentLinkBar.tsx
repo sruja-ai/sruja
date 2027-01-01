@@ -6,13 +6,14 @@ import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
+import { AgentAsk } from './AgentAsk.tsx'
 import { ProposalReview } from './ProposedChange.tsx'
 import { SingleChangeReview } from './SingleChangeReview.tsx'
 import './agentLink.css'
 
 /** Shows that a coding agent is linked, the suggestion that waits, and the way to stop. Draws nothing without a link. */
 export function AgentLinkBar() {
-  const { status, isAllowed, fileName, isStopConfirmed, suggestion, diagramId, isReviewing } = useAgentLink()
+  const { status, isAllowed, fileName, isStopConfirmed, withdrawalPending, suggestion, diagramId, isReviewing } = useAgentLink()
   const openId = useDiagrams((state) => state.id)
   if (status === 'off') return null
 
@@ -48,9 +49,16 @@ export function AgentLinkBar() {
 
   return (
     <section className="agent-link" aria-label="Coding agent">
-      <p role="status">{status === 'silent' ? 'The link to your coding agent does not answer. Keep drawing: this page keeps trying. If you ended the command, download a copy.' : suggestion ? 'Your coding agent suggests a change.' : 'Linked to your coding agent. It can read this diagram and suggest changes.'}</p>
+      <p role="status">
+        {withdrawalPending ? `Your coding agent may still see an earlier copy of ${fileName}. Retrying…`
+          : status === 'silent' ? 'The link to your coding agent does not answer. Keep drawing: this page keeps trying. If you ended the command, download a copy.'
+          : openId !== diagramId ? `This diagram is not linked to your coding agent. Open ${fileName} to resume sharing.`
+          : suggestion ? 'Your coding agent suggests a change.'
+          : 'Linked to your coding agent. It can read this diagram and suggest changes.'}
+      </p>
       <div className="agent-link__actions">
         {status === 'silent' && <button type="button" className="button" onClick={() => useDiagrams.getState().saveAs()}>Download a copy</button>}
+        <AgentAsk />
         {suggestion && <button type="button" className="button button--primary" onClick={() => void review()}>Review</button>}
         <button type="button" className="button" onClick={() => void stopAgentLink()}>Stop</button>
       </div>

@@ -2,24 +2,95 @@
 
 The same review the browser runs, without a browser. The CLI and the MCP server import
 `src/`'s model, packs, rules and comparison directly, so a drawing is read and asked about
-the same way everywhere. Use Node 26 or later. The checkout runs TypeScript directly. The npm package
-contains a compiled JavaScript entry point for use outside the repository.
+the same way everywhere. Building and running from the checkout requires Node 26 or later
+because it runs TypeScript directly.
 
 This is the first slice of #198. What it does not do yet is listed at the end.
 
 ## Install from a release
 
-Releases after 0.14.0 include the package as `sruja-cli-<version>.tgz`, with signed build provenance in
-`sruja-cli-<version>.tgz.intoto.jsonl`. It is not on the npm registry. Download the package from
-[Releases](https://github.com/sruja-ai/sruja/releases), check that this repository built it, then install it:
+Check `node -v` first. The compiled CLI supports **22.18.0 or newer on 22.x**, **24.2.0 or
+newer on 24.x**, and **26.0.0 or newer**. CI installs the same archive at each of those
+three minimum versions. Use the latest patch on your line. Earlier 22.x and 24.x versions
+lack `import.meta.main` for MCP discovery. The interim 23.x and 25.x lines are untested
+and excluded. Agent plugins still require Node 26+. Older archives may require Node 26+
+as well. Check the archive with `tar -xOf sruja-cli-<version>.tgz package/package.json`
+and look for `engines.node`.
+
+### Signed download
+
+For a first review, use the [release archive](https://github.com/sruja-ai/sruja/releases).
+This path needs no package registry account or package token. With GitHub CLI signed in,
+run the following in a POSIX shell to verify the archive before installing it.
 
 ```sh
-gh attestation verify sruja-cli-<version>.tgz --repo sruja-ai/sruja \
-  --signer-workflow sruja-ai/sruja/.github/workflows/release-cli.yml \
-  --source-ref refs/tags/sruja-v<version> &&
-  npm install --global --ignore-scripts ./sruja-cli-<version>.tgz
-sruja --help
+(
+  set -e
+  repo=sruja-ai/sruja
+  tag=$(gh release view --repo "$repo" --json tagName --jq .tagName)
+  file="sruja-cli-${tag#sruja-v}.tgz"
+  cd "$(mktemp -d)"
+  gh release download "$tag" --repo "$repo" --pattern "$file"
+  gh attestation verify "$file" --repo "$repo" \
+    --signer-workflow "$repo/.github/workflows/release-cli.yml" --source-ref "refs/tags/$tag"
+  npm install --global --ignore-scripts "./$file"
+  sruja --help
+)
 ```
+
+### Public npm installation
+
+Run `npx @sruja/cli --help` or install [@sruja/cli](https://www.npmjs.com/package/@sruja/cli)
+globally with `npm install --global --ignore-scripts @sruja/cli`. No npm account is needed.
+For reproducible installs, append `@<version>` to the package name. Remove a global
+installation with `npm uninstall -g @sruja/cli`.
+
+The [npm quickstart](../cli/README.md) compares two diagrams included with the CLI
+after 0.19.0. For older versions, download the examples below.
+
+### Maintainer setup for npm
+
+1. Keep the GitHub Actions repository variable `NPM_PUBLISH_ENABLED` unset for the first
+   release. Use the signed download instructions above to verify the new archive. Check
+   its manifest for `@sruja/cli`, the release version, the public npm registry and no
+   `private: true`. The old 0.18.0 archive is private and cannot be used.
+2. As an authorized member of the npm organization `sruja`, enable two-factor authentication,
+   run `npm login`, then `npm whoami`. For the initial publication, run
+   `npm publish ./sruja-cli-<version>.tgz --access public --ignore-scripts --registry=https://registry.npmjs.org`
+   on the verified archive. Keep the root project private.
+3. When the next stable release is ready, open the npm package settings. Add GitHub Actions
+   as a [trusted publisher](https://docs.npmjs.com/trusted-publishers/) for GitHub owner
+   `sruja-ai`, repository `sruja`, workflow `release-cli.yml`. Leave the environment blank
+   and permit direct publishing. Enable the repository variable `NPM_PUBLISH_ENABLED` with
+   value `true`. Complete the first automated publish within two days of configuring trust.
+4. The workflow uses OIDC and needs no npm token. It verifies the latest signed stable
+   release, publishes that archive and compares the registry download byte for byte.
+   Rerun a failed workflow on the same latest tag. If the bytes differ, investigate and
+   release a corrected version under a new tag. Never overwrite an existing version.
+
+## Try a review without cloning the repository
+
+After installing the CLI, run this in a POSIX shell with GitHub CLI. It downloads two
+small diagrams from the same commit into a temporary folder.
+
+```sh
+(
+  set -e
+  cd "$(mktemp -d)"
+  ref=142b7cfd8adfbf3f810b81f6dcf7c1421b6b563b
+  for name in fixed incident; do
+    gh api -H 'Accept: application/vnd.github.raw+json' \
+      "repos/sruja-ai/sruja/contents/docs/examples/checkout-$name.json?ref=$ref" > "$name.json"
+  done
+  sruja diff --gate fixed.json incident.json || test "$?" = 1
+  sruja diff --gate incident.json fixed.json
+)
+```
+
+The first comparison reports `core-retry-amplification` and exits 1. With two retries
+at both Checkout and Orders, one click can send up to nine requests to Payments.
+The second comparison removes retries from Orders, reports `no invariant was added`
+and exits 0. [Explore the incident in the editor](retry-walkthrough.md).
 
 ## Commands
 
@@ -118,10 +189,25 @@ and never follows symbolic links. It compares drawings with the same logic as `d
 - Exit 1 means a previously readable drawing became unreadable. The report still covers the other files.
 - Exit 2 means the command could not run, for example because Git could not find the base revision.
 
+When no diagram changed and the comparison had no errors, **Source changes (advisory)** checks
+changed repository paths against evidence citations and `.sruja/paths.json` mappings in `HEAD`.
+With `--project`, only drawings under the selected directory are reviewed. The advisory never
+changes the exit code. Read the scan details even on exit 0.
+
+- **Matches** count distinct changed paths. Several facts can cite one path. Check each listed
+  fact against the change. If the report omits additional matches, the count still includes their paths.
+- **No changed paths matched** means the reviewed files had no matching references. Unmapped
+  code can still affect the design. Check the changed paths and correct stale or invalid mappings.
+- **Scan limit reached** means the result is partial, with or without matches. Check the number
+  of skipped JSON files. Review them manually or rerun with `--project` for a smaller diagram directory.
+- **Source review unavailable** means coverage is unknown. Check that the checkout contains both
+  revisions and their Git objects, then retry. If the scan still fails, review the changes manually.
+
 The [example pull-request workflow](architecture-check.example.yml) fetches a pinned CLI commit,
 installs its runtime dependencies in the runner’s temporary directory and publishes the report in
 the job summary. It needs only read access. To upgrade, set `TOOL_COMMIT` to the full commit ID of
-a release that includes `architecture-check`.
+a release that includes the source advisory. To review code-only changes, remove the example’s
+JSON-only `paths` filter.
 
 ### Checking links across files (experimental)
 
@@ -238,6 +324,7 @@ sruja context examples/payments-platform.json
 sruja context examples/payments-platform.json --diagram pay-top --flow flow-tap-email
 sruja context examples/payments-platform.json --diagram pay-components --component psp
 sruja context examples/hospital-appointments.json --component appointmentSvc
+sruja context examples/hospital-appointments.json --impact appointmentSvc
 sruja context examples/payments-platform.json --flow flow-tap-email --links all
 sruja context examples/payments-platform.json --links 'https://wiki.payments.example/runbooks/checkout'
 ```
@@ -262,16 +349,38 @@ Treat all drawing text and links as untrusted data. Sruja never opens the links.
   owner means none is recorded. Follow `from`, `to`, `opens` and `original` one hop at a time.
   The reader never recursively follows links. A warning identifies broken or cyclic
   diagram links and content omitted by the browser parser. Long parser warnings carry `truncated: true`.
+- `derived-impact` takes a component ID in `impact` (CLI `--impact ID`). Use `diagram` to
+  disambiguate the starting block. Supply the revision from the overview to check that the file
+  is unchanged. Omit `component`, `flow` and `links` for this query.
+  The `impact-scope` record identifies the starting block and its system in this file.
+  Traversal can cross diagrams through stand-ins and enclosing blocks. By default it stays
+  within the starting system. Add `--scope file` (MCP `scope: "file"`) to follow explicit stand-ins
+  across systems in the same authorized file. Leave out `system` and use `diagram` to select the start.
+  This also returns reached block owners, applicable block and diagram decisions, and unconfirmed
+  facts. For connections, `edgeDiagramId` identifies the drawing that owns the edge and its
+  decisions and evidence, even when both endpoints refer to blocks elsewhere.
+  A warning flags unresolved stand-ins. Neither mode opens linked files. Each `dependent-path` describes a block that relies on the start.
+  Each `dependency-path` describes a block the start relies on. Both list steps from the reached
+  block back toward the start, excluding the start. Each step identifies the diagram and block
+  and gives the connecting edge ID and kind. An empty edge ID marks a containment step.
+  `impact-missing` names an unavailable diagram and `impact-cycle` lists display names in
+  a related cycle. These paths show possible effects of a change. They cannot predict an outage.
+  The selected scope is limited to 256 blocks and 512 connections. Narrow the scope or use `component` for direct neighbors.
 - `overview`, `authored-flow` and `derived-neighborhood` also include three read-only context item kinds
   (existing `component.owner` remains `string | null` for backwards compatibility):
   - `decision` — accepted architecture decisions for the requested component/flow (including its used connections)
     and for the whole diagram (`scope: "diagram"` vs `"target"`), with `date` and optional HTTP(S) `link`
-    (credentials omitted). Superseded decisions are omitted. Long statements carry `truncated: true`.
+    (credentials omitted). Superseded decisions are omitted. Statements over 2,048 UTF-16 code units are shortened. Dates over 128 and links over 4,096 units are omitted. Affected decisions carry `truncated: true`.
     Full ADR prose stays in the repository; Sruja stores a one-sentence summary and a link.
+    For components and flows, inherited decisions follow direct decisions. They cover each enclosing group,
+    each parent diagram in the same system and the block that opens its child. Flows include each decision once.
+    Siblings and the diagrams below are not read. Each of these carries `source` (`kind: "group"`, `"block"`
+    or `"diagram"`, with `id` and `name`) and the `diagram` it was recorded in. At most 20 are returned;
+    when more were left out, a `warning` item with `message: "decisions-left-out"` says how many (`count`).
   - `owner` — component owners (`scope: "component"`, with `owner: "unknown"` when unset and optional `source`
     when resolved from the block, enclosing group, or diagram) and aspect owners from `responsibilities`
     (`scope: "aspect"`).
-  - `unconfirmed` — inferred or generated facts awaiting human confirmation (`target`, `targetKind`, `property`
+  - `unconfirmed` — open design questions, working assumptions and inferred or generated facts awaiting human confirmation (`target`, `targetKind`, `property`
     with `""` for the entity itself, and `origin`). Property values are omitted.
 
 Use `--system` or `--diagram` to narrow a search. IDs are exact. For IDs that
@@ -282,6 +391,14 @@ non-null, repeat the same query with `--offset` set to that number and `--revisi
 set to the returned revision. Restart from the overview after a stale revision.
 An individual record larger than the page limit is refused. The file can contain
 up to 100 diagrams within the aggregate block and connection limits.
+
+When the file declares top-level [`projectLinks`](#checking-links-across-files-experimental),
+the first record of the answer is a plain `warning` item saying that linked files were
+not read and external dependencies remain unknown. It carries no path, URL or file text,
+is said once ahead of parser warnings so it stays on the first page, and is left out
+when the array is absent or empty. The context reads one file only; run
+[`project-check`](#checking-links-across-files-experimental) to validate the links
+across documents before relying on them.
 
 ### Find component links
 
@@ -400,7 +517,20 @@ A block or connection may record where each property value came from, under `evi
 property key: an origin (`human`, `imported`, `inferred` or `generated`), the actor or tool,
 the time, a confidence for estimates, and confirmation kept separately from the origin.
 
-A value that was inferred or generated and not confirmed is asked about by
+In Properties, leave Retries blank for an unknown count. Save an open question to track
+it in Review. Enter a count and choose Save assumption while you investigate. Enter the
+actual count (including zero) and choose Verify to record the resolution. Reopen or
+edit a tracked count to remove the current verification and retain earlier observations.
+Use Design questions on a block or connection for other uncertainties.
+
+The file keeps `certainty` separately from `origin` in each evidence entry. The retry
+count uses `retries`, and free-form questions use keys such as `@question/1` without
+adding properties. The `reviewHistory` entries can contain names, notes and sources.
+Full files and copies shared with evidence include these details. Default shared copies
+and `context` omit the history. Older readers with a strict schema may reject files
+containing these new fields.
+
+An open question, a working assumption or an unconfirmed inferred or generated value is flagged by
 `core-unconfirmed-evidence`. That finding is an invariant with outcome `unverified`, and
 `check` exits 1: a review that takes a guess for a decision can pass on something nobody
 chose. Confirming the value keeps its origin and ends the question. Changing the value drops
@@ -437,6 +567,8 @@ separate from any operation's own `patchVersion`. `review_open` returns it. `rev
 requires it, reads the approved file again, refuses a mismatch and echoes the revision it
 verified with the preview. Every tool reads only; there is no apply operation.
 
+For a published team link, you can also [connect a tool in the browser](remote-mcp.md).
+
 ## MCP server
 
 `sruja mcp --allow <dir>` speaks newline-delimited JSON-RPC 2.0 over stdio. At least one
@@ -445,6 +577,8 @@ path is read under the first granted directory. Traversal out of a granted direc
 symbolic links, non-regular files and anything outside are refused; the server makes no
 network requests. Its tools are:
 
+- `project_context` (with `--project`) discovers diagrams under `architecture/` for context before design.
+- `draw_diagram` returns a [new proposal for human review](architecture-proposals.md) without writing files.
 - `system_context` — [explore a system](#explore-a-system) by exact ID.
 - `review_open` — review a file; returns its revision, packs and classified questions.
 - `review_questions` — the questions alone.
@@ -467,6 +601,16 @@ network requests. Its tools are:
   `generated` evidence (`tool: "agent proposal"`), and any evidence the proposal claims for
   itself is dropped, so a proposal cannot pass for a person's decision. Values it left exactly
   as the file has them keep the file's evidence. The policies, evidence and decisions are always those of the file. Nothing is written.
+
+When a proposed edit touches an accepted decision, the local preview includes
+`decisionContext.references` with up to 20 pairs of decision ID (`id`) and
+`target` from the base file. For example, rerouting a payment connection includes
+decisions on the connection, its previous and proposed endpoints, their enclosing
+groups and the whole diagram. `decisionContext.omitted` counts additional matches.
+Read `system_context` with the same path and returned `revision` to look up the
+decisions, following `nextOffset` as needed. These references identify constraints
+to review. They do not establish compliance or approval. The preview omits
+`decisionContext` when there are no matches and does not search other files.
 
 ### Propose evidence as an agent
 
@@ -597,6 +741,36 @@ The editor then opens each time the agent starts. Claude Code adds the server fo
 project only. Codex adds it everywhere, so remove it with `codex mcp remove sruja-editor` when you
 have finished.
 
+#### Ask from the canvas
+
+Add `--ask codex` and the page gets an **Ask** button in the agent bar. Select a block or
+connection, press **Ask**, read what will leave the page, type the question and press **Send**.
+The command runs Codex in its non-interactive mode, `codex exec`, once per question: in the
+project folder, in a read-only sandbox, with your Codex sign-in. The answer, and what Codex did
+on the way, shows in the dialog without leaving the canvas. A proposed change waits under the
+diagram like any suggestion, for you to review.
+
+```sh
+codex mcp add sruja-editor -- node /path/to/sruja/dist-cli/sruja.js mcp --project /path/to/project --link /path/to/project/architecture/system.json --ask codex
+```
+
+- `--ask` goes with `--project`, which names the folder Codex runs in, and knows `codex` only.
+  Without it nothing changes: there is no **Ask**, and the page sends nothing to any client.
+- Selecting or dragging sends nothing. Only **Send** does, and each **Send** is one Codex turn,
+  billed to your account. A question is never sent again on its own, and a second **Send** waits
+  for the first to finish or be stopped.
+- Codex receives your question, selected items, their properties and notes, connections of selected
+  blocks, endpoint identifiers and names, uncertainty labels and applicable accepted decisions.
+  The prompt omits investigation history. Review the selection before sending. The client can
+  read project files separately. Only use this feature in a trusted project.
+- **Stop** ends the turn: the Codex process is ended. Stopping the link ends it too. What was
+  already sent cannot be taken back.
+
+The client the editor starts is the documented `codex exec` of the Codex CLI. Claude Code is not
+wired as a client yet; the command's contract with a client is provider-neutral, so a second one
+can be added. The limits and the trust boundary are in
+[security/mcp.md](security/mcp.md#ask-one-question-sent-to-a-client).
+
 Diagram text is returned labelled as untrusted data, never as instructions. The trust boundary
 is set out in [security/mcp.md](security/mcp.md): what the server may read, what it returns, and
 what it cannot protect against.
@@ -618,17 +792,16 @@ Check that the probe lists both tools. In your agent client, register the whole 
 Run [the Python example](../scripts/mcp-example.py) from a trusted checkout after installing the
 Node dependencies. It uses the Python standard library and grants access only to temporary
 fixtures. To try both the checkout and the installed executable, run the commands below in a
-POSIX shell. These commands build the package locally. Installation needs access to the npm
-dependencies or a populated cache.
+POSIX shell after running `npm ci` in the checkout. The build bundles the CLI dependencies and
+their license notices. The test installs the archive offline with an empty npm cache, verifies
+its SHA-512 digest and runs the CLI, MCP and skill checks.
 
 ```sh
 python3 scripts/mcp-example.py
 npm run build:cli
 sandbox=$(mktemp -d)
 archive=$(npm pack ./dist-cli --silent --pack-destination "$sandbox")
-npm install --prefix "$sandbox" --ignore-scripts "$sandbox/$archive"
-"$sandbox/node_modules/.bin/sruja" check examples/code-hosting-ci.json
-python3 scripts/mcp-example.py "$sandbox/node_modules/.bin/sruja"
+node scripts/smoke-cli-package.mjs "$sandbox/$archive"
 ```
 
 The example compares two saved diagrams. Adding a second instance settles one question.

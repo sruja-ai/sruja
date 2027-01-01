@@ -50,6 +50,17 @@ async function zoomedInParent(): Promise<string> {
   return childId
 }
 
+it('undo settles a pending nudge before choosing between it and a new inner diagram', async () => {
+  const child = await zoomedInParent()
+  const before = useDiagram.getState().model
+  useDiagram.getState().nudgeBlocks([{ id: 'api', x: 440, y: 0 }])
+  await stepBackAny()
+  expect(useDiagram.getState().model).toEqual(before)
+  expect(savedNow().diagrams.map(d => d.id)).toContain(child)
+  await stepBackAny()
+  expect(savedNow().diagrams.map(d => d.id)).not.toContain(child)
+})
+
 for (const concurrent of [false,true]) {
   it('undo then redo a zoom, concurrent='+concurrent,async()=>{
     const child=await zoomedInParent()

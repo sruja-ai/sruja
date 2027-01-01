@@ -12,7 +12,8 @@
 }
 
 .canvas-empty__content {
-  width: min(100%, 380px);
+  /* Keep the actions near the instruction on a wide canvas. */
+  width: min(100%, 560px);
   margin: auto;
   padding: var(--space-6);
   overflow-y: auto;
@@ -75,8 +76,18 @@
 }
 
 .canvas-empty__text {
-  margin: var(--space-8) 0 var(--space-20);
+  margin: var(--space-8) auto var(--space-20);
+  max-width: 52ch;
   font-size: var(--text-l);
+  line-height: var(--leading-body);
+  color: var(--ink-700);
+}
+
+/* What the deployment check reads, said where its entry stands. */
+.canvas-empty__hint {
+  margin: var(--space-8) auto 0;
+  max-width: 52ch;
+  font-size: var(--text-s);
   line-height: var(--leading-body);
   color: var(--ink-700);
 }
@@ -112,20 +123,6 @@
   margin: var(--space-8) 0 0;
 }
 
-.canvas-empty__sample {
-  display: grid;
-  gap: var(--space-4);
-}
-
-.canvas-empty__sample-line {
-  margin: 0;
-  padding-inline: var(--space-16);
-  text-align: start;
-  font-size: var(--text-s);
-  line-height: var(--leading-tight);
-  color: var(--ink-700);
-}
-
 @keyframes canvas-empty-float {
   0%,
   100% {
@@ -143,11 +140,17 @@
   }
 }
 
-/* In landscape the toolbar may leave only enough height for the actions. */
-@container (height < 300px) {
+/* On short screens keep the starting actions above the status bar. */
+@container (height < 491px) {
   .canvas-empty__art,
-  .canvas-empty__title,
-  .canvas-empty__text {
+  .canvas-empty__text,
+  .canvas-empty__hint {
+    display: none;
+  }
+}
+
+@container (height < 300px) {
+  .canvas-empty__title {
     display: none;
   }
 
@@ -156,8 +159,8 @@
   }
 }
 
-/* Fit two starting actions per row in portrait and up to four in landscape. */
-@container (height < 300px) {
+/* Two columns on phones keep longer system fonts from pushing actions behind the status bar. */
+@container (height < 300px) or (width < 560px) {
   .canvas-empty__content {
     width: min(100%, 680px);
     padding-block: 0;
@@ -165,16 +168,34 @@
 
   .canvas-empty__actions {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 124px), 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
   }
 
   .canvas-empty__actions .button {
+    justify-content: center;
+    min-height: var(--space-44);
+    height: auto;
+    line-height: var(--leading-tight);
     white-space: normal;
     padding-inline: var(--space-4);
+    font-size: var(--text-s);
   }
 }
 
-/* The start screen already includes Add. Its floating shortcut can cover Try a review. */
+@container (width < 560px) and (height >= 300px) {
+  .canvas-empty__actions > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (height < 300px) {
+  .canvas-empty__actions {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 96px), 1fr));
+  }
+}
+
+/* The start screen already includes Add. Its floating shortcut can cover the actions. */
 @media (width < 900px) and (height < 500px) {
   .canvas:has(.canvas-empty) .canvas-add {
     display: none;

@@ -67,13 +67,15 @@ async function checkEnglishAsksForNoSpanish(browser, url) {
   })
   try {
     await page.goto(url)
-    await page.getByRole('button', { name: 'Try a review' }).waitFor()
+    await page.locator('.canvas-empty').getByRole('button', { name: 'Add a block' }).waitFor()
     assert.equal(await lang(page), 'en')
     assert.deepEqual(spanish, [], 'an English page asked for the Spanish catalog')
 
     await page.locator('#empty-add-block').click()
+    await page.getByRole('button', { name: 'Type (optional)' }).click()
     await page.getByRole('combobox', { name: 'Search for a block to add' }).waitFor()
     await page.keyboard.press('Escape')
+    await page.locator('#quick-add-name').press('Escape')
     assert.deepEqual(spanish, [], 'an English page asked for the Spanish catalog from quick add')
   } finally {
     await context.close()
@@ -85,10 +87,10 @@ async function checkFreshVisitorKeepsSpanish(browser, url) {
   const { context, page } = await visit(browser, url)
   try {
     await page.goto(`${url}?lang=es`)
-    await page.getByRole('button', { name: 'Probar una revisión' }).waitFor()
+    await page.locator('.canvas-empty').getByRole('button', { name: 'Añadir un bloque' }).waitFor()
     await keptIs(page, 'es')
     await page.reload()
-    await page.getByRole('button', { name: 'Probar una revisión' }).waitFor()
+    await page.locator('.canvas-empty').getByRole('button', { name: 'Añadir un bloque' }).waitFor()
     assert.equal(await lang(page), 'es', 'a reload took a fresh visitor back to English')
     assert.equal(await page.evaluate(() => new URLSearchParams(location.search).get('lang')), null, 'the one-time query came back')
   } finally {
@@ -116,17 +118,21 @@ async function checkSpanishJourney(browser, url) {
 
     // Quick add speaks Spanish; the block it finds keeps the pack's own name.
     await page.getByRole('button', { name: 'Añadir un bloque', exact: true }).click()
+    await page.getByRole('button', { name: 'Tipo (opcional)' }).click()
     const search = page.getByRole('combobox', { name: 'Buscar un bloque para añadir' })
     await search.waitFor()
     await search.fill('data')
     await search.press('Enter')
-    await page.locator('.react-flow__node').filter({ hasText: 'Database' }).waitFor()
+    assert.equal(await page.locator('#quick-add-types').innerText(), 'Database')
+    await page.getByLabel('Nombre del bloque').fill('Pedidos')
+    await page.getByLabel('Nombre del bloque').press('Enter')
+    await page.locator('.react-flow__node').filter({ hasText: 'Pedidos' }).waitFor()
     // The app may name the open diagram in the address; the language never joins it.
     assert.equal(await askedOf('lang'), null, 'adding a block wrote a language into the address')
 
     // A reload restores the drawing and the language together, from the one saved preference.
     await page.reload()
-    await page.locator('.react-flow__node').filter({ hasText: 'Database' }).waitFor()
+    await page.locator('.react-flow__node').filter({ hasText: 'Pedidos' }).waitFor()
     assert.equal(await lang(page), 'es')
     assert.equal(await page.locator('.canvas-empty').count(), 0)
 

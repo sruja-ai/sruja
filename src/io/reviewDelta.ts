@@ -1,8 +1,9 @@
 import { isPolicyPack } from '../model/appliedPolicies.ts'
+import { bindingOfRecord, readDecisionBindings } from '../model/decisionBindings.ts'
 import { withdrawnFindings, withdrawalLine } from './reviewCoverage.ts'
 import { ownershipOf } from './reviewOwnership.ts'
 import { reviewDiff, endsMoved, sameValue } from './designDiff.ts'
-import type { DiagramChecked, EvidenceRecord, Model, ModelNode } from '../model/types.ts'
+import type { Decision, DiagramChecked, EvidenceRecord, Model, ModelNode } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { laterTargetOf, lostRetryEvidenceTest } from './lostRetryEvidence.ts'
 import { runRules } from '../rules/engine.ts'
@@ -24,11 +25,10 @@ import { typeLabel } from '../packs/resolve.ts'
 export type ReviewBaseline = { at: string; by: string; snapshot: string }
 
 /**
- * What the snapshot keeps of where a value came from: the origin the review reads, and whether a
- * person confirmed it. Never who, when, with what tool, or how sure: those are shown in the
- * diagram, and a baseline is not the place they travel from.
+ * Keep the origin, certainty and confirmation flag the rules read. Names, times, confidence,
+ * investigation history and sources stay out of the baseline.
  */
-type EvidenceProjection = Record<string, { origin: EvidenceRecord[string]['origin']; confirmed?: true }>
+type EvidenceProjection = Record<string, { origin: EvidenceRecord[string]['origin']; certainty?: EvidenceRecord[string]['certainty']; confirmed?: true }>
 
 /** What one block says, as the snapshot keeps it: what it is, not where it sits. */
 type BlockProjection = {
@@ -56,6 +56,10 @@ type Projection = {
   dismissed: string[]
   dismissalNotes?: Record<string, string>
   enabledRules?: string[]
+  /** The decision bindings of a drawing that has them (#1124). Left out when there are none, so a snapshot of a drawing without them is as it always was. */
+  decisionBindings?: unknown
+  /** The id and status of each decision when a drawing has bindings (#1124), so the baseline evaluates them the same way the live drawing does. */
+  decisions?: { id: string; status: Decision['status'] }[]
   /** The policies applied, each with a checksum, so a check changed under the same version is seen. */
   policies?: KeptPolicies
   packs: { id: string; version?: string }[]
@@ -67,7 +71,7 @@ function projectedEvidence(evidence: EvidenceRecord | undefined): EvidenceProjec
   const out: EvidenceProjection = {}
   for (const key of Object.keys(evidence).sort()) {
     const entry = evidence[key]!
-    out[key] = { origin: entry.origin, ...(entry.confirmedBy !== undefined || entry.confirmed === true ? { confirmed: true as const } : {}) }
+    out[key] = { origin: entry.origin, ...(entry.certainty && { certainty: entry.certainty }), ...(entry.confirmedBy !== undefined || entry.confirmed === true ? { confirmed: true as const } : {}) }
   }
   return Object.keys(out).length === 0 ? undefined : out
 }
@@ -76,7 +80,7 @@ function projectedEvidence(evidence: EvidenceRecord | undefined): EvidenceProjec
 function evidenceOf(projected: EvidenceProjection | undefined): EvidenceRecord | undefined {
   if (projected === undefined) return undefined
   return Object.fromEntries(
-    Object.entries(projected).map(([key, entry]) => [key, { origin: entry.origin, ...(entry.confirmed === true ? { confirmed: true } : {}) }]),
+    Object.entries(projected).map(([key, entry]) => [key, { origin: entry.origin, ...(entry.certainty && { certainty: entry.certainty }), ...(entry.confirmed === true ? { confirmed: true } : {}) }]),
   )
 }
 
@@ -117,6 +121,10 @@ export function structuralSnapshot(modelLike: Model): string {
     dismissed: [...modelLike.dismissed].sort(),
     ...(modelLike.dismissalNotes !== undefined ? { dismissalNotes: modelLike.dismissalNotes } : {}),
     ...(modelLike.enabledRules !== undefined ? { enabledRules: [...modelLike.enabledRules].sort() } : {}),
+    ...(modelLike.decisionBindings !== undefined ? { decisionBindings: modelLike.decisionBindings } : {}),
+    ...(modelLike.decisionBindings !== undefined && modelLike.decisions !== undefined
+      ? { decisions: modelLike.decisions.map(({ id, status }) => ({ id, status })).sort((a, b) => a.id.localeCompare(b.id) || a.status.localeCompare(b.status)) }
+      : {}),
     packs: modelLike.packs,
   }
   const policies = keepPolicies(modelLike, JSON.stringify(projection).length)
@@ -214,7 +222,7 @@ export function deltaBetween(before: BaselineModel, after: Model, packs: readonl
   // no longer asked.
   const target = laterTargetOf(before, after)
   const identityOf = (finding: Finding, id: string | null): string =>
-    JSON.stringify([finding.packId, finding.ruleId, id, isPolicyPack({ id: finding.packId }) ? null : finding.severity, finding.kind, finding.propertyKey])
+    JSON.stringify([finding.packId, finding.ruleId, id, isPolicyPack({ id: finding.packId }) ? null : finding.severity, finding.kind, finding.propertyKey, finding.decisionBinding?.decisionId])
   const earlierKey = (finding: Finding) => identityOf(finding, target(finding))
   const laterKey = (finding: Finding) => identityOf(finding, finding.targetId)
   const beforeFindings = runRules(before, sides.before)
@@ -248,8 +256,46 @@ export function deltaBetween(before: BaselineModel, after: Model, packs: readonl
     ...policyChanges(before, after),
     ...[...withdrawn].filter(f => !isUnverified(f)).map(f => withdrawalLine(f, nameOf(after, f.targetId))),
   ]
+  // A decision bound to the drawing, moved to another pair, or unbound (#1124) is a change a reviewer acts on, though no block moved.
+  propertyEdits.push(...decisionBindingLines(before, after))
 
   return { additions, removals, renames, connections, propertyEdits, ownership, questions, ruleChanges }
+}
+
+/** What changed about the decisions bound to the drawing (#1124): one line per decision bound, bound anew, unbound, or unread record added, removed, or changed. */
+function decisionBindingLines(before: Model, after: Model): string[] {
+  if (before.decisionBindings === undefined && after.decisionBindings === undefined) return []
+  const was = bindingState(before)
+  const now = bindingState(after)
+  const lines: string[] = []
+  for (const [id, record] of now.bindings) {
+    if (!sameValue(was.bindings.get(id), record)) lines.push(`decision ${id} is now checked against the drawing`)
+    else if (was.status.get(id) !== now.status.get(id)) lines.push(`bound decision ${id} is now ${now.status.get(id) ?? 'missing'}`)
+  }
+  for (const id of was.bindings.keys()) if (!now.bindings.has(id)) lines.push(`decision ${id} is no longer checked against the drawing`)
+  for (const [at, raw] of now.unread) {
+    if (!was.unread.has(at)) lines.push(`decision binding record ${at} could not be read and was added`)
+    else if (!sameValue(was.unread.get(at), raw)) lines.push(`decision binding record ${at} changed`)
+  }
+  for (const at of was.unread.keys()) if (!now.unread.has(at)) lines.push(`decision binding record ${at} was removed`)
+  return lines
+}
+
+/** A binding can stop working even if all access was allowed. Compare the decision's status too. */
+function bindingState(model: Model) {
+  const raw = model.decisionBindings
+  const bindings = new Map(readDecisionBindings(raw).bindings.map(one => [one.decisionId, one]))
+  const status = new Map<string, string>()
+  for (const { id, status: value } of model.decisions ?? []) status.set(id, status.has(id) ? 'duplicated' : value)
+  // Keep every unread record, including later duplicates that share one warning.
+  const unread = new Map<number, unknown>()
+  if (Array.isArray(raw)) {
+    raw.forEach((record, at) => {
+      const binding = bindingOfRecord(record)
+      if (!binding || !bindings.has(binding.decisionId)) unread.set(at, record)
+    })
+  } else if (raw !== undefined) unread.set(0, raw)
+  return { bindings, status, unread }
 }
 
 /** Whether the drawing was reviewed as it now stands: nothing to do when it matches its baseline. */
@@ -293,6 +339,8 @@ export function readSnapshot(snapshot: string, live?: Model): BaselineModel | un
       dismissed: read.dismissed ?? [],
       ...(read.dismissalNotes !== undefined ? { dismissalNotes: read.dismissalNotes } : {}),
       ...(read.enabledRules !== undefined ? { enabledRules: read.enabledRules } : {}),
+      ...(read.decisionBindings !== undefined ? { decisionBindings: read.decisionBindings } : {}),
+      ...(read.decisions !== undefined ? { decisions: read.decisions.map(({ id, status }) => ({ id, status, statement: '', target: '' })) } : {}),
       ...kept,
       ...(read.level !== undefined ? { level: read.level as Model['level'] } : {}),
       ...(read.about !== undefined ? { about: read.about } : {}),

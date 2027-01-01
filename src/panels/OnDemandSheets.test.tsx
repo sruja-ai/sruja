@@ -103,3 +103,10 @@ it('dismisses only the active Share dialog while its code loads', async () => {
   share.close(useUi.getState())
   expect(share.isOpen(useUi.getState())).toBe(false)
 })
+
+it('only preloads Custom blocks, Export and Import before interaction', async () => {
+  const { ALL } = (await import('./onDemandSheets.ts')) as unknown as { ALL: typeof ON_DEMAND_SHEETS }
+  expect(ALL.filter(sheet => sheet.preload).map(sheet => sheet.name)).toEqual([
+    'Custom blocks', 'Export', 'Import existing system',
+  ])
+})

@@ -1,4 +1,4 @@
-# PRs limited to contributor guidance run document checks. Main always builds.
+# PRs limited to contributor guidance run document checks. Main and merge groups always build.
 # Browser tests run on main, scheduled and manual runs. Only a successful main push can publish or release.
 name: Check
 
@@ -7,6 +7,8 @@ on:
     branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, edited]
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
   schedule:
     - cron: '23 3 * * *'
@@ -21,12 +23,36 @@ concurrency:
 
 jobs:
   scope:
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       range: ${{ steps.guidance.outcome == 'success' && steps.guidance.outputs.range || '' }}
       documents: ${{ steps.documents.outcome }}
+      queue: ${{ steps.queue.outcome == 'success' && steps.queue.outputs.run || '' }}
     steps:
+      # A squash can land with the exact SHA tested by the queue. Never infer this
+      # from a PR number or a commit message. Any lookup failure means full CI.
+      - id: queue
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=merge_group&head_sha=$GITHUB_SHA&status=success" |
+            jq -r --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
+              first(.workflow_runs[] | select(
+                .event == "merge_group" and .conclusion == "success" and
+                .head_sha == $sha and .head_repository.full_name == $repo and
+                (.head_branch | startswith("gh-readonly-queue/main/"))
+              ) | .id) // empty')
+          if [[ "$run" =~ ^[0-9]+$ ]]; then
+            echo "Reusing tests from merge queue run $run for $GITHUB_SHA"
+            echo "run=$run" >> "$GITHUB_OUTPUT"
+          fi
       - id: source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'pull_request'
@@ -53,6 +79,8 @@ jobs:
   # The example architecture workflow lives in docs/, so this job runs when only guides change too.
   # The test is skipped by the offline unit run; only this job sets EXAMPLE_CHECK and fetches the tool.
   example-check:
+    needs: scope
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.queue == '') }}
     name: Check the example architecture workflow
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -73,6 +101,7 @@ jobs:
     needs: scope
     if: ${{ !cancelled() }}
     env:
+      FULL: ${{ needs.scope.result != 'success' || (needs.scope.outputs.range == '' && needs.scope.outputs.queue == '') }}
       DOCS_ONLY: ${{ needs.scope.result == 'success' && needs.scope.outputs.range != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -83,6 +112,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
+      - name: Test fork CI approval policy
+        if: env.FULL == 'true' || env.DOCS_ONLY == 'true'
+        run: python3 -B -m unittest discover -s .github/scripts
       - name: Keep released examples append-only
         if: github.event_name == 'pull_request'
         # The checkout is GitHub's test merge. Its first parent is the actual base, even when
@@ -95,9 +127,13 @@ jobs:
           cache: npm
       - if: env.DOCS_ONLY != 'true'
         run: npm ci --prefer-offline --no-audit --no-fund
+      - name: Evaluate Sruja architecture (advisory)
+        if: github.event_name == 'pull_request' && env.DOCS_ONLY != 'true'
+        continue-on-error: true
+        run: node scripts/architecture-evaluation.mjs
       # The check type-checks the share service too, so its dependencies are installed here: the
       # server job installs them again for its own emulator run.
-      - if: env.DOCS_ONLY != 'true'
+      - if: env.FULL == 'true'
         run: npm ci --prefix server --prefer-offline --no-audit --no-fund
       # Product runs include these tests in Vitest coverage.
       - if: env.DOCS_ONLY == 'true'
@@ -106,12 +142,21 @@ jobs:
       # red run still shows it. The debt the baseline in scripts/line-count-baseline.json names
       # never fails it; only a file that is over the limit and not in the baseline does, which is
       # the ratchet's whole point.
-      - run: npm run lines
+      - if: env.FULL == 'true' || env.DOCS_ONLY == 'true'
+        run: npm run lines
       # Where the share service is, for the build (server/README.md). A repository variable: a copy of the repository has none, and offers no Share.
+      # Rebuild the site from main with current deployment settings even on a queue hit.
       - if: env.DOCS_ONLY != 'true'
-        run: npm run check:build
+        run: |
+          if [[ "$FULL" == true ]]; then
+            npm run check:build
+          else
+            node_modules/.bin/vite build
+          fi
         env: &site-build
           VITE_SHARE_SERVICE: ${{ vars.SHARE_SERVICE_URL }}
+          # Where AI clients connect, when that is not the share service's own address (docs/sharing-deploy.md).
+          VITE_MCP_ORIGIN: ${{ vars.MCP_ORIGIN }}
           VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
           VITE_GOOGLE_API_KEY: ${{ vars.VITE_GOOGLE_API_KEY }}
           VITE_GOOGLE_APP_ID: ${{ vars.VITE_GOOGLE_APP_ID }}
@@ -133,23 +178,24 @@ jobs:
           # Sends app failures to Sentry, from sruja.ai and app.sruja.ai only (src/io/errorReport.ts). Without a DSN nothing is sent.
           VITE_ERROR_REPORT_DSN: ${{ vars.VITE_ERROR_REPORT_DSN }}
           VITE_BUILD_COMMIT: ${{ github.sha }}
-      - if: env.DOCS_ONLY != 'true'
+      - if: env.FULL == 'true'
         name: Verify the MCP client against source and a clean CLI install
         run: |
           python3 scripts/mcp-example.py
           npm run build:cli
-          sandbox=$(mktemp -d)
-          archive=$(npm pack ./dist-cli --silent --pack-destination "$sandbox")
-          npm install --prefix "$sandbox" --ignore-scripts --no-audit --no-fund "$sandbox/$archive"
-          "$sandbox/node_modules/.bin/sruja" check examples/code-hosting-ci.json
-          python3 scripts/mcp-example.py "$sandbox/node_modules/.bin/sruja"
-          skill="$sandbox/node_modules/@sruja/cli/skills/sruja"
-          cmp skills/sruja/SKILL.md "$skill/SKILL.md"
-          node "$skill/scripts/capabilities.mjs" --allow examples --require review_open --require review_preview --bin "$sandbox/node_modules/.bin/sruja" > "$sandbox/probe.json"
-          node -e 'const probe = require(process.argv[1]); require("node:assert/strict").equal(probe.ok, true)' "$sandbox/probe.json"
+          mkdir -p "$RUNNER_TEMP/cli"
+          archive=$(npm pack ./dist-cli --silent --pack-destination "$RUNNER_TEMP/cli")
+          node scripts/smoke-cli-package.mjs "$RUNNER_TEMP/cli/$archive"
+      - if: env.FULL == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli-package
+          path: ${{ runner.temp }}/cli/*.tgz
+          if-no-files-found: error
+          retention-days: 1
       # Main runs can be superseded before they publish sizes. Build the test merge's
       # first parent with identical site settings, without repeating checks or tests.
-      - if: env.DOCS_ONLY != 'true' && github.event_name == 'pull_request'
+      - if: env.FULL == 'true' && github.event_name == 'pull_request'
         name: Measure the base for startup growth
         env: *site-build
         run: |
@@ -162,34 +208,44 @@ jobs:
           fi
           (cd "$base" && node_modules/.bin/vite build --logLevel error)
           echo "BUDGET_BASELINE=$base/dist" >> "$GITHUB_ENV"
-      - if: env.DOCS_ONLY != 'true'
+      - if: env.FULL == 'true'
         run: npm run budget
-      - if: env.DOCS_ONLY != 'true' && github.event_name == 'pull_request'
+      # Use Chrome already installed on the Ubuntu runner for this one cold navigation.
+      - if: env.FULL == 'true'
+        run: npm run budget:editor
+        env:
+          BUDGET_BROWSER: chrome
+      - if: env.FULL == 'true' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.event_name == 'push')
         name: Check startup size with team features enabled
         env: *site-build
         run: |
           export VITE_TEAM_DISCUSSION=1 VITE_DISCUSSION_NOTICES=1 VITE_VERSION_REVIEW=1 VITE_DEPENDANTS=1 VITE_SLACK_NOTIFY=1
-          base=$(dirname "$BUDGET_BASELINE")
+          # Main checks absolute limits. Only PRs have a merge base for the growth check.
+          if [ -n "$BUDGET_BASELINE" ]; then
+            base=$(dirname "$BUDGET_BASELINE")
+            (cd "$base" && node_modules/.bin/vite build --logLevel error --outDir dist-team)
+            export BUDGET_BASELINE="$base/dist-team"
+          fi
           out=$(mktemp -d)
-          (cd "$base" && node_modules/.bin/vite build --logLevel error --outDir dist-team)
           node_modules/.bin/vite build --logLevel error --outDir "$out"
-          BUDGET_BASELINE="$base/dist-team" node scripts/bundle-budget.mjs "$out"
+          node scripts/bundle-budget.mjs "$out"
+          BUDGET_BROWSER=chrome node scripts/editor-budget.mjs "$out"
       # Each scope must reach 80% aggregate branch coverage (issue #322, OpenSSF). The coverage
       # artifact keeps both JSON summaries. The service's emulator-gated suites skip themselves
       # here because this job runs no emulator, so those branches count as untouched.
       # Both scopes are measured even when one misses its gate, so a red run still keeps both
       # reports; the gate step below keeps the job red for publish, release and Coveralls.
-      - if: env.DOCS_ONLY != 'true'
+      - if: env.FULL == 'true'
         name: Record test coverage of the page, CLI and scripts
         id: coverage
         continue-on-error: true
         run: npm run coverage
-      - if: env.DOCS_ONLY != 'true'
+      - if: env.FULL == 'true'
         name: Record test coverage of the share service
         id: coverageServer
         continue-on-error: true
         run: npm run coverage:server
-      - if: env.DOCS_ONLY != 'true'
+      - if: env.FULL == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-summaries
@@ -202,7 +258,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       # Both 80% gates stay independent: publish, release and Coveralls all need this job green.
-      - if: env.DOCS_ONLY != 'true'
+      - if: env.FULL == 'true'
         name: Require both coverage gates
         run: |
           root="${{ steps.coverage.outcome }}"
@@ -226,9 +282,13 @@ jobs:
   # there; the json summaries stay the durable record either way.
   # The job only uploads: a red "Coverage decreased" status on a pull request is Coveralls' own verdict,
   # set under its Repo Settings > Status Updates ("Coverage decrease threshold for failure"; empty: any drop fails).
+  # Merge groups enforce the same coverage gates but do not publish temporary refs.
   coveralls:
+    permissions:
+      contents: read
+      actions: read
     needs: [check, scope]
-    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.scope.result != 'success' || needs.scope.outputs.range == '') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.scope.result != 'success' || needs.scope.outputs.range == '') && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -236,6 +296,8 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: coverage-summaries
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.scope.result == 'success' && needs.scope.outputs.queue || github.run_id }}
       - name: Coveralls (page, CLI and scripts)
         uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
         with:
@@ -261,7 +323,7 @@ jobs:
   # Keep check as the visible gate. Guidance-only runs skip server.
   server:
     needs: scope
-    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.range == '') }}
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || (needs.scope.outputs.range == '' && needs.scope.outputs.queue == '')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -281,7 +343,7 @@ jobs:
   # same time, because one after another they took 17 minutes. scripts/smoke-groups.mjs says what is
   # in each, and `separate` holds the walks that have a script or a build of their own.
   browser-walks:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -363,10 +425,10 @@ jobs:
         run: SMOKE_PERF_REPORT=1 npm run smoke:perf
 
   # Publish, release and the merge rules need this name. It passes only when every group did, so a
-  # failure keeps the site as it was. GitHub counts the skipped job of a pull request as passed.
+  # failure keeps the site as it was. A skipped job satisfies the check on PRs and merge groups.
   chromium:
     needs: browser-walks
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -375,8 +437,13 @@ jobs:
   # Puts the checked app and the home page (site/) on Firebase Hosting, at the sites firebase.json names.
   # Google trusts this workflow only for a push to main in the app-hosting environment (docs/app-hosting.md).
   publish-sites:
-    needs: [check, server, chromium]
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PUBLISH_TO_FIREBASE == '1' }}
+    needs: [scope, check, server, chromium]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PUBLISH_TO_FIREBASE == '1'
+      && needs.check.result == 'success' && needs.chromium.result == 'success'
+      && ((needs.server.result == 'success')
+          || (needs.scope.result == 'success' && needs.scope.outputs.queue != ''
+              && needs.server.result == 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
@@ -447,15 +514,25 @@ jobs:
           PROJECT: ${{ vars.GCP_PROJECT_ID }}
         run: '"$RUNNER_TEMP/firebase" deploy --only hosting --project "$PROJECT" --non-interactive --message "$GITHUB_SHA"'
 
+  verify-cli:
+    needs: [check, scope]
+    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.scope.result != 'success' || (needs.scope.outputs.range == '' && needs.scope.outputs.queue == '')) }}
+    uses: ./.github/workflows/verify-cli.yml
+
   release:
-    needs: [check, server, chromium]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [scope, check, server, chromium, verify-cli]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      && needs.check.result == 'success' && needs.chromium.result == 'success'
+      && ((needs.server.result == 'success' && needs.verify-cli.result == 'success')
+          || (needs.scope.result == 'success' && needs.scope.outputs.queue != ''
+              && needs.server.result == 'skipped' && needs.verify-cli.result == 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    environment: release-please
     permissions:
-      contents: write
-      pull-requests: write
       actions: write # Start release-cli.yml on the new tag.
+      id-token: write # Exchange GitHub Actions OIDC token for the Release Please App token.
     steps:
       # Release Please reads the branch from GitHub, not from this run's commit, so a newer merge
       # could be released by an older run whose checks did not cover it. Release only while the
@@ -470,10 +547,23 @@ jobs:
             echo "::notice::main moved to $tip; this run leaves the release to the newer one"
             echo "current=false" >> "$GITHUB_OUTPUT"
           fi
+      # Mint a short-lived App token via OIDC (no stored private key) so Release Please PRs
+      # trigger pull_request checks without hitting the GITHUB_TOKEN approval gate.
+      - id: app-token
+        if: steps.tip.outputs.current == 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.RELEASE_PLEASE_APP_CLIENT_ID }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
       - id: release
         uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         if: steps.tip.outputs.current == 'true'
-      # A release made with the workflow token does not trigger other workflows, so start this one by name.
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+      # Keep release-cli.yml dispatch explicit on the workflow token so the App stays scoped
+      # to contents and pull requests only.
       - name: Build and sign the CLI package for the new release
         if: steps.release.outputs.release_created == 'true'
         env:
@@ -481,6 +571,7 @@ jobs:
           TAG: ${{ steps.release.outputs.tag_name }}
         run: gh workflow run release-cli.yml --ref "$TAG" --repo "$GITHUB_REPOSITORY"
 
+  # Each PR passes this check before queue entry. The combined commit has no PR title.
   conventional-title:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest

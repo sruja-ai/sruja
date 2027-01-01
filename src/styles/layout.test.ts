@@ -169,7 +169,7 @@ describe('the layout of the app shell', () => {
     expect(ruleOf(coarse, '.statusbar')).toMatch(/min-height:\s*var\(--space-44\);/)
     expect(ruleListing(coarse, ['.more__row', '.more__back', '.library__row', '.library__open', '.palette__item'])).toMatch(/min-height:\s*var\(--space-44\);/)
     // The keys of the tools are no use without a keyboard, and what a button says on hover stays after a tap.
-    expect(ruleOf(coarse, '.statusbar__hint--quiet')).toMatch(/display:\s*none;/)
+    expect(ruleOf(coarse, '.statusbar__preview')).toMatch(/display:\s*none;/)
     expect(ruleOf(coarse, '.icon-button::after')).toMatch(/display:\s*none;/)
     // iOS Safari zooms the page in on a field whose words are under 16 pixels. The fields are drawn by the panels' sheet.
     const coarseFields = block(panels, '@media (pointer: coarse)', '.text-input')
@@ -211,12 +211,12 @@ describe('the layout of the app shell', () => {
     expect(side).toMatch(/white-space:\s*normal;/)
   })
 
-  it('lets what the status line says of the tool in use go on to a second row, where it is longer than the window', () => {
-    // "Link from Customer registry: click another block to join it. Esc gives up." is longer than the line in a window 320 wide.
-    const hint = sheet?.match(/\n\.statusbar__hint\s*\{[^}]*\}/)?.[0]
+  it('keeps the preview message on one line and hides it on narrow screens', () => {
+    const hint = sheet?.match(/\n\.statusbar__preview\s*\{[^}]*\}/)?.[0]
     expect(hint).toMatch(/min-width:\s*0;/)
-    expect(hint).toMatch(/white-space:\s*normal;/)
+    expect(hint).toMatch(/white-space:\s*nowrap;/)
     expect(hint).not.toMatch(/flex:\s*none;/)
+    expect(sheet).toMatch(/@media \(width < 1180px\)\s*\{\s*\.statusbar__preview\s*\{[^}]*display: none;/)
   })
 
   it('stands the messages on the status line, however tall it is', () => {
@@ -240,10 +240,8 @@ describe('the layout of the app shell', () => {
     }
   })
 
-  it('lets the quiet keys in the status line give way before anything in it goes on to a second row', () => {
-    // The keys are in the help sheet, and under 1180 wide they are not said here at all. Sized from nothing, they no longer make
-    // the line too long: with two packs on show and everything selected, they sent the second side to another row at 1280 wide.
-    const quiet = sheet?.match(/\n\.statusbar__hint--quiet\s*\{[^}]*\}/)?.[0]
+  it('shortens the preview message before the status line wraps', () => {
+    const quiet = sheet?.match(/\n\.statusbar__preview\s*\{[^}]*\}/)?.[0]
     expect(quiet).toMatch(/flex:\s*1 1 0%;/)
     expect(quiet).toMatch(/min-width:\s*0;/)
     // As wide as their words where there is room, and shortened from their end where there is not.
@@ -252,20 +250,18 @@ describe('the layout of the app shell', () => {
     expect(quiet).toMatch(/text-overflow:\s*ellipsis;/)
   })
 
-  it('keeps what the status line says of the tool in use between its sides, where each has room to spare', () => {
-    // The second side asks for the room of a row, and would take all of it: the keys of a tool slid up against the left side.
-    const hint = sheet?.match(/\n\.statusbar__hint\s*\{[^}]*\}/)?.[0]
+  it('centres the preview message between the two sides', () => {
+    const hint = sheet?.match(/\n\.statusbar__preview\s*\{[^}]*\}/)?.[0]
     expect(hint).toMatch(/margin-left:\s*auto;/)
   })
 
   it('keeps the status line from running into itself on a narrow window, by giving up what is written elsewhere', () => {
-    // The names of the other packs are in the Packs menu too, and the source stands beside the guide in the repository.
-    const givenUp = sheet?.match(/@media \(width < 900px\)\s*\{\s*\.statusbar__packs,\s*\.statusbar__link--spare\s*\{[^}]*display: none;/)?.[0]
-    // The way to the guide is the only one from the app, so nothing may hide it.
-    const guideHidden = sheet?.match(/\.statusbar__link\s*\{[^}]*display:\s*none/)
+    // The names of the other packs are in the Packs menu too.
+    const givenUp = sheet?.match(/@media \(width < 900px\)\s*\{\s*\.statusbar__packs\s*\{[^}]*display: none;/)?.[0]
+    const helpHidden = sheet?.match(/\.statusbar__link\s*\{[^}]*display:\s*none/)
 
     expect(givenUp).toBeDefined()
-    expect(guideHidden).toBeNull()
+    expect(helpHidden).toBeNull()
   })
 
   it('keeps the actions of the top bar at the right where it wraps, so that the sheet under More opens inside the window', () => {

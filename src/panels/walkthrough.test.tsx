@@ -6,17 +6,31 @@ import { panelReactHooks, panelTest } from '../testing/panelTest.ts'
 import { exampleModel } from '../io/example.ts'
 import { putTipsAway } from '../io/tips.ts'
 import type { StorageLike } from '../io/storage.ts'
+import { translate, type Translate, installCatalog } from '../i18n/catalog.ts'
+import { esMessages } from '../i18n/messages.es.ts'
+import { useLocale } from '../i18n/localeStore.ts'
 import { core } from '../packs/core/manifest.ts'
 import { mergeFindings, presentationKey, runRules } from '../rules/engine.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
+import { openExampleLink } from '../state/examples.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { WALKTHROUGH_STAGES, useWalkthrough } from '../state/walkthrough.ts'
 import { model, node } from '../testing/fixtures.ts'
-import { TIPS } from './tips.ts'
+import { openFindingProperties } from './reviewFocus.ts'
+import { tipsFor } from './tips.ts'
 import { WalkthroughBar } from './WalkthroughBar.tsx'
-import { WALKTHROUGH_AWAY, WALKTHROUGH_REFUSED, showWalkthroughQuestion, showWalkthroughTimeoutField, walkthroughConnection, walkthroughQuestion, walkthroughStage, walkthroughWords } from './walkthrough.ts'
+import { showWalkthroughQuestion, showWalkthroughTimeoutField, walkthroughConnection, walkthroughQuestion, walkthroughStage, walkthroughWords } from './walkthrough.ts'
+import { startWalkthrough } from './walkthroughOffer.ts'
 
+/** The words in English, as the bar says them on an English screen. */
+const en: Translate = (key, values) => translate('en', key, values)
+
+// Static rendering needs the active step synchronously.
+vi.mock('./lazyPart.ts', async () => {
+  const { WalkthroughStep: step } = await import('./WalkthroughStep.tsx')
+  return { lazyPart: () => step }
+})
 vi.mock('react/jsx-dev-runtime', { spy: true })
 // The bar is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
@@ -58,23 +72,25 @@ const asked = runRules(sample, [core])
 const connection = walkthroughConnection(sample)
 const card = connection === null ? null : walkthroughQuestion(asked, connection)
 const connectionName = 'Notification service → Email provider'
+/** The short landscape screen of a phone, as state/layout.ts asks the window for it. Written here by hand, as there it is not exported; the first assertion of the test that uses it goes red if the two drift apart. */
+const LANDSCAPE_REVIEW = '(max-width: 899px) and (max-height: 499px) and (orientation: landscape) and (any-pointer: coarse)'
 
-/** Takes the offer: the walkthrough opens the sample and stands at its first step. */
+/** Takes the offer as the first screen's button does: the walkthrough opens the sample and stands at its first step. */
 async function taken() {
   useUi.setState({ tips: true })
-  panel.draw()
-  panel.click('Take the walkthrough')
+  await startWalkthrough()
   await vi.waitFor(() => expect(useWalkthrough.getState().at).toBe(0))
   return panel.draw()
 }
 
 beforeEach(() => {
   panel.reset()
+  useLocale.setState({ locale: 'en' })
   vi.mocked(putTipsAway).mockClear()
   useDiagram.setState(createInitialState(), true)
   useDiagrams.setState(createDiagramsState(), true)
   useDiagramStorage(keptStorage())
-  useWalkthrough.setState({ at: null, sampleId: null, sampleRefused: false })
+  useWalkthrough.setState({ quickReviewId: null, at: null, sampleId: null, sampleRefused: false, askedFor: false, openedSample: null })
   useUi.setState({ tips: false, presenting: null, panelOpen: true, tab: 'review', reviewField: undefined, selected: { nodes: [], edges: [] }, reviewFocus: null, viewOnly: false, morePage: null })
   vi.stubGlobal('HTMLElement', class {})
   vi.stubGlobal('requestAnimationFrame', (run: (time: number) => void) => {
@@ -89,6 +105,21 @@ afterEach(() => {
   panel.dispose()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+})
+
+describe('the homepage example', () => {
+  it('selects the save call, resolves its real question and follows undo', async () => {
+    await openExampleLink({ id: 'shared-document', present: false, review: true })
+    expect(useUi.getState().selected.edges).toEqual(['save-edit'])
+    expect(panel.draw()).toContain('Set a 1.5 s timeout')
+    panel.click('Set a 1.5 s timeout')
+    expect(useDiagram.getState().model.edges.find(edge => edge.id === 'save-edit')?.props.timeoutMs).toBe(1500)
+    expect(panel.draw()).toContain('Timeout question resolved')
+    useDiagram.getState().undo()
+    expect(panel.draw()).toContain('Set a 1.5 s timeout')
+    useDiagrams.setState({ id: 'another' })
+    expect(panel.draw()).not.toContain('Set a 1.5 s timeout')
+  })
 })
 
 describe('what the walkthrough is about, in the sample', () => {
@@ -115,43 +146,155 @@ describe('what the walkthrough is about, in the sample', () => {
   })
 
   it('says what to do at each step, naming the connection as the card does', () => {
-    expect(walkthroughWords('question', connectionName, 9)).toBe(`In Review, find the question about ${connectionName} and press its card: that selects the connection on the canvas.`)
-    expect(walkthroughWords('properties', connectionName, 9)).toBe(`Press "Open the properties of ${connectionName}" on the card. Show the question brings the card back.`)
-    expect(walkthroughWords('timeout', connectionName, 9)).toBe('Set Timeout (ms) to 1500. The question leaves the review once the call has a timeout.')
-    expect(walkthroughWords('done', connectionName, 8)).toBe('The question is gone: the call has a timeout now. That is a review: a question, the connection it is about, a change, and the result. 8 questions remain in the sample.')
-    expect(walkthroughWords('done', connectionName, 1)).toContain('1 question remains in the sample')
+    expect(walkthroughWords(en, 'question', connectionName, 9)).toBe(`In Review, find the question about ${connectionName} and press its card: that selects the connection on the canvas.`)
+    expect(walkthroughWords(en, 'properties', connectionName, 9)).toBe(`Press "Open the properties of ${connectionName}" on the card. Show the question brings the card back.`)
+    expect(walkthroughWords(en, 'timeout', connectionName, 9)).toBe('Set Timeout (ms) to 1500. The question leaves the review once the call has a timeout.')
+    expect(walkthroughWords(en, 'done', connectionName, 8)).toBe('The question is gone: the call has a timeout now. That is a review: a question, the connection it is about, a change, and the result. 8 questions remain in the sample.')
+    expect(walkthroughWords(en, 'done', connectionName, 1)).toContain('1 question remains in the sample')
   })
 })
 
+describe('the walkthrough in the language of the screen', () => {
+  const es: Translate = (key, values) => translate('es', key, values)
+
+  it('says its offer, its buttons and its steps in Spanish, with the one and the many told apart', async () => {
+    installCatalog('es', esMessages)
+    useLocale.setState({ locale: 'es' })
+    await openSample()
+    useUi.setState({ tips: true })
+
+    const offered = words(panel.draw())
+    expect(offered).toContain(esMessages['walkthrough.take'])
+    expect(offered).toContain(esMessages['walkthrough.notNow'])
+    expect(offered).not.toContain('Take the walkthrough')
+
+    expect(walkthroughWords(es, 'done', connectionName, 1)).toBe(`${esMessages['walkthrough.words.done']} ${translate('es', 'walkthrough.words.remaining', { count: 1 })}`)
+    expect(walkthroughWords(es, 'done', connectionName, 1)).not.toContain('#')
+
+    await taken()
+    expect(words(panel.draw())).toContain(translate('es', 'walkthrough.step', { step: 1, total: 3 }))
+    expect(words(panel.draw())).toContain(esMessages['walkthrough.showQuestion'])
+  })
+})
+
+/** The sample open as the app opens it: loaded as a sample, so the walkthrough's bar knows it by its id. */
+async function openSample(): Promise<void> {
+  await useDiagram.getState().open(sample)
+  useWalkthrough.getState().noteSample(useDiagrams.getState().id)
+}
+
 describe('the offer of the walkthrough', () => {
-  it('is shown on a first visit, and opens nothing until it is chosen', () => {
+  // The first screen carries the offer itself (canvas/EmptyCanvas.tsx); the bar offers over a sample, told by its id.
+  it('is shown on a first visit over the sample, and opens nothing until it is chosen', async () => {
+    await openSample()
     useUi.setState({ tips: true })
 
     const said = words(panel.draw())
 
     expect(said).toContain('Take the walkthrough')
     expect(said).toContain('Not now')
-    expect(useDiagram.getState().model.nodes).toHaveLength(0)
     expect(useDiagrams.getState().listing).toEqual([])
     expect(useWalkthrough.getState().at).toBeNull()
   })
 
-  it('is a plain button on an empty canvas, where Try a review is the primary one, and primary once blocks are drawn', async () => {
+  it('stays off an empty canvas and is primary over the sample', async () => {
     useUi.setState({ tips: true })
-    expect(panel.draw()).toContain('class="button walkthrough__action"')
+    expect(panel.draw()).toBe('')
 
-    await useDiagram.getState().open(sample)
+    await openSample()
     expect(panel.draw()).toContain('class="button button--primary walkthrough__action"')
   })
 
-  it('is not shown on a returning visit, nor while a talk is on', () => {
+  it('shows the walkthrough on a blank canvas when explicitly requested from More', () => {
+    useUi.setState({ tips: true })
+    useWalkthrough.getState().ask()
+    expect(panel.draw()).toContain('Take the walkthrough')
+  })
+
+  it('is not shown over a diagram of the person’s own, even on a first visit, whatever way its first block arrived', async () => {
+    useUi.setState({ tips: true })
+    await useDiagram.getState().open(model([node('svc1', 'service')]))
+    expect(panel.draw()).toBe('')
+  })
+
+  // The bar tells the sample by the diagram opened as one, never by reading names: the sample's own drawing, merely opened, is the person's.
+  it('is not shown over the sample’s drawing opened as a diagram of the person’s own, even with the sample’s names in it', async () => {
+    useUi.setState({ tips: true })
+    await useDiagram.getState().open(sample)
+    expect(panel.draw()).toBe('')
+
+    useWalkthrough.getState().noteSample(useDiagrams.getState().id)
+    expect(words(panel.draw())).toContain('Take the walkthrough')
+  })
+
+  it('offers again over a diagram of the person’s own when asked for from More, until Not now', async () => {
+    useUi.setState({ tips: true })
+    await useDiagram.getState().open(model([node('svc1', 'service')]))
+    expect(panel.draw()).toBe('')
+
+    useWalkthrough.getState().ask()
+    const said = words(panel.draw())
+    expect(said).toContain('Take the walkthrough')
+    expect(said).toContain('Not now')
+
+    panel.click('Not now')
+    expect(panel.draw()).toBe('')
+    expect(useWalkthrough.getState().askedFor).toBe(false)
+  })
+
+  // The homepage's one-change prompt has the bar while its diagram is on screen (#1273). Asked for by name, the offer takes
+  // its place: one bar, the one asked for.
+  it('takes the place of the homepage’s one-change prompt over its example when asked for from More', async () => {
+    await openExampleLink({ id: 'shared-document', present: false, review: true })
+    expect(panel.draw()).toContain('Set a 1.5 s timeout')
+
+    useUi.setState({ tips: true })
+    useWalkthrough.getState().ask()
+
+    const said = words(panel.draw())
+    expect(said).toContain('Take the walkthrough')
+    expect(said).toContain('Not now')
+    expect(said).not.toContain('Set a 1.5 s timeout')
+    expect(useWalkthrough.getState().quickReviewId).toBeNull()
+  })
+
+  // The prompt says nothing once its connection is gone, but it still held the bar: the offer asked for is shown all the same.
+  it('is offered over the homepage’s example once its connection is gone, when asked for from More', async () => {
+    await openExampleLink({ id: 'shared-document', present: false, review: true })
+    useDiagram.getState().removeElements([], ['save-edit'])
+    expect(panel.draw()).toBe('')
+
+    useUi.setState({ tips: true })
+    useWalkthrough.getState().ask()
+
+    expect(words(panel.draw())).toContain('Take the walkthrough')
+  })
+
+  // A short screen in landscape with a finger keeps its room for the drawing: an offer nobody asked for stays off it. What
+  // was asked for by name is wanted, as a running step is, and stands there.
+  it('stays off a short touch screen over the sample, but stands there once asked for from More', async () => {
+    await openSample()
+    vi.stubGlobal('window', { matchMedia: (query: string) => ({ matches: query === LANDSCAPE_REVIEW, addEventListener: vi.fn(), removeEventListener: vi.fn() }) })
+    // The harness keeps each hook's first value for the whole test, and the window is asked on the first draw, which was before the stub.
+    panel.reset()
+
+    useUi.setState({ tips: true })
+    expect(panel.draw()).toBe('')
+
+    useWalkthrough.getState().ask()
+    expect(words(panel.draw())).toContain('Take the walkthrough')
+  })
+
+  it('is not shown on a returning visit, nor while a talk is on', async () => {
+    await openSample()
     expect(panel.draw()).toBe('')
 
     useUi.setState({ tips: true, presenting: { flowId: 'order', index: 0, away: null } })
     expect(panel.draw()).toBe('')
   })
 
-  it('goes for good with Not now: kept in the browser, and off the canvas', () => {
+  it('goes for good with Not now: kept in the browser, and off the canvas', async () => {
+    await openSample()
     useUi.setState({ tips: true })
     panel.draw()
 
@@ -182,16 +325,31 @@ describe('the walkthrough, chosen', () => {
   // Where the browser keeps nothing, the app cannot open a diagram of its own: the bar says so and stays on its offer.
   it('says where the sample could not be opened, and stays on the offer', async () => {
     useDiagramStorage(noStorage())
+    await openSample()
     useUi.setState({ tips: true })
     panel.draw()
     panel.click('Take the walkthrough')
     await vi.waitFor(() => expect(useWalkthrough.getState().sampleRefused).toBe(true))
 
     const said = words(panel.draw())
-    expect(said).toContain(WALKTHROUGH_REFUSED)
+    expect(said).toContain(en('walkthrough.refused'))
     expect(said).toContain('Take the walkthrough')
     expect(useWalkthrough.getState().at).toBeNull()
-    expect(useDiagram.getState().model.nodes).toHaveLength(0)
+    expect(useDiagram.getState().model.nodes).toHaveLength(sample.nodes.length)
+  })
+
+  it('keeps retry available after a Library request even if tips were dismissed', async () => {
+    useDiagramStorage(noStorage())
+    await useDiagram.getState().open(model([node('mine', 'service')]))
+    useUi.setState({ tips: false })
+
+    await startWalkthrough()
+    expect(words(panel.draw())).toContain(en('walkthrough.refused'))
+    expect(words(panel.draw())).toContain('Take the walkthrough')
+    expect(useDiagram.getState().model.nodes.map(item => item.id)).toEqual(['mine'])
+
+    panel.click('Not now')
+    expect(panel.draw()).toBe('')
   })
 
   it('leads the focus to its next action once the sample is open', async () => {
@@ -230,7 +388,7 @@ describe('the walkthrough, chosen', () => {
   it('shows the Timeout field of the connection', async () => {
     await taken()
 
-    await showWalkthroughTimeoutField(true)
+    await showWalkthroughTimeoutField(true, openFindingProperties)
 
     expect(useUi.getState().tab).toBe('properties')
     expect(useUi.getState().reviewField).toBe('timeoutMs')
@@ -243,7 +401,7 @@ describe('the walkthrough, chosen', () => {
     await useDiagrams.getState().create('Mine')
     expect(useDiagrams.getState().id).not.toBe(sampleId)
 
-    await showWalkthroughTimeoutField(false)
+    await showWalkthroughTimeoutField(false, openFindingProperties)
 
     expect(useDiagrams.getState().id).toBe(sampleId)
     expect(useUi.getState().tab).toBe('properties')
@@ -255,7 +413,7 @@ describe('the walkthrough, chosen', () => {
     await taken()
     useUi.setState({ panelOpen: false })
 
-    await showWalkthroughTimeoutField(true)
+    await showWalkthroughTimeoutField(true, openFindingProperties)
 
     expect(useUi.getState().panelOpen).toBe(true)
     expect(useUi.getState().tab).toBe('properties')
@@ -299,7 +457,7 @@ describe('the bar of the walkthrough', () => {
 
     const said = words(panel.draw())
 
-    expect(said).toContain(WALKTHROUGH_AWAY)
+    expect(said).toContain(en('walkthrough.away'))
     expect(said).toMatch(/Step 1 of 3/)
     expect(said).toContain('Show the question')
   })
@@ -312,14 +470,36 @@ describe('the bar of the walkthrough', () => {
 
     expect(said).toContain('The question is gone: the call has a timeout now.')
     expect(said).toContain('8 questions remain in the sample.')
-    for (const [name, text] of TIPS) expect(said).toContain(`${name} ${text}`)
+    for (const [name, text] of tipsFor(en, useUi.getState().paletteOpen, useUi.getState().viewOnly)) expect(said).toContain(`${name} ${text}`)
     expect(said).toContain('Start my own diagram')
     expect(said).toContain('Done')
   })
 
+  it('keeps the timeout step through navigation and follows the question through Undo and Redo', async () => {
+    await taken()
+    useUi.getState().select({ edges: ['e6'] })
+    expect(words(panel.draw())).toContain('Step 3 of 3')
+    useDiagram.getState().setProperties([], ['e6'], { timeoutMs: 1500 })
+    expect(words(panel.draw())).toContain('The question is gone')
+    expect(walkthroughQuestion(useDiagram.getState().findings, 'e6')).toBeNull()
+
+    useUi.getState().select({})
+    useUi.getState().showReview()
+    useDiagram.getState().undo()
+    expect(walkthroughQuestion(useDiagram.getState().findings, 'e6')).toBe(card)
+    const undone = words(panel.draw())
+    expect(undone).not.toContain('The question is gone')
+    expect(undone).toContain('Step 3 of 3')
+    expect(undone).toContain('Show the Timeout field')
+
+    useDiagram.getState().redo()
+    expect(walkthroughQuestion(useDiagram.getState().findings, 'e6')).toBeNull()
+    expect(words(panel.draw())).toContain('The question is gone')
+  })
+
   it('puts the walkthrough and the offer away for good with Done', async () => {
     await taken()
-    useWalkthrough.getState().reach('done')
+    useDiagram.getState().setProperties([], ['e6'], { timeoutMs: 1500 })
     panel.draw()
 
     panel.click('Done')
@@ -332,7 +512,7 @@ describe('the bar of the walkthrough', () => {
 
   it('starts a blank system of the person’s own with its button, keeping the sample, and lets it be drawn in', async () => {
     await taken()
-    useWalkthrough.getState().reach('done')
+    useDiagram.getState().setProperties([], ['e6'], { timeoutMs: 1500 })
     // A phone starts with the diagram only looked at; starting one of your own is the switch to drawing.
     useUi.setState({ viewOnly: true })
     panel.draw()

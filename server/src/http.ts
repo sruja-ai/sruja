@@ -61,7 +61,7 @@ export async function signedIn(request: Request, env: Env): Promise<Who | 'refus
  * much is coming, or say too little, so what is read is counted and the rest of the request is cut off: it is never
  * read into memory.
  */
-export async function readToLimit(request: Request, max: number = SHARE_MAX_BYTES): Promise<Read> {
+export async function readToLimit(request: Pick<Request, 'body'>, max: number = SHARE_MAX_BYTES): Promise<Read> {
   const reader = request.body?.getReader()
   if (!reader) return { ok: false, reason: 'empty' }
   const pieces: Uint8Array[] = []
@@ -99,19 +99,51 @@ export function counted(from: string): string {
   return groups.slice(0, 4).join(':')
 }
 
+/** How long Cloudflare's Turnstile check may take before the proof is refused. */
+const CHECK_WITHIN_MS = 5000
+
+/**
+ * How many read requests one account may make a minute, under the key `read:<uid>`: the team head, the history and
+ * one version, opening a link, the access answer (with the renewal answer of a stopped link), watching and the
+ * watching list, the live status, and the `standing`, `assignments` and `tasks` projections. The write routes stop at
+ * twenty. This is 1500, sized from what the editor asks: the heaviest portfolio scan, with tasks and reviews, makes
+ * three requests per link, so two full scans of a directory of 200 links take 1200 and leave room to open links in the
+ * same minute. A page asking its link's head once a minute spends a fifteen-hundredth of it; with live sessions on,
+ * a page asks the live status every fifteen seconds, and the access answer beside it while no session runs.
+ *
+ * The count is kept in the memory of the service instance (`minuteWindow.ts`), not in Firestore: a count in Firestore
+ * would be a write transaction on one document per account and minute, so two of the account's requests that overlap
+ * would contend on it and one would be refused as over its budget, far below the ceiling, besides billing a write for
+ * every read. In memory nothing contends and Firestore being down does not reach the count. The count is of one
+ * instance alone, and the service is capped at five instances (`deploy-share.yml`), so an account is allowed at most
+ * five times 1500 a minute over all of them. Nothing is kept past the minute counted in, and nothing but the key and
+ * its count is kept at all.
+ *
+ * The count is of requests, not of billable reads: one request is one count whatever it goes on to read, and the
+ * sign-in check and the link's own record are read before the count, so a request refused with 429 has already
+ * cost both. A page that is refused here is told so after it is admitted, never in place of a 401, 403 or 404. (#1002)
+ */
+export const READ_LIMIT = 1500
+
+/** Counts a read against the account's read budget. Returns whether it may go on; where nothing is bound, nothing is counted. */
+export const withinReadBudget = async (env: Pick<Env, 'UPLOADS'>, uid: string): Promise<boolean> =>
+  env.UPLOADS === undefined || (await env.UPLOADS.limit({ key: `read:${uid}`, max: READ_LIMIT })).success
+
 /**
  * Asks Cloudflare's Turnstile whether the proof was made by a person in a browser. No proof, no answer, or an answer
- * that will not read, is no proof.
+ * that will not read, is no proof. With `hostname`, the proof must also name that host as the page that asked.
  */
-export async function proves(proof: string | null, from: string, secret: string): Promise<boolean> {
+export async function proves(proof: string | null, from: string, secret: string, hostname?: string, action?: string): Promise<boolean> {
   if (!proof) return false
   const asked = new FormData()
   asked.set('secret', secret)
   asked.set('response', proof)
   asked.set('remoteip', from)
   try {
-    const response = await fetch(CHECK, { method: 'POST', body: asked })
-    return ((await response.json()) as { success?: unknown }).success === true
+    const response = await fetch(CHECK, { method: 'POST', body: asked, signal: AbortSignal.timeout(CHECK_WITHIN_MS) })
+    const checked = (await response.json()) as { success?: unknown; hostname?: unknown; action?: unknown }
+    const wanted = hostname?.trim().toLowerCase()
+    return response.ok && checked.success === true && (!action || checked.action === action) && (!wanted || (typeof checked.hostname === 'string' && checked.hostname.toLowerCase() === wanted))
   } catch {
     return false
   }

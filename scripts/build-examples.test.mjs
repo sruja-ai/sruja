@@ -40,8 +40,76 @@ it('builds linked, indexable walkthroughs from the files available to the publis
     }
     await promisify(execFile)(process.execPath, ['scripts/build-home.mjs'], { cwd: root })
     const sitemap = await read('sitemap.xml')
+    const urls = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map(match => match[1])
+    expect(new Set(urls).size).toBe(urls.length)
+    for (const url of urls) {
+      const path = new URL(url).pathname.slice(1)
+      const html = await read(path.endsWith('.html') ? path : path + 'index.html')
+      expect(html).toContain(`rel="canonical" href="${url}"`)
+      expect(html).toContain('name="description"')
+      if (path.endsWith('.html')) continue
+      const json = html.match(/<script type="application\/ld\+json">([\s\S]+?)<\/script>/)[1]
+      const graph = JSON.parse(json)['@graph']
+      const types = graph.map(node => node['@type'])
+      if (!path) {
+        expect(types).toEqual(expect.arrayContaining(['SoftwareApplication', 'Organization', 'WebSite']))
+      } else {
+        const crumbs = graph.find(node => node['@type'] === 'BreadcrumbList')
+        expect(crumbs.itemListElement.at(-1).item).toBe(url)
+        if (!['examples/', 'features/', 'docs/', 'whats-new/'].includes(path)) expect(types).toContain('Article')
+        expect(html).toContain('href="/features/"')
+        expect(html).toContain('href="/docs/"')
+        expect(html).toContain('href="/whats-new/"')
+      }
+    }
     const gallery = await read('examples/index.html')
-    expect(await read('index.html')).toContain('href="/examples/"')
+    const { systems } = await import('./build-examples.mjs')
+    expect(gallery.match(/<iframe /g)).toHaveLength(1)
+    const { hosting } = JSON.parse(await readFile(source('firebase.json'), 'utf8'))
+    const policy = hosting.find(site => site.site === 'sruja-home').headers[0].headers[0].value
+    expect(policy).toContain("frame-src https://app.sruja.ai; frame-ancestors 'none'")
+    for (const { slug, flows, experiment, incident } of systems) {
+      const path = `examples/${slug}/system/`
+      const page = await read(path + 'index.html')
+      expect(sitemap.split(`<loc>https://sruja.ai/${path}</loc>`)).toHaveLength(2)
+      expect(gallery).toContain(`href="/${path}"`)
+      expect(await read(`examples/${slug}/index.html`)).toContain(`href="/${path}"`)
+      expect(page).toContain(`rel="canonical" href="https://sruja.ai/${path}"`)
+      expect(page).toContain(`src="https://app.sruja.ai/embed.html?example=system-${slug}-${incident}" allowfullscreen`)
+      expect(page).toContain(experiment.question)
+      expect(page).toContain('data-other=')
+      for (const flow of flows) {
+        expect(page).toContain(`href="https://app.sruja.ai/?example=system-${slug}-${flow.id}&amp;present=1"`)
+        expect(page).toContain(`data-story="${flow.id}"`)
+      }
+    }
+    const home = await read('index.html')
+    for (const slug of ['features', 'docs', 'whats-new']) {
+      expect(urls).toContain('https://sruja.ai/' + slug + '/')
+      expect(await read(slug + '/index.html')).toContain('<h1>')
+    }
+    for (const system of systems) {
+      expect(gallery).toContain(system.summary)
+      expect(await read('examples/' + system.slug + '/system/index.html')).toContain(system.summary)
+    }
+    const checklist = await read('system-design-review-checklist/index.html')
+    expect(checklist).toContain('href="/examples/checkout-retries/"')
+    for (const [path, slug] of [['architecture-review/', 'banking'], ['cloud-architecture-diagram/', 'multi-cloud']]) {
+      expect(urls).toContain('https://sruja.ai/' + path)
+      expect(home).toContain(`href="/${path}"`)
+      expect(checklist).toContain(`href="/${path}"`)
+      const guide = await read(path + 'index.html')
+      expect(guide).toContain(`src="https://app.sruja.ai/embed.html?example=learn-${slug}"`)
+      expect(guide).toContain(`href="https://app.sruja.ai/?example=learn-${slug}${slug === 'banking' ? '&amp;review=1' : ''}"`)
+    }
+    expect(await read('whats-new/index.html')).toContain('/releases/tag/sruja-v0.21.0')
+    expect(await read('features/index.html')).toContain('Version history')
+    expect(home).toContain('href="/examples/"')
+    expect(home).toContain('href="https://app.sruja.ai/?example=shared-document&amp;review=1"')
+    expect(home).not.toContain('checkout-incident')
+    expect(gallery).toContain('href="/examples/checkout-retries/"')
+    expect(await read('examples/checkout-retries/index.html')).toContain('href="https://app.sruja.ai/?example=checkout-incident"')
+    expect(sitemap).toContain('<loc>https://sruja.ai/examples/checkout-retries/</loc>')
     expect(sitemap).toContain('<loc>https://sruja.ai/</loc>')
     for (const slug of ['', ...lessons.map(item => item.slug)]) {
       const path = slug ? `examples/${slug}/` : 'examples/'
@@ -51,7 +119,9 @@ it('builds linked, indexable walkthroughs from the files available to the publis
       expect(html).toContain(`rel="canonical" href="${url}"`)
       expect(html).toContain('name="description"')
       if (!slug) continue
+      expect(html).toContain('<title>' + lessons.find(item => item.slug === slug).pageTitle + ' | Sruja</title>')
       expect(gallery).toContain(`href="/${path}"`)
+      expect(html).toContain(`src="https://app.sruja.ai/embed.html?example=learn-${slug}" allowfullscreen`)
       const app = `https://app.sruja.ai/?example=learn-${slug}`
       expect(html).toContain(`href="${app}"`)
       expect(html).toContain(`href="${app}&amp;present=1"`)

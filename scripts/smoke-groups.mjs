@@ -12,6 +12,7 @@ import { checkCustomBlockEditor } from './smoke-custom-block-editor.mjs'
 import { checkFieldNames } from './smoke-field-names.mjs'
 import { checkPanelButtons } from './smoke-panel-buttons.mjs'
 import { checkTooltips } from './smoke-tooltips.mjs'
+import { checkRetryReview } from './smoke-retry-review.mjs'
 import { checkConnections } from './smoke-connections.mjs'
 import { checkOutline } from './smoke-outline.mjs'
 import { checkMobileDialogs } from './smoke-mobile-dialogs.mjs'
@@ -49,15 +50,18 @@ import { checkStartupScript } from './smoke-startup-script.mjs'
 import { checkStartupRecovery } from './smoke-startup-recovery.mjs'
 import { checkSpanishPilot } from './smoke-spanish-pilot.mjs'
 import { checkResponsibilities } from './smoke-responsibilities.mjs'
+import { checkArchitectureCheck } from './smoke-architecture-check.mjs'
 import { checkEmptyCanvas } from './smoke-empty-canvas.mjs'
 import { checkBlocksButton } from './smoke-blocks-button.mjs'
 import { checkAgentLink } from './smoke-agent-link.mjs'
 import { checkDraftReload } from './smoke-draft-reload.mjs'
 import { checkFindingLink } from './smoke-finding-link.mjs'
+import { checkDecisionBinding } from './smoke-decision-binding.mjs'
 
 /** Checks of what does not depend on the browser's engine. They run in Chromium alone. */
 const CHROMIUM_ONLY = new Set([
   checkConnections,
+  checkRetryReview,
   checkOutline,
   checkPolicyRetry,
   checkPolicyDismiss,
@@ -77,6 +81,7 @@ const CHROMIUM_ONLY = new Set([
   checkVersionReview,
   checkSlackNotify,
   checkStartupRecovery,
+  checkDecisionBinding,
 ])
 
 /** The groups by name, each in the order it runs. */
@@ -84,6 +89,7 @@ export const SMOKE_GROUPS = {
   'policies-and-sharing': [
     checkPolicyEditor,
     checkConnections,
+    checkRetryReview,
     checkOutline,
     checkPolicyRetry,
     checkPolicyDismiss,
@@ -100,6 +106,7 @@ export const SMOKE_GROUPS = {
     checkDependants,
     checkNotices,
     checkVersionReview,
+    checkDecisionBinding,
   ],
   'startup-and-systems': [
     checkSlackNotify,
@@ -138,6 +145,7 @@ export const SMOKE_GROUPS = {
     checkAutoPlay,
     checkPresentClear,
     checkEmptyCanvas,
+    checkArchitectureCheck,
     checkResponsibilities,
     checkFindingLink,
   ],

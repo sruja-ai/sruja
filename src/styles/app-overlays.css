@@ -439,8 +439,7 @@
     padding-block: var(--space-6);
   }
 
-  /* The buttons and links of the line are as tall as a target, and at least as wide. None is made to be shown here: the way to
-     the source stays left out where the line is short, as it is without a finger. */
+  /* Keep footer controls large enough for touch. */
   .statusbar__link,
   .statusbar__toggle,
   .statusbar__count,
@@ -451,8 +450,8 @@
     text-align: center;
   }
 
-  /* The keys of the tools are said while nothing else is being done. They are no use where there is no keyboard. */
-  .statusbar__hint--quiet {
+  /* Leave room for the larger touch controls. */
+  .statusbar__preview {
     display: none;
   }
 
@@ -528,6 +527,40 @@
     gap: var(--space-4);
   }
 
+  .topbar:has(.topbar__named[data-naming]) .topbar__divider {
+    display: none;
+  }
+
+  .topbar:has(.topbar__named[data-naming]) .topbar__switch-side {
+    padding-inline: var(--space-4);
+  }
+
+  .topbar:has(.topbar__named[data-naming]) .topbar__home {
+    margin-left: 0;
+  }
+
+  .topbar__brand:has(.topbar__named[data-naming]) > .icon-button {
+    flex-shrink: 0;
+  }
+
+  /* Drop only the disabled Up stop. Reserve space for the system menu
+     beside the draft name, even in the narrowest single-row header. */
+  .topbar__trail:has(+ .topbar__named[data-naming]) .topbar__stop:has(> .icon-button:disabled) {
+    display: none;
+  }
+
+  .topbar__trail:has(+ .topbar__named[data-naming]) {
+    flex-shrink: 0;
+  }
+
+  .topbar__trail:has(+ .topbar__named[data-naming]) .system-switcher {
+    max-width: clamp(60px, 50vw - 240px, 180px);
+  }
+
+  .topbar .topbar__draft {
+    max-width: 100%;
+  }
+
   .topbar:has(.topbar__home) .topbar__actions {
     gap: 0;
   }
@@ -545,6 +578,43 @@
 @media (width < 600px) {
   .topbar__diagram .topbar__logo {
     display: none;
+  }
+
+  .topbar .topbar__named[data-naming] {
+    align-items: center;
+    flex-direction: row;
+    gap: 0;
+  }
+
+  /* The name field and Library each need a full touch target, even at 320px.
+     Overview keeps its telescope and accessible name while the field is present. */
+  .topbar:has(.topbar__named[data-naming]) {
+    column-gap: var(--space-2);
+  }
+
+  .topbar:has(.topbar__named[data-naming]) .topbar__overview {
+    margin-inline-end: 0;
+    justify-content: center;
+  }
+
+  /* Keep the Overview label and a full Library target even with the drawing chat button. */
+  .topbar:has(.topbar__named:not([data-naming])) .topbar__overview svg,
+  .topbar:has(.topbar__named[data-naming]) .topbar__overview span {
+    display: none;
+  }
+
+  .topbar__named[data-naming] .topbar__logo {
+    display: block;
+    margin: auto;
+  }
+
+  .topbar .topbar__named[data-naming] button {
+    flex: 0 0 var(--space-44);
+  }
+
+  .topbar .topbar__draft {
+    flex: 1;
+    width: 0;
   }
 
   .topbar .topbar__brand {

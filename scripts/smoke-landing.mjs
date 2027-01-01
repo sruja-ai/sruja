@@ -22,10 +22,15 @@ export async function resumeIfLanded(page, ready = '.react-flow__node') {
  */
 export async function addCanvasBlock(page, label, activate) {
   await (activate ?? ((control) => control.click()))(page.locator('#canvas-add-button'))
+  await (activate ?? ((control) => control.click()))(page.locator('#quick-add-types'))
   const search = page.locator('#quick-add-search')
   await search.waitFor()
   await search.fill(label)
   await page.locator('#quick-add-list [role="option"]').filter({ hasText: label }).first().click()
+  if (label !== 'Note') {
+    await page.locator('#quick-add-name').fill('Orders ' + label)
+    await page.locator('#quick-add-name').press('Enter')
+  }
 }
 
 /** Opens the diagrams sidebar if it is hidden, by the bar's own toggle, and returns the toggle. */
@@ -34,4 +39,12 @@ export async function openDiagrams(page) {
   if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
   await page.locator('.diagram-sidebar .palette').waitFor()
   return toggle
+}
+
+/** Reach the offline samples through the same opt-in disclosure as a visitor. */
+export async function libraryExample(page, name = 'Orders system example', activate = control => control.click()) {
+  await activate(page.getByRole('button', { name: /^(Sruja — )?Library/ }).first())
+  const section = page.locator('.library__examples')
+  await activate(section.locator('summary'))
+  return section.getByRole('button', { name: new RegExp('^' + name) })
 }

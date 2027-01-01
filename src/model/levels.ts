@@ -10,13 +10,7 @@ export type DiagramLevel = (typeof DIAGRAM_LEVELS)[number]
 /** What each level is called, on screen and beside the diagram's name. */
 export const LEVEL_LABEL: Record<DiagramLevel, string> = { 'system-context': 'System context', containers: 'Containers', components: 'Components' }
 
-/**
- * The level of a diagram begun for a block: the level below the one it is drawn at. A diagram with
- * no level is a drawing of the whole system, so the diagram begun for one of its blocks is a
- * drawing of that block's parts — the component level. There is nothing below the parts of one
- * process: a diagram begun there has no level.
- */
+/** Only advance an explicit level. A rough sketch may still need a services view. */
 export function belowOf(level: DiagramLevel | undefined): DiagramLevel | undefined {
-  if (level === undefined) return 'components'
-  return DIAGRAM_LEVELS[DIAGRAM_LEVELS.indexOf(level) + 1]
+  return level === undefined ? undefined : DIAGRAM_LEVELS[DIAGRAM_LEVELS.indexOf(level) + 1]
 }

@@ -1,6 +1,8 @@
 import { closeDiagrams } from './diagramSidebarState.ts'
 import { focusNextFrame } from './focusNextFrame.ts'
 import { ArrowLeft, ArrowUp, ChevronDown, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Pencil, Redo2, Share2, Telescope, Undo2, Upload } from 'lucide-react'
+import { useT } from '../i18n/useT.ts'
+import { isUntitledSystemName } from '../io/untouchedSystem.ts'
 import { useEffect, useMemo, useRef } from 'react'
 import type { RefObject } from 'react'
 import { useDiagram } from '../state/store.ts'
@@ -15,6 +17,7 @@ import { useNarrowWindow, useNoRoomForPanels, usePhoneWindow } from '../state/la
 import { LensSwitch } from './LensSwitch.tsx'
 import { resumeDiagram, visitOverview } from '../state/overviewNavigation.ts'
 import { useUi } from '../state/ui.ts'
+import { editingLocked, useEditingLocked, useViewOnlyChrome } from '../state/editingLock.ts'
 import { SystemSwitcher } from './SystemSwitcher.tsx'
 import { useWhereItLives } from './whereItLives.ts'
 import { WhereItLivesLine } from './WhereItLivesLine.tsx'
@@ -34,7 +37,8 @@ import { brandButtonLabel, hasNews, nameButtonLabel, type LibraryNews } from './
  */
 export function Toolbar() {
   const panelOpen = useUi((state) => state.panelOpen)
-  const viewOnly = useUi((state) => state.viewOnly)
+  const locked = useEditingLocked()
+  const viewOnly = useViewOnlyChrome()
   const diagramsOpen = useUi(state => state.paletteOpen)
   const overviewOpen = useUi((state) => state.overview)
   const phone = usePhoneWindow()
@@ -90,7 +94,7 @@ export function Toolbar() {
 
       <LensSwitch />
       <div className="topbar__actions">
-        {!overviewOpen && !viewOnly && !phone && (
+        {!overviewOpen && !locked && !phone && (
           <>
             {steps}
             <span className="topbar__divider" />
@@ -148,12 +152,14 @@ export function Toolbar() {
         {hasAccountButton && <AccountMenu />}
       </div>
 
-      {/* A phone has no room for these beside the name, so they take a second row, and only while the diagram is drawn in. */}
+      {/* A phone has no room for these beside the name, so they take a second row, and only while the phone is drawing in.
+          A previewed proposal holds the drawing without ending that mode: the row stays for the way here and where the
+          diagram lives, since no cue on the first row says it there, and only the steps step aside. */}
       {phone && !overviewOpen && !viewOnly && (
         <div className="topbar__second">
           <Crumbs focusAfterRemoval={nameButton} />
           <WhereItLivesLine compact />
-          {steps}
+          {!locked && steps}
         </div>
       )}
     </header>
@@ -312,28 +318,53 @@ function PhoneStorage() {
 function NameBlock({ nameButton, isPhone, news }: { nameButton: RefObject<HTMLButtonElement | null>; isPhone: boolean; news: LibraryNews }) {
   const name = useDiagrams((state) => state.name)
   const level = useDiagram((state) => state.model.level)
-  const viewOnly = useUi((state) => state.viewOnly)
+  const id = useDiagrams(state => state.id)
+  const system = useOpenSystem()
+  const t = useT()
+  const locked = useEditingLocked()
+  const viewOnly = useViewOnlyChrome()
 
+  const prompt = !locked && system?.rootDiagramId === id && isUntitledSystemName(system.name) && name === `${system.name} overview`
   return (
-    <div className="topbar__named">
+    <div className="topbar__named" data-naming={prompt || undefined}>
       {isPhone ? (
         <button type="button" ref={nameButton} className="topbar__diagram" aria-haspopup="dialog" aria-label={nameButtonLabel(name, news)} aria-describedby={viewOnly ? 'phone-storage' : undefined} onClick={() => useUi.getState().setLibrary(true)}>
           <Logo />
-          <span className="topbar__title">
+          {!prompt && <span className="topbar__title">
             <span className="topbar__diagram-name">{name}</span>
             {viewOnly && <PhoneStorage />}
-          </span>
+          </span>}
           {/* The level the diagram is drawn at, from C4 (spec 12), when it is at one. */}
           {level !== undefined && <span className="topbar__level">{LEVEL_LABEL[level]}</span>}
           {hasNews(news) && <span className="topbar__dot" aria-hidden="true" />}
           <ChevronDown size={14} aria-hidden="true" />
         </button>
-      ) : (
+      ) : !prompt && (
         <div className="topbar__diagram">
           <span className="topbar__diagram-name">{name}</span>
           {/* The level the diagram is drawn at, from C4 (spec 12), when it is at one. */}
           {level !== undefined && <span className="topbar__level">{LEVEL_LABEL[level]}</span>}
         </div>
+      )}
+      {prompt && (
+        <input key={id} id="draft-system-name" type="text" className="topbar__diagram topbar__diagram-name topbar__draft"
+          placeholder={t(isPhone ? 'quickAdd.shortSystemName' : 'quickAdd.systemName')} aria-label={t('quickAdd.systemName')}
+          onKeyDown={event => {
+            if (event.nativeEvent.isComposing) return
+            if (event.key === 'Escape') event.currentTarget.value = ''
+            if (event.key === 'Escape' || event.key === 'Enter') {
+              event.preventDefault()
+              event.stopPropagation()
+              event.currentTarget.blur()
+              document.querySelector<HTMLElement>('.app__canvas')?.focus()
+            }
+          }}
+          onBlur={event => {
+            const next = event.currentTarget.value.trim()
+            event.currentTarget.value = ''
+            const current = useDiagrams.getState()
+            if (next && current.id === id && current.name === name && !editingLocked(useUi.getState())) current.rename(next, id)
+          }} />
       )}
       {!isPhone && <WhereItLivesLine />}
     </div>

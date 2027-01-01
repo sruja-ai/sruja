@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { parseMessage } from './format.ts'
-import { enMessages } from './messages.en.ts'
-import { esMessages } from './messages.es.ts'
+import { historyEnMessages, historyEsMessages } from './historyMessages.ts'
+import { enMessages as startupEnMessages } from './messages.en.ts'
+import { esMessages as startupEsMessages } from './messages.es.ts'
+
+// Text that loads later with its dialog follows the same rules as the text loaded at startup.
+const enMessages = { ...startupEnMessages, ...historyEnMessages }
+const esMessages = { ...startupEsMessages, ...historyEsMessages }
 
 type Part = ReturnType<typeof parseMessage>[number]
 

@@ -7,11 +7,12 @@ import { core } from '../packs/core/manifest.ts'
 import { manifest as componentDesign } from '../packs/componentDesign/manifest.ts'
 import { manifest as gcpDataLake } from '../packs/gcpDataLake/manifest.ts'
 import { model, node } from '../testing/fixtures.ts'
-import { BUNDLED_SAMPLES, bundledExamples, examplesFor, openDescribed, openDescribedMermaid, openExample } from './examples.ts'
+import { bundledExamples, examplesFor, openDescribed, openDescribedMermaid, openExample } from './examples.ts'
 import { createDiagramsState, diagramsKept, systemsKept, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { setOrigin } from './teamLinks.ts'
 import { useUi } from './ui.ts'
+import { useWalkthrough } from './walkthrough.ts'
 import { useUndoStorage } from './undoKeeper.ts'
 
 function standIn(): StorageLike {
@@ -123,6 +124,17 @@ describe('opening an example', () => {
     // The diagram that was open is kept as it was.
     await useDiagrams.getState().open('d1')
     expect(useDiagram.getState().model).toEqual(before)
+  })
+
+  // The walkthrough's bar offers over a sample by remembering which diagram was opened as one, never by reading a diagram's names.
+  it('is remembered as a sample for the walkthrough’s offer; a system described in words is not', async () => {
+    useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
+
+    expect(await openExample(lake)).toBe('in place')
+    expect(useWalkthrough.getState().openedSample).toBe(useDiagrams.getState().id)
+
+    expect(await openDescribed('Checkout API\n  Payments DB')).toBe('new')
+    expect(useWalkthrough.getState().openedSample).not.toBe(useDiagrams.getState().id)
   })
 
   it('is a new diagram for one that is empty but named', async () => {
@@ -309,15 +321,12 @@ describe('a system described in words', () => {
   })
 })
 
-describe('the sample buttons of the empty canvas', () => {
-  it('say the bundled samples as they really are, so the row is right before the packs load', async () => {
-    const samples = await bundledExamples()
-
-    expect(BUNDLED_SAMPLES).toEqual(
-      samples
-        .filter((sample) => sample.packId !== core.id)
-        .map(({ packId, id, name, description }) => ({ packId, id, name, description: description ?? '' })),
-    )
+describe('the Library samples', () => {
+  it('keeps Orders first for the review and includes the bundled pack drawings', async () => {
+    const [orders, ...packs] = await bundledExamples()
+    expect(orders?.packId).toBe(core.id)
+    expect(orders?.name).toBe('Orders system example')
+    expect(packs.map(sample => sample.id)).toEqual(['aws-orders', 'azure-orders', 'component-booking', 'gcp-data-lake'])
   })
 
   it('reports refusal without a success toast when opening an example fails to persist', async () => {

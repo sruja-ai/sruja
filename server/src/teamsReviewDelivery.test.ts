@@ -162,7 +162,7 @@ class MemoryClaimStore implements TeamsNoticeClaimStore {
 }
 
 describe('deliverTeamsReviewNotice orchestration and safeguards', () => {
-  it('enforces guard check -> lookup -> post-lookup claim -> token -> conversation -> mandatory pre-send guard -> send -> settle', async () => {
+  it('enforces guard check -> lookup -> post-lookup claim -> token -> conversation -> fresh lookup -> mandatory pre-send guard -> send -> settle', async () => {
     const order: string[] = []
     let receivedGuardInput: TeamsPreSendCheckInput | undefined
     const store = new MemoryClaimStore()
@@ -199,7 +199,7 @@ describe('deliverTeamsReviewNotice orchestration and safeguards', () => {
       makeRequest({ senderUid: 'publisher-uid-9' }),
     )
 
-    expect(order).toEqual(['lookup', 'claim', 'token', 'conversation', 'pre-send-guard', 'send', 'settle'])
+    expect(order).toEqual(['lookup', 'claim', 'token', 'conversation', 'lookup', 'pre-send-guard', 'send', 'settle'])
     expect(receivedGuardInput).toMatchObject({
       claimId: 'claim-1',
       senderUid: 'publisher-uid-9',

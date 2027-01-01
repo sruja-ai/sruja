@@ -1,0 +1,38 @@
+/* Layout helpers for inline named-person entry and owner-only roster search inside Share. */
+.share__full {
+  grid-column: 1 / -1;
+}
+
+.share__members {
+  height: auto;
+  resize: vertical;
+}
+
+.share__access-options {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.share__access-choice {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.share__option-note {
+  padding-inline-start: var(--space-28);
+  color: var(--ink-500);
+}
+
+.share__roster {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-12);
+}
+
+.share__roster-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-8);
+}

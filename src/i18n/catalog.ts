@@ -1,8 +1,10 @@
 import type { Locale } from './locales.ts'
 import type { MessageValues } from './format.ts'
-import type { MessageKey } from './messages.en.ts'
+import type { HistoryMessageKey } from './historyMessages.ts'
+import type { MessageKey as StartupMessageKey } from './messages.en.ts'
 
-export type Messages = Record<MessageKey, string>
+export type MessageKey = StartupMessageKey | HistoryMessageKey
+export type Messages = Record<StartupMessageKey, string>
 export type Translate = (key: MessageKey, values?: MessageValues) => string
 
 export type CatalogLoaders = {
@@ -13,7 +15,11 @@ export type CatalogLoaders = {
 /** Formats one message, with the small syntax the formatter reads. The formatter itself loads with the catalogs. */
 type FormatMessage = (source: string, values?: MessageValues, locale?: Locale | string) => string
 
-const catalogs: Partial<Record<Locale, Messages>> = {}
+type AnyMessages = Partial<Record<MessageKey, string>>
+
+const catalogs: Partial<Record<Locale, AnyMessages>> = {}
+// Kept apart from the catalogs, which are replaced whole and may arrive after a dialog has added its own text.
+const addedMessages: Record<Locale, AnyMessages> = { en: {}, es: {} }
 
 // Set before the app mounts: loading a catalog brings the formatter with it. Where it is not set — a message read in a
 // test that installed its catalog by hand — a message without values still reads, and one with them reads as written.
@@ -44,13 +50,19 @@ export function installCatalog(locale: Locale, messages: Messages): void {
   catalogs[locale] = messages
 }
 
+/** Adds the text of a part that loads after startup, in every language. */
+export function addMessages(messages: Record<Locale, AnyMessages>): void {
+  Object.assign(addedMessages.en, messages.en)
+  Object.assign(addedMessages.es, messages.es)
+}
+
 export function resetCatalogs(): void {
   delete catalogs.en
   delete catalogs.es
 }
 
 export function translate(locale: Locale, key: MessageKey, values?: MessageValues): string {
-  const source = catalogs[locale]?.[key] ?? catalogs.en?.[key]
+  const source = catalogs[locale]?.[key] ?? addedMessages[locale][key] ?? catalogs.en?.[key]
   if (source === undefined) return key
   // A message with nothing to fill in is the answer as it stands; the formatter only speaks for the rest.
   if (!source.includes('{') || format === null) return source

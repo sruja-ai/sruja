@@ -67,7 +67,8 @@ class FakeSnapshot {
 
 /** A version as Firestore's `Timestamp` shows it: seconds and nanoseconds, which the service reads by `stampOf`. */
 type FakeStamp = { _seconds: number; _nanoseconds: number; toDate(): Date; toMillis(): number }
-type FakeProjection = ShareProjection & { path: string; fields: string[] }
+type FakeFilter = [string, string, unknown]
+type FakeProjection = ShareProjection & { path: string; fields: string[]; filters: FakeFilter[] }
 type ReadResult = Awaited<ReturnType<ShareDoc['get'] | ShareProjection['get']>>
 /** One listener on a document, as a service instance holds it: told of the document and of the version it was told of. */
 type Watch = { tell: (data: Record<string, unknown> | null, version: string) => void; lost: (error: unknown) => void }
@@ -283,23 +284,20 @@ export function aFakeDb(txGot?: string[]): FakeDb {
           return { docs: under(name).map(({ id, data }) => ({ id, data: () => data })) }
         },
         select(...fields: string[]) {
-          const query: FakeProjection = {
+          const projection = (filters: FakeFilter[]): FakeProjection => ({
             path: name,
             fields,
+            filters,
             async get() {
-              return { docs: under(name).map(({ id, data }) => ({ id, data: () => only(data, fields) })) }
+              return {
+                docs: under(name)
+                  .filter(({ data }) => filters.every(([field, op, value]) => matches(data, field, op, value)))
+                  .map(({ id, data }) => ({ id, data: () => only(data, fields) })),
+              }
             },
-            where: (field: string, op: string, value: unknown) => ({
-              async get() {
-                return {
-                  docs: under(name)
-                    .filter(({ data }) => matches(data, field, op, value))
-                    .map(({ id, data }) => ({ id, data: () => only(data, fields) })),
-                }
-              },
-            }),
-          }
-          return query
+            where: (field: string, op: string, value: unknown) => projection([...filters, [field, op, value]]),
+          })
+          return projection([])
         },
         where: (field: string, op: string, value: unknown) => ({
           async get() {
@@ -383,7 +381,7 @@ export function aFakeDb(txGot?: string[]): FakeDb {
             read.set(key, data)
             return data === undefined ? { exists: false } : { exists: true, data: () => data }
           }
-          const { path, fields } = target as FakeProjection
+          const { path, fields, filters } = target as FakeProjection
           const rows = under(path)
           collectionSizes.set(path, rows.length)
           for (const { id, data } of rows) {
@@ -391,7 +389,11 @@ export function aFakeDb(txGot?: string[]): FakeDb {
             txGot?.push(key)
             read.set(key, data)
           }
-          return { docs: rows.map(({ id, data }) => ({ id, data: () => only(data, fields) })) }
+          return {
+            docs: rows
+              .filter(({ data }) => filters.every(([field, op, value]) => matches(data, field, op, value)))
+              .map(({ id, data }) => ({ id, data: () => only(data, fields) })),
+          }
         }
         const said = await fn({
           get,

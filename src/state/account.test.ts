@@ -49,6 +49,7 @@ async function visit(saved: User | null = null, signsIn = user) {
   vi.doMock('firebase/auth', () => ({
     getAuth: () => auth,
     GoogleAuthProvider: class {
+      setCustomParameters = vi.fn()
       static credentialFromResult = () => ({ idToken: 'google' })
     },
     GithubAuthProvider: class {
@@ -165,4 +166,27 @@ it('does not note a GitHub sign-in that the service refused', async () => {
   vi.stubGlobal('fetch', async () => Response.json({ error: 'email' }, { status: 403 }))
   await expect(api.signInWithGithub()).rejects.toMatchObject({ reason: 'unverified-email' })
   expect(entries.get(NOTE)).toBe('0')
+})
+
+it('clears the departing account drawing chats on sign-out and preserves guest and unrelated keys', async () => {
+  entries.set(NOTE, '1')
+  const session = new Map<string, string>()
+  vi.stubGlobal('sessionStorage', {
+    get length() { return session.size },
+    key: (index: number) => [...session.keys()][index] ?? null,
+    getItem: (name: string) => session.get(name) ?? null,
+    setItem: (name: string, value: string) => session.set(name, value),
+    removeItem: (name: string) => session.delete(name),
+  })
+  const { api } = await visit(user)
+  await vi.waitFor(() => expect(api.current()?.uid).toBe('ana'))
+  const anaKey = 'sruja.drawing.v1.' + JSON.stringify(['orders', 'ana example.org'])
+  const guestKey = 'sruja.drawing.v1.' + JSON.stringify(['orders', null])
+  session.set(anaKey, JSON.stringify({ message: 'Private draft', turns: [], undone: [] }))
+  session.set(guestKey, JSON.stringify({ message: 'Guest draft', turns: [], undone: [] }))
+  session.set('other', 'keep')
+  await api.signOut()
+  expect(session.has(anaKey)).toBe(false)
+  expect(session.get(guestKey)).toContain('Guest draft')
+  expect(session.get('other')).toBe('keep')
 })

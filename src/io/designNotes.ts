@@ -4,7 +4,7 @@ import { questionKey, mergeFindings, runRules } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
 import { namesOfTargets } from './targetName.ts'
 import { severityLabel } from '../rules/severity.ts'
-import { findingKey } from '../rules/types.ts'
+import { findingCardKey, findingKey } from '../rules/types.ts'
 import type { Severity } from '../rules/types.ts'
 import { calendarToday } from '../model/today.ts'
 import type { Model } from '../model/types.ts'
@@ -68,10 +68,10 @@ export function designNotesOf(model: Model, packs: readonly PackManifest[], name
   const cardOf = new Map<string, string>()
   for (const question of mergeFindings(findings)) {
     const key = questionKey(question)
-    for (const finding of question.findings) cardOf.set(findingKey(finding), key)
+    for (const finding of question.findings) cardOf.set(findingCardKey(finding), key)
   }
-  const open = mergeFindings(findings.filter((finding) => !dismissed.has(findingKey(finding)) && !answeredKeys.has(cardOf.get(findingKey(finding)) ?? '')))
-  const answered = mergeFindings(findings.filter((finding) => !dismissed.has(findingKey(finding)) && answeredKeys.has(cardOf.get(findingKey(finding)) ?? '')))
+  const open = mergeFindings(findings.filter((finding) => !dismissed.has(findingKey(finding)) && !answeredKeys.has(cardOf.get(findingCardKey(finding)) ?? '')))
+  const answered = mergeFindings(findings.filter((finding) => !dismissed.has(findingKey(finding)) && answeredKeys.has(cardOf.get(findingCardKey(finding)) ?? '')))
   const aside = mergeFindings(findings.filter((finding) => dismissed.has(findingKey(finding))))
 
   const lines: string[] = [

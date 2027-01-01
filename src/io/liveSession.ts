@@ -53,9 +53,11 @@ export const LIVE_LIMITS = {
   labelChars: 80,
 } as const
 
-/** What a shared copy leaves out unless evidence is asked for, and the two fields an evidence entry keeps (`model/sharedModel.ts`). */
+/** What a shared copy leaves out unless evidence is asked for, and the fields an evidence entry keeps (`model/sharedModel.ts`): where a value came from, the source that named it, and whether a retry count or design question is still unsettled. */
 export const LIVE_PRIVATE_FIELDS: readonly string[] = ['policyRecords', 'externalLinks']
-export const LIVE_EVIDENCE_FIELDS: readonly string[] = ['origin', 'tool']
+export const LIVE_EVIDENCE_FIELDS: readonly string[] = ['origin', 'tool', 'certainty']
+/** The states a certainty may have, as the inspector records them. Anything else under that name is refused. */
+export const LIVE_CERTAINTY: readonly string[] = ['unknown', 'assumed', 'verified']
 
 /**
  * Why a socket closed. Each is followed by an `ended` message where there is a session to end, except `taken`.

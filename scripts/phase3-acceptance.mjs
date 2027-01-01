@@ -85,7 +85,7 @@ async function shot(page, name) {
   await page.screenshot({ path: join(SHOT_DIR, `${name}.png`), fullPage: false })
 }
 
-/** Draws one block named `name`: the quick-add box, then the rename box. */
+/** Choose a type with slash, then name the block before it lands. */
 async function drawBlock(page, name, type = 'service') {
   // The keys belong to the surface they are on: wherever the last click left them (the rail, a row,
   // a button), they are let go, the way a person's own click on the canvas would.
@@ -95,19 +95,15 @@ async function drawBlock(page, name, type = 'service') {
   await page.fill('#quick-add-search', type)
   await page.waitForTimeout(150)
   await page.keyboard.press('Enter')
+  await page.fill('#quick-add-name', name)
+  await page.keyboard.press('Enter')
+  await page.waitForSelector('#quick-add-name', { state: 'detached' })
   await page.waitForSelector('.react-flow__node')
   const id = await page.evaluate(() => {
     const nodes = Array.from(document.querySelectorAll('.react-flow__node'))
     const last = nodes.at(-1)
     return last?.getAttribute('data-id') ?? ''
   })
-  // The new block is chosen: F2 names it.
-  await page.click(`.react-flow__node[data-id="${id}"]`)
-  await page.keyboard.press('F2')
-  await page.waitForSelector(`#rename-${id}`)
-  await page.fill(`#rename-${id}`, name)
-  await page.keyboard.press('Enter')
-  await page.waitForSelector(`#rename-${id}`, { state: 'detached' })
   return id
 }
 
@@ -128,6 +124,17 @@ const rowOf = (page, name) =>
 async function openMap(page) {
   if ((await page.locator('.diagram-sidebar').count()) === 0) await page.locator('#diagrams-toggle').click()
   await page.waitForSelector('[role="tree"]', { timeout: 5000 })
+}
+
+/** Waits until what is kept has not changed for a second, well past the 400 ms a save waits, and returns it. */
+async function settledStorage(page) {
+  await page.evaluate(() => { window.__settled = { text: null, since: 0 } })
+  const text = await page.waitForFunction(() => {
+    const now = localStorage.getItem('sruja')
+    if (now !== window.__settled.text) window.__settled = { text: now, since: performance.now() }
+    return performance.now() - window.__settled.since > 1000 ? now : null
+  }, undefined, { polling: 50 })
+  return text.jsonValue()
 }
 
 async function run() {
@@ -231,10 +238,12 @@ async function run() {
     console.log('5. the tree survives a reload')
 
     /* ---- 6-8. The deletion asks with the count; Cancel changes nothing; Confirm keeps the neighbour. ---- */
+    // The reload saves once by itself, and selecting a block saves the view after it has moved. Each has to land before
+    // the baseline is read, or its savedAt would look as if Cancel had changed something.
+    const beforeSelection = await settledStorage(page)
     await page.click(`.react-flow__node[data-id="${apiId}"]`)
-    // The save after a selection takes a moment; what is kept settles before it is read.
-    await page.waitForTimeout(700)
-    const textBefore = await page.evaluate(() => localStorage.getItem('sruja'))
+    await page.waitForFunction((before) => localStorage.getItem('sruja') !== before, beforeSelection)
+    const textBefore = await settledStorage(page)
     await page.keyboard.press('Delete')
     await page.waitForSelector('[role="dialog"]')
     const asked = await page.locator('[role="dialog"]').innerText()

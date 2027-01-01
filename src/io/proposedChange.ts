@@ -3,14 +3,18 @@ import { isRecord } from '../model/guards.ts'
 import type { Model, ModelEdge, ModelNode } from '../model/types.ts'
 import { parseModel } from '../model/validate.ts'
 import type { PackManifest } from '../packs/types.ts'
-import { runRules } from '../rules/engine.ts'
-import { retryBound, type Finding } from '../rules/types.ts'
+import { decisionCheckOf } from '../rules/decisionCheck.ts'
+import { mergeFindings, presentationKey, runRules } from '../rules/engine.ts'
+import { findingKey, retryBound, type Finding } from '../rules/types.ts'
 import { compareDesigns } from './compare.ts'
 import { shapeProblems } from './drawingLimits.ts'
-import { laterTargetOf } from './lostRetryEvidence.ts'
+import { decisionLaterTargetOf, lostRetryEvidenceTest } from './lostRetryEvidence.ts'
 import type { EditScope } from './proposedChangeRequest.ts'
-import { applyPatch, BLOCK_FIELDS, changedBetween, CONNECTION_FIELDS } from './proposal.ts'
+import { applyPatch } from './proposal.ts'
+import { BLOCK_FIELDS, changedBetween, CONNECTION_FIELDS } from './proposalChange.ts'
 import { markProposalEvidence } from './proposalEvidence.ts'
+import { withStructuralGroup } from './proposalGroups.ts'
+import { placeAdditions } from './proposalPlacement.ts'
 
 export type ProposalItem = {
   label: string
@@ -18,12 +22,18 @@ export type ProposalItem = {
   unverified: boolean
   manual?: boolean
   optional?: boolean
+  /** The items that must be taken or declined together, such as every part of one reroute. */
+  group?: string
 }
 
 export type ProposedChange = {
   base: Model
   source: string
   items: ProposalItem[]
+  /** Paired with `items` by index: the operation `build` applies for each item. */
+  operations: readonly Record<string, unknown>[]
+  /** Why the proposer asked for the change, when it said. */
+  reason?: string
   build: (selected: ReadonlySet<number>) => Model
 }
 
@@ -103,8 +113,8 @@ export function diagramProposal(base: Model, other: Model, source: string, agent
   }
   collect('block', changes.blocksAdded, changes.blocksRemoved, changes.blocksChanged)
   collect('connection', changes.connectionsAdded, changes.connectionsRemoved, changes.connectionsChanged)
-  return {
-    base, source, items,
+  return withStructuralGroup({
+    base, source, items, operations,
     build(selected) {
       const chosen = operations.filter((_, index) => selected.has(index))
       const next = applyPatch(base, { patchVersion: 1, operations: chosen })
@@ -123,7 +133,7 @@ export function diagramProposal(base: Model, other: Model, source: string, agent
       }
       return marked
     },
-  }
+  })
 }
 
 /** A scoped request allows one update of one field of one target: anything else is refused, named by its operation. */
@@ -186,64 +196,188 @@ export async function handoffProposal(base: Model, input: unknown, browserRevisi
   return diagramProposal(base, next, 'Agent proposal', true)
 }
 
+/** Refuses a plan whose complete patch has shape or schema errors, while letting warnings (such as a recorded step on a removed connection) reach the review panel. */
+export async function assertValidPatch(plan: ProposedChange, packs: readonly PackManifest[]): Promise<void> {
+  const next = placeAdditions(plan.base, plan.build(allItems(plan)))
+  const problems = shapeProblems(next)
+  if (problems.length) throw new Error(problems[0])
+  const read = await parseModel(next, packs)
+  if (!read.ok) throw new Error(read.errors.join(' · '))
+}
+
 export async function checkedDraft(plan: ProposedChange, selected: ReadonlySet<number>, packs: readonly PackManifest[]) {
-  const next = plan.build(selected)
+  // An added block gets its place before validation, which would otherwise stand it in a column at the right.
+  const next = placeAdditions(plan.base, plan.build(selected))
   const problems = shapeProblems(next)
   if (problems.length) throw new Error(problems[0])
   const read = await parseModel(next, packs)
   if (!read.ok) throw new Error(read.errors.join(' · '))
   if (read.warnings.length) throw new Error(read.warnings.join(' · '))
-  // Validation supplies missing positions for additions. Preserve unrelated records byte for byte.
+  // Validation keeps the positions set above and completes the rest. Preserve unrelated records byte for byte.
   return { ...next, nodes: read.model.nodes, edges: read.model.edges, layout: read.model.layout }
 }
 
-function worse(before: Finding, after: Finding) {
+export function worse(before: Finding, after: Finding) {
   const rank = { info: 0, warn: 1, high: 2 }
   return rank[after.severity] > rank[before.severity] ||
-    (after.outcome !== before.outcome) ||
+    // Only two invariants have an outcome to compare: an advisory has none, so a question that turns from one into the other is read by its severity alone.
+    (before.kind === 'invariant' && after.kind === 'invariant' && after.outcome !== before.outcome) ||
     (after[retryBound]?.calls ?? 0) > (before[retryBound]?.calls ?? 0) ||
     (after[retryBound]?.unconfirmed === true && before[retryBound]?.unconfirmed !== true)
 }
 
-export function consequences(base: Model, next: Model, packs: readonly PackManifest[]) {
-  const match = laterTargetOf(base, next)
-  const key = (f: Finding, target: string | null) => JSON.stringify([f.packId, f.ruleId, target, f.propertyKey])
-  const blockers = (m: Model) => runRules(m, packs, { includeDismissed: true }).filter(f => f.kind === 'invariant')
+/** What a finding is matched by between two snapshots: the pack and rule that ask, the block or connection asked about, and the property. */
+export function matchKeyOf(f: Finding, target: string | null): string {
+  return JSON.stringify([f.packId, f.ruleId, target, f.propertyKey])
+}
+
+/** Match key that also pins a bound decision finding to its decision and database, so retargets and replacements compare consistently. */
+export function decisionMatchKeyOf(f: Finding, target: string | null): string {
+  if (f.decisionBinding === undefined) return matchKeyOf(f, target)
+  return JSON.stringify([f.packId, f.ruleId, f.decisionBinding.decisionId, f.decisionBinding.databaseId, target, f.propertyKey])
+}
+
+/**
+ * The findings of `nextFindings` that are added and those that are worse, matched against `baseFindings` by `keyOf`.
+ * A finding of the base is keyed by the target `laterTarget` gives it in the later snapshot, so a connection an import
+ * numbered afresh is still the same one; a finding of the next list by its own target. Each previous finding can
+ * account for only one current finding.
+ */
+export function matchedFindings(
+  baseFindings: readonly Finding[],
+  nextFindings: readonly Finding[],
+  keyOf: (finding: Finding, target: string | null) => string,
+  laterTarget: (finding: Finding) => string | null,
+): { settled: Finding[]; added: Finding[]; worsened: Finding[] } {
   const previous = new Map<string, Finding[]>()
-  for (const f of blockers(base)) {
-    const id = key(f, match(f))
+  for (const f of baseFindings) {
+    const id = keyOf(f, laterTarget(f))
     const bucket = previous.get(id) ?? []
     bucket.push(f)
     previous.set(id, bucket)
   }
-  let added = 0
-  let worsened = 0
-  for (const f of blockers(next)) {
-    const old = previous.get(key(f, f.targetId))
-    if (!old?.length) added++
+  const settled: Finding[] = []
+  const added: Finding[] = []
+  const worsened: Finding[] = []
+  for (const f of nextFindings) {
+    const old = previous.get(keyOf(f, f.targetId))
+    if (!old?.length) added.push(f)
     else {
       // Each previous finding can account for only one current finding.
       const same = old.findIndex(before => !worse(before, f) && !worse(f, before))
       const at = same >= 0 ? same : old.findIndex(before => !worse(before, f))
-      if (at < 0) worsened++
-      old.splice(Math.max(0, at), 1)
+      if (at < 0) {
+        worsened.push(f)
+        old.splice(0, 1)
+      } else {
+        const [before] = old.splice(at, 1)
+        if (same < 0 && before !== undefined && worse(f, before)) settled.push(before)
+      }
     }
   }
-  const review = compareDesigns(base, next, packs, packs)
-  return { settled: review.settled.length, added, worsened, unverified: review.unverified.length + (review.withdrawn?.length ?? 0) }
+  for (const remaining of previous.values()) settled.push(...remaining)
+  return { settled, added, worsened }
 }
 
-/** Check the cumulative selection. Two individually harmless edits may interact. */
+/** Decision ids that are still unresolved or violated in `draft`, so a settled violation is not claimed as addressed. */
+export function openDecisionIds(draft: Model, packs: readonly PackManifest[]): Set<string> {
+  const check = decisionCheckOf(draft, '', packs)
+  return new Set([
+    ...check.violations.map((v) => v.decisionId),
+    ...check.unresolved.flatMap((u) => (u.decisionId === undefined ? [] : [u.decisionId])),
+  ])
+}
+
+/**
+ * What a proposal costs, counted the way the review counts: findings of one rule that read the same are
+ * one question, however many blocks and connections carry it, so a summary says what the review sidebar
+ * will say after Apply. A question the base already asks that the proposal meets in a new place is an
+ * occurrence: more places for an existing question, never another distinct blocker.
+ */
+export type ProposalRisk = {
+  /** Distinct questions settled, grouped as the review groups them. */
+  settled: number
+  /** Distinct blocker questions the proposal introduces that the review does not ask yet. */
+  added: number
+  /** Where those new blockers sit: the findings that carry them. */
+  addedPlaces: number
+  /** New blockers that rest on values nobody has confirmed. */
+  addedUnverified: number
+  /** New findings of blocker questions the base already asks: new places, not new blockers. */
+  occurrences: number
+  /** Distinct blocker questions made worse. */
+  worsened: number
+  /** Checks that lost coverage of the draft. */
+  unverified: number
+}
+
+export function consequences(base: Model, next: Model, packs: readonly PackManifest[]): ProposalRisk {
+  const baseOpen = new Set(runRules(base, packs).map(findingKey))
+  const baseAll = runRules(base, packs, { includeDismissed: true })
+  const nextAll = runRules(next, packs, { includeDismissed: true })
+  const laterTarget = decisionLaterTargetOf(base, next)
+  const blockers = (list: readonly Finding[]) => list.filter(f => f.kind === 'invariant')
+  const { added, worsened } = matchedFindings(blockers(baseAll), blockers(nextAll), decisionMatchKeyOf, laterTarget)
+  const allMatched = matchedFindings(baseAll, nextAll, decisionMatchKeyOf, laterTarget)
+  const isUnverified = lostRetryEvidenceTest(base, next, packs, nextAll, { includeDismissed: true })
+  const openDecisions = openDecisionIds(next, packs)
+  const settledFindings = allMatched.settled.filter(f => baseOpen.has(findingKey(f)) && !isUnverified(f) && !(f.decisionBinding && openDecisions.has(f.decisionBinding.decisionId)))
+  const review = compareDesigns(base, next, packs, packs)
+  // The review's grouping is by everything but the target, so a question is known by its presentation key:
+  // a different outcome, strength or rule is another question, another place for the same words is not.
+  const known = new Set(mergeFindings(blockers(baseAll)).map(presentationKey))
+  const fresh = mergeFindings(added)
+  const newQuestions = fresh.filter(question => !known.has(presentationKey(question)))
+  const revisited = fresh.filter(question => known.has(presentationKey(question)))
+  return {
+    settled: mergeFindings(settledFindings).length,
+    added: newQuestions.length,
+    addedPlaces: newQuestions.reduce((sum, question) => sum + question.findings.length, 0),
+    addedUnverified: newQuestions.filter(question => question.outcome === 'unverified').length,
+    occurrences: revisited.reduce((sum, question) => sum + question.findings.length, 0),
+    worsened: mergeFindings(worsened).length,
+    unverified: review.unverified.length + (review.withdrawn?.length ?? 0),
+  }
+}
+
+/** The distinct blockers a proposal adds, with `thing` as the counted noun, how they came out and where they sit: "1 unverified blocking question in 3 places". With `fresh`, for a summary line with no verb of its own, it says how they came to be: "1 new unverified blocker in 3 places". Empty when it adds none. */
+export function addedBlockerWords(risk: Pick<ProposalRisk, 'added' | 'addedPlaces' | 'addedUnverified'>, thing: 'blocker' | 'blocking question' = 'blocker', fresh = false): string {
+  if (risk.added === 0) return ''
+  const noun = risk.added === 1 ? thing : `${thing}s`
+  const outcome = risk.addedUnverified === risk.added ? 'unverified ' : ''
+  const aside = outcome === '' && risk.addedUnverified > 0 ? ` (${risk.addedUnverified} unverified)` : ''
+  const places = risk.addedPlaces > risk.added ? ` in ${risk.addedPlaces} places` : ''
+  return `${risk.added} ${fresh ? 'new ' : ''}${outcome}${noun}${aside}${places}`
+}
+
+/** The proposal's new blockers for a summary line, in the review's words, with new places on questions it already asks: "1 new unverified blocker in 3 places · 2 more places on existing blockers". Empty when it does neither. */
+export function newBlockerWords(risk: Pick<ProposalRisk, 'added' | 'addedPlaces' | 'addedUnverified' | 'occurrences'>): string {
+  const parts: string[] = []
+  const added = addedBlockerWords(risk, 'blocker', true)
+  if (added) parts.push(added)
+  const occurrences = occurrenceWords(risk.occurrences)
+  if (occurrences) parts.push(occurrences)
+  return parts.join(' · ')
+}
+
+/** New places on blockers the review already asks about: more of an existing question, not another one. Empty when there are none. */
+export function occurrenceWords(occurrences: number): string {
+  if (occurrences === 0) return ''
+  return occurrences === 1 ? '1 more place on an existing blocker' : `${occurrences} more places on existing blockers`
+}
+
+/** Check the cumulative selection. Two individually harmless edits may interact; grouped (structural) items always wait for individual review. */
 export async function acceptRest(plan: ProposedChange, accepted: ReadonlySet<number>, rejected: ReadonlySet<number>, packs: readonly PackManifest[]) {
   const selected = new Set(accepted)
   let current = await checkedDraft(plan, selected, packs)
   for (const [index, item] of plan.items.entries()) {
-    if (item.unverified || item.manual || selected.has(index) || rejected.has(index)) continue
+    if (item.group !== undefined || item.unverified || item.manual || selected.has(index) || rejected.has(index)) continue
     const attempt = new Set([...selected, index])
     try {
       const next = await checkedDraft(plan, attempt, packs)
       const risk = consequences(current, next, packs)
-      if (risk.added || risk.worsened || risk.unverified) continue
+      // `occurrences` were counted in `added` before the grouping; a new place for an existing question still waits for a person.
+      if (risk.added || risk.occurrences || risk.worsened || risk.unverified) continue
       current = next
       selected.add(index)
     } catch {

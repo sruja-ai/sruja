@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_VIEWPORT, loadSaved, saveSaved } from '../io/storage.ts'
+import { DEFAULT_VIEWPORT, STORAGE_KEY, loadSaved, saveSaved } from '../io/storage.ts'
 import type { StorageLike } from '../io/storage.ts'
 import { edge, model, node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
 import type { Flow, Step } from '../model/types.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { enterDiagram, goToStep, leaveDiagram, openFromMarker, openSearchHit, openSelected, peekSelected, present, presentFromLink, recordBackUp, recordBlock, recordDraftStep, stageOf, stageWhileAway, stepPresentation, stopPresenting, stopRecording } from './playback.ts'
+import { markStale, resetForTests } from './staleTab.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
 
@@ -216,6 +217,99 @@ describe('the marker of a block that opens another diagram', () => {
     expect(presenting()?.away?.by).toBe('presenter')
   })
 
+  async function recordInsideDetail() {
+    await useDiagram.getState().open(withFlow())
+    useUi.setState({ flowId: 'flow', recording: true, recordingContext: null })
+    openFromMarker('svc1')
+    await settled()
+    expect(diagrams().id).toBe('detail')
+  }
+
+  const recordedSteps = () => loadSaved(storage).saved?.diagrams.find((d) => d.id === 'lake')?.model.flows?.[0]?.steps ?? []
+
+  function refuseSaves(landing?: string) {
+    const write = storage.setItem
+    storage.setItem = (key, value) => {
+      if (key === STORAGE_KEY && (!landing || JSON.parse(value).open === landing)) throw new Error('Storage is full')
+      write(key, value)
+    }
+    return () => { storage.setItem = write }
+  }
+
+  it('keeps selection, listing and recording in place when the home diagram cannot be saved, then retries once', async () => {
+    await recordInsideDetail()
+    const { stepId, recordingContext } = useUi.getState()
+    const { listing } = diagrams()
+    const before = recordedSteps()
+    const retry = refuseSaves()
+    recordBlock('cache1')
+    expect(useUi.getState().stepId).toBe(stepId)
+    expect(recordDraftStep('flow', { type: 'note', caption: 'Try again.' })).toBeNull()
+    expect(diagrams().listing).toBe(listing)
+    expect(recordedSteps()).toEqual(before)
+    const error = useUi.getState().toasts.at(-1)
+    expect(error?.tone).toBe('error')
+    expect(error?.message).toContain('Lake')
+    expect(error?.action).toBeUndefined()
+
+    retry()
+    recordBlock('cache1')
+    expect(recordedSteps()).toHaveLength(before.length + 1)
+    expect(useUi.getState().stepId).toBe(recordedSteps().at(-1)?.id)
+
+    const resume = refuseSaves()
+    recordBlock('cache1', true)
+    expect(useUi.getState().stepId).toBe(recordedSteps().at(-1)?.id)
+    await recordBackUp()
+    expect(diagrams().id).toBe('detail')
+    expect(useUi.getState().recordingContext).toBe(recordingContext)
+    expect(recordedSteps().at(-1)?.out).toBeUndefined()
+
+    resume()
+    await recordBackUp()
+    expect(diagrams().id).toBe('lake')
+    expect(recordedSteps().at(-1)?.out).toBe(true)
+  })
+
+  it('keeps the recording in the child when a stale tab refuses a home edit or navigation', async () => {
+    await recordInsideDetail()
+    const { stepId, recordingContext } = useUi.getState()
+    const before = recordedSteps()
+    markStale('Ingestion detail', false)
+    try {
+      recordBlock('cache1')
+      await recordBackUp()
+      expect(diagrams().id).toBe('detail')
+      expect(useUi.getState().stepId).toBe(stepId)
+      expect(useUi.getState().recordingContext).toBe(recordingContext)
+      expect(recordedSteps()).toEqual(before)
+    } finally {
+      resetForTests()
+      useUi.setState({ staleTab: null })
+    }
+  })
+
+  it.each(['Stop', 'Back up'])('%s ends recording if another tab removed the home diagram', async (action) => {
+    await recordInsideDetail()
+    lakeRemovedElsewhere()
+    if (action === 'Stop') await stopRecording()
+    else await recordBackUp()
+    expect(diagrams().id).toBe('detail')
+    expect(useUi.getState()).toMatchObject({ recording: false, recordingContext: null, stepId: null })
+  })
+
+  it('keeps recording if Stop cannot save the return to the home diagram', async () => {
+    await recordInsideDetail()
+    const retry = refuseSaves('lake')
+    await stopRecording()
+    expect(diagrams().id).toBe('detail')
+    expect(useUi.getState().recordingContext?.homeId).toBe('lake')
+    retry()
+    await stopRecording()
+    expect(diagrams().id).toBe('lake')
+    expect(useUi.getState().recording).toBe(false)
+  })
+
   it('enters the child diagram when a marker is clicked while recording, records steps into it, and backs up with out: true', async () => {
     await useDiagram.getState().open(withFlow())
     useUi.setState({ flowId: 'flow', recording: true, recordingContext: null })
@@ -304,6 +398,16 @@ describe('the marker of a block that opens another diagram', () => {
     useDiagrams.setState({ listing: loadSaved(storage).saved?.diagrams.map(({ id, name, savedAt }) => ({ id, name, savedAt })) ?? [] })
 
     recordBlock('cache1')
+    const stepId = useUi.getState().stepId
+    const before = recordedSteps()
+    // Allow all earlier writes. Refuse only the landing after the marker was clicked.
+    const retry = refuseSaves('detail2')
+    openFromMarker('cache1')
+    await settled()
+    expect(diagrams().id).toBe('detail')
+    expect(recordedSteps()).toEqual(before)
+    expect(useUi.getState().stepId).toBe(stepId)
+    retry()
     openFromMarker('cache1')
     await settled()
     expect(diagrams().id).toBe('detail2')

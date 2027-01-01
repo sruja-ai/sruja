@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { model, node } from '../testing/fixtures.ts'
 import type { StorageLike } from '../io/storage.ts'
 import { availableProviders, providerOf, useProviders } from '../io/files/providers.ts'
-import { allowSharing, endAgentLink, stopAgentLink, useAgentLink } from './agentLink.ts'
+import { allowSharing, endAgentLink, SUGGESTION_POLL_MS, stopAgentLink, useAgentLink } from './agentLink.ts'
 import { useDiagrams, createDiagramsState, useDiagramStorage } from './diagrams.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
@@ -31,7 +31,7 @@ const textOf = (diagram: unknown) => `${JSON.stringify(diagram, null, 2)}\n`
 type Asked = { path: string; method: string; body: unknown }
 
 /** A link as the page sees it: it answers what it is told, and remembers what it was asked. `shareStatus` is the status of each share in turn, the last one standing for the rest. */
-function link(options: { paired?: boolean; saveStatus?: number; shareStatus?: number | number[]; file?: unknown; text?: string } = {}) {
+function link(options: { paired?: boolean; withdraw?: () => Promise<Response>; saveStatus?: number; shareStatus?: number | number[]; file?: unknown; text?: string } = {}) {
   const asked: Asked[] = []
   let shares = 0
   const fetch = vi.fn(async (url: string | URL, init: RequestInit = {}) => {
@@ -47,7 +47,7 @@ function link(options: { paired?: boolean; saveStatus?: number; shareStatus?: nu
       return method === 'PUT' ? answer(options.saveStatus ?? 200, options.saveStatus === 409 ? { error: 'conflict' } : { revision: 'sha256:new' }) : answer(200, { name: 'orders.json', path: '/p/orders.json', revision: 'sha256:old', text: options.text ?? textOf(options.file ?? DIAGRAM) })
     }
     if (path === '/link/open') {
-      if (method === 'DELETE') return answer(200, { revision: null })
+      if (method === 'DELETE') return options.withdraw?.() ?? answer(200, { revision: null })
       const statuses = options.shareStatus ?? 200
       const status = typeof statuses === 'number' ? statuses : (statuses[shares] ?? 200)
       shares++
@@ -200,6 +200,62 @@ describe('the editor on a page the local link served', () => {
     await vi.advanceTimersByTimeAsync(500)
     expect(shares().at(-1)).toMatchObject({ method: 'PUT', body: { name: 'orders', diagram: { nodes: [{ id: 'svc', name: 'Orders' }] } } })
     expect(shares()).toHaveLength(3)
+  })
+
+  async function switchAway(withdraw: () => Promise<Response>) {
+    const { fetch, asked } = link({ withdraw })
+    await openLinkedFile(CODE, page().page, fetch)
+    allowSharing()
+    const linked = now().id
+    await vi.advanceTimersByTimeAsync(500)
+    await now().create()
+    await vi.advanceTimersByTimeAsync(500)
+    const writes = () => asked.filter((one) => one.path === '/link/open' && one.method !== 'GET').map((one) => one.method)
+    return { linked, writes }
+  }
+
+  it('retries a lost withdrawal even when polls succeed and other diagrams keep changing', async () => {
+    const withdraw = vi.fn(async () => Response.json({ revision: null }))
+      .mockRejectedValueOnce(new TypeError('offline'))
+      .mockResolvedValueOnce(new Response('{}', { status: 503 }))
+    const { writes } = await switchAway(withdraw)
+    expect(withdraw).toHaveBeenCalledTimes(1)
+    expect(useAgentLink.getState().withdrawalPending).toBe(true)
+    for (let i = 0; i < 10; i++) {
+      useDiagram.getState().addBlock('service', { x: i * 200, y: 0 })
+      await vi.advanceTimersByTimeAsync(SUGGESTION_POLL_MS / 10)
+    }
+    expect(withdraw).toHaveBeenCalledTimes(2)
+    expect(useAgentLink.getState()).toMatchObject({ status: 'linked', withdrawalPending: true })
+    await vi.advanceTimersByTimeAsync(3 * SUGGESTION_POLL_MS)
+    expect(useAgentLink.getState().withdrawalPending).toBe(false)
+    expect(writes()).toEqual(['PUT', 'DELETE', 'DELETE', 'DELETE'])
+  })
+
+  it('cancels withdrawal retries on return to the linked diagram or Stop', async () => {
+    const withdraw = vi.fn(async () => new Response('{}', { status: 503 }))
+    const { writes, linked } = await switchAway(withdraw)
+    await now().open(linked)
+    await vi.advanceTimersByTimeAsync(3 * SUGGESTION_POLL_MS)
+    expect(writes()).toEqual(['PUT', 'DELETE', 'PUT'])
+    expect(useAgentLink.getState().withdrawalPending).toBe(false)
+    await now().create()
+    await vi.advanceTimersByTimeAsync(500)
+    await stopAgentLink()
+    await vi.advanceTimersByTimeAsync(3 * SUGGESTION_POLL_MS)
+    expect(withdraw).toHaveBeenCalledTimes(2)
+  })
+
+  it('finishes a slow withdrawal before sharing the linked diagram again', async () => {
+    let finish!: (answer: Response) => void
+    const { writes, linked } = await switchAway(() => new Promise((resolve) => { finish = resolve }))
+    await now().open(linked)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(writes()).toEqual(['PUT', 'DELETE'])
+    finish(Response.json({ revision: null }))
+    await vi.advanceTimersByTimeAsync(500)
+    expect(writes()).toEqual(['PUT', 'DELETE', 'PUT'])
+    expect(useAgentLink.getState().withdrawalPending).toBe(false)
   })
 
   it('takes back what the link held when a share is refused, so the agent is not left with an older diagram as current', async () => {

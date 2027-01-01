@@ -1,26 +1,30 @@
 import { History, RotateCcw } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useT } from '../i18n/useT.ts'
+import { changedBetween } from '../io/proposalChange.ts'
 import {
   buildLocalRevisions,
   collectTimelineDecisions,
   diffTimelineRevisions,
-  formatTimelineDate,
   isConfirmedEmptyHistory,
   mergeTimelineRevisions,
-  parseTimelineDate,
-  scopeLabelOf,
-  sourceLabelOf,
 } from '../io/timeline.ts'
 import type { TimelineRevision } from '../io/timeline.ts'
 import type { Model } from '../model/types.ts'
 import { useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
+import { usePhoneWindow } from '../state/layout.ts'
 import { useDiagram } from '../state/store.ts'
 import { originOf } from '../state/teamLinks.ts'
 import { useUi } from '../state/ui.ts'
+import { useEditingLocked, useViewOnlyChrome } from '../state/editingLock.ts'
 import { Dialog } from './Dialog.tsx'
 import { loadTeamVersionList, loadTeamVersionSnapshots, openTeamRevision, returnFromTimeline, selectTimelineEndpoint } from './timelineActions.ts'
+import { buildRevisionDisplays, editRouteMessageKey, singleVersionHintKey } from './timelineDisplay.ts'
 import { DiagramProposal } from './ProposedChange.tsx'
 import { TimelineDiffPanel } from './TimelineDiffPanel.tsx'
+import { TimelineRevisionList } from './TimelineRevisionList.tsx'
+import { useLocalVersions } from './useLocalVersions.ts'
+import { NameVersion, RestoreVersion } from './LocalVersions.tsx'
 import './timeline.css'
 
 /**
@@ -35,11 +39,23 @@ export function TimelineDialog() {
 }
 
 function TimelineContent() {
+  const t = useT()
+  const phone = usePhoneWindow()
   const openId = useDiagrams((state) => state.id)
+  const history = useLocalVersions(openId)
+  const locked = useEditingLocked()
+  const viewOnly = useViewOnlyChrome()
+  const overviewOpen = useUi(s => s.overview)
+  const presenting = useUi(s => s.presenting !== null)
+  const staleTab = useUi(s => s.staleTab !== null)
+  const baseEditable = !viewOnly && !presenting && !staleTab
+  const editable = !locked && !presenting && !staleTab
   const kept = useDiagramsKept()
   const model = useDiagram((state) => state.model)
   const packs = useDiagram(state => state.packs)
   const [reviewId, setReviewId] = useState<string | null>(null)
+  const [revealId, setRevealId] = useState<string | null>(null)
+  const clearReveal = useCallback(() => setRevealId(null), [])
   const origin = originOf(openId)
   // Set while the open diagram is an older revision opened from here.
   const awayFromPresent = useUi((state) => state.timelineVisits[openId] !== undefined)
@@ -87,9 +103,10 @@ function TimelineContent() {
   }, [shareId])
 
   const revisions = useMemo(
-    () => mergeTimelineRevisions(localRevisions, effectiveTeamRevisions),
-    [localRevisions, effectiveTeamRevisions],
+    () => mergeTimelineRevisions([...localRevisions, ...history.rows], effectiveTeamRevisions),
+    [localRevisions, history.rows, effectiveTeamRevisions],
   )
+  const displays = useMemo(() => buildRevisionDisplays(revisions, t), [revisions, t])
 
   const effectiveFromId = useMemo(() => {
     if (fromId !== null && revisions.some((one) => one.id === fromId)) return fromId
@@ -140,9 +157,16 @@ function TimelineContent() {
     return diffTimelineRevisions(fromModel, toModel, model, collectTimelineDecisions(fromModel, toModel, model), baseline)
   }, [fromModel, toModel, effectiveFromId, effectiveToId, scopeMismatch, model])
 
-  // Only a full, exact-id published diagram can be used as the other side of a local edit.
+  // Review baselines are partial. Only local snapshots and exact matches from team versions are complete.
   const candidate = effectiveFromId === 'current' ? toRevision : effectiveToId === 'current' ? fromRevision : null
-  const snapshot = candidate?.teamVersion && comparison && !awayFromPresent ? modelOf(candidate) : null
+  const snapshot = (candidate?.teamVersion || candidate?.source === 'local') && comparison && !awayFromPresent ? modelOf(candidate) : null
+  const activeReview = candidate !== null && reviewId === candidate.id
+  const hasProposalChanges = useMemo(() => {
+    if (!snapshot || !baseEditable) return false
+    const changed = changedBetween(model, snapshot)
+    return changed.blocksAdded.length > 0 || changed.blocksRemoved.length > 0 || changed.blocksChanged.length > 0 ||
+      changed.connectionsAdded.length > 0 || changed.connectionsRemoved.length > 0 || changed.connectionsChanged.length > 0
+  }, [snapshot, baseEditable, model])
   const close = () => useUi.getState().setTimeline(false)
   const chooseFrom = (id: string) => {
     const next = selectTimelineEndpoint(id, effectiveFromId, loadError)
@@ -183,12 +207,25 @@ function TimelineContent() {
     close()
   }
 
+  const fromDisplay = fromRevision ? displays.get(fromRevision.id) : undefined
+  const toDisplay = toRevision ? displays.get(toRevision.id) : undefined
+  const candidateDisplay = candidate ? displays.get(candidate.id) : undefined
+  const routeKey = editRouteMessageKey({ viewOnly, presenting, staleTab, phone, overviewOpen })
+  const singleKey = singleVersionHintKey({
+    teamStatus: effectiveTeamStatus,
+    editable,
+    awayFromPresent,
+    viewOnly,
+    presenting,
+    staleTab,
+  })
+
   return (
-    <Dialog title="Architecture timeline" onClose={close} wide>
+    <Dialog title="Version history" onClose={close} wide>
       <div className="timeline">
         <div className="timeline__intro">
           <p className="timeline__note">
-            Dated milestones from recorded revisions of this diagram and its published team link.
+            This browser keeps named versions, 20 automatic saves and 5 backups made before restores. Clearing site data removes them.
           </p>
           {awayFromPresent && (
             <button type="button" className="button" onClick={returnToPresent} data-first>
@@ -198,10 +235,22 @@ function TimelineContent() {
           )}
         </div>
 
-        {shareId === null && (
-          <p className="timeline__notice">
-            Team version history is unavailable because this diagram is not linked to a published team link.
-          </p>
+        {routeKey && <p className="timeline__note">{t(routeKey)}</p>}
+        {!editable && !awayFromPresent && (presenting || staleTab) && (
+          <p className="timeline__note">{t('history.readOnlyUnavailable')}</p>
+        )}
+        {history.error && <p role="alert" className="timeline__notice">{history.error}</p>}
+        {editable && !awayFromPresent && openId && (
+          <NameVersion id={openId} model={model} saved={rows => {
+            history.setRows(rows)
+            const savedId = rows[0]?.id
+            if (!savedId) return
+            setFromId(savedId)
+            setToId('current')
+            setRevealId(savedId)
+            const merged = mergeTimelineRevisions([...localRevisions, ...rows], effectiveTeamRevisions)
+            return buildRevisionDisplays(merged, t).get(savedId)?.label
+          }} />
         )}
         {effectiveTeamStatus === 'loading' && (
           <p className="timeline__notice" role="status">Loading published team versions…</p>
@@ -226,101 +275,57 @@ function TimelineContent() {
             This diagram has a review baseline record, but its snapshot is empty or unreadable and cannot be compared.
           </p>
         )}
-        {confirmedEmpty && (
+        {confirmedEmpty && !history.error && (
           <p className="timeline__notice">
-            <History size={14} aria-hidden="true" /> No earlier revisions are recorded yet. Mark the diagram as checked in Review to save a baseline, or publish a team link version to build history over time.
+            <History size={14} aria-hidden="true" /> No earlier revisions are recorded yet. Save a version before trying a change, or edit the drawing to start automatic history.
           </p>
         )}
 
         <div className="timeline__layout">
-          <section aria-label="Revision milestones">
-            <h3 className="timeline__heading">Milestones ({revisions.length})</h3>
-            <ol className="timeline__list">
-              {revisions.map((rev) => {
-                const isFrom = rev.id === effectiveFromId
-                const isTo = rev.id === effectiveToId
-                const validDate = parseTimelineDate(rev.at) !== null
-                return (
-                  <li key={rev.id} className={isFrom || isTo ? 'timeline__milestone is-selected' : 'timeline__milestone'}>
-                    <div className="timeline__milestone-head">
-                      <span className="timeline__label">{rev.label}</span>
-                      <span className="timeline__badge">{sourceLabelOf(rev.source)}</span>
-                      <span className="timeline__badge">{scopeLabelOf(rev.scope)}</span>
-                    </div>
-                    <div className="timeline__meta">
-                      {validDate && rev.at ? (
-                        <time dateTime={rev.at}>{formatTimelineDate(rev.at)}</time>
-                      ) : (
-                        <span>Date unavailable</span>
-                      )}
-                      {rev.by && <span>by {rev.by}</span>}
-                    </div>
-                    {rev.note && <p className="timeline__milestone-note">{rev.note}</p>}
-                    {rev.summaryLines.length > 0 && (
-                      <ul className="timeline__summary-lines">
-                        {rev.summaryLines.map((line) => (
-                          <li key={line}>{line}</li>
-                        ))}
-                      </ul>
-                    )}
-                    <div className="timeline__actions">
-                      {rev.openable && (
-                        <button
-                          type="button"
-                          className="button"
-                          aria-label={rev.source === 'current' ? undefined : `Open ${rev.label}`}
-                          onClick={() => openRevision(rev)}
-                          data-first={rev.source === 'current' && !awayFromPresent ? true : undefined}
-                        >
-                          {rev.source === 'current' ? 'Back to diagram' : 'Open'}
-                        </button>
-                      )}
-                      {hasHistory && (
-                        <>
-                          <button
-                            type="button"
-                            className={isFrom ? 'button is-active' : 'button'}
-                            aria-pressed={isFrom}
-                            aria-label={`Compare from ${rev.label}`}
-                            onClick={() => chooseFrom(rev.id)}
-                          >
-                            From
-                          </button>
-                          <button
-                            type="button"
-                            className={isTo ? 'button is-active' : 'button'}
-                            aria-pressed={isTo}
-                            aria-label={`Compare to ${rev.label}`}
-                            onClick={() => chooseTo(rev.id)}
-                          >
-                            To
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </li>
-                )
-              })}
-            </ol>
-          </section>
+          <TimelineRevisionList
+            revisions={revisions}
+            displays={displays}
+            effectiveFromId={effectiveFromId}
+            effectiveToId={effectiveToId}
+            hasHistory={hasHistory}
+            awayFromPresent={awayFromPresent}
+            revealId={revealId}
+            onRevealed={clearReveal}
+            onOpen={openRevision}
+            onChooseFrom={chooseFrom}
+            onChooseTo={chooseTo}
+          />
 
           <div>
-          {candidate && snapshot && (
-            reviewId === candidate.id
-              ? <DiagramProposal key={candidate.id} mine={model} other={snapshot} name={candidate.label} packs={packs} />
-              : <button type="button" className="button" onClick={() => setReviewId(candidate.id)}>Review changes from {candidate.label} for this draft</button>
-          )}
-          <TimelineDiffPanel
-            hasHistory={hasHistory}
-            confirmedEmpty={confirmedEmpty}
-            fromRevision={fromRevision}
-            toRevision={toRevision}
-            sameRevision={effectiveFromId === effectiveToId}
-            scopeMismatch={scopeMismatch}
-            loadError={loadError}
-            comparison={comparison}
-            onSelectTarget={showTargetOnCanvas}
-          />
+            <TimelineDiffPanel
+              hasHistory={hasHistory}
+              confirmedEmpty={confirmedEmpty}
+              fromRevision={fromRevision}
+              toRevision={toRevision}
+              fromDisplay={fromDisplay}
+              toDisplay={toDisplay}
+              singleVersionKey={singleKey}
+              sameRevision={effectiveFromId === effectiveToId}
+              scopeMismatch={scopeMismatch}
+              loadError={loadError}
+              comparison={comparison}
+              onSelectTarget={showTargetOnCanvas}
+            />
+            {candidate && snapshot && editable && (
+              <RestoreVersion
+                key={candidate.id}
+                id={openId}
+                model={model}
+                snapshot={snapshot}
+                label={candidateDisplay?.withDate ?? candidate.label}
+              />
+            )}
+            {/* Keep the active review mounted while its own preview holds previewLock; only block opening a new review when locked elsewhere. */}
+            {candidate && snapshot && hasProposalChanges && (activeReview ? baseEditable : editable) && (
+              activeReview
+                ? <DiagramProposal key={candidate.id} mine={model} other={snapshot} name={candidateDisplay?.label ?? candidate.label} packs={packs} />
+                : <button type="button" className="button" onClick={() => setReviewId(candidate.id)}>Choose individual changes</button>
+            )}
           </div>
         </div>
       </div>

@@ -17,7 +17,7 @@
  * `SMOKE_DIST` naming the folder that build went into.
  */
 import assert from 'node:assert/strict'
-import { openDiagrams } from './smoke-landing.mjs'
+import { libraryExample, openDiagrams } from './smoke-landing.mjs'
 import { execFile } from 'node:child_process'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -99,7 +99,7 @@ async function arrived(page, url) {
     await page.getByRole('button', { name: /Resume diagram/ }).click()
     await page.locator('.ovpage').waitFor({ state: 'detached' })
   }
-  if ((await page.locator('.react-flow__node').count()) === 0) await page.getByRole('button', { name: 'Try a review' }).click()
+  if ((await page.locator('.react-flow__node').count()) === 0) await (await libraryExample(page)).click()
   await page.locator('.react-flow__node').nth(6).waitFor()
   return wrong
 }

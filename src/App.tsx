@@ -1,3 +1,5 @@
+import { resumePanel } from './io/drawingResume.ts'
+import type { EditorDraft } from './mcp/draftView.ts'
 import { ReactFlowProvider } from '@xyflow/react'
 import { Suspense, useEffect, useState } from 'react'
 import { SkipNavigation } from './panels/ReviewNavigation.tsx'
@@ -26,8 +28,8 @@ import { StaleTabDialog } from './panels/StaleTabDialog.tsx'
 const SlackFinishNotice = lazyPart(() => import('./panels/SlackFinishNotice.tsx').then((part) => ({ default: part.SlackFinishNotice })))
 const TeamsFinishNotice = lazyPart(() => import('./panels/TeamsFinishNotice.tsx').then((part) => ({ default: part.TeamsFinishNotice })))
 import { DetailDialog } from './panels/DetailDialog.tsx'
-// The overview is the one page-sized part of the shell, and it is not needed until it is asked
-// for: it loads when the reader first opens it, so the drawing's first paint carries none of it.
+// Load optional surfaces only when opened.
+const DrawingChat = import.meta.env.MODE === 'standalone' ? null : lazyPart(() => import('./draw/DrawingChat.tsx').then(part => ({ default: part.DrawingChat })))
 const AgentLinkBar = lazyPart(() => import('./panels/AgentLinkBar.tsx').then((part) => ({ default: part.AgentLinkBar })))
 const SystemOverview = lazyPart(() => import('./panels/SystemOverview.tsx').then((part) => ({ default: part.SystemOverview })))
 import { TidySheet } from './panels/TidySheet.tsx'
@@ -56,6 +58,7 @@ import { observeOpenDiagram } from './state/reviewStats.ts'
 // that opens an example from a link, then merges without a conflict.
 import { usePhoneWindow } from './state/layout.ts'
 import { prefsOf } from './state/prefs.ts'
+import { syncInspector } from './state/syncInspector.ts'
 import { startupPrefs } from './state/startupPrefs.ts'
 import { useDiagram } from './state/store.ts'
 import { resolvedTheme, systemPrefersDark } from './state/theme.ts'
@@ -70,10 +73,11 @@ import './styles/app-bar.css'
 import './styles/app-panels.css'
 import './styles/app-overlays.css'
 import './panels/inspector.css'
+import './panels/decision-binding.css'
 import './panels/flows.css'
 import './panels/sheets.css'
 import './panels/map.css'
-import './panels/overview.css'
+import './panels/overview-shell.css'
 import './panels/responsibilities.css'
 
 // Read once, so React's development double-invocation of effects cannot restore twice.
@@ -84,11 +88,12 @@ const following = sharedLinkIn(window.location.hash) !== null
 const requestedExample = exampleLinkIn(window.location.search)
 // The address the page arrived at, read once: the landing that follows writes the address of where
 // it actually stood, and the local route in the address has to be read before that can happen.
-const incomingSearch = window.location.search
+const incomingSearch = new URLSearchParams(window.location.search).getAll('mcp').includes('1') ? '' : window.location.search
 // Whether the local link's command served this page, and the one-time code its address carries. Null on every other page.
 const localLink = localLinkIn({ hash: window.location.hash }, document)
 
-export function App() {
+export function App({ draft }: { draft?: EditorDraft } = {}) {
+  const [draftId, setDraftId] = useState<string>()
   const [ready, setReady] = useState(false)
   // Why the page could not finish starting, if it could not. It then never becomes ready, so nothing is saved over what is kept.
   const [startFailure, setStartFailure] = useState<'not loaded' | 'saves kept changing' | null>(null)
@@ -101,10 +106,12 @@ export function App() {
   const model = useDiagram((state) => state.model)
   const viewport = useDiagrams((state) => state.viewport)
   const openId = useDiagrams((state) => state.id)
+  const deploymentResult = openId === draftId ? draft?.deploymentResult : undefined
   const theme = useUi((state) => state.theme)
   const locale = useLocale((state) => state.locale)
   // While presenting, only the canvas and the caption bar are on show.
   const presenting = useUi((state) => state.presenting !== null)
+  const drawingChat = useUi(state => state.drawingChat)
   const overview = useUi((state) => state.overview)
   const describing = useUi((state) => state.describing)
   const importing = useUi((state) => state.importing)
@@ -145,11 +152,7 @@ export function App() {
       startup ??= requireStartupStyles().then(() => restore())
       const result = await startup
       if (!live) return
-      // The window as it is now, and not as it was when this page first drew. The saved diagrams can take a moment to
-      // come in, and the person may have made the window narrower or wider meanwhile. This effect runs once, so the
-      // width it was given at first draw is not the one to go by.
-      // The kept preferences come back, with the language the boot resolved applied last: an explicit ?lang= outranks
-      // a saved locale and a saved one stands when no query asks, whichever way each was kept.
+      // Restore against the current width after loading. The explicit boot locale takes precedence.
       const { locale, ...kept } = startupPrefs(result.prefs, noRoomForPanels())
       useUi.setState(kept)
       useLocale.setState({ locale })
@@ -164,19 +167,28 @@ export function App() {
         history.replaceState(history.state, '', location.pathname + stripLang(window.location.search) + window.location.hash)
       }
       const first = firstVisit()
-      // A link that was followed is opened before anything is shown: its diagram is what the person came for. Once it has
-      // opened, it is taken out of the address, so that a reload does not open another copy of it.
+      // Consume incoming links before showing the editor to avoid duplicate imports on reload.
       const followed = await followPageLinks({ hash: window.location.hash, search: addressSearch }, (search, keepHash) => history.replaceState(history.state, '', location.pathname + search + (keepHash ? location.hash : '')), unavailableDiagramIds)
-      // A page the local link served opens the one file its command was started with, before anything is shown. The code
-      // that pairs and saves loads only there, so the hosted site carries none of it.
       const openedLinked = localLink === null ? false : await (await import('./state/localLinkMode.ts')).openLinkedFile(localLink.code)
-      useUi.getState().setTips(await welcome(first, followed.opened || openedLinked))
+      if (draft && !await useDiagrams.getState().importModel(draft.model, draft.title)) throw new Error('Unable to open draft')
+      if (draft?.deploymentResult) setDraftId(useDiagrams.getState().id)
+      if (draft?.view) useUi.setState(draft.view)
+      const explicit = addressSearch === '?draw=1'
+      const drawing = DrawingChat && !window.location.hash && !draft && !openedLinked && !followed.opened &&
+        (explicit ? 'visible' : resumePanel(useDiagrams.getState().id, addressSearch))
+      if (drawing) {
+        if (explicit) history.replaceState(history.state, '', location.pathname)
+        useUi.setState({ drawingChat: drawing, ...(drawing === 'visible' && { overview: false }) })
+      }
+      useUi.getState().setTips(await welcome(first, followed.opened || openedLinked || !!draft || !!drawing))
       // A system opened from a link for the first time offers a tour of what is beneath it.
       if (followed.opened) offerTourIfNew()
       offerRefusedVersion()
       setTalkOfLink(followed.talk)
       if (followed.slack) setSlackFinish(followed.slack)
       if (followed.teams) setTeamsFinish(followed.teams)
+      // Mount only the panels that will stay open. Diagram settings fetch all optional packs on mount.
+      syncInspector(noRoomForPanels(), Boolean(draft?.deploymentResult))
       setReady(true)
     }
     start().catch((error: unknown) => {
@@ -187,7 +199,7 @@ export function App() {
     return () => {
       live = false
     }
-  }, [])
+  }, [draft])
 
   // The report a migration left to be shown once, read after the startup and the links have settled,
   // and held back while a talk is on show or a sheet has the focus (the change, phase 5B) — read when neither is.
@@ -206,14 +218,8 @@ export function App() {
   const picked = useUi(state => state.selected.nodes.length + state.selected.edges.length > 0) && !noRoom
   const blank = model.nodes.length === 0 && !model.challenge
   useEffect(() => {
-    // Opening properties by touch clears the saved preference. Only a layout or content
-    // transition should apply the default again, or it closes the panel just opened.
-    const ui = useUi.getState()
-    const inspecting = noRoom && ui.selected.nodes.length + ui.selected.edges.length > 0
-    if (ready && !ui.panelsChosen.panel && !inspecting) {
-      useUi.setState({ panelOpen: !blank && !noRoom && (ui.reviewMarks || picked || Boolean(model.challenge)) })
-    }
-  }, [blank, noRoom, ready, model.challenge, picked])
+    if (ready) syncInspector(noRoom, Boolean(deploymentResult))
+  }, [blank, noRoom, ready, model.challenge, picked, deploymentResult])
 
   useTheme(theme)
   useEffect(() => {
@@ -275,12 +281,15 @@ export function App() {
             {/* Started afresh for each diagram, so each one gets its own saved view, or a fit when it has none. */}
             <Canvas key={openId} viewport={viewport} onViewportChange={(next) => useDiagrams.getState().setViewport(next)} />
           </main>
-          {!presenting && <Inspector />}
+          {!presenting && <Inspector deploymentResult={deploymentResult} />}
         </div>
           </>
         )}
         {/* In the shell's footer track, so the canvas body and the overview always shrink above it. */}
         <AppFoot />
+        {DrawingChat && drawingChat !== 'closed' && <Suspense fallback={null}>
+          <DrawingChat key={openId} visible={drawingChat === 'visible' && !overview && !presenting} />
+        </Suspense>}
         {localLink && !presenting && <Suspense fallback={null}><AgentLinkBar /></Suspense>}
         {presenting && <PresentBar />}
         <Shortcuts />

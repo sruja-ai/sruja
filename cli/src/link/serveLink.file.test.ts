@@ -128,7 +128,8 @@ describe('the one file over the local link', () => {
     expect(shared.status).toBe(200)
     const { revision } = (await shared.json()) as { revision: string }
     expect(session.opened?.revision).toBe(revision)
-    expect(await (await api('/link/open', { secret })).json()).toEqual({ revision, suggestion: null })
+    // No client was given for an Ask, so the answer says so.
+    expect(await (await api('/link/open', { secret })).json()).toEqual({ revision, suggestion: null, client: null })
     expect((await api('/link/open', { method: 'PUT', secret, body: { name: 'orders' } })).status).toBe(400)
     expect((await api('/link/open', { method: 'PUT', secret, body: '{ "' + 'a'.repeat(200) })).status).toBe(400)
   })
@@ -143,7 +144,7 @@ describe('the one file over the local link', () => {
     expect(takenBack.status).toBe(200)
     expect(await takenBack.json()).toEqual({ revision: null })
     expect(session.opened).toBeNull()
-    expect(await (await api('/link/open', { secret })).json()).toEqual({ revision: null, suggestion: null })
+    expect(await (await api('/link/open', { secret })).json()).toEqual({ revision: null, suggestion: null, client: null })
 
     // Only the paired page can: without the secret, it is the ask of a page that came without a code.
     expect((await api('/link/open', { method: 'DELETE', secret: null })).status).toBe(401)
@@ -175,6 +176,29 @@ describe('the one file over the local link', () => {
     expect(await (await api('/link/suggestion', { method: 'DELETE', secret, body: { baseRevision } })).json()).toEqual({ cleared: true })
     expect(session.suggestion).toBeNull()
   })
+  it('ignores a late discard even when the agent proposes the same change again', async () => {
+    const { api, pair, session } = await start()
+    const { secret } = await pair()
+    const shared = session.share({ name: 'orders', diagram: DIAGRAM, selection: { nodes: [], edges: [] } })
+    if (!shared.ok) throw new Error(shared.reason)
+    const baseRevision = shared.revision
+    const proposal = { baseRevision, patch: { patchVersion: 1, operations: [] }, reason: 'Why', source: { file: 'a.ts' } }
+    const read = async () => ((await (await api('/link/open', { secret })).json()) as { suggestion: { suggestionId: string } }).suggestion.suggestionId
+    const discard = async (suggestionId: string) => (await api('/link/suggestion', { method: 'DELETE', secret, body: { baseRevision, suggestionId } })).json()
+
+    expect(session.hold(proposal).ok).toBe(true)
+    const first = await read()
+    expect(first).toEqual(expect.any(String))
+    expect(await read()).toBe(first)
+    expect(await discard(first)).toEqual({ cleared: true })
+    expect(session.hold({ ...proposal, suggestionId: first }).ok).toBe(true)
+    const second = await read()
+    expect(second).not.toBe(first)
+    expect(await discard(first)).toEqual({ cleared: false })
+    expect(await read()).toBe(second)
+    expect(await discard(second)).toEqual({ cleared: true })
+  })
+
   it('refuses a body over the cap, and one that is not JSON', async () => {
     const { api, pair } = await start()
     const { secret } = await pair()

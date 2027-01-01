@@ -86,11 +86,11 @@ export function sizeFor(name: string, summary: string, shape: BlockShape = 'card
  * The size a new block of a type starts at. A group and a note are always the same; a block has
  * room for the name it is given and for the line under it.
  */
-export function startSizeOf(model: Model, packs: readonly PackManifest[], type: string): { w: number; h: number } {
+export function startSizeOf(model: Model, packs: readonly PackManifest[], type: string, name?: string): { w: number; h: number } {
   if (type === 'group') return GROUP_SIZE
   // A note starts empty, and is made tall enough for its words as they are written.
   if (type === NOTE_TYPE) return NOTE_SIZE
-  return sizeFor(uniqueName(model, typeLabel(packs, type)), blockSummary(packs, type, freshBlockProps(packs, type)), shapeOf(model, type))
+  return sizeFor(name ?? uniqueName(model, typeLabel(packs, type)), blockSummary(packs, type, freshBlockProps(packs, type)), shapeOf(model, type))
 }
 
 /** The outline’s box, including the room for text in a custom shape before the canvas has measured it. */

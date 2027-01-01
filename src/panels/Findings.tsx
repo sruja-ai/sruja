@@ -4,27 +4,31 @@ import { Info } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
 import { overlappingIds, separateOverlaps } from '../model/overlaps.ts'
 import { isDeploymentFinding, questionInputs } from '../packs/core/deployment.ts'
-import { presentationKey, questionKey, groupFindings, mergeFindings, runRules } from '../rules/engine.ts'
+import { presentationKey, questionKey, groupFindings, mergeFindings } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
-import { findingKey } from '../rules/types.ts'
+import { findingsByStanding } from './reviewFindings.ts'
 import type { Comment } from '../model/types.ts'
 import type { Finding } from '../rules/types.ts'
 import { useOverlaps } from '../state/overlaps.ts'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
+import { editingLocked } from '../state/editingLock.ts'
 import { Segmented } from './fields.tsx'
 import { useSystemReview } from '../state/systemReview.ts'
 import type { ReviewScope, ReviewView } from '../state/ui.ts'
 import type { ReviewSection } from '../state/uiReview.ts'
-import { emptyReview, severalOf, toggled } from './reviewWords.ts'
+import { severalOf, toggled } from './reviewWords.ts'
 import { FindingCard, AccountStatus } from './FindingCard.tsx'
 import { DeploymentAssumptions, DiagramsInside, OverlapNote, ReviewSummary } from './ReviewSections.tsx'
+import { DecisionCheckCoverage } from './DecisionCheckCoverage.tsx'
+import { decisionCheckOf } from '../rules/decisionCheck.ts'
+import { openProperties } from './findingActions.ts'
 import { useBlockerJump, useReviewReturn } from './reviewFocus.ts'
 import { ReviewLimits } from './ReviewLimits.tsx'
 import { landingOfReturn, returnWordOf } from './reviewReturn.ts'
 import { WholeSystem } from './WholeSystem.tsx'
-import { EmptyReview } from './EmptyReview.tsx'
+import { EmptyDiagramReview, EmptyReview } from './EmptyReview.tsx'
 import { ReviewStats } from './ReviewStats.tsx'
 import { ResponsibleNames } from './ResponsibleNames.tsx'
 import { ReviewToolbar } from './ReviewToolbar.tsx'
@@ -43,6 +47,7 @@ const MARK_HOLDS = 5000
  */
 export function Findings() {
   const model = useDiagram((state) => state.model)
+  const canEdit = useUi(state => !editingLocked(state) && state.presenting === null)
   const reviewOpen = useUi((state) => state.reviewOpen)
   const packs = useDiagram((state) => state.packs)
   const open = useDiagram((state) => state.findings)
@@ -57,29 +62,9 @@ export function Findings() {
   const deploymentShown = useUi((state) => state.reviewDeploymentOpen)
   const system = useSystemReview(true)
 
-  // The store keeps the open questions. The ones put aside are worked out here, only to offer them back, and the ones
-  // answered with a comment (spec 15) are gathered to show what was answered. Each finding is known by the card the
-  // review groups it into, which is the key an answer is kept under. The invariants are counted here too, put aside or
-  // answered or not, since neither keeps one out of the CLI's `blocking`. Proven breaks are counted apart from the ones that
-  // rest on an unconfirmed value: those ask a person to confirm it, and a new sketch is full of them.
-  const { putAside, answered, broken, toConfirm } = useMemo(() => {
-    const dismissed = new Set(model.dismissed)
-    const answeredKeys = new Set((model.comments ?? []).map((comment) => comment.target))
-    const included = runRules(model, packs, { includeDismissed: true })
-    const cardOf = new Map<string, string>()
-    const all = mergeFindings(included)
-    const counts = reviewCounts(all)
-    for (const question of all) {
-      const key = questionKey(question)
-      for (const finding of question.findings) cardOf.set(findingKey(finding), key)
-    }
-    return {
-      putAside: included.filter((finding) => dismissed.has(findingKey(finding))),
-      answered: included.filter((finding) => !dismissed.has(findingKey(finding)) && answeredKeys.has(cardOf.get(findingKey(finding)) ?? '')),
-      broken: counts.proven,
-      toConfirm: counts.unverified,
-    }
-  }, [model, packs])
+  // The ones put aside are worked out here, only to offer them back, and the ones answered with a comment are
+  // gathered to show what was answered. The invariants are counted here too, put aside or answered or not.
+  const { putAside, answered, broken, toConfirm, investigations } = useMemo(() => findingsByStanding(model, packs), [model, packs])
   // An empty canvas with nothing recorded has nothing to filter. The scope stays while another diagram of the system asks something.
   const showsView = model.nodes.length > 0 || open.length + putAside.length + answered.length > 0
   const showsScope = showsView || system.diagrams.length > 0
@@ -132,7 +117,8 @@ export function Findings() {
   const { blockerAction, confirmationAction, blockerJump, isBlockerMarked } = useBlockerJump({
     broken, toConfirm, where, deploymentKeys, scope, view, deploymentShown, asideShown, openAside, nameOf,
   })
-  const quietAdvisory = broken + toConfirm === 0
+  const decisionCheck = useMemo(() => decisionCheckOf(model, '', packs), [model, packs]) // The bound decisions (#1124): a check the drawing could not settle blocks the CLI as an invariant does.
+  const quietAdvisory = broken + toConfirm + decisionCheck.unresolved.length === 0
   const showSummary = open.length > 0 || !quietAdvisory || (quietAdvisory && said?.kind === 'cleared' && said.blocking === true)
   const wordsFor = (key: string, section: ReviewSection) => (said?.landed === key && said.section === section ? said : undefined)
   const focusInDeployment = focus !== null && focus.keys.some((key) => deploymentKeys.has(key))
@@ -222,21 +208,36 @@ export function Findings() {
             summary={questionWords(reviewCounts(openCards))}
             findings={displayedOpen}
             deploymentCount={view === 'conceptual' ? deploymentCards.length : 0}
-            broken={broken}
-            toConfirm={toConfirm}
-            blockerAction={blockerAction}
+            broken={broken} toConfirm={toConfirm}
+            unresolved={decisionCheck.unresolved.length} blockerAction={blockerAction}
             confirmationAction={confirmationAction}
           />
         )}
+        {scope === 'diagram' && <DecisionCheckCoverage check={decisionCheck} />}
         {scope === 'diagram' && <ResponsibleNames responsibilities={model.responsibilities} />}
         <ReviewToolbar asks={open.length > 0} offersNotes={scope === 'diagram'} />
       </header>
+
+      {scope === 'diagram' && investigations.length > 0 && (
+        <details className="retry-review">
+          <summary>Open investigations ({investigations.length})</summary>
+          <ol>
+            {investigations.map(({ finding, label, note }) => (
+              <li key={JSON.stringify([finding.targetId, finding.propertyKey])}>
+                <button type="button" className="investigation-link" onClick={() => openProperties(finding, model)}>
+                  <strong>{label}</strong> · {note}
+                </button>
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
 
       {scope === 'diagram' && said?.landed === null && <AccountStatus account={said} />}
 
       {scope === 'diagram' && overlapped.length > 0 && <OverlapNote count={overlapped.length} ids={overlapped} fixable={fixable} />}
 
-      {scope === 'diagram' && open.length === 0 && <EmptyReview text={emptyReview(model, putAside.length)} />}
+      {scope === 'diagram' && open.length === 0 && <EmptyDiagramReview model={model} packs={packs} putAside={putAside.length} answered={answered.length} canEdit={canEdit} />}
 
       {scope === 'diagram' && view === 'conceptual' && conceptualOpen.length === 0 && deploymentCards.length > 0 && (
         <EmptyReview text={`No design questions right now. ${deploymentCards.length} about running it ${deploymentCards.length === 1 ? 'is' : 'are'} grouped below.`} />

@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
-import { useDiagram } from '../state/store.ts'
 import { Dialog, type DialogOpener } from './Dialog.tsx'
 import { EvidenceOption } from './EvidenceOption.tsx'
 import { ExternalLinksOmitted } from './ExternalLinksOmitted.tsx'
@@ -21,9 +20,6 @@ export function PublishSheet({ sheet, actions, owner = true, lifetime, access, a
   sheet: Sheet; actions: ShareActions; owner?: boolean; lifetime?: 30 | 90 | 365; access?: LinkAccessState
   accessNotice?: ReactNode; opener?: DialogOpener
 }) {
-  // The comments of the drawing go with the link, the file being what the link carries. A comment has a name in it,
-  // which is worth knowing before the version goes out. Read before the guard: hooks do not wait.
-  const commentCount = useDiagram((state) => state.model.comments?.length ?? 0)
   const own = sheet.team ?? null
   const readOnly = access?.access?.part === 'reader' || access?.access?.part === 'invited'
   const denied = access?.denied || own?.accessLost || readOnly
@@ -88,11 +84,6 @@ export function PublishSheet({ sheet, actions, owner = true, lifetime, access, a
         {!denied && <EvidenceOption sheet={sheet} actions={actions} />}
         {!denied && <ExternalLinksOmitted />}
         {!denied && <LinkedSystemsShared />}
-        {!denied && commentCount > 0 && (
-          <p className="dialog__text">
-            {commentCount} {commentCount === 1 ? 'comment goes' : 'comments go'} with the link. A comment carries the name of whoever wrote it.
-          </p>
-        )}
         {!denied && <SharedNames includeEvidence={sheet.includeEvidence} />}
         {!denied && own.conflict && (
           <div className="share__conflict">

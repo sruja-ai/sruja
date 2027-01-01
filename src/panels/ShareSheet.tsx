@@ -1,10 +1,12 @@
 import { Bell, BellRing, Check, Copy, Link } from 'lucide-react'
+import { embedCode } from '../io/embed.ts'
+import { EmbedCode } from '../player/EmbedCode.tsx'
 import type { ReactNode } from 'react'
-import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { Dialog, type DialogOpener } from './Dialog.tsx'
 import { DirectoryListingControl } from './DirectoryListingControl.tsx'
 import { isGithubSignInOn } from '../io/githubSignIn.ts'
+import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { sharedLinkIn } from '../io/share.ts'
 import { makeLinkWaitReason, teamBlockerNote, worksUntil } from './share.ts'
 import type { ShareActions, ShareSheet as Sheet } from './share.ts'
@@ -13,7 +15,10 @@ import { SignInButtons } from './SignInButtons.tsx'
 import { EvidenceOption } from './EvidenceOption.tsx'
 import { ExternalLinksOmitted } from './ExternalLinksOmitted.tsx'
 import { LinkedSystemsShared } from './LinkedSystemsShared.tsx'
+import { previewReaders } from './readerPreview.ts'
+import { READER_LIMIT } from '../io/shareProtocol.ts'
 import { SharedNames } from './SharedNames.tsx'
+import './share-people.css'
 
 /**
  * The sheet that asks one thing: who is a new link for? Anyone with the link gets an encrypted copy
@@ -29,9 +34,6 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
 }) {
   const { link } = sheet
   const name = useDiagrams((state) => state.name)
-  // The comments of the drawing go with the link, the file being what the link carries. A comment has a name in it,
-  // which is worth knowing before the link is sent to anyone.
-  const commentCount = useDiagram((state) => state.model.comments?.length ?? 0)
   const busy = sheet.doing !== 'nothing'
   // Nothing can be made where the diagram is too large or the service said nothing.
   const nothingToMake = sheet.tooLarge || sheet.check === 'no-answer'
@@ -51,7 +53,16 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
   const canMake = !nothingToMake && link === null && !hasTeam
   const canUpdate = !nothingToMake && link !== null && !upToDate
   const waitReason = makeLinkWaitReason(sheet)
-  const disabledReasonId = waitReason !== null ? 'share-wait-reason' : sheet.mode === 'team' && teamNote !== null ? 'share-team-note' : undefined
+  const memberText = sheet.readerEmails ?? ''
+  // The preview refuses the same entries the link's readers form refuses — the owner's own, and, on a Workspace
+  // link, addresses outside its domain — so a list the form will send back never stands there as if it were ready.
+  const who = firebaseAuth().current()
+  const memberPreview = sheet.teamAudience === 'named' && memberText.trim() ? previewReaders(memberText, [], who?.email, sheet.personalTeam ? null : who?.hd) : null
+  // An empty list is fine: the field is optional, and the link starts with the owner alone. A list that holds a refused
+  // entry, or more than a link takes, holds the make back until it is put right, the note beside the field saying why.
+  const membersHold = memberPreview !== null && (memberPreview.invalid.length > 0 || memberPreview.overflow)
+  const disabledReasonId = waitReason !== null ? 'share-wait-reason' : sheet.mode === 'team' && teamNote !== null ? 'share-team-note' : membersHold ? 'share-members-note' : undefined
+  const personalGithub = sheet.personalTeam && isGithubSignInOn()
 
   return (
     <Dialog title={denied ? 'Share a copy' : `Share “${name}”`} onClose={actions.close} opener={opener}>
@@ -77,9 +88,9 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
                 type="radio"
                 name="share-mode"
                 checked={sheet.mode === 'team'}
-                disabled={!sheet.teamReady}
-                aria-describedby={teamNote !== null ? 'share-team-note' : undefined}
                 onChange={() => actions.setMode('team')}
+                disabled={!sheet.teamReady || sheet.check === 'asking'}
+                aria-describedby={teamNote !== null ? 'share-team-note' : undefined}
               />
               <span className="share__mode-words">
                 <strong>My team</strong>
@@ -97,22 +108,50 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
             )}
           </div>
         )}
-        {!nothingToMake && sheet.canTeam && choose && sheet.mode === 'team' && (
+        {!nothingToMake && sheet.canTeam && choose && sheet.check !== 'asking' && sheet.mode === 'team' && (
           <div className="share__team">
-            <div className="field" role="radiogroup" aria-labelledby="share-access-label">
+            <div className="field share__full" role="radiogroup" aria-labelledby="share-access-label">
               <span id="share-access-label" className="field__label">Who can open it</span>
-              {!sheet.personalTeam && <label className="share__option">
-                <input type="radio" name="share-access" value="workspace" disabled={busy}
-                  checked={sheet.teamAudience !== 'named'} onChange={() => actions.setTeamAudience('workspace')} />
-                Everyone in my Workspace
-              </label>}
-              <label className="share__option">
-                <input type="radio" name="share-access" value="named" disabled={busy}
-                  checked={sheet.teamAudience === 'named'} onChange={() => actions.setTeamAudience('named')} />
-                Only people I name
-              </label>
+              <div className="share__access-options">
+                {!sheet.personalTeam && (
+                  <div className="share__access-choice">
+                    <label className="share__option">
+                      <input type="radio" name="share-access" value="workspace" disabled={busy}
+                        checked={sheet.teamAudience !== 'named'} onChange={() => actions.setTeamAudience('workspace')} />
+                      Everyone in my Workspace
+                    </label>
+                    <p className="share__note share__option-note">Anyone signed in to your Workspace can open this link.</p>
+                  </div>
+                )}
+                <div className="share__access-choice">
+                  <label className="share__option">
+                    <input type="radio" name="share-access" value="named" disabled={busy}
+                      checked={sheet.teamAudience === 'named'} onChange={() => actions.setTeamAudience('named')} />
+                    Only people I name
+                  </label>
+                  <p className="share__note share__option-note">Starts with you alone. Add people by email, then confirm who gets access.</p>
+                </div>
+              </div>
             </div>
-            {sheet.teamAudience === 'named' && <p className="share__note" role="status">Only you can open it at first. Add readers in Link settings after you make the link.</p>}
+            {sheet.teamAudience === 'named' ? (
+              <div className="field share__full">
+                <label className="field__label" htmlFor="share-members">Add members by email (optional)</label>
+                <textarea id="share-members" className="text-input share__members" rows={2} maxLength={32_000} disabled={busy}
+                  placeholder={sheet.personalTeam ? personalGithub ? 'Sign-in emails, separated by commas' : 'Google account emails, separated by commas' : 'Workspace emails, separated by commas'}
+                  value={memberText} onChange={(event) => actions.setReaderEmails(event.target.value)} />
+                <p className="share__note" role="status" id="share-members-note">
+                  {memberPreview?.invalid.length
+                    ? `Check these addresses · ${memberPreview.invalid.join(', ')}. The link still starts with you alone.`
+                    : memberPreview?.overflow
+                      ? `A link can have up to ${READER_LIMIT} readers. Remove some addresses.`
+                      : memberPreview && memberPreview.emails.length > 0
+                        ? `${memberPreview.emails.length} ${memberPreview.emails.length === 1 ? 'address' : 'addresses'} ready to confirm after you make the link${memberPreview.skipped > 0 ? ` · ${memberPreview.skipped} repeated` : ''}. No email is sent.`
+                        : 'Only you can open it at first. Make the link, then confirm who to add as readers. No email is sent — send them the link yourself.'}
+                </p>
+              </div>
+            ) : (
+              <p className="share__note share__full">To add individual members by email, choose “Only people I name”.</p>
+            )}
             <label className="field">
               <span className="field__label">Title</span>
               <input
@@ -136,7 +175,7 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
                 <option value={365}>365 days</option>
               </select>
             </label>
-            <p className="share__note">Team links last 90 days by default.{!sheet.personalTeam && ' Your team is the Workspace you signed in to.'}</p>
+            <p className="share__note share__full">Team links last 90 days by default.{!sheet.personalTeam && ' Your team is the Workspace you signed in to.'}</p>
           </div>
         )}
         {/* The team link, once made here or already this diagram's own: it is copied from here, and the
@@ -185,11 +224,6 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
         <EvidenceOption sheet={sheet} actions={actions} />
         <ExternalLinksOmitted />
         <LinkedSystemsShared />
-        {!nothingToMake && commentCount > 0 && (
-          <p className="dialog__text">
-            {commentCount} {commentCount === 1 ? 'comment goes' : 'comments go'} with the link. A comment carries the name of whoever wrote it.
-          </p>
-        )}
         {!nothingToMake && <SharedNames includeEvidence={sheet.includeEvidence} />}
 
         {sheet.tooLarge ? (
@@ -203,6 +237,7 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
               {/* Selected as a whole on focus, so the usual keys copy it where the browser will not be asked to. */}
               <input id="share-link" className="text-input share__link" readOnly value={link.url} onFocus={(event) => event.currentTarget.select()} />
             </label>
+            {!sheet.stopping && !hasTeam && !sheet.copy && <EmbedPlayer key={link.url} url={link.url} />}
             {sheet.stopping ? (
               <p className="share__note" role="status">
                 Stop this link? Anyone who has it will no longer be able to open the diagram.
@@ -253,7 +288,7 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
                   Download the file
                 </button>
               )}
-              {link !== null && (
+              {(link !== null || (teamLink !== null && !nothingToMake && sheet.canTeam)) && (
                 <button type="button" className="button" onClick={actions.copy}>
                   {sheet.copying === 'copied' ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
                   {sheet.copying === 'copied' ? 'Copied' : 'Copy link'}
@@ -293,7 +328,7 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
                     </button>
                   )}
                   {canMake && (
-                    <button type="button" className="button button--primary" disabled={busy || (sheet.mode === 'team' ? !sheet.teamReady : !sheet.ready)} aria-describedby={disabledReasonId} onClick={actions.make}>
+                    <button type="button" className="button button--primary" disabled={busy || (sheet.mode === 'team' ? (!sheet.teamReady || membersHold || sheet.check === 'asking') : !sheet.ready)} aria-describedby={disabledReasonId} onClick={actions.make}>
                       <Link size={14} aria-hidden="true" />
                       {sheet.doing === 'sending' ? 'Sending…' : sheet.mode === 'team' ? 'Make the link' : 'Make a link'}
                     </button>
@@ -313,4 +348,14 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
       </div>
     </Dialog>
   )
+}
+
+function EmbedPlayer({ url }: { url: string }) {
+  const code = embedCode(url)
+  if (!code) return null
+  return <details>
+    <summary>Embed player</summary>
+    <p className="share__note">Only embed drawings you can make public. Anyone with the page source gets the key and the entire shared copy. The player follows updates to this link and stops loading when the link ends.</p>
+    <EmbedCode code={code} />
+  </details>
 }

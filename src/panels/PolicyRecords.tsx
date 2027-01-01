@@ -22,6 +22,7 @@ import type { Finding } from '../rules/types.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { editingLocked, viewOnlyChrome } from '../state/editingLock.ts'
 import { draftFromProposal, draftKeyOf, emptyDraft, hasOpenForm, newRecordId, recordFromDraft, useRecordDrafts } from './policyRecordDraft.ts'
 import type { DraftProblems, RecordDraft } from './policyRecordDraft.ts'
 import { PolicyRecordForm } from './PolicyRecordForm.tsx'
@@ -65,7 +66,8 @@ function removalWords(record: CheckRecord, before: Model, after: Model): string 
 function RecordScope({ topId, isEmpty = false, children }: { topId: string; isEmpty?: boolean; children: (edits: RecordEdits) => ReactNode }) {
   const id = useId()
   const records = useDiagram((state) => state.model.policyRecords)
-  const viewOnly = useUi((state) => state.viewOnly || state.presenting !== null)
+  const locked = useUi((state) => editingLocked(state) || state.presenting !== null)
+  const viewOnly = useUi((state) => viewOnlyChrome(state) || state.presenting !== null)
   const [notice, setNotice] = useState<{ words: string; after: unknown; removed?: { record: CheckRecord; at: number } }>()
   const focus = useFocusAfterDraw()
   const { editPolicyRecords } = useDiagram.getState()
@@ -73,7 +75,7 @@ function RecordScope({ topId, isEmpty = false, children }: { topId: string; isEm
   const say = (words: string) => setNotice({ words, after: recordsNow() })
   const removeId = (record: CheckRecord) => `${id}-remove-${record.id}`
   const isList = keepsRecordList({ policyRecords: records })
-  const edits: RecordEdits = viewOnly || !isList ? null : {
+  const edits: RecordEdits = locked || !isList ? null : {
     say, removeId,
     remove: (record) => {
       const before = useDiagram.getState().model

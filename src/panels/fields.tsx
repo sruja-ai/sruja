@@ -277,7 +277,7 @@ function NumberInput({
             if (event.key === 'Escape') setDraft(shown)
           }}
         />
-        {field.nullable && value !== null && (
+        {field.nullable && (mixed || value !== null) && (
           <button type="button" className="number-input__clear" aria-label={`Clear ${field.label}`} onClick={(event) => changeAndFocusField(event.currentTarget, () => onChange(null))}>
             Clear
           </button>

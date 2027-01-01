@@ -9,6 +9,7 @@ import { cancelTeam } from './routes/cancel.ts'
 import { teamDependants } from './routes/dependants.ts'
 import { searchDirectory, teamListing } from './routes/directory.ts'
 import { teamFeedback } from './routes/feedback.ts'
+import { teamHooks } from './routes/hooks.ts'
 import { teamLive } from './routes/live.ts'
 import { answerConfig } from './routes/session.ts'
 import { markNoticesRead, myNotices } from './routes/notices.ts'
@@ -16,7 +17,7 @@ import { reviewsWaiting, teamReview } from './routes/review.ts'
 import { slackCallback, teamSlack } from './routes/slack.ts'
 import { teamTeams, teamsCallback } from './routes/teams.ts'
 import { answerSealed } from './routes/share.ts'
-import { putTeam, signInForTeam, teamHead, teamHooks, teamOpen, teamOneVersion, teamVersions, teamWatch } from './routes/team.ts'
+import { putTeam, signInForTeam, teamHead, teamOpen, teamOneVersion, teamVersions, teamWatch } from './routes/team.ts'
 
 /*
  * Anyone with the link can fetch an encrypted snapshot from the service. The link holds the
@@ -34,9 +35,11 @@ export type ObjectStore = {
 }
 
 export type Env = {
+  ASSISTANT?: (request: Request, env: Env, allowed: ReturnType<typeof allowedFrom>, at: number) => Promise<Response>
+  MCP?: { issuer: string; db: import('./shareDb.ts').ShareDb; handle: (request: Request, env: Env, allowed: ReturnType<typeof allowedFrom>, at: number) => Promise<Response> }
   SHARES: ObjectStore
-  /** Counts the shares made from one address, where one is bound. */
-  UPLOADS?: { limit(options: { key: string }): Promise<{ success: boolean }> }
+  /** Counts the shares made from one address, where one is bound. `max` is where a key of the caller's stops; without it, twenty. */
+  UPLOADS?: { limit(options: { key: string; max?: number }): Promise<{ success: boolean }> }
   /** The pages that may use this service from a browser, one origin each, separated by commas. */
   ALLOWED_ORIGINS?: string
   SHARE_DAYS?: string
@@ -46,6 +49,8 @@ export type Env = {
    */
   TURNSTILE_SITE_KEY?: string
   TURNSTILE_SECRET_KEY?: string
+  /** When set, a proof must name this host as the page that asked; when unset, any host the site key is used on counts. */
+  TURNSTILE_HOSTNAME?: string
   /**
    * The address a request came from, as the running platform sees it. On Cloud Run the front end appends the real
    * client to the right end of `X-Forwarded-For`; anything earlier can be named by the caller. Checked against the
@@ -86,6 +91,7 @@ export type Env = {
   TEAMS_NOTIFY?: boolean
   /** Single-tenant Teams delivery transport and OIDC/PKCE auth provider. Unset until maintainer provisions credentials. */
   TEAMS?: TeamsServiceProvider
+  verifyTeamsRecipientAddress?: (uid: string, email: string) => Promise<boolean>
   /** Clean HTTPS origin for `/teams/callback`. Without it no Teams connect or bind starts. */
   TEAMS_CALLBACK_ORIGIN?: string
   /** Whether an owner may stream their live diagram to readers of a team link. Off by default: the `/live` path is a path that is not there. */
@@ -114,6 +120,10 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   }
 
   const { pathname } = new URL(request.url)
+  if ((pathname === '/assistant' || pathname === '/assistant/draw') && env.ASSISTANT) return env.ASSISTANT(request, env, allowed, now())
+  if (env.MCP && (pathname === '/mcp' || pathname.startsWith('/mcp/') || pathname.startsWith('/.well-known/oauth-'))) {
+    return env.MCP.handle(request, env, allowed, now())
+  }
   if (pathname === '/config') return answerConfig(request, env, allowed)
   if (pathname === '/directory' && request.method === 'GET') return searchDirectory(request, env, allowed, now)
   if (pathname === '/reviews' && request.method === 'GET') return reviewsWaiting(request, env, allowed, now())

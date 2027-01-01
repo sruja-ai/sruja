@@ -5,7 +5,7 @@ import { pasteBlocks, showPasted } from './pasteBlocks.ts'
 import { useUi } from '../state/ui.ts'
 import { useDiagram } from '../state/store.ts'
 import { useDiagramStorage, useDiagrams } from '../state/diagrams.ts'
-import { forgetSteps } from '../state/structural.ts'
+import { forgetSteps, stepBackAny, stepForwardAny } from '../state/structural.ts'
 import { copiedInTab, forgetCut, markCut, takeReturningCut } from '../state/copied.ts'
 import { emptyHistory } from '../state/history.ts'
 import { emptyModel } from '../model/defaults.ts'
@@ -112,13 +112,13 @@ describe('what a key does on the canvas', () => {
     })
 
     it('is asked of each key in the handler before any of them is read', () => {
-      expect(keys).toMatch(/if \(ui\.viewOnly && editsTheDiagram\(event\)\) return/)
+      expect(keys).toMatch(/if \(editingLocked\(ui\) && editsTheDiagram\(event\)\) return/)
       // A chord may copy, and may not cut, double or group.
-      expect(keys).toMatch(/key === 'x' && !viewOnly/)
-      expect(keys).toMatch(/key === 'd' && !viewOnly/)
-      expect(keys).toMatch(/key === 'g' && !viewOnly/)
+      expect(keys).toMatch(/key === 'x' && !locked/)
+      expect(keys).toMatch(/key === 'd' && !locked/)
+      expect(keys).toMatch(/key === 'g' && !locked/)
       // And nothing is pasted.
-      expect(keys).toMatch(/if \(useUi\.getState\(\)\.viewOnly\) return\n(?:\s*\/\/[^\n]*\n)*\s+let clipboard/)
+      expect(keys).toMatch(/if \(editingLocked\(useUi\.getState\(\)\)\) return\n(?:\s*\/\/[^\n]*\n)*\s+let clipboard/)
     })
   })
 
@@ -243,10 +243,10 @@ describe('what a key does on the canvas', () => {
   it('the quick-add box is put away into the drawing: the canvas has the focus when it closes, not the body', () => {
     const [quickAdd] = Object.values(import.meta.glob<string>('./QuickAdd.tsx', { eager: true, query: '?raw', import: 'default' }))
 
-    expect(quickAdd).toMatch(/const close = \(\) => \{[\s\S]{0,460}?\.app__canvas'\)\?\.focus\(\)[\s\S]{0,160}setQuickAdd\(null\)/)
+    expect(quickAdd).toMatch(/function closeRequest[\s\S]{0,460}?\.app__canvas'\)\?\.focus\(\)[\s\S]{0,160}setQuickAdd\(null\)/)
     // The add itself goes out through the same door: an exit that skips close() would leave the
     // keys on the body again.
-    expect(quickAdd).toMatch(/const choose[\s\S]{0,700}?return close\(\)/)
+    expect(quickAdd).toMatch(/const place[\s\S]*?if \(!at\) return close\(\)/)
   })
 })
 
@@ -702,6 +702,17 @@ describe('the keys, pressed into the app itself', () => {
       expect(viewCalls('fitView').length).toBe(0)
     })
 
+    it.each(['#quick-add-name', '#draft-system-name', '#quick-add-search', '#palette-search'])('keeps undo and redo inside %s', async field => {
+      const target = new StubElement(['input', field])
+      const before = drawn()
+      useDiagram.getState().addBlock('service', { x: 320, y: 40 })
+      expect(press('z', { ctrl: true, target }).prevented).toBe(false)
+      expect(press('z', { meta: true, shift: true, target }).prevented).toBe(false)
+      expect(press('y', { ctrl: true, target }).prevented).toBe(false)
+      await settle()
+      expect(drawn().nodes).toHaveLength(before.nodes.length + 1)
+    })
+
     it('Ctrl+Z takes the last change back, after finishing the edit in the field', async () => {
       page.activeElement = new StubHtmlElement() as unknown as Element
       const before = drawing([block('b1')])
@@ -1026,6 +1037,19 @@ describe('the keys, pressed into the app itself', () => {
   })
 
   describe('the arrows outside the connect tool', () => {
+    it('leaves shortcuts inside the modeless assistant while the canvas stays editable', async () => {
+      const target = new StubElement(['dialog.assistant'])
+      useUi.setState({ selected: { nodes: ['b1'], edges: [] } })
+      press('ArrowRight')
+      expect(press('z', { ctrl: true, target }).prevented).toBe(false)
+      expect(press('z', { meta: true, shift: true, target }).prevented).toBe(false)
+      expect(press('ArrowRight', { target }).prevented).toBe(false)
+      await settle()
+      expect(drawn().layout.b1?.x).toBe(1)
+      press('ArrowRight')
+      expect(drawn().layout.b1?.x).toBe(2)
+    })
+
     it('keeps editing shortcuts out of live dialogs while other sheets retain their canvas shortcuts', () => {
       useUi.setState({ selected: { nodes: ['b1'], edges: [] } })
       documentFinds['[role="dialog"][aria-modal="true"]'] = {}
@@ -1061,6 +1085,48 @@ describe('the keys, pressed into the app itself', () => {
       vi.advanceTimersByTime(701)
       expect(useDiagram.getState().history.past.length).toBe(1)
       expect(drawn().layout.b2?.x).toBe(2)
+    })
+
+    it('Ctrl+Z immediately undoes just the nudge and leaves it redoable after the timer', async () => {
+      const id = useDiagram.getState().addBlock('service', { x: 440, y: 0 }, undefined, 'Checkout')
+      useUi.setState({ selected: { nodes: [id], edges: [] } })
+      press('ArrowRight', { shift: true })
+      expect(drawn().layout[id]?.x).toBe(450)
+      press('z', { ctrl: true })
+      await settle()
+      expect(drawn().layout[id]?.x).toBe(440)
+      vi.advanceTimersByTime(701)
+      press('y', { ctrl: true })
+      await settle()
+      expect(drawn().layout[id]?.x).toBe(450)
+    })
+
+    it('toolbar Undo settles a repeated nudge without its timer ending the next drag', async () => {
+      useUi.setState({ selected: { nodes: ['b2'], edges: [] } })
+      press('ArrowRight')
+      press('ArrowRight')
+      await stepBackAny()
+      expect(drawn().layout.b2?.x).toBe(0)
+      const diagram = useDiagram.getState()
+      diagram.beginGesture()
+      diagram.gestureMove([{ id: 'b2', x: 50, y: 0 }])
+      vi.advanceTimersByTime(701)
+      expect(useDiagram.getState().gesture).not.toBeNull()
+      diagram.gestureMove([{ id: 'b2', x: 60, y: 0 }])
+      diagram.endGesture()
+      await stepBackAny()
+      expect(drawn().layout.b2?.x).toBe(0)
+    })
+
+    it('a fresh nudge replaces the redo branch before toolbar Redo reads it', async () => {
+      useUi.setState({ selected: { nodes: ['b2'], edges: [] } })
+      press('ArrowRight')
+      vi.advanceTimersByTime(701)
+      await stepBackAny()
+      press('ArrowLeft')
+      await stepForwardAny()
+      expect(drawn().layout.b2?.x).toBe(-1)
+      expect(useDiagram.getState().history.future).toEqual([])
     })
 
     it('locked blocks stay where they are', () => {
@@ -1315,6 +1381,14 @@ describe('the keys, pressed into the app itself', () => {
       expect(useUi.getState().quickAdd?.x).toBe(120)
       expect(useUi.getState().quickAdd?.y).toBe(80)
       expect(useUi.getState().quickAdd?.placeAt).toEqual({ x: 120, y: 80 })
+    })
+
+    it.each([note('source'), block('source', { type: 'group' }), block('source', { type: 'group', opens: 'd2' })])('only joins a selected group with an inside diagram, never a note ($type, $opens)', source => {
+      useDiagram.setState({ model: drawing([source]) })
+      useUi.setState({ selected: { nodes: [source.id], edges: [] } })
+      press('a')
+      expect(useUi.getState().quickAdd?.connectFrom).toBe(source.opens ? source.id : undefined)
+      expect(Boolean(useUi.getState().quickAdd?.placeAt)).toBe(!source.opens)
     })
 
     it('with one block chosen the new one is joined to it, and lands beside it rather than at the pointer', () => {

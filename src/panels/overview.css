@@ -4,27 +4,6 @@
  * in its own numbers, as the canvas is.
  */
 
-/* The page: a head that says what the system is for, a row of tabs, and the part asked for. What stands in for it while it loads is laid out alike. */
-.ovpage,
-.ovpage-loading {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  background: var(--panel);
-  outline: none;
-}
-
-.ovpage__scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: var(--space-16) var(--space-32) var(--space-48);
-  max-width: 1240px;
-  width: 100%;
-  margin: 0 auto;
-}
-
 .ovpage__head {
   display: flex;
   align-items: start;
@@ -74,14 +53,6 @@
 .ovpage__improve:hover {
   background: var(--accent-soft);
   color: var(--accent-strong);
-}
-
-.topbar__brand > .system-switcher {
-  min-width: 0;
-}
-
-.topbar__brand > .system-switcher .system-switcher__menu {
-  min-width: min(280px, 78vw);
 }
 
 .ovpage__switch {
@@ -271,10 +242,6 @@
 }
 
 @media (width < 720px) {
-  .ovpage__scroll {
-    padding: var(--space-16) var(--space-16) var(--space-48);
-  }
-
   .ovpage__switch {
     width: 100%;
     max-width: none;
@@ -485,14 +452,6 @@
   margin: 0;
   color: var(--ink-500);
   font-size: var(--text-s);
-  line-height: var(--leading-body);
-}
-
-.overview__empty {
-  margin: 0;
-  max-width: 46ch;
-  color: var(--ink-500);
-  font-size: var(--text-m);
   line-height: var(--leading-body);
 }
 
@@ -1049,35 +1008,6 @@
 .overview__block-opens {
   color: var(--ink-500);
   font-size: var(--text-xs);
-}
-
-/* The switch between the drawing and the overview: two named sides, the one on show marked. */
-.topbar__switch {
-  display: inline-flex;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-pill);
-  overflow: hidden;
-}
-
-.topbar__switch-side {
-  border: none;
-  background: none;
-  padding: var(--space-4) var(--space-12);
-  color: var(--ink-500);
-  font-size: var(--text-s);
-  font-weight: var(--weight-medium);
-  min-height: var(--control-m);
-  display: inline-flex;
-  align-items: center;
-}
-
-.topbar__switch-side:hover {
-  color: var(--ink-900);
-}
-
-.topbar__switch-side[aria-pressed='true'] {
-  background: var(--accent-soft);
-  color: var(--accent-strong);
 }
 
 .overview__concerns {

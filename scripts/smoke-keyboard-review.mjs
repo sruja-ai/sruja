@@ -1,3 +1,4 @@
+import { libraryExample } from './smoke-landing.mjs'
 import assert from 'node:assert/strict'
 import { checkStartHere } from './smoke-start-here.mjs'
 import { checkAnswerDraft } from './smoke-answer-draft.mjs'
@@ -98,24 +99,41 @@ export async function checkKeyboardReview(browser, url) {
       await page.locator('#tab-review:focus').waitFor()
 
       await page.goto(url)
-      await page.locator('.canvas-empty__actions button:first-child:enabled').waitFor()
+      await page.locator('#empty-add-block:enabled').waitFor()
+      assert.equal(await button('Orders example').count(), 0)
+      assert.equal(await button('Take the walkthrough').count(), 0)
       await press(tab)
+      await reach(button('Skip to canvas'), 'skip navigation', 0)
       await press('Enter')
-      await page.locator('.canvas-empty__actions button:focus').waitFor()
-      await reach(button('Try a review'), 'Try a review', 0)
-      await press(tab)
-      await reach(button('Describe your system'), 'Describe your system', 0)
-      await press(tab)
+      await page.locator('#empty-add-block:focus').waitFor()
       await reach(page.locator('#empty-add-block'), 'Add a block', 0)
       await press('Enter')
-      await page.locator('#quick-add-search:focus').waitFor()
+      await page.locator('#quick-add-name:focus').waitFor()
       await press('Escape')
       await page.locator('#empty-add-block:focus').waitFor()
-      await press('Shift+' + tab)
-      await reach(button('Describe your system'), 'Describe your system', 0)
-      await press('Shift+' + tab)
-      await reach(button('Try a review'), 'Try a review', 0)
-      await press('Enter')
+      const start = page.locator('.canvas-empty')
+      const route = [
+        [page.locator('#empty-add-block'), 'Add a block'],
+        [page.locator('#empty-import'), 'Import existing system'],
+        [start.getByRole('link', { name: /Check a deployment/ }), 'Check a deployment'],
+        [button('Open an example'), 'Open an example'],
+        [start.locator('summary'), 'More ways to start'],
+        [button('Describe your system'), 'Describe your system'],
+        [start.getByRole('button', { name: 'Drawing chat', exact: true }), 'Drawing chat'],
+      ]
+      // The grouped starts sit behind the summary, so it opens first and every stop on the route is reachable.
+      await start.locator('summary').press('Enter')
+      await start.locator('.canvas-empty__options button', { hasText: 'Describe your system' }).waitFor()
+      await page.locator('#empty-add-block').focus()
+      for (const backwards of [false, true, false]) {
+        const stops = backwards ? route.slice(0, -1).reverse() : route.slice(1)
+        for (const [control, label] of stops) {
+          await press(backwards ? 'Shift+' + tab : tab)
+          await reach(control, label, 0)
+        }
+      }
+      const orders = await libraryExample(page, undefined, control => control.press('Enter'))
+      await orders.press('Enter')
       if (width < 600) {
         // The overview is shown first on a phone (#932), and its page takes the focus; the drawing is one switch away.
         await page.locator('.ovpage').waitFor()
@@ -153,7 +171,7 @@ export async function checkKeyboardReview(browser, url) {
       // panel where the bar stands: every control that comes back into view on the way is brought to the panel's top, and
       // must be shown there, not under the bar (WCAG 2.2 2.4.11). The walk ends on the bar's own button, the form's first stop.
       // Its last control is the end of the way down: one more Tab leaves the panel, and WebKit scrolls to a control only after it has the focus.
-      const last = button('Delete connection')
+      const last = page.locator('#inspector-panel').getByRole('button', { name: 'Delete connection', exact: true })
       for (let tabs = 0; tabs < 40 && !(await last.evaluate(el => el === document.activeElement)); tabs++) await press(tab)
       assert(await last.evaluate(el => el === document.activeElement), `${width}px: Tab did not reach the panel's last control`)
       await focusedAndShown().catch(() => assert.fail(`${width}px: the panel's last control is off show`))
@@ -350,6 +368,23 @@ export async function checkBlockerJump(browser, url) {
         await scenario.getByText('Attempt 2 of 3 · 2 s elapsed').waitFor()
         await activate(scenario.getByRole('button', { name: 'Next', exact: true }))
         await scenario.getByRole('button', { name: 'Replay' }).waitFor()
+        const deadline = scenario.getByRole('textbox', { name: /end-to-end deadline/ })
+        await deadline.fill('1500')
+        await scenario.getByText('1500 ms with deadline').waitFor()
+        await scenario.getByText('3 attempts × 1 s = 3 s before cancellation').waitFor()
+        await scenario.getByText('1500 ms elapsed', { exact: true }).waitFor()
+        assert.equal(await scenario.getByRole('listitem').count(), 2)
+        await scenario.getByText('With zero retries, 1 attempt takes 1 s.').waitFor()
+        await deadline.fill('0')
+        await scenario.getByText(/0 attempts start/).waitFor()
+        assert.equal(await scenario.getByRole('listitem').count(), 0)
+        await deadline.fill('unknown')
+        await scenario.getByRole('alert').waitFor()
+        await deadline.fill('')
+        await activate(scenario.locator('summary').filter({ hasText: 'Possible callers' }))
+        await scenario.getByText(/Checkout → Orders · 3 × 4 s = 12 s/).waitFor()
+        await deadline.fill('500')
+        await scenario.getByText('With zero retries, 1 attempt takes 500 ms.').waitFor()
         if (run.touch) await activate(scenario.getByRole('button', { name: 'Close' }))
         else await page.keyboard.press('Escape')
         await scenario.waitFor({ state: 'detached' })
@@ -360,6 +395,7 @@ export async function checkBlockerJump(browser, url) {
       if (!run.dismissed.length) {
         await activate(page.getByRole('button', { name: 'Explore a slow response' }))
         const scenario = page.getByRole('dialog', { name: 'Slow response scenario' })
+        assert.equal(await scenario.getByRole('textbox', { name: /end-to-end deadline/ }).inputValue(), '')
         await scenario.getByText('1 attempt × 1 s').waitFor()
         await scenario.getByText('With three retries, 4 attempts take 4 s.').waitFor()
         await activate(scenario.getByRole('button', { name: 'Close' }))

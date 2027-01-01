@@ -1,5 +1,5 @@
 import { designFindings } from './designFindings.ts'
-import { roomAtTheFoot, roomAtTheHead, roomAtTheSide, roomForWindow, roomTrimmedTo } from './fitPadding.ts'
+import { headRoom, roomAtTheFoot, roomAtTheHead, roomAtTheSide, roomForWindow, roomTrimmedTo } from './fitPadding.ts'
 import { bannerBox, canvasElement, feet, floatingPanelBox, flowElement, FOOT_GAP, footStand, headStand, sideStand } from './overlays.ts'
 import { getViewportForBounds } from '@xyflow/react'
 import type { FitViewOptions, ReactFlowInstance, Viewport } from '@xyflow/react'
@@ -138,6 +138,14 @@ export function whollyInView(flow: ReactFlowInstance, nodeIds: readonly string[]
   return inCanvas(flow.getNodesBounds([...nodeIds]), flow.getViewport(), { w: element.clientWidth, h: element.clientHeight }, margin)
 }
 
+/** True when every drawn block lies inside the canvas edges at the given viewport (or the current one). */
+export function diagramWhollyInView(flow: ReactFlowInstance, viewport?: Viewport): boolean {
+  const ids = flow.getNodes().map((node) => node.id)
+  const element = flowElement()
+  if (!element || ids.length === 0) return true
+  return inCanvas(flow.getNodesBounds(ids), viewport ?? flow.getViewport(), { w: element.clientWidth, h: element.clientHeight }, 0)
+}
+
 /**
  * Says whether the view goes on following the whole diagram, for one that has just gone on screen: one that opens on a fit
  * follows, and so does one whose saved view has the whole diagram in it, for a fit is saved as the view. One moved by hand
@@ -233,9 +241,17 @@ function panBoxIntoView(flow: ReactFlowInstance, box: { x: number; y: number; w:
  * brings it in, with the room a fit leaves and clear of what stands at the foot of the canvas.
  * Nothing happens while it is already on show.
  */
-export function showAdded(flow: ReactFlowInstance, id: string): void {
+export function showAdded(flow: ReactFlowInstance, id: string, insideFrame = false): void {
   if (!canvasElement()) return
-  const box = rectOf(useDiagram.getState().model, id)
+  const { model } = useDiagram.getState()
+  // On a phone the starter frame is wider than the screen. Reveal its title and boundary too.
+  if (insideFrame && phoneWindow()) {
+    const parent = model.nodes.find((node) => node.id === id)?.parent
+    if (parent && rectOf(model, parent).w * flow.getZoom() > window.innerWidth) {
+      return fitWithoutZoomingIn(flow, reducedMotion() ? 0 : 250, 24, [parent])
+    }
+  }
+  const box = rectOf(model, id)
   panBoxIntoView(flow, box, 250)
 }
 
@@ -278,10 +294,7 @@ export function firstFitOptions(presenting: boolean, phone = compactReviewWindow
  * rather than draw. Nothing while nothing is drawn or no canvas is on the page (as in a test).
  */
 export function fitZoomOfWhole(flow: ReactFlowInstance): number | null {
-  const ids = flow.getNodes().map((node) => node.id)
-  const element = flowElement()
-  if (!element || ids.length === 0) return null
-  return getViewportForBounds(flow.getNodesBounds(ids), element.clientWidth, element.clientHeight, 0, 1, withFootRoom(FIT_ROOM) ?? FIT_ROOM).zoom
+  return fittingViewport(flow, { padding: withFootRoom(FIT_ROOM) ?? FIT_ROOM, minZoom: 0, maxZoom: 1 })?.viewport.zoom ?? null
 }
 
 /**
@@ -325,18 +338,37 @@ export const WHOLE_VIEW: FitViewOptions = { padding: { top: 64, right: 80, botto
 export const STEP_VIEW: FitViewOptions = { padding: { top: 80, right: 160, bottom: 260, left: 160 }, maxZoom: 1.25 }
 
 /**
- * Fits the blocks named, or else the whole diagram, in the view as the canvas is sized right now. React Flow's
- * own fit works from the size it noticed last, which is a frame behind whenever the canvas has just changed size,
- * as it does when a presentation begins and the panels go away.
+ * The viewport that fits the blocks named, or else the whole diagram, in the view as the canvas is sized right now — React
+ * Flow's own fit works from the size it noticed last, a frame behind — with the top of what it fits and the room it asks
+ * for. Nothing with no canvas on the page or nothing to fit.
  */
-export function fitViewNow(flow: ReactFlowInstance, options: FitViewOptions): void {
+function fittingViewport(flow: ReactFlowInstance, options: FitViewOptions): { viewport: Viewport; top: number; padding: FitViewOptions['padding'] } | null {
   const element = flowElement()
   const ids = (options.nodes ?? flow.getNodes()).map((node) => node.id)
-  if (!element || ids.length === 0) return
-
+  if (!element || ids.length === 0) return null
   const bounds = flow.getNodesBounds(ids)
-  const viewport = getViewportForBounds(bounds, element.clientWidth, element.clientHeight, options.minZoom ?? ZOOM_LIMITS.min, options.maxZoom ?? ZOOM_LIMITS.max, options.padding ?? '5%')
-  void flow.setViewport(viewport, { duration: options.duration })
+  const padding = options.padding ?? '5%'
+  const viewport = getViewportForBounds(bounds, element.clientWidth, element.clientHeight, options.minZoom ?? ZOOM_LIMITS.min, options.maxZoom ?? ZOOM_LIMITS.max, padding)
+  return { viewport, top: bounds.y, padding }
+}
+
+/** Fits the blocks named, or else the whole diagram, in the view as the canvas is sized right now. */
+export function fitViewNow(flow: ReactFlowInstance, options: FitViewOptions): void {
+  const fit = fittingViewport(flow, options)
+  if (fit) void flow.setViewport(fit.viewport, { duration: options.duration })
+}
+
+/**
+ * The fit a drawing gets when it has never been seen, in one move: the canvas library's own fit, and where the readable
+ * floor stopped it short of the whole drawing, with the top of the drawing at the room a fit leaves at the head of the
+ * canvas, below the Add button and the way into a talk. A second move on from the library's fit shows the drawing twice.
+ */
+export function firstFit(flow: ReactFlowInstance, options: FitViewOptions): void {
+  const fit = fittingViewport(flow, options)
+  if (!fit) return
+  const shift = headRoom(fit.padding) - (fit.top * fit.viewport.zoom + fit.viewport.y)
+  if (shift > 0) fit.viewport.y += shift
+  void flow.setViewport(fit.viewport, { duration: options.duration })
 }
 
 /** Fit the diagram and keep it in view across canvas resizes. */

@@ -6,14 +6,16 @@ import type { Rect } from '../model/groups.ts'
 import { lineOf } from '../model/lines.ts'
 import { isNote } from '../model/notes.ts'
 import type { Point } from '../model/ops.ts'
+import { paletteEntry } from '../packs/resolve.ts'
 import { textWidth, wrapWholeWords } from '../model/text.ts'
-import type { LineStyle, Model } from '../model/types.ts'
+import type { EdgeLayout, LineStyle, Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
-import { edgeFactState } from './factState.ts'
+import { edgeFactState, nodeFactState } from './factState.ts'
+import { orthogonalPath, pathClearsBoxes, pointAlongPolyline, simplifyWaypoints } from './manualRouting.ts'
 import { routeAround } from './routeAround.ts'
 import { clamp, opposite, pieces, thin } from './routeGeometry.ts'
 import type { Anchor, Box, Shape } from './routeGeometry.ts'
-import { RADIUS, bare, turned, trace, sidewaysStretch, port, attach, turnOut, intoLanes, looped, curve, placeBox, overTheBlocks, WORDS, BADGE } from './routeHelpers.ts'
+import { RADIUS, bare, turned, trace, sidewaysStretch, port, attach, turnOut, intoLanes, looped, curve, curveControls, placeBox, overTheBlocks, WORDS, BADGE } from './routeHelpers.ts'
 import type { Size, Turn } from './routeHelpers.ts'
 
 export { LINK_GAP } from './routeGeometry.ts'
@@ -27,7 +29,7 @@ export { WORDS, BADGE, spreadOut } from './routeHelpers.ts'
  */
 
 /** A connection as it is drawn. It carries a badge when there are open questions about it. */
-export type Link = { id: string; from: string; to: string; line: LineStyle; label: string; badge?: boolean; assumed?: boolean; unknown?: boolean }
+export type Link = { id: string; from: string; to: string; line: LineStyle; label: string; badge?: boolean; assumed?: boolean; unknown?: boolean; manual?: EdgeLayout }
 
 /** A connection's line, ready to draw: its path, the points it runs through, the box its words take up, the lines they are set on and whether those say all of them, and the box of its badge. */
 export type Route = { d: string; points: Point[]; label: Rect | null; lines: string[]; whole: boolean; badge: Rect | null }
@@ -57,14 +59,49 @@ export function routeLinks(shapes: readonly Shape[], links: readonly Link[]): Ma
   const live = attach(shapes, links)
 
   // The connections that turn are drawn once they have all been measured, so that those which
-  // would run along the same stretch can be given a lane each.
+  // would run along the same stretch can be given a lane each. Manually routed connections stay in
+  // `live` for label/badge placement and act as obstacles, while keeping their pinned geometry.
   const bending: { link: Link; turn: Turn }[] = []
+  const curvedControls = new Map<string, [Point, Point, Point, Point]>()
   for (const { link, a, b, from, to } of live) {
-    const turn = link.line === 'straight' || link.line === 'curved' ? undefined : turnOut(attachToOutline(from, a), attachToOutline(to, b))
+    const orthogonalStyle = link.line !== 'straight' && link.line !== 'curved'
+    if (orthogonalStyle && link.manual?.waypoints && link.manual.waypoints.length > 0) {
+      const start = attachToOutline(from, a)
+      const end = attachToOutline(to, b)
+      const wps = [...link.manual.waypoints]
+      // Keep terminal legs orthogonal even after one endpoint moves independently.
+      const first = wps[0]!
+      const last = wps.at(-1)!
+      let rawPoints: Point[]
+      if (wps.length === 1 && start.x !== first.x && start.y !== first.y && end.x !== last.x && end.y !== last.y) {
+        // Single off-axis waypoint detours cleanly orthogonally over/under rather than creating a spike.
+        rawPoints = [start, { x: start.x, y: first.y }, first, { x: end.x, y: last.y }, end]
+      } else {
+        const prefix: Point[] = start.x !== first.x && start.y !== first.y ? [start, { x: first.x, y: start.y }] : [start]
+        const suffix: Point[] = end.x !== last.x && end.y !== last.y ? [{ x: last.x, y: end.y }, end] : [end]
+        rawPoints = [...prefix, ...wps, ...suffix]
+      }
+      const points = simplifyWaypoints(rawPoints)
+      routes.set(link.id, turned(link, points))
+      continue
+    }
+    if (orthogonalStyle && (link.manual?.from || link.manual?.to)) {
+      const start = attachToOutline(from, a)
+      const end = attachToOutline(to, b)
+      // turnOut assumes opposing facing sides; also verify the lane clears both endpoint blocks.
+      const facing = end.side === opposite(start.side)
+      const turn = facing ? turnOut(start, end) : undefined
+      const turnedCorners = turn ? turn.corners(clamp(turn.stretch.at, turn.stretch.room[0], turn.stretch.room[1])) : null
+      const useTurn = turnedCorners !== null && pathClearsBoxes(turnedCorners, [from, to])
+      routes.set(link.id, turned(link, useTurn ? turnedCorners : orthogonalPath(start, end, from, to)))
+      continue
+    }
+    const turn = orthogonalStyle ? turnOut(attachToOutline(from, a), attachToOutline(to, b)) : undefined
     if (turn) bending.push({ link, turn })
     else {
       const ends = [attachToOutline(from, a, link.line === 'curved' ? undefined : b), attachToOutline(to, b, link.line === 'curved' ? undefined : a)] as const
       const points = ends.map(bare)
+      if (link.line === 'curved') curvedControls.set(link.id, curveControls(...ends))
       routes.set(link.id, { d: link.line === 'curved' ? curve(...ends) : trace(points, 0), points, label: null, lines: [], whole: true, badge: null })
     }
   }
@@ -83,9 +120,25 @@ export function routeLinks(shapes: readonly Shape[], links: readonly Link[]): Ma
   // The words go on last, each keeping clear of the blocks, of the lines and of the words already placed. The badge of a
   // connection's questions goes with its words, as one box, so the two keep clear of everything together.
   const allBlocks = shapes.filter((shape) => !shape.group).map(({ x, y, w, h }) => ({ x, y, w, h }))
+  // A block's count of open questions, its mark of unknown evidence and its warning of a type no
+  // pack defines each hang over a corner of the block in pixels of the block's own drawing (nodes.css
+  // keeps a count 9px out of a 20px badge, the evidence mark 8px, and both ring themselves with 2px
+  // of canvas colour), so on the canvas each covers the same room at any zoom. Where that room
+  // falls outside the block — the corner square it protrudes over — is an obstacle for the words of
+  // a connection and for the badge of its own questions, so neither runs under a count or a mark
+  // (issue #1406). The rest of a badge lies on its own block, which is an obstacle already.
+  const badgeCorners = shapes.flatMap((shape) => {
+    if (shape.group || shape.note) return []
+    const corners: Rect[] = []
+    if (shape.counted) corners.push({ x: shape.x + shape.w, y: shape.y - 11, w: 11, h: 11 })
+    if (shape.unproven || shape.untyped) corners.push({ x: shape.x - 11, y: shape.y - 11, w: 11, h: 11 })
+    return corners
+  })
   const lines = [...routes].flatMap(([id, route]) => pieces(route.points).map(([from, to]) => ({ id, ...thin(from, to) })))
   const allPlaced: Rect[] = []
-  for (const { link, from, to } of live) {
+  // Place manually positioned labels first so automatic labels route around them.
+  const orderedLive = [...live].toSorted((a, b) => Number(b.link.manual?.labelAt !== undefined) - Number(a.link.manual?.labelAt !== undefined))
+  for (const { link, from, to } of orderedLive) {
     const route = routes.get(link.id)!
     // The evidence prompt and the question badge each need their own hit area.
     const promptWidth = link.unknown ? 24 : 0
@@ -101,46 +154,56 @@ export function routeLinks(shapes: readonly Shape[], links: readonly Link[]): Ma
     const [left, right] = [Math.min(...across) - room, Math.max(...across) + room]
     const level = (box: Rect) => box.x < right && box.x + box.w > left
     const others = lines.filter((line) => line.id !== link.id && level(line))
-    const blocks = allBlocks.filter(level)
+    const blocks = [...allBlocks, ...badgeCorners].filter(level)
+    const badges = badgeCorners.filter(level)
     const placed = allPlaced.filter(level)
-    // On one line, where there is a clear place for them, or where the longest stretch of the line, running between the
-    // blocks at its two ends, holds them: a word may then go half the padding under a block, which is as far as it reads.
-    // Where the stretch does not hold them, they are set on lines no wider than it has room for, so that they do not go
-    // under a block.
-    const stretch = sidewaysStretch(route)
-    // The words that do not fit the longest stretch are folded onto lines no wider than it (below);
-    // only where they already fit can their box step over a block it would stand on, since folding
-    // keeps the words on their line where the room is tight.
-    let at = placeBox({ w: words + withBadge, h: WORDS.height + extraHeight }, route, blocks, placed, others, !(stretch > 0 && words + withBadge > stretch + WORDS.padding))
+    let at: { box: Rect; clear: boolean }
     let set: string[] = [link.label]
     let whole = true
-    if (link.label && stretch > 0 && !at.clear && words + withBadge > stretch + WORDS.padding) {
-      const fold = (room: number) => wrapWholeWords(link.label, WORDS.size, room, WORDS.mostLines)
-      // As wide as leaves them as far from the blocks as words are kept where there is the room; and, where a word is then
-      // too wide for its line, as near as the blocks themselves.
-      const far = fold(stretch - 2 * (WORDS.fromBlock + WORDS.padding / 2) - withBadge)
-      const near = far.whole ? far : fold(stretch - withBadge)
-      // The box that lines take up with the badge after them.
-      const sized = (lines: readonly string[]): Size => ({ w: Math.max(assumptionWidth, Math.max(...lines.map((line) => textWidth(line, WORDS.size))) + WORDS.padding) + withBadge, h: lines.length * WORDS.height + extraHeight })
-      if (near.whole) {
-        at = placeBox(sized(near.lines), route, blocks, placed, others, false)
-        set = near.lines
-      } else {
-        // No whole word for the gap. Before any is left out, the words stand over the two blocks the line joins, above them
-        // or under, as they are or on the lines that leave the least out.
-        const ends: [Shape, Shape] = [from, to]
-        const asTheyAre = overTheBlocks(sized([link.label]), route, ends, blocks, placed, others)
-        const onLines = asTheyAre ? null : overTheBlocks(sized(near.lines), route, ends, blocks, placed, others)
-        if (asTheyAre || onLines) {
-          at = { box: asTheyAre ?? onLines!, clear: true }
-          if (!asTheyAre) {
+    if (link.manual?.labelAt !== undefined && route.points.length >= 2) {
+      const boxW = words + withBadge
+      const boxH = WORDS.height + extraHeight
+      const bezier = curvedControls.get(link.id)
+      const center = bezier ? sampleCubic(bezier, link.manual.labelAt) : pointAlongPolyline(route.points, link.manual.labelAt)
+      at = { box: { x: center.x - boxW / 2, y: center.y - boxH / 2, w: boxW, h: boxH }, clear: true }
+    } else {
+      // On one line, where there is a clear place for them, or where the longest stretch of the line, running between the
+      // blocks at its two ends, holds them: a word may then go half the padding under a block, which is as far as it reads.
+      // Where the stretch does not hold them, they are set on lines no wider than it has room for, so that they do not go
+      // under a block.
+      const stretch = sidewaysStretch(route)
+      // The words that do not fit the longest stretch are folded onto lines no wider than it (below);
+      // only where they already fit can their box step over a block it would stand on, since folding
+      // keeps the words on their line where the room is tight.
+      at = placeBox({ w: words + withBadge, h: WORDS.height + extraHeight }, route, blocks, placed, others, !(stretch > 0 && words + withBadge > stretch + WORDS.padding), badges)
+      if (link.label && stretch > 0 && !at.clear && words + withBadge > stretch + WORDS.padding) {
+        const fold = (room: number) => wrapWholeWords(link.label, WORDS.size, room, WORDS.mostLines)
+        // As wide as leaves them as far from the blocks as words are kept where there is the room; and, where a word is then
+        // too wide for its line, as near as the blocks themselves.
+        const far = fold(stretch - 2 * (WORDS.fromBlock + WORDS.padding / 2) - withBadge)
+        const near = far.whole ? far : fold(stretch - withBadge)
+        // The box that lines take up with the badge after them.
+        const sized = (lines: readonly string[]): Size => ({ w: Math.max(assumptionWidth, Math.max(...lines.map((line) => textWidth(line, WORDS.size))) + WORDS.padding) + withBadge, h: lines.length * WORDS.height + extraHeight })
+        if (near.whole) {
+          at = placeBox(sized(near.lines), route, blocks, placed, others, false, badges)
+          set = near.lines
+        } else {
+          // No whole word for the gap. Before any is left out, the words stand over the two blocks the line joins, above them
+          // or under, as they are or on the lines that leave the least out.
+          const ends: [Shape, Shape] = [from, to]
+          const asTheyAre = overTheBlocks(sized([link.label]), route, ends, blocks, placed, others)
+          const onLines = asTheyAre ? null : overTheBlocks(sized(near.lines), route, ends, blocks, placed, others)
+          if (asTheyAre || onLines) {
+            at = { box: asTheyAre ?? onLines!, clear: true }
+            if (!asTheyAre) {
+              set = near.lines
+              whole = near.whole
+            }
+          } else {
+            at = placeBox(sized(near.lines), route, blocks, placed, others, false, badges)
             set = near.lines
             whole = near.whole
           }
-        } else {
-          at = placeBox(sized(near.lines), route, blocks, placed, others, false)
-          set = near.lines
-          whole = near.whole
         }
       }
     }
@@ -154,17 +217,45 @@ export function routeLinks(shapes: readonly Shape[], links: readonly Link[]): Ma
   return routes
 }
 
+/** Evaluates a cubic Bézier curve at parameter `t` in `[0, 1]`. */
+function sampleCubic([p0, p1, p2, p3]: readonly [Point, Point, Point, Point], t: number): Point {
+  const u = clamp(t, 0, 1)
+  const inv = 1 - u
+  return {
+    x: inv * inv * inv * p0.x + 3 * inv * inv * u * p1.x + 3 * inv * u * u * p2.x + u * u * u * p3.x,
+    y: inv * inv * inv * p0.y + 3 * inv * inv * u * p1.y + 3 * inv * u * u * p2.y + u * u * u * p3.y,
+  }
+}
+
 /**
  * Every connection's line in a diagram, with its blocks and groups as the connections see them.
  * The connections in `asked` carry the badge of their open questions.
  */
 export function routesOf(model: Model, asked: ReadonlySet<string> = new Set(), packs?: readonly PackManifest[], showEvidence = false): Map<string, Route> {
   return routeLinks(
-    model.nodes.map((node) => ({ id: node.id, ...shapeBoxOf(model, node, packs), group: isGroup(node), note: isNote(node) })),
+    model.nodes.map((node) => ({
+      id: node.id,
+      ...shapeBoxOf(model, node, packs),
+      group: isGroup(node),
+      note: isNote(node),
+      counted: asked.has(node.id),
+      unproven: showEvidence && !isGroup(node) && !isNote(node) && nodeFactState(node, packs ?? []).unknown,
+      untyped: packs !== undefined && !isGroup(node) && !isNote(node) && paletteEntry(packs, node.type) === undefined,
+    })),
     model.edges.map((edge) => {
       const fact = showEvidence ? edgeFactState(edge) : undefined
-      return { id: edge.id, from: edge.from, to: edge.to, line: lineOf(edge), label: wordsOf(edge), badge: asked.has(edge.id),
-        assumed: fact?.assumed, unknown: fact?.unknown }
+      const manual = model.edgeLayout?.[edge.id]
+      return {
+        id: edge.id,
+        from: edge.from,
+        to: edge.to,
+        line: lineOf(edge),
+        label: wordsOf(edge),
+        badge: asked.has(edge.id),
+        assumed: fact?.assumed,
+        unknown: fact?.unknown,
+        ...(manual ? { manual } : {}),
+      }
     }),
   )
 }

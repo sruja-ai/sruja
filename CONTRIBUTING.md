@@ -27,26 +27,50 @@ npm run dev        # http://localhost:5173
 
 The share service runs separately. For server setup and tests, see [server/README.md](server/README.md).
 
+### Check staged changes before committing
+
+Run `npm run precommit` from the repository root. To run it automatically, first check
+`git config --get core.hooksPath` and your existing Git hooks. If you already use a
+hook, call `node scripts/pre-commit.mjs` from it. Otherwise enable the checked-in hook with
+`git config --local core.hooksPath .githooks`. Use `--worktree` instead of `--local` to
+limit this to one checkout when `extensions.worktreeConfig` is enabled.
+
+The hook checks staged whitespace, including Markdown. For code it checks the 400-line
+rule and lint in a temporary copy of the index. Changes in `src/` also run the source and wording tests. Editor changes also build the default
+and team variants, check chunk sizes and measure the cold editor in Chromium.
+Install it once with `npx playwright install chromium` or set `BUDGET_BROWSER=chrome`
+for installed Chrome. Fetch `origin/main` for growth checks or set `SRUJA_BASE=upstream/main`
+on a fork. Without a merge base, absolute limits still apply. Both builds use your
+installed dependencies and exported environment variables. CI can differ with its
+deployment settings and platform. Keep running the risk-based checks below.
+
 ## Where to start
 
-If you work with coding agents, [give each agent a separate worktree](AGENTS.md#use-one-worktree-per-agent). See [who to ask for a second opinion or review](AGENTS.md#who-to-ask) and check existing assignments before starting another review. In an Orca chat, preview a question with `npm run ask -- 'What test would reproduce this failure?' --dry-run`. See [Ask for advice in Orca](AGENTS.md#ask-for-advice-in-orca) for model selection and follow-ups.
+If you work with coding agents, [give each agent a separate worktree](AGENTS.md#use-one-worktree-per-agent). See [who to ask for a second opinion or review](AGENTS.md#who-to-ask) and check existing assignments before starting another review.
 
-- Open the app and choose **Try a review** on the empty canvas. [docs/concepts.md](docs/concepts.md) has the words the app, the CLI and these docs use.
+- To assign an issue to a specific GLM model, see [OpenCode in native Orca Chat](docs/opencode-in-orca.md).
+- To [ask for advice in Orca](AGENTS.md#ask-for-advice-in-orca), preview a question with `npm run ask -- 'What test would reproduce this failure?' --dry-run`.
+
+- Open the app and choose **Orders example** on the empty canvas. [docs/concepts.md](docs/concepts.md) has the words the app, the CLI and these docs use.
 - Read [the code map](docs/development.md#how-the-code-is-arranged), then [what is built and what is not](docs/build-status.md).
 - Everyone taking part is held to the [Code of Conduct](CODE_OF_CONDUCT.md). Report a security problem privately as [the security policy](SECURITY.md) says, never in a public issue.
 
 ## Before a change is called done
 
+Major new functionality and bug fixes must include automated tests (unit, property-based, or integration tests) covering the new or corrected behavior. Prose-only changes do not require tests.
+
 ### Choose local checks by risk
 
 - For prose alone, read the changed text, check links and run `git diff --check` against the base.
 - For a bounded code change, add or update a regression test, run the affected tests and lint the changed files. Exercise the changed command or UI flow. For CI edits, lint the workflow and test its triggers and gates.
-- For shared contracts, storage, authorization, publishing, broad changes or uncertain impact, run `npm run check` and relevant integration checks. Run `npm run budget` after building when bundle size could change.
+- For shared contracts, storage, authorization, publishing, broad changes or uncertain impact, run `npm run check` and relevant integration checks. Run `npm run budget` and `npm run budget:editor` after building when bundle size could change.
 
 Open a PR for CI feedback. PRs run the build, both coverage gates and the Firestore tests. The Chromium browser tests run after the merge, and the site is only published when they pass. PRs that only edit `docs/testing-tips.md`, `CLAUDE.md` or `CONTRIBUTING.md` get lighter checks.
 
+Once the PR passes its checks and review threads are resolved, choose **Merge when ready** to join the merge queue. GitHub tests the proposed squash on the latest main together with earlier queued changes. The queue runs the full build, coverage gates and Firestore tests even for guidance changes. When the exact commit lands on main, CI reuses the successful queue tests and coverage, rebuilds the site and runs the browser tests. A missing or unsuccessful queue lookup falls back to full checks. Let the queue handle updates to main. If GitHub removes the PR, inspect the failing check or conflict before queuing it again.
+
 ```sh
-npm run check      # lint, type-check, tests, the share service type-check, and build
+npm run check      # lint, type-check (app, share service and CLI), tests, and build
 ```
 
 Here’s how to run a single test file and lint it with Oxlint. Replace the example paths with your test and the files you changed.
@@ -85,6 +109,17 @@ A change to what is on screen also answers these five, in its pull request:
 
 [The developer notes](docs/development.md#how-the-code-is-arranged) describe the layout. In short: `src/model`, `src/rules` and `src/packs` are plain TypeScript with no React in them, `src/state` holds the stores, `src/canvas` and `src/panels` are the interface, `src/io` is what is kept and sent, and `server` is the share service. The choices behind the code are in [docs/decisions.md](docs/decisions.md), and what is not built yet is in [docs/build-status.md](docs/build-status.md).
 
+### Maintainer scripts
+
+These write or check files a visitor never needs. The [README](README.md#run-it) keeps the commands a first-time visitor needs.
+
+| Command | What it does |
+| --- | --- |
+| `npm run schema` | Write `src/model/schema.json` again after a change to the core pack. |
+| `npm run icons` | Write `public/favicon.ico` and the phone's icon again, from the two drawings of the mark in `public/`: `favicon.svg`, and `favicon-16.svg` for 16 pixels. |
+| `npm run budget:editor` | Open a fresh editor in Chromium and cap first-party JS and CSS through idle at `maxEditorGzipBytes` in `scripts/bundle-budget.json`. Run after building. Use `BUDGET_BROWSER=chrome` for installed Chrome. Only Export, Custom blocks and Import preload among the optional sheets. |
+| `npm run budget` | Check raw and gzip limits for entry and shared in `scripts/bundle-budget.json`. Lazy elkjs only warns. PRs also limit gzip growth per startup chunk against the base built with the same settings. PRs and pushes to main run both budget checks on the site build and again with team features enabled. |
+
 ## Adding a pack
 
 Blocks, properties and rules all come from packs. A new pack is a new folder under `src/packs/`, with no change to the rest of the code. [docs/packs.md](docs/packs.md) is the guide.
@@ -97,6 +132,9 @@ Open a pull request from that branch to `sruja-ai/sruja` on `main`. Keep it to o
 - Use a Conventional Commit title such as `fix(map): keep the tree open at narrow widths` or `docs(cli): say what exit 1 means`.
 - Link the issue, describe the change and list the checks you ran or could not run. For a UI change, say what you saw in the browser.
 - If you changed what a diagram file can hold, update [docs/diagram-file.md](docs/diagram-file.md). If you changed the core pack, run `npm run schema` to regenerate the schema.
+- Reviews check correctness, regressions in access control, saved data, or deletion, test coverage of the changed behavior, adherence to repo rules, and green CI checks.
+
+See [GOVERNANCE.md](GOVERNANCE.md) for roles and how decisions are made.
 
 If GitHub says your branch is behind, update it before merging. In the fork setup above,
 run these commands from your change branch with a clean working tree.

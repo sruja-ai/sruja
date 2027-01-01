@@ -76,7 +76,7 @@ describe('the top bar', () => {
     const bar = barButtons(renderToStaticMarkup(<Toolbar />))
 
     expect(bar.length).toBeLessThanOrEqual(7)
-    expect(bar).toEqual(['Hide diagrams', 'Sruja — Library', 'Undo', 'Redo', 'Review panel', 'More'])
+    expect(bar).toEqual(['Hide diagrams', 'Sruja — Library', 'Undo', 'Redo', 'Review panel', 'Drawing chat', 'More'])
   })
 
   it('names the two sides of the drawing and the overview, and marks the one on show', () => {
@@ -143,10 +143,19 @@ describe('the top bar', () => {
   it('has no Present button when there is nothing to play', async () => {
     await useDiagram.getState().open(model())
 
-    expect(barButtons(renderToStaticMarkup(<Toolbar />))).toEqual(['Hide diagrams', 'Sruja — Library', 'Undo', 'Redo', 'Review panel', 'More'])
+    expect(barButtons(renderToStaticMarkup(<Toolbar />))).toEqual(['Hide diagrams', 'Sruja — Library', 'Undo', 'Redo', 'Review panel', 'Drawing chat', 'More'])
   })
 
   // The panel can start put away, in a window too narrow for both beside the canvas, so its button is the way to it.
+  it('keeps a minimized conversation reachable on a view-only phone', () => {
+    useUi.setState({ viewOnly: true, drawingChat: 'minimized' })
+    try {
+      expect(barButtons(renderToStaticMarkup(<Toolbar />))).toContain('Resume drawing chat')
+    } finally {
+      useUi.setState({ drawingChat: 'closed' })
+    }
+  })
+
   it('says with its button whether the review panel is on show', () => {
     const pressed = () => renderToStaticMarkup(<Toolbar />).match(/<button\b[^>]*aria-label="Review panel"[^>]*>/)?.[0].match(/aria-pressed="(\w+)"/)?.[1]
 
@@ -160,12 +169,13 @@ describe('the top bar', () => {
     shareServiceIs('https://share.example')
     useUi.getState().setMorePage('main')
     const html = renderToStaticMarkup(<Toolbar />)
-    const offered = moreItems({ hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: false, file: null }, translatorFor('en'))
+    const offered = moreItems({ hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: false, file: null, viewOnly: false }, translatorFor('en'))
 
     const shown = offered.filter((section) => !section.fold)
     expect(html).toContain('>Advanced tools</button>')
-    expect(rowLabels(html)).toEqual(shown.flatMap((section) => section.items.map((item) => item.label)))
-    expect(html).toContain('>View</button>')
+    expect(rowLabels(html)).toEqual(['Ask AI', ...shown.flatMap(section => section.items.map(item => item.label))])
+    expect(rowLabels(html)).not.toContain('Ask about this diagram')
+    expect(html).toContain('>Theme</button>')
     expect(html).toContain('aria-expanded="false"')
 
     // With none, there is nothing to share through, and the row is not there to lead to nothing.
@@ -248,10 +258,10 @@ describe('the top bar', () => {
       expect(barButtons(html)).not.toContain('Share')
       expect(barButtons(html)).not.toContain('Present a scenario')
 
-      // Drawing in, the first row stays as it is, and a second adds the way here, where the diagram is kept, Undo and Redo.
+      // Editing adds drawing chat and a second row with the way here, where the diagram is kept, Undo and Redo.
       useUi.setState({ viewOnly: false })
       const [first, second] = renderToStaticMarkup(<Toolbar />).split('<div class="topbar__second">')
-      expect(barButtons(first!)).toEqual(['Hide diagrams', 'Library — Orders system example', 'System overview', 'Review panel', 'More'])
+      expect(barButtons(first!)).toEqual(['Hide diagrams', 'Library — Orders system example', 'System overview', 'Review panel', 'Drawing chat', 'More'])
       expect(second).toContain('aria-label="The way here"')
       expect(second).toContain('>Browser only</span>')
       expect(barButtons(second!)).toEqual(expect.arrayContaining(['Undo', 'Redo']))
@@ -261,6 +271,31 @@ describe('the top bar', () => {
       expect(rowLabels(renderToStaticMarkup(<Toolbar />))).toContain('View only')
     } finally {
       vi.unstubAllGlobals()
+    }
+  })
+
+  it('keeps where the diagram lives on a phone under a preview, with the steps gone and no switch offered, since the preview locks the drawing and not the person’s editing', () => {
+    vi.stubGlobal('window', { matchMedia: (query: string) => ({ matches: query === '(max-width: 599px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }) })
+    try {
+      // A phone switched to drawing, then a proposal previewed: the second row stays for the way here and where it lives, without Undo and Redo.
+      useUi.setState({ viewOnly: false, previewLock: true })
+      const html = renderToStaticMarkup(<Toolbar />)
+      const second = html.split('<div class="topbar__second">')[1]
+      expect(second).toContain('aria-label="The way here"')
+      expect(second).toContain('>Browser only</span>')
+      expect(barButtons(second!)).not.toContain('Undo')
+      // The first row offers no switch: the phone is still in its drawing mode, so the cue of the looking mode stays away.
+      expect(barButtons(html)).not.toContain('Edit diagram')
+      expect(html).not.toContain('aria-describedby="phone-storage"')
+
+      // The phone's own looking mode is as it was with a preview on top of it: no second row, the cue on the name.
+      useUi.setState({ viewOnly: true })
+      const looking = renderToStaticMarkup(<Toolbar />)
+      expect(looking).not.toContain('topbar__second')
+      expect(looking).toContain('aria-describedby="phone-storage"')
+    } finally {
+      vi.unstubAllGlobals()
+      useUi.setState({ viewOnly: false, previewLock: false })
     }
   })
 

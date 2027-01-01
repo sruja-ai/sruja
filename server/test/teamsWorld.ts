@@ -60,6 +60,7 @@ export async function teamsWorld(audience: 'named' | 'workspace' | 'personal') {
     TEAMS_CALLBACK_ORIGIN: 'https://share.example',
     APP_ORIGIN: 'https://app.example',
     TEAMS: { transport, auth },
+    verifyTeamsRecipientAddress: async (uid: string, email: string) => signIns[uid] !== 'github-unconfirmed' && (emails[uid] ?? `${uid}@example.org`) === email,
     clientAddress: () => '192.0.2.1',
   } as unknown as Env
 

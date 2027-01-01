@@ -1,4 +1,6 @@
 import { categories, statuses } from './concerns.ts'
+import { EVIDENCE_ORIGINS } from './evidence.ts'
+
 /** The JSON schema for where each property value of a block or connection came from. */
 export const evidenceSchema = {
   type: 'object',
@@ -8,7 +10,20 @@ export const evidenceSchema = {
     additionalProperties: false,
     required: ['origin'],
     properties: {
-      origin: { type: 'string', enum: ['human', 'imported', 'inferred', 'generated'], description: 'Who or what supplied the value.' },
+      origin: { type: 'string', enum: EVIDENCE_ORIGINS, description: 'Who or what supplied the value.' },
+      certainty: { enum: ['unknown', 'assumed', 'verified'] },
+      reviewHistory: {
+        type: 'array', items: {
+          type: 'object', additionalProperties: false, required: ['state', 'at', 'by'],
+          properties: {
+            state: { enum: ['unknown', 'assumed', 'verified'] },
+            count: { type: 'integer', minimum: 0 },
+            note: { type: 'string', maxLength: 500 },
+            source: { type: 'string', maxLength: 500 },
+            at: { type: 'string' }, by: { type: 'string' },
+          },
+        },
+      },
       actor: { type: 'string', minLength: 1, description: 'The person or agent that supplied it.' },
       tool: { type: 'string', minLength: 1, description: 'The tool that generated it, such as an importer.' },
       at: { type: 'string', minLength: 1, description: 'ISO time when it was supplied.' },

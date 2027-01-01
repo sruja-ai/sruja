@@ -61,7 +61,7 @@ test('invalid PR endpoints and non-PR events stay full', () => {
     const event = { pull_request: { ...proposal.pull_request, head: { sha } } }
     assert.equal(guidanceRange('pull_request', event, () => docs), '')
   }
-  for (const event of ['push', 'schedule', 'workflow_dispatch', 'unknown']) {
+  for (const event of ['push', 'merge_group', 'schedule', 'workflow_dispatch', 'unknown']) {
     assert.equal(guidanceRange(event, proposal, () => docs), '')
   }
 })
@@ -145,8 +145,8 @@ function checkStep(fragment) {
   return step
 }
 
-test('only main gets push checks and PRs retain all paths', () => {
-  assert.match(workflow, /on:\n  push:\n    branches: \[main\]\n  pull_request:\n    types: [^\n]+\n  workflow_dispatch:/)
+test('only main gets push checks and both PRs and queued changes trigger CI', () => {
+  assert.match(workflow, /on:\n  push:\n    branches: \[main\]\n  pull_request:\n    types: [^\n]+\n  merge_group:\n    types: \[checks_requested\]\n  workflow_dispatch:/)
   assert.ok(workflow.includes('group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}'))
   assert.ok(workflow.includes("cancel-in-progress: ${{ github.event_name == 'pull_request' }}"))
 })
@@ -219,32 +219,47 @@ test('required gates remain visible on guidance and edited PRs', () => {
   assert.match(job('conventional-title'), /if: github.event_name == 'pull_request'\n.*\n.*\n    steps:/)
   assert.ok(job('scope').includes('git diff --check "$RANGE" --'))
   assert.ok(job('check').includes('test "${{ needs.scope.outputs.documents }}" = success'))
-  assert.ok(job('check').includes('- run: npm run lines'))
+  assert.ok(job('check').includes('run: npm run lines'))
 })
 
 test('a failed or timed-out scope cannot skip verification even if it emitted a range', () => {
-  const full = "(needs.scope.result != 'success' || needs.scope.outputs.range == '')"
+  const product = "(needs.scope.result != 'success' || needs.scope.outputs.range == '')"
+  const full = "(needs.scope.result != 'success' || (needs.scope.outputs.range == '' && needs.scope.outputs.queue == ''))"
+  assert.ok(job('check').includes('FULL: ${{ ' + full.slice(1, -1) + ' }}'))
   assert.ok(job('check').startsWith('    needs: scope\n    if: ${{ !cancelled() }}\n'))
   assert.ok(job('check').includes("DOCS_ONLY: ${{ needs.scope.result == 'success' && needs.scope.outputs.range != '' }}"))
   assert.ok(job('check').includes("if: env.DOCS_ONLY == 'true'\n        run: test"))
   assert.ok(job('server').startsWith('    needs: scope\n    if: ${{ !cancelled() && ' + full + ' }}\n'))
-  assert.ok(job('coveralls').includes("    if: ${{ !cancelled() && needs.check.result == 'success' && " + full +
-    " && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}"))
-  for (const step of ['run: npm ci ', 'run: npm ci --prefix server', 'run: npm run check:build',
-    'name: Verify the MCP', 'run: npm run budget', 'name: Record test coverage', 'uses: actions/upload-artifact']) {
-    assert.ok(job('check').includes("if: env.DOCS_ONLY != 'true'\n        " + step), step)
+  assert.ok(job('verify-cli').includes("needs.check.result == 'success' && " + full))
+  assert.ok(job('coveralls').includes("    if: ${{ !cancelled() && needs.check.result == 'success' && " + product +
+    " && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}"))
+  assert.ok(job('check').includes("if: env.DOCS_ONLY != 'true'\n        run: npm ci "))
+  assert.match(checkStep('npm run check:build'), /if: env.DOCS_ONLY != 'true'[\s\S]*if \[\[ "\$FULL" == true \]\]; then\s+npm run check:build\s+else\s+node_modules\/\.bin\/vite build/)
+  for (const step of ['run: npm ci --prefix server',
+    'name: Verify the MCP', 'run: npm run budget', 'run: npm run budget:editor', 'name: Record test coverage', 'uses: actions/upload-artifact']) {
+    assert.ok(job('check').includes("if: env.FULL == 'true'\n        " + step), step)
   }
 })
 
 test('full verification preserves smoke tests, emulator tests and main dependencies', () => {
-  assert.ok(job('chromium').startsWith("    needs: browser-walks\n    if: github.event_name != 'pull_request'\n"))
-  assert.ok(job('browser-walks').startsWith("    if: github.event_name != 'pull_request'\n"))
+  assert.ok(job('chromium').startsWith("    needs: browser-walks\n    if: github.event_name != 'pull_request' && github.event_name != 'merge_group'\n"))
+  assert.ok(job('browser-walks').startsWith("    if: github.event_name != 'pull_request' && github.event_name != 'merge_group'\n"))
   assert.match(job('browser-walks'), /run: npm run smoke:chromium\n/)
   assert.match(job('browser-walks'), /run: SMOKE_PERF_REPORT=1 npm run smoke:perf/)
   assert.match(job('server'), /emulators:exec/)
-  assert.ok(job('release').startsWith("    needs: [check, server, chromium]\n    if: github.event_name == 'push' && github.ref == 'refs/heads/main'"))
-  assert.ok(job('publish-sites').startsWith("    needs: [check, server, chromium]\n" +
-    "    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PUBLISH_TO_FIREBASE == '1' }}\n"))
+  for (const name of ['publish-sites', 'release']) {
+    const release = name === 'release'
+    const dependencies = 'scope, check, server, chromium' + (release ? ', verify-cli' : '')
+    const cli = result => release ? " && needs.verify-cli.result == '" + result + "'" : ''
+    const enabled = release ? '' : " && vars.PUBLISH_TO_FIREBASE == '1'"
+    const gate = job(name).split('    runs-on:')[0].trim().replace(/\s+/g, ' ')
+    assert.equal(gate, 'needs: [' + dependencies + '] if: >- ${{ !cancelled()' +
+      " && github.event_name == 'push' && github.ref == 'refs/heads/main'" + enabled +
+      " && needs.check.result == 'success' && needs.chromium.result == 'success'" +
+      " && ((needs.server.result == 'success'" + cli('success') + ")" +
+      " || (needs.scope.result == 'success' && needs.scope.outputs.queue != ''" +
+      " && needs.server.result == 'skipped'" + cli('skipped') + ")) }}")
+  }
 })
 
 // The gate condition must be structurally exactly this: one `if:` line whose
@@ -253,7 +268,7 @@ test('full verification preserves smoke tests, emulator tests and main dependenc
 // The scan below errs strict: a reordered step (if not first) or a quoted
 // if value also fails, which is an accepted false positive for spellings
 // the workflow never uses.
-const gateCondition = "env.DOCS_ONLY != 'true'"
+const gateCondition = "env.FULL == 'true'"
 function gateIfValue(step) {
   const lines = step.split('\n')
   const index = lines.findIndex(line => /^\s*(-\s+)?if:/.test(line))
@@ -329,5 +344,46 @@ shellTest('coverage gate fails for every outcome combination except success/succ
       assert.equal(result.status, root === 'success' && server === 'success' ? 0 : 1,
         `${root}/${server}: ${result.stdout}${result.stderr}`)
     }
+  }
+})
+
+shellTest('only the successful main queue run for the pushed SHA can supply tests and coverage', () => {
+  const scope = job('scope')
+  assert.ok(scope.includes("queue: ${{ steps.queue.outcome == 'success' && steps.queue.outputs.run || '' }}"))
+  assert.ok(scope.includes("- id: queue\n        if: github.event_name == 'push' && github.ref == 'refs/heads/main'"))
+  assert.ok(job('coveralls').includes("run-id: ${{ needs.scope.result == 'success' && needs.scope.outputs.queue || github.run_id }}"))
+  const lookup = scope.split('- id: queue')[1].split('run: |')[1].split('- id: source')[0]
+  const run = {
+    id: 123, event: 'merge_group', conclusion: 'success', head_sha: after,
+    head_repository: { full_name: 'owner/repo' }, head_branch: 'gh-readonly-queue/main/pr-1'
+  }
+  const root = mkdtempSync(join(tmpdir(), 'queue-ci-'))
+  const output = join(root, 'output')
+  function trial(runs, status = 0) {
+    writeFileSync(output, '')
+    const result = spawnSync('bash', ['-eo', 'pipefail', '-c', `
+      gh() {
+        [[ "$2" == "repos/owner/repo/actions/workflows/ci.yml/runs?event=merge_group&head_sha=$GITHUB_SHA&status=success" ]] || return 1
+        echo "$RUNS"
+        return "$STATUS"
+      }
+      ${lookup}
+    `], { encoding: 'utf8', env: {
+      PATH: process.env.PATH, GITHUB_OUTPUT: output, GITHUB_SHA: after,
+      GITHUB_REPOSITORY: 'owner/repo', RUNS: JSON.stringify({ workflow_runs: runs }), STATUS: String(status)
+    } })
+    assert.equal(result.status, status, result.stderr)
+    return readFileSync(output, 'utf8').trim()
+  }
+  try {
+    assert.equal(trial([run]), 'run=123')
+    assert.equal(trial([]), '')
+    assert.equal(trial([run], 1), '')
+    for (const mismatch of [
+      { head_sha: before }, { event: 'pull_request' }, { conclusion: 'failure' },
+      { head_repository: { full_name: 'fork/repo' } }, { head_branch: 'gh-readonly-queue/dev/pr-1' }
+    ]) assert.equal(trial([{ ...run, ...mismatch }]), '')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
   }
 })

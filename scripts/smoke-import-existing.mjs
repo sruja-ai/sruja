@@ -101,7 +101,7 @@ async function fromFirstScreen(browser, url, viewport, walk) {
   page.on('filechooser', () => undefined)
   try {
     await page.goto(url)
-    await page.getByRole('button', { name: 'Try a review', exact: true }).waitFor()
+    await page.locator('#empty-add-block').waitFor()
     // The first save creates the diagram with empty preferences. The debounced save fills in defaults.
     // Take the baseline after both writes so the full storage comparison still catches import side effects.
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('sruja'))?.prefs?.theme !== undefined)
@@ -271,7 +271,10 @@ async function withTouch(browser, url, files) {
 
     await fromFirstScreen(browser, url, viewport, async (page, { opener, dialog, said, sheetReady }) => {
       assert(await uncovered(opener), `${at}: Import existing system is offscreen or covered on a phone`)
-      assert((await opener.boundingBox()).height >= TARGET, `${at}: Import existing system is too short for a finger`)
+      // Firefox can lose a fraction of a pixel when Playwright subtracts rounded corner coordinates.
+      // Read the rendered height directly, as for the controls in the sheet.
+      const openerHeight = await opener.evaluate(element => element.getBoundingClientRect().height)
+      assert(openerHeight >= TARGET, `${at}: Import existing system is ${openerHeight}px tall, too short for a finger`)
       const before = await kept(page)
       await opener.tap()
       await dialog.waitFor()
@@ -345,9 +348,12 @@ async function withTouch(browser, url, files) {
 async function leavingKeepsWork(browser, url, files) {
   await fromFirstScreen(browser, url, { width: 1280, height: 800 }, async (page, { opener, dialog, sheetReady }) => {
     await page.locator('#empty-add-block').click()
+    await page.locator('#quick-add-types').click()
     const search = page.getByRole('combobox', { name: 'Search for a block to add' })
     await search.fill('Service')
     await search.press('Enter')
+    await page.locator('#quick-add-name').fill('Orders')
+    await page.locator('#quick-add-name').press('Enter')
     await page.locator('.react-flow__node').waitFor()
     // A new, blank system beside it: the one whose empty canvas offers the import.
     await page.getByRole('button', { name: /^Sruja — Library/ }).click()

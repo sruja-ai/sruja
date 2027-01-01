@@ -2,6 +2,7 @@ import { Plus } from 'lucide-react'
 import { useReactFlow } from '@xyflow/react'
 import { useRef } from 'react'
 import { useT } from '../i18n/useT.ts'
+import { useEditingLocked } from '../state/editingLock.ts'
 import { useUi } from '../state/ui.ts'
 import type { QuickAdd } from '../state/ui.ts'
 import { centreOfView } from './focus.ts'
@@ -15,21 +16,19 @@ const POPOVER_GAP = 8
 export const canvasAddRequests = new WeakSet<QuickAdd>()
 
 /**
- * A labelled Add button on the canvas while editing. Reuses QuickAdd with a blank query so every
- * available block type (including custom blocks) can be browsed, searched, placed at the visible
- * canvas center, or dragged onto the canvas.
+ * Start a named block at the visible canvas centre. The optional type picker also supports drag and drop.
  */
 export function CanvasAdd() {
   const flow = useReactFlow()
   const t = useT()
   const buttonRef = useRef<HTMLButtonElement>(null)
-  const viewOnly = useUi((state) => state.viewOnly)
+  const locked = useEditingLocked()
   const presenting = useUi((state) => state.presenting)
   const recording = useUi((state) => state.recording)
   const comparisonShown = useUi((state) => state.comparisonShown)
   const quickAdd = useUi((state) => state.quickAdd)
 
-  if (viewOnly || presenting !== null || recording || comparisonShown !== null) return null
+  if (locked || presenting !== null || recording || comparisonShown !== null) return null
 
   const open = quickAdd !== null && canvasAddRequests.has(quickAdd)
 
@@ -45,7 +44,9 @@ export function CanvasAdd() {
       x: rect ? rect.left : 16,
       y: rect ? rect.bottom + POPOVER_GAP : 64,
       query: '',
+      sketch: true,
       placeAt: centreOfView(flow),
+      preferFrame: true,
     }
     canvasAddRequests.add(request)
     ui.setQuickAdd(request)

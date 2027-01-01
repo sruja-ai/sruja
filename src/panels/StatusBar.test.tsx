@@ -12,6 +12,7 @@ import { findingKey } from '../rules/types.ts'
 // The line is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
+import { HelpSheet } from './HelpSheet.tsx'
 import { StatusBar } from './StatusBar.tsx'
 
 /** What the line says, without its markup. */
@@ -30,12 +31,12 @@ describe('the status line', () => {
     useUi.setState({ tool: 'select', selected: { nodes: [], edges: [] }, linkFrom: null, saved: 'idle', toasts: [] })
   })
 
-  it('teaches the keys of the tools while nothing else is being done, since the canvas no longer carries their buttons', () => {
-    const said = words(renderToStaticMarkup(<StatusBar />))
-
-    expect(said).toContain('Shift+L to connect')
-    expect(said).toContain('Shift+drag')
-    expect(said).toContain('Space')
+  it('keeps a single Help control beside the legend without the shortcut tutorial or external links', () => {
+    const html = renderToStaticMarkup(<StatusBar />)
+    expect(html).toContain('>Help</button>')
+    expect(html).not.toContain('Shift+drag')
+    expect(html).not.toContain('href=')
+    expect(html).toContain('>Legend</button>')
   })
 
   // The hint of the tool in use floats over the canvas (canvas/ToolHint.tsx): a word of it here could stretch the line
@@ -53,8 +54,8 @@ describe('the status line', () => {
     expect(words(renderToStaticMarkup(<StatusBar />))).not.toContain('Box select: drag on empty canvas.')
   })
 
-  it('leads to the documentation and to the source, and to nowhere else', () => {
-    const html = renderToStaticMarkup(<StatusBar />)
+  it('keeps documentation and source links with the searchable shortcuts', () => {
+    const html = renderToStaticMarkup(<HelpSheet />)
     const drawn = [...html.matchAll(/<a\b(?<attributes>[^>]*)>(?<inside>.*?)<\/a>/g)].map((match) => ({
       href: match.groups?.attributes?.match(/href="([^"]*)"/)?.[1],
       attributes: match.groups?.attributes ?? '',
@@ -65,7 +66,7 @@ describe('the status line', () => {
     // Both are the one repository: its README is the guide, and the source is beside it.
     expect(drawn).toEqual([
       { href: 'https://github.com/sruja-ai/sruja#getting-started', attributes: expect.stringContaining('target="_blank" rel="noopener noreferrer"'), said: 'Documentation (opens in a new tab)' },
-      { href: 'https://github.com/sruja-ai/sruja', attributes: expect.stringContaining('target="_blank" rel="noopener noreferrer"'), said: 'Star on GitHub (opens in a new tab)' },
+      { href: 'https://github.com/sruja-ai/sruja', attributes: expect.stringContaining('target="_blank" rel="noopener noreferrer"'), said: 'Source on GitHub (opens in a new tab)' },
     ])
   })
 
@@ -137,6 +138,23 @@ describe('the status line', () => {
     expect(said).not.toContain('Saved in this browser')
     expect(said).not.toContain('Not saved')
     expect(said).not.toContain('Saving…')
+  })
+
+  it('says why nothing moves while a change is previewed, in place of the keys of the tools, and nothing of a preview when the drawing is only looked at', () => {
+    useUi.setState({ previewLock: true })
+
+    const previewed = words(renderToStaticMarkup(<StatusBar />))
+
+    expect(previewed).toContain('Preview mode · Editing is paused.')
+    expect(previewed).not.toContain('Shift+drag')
+
+    useUi.setState({ previewLock: false, viewOnly: true })
+
+    const looking = words(renderToStaticMarkup(<StatusBar />))
+
+    expect(looking).not.toContain('previewed')
+    expect(looking).not.toContain('Shift+drag')
+    useUi.setState({ viewOnly: false })
   })
 })
 

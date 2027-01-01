@@ -2,7 +2,8 @@
  * Design tokens. Every colour, space, weight, radius, shadow and duration the interface uses is
  * defined here and nowhere else, so the whole look can be changed in one place.
  */
-:root {
+:root,
+[data-theme='light'] {
   color-scheme: light;
 
   /* Text */

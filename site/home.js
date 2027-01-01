@@ -32,7 +32,7 @@ function setupCheckout(demo) {
       const arrival = send(checkout, i * 1300)
       for (let j = 0; j < perOrder; j++) {
         const delay = send(orders, arrival + j * 220)
-        bars[i * perOrder + j].animate([{ opacity: 0.15 }, { opacity: 1 }], { delay, duration: 180, fill: 'backwards' })
+        bars[i * 3 + j].animate([{ opacity: 0.15 }, { opacity: 1 }], { delay, duration: 180, fill: 'backwards' })
       }
     }
   }
@@ -171,6 +171,8 @@ if (choices) {
   const initial = decision.textContent
   const edge = byId('draft-edge')
   const original = edge.textContent
+  const riskNote = byId('risk-note')
+  const originalRisk = riskNote ? riskNote.textContent : ''
   const restart = byId('restart')
   const buttons = [byId('accept'), byId('discard')]
   choices.hidden = false
@@ -179,7 +181,10 @@ if (choices) {
     button.onclick = () => {
       if (sample.dataset.choice) return
       sample.dataset.choice = button.id
-      if (button.id === 'accept') edge.textContent = 'Draft · 2 retries'
+      if (button.id === 'accept') {
+        edge.textContent = 'Draft · 2 retries'
+        if (riskNote) riskNote.textContent = 'Retries multiply again, and nobody has confirmed the agent’s retry setting.'
+      }
       decision.textContent = button.id === 'accept'
         ? 'Accepted. The example draft now allows up to 9 calls.'
         : 'Discarded. The example draft stays at up to 3 calls.'
@@ -190,9 +195,86 @@ if (choices) {
   restart.onclick = () => {
     delete sample.dataset.choice
     edge.textContent = original
+    if (riskNote) riskNote.textContent = originalRisk
     decision.textContent = initial
     for (const option of buttons) option.removeAttribute('aria-disabled')
     buttons[0].focus()
     restart.hidden = true
+  }
+}
+
+for (const wrap of document.querySelectorAll('.terminal-wrap')) {
+  const code = wrap.querySelector('code')
+  if (!code || !navigator.clipboard) continue
+  const btn = document.createElement('button')
+  btn.type = 'button'
+  btn.className = 'copy-btn'
+  btn.textContent = 'Copy'
+  btn.setAttribute('aria-label', 'Copy command')
+  const status = document.createElement('span')
+  status.className = 'sr-only'
+  status.setAttribute('role', 'status')
+  status.setAttribute('aria-live', 'polite')
+  let resetTimer
+  const announce = (label, message) => {
+    btn.textContent = label
+    btn.setAttribute('aria-label', message)
+    status.textContent = ''
+    requestAnimationFrame(() => { status.textContent = message })
+    clearTimeout(resetTimer)
+    resetTimer = setTimeout(() => {
+      btn.textContent = 'Copy'
+      btn.setAttribute('aria-label', 'Copy command')
+      status.textContent = ''
+    }, 1800)
+  }
+  btn.onclick = () => {
+    navigator.clipboard.writeText(code.textContent.trim()).then(
+      () => announce('Copied', 'Command copied'),
+      () => announce('Failed', 'Could not copy command'),
+    )
+  }
+  wrap.append(btn, status)
+}
+
+const preview = document.querySelector('.preview')
+if (preview) {
+  const controls = preview.querySelector('[role="group"]')
+  const buttons = controls.querySelectorAll('button')
+  const selectStep = selected => {
+    preview.dataset.step = selected.getAttribute('aria-controls')
+    for (const button of buttons) {
+      button.setAttribute('aria-pressed', String(button === selected))
+      byId(button.getAttribute('aria-controls')).hidden = button !== selected
+    }
+  }
+  for (const button of buttons) button.onclick = () => selectStep(button)
+  selectStep(buttons[0])
+  controls.hidden = false
+}
+
+/* The GitHub star count, asked at most once a day, and at most once an hour when the ask
+   fails, with either fact kept on this device. Without an answer the link simply says Star. */
+const stars = document.getElementById('github-stars')
+if (stars && window.fetch) {
+  let cached = null
+  try {
+    cached = JSON.parse(localStorage.getItem('sruja-stars') || 'null')
+  } catch {
+    cached = null
+  }
+  const dayOld = cached && Date.now() - cached.when < 86400000
+  const hourOld = cached && Date.now() - cached.when < 3600000
+  if (cached && typeof cached.count === 'number' && dayOld) {
+    stars.textContent = cached.count.toLocaleString('en-US')
+  } else if (!(cached && hourOld)) {
+    fetch('https://api.github.com/repos/sruja-ai/sruja', { headers: { Accept: 'application/vnd.github+json' } })
+      .then(response => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
+      .then(repo => {
+        if (typeof repo.stargazers_count !== 'number') throw new Error('no count')
+        stars.textContent = repo.stargazers_count.toLocaleString('en-US')
+        try { localStorage.setItem('sruja-stars', JSON.stringify({ count: repo.stargazers_count, when: Date.now() })) } catch {}
+      })
+      .catch(() => { try { localStorage.setItem('sruja-stars', JSON.stringify({ when: Date.now() })) } catch {} })
   }
 }

@@ -4,7 +4,7 @@ import type { Lens } from '../io/navLink.ts'
 import { visitLens } from '../state/lensNavigation.ts'
 import { MaintenanceQueue } from './MaintenanceQueue.tsx'
 import { questionWords } from '../io/reviewCounts.ts'
-import { CAPACITY_FLAGS, FOLLOW_UP_NOTES, blockerSummary, groupFollowUpOptions, maintenanceScopeNote, portfolioExportNote, portfolioScopeLabel, reviewNeedLabel } from './portfolioFilters.ts'
+import { CAPACITY_FLAGS, FOLLOW_UP_NOTES, appliedPolicyOptionLabel, blockerSummary, groupFollowUpOptions, maintenanceScopeNote, portfolioExportNote, portfolioScopeLabel, reviewNeedLabel } from './portfolioFilters.ts'
 import { ControlWorklist } from './ControlWorklist.tsx'
 import { PolicyDeadlines } from './PolicyDeadlines.tsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -243,7 +243,7 @@ function Results({ portfolio }: { portfolio: Portfolio }) {
             <option value="">Any policy or none</option>
             {portfolio.inventory.map(p => {
               const key = JSON.stringify([p.id, p.version])
-              return <option value={key} key={key}>{p.name} · {p.id} v{p.version} · {p.diagrams}/{drawings.length} diagrams{p.conflict && ' · conflicting definitions'}</option>
+              return <option value={key} key={key}>{appliedPolicyOptionLabel(p, drawings.length)}</option>
             })}
           </select>
         </label>

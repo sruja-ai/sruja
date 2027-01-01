@@ -24,7 +24,7 @@ export function EvidenceOption({ sheet, actions }: { sheet: Sheet; actions: Shar
         />
         <span className="share__option-words">
           <strong>Include evidence and where values came from</strong>
-          <span>The person or tool that set each value, when, and how sure it is, and the evidence and decisions about policy checks. Left off, an unconfirmed guess keeps only its origin.</span>
+          <span>Includes names, dates, confidence, investigation notes and sources, and policy evidence and decisions. Leave this off to share only the origin and status of open questions and assumptions.</span>
         </span>
       </label>
       {hasRecords && !sheet.includeEvidence && <p className="dialog__text">{RECORDS_LEFT_OUT_MSG}</p>}

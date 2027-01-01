@@ -10,7 +10,9 @@ import { useHighContrast } from '../state/layout.ts'
 import { useOverlappingIds } from '../state/overlaps.ts'
 import { useStage } from '../state/playback.ts'
 import { useDiagram } from '../state/store.ts'
+import { useProposalPreview } from '../state/proposalPreview.ts'
 import { showMarks } from '../state/reviewMarks.ts'
+import { useViewOnlyChrome } from '../state/editingLock.ts'
 import { useUi } from '../state/ui.ts'
 import { blockFocusOf, fadesOutsideBlockFocus } from './blockFocus.ts'
 import { comparisonMarks } from './comparisonMarks.ts'
@@ -51,7 +53,7 @@ export function useDrawnDiagram(zoomedOut = false) {
   const marked = useUi(showMarks)
   const presenting = useUi((state) => state.presenting)
   const recording = useUi((state) => state.recording)
-  const viewOnly = useUi((state) => state.viewOnly)
+  const viewOnly = useViewOnlyChrome()
   const layerFocus = useUi((state) => state.layerFocus)
   const tool = useUi((state) => state.tool)
   const linkFrom = useUi((state) => state.linkFrom)
@@ -84,11 +86,12 @@ export function useDrawnDiagram(zoomedOut = false) {
           nodes: new Set(model.nodes.filter((node) => !keptNodes.includes(node.id)).map((node) => node.id)),
           edges: new Set(model.edges.filter((item) => item !== edge).map((item) => item.id)),
           fadedAround: !edge && target && reviewFocus.nodes.length === 1 ? target.id : null,
+          fadedConnection: edge?.id ?? null,
         }
       }
     }
     // The outlines of a comparison are enough where dimming would cost contrast.
-    if (comparison && layerFocus === null && !projector && !highContrast) return { nodes: comparison.dimmed.blocks, edges: comparison.dimmed.connections }
+    if (comparison && layerFocus === null && !projector && !highContrast) return { nodes: comparison.dimmed.blocks, edges: comparison.dimmed.connections, fadedConnection: null }
     if (layerFocus !== null || stage) {
       const inLayer = new Set(model.nodes.filter((node) => node.layer === layerFocus).map((node) => node.id))
       const spot = stage ? spotOf(model, stage.frame) : undefined
@@ -100,6 +103,7 @@ export function useDrawnDiagram(zoomedOut = false) {
         travelling: spot?.travelling,
         // Which step is on show, so a connection's motion is begun again each time the step changes.
         playing: spot ? (stage?.frame.step?.id ?? null) : null,
+        fadedConnection: null,
       }
     }
     // Single-block focus: highlight the selected block, its direct connections and the blocks they reach.
@@ -114,12 +118,14 @@ export function useDrawnDiagram(zoomedOut = false) {
           neighbourEdges: focus.neighbourEdges,
           blockFocused: true,
           fadedAround: fadesRest ? focusId : null,
+          fadedConnection: null,
         }
       }
     }
     return {
       nodes: NOTHING,
       edges: NOTHING,
+      fadedConnection: null,
     }
   }, [model, layerFocus, stage, reviewFocus, reviewSelection, comparison, projector, highContrast, shown, tool, linkFrom, pickedNodes, pickedEdges, fadesRest])
   // What sits on top of something else is outlined, so it can be found and moved.
@@ -146,7 +152,12 @@ export function useDrawnDiagram(zoomedOut = false) {
   )
   // The words on the connections, and the piece of the canvas they may be cut out of the lines in.
   const words = useMemo(() => edges.flatMap((edge) => edge.data?.route?.label ?? []), [edges])
-  const cutAround = useMemo(() => boundsOf(model.nodes.map((node) => rectOf(model, node.id))), [model])
+  const previewChecked = useProposalPreview((state) => state.drawing?.checked)
+  const cutAround = useMemo(() => {
+    const baseRects = model.nodes.map((node) => rectOf(model, node.id))
+    if (!previewChecked) return boundsOf(baseRects)
+    return boundsOf([...baseRects, ...previewChecked.nodes.map((node) => rectOf(previewChecked, node.id))])
+  }, [model, previewChecked])
   const blockColours = useMemo(
     () =>
       new Map(
@@ -159,5 +170,16 @@ export function useDrawnDiagram(zoomedOut = false) {
     [model, packs],
   )
 
-  return { nodes, edges, words, cutAround, blockColours, comparisonShown, comparison, blockFocused: marks.blockFocused === true, fadedAround: marks.fadedAround ?? null }
+  return {
+    nodes,
+    edges,
+    words,
+    cutAround,
+    blockColours,
+    comparisonShown,
+    comparison,
+    blockFocused: marks.blockFocused === true,
+    fadedAround: marks.fadedAround ?? null,
+    fadedConnection: marks.fadedConnection && (marks.nodes.size > 0 || marks.edges.size > 0) ? marks.fadedConnection : null,
+  }
 }

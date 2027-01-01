@@ -1,6 +1,5 @@
 import type { Model } from '../model/types.ts'
-import { systemFromMermaid } from '../model/fromMermaid.ts'
-import { systemFromOutline, type OutlineInteractions } from '../model/fromOutline.ts'
+import type { OutlineInteractions } from '../model/fromOutline.ts'
 import { loadDeployedReader } from '../io/deployed/loadReader.ts'
 import { tidyDiagram } from '../model/tidy.ts'
 import { ordersBundle } from '../io/example.ts'
@@ -18,11 +17,11 @@ import { hasDiagramLink } from './diagramLink.ts'
 import { keptSave, localIdOf, useDiagrams } from './diagrams.ts'
 import { useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
+import { useWalkthrough } from './walkthrough.ts'
 import { tellNotOpened, withInputWatched } from './watchForInput.ts'
 
 /*
- * The example diagrams: a way in for someone new, and something to show. They are listed wherever
- * a diagram is started from. One opens in place of a blank, unnamed system, or as a new system
+ * The example diagrams: a way in for someone new, and something to show. The Library lists them on request. One opens in place of a blank, unnamed system, or as a new system
  * beside the rest.
  */
 
@@ -52,39 +51,6 @@ export function examplesFor(packs: readonly PackManifest[]): Sample[] {
 }
 
 let asked: Promise<Sample[]> | undefined
-
-/**
- * The sample diagrams the bundled packs offer, said before any pack is loaded. The row of buttons on
- * an empty canvas is drawn from these, so it is there from the first paint and nothing on the canvas
- * moves when the packs arrive; the drawing itself is fetched when a button is pressed, as the packs
- * are. A test holds this list beside the packs as they really are.
- */
-export const BUNDLED_SAMPLES: readonly { packId: string; id: string; name: string; description: string }[] = [
-  {
-    packId: 'aws',
-    id: 'aws-orders',
-    name: 'Orders on AWS',
-    description: 'Elastic Load Balancing in front of Fargate, DynamoDB behind it, ElastiCache beside it, and an SQS queue to one side.',
-  },
-  {
-    packId: 'azure',
-    id: 'azure-orders',
-    name: 'Orders on Azure',
-    description: 'Azure Load Balancer in front of Container Apps, Cosmos DB behind it, Azure Cache for Redis beside it, and a Service Bus queue to one side.',
-  },
-  {
-    packId: 'component-design',
-    id: 'component-booking',
-    name: 'Booking service, inside',
-    description: 'The inside of one service in four layers, with a circle of dependencies and a layer reaching below it, each asked about.',
-  },
-  {
-    packId: 'gcp-data-lake',
-    id: 'gcp-data-lake',
-    name: 'GCP data lake',
-    description: 'Sources on the left, three zones in the middle, serving on the right, and governance across the top.',
-  },
-]
 
 /**
  * Every example that can be opened here: the core one, then the sample of each bundled pack in
@@ -119,6 +85,11 @@ export function openInPlaceOfBlank(): boolean {
   return diagrams.file === null && !hasDiagramLink(diagrams.id) && isUntouchedSystem({ id: diagrams.id, name: diagrams.name, model: diagram.model }, keptSave())
 }
 
+/** Whether a diagram opened as a sample, for the walkthrough's offer: told by the diagram's id, never by reading its names. */
+function noteOpenedSample(opened: 'in place' | 'new' | 'refused'): void {
+  if (opened !== 'refused') useWalkthrough.getState().noteSample(useDiagrams.getState().id)
+}
+
 /**
  * Opens an example. A blank system that was never named has nothing in it to keep, so the
  * example takes its place and names it. Any other diagram is left as it is, and the example
@@ -127,6 +98,13 @@ export function openInPlaceOfBlank(): boolean {
  * Once `isHeard` returns true it is refused, since text still in a field would be lost, and a toast says so.
  */
 export async function openExample(sample: Pick<Sample, 'name' | 'model'> & { id?: string; others?: readonly ExampleBundleEntry[] }, isHeard: () => boolean = () => false): Promise<'in place' | 'new' | 'refused'> {
+  const opened = await openOpened(sample, isHeard)
+  noteOpenedSample(opened)
+  return opened
+}
+
+/** Opens a drawing the way an example opens; a system described or deployed in words goes through here, so it is no sample. */
+async function openOpened(sample: Pick<Sample, 'name' | 'model'> & { id?: string; others?: readonly ExampleBundleEntry[] }, isHeard: () => boolean = () => false): Promise<'in place' | 'new' | 'refused'> {
   const diagrams = useDiagrams.getState()
   const inPlace = openInPlaceOfBlank()
 
@@ -160,10 +138,11 @@ export async function openExample(sample: Pick<Sample, 'name' | 'model'> & { id?
  */
 export function openDescribed(outline: string, overrides: readonly string[] = [], name?: string, interactions?: OutlineInteractions): Promise<'in place' | 'new' | 'refused'> {
   return withInputWatched(async (isHeard) => {
+    const { systemFromOutline } = await import('../model/fromOutline.ts')
     const built = systemFromOutline(outline, [core], overrides, interactions)
     if (!built.ok) throw new Error(built.trouble)
     const tidied = await tidyDiagram(built.model)
-    return openExample({ name: name?.trim() || 'Described system', model: tidied }, isHeard)
+    return openOpened({ name: name?.trim() || 'Described system', model: tidied }, isHeard)
   })
 }
 
@@ -174,10 +153,11 @@ export function openDescribed(outline: string, overrides: readonly string[] = []
  */
 export function openDescribedMermaid(text: string, overrides: readonly string[] = [], name?: string): Promise<'in place' | 'new' | 'refused'> {
   return withInputWatched(async (isHeard) => {
+    const { systemFromMermaid } = await import('../model/fromMermaid.ts')
     const built = systemFromMermaid(text, [core], overrides)
     if (!built.ok) throw new Error(built.trouble)
     const tidied = await tidyDiagram(built.model)
-    return openExample({ name: name?.trim() || 'Described system', model: tidied }, isHeard)
+    return openOpened({ name: name?.trim() || 'Described system', model: tidied }, isHeard)
   })
 }
 
@@ -194,7 +174,7 @@ export function openDescribedDeployed(text: string, filename = '', name?: string
     if (!read.ok) throw new Error(read.error)
     const tidied = await tidyDiagram(read.model)
     const stem = filename.replace(/\.[^.]+$/, '').trim()
-    const opened = await openExample({ name: name?.trim() || stem || 'Deployed system', model: tidied }, isHeard)
+    const opened = await openOpened({ name: name?.trim() || stem || 'Deployed system', model: tidied }, isHeard)
     if (opened === 'refused') return 'refused'
     // What the reader left out is said once the drawing is on screen: said earlier, the messages of the diagram gone before would take them.
     for (const warning of [...read.warnings, connectionsToCheck(read.model)]) useUi.getState().toast('info', warning)
@@ -256,8 +236,10 @@ export async function openExampleLink(link: ExampleLink, { asked = false, confir
   }
   const where = await openExample(found)
   if (where === 'refused') return 'refused'
+  const showReview = Boolean(link.review || link.id === 'checkout-incident') && !found.model.challenge
   // The link may name one diagram of the example and one block on it (`&d=`, `&b=`): land there, or at the top with a
   // short message when they are not in the file (spec 19, N.2b).
+  let selectedBlock: string | undefined
   if (link.diagram !== undefined && (where === 'in place' || where === 'new')) {
     // `d` is the diagram's id in the file; opening gives it a new one. Never match by name: the
     // person's own diagram may share it.
@@ -267,12 +249,25 @@ export async function openExampleLink(link: ExampleLink, { asked = false, confir
       if (id !== useDiagrams.getState().id) await useDiagrams.getState().open(id)
       if (link.block) {
         const model = useDiagram.getState().model
-        if (model.nodes.some((node) => node.id === link.block)) useUi.getState().select({ nodes: [link.block] })
+        if (model.nodes.some((node) => node.id === link.block)) selectedBlock = link.block
         else useUi.getState().toast('info', 'That block is not in the diagram the link named.')
       }
     } else {
       useUi.getState().toast('info', 'That diagram is not in the example the link opened.')
     }
+  }
+  // Apply Review after resolving any child diagram so opening the target diagram cannot clear it,
+  // and keep the marks scoped to this landing without overwriting the user's saved preference.
+  if (showReview && (where === 'in place' || where === 'new')) {
+    useUi.setState({ tab: 'review', reviewMarks: true, reviewMarksFromLink: true, reviewField: undefined })
+  }
+  // Select the connection only after opening succeeds (including any unsaved-work confirmation).
+  if (link.id === 'shared-document' && link.review && !link.present && !link.diagram) {
+    useUi.getState().select({ edges: ['save-edit'] }, { keepTab: true, fromReview: true })
+    useWalkthrough.setState({ quickReviewId: useDiagrams.getState().id, at: null, sampleId: null, sampleRefused: false })
+  }
+  if (selectedBlock) {
+    useUi.getState().select({ nodes: [selectedBlock] }, showReview ? { keepTab: true } : undefined)
   }
   // Opened by way of the person's confirmation: what the link asked to happen then — its talk, and its coming out of the
   // address — is due now. Where no confirmation was needed, the caller does both itself, on the path it was still on.

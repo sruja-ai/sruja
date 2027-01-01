@@ -1,7 +1,7 @@
 import { SHARE_MAX_BYTES } from '../../../src/io/shareProtocol.ts'
-import { counted as countedAddress, daysIn, isAcceptedSignIn, readToLimit, reply, type Allowed, type Who } from '../http.ts'
+import { counted as countedAddress, daysIn, isAcceptedSignIn, readToLimit, reply, withinReadBudget, type Allowed, type Who } from '../http.ts'
 import type { Landing, ShareStore } from '../records.ts'
-import { mayOpen } from './reader.ts'
+import { mayOpen, signInIsFresh } from './reader.ts'
 import { belongsTo } from '../shareDocs.ts'
 import { joinGithub, startSession, type SessionDeps } from '../session.ts'
 import type { Env } from '../service.ts'
@@ -97,9 +97,10 @@ function meAnswers(request: Request, res: MeRes, env: MeEnv, session: SessionDep
   const bearer = async (): Promise<Who | null> => {
     const token = (request.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
     if (!session) return null
-    // signedIn in http.ts applies the same rule.
+    // signedIn in http.ts applies the same rule on the provider. An old or unconfirmed sign-in opens no team link, so it is
+    // refused here too: a list with the team links left out would read as if there were none.
     const who = token ? await session.verifyFirebase(token) : null
-    return who && isAcceptedSignIn(who) ? who : null
+    return who && isAcceptedSignIn(who) && !who.needsSession && signInIsFresh(who, Date.now()) ? who : null
   }
   return { reply, preflight, bearer }
 }
@@ -150,6 +151,11 @@ export async function meWatching(request: Request, res: MeRes, env: MeEnv, sessi
   const who = await bearer()
   if (!who) {
     reply(401, { error: 'word' })
+    return
+  }
+  // The list reads a document for every link watched, so it is counted before any of them is read.
+  if (!(await withinReadBudget(env, who.uid))) {
+    reply(429, { error: 'often' })
     return
   }
   // The expired and the gone are left out in the list itself, which sorts newest publish first.

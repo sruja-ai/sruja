@@ -1,0 +1,94 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+// The mock of react is built on the panel's slots, and it runs while the state modules load, so this
+// import stands before theirs.
+import { panelReactHooks, panelTest } from '../testing/panelTest.ts'
+import type { Flow } from '../model/types.ts'
+import { core } from '../packs/core/manifest.ts'
+import { useDiagrams } from '../state/diagrams.ts'
+import { createInitialState, useDiagram } from '../state/store.ts'
+import { useUi } from '../state/ui.ts'
+import { edge, model, node } from '../testing/fixtures.ts'
+import { scenarioModel } from '../testing/scenarioFixture.ts'
+import { ExportDialog } from './ExportDialog.tsx'
+
+// The stores are read as they are now, the way a server reads them. The state and effects of the sheet are kept
+// between draws, so that a press on one of its controls can be followed to what it draws next.
+vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
+vi.mock('react/jsx-dev-runtime', { spy: true })
+
+const panel = panelTest(() => renderToStaticMarkup(<ExportDialog />))
+vi.mock('react', async (original) => ({
+  ...(await original<typeof import('react')>()),
+  ...panelReactHooks(() => panel.slots()),
+}))
+
+/** The ordering diagram and its outage scenario, the one the export is held to. */
+const orders = scenarioModel()
+
+/** Puts a diagram with these flows on the screen, with the packs of a real session. */
+const showing = (flows: Flow[]) => useDiagram.setState({ model: { ...orders.model, flows }, packs: [core] })
+
+/** The screen as the sheet opens on it: the ordering diagram and its one scenario. */
+const openOrders = () => showing([orders.flow])
+
+beforeEach(() => {
+  panel.reset()
+  // The sheet asks the browser two things a server cannot answer: the computer's theme and the reader's
+  // wish for less motion. A browser is stood in that answers neither dark nor reduced motion.
+  vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) })
+  // The card of the sheet watches the page for the focus, and the picture asks the theme's colours of
+  // it. A page is stood in that has neither: the events of a target, and a probe that reads as no colour.
+  vi.stubGlobal('document', Object.assign(new EventTarget(), {
+    activeElement: null,
+    createElement: () => ({ style: {}, dataset: {}, remove: () => undefined }),
+    body: { append: () => undefined },
+  }))
+  vi.stubGlobal('HTMLElement', class extends EventTarget {})
+  vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: () => '' }))
+  useDiagram.setState(createInitialState(), true)
+  useDiagrams.setState({ id: 'home', name: 'Orders system' })
+  useUi.setState({ exporting: true, toasts: [] })
+})
+
+afterEach(() => {
+  panel.dispose()
+  vi.unstubAllGlobals()
+})
+
+describe('the formats of the export sheet', () => {
+  it('keeps the three formats it had when no scenario can play', () => {
+    useDiagram.setState({ model: model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1')]), packs: [core] })
+    const html = panel.draw()
+    expect(html).toContain('>SVG</button>')
+    expect(html).toContain('>PNG</button>')
+    expect(html).toContain('>Mermaid</button>')
+    expect(html).not.toContain('Animated SVG')
+    expect(html).not.toContain('Scenario')
+  })
+
+  it('offers Animated SVG as the fourth format when a scenario has something to play', () => {
+    openOrders()
+    const html = panel.draw()
+    const at = (words: string) => html.indexOf(`>${words}</button>`)
+    expect(at('Animated SVG')).toBeGreaterThan(at('Mermaid'))
+    expect(html.match(/role="radio"/g)).toHaveLength(4)
+  })
+})
+
+describe('choosing Animated SVG', () => {
+  it('mounts the lazy scenario controls and leaves the rest of the sheet as it was', () => {
+    openOrders()
+    const plain = panel.draw()
+    expect(plain).not.toContain('data-scenario-controls')
+    const chosen = panel.click('Animated SVG')
+    // The controls arrive as their own fetch. Until they do, the sheet carries the marker of their mount
+    // and its own parts as they were; the download stands closed until the controls bring their warnings.
+    expect(chosen).toContain('data-scenario-controls')
+    expect(chosen).toContain('A scenario that plays by itself. For GitHub READMEs, docs and web pages; not for X, LinkedIn or Slack.')
+    expect(chosen).toContain('id="export-scale"')
+    expect(chosen).toContain('id="export-legend"')
+    expect(chosen).not.toContain('id="export-scenario"')
+    expect(panel.button(/Download \.svg/).disabled).toBe(true)
+  })
+})

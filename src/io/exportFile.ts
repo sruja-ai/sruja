@@ -5,7 +5,6 @@ import type { PackManifest } from '../packs/types.ts'
 import { mermaidOf, svgOf } from './exports.ts'
 import type { ExportColours, ExportOptions } from './exports.ts'
 import type { SequenceScope } from '../model/sequence.ts'
-import { mermaidSequenceOf, sequenceSvgOf } from './sequence.ts'
 import type { SequenceNames } from './sequence.ts'
 import { downloadBlob, fileStem } from './importExport.ts'
 
@@ -15,11 +14,11 @@ import { downloadBlob, fileStem } from './importExport.ts'
  * `exports.ts`, which needs nothing from the browser.
  */
 
-export type ExportFormat = 'mermaid' | 'svg' | 'png'
+export type ExportFormat = 'mermaid' | 'svg' | 'png' | 'animated-svg'
 export type ExportLook = ExportOptions['look']
 
-const EXTENSIONS: Record<ExportFormat, string> = { mermaid: 'mmd', svg: 'svg', png: 'png' }
-const TYPES: Record<ExportFormat, string> = { mermaid: 'text/vnd.mermaid', svg: 'image/svg+xml', png: 'image/png' }
+const EXTENSIONS: Record<ExportFormat, string> = { mermaid: 'mmd', svg: 'svg', png: 'png', 'animated-svg': 'svg' }
+const TYPES: Record<ExportFormat, string> = { mermaid: 'text/vnd.mermaid', svg: 'image/svg+xml', png: 'image/png', 'animated-svg': 'image/svg+xml' }
 
 /** The longest side a picture may have, so a large diagram at a high scale cannot exhaust the memory. */
 const PIXEL_LIMIT = 8192
@@ -77,6 +76,7 @@ export async function exportDiagram(
   name?: string,
   insides?: ReadonlySet<string>,
 ): Promise<void> {
+  if (format === 'animated-svg') throw new Error('An animated SVG is saved by the scenario export, not here.')
   const filename = `${fileStem(name)}.${EXTENSIONS[format]}`
 
   if (format === 'mermaid') {
@@ -105,6 +105,8 @@ export async function exportSequence(
   names?: SequenceNames,
   scope?: SequenceScope,
 ): Promise<void> {
+  // Only the sequence sheet needs this renderer. Keep it out of ordinary export preloading.
+  const { mermaidSequenceOf, sequenceSvgOf } = await import('./sequence.ts')
   const filename = `${fileStem(name)}-sequence.${EXTENSIONS[format]}`
   if (format === 'mermaid') {
     downloadBlob(new Blob([mermaidSequenceOf(model, flow, names, scope)], { type: TYPES.mermaid }), filename)

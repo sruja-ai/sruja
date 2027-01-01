@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { GROUP_KINDS, GROUP_KIND_LABEL, absoluteOf, addGroup, blocksInside, descendants, dropNode, groupAt, groupKind, groupSelection, joinsLikeBlock, parentsFirst, rectOf, regionOf, regionLookup, storedOf } from './groups.ts'
+import { GROUP_KINDS, GROUP_KIND_LABEL, GROUP_NAME_REACH, absoluteOf, addGroup, blocksInside, descendants, dropNode, groupAt, groupKind, groupSelection, innerGroupUnderName, joinsLikeBlock, parentsFirst, rectOf, regionOf, regionLookup, storedOf } from './groups.ts'
 import { overlapsOf } from './overlaps.ts'
 import type { Model, ModelNode } from './types.ts'
 
@@ -99,6 +99,34 @@ describe('where a block sits', () => {
 
     expect(storedOf(m, 'nowhere')).toEqual({ x: 0, y: 0, w: 200, h: 64 })
     expect(storedOf({ ...m, layout: {} }, 'backup')).toEqual({ x: 0, y: 0, w: 480, h: 320 })
+  })
+})
+
+describe('a group whose name stands over a group inside it', () => {
+  it('is found where an inner group starts under the name, badge and all, and not where a block does or the inner group starts lower', () => {
+    // The lake and its zones from the GCP data lake: a raw zone 24 under the lake's top, where the name and its badge reach 28.
+    const lake: ModelNode = { ...node('lake', 'group', { kind: 'project' }), name: 'Data lake' }
+    const raw: ModelNode = { ...node('zone-raw', 'group', { kind: 'zone' }), parent: 'lake', name: 'Raw zone' }
+    const curated: ModelNode = { ...node('zone-curated', 'group', { kind: 'zone' }), parent: 'lake', name: 'Curated zone' }
+    const bucket: ModelNode = { ...node('cs-curated', 'database'), parent: 'zone-curated' }
+    const m = {
+      ...model([lake, raw, curated, bucket]),
+      layout: {
+        lake: { x: 710, y: 288, w: 360, h: 576 },
+        'zone-raw': { x: 30, y: 24, w: 300, h: 152 },
+        'zone-curated': { x: 30, y: 192, w: 300, h: 152 },
+        'cs-curated': { x: 30, y: 4, w: 240, h: 80 },
+      },
+    }
+
+    expect(innerGroupUnderName(m, 'lake')).toBe(true)
+    // A block 4 under the top is not a group: the name stands over it as over any block.
+    expect(innerGroupUnderName(m, 'zone-curated')).toBe(false)
+    // An inner group starting exactly where the name reaches is clear of it; one a unit higher is not.
+    const rawAt = (y: number) => ({ ...m, layout: { ...m.layout, 'zone-raw': { x: 30, y, w: 300, h: 152 } } })
+    expect(innerGroupUnderName(rawAt(GROUP_NAME_REACH - 1), 'lake')).toBe(true)
+    expect(innerGroupUnderName(rawAt(GROUP_NAME_REACH), 'lake')).toBe(false)
+    expect(innerGroupUnderName(m, 'svc1')).toBe(false)
   })
 })
 

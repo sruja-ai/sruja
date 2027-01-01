@@ -145,6 +145,7 @@
 
 .empty-state__text {
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: var(--text-l);
   line-height: var(--leading-body);
 }
@@ -1038,15 +1039,21 @@ select.text-input {
 
 .finding__top {
   display: flex;
+  /* The severity and what the question is about share a line where they fit. Where they do not, the second goes under the
+     first, whole, rather than being squeezed into the corner beside it: a card 287 wide left CONSIDER eight pixels from a
+     name broken over two right-aligned lines (#977). At least a step apart on a line, and close under it on the next. */
+  flex-wrap: wrap;
   min-height: calc(var(--control-s) - var(--space-4));
   /* By their tops, not their baselines: a target that wraps onto three lines has its baseline on its second, which left the
      severity beside the second line. */
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--space-8);
+  gap: var(--space-2) var(--space-12);
 }
 
 .finding__severity {
+  flex: none;
+  white-space: nowrap;
   font-size: var(--text-xs);
   font-weight: var(--weight-bold);
   letter-spacing: 0.02em;
@@ -1075,7 +1082,18 @@ select.text-input {
   overflow-wrap: anywhere;
 }
 
+/* What the question is about, with the chevron of a card that opens: as long as its words, so it stands at the end of the
+   severity's line where it fits, and begins at the left of the next where it does not. */
+.finding__subject {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
 .finding__target {
+  flex: 0 1 auto;
   min-width: 0;
   font-size: var(--text-s);
   font-weight: var(--weight-medium);
@@ -1083,7 +1101,6 @@ select.text-input {
   overflow-wrap: anywhere;
   white-space: normal;
   line-height: var(--leading-tight);
-  text-align: right;
 }
 
 /* Prefer a line break between the target and the pack when both fit separately. */
@@ -1886,4 +1903,42 @@ select.text-input {
   .review__toolbar {
     gap: var(--space-2) var(--space-8);
   }
+}
+
+.retry-review {
+  font-size: var(--text-s);
+  color: var(--ink-700);
+  overflow-wrap: anywhere;
+}
+
+.retry-review summary {
+  cursor: pointer;
+  padding-block: var(--space-4);
+  font-weight: var(--weight-semibold);
+}
+
+.retry-review .field,
+.retry-review li {
+  margin-block: var(--space-8);
+}
+
+.retry-review .button {
+  margin: 0 var(--space-4) var(--space-4) 0;
+}
+
+.retry-review ol {
+  padding-inline-start: var(--space-16);
+}
+
+.investigation-link {
+  text-align: left;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.investigation-link:hover {
+  text-decoration: underline;
 }

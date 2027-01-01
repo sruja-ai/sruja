@@ -12,6 +12,86 @@ Both modes use `/s/<name>`. [The request handler](src/service.ts) routes request
 [snapshot](src/routes/share.ts) or [team](src/routes/team.ts) handlers. The browser and service share
 [protocol constants](../src/io/shareProtocol.ts). Firestore also tracks upload rates.
 
+## Optional hosted architecture assistant
+
+The share service offers no paid models by default. Its runtime service account needs access to the provider secrets you enable. Keep keys in Secret Manager and bind them to the Cloud Run service. Never set them as browser build variables. Use dedicated API projects, choose text models supported by [Anthropic Messages](https://platform.claude.com/docs/en/api/messages/create) or [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create), and set spend controls with each provider.
+
+1. Configure the exact HTTPS editor origin in `APP_ORIGIN` and include it in `ALLOWED_ORIGINS`. Confirm the trusted client address, the Firestore TTL on `uploadCounts.expireAt`, and a secret `LIMIT_HASH_KEY`.
+2. For each enabled provider, bind `ASSISTANT_ANTHROPIC_KEY` or `ASSISTANT_OPENAI_KEY` and set the corresponding `ASSISTANT_ANTHROPIC_MODEL` or `ASSISTANT_OPENAI_MODEL` to its model ID. Requests cannot override the model or URL.
+3. For drawing alone set `ASSISTANT_POLICY=drawing-only`. For a custom policy use a JSON object like the one below. Omit `temporary` to disable general public questions and drafts. Omit `drawing` to disable the drawing chat. Omit `workspaces` to disable organization-funded requests. Unsupported providers, missing provider credentials or invalid budgets disable the assistant.
+4. Test `GET /assistant` from the editor using the intended account. It returns the permitted model IDs, mode and, when needed, the public Turnstile site key. Remove `ASSISTANT_POLICY` and retire old service revisions to stop new paid calls.
+
+```json
+{
+  "daily": 100,
+  "temporary": { "providers": ["openai"], "daily": 12, "perAddress": 3 },
+  "workspaces": {
+    "example.org": { "providers": ["anthropic"], "daily": 50, "perAddress": 10 }
+  }
+}
+```
+
+### Drawing chat
+
+The drawing chat docks beside the canvas in the editor. The `?draw=1` link opens that same panel. The chat uses the existing share service. The configured drawing model must support function calls via the Responses API. Only a single completed drawing tool call can produce a preview. The optional `drawing` policy enables only the public drawing route. It requires the OpenAI secret binding above and both Turnstile keys. Set `ASSISTANT_DRAWING_MODEL` on the server to select the drawing model independently of the general assistant. The drawing route stays disabled without this setting. Confirm provider access, terms and spend controls before enabling it.
+
+The server selects one drawing adapter at startup. Leave `ASSISTANT_DRAWING_AGENT` unset to use the existing `responses` adapter. Unknown names disable drawing. Clients cannot select an agent or endpoint.
+
+To add an agent, implement `DrawingAdapter` in `src/drawingAdapters.ts` and register a fixed name and HTTPS endpoint. Encode the supplied skill and tool, then decode only one completed tool call. Keep verification, quota reservations, network limits and MCP validation in the shared server path. Never fall back to another agent after a request.
+
+The `drawing-only` preset enables only diagram requests. It is equivalent to the following JSON. Preserve existing audiences and their overall limit if adding this to a shared deployment.
+
+```json
+{
+  "daily": 100,
+  "drawing": { "daily": 100, "perAddress": 20 }
+}
+```
+
+`GET /assistant/draw` checks availability without submitting any diagram data. Each `POST` needs explicit approval and a message of up to 2,000 characters. Guests need a fresh Turnstile proof for the editor host and the `drawing` action. Signed-in callers use a verified Firebase ID token instead. Invalid sessions never fall back to guest access. Revisions include the current draft’s title, proposal, questions, blocks and connections, up to 16,000 characters. The client excludes earlier turns, saved diagrams, review checks and repository inputs. Visitors must leave sensitive information out of their messages. The server rejects source metadata and model overrides. The editor validates each draft before preview and opens a separate system only by explicit action.
+
+The first response should cover the main flow from trigger to outcome. The editor accepts a connected graph of 2–16 blocks with typed or labeled relationships. If no applicable actionable check is returned, the server supplies one from an actual edge without a second inference. The author should verify the inferred choices and scope.
+
+The drawing model must support a single function call. The backend discovers the bundled [drawing skill](src/skills/sruja-drawing/SKILL.md) and a restricted `draw_diagram` tool over an in-process MCP interface. The model cannot choose an MCP endpoint, resource, or additional tool. The preview uses the hosted draft schema without URLs or source fields. The editor tool has no grant, storage, network access or access to saved diagrams. The signed-in MCP endpoint is separate.
+
+Only one validated tool call is accepted. The skill handles descriptions of products, software systems and technical workflows, plus edits to the current draft. The server requires the matching scope and an exact subject phrase from this turn before dispatch. It strips both fields before calling the preview tool. The server discards free-form responses and returns a fixed error for unsupported requests. A refusal after inference still uses one slot. Preliminary checks for common credentials and links are best effort. The skill guides relevance, while the tool boundary enforces allowed operations and data shape. Do not rely on semantic filtering to detect every sensitive or off-topic phrase.
+
+Optional internal testing is off unless `ASSISTANT_DRAWING_TEST_START` is a fixed UTC ISO timestamp ending in `Z` with seconds and optionally three fractional digits (for example, `2026-01-01T00:00:00Z`). For seven consecutive 24-hour windows starting then, a fresh verified Google Workspace sign-in with both a confirmed `sruja.ai` hosted domain and matching verified email gets up to 100 drawing requests per account and 200 across the team per window. This is additional spend. It does not consume the public pool or spill into it when exhausted. Do not reset the timestamp on redeploy. After expiry ordinary limits resume automatically. The per-account counter uses a keyed hash. Identity and verification proofs never go to the model.
+
+The drawing budget must be between 1 and 100 reservations per UTC day across all instances using the same Firestore database. The server caps drawings and revisions together at 20 per signed-in account or guest IPv4 address or IPv6 /64 each UTC day. Smaller configured limits are honored. Shared networks share an allowance. These anonymous limits cannot identify individual people. The global assistant limit also applies. A provider error or cancellation after reservation still spends a slot. The drawing counter survives hash-key rotation. Without this policy the sample remains available. Architecture Check has no AI endpoint.
+
+A general temporary assistant POST requires a fresh Turnstile proof for the editor host and the `assistant` action. This public option is available to anyone who passes that check. It requires both Turnstile keys. Workspace POSTs require a Firebase Google sign-in within seven days and an exact verified Workspace domain listed in the policy. A bearer request never falls back to the public budget. Use a separate deployment for organizations requiring isolated provider credentials.
+
+The top-level daily limit covers all provider calls. Each audience also has its own daily limit and a daily per-address limit shared across its providers. Use positive integers. Quotas reset at UTC midnight. Every request is subject to a separate 20-per-minute address limit. Daily reservations are atomic and remain spent on upstream failures or cancellation. A limiter failure blocks the call. Counts use the existing TTL collection with keyed hashes for addresses and audiences. Rotating the hash key resets the scoped counts, so plan rotation at the UTC day boundary. These are request quotas, not currency limits.
+
+The service sends the submitted question (up to 2,000 characters), context (up to 16,000 characters) and Sruja’s instructions to one provider. It cannot retrieve a diagram through this route. Answers have a 1,200-token limit and drafts a 3,200-token limit, with a 35-second upstream deadline. The service does not save prompts or answers. For OpenAI Responses (`/v1/responses`), the server sends `store: false` to disable 30-day application-state storage for standard foreground text requests, but OpenAI separately retains abuse-monitoring logs for up to 30 days by default (longer if required by law or needed to protect services or third parties from harm, plus documented feature-specific exceptions). Do not claim zero data retention. See [OpenAI's API data controls guide](https://developers.openai.com/api/docs/guides/your-data). Provider billing policies apply, even if the browser cancels. Only send material approved for that provider.
+
+#### Production drawing preflight and operator runbook
+
+Run the read-only metadata check before enabling drawing chat and after any deployment or configuration change. It reads no secret payloads, makes no changes, makes no paid calls and prints only status lines without raw config values, emails or credentials.
+
+```sh
+PROJECT_ID=your-project-id REGION=us-central1 ./server/infra/drawing-preflight.sh
+```
+
+Exit codes:
+
+- `0`: all automated metadata checks reported `PASS`. Manual checks listed as `MANUAL` (effective IAM, alert thresholds/delivery, OpenAI hard limit and retention tier, Turnstile widget) are still required.
+- `1`: one or more checks reported `FAIL` (blocking misconfiguration or inability to describe Cloud Run metadata).
+- `2`: zero `FAIL`, but one or more checks reported `WARN` (incomplete or unverified checks such as `valueFrom`/`secretKeyRef` config, active/scheduled extra test window, or missing/unnotified alert policies). **Do not treat exit code `2` as approval.**
+
+Test the preflight logic offline with `bash server/infra/drawing-preflight.test.sh`.
+
+| Area | Expected state | Remediation if `FAIL` or `WARN` | How to verify |
+| --- | --- | --- | --- |
+| Request quotas | 100% of Cloud Run `status.traffic` routes to the latest ready revision with no older tagged revision URLs; `ASSISTANT_POLICY` is `drawing-only` or JSON with `drawing.daily <= 100`, `drawing.perAddress <= 20`, no unintended audiences, `ASSISTANT_DRAWING_AGENT` unset or `responses`, `max-instances <= 5`. Values supplied via `valueFrom`/`secretKeyRef` are reported `WARN` (unverified, exit `2`) without reading payloads. Any configured provider key (`ASSISTANT_OPENAI_KEY`, `ASSISTANT_ANTHROPIC_KEY`) must be a Secret Manager reference even when drawing is disabled | Update only the intended Cloud Run env vars (`gcloud run services update`), shift/verify serving traffic, remove old revision tags, or remove `ASSISTANT_POLICY` and retire old revisions to stop paid calls | Re-run `drawing-preflight.sh`; confirm `traffic_revisions` is `PASS` and `GET /assistant/draw` returns expected mode/limit |
+| Extra test budget | `ASSISTANT_DRAWING_TEST_START` unset unless running a fixed 7-day Workspace test window (up to 100/account and 200/team extra per 24h) | Unset `ASSISTANT_DRAWING_TEST_START` after testing; never reset the timestamp on redeploy | Re-run `drawing-preflight.sh` and confirm `test_window` is unset or expired |
+| Secret permissions | Runtime and deployer accounts are distinct; direct unconditional secret-level binding grants the actual Cloud Run runtime SA `roles/secretmanager.secretAccessor` only (excessive roles such as `roles/secretmanager.admin`, `roles/owner` or `roles/editor` are rejected); no direct deployer or public binding exists | Remove unexpected or excessive direct bindings with `gcloud secrets remove-iam-policy-binding`; keep provider keys only in Secret Manager, never GitHub Actions or browser env | Re-run `drawing-preflight.sh` for direct unconditional bindings, **and** manually review effective IAM for inherited project/folder/org roles, conditional bindings and custom roles (never read secret payloads) |
+| Firestore TTL | `uploadCounts.expireAt` TTL is `ACTIVE` | Re-run the `uploadCounts` TTL command in `server/infra/setup.sh` and wait for `ACTIVE` | Re-run `drawing-preflight.sh` |
+| Monitoring and alerts | Enabled service-scoped alert policies **with configured notification channels** separately cover `errors` (5xx/`ERROR+`), `rate_limits` (429) and `drawing upstream` warnings for the target Cloud Run service. The script evaluates each condition individually (never joining across conditions) and accepts only flat conjunctive `conditionThreshold.filter` / `conditionMatchedLog.filter` expressions with positive exact `resource.labels.service_name="<service>"` equality and a positive signal; negated (`!=`, `NOT`, `-term`), `OR`, regex (`=~`, `!~`), grouped or MQL/PromQL/`conditionAbsent` queries are reported `WARN` (unverified) for manual review | Create enabled alert policies filtered to the target Cloud Run service with notification channels, including a log-based metric for `drawing upstream` without logging prompt bodies | Re-run `drawing-preflight.sh` (all three categories `PASS` only for supported simple filters), **and** manually verify actual alert coverage, thresholds, evaluation windows and notification delivery |
+| Provider spend controls (manual) | Dedicated OpenAI API project with **Enforce a hard limit** enabled (separate from soft spend/usage alerts), billing alerts configured, and API data-retention tier matching `public/privacy.html` | Configure both **Enforce a hard limit** and spend alerts in the OpenAI project dashboard before setting `ASSISTANT_POLICY` (alerts alone do not stop spend) | Operator verifies **Enforce a hard limit**, alerts and retention tier in the OpenAI console (not visible to `gcloud`) |
+| Turnstile widget (manual) | Widget restricted to the editor hostname; `TURNSTILE_HOSTNAME` set when serving one host | Update widget hostnames in Cloudflare Turnstile and align `TURNSTILE_HOSTNAME` | Operator verifies in the Turnstile dashboard |
+
 ## Configuring optional team features
 
 Set the following service environment variables to `true` only after the prerequisites below are met. The setup script accepts `true` or `false` and defaults each to `false` on every run. Pass the chosen values again on subsequent runs. The site build accepts the matching repository variables set to `1`. Leaving them unset keeps the controls hidden.
@@ -159,6 +239,37 @@ For Workspace links, the following access rules apply. Without a token, a read r
 different Workspace returns 403 `team` on a direct read. A colleague outside the named audience
 gets 403 `restricted`. Neither answer includes details about the link.
 
+#### Reads are counted
+
+Opening a team link, its head, its history, one version, the access answer (including the renewal answer of a stopped
+link), starting or stopping a watch, the watching list, the live status, and the `tasks`, `standing` and `assignments`
+projections each count as one read against 1500 reads per account per minute, under the key `read:<uid>` of the same
+limiter the writes use. The limit counts requests, not billable reads: a request is one count whatever it goes on to
+read, and the sign-in check and the link's own record are read before the count, so a request refused with 429 has
+already cost both. The count is taken after the caller is admitted and before any further document is read, so a
+refusal (401, 403 or 404) is never hidden behind a 429 and is never counted, and a refused watch never opens the
+transaction a publisher's own would contend with. A page asks its link's head at most once a minute; with live
+sessions on it also asks the live status every fifteen seconds, and the access answer beside it while no session runs,
+so nine reads a minute in all. A portfolio scan makes one request per listed link (three with tasks and reviews), and
+an access scan one per link owned (two with review assignments). Two full scans of a directory of 200 links with tasks
+and reviews are 1200 requests, and leave room for open pages and to open links in the same minute; an access scan with
+assignments is 400. Past the budget the answer is 429 `often`.
+
+The read count is kept in the memory of the service instance, not in Firestore, unlike every write count. A count in
+Firestore is a write transaction on one document per account and minute, so two of an account's requests that overlap
+(a scan and a page asking its link's head, access, live status and watching list) contend on that document, and the one
+that loses is refused with 429 as if it were over its budget, far below 1500; a scan then loses links. It also bills a
+write for every read the budget is there to make cheaper. In memory a count is a lookup: nothing contends, nothing is
+billed, and Firestore being down does not reach it. The count is of one instance alone. The service is capped at five
+instances, so an account is allowed at most five times 1500 reads a minute over all of them, which still bounds the
+cost. Nothing is kept past the minute counted in, and nothing but the key and its count is kept or logged.
+
+A route with a limit of its own is not counted twice. A dependants question and a directory search stop at twenty on
+`directory:<uid>`, the waiting reviews on `reviews:<uid>`, the notices on `notices:<uid>`, and each MCP and assistant
+request on a key per address. `GET /me/shares`, `GET /s/<name>/hooks`, `GET /s/<name>/listing`, `GET /s/<name>/slack`
+and `GET /s/<name>/teams` are not counted: they are asked for one link by its owner or a publisher, outside any scan,
+and cost at most one small document read beyond the link's own record. (#1002)
+
 | Request | Result |
 | --- | --- |
 | `PUT /s/<name>` | On creation, set `audience` to `named` to start with the owner alone. The default is `workspace`. For updates, send the current version in `If-Match`. A mismatch returns 409 `version`. An update sends as `audience` the one its publisher was shown. If the link is for other people by then, it returns 409 `audience` and publishes nothing. An update that sends none is refused the same way once a link has been opened up from named people to the Workspace. An update to a link that has stopped returns 404 `none` and does not make it again. |
@@ -184,6 +295,7 @@ gets 403 `restricted`. Neither answer includes details about the link.
 | `POST /me/notices/read` | Mark discussions as read. Returns `{"ok":true}` whether or not they were waiting. |
 | `GET /directory?q=&team=&cursor=` | Search the listed links of the caller’s Workspace by title, team or block name, 20 at a time. `team` keeps only the links of that team, and the answer names every team there is to choose from. |
 | `GET /s/<name>/dependants` | The listed systems whose published version points at this one. Answers only with `DEPENDANTS` on. See below. |
+| `GET /s/<name>/live` | For someone who may open the link: the live session running on it now, or that none is. Answers only with live sessions on. Counts against the read budget, like opening the link. |
 | `PUT /s/<name>/hooks` | Let the link owner configure publication notifications for Google Chat, Slack, Teams or Logic Apps. |
 | `GET /s/<name>/slack` | For people who may ask for a review: the Slack workspace the owner connected to this link, or that none is. Never its token. |
 | `POST /s/<name>/slack` | `{"action":"connect"}` (owner): the page of Slack's own where the workspace is picked. `{"action":"notify","linkMadeAt":"…","version":2,"reviewer":"ben@acme.example"}`: tell that one reviewer privately. See below. |
@@ -234,17 +346,22 @@ left out before Firestore deletes it. A link records the first 300 different sys
 An id can be used again. A system that points here counts only if it was published after this link was made. If the
 link was made again under its id, publish the systems that point at it again.
 
-The query has no limit, so ended links cannot hide live ones. It reads one document for each listed link that points at the system,
-including expired ones until the TTL policy deletes them. Firestore indexes the array by itself: there is no index or TTL
-policy to add. It would fail if someone exempted `shares.dependsOn` from indexing.
+The query asks only for live links: `dependsOn` contains the system and `expiresAt` is later than now. Firestore needs a
+composite index on `shares` with `dependsOn` array-contains and `expiresAt` ascending; `setup.sh` creates it, and
+`docs/sharing-deploy.md` names it. The query has no limit, so ended links cannot hide live ones. It would fail if
+someone exempted `shares.dependsOn` or `shares.expiresAt` from indexing. Expired links need no TTL cleanup before they
+are left out.
 
-A directory holds 200 live links, so a system has 199 live dependants at most. The answer then costs about 201 document
-reads: one for the system, 199 for the query and one for the rate limit. The first time a named reader sees a restricted link, tying the grant to their account takes one more read and one write for that link.
+A directory holds 200 live links, so a system has 199 live dependants at most. The query reads at most 200 live
+documents, and the answer then costs about 201 document reads: one for the system, 199 for the query and one for the
+rate limit. The first time a named reader sees a restricted link, tying the grant to their account takes one more read and one write for that link.
 
 #### Turning dependants on
 
 Off until the service environment has `DEPENDANTS=true`. Until then nothing is recorded, and the route returns the same 404 `unknown` as a path that does not
-exist. Turn it on in a later change, once this version, or a later one, serves all traffic. No setup or migration is needed.
+exist. Turn it on in a later change, once this version, or a later one, serves all traffic. Make sure `server/infra/setup.sh`
+has created the composite index on `shares` (`dependsOn` array-contains, `expiresAt` ascending) and that it is `READY`
+(`gcloud firestore indexes composite list --collection-group=shares`); no data migration is needed.
 A link listed before that is recorded at its next publish, or when it is unlisted and listed again. Until then it is missing from the answer.
 
 Turning it off, or rolling back to an earlier version, is safe. A publish then removes what was recorded, and an unlisted
@@ -311,7 +428,7 @@ offer is no longer open.
 
 ### Feedback on a version
 
-Readers with a verified address can write. Each POST counts against 20 changes per account per minute. Each full `GET` of the threads or of the reviews counts against 20 reads per account per minute, separately from the writes; the `?view=` projections the portfolio and access scans use are not counted.
+Readers with a verified address can write. Each POST counts against 20 changes per account per minute. Each full `GET` of the threads or of the reviews counts against 20 reads per account per minute, separately from the writes. The `?view=` projections the portfolio and access scans use (`tasks`, `standing`, `assignments`) count against the account's read budget instead, described under [Reads are counted](#reads-are-counted).
 The service checks read rights again in the transaction. It takes the author and time from the sign-in
 and server clock. Removing read rights cuts off access at once. Other readers still see earlier messages.
 
@@ -417,8 +534,9 @@ After that, do not roll back past the version that added feedback. Turn writing 
 Both keep the threads that exist.
 
 The setup script enables TTL on `versions.expiresAt`, `watchers.expiresAt`, `hooks.expiresAt`,
-`threads.expiresAt`, `reviews.expiresAt` and `waiting.expiresAt`. The script also creates the index on `watchers.uid` used to list watched links and
-the one on `reviews.waitingFor` used to list what waits for a reviewer. Neither feedback nor reviews need a migration. For an existing project, verify the TTL policies and indexes separately.
+`threads.expiresAt`, `reviews.expiresAt` and `waiting.expiresAt`. The script also creates the index on `watchers.uid` used to list watched links, the
+one on `reviews.waitingFor` used to list what waits for a reviewer, and the composite index on `shares` (`dependsOn`
+array-contains, `expiresAt` ascending) used by `GET /s/<name>/dependants`. Neither feedback nor reviews need a migration. For an existing project, verify the TTL policies and indexes separately.
 
 ### Notices of a discussion
 
@@ -880,6 +998,7 @@ walk stand a fake in for Slack.
 | What is put is not shaped as a sealed diagram: it does not start as one, or is too short to hold one. | 400, and keeps nothing. |
 | A browser on a page that was not named in `ALLOWED_ORIGINS` writes to it. | 403. |
 | More than 20 shares are made from one address in a minute. A stretch of the newer addresses counts as one, since one connection is given a whole stretch. | 429. |
+| More than 1500 team read requests are made from one account in a minute: opens, the head, history, versions, access, watching, the watching list and the scan projections. | 429. |
 | The proof of a person is missing or does not hold, where a check is set up. | 403. |
 | Only half of a check is set up. | 503, rather than keep with no check. |
 | No check is set up, and a page that is not on this machine is allowed to write to it. | 503, the same. Without a check it keeps only for this machine. |
@@ -908,6 +1027,7 @@ export ALLOWED_ORIGINS=http://localhost:5173
 export SHARE_DAYS=365
 export TURNSTILE_SITE_KEY=1x00000000000000000000AA
 export TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+export TURNSTILE_HOSTNAME=example.com        # optional: the test pair always reports example.com
 npm run dev                                 # http://localhost:8080
 ```
 

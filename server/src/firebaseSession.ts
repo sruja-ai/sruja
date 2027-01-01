@@ -16,7 +16,7 @@ function profileName(token: DecodedIdToken) {
 }
 
 /** Builds the dependencies `startSession` needs. `googleClientId` is the OAuth client of Firebase's Google provider. Without `githubSignIn`, a GitHub sign-in is nobody. With `githubClientId`, only tokens of that OAuth app count, and a GitHub sign-in can join a Google user. */
-export function sessionDeps(googleClientId: string, githubSignIn = false, githubClientId = ''): SessionDeps {
+export function sessionDeps(googleClientId: string, githubSignIn = false, githubClientId = ''): SessionDeps & { verifyTeamsRecipientAddress(uid: string, email: string): Promise<boolean> } {
   // Checking an ID token needs only the client id. No client secret is used or stored here.
   const client = new OAuth2Client(googleClientId)
   if (getApps().length === 0) initializeApp()
@@ -41,6 +41,16 @@ export function sessionDeps(googleClientId: string, githubSignIn = false, github
   }
 
   return {
+    async verifyTeamsRecipientAddress(uid, email) {
+      const user = await auth.getUser(uid)
+      const { googleEmail, hd, hdSub, personalGoogleSub } = user.customClaims ?? {}
+      // The same address a sign-in is known by: the one confirmed for the Google account linked now. A session from before
+      // addresses were kept has only the one Firebase holds.
+      const google = user.providerData.filter((one) => one.providerId === 'google.com')
+      if (user.disabled || google.length !== 1 || google[0]!.uid !== (hd ? hdSub : personalGoogleSub)) return false
+      const known = typeof googleEmail === 'string' ? googleEmail : user.emailVerified ? user.email : undefined
+      return !!known && known.trim().toLowerCase() === email
+    },
     ...(githubSignIn ? { verifyGithub: (accessToken: string) => readGithubAccount(accessToken, githubClientId) } : {}),
     ...(githubSignIn && githubClientId !== ''
       ? {
@@ -79,6 +89,11 @@ export function sessionDeps(googleClientId: string, githubSignIn = false, github
             : undefined
         const hd = rawHd && rawHdSub && rawHdSub === googleSub ? rawHd : undefined
         const personalGoogle = rawPersonal && rawPersonalSub !== undefined && rawPersonalSub === googleSub
+        // Firebase keeps the first verified address when another Google account is linked, so the address in the token
+        // counts only while the account confirmed by `POST /me/session` is the one linked now.
+        const isConfirmed = googleSub !== undefined && (rawHd !== undefined ? rawHdSub : rawPersonalSub) === googleSub
+        const recorded = typeof decoded.googleEmail === 'string' ? decoded.googleEmail : undefined
+        const email = recorded === undefined ? decoded.email : recorded || undefined
         const needsSession = (rawHd !== undefined && rawHdSub === undefined) || (rawPersonal && rawPersonalSub === undefined)
         return {
           uid: decoded.uid, ...profileName(decoded),
@@ -88,8 +103,8 @@ export function sessionDeps(googleClientId: string, githubSignIn = false, github
           authTime: decoded.auth_time,
           tokenExp: decoded.exp,
           signInProvider: decoded.firebase?.sign_in_provider,
-          email: decoded.email,
-          emailVerified: decoded.email_verified === true,
+          email: isConfirmed ? email : undefined,
+          emailVerified: isConfirmed && email !== undefined && (recorded !== undefined || decoded.email_verified === true),
         }
       } catch {
         return null
@@ -101,7 +116,7 @@ export function sessionDeps(googleClientId: string, githubSignIn = false, github
         const ticket = await client.verifyIdToken({ idToken: googleIdToken, audience: googleClientId })
         const payload = ticket.getPayload()
         if (!payload?.sub) return null
-        return { sub: payload.sub, hd: payload.hd }
+        return { sub: payload.sub, hd: payload.hd, ...(payload.email && payload.email_verified ? { email: payload.email } : {}) }
       } catch {
         return null
       }
@@ -110,6 +125,8 @@ export function sessionDeps(googleClientId: string, githubSignIn = false, github
       try {
         const user = await auth.getUser(uid)
         return {
+          email: user.email,
+          emailVerified: user.emailVerified,
           providerData: (user.providerData ?? []).map((one) => ({ providerId: one.providerId, uid: one.uid })),
           customClaims: user.customClaims ?? {},
         }

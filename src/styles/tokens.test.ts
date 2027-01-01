@@ -160,6 +160,17 @@ describe('the themes', () => {
   })
 })
 
+describe('where each theme applies', () => {
+  it('gives the light tokens to an element that carries the light theme by name, so a probe under a dark editor reads light', () => {
+    // The head of the block that sets the canvas: the usual root, and an element marked light.
+    const head = /([^{}]+)\{[^{}]*--canvas:/.exec(sheet('tokens.css'))?.[1] ?? ''
+    expect(head).toContain(':root')
+    expect(head).toContain("[data-theme='light']")
+    // The dark theme replaces itself by name alone, as it always has.
+    expect(sheet('tokens.css')).toMatch(/\[data-theme='dark'\]\s*\{[^{}]*--canvas:/s)
+  })
+})
+
 describe('the two lightest greys', () => {
   it('leave an icon drawn in the darker one visible on every surface', () => {
     for (const [name, theme] of Object.entries(themes)) {

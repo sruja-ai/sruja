@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
+import { bindingFor, paymentsDrawing, withBindings } from '../testing/decisionBindingsFixture.ts'
 import { addConnection, removeElements, updateBlock } from '../model/ops.ts'
 import type { Model } from '../model/types.ts'
 import { changeSummaryOf } from './changeSummary.ts'
@@ -169,5 +170,12 @@ describe('where the comparison ran (whole-PR review)', () => {
 
     expect(changeSummaryOf(base(), after, [core], { forCommand: true })).toContain('Compared where the command ran')
     expect(changeSummaryOf(base(), after, [core])).toContain('Compared in this browser')
+  })
+
+  it('counts a decision bound to the drawing as a change, not as nothing', () => {
+    const drawing = paymentsDrawing()
+    const said = changeSummaryOf(drawing, withBindings(drawing, [bindingFor()]), [core])
+    expect(said).not.toContain('No architectural changes')
+    expect(said).toContain('decision d1 is now checked against the drawing')
   })
 })

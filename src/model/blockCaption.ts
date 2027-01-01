@@ -15,7 +15,7 @@ export type BlockCaption = { text: string; lines: string[] }
 export function blockCaption(packs: readonly PackManifest[], node: ModelNode, size: { w: number; h: number }, shape: BlockShape = 'card'): BlockCaption {
   const { name } = blockLines(node.name, '', size.w, shape)
   const most = linesUnderName(name, size.h, shape, node.locked)
-  const type = typeLabel(packs, node.type)
+  const type = node.type === 'unclassified' ? '' : typeLabel(packs, node.type)
   const candidates = [
     firstSentence(node.notes ?? ''),
     blockSummary(packs, node.type, node.props, node.evidence, 'stated'),

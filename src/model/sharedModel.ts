@@ -18,7 +18,7 @@ function sharedEvidence(evidence: EvidenceRecord | undefined): EvidenceRecord | 
     const isSource = (key === '' || key === 'type') && isPartialSource(entry.tool)
     // A confirmed guess goes as a person's own choice, so the copy does not ask about it again or say who confirmed it.
     if (isSource) kept[key] = { origin: isConfirmed(entry) ? 'human' : entry.origin, tool: entry.tool }
-    else if (needsConfirmation(entry)) kept[key] = { origin: entry.origin }
+    else if (needsConfirmation(entry)) kept[key] = { origin: entry.origin, ...(entry.certainty && { certainty: entry.certainty }) }
   }
   return Object.keys(kept).length === 0 ? undefined : kept
 }

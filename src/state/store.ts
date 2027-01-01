@@ -10,15 +10,12 @@ import type { TidyDirection } from '../model/tidy.ts'
 import type { PaletteEntry } from '../packs/types.ts'
 import { alignBlocks, distributeBlocks, orderBlocks, setLocked } from '../model/arrange.ts'
 import type { Align, Order, Spread } from '../model/arrange.ts'
-import { absoluteOf, canJoin, descendants, groupSelection, storedOf } from '../model/groups.ts'
+import { absoluteOf, canJoin, descendants, groupSelection, isGroup, storedOf } from '../model/groups.ts'
 import { NOTE_TYPE, isNote } from '../model/notes.ts'
 import * as layers from '../model/layers.ts'
 import { ungroup } from '../model/ops.ts'
 import { separateOverlaps } from '../model/overlaps.ts'
 import { resizeBlock, updateBlocks, updateConnections } from '../model/ops.ts'
-import { defaultsOfNode } from '../packs/properties.ts'
-import { isServiceSetting, isUnknownSetting } from '../model/serviceSettings.ts'
-import { confirmEvidence as confirmValue } from '../model/evidence.ts'
 import type { BlockPatch, EdgePatch, Point } from '../model/ops.ts'
 import type { Finding } from '../rules/types.ts'
 import { shownReview } from '../rules/shown.ts'
@@ -79,13 +76,16 @@ export type DiagramState = BlocksSlice &
      * Adds a block and returns its id, so the canvas can select it. With `connectFrom`, a connection from that block comes in the
      * same step. A new note opens for writing at once.
      */
-    addBlock: (type: string, at: Point, connectFrom?: string) => string
-    addConnection: (from: string, to: string) => void
+    addBlock: (type: string, at: Point, connectFrom?: string, name?: string, connectLayout?: import('../model/types.ts').EdgeLayout) => string
+    /** Appends a connection and returns its id, so the canvas can light the new line up; nothing is appended when the two are already joined. */
+    addConnection: (from: string, to: string, initialLayout?: import('../model/types.ts').EdgeLayout) => string | undefined
     changeBlockType: (id: string, type: string) => void
     updateBlock: (id: string, patch: BlockPatch) => void
     updateConnection: (id: string, props: Props, removeProps?: readonly string[]) => void
     /** Changes which blocks a connection joins, how it is drawn, or its properties. */
     updateEdge: (id: string, patch: EdgePatch) => void
+    /** Sets or clears manual routing (anchors and/or waypoints) for one connection. */
+    setEdgeLayout: (id: string, entry: import('../model/types.ts').EdgeLayout | null) => void
     /** Sets a property on every block and connection named, in one undo step. */
     setProperties: (nodeIds: readonly string[], edgeIds: readonly string[], props: Props, removeProps?: readonly string[]) => void
     /** Removes what is named. What was inside a removed group is kept: it moves up one level. */
@@ -95,8 +95,6 @@ export type DiagramState = BlocksSlice &
     /** Puts a question aside or brings it back. A question asked of several blocks can be put aside whole. */
     setDismissed: (key: string | readonly string[], dismissed: boolean) => void
     setDismissalNote: (key: string, note: string) => void
-    /** Confirms one recorded value (by property key, or '' for the block or connection itself) as the person's own check. The origin stays as it was. One undo step. */
-    confirmEvidence: (targetId: string, key: string) => void
     /** The level the diagram is drawn at, from C4 (spec 12). None of them: it is taken away. */
     setLevel: (level: DiagramLevel | undefined) => void
     addComment: (target: string, author: string, text: string, at?: string) => void
@@ -114,6 +112,8 @@ export type DiagramState = BlocksSlice &
     group: (ids: readonly string[]) => void
     /** Takes the groups named away and leaves their contents where they are, one level up. The selection is left as it is. */
     ungroup: (ids: readonly string[]) => void
+    /** Applies a synchronous undoable model transform. */
+    edit: (fn: (model: Model) => Model) => void
     /** Moves apart the blocks and groups that sit on top of each other. One undo step, and no change at all when none can move. */
     separate: () => void
     /** Switches a pack on or off. A pack is part of the diagram, so this is a change like any other: saved with it, and undoable. */
@@ -121,7 +121,7 @@ export type DiagramState = BlocksSlice &
     /** Swaps in another diagram, for example one that was uploaded. The old one stays undoable. */
     replace: (model: Model) => Promise<void>
     /** Only the snapshot reviewed can be changed, even if the diagram changed during validation. */
-    commitDraft: (base: Model, next: Model) => boolean
+    commitDraft: (base: Model, next: Model, persist?: () => void) => boolean
     /** Ensures packs listed by `model` are loaded before replacing the open diagram. */
     prepare: (model: Model) => Promise<void>
     /** Replaces the open diagram synchronously once its packs are ready. */
@@ -165,14 +165,12 @@ export type DiagramCore = {
 
 /** A fresh diagram with only the core pack active. A registry can be given, so tests can supply their own packs. */
 export function createInitialState(registry: Registry = packRegistry): DiagramState {
-  // Which packs a diagram runs with follows from the list it carries, so it is worked out afresh every time a model is set.
-  /** What the store holds once a drawing has been put on the canvas — its packs, its findings, nothing pending, and the canvas no longer waiting for one: from here an empty canvas is an emptied drawing, not a page still bringing one in. */
-  const broughtOn = (model: Model, kept: History) => ({
-    ...shown(model),
-    history: kept,
-    gesture: null,
-    putOnScreen: true,
-  })
+  // A layout belongs to one visit. Even identical blocks in a reopened drawing start a new visit.
+  let tidyRequest = 0
+  const openReady = (model: Model, kept: History = emptyHistory()) => {
+    tidyRequest++
+    useDiagram.setState({ ...shown(model), history: kept, gesture: null, putOnScreen: true })
+  }
 
   const shown = (model: Model) => shownReview(model, registry)
 
@@ -223,25 +221,27 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     ...createReviewSlice(core),
     ...createResourceMatchesSlice(core),
 
-    addBlock: (type, at, connectFrom) => {
+    addBlock: (type, at, connectFrom, name, connectLayout) => {
       const state = useDiagram.getState()
       const id = nextId(state.model, idPrefix(state.packs, type))
       change((model, packs) => {
-        const added = ops.addBlock(model, type, at, packs)
-        return banded(connectFrom ? ops.addConnection(added, connectFrom, id, packs) : added, id)
+        const added = ops.addBlock(model, type, at, packs, name?.trim() || undefined)
+        return banded(connectFrom ? ops.addConnection(added, connectFrom, id, packs, connectLayout) : added, id)
       })
       // A note arrives with nothing in it: it opens for writing, with the caret already in it.
       if (type === NOTE_TYPE) useUi.getState().setRenaming(id)
       return id
     },
-    addConnection: (from, to) => {
+    addConnection: (from, to, initialLayout) => {
       const state = useDiagram.getState()
       // Nothing that cannot be joined is joined, such as a note, and nothing is said: there is no such connection to make.
       if (!canJoin(state.model, from, to)) return
-      const next = ops.addConnection(state.model, from, to, state.packs)
+      // The id of what is appended is said, so the canvas can light the new line up for a moment.
+      const before = new Set(state.model.edges.map((edge) => edge.id))
+      const next = ops.addConnection(state.model, from, to, state.packs, initialLayout)
       if (next !== state.model) {
         commit(next)
-        return
+        return next.edges.find((edge) => !before.has(edge.id))?.id
       }
       // The two blocks are already joined just so. Say it, and show the connection that is there.
       const existing = state.model.edges.find((edge) => edge.from === from && edge.to === to)
@@ -254,41 +254,42 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     updateBlock: (id, patch) => change((model) => ops.updateBlock(model, id, patch)),
     updateConnection: (id, props, removeProps) => change((model) => ops.updateConnection(model, id, props, removeProps)),
     updateEdge: (id, patch) => change((model) => ops.updateEdge(model, id, patch)),
+    setEdgeLayout: (id, entry) => change((model) => ops.setEdgeLayout(model, id, entry)),
     setProperties: (nodeIds, edgeIds, props, removeProps) =>
       change((model) => updateConnections(updateBlocks(model, nodeIds, { props, removeProps }), edgeIds, props, removeProps)),
     removeElements: (nodeIds, edgeIds) => change((model) => ops.removeElements(model, nodeIds, edgeIds)),
     removeWithContents: (nodeIds, edgeIds) => change((model) => ops.removeElements(model, [...nodeIds, ...nodeIds.flatMap((id) => descendants(model, id))], edgeIds)),
     setDismissed: (key, dismissed) => change((model) => ops.setDismissed(model, key, dismissed)),
     setDismissalNote: (key, note) => change((model) => ops.setDismissalNote(model, key, note)),
-    confirmEvidence: (targetId, key) => {
-      // Said as the comments and the review say it: the app holds no account, and a name it wrote itself
-      // ('You') would read as someone else's when the file is opened elsewhere.
-      const by = useUi.getState().author.trim() || 'Someone'
-      change((model, packs) => {
-        const node = model.nodes.find((candidate) => candidate.id === targetId)
-        const fallback = node && (isServiceSetting(packs, node.type, key) || isUnknownSetting(packs, node, key)) ? defaultsOfNode(packs, node.type)[key] : undefined
-        return confirmValue(model, targetId, key, by, new Date().toISOString(), fallback)
-      })
-    },
     setLevel: (level) => change((model) => ops.setLevel(model, level)),
     addComment: (target, author, text, at) => change((model) => ops.addComment(model, target, author, text, at)),
     tidy: async (direction, only) => {
-      // The places are laid over the drawing as it is by the time the library answers, so nothing
-      // edited while it runs is lost. One that could not be made is said, and the drawing is left alone.
+      const request = ++tidyRequest
       const before = useDiagram.getState().model
       let tidied: Model
       try {
         tidied = await tidyDiagram(before, direction, only === undefined ? {} : { only })
       } catch {
-        useUi.getState().toast('error', 'The drawing could not be laid out. Nothing moved.')
+        if (request === tidyRequest) useUi.getState().toast('error', 'The drawing could not be laid out. Nothing moved.')
         return
       }
+      if (request !== tidyRequest) return
       const now = useDiagram.getState().model
-      // A block taken away while the library ran leaves no position behind: only what is still in
-      // the drawing is laid in from the places it worked out.
-      const still = new Set(now.nodes.map((node) => node.id))
-      const places = Object.fromEntries(Object.entries(tidied.layout).filter(([id]) => still.has(id)))
-      commit({ ...now, layout: { ...now.layout, ...places } })
+      // A frame and its contents share one layout. Mixing revisions can shrink a group past a moved child.
+      if (now !== before) {
+        const grouped = (model: Model) => model.nodes.filter(node => node.parent || isGroup(node))
+        const old = grouped(before)
+        const current = grouped(now)
+        if (old.length !== current.length || current.some(({ id, parent, locked }, i) =>
+          old[i]!.id !== id || old[i]!.parent !== parent || old[i]!.locked !== locked || before.layout[id] !== now.layout[id],
+        )) return
+      }
+      const layout = { ...now.layout }
+      // Layout entries are immutable. A move or resize replaces the entry, while a rename keeps it.
+      for (const { id, locked } of now.nodes) {
+        if (!locked && now.layout[id] === before.layout[id] && Object.hasOwn(tidied.layout, id)) layout[id] = tidied.layout[id]!
+      }
+      commit({ ...now, layout })
     },
     defineBlockType: (entry, shape) => {
       const { model, warnings } = ops.defineBlockType(useDiagram.getState().model, entry, shape)
@@ -322,31 +323,31 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
       commit(next)
       return { ok: true }
     },
-    commitDraft: (base, next) => {
+    commitDraft: (base, next, persist) => {
       if (useDiagram.getState().model !== base || useUi.getState().viewOnly || useUi.getState().staleTab) return false
       const issue = draftStructureProblem(base, next)
       if (issue) {
         useUi.getState().toast('error', issue)
         return false
       }
+      // A restore must reach the library after all guards, before it changes the canvas or Undo.
+      persist?.()
       commit(next)
       return true
     },
     replace: async (model) => {
       await listed(model)
+      tidyRequest++
       commit(model)
     },
     prepare: (model) => listed(model),
-    openReady: (model, kept) => {
-      useDiagram.setState(broughtOn(model, kept ?? emptyHistory()))
-    },
+    openReady,
     open: async (model, kept) => {
       await listed(model)
-      // The restore's way in, and every other putting of a drawing on a canvas that was waiting for
-      // one: the same initialization `openReady` does, for an empty canvas here means the same thing.
-      useDiagram.setState(broughtOn(model, kept ?? emptyHistory()))
+      openReady(model, kept)
     },
     assume: (model) => {
+      tidyRequest++
       useDiagram.setState({ ...shown(model), gesture: null })
     },
 
@@ -364,6 +365,7 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
       if (created) useUi.getState().select({ nodes: [created.id] })
     },
     ungroup: (ids) => change((model) => ungroup(model, ids)),
+    edit: (fn) => change(fn),
     separate: () => change((model) => separateOverlaps(model)),
     settleBlocks: (heights) => {
       let next = useDiagram.getState().model

@@ -2,6 +2,7 @@ import { Position } from '@xyflow/react'
 import { attachToOutline } from '../model/blockOutline.ts'
 import type { Rect } from '../model/groups.ts'
 import type { Point } from '../model/ops.ts'
+import { manualAnchor } from './manualRouting.ts'
 import { anchorOn, clamp, CORNER, LINK_GAP, pieces, sideways, spot, STUB, touching } from './routeGeometry.ts'
 import type { Anchor, Box, Shape } from './routeGeometry.ts'
 import type { Link, Route } from './routing.ts'
@@ -73,14 +74,14 @@ export function port(shape: Box, other: Box): Anchor {
   return anchorOn(shape, side, other)
 }
 
-export type Attached = AttachedLine & { link: Link }
+export type Attached = AttachedLine & { link: Link; pinFrom?: boolean; pinTo?: boolean }
 
 /**
  * The ends of the connections that are drawn, each at the anchor it attaches at, with the room
  * their edges need given: connections that would run along one stretch draw from their own
  * places, so the anchors are where the lines are drawn from and the only places a badge can
  * hang. A connection whose block is missing, has no size, or runs into itself is left out; the
- * caller draws such a one as it can.
+ * caller draws such a one as it can. Manual anchors stay pinned where the user placed them.
  */
 export function attach(shapes: readonly Shape[], links: readonly Link[]): Attached[] {
   const byId = new Map(shapes.map((shape) => [shape.id, shape] as const))
@@ -90,7 +91,9 @@ export function attach(shapes: readonly Shape[], links: readonly Link[]): Attach
     const to = byId.get(link.to)
     // A block that is not there, or that has no size yet, has nothing for a connection to attach to.
     if (!from || !to || from.w <= 0 || from.h <= 0 || to.w <= 0 || to.h <= 0 || from === to) continue
-    live.push({ link, from, to, a: port(from, to), b: port(to, from) })
+    const a = link.manual?.from ? manualAnchor(from, link.manual.from) : port(from, to)
+    const b = link.manual?.to ? manualAnchor(to, link.manual.to) : port(to, from)
+    live.push({ link, from, to, a, b, pinFrom: Boolean(link.manual?.from), pinTo: Boolean(link.manual?.to) })
   }
   giveRoom(live)
   return live
@@ -98,30 +101,36 @@ export function attach(shapes: readonly Shape[], links: readonly Link[]): Attach
 
 /**
  * Gives the connections that leave or arrive at the same edge of a block a point each, by moving
- * the points apart where they are closer than a link's width.
+ * automatic points apart where they are closer than a link's width. Manually pinned anchors keep
+ * their exact positions.
  */
 export function giveRoom(live: readonly Attached[]): void {
-  const edges = new Map<string, { shape: Shape; anchors: Anchor[] }>()
-  for (const { from, to, a, b } of live) {
-    for (const [shape, anchor] of [
-      [from, a],
-      [to, b],
+  const edges = new Map<string, { shape: Shape; anchors: { anchor: Anchor; pinned: boolean }[] }>()
+  for (const { from, to, a, b, pinFrom, pinTo } of live) {
+    for (const [shape, anchor, pinned] of [
+      [from, a, Boolean(pinFrom)],
+      [to, b, Boolean(pinTo)],
     ] as const) {
       const key = `${shape.id}:${anchor.side}`
       const edge = edges.get(key) ?? { shape, anchors: [] }
-      edge.anchors.push(anchor)
+      edge.anchors.push({ anchor, pinned })
       edges.set(key, edge)
     }
   }
 
   for (const { shape, anchors } of edges.values()) {
     if (anchors.length < 2) continue
-    const across = sideways(anchors[0]!.side)
+    const auto = anchors.filter((item) => !item.pinned)
+    if (auto.length === 0) continue
+    const across = sideways(anchors[0]!.anchor.side)
     const start = (across ? shape.y : shape.x) + CORNER
-    const places = spreadOut(anchors.map((anchor) => (across ? anchor.y : anchor.x)), start, start + (across ? shape.h : shape.w) - 2 * CORNER)
-    anchors.forEach((anchor, index) => {
-      if (across) anchor.y = places[index]!
-      else anchor.x = places[index]!
+    const end = start + (across ? shape.h : shape.w) - 2 * CORNER
+    const places = spreadOut(anchors.map((item) => (across ? item.anchor.y : item.anchor.x)), start, end)
+    anchors.forEach((item, index) => {
+      // Never shift an anchor that the user explicitly pinned.
+      if (item.pinned) return
+      if (across) item.anchor.y = places[index]!
+      else item.anchor.x = places[index]!
     })
   }
 }
@@ -243,13 +252,24 @@ export function shortOf(from: Point, to: Point, by: number): Point {
   return { x: from.x + ((to.x - from.x) / length) * by, y: from.y + ((to.y - from.y) / length) * by }
 }
 
-/** A line that bends gradually from the way it leaves one block into the way it arrives at the other. */
-export function curve(a: Anchor, b: Anchor): string {
+/** Returns the cubic Bézier control points used by `curve(a, b)`. */
+export function curveControls(a: Anchor, b: Anchor): [Point, Point, Point, Point] {
   const across = sideways(a.side)
   const reach = Math.abs(across ? b.x - a.x : b.y - a.y) || Math.abs(across ? b.y - a.y : b.x - a.x)
   const out = outward(a.side)
   const back = outward(b.side)
-  return `M${n(a.x)} ${n(a.y)}C${n(a.x + (out.x * reach) / 2)} ${n(a.y + (out.y * reach) / 2)} ${n(b.x + (back.x * reach) / 2)} ${n(b.y + (back.y * reach) / 2)} ${n(b.x)} ${n(b.y)}`
+  return [
+    { x: a.x, y: a.y },
+    { x: a.x + (out.x * reach) / 2, y: a.y + (out.y * reach) / 2 },
+    { x: b.x + (back.x * reach) / 2, y: b.y + (back.y * reach) / 2 },
+    { x: b.x, y: b.y },
+  ]
+}
+
+/** A line that bends gradually from the way it leaves one block into the way it arrives at the other. */
+export function curve(a: Anchor, b: Anchor): string {
+  const [p0, p1, p2, p3] = curveControls(a, b)
+  return `M${n(p0.x)} ${n(p0.y)}C${n(p1.x)} ${n(p1.y)} ${n(p2.x)} ${n(p2.y)} ${n(p3.x)} ${n(p3.y)}`
 }
 
 /** The way out of a block through each of its sides. */
@@ -277,9 +297,11 @@ export function longestFirst(route: Route): [Point, Point][] {
  * arrives at. Where a block, another line or words already placed cover that place, the box steps
  * along the line, and then stands beside it. When `steppable`, and no place along the line is
  * clear, it steps just over or under a block it would stand on; where nothing is clear, the
- * middle of the line is as good as anywhere.
+ * middle of the line is as good as anywhere. The rects in `badges` — a block's count standing
+ * over its corner — are not stood under even in that last resort, where any place keeps the
+ * words clear of them.
  */
-export function placeBox(size: Size, route: Route, blocks: readonly Rect[], placed: readonly Rect[], lines: readonly Rect[], steppable: boolean): { box: Rect; clear: boolean } {
+export function placeBox(size: Size, route: Route, blocks: readonly Rect[], placed: readonly Rect[], lines: readonly Rect[], steppable: boolean, badges: readonly Rect[] = []): { box: Rect; clear: boolean } {
   const { w, h } = size
   const candidates = longestFirst(route).flatMap(([from, to]) => {
     const middle = onStretch(from, to, 1 / 2, w, h)
@@ -289,20 +311,32 @@ export function placeBox(size: Size, route: Route, blocks: readonly Rect[], plac
   const found = candidates.find(clear)
   if (found) return { box: found, clear: true }
   const middle = candidates[0]!
-  if (!steppable) return { box: middle, clear: false }
-  // Only a box that sits well inside a block — further in on both axes than the half of the
-  // padding a word may go under a block where it still fits its stretch — steps aside.
-  const deep = (block: Rect) =>
-    Math.min(middle.x + middle.w, block.x + block.w) - Math.max(middle.x, block.x) > WORDS.padding / 2 &&
-    Math.min(middle.y + middle.h, block.y + block.h) - Math.max(middle.y, block.y) > WORDS.padding / 2
-  const covered = blocks.filter(deep)
+  // A box sits well inside a block — further in on both axes than the half of the padding a word
+  // may go under a block where it still fits its stretch — where the words would not read.
+  const deepIn = (box: Rect, block: Rect) =>
+    Math.min(box.x + box.w, block.x + block.w) - Math.max(box.x, block.x) > WORDS.padding / 2 &&
+    Math.min(box.y + box.h, block.y + block.h) - Math.max(box.y, block.y) > WORDS.padding / 2
+  // Where nothing is clear, the words still keep off a badge where any place does, and out of the
+  // blocks themselves: the count must not stand over them, and no place buries them past reading.
+  // Where none of that is left either, they stand just over the badge that was in the way, kept as
+  // far from it as words are from a block; a small overlap with a block's edge is as far as they read.
+  const avoidsObstacles = (box: Rect) =>
+    !touching(box, badges, WORDS.fromBlock) && !touching(box, placed, WORDS.fromBlock) && !touching(box, lines, 3) && !blocks.some((block) => deepIn(box, block))
+  const unhidden = touching(middle, badges, WORDS.fromBlock)
+    ? candidates.find(avoidsObstacles) ?? badges
+        .filter((badge) => touching(middle, [badge], WORDS.fromBlock))
+        .map((badge) => ({ ...middle, y: badge.y - WORDS.fromBlock - h }))
+        .find(avoidsObstacles)
+    : undefined
+  if (!steppable) return { box: unhidden ?? middle, clear: false }
+  const covered = blocks.filter((block) => deepIn(middle, block))
   const step = BADGE.size / 2 + WORDS.fromBlock
   const stepped = covered.flatMap((block) => [
     { ...middle, y: block.y - step - h },
     { ...middle, y: block.y + block.h + step },
   ])
   const steppedClear = stepped.find(clear)
-  return { box: steppedClear ?? middle, clear: steppedClear !== undefined }
+  return { box: steppedClear ?? unhidden ?? middle, clear: steppedClear !== undefined }
 }
 
 /** A box of words with its middle at a given point of a straight piece of a line, kept clear of both ends of the piece: the arrow counts for more than a corner. */

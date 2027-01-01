@@ -3,10 +3,11 @@ import { Handle, Position, useConnection } from '@xyflow/react'
 import type { NodeProps } from '@xyflow/react'
 import { useMemo } from 'react'
 import { GROUP_SIZE } from '../../model/defaults.ts'
-import { blocksInside, GROUP_KIND_LABEL, GROUP_NAME_SIZE, groupKind, joinsLikeBlock } from '../../model/groups.ts'
+import { blocksInside, GROUP_KIND_LABEL, GROUP_NAME_SIZE, groupKind, innerGroupUnderName, joinsLikeBlock } from '../../model/groups.ts'
 import { wrapText } from '../../model/text.ts'
 import { openFromMarker } from '../../state/playback.ts'
 import { useDiagram } from '../../state/store.ts'
+import { useEditingLocked } from '../../state/editingLock.ts'
 import { useUi } from '../../state/ui.ts'
 import type { GroupFlowNode } from '../toFlow.ts'
 import { ConnectDot } from './ConnectDot.tsx'
@@ -30,7 +31,7 @@ export function GroupNode({ id, selected }: NodeProps<GroupFlowNode>) {
   const width = useDiagram((state) => state.model.layout[id]?.w ?? GROUP_SIZE.w)
   // Renaming is asked for from anywhere: a double-click here, or Enter with the group selected.
   const renaming = useUi((state) => state.renaming === id)
-  const viewOnly = useUi((state) => state.viewOnly)
+  const locked = useEditingLocked()
   // Whether the group opens another diagram, as a block can (the marker below says so).
   const openId = useDiagrams((state) => state.id)
   const hasInside = useHasInside(openId, id)
@@ -39,11 +40,13 @@ export function GroupNode({ id, selected }: NodeProps<GroupFlowNode>) {
   const doublePress = () => {
     if (renaming) return
     if (hasInside) openFromMarker(id)
-    else if (!viewOnly) useUi.getState().setRenaming(id)
+    else if (!locked) useUi.getState().setRenaming(id)
   }
   // The group a block being dragged will land in.
   const over = useUi((state) => state.groupOver === id)
   const connection = useConnection()
+  // A group inside this one starting under its name: the name is lifted so its badge does not touch that group's top edge.
+  const titleTight = useDiagram((state) => innerGroupUnderName(state.model, id))
 
   // The name takes at most two lines, in the room left of the count, of the badge that says what the group is, and of the mark of another diagram.
   const room = node?.opens === undefined ? 124 : 144
@@ -59,11 +62,12 @@ export function GroupNode({ id, selected }: NodeProps<GroupFlowNode>) {
     <div
       onDoubleClick={doublePress}
       className={['group', `group--${kind}`, selected && 'is-selected', over && 'is-over', node.locked && 'is-locked'].filter(Boolean).join(' ')}
+      data-title-tight={titleTight ? 'true' : undefined}
       title={over ? 'Let go to put the block inside this group.' : undefined}
     >
       {/* The whole group accepts a link. It sits underneath everything else. */}
       {joined && <Handle type="target" position={Position.Left} className={underPointer ? 'block__target connectingto' : 'block__target'} isConnectableStart={false} />}
-      <ResizeGesture id={id} visible={selected && !node.locked && !viewOnly} minWidth={180} minHeight={72} />
+      <ResizeGesture id={id} visible={selected && !node.locked && !locked} minWidth={180} minHeight={72} />
 
       <div className="group__title">
         {renaming ? (

@@ -5,7 +5,8 @@ import { delimiter, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { buildPlugins, bundledPackages, readEnginesNode } from './build-plugins.mjs'
+import { bundledPackages } from './bundle-cli.mjs'
+import { buildPlugins, readEnginesNode } from './build-plugins.mjs'
 import pkg from '../package.json' with { type: 'json' }
 
 const run = promisify(execFile)
@@ -80,15 +81,23 @@ describe('the plugin build', () => {
     expect(codex.version).toBe(version)
     expect(codex.skills).toBe('./skills/')
 
-    // Only Claude Code is told how to start the server: a Codex plugin server is never told its project.
+    const gemini = await json(join(built, 'gemini/sruja/gemini-extension.json'))
+    expect(gemini.name).toBe('sruja')
+    expect(gemini.version).toBe(version)
+    expect(gemini.mcpServers.sruja).toEqual({
+      command: 'node',
+      args: ['${extensionPath}${/}skills${/}sruja${/}scripts${/}sruja.mjs', 'mcp', '--project', '${workspacePath}'],
+    })
+
+    // Only Claude Code and Gemini CLI are told how to start the server: a Codex plugin server is never told its project.
     const mcp = await readFile(join(built, 'claude/sruja/.mcp.json'), 'utf8')
     expect(mcp).toContain('${CLAUDE_PLUGIN_ROOT}/skills/sruja/scripts/sruja.mjs')
     expect(mcp).toContain('${CLAUDE_PROJECT_DIR}')
     await expect(readFile(join(built, 'codex/sruja/.mcp.json'), 'utf8')).rejects.toThrow('ENOENT')
   })
 
-  it('carries the skill and its templates into both plugins', async () => {
-    for (const host of ['claude', 'codex']) {
+  it('carries the skill and its templates into all plugins', async () => {
+    for (const host of ['claude', 'codex', 'gemini']) {
       const skill = join(built, host, 'sruja/skills/sruja')
       await expect(readFile(join(skill, 'SKILL.md'), 'utf8')).resolves.not.toBe('')
       await expect(readFile(join(skill, 'templates/context.md'), 'utf8')).resolves.not.toBe('')
@@ -96,7 +105,7 @@ describe('the plugin build', () => {
   })
 
   it('ships only the named skill files, so a stray file in the source folder stays out', async () => {
-    for (const plugin of ['claude/sruja', 'codex/sruja']) {
+    for (const plugin of ['claude/sruja', 'codex/sruja', 'gemini/sruja']) {
       const files = await readdir(join(built, plugin, 'skills'), { recursive: true, withFileTypes: true })
       expect(files.filter((entry) => entry.isFile()).map((entry) => entry.name).toSorted()).toEqual(['SKILL.md', 'context.md', 'sruja.mjs'])
     }
@@ -141,6 +150,37 @@ describe('the plugin build', () => {
     const template = mcp.mcpServers.sruja
     const [command, ...args] = [template.command, ...template.args].map((arg) =>
       arg.replaceAll('${CLAUDE_PLUGIN_ROOT}', plugin).replaceAll('${CLAUDE_PROJECT_DIR}', project))
+    expect(command).toBe('node')
+    expect(args).toEqual([join(plugin, 'skills/sruja/scripts/sruja.mjs'), 'mcp', '--project', project])
+
+    const ask = (messages) =>
+      new Promise((resolve, reject) => {
+        const child = execFile(command, args, { cwd: elsewhere }, (error, stdout, stderr) =>
+          error ? reject(new Error(`${error.message}\n${stderr}`)) : resolve(stdout))
+        child.stdin.end(messages.map((message) => JSON.stringify(message)).join('\n') + '\n')
+      })
+    const answers = (await ask([
+      { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} },
+      { jsonrpc: '2.0', id: 2, method: 'tools/list' },
+    ]))
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+    expect(answers[0].result.protocolVersion).toBe('2025-06-18')
+    expect(answers[1].result.tools.map((tool) => tool.name)).toContain('review_open')
+    await expect(readdir(join(elsewhere, 'node_modules'))).rejects.toThrow('ENOENT')
+  })
+
+  it("starts Gemini CLI's server with the exact command of its gemini-extension.json, and it answers", async () => {
+    const plugin = join(elsewhere, 'gemini/sruja')
+    await mkdir(join(elsewhere, 'gemini'), { recursive: true })
+    await cp(join(built, 'gemini/sruja'), plugin, { recursive: true })
+    // Gemini CLI replaces these variables before it runs the command, so the test does the same.
+    const manifest = await json(join(plugin, 'gemini-extension.json'))
+    const template = manifest.mcpServers.sruja
+    const sep = process.platform === 'win32' ? '\\' : '/'
+    const [command, ...args] = [template.command, ...template.args].map((arg) =>
+      arg.replaceAll('${extensionPath}', plugin).replaceAll('${workspacePath}', project).replaceAll('${/}', sep))
     expect(command).toBe('node')
     expect(args).toEqual([join(plugin, 'skills/sruja/scripts/sruja.mjs'), 'mcp', '--project', project])
 

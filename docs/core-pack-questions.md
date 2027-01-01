@@ -1,6 +1,6 @@
 # What the core pack asks
 
-Forty-seven questions, from thirty-eight rules, and nine of them are new on 14 December. Three of the questions are off by default and stand together behind the Production readiness switch in Packs (roadmap #165), with thirty-eight rules in all. Seven of the rules are each asked at two strengths, and one at three. Each is
+Forty-eight questions, from thirty-nine rules, and nine of them are new on 14 December. Three of the questions are off by default and stand together behind the Production readiness switch in Packs (roadmap #165), with thirty-nine rules in all. Seven of the rules are each asked at two strengths, and one at three. Each is
 asked only where its condition holds, and each stops when the design says otherwise.
 A cache, a queue or a job that nothing is joined to is asked nothing.
 
@@ -36,13 +36,14 @@ A cache, a queue or a job that nothing is joined to is asked nothing.
 | High | What checks what this connection reads and writes here? | A line from a client app or a person straight to a database: one that writes, that does not say what it does, or that starts at a person. Also one to a cache that the line writes to. |
 | Consider | What checks what this connection reads and writes here? | The same, to a store of files, where a direct upload or download may be what is meant; and from a client app that only reads a database, where a dashboard or a report may be what is meant. |
 | Info | What checks what this connection reads and writes here? | The same, from a client app that only reads a database that can be made again, where the question is only about who may read. |
+| High | Who may reach straight into this database? | A connection that reads or writes a database a bound decision guards, from any service but the one it permits (an invariant the drawing proves). Also one into that database whose direction or kind the check cannot read, which stays unverified until the connection says what it does. The decision is bound in the Decisions section; a drawing without a binding is asked nothing. |
 | High | What happens when these calls go round in a circle? | A group of blocks that call each other, each waiting for the next to answer. Asked once for each, of the first call in it. |
 | Consider | What happens if this call takes longer than its caller waits? | A call from a service or a job whose timeout, times its retries plus one, is more than the longest timeout any caller gives that block. Not asked where either time is empty or 0. |
 | Info | What happens if this call takes longer than its caller waits? | The same, where the call outlasts only the least patient of several callers: nothing in the drawing says whose requests reach it. |
 | Consider | What happens when retries stack on retries? | A line that retries where, along a path of calls that wait, the tries of each line multiplied together come to more than four. Asked even with a circuit breaker set and the line safe to repeat. |
 | High | What happens when the peak arrives and it has one instance? | A block that says how many requests a second it takes, and runs one copy. Asked gently where autoscaling is on, since what it holds itself to is then the question. |
 | Consider | What happens if every call behind this takes as long as it promises? | A connection with a latency target, where a path of calls behind it, each waiting for the next, already promises more in sum than it does. Only calls that wait are followed, and only the targets that are given are added. Asked once, naming the path that is longest. |
-| Consider | Has a person checked this value? | A block or connection with a property that was inferred or generated and not confirmed. Confirming it keeps its origin and ends the question; changing the value drops the confirmation. |
+| Consider | Has a person checked this value? | A block or connection with a property that was inferred or generated and not confirmed. Confirming it keeps its origin and ends the question; changing the value drops the confirmation, and so does moving either end of a confirmed connection. |
 | High | How does it meet its availability target with one copy? | A block that says how much of the year it is up, and keeps data in one replica or runs in one instance. |
 | Consider | Who is allowed to call this? | A block that a person or a client app reaches directly, where nothing says who it lets in. |
 | High | How do people outside the system reach this block? Only this system may call it. | A block that says only the system may call it, reached directly by a person or a client app. |

@@ -1,6 +1,7 @@
 import { EDIT_HEADER, PROOF_HEADER, SHARE_MAX_BYTES, SHARE_WORD, onThisMachine, shapedAsSeal } from '../../../src/io/shareProtocol.ts'
 import { DAY, KEPT_FROM_SHOWING, corsOf, counted, daysIn, proves, readToLimit, reply, signedIn, type Allowed } from '../http.ts'
 import { digest, same } from '../words.ts'
+import { signInServesTeams } from './reader.ts'
 import { admitOwner, ownerWriteRefusal } from './team.ts'
 import type { ShareRecord } from '../records.ts'
 import type { Env } from '../service.ts'
@@ -52,7 +53,10 @@ export async function answerSealed(request: Request, env: Env, name: string, rec
   if (kept && !mine && !(fingerprint && same(kept.customMetadata.edit ?? '', fingerprint))) return reply(403, allowed, { error: 'word' })
 
   if (request.method === 'DELETE') {
-    if (isTeam && record) {
+    // A live team link and an id nothing was kept under answer the same to a caller who has not shown who they are:
+    // 401 on a sign-in that is too old, and 404 with an edit word alone.
+    if (!kept && signed && !signInServesTeams(signed, now())) return reply(401, allowed, { error: 'word' })
+    if (isTeam && record && signed) {
       const access = await admitOwner(request, env, record, gone, now(), allowed)
       if (access instanceof Response) return access
       // Stopping takes the version history with the link.
@@ -65,10 +69,6 @@ export async function answerSealed(request: Request, env: Env, name: string, rec
     return reply(204, allowed)
   }
   if (request.method !== 'PUT') return reply(404, allowed, { error: 'unknown' })
-  // A team link lives in Firestore, not in the bucket. An anonymous put must not replace it. An owned anonymous
-  // link may also have a `mode: 'link'` record for My links; that one is still sealed and replaceable by the word.
-  if (isTeam) return reply(403, allowed, { error: 'word' })
-
   const from = env.clientAddress(request)
   // One account and one address are both counted on a put, so a signed-in user cannot walk around the per-address limit.
   const countedAs = signed ? [`uid:${signed.uid}`, counted(from)] : [counted(from)]
@@ -86,7 +86,7 @@ export async function answerSealed(request: Request, env: Env, name: string, rec
       if (site !== secret) return reply(503, allowed, { error: 'setup' })
       // With no check a script can keep what it likes. That is no matter on this machine, where the service is tried, and nowhere else.
       if (!forThisMachine(env)) return reply(503, allowed, { error: 'setup' })
-    } else if (!(await proves(request.headers.get(PROOF_HEADER), from, secret))) {
+    } else if (!(await proves(request.headers.get(PROOF_HEADER), from, secret, env.TURNSTILE_HOSTNAME))) {
       return reply(403, allowed, { error: 'proof' })
     }
   }
@@ -96,6 +96,10 @@ export async function answerSealed(request: Request, env: Env, name: string, rec
   // So the service is a store of sealed diagrams, and of nothing else.
   const bytes = payload.bytes
   if (!shapedAsSeal(bytes)) return reply(400, allowed, { error: 'shape' })
+  // A team link lives in Firestore, not in the bucket, and a sealed put must not replace it. An owned anonymous link may
+  // also have a `mode: 'link'` record for My links; that one is still sealed and replaceable by the word. Refused only
+  // here, after every check a put to an unused id goes through, so an incomplete put cannot tell which ids are in use.
+  if (isTeam) return reply(403, allowed, { error: 'word' })
 
   const madeAt = now()
   const expiresAt = new Date(madeAt + daysIn(env) * DAY).toISOString()

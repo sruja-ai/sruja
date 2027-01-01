@@ -2,6 +2,18 @@
  * What the app and the share service agree on. Both read this file, so neither can drift from the other unnoticed.
  */
 
+export const SRUJA_CHATGPT_CALLBACK = 'https://chatgpt.com/connector/oauth/JZr30P1cyix_'
+
+// Registration and browser consent must agree on the exact destination before adding a code.
+// The stable OpenAI callback requires issuer identification on the authorization response.
+export function isMcpCallback(uri: string): boolean {
+  if (uri === 'https://claude.ai/api/mcp/auth_callback' || uri === 'https://chatgpt.com/connector_platform_oauth_redirect') return true
+  // Exact redirect assigned to the Sruja plugin by OpenAI. Other connector IDs are separate clients.
+  if (uri === SRUJA_CHATGPT_CALLBACK) return true
+  const loopback = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):[1-9]\d{0,4}\/(?:oauth\/)?callback(?:\/[\w-]{1,128})?$/
+  return loopback.test(uri) && URL.canParse(uri) && new URL(uri).href === uri
+}
+
 /** Per-link limits shared by the access editor and service. */
 export const READER_LIMIT = 100
 /** The most live team links one personal Google account can make. Expired and stopped links do not count. */
@@ -23,9 +35,6 @@ export const VERSION_HEADER = 'If-Match'
 
 /** The name of a share: sixteen characters, written with the sixty-four a link gives no meaning to. */
 export const SHARE_ID = /^[A-Za-z0-9_-]{16}$/
-
-/** The word the service uses when a team link is asked for by someone who cannot (wrong domain, stale sign-in, personal account). */
-export const ERR_TEAM = 'team'
 
 /** The word that changes a share: thirty-two bytes, written the same way. */
 export const SHARE_WORD = /^[A-Za-z0-9_-]{43}$/

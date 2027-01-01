@@ -10,12 +10,12 @@ import { jsxDEV } from 'react/jsx-dev-runtime'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { panelTest, type Control } from '../testing/panelTest.ts'
-import { useDirectorySearch } from '../state/directorySearch.ts'
 import { useUi } from '../state/ui.ts'
 import { Library } from './Library.tsx'
 
 vi.mock('react/jsx-dev-runtime', { spy: true })
-// The count has its own hooks, which join the rendered tree asynchronously.
+// Keep lazy siblings from shifting the hook slots of My links when they resolve.
+vi.mock('./WorkspaceDirectory.tsx', () => ({ WorkspaceDirectory: () => null }))
 vi.mock('./NeedsAttention.tsx', () => ({ NeedsAttentionCount: () => null }))
 // The same for the reviews that wait for this person, which a build with VITE_VERSION_REVIEW=1 adds to the Library:
 // hookSlots.ts keeps hooks by call order, so the hooks of a part that arrives after the first draw move those after it.
@@ -76,8 +76,6 @@ afterEach(() => {
 })
 
 it('copies a team link without local routing and opens settings for an anyone link', async () => {
-  // The drawn hooks keep their order only while the same parts are on show, so the directory is there from the start.
-  useDirectorySearch.getState().keepFor({ uid: 'owner', email: null, hd: 'example.com' })
   firebaseAuthIs({
     ...originalAuth, available: true,
     current: () => ({ uid: 'owner', email: null, hd: 'example.com' }),

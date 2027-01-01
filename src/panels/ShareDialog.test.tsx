@@ -132,6 +132,8 @@ it('shows the first link when a reopened form submits after that creation finish
   useUi.setState({ sharing: true })
   draw()
   await see('My team')
+  // The make of a link waits for the service's answer; here it stands only a moment, and the submit goes after it.
+  await vi.waitFor(() => expect(draw()).not.toContain('Getting ready to make a link'))
   select('share-mode-team')
   click('Make the link')
   await sent.promise
@@ -141,6 +143,7 @@ it('shows the first link when a reopened form submits after that creation finish
     useUi.setState({ sharing: true })
     draw()
     await see('My team')
+    await vi.waitFor(() => expect(draw()).not.toContain('Getting ready to make a link'))
     select('share-mode-team')
     select(undefined, 'named')
     await see('Only you can open it at first')

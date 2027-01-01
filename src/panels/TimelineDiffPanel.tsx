@@ -1,7 +1,10 @@
-import { DecisionChanges } from './DecisionChanges.tsx'
 import { ExternalLink } from 'lucide-react'
+import { useT } from '../i18n/useT.ts'
+import type { MessageKey } from '../i18n/catalog.ts'
 import { formatTimelineDate, parseTimelineDate, sourceLabelOf } from '../io/timeline.ts'
 import type { TimelineChangeKind, TimelineDiffResult, TimelineRevision } from '../io/timeline.ts'
+import type { RevisionDisplay } from './timelineDisplay.ts'
+import { DecisionChanges } from './DecisionChanges.tsx'
 
 const KIND_LABELS: Readonly<Record<TimelineChangeKind, string>> = {
   added: 'Added',
@@ -16,6 +19,9 @@ export function TimelineDiffPanel({
   confirmedEmpty,
   fromRevision,
   toRevision,
+  fromDisplay,
+  toDisplay,
+  singleVersionKey,
   sameRevision,
   scopeMismatch,
   loadError,
@@ -26,29 +32,36 @@ export function TimelineDiffPanel({
   confirmedEmpty: boolean
   fromRevision: TimelineRevision | null
   toRevision: TimelineRevision | null
+  fromDisplay?: RevisionDisplay
+  toDisplay?: RevisionDisplay
+  singleVersionKey?: MessageKey
   sameRevision: boolean
   scopeMismatch: boolean
   loadError: string | null
   comparison: TimelineDiffResult | null
   onSelectTarget: (targetId: string) => void
 }) {
+  const t = useT()
   return (
     <section className="timeline__compare" aria-label="Changes between revisions">
       <h3 className="timeline__heading">Changes</h3>
-      {!hasHistory && confirmedEmpty && (
+      {!hasHistory && singleVersionKey && (
+        <p className="timeline__note">{t(singleVersionKey)}</p>
+      )}
+      {!hasHistory && !singleVersionKey && confirmedEmpty && (
         <p className="timeline__note">
-          Choose two revisions once a review baseline or published team version exists to see added, removed, renamed, and changed blocks and connections.
+          Select From and To on two versions to see changes to blocks and connections.
         </p>
       )}
-      {!hasHistory && !confirmedEmpty && (
+      {!hasHistory && !singleVersionKey && !confirmedEmpty && (
         <p className="timeline__note">
-          Revision comparison is unavailable until a readable baseline or published team version is loaded.
+          Choose two available versions to compare them.
         </p>
       )}
       {hasHistory && fromRevision && toRevision && (
         <p className="timeline__pair">
-          Comparing <strong>{fromRevision.label}</strong> ({sourceLabelOf(fromRevision.source)}) →{' '}
-          <strong>{toRevision.label}</strong> ({sourceLabelOf(toRevision.source)})
+          Comparing <strong>{fromDisplay?.accessibleName ?? fromRevision.label}</strong> ({sourceLabelOf(fromRevision.source)}) →{' '}
+          <strong>{toDisplay?.accessibleName ?? toRevision.label}</strong> ({sourceLabelOf(toRevision.source)})
         </p>
       )}
       {scopeMismatch && (

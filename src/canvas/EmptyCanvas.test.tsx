@@ -5,13 +5,13 @@ import type { StoredDiagram } from '../io/storage.ts'
 import { installCatalog } from '../i18n/catalog.ts'
 import { esMessages } from '../i18n/messages.es.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
-import { BUNDLED_SAMPLES } from '../state/examples.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useLocale } from '../i18n/localeStore.ts'
 import { useUi } from '../state/ui.ts'
+import { useWalkthrough } from '../state/walkthrough.ts'
 import { model, node } from '../testing/fixtures.ts'
 
-// The empty canvas offers to open an example and to drop in a piece, which need a view to move. Nothing here has one.
+// Dropping in a piece needs a view to move. Nothing here has one.
 vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import('@xyflow/react')>()), useReactFlow: () => ({}) }))
 
 // It is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
@@ -51,38 +51,82 @@ describe('the empty canvas', () => {
   beforeEach(async () => {
     useDiagram.setState(createInitialState(), true)
     await useDiagram.getState().open(model([]))
-    useUi.setState({ paletteOpen: true })
+    useUi.setState({ paletteOpen: true, tips: false })
+    useWalkthrough.setState({ sampleRefused: false, at: null })
     useDiagramStorage(storage)
     useDiagrams.setState(createDiagramsState(), true)
     keepSystem()
   })
 
-  it('offers four first actions and keeps the rest behind a closed disclosure', () => {
-    const [start, more] = draw().split('<details class="canvas-empty__more">')
-    expect(start?.match(/<button /g)).toHaveLength(4)
-    expect(start).toContain('Try a review')
-    expect(start).toContain('Describe your system')
-    expect(start).toContain('Add a block')
-    expect(start).toContain('Import existing system')
+  it('puts drawing, import, the deployment check and an example route first, and groups the rest behind More ways to start', () => {
+    useUi.setState({ tips: true })
+    const [top, more] = draw().split('<details class="canvas-empty__more">')
+    // The top level is the three routes the first screen is for — drawing, the check, an example — beside the import door.
+    expect(top!.match(/<button /g)).toHaveLength(3) // Add a block, Import existing system, Open an example; the check is a link
+    const order = ['Add a block', 'Import existing system', 'Check a deployment', 'Open an example']
+    const positions = order.map(name => top!.indexOf(name))
+    expect(positions.every(position => position >= 0)).toBe(true)
+    expect(positions).toEqual([...positions].sort((a, b) => a - b))
+    expect(top!.match(/button--primary/g)).toHaveLength(1)
+    expect(top).toContain('id="empty-add-block"')
+    expect(top).toContain('id="empty-import"')
+    // The words-to-diagram start and drawing chat wait in the group, so one screen does not offer five equal choices.
+    for (const words of ['Describe your system', 'Drawing chat']) {
+      expect(top).not.toContain(words)
+      expect(more).toContain(words)
+    }
     expect(more).toContain('<summary>More ways to start</summary>')
-    expect(more).not.toContain('Describe your system')
-    expect(more).not.toContain('Show diagrams')
+    expect(top).not.toContain('Not now')
+    expect(top).not.toContain('Show diagrams')
   })
 
-  it('says the first screen in Spanish when the language is, and keeps the samples as written', () => {
+  it('checks a deployment in the same tab, says what it checks, and keeps coding-agent setup off the first screen', () => {
+    const html = draw()!
+    const anchor = html.match(/<a class="button" href="\?check=1"[^>]*>[^<]*<\/a>/)
+    expect(anchor).toBeTruthy()
+    expect(anchor![0]).not.toContain('target=')
+    expect(anchor![0]).toContain('Check a deployment')
+    expect(html).toContain('Compose or Kubernetes')
+    expect(html).not.toMatch(/Codex|Claude Code|coding agent|MCP/i)
+  })
+
+  it('opens the Library for an example without putting the walkthrough away', () => {
+    vi.mocked(jsxDEV).mockClear()
+    useUi.setState({ tips: true })
+    draw()
+    const opener = vi.mocked(jsxDEV).mock.calls.flatMap(([type, props]) => (type === 'button' ? [props as { id?: string; children?: unknown; onClick: () => void }] : [])).find((props) => props.children === 'Open an example')
+
+    expect(opener).toBeTruthy()
+    opener?.onClick()
+    expect(useUi.getState().library).toBe(true)
+    // Browsing examples is not starting a diagram of one's own, so the walkthrough's offer stands.
+    expect(useUi.getState().tips).toBe(true)
+  })
+
+  it('keeps the sample catalog and walkthrough off the canvas on first and return visits', () => {
+    for (const tips of [true, false]) {
+      useUi.setState({ tips })
+      const html = draw()!
+      expect(html).not.toMatch(/walkthrough|sample diagrams/i)
+      expect(html).not.toMatch(/Orders on AWS|GCP data lake/)
+    }
+  })
+
+  it('says the first screen in Spanish when the language is, with the rest behind Más formas de empezar', () => {
     installCatalog('es', esMessages)
     useLocale.setState({ locale: 'es' })
     const [start, more] = draw().split('<details class="canvas-empty__more">')
 
     expect(start).toContain('Empieza un diagrama de sistema')
-    expect(start).toContain('Explora preguntas de diseño en un ejemplo')
-    for (const words of ['Probar una revisión', 'Describir tu sistema', 'Añadir un bloque', 'Importar un sistema existente']) {
+    expect(start).toContain('Empieza con el nombre de un bloque')
+    for (const words of ['Añadir un bloque', 'Importar un sistema existente', 'Comprobar un despliegue', 'Abrir un ejemplo']) {
       expect(start).toContain(words)
     }
+    expect(start).not.toContain('Describir tu sistema')
+    expect(more).toContain('Describir tu sistema')
     expect(more).toContain('<summary>Más formas de empezar</summary>')
-    expect(more).toContain('<h3>Diagramas de ejemplo</h3>')
-    // The samples are the packs' own content, not chrome: their names stay as written.
-    expect(more).toContain('Orders on AWS')
+    expect(more).not.toContain(esMessages['walkthrough.take'])
+    expect(more).not.toContain(esMessages['library.examples'])
   })
 
   // A developer with a system of their own should not have to know that a file opens from the Library, or a flowchart
@@ -104,32 +148,6 @@ describe('the empty canvas', () => {
     const html = draw()
     expect(html).not.toContain('Type anywhere')
     expect(html).toContain('Show diagrams')
-  })
-
-  // The row of samples is there from the first paint, waiting for the packs: if it arrived only when
-  // the packs had loaded, it would push the buttons above it while a click was on its way to one.
-  it('offers the sample diagrams from the first paint, waiting for the packs', () => {
-    const html = draw()
-
-    expect(html).toContain('Sample diagrams')
-    expect(html).toContain('href="https://sruja.ai/examples/"')
-    expect(html).toContain('Orders on AWS')
-    expect(html).toContain('Orders on Azure')
-    expect(html).toContain('Booking service, inside')
-    expect(html).toContain('GCP data lake')
-    // Nothing can be opened before the packs are in, so the buttons wait, taken up.
-    expect(html).toMatch(/<button[^>]*disabled[^>]*>Orders on AWS<\/button>/)
-    expect(html).toMatch(/<button[^>]*disabled[^>]*>GCP data lake<\/button>/)
-  })
-
-  it('describes each sample in words tied to its button', () => {
-    const html = draw()
-
-    for (const sample of BUNDLED_SAMPLES) {
-      const describedBy = html.match(new RegExp(`<button[^>]*aria-describedby="([^"]+)"[^>]*>${sample.name}</button>`))?.[1]
-      expect(describedBy, sample.name).toBeDefined()
-      expect(html).toMatch(new RegExp(`<p[^>]*id="${describedBy}"[^>]*>[^<]+</p>`))
-    }
   })
 
   describe('New system', () => {
