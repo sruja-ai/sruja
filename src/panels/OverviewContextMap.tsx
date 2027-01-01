@@ -119,6 +119,11 @@ export function OverviewContextMap({ context, systemName, onOpen }: { context: S
   // the pointer is on it, so a hover never takes what an explicit choice put there.
   const [selected, choose] = useState<Ask | null>(null)
   const [previewed, preview] = useState<Ask | null>(null)
+  // A touch browser can synthesize mouseenter over the old tap point as the sheet scrolls.
+  // Leave the chosen connection in place unless a pointer can actually hover.
+  const hover = (ask: Ask) => {
+    if (typeof matchMedia !== 'function' || matchMedia('(any-hover: hover)').matches) preview(ask)
+  }
   const [openBundle, setOpenBundle] = useState<string | null>(null)
   const shown = previewed ?? selected
   // Stable while the drawing stands, so the listeners below need not be reattached for it.
@@ -213,7 +218,7 @@ export function OverviewContextMap({ context, systemName, onOpen }: { context: S
               aria-label={describeBundle(bundleById.get(edge.id)!)}
               aria-pressed={activeEdge === edge.id}
               onFocus={() => chooseJoin(edge.id)}
-              onMouseEnter={() => preview({ kind: 'join', id: edge.id })}
+              onMouseEnter={() => hover({ kind: 'join', id: edge.id })}
               onMouseLeave={() => preview(null)}
               onClick={() => chooseJoin(edge.id)}
               onKeyDown={(event) => {
@@ -244,7 +249,7 @@ export function OverviewContextMap({ context, systemName, onOpen }: { context: S
                 transform={`translate(${node.x} ${node.y})`}
                 className={participant?.id === node.id ? 'overview-map__group is-active' : 'overview-map__group'}
                 onFocus={() => chooseParticipant(node.id)}
-                onMouseEnter={() => preview({ kind: 'participant', id: node.id })}
+                onMouseEnter={() => hover({ kind: 'participant', id: node.id })}
                 onMouseLeave={() => preview(null)}
                 tabIndex={0}
                 role="button"
