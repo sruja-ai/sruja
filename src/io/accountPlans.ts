@@ -6,6 +6,9 @@ import { decodePlan, encodePlan, type PlanBundle } from './planBundle.ts'
 export type PlanInfo = { id: string; version: string; name: string; at: number }
 export type AccountPlan = { info: PlanInfo; bundle: PlanBundle }
 
+export class StaleAccountPlan extends Error {}
+export class MissingAccountPlan extends Error {}
+
 const invalid = 'This account plan could not be read. Your local plans are unchanged.'
 const switched = 'The signed-in account changed. Reopen the comparison.'
 const conflict = 'Another device changed this plan. Copy your edits, then reopen the account plan.'
@@ -37,10 +40,13 @@ async function request(uid: string, id = '', method = 'GET', data?: object): Pro
   if (typeof reply === 'string') throw new Error('No reply. Check your connection and reopen account plans before retrying.')
   const value: unknown = await reply.json().catch(() => null)
   check()
-  if (reply.status === 409) throw new Error(isRecord(value) && value.error === 'full'
-    ? 'Account plan limit reached. Remove a plan before adding another.' : conflict)
+  if (reply.status === 409) {
+    if (isRecord(value) && value.error === 'full') throw new Error('Account plan limit reached. Remove a plan before adding another.')
+    throw new StaleAccountPlan(conflict)
+  }
+  if (reply.status === 429) throw new Error('Sync paused. Wait a minute before trying again.')
   if (reply.status === 401 || reply.status === 403) throw new Error('Sign in again to access account plans.')
-  if (reply.status === 404) throw new Error('This plan is unavailable. Reopen account plans.')
+  if (reply.status === 404) throw new MissingAccountPlan('This plan is unavailable. Reopen account plans.')
   if (!reply.ok) throw new Error('Could not sync. Check your account plans before retrying.')
   return value
 }

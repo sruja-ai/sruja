@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { loadSaved, pageStorage } from '../io/storage.ts'
 import { AccountPlans } from './AccountPlans.tsx'
 import { savedPairs, type PlanPair } from '../io/targetHistory.ts'
@@ -51,6 +51,8 @@ function modelOf(id: string): Model | null {
 }
 
 function CompareForm() {
+  const guardRef = useRef<(() => boolean) | null>(null)
+  const canLeave = () => guardRef.current?.() ?? true
   const mine = useDiagram((state) => state.model)
   const packs = useDiagram((state) => state.packs)
   const openId = useDiagrams((state) => state.id)
@@ -115,12 +117,12 @@ function CompareForm() {
   const pair = picked ? (reverse ? { currentId: picked.id, targetId: openId } : { currentId: openId, targetId: picked.id }) : undefined
   const showPlans = plans.some(link => link.currentId !== pair?.currentId || link.targetId !== pair?.targetId)
   return (
-    <Dialog wide={mode === 'target'} title="Compare designs" onClose={() => useUi.getState().setComparing(false)}>
+    <Dialog wide={mode === 'target'} title="Compare designs" onClose={() => { if (canLeave()) useUi.getState().setComparing(false) }}>
       <div className="compare">
-        <CompareTabs mode={mode} />
+        <CompareTabs mode={mode} canLeave={canLeave} />
         <div id="compare-tab-panel" role="tabpanel" aria-labelledby={`compare-tab-${mode}`}>
           {mode === 'target' ? (
-            <AccountPlans>
+            <AccountPlans guardRef={guardRef}>
               {showPlans && <label className="target-resume">Saved plans
                 <select className="text-input" name="resume-plan" value="" onChange={event => {
                   const pair = plans[Number(event.target.value)]
@@ -186,8 +188,12 @@ function CompareForm() {
   )
 }
 
-function CompareTabs({ mode }: { mode: CompareMode }) {
-  const choose = (tab: CompareMode) => useUi.getState().setComparing(true, tab)
+function CompareTabs({ mode, canLeave }: { mode: CompareMode; canLeave: () => boolean }) {
+  const choose = (tab: CompareMode) => {
+    if (tab !== mode && !canLeave()) return false
+    useUi.getState().setComparing(true, tab)
+    return true
+  }
   return (
     <div className="describe__tabs" role="tablist" aria-label="What to compare against">
       {COMPARE_TABS.map((tab, index) => (
@@ -199,7 +205,7 @@ function CompareTabs({ mode }: { mode: CompareMode }) {
             if (next === undefined) return
             event.preventDefault()
             const target = COMPARE_TABS[next]!.mode
-            choose(target)
+            if (!choose(target)) return
             document.getElementById(`compare-tab-${target}`)?.focus()
           }}>
           {tab.label}

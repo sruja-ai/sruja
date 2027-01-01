@@ -1,31 +1,34 @@
-import { useState, type ReactNode } from 'react'
+import { useState, useEffect, useSyncExternalStore, type RefObject, type ReactNode } from 'react'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { sharingOn } from '../io/shareRequest.ts'
 import { listPlans, openPlan, removePlan, syncPlan, updatePlan, type AccountPlan, type PlanInfo } from '../io/accountPlans.ts'
 import type { PlanBundle } from '../io/planBundle.ts'
-import { otherPacksOf } from '../packs/appRegistry.ts'
+import { ProgressSync } from '../io/progressSync.ts'
+import { packsOfModel } from '../packs/appRegistry.ts'
 import { signedInAs, useAccount } from '../state/account.ts'
 import { ComparisonResult } from './ComparisonResult.tsx'
 import { SignInButtons } from './SignInButtons.tsx'
 import { PlanSync } from './planSync.ts'
 
-type Active = AccountPlan & { packs: Awaited<ReturnType<typeof otherPacksOf>> }
+type Props = { children: ReactNode; guardRef: RefObject<(() => boolean) | null> }
+const noPlan = () => undefined
+const noSubscribe = () => () => {}
 type View = {
   session: { uid: string }
   plans?: PlanInfo[]
-  active?: Active
+  active?: ProgressSync
   busy?: boolean
   error?: string
   unreadable?: PlanInfo
   confirming?: boolean
 }
 
-export function AccountPlans({ children }: { children: ReactNode }) {
+export function AccountPlans({ children, guardRef }: Props) {
   if (!sharingOn() || !firebaseAuth().available) return children
-  return <Connected>{children}</Connected>
+  return <Connected guardRef={guardRef}>{children}</Connected>
 }
 
-function Connected({ children }: { children: ReactNode }) {
+function Connected({ children, guardRef }: Props) {
   const { account } = useAccount()
   const who = signedInAs(account)
   const uid = who?.uid ?? ''
@@ -51,12 +54,24 @@ function Connected({ children }: { children: ReactNode }) {
       update({ busy: false })
     }
   }
-  async function show(plan: AccountPlan) {
-    const packs = await otherPacksOf(plan.bundle.current.model)
-    await otherPacksOf(plan.bundle.target.model)
-    update({ active: { ...plan, packs }, plans: undefined })
+  function show(plan: AccountPlan) {
+    update({ active: new ProgressSync(uid, plan), plans: undefined })
   }
-  const bundle = active?.bundle
+  const progress = useSyncExternalStore(active?.subscribe ?? noSubscribe, active?.read ?? noPlan)
+  const bundle = progress?.plan.bundle
+  useEffect(() => {
+    if (!active) return
+    const stop = active.start()
+    guardRef.current = () => {
+      const current = active.read()
+      if (current.saving) return false
+      return !current.draft || window.confirm('Discard unsynced account edits and leave this comparison?')
+    }
+    return () => {
+      guardRef.current = null
+      stop()
+    }
+  }, [active, guardRef])
   function browse() {
     void run(async () => update({ plans: await listPlans(uid) }))
   }
@@ -64,18 +79,12 @@ function Connected({ children }: { children: ReactNode }) {
     void run(async () => show(previous ? await updatePlan(uid, value, previous) : await syncPlan(uid, value)))
   }
 
-  return <PlanSync.Provider value={!who ? null : { identity, busy, bundle, upload, plans, browse, persist: items => run(async () => {
-    if (!active || !bundle) throw new Error('Reopen this account plan.')
-    if (!items) {
-      await removePlan(uid, active.info)
+  return <PlanSync.Provider value={!who ? null : { identity, busy: busy || !!progress?.saving, bundle,
+    engine: active, upload, plans, browse, remove: () => run(async () => {
+      if (!progress || progress.draft) throw new Error('Review unsynced edits first.')
+      await removePlan(uid, progress.plan.info)
       update({ active: undefined, plans: undefined })
-      return
-    }
-    const latest = bundle.history[0]!
-    const entry = { ...latest, id: crypto.randomUUID(), at: Date.now(), items }
-    const saved = await syncPlan(uid, { ...bundle, history: [entry, ...bundle.history] }, active.info)
-    update({ active: { ...saved, packs: active.packs } })
-  }) }}>
+    }) }}>
     {!who ? <details className="plan-history">
       <summary>Sync across devices</summary>
       <p>Sign in to open account plans or sync a saved local plan.</p>
@@ -84,7 +93,7 @@ function Connected({ children }: { children: ReactNode }) {
       <div className="target-tools">
         {active ? <>
           <button type="button" className="button" disabled={busy}
-            onClick={() => update({ active: undefined, error: '' })}>Back to local plans</button>
+            onClick={() => { if (guardRef.current?.() !== false) update({ active: undefined, error: '' }) }}>Back to local plans</button>
           <span>Account plan · {identity}</span>
         </> : <>
           <button type="button" className="button" disabled={busy} onClick={() => {
@@ -116,10 +125,10 @@ function Connected({ children }: { children: ReactNode }) {
       <div className="target-picker">
         <strong>Current · {bundle.current.name}</strong>
         <strong>Target · {bundle.target.name}</strong>
-        <p>Reopen for updates from other devices. Local diagrams stay separate.</p>
+        <p>Progress syncs automatically while open. Local diagrams stay separate.</p>
       </div>
-      <ComparisonResult key={active.info.id} mine={bundle.current.model} other={bundle.target.model}
-        packs={active.packs} otherName={bundle.target.name} withDrawing
+      <ComparisonResult key={progress.plan.info.id} mine={bundle.current.model} other={bundle.target.model}
+        packs={packsOfModel(bundle.current.model)} otherName={bundle.target.name} withDrawing
         evolution={{ openName: bundle.current.name, reverse: false }} />
     </> : children}
   </PlanSync.Provider>

@@ -6,6 +6,7 @@ import type { PlanLabel } from '../state/uiCanvas.ts'
 import { assumptionCount } from '../canvas/factState.ts'
 import type { PlanPair } from '../io/targetHistory.ts'
 import { implementationProgress, implementationStatuses } from '../model/implementationProgress.ts'
+import { ResolveProgress } from './ResolveProgress.tsx'
 import { PlanSync } from './planSync.ts'
 import { PlanHistory } from './PlanHistory.tsx'
 import { useTargetHistory } from './useTargetHistory.ts'
@@ -37,8 +38,10 @@ export function TargetPlan({ pair, onSaved, current, target, currentName, target
   const sync = useContext(PlanSync)
   const localPlan = useTargetHistory(pair, before, after, onSaved)
   const cloud = sync?.bundle
-  const { ready, history, latest, stale, error, persist } = cloud ? {
-    ready: true, history: cloud.history, latest: cloud.history[0], stale: false, error: '', persist: sync.persist,
+  const engine = sync?.engine
+  const live = engine?.read()
+  const { ready, history, latest, stale, error } = cloud ? {
+    ready: true, history: cloud.history, latest: cloud.history[0], stale: false, error: live?.error,
   } : localPlan
   const busy = localPlan.busy || !!sync?.busy
   const [destination, setDestination] = useState('')
@@ -47,7 +50,7 @@ export function TargetPlan({ pair, onSaved, current, target, currentName, target
   const [draft, setDraft] = useState<{ before: Design['model']; after: Design['model']; values: Map<string, string> }>()
   const saved = stale ? undefined : latest
   const local = draft?.before === before && draft.after === after ? draft.values : undefined
-  const status = local ?? new Map((saved?.items ?? labels ?? []).map(label => [label.key, label.status]))
+  const status = local ?? new Map((live?.draft ?? saved?.items ?? labels ?? []).map(label => [label.key, label.status]))
   const visible = show ?? [...status.values()].some(Boolean)
   const items = rows.map(row => ({
     key: row.key,
@@ -59,7 +62,7 @@ export function TargetPlan({ pair, onSaved, current, target, currentName, target
     const count = items.filter(item => item.status === value).length
     return count ? [count + ' ' + (value || 'Unspecified').toLowerCase()] : []
   })
-  const changed = !saved || JSON.stringify(items) !== JSON.stringify(saved.items)
+  const changed = cloud ? !!live?.draft : !saved || JSON.stringify(items) !== JSON.stringify(saved.items)
   const saveBeforeHighlight = !!latest && !!local && changed
   const [notice, setNotice] = useState('')
   const canMark = rows.some(row => reverse ? row.targetId !== undefined : row.currentId !== undefined)
@@ -72,7 +75,12 @@ export function TargetPlan({ pair, onSaved, current, target, currentName, target
 
   async function save(clear: boolean) {
     setNotice('')
-    if (await persist(clear ? null : items)) {
+    if (engine && sync) {
+      if (clear) await sync.remove()
+      else await engine.save()
+      return
+    }
+    if (await localPlan.persist(clear ? null : items)) {
       setDraft({ before, after, values: status })
       setNotice(clear ? 'Plan removed. The open changes are unsaved.' : '')
     }
@@ -104,10 +112,10 @@ export function TargetPlan({ pair, onSaved, current, target, currentName, target
         </>}
       </p>}
       {(pair || cloud) && <div className="target-tools">
-        <button type="button" className="button button--primary" disabled={!ready || busy || !changed} onClick={() => void save(false)}>
+        <button type="button" className="button button--primary" disabled={!ready || busy || !changed || !!live?.pending || live?.removed} onClick={() => void save(false)}>
           {busy ? 'Saving…' : cloud ? 'Sync progress' : latest ? 'Save progress' : 'Save plan'}
         </button>
-        {ready && <span role="status">{changed ? (cloud ? 'Unsynced changes' : 'Unsaved · This browser only')
+        {ready && !error && <span role="status">{changed ? (cloud ? (live?.pending ? 'Review changes' : 'Syncing…') : 'Unsaved · This browser only')
           : (cloud ? 'Synced · ' : 'Saved locally · ') + new Date(latest!.at).toLocaleString()}</span>}
       </div>}
       {sync && pair && !changed && <details key={sync.identity} className="plan-history">
@@ -126,9 +134,11 @@ export function TargetPlan({ pair, onSaved, current, target, currentName, target
           current: { name: currentName, model: before }, target: { name: targetName, model: after }, history,
         }, selected)}>{selected ? 'Update account plan' : 'Create account plan'}</button>
       </details>}
+      {engine && live?.pending && <ResolveProgress key={live.pending.remote.info.version} sync={engine} />}
       {error && <p role="alert">{error}</p>}
+      {engine && error && !live?.removed && !changed && <button className="button" type="button" onClick={() => void engine.refresh()}>Retry sync</button>}
       {notice && <span role="status">{notice}</span>}
-      {history.length > 0 && <PlanHistory account={!!cloud} history={history} busy={busy} clear={() => void save(true)} />}
+      {history.length > 0 && <PlanHistory key={cloud ? latest?.id : undefined} account={!!cloud} history={history} busy={busy || (!!cloud && changed) || !!live?.removed} clear={() => void save(true)} />}
       {rows.length === 0 ? <p>No block, connection or setting differences found.</p> : <>
         <label className="target-toggle">
           <input type="checkbox" name="implementation-status" checked={visible} onChange={event => {
@@ -147,8 +157,9 @@ export function TargetPlan({ pair, onSaved, current, target, currentName, target
                 {row.settings.map((change, i) => <div key={i}>{setting(change)}</div>)}
               </div>
               {visible && <select name="change-status" className="text-input" aria-label={`Implementation status for ${actions[row.change]} ${row.label}`}
-                disabled={busy || (!!pair && !ready && !error)} value={status.get(row.key) ?? ''} onChange={event => {
-                  setDraft({ before, after, values: new Map(status).set(row.key, event.target.value) })
+                disabled={busy || !!live?.pending || live?.removed || (!!pair && !ready && !error)} value={status.get(row.key) ?? ''} onChange={event => {
+                  if (engine) engine.edit(row.key, event.target.value)
+                  else setDraft({ before, after, values: new Map(status).set(row.key, event.target.value) })
                   setNotice('')
                 }}>
                 <option value="">Unspecified</option>
