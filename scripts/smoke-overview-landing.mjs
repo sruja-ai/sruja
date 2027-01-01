@@ -44,6 +44,21 @@ try {
     await activate(page.getByRole('button', { name: 'Review panel', exact: true }))
     const panel = page.locator('.inspector')
     await panel.waitFor()
+    if (width === 600 && height === 320) {
+      // Wider system fonts wrap the status line and leave only 103px for both rows.
+      const canvas = await page.locator('.canvas').boundingBox()
+      if (canvas.height > 103) await page.setViewportSize({ width, height: Math.round(height - canvas.height + 103) })
+      assert.ok((await page.locator('.canvas').boundingBox()).height < 104, 'exercise the short canvas even with narrow fonts')
+      const controls = page.locator('.react-flow__controls')
+      const zoomTop = (await controls.boundingBox()).y
+      for (const control of [page.locator('.canvas-play'), pill]) {
+        const box = await control.boundingBox()
+        assert.ok(box.y + box.height <= zoomTop, 'Play and Fit all must stay above zoom on a short canvas')
+      }
+      assert.ok(await controls.getByRole('button').evaluateAll(buttons => buttons.every(button => button.getBoundingClientRect().height >= 44)),
+        'zoom buttons keep their touch height')
+      await page.setViewportSize({ width, height })
+    }
     const fit = await pill.boundingBox()
     const canvas = await page.locator('.canvas').boundingBox()
     assert.ok(fit.y >= canvas.y && fit.x >= canvas.x && fit.x + fit.width <= (await panel.boundingBox()).x,
