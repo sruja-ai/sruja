@@ -187,10 +187,19 @@ export async function checkCompare(browser, url) {
       const overlay = page.locator('.comparison-status')
       await act(overlay.locator('summary'))
       await overlay.getByText('In progress').waitFor()
+      if (width === 1440) {
+        for (const viewport of [{ width: 844, height: 390 }, { width, height }]) {
+          await page.setViewportSize(viewport)
+          const parent = viewport.width === width ? '.canvas' : '.app__foot'
+          await page.locator(parent + ' > .comparison-banner').waitFor({ timeout: 4000 })
+          await page.locator('.comparison-status[open] > summary:focus').waitFor({ timeout: 4000 })
+        }
+      }
       await act(page.getByRole('button', { name: 'Back to comparison' }))
       await plan.getByRole('button', { name: 'Highlight on target diagram' }).waitFor()
       assert.equal(await status.inputValue(), 'In progress')
-      await act(plan.getByRole('button', { name: 'Save plan', exact: true }))
+      // Enter does not wait for the asynchronous history read to enable the button.
+      await act(plan.getByRole('button', { name: 'Save plan', exact: true, disabled: false }))
       await plan.getByText('Plan history (1)').waitFor()
       await status.selectOption('Built')
       const highlight = plan.getByRole('button', { name: 'Highlight on target diagram' })
