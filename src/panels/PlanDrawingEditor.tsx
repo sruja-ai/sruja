@@ -85,7 +85,7 @@ export function PlanDrawingEditor({ model, original, change, save, cancel }: Pro
         choose(added.id)
       }}>Add block</button>
     </div>
-    <p>Saving queues this revision for automatic sync. Implementation statuses start fresh. Earlier statuses stay in plan history.</p>
+    <p>Saving stores both diagrams and history on this device and syncs them to your account automatically. Implementation statuses start fresh. Earlier statuses stay in plan history.</p>
     {unnamed && <p role="alert">Enter a name for block {unnamed.id}.</p>}
     {error && <p role="alert">{error}</p>}
     <div className="target-tools">

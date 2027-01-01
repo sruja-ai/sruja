@@ -146,6 +146,7 @@ export class ProgressSync {
       }
     }
     const poll = setInterval(refresh, 20_000)
+    window.addEventListener('sruja-design-synced', refresh)
     window.addEventListener('focus', refresh)
     window.addEventListener('online', reconnect)
     window.addEventListener('pagehide', leaving)
@@ -160,6 +161,7 @@ export class ProgressSync {
       }
       clearTimeout(this.timer)
       clearInterval(poll)
+      window.removeEventListener('sruja-design-synced', refresh)
       window.removeEventListener('focus', refresh)
       window.removeEventListener('online', reconnect)
       window.removeEventListener('pagehide', leaving)

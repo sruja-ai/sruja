@@ -6,6 +6,7 @@ import type { ProgressSync } from '../io/progressSync.ts'
 export const PlanSync = createContext<{
   identity: string
   busy: boolean
+  editingDesign?: boolean
   bundle?: PlanBundle
   upload(bundle: PlanBundle, previous?: PlanInfo): void
   plans?: PlanInfo[]

@@ -1,6 +1,6 @@
 import { useContext, useMemo, useState } from 'react'
-import { drawingDifferences, type Design, type SettingChange } from '../io/drawingDifferences.ts'
-import { targetChanges } from '../io/targetChanges.ts'
+import { drawingDifferences, type Design } from '../io/drawingDifferences.ts'
+import { actions, itemLabel, setting, targetChanges } from '../io/targetChanges.ts'
 import { copyText } from '../io/systemClipboard.ts'
 import type { PlanLabel } from '../state/uiCanvas.ts'
 import { assumptionCount } from '../canvas/factState.ts'
@@ -10,8 +10,6 @@ import { ResolveProgress } from './ResolveProgress.tsx'
 import { PlanSync } from './planSync.ts'
 import { PlanHistory } from './PlanHistory.tsx'
 import { useTargetHistory } from './useTargetHistory.ts'
-
-const actions = { add: 'Add', change: 'Change', remove: 'Remove' }
 
 type Props = {
   pair?: PlanPair
@@ -23,10 +21,6 @@ type Props = {
   reverse: boolean
   labels?: readonly PlanLabel[]
   onShow?: (labels: PlanLabel[]) => void
-}
-
-function setting({ label, before, after }: SettingChange) {
-  return before === undefined || after === undefined ? `${label} differs` : `${label} · ${before} → ${after}`
 }
 
 export function TargetPlan({ pair, onSaved, current, target, currentName, targetName, reverse, labels, onShow }: Props) {
@@ -54,7 +48,7 @@ export function TargetPlan({ pair, onSaved, current, target, currentName, target
   const visible = show ?? [...status.values()].some(Boolean)
   const items = rows.map(row => ({
     key: row.key,
-    item: [actions[row.change] + ' ' + row.kind + ' · ' + row.label, ...row.settings.map(setting)].join(' · '),
+    item: itemLabel(row),
     status: status.get(row.key) ?? '',
   }))
   const progress = implementationProgress(saved?.items ?? [], items)
@@ -116,7 +110,7 @@ export function TargetPlan({ pair, onSaved, current, target, currentName, target
           <strong>{progress.built} of {progress.total} built</strong>{remaining.map(text => <span key={text}> · {text}</span>)} · Self-reported
         </>}
       </p>}
-      {(pair || cloud) && !live?.pending && !live?.removed && !live?.invalid && !(cloud && error && !changed) && <div className="target-tools">
+      {(pair || cloud) && !sync?.editingDesign && !live?.pending && !live?.removed && !live?.invalid && !(cloud && error && !changed) && <div className="target-tools">
         <button type="button" className="button button--primary" disabled={!ready || busy || !changed} onClick={() => void save(false)}>
           {busy ? 'Saving…' : cloud ? (error ? 'Retry sync' : 'Sync progress') : latest ? 'Save progress' : 'Save plan'}
         </button>

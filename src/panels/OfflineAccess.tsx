@@ -69,7 +69,7 @@ export function OfflineAccess({ uid, plan, busy, show }: Props) {
     {plan ? <details className="plan-history">
       <summary>{current ? 'Available offline' : 'Offline access'}</summary>
       <p>Use a trusted device. Both diagrams, notes and history stay in this browser after sign-out. Anyone with access to browser storage may read them.</p>
-      <p>Supported browsers can send pending progress after you close the editor. Otherwise reopen Sruja to sync.</p>
+      <p>Supported browsers can send pending diagram edits and progress after you close the editor. Otherwise reopen Sruja to sync.</p>
       <div className="target-tools">
         {!plan.fromDevice && current?.version !== plan.info.version && <button type="button" className="button"
           disabled={disabled} onClick={() => save(plan)}>{current ? 'Update offline copy' : 'Make available offline'}</button>}

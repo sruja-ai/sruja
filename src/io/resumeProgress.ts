@@ -1,3 +1,5 @@
+import { queuedDesigns } from './offlineDesigns.ts'
+import { sendDesign } from './designSync.ts'
 import { cachedPlans } from './offlinePlans.ts'
 import { firebaseAuth } from './firebaseAuth.ts'
 import { MissingAccountPlan, openPlan } from './accountPlans.ts'
@@ -7,7 +9,7 @@ import { ProgressSync } from './progressSync.ts'
 
 const running = new Set<string>()
 
-/** Fetch the authoritative drawings first. Never upload a stored diagram or create a missing plan. */
+/** Fetch the authoritative drawings first. Only explicitly queued diagram edits can change drawings. */
 export async function resumeProgress(uid: string, mode: 'editor' | 'background' | 'defer' = 'editor') {
   const scope = progressScope(uid)
   if (running.has(scope)) return true
@@ -35,6 +37,12 @@ export async function resumeProgress(uid: string, mode: 'editor' | 'background' 
         if (!(reason instanceof MissingAccountPlan)) again = true
         // Retain disconnected, removed and unsupported plans for recovery in Current vs target.
       }
+    }
+    for (const edit of await queuedDesigns(scope)) {
+      if (permitted && !permitted.has(edit.id)) continue
+      if (!current()) break
+      if (mode === 'defer' || !navigator.onLine) return true
+      if (await sendDesign(uid, edit) === 'retry') again = true
     }
     return again
   } finally {

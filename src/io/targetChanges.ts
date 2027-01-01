@@ -35,3 +35,13 @@ export function targetChanges(differences: DrawingDifferences): TargetChange[] {
     ...changed.map(changedRow),
   ]
 }
+
+export const actions = { add: 'Add', change: 'Change', remove: 'Remove' }
+
+export function setting({ label, before, after }: SettingChange) {
+  return before === undefined || after === undefined ? `${label} differs` : `${label} · ${before} → ${after}`
+}
+
+export function itemLabel(row: TargetChange) {
+  return [actions[row.change] + ' ' + row.kind + ' · ' + row.label, ...row.settings.map(setting)].join(' · ')
+}

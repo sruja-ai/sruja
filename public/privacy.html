@@ -147,7 +147,9 @@
         When you choose to sync a plan, the share service can read both selected diagrams, their notes,
         revision identifiers and saved implementation history. It stores them in Firestore under your
         signed-in account. While an account plan is open, the editor checks for updates and automatically
-        sends your progress edits with the account plan. Changes to local drawings require a separate upload.
+        sends your progress edits with the account plan. Changes to local Library drawings require a separate upload.
+        Save diagram in an account plan queues both diagrams, including notes and plan history,
+        in this browser and automatically syncs the revision to your account when connected.
         Pending edits use browser storage, including the account and plan identifiers, change labels,
         statuses and revision references. They survive sign-out and retry when the editor is online under
         the same account, even with the comparison closed. Use a trusted browser profile. You can discard
@@ -155,7 +157,7 @@
         Make available offline saves the editor files in the browser cache and both diagrams and plan
         history in IndexedDB for this service and account. These copies have no additional encryption.
         Signing out hides them but keeps them on the device. Supported browsers may sync pending
-        progress for these plans after the editor closes using your signed-in session.
+        diagram edits and progress for these plans after the editor closes using your signed-in session.
         Remove offline copy leaves pending edits and the account plan intact.
         Other team members do not get access through the plan. You can remove the
         account copy from Plan history. Other devices may retain offline copies. Signing out and deleting local copies leave the account copy in place.

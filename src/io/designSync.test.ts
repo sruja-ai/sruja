@@ -1,0 +1,79 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { emptyModel } from '../model/defaults.ts'
+import { MissingAccountPlan, openPlan, syncPlan, type AccountPlan } from './accountPlans.ts'
+import { readDesign, writeDesign, type DesignEdit } from './offlineDesigns.ts'
+import { sendDesign } from './designSync.ts'
+
+vi.mock('./accountPlans.ts', async original => ({
+  ...await original<typeof import('./accountPlans.ts')>(), openPlan: vi.fn(), syncPlan: vi.fn(),
+}))
+vi.mock('./offlineDesigns.ts', () => ({ readDesign: vi.fn(), writeDesign: vi.fn() }))
+const user = vi.hoisted(() => ({ uid: 'owner' }))
+vi.mock('./firebaseAuth.ts', () => ({ firebaseAuth: () => ({ current: () => user }) }))
+
+const info = { id: 'a', name: 'Plan', version: 'original', at: 1 }
+const base = { id: 'earlier', current: 'C', target: 'T', at: 1, items: [] }
+const head = { ...base, id: 'edited', target: 'new', at: 2 }
+const drawing = { model: emptyModel(), name: 'Account' }
+const edit: DesignEdit = {
+  id: 'a', token: 'first', base: info,
+  bundle: { current: { ...drawing, name: 'Stale' }, target: { ...drawing, name: 'Edited' }, history: [head, base] },
+}
+const remote: AccountPlan = {
+  info: { ...info, version: 'next' },
+  bundle: { current: drawing, target: drawing, history: [{ ...base, id: 'status', items: [{ key: 'x', item: 'Queue', status: 'Built' }] }, base] },
+}
+
+describe('queued account diagrams', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    user.uid = 'owner'
+    vi.mocked(openPlan).mockResolvedValue(remote)
+    vi.mocked(readDesign).mockResolvedValue(edit)
+    vi.mocked(writeDesign).mockResolvedValue(true)
+  })
+
+  it('keeps intervening progress and the untouched account drawing, writing against the latest version', async () => {
+    expect(await sendDesign('owner', edit)).toBe('saved')
+    expect(syncPlan).toHaveBeenCalledWith('owner', {
+      current: drawing, target: edit.bundle.target, history: [head, ...remote.bundle.history],
+    }, remote.info)
+    expect(writeDesign).toHaveBeenCalledWith(expect.any(String), 'a', 'first', null)
+  })
+
+  it('recovers a lost response even after a subsequent account revision', async () => {
+    vi.mocked(openPlan).mockResolvedValue({ ...remote, bundle: { ...remote.bundle, history: [{ ...head, id: 'later', target: 'later' }, head, base] } })
+    expect(await sendDesign('owner', edit)).toBe('saved')
+    expect(syncPlan).not.toHaveBeenCalled()
+  })
+
+  it('keeps both versions if another device revised a diagram', async () => {
+    vi.mocked(openPlan).mockResolvedValue({ ...remote, bundle: { ...remote.bundle, history: [{ ...head, id: 'other' }, base] } })
+    expect(await sendDesign('owner', edit)).toBe('review')
+    expect(syncPlan).not.toHaveBeenCalled()
+    expect(writeDesign).not.toHaveBeenCalled()
+  })
+
+  it('does not recreate a removed plan', async () => {
+    vi.mocked(openPlan).mockRejectedValue(new MissingAccountPlan())
+    expect(await sendDesign('owner', edit)).toBe('review')
+    expect(syncPlan).not.toHaveBeenCalled()
+    expect(writeDesign).not.toHaveBeenCalled()
+  })
+
+  it('stops on a changed account or a newer device save', async () => {
+    user.uid = 'other'
+    expect(await sendDesign('owner', edit)).toBe('retry')
+    user.uid = 'owner'
+    vi.mocked(readDesign).mockResolvedValue({ ...edit, token: 'later' })
+    expect(await sendDesign('owner', edit)).toBe('retry')
+    expect(syncPlan).not.toHaveBeenCalled()
+    expect(writeDesign).not.toHaveBeenCalled()
+  })
+
+  it('never clears an edit after a rejected conditional write', async () => {
+    vi.mocked(syncPlan).mockRejectedValue(new Error('version changed'))
+    expect(await sendDesign('owner', edit)).toBe('retry')
+    expect(writeDesign).not.toHaveBeenCalled()
+  })
+})

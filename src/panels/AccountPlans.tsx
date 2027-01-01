@@ -4,6 +4,10 @@ import { sharingOn } from '../io/shareRequest.ts'
 import { listPlans, openPlan, removePlan, syncPlan, updatePlan, type AccountPlan, type PlanInfo } from '../io/accountPlans.ts'
 import type { PlanBundle } from '../io/planBundle.ts'
 import { OfflineAccess } from './OfflineAccess.tsx'
+import { useDesignQueue } from './useDesignQueue.ts'
+import { PendingDesign } from './DesignQueue.tsx'
+import { saveDesign } from '../io/saveDesign.ts'
+import type { DesignEdit } from '../io/offlineDesigns.ts'
 import { PlanDrawings } from './PlanDrawings.tsx'
 import { OfflineEdits } from './OfflineEdits.tsx'
 import { ProgressSync } from '../io/progressSync.ts'
@@ -24,6 +28,7 @@ type View = {
   error?: string
   unreadable?: PlanInfo
   confirming?: boolean
+  editing?: { plan: AccountPlan; previous?: DesignEdit }
 }
 
 export function AccountPlans({ children, guardRef }: Props) {
@@ -40,7 +45,7 @@ function Connected({ children, guardRef }: Props) {
   const [view, setView] = useState<View>({ session: { uid } })
   // Reset only the account shelf. Keep the local editor mounted while Firebase restores a session.
   if (view.session.uid !== uid) setView({ session: { uid } })
-  const { session, plans, active, busy = false, error, unreadable, confirming } = view
+  const { session, plans, active, busy = false, error, unreadable, confirming, editing } = view
   function update(patch: Partial<Omit<View, 'session'>>) {
     setView(current => current.session === session ? { ...current, ...patch } : current)
   }
@@ -63,9 +68,29 @@ function Connected({ children, guardRef }: Props) {
     update({ active: await ProgressSync.restore(uid, plan), plans: undefined })
   }
   const progress = useSyncExternalStore(active?.subscribe ?? noSubscribe, active?.read ?? noPlan)
-  const bundle = progress?.plan.bundle
+  const queue = useDesignQueue(uid)
+  const pending = queue?.edits.find(edit => edit.id === progress?.plan.info.id)
+  const local = editing ? editing.previous : pending
+  const accountPlan = editing?.plan ?? progress?.plan
+  const bundle = local?.bundle ?? accountPlan?.bundle
+  const locked = !!editing || !!pending
+  const editable = queue && !queue.problem && !busy && !progress?.draft && !progress?.pending &&
+    !progress?.invalid && !progress?.removed && !progress?.saving && !progress?.storageError
+  useEffect(() => {
+    if (!editing) return
+    function warn(event: BeforeUnloadEvent) {
+      event.preventDefault()
+      event.returnValue = true
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [editing])
   useEffect(() => {
     if (!active) return
+    if (editing) {
+      guardRef.current = () => window.confirm('Leave without saving your diagram edits?')
+      return () => { guardRef.current = null }
+    }
     const stop = active.start()
     guardRef.current = () => {
       const current = active.read()
@@ -79,7 +104,7 @@ function Connected({ children, guardRef }: Props) {
       guardRef.current = null
       stop()
     }
-  }, [active, guardRef])
+  }, [active, guardRef, editing])
   function browse() {
     void run(async () => update({ plans: await listPlans(uid) }))
   }
@@ -87,7 +112,7 @@ function Connected({ children, guardRef }: Props) {
     void run(async () => show(previous ? await updatePlan(uid, value, previous) : await syncPlan(uid, value)))
   }
 
-  return <PlanSync.Provider value={!who ? null : { identity, busy: busy || !!progress?.saving, bundle,
+  return <PlanSync.Provider value={!who ? null : { identity, busy: busy || !!progress?.saving || locked, editingDesign: locked, bundle,
     engine: active, upload, plans, browse, remove: () => run(async () => {
       if (!progress || progress.draft) throw new Error('Review unsynced edits first.')
       const warning = await removePlan(uid, progress.plan.info)
@@ -101,7 +126,7 @@ function Connected({ children, guardRef }: Props) {
       <div className="target-tools">
         {active ? <>
           <button type="button" className="button" disabled={busy}
-            onClick={() => { if (guardRef.current?.() !== false) update({ active: undefined, error: '' }) }}>Back to local plans</button>
+            onClick={() => { if (guardRef.current?.() !== false) update({ active: undefined, editing: undefined, error: '' }) }}>Back to local plans</button>
           <span>Account plan · {identity}</span>
         </> : <>
           <button type="button" className="button" disabled={busy} onClick={() => {
@@ -113,7 +138,11 @@ function Connected({ children, guardRef }: Props) {
         {busy && <span role="status">Connecting…</span>}
       </div>
       <OfflineAccess key={JSON.stringify([uid, progress?.plan.info.id])} uid={uid} plan={progress?.plan}
-        busy={busy || !!progress?.saving || !!progress?.removed} show={show} />
+        busy={busy || !!progress?.saving || !!progress?.removed || locked} show={show} />
+      {queue?.problem && <p role="alert">{queue.problem}</p>}
+      {queue?.edits.filter(edit => !active || edit.id === progress?.plan.info.id).map(edit =>
+        <PendingDesign key={edit.token} uid={uid} edit={edit} plan={progress?.plan}
+          removed={progress?.removed} disabled={busy || !!editing} />)}
       {!active && <OfflineEdits key={uid} uid={uid} busy={busy} open={id => void run(async () => show(await openPlan(uid, id)))} />}
       {error && <p role="alert">{error}</p>}
       {unreadable && <div className="target-tools">
@@ -132,14 +161,19 @@ function Connected({ children, guardRef }: Props) {
           {plan.name} · {new Date(plan.at).toLocaleString()}
         </button>) : <p>No account plans yet. Save a local plan, then choose Sync across devices.</p>)}
     </div>}
-    {active && bundle ? <>
+    {active && progress && bundle ? <>
       <div className="target-picker">
         <strong>Current · {bundle.current.name}</strong>
         <strong>Target · {bundle.target.name}</strong>
-        {progress.plan.fromDevice && <p className="plan-warning">Offline copy · {new Date(progress.plan.info.at).toLocaleString()}</p>}
+        {!local && progress.plan.fromDevice && <p className="plan-warning">Offline copy · {new Date(progress.plan.info.at).toLocaleString()}</p>}
         <details className="plan-history" onToggle={event => setDrawings(event.currentTarget.open)}>
-          <summary>View diagrams</summary>
-          {drawings && <PlanDrawings bundle={bundle} />}
+          <summary onClick={event => { if (editing) event.preventDefault() }}>View diagrams</summary>
+          {drawings && <PlanDrawings bundle={bundle}
+            onEditing={value => update({ editing: value ? { plan: progress.plan, previous: pending } : undefined })}
+            edit={editing || editable ? async (side, model) => {
+              if (!editing) throw new Error('Reopen this diagram.')
+              await saveDesign(uid, editing.plan, editing.previous, side, model)
+            } : undefined} />}
         </details>
       </div>
       <ComparisonResult key={progress.plan.info.id} mine={bundle.current.model} other={bundle.target.model}
