@@ -1,3 +1,5 @@
+import { isNote } from '../model/notes.ts'
+import { isGroup } from '../model/groups.ts'
 import { isConfirmed, needsConfirmation } from '../model/evidence.ts'
 import { isFromPartialSource, isUnknownSetting } from '../model/serviceSettings.ts'
 import type { EvidenceRecord, Model, ModelEdge, ModelNode } from '../model/types.ts'
@@ -94,9 +96,10 @@ export function edgeFactState(edge: ModelEdge): ItemFact {
 }
 
 /** Count each block or connection once, even when several settings need a check. */
-export function assumptionCount(model: Model): number {
+export function assumptionCount(model: Model, labelsOnly = false): number {
   let count = 0
   for (const item of [...model.nodes, ...model.edges]) {
+    if ('type' in item && (isNote(item) || (labelsOnly && isGroup(item)))) continue
     if (classifyEvidence(item.evidence).assumedKeys.length) count++
   }
   return count

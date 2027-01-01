@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { codeQuestion, codeSubjects } from '../io/codeCheck.ts'
 import { copyText } from '../io/systemClipboard.ts'
 import { useDiagram } from '../state/store.ts'
-import { useDiagrams } from '../state/diagrams.ts'
+import { personal } from './assistantSelection.ts'
+import { subscribeTeamLinks } from '../state/teamLinks.ts'
+import { diagramsKept, useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
 import { CodeFindings } from './CodeFindings.tsx'
 import { Dialog } from './Dialog.tsx'
@@ -16,7 +18,29 @@ export function CodeCheckDialog({ close }: { close: () => void }) {
   )
 }
 
+function subscribeAccess(refresh: () => void) {
+  const stop = subscribeTeamLinks(refresh)
+  const listing = useDiagrams.subscribe(refresh)
+  window.addEventListener('storage', refresh)
+  return () => {
+    stop()
+    listing()
+    window.removeEventListener('storage', refresh)
+  }
+}
+
+function eligible() {
+  return personal(useDiagrams.getState().id, useDiagram.getState().model, diagramsKept())
+}
+
 function CodeHandoff() {
+  const allowed = useSyncExternalStore(subscribeAccess, eligible, () => false)
+  useDiagram(state => state.model)
+  if (!allowed) return <p role="alert">Manual code checks are for personal drawings. Use an approved MCP connection for team diagrams.</p>
+  return <PersonalCheck />
+}
+
+function PersonalCheck() {
   const model = useDiagram(state => state.model)
   const id = useDiagrams(state => state.id)
   const [base] = useState({ model, id })
@@ -59,6 +83,7 @@ function CodeHandoff() {
           <textarea name="code-prompt" className="text-input" readOnly rows={4} value={prompt} onFocus={event => event.target.select()} />
         </label>
         <button type="button" className="button" onClick={async () => {
+          if (!eligible() || useDiagram.getState().model !== base.model || useDiagrams.getState().id !== base.id) return
           if (await copyText(prompt)) setCopied(true)
           else useUi.getState().toast('info', 'Select the prompt and copy it manually.')
         }}>{copied ? 'Copied' : 'Copy prompt'} · {targets.length} selected</button>

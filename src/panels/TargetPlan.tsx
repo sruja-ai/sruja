@@ -142,7 +142,7 @@ export function TargetPlan({ pair, onSaved, current, target, currentName, target
       {cloud && sync?.restored && <p role="status" className="plan-progress">
         {sync.restored === 'device' ? 'Restored on this device. Account sync pending.' : 'Restored to your account as a new revision.'} Earlier drawings are in Plan history.
       </p>}
-      {history.length > 0 && <PlanHistory key={cloud ? latest?.id : undefined} account={!!cloud} history={history} busy={busy || !!live?.plan.fromDevice || (!!cloud && changed) || !!live?.pending || !!live?.removed || !!live?.storageError} clear={() => void save(true)} />}
+      {history.length > 0 && <PlanHistory key={(cloud ? 'account-' : 'local-') + latest?.id} account={!!cloud} history={history} busy={busy || !!live?.plan.fromDevice || (!!cloud && changed) || !!live?.pending || !!live?.removed || !!live?.storageError} clear={() => void save(true)} />}
       {rows.length === 0 ? <p>No block, connection or setting differences found.</p> : <>
         <label className="target-toggle">
           <input type="checkbox" name="implementation-status" checked={visible} onChange={event => {

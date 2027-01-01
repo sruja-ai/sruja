@@ -241,3 +241,15 @@ it('distinguishes a default, an unknown setting and an inferred value in a trans
   expect(plan().changed[0]?.changes[0]).toMatchObject({ before: 'unknown', after: '2 (unconfirmed)' })
   expect(compare(current, target).changed[0]?.changes[0]).toMatchObject({ before: '1', after: '2' })
 })
+
+it('distinguishes an unknown setting from the same explicit default in either direction', () => {
+  const first = orders()
+  const second = orders()
+  for (const item of [first, second]) item.nodes[1]!.evidence = { '': { origin: 'imported', tool: 'outline import' } }
+  second.nodes[1]!.props.instances = 1
+  const a = { model: first, packs: [core] }
+  const b = { model: second, packs: [core] }
+  expect(drawingDifferences(a, b, true).changed[0]?.changes[0]).toMatchObject({ before: 'unknown', after: '1' })
+  expect(drawingDifferences(b, a, true).changed[0]?.changes[0]).toMatchObject({ before: '1', after: 'unknown' })
+  expect(drawingDifferences(a, b).changed).toEqual([])
+})

@@ -105,7 +105,7 @@ function Assessment() {
       <p>Designed means at least one example is drawn. Later stages are self-reported. Each area starts at Concept. A drawing can be incomplete. Cite a review, then a test or code check, then a runtime observation. Sruja does not verify citations, confirm assumptions or approve a version. Counts can overlap.</p>
     </details>
     {error && <p role="alert">{error}</p>}
-    {revision && <MaturityTimeline history={history} revision={revision} busy={busy} clear={() => void persist(true)} />}
+    {revision && <MaturityTimeline key={latest?.id} history={history} revision={revision} busy={busy} clear={() => void persist(true)} />}
     {rows.map(row => <article key={row.name} aria-label={row.name}>
       <h3>{row.name} <span>{row.stage}</span></h3>
       <p>{row.summary}</p>

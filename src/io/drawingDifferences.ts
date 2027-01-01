@@ -239,7 +239,14 @@ function propChanges(mine: Settings, other: Settings): SettingChange[] {
     const field = other.fields.find((one) => one.key === key) ?? mine.fields.find((one) => one.key === key)
     const before = mine.props[key]
     const after = other.props[key]
-    if (sameValue(before ?? null, after ?? null)) return []
+    if (sameValue(before ?? null, after ?? null)) {
+      // Equal effective values may conceal a missing fact in a partial import.
+      if (!mine.source || !other.source) return []
+      const unknown = ({ item, packs }: NonNullable<Settings['source']>) =>
+        item.evidence?.[key]?.certainty === 'unknown' || (item.props[key] === undefined &&
+          ('from' in item ? isFromPartialSource(item.evidence) : isUnknownSetting(packs, item, key)))
+      if (unknown(mine.source) === unknown(other.source)) return []
+    }
     return [{ label: field?.label ?? key, before: describedValue(mine, key, field), after: describedValue(other, key, field) }]
   })
 }

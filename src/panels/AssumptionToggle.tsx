@@ -4,7 +4,7 @@ import type { Model } from '../model/types.ts'
 import { useUi } from '../state/ui.ts'
 
 export function AssumptionToggle({ model }: { model: Model }) {
-  const count = useMemo(() => assumptionCount(model), [model])
+  const count = useMemo(() => assumptionCount(model, true), [model])
   const shown = useUi(state => state.showAssumptions)
   if (!count) return null
   return (

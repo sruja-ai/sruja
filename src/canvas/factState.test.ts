@@ -118,6 +118,13 @@ describe('edgeFactState', () => {
 })
 
 describe('assumptionCount', () => {
+  it('leaves out notes and only promises labels for items with a marker', () => {
+    const evidence = { '': { origin: 'generated' } } as const
+    const drawing = model([{ ...node('a', 'note'), evidence }, { ...node('b', 'group'), evidence }], [])
+    expect(assumptionCount(drawing)).toBe(1)
+    expect(assumptionCount(drawing, true)).toBe(0)
+  })
+
   it('counts items once and leaves the remaining assumption after one confirmation', () => {
     const inferred = { origin: 'inferred' } as const
     const drawing = (confirmed: boolean) => model([

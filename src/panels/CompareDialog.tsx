@@ -107,7 +107,7 @@ function CompareForm() {
     if (!picked || !other) return
     const ui = useUi.getState()
     const design = { model: other, packs: otherPacks }
-    const marksFor = compareWith(design)
+    const marksFor = compareWith(design, mode === 'target')
     const openRole = mode === 'target' ? (reverse ? 'target' : 'current') : undefined
     ui.setComparisonShown({ otherId: picked.id, otherName: picked.name, marksFor, openRole,
       plan: labels?.length ? { base: mine, other, labels } : undefined })
