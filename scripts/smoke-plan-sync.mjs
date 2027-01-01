@@ -51,27 +51,33 @@ async function device(width, uid, saved) {
   })
   if (saved) await page.addInitScript(s => { if (!localStorage.sruja) localStorage.sruja = JSON.stringify(s) }, saved)
   await page.goto(url)
-  await page.evaluate(async uid => {
+  const mockSession = id => page.evaluate(async uid => {
     const { firebaseAuthIs } = await import('/src/io/firebaseAuth.ts')
     const { shareServiceIs } = await import('/src/io/shareRequest.ts')
     shareServiceIs(location.origin)
     let user = { uid, email: uid + '@example.org', personalGoogle: true }
     const listeners = new Set()
-    firebaseAuthIs({ available: true, current: () => user, idToken: async () => user.uid, whenChanged: fn => {
+    const auth = { available: true, current: () => user, idToken: async () => user?.uid ?? null, whenChanged: fn => {
       listeners.add(fn)
       fn(user)
       return () => listeners.delete(fn)
-    } })
+    } }
+    firebaseAuthIs(auth)
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copied = text } } })
     window.identify = id => {
       user = id ? { uid: id, email: id + '@example.org', personalGoogle: true } : null
+      firebaseAuthIs(auth)
       for (const fn of listeners) fn(user)
     }
-  }, uid)
-  await page.getByRole('button', { name: 'Changes', exact: true }).first().click()
-  await page.getByRole('button', { name: /^Current vs target/ }).first().click()
+  }, id)
+  await mockSession(uid)
   const d = page.getByRole('dialog', { name: 'Compare designs' })
-  await d.waitFor()
+  const compare = async () => {
+    await page.getByRole('button', { name: 'Changes', exact: true }).first().click()
+    await page.getByRole('button', { name: /^Current vs target/ }).first().click()
+    await d.waitFor()
+  }
+  await compare()
   const click = locator => width < 500 ? locator.tap() : locator.click()
   const button = name => click(d.getByRole('button', { name, exact: true }))
   const status = d.locator('select[name="change-status"]').first()
@@ -87,7 +93,7 @@ async function device(width, uid, saved) {
   }
   const second = d.locator('select[name="change-status"]').nth(1)
   const focus = () => page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  return { page, d, button, status, second, open, check, holdSave, focus, disconnect: value => { offline = value } }
+  return { page, d, button, status, second, open, check, holdSave, focus, mockSession, compare, disconnect: value => { offline = value } }
 }
 try {
   const fixture = await browser.newPage()
@@ -169,21 +175,59 @@ try {
   await a.button('Back to local plans')
   await a.open()
   assert.equal(await a.status.inputValue(), 'Built')
-  // A failed save stays in this tab. Leaving must ask, and reconnect retries without another edit.
+  // Leave and reload after a failed PUT. The comparison must stay closed throughout recovery.
   a.disconnect(true)
+  const failedSave = a.page.waitForEvent('requestfailed', req =>
+    req.method() === 'PUT' && new URL(req.url()).pathname.startsWith('/plans/'))
   await a.second.selectOption('In progress')
-  await a.d.getByText(/Sync paused/).waitFor()
-  const prompt = a.page.waitForEvent('dialog').then(async dialog => {
-    assert.match(dialog.message(), /Discard unsynced/)
-    await dialog.dismiss()
-  })
-  await Promise.all([prompt, a.page.keyboard.press('Escape')])
+  await failedSave
+  await a.d.getByText(/Saved on this device/).waitFor()
   assert.equal(await a.second.inputValue(), 'In progress')
-  a.disconnect(false)
-  await a.page.evaluate(() => window.dispatchEvent(new Event('online')))
-  await a.d.getByText('Plan history (6)').waitFor()
+  await a.page.keyboard.press('Escape')
+  await a.d.waitFor({ state: 'hidden' })
+  await a.page.reload()
+
+  // Another account on the same browser must not replay the owner's queued write or query its plan.
+  const connection = async online => {
+    a.disconnect(!online)
+    await a.page.evaluate(connected => {
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value: connected })
+      window.dispatchEvent(new Event(connected ? 'online' : 'offline'))
+    }, online)
+  }
+  const accesses = []
+  a.page.on('request', request => {
+    if (new URL(request.url()).pathname.startsWith('/plans/')) {
+      accesses.push(request.headers().authorization)
+    }
+  })
+  const beforeReconnect = writes
+  await connection(false)
+  await a.mockSession('other')
+  await connection(true)
+  const unchanged = b.page.waitForResponse(res => new URL(res.url()).pathname === '/plans' && res.ok())
+  await b.focus()
+  await unchanged
+  await b.d.getByText('Plan history (5)').waitFor()
+  assert.equal(await b.second.inputValue(), 'Planned')
+  assert.equal(writes, beforeReconnect)
+
+  await connection(false)
+  await a.page.evaluate(() => window.identify('owner'))
+  const replay = a.page.waitForResponse(res =>
+    res.request().method() === 'PUT' && new URL(res.url()).pathname.startsWith('/plans/') && res.ok())
+  await connection(true)
+  await replay
+  assert.ok(!await a.d.isVisible())
+  assert.ok(accesses.length && accesses.every(auth => auth === 'Bearer owner'))
   await b.focus()
   await b.d.getByText('Plan history (6)').waitFor()
+  assert.equal(await b.second.inputValue(), 'In progress')
+  assert.equal(writes, beforeReconnect + 1)
+  await a.compare()
+  await a.open()
+  await a.d.getByText('Plan history (6)').waitFor()
+  assert.equal(await a.second.inputValue(), 'In progress')
   await b.holdSave(() => b.second.selectOption('Deprecated'), async () => {
     await a.second.selectOption('Built')
     await a.d.getByText('Plan history (7)').waitFor()
@@ -255,7 +299,7 @@ try {
   await a.button('Open account plans')
   await a.d.getByText(/No account plans yet/).waitFor()
   assert.deepEqual(errors, [])
-  console.log('Automatic sync, disjoint merge, conflict resolution, focus refresh, revisions and account isolation passed')
+  console.log('Offline reload and account-scoped reconnect, automatic sync, disjoint merge, conflict resolution, focus refresh, revisions and account isolation passed')
 } finally {
   await browser.close()
   await vite.close()
