@@ -15,16 +15,36 @@ const service = {
   verifyFirebase: async uid => ({ uid, personalGoogle: true, authTime: Date.now() / 1000, signInProvider: 'google.com' }),
 }
 let writes = 0
+let stale = 0
 async function device(width, uid, saved) {
   const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: width < 500, reducedMotion: 'reduce' })
   page.setDefaultTimeout(12000)
   page.on('pageerror', e => errors.push(e.message))
+  // Hold one outgoing autosave until the other device commits. Polling cannot erase the race.
+  let held
+  const holdSave = async (edit, concurrent) => {
+    const gate = Promise.withResolvers()
+    held = gate
+    try {
+      const request = page.waitForRequest(req => req.method() === 'PUT' && new URL(req.url()).pathname.startsWith('/plans/'))
+      await Promise.all([request, edit()])
+      await concurrent()
+    } finally {
+      gate.resolve()
+    }
+  }
   await page.route(/\/plans(?:\/[^/]+)?$/, async route => {
     const request = route.request()
-    if (request.method() === 'PUT') writes++
+    if (request.method() === 'PUT') {
+      writes++
+      const gate = held
+      held = undefined
+      if (gate) await gate.promise
+    }
     const reply = await answer(new Request(request.url(), {
       method: request.method(), headers: { ...request.headers(), origin: new URL(url).origin }, body: request.postData(),
     }), service)
+    if (request.method() === 'PUT' && reply.status === 409) stale++
     await route.fulfill({ status: reply.status, body: await reply.text(), contentType: 'application/json' })
   })
   if (saved) await page.addInitScript(s => { if (!localStorage.sruja) localStorage.sruja = JSON.stringify(s) }, saved)
@@ -63,7 +83,9 @@ async function device(width, uid, saved) {
       .every(e => e.scrollWidth <= e.clientWidth + 1)))
     if (process.env.PLAN_SHOTS) await page.screenshot({ path: process.env.PLAN_SHOTS + '/sync-' + width + '.png' })
   }
-  return { page, d, button, status, open, check }
+  const second = d.locator('select[name="change-status"]').nth(1)
+  const focus = () => page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  return { page, d, button, status, second, open, check, holdSave, focus }
 }
 try {
   const fixture = await browser.newPage()
@@ -74,6 +96,8 @@ try {
   const model = structuredClone(root.model)
   model.nodes.push({ id: 'q1', name: 'Notification queue', type: 'queue', props: {} })
   model.layout.q1 = { x: 0, y: 750, w: 200, h: 64 }
+  model.nodes.push({ id: 'q2', name: 'Retry queue', type: 'queue', props: {} })
+  model.layout.q2 = { x: 240, y: 750, w: 200, h: 64 }
   const name = 'Notification delivery proposal'
   saved.systems.future = { ...saved.systems[root.systemId], id: 'future', name, rootDiagramId: 'future', lastOpenedDiagramId: 'future' }
   saved.diagrams.push({ ...root, id: 'future', name, model, systemId: 'future', parent: null })
@@ -96,21 +120,46 @@ try {
   const b = await device(390, 'owner')
   await b.open()
   assert.equal(await b.status.inputValue(), 'Planned')
-  await b.status.selectOption('In progress')
-  await b.button('Sync progress')
-  await b.d.getByText('Plan history (2)').waitFor()
+  // Neither device clicks Save. Both independent changes should survive the stale write.
+  await a.holdSave(() => a.second.selectOption('Planned'), async () => {
+    await b.status.selectOption('In progress')
+    await b.d.getByText('Plan history (2)').waitFor()
+  })
+  await a.d.getByText('Plan history (3)').waitFor()
+  assert.equal(stale, 1)
+  assert.equal(await a.status.inputValue(), 'In progress')
+  assert.equal(await a.second.inputValue(), 'Planned')
+  await b.focus()
+  await b.d.getByText('Plan history (3)').waitFor()
+  assert.equal(await b.second.inputValue(), 'Planned')
   await b.check()
-  await a.status.selectOption('Built')
-  await a.d.getByLabel('Show implementation status').uncheck()
-  await a.button('Sync progress')
-  await a.d.getByText(/Another device changed/).waitFor()
+
+  // A competing change to the same row must wait for an explicit decision.
+  await a.holdSave(async () => {
+    await a.status.selectOption('Built')
+    await a.d.getByLabel('Show implementation status').uncheck()
+  }, async () => {
+    await b.status.selectOption('Needs improvement')
+    await b.button('Sync progress')
+    await b.d.getByText('Plan history (4)').waitFor()
+  })
+  await a.d.getByText(/Another device changed this status/).waitFor()
+  assert.equal(stale, 2)
   await a.button('Copy plan')
   assert.match(await a.page.evaluate(() => window.copied), /Implementation · Built/)
   await a.d.getByLabel('Show implementation status').check()
   assert.equal(await a.status.inputValue(), 'Built')
+  await a.d.getByRole('button', { name: 'Use account', exact: true }).waitFor()
+  await a.button('Keep mine')
+  await a.button('Apply choices')
+  await a.d.getByText('Plan history (5)').waitFor()
+  await b.focus()
+  await b.d.getByText('Plan history (5)').waitFor()
+  assert.equal(await b.status.inputValue(), 'Built')
+  assert.equal(await b.second.inputValue(), 'Planned')
   await a.button('Back to local plans')
   await a.open()
-  assert.equal(await a.status.inputValue(), 'In progress')
+  assert.equal(await a.status.inputValue(), 'Built')
   const c = await device(320, 'other')
   await c.button('Open account plans')
   await c.d.getByText(/No account plans yet/).waitFor()
@@ -129,11 +178,11 @@ try {
   await a.button('Find existing plan')
   await a.d.getByLabel('Destination').selectOption({ index: 1 })
   await a.button('Update account plan')
-  await a.d.getByText('Plan history (3)').waitFor()
+  await a.d.getByText('Plan history (6)').waitFor()
   await b.button('Back to local plans')
   await b.open()
   await b.d.getByText('Revised queue', { exact: true }).waitFor()
-  await b.d.getByText('Plan history (3)').click()
+  await b.d.getByText('Plan history (6)').click()
   await b.d.getByText(/Planned → In progress/).waitFor()
   const broken = await answer(new Request(url + 'plans/' + crypto.randomUUID(), {
     method: 'PUT', headers: { Authorization: 'Bearer other', 'Content-Type': 'application/json' },
@@ -152,7 +201,7 @@ try {
   await b.d.getByText('other@example.org').waitFor()
   assert.equal(await b.d.getByText(/Notification queue/).count(), 0)
   assert.ok(!await b.page.evaluate(() => localStorage.sruja?.includes('Notification queue')))
-  await a.d.getByText('Plan history (3)').click()
+  await a.d.getByText('Plan history (6)').click()
   await a.button('Delete from account')
   await a.button('Remove account plan')
   await a.d.getByText(/Saved locally/).waitFor()
@@ -160,7 +209,7 @@ try {
   await a.button('Open account plans')
   await a.d.getByText(/No account plans yet/).waitFor()
   assert.deepEqual(errors, [])
-  console.log('Account sync, stale saves, account isolation, deletion and untouched local plans passed')
+  console.log('Automatic sync, disjoint merge, conflict resolution, focus refresh, revisions and account isolation passed')
 } finally {
   await browser.close()
   await vite.close()
