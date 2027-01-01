@@ -796,12 +796,12 @@
             "type": "adapter",
             "name": "Local copies",
             "props": {},
-            "notes": "Keeps saved diagrams and local plan history in this browser. Pending account progress uses browser storage scoped to the service and signed-in user. It includes change labels, statuses and revision references. Opting in stores both account diagrams and plan history in IndexedDB on this device. The account canvas edits an in-memory draft separate from the local Library. Saving an account drawing queues the diagram pair and history separately until sync. Signing out hides these copies but retains them.",
+            "notes": "Keeps saved diagrams and local plan history in this browser. Pending account progress uses browser storage scoped to the service and signed-in user. It includes change labels, statuses and revision references. Opting in stores both account diagrams and plan history in IndexedDB on this device. The account canvas automatically queues edits to both diagrams and history in IndexedDB after a pause, separate from the local Library. The compact editor queues changes on explicit save. Signing out hides these copies but retains them.",
             "evidence": {
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "src/state/diagrams.ts:561, src/io/offlineProgress.ts, src/io/progressJournal.ts, src/io/offlinePlans.ts, src/io/offlineDesigns.ts, src/panels/PlanCanvas.tsx",
+                "tool": "src/state/diagrams.ts:561, src/io/offlineProgress.ts, src/io/progressJournal.ts, src/io/offlinePlans.ts, src/io/offlineDesigns.ts, src/panels/PlanCanvas.tsx, src/io/canvasAutosave.ts, src/panels/useCanvasSaving.ts",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }
@@ -826,7 +826,7 @@
             "type": "adapter",
             "name": "Share links",
             "props": {},
-            "notes": "Encrypts an open-link copy, uploads it and builds the link with its key. Account plans use authenticated requests and have no share link. An open plan checks for new versions and syncs status edits automatically. The editor retries queued progress on reconnect or sign-in, even with the comparison closed. A service worker caches the editor and can retry progress and explicit diagram saves for opted-in plans with a restored account session on supported browsers. Diagram saves check the account revision and preserve earlier progress. Competing diagrams pause sync. Conflicting changes to one status need a choice.",
+            "notes": "Encrypts an open-link copy, uploads it and builds the link with its key. Account plans use authenticated requests and have no share link. An open plan checks for new versions and syncs status edits automatically. The editor retries queued progress on reconnect or sign-in, even with the comparison closed. A service worker caches the editor and can retry progress and queued diagram saves for opted-in plans with a restored account session on supported browsers. The open canvas syncs saved edits, checks the account revision and preserves earlier progress. Competing diagrams pause sync. Conflicting changes to one status need a choice.",
             "evidence": {
               "": {
                 "origin": "inferred",
@@ -894,7 +894,7 @@
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "src/state/diagrams.ts:561, src/io/offlineProgress.ts, src/io/progressJournal.ts, src/io/offlinePlans.ts, src/io/offlineDesigns.ts, src/panels/PlanCanvas.tsx",
+                "tool": "src/state/diagrams.ts:561, src/io/offlineProgress.ts, src/io/progressJournal.ts, src/io/offlinePlans.ts, src/io/offlineDesigns.ts, src/panels/PlanCanvas.tsx, src/io/canvasAutosave.ts, src/panels/useCanvasSaving.ts",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }

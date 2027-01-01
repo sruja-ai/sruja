@@ -13,6 +13,7 @@ import { downloadDiagram } from '../io/importExport.ts'
 import { PlanCanvasSurface } from './PlanCanvasSurface.tsx'
 import { PlanCanvasFields } from './PlanCanvasFields.tsx'
 import { canvasAdd, canvasConnect, canvasMove, canvasRemove, canvasResize } from './planCanvasOps.ts'
+import { useCanvasSaving, type CanvasAccount } from './useCanvasSaving.ts'
 import './planCanvas.css'
 
 type Props = {
@@ -20,7 +21,7 @@ type Props = {
   other: Model
   name: string
   side: 'current' | 'target'
-  save: (model: Model) => Promise<void>
+  account: CanvasAccount
   leave: () => void
 }
 
@@ -28,7 +29,7 @@ export function PlanCanvas(props: Props) {
   return <ReactFlowProvider><Workspace {...props} /></ReactFlowProvider>
 }
 
-function Workspace({ initial, other, name, side, save, leave }: Props) {
+function Workspace({ initial, other, name, side, account, leave }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
   const saveButton = useRef<HTMLButtonElement>(null)
@@ -45,7 +46,12 @@ function Workspace({ initial, other, name, side, save, leave }: Props) {
   const busy = arranging || saving
   const [expanded, setExpanded] = useState(true)
   const flow = useReactFlow()
-  const dirty = !sameDiagram(model, initial)
+  const [focused, setFocused] = useState(false)
+  const { writer, message, problem } = useCanvasSaving(account, side, initial, focused || busy, typing, incoming => {
+    setView({ model: incoming, history: emptyHistory() })
+    select([])
+    setError('')
+  })
   const ids = new Set(selected)
   const blocks = model.nodes.filter(node => ids.has(node.id))
   const links = model.edges.filter(edge => ids.has(edge.id))
@@ -71,12 +77,14 @@ function Workspace({ initial, other, name, side, save, leave }: Props) {
   }
   function change(next: Model) {
     if (saving || sameDiagram(next, model)) return
+    writer.edit(next)
     setView({ model: next, history: record(history, model) })
     setError('')
   }
   function step(back: boolean) {
     const result = (back ? undo : redo)(history, model)
     if (!saving && result) {
+      writer.edit(result.model)
       setView(result)
       setError('')
       setDestination('')
@@ -121,19 +129,16 @@ function Workspace({ initial, other, name, side, save, leave }: Props) {
     change(canvasRemove(model, selected, selected))
     select([])
   }
-  function close() {
-    if (!busy && (!dirty || window.confirm('Discard unsaved canvas changes?'))) leave()
-  }
-  async function submit() {
-    if (busy || unnamed || !dirty) return
-    setSaving(true)
-    try {
-      await save(model)
-      leave()
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Could not save. Download the diagram before leaving.')
-      setSaving(false)
+  async function submit(discard = false) {
+    if (busy) return
+    if (discard && (problem || unnamed)) {
+      if (window.confirm('Leave without saving the latest changes? Earlier saves will be kept.')) leave()
+      return
     }
+    if (unnamed) return
+    setSaving(true)
+    if (await writer.flush()) leave()
+    else setSaving(false)
   }
   // Number and pack fields commit on blur. Let React render that edit before
   // checking for unsaved changes or submitting the active version.
@@ -159,18 +164,20 @@ function Workspace({ initial, other, name, side, save, leave }: Props) {
     }
   }
   return <dialog ref={dialog} className="plan-canvas" aria-label="Edit account diagram"
+    onFocus={event => setFocused(event.target.matches('input,textarea,select'))}
     onChange={event => {
-      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) setTyping(true)
-    }} onBlurCapture={() => setTyping(false)}
+      const field = event.target
+      if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) setTyping(!field.name.startsWith('plan-'))
+    }} onBlurCapture={() => { setTyping(false); setFocused(false) }}
     onKeyDown={shortcuts} onCancel={event => { event.preventDefault(); finishField(closeButton.current) }}>
     <header className="plan-canvas-bar">
       <strong title={name}>{side === 'current' ? 'Current' : 'Target'} · {name}</strong>
       <button type="button" className="button" aria-label="Undo" title="Undo" disabled={!history.past.length || busy} onClick={() => step(true)}><Undo2 size={16} /></button>
       <button type="button" className="button" aria-label="Redo" title="Redo" disabled={!history.future.length || busy} onClick={() => step(false)}><Redo2 size={16} /></button>
-      <button ref={saveButton} type="button" className="button button--primary" disabled={(!dirty && !typing) || !!unnamed || busy} onClick={() => void submit()}>
-        {saving ? 'Saving…' : 'Save diagram'}
+      <button ref={saveButton} type="button" className="button button--primary" disabled={!!unnamed || busy} onClick={() => void submit()}>
+        {saving ? 'Saving…' : problem ? 'Retry' : 'Done'}
       </button>
-      <button ref={closeButton} type="button" className="button" aria-label="Close canvas" title="Close canvas" disabled={busy} onClick={close}><X size={16} /></button>
+      <button ref={closeButton} type="button" className="button" aria-label="Close canvas" title="Close canvas" disabled={busy} onClick={() => void submit(true)}><X size={16} /></button>
     </header>
     <div className="plan-canvas-tools" inert={busy}>
       <select name="canvas-type" aria-label="Block type" className="text-input" value={type} onChange={event => setType(event.target.value)}>
@@ -244,8 +251,8 @@ function Workspace({ initial, other, name, side, save, leave }: Props) {
         <button type="button" className="button" aria-label="Zoom in" title="Zoom in" onClick={() => void flow.zoomIn()}><Plus size={16} /></button>
         <button type="button" className="button" aria-label="Fit all" title="Fit all" onClick={() => void flow.fitView({ padding: 24, maxZoom: 1.1 })}><Maximize size={16} /></button>
       </div>
-      {error || unnamed ? <span role="alert">{error || 'Name the new block before saving.'}</span> :
-        <span role="status">{dirty || typing ? 'Unsaved changes' : model.nodes.length + ' blocks · ' + model.edges.length + ' connections'} · Save to sync. Earlier statuses stay in history.</span>}
+      {error || problem || unnamed ? <span role="alert">{error || problem || 'Name the new block before saving.'}</span> :
+        <span role="status">{message}</span>}
     </footer>
   </dialog>
 }

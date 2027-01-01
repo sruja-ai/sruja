@@ -17,6 +17,9 @@ export function nextDesign(edit: DesignEdit, remote: AccountPlan): PlanBundle | 
   const head = edit.bundle.history[0]!
   if (remote.info.id !== edit.id || designConflict(edit, remote.bundle)) return
   const base = edit.bundle.history[1]!
+  // Undo may restore the exact pre-sync design. Acknowledge it without
+  // adding a revision or resetting progress in the account.
+  if (head.current === base.current && head.target === base.target) return remote.bundle
   return {
     current: head.current === base.current ? remote.bundle.current : edit.bundle.current,
     target: head.target === base.target ? remote.bundle.target : edit.bundle.target,
@@ -25,8 +28,8 @@ export function nextDesign(edit: DesignEdit, remote: AccountPlan): PlanBundle | 
 }
 
 // Keep account data inside the sync module, off the global DOM event bus.
-const subscribers = new Set<(scope: string, plan: AccountPlan) => void>()
-export function onDesignSaved(accept: (scope: string, plan: AccountPlan) => void) {
+const subscribers = new Set<(scope: string, plan: AccountPlan, token: string) => void>()
+export function onDesignSaved(accept: (scope: string, plan: AccountPlan, token: string) => void) {
   subscribers.add(accept)
   return () => subscribers.delete(accept)
 }
@@ -69,11 +72,11 @@ async function transmit(uid: string, edit: DesignEdit): Promise<'saved' | 'revie
     if (!remote.bundle.history.some(row => row.id === head.id && row.current === head.current && row.target === head.target)) {
       const next = nextDesign(edit, remote)
       if (!next) return 'review'
-      saved = await syncPlan(uid, next, remote.info)
+      if (next !== remote.bundle) saved = await syncPlan(uid, next, remote.info)
     }
     if (!await writeDesign(scope, edit.id, edit.token, null)) return 'retry'
     notifyQueue()
-    for (const accept of subscribers) accept(scope, saved)
+    for (const accept of subscribers) accept(scope, saved, edit.token)
     return 'saved'
   } catch (reason) {
     return reason instanceof MissingAccountPlan || reason instanceof InvalidAccountPlan ? 'review' : 'retry'

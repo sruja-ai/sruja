@@ -5,6 +5,7 @@ import { downloadDiagram } from '../io/importExport.ts'
 import type { PlanBundle } from '../io/planBundle.ts'
 import { packsOfModel } from '../packs/appRegistry.ts'
 import type { Model } from '../model/types.ts'
+import type { CanvasAccount } from './useCanvasSaving.ts'
 import { PlanDrawingEditor } from './PlanDrawingEditor.tsx'
 
 import { lazyPart } from './lazyPart.ts'
@@ -14,10 +15,11 @@ const PlanCanvas = lazyPart(() => import('./PlanCanvas.tsx').then(part => ({ def
 type Props = {
   bundle: PlanBundle
   edit?: (side: 'current' | 'target', model: Model) => Promise<void>
-  onEditing?: (editing: boolean) => void
+  canvasAccount?: CanvasAccount
+  onEditing?: (editing: boolean | 'canvas') => void
 }
 
-export function PlanDrawings({ bundle, edit, onEditing }: Props) {
+export function PlanDrawings({ bundle, edit, onEditing, canvasAccount }: Props) {
   const [side, setSide] = useState<'current' | 'target'>('current')
   const [canvas, setCanvas] = useState(false)
   const [zoom, setZoom] = useState(1)
@@ -47,7 +49,7 @@ export function PlanDrawings({ bundle, edit, onEditing }: Props) {
     <div className="target-tools">
       <span>{name} · {model.nodes.length} blocks · {model.edges.length} connections</span>
       {!draft && !canvas && edit && <button type="button" className="button button--primary" onClick={() => {
-        onEditing?.(true)
+        onEditing?.('canvas')
         setCanvas(true)
       }}>Open canvas</button>}
       {!draft && !canvas && edit && <button className="button" type="button" onClick={() => {
@@ -56,9 +58,10 @@ export function PlanDrawings({ bundle, edit, onEditing }: Props) {
       }}>Edit diagram</button>}
       <button className="button" type="button" onClick={() => downloadDiagram(model, name)}>Download diagram</button>
     </div>
-    {canvas && edit && <Suspense fallback={<p role="status">Opening canvas…</p>}>
+    {!draft && !canvas && canvasAccount && edit && <p>Canvas edits save on this device and sync automatically to your account. Earlier statuses stay in history.</p>}
+    {canvas && edit && canvasAccount && <Suspense fallback={<p role="status">Opening canvas…</p>}>
       <PlanCanvas initial={original} name={name} side={side} other={bundle[side === 'current' ? 'target' : 'current'].model}
-        save={value => edit(side, value)} leave={finish}
+        account={canvasAccount} leave={finish}
         renderUnavailable={notice => <>{notice}<button type="button" className="button" onClick={finish}>Back to diagrams</button></>} />
     </Suspense>}
     {draft && <PlanDrawingEditor other={bundle[side === 'current' ? 'target' : 'current'].model} model={draft} original={original} change={setDraft} cancel={finish} save={async () => {

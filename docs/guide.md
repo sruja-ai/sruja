@@ -198,7 +198,11 @@ To edit a saved account drawing, select **Current** or **Target** and choose **O
 - On a phone, use **Details** to select a block or connection, edit settings, set its position and size or choose a destination and press **Connect**. Hide Details for more drawing space.
 - Use **Auto layout** to arrange the drawing, **Fit all** to see it, and Undo or Redo to step through edits. Locked blocks stay in place. Deleting a group keeps its contents.
 
-**Save diagram** stores both diagrams and history on this device and queues the change for automatic sync. Unsaved canvas changes stay in memory. Wait for the device save message or the synced version before leaving. Additional offline saves update the pending revision. Implementation statuses start fresh on the new revision. Finish syncing one kind of edit before switching between progress and drawing changes.
+**Open canvas** saves edits automatically after a short pause (about half a second). Finish a number or property field by pressing Enter or leaving the field. **Done**, Close, Escape and Ctrl/Cmd+S save pending changes before closing the canvas. The compact **Edit diagram** form still requires **Save diagram**.
+
+Both editors store the diagram pair and history on this device and queue the change for automatic sync. Wait for **Saved on this device** or **Synced** before reloading. Closing a tab earlier can lose the latest edits. If saving fails, fix the field or retry. Download a copy before leaving if the error persists.
+
+An open plan checks for account updates on focus, reconnect and about every 20 seconds while visible. A clean canvas can adopt a new drawing and reset its undo history. Additional offline saves update the pending revision. Implementation statuses start fresh on the new revision. Finish syncing one kind of edit before switching between progress and drawing changes.
 
 If another device revises the diagrams first, automatic sync pauses. Expand **View account version** to compare it with your pending diagrams. Download your work before choosing **Discard diagram edits** to use the account version. Download and discard are also available from the comparison if the account plan is removed.
 

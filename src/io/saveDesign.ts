@@ -38,14 +38,14 @@ export async function saveDesign(uid: string, plan: AccountPlan, previous: Desig
   const history = previous ? before.history.slice(1) : before.history
   const current = await draftRevision(pair.current.model)
   const target = await draftRevision(pair.target.model)
-  if (current === history[0]!.current && target === history[0]!.target) {
-    throw new Error('No diagram changes. To undo a pending edit, discard it instead.')
-  }
+  // A reversal is durable too. If an earlier upload lost its reply the
+  // normal revision check protects that newer account copy from replacement.
+  const reverted = current === history[0]!.current && target === history[0]!.target
   const rows = targetChanges(drawingDifferences(
     { model: pair.current.model, packs: packsOfModel(pair.current.model) },
     { model: pair.target.model, packs: packsOfModel(pair.target.model) }, true,
   ))
-  const items = rows.map(row => ({ key: row.key, item: itemLabel(row), status: '' }))
+  const items = reverted ? history[0]!.items : rows.map(row => ({ key: row.key, item: itemLabel(row), status: '' }))
   const head = { id: crypto.randomUUID(), at: Date.now(), current, target, items }
   const bundle = { ...pair, history: [head, ...history] }
   await encodePlan(bundle).catch(() => { throw new Error('Check the diagram and plan size. Only supported plans up to 700 KB can sync.') })

@@ -1,0 +1,114 @@
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import type { AccountPlan } from '../io/accountPlans.ts'
+import { CanvasAutosave } from '../io/canvasAutosave.ts'
+import { designConflict, holdDesign, onDesignSaved } from '../io/designSync.ts'
+import type { DesignEdit } from '../io/offlineDesigns.ts'
+import { progressScope } from '../io/progressJournal.ts'
+import { saveDesign } from '../io/saveDesign.ts'
+import { isNote } from '../model/notes.ts'
+import type { Model } from '../model/types.ts'
+import { sameDiagram } from '../state/history.ts'
+
+export type CanvasAccount = {
+  uid: string
+  plan: AccountPlan
+  previous?: DesignEdit
+  removed?: boolean
+  problem?: string
+}
+
+class CanvasCursor {
+  plan: AccountPlan
+  previous?: DesignEdit
+  constructor(account: CanvasAccount) {
+    this.plan = account.plan
+    this.previous = account.previous
+  }
+  advance(plan: AccountPlan, previous?: DesignEdit) {
+    this.plan = plan
+    this.previous = previous
+  }
+}
+
+/** One cursor per open canvas. A remote refresh can advance a clean drawing,
+ * but must never move the baseline underneath a local edit. */
+export function useCanvasSaving(account: CanvasAccount, side: 'current' | 'target', initial: Model,
+  focused: boolean, uncommitted: boolean, adopt: (model: Model) => void) {
+  const { uid, plan } = account
+  const scope = progressScope(uid)
+  const [cursor] = useState(() => new CanvasCursor(account))
+  const [pending, setPending] = useState(account.previous)
+  const [writer] = useState(() => new CanvasAutosave(initial, async model => {
+    const base = { ...cursor }
+    if (model.nodes.some(node => !node.name.trim() && !isNote(node) &&
+      !base.plan.bundle[side].model.nodes.some(original => original.id === node.id && original.name === node.name))) {
+      throw new Error('Name the block to resume saving.')
+    }
+    if (scope !== progressScope(uid)) throw new Error('Reopen this account plan.')
+    const saved = await saveDesign(uid, base.plan, base.previous, side, model)
+    cursor.advance(cursor.plan, saved)
+    setPending(saved)
+  }))
+  const status = useSyncExternalStore(writer.subscribe, writer.read)
+  const mounted = useRef(false)
+  useLayoutEffect(() => {
+    mounted.current = true
+    let release: (() => void) | undefined
+    const stop = writer.subscribe(() => {
+      const { state } = writer.read()
+      if (state === 'dirty' || state === 'saving') release ??= holdDesign(scope, plan.info.id)
+      else {
+        release?.()
+        release = undefined
+      }
+    })
+    const unsubscribe = onDesignSaved((savedScope, saved, token) => {
+      if (savedScope !== scope || saved.info.id !== plan.info.id || cursor.previous?.token !== token) return
+      cursor.advance(saved)
+      setPending(undefined)
+    })
+    return () => {
+      mounted.current = false
+      stop()
+      unsubscribe()
+      release?.()
+      // StrictMode mounts effects twice on the same instance.
+      queueMicrotask(() => { if (!mounted.current) writer.dispose() })
+    }
+  }, [cursor, scope, plan.info.id, writer])
+
+  useLayoutEffect(() => {
+    const base = { ...cursor }
+    if (focused || pending || base.previous || account.previous || plan.fromDevice || status.state !== 'clean' ||
+      base.plan.info.version === plan.info.version) return
+    const incoming = plan.bundle[side].model
+    if (!writer.reset(incoming)) return
+    cursor.advance(plan)
+    if (!sameDiagram(incoming, base.plan.bundle[side].model)) adopt(incoming)
+  }, [cursor, account.previous, focused, pending, plan, side, writer, status, adopt])
+
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!uncommitted && writer.read().state === 'clean') return
+      event.preventDefault()
+      event.returnValue = true
+    }
+    const flush = () => { if (writer.read().state === 'dirty') void writer.flush() }
+    const hidden = () => { if (document.hidden) flush() }
+    window.addEventListener('beforeunload', warn)
+    window.addEventListener('pagehide', flush)
+    document.addEventListener('visibilitychange', hidden)
+    return () => {
+      window.removeEventListener('beforeunload', warn)
+      window.removeEventListener('pagehide', flush)
+      document.removeEventListener('visibilitychange', hidden)
+    }
+  }, [uncommitted, writer])
+
+  const conflict = pending && !plan.fromDevice && designConflict(pending, plan.bundle)
+  const message = uncommitted ? 'Finish the field to save' :
+    status.state === 'saving' || status.state === 'dirty' ? 'Saving on this device…' :
+    pending ? 'Saved on this device · ' + (account.removed ? 'Plan unavailable' : conflict ? 'Conflict · Review after closing' : 'Sync pending') :
+    plan.fromDevice ? 'Offline copy' : account.problem ? 'Sync paused' : 'Synced'
+  return { writer, message, problem: status.error }
+}

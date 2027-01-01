@@ -148,8 +148,9 @@
         revision identifiers and saved implementation history. It stores them in Firestore under your
         signed-in account. While an account plan is open, the editor checks for updates and automatically
         sends your progress edits with the account plan. Changes to local Library drawings require a separate upload.
-        Save diagram in an account plan queues both diagrams, including notes and plan history,
-        in this browser and automatically syncs the revision to your account when connected.
+        Editing an account plan in Open canvas automatically saves both diagrams, notes and plan history
+        in this browser’s IndexedDB and syncs changes to your account when connected, even while the canvas
+        stays open. In Edit diagram, Save diagram starts the same process.
         Pending edits use browser storage, including the account and plan identifiers, change labels,
         statuses and revision references. They survive sign-out and retry when the editor is online under
         the same account, even with the comparison closed. Use a trusted browser profile. You can discard

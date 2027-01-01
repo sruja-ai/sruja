@@ -30,7 +30,7 @@ type View = {
   error?: string
   unreadable?: PlanInfo
   confirming?: boolean
-  editing?: { plan: AccountPlan; previous?: DesignEdit }
+  editing?: { plan: AccountPlan; previous?: DesignEdit; canvas: boolean }
 }
 
 export function AccountPlans({ children, guardRef }: Props) {
@@ -72,14 +72,14 @@ function Connected({ children, guardRef }: Props) {
   const progress = useSyncExternalStore(active?.subscribe ?? noSubscribe, active?.read ?? noPlan)
   const queue = useDesignQueue(uid)
   const pending = queue?.edits.find(edit => edit.id === progress?.plan.info.id)
-  const local = editing ? editing.previous : pending
-  const accountPlan = editing?.plan ?? progress?.plan
+  const local = editing && !editing.canvas ? editing.previous : pending
+  const accountPlan = editing && !editing.canvas ? editing.plan : progress?.plan
   const bundle = local?.bundle ?? accountPlan?.bundle
   const locked = !!editing || !!pending
   const editable = queue && !queue.problem && !busy && !progress?.draft && !progress?.pending &&
     !progress?.invalid && !progress?.removed && !progress?.saving && !progress?.storageError
   useEffect(() => {
-    if (!editing) return
+    if (!editing || editing.canvas) return
     function warn(event: BeforeUnloadEvent) {
       event.preventDefault()
       event.returnValue = true
@@ -89,7 +89,7 @@ function Connected({ children, guardRef }: Props) {
   }, [editing])
   useEffect(() => {
     if (!active) return
-    if (editing) {
+    if (editing && !editing.canvas) {
       const release = holdDesign(progressScope(uid), editing.plan.info.id)
       guardRef.current = () => window.confirm('Leave without saving your diagram edits?')
       return () => {
@@ -175,7 +175,8 @@ function Connected({ children, guardRef }: Props) {
         <details className="plan-history" onToggle={event => setDrawings(event.currentTarget.open)}>
           <summary onClick={event => { if (editing) event.preventDefault() }}>View diagrams</summary>
           {drawings && <PlanDrawings bundle={bundle}
-            onEditing={value => update({ editing: value ? { plan: progress.plan, previous: pending } : undefined })}
+            canvasAccount={{ uid, plan: progress.plan, previous: pending, removed: progress.removed, problem: progress.error }}
+            onEditing={value => update({ editing: value ? { plan: progress.plan, previous: pending, canvas: value === 'canvas' } : undefined })}
             edit={editing || editable ? async (side, model) => {
               if (!editing) throw new Error('Reopen this diagram.')
               await saveDesign(uid, editing.plan, editing.previous, side, model)
