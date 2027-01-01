@@ -93,3 +93,15 @@
   .live-strip:has(input[name="live-show-name"]) > :is(span, label) { flex: 1 1 100%; }
   .live-strip:has(input[name="live-show-name"]) > span { display: block; }
 }
+.live-turn, .live-tools form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+.live-tools { display: grid; gap: var(--space-8); margin-bottom: var(--space-12); }
+.live-tools form .text-input { min-width: 0; flex: 1 1 90px; margin: 0; }
+.live-view__top:has(.live-turn), .live-strip:has(.live-turn) { max-height: 32dvh; overflow: auto; }
+@media (width < 680px) {
+  .live-view:has(.live-tools) { grid-template-rows: auto minmax(0, 1fr) minmax(0, 36dvh) auto; }
+}

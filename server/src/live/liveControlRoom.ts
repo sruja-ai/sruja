@@ -155,7 +155,7 @@ async function ask(hub: ControlHost, peer: Peer): Promise<void> {
   const session = running(peer)
   if (!session || !peer.who || peer.controlG !== undefined || session.ownerUid === peer.who.uid) return refusedAsk(hub, peer)
   const waiting = session.requests.find((one) => one.id === peer.requestId)
-  if (waiting) return hub.say(peer, { type: 'request', id: waiting.id, state: 'pending' })
+  if (waiting) return hub.say(peer, { type: 'request', id: waiting.id, label: waiting.label, state: 'pending' })
   // The link is read again where the room's word on it has grown old: a request is a small write, and made on the same footing as a frame.
   if (peer.requestId !== undefined || !(await confirmAccess(hub, peer.room)) || !running(peer)) return refusedAsk(hub, peer)
   const kept = await requestControl(hub.deps.db, peer.room.id, { session: session.id, key: peer.key, account: accountKey(session.id, peer.who.uid), label: controlLabel(session.id, peer.key) }, hub.date())
@@ -165,7 +165,7 @@ async function ask(hub: ControlHost, peer: Peer): Promise<void> {
   peer.requestExpiresAt = kept.expiresAt.getTime()
   // The socket went while its request was being kept: the request goes with it, as any other would.
   if (!peer.room.peers.has(peer)) return void (await leaveControl(hub.deps.db, peer, hub.date))
-  hub.say(peer, { type: 'request', id: kept.id, state: 'pending' })
+  hub.say(peer, { type: 'request', id: kept.id, label: kept.label, state: 'pending' })
 }
 
 /** The session the owner may give control of, checked again against the link where the room's word on it has grown old. */
@@ -185,11 +185,16 @@ function toldAgain(hub: ControlHost, peer: Peer, control: boolean): void {
 
 /** The owner lets the requester write. Where nothing was given, the owner is told what waits now. */
 async function grant(hub: ControlHost, peer: Peer, id: string): Promise<void> {
+  const failed = () => {
+    if (!peer.room.peers.has(peer)) return
+    hub.say(peer, { type: 'grant-failed', id })
+    toldAgain(hub, peer, false)
+  }
   const session = await givable(hub, peer)
-  if (!session) return toldAgain(hub, peer, false)
+  if (!session) return failed()
   const given = await grantControl(hub.deps.db, peer.room.id, { session: session.id, writer: peer.writer!, id }, hub.date(), LEASE_MS).catch((error: unknown) => { fault(error); return { ok: false as const, why: 'gone' as const } })
   // Given, the watch tells every socket, the owner too.
-  if (!given.ok) toldAgain(hub, peer, false)
+  if (!given.ok) failed()
 }
 
 /** The owner refuses one request. */
@@ -213,7 +218,8 @@ async function release(hub: ControlHost, peer: Peer): Promise<void> {
   await peer.writing
   const session = running(peer)
   if (!session || peer.controlG === undefined) return toldAgain(hub, peer, true)
-  await returnControl(hub.deps.db, peer.room.id, { session: session.id, key: peer.key, g: peer.controlG }, hub.date()).catch(fault)
+  const released = await returnControl(hub.deps.db, peer.room.id, { session: session.id, key: peer.key, g: peer.controlG }, hub.date()).catch(fault)
+  if (!released?.ok) toldAgain(hub, peer, true)
 }
 
 /** One control message from a signed-in socket. With control off the owner alone writes: a reader's ask is refused, nothing else is done, and a reader's other message is out of turn. */
