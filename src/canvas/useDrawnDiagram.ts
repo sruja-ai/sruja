@@ -15,7 +15,6 @@ import { showMarks } from '../state/reviewMarks.ts'
 import { useViewOnlyChrome } from '../state/editingLock.ts'
 import { useUi } from '../state/ui.ts'
 import { blockFocusOf, fadesOutsideBlockFocus } from './blockFocus.ts'
-import { comparisonMarks } from './comparisonMarks.ts'
 import { badgeReachesOf, routesOf } from './routing.ts'
 import type { Route } from './routing.ts'
 import { toFlowEdges, toFlowNodes } from './toFlow.ts'
@@ -71,7 +70,7 @@ export function useDrawnDiagram(zoomedOut = false) {
   const comparisonShown = useUi((state) => state.comparisonShown)
   const compared = shown || stage ? null : comparisonShown
   // Worked out again as the diagram is edited, so a mark goes once its difference does.
-  const comparison = useMemo(() => (compared ? comparisonMarks({ model, packs }, compared.other) : null), [compared, model, packs])
+  const comparison = useMemo(() => compared?.marksFor({ model, packs }) ?? null, [compared, model, packs])
   const reviewFocus = shown || stage || projector || highContrast ? null : reviewSelection
   // Read only while one block is picked, so crossing the zoom threshold otherwise redraws no block.
   const fadesRest = pickedNodes.size === 1 && fadesOutsideBlockFocus({ viewOnly, zoomedOut })

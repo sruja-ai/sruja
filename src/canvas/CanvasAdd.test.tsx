@@ -1,3 +1,4 @@
+import { compareWith } from './comparisonMarks.ts'
 import { model } from '../testing/fixtures.ts'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -71,7 +72,7 @@ describe('CanvasAdd', () => {
 
     useUi.setState({
       recording: false,
-      comparisonShown: { otherId: 'o1', otherName: 'Other', other: { model: model(), packs: [] } },
+      comparisonShown: { otherId: 'o1', otherName: 'Other', marksFor: compareWith({ model: model(), packs: [] }) },
     })
     expect(panel.draw()).toBe('')
   })

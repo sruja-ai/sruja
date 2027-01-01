@@ -14,6 +14,11 @@ export type ComparisonMarks = {
   counts: { onlyHere: number; changed: number; onlyThere: number }
 }
 
+/** Keep the other design and the diff code together in the on-demand Compare sheet. */
+export function compareWith(other: Design) {
+  return (mine: Design) => comparisonMarks(mine, other)
+}
+
 /** Returns what to mark on the open diagram when it is compared with another design. */
 export function comparisonMarks(mine: Design, other: Design): ComparisonMarks {
   const { onlyInMine, onlyInOther, changed } = drawingDifferences(mine, other)

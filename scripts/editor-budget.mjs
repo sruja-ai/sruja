@@ -16,6 +16,9 @@ function deferredAsset(name, extension) {
   return files[0]
 }
 const deferred = [
+  deferredAsset('MyLinks', 'js'),
+  deferredAsset('CompareDialog', 'js'),
+  deferredAsset('CompareDialog', 'css'),
   deferredAsset('WorkspaceDirectory', 'js'),
   deferredAsset('packs', 'js'),
   deferredAsset('SystemOverview', 'js'),

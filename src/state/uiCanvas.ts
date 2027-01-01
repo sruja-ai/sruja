@@ -1,4 +1,5 @@
 import type { StateCreator } from 'zustand'
+import type { ComparisonMarks } from '../canvas/comparisonMarks.ts'
 import type { Design } from '../io/drawingDifferences.ts'
 import type { Point } from '../model/ops.ts'
 import type { AnchorSide } from '../model/types.ts'
@@ -40,7 +41,7 @@ export type QuickAdd = {
 }
 
 /** The design whose differences are marked on the open diagram, as it was read when the comparison was made. */
-export type ShownComparison = { otherId: string; otherName: string; other: Design }
+export type ShownComparison = { otherId: string; otherName: string; marksFor: (mine: Design) => ComparisonMarks }
 
 /** A block for the canvas to bring into view once its diagram is drawn. */
 export type FocusRequest = {

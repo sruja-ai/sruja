@@ -1,6 +1,7 @@
 import { Suspense, useMemo, useState } from 'react'
 import { loadSaved, pageStorage } from '../io/storage.ts'
-import { comparisonMarks, markedBlocks } from '../canvas/comparisonMarks.ts'
+import '../canvas/comparison.css'
+import { compareWith, markedBlocks } from '../canvas/comparisonMarks.ts'
 import type { DiagramSummary } from '../io/storage.ts'
 import type { Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
@@ -64,10 +65,10 @@ function CompareForm() {
   const showOnDiagram = (otherPacks: readonly PackManifest[]) => {
     if (!picked || !other) return
     const ui = useUi.getState()
-    const design = { model: other, packs: otherPacks }
-    ui.setComparisonShown({ otherId: picked.id, otherName: picked.name, other: design })
+    const marksFor = compareWith({ model: other, packs: otherPacks })
+    ui.setComparisonShown({ otherId: picked.id, otherName: picked.name, marksFor })
     // A difference outside the view would be marked where nobody sees it, so the view moves when one is.
-    const marked = markedBlocks(mine, comparisonMarks({ model: mine, packs }, design))
+    const marked = markedBlocks(mine, marksFor({ model: mine, packs }))
     ui.setShowRequest(marked)
     ui.setComparing(false)
   }

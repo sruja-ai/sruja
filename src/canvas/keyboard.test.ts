@@ -1,3 +1,4 @@
+import { compareWith } from './comparisonMarks.ts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readClipboard, clipboardToPaste } from '../io/systemClipboard.ts'
 import { copySelection, cutSelection, editsTheDiagram, useShortcuts } from './keyboard.ts'
@@ -1192,7 +1193,7 @@ describe('the keys, pressed into the app itself', () => {
         tool: 'connect',
         linkFrom: 'b2',
         layerFocus: 'l1',
-        comparisonShown: { otherId: 'o', otherName: 'Other', other: { model: useDiagram.getState().model, packs: [] } },
+        comparisonShown: { otherId: 'o', otherName: 'Other', marksFor: compareWith({ model: useDiagram.getState().model, packs: [] }) },
         stepId: 's1',
         recording: true,
       })
