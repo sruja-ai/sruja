@@ -36,3 +36,21 @@
   justify-content: space-between;
   gap: var(--space-4) var(--space-8);
 }
+
+.restricted-share {
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.restricted-share img {
+  width: 100%;
+  max-height: 30vh;
+  object-fit: contain;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: white;
+}
+
+.restricted-share .field {
+  min-width: 0;
+}

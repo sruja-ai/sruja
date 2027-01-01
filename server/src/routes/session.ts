@@ -22,6 +22,7 @@ export function answerConfig(request: Request, env: Env, allowed: Allowed): Resp
         maxBytes: SHARE_MAX_BYTES,
         days: daysIn(env),
         personalTeams: true,
+        ...(env.RESTRICTED ? { restrictedLinks: true } : {}),
         ...(env.GITHUB_SIGN_IN ? { githubSignIn: true } : {}),
         // The page offers live sessions only where the service has them, and asking for control only where the service lets it.
         ...(env.LIVE_SESSIONS && env.LIVE ? { liveSessions: true } : {}),

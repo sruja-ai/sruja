@@ -1,7 +1,8 @@
 import { Bell, BellRing, Check, Copy, Link } from 'lucide-react'
 import { embedCode } from '../io/embed.ts'
 import { EmbedCode } from '../player/EmbedCode.tsx'
-import type { ReactNode } from 'react'
+import { RestrictedShare } from './RestrictedShare.tsx'
+import { useState, type ReactNode } from 'react'
 import { useDiagrams } from '../state/diagrams.ts'
 import { Dialog, type DialogOpener } from './Dialog.tsx'
 import { DirectoryListingControl } from './DirectoryListingControl.tsx'
@@ -64,18 +65,29 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
   const disabledReasonId = waitReason !== null ? 'share-wait-reason' : sheet.mode === 'team' && teamNote !== null ? 'share-team-note' : membersHold ? 'share-members-note' : undefined
   const personalGithub = sheet.personalTeam && isGithubSignInOn()
 
+  const [selected, setSelected] = useState<boolean>()
+  const offerRestricted = sheet.restrictedEnabled && who?.hd && !who.provider && !who.sessionFailed && !sheet.personalTeam && !denied
+  const restricted = offerRestricted && (selected ?? choose)
+
   return (
     <Dialog title={denied ? 'Share a copy' : `Share “${name}”`} onClose={actions.close} opener={opener}>
       <div className="share">
         {!nothingToMake && sheet.canTeam && choose && (
           <div className="share__modes" role="radiogroup" aria-label="Who can open the link">
+            {offerRestricted && <label className="share__mode">
+              <input type="radio" name="share-mode" checked={!!restricted} onChange={() => setSelected(true)} disabled={busy} />
+              <span className="share__mode-words">
+                <strong>Restricted</strong>
+                <span>Invite people inside or outside your Workspace by Google email.</span>
+              </span>
+            </label>}
             <label className="share__mode">
               <input
                 id="share-mode-link"
                 type="radio"
                 name="share-mode"
-                checked={sheet.mode === 'link'}
-                onChange={() => actions.setMode('link')}
+                checked={!restricted && sheet.mode === 'link'}
+                onChange={() => { setSelected(false); actions.setMode('link') }}
               />
               <span className="share__mode-words">
                 <strong>Anyone with the link</strong>
@@ -87,13 +99,13 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
                 id="share-mode-team"
                 type="radio"
                 name="share-mode"
-                checked={sheet.mode === 'team'}
-                onChange={() => actions.setMode('team')}
+                checked={!restricted && sheet.mode === 'team'}
+                onChange={() => { setSelected(false); actions.setMode('team') }}
                 disabled={!sheet.teamReady || sheet.check === 'asking'}
                 aria-describedby={teamNote !== null ? 'share-team-note' : undefined}
               />
               <span className="share__mode-words">
-                <strong>My team</strong>
+                <strong>{offerRestricted ? 'Workspace' : 'My team'}</strong>
                 <span>{sheet.personalTeam ? isGithubSignInOn() ? 'Choose people by the email address they sign in with.' : 'Choose people by their Google account email.' : sheet.teamReady ? 'Choose who in your Workspace can open it.' : 'Choose who can open it.'} Teammates can watch for new versions. We can read it.</span>
               </span>
             </label>
@@ -108,6 +120,15 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
             )}
           </div>
         )}
+        {offerRestricted && !choose && (
+          <button type="button" className="button" disabled={busy} onClick={() => setSelected(!restricted)}>
+            {restricted ? 'Back to sharing options' : 'Share a restricted link'}
+          </button>
+        )}
+        {restricted ? <>
+          <RestrictedShare />
+          <div className="dialog__actions"><button className="button" type="button" onClick={actions.close}>Done</button></div>
+        </> : <>
         {!nothingToMake && sheet.canTeam && choose && sheet.check !== 'asking' && sheet.mode === 'team' && (
           <div className="share__team">
             <div className="field share__full" role="radiogroup" aria-labelledby="share-access-label">
@@ -345,6 +366,7 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
             </span>
           )}
         </div>
+        </>}
       </div>
     </Dialog>
   )

@@ -41,6 +41,7 @@ export type ShareSheet = {
   teamReady: boolean
   /** Why `teamReady` is false. Null when it is true. */
   teamBlocker?: TeamLinkBlocker | null
+  restrictedEnabled?: boolean
   personalEnabled?: boolean
   personalTeam?: boolean
   mode: 'link' | 'team'

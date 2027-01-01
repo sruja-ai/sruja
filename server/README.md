@@ -12,6 +12,22 @@ Both modes use `/s/<name>`. [The request handler](src/service.ts) routes request
 [snapshot](src/routes/share.ts) or [team](src/routes/team.ts) handlers. The browser and service share
 [protocol constants](../src/io/shareProtocol.ts). Firestore also tracks upload rates.
 
+## Restricted drawing links
+
+The separate `/restricted` routes are off by default. Only enable `RESTRICTED_LINKS=true`
+after an independent access review, with Google sign-in configured and a TTL policy on
+`restrictedLinks.expiresAt` in the default Firestore database. Check the deny-all browser
+rules before enabling. Disabling the flag hides the capability and rejects reads and writes.
+Older services cannot open these links through their team or encrypted snapshot routes.
+
+The service keeps the latest PNG, owner, Workspace domain and named grants in
+`restrictedLinks`. The request including base64 must fit in 512 KiB. A viewer signs in with the
+invited Google address and the first open binds the address to the account UID. Each read
+checks access and expiry, even before TTL removes an expired document. Stopping a link
+deletes its document. A permanent `restrictedIds` marker holds only the random link ID
+and a boolean to prevent URL reuse. A `restrictedQuotas` document keyed by a hash of
+the owner UID holds the latest creation time to serialize concurrent quota checks.
+
 ## Private target plans
 
 A signed-in user can explicitly sync a current drawing, target drawing and implementation history.
