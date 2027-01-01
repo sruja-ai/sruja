@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { chromium, firefox, webkit } from 'playwright'
 import { checkHeader } from './smoke-header.mjs'
+import { checkRightPanels } from './smoke-right-panels.mjs'
 import { checkZoomNames } from './smoke-zoom-names.mjs'
 
 const DIST = resolve(fileURLToPath(new URL(process.env.SMOKE_DIST ? `../${process.env.SMOKE_DIST}` : '../dist-badges', import.meta.url)))
@@ -143,6 +144,7 @@ const { server, url } = await serve()
 const browser = await engine.launch()
 try {
   await checkHeader(browser, url)
+  await checkRightPanels(browser, url)
   await checkZoomNames(browser, url)
   const said = []
 
