@@ -17,11 +17,18 @@ function deferredAsset(name, extension) {
 }
 const packs = deferredAsset('packs', 'js')
 const catalog = deferredAsset('exampleCatalog', 'js')
-const deferred = [
+// Firebase app and auth load together with confirmSignIn. Check this named chunk even when
+// the SDK filenames change. The review and discussion chunks exist only in some builds.
+const accountFiles = [
+  deferredAsset('confirmSignIn', 'js'),
   deferredAsset('MyLinks', 'js'),
+  deferredAsset('WorkspaceDirectory', 'js'),
+  ...assets.filter(file => /^(WaitingReviews|WaitingDiscussions)-/.test(file)),
+]
+const deferred = [
+  ...accountFiles,
   deferredAsset('CompareDialog', 'js'),
   deferredAsset('CompareDialog', 'css'),
-  deferredAsset('WorkspaceDirectory', 'js'),
   packs,
   catalog,
   deferredAsset('drawings', 'js'),
@@ -72,6 +79,9 @@ try {
     const examples = page.locator('.library__examples')
     await examples.locator('summary').waitFor()
     await page.waitForLoadState('networkidle')
+    for (const file of accountFiles) {
+      assert(!fetched(file), file + ' loaded when the signed-out Library opened')
+    }
     assert(!fetched(catalog) && !fetched(packs), 'Library fetched the examples before the section opened')
     await examples.locator('summary').click()
     const aws = examples.getByRole('button', { name: /^Orders on AWS/ })

@@ -43,6 +43,8 @@ export const canUseTeamLinks = (who: SignedIn | null): who is SignedIn => who !=
 
 export type AuthApi = {
   available: boolean
+  /** Load the provider code before offering popup buttons. In-memory adapters need no preparation. */
+  prepareSignIn?(): Promise<void>
   /** Returns null when the person closed the window. Throws a `SignInError` when the sign-in did not finish for another reason. */
   signInWithGoogle(): Promise<SignedIn | null>
   /** The same as `signInWithGoogle`. An account without a verified primary address is signed out again and throws. */
@@ -195,6 +197,7 @@ function wire(): AuthApi {
 
   api = {
     available: true,
+    async prepareSignIn() { await start() },
     signInWithGoogle: () => signIn('google'),
     signInWithGithub: () => signIn('github'),
     async signOut() {

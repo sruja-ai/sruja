@@ -254,18 +254,22 @@ describe('the Library', () => {
     expect(library).toMatch(/mode === 'team'/)
   })
 
-  it('shows My links and Watching only where a share service is on, with sign-in at the head of My links', async () => {
+  it('keeps account lists and provider buttons out of the signed-out Library', async () => {
     firebaseAuthIs(as())
     expect(renderToStaticMarkup(<Library />)).not.toContain('My links')
 
     shareServiceIs('https://share.example')
-    expect(renderToStaticMarkup(<Library />)).toContain('My links')
-    await vi.waitFor(() => expect(renderToStaticMarkup(<Library />)).toContain('Sign in with Google'))
+    const html = renderToStaticMarkup(<Library />)
+    expect(html).toContain('My links')
+    expect(html).not.toContain('Sign in with Google')
+    expect(html).not.toContain('Loading directory')
+    expect(html).not.toContain('Loading links')
+    expect(html).not.toContain('Watching')
 
     // Signed in, the watched links stand under their own heading, as My links has always held them.
     const who = { uid: 'user-1', email: 'a@example.com', hd: 'example.com' }
     firebaseAuthIs(as({ current: () => who }))
-    expect(renderToStaticMarkup(<Library />)).toContain('Watching')
+    await vi.waitFor(() => expect(renderToStaticMarkup(<Library />)).toContain('Watching'))
   })
 
   it('draws none of My links where sign-in is not in this build', () => {

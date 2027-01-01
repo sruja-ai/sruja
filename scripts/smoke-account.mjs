@@ -85,6 +85,23 @@ export async function checkAccountMenu(browser) {
         await waitForFocus(signIn, 'the sheet after signing out')
         await page.keyboard.press('Escape')
         await waitForFocus(opener('Sign in'), 'the button after signing out')
+
+        // Library follows sign-ins and sign-outs even if it opened before any account list loaded.
+        await page.getByRole('button', { name: /^(Sruja — )?Library/ }).first().click()
+        const library = sheet('Library')
+        const signInPrompt = library.getByTestId('my-links-signed-out')
+        await signInPrompt.waitFor()
+        assert.equal(await library.getByTestId('sign-in').count(), 0)
+        await signInPrompt.getByRole('button', { name: 'Sign in', exact: true }).press('Enter')
+        await signInPrompt.getByTestId('sign-in').waitFor()
+        await page.evaluate(() => window.discussionSmoke.signIn('ana'))
+        await library.getByTestId('my-links').waitFor()
+        await page.evaluate(() => window.discussionSmoke.signIn(null))
+        await signInPrompt.waitFor()
+        assert.equal(await library.getByTestId('my-links').count(), 0)
+        assert.equal(await library.getByTestId('sign-in').count(), 0)
+        await page.keyboard.press('Escape')
+        await library.waitFor({ state: 'detached' })
       } finally {
         await page.close()
       }
