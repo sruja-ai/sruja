@@ -1,0 +1,129 @@
+.architecture-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  align-items: center;
+  gap: var(--space-24);
+  padding-bottom: var(--space-16);
+  margin-bottom: var(--space-16);
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  font-size: var(--text-m);
+}
+
+.architecture-priority,
+.architecture-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+}
+
+.architecture-priority {
+  background: var(--accent-soft);
+  border-radius: var(--radius-m);
+  padding: var(--space-16);
+}
+
+.architecture-overview h3,
+.architecture-overview p {
+  margin: 0;
+}
+
+.architecture-kicker {
+  color: var(--accent-strong);
+  font-weight: var(--weight-semibold);
+}
+
+.architecture-overview p,
+.architecture-tools button span {
+  color: var(--ink-700);
+  font-size: var(--text-s);
+}
+
+.architecture-links {
+  display: flex;
+  gap: var(--space-8);
+  flex-wrap: wrap;
+  margin-top: var(--space-6);
+}
+
+.architecture-links .button {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  min-height: var(--control-l);
+}
+
+.architecture-tools {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.architecture-tools h3,
+.architecture-tools p {
+  grid-column: 1 / -1;
+}
+
+.architecture-tools button {
+  text-align: left;
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  border-radius: var(--radius-s);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  padding: var(--space-12);
+  font-size: var(--text-m);
+  font-weight: var(--weight-semibold);
+  color: var(--accent-strong);
+}
+
+.architecture-tools button:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.architecture-tools button span {
+  font-weight: var(--weight-regular);
+}
+
+@media (width < 980px) {
+  .architecture-overview {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-12);
+  }
+}
+
+@media (width < 720px) {
+  .architecture-priority {
+    padding: var(--space-12);
+  }
+
+  .architecture-links .button {
+    min-height: var(--space-44);
+  }
+
+  .architecture-tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .architecture-tools button:not(:last-of-type) span {
+    display: none;
+  }
+
+  .architecture-tools button:last-of-type {
+    grid-column: 1 / -1;
+  }
+
+  .architecture-tools button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8);
+    padding: var(--space-8);
+    min-height: var(--space-44);
+  }
+
+  .architecture-tools button span {
+    max-width: 48%;
+    text-align: right;
+  }
+}

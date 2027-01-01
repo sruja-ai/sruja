@@ -1,3 +1,4 @@
+import { ArchitectureOverview } from './ArchitectureOverview.tsx'
 import { ChangesPanel } from './ChangesPanel.tsx'
 import type { ReactNode } from 'react'
 import { questionWords } from '../io/reviewCounts.ts'
@@ -170,6 +171,7 @@ export function SystemOverview({ tour }: { tour?: ReactNode } = {}) {
         </div>
 
         <div role="tabpanel" id={`overview-panel-${tab}`} aria-labelledby={`overview-tab-${tab}`} className="ovpage__panel">
+          {tab === 'home' && <ArchitectureOverview review={review} members={members} openId={openId} openName={openName} model={model} />}
           {tab === 'home' && (
             <OverviewHome
               system={system}
