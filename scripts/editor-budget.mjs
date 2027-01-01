@@ -15,12 +15,23 @@ function deferredAsset(name, extension) {
   assert.equal(files.length, 1, 'Expected a separate ' + name + ' ' + extension + ' file')
   return files[0]
 }
-const deferred = [
+const packs = deferredAsset('packs', 'js')
+const catalog = deferredAsset('exampleCatalog', 'js')
+// Firebase app and auth load together with confirmSignIn. Check this named chunk even when
+// the SDK filenames change. The review and discussion chunks exist only in some builds.
+const accountFiles = [
+  deferredAsset('confirmSignIn', 'js'),
   deferredAsset('MyLinks', 'js'),
+  deferredAsset('WorkspaceDirectory', 'js'),
+  ...assets.filter(file => /^(WaitingReviews|WaitingDiscussions)-/.test(file)),
+]
+const deferred = [
+  ...accountFiles,
   deferredAsset('CompareDialog', 'js'),
   deferredAsset('CompareDialog', 'css'),
-  deferredAsset('WorkspaceDirectory', 'js'),
-  deferredAsset('packs', 'js'),
+  packs,
+  catalog,
+  deferredAsset('drawings', 'js'),
   deferredAsset('SystemOverview', 'js'),
   deferredAsset('SystemOverview', 'css'),
 ]
@@ -57,11 +68,28 @@ try {
     for (const name of ['CustomBlocksSheet', 'ExportDialog', 'ImportSheet']) {
       assert(requests.some(request => request.url().includes('/' + name + '-')), 'Missing idle preload for ' + name)
     }
+    const fetched = file => requests.some(request => new URL(request.url()).pathname.endsWith('/' + file))
     for (const file of deferred) {
-      assert(!requests.some(request => new URL(request.url()).pathname.endsWith('/' + file)), file + ' loaded on a blank canvas')
+      assert(!fetched(file), file + ' loaded on a blank canvas')
     }
     console.log('Cold editor JS + CSS through idle:', total, '/', maxEditorGzipBytes, 'gzip bytes')
     assert(total <= maxEditorGzipBytes, 'Editor exceeds its gzip budget by ' + (total - maxEditorGzipBytes) + ' bytes')
+
+    await page.getByRole('button', { name: /^(Sruja — )?Library/ }).first().click()
+    const examples = page.locator('.library__examples')
+    await examples.locator('summary').waitFor()
+    await page.waitForLoadState('networkidle')
+    for (const file of accountFiles) {
+      assert(!fetched(file), file + ' loaded when the signed-out Library opened')
+    }
+    assert(!fetched(catalog) && !fetched(packs), 'Library fetched the examples before the section opened')
+    await examples.locator('summary').click()
+    const aws = examples.getByRole('button', { name: /^Orders on AWS/ })
+    await aws.waitFor()
+    assert(fetched(catalog) && !fetched(packs), 'Listing examples should only load the catalog')
+    await aws.click()
+    await page.locator('.react-flow__node').first().waitFor()
+    assert(fetched(packs), 'Opening a pack example should load its pack')
   } finally {
     await browser.close()
   }

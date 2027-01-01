@@ -1,3 +1,4 @@
+import { awsSummary } from '../exampleCatalog.ts'
 import type { Model, ModelEdge, ModelNode } from '../../model/types.ts'
 import { core } from '../core/manifest.ts'
 import type { Example } from '../types.ts'
@@ -64,9 +65,7 @@ const flows: Model['flows'] = [
 ]
 
 export const awsExample: Example = {
-  id: 'aws-orders',
-  name: 'Orders on AWS',
-  description: 'Elastic Load Balancing in front of Fargate, DynamoDB behind it, ElastiCache beside it, and an SQS queue to one side.',
+  ...awsSummary,
   // The example is a file like any other: it lists the packs it was drawn with, core first.
   model: {
     version: 1,

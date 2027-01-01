@@ -92,15 +92,14 @@ export function Inspector({ insideMenuShown = false, deploymentResult }: { insid
   }
 
   return (
-    <aside className="inspector" aria-label="Details" data-handles-escape={shown === 'review' || undefined}
-      onKeyDown={event => {
-        if (shown !== 'review' || event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return
-        if (!(event.target instanceof Element) || event.target.closest('input, textarea, select, [contenteditable]')) return
-        if (event.target.closest('[data-handles-escape]') !== event.currentTarget) return
-        event.preventDefault()
-        closePanel()
-      }}>
-      <div className="inspector__head">
+    <aside className="inspector" aria-label="Details">
+      {/* Escape from a finding clears the canvas highlight. Only the header dismisses Review. */}
+      <div className="inspector__head" data-handles-escape={shown === 'review' || undefined}
+        onKeyDown={event => {
+          if (shown !== 'review' || event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return
+          event.preventDefault()
+          closePanel()
+        }}>
         <div className="tabs quiet-scroll" role="tablist" aria-label="Details sections" onKeyDown={onKeyDown}>
           {tabs.map((item) => (
             <button
