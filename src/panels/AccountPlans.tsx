@@ -3,6 +3,8 @@ import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { sharingOn } from '../io/shareRequest.ts'
 import { listPlans, openPlan, removePlan, syncPlan, updatePlan, type AccountPlan, type PlanInfo } from '../io/accountPlans.ts'
 import type { PlanBundle } from '../io/planBundle.ts'
+import { OfflineAccess } from './OfflineAccess.tsx'
+import { PlanDrawings } from './PlanDrawings.tsx'
 import { OfflineEdits } from './OfflineEdits.tsx'
 import { ProgressSync } from '../io/progressSync.ts'
 import { packsOfModel } from '../packs/appRegistry.ts'
@@ -34,6 +36,7 @@ function Connected({ children, guardRef }: Props) {
   const who = signedInAs(account)
   const uid = who?.uid ?? ''
   const identity = who?.email ?? 'your account'
+  const [drawings, setDrawings] = useState(false)
   const [view, setView] = useState<View>({ session: { uid } })
   // Reset only the account shelf. Keep the local editor mounted while Firebase restores a session.
   if (view.session.uid !== uid) setView({ session: { uid } })
@@ -56,6 +59,7 @@ function Connected({ children, guardRef }: Props) {
     }
   }
   async function show(plan: AccountPlan) {
+    setDrawings(false)
     update({ active: await ProgressSync.restore(uid, plan), plans: undefined })
   }
   const progress = useSyncExternalStore(active?.subscribe ?? noSubscribe, active?.read ?? noPlan)
@@ -108,6 +112,8 @@ function Connected({ children, guardRef }: Props) {
         </>}
         {busy && <span role="status">Connecting…</span>}
       </div>
+      <OfflineAccess key={JSON.stringify([uid, progress?.plan.info.id])} uid={uid} plan={progress?.plan}
+        busy={busy || !!progress?.saving || !!progress?.removed} show={show} />
       {!active && <OfflineEdits key={uid} uid={uid} busy={busy} open={id => void run(async () => show(await openPlan(uid, id)))} />}
       {error && <p role="alert">{error}</p>}
       {unreadable && <div className="target-tools">
@@ -130,7 +136,11 @@ function Connected({ children, guardRef }: Props) {
       <div className="target-picker">
         <strong>Current · {bundle.current.name}</strong>
         <strong>Target · {bundle.target.name}</strong>
-        <p>Progress syncs automatically. Pending edits stay in this browser until synced.</p>
+        {progress.plan.fromDevice && <p className="plan-warning">Offline copy · {new Date(progress.plan.info.at).toLocaleString()}</p>}
+        <details className="plan-history" onToggle={event => setDrawings(event.currentTarget.open)}>
+          <summary>View diagrams</summary>
+          {drawings && <PlanDrawings bundle={bundle} />}
+        </details>
       </div>
       <ComparisonResult key={progress.plan.info.id} mine={bundle.current.model} other={bundle.target.model}
         packs={packsOfModel(bundle.current.model)} otherName={bundle.target.name} withDrawing

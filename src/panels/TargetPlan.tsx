@@ -121,7 +121,7 @@ export function TargetPlan({ pair, onSaved, current, target, currentName, target
           {busy ? 'Saving…' : cloud ? (error ? 'Retry sync' : 'Sync progress') : latest ? 'Save progress' : 'Save plan'}
         </button>
         {ready && !error && <span role="status">{changed ? (cloud ? 'Syncing…' : 'Unsaved · This browser only')
-          : (cloud ? 'Synced · ' : 'Saved locally · ') + new Date(latest!.at).toLocaleString()}</span>}
+          : (live?.plan.fromDevice ? 'Saved copy · ' : cloud ? 'Synced · ' : 'Saved locally · ') + new Date(latest!.at).toLocaleString()}</span>}
       </div>}
       {sync && pair && !changed && <details key={sync.identity} className="plan-history">
         <summary>Sync across devices</summary>
@@ -145,7 +145,7 @@ export function TargetPlan({ pair, onSaved, current, target, currentName, target
       {error && !live?.storageError && <p role="alert">{error}</p>}
       {engine && error && !live?.removed && !changed && <button className="button" type="button" onClick={() => void engine.refresh()}>Retry sync</button>}
       {notice && <span role="status">{notice}</span>}
-      {history.length > 0 && <PlanHistory key={cloud ? latest?.id : undefined} account={!!cloud} history={history} busy={busy || (!!cloud && changed) || !!live?.pending || !!live?.removed || !!live?.storageError} clear={() => void save(true)} />}
+      {history.length > 0 && <PlanHistory key={cloud ? latest?.id : undefined} account={!!cloud} history={history} busy={busy || !!live?.plan.fromDevice || (!!cloud && changed) || !!live?.pending || !!live?.removed || !!live?.storageError} clear={() => void save(true)} />}
       {rows.length === 0 ? <p>No block, connection or setting differences found.</p> : <>
         <label className="target-toggle">
           <input type="checkbox" name="implementation-status" checked={visible} onChange={event => {

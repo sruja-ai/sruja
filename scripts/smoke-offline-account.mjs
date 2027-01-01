@@ -1,0 +1,171 @@
+// Run with a local Firebase Auth emulator and FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:PORT.
+// A separate temporary build, an anonymous emulator user and an in-memory share service.
+import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import { readFile, mkdtemp, rm } from 'node:fs/promises'
+import { join, extname } from 'node:path'
+import { tmpdir } from 'node:os'
+import { chromium } from 'playwright'
+import { build } from 'vite'
+import { answer } from '../server/src/service.ts'
+import { aFakeDb } from '../server/test/shareDb.ts'
+
+const host = process.env.FIREBASE_AUTH_EMULATOR_HOST
+assert.match(host ?? '', /^127\.0\.0\.1:\d+$/)
+const emulator = 'http://' + host
+const outDir = await mkdtemp(join(tmpdir(), 'sruja-offline-'))
+const browser = await chromium.launch()
+let writes = 0
+let online = true
+let owner
+const service = {
+  PLAN_DB: aFakeDb(), clientAddress: () => '192.0.2.1',
+  verifyFirebase: async token => {
+    const response = await fetch(emulator + '/identitytoolkit.googleapis.com/v1/accounts:lookup?key=demo', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken: token }),
+    })
+    const uid = (await response.json()).users?.[0]?.localId
+    return uid && uid === owner ? { uid, personalGoogle: true, authTime: Date.now() / 1000, signInProvider: 'google.com' } : null
+  },
+}
+const server = createServer(async (req, res) => {
+  if (!online) return req.socket.destroy()
+  const url = new URL(req.url, origin)
+  if (url.pathname.startsWith('/plans')) {
+    const chunks = []
+    for await (const part of req) chunks.push(part)
+    const response = await answer(new Request(url, {
+      method: req.method, headers: req.headers, body: chunks.length ? Buffer.concat(chunks) : undefined,
+    }), service)
+    if (response.ok && req.method === 'PUT') writes++
+    res.writeHead(response.status, { 'Content-Type': 'application/json' })
+    res.end(await response.text())
+    return
+  }
+  if (url.pathname === '/seed') {
+    res.writeHead(200, { 'Content-Type': 'text/html' })
+    res.end('<script type="module" src="/seed.js"></script>')
+    return
+  }
+  const path = url.pathname === '/' ? '/index.html' : url.pathname
+  const data = await readFile(join(outDir, path)).catch(() => null)
+  const type = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml' }[extname(path)]
+  res.writeHead(data ? 200 : 404, { 'Content-Type': type || 'application/octet-stream' })
+  res.end(data)
+})
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+const origin = 'http://127.0.0.1:' + server.address().port
+service.ALLOWED_ORIGINS = origin
+const config = { apiKey: 'demo', projectId: 'demo-sruja-offline', authDomain: 'demo.invalid' }
+Object.assign(process.env, {
+  VITE_FIREBASE_API_KEY: config.apiKey, VITE_FIREBASE_PROJECT_ID: config.projectId,
+  VITE_FIREBASE_AUTH_DOMAIN: config.authDomain, VITE_SHARE_SERVICE: origin,
+})
+try {
+  await build({ build: { outDir }, logLevel: 'error' })
+  const seed = `
+    import { initializeApp } from 'firebase/app'
+    import { getAuth, signInAnonymously, connectAuthEmulator } from 'firebase/auth'
+    const auth = getAuth(initializeApp(${JSON.stringify(config)}))
+    connectAuthEmulator(auth, '${emulator}')
+    window.login = signInAnonymously(auth).then(result => result.user.uid)
+  `
+  await build({ configFile: false, publicDir: false, logLevel: 'error', plugins: [{
+    name: 'seed', resolveId(id) { if (id === 'seed') return 'seed' }, load(id) { if (id === 'seed') return seed },
+  }], build: { outDir, emptyOutDir: false, rolldownOptions: { input: 'seed', output: { entryFileNames: 'seed.js' } } } })
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true })
+  context.setDefaultTimeout(15000)
+  await context.route(/^https:/, async route => {
+    const url = new URL(route.request().url())
+    if (!online || !['identitytoolkit.googleapis.com', 'securetoken.googleapis.com'].includes(url.hostname)) return route.abort()
+    const response = await route.fetch({ url: emulator + '/' + url.host + url.pathname + url.search })
+    await route.fulfill({ response, headers: { ...response.headers(), 'access-control-allow-origin': '*' } })
+  })
+  const page = await context.newPage()
+  page.on('pageerror', e => console.error(e.message))
+  await page.goto(origin + '/seed')
+  owner = await page.evaluate(() => window.login)
+  assert.ok(owner)
+  await page.goto(origin + '/?example=sruja&review=1')
+  await page.waitForFunction(() => JSON.parse(localStorage.sruja || '{}').diagrams?.length === 4)
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.sruja)
+    const root = s.diagrams.find(d => d.id === s.open)
+    const model = structuredClone(root.model)
+    model.nodes.push({ id: 'q1', name: 'Delivery queue', type: 'queue', props: {} })
+    model.layout.q1 = { x: 0, y: 750, w: 200, h: 64 }
+    const name = 'Delivery proposal'
+    s.systems.future = { ...s.systems[root.systemId], id: 'future', name, rootDiagramId: 'future', lastOpenedDiagramId: 'future' }
+    s.diagrams.push({ ...root, id: 'future', name, model, systemId: 'future', parent: null })
+    localStorage.sruja = JSON.stringify(s)
+  })
+  const compare = async p => {
+    await p.goto(origin)
+    await p.getByRole('button', { name: 'Changes', exact: true }).first().click()
+    await p.getByRole('button', { name: /^Current vs target/ }).first().click()
+    return p.getByRole('dialog', { name: 'Compare designs' })
+  }
+  const d = await compare(page)
+  const button = (dialog, name) => dialog.getByRole('button', { name, exact: true }).click()
+  await d.getByLabel('Target diagram', { exact: true }).selectOption('future')
+  await d.getByLabel('Show implementation status').check()
+  await d.locator('[name=change-status]').first().selectOption('Planned')
+  await button(d, 'Save plan')
+  await d.getByText('Sync across devices').click()
+  await button(d, 'Create account plan')
+  await d.getByText('Offline access', { exact: true }).click()
+  await button(d, 'Make available offline')
+  await d.getByText('Available offline', { exact: true }).waitFor()
+  console.log('Saved account plan and installed shell')
+  await page.close()
+  online = false
+  await context.setOffline(true)
+  const phone = await context.newPage()
+  const view = await compare(phone)
+  await view.locator('.account-plan').first().tap()
+  await view.getByText(/Offline copy ·/).waitFor()
+  await view.getByText('View diagrams').tap()
+  const artwork = view.locator('.plan-artwork img')
+  await artwork.evaluate(img => img.decode())
+  await button(view, 'Target')
+  await artwork.evaluate(img => img.decode())
+  assert.match(await artwork.getAttribute('alt'), /Delivery proposal/)
+  await button(view, 'Zoom in')
+  await button(view, 'Zoom out')
+  assert.ok(await view.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+  if (process.env.PLAN_SHOTS) await phone.screenshot({ path: process.env.PLAN_SHOTS + '/account-offline-390.png' })
+  await view.getByText('View diagrams').tap()
+  const status = view.locator('[name=change-status]').first()
+  assert.equal(await status.inputValue(), 'Planned')
+  await status.selectOption('Built')
+  await view.getByText(/Saved on this device/).waitFor()
+  assert.equal(writes, 1)
+  console.log('Fresh offline navigation, both drawings and progress passed')
+  await phone.close()
+  online = true
+  await context.setOffline(false)
+  const observer = await context.newPage()
+  const cdp = await context.newCDPSession(observer)
+  const registration = new Promise(resolve => cdp.on('ServiceWorker.workerRegistrationUpdated', event => {
+    for (const reg of event.registrations) if (reg.scopeURL === origin + '/') resolve(reg.registrationId)
+  }))
+  await cdp.send('ServiceWorker.enable')
+  const registrationId = await registration
+  if (writes === 1) await cdp.send('ServiceWorker.dispatchSyncEvent', { origin, registrationId, tag: 'sruja-progress', lastChance: false })
+  await observer.waitForFunction(() => true)
+  for (let i = 0; i < 100 && writes === 1; i++) await new Promise(resolve => setTimeout(resolve, 100))
+  assert.equal(writes, 2)
+  console.log('Background update with editor closed passed')
+  const back = await compare(observer)
+  await back.locator('.account-plan').first().click()
+  await back.getByText('Plan history (2)').waitFor()
+  assert.equal(await back.locator('[name=change-status]').first().inputValue(), 'Built')
+  await back.getByText('Available offline', { exact: true }).click()
+  await button(back, 'Remove offline copy')
+  await back.getByText(/Removed this offline copy/).waitFor()
+  console.log('Offline refresh and removal passed')
+} finally {
+  await browser.close()
+  server.close()
+  await rm(outDir, { recursive: true, force: true })
+}

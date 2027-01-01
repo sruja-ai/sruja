@@ -190,9 +190,13 @@ Different changes merge automatically when both devices have the same diagram re
 
 #### Working offline
 
+While online, open an account plan and choose **Offline access → Make available offline**. Wait for **Available offline**. On this browser, reopen the editor under the same account and go to **Changes → Current vs target → Available offline on this device**. Choose the plan and expand **View diagrams** to switch between current and target, zoom or download a drawing. The saved version can be out of date. You can update implementation statuses offline. Editing a drawing and replacing the account design still requires a separate upload.
+
+Use a trusted browser profile. **Remove offline copy** deletes the saved plan on this device and leaves pending edits and the account plan intact. Signing out hides copies but retains them. Clearing site data or browser storage eviction can erase copies and unsynced edits. You need a connection if you have to sign in again.
+
 If you lose connectivity while editing an open account plan, wait for **Saved on this device** before leaving. Pending statuses, change labels and revision references stay in this browser across reloads and sign-out. If a request may already have reached the service, Sruja pauses editing until it checks the result. Copy your edits before leaving if browser storage is unavailable.
 
-When the editor is running online with the original account signed in, pending progress retries even with the comparison closed. If you closed the app, reopen it to resume. Open **Current vs target → Pending edits on this device** to copy or discard edits, or choose **Review plan** to resolve conflicts. A removed plan is never recreated automatically. Opening the full account plan requires a connection.
+When the editor is running online with the original account signed in, pending progress retries even with the comparison closed. For plans made available offline, browsers with Background Sync may also retry after the editor closes while your session is valid. Timing depends on the browser. Reopen Sruja online to resume if necessary. Open **Current vs target → Pending edits on this device** to copy or discard edits, or choose **Review plan** to resolve conflicts. A removed plan is never recreated automatically. Plans you haven’t saved for offline access require a connection to open.
 
 Use a trusted browser profile. Clearing site data removes pending edits. Signing out hides them in Sruja but leaves them in the profile for the same account to resume.
 

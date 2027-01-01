@@ -1,3 +1,4 @@
+import { cachedPlans } from './offlinePlans.ts'
 import { firebaseAuth } from './firebaseAuth.ts'
 import { MissingAccountPlan, openPlan } from './accountPlans.ts'
 import { openProgress, progressScope, queueKey } from './progressJournal.ts'
@@ -7,14 +8,16 @@ import { ProgressSync } from './progressSync.ts'
 const running = new Set<string>()
 
 /** Fetch the authoritative drawings first. Never upload a stored diagram or create a missing plan. */
-export async function resumeProgress(uid: string) {
+export async function resumeProgress(uid: string, background = false) {
   const scope = progressScope(uid)
   if (running.has(scope)) return true
   let again = false
   running.add(scope)
   try {
     const current = () => firebaseAuth().current()?.uid === uid && progressScope(uid) === scope
+    const permitted = background ? new Set((await cachedPlans(scope)).map(plan => plan.id)) : null
     for (const row of await queuedProgress(scope)) {
+      if (permitted && !permitted.has(row.id)) continue
       if (!current() || !navigator.onLine) break
       const key = queueKey(scope, row.id)
       if (openProgress.has(key)) continue

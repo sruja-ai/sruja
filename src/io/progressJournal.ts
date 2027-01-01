@@ -1,3 +1,4 @@
+import { requestBackgroundSync } from '../offline/register.ts'
 import type { AccountPlan } from './accountPlans.ts'
 import type { ImplementationItem } from '../model/implementationProgress.ts'
 import { shareServiceAddress } from './shareRequest.ts'
@@ -6,7 +7,7 @@ import { writeProgress, type OfflineProgress } from './offlineProgress.ts'
 export const progressScope = (uid: string) => JSON.stringify([shareServiceAddress(), uid])
 export const queueEvent = 'sruja-progress-queue'
 export function notifyQueue() {
-  window.dispatchEvent(new Event(queueEvent))
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(queueEvent))
 }
 
 export const openProgress = new Set<string>()
@@ -32,6 +33,7 @@ export class ProgressJournal {
       if (ok) {
         this.token = next?.token
         notifyQueue()
+        if (next && !navigator.onLine) void requestBackgroundSync()
       }
       return ok
     }).catch(() => false)

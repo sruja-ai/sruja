@@ -152,6 +152,11 @@
         statuses and revision references. They survive sign-out and retry when the editor is online under
         the same account, even with the comparison closed. Use a trusted browser profile. You can discard
         pending edits in Current vs target or clear site data to remove them from this browser.
+        Make available offline saves the editor files in the browser cache and both diagrams and plan
+        history in IndexedDB for this service and account. These copies have no additional encryption.
+        Signing out hides them but keeps them on the device. Supported browsers may sync pending
+        progress for these plans after the editor closes using your signed-in session.
+        Remove offline copy leaves pending edits and the account plan intact.
         Other team members do not get access through the plan. You can remove the
         account copy from Plan history. Signing out and deleting local copies leave the account copy in place.
       </p>

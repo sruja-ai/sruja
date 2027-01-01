@@ -1,3 +1,5 @@
+import { requestBackgroundSync } from '../offline/register.ts'
+import { forgetCachedPlan } from './offlinePlans.ts'
 import { readProgress, type OfflineProgress } from './offlineProgress.ts'
 import { openProgress, progressScope, ProgressJournal, queueKey } from './progressJournal.ts'
 import type { ImplementationItem } from '../model/implementationProgress.ts'
@@ -126,9 +128,10 @@ export class ProgressSync {
     this.closed = false
     const key = queueKey(progressScope(this.uid), this.view.plan.info.id)
     openProgress.add(key)
+    if (this.view.plan.fromDevice && navigator.onLine && !this.view.draft) void this.refresh()
     if (this.view.draft && !this.view.pending) this.timer = setTimeout(() => void this.save(), 1000)
     const refresh = () => {
-      if (!document.hidden) void this.refresh()
+      if (!document.hidden && navigator.onLine) void this.refresh()
     }
     const preventLoss = (event: BeforeUnloadEvent) => {
       if (this.view.draft && !this.view.durable) {
@@ -145,6 +148,7 @@ export class ProgressSync {
       this.closed = true
       openProgress.delete(key)
       if (this.view.draft && !this.view.invalid && !this.view.pending && !this.view.removed) {
+        void requestBackgroundSync()
         window.dispatchEvent(new Event('sruja-resume-progress'))
       }
       clearTimeout(this.timer)
@@ -184,7 +188,7 @@ export class ProgressSync {
       const remote = (await listPlans(this.uid)).find(plan => plan.id === id)
       if (this.closed || this.view !== initial) return
       if (!remote) throw new MissingAccountPlan()
-      const plan = remote.version === version ? initial.plan : await openPlan(this.uid, id)
+      const plan = remote.version === version && !initial.plan.fromDevice ? initial.plan : await openPlan(this.uid, id)
       // Never let an earlier read replace a newer edit or write.
       if (this.view === initial && (initial.error || plan !== initial.plan)) this.set({ plan })
     } catch (reason) {
@@ -201,7 +205,10 @@ export class ProgressSync {
     if (this.view.draft) error = 'Sync paused. Your edits stay in this tab. Editing resumes after sync. Retry or copy the plan before leaving.'
     if (this.view.durable) error = 'Saved on this device. Sync will retry automatically when connected.'
     if (invalid) error = reason.message
-    if (removed) error = 'This account plan is unavailable. Copy any edits before leaving.'
+    if (removed) {
+      error = 'This account plan is unavailable. Copy any edits before leaving.'
+      if (this.journal) void forgetCachedPlan(this.journal.scope, this.view.plan.info.id).catch(() => {})
+    } else if (this.view.durable && !invalid) void requestBackgroundSync()
     this.set({ ...this.view, saving: false, removed, invalid, error })
   }
 
@@ -220,6 +227,8 @@ export class ProgressSync {
     }
     this.set({ ...this.view, saving: true, offline: false, error: undefined })
     try {
+      // An offline drawing is for display. Rebase only its edited statuses on a fresh account read.
+      if (plan.fromDevice) throw new StaleAccountPlan()
       await this.write(plan, draft)
     } catch (reason) {
       if (this.closed) return

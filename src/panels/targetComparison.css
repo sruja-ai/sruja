@@ -179,3 +179,16 @@
   grid-template-columns: minmax(0, 1fr);
   margin-block: var(--space-8);
 }
+
+.plan-artwork {
+  overflow: auto;
+  max-height: 50vh;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+}
+
+.plan-artwork img {
+  display: block;
+  max-width: none;
+  height: auto;
+}

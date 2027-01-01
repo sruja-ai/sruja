@@ -1,10 +1,12 @@
 import { isRecord } from '../model/guards.ts'
+import { cachedPlans, forgetCachedPlan, refreshCachedPlan } from './offlinePlans.ts'
+import { progressScope } from './progressJournal.ts'
 import { firebaseAuth } from './firebaseAuth.ts'
 import { askShareServiceFor, sharingOn, WAIT_READ, WAIT_SEND } from './shareRequest.ts'
 import { decodePlan, encodePlan, type PlanBundle } from './planBundle.ts'
 
 export type PlanInfo = { id: string; version: string; name: string; at: number }
-export type AccountPlan = { info: PlanInfo; bundle: PlanBundle }
+export type AccountPlan = { info: PlanInfo; bundle: PlanBundle; fromDevice?: true }
 
 export class InvalidAccountPlan extends Error {}
 export class StaleAccountPlan extends Error {}
@@ -58,12 +60,23 @@ export async function listPlans(uid: string) {
   return result.plans.map(info).sort((a, b) => b.at - a.at)
 }
 
+async function cachedVersion(scope: string, id: string) {
+  return (await cachedPlans(scope).catch(() => [])).find(row => row.id === id)?.version
+}
+
 export async function openPlan(uid: string, id: string): Promise<AccountPlan> {
-  const result = await request(uid, id)
+  const scope = progressScope(uid)
+  const previous = await cachedVersion(scope, id)
+  const result = await request(uid, id).catch(async reason => {
+    if (reason instanceof MissingAccountPlan && previous) await forgetCachedPlan(scope, id).catch(() => {})
+    throw reason
+  })
   const meta = info(result)
   if (meta.id !== id || !isRecord(result) || typeof result.text !== 'string') throw new Error(invalid)
   const bundle = await decodePlan(result.text).catch(() => { throw new Error(invalid) })
-  return { info: meta, bundle }
+  const plan = { info: meta, bundle }
+  if (previous && previous !== meta.version) await refreshCachedPlan(scope, plan, previous).catch(() => false)
+  return plan
 }
 
 export async function syncPlan(uid: string, bundle: PlanBundle, previous?: PlanInfo): Promise<AccountPlan> {
@@ -71,15 +84,20 @@ export async function syncPlan(uid: string, bundle: PlanBundle, previous?: PlanI
     throw new InvalidAccountPlan('Only supported plans up to 700 KB can sync. Copy the plan to keep your edits.')
   })
   const id = previous?.id ?? crypto.randomUUID()
+  const scope = progressScope(uid)
+  const cached = previous && await cachedVersion(scope, id)
   const name = (bundle.current.name + ' → ' + bundle.target.name).slice(0, 160)
   const meta = info(await request(uid, id, 'PUT', { name, text, version: previous?.version ?? null }))
   if (meta.id !== id || previous?.version === meta.version) throw new Error(invalid)
-  return { info: meta, bundle }
+  const plan = { info: meta, bundle }
+  if (cached) await refreshCachedPlan(scope, plan, cached).catch(() => false)
+  return plan
 }
 
 export async function removePlan(uid: string, plan: PlanInfo) {
   const result = await request(uid, plan.id, 'DELETE', { version: plan.version })
   if (!isRecord(result) || result.ok !== true) throw new Error(invalid)
+  await forgetCachedPlan(progressScope(uid), plan.id)
 }
 
 /** A local save can advance its own branch, never replace unrelated or independently revised drawings. */

@@ -16,6 +16,9 @@ export function watchProgress() {
       if (again && firebaseAuth().current()?.uid === uid) schedule(60_000)
     }).catch(() => {})
   }
+  navigator.serviceWorker?.addEventListener('message', event => {
+    if (event.data === 'sruja-progress') retry()
+  })
   onSignInChange(retry)
   window.addEventListener('online', retry)
   window.addEventListener('pageshow', retry)
