@@ -1,6 +1,6 @@
 import type { ImplementationItem } from '../model/implementationProgress.ts'
 import { mergePlanProgress } from '../model/mergePlanProgress.ts'
-import { listPlans, openPlan, syncPlan, MissingAccountPlan, StaleAccountPlan, type AccountPlan } from './accountPlans.ts'
+import { listPlans, openPlan, syncPlan, InvalidAccountPlan, MissingAccountPlan, StaleAccountPlan, type AccountPlan } from './accountPlans.ts'
 
 type Merge = Extract<ReturnType<typeof mergePlanProgress>, { kind: 'progress' }>
 type Pending = { remote: AccountPlan; merge: Merge | null }
@@ -11,6 +11,7 @@ type ProgressView = {
   saving?: boolean
   error?: string
   removed?: boolean
+  invalid?: boolean
 }
 
 /** One session per open account plan. A local Library comparison never starts this controller. */
@@ -20,6 +21,8 @@ export class ProgressSync {
   private listeners = new Set<() => void>()
   private timer?: ReturnType<typeof setTimeout>
   private reading = false
+  // A lost response may hide a committed save. Never supersede later edits by replaying it.
+  private attempted?: string
   private closed = false
 
   constructor(uid: string, plan: AccountPlan) {
@@ -67,7 +70,7 @@ export class ProgressSync {
 
   edit = (key: string, status: string) => {
     const { plan, draft, saving, pending, removed } = this.view
-    if (saving || pending || removed || this.closed) return
+    if (saving || pending || removed || this.closed || (draft && this.view.error)) return
     const base = plan.bundle.history[0]!.items
     const items = (draft ?? base).map(item => item.key === key ? { ...item, status } : item)
     clearTimeout(this.timer)
@@ -78,7 +81,7 @@ export class ProgressSync {
 
   async refresh() {
     const initial = this.view
-    if (this.closed || initial.saving || initial.pending || initial.removed) return
+    if (this.closed || initial.saving || initial.pending || initial.removed || initial.invalid) return
     if (initial.draft) return this.save()
     if (this.reading) return
     this.reading = true
@@ -99,14 +102,17 @@ export class ProgressSync {
 
   private pause(reason: unknown) {
     const removed = reason instanceof MissingAccountPlan
-    this.set({ ...this.view, saving: false, removed, error: removed
-      ? 'This account plan is unavailable. Copy any edits before leaving.'
-      : 'Sync paused. Your changes stay in this tab. Check your connection or sign-in and retry.' })
+    const invalid = reason instanceof InvalidAccountPlan
+    let error = 'Sync paused. Check your connection or sign-in and retry.'
+    if (this.view.draft) error = 'Sync paused. Your edits stay in this tab. Editing resumes after sync. Retry or copy the plan before leaving.'
+    if (invalid) error = reason.message
+    if (removed) error = 'This account plan is unavailable. Copy any edits before leaving.'
+    this.set({ ...this.view, saving: false, removed, invalid, error })
   }
 
   async save() {
     const { plan, draft, pending, saving, removed } = this.view
-    if (!draft || saving || pending || removed || this.closed) return
+    if (!draft || saving || pending || removed || this.closed || this.view.invalid) return
     clearTimeout(this.timer)
     this.set({ plan, draft, saving: true })
     try {
@@ -117,6 +123,11 @@ export class ProgressSync {
       try {
         const remote = await openPlan(this.uid, plan.info.id)
         if (this.closed) return
+        if (this.attempted && remote.bundle.history.some(row => row.id === this.attempted)) {
+          this.attempted = undefined
+          return this.set({ plan: remote })
+        }
+        this.attempted = undefined
         const merged = mergePlanProgress(plan.bundle.history[0]!, draft, remote.bundle.history[0]!)
         if (merged.kind === 'revision' || merged.conflicts.length) {
           this.set({ plan, draft, pending: { remote, merge: merged.kind === 'revision' ? null : merged } })
@@ -134,9 +145,12 @@ export class ProgressSync {
   private async write(plan: AccountPlan, items: ImplementationItem[]) {
     const latest = plan.bundle.history[0]!
     if (items.every((item, i) => item.status === latest.items[i]?.status)) return this.set({ plan })
-    const entry = { ...latest, id: crypto.randomUUID(), at: Date.now(), items }
+    this.attempted ??= crypto.randomUUID()
+    const entry = { ...latest, id: this.attempted, at: Date.now(), items }
     const bundle = { ...plan.bundle, history: [entry, ...plan.bundle.history] }
-    this.set({ plan: await syncPlan(this.uid, bundle, plan.info) })
+    const saved = await syncPlan(this.uid, bundle, plan.info)
+    this.attempted = undefined
+    this.set({ plan: saved })
   }
 
   resolve = (choices: Map<string, string>) => {

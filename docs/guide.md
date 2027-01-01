@@ -184,11 +184,15 @@ Reopen **Current vs target** from either diagram. A single saved plan opens auto
 
 When sign-in and the share service are configured, open **Changes → Current vs target**. Save the local plan first. Expand **Sync across devices**, check the account, then choose **Create account plan**. This sends both selected diagrams, including notes, and the complete saved change history to the service. The service can read these records. Nested diagrams, local file connections and the rest of your Library stay on this device.
 
-On another device, sign in to the same account and choose **Current vs target → Open account plans**. Pick a plan, edit implementation statuses and choose **Sync progress**. Reopen it on other devices to fetch updates. If someone saved a newer version, copy your edits before reopening. The service rejects stale saves and deletions.
+On another device, sign in to the same account and choose **Current vs target → Open account plans**. Pick an account plan. Status edits sync automatically after a one-second pause. **Sync progress** sends them immediately. While the plan is open and visible, Sruja checks for newer drawings and progress every 20 seconds and when you return to the tab or reconnect.
+
+Different changes merge automatically when both devices have the same diagram revisions. If the same item has two different edits, compare the earlier status with **Mine** and **Account**. Choose **Keep mine** or **Use account** for each conflict, then **Apply choices**. When a diagram has changed, copy your unsynced edits before choosing **Discard edits and review latest**. No statuses carry over automatically to a new diagram revision.
+
+If a save is interrupted, keep the tab open. Sruja pauses editing while it checks whether the service saved your changes. You can retry or copy the plan. Unsynced edits exist only in this tab and are lost on sign-out, account change or reload.
 
 To revise a design, edit the original local drawing and save the updated comparison. Under **Sync across devices**, use **Find existing plan** and choose the original destination, then **Update account plan**. New diagram revisions start with fresh statuses. Earlier progress stays in history. Unrelated plans and conflicting edits cannot replace each other.
 
-Each account can store up to ten plans of 700 KB each. Sync is explicit. Local saves remain independent, so you can still work during an outage. **Plan history → Delete from account** removes the account copy across devices. Forgetting a local plan or signing out leaves the account copy intact. If a plan cannot be opened, **Delete unopened plan** lets you confirm removal from the list.
+Each account can store up to ten plans of 700 KB each. Uploading local diagrams and revising account diagrams require your explicit action. Local saves remain independent, so you can still work during an outage. **Plan history → Delete from account** removes the account copy across devices. Forgetting a local plan or signing out leaves the account copy intact. If a plan cannot be opened, **Delete unopened plan** lets you confirm removal from the list.
 
 ## Review a proposed change
 

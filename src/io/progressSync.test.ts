@@ -1,0 +1,113 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { emptyModel } from '../model/defaults.ts'
+import { ProgressSync } from './progressSync.ts'
+import { listPlans, openPlan, syncPlan, InvalidAccountPlan, StaleAccountPlan, type AccountPlan } from './accountPlans.ts'
+
+vi.mock('./accountPlans.ts', async original => ({
+  ...await original<typeof import('./accountPlans.ts')>(),
+  listPlans: vi.fn(), openPlan: vi.fn(), syncPlan: vi.fn(),
+}))
+
+function plan(version: string, status = ''): AccountPlan {
+  const drawing = { name: 'Drawing', model: emptyModel() }
+  return {
+    info: { id: 'id', version, name: 'Plan', at: 1 },
+    bundle: { current: drawing, target: drawing, history: [{
+      id: version, current: 'current', target: 'target', at: 1,
+      items: [{ key: 'queue', item: 'Queue', status }],
+    }] },
+  }
+}
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.resetAllMocks()
+})
+
+describe('automatic progress sync', () => {
+  it('coalesces rapid edits and cancels a reverted selection', async () => {
+    vi.useFakeTimers()
+    const saved = plan('two', 'Planned')
+    vi.mocked(syncPlan).mockResolvedValue(saved)
+    const engine = new ProgressSync('user', plan('one'))
+    engine.edit('queue', 'Built')
+    engine.edit('queue', '')
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(syncPlan).not.toHaveBeenCalled()
+    engine.edit('queue', 'Built')
+    engine.edit('queue', 'Planned')
+    await vi.advanceTimersByTimeAsync(999)
+    expect(syncPlan).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(syncPlan).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(syncPlan).mock.calls[0]![1].history[0]!.items[0]!.status).toBe('Planned')
+    expect(engine.read()).toEqual({ plan: saved })
+  })
+
+  it('ignores a refresh that arrives after typing', async () => {
+    const later = Promise.withResolvers<AccountPlan>()
+    const remote = plan('two', 'Built')
+    vi.mocked(listPlans).mockResolvedValue([remote.info])
+    vi.mocked(openPlan).mockReturnValue(later.promise)
+    const engine = new ProgressSync('user', plan('one'))
+    const reading = engine.refresh()
+    await Promise.resolve()
+    expect(openPlan).toHaveBeenCalled()
+    engine.edit('queue', 'Planned')
+    later.resolve(remote)
+    await reading
+    expect(engine.read().draft?.[0]?.status).toBe('Planned')
+    expect(engine.read().plan.info.version).toBe('one')
+    engine.edit('queue', '')
+  })
+
+  it('reconciles a lost write response without duplicating progress', async () => {
+    const engine = new ProgressSync('user', plan('one'))
+    const saved = plan('two', 'Built')
+    vi.mocked(syncPlan).mockRejectedValueOnce(new Error()).mockRejectedValueOnce(new StaleAccountPlan())
+    vi.mocked(openPlan).mockResolvedValue(saved)
+    engine.edit('queue', 'Built')
+    await engine.save()
+    expect(engine.read().error).toBeTruthy()
+    engine.edit('queue', '')
+    expect(engine.read().draft?.[0]?.status).toBe('Built')
+    await engine.refresh()
+    expect(syncPlan).toHaveBeenCalledTimes(2)
+    expect(engine.read()).toEqual({ plan: saved })
+  })
+
+  it('does not replay an acknowledged edit over a later reversal on another device', async () => {
+    const engine = new ProgressSync('user', plan('one'))
+    vi.mocked(syncPlan).mockRejectedValueOnce(new Error()).mockRejectedValueOnce(new StaleAccountPlan())
+    engine.edit('queue', 'Built')
+    await engine.save()
+    const remote = plan('three')
+    remote.bundle.history.push(vi.mocked(syncPlan).mock.calls[0]![1].history[0]!)
+    vi.mocked(openPlan).mockResolvedValue(remote)
+    await engine.refresh()
+    expect(syncPlan).toHaveBeenCalledTimes(2)
+    expect(engine.read()).toEqual({ plan: remote })
+  })
+
+  it('stops retrying invalid or oversized progress and keeps edits for copying', async () => {
+    const engine = new ProgressSync('user', plan('one'))
+    vi.mocked(syncPlan).mockRejectedValueOnce(new InvalidAccountPlan('700 KB limit'))
+    engine.edit('queue', 'Built')
+    await engine.save()
+    await engine.refresh()
+    expect(syncPlan).toHaveBeenCalledTimes(1)
+    expect(engine.read().error).toContain('700 KB')
+    expect(engine.read().draft?.[0]?.status).toBe('Built')
+  })
+
+  it('stops after a remote removal and never recreates the plan', async () => {
+    const engine = new ProgressSync('user', plan('one'))
+    vi.mocked(listPlans).mockResolvedValue([])
+    await engine.refresh()
+    expect(engine.read().removed).toBe(true)
+    engine.edit('queue', 'Planned')
+    await engine.refresh()
+    expect(listPlans).toHaveBeenCalledTimes(1)
+    expect(syncPlan).not.toHaveBeenCalled()
+  })
+})

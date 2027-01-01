@@ -22,6 +22,7 @@ async function device(width, uid, saved) {
   page.on('pageerror', e => errors.push(e.message))
   // Hold one outgoing autosave until the other device commits. Polling cannot erase the race.
   let held
+  let offline = false
   const holdSave = async (edit, concurrent) => {
     const gate = Promise.withResolvers()
     held = gate
@@ -35,6 +36,7 @@ async function device(width, uid, saved) {
   }
   await page.route(/\/plans(?:\/[^/]+)?$/, async route => {
     const request = route.request()
+    if (offline) return route.abort('internetdisconnected')
     if (request.method() === 'PUT') {
       writes++
       const gate = held
@@ -85,7 +87,7 @@ async function device(width, uid, saved) {
   }
   const second = d.locator('select[name="change-status"]').nth(1)
   const focus = () => page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  return { page, d, button, status, second, open, check, holdSave, focus }
+  return { page, d, button, status, second, open, check, holdSave, focus, disconnect: value => { offline = value } }
 }
 try {
   const fixture = await browser.newPage()
@@ -150,6 +152,7 @@ try {
   await a.d.getByLabel('Show implementation status').check()
   assert.equal(await a.status.inputValue(), 'Built')
   await a.d.getByRole('button', { name: 'Use account', exact: true }).waitFor()
+  if (process.env.PLAN_SHOTS) await a.page.screenshot({ path: process.env.PLAN_SHOTS + '/conflict-1440.png' })
   await a.button('Keep mine')
   await a.button('Apply choices')
   await a.d.getByText('Plan history (5)').waitFor()
@@ -160,6 +163,33 @@ try {
   await a.button('Back to local plans')
   await a.open()
   assert.equal(await a.status.inputValue(), 'Built')
+  // A failed save stays in this tab. Leaving must ask, and reconnect retries without another edit.
+  a.disconnect(true)
+  await a.second.selectOption('In progress')
+  await a.d.getByText(/Sync paused/).waitFor()
+  const prompt = a.page.waitForEvent('dialog').then(async dialog => {
+    assert.match(dialog.message(), /Discard unsynced/)
+    await dialog.dismiss()
+  })
+  await Promise.all([prompt, a.page.keyboard.press('Escape')])
+  assert.equal(await a.second.inputValue(), 'In progress')
+  a.disconnect(false)
+  await a.page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await a.d.getByText('Plan history (6)').waitFor()
+  await b.focus()
+  await b.d.getByText('Plan history (6)').waitFor()
+  await b.holdSave(() => b.second.selectOption('Deprecated'), async () => {
+    await a.second.selectOption('Built')
+    await a.d.getByText('Plan history (7)').waitFor()
+  })
+  await b.d.getByText(/Another device changed this status/).waitFor()
+  if (process.env.PLAN_SHOTS) await b.page.screenshot({ path: process.env.PLAN_SHOTS + '/conflict-390.png' })
+  const beforeResolution = writes
+  await b.button('Use account')
+  await b.button('Apply choices')
+  await b.d.getByText('Plan history (7)').waitFor()
+  assert.equal(await b.second.inputValue(), 'Built')
+  assert.equal(writes, beforeResolution)
   const c = await device(320, 'other')
   await c.button('Open account plans')
   await c.d.getByText(/No account plans yet/).waitFor()
@@ -177,13 +207,16 @@ try {
   await a.d.getByText('Sync across devices').click()
   await a.button('Find existing plan')
   await a.d.getByLabel('Destination').selectOption({ index: 1 })
-  await a.button('Update account plan')
-  await a.d.getByText('Plan history (6)').waitFor()
-  await b.button('Back to local plans')
-  await b.open()
+  await b.holdSave(() => b.status.selectOption('Planned'), async () => {
+    await a.button('Update account plan')
+    await a.d.getByText('Plan history (8)').waitFor()
+  })
+  await b.d.getByText('Account diagrams changed').waitFor()
+  assert.equal(await b.status.inputValue(), 'Planned')
+  await b.button('Discard edits and review latest')
   await b.d.getByText('Revised queue', { exact: true }).waitFor()
-  await b.d.getByText('Plan history (6)').click()
-  await b.d.getByText(/Planned → In progress/).waitFor()
+  await b.d.getByText('Plan history (8)').click()
+  assert.equal(await b.d.getByText(/Planned → In progress/).count(), 2)
   const broken = await answer(new Request(url + 'plans/' + crypto.randomUUID(), {
     method: 'PUT', headers: { Authorization: 'Bearer other', 'Content-Type': 'application/json' },
     body: JSON.stringify({ version: null, name: 'Unknown format', text: '{"version":2}' }),
@@ -201,7 +234,7 @@ try {
   await b.d.getByText('other@example.org').waitFor()
   assert.equal(await b.d.getByText(/Notification queue/).count(), 0)
   assert.ok(!await b.page.evaluate(() => localStorage.sruja?.includes('Notification queue')))
-  await a.d.getByText('Plan history (6)').click()
+  await a.d.getByText('Plan history (8)').click()
   await a.button('Delete from account')
   await a.button('Remove account plan')
   await a.d.getByText(/Saved locally/).waitFor()

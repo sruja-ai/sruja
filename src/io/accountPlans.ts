@@ -6,6 +6,7 @@ import { decodePlan, encodePlan, type PlanBundle } from './planBundle.ts'
 export type PlanInfo = { id: string; version: string; name: string; at: number }
 export type AccountPlan = { info: PlanInfo; bundle: PlanBundle }
 
+export class InvalidAccountPlan extends Error {}
 export class StaleAccountPlan extends Error {}
 export class MissingAccountPlan extends Error {}
 
@@ -67,7 +68,7 @@ export async function openPlan(uid: string, id: string): Promise<AccountPlan> {
 
 export async function syncPlan(uid: string, bundle: PlanBundle, previous?: PlanInfo): Promise<AccountPlan> {
   const text = await encodePlan(bundle).catch(() => {
-    throw new Error('Check both drawings and save again. Only supported plans up to 700 KB can sync.')
+    throw new InvalidAccountPlan('Only supported plans up to 700 KB can sync. Copy the plan to keep your edits.')
   })
   const id = previous?.id ?? crypto.randomUUID()
   const name = (bundle.current.name + ' → ' + bundle.target.name).slice(0, 160)

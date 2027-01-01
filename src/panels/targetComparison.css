@@ -111,6 +111,7 @@
   max-width: 100%;
 }
 
+.plan-warning .button:disabled,
 .target-tools .button:disabled {
   opacity: 0.6;
   cursor: default;

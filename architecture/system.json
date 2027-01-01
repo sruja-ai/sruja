@@ -826,12 +826,12 @@
             "type": "adapter",
             "name": "Share links",
             "props": {},
-            "notes": "Encrypts an open-link copy, uploads it and builds the link with its key. Account plans use a separate authenticated request and have no share link.",
+            "notes": "Encrypts an open-link copy, uploads it and builds the link with its key. Account plans use authenticated requests and have no share link. An open plan checks for new versions and syncs status edits automatically. Conflicting changes to one status need a choice.",
             "evidence": {
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
-                "tool": "src/state/diagramShare.ts:247, src/state/diagramShare.ts:252, src/panels/AccountPlans.tsx",
+                "tool": "src/state/diagramShare.ts:247, src/state/diagramShare.ts:252, src/panels/AccountPlans.tsx, src/io/progressSync.ts, src/model/mergePlanProgress.ts",
                 "at": "2026-12-27T16:19:40.452Z"
               }
             }

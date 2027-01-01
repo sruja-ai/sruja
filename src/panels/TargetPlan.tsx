@@ -111,11 +111,11 @@ export function TargetPlan({ pair, onSaved, current, target, currentName, target
           <strong>{progress.built} of {progress.total} built</strong>{remaining.map(text => <span key={text}> · {text}</span>)} · Self-reported
         </>}
       </p>}
-      {(pair || cloud) && <div className="target-tools">
-        <button type="button" className="button button--primary" disabled={!ready || busy || !changed || !!live?.pending || live?.removed} onClick={() => void save(false)}>
-          {busy ? 'Saving…' : cloud ? 'Sync progress' : latest ? 'Save progress' : 'Save plan'}
+      {(pair || cloud) && !live?.pending && <div className="target-tools">
+        <button type="button" className="button button--primary" disabled={!ready || busy || !changed || live?.removed || live?.invalid} onClick={() => void save(false)}>
+          {busy ? 'Saving…' : cloud ? (error ? 'Retry sync' : 'Sync progress') : latest ? 'Save progress' : 'Save plan'}
         </button>
-        {ready && !error && <span role="status">{changed ? (cloud ? (live?.pending ? 'Review changes' : 'Syncing…') : 'Unsaved · This browser only')
+        {ready && !error && <span role="status">{changed ? (cloud ? 'Syncing…' : 'Unsaved · This browser only')
           : (cloud ? 'Synced · ' : 'Saved locally · ') + new Date(latest!.at).toLocaleString()}</span>}
       </div>}
       {sync && pair && !changed && <details key={sync.identity} className="plan-history">
@@ -157,7 +157,7 @@ export function TargetPlan({ pair, onSaved, current, target, currentName, target
                 {row.settings.map((change, i) => <div key={i}>{setting(change)}</div>)}
               </div>
               {visible && <select name="change-status" className="text-input" aria-label={`Implementation status for ${actions[row.change]} ${row.label}`}
-                disabled={busy || !!live?.pending || live?.removed || (!!pair && !ready && !error)} value={status.get(row.key) ?? ''} onChange={event => {
+                disabled={busy || !!live?.pending || !!(live?.draft && error) || live?.removed || (!!pair && !ready && !error)} value={status.get(row.key) ?? ''} onChange={event => {
                   if (engine) engine.edit(row.key, event.target.value)
                   else setDraft({ before, after, values: new Map(status).set(row.key, event.target.value) })
                   setNotice('')

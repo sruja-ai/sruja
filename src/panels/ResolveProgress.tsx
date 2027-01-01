@@ -12,7 +12,7 @@ export function ResolveProgress({ sync }: { sync: ProgressSync }) {
   </div>
 
   return <section className="plan-warning target-picker" aria-label="Resolve progress">
-    <strong role="alert">Another device changed this status</strong>
+    <strong role="alert">{pending.merge.conflicts.length === 1 ? 'Another device changed this status' : 'Another device changed these statuses'}</strong>
     {pending.merge.conflicts.map(row => (
       <div key={row.key} role="group" aria-label={row.item}>
         <strong>{row.item}</strong>
@@ -20,7 +20,7 @@ export function ResolveProgress({ sync }: { sync: ProgressSync }) {
         <div className="target-tools">
           {([['Keep mine', row.local], ['Use account', row.remote]] as const).map(([label, status]) =>
             <div key={label}>
-              <p>{status || 'Unspecified'}</p>
+              <p>{label === 'Keep mine' ? 'Mine' : 'Account'} · {status || 'Unspecified'}</p>
               <button type="button" className={choices.get(row.key) === status ? 'button button--primary' : 'button'}
                 aria-pressed={choices.get(row.key) === status}
                 onClick={() => setChoices(new Map(choices).set(row.key, status))}>{label}</button>
