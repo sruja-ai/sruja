@@ -19,6 +19,7 @@ const context = await chromium.launchPersistentContext('', {
 })
 const secondBrowser = await chromium.launch()
 let writes = 0
+const accepted = []
 let online = true
 let owner
 const service = {
@@ -40,9 +41,14 @@ const server = createServer(async (req, res) => {
     const response = await answer(new Request(url, {
       method: req.method, headers: req.headers, body: chunks.length ? Buffer.concat(chunks) : undefined,
     }), service)
-    if (response.ok && req.method === 'PUT') writes++
+    const body = await response.text()
+    if (response.ok && req.method === 'PUT') {
+      const change = JSON.parse(Buffer.concat(chunks).toString())
+      accepted.push({ previous: change.version, ...JSON.parse(body), bundle: JSON.parse(change.text) })
+      writes++
+    }
     res.writeHead(response.status, { 'Content-Type': 'application/json' })
-    res.end(await response.text())
+    res.end(body)
     return
   }
   if (url.pathname === '/seed') {
@@ -200,15 +206,14 @@ try {
   await canvas.getByText('Position and size').click()
   const x = canvas.locator('[name=canvas-x]')
   await x.fill('123')
-  const dismissed = observer.waitForEvent('dialog')
-  observer.once('dialog', dialog => dialog.dismiss())
+  // Escape flushes the active number field, even before the debounce has run.
   await x.press('Escape')
-  await dismissed
-  await canvas.waitFor()
+  await canvas.waitFor({ state: 'hidden' })
+  await back.getByText(/Diagram edits saved on this device/).waitFor()
+  await button(back, 'Open canvas')
+  await canvas.locator('select[name=canvas-selection]').selectOption({ index: 1 })
+  await canvas.getByText('Position and size').click()
   assert.equal(await x.inputValue(), '123')
-  await button(canvas, 'Undo')
-  await button(canvas, 'Add block')
-  observer.once('dialog', dialog => dialog.accept())
   await button(canvas, 'Close canvas')
   assert.deepEqual(await library(), beforeCanvas)
   await button(back, 'Open canvas')
@@ -244,12 +249,14 @@ try {
   await canvas.getByLabel('Connection label', { exact: true }).fill('Offline dispatch')
   await button(canvas, 'Delete selection')
   await button(canvas, 'Undo')
-  await observer.keyboard.press('Control+s')
-  await canvas.waitFor({ state: 'hidden' })
+  const savedHere = canvas.locator('footer').filter({ hasText: /Saved on this device/ })
+  const synced = canvas.locator('footer').filter({ hasText: /Synced/ })
+  await savedHere.waitFor()
   assert.deepEqual(await library(), beforeCanvas)
-  console.log('Account canvas movement, undo/redo, resize, connection and Library isolation passed')
-  await back.getByText(/Diagram edits saved on this device/).waitFor()
-  assert.equal(writes, 2)
+  console.log('Account canvas Escape, movement, undo/redo, resize, connection and Library isolation passed')
+  // Reload the live editor directly. No close button or manual save can flush the queue.
+  const offlineWrites = writes
+  assert.equal(offlineWrites, 2)
   await observer.setViewportSize({ width: 390, height: 844 })
   const restored = await compare(observer)
   await restored.locator('.account-plan').first().click()
@@ -267,20 +274,32 @@ try {
   await canvas.getByRole('button', { name: 'Undo', exact: true, disabled: false }).waitFor()
   await button(canvas, 'Undo')
   await canvas.locator('select[name=canvas-selection]').selectOption({ index: 1 })
-  await canvas.getByRole('textbox', { name: 'Block notes' }).fill('Edited from the phone')
+  const notes = canvas.getByRole('textbox', { name: 'Block notes' })
+  await notes.fill('Edited from the phone')
+  await savedHere.waitFor()
+  assert.equal(writes, offlineWrites)
   await shot('phone')
   assert.ok(await canvas.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
   online = true
   await context.setOffline(false)
-  // Reconnect while a second edit is open. The first queued revision must stay put.
-  await restored.getByText(/Diagram edits saved on this device/).waitFor()
-  await new Promise(resolve => setTimeout(resolve, 1600))
-  assert.equal(writes, 2)
-  await button(canvas, 'Save diagram')
-  await restored.getByText('Edit diagram', { exact: true }).waitFor()
-  await restored.getByText(/Diagram edits saved on this device/).waitFor({ state: 'hidden' })
-  await restored.getByText('Plan history (3)').waitFor()
-  assert.equal(writes, 3)
+  // Verify the service's actual payload and acknowledgement while the canvas is still open.
+  const waitForNote = async expected => {
+    for (let i = 0; i < 150 && accepted.at(-1).bundle.target.model.nodes[0].notes !== expected; i++) {
+      await new Promise(resolve => setTimeout(resolve, 100))
+    }
+    assert.equal(accepted.at(-1).bundle.target.model.nodes[0].notes, expected)
+    await synced.waitFor()
+    assert.equal(await notes.inputValue(), expected)
+  }
+  await waitForNote('Edited from the phone')
+  const reconnected = accepted.at(-1)
+  await notes.fill('Draft while online')
+  await notes.fill('Latest phone revision')
+  await waitForNote('Latest phone revision')
+  assert.notEqual(accepted.at(-1).version, reconnected.version)
+  assert.ok(accepted.at(-1).bundle.history.some(row => row.id === reconnected.bundle.history[0].id))
+  assert.deepEqual(await library(), beforeCanvas)
+  console.log('Open canvas autosaved offline, synced on reconnect and sent a later online revision')
   const other = await device.newPage()
   const remote = await compare(other)
   await button(remote, 'Open account plans')
@@ -294,27 +313,31 @@ try {
   const edgeId = await peer.locator('select[name=canvas-selection] optgroup[label=Connections] option').last().getAttribute('value')
   await peer.locator('select[name=canvas-selection]').selectOption(edgeId)
   assert.equal(await peer.getByLabel('Connection label', { exact: true }).inputValue(), 'Offline dispatch')
-  await button(peer, 'Close canvas')
+  await peer.locator('select[name=canvas-selection]').selectOption({ index: 1 })
+  assert.equal(await peer.getByRole('textbox', { name: 'Block notes' }).inputValue(), 'Latest phone revision')
+  await button(peer, 'Done')
   await button(remote, 'Edit diagram')
-  assert.equal(await remote.getByRole('textbox', { name: 'Block notes' }).inputValue(), 'Edited from the phone')
-  console.log('Offline revision survived reload and reached an independent browser')
+  console.log('Offline revision survived reload and the latest revision reached an independent browser')
   await context.setOffline(true)
-  await button(restored, 'Edit diagram')
-  await restored.getByLabel('Block name', { exact: true }).fill('Local competing edit')
-  await button(restored, 'Save diagram')
+  const beforeConflict = writes
+  await canvas.getByLabel('Block name', { exact: true }).fill('Local competing edit')
+  await observer.keyboard.press('Control+s')
+  await canvas.waitFor({ state: 'hidden' })
   await restored.getByText(/Diagram edits saved on this device/).waitFor()
   await remote.getByLabel('Block name', { exact: true }).fill('Remote competing edit')
+  const sent = other.waitForResponse(reply => reply.request().method() === 'PUT' && reply.ok())
   await button(remote, 'Save diagram')
-  await remote.getByText('Plan history (4)').waitFor()
+  await sent
   await remote.getByText(/Diagram edits saved on this device/).waitFor({ state: 'hidden' })
-  assert.equal(writes, 4)
+  assert.equal(writes, beforeConflict + 1)
+  const beforeBackground = writes
   await context.setOffline(false)
   await restored.getByText(/Another device changed the diagrams/).waitFor()
   await restored.getByText('Local competing edit', { exact: true }).first().waitFor()
   observer.once('dialog', dialog => dialog.accept())
   await button(restored, 'Discard diagram edits')
   await restored.getByText('Remote competing edit', { exact: true }).first().waitFor()
-  assert.equal(writes, 4)
+  assert.equal(writes, beforeBackground)
   console.log('Competing device edits stayed separate until explicit discard')
   await context.setOffline(true)
   await button(restored, 'Current')
@@ -329,25 +352,25 @@ try {
   await worker.send('ServiceWorker.enable')
   await observer.close()
   await context.setOffline(false)
-  for (let i = 0; i < 50 && writes === 4; i++) await new Promise(resolve => setTimeout(resolve, 100))
-  console.log(writes === 4 ? 'Dispatching diagram event via CDP' : 'Chromium scheduled the diagram event')
-  if (writes === 4) await worker.send('ServiceWorker.dispatchSyncEvent', { origin, registrationId, tag: 'sruja-progress', lastChance: false })
-  for (let i = 0; i < 80 && writes === 4; i++) await new Promise(resolve => setTimeout(resolve, 100))
+  for (let i = 0; i < 50 && writes === beforeBackground; i++) await new Promise(resolve => setTimeout(resolve, 100))
+  console.log(writes === beforeBackground ? 'Dispatching diagram event via CDP' : 'Chromium scheduled the diagram event')
+  if (writes === beforeBackground) await worker.send('ServiceWorker.dispatchSyncEvent', { origin, registrationId, tag: 'sruja-progress', lastChance: false })
+  for (let i = 0; i < 80 && writes === beforeBackground; i++) await new Promise(resolve => setTimeout(resolve, 100))
   console.log('Writes after reconnect', writes)
-  assert.equal(writes, 5)
+  assert.equal(writes, beforeBackground + 1)
   await other.bringToFront()
-  await remote.getByText('Plan history (5)').waitFor({ timeout: 30000 })
+  await remote.getByText('Plan history (' + accepted.at(-1).bundle.history.length + ')').waitFor({ timeout: 30000 })
   await remote.getByText('Background edit', { exact: true }).first().waitFor()
   await button(remote, 'Current')
   await button(remote, 'Edit diagram')
   assert.match(await remote.locator('select[name=plan-block]').textContent(), /Background edit/)
   await button(remote, 'Cancel editing')
-  assert.equal(writes, 5)
+  assert.equal(writes, beforeBackground + 1)
   console.log('Closed editor synced a diagram and open peer refreshed')
   await context.setOffline(true)
   const latest = await compare(blank)
   await latest.locator('.account-plan').first().click()
-  await latest.getByText('Plan history (5)').waitFor()
+  await latest.getByText('Plan history (' + accepted.at(-1).bundle.history.length + ')').waitFor()
   await latest.getByText('View diagrams').click()
   await button(latest, 'Edit diagram')
   assert.match(await latest.locator('select[name=plan-block]').textContent(), /Background edit/)
@@ -355,7 +378,12 @@ try {
   await latest.getByText('Available offline', { exact: true }).click()
   await button(latest, 'Remove offline copy')
   await latest.getByText(/Removed this offline copy/).waitFor()
-  console.log('Offline refresh and removal passed')
+  // A later autosave always targets the previously acknowledged account version.
+  for (const [index, record] of accepted.entries()) {
+    assert.equal(record.id, accepted[0].id)
+    assert.equal(record.previous, accepted[index - 1]?.version ?? null)
+  }
+  console.log('Conditional writes, offline refresh and removal passed')
 } finally {
   await secondBrowser.close()
   await context.close()
