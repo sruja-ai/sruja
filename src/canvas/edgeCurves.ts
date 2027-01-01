@@ -187,7 +187,7 @@ function flattenCurve(from: Point, controls: readonly Point[], to: Point, depth:
 }
 
 /** The corners and curves of a path as one chain of straight pieces: every curve flattened where its bow stands proud, so the whole can be walked like a polyline. */
-function flattened(d: string): Point[] {
+export function flattened(d: string): Point[] {
   const points: Point[] = []
   let at: Point | null = null
   const read = (numbers: readonly number[], index: number): Point => ({ x: numbers[index * 2]!, y: numbers[index * 2 + 1]! })

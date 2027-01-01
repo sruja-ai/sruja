@@ -99,7 +99,7 @@ describe('syncFloatingLabels selection, hover, focus, and obstacle avoidance', (
       },
       querySelectorAll: (sel: string) => {
         if (sel === '.react-flow__node.selected') return items.filter((i) => i.selected).map((i) => i.node)
-        if (sel === '.react-flow__node > .block[data-name-shown="true"]') return items.filter((i) => i.shown).map((i) => i.block)
+        if (sel === '.react-flow__node > .block') return items.map((i) => i.block)
         if (sel === '.react-flow__edge.selected[data-id]') return selectedEdgeEls
         return []
       },

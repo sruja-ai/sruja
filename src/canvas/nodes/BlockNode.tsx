@@ -157,7 +157,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
         {!isGhost && renaming ? (
           <RenameBox id={id} name={node.name} label="Block name" />
         ) : (
-          <span className="block__name">
+          <span className="block__name" data-full-name={node.name}>
             {lines.name.map((line, at) => (
               <span key={at} className="block__line">
                 {line}

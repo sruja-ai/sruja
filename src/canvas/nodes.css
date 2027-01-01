@@ -1421,6 +1421,12 @@ body.is-drawing-link .zoom-floating-label {
   z-index: 4;
 }
 
+body.is-drawing-link .zoom-floating-labels,
+.canvas--box .zoom-floating-labels,
+.canvas:has(.quick-add) .zoom-floating-labels {
+  visibility: hidden;
+}
+
 .zoom-floating-label {
   position: absolute;
   padding: var(--space-2) var(--space-6);

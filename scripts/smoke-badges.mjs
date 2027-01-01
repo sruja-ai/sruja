@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { chromium, firefox, webkit } from 'playwright'
 import { checkHeader } from './smoke-header.mjs'
+import { checkZoomNames } from './smoke-zoom-names.mjs'
 
 const DIST = resolve(fileURLToPath(new URL(process.env.SMOKE_DIST ? `../${process.env.SMOKE_DIST}` : '../dist-badges', import.meta.url)))
 
@@ -142,6 +143,7 @@ const { server, url } = await serve()
 const browser = await engine.launch()
 try {
   await checkHeader(browser, url)
+  await checkZoomNames(browser, url)
   const said = []
 
   // — — — The mark and the count on one block, at the width of a desk — — —
@@ -267,7 +269,8 @@ try {
           beta: { x: 220, y: 0, ...at },
           gamma: { x: 0, y: 260, ...wide },
           delta: { x: 420, y: 260, ...tall },
-          epsilon: { x: 640, y: 260, ...full },
+          // Leave room for the full name beside Delta even at 20% zoom.
+          epsilon: { x: 1080, y: 260, ...full },
         },
         dismissed: [],
         packs: [CORE],
@@ -408,6 +411,19 @@ try {
     await zoomOutTo(0.21)
     const farView = await viewportOf(page)
     assert(farView && farView.zoom <= 0.21, `the view stands at a far-out zoom (it reads ${farView?.zoom})`)
+    // Clear selection so this checks the name without hover, tap or keyboard focus.
+    await page.locator('.react-flow__pane').click({ position: { x: 130, y: 160 } })
+    const name = page.locator('.zoom-floating-label[data-for="epsilon"]:not(.is-primary)')
+    await name.waitFor({ timeout: 3000 })
+    assert.equal(await name.textContent(), 'Customer Order Processing')
+    assert(await name.evaluate((label) => {
+      const r = label.getBoundingClientRect()
+      return label.scrollWidth <= label.clientWidth && [...document.querySelectorAll('.block, .opens-marker, .zoom-floating-label')].every((other) => {
+        if (other === label) return true
+        const b = other.getBoundingClientRect()
+        return b.right <= r.left || b.left >= r.right || b.bottom <= r.top || b.top >= r.bottom
+      })
+    }), 'the floating name is readable and clear of blocks, marks and other names')
     const far = await marksOf(page, 'Gamma')
     assert(far.marker && far.marker.w > 0 && far.marker.h > 0, 'the mark is drawn on a tall locked block at a far-out zoom')
     assert(!far.chip || far.chip.w === 0, 'the lock chip hides by design at low zoom')
