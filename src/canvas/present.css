@@ -133,6 +133,20 @@
   stroke-width: calc(var(--link-width) + 1px);
 }
 
+/* ---------- The quiet of a talk ---------- */
+
+/* While an audience watches, the dot grid of the editor stands down: the talk shows the drawing and nothing else. */
+.canvas--presenting .react-flow__background {
+  visibility: hidden;
+}
+
+/* The line a block keeps under its name — its notes, its settings or its type — waits for the talk's end. It is put out
+   of sight without its room being taken away, so no block changes size when the talk starts or ends: the words of the
+   step are read in the bar at the foot, and the drawing stands exactly as it stood. */
+.canvas--presenting .block__summary {
+  visibility: hidden;
+}
+
 /* The dot a step sends along a connection: filled on the way out, hollow on the way back. */
 .link__dot {
   fill: var(--accent);

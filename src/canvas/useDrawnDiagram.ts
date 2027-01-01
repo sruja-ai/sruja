@@ -17,6 +17,7 @@ import { useUi } from '../state/ui.ts'
 import { blockFocusOf, fadesOutsideBlockFocus } from './blockFocus.ts'
 import { badgeReachesOf, routesOf } from './routing.ts'
 import type { Route } from './routing.ts'
+import { focusedViewOf, usePresentFocus } from './presentFocus.ts'
 import { toFlowEdges, toFlowNodes } from './toFlow.ts'
 
 const NOTHING: ReadonlySet<string> = new Set()
@@ -51,6 +52,7 @@ export function useDrawnDiagram(zoomedOut = false) {
   const selectedEdges = useUi((state) => state.selected.edges)
   const marked = useUi(showMarks)
   const presenting = useUi((state) => state.presenting)
+  const fullView = usePresentFocus((state) => state.full)
   const recording = useUi((state) => state.recording)
   const viewOnly = useViewOnlyChrome()
   const layerFocus = useUi((state) => state.layerFocus)
@@ -93,7 +95,7 @@ export function useDrawnDiagram(zoomedOut = false) {
     if (comparison && layerFocus === null && !projector && !highContrast) return { nodes: comparison.dimmed.blocks, edges: comparison.dimmed.connections, fadedConnection: null }
     if (layerFocus !== null || stage) {
       const inLayer = new Set(model.nodes.filter((node) => node.layer === layerFocus).map((node) => node.id))
-      const spot = stage ? spotOf(model, stage.frame) : undefined
+      const spot = stage ? spotOf(model, presenting && fullView ? { ...stage.frame, whole: true } : stage.frame) : undefined
       return {
         nodes: new Set(model.nodes.filter((node) => (layerFocus !== null && !inLayer.has(node.id)) || spot?.dimmedBlocks.has(node.id)).map((node) => node.id)),
         edges: new Set(model.edges.filter((edge) => (layerFocus !== null && (!inLayer.has(edge.from) || !inLayer.has(edge.to))) || spot?.dimmedLinks.has(edge.id)).map((edge) => edge.id)),
@@ -126,7 +128,7 @@ export function useDrawnDiagram(zoomedOut = false) {
       edges: NOTHING,
       fadedConnection: null,
     }
-  }, [model, layerFocus, stage, reviewFocus, reviewSelection, comparison, projector, highContrast, shown, tool, linkFrom, pickedNodes, pickedEdges, fadesRest])
+  }, [model, layerFocus, stage, presenting, fullView, reviewFocus, reviewSelection, comparison, projector, highContrast, shown, tool, linkFrom, pickedNodes, pickedEdges, fadesRest])
   // What sits on top of something else is outlined, so it can be found and moved.
   const overlapping = useOverlappingIds()
   // Filter only the canvas. Review cards and CI still include every unconfirmed value.
@@ -149,8 +151,17 @@ export function useDrawnDiagram(zoomedOut = false) {
     () => toFlowEdges(model, pickedEdges, { dimmed: marks.edges, neighbour: marks.neighbourEdges, travelling: marks.travelling, playing: marks.playing, differing: comparison?.connections }, routes, asked),
     [model, pickedEdges, marks, comparison, routes, asked],
   )
+  // While a talk plays a step of its own, only what the step asks for stays on the canvas: the blocks it lights
+  // or shows out of action, the groups that hold them, and the connections between them. A frame that shows the
+  // whole diagram, and the whole architecture the presenter asks for, keep everything.
+  const focused = useMemo(
+    () => (presenting !== null && !fullView && stage !== null ? focusedViewOf(model, stage.frame) : null),
+    [presenting, fullView, stage, model],
+  )
+  const shownNodes = useMemo(() => (focused === null ? nodes : nodes.filter((node) => focused.blocks.has(node.id))), [nodes, focused])
+  const shownEdges = useMemo(() => (focused === null ? edges : edges.filter((edge) => focused.links.has(edge.id))), [edges, focused])
   // The words on the connections, and the piece of the canvas they may be cut out of the lines in.
-  const words = useMemo(() => edges.flatMap((edge) => edge.data?.route?.label ?? []), [edges])
+  const words = useMemo(() => shownEdges.flatMap((edge) => edge.data?.route?.label ?? []), [shownEdges])
   const previewChecked = useProposalPreview((state) => state.drawing?.checked)
   const cutAround = useMemo(() => {
     const baseRects = model.nodes.map((node) => rectOf(model, node.id))
@@ -170,8 +181,8 @@ export function useDrawnDiagram(zoomedOut = false) {
   )
 
   return {
-    nodes,
-    edges,
+    nodes: shownNodes,
+    edges: shownEdges,
     words,
     cutAround,
     blockColours,

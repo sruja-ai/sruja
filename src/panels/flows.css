@@ -406,14 +406,14 @@
 .present {
   position: fixed;
   left: 50%;
-  bottom: var(--space-20);
+  bottom: var(--space-16);
   translate: -50% 0;
   z-index: var(--z-present);
-  width: min(880px, calc(100vw - 48px));
+  width: min(640px, calc(100vw - 48px));
   display: flex;
   flex-direction: column;
-  gap: var(--space-10);
-  padding: var(--space-12) var(--space-16) var(--space-12);
+  gap: var(--space-6);
+  padding: var(--space-8);
   border: 1px solid var(--line);
   border-radius: var(--radius-l);
   background: var(--panel);
@@ -427,7 +427,7 @@
   left: auto;
   right: var(--space-20);
   translate: 0;
-  width: min(880px, calc(100vw - min(300px, 40vw) - 60px));
+  width: min(640px, calc(100vw - min(300px, 40vw) - 60px));
 }
 
 .present__row {
@@ -435,7 +435,7 @@
   /* What the line has no room for goes on to the next one, as the top bar's does in a narrow window, and is never written over what is before it. */
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-12);
+  gap: var(--space-6);
   min-width: 0;
 }
 
@@ -443,20 +443,14 @@
 .present__flow {
   display: flex;
   align-items: center;
-  gap: var(--space-8);
+  gap: var(--space-6);
   flex: 1 1 auto;
   min-width: 0;
 }
 
-.present__label {
-  font-size: var(--text-s);
-  font-weight: var(--weight-semibold);
-  color: var(--ink-500);
-}
-
 .present__flow .text-input {
   width: auto;
-  max-width: 300px;
+  max-width: 220px;
   /* It gives way only in a bar too narrow for its own row, where it would otherwise run past the bar. */
   min-width: 0;
   height: var(--control-m);
@@ -480,17 +474,12 @@
   white-space: nowrap;
 }
 
-.present__keys {
-  margin-left: auto;
-  font-size: var(--text-s);
-  color: var(--ink-500);
-  white-space: nowrap;
-}
-
 .present__tools {
   display: flex;
+  align-items: center;
+  gap: var(--space-2);
   flex: none;
-  /* On a line of their own, where the first row had not room for them, they stand at the right as they do on one with the rest. */
+  /* The controls stand at the right of the row, the scenario taking what is left. */
   margin-left: auto;
 }
 
@@ -499,7 +488,7 @@
   flex-direction: column;
   overflow-wrap: anywhere;
   gap: var(--space-4);
-  padding: var(--space-10) var(--space-14);
+  padding: var(--space-8) var(--space-10);
   border-radius: var(--radius-m);
   background: var(--panel-quiet);
 }
@@ -518,9 +507,24 @@
 
 .present__text {
   margin: 0;
-  font-size: var(--text-3xl);
-  line-height: var(--leading-tight);
+  font-size: var(--text-xl);
+  line-height: var(--leading-body);
   color: var(--ink-900);
+}
+
+.present__tools .icon-button::after {
+  top: auto;
+  bottom: calc(100% + var(--space-6));
+}
+
+.present__transport {
+  display: flex;
+  align-items: center;
+}
+
+.present__transport .icon-button[aria-pressed] {
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .present__line {
@@ -612,10 +616,6 @@
     width: calc(100vw - var(--space-32));
   }
 
-  .present__keys {
-    display: none;
-  }
-
   /* The scenario shares its line with the tools, so the bar keeps one line at the top. */
   .present__flow {
     flex: 1 1 0;
@@ -625,12 +625,13 @@
     max-width: none;
   }
 
-  /* The marks take a line of their own, above the way along the steps: squeezed beside the buttons they had room for one
-     and a half of them, and the rest was cut away. Given the whole width they all stand on one row. */
   .present__ticks {
-    order: -1;
-    flex: 1 1 100%;
     overflow: visible;
+    gap: var(--space-2);
+  }
+
+  .present__count {
+    display: none;
   }
 
   .present__tick {
@@ -642,11 +643,34 @@
   .present__tick.is-here {
     flex-grow: 2;
     width: auto;
+    min-width: 0;
   }
 
   .present__tick--end {
     flex: none;
     width: var(--control-s);
+  }
+}
+
+/* Leave the full width for step targets on a phone. */
+@media (width < 720px) and (orientation: portrait) {
+  .present__row:has(.present__transport) {
+    justify-content: center;
+    row-gap: 0;
+  }
+
+  .present__ticks {
+    order: -1;
+    flex: 1 1 100%;
+  }
+
+  .present__tick {
+    height: var(--space-24);
+  }
+
+  .present__count {
+    display: inline;
+    margin-left: auto;
   }
 }
 
@@ -659,10 +683,6 @@
     max-height: max(44dvh, calc(2 * var(--space-44) + var(--space-4) + 2px + var(--space-24)));
     gap: 0;
     padding: 0 var(--space-8);
-  }
-
-  .present__keys {
-    display: none;
   }
 
   .present__row {
@@ -704,22 +724,6 @@
 
   .present__tick {
     min-width: 24px;
-  }
-}
-
-/* On a phone, upright or sideways, Play shows its icon alone, named for a screen reader, and the count gives way to the
-   marks, which show the same position. With both, the buttons wrap onto a second row when Play turns into Pause, and the
-   taller bar covers the blocks the step is about. */
-@media (width < 720px), (width < 980px) and (height < 500px) and (orientation: landscape) {
-  .present__play {
-    min-width: var(--control-s);
-    justify-content: center;
-    padding: 0;
-  }
-
-  .present__play-word,
-  .present__count {
-    display: none;
   }
 }
 

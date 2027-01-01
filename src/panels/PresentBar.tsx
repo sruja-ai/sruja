@@ -1,24 +1,24 @@
-import { ChevronLeft, ChevronRight, CornerUpLeft, Crosshair, Expand, Maximize, Pause, Play, RotateCcw, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, CornerUpLeft, Crosshair, Expand, Layers, Pause, Play, RotateCcw, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useReactFlow } from '@xyflow/react'
 import { flowsOf, stepsOf } from '../model/flows.ts'
 import { stepContextOf } from '../io/stepContext.ts'
 import { toggleAutoPlay, useAutoPlay } from '../state/autoPlay.ts'
-import { cameraTime, fillScreen, goToStep, leaveDiagram, presentFlow, stageWhileAway, stepPresentation, stopPresenting, useStage } from '../state/playback.ts'
+import { fillScreen, goToStep, leaveDiagram, presentFlow, stageWhileAway, stepPresentation, stopPresenting, useStage } from '../state/playback.ts'
 import { useDiagrams } from '../state/diagrams.ts'
-import { roomFor, WHOLE_VIEW } from '../canvas/focus.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { usePresentFocus } from '../canvas/presentFocus.ts'
 import { IconButton } from './IconButton.tsx'
 import './present.css'
 
 /**
- * What the presenter and the audience see while a scenario plays: which scenario, the line to
- * read for the step on screen, and the way along it. It floats over the canvas, and while it is
- * there nothing else is on show.
+ * What the presenter and the audience see while a scenario plays: the step's words to read, and one
+ * compact row to play the talk with — the scenario chosen, the way along it, the whole architecture
+ * on demand, and the way out. It floats at the foot of the canvas, and while it is there nothing
+ * else of the editor is on show.
  *
- * The scenario can go into the diagram a block opens. The bar then says which diagram is on
- * screen, and offers the presenter the way back to the step.
+ * The scenario can go into the diagram a block opens. The row then says which diagram is on screen,
+ * and offers the presenter the way back to the step.
  */
 export function PresentBar() {
   const model = useDiagram((state) => state.model)
@@ -29,7 +29,6 @@ export function PresentBar() {
   const trail = useDiagrams((state) => state.trail)
   const home = trail.at(-1)?.name ?? ''
   const where = [...trail.map((stop) => stop.name), diagramName].join(' › ')
-  const flow = useReactFlow()
   // In a diagram the presentation went into, the step is read without the diagram the scenario belongs to.
   const stage = useStage() ?? (presenting ? stageWhileAway(presenting) : null)
   const flows = useMemo(() => flowsOf(model), [model])
@@ -38,6 +37,8 @@ export function PresentBar() {
   const count = stage ? stepsOf(model, stage.flow).length : 0
   const index = stage?.index ?? 0
   const frame = stage?.frame
+  // Whether the presenter has the whole architecture on, instead of the steps' own part of the diagram.
+  const fullView = usePresentFocus((state) => state.full)
   // While the talk plays, a timer moves it on; any step taken by hand pauses it.
   useAutoPlay(stage)
   const playing = presenting?.playing === true
@@ -92,7 +93,7 @@ export function PresentBar() {
         {presenting?.away ? (
           // The scenario belongs to a diagram that is not on screen, so its other scenarios are not on offer here.
           <span className="present__flow">
-            <span className="present__label">Scenario</span>
+            <span className="visually-hidden">Scenario</span>
             <span className="present__name">{stage?.flow.name}</span>
             <nav className="present__where" aria-label="Where the scenario is">
               {where}
@@ -100,7 +101,7 @@ export function PresentBar() {
           </span>
         ) : (
           <label className="present__flow">
-            <span className="present__label">Scenario</span>
+            <span className="visually-hidden">Scenario</span>
             <select id="present-scenario" className="text-input" value={stage?.flow.id ?? ''} disabled={flows.length < 2} onChange={(event) => void presentFlow(event.target.value)}>
               {flows
                 .filter((own) => stepsOf(model, own).length > 0)
@@ -117,7 +118,6 @@ export function PresentBar() {
             )}
           </label>
         )}
-        <span className="present__keys">Space: play or pause · ← → step · {presenting?.origin?.tab === 'flows' ? 'Esc to return to Flows' : 'Esc to return'}</span>
         <span className="present__tools">
           <IconButton
             label={follow ? 'The view follows each step. Click to keep it still.' : 'The view stays still. Click to have it follow each step.'}
@@ -126,8 +126,8 @@ export function PresentBar() {
           >
             <Crosshair size={16} />
           </IconButton>
-          <IconButton label="Show the whole diagram" onClick={() => void flow.fitView({ ...roomFor(WHOLE_VIEW), duration: cameraTime(300) })}>
-            <Maximize size={16} />
+          <IconButton label="Show the whole architecture" tip={fullView ? 'Focus on this step' : undefined} pressed={fullView} onClick={() => usePresentFocus.getState().showFull(!fullView)}>
+            <Layers size={16} aria-hidden="true" />
           </IconButton>
           {canFill && !filling && (
             <IconButton label="Fill the screen" onClick={fillScreen}>
@@ -194,10 +194,17 @@ export function PresentBar() {
           </button>
         )}
         {stage?.flow.brief && <IconButton label="Restart brief" onClick={() => void goToStep(0)}><RotateCcw size={16} /></IconButton>}
-        <button type="button" className="button" disabled={index <= 0} onClick={() => void stepPresentation('back')}>
-          <ChevronLeft size={16} aria-hidden="true" />
-          Back
-        </button>
+        <div className="present__transport">
+          <IconButton label="Back" shortcut="←" disabled={index <= 0} onClick={() => void stepPresentation('back')}>
+            <ChevronLeft size={16} aria-hidden="true" />
+          </IconButton>
+          <IconButton label={playing ? 'Pause' : 'Play'} shortcut="Space" pressed={playing} onClick={() => void toggleAutoPlay()}>
+            {playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
+          </IconButton>
+          <IconButton label={ended ? 'Start again' : 'Next'} shortcut="→" onClick={() => void (ended ? goToStep(0) : stepPresentation('next'))}>
+            {ended ? <RotateCcw size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
+          </IconButton>
+        </div>
         {/* One mark for each step, and one for the end: a way to jump straight to any of them. The mark of the end is drawn apart from the others, since the count never reaches it as a step. */}
         <div className="present__ticks" role="group" aria-label="Go to a step">
           {Array.from({ length: count + 1 }, (_, at) => (
@@ -215,14 +222,6 @@ export function PresentBar() {
         <span className="present__count">
           {index >= count ? count : index + 1} / {count}
         </span>
-        <button type="button" className="button present__play" aria-pressed={playing} aria-label={playing ? 'Pause' : 'Play'} onClick={() => void toggleAutoPlay()}>
-          {playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
-          <span className="present__play-word">{playing ? 'Pause' : 'Play'}</span>
-        </button>
-        <button type="button" className="button button--primary" onClick={() => void (ended ? goToStep(0) : stepPresentation('next'))}>
-          {ended ? 'Start again' : 'Next'}
-          {ended ? <RotateCcw size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
-        </button>
       </div>
     </section>
   )

@@ -1,8 +1,9 @@
 import type { ReactFlowInstance } from '@xyflow/react'
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { cameraTime, enterDiagram, goingInto, useStage } from '../state/playback.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { usePresentFocus } from './presentFocus.ts'
 import { fitViewNow, fullyOnScreen, roomFor, fitWithoutZoomingIn, FIT_ROOM, STEP_VIEW, WHOLE_VIEW } from './focus.ts'
 
 /** How long the view rests on a block before the presentation goes into the diagram it opens: the time the camera takes to close in, and a moment on the block itself. */
@@ -15,18 +16,24 @@ const INTO_HOLD = 1100
 export function usePresentationCamera(flow: ReactFlowInstance): void {
   const presenting = useUi((state) => state.presenting)
   const followCamera = useUi((state) => state.followCamera)
+  // Whether the presenter has asked for the whole architecture instead of the steps' own part of the diagram.
+  const fullView = usePresentFocus((state) => state.full)
   // The step of a flow on show: the one being presented, or the one chosen in the Flows tab.
   const stage = useStage()
   const model = useDiagram((state) => state.model)
+  // Whether the whole architecture was on when the camera last asked for the view, so a flip of the toggle is seen
+  // once. It is read at the first render, so a canvas mounted while the whole is on asks nothing by itself.
+  const asked = useRef(fullView)
 
   /** Fits the view to the step of a talk on show: what it lights fills the view, or the whole diagram where the step shows all of it. */
   const fitStepOnShow = useCallback((duration: number) => {
     if (!stage || !presenting) return
     // A step that goes into the diagram a block opens closes in on that block alone, whoever else it lights.
     const into = goingInto(presenting, stage)
-    const lit = stage.frame.whole ? [] : into ? [into] : [...stage.frame.lit]
+    // The whole architecture the presenter asked for is fitted as a whole, as a frame that shows it whole is.
+    const lit = stage.frame.whole || fullView ? [] : into ? [into] : [...stage.frame.lit]
     fitViewNow(flow, roomFor(lit.length === 0 ? { ...WHOLE_VIEW, duration } : { ...STEP_VIEW, nodes: lit.map((id) => ({ id })), duration }))
-  }, [stage, presenting, flow])
+  }, [stage, presenting, fullView, flow])
 
   // While presenting, the camera follows: each step fills the view with what it lights, and a frame that shows the
   // whole diagram fits all of it. The first frame comes just as the canvas has been given the whole window, so the
@@ -36,7 +43,10 @@ export function usePresentationCamera(flow: ReactFlowInstance): void {
   useEffect(() => {
     if (!stage) return
     if (presenting) {
-      if (followCamera) fitStepOnShow(cameraTime(450))
+      // An explicit view change still fits the diagram when automatic following is off.
+      const switched = asked.current !== fullView
+      asked.current = fullView
+      if (followCamera || switched) fitStepOnShow(cameraTime(450))
       return
     }
 
@@ -46,7 +56,7 @@ export function usePresentationCamera(flow: ReactFlowInstance): void {
       return
     }
     if (!fullyOnScreen(flow, lit, 120)) fitWithoutZoomingIn(flow, cameraTime(350), 120, lit)
-  }, [stage, presenting, followCamera, flow, model.nodes, fitStepOnShow])
+  }, [stage, presenting, followCamera, fullView, flow, model.nodes, fitStepOnShow])
 
   // The canvas changes size under a talk as well: the window is made shorter, a phone turns, or the talk leaves the whole
   // screen. The canvas's own observer of its size leaves the camera to the talk, so the talk follows the change here.
@@ -69,6 +79,12 @@ export function usePresentationCamera(flow: ReactFlowInstance): void {
     observer.observe(element)
     return () => observer.disconnect()
   }, [presenting, followCamera, fitStepOnShow])
+
+  // A new presentation starts focused. Keep the choice across steps and nested diagrams.
+  const active = presenting !== null
+  useEffect(() => {
+    if (!active) usePresentFocus.getState().showFull(false)
+  }, [active])
 
   // A step that goes into the diagram a block opens first closes in on the block, and then that diagram is shown. A step marked to go in, but
   // whose block opens nothing kept here, only lights the block. Coming back to such a step goes in again, unless the presenter brought

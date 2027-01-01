@@ -2,12 +2,13 @@ import { compareWith } from './comparisonMarks.ts'
 import { previewDrawing } from './previewDrawing.ts'
 import type { ReactFlowInstance } from '@xyflow/react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useDiagram } from '../state/store.ts'
 import { useProposalPreview } from '../state/proposalPreview.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { revealTarget } from './focus.ts'
+import { usePresentFocus } from './presentFocus.ts'
 import { useDrawnDiagram } from './useDrawnDiagram.ts'
 
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
@@ -17,6 +18,7 @@ afterEach(() => {
   useUi.setState(useUi.getInitialState(), true)
   useDiagram.setState(useDiagram.getInitialState(), true)
   useProposalPreview.setState(useProposalPreview.getInitialState(), true)
+  usePresentFocus.getState().showFull(false)
 })
 
 const diagram = {
@@ -195,7 +197,19 @@ it('replaces a retained step preview on a Review jump and preserves active playb
   useUi.getState().setPresenting(presenting)
   useUi.getState().setStep('step')
   useUi.getState().select({ edges: ['api->db'] }, { keepTab: true, fromReview: true })
-  expect(marks(drawing)).toEqual({ nodes: ['api'], edges: ['api->db'] })
+  // While the talk plays the step, the canvas keeps what it lights and takes the rest off, whatever the Review points at.
+  const onCanvas = () => {
+    let seen: { nodes: string[]; edges: string[] } | undefined
+    function Probe() {
+      const { nodes, edges } = useDrawnDiagram()
+      seen = { nodes: nodes.map((item) => item.id), edges: edges.map((item) => item.id) }
+      return null
+    }
+    useDiagram.setState({ model: drawing })
+    renderToStaticMarkup(<Probe />)
+    return seen!
+  }
+  expect(onCanvas()).toEqual({ nodes: ['db', 'worker'], edges: ['worker->db'] })
   expect(useUi.getState()).toMatchObject({ presenting, stepId: 'step' })
 })
 
@@ -272,8 +286,9 @@ it('shows no comparison to an audience or while a scenario is recorded', () => {
 it('leaves the word unspecified off the lines while presenting, and keeps written labels', () => {
   const unspecified = { interaction: 'unspecified' as const }
   const drawing = {
-    ...model([node('api', 'service'), node('db', 'database'), node('mail', 'service')], [edge('api', 'db', unspecified), { ...edge('api', 'mail', unspecified), label: 'receipts' }]),
-    flows: [{ id: 'flow', name: 'Order', steps: [{ id: 'step', type: 'message' as const, caption: 'Save', edge: 'api->db' }] }],
+    ...model([node('api', 'service'), node('db', 'database'), node('mail', 'service')], [{ ...edge('api', 'db', unspecified), label: 'receipts' }, edge('api', 'mail', unspecified)]),
+    // The step lights the mail block too, so both of its connections stay on the canvas while it plays.
+    flows: [{ id: 'flow', name: 'Order', steps: [{ id: 'step', type: 'message' as const, caption: 'Save', edge: 'api->db', nodes: ['mail'] }] }],
   }
   const wordsDrawn = () => {
     useDiagram.setState({ model: drawing })
@@ -287,7 +302,7 @@ it('leaves the word unspecified off the lines while presenting, and keeps writte
   }
   expect(wordsDrawn()).toEqual(['receipts'])
   useUi.getState().showReview()
-  expect(wordsDrawn()).toEqual(['unspecified', 'receipts'])
+  expect(wordsDrawn()).toEqual(['receipts', 'unspecified'])
   useUi.setState({ presenting: { flowId: 'flow', index: 0, away: null } })
   expect(wordsDrawn()).toEqual(['receipts'])
 })
@@ -338,4 +353,45 @@ it('expands cutAround to include checked nodes while a proposal preview delta is
   expect(previewBounds.x + previewBounds.w).toBeGreaterThanOrEqual(1600)
   expect(previewBounds.y + previewBounds.h).toBeGreaterThanOrEqual(964)
   expect(previewBounds.w).toBeGreaterThan(baseBounds.w)
+})
+
+describe('the part of the diagram a talk keeps on the canvas', () => {
+  /** The trap drawing with a scenario whose step joins the API to the database. */
+  const focused = {
+    ...diagram,
+    flows: [{ id: 'flow', name: 'Save', steps: [{ id: 'step', type: 'message' as const, caption: 'Save work', edge: 'api->db' }] }],
+  }
+
+  function drawn() {
+    let seen: { nodes: string[]; edges: string[] } | undefined
+    function Diagram() {
+      const { nodes, edges } = useDrawnDiagram()
+      seen = { nodes: nodes.map((item) => item.id), edges: edges.map((item) => item.id) }
+      return null
+    }
+    useDiagram.setState({ model: focused })
+    renderToStaticMarkup(<Diagram />)
+    return seen!
+  }
+
+  it('keeps what a step lights on the canvas and takes the rest of the architecture off', () => {
+    useUi.setState({ presenting: { flowId: 'flow', index: 0, away: null } })
+    expect(drawn()).toEqual({ nodes: ['api', 'db'], edges: ['api->db'] })
+  })
+
+  it('puts the whole architecture back while the presenter asks for it', () => {
+    useUi.setState({ presenting: { flowId: 'flow', index: 0, away: null } })
+    usePresentFocus.getState().showFull(true)
+    expect(drawn()).toEqual({ nodes: ['api', 'db', 'worker'], edges: ['api->db', 'worker->db'] })
+  })
+
+  it('takes nothing off the canvas for a step that shows the whole diagram', () => {
+    // Past the last step the whole diagram is shown, and so at the talk's end.
+    useUi.setState({ presenting: { flowId: 'flow', index: 1, away: null } })
+    expect(drawn()).toEqual({ nodes: ['api', 'db', 'worker'], edges: ['api->db', 'worker->db'] })
+  })
+
+  it('draws the whole diagram while nothing is on show, as ever', () => {
+    expect(drawn()).toEqual({ nodes: ['api', 'db', 'worker'], edges: ['api->db', 'worker->db'] })
+  })
 })
