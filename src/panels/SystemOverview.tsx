@@ -106,6 +106,11 @@ export function SystemOverview({ tour }: { tour?: ReactNode } = {}) {
   const words = overviewWordsOf(members)
   const recorded = recordsJourneysOf(members)
   const traced = recorded ? [] : derivedPathsOf(context.participants, context.relations)
+  // Visible text, not a title: the tab's accessible name reads it, and touch and keyboard users never see a title.
+  // A chosen subset is counted against every recorded flow, so it is not read as all of them.
+  const journeyCountWords = recorded
+    ? words.chosen ? `${words.journeys.length} of ${recordedJourneysOf(members).length} recorded` : `${words.journeys.length} recorded`
+    : `${traced.length} traced`
   // A new system names its first diagram "<system> overview", which only repeats the heading.
   const diagramNameRepeatsHeading = openName === system.name || openName === `${system.name} overview`
 
@@ -151,7 +156,9 @@ export function SystemOverview({ tour }: { tour?: ReactNode } = {}) {
                 onClick={() => setTab(one.id)}
               >
                 {one.label}
-                {one.id === 'journeys' && (recorded ? words.journeys.length > 0 : traced.length > 0) && <span className="ovpage__tab-count">{recorded ? words.journeys.length : traced.length}</span>}
+                {one.id === 'journeys' && (recorded ? words.journeys.length > 0 : traced.length > 0) && (
+                  <span className="ovpage__tab-count">{journeyCountWords}</span>
+                )}
                 {one.id === 'review' && review.total > 0 && <span className="ovpage__tab-count" title={questionWords(review.counts)}>{review.total}</span>}
               </button>
             ))}
@@ -267,7 +274,7 @@ function OverviewHome({
       <section className="overview__section overview__keyjourneys" aria-labelledby="overview-keyjourneys-heading">
         <h3 className="overview__subheading" id="overview-keyjourneys-heading">
           Key journeys
-          <span className="overview__context-from">{recorded ? (words.chosen ? 'as chosen' : 'first of the recordings, in drawing order') : 'none recorded'}</span>
+          <span className="overview__context-from">{recorded ? (words.chosen ? 'as chosen' : 'first of the recordings, in drawing order') : traced.length > 0 ? 'traced, none recorded' : 'none recorded'}</span>
         </h3>
         <OverviewKeyJourneys members={members} words={words} traced={traced} onSeeAll={onSeeJourneys} />
       </section>
