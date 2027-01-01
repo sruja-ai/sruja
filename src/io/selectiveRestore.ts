@@ -194,10 +194,11 @@ function restoreSide(open: Model, saved: Model, side: keyof Pair, requests: read
 }
 
 function validate(model: Model, removedNodes: string[], removedEdges: string[], rewired: string[]) {
-  const removed = new Set([...removedNodes, ...removedEdges])
-  const refs = takenIds(model)
-  const affected = new Set([...removed, ...rewired])
-  if ([...removed].some(id => refs.has(id)) || !sameValue(model.flows, forget(model, removedNodes, [...removedEdges, ...rewired]).flows) ||
+  // A surviving edge can keep its ID while changing route. A dismissal
+  // or review on the old route must not follow it to the new endpoints.
+  const refs = takenIds({ ...model, nodes: [], edges: [] })
+  const affected = new Set([...removedNodes, ...removedEdges, ...rewired])
+  if ([...affected].some(id => refs.has(id)) || !sameValue(model.flows, forget(model, removedNodes, [...removedEdges, ...rewired]).flows) ||
     model.comments?.some(comment => affected.has(comment.target) || affected.has(targetOf(comment.target)))) {
     throw new Error('A flow, comment or review record still refers to this item. Resolve it before removing or rewiring the item.')
   }

@@ -159,6 +159,20 @@ describe('atomic revision recovery', () => {
     expect(() => planRestore(reviewed, saved, [node])).toThrow(/flow/)
   })
 
+  it('blocks direct and dependent rewires that would inherit a dismissal from the previous route', () => {
+    const open = pair(drawing())
+    open.current.model.dismissed = ['core-no-timeout:e']
+    const saved = pair(drawing())
+    saved.current.model.nodes[1]!.id = 'c'
+    saved.current.model.edges[0]!.to = 'c'
+    const original = structuredClone(open)
+    expect(() => planRestore(open, saved, [edge])).toThrow(/review record/)
+    expect(() => planRestore(open, saved, [{ ...node, id: 'b' }])).toThrow(/review record/)
+    expect(open).toEqual(original)
+    open.current.model.dismissed = ['other:a']
+    expect(planRestore(open, saved, [edge]).pair.current.model.dismissed).toEqual(['other:a'])
+  })
+
   it('combines both drawings and individual settings with their evidence regardless of input order', () => {
     const open = pair(drawing())
     open.current.model.nodes[0]!.name = 'Latest'

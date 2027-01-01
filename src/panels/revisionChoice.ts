@@ -12,7 +12,8 @@ export function settingName(kind: Selection['kind'], key: string) {
 export function description(item: PickedChange) {
   const action = item.setting !== undefined ? 'Restore ' + settingName(item.kind, item.setting) + ' for'
     : item.change === 'removed' ? 'Remove' : item.change === 'added' ? 'Add' : 'Restore'
-  return action + ' “' + item.label + '” on ' + (item.side === 'current' ? 'Current' : 'Target')
+  const label = item.kind === 'connection' ? item.label : '“' + item.label + '”'
+  return action + ' ' + label + ' on ' + (item.side === 'current' ? 'Current' : 'Target')
 }
 
 export function reviewSelection(open: PlanBundle, revision: Revision, picked: PickedChange[]) {
