@@ -172,11 +172,13 @@ Open the current drawing and choose **Changes → Current vs target**. Pick a sa
 
 Read settings from current to target. For example, **Instances · 1 (default) → 2** means the current design relies on a default and the target specifies two instances. Check the deployment before making claims about running instances. The review separates new and shared questions from those no longer raised, hidden by review changes or missing retry evidence.
 
-Turn on **Show implementation status** to label individual changes. A target-only block starts with its status unspecified. **Highlight** marks differences on the open diagram. Expand **Implementation status** in the canvas banner to see your labels. **Copy plan** copies the change list and visible labels. Hiding the controls keeps the labels. They are self-reported and do not confirm evidence, record approval or change either diagram.
+Turn on **Show implementation status** to label individual changes. A target-only block starts with its status unspecified. **Highlight** marks differences on the open diagram. Expand **Implementation status** in the canvas banner to see your labels. **Copy plan** includes the change list. A local copy includes visible labels. An account plan includes all labels, even when hidden, so you can recover edits after a conflict. Hiding the controls keeps the labels. They are self-reported and do not confirm evidence, record approval or change either diagram.
 
 **Save plan** remembers the two diagrams, their roles, revision identifiers, change list and labels in this browser profile. **Save progress** adds a dated entry. Save before closing, changing diagrams or swapping roles. Anyone using this profile can read these plans. Shared links and diagram exports exclude them.
 
 Reopen **Current vs target** from either diagram. A single saved plan opens automatically. Use **Saved plans** to choose between several. **Plan history** shows the changes in status between saves. If either drawing changes, including layout edits, earlier statuses stay in history and the new comparison starts with unspecified statuses. A change that disappears does not count as built.
+
+**Forget plan** removes the selected direction and its history after confirmation. Both drawings remain in the Library. Deleting a drawing also puts its plans on the local version recovery schedule.
 
 ### Sync a plan across devices
 
@@ -186,9 +188,7 @@ On another device, sign in to the same account and choose **Current vs target �
 
 To revise a design, edit the original local drawing and save the updated comparison. Under **Sync across devices**, use **Find existing plan** and choose the original destination, then **Update account plan**. New diagram revisions start with fresh statuses. Earlier progress stays in history. Unrelated plans and conflicting edits cannot replace each other.
 
-Each account can store up to ten plans of 700 KB each. Sync is explicit. Local saves remain independent, so you can still work during an outage. **Plan history → Delete from account** removes the account copy across devices. Forgetting a local plan or signing out leaves the account copy intact.
-
-**Forget plan** removes the selected direction and its history after confirmation. Both drawings remain in the Library. Deleting a drawing also puts its plans on the local version recovery schedule.
+Each account can store up to ten plans of 700 KB each. Sync is explicit. Local saves remain independent, so you can still work during an outage. **Plan history → Delete from account** removes the account copy across devices. Forgetting a local plan or signing out leaves the account copy intact. If a plan cannot be opened, **Delete unopened plan** lets you confirm removal from the list.
 
 ## Review a proposed change
 
