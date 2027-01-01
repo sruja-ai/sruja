@@ -192,7 +192,13 @@ Different changes merge automatically when both devices have the same diagram re
 
 While online, open an account plan and choose **Offline access → Make available offline**. Wait for **Available offline**. On this browser, reopen the editor under the same account and go to **Changes → Current vs target → Available offline on this device**. Choose the plan and expand **View diagrams** to switch between current and target, zoom or download a drawing. The saved version can be out of date. You can update implementation statuses offline.
 
-To change a saved account drawing, select **Current** or **Target** and choose **Edit diagram**. Rename a block, edit its notes, add a block or connect blocks. **Save diagram** stores both diagrams and history on this device and queues the change for automatic sync. Wait for the device save message or the synced version before leaving. Additional offline saves update the pending revision. Implementation statuses start fresh on the new revision. Finish syncing one kind of edit before switching between progress and drawing changes.
+To edit a saved account drawing, select **Current** or **Target** and choose **Open canvas**. The canvas works on a separate draft. Your local Library drawing stays unchanged. For small changes you can also use **Edit diagram**.
+
+- Choose a block type and press **Add block**, or drag the button onto the canvas. Move a block by dragging it and resize it from the lower right corner. Drag a connection from the right dot of one block to the left dot of another.
+- On a phone, use **Details** to select a block or connection, edit settings, set its position and size or choose a destination and press **Connect**. Hide Details for more drawing space.
+- Use **Auto layout** to arrange the drawing, **Fit all** to see it, and Undo or Redo to step through edits. Locked blocks stay in place. Deleting a group keeps its contents.
+
+**Save diagram** stores both diagrams and history on this device and queues the change for automatic sync. Unsaved canvas changes stay in memory. Wait for the device save message or the synced version before leaving. Additional offline saves update the pending revision. Implementation statuses start fresh on the new revision. Finish syncing one kind of edit before switching between progress and drawing changes.
 
 If another device revises the diagrams first, automatic sync pauses. Expand **View account version** to compare it with your pending diagrams. Download your work before choosing **Discard diagram edits** to use the account version. Download and discard are also available from the comparison if the account plan is removed.
 

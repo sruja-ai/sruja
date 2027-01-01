@@ -1,0 +1,197 @@
+.plan-canvas {
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: none;
+  color: var(--ink-900);
+  background: var(--raised);
+  overflow: hidden;
+  font-size: var(--text-m);
+}
+
+.plan-canvas[open] {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.plan-canvas-bar,
+.plan-canvas-tools,
+.plan-canvas-foot,
+.plan-canvas-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.plan-canvas-bar,
+.plan-canvas-tools,
+.plan-canvas-foot {
+  padding: var(--space-8) var(--space-12);
+  border-bottom: 1px solid var(--line);
+}
+
+.plan-canvas-bar strong {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plan-canvas .button {
+  min-height: var(--space-44);
+  flex-shrink: 0;
+  justify-content: center;
+}
+
+.plan-canvas .button[aria-label] {
+  justify-content: center;
+  width: var(--space-44);
+  padding: 0;
+}
+
+.plan-canvas .text-input {
+  min-width: 0;
+  width: 100%;
+  min-height: var(--space-44);
+}
+
+.plan-canvas-tools select {
+  max-width: 284px;
+}
+
+.plan-canvas-tools .button:last-child {
+  margin-left: auto;
+}
+
+.plan-canvas-main {
+  display: flex;
+  min-height: 0;
+}
+
+.plan-surface {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--canvas);
+}
+
+.plan-surface .react-flow__node-group {
+  border: none;
+  background: transparent;
+  padding: 0;
+}
+
+.plan-surface .react-flow__handle {
+  width: var(--space-12);
+  height: var(--space-12);
+  border: 2px solid var(--raised);
+  background: var(--accent);
+}
+
+.plan-surface .react-flow__resize-control.handle {
+  width: var(--space-14);
+  height: var(--space-14);
+  background: var(--accent);
+}
+
+.plan-canvas-rail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  width: 284px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-12);
+  border-left: 1px solid var(--line);
+}
+
+.plan-canvas-rail > * {
+  flex-shrink: 0;
+}
+
+.plan-canvas-box {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-8);
+  margin-top: var(--space-8);
+}
+
+.plan-canvas-rail summary {
+  cursor: pointer;
+}
+
+.plan-canvas-foot {
+  color: var(--ink-700);
+  border-top: 1px solid var(--line);
+  font-size: var(--text-s);
+}
+
+@media (width < 720px) {
+  .plan-canvas-main {
+    flex-direction: column;
+  }
+
+  .plan-canvas-rail {
+    width: 100%;
+    max-height: 43%;
+    border-left: none;
+    border-top: 1px solid var(--line);
+  }
+
+  .plan-canvas-bar {
+    flex-wrap: wrap;
+  }
+
+  .plan-canvas-bar strong {
+    flex-basis: 100%;
+  }
+
+  .plan-canvas-bar .button--primary {
+    margin-left: auto;
+  }
+}
+
+@media (height < 500px) {
+  .plan-canvas[open] {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+
+  .plan-canvas-bar,
+  .plan-canvas-tools {
+    padding: var(--space-4);
+    gap: var(--space-4);
+  }
+
+  .plan-canvas-bar {
+    flex-wrap: nowrap;
+  }
+
+  .plan-canvas-bar strong {
+    flex-basis: auto;
+  }
+
+  .plan-canvas-tools select {
+    width: 120px;
+  }
+
+  .plan-canvas-main,
+  .plan-canvas-foot {
+    grid-column: 1 / -1;
+  }
+
+  .plan-canvas-main {
+    flex-direction: row;
+  }
+
+  .plan-canvas-rail {
+    max-height: none;
+    width: 40%;
+  }
+}
