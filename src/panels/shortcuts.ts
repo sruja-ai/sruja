@@ -69,6 +69,7 @@ export const SHORTCUTS: readonly ShortcutGroup[] = [
       { chords: [['←']], action: 'Step back' },
       { chords: [['Home'], ['End']], action: 'The first step, or the last' },
       { chords: [['F']], action: 'Have the view follow each step, or stay still' },
+      { chords: [['A']], action: 'Switch between the current step and the whole architecture' },
       { chords: [['Esc']], action: 'Stop presenting' },
     ],
   },
