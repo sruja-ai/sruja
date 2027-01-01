@@ -782,9 +782,11 @@ The owner starts in control, and every socket is told once who controls, as the 
 `{"type":"control","holder":"owner","you":true,"g":0,"n":k}`. `you` is true only on the socket that holds control; `g` is the
 generation of control, one more with every transfer; `n` is the last frame kept, to write on from. `g` only grows within a
 session, so a `control` message no newer than the last one received says nothing new and may be ignored. An admitted reader asks
-with `{"type":"request"}` and is answered `{"type":"request","id":"…","state":"pending"}`. The owner is told
+with `{"type":"request"}` and is answered `{"type":"request","id":"…","state":"pending","label":"Guest 123"}`. The owner is told
 `{"type":"requests","pending":[{"id":"…","label":"…","at":"…"}]}` whenever the waiting list changes, and answers one request
-with `{"type":"grant","id":"…"}` or `{"type":"decline","id":"…"}`. A reader whose request was declined is told
+with `{"type":"grant","id":"…"}` or `{"type":"decline","id":"…"}`. If a grant fails, the owner receives
+`{"type":"grant-refused","id":"…"}` and the current waiting list. A list change alone never confirms a grant.
+A reader whose request was declined is told
 `{"type":"request","id":"…","state":"declined"}`; one that nobody answered within `LIVE_LIMITS.requestSeconds` is told
 `expired`, and its request is removed by whichever instance next sweeps. A socket may have one request waiting and an
 account one: a second tab of the same account is `unavailable`, as are the owner's own reader tab, a reader that holds

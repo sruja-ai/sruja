@@ -18,7 +18,9 @@ import { useUi } from '../state/ui.ts'
 import { Dialog } from '../panels/Dialog.tsx'
 import { Viewers } from './Viewers.tsx'
 import { LiveView } from './LiveView.tsx'
-import { stream, type Phase } from './stream.ts'
+import { HandOff } from './HandOff.tsx'
+import { retain, summary } from './retain.ts'
+import { stream, type Phase, type Turn } from './stream.ts'
 import './live.css'
 
 // Remember only the privacy choice on this browser. No account or link identifier is stored.
@@ -98,6 +100,11 @@ function Session(scope: Scope) {
     const timeout = setTimeout(() => setViewers(null), 15000)
     return () => clearTimeout(timeout)
   }, [viewers])
+  const [enabledControl, enableControl] = useState(false)
+  const [turn, setTurn] = useState<Turn>({ busy: false, requests: [] })
+  const [review, setReview] = useState<Model | null>(null)
+  const [problem, setProblem] = useState('')
+  const [base, setBase] = useState<Model | null>(null)
   const [confirm, setConfirm] = useState(false)
   const [phase, setPhase] = useState<Phase | null>(null)
   const [view, display] = useState<Model | null>(null)
@@ -120,6 +127,7 @@ function Session(scope: Scope) {
     }
     void askShareService().then(reply => {
       enabled = reply.ok && reply.value.liveSessions === true
+      if (!gone) enableControl(reply.ok && reply.value.liveControl === true)
       void refresh()
     })
     const timer = setInterval(() => void refresh(), 15000)
@@ -139,7 +147,8 @@ function Session(scope: Scope) {
     })
   }, [active, offer])
 
-  const dialogOpen = confirm || (active && !offer?.owner)
+  const staged = !!review || (active && (!offer?.owner || !!turn.control?.g || !!turn.changing))
+  const dialogOpen = confirm || staged
   useEffect(() => {
     if (!dialogOpen) return
     // React Flow handles deletion outside the editor shortcut handler. Keep the
@@ -160,6 +169,7 @@ function Session(scope: Scope) {
     setPhase('connecting')
     connection.current = stream({
       showName, viewers: setViewers,
+      turn: enabledControl ? setTurn : undefined, review: enabledControl ? setReview : undefined,
       share, madeAt: choice.madeAt, session: choice.session,
       token: force => firebaseAuth().idToken(force),
       current: () => current(scope) && originMadeAtOf(id) === choice.madeAt,
@@ -169,15 +179,41 @@ function Session(scope: Scope) {
   function leave() {
     connection.current?.stop()
     connection.current = null
+    setTurn({ busy: false, requests: [] })
+    setReview(null)
+    setProblem('')
+    setBase(null)
     setViewers(undefined)
     display(null)
     setOffer(null)
     setPhase(null)
   }
-  if (active && !offer.owner) {
+  const controls = phase === 'live' && enabledControl && <HandOff turn={turn} owner={offer.owner} send={action => {
+    if (action.type === 'grant' && !turn.control?.g) setBase(useDiagram.getState().model)
+    connection.current?.command(action)
+  }} />
+  function keep() {
+    if (!review || !base || !current(scope) || originMadeAtOf(id) !== offer?.madeAt ||
+        !useDiagram.getState().commitDraft(base, retain(base, review))) {
+      setProblem('Your original changed or has protected links. Nothing was overwritten.')
+      return
+    }
+    leave()
+  }
+  if (staged) {
     const workspace = document.querySelector('.app > .app__body')
     return workspace && createPortal(
-      <LiveView viewers={phase === 'live' ? viewers : undefined} model={view} status={words[phase]} version={version} leave={leave} />,
+      <LiveView viewers={phase === 'live' ? viewers : undefined} model={review ?? view} status={words[phase!]} version={version} owner={offer.owner}
+        actions={review ? <>
+          <span>{base && summary(base, review)} Nothing published.</span>
+          <button className="button button--primary" onClick={keep}>Keep edits in my copy</button>
+          {problem && <span role="alert">{problem}</span>}
+          {turn.notice && <span role="status">{turn.notice}</span>}
+        </> : controls}
+        edit={phase === 'live' && turn.control?.you && !turn.changing ? (before, next) => connection.current?.edit(before, next) : undefined}
+        preventExit={!!turn.control && (offer.owner ? !turn.control.you || turn.busy : turn.control.you && turn.busy)}
+        exit={review ? 'Discard edits' : offer.owner ? 'End session' : undefined}
+        leave={offer.owner && !review ? () => connection.current?.end() : leave} />,
       workspace,
     )
   }
@@ -193,19 +229,21 @@ function Session(scope: Scope) {
         Show my profile name to everyone in this session
       </label>}
       {phase === 'live' && offer.owner && <Viewers list={viewers} />}
+      {controls}
       {!phase && (offer.owner
         ? <button className="button" onClick={() => setConfirm(true)}>Start live session</button>
         : <button className="button button--primary" onClick={() => begin(offer)}>Join live view</button>)}
       {confirm && <Dialog title="Share this drawing live?" onClose={() => setConfirm(false)}>
-        <p>{offer.workspace ? 'Anyone in this Workspace with the link' : 'People who can open this team link'} can see this drawing and your unpublished changes, including block notes and settings. Anyone granted access during the session can join too. Only you can edit.</p>
+        <p>{offer.workspace ? 'Anyone in this Workspace with the link' : 'People who can open this team link'} can see this drawing and your unpublished changes, including block notes and settings. Anyone granted access during the session can join too. {enabledControl ? 'You can grant control to one guest at a time. Confirm their guest number before allowing edits.' : 'Only you can edit.'}</p>
         <p>Comments, external links and private evidence stay out. Ending the session does not publish a version.</p>
         <div className="dialog__actions">
           <button className="button" onClick={() => setConfirm(false)}>Cancel</button>
           <button className="button button--primary" onClick={() => begin(offer)}>Start sharing live</button>
         </div>
       </Dialog>}
-      {active && offer.owner && <button className="button" onClick={() => connection.current?.stop('ended')}>End session</button>}
+      {active && offer.owner && <button className="button" disabled={!!turn.control && (!turn.control.you || turn.busy)} onClick={() => connection.current?.end()}>End session</button>}
       {phase && !active && <>
+        {turn.notice && <span>{turn.notice}</span>}
         {phase === 'ended' && offer.owner && hasPublishBase(id) &&
           <button className="button" onClick={() => { leave(); useUi.getState().setPublishing(true) }}>Publish update</button>}
         <button className="button" onClick={leave}>Dismiss</button>

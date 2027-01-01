@@ -155,9 +155,10 @@ export type LiveControl = { type: 'control'; holder: 'owner' | 'reader'; you: bo
 export type LiveRequests = { type: 'requests'; pending: { id: string; label: string; at: string }[] }
 
 /** To a reader that asked for control: `pending` while it waits, then `declined` or `expired`; `unavailable` where it could not be asked. */
-export type LiveRequestState = { type: 'request'; id?: string; state: 'pending' | 'declined' | 'expired' | 'unavailable' }
+export type LiveRequestState = { type: 'request'; id?: string; label?: string; state: 'pending' | 'declined' | 'expired' | 'unavailable' }
 
 export type LiveServerMessage =
+  | { type: 'grant-refused'; id: string }
   | { type: 'viewers'; list: ViewerList | null }
   | { type: 'started'; session: string }
   | { type: 'joined'; session: string; n: number }
