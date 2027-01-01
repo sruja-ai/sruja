@@ -551,6 +551,8 @@
 
 .button {
   display: inline-flex;
+  /* A button may be a link in these clothes (Check a deployment), and takes no underline either way. */
+  text-decoration: none;
   align-items: center;
   gap: var(--space-6);
   height: var(--control-l);

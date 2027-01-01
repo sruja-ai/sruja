@@ -6,6 +6,7 @@ import { loadSaved, saveSaved, type StorageLike } from '../io/storage.ts'
 import { copyText } from '../io/systemClipboard.ts'
 import type { Model, Step } from '../model/types.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
+import { recordBlock } from '../state/recording.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
@@ -449,4 +450,16 @@ it('backs out of a recorded child visit and marks the last child step as leaving
   })
   expect(liveSteps()[0]).toMatchObject({ diagram: 'inside', out: true })
   expect(draw()).toContain('backs up')
+})
+
+it('records into the visible scenario after undo removes a selected brief', () => {
+  useDiagram.setState({ model: diagram(answer) })
+  const { addBrief, undo } = useDiagram.getState()
+  useUi.getState().setFlow(addBrief(undefined, true))
+  undo()
+  draw()
+  click('Record: click blocks on the canvas, in order, to add steps')
+  recordBlock('db')
+  expect(liveSteps()).toHaveLength(2)
+  expect(useUi.getState().recording).toBe(true)
 })

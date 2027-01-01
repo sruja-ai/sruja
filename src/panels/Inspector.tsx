@@ -1,22 +1,23 @@
 import { DeploymentReview, type DeploymentResult } from '../check/DeploymentReview.tsx'
 import { X } from 'lucide-react'
-import { Suspense } from 'react'
+import { Suspense, useCallback, useRef } from 'react'
 import { focusNextFrame } from './focusNextFrame.ts'
 import { lazyPart } from './lazyPart.ts'
 import { useDiagramCounts } from '../state/systemReview.ts'
 import { isNote } from '../model/notes.ts'
+import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { BlockForm } from './BlockForm.tsx'
 import { ChallengePanel } from './ChallengePanel.tsx'
 import { DiagramPage } from './DiagramPage.tsx'
 import { Findings } from './Findings.tsx'
-import { FlowsPanel } from './FlowsPanel.tsx'
 import { LinkForm } from './LinkForm.tsx'
 import { NoteForm } from './NoteForm.tsx'
 import { SharedForm } from './SharedForm.tsx'
 import { useChallengeProgress } from './challengeProgress.ts'
 
+const FlowsPanel = lazyPart(() => import('./FlowsPanel.tsx').then(part => ({ default: part.FlowsPanel })))
 const ChangesPanel = lazyPart(() => import('./ChangesPanel.tsx').then(part => ({ default: part.ChangesPanel })))
 
 /** The right-hand panel: the properties of what is selected, the challenge, the review questions, the layers and the scenarios. */
@@ -27,9 +28,25 @@ export function Inspector({ insideMenuShown = false, deploymentResult }: { insid
   const openQuestions = useDiagramCounts().questions
   const progress = useChallengeProgress()
 
+  // The panel body leaves the DOM during chat. Its ref saves the offset on detach and restores it on return.
+  const diagram = useDiagrams(state => state.id)
+  const opener = useRef<HTMLElement | null>(null)
+  const last = useRef<{ diagram: string; tab: typeof tab; top: number } | null>(null)
+  const body = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return
+    const active = document.activeElement
+    if (active instanceof HTMLElement && active.matches('#review-trigger, button[aria-label="Review panel"]')) opener.current = active
+    const saved = last.current
+    if (saved?.diagram === diagram && saved.tab === tab) el.scrollTop = saved.top
+    return () => { last.current = { diagram, tab, top: el.scrollTop } }
+  }, [diagram, tab])
+
   const closePanel = () => {
     useUi.getState().togglePanel()
-    focusNextFrame(() => document.getElementById('review-trigger') ?? document.querySelector<HTMLElement>('button[aria-label="Review panel"]'))
+    focusNextFrame(() => {
+      if (opener.current?.isConnected) return opener.current
+      return document.getElementById('review-trigger') ?? document.querySelector<HTMLElement>('button[aria-label="Review panel"]')
+    })
   }
   const closeButton = (
     <button type="button" className="icon-button inspector__close" aria-label="Close review panel" title="Close" onClick={closePanel}>
@@ -42,7 +59,7 @@ export function Inspector({ insideMenuShown = false, deploymentResult }: { insid
     return (
       <aside className="inspector" aria-label="Details">
         <div className="inspector__head inspector__head--close-only">{closeButton}</div>
-        <div className="inspector__body quiet-scroll"><Suspense fallback="Opening changes…"><ChangesPanel /></Suspense></div>
+        <div ref={body} className="inspector__body quiet-scroll"><Suspense fallback="Opening changes…"><ChangesPanel /></Suspense></div>
       </aside>
     )
   }
@@ -76,7 +93,13 @@ export function Inspector({ insideMenuShown = false, deploymentResult }: { insid
 
   return (
     <aside className="inspector" aria-label="Details">
-      <div className="inspector__head">
+      {/* Escape from a finding clears the canvas highlight. Only the header dismisses Review. */}
+      <div className="inspector__head" data-handles-escape={shown === 'review' || undefined}
+        onKeyDown={event => {
+          if (shown !== 'review' || event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return
+          event.preventDefault()
+          closePanel()
+        }}>
         <div className="tabs quiet-scroll" role="tablist" aria-label="Details sections" onKeyDown={onKeyDown}>
           {tabs.map((item) => (
             <button
@@ -97,13 +120,13 @@ export function Inspector({ insideMenuShown = false, deploymentResult }: { insid
         </div>
         {closeButton}
       </div>
-      <div id="inspector-panel" className="inspector__body quiet-scroll" role="tabpanel" aria-labelledby={`tab-${shown}`}>
+      <div ref={body} id="inspector-panel" className="inspector__body quiet-scroll" role="tabpanel" aria-labelledby={`tab-${shown}`}>
         {shown === 'challenge' ? (
           <ChallengePanel />
         ) : shown === 'review' ? (
           <>{deploymentResult && <DeploymentReview {...deploymentResult} />}<Findings /></>
         ) : shown === 'flows' ? (
-          <FlowsPanel />
+          <Suspense fallback="Opening flows…"><FlowsPanel /></Suspense>
         ) : (
           <Properties insideMenuShown={insideMenuShown} />
         )}

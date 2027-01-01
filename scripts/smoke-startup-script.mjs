@@ -5,7 +5,7 @@
  * touch. Each file is blocked in turn at the width of a laptop and of a phone, in light and dark; the message must
  * read without the app's style sheets and under the content security policy the startup checks use; what the browser
  * saved must not change until the app has started again and reopened the diagram that was open. A slow load shows
- * nothing until a file has really failed. A page whose language is Spanish reads the message in Spanish, whether the
+ * help without announcing a failure. A page whose language is Spanish reads the message in Spanish, whether the
  * file that failed is the entry or that page's own catalog.
  */
 import assert from 'node:assert/strict'
@@ -15,9 +15,9 @@ const CORE = ['index', 'shared', 'react', 'canvas', 'icons', 'rolldown-runtime']
 
 const OPEN_BLOCK = 'Startup script api'
 const MESSAGE =
-  'Sruja could not finish loading Part of the app did not arrive. Check your connection, then reload. The diagrams saved in this browser are still here. Reload'
+  'Sruja could not finish loading Part of the app did not arrive. Check your connection, then reload. The diagrams saved in this browser are still here. Design review checklist Reload'
 const MESSAGE_ES =
-  'Sruja no pudo terminar de cargar Parte de la aplicación no llegó. Revisa tu conexión y vuelve a cargar. Los diagramas guardados en este navegador siguen aquí. Volver a cargar'
+  'Sruja no pudo terminar de cargar Parte de la aplicación no llegó. Revisa tu conexión y vuelve a cargar. Los diagramas guardados en este navegador siguen aquí. Lista de revisión del diseño Volver a cargar'
 
 /** A workspace with one diagram that holds one block, kept as the app keeps it, with that diagram the open one. */
 const saved = JSON.stringify({
@@ -115,6 +115,9 @@ async function checkMissingFile(browser, url, { file, width, colorScheme, hasTou
 
     const read = await page.evaluate(READ)
     const where = `${file} blocked at ${width}px, ${colorScheme}${sheets ? '' : ', no style sheets'}`
+    const checklist = failure(page, words).getByRole('link')
+    assert.equal(await checklist.getAttribute('href'), 'https://sruja.ai/system-design-review-checklist/')
+    assert.equal(await checklist.getAttribute('target'), '_blank')
     assert.equal(read.words, message, `the message says something else with ${where}`)
     assert(read.contrast.title >= 4.5 && read.contrast.text >= 4.5 && read.contrast.button >= 4.5, `text of the message has too little contrast with ${where}: ${JSON.stringify(read.contrast)}`)
     assert(read.size.title >= 16 && read.size.text >= 15, `text of the message is too small with ${where}: ${JSON.stringify(read.size)}`)
@@ -140,7 +143,7 @@ async function checkMissingFile(browser, url, { file, width, colorScheme, hasTou
   }
 }
 
-/** A first file that is slow to arrive shows nothing until it has arrived; one that fails after the wait shows the message then, and not before. */
+/** A stalled load offers help without claiming failure. The file can still arrive or fail. */
 async function checkSlowFile(browser, url, arrives) {
   const { context, page, before } = await visitor(browser, url, { width: 1440, colorScheme: 'light', hasTouch: false })
   try {
@@ -152,11 +155,23 @@ async function checkSlowFile(browser, url, arrives) {
       Object.defineProperty(HTMLElement.prototype, 'hidden', { ...hidden, set(value) { if (!value) window.shownAt.push(performance.now()); hidden.set.call(this, value) } })
       window.addEventListener('error', (event) => { if (event.target?.tagName === 'SCRIPT') window.failedAt = performance.now() }, true)
     })
+    const pending = Promise.withResolvers()
     await page.route(/\/assets\/index-[^/]*\.js$/, async (route) => {
-      await new Promise((done) => setTimeout(done, 1_500))
+      await pending.promise
       return arrives ? route.continue() : route.abort()
     })
-    await page.goto(url)
+    await page.goto(url, { waitUntil: 'commit' })
+    const loading = page.locator('#startup-loading')
+    await loading.waitFor()
+    const checklist = loading.locator('a')
+    assert.equal(await checklist.isVisible(), false)
+    // Skip the wait while keeping the entry script pending.
+    await loading.evaluate((element) => element.getAnimations({ subtree: true }).forEach((animation) => animation.finish()))
+    await checklist.waitFor()
+    assert.equal(await checklist.getAttribute('href'), 'https://sruja.ai/system-design-review-checklist/')
+    assert.equal(await failure(page).isVisible(), false)
+    pending.resolve()
+    await loading.waitFor({ state: 'hidden' })
     // When it arrives, the app starts and the message was never shown; when it fails, it is shown then for the first time, once.
     if (arrives) await openBlock(page).waitFor()
     else await failure(page).waitFor()

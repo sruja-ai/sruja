@@ -1,6 +1,5 @@
 import { markOverviewLanding } from '../state/overviewNavigation.ts'
-import { core } from '../packs/core/manifest.ts'
-import { examplesFor, openExample } from '../state/examples.ts'
+import { openExample, ordersExample } from '../state/examples.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
 import { viewOnlyChrome } from '../state/editingLock.ts'
@@ -24,9 +23,7 @@ function focusWalkthroughAction(): void {
  */
 export async function startWalkthrough(): Promise<void> {
   // The core example alone, so that no pack is loaded for it.
-  const [orders] = examplesFor([core])
-  if (!orders) return
-  const opened = await openExample(orders)
+  const opened = await openExample(ordersExample())
   if (opened === 'refused') {
     useWalkthrough.getState().refuseSample()
     // The bar now says so, and the keys go on from its own button: when requested from the Library,

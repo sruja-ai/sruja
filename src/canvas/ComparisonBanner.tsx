@@ -1,14 +1,14 @@
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import type { ShownComparison } from '../state/uiCanvas.ts'
 import type { ComparisonMarks } from './comparisonMarks.ts'
-import './comparison.css'
+import { useBannerPosition } from './useBannerPosition.ts'
 
 /** Names the design being compared, says what the marks mean, and offers the ways out. Draws nothing while `marks` is null. */
 export function ComparisonBanner({ shown, marks }: { shown: ShownComparison; marks: ComparisonMarks | null }) {
   const activePlan = useDiagram(state => shown.plan?.base === state.model)
-  const banner = useRef<HTMLDivElement>(null)
+  const { banner, attach, position } = useBannerPosition()
   // The sheet that asked for the marks has closed, so the focus moves here: the banner is read out and its buttons are one Tab away.
   useEffect(() => {
     banner.current?.focus({ preventScroll: true })
@@ -18,13 +18,13 @@ export function ComparisonBanner({ shown, marks }: { shown: ShownComparison; mar
         document.querySelector<HTMLElement>('main.app__canvas')?.focus({ preventScroll: true })
       }
     }
-  }, [shown])
+  }, [banner, shown])
 
   if (!marks) return null
   const { onlyHere, changed, onlyThere } = marks.counts
-  return (
-    <div className="canvas-banner comparison-banner" role="group" aria-label={`Comparison with ${shown.otherName}`} tabIndex={-1} ref={banner}>
-      <span className="comparison-banner__text">
+  return position(
+    <div className="canvas-banner comparison-banner" role="group" aria-label={`Comparison with ${shown.otherName}`} tabIndex={-1} ref={attach}>
+      <span className="canvas-banner__text comparison-banner__text">
         {shown.openRole ? (shown.openRole === 'current' ? 'Current diagram · Target ' : 'Target diagram · Current ') : 'Compared with '}<strong>{shown.otherName}</strong>
         {onlyHere > 0 && <span className="comparison-key is-only-here">{onlyHere} only here</span>}
         {changed > 0 && <span className="comparison-key is-changed">{changed} set differently</span>}

@@ -21,7 +21,7 @@ async function world() {
   const db = aFakeDb()
   const now = () => new Date(at)
   const start = (writer: string, madeAt = new Date(START)) => startSession(db, LINK, madeAt, 'ana', writer, now(), lease)
-  const frame = (writer: string, kept: { ok: true; n: number; snapshot?: string; changes?: LiveChange[] }) => writeFrame(db, LINK, writer, kept, now(), lease)
+  const frame = (writer: string, kept: { ok: true; n: number; snapshot?: string; changes?: LiveChange[] }) => writeFrame(db, LINK, { writer }, kept, now(), lease)
   const stored = async () => (await db.collection(LIVE_COLLECTION).doc(LINK).get()).data?.()
   const base = async () => (await db.collection(LIVE_COLLECTION).doc(BASE).get()).data?.()
   return { db, now, start, frame, stored, base, wait: (ms: number) => { at += ms } }
@@ -36,7 +36,7 @@ describe('the session documents', () => {
     expect(await start('writer-2')).toBe('taken')
     expect(await readSession(db, LINK)).toEqual(first)
     // The session document holds no token and no diagram, and there is no snapshot yet.
-    expect(Object.keys((await stored())!).sort()).toEqual(['baseN', 'count', 'expiresAt', 'id', 'linkMadeAt', 'n', 'ownerUid', 'recentJson', 'startedAt', 'wantBase', 'writer'])
+    expect(Object.keys((await stored())!).sort()).toEqual(['baseN', 'controlGen', 'count', 'expiresAt', 'id', 'linkMadeAt', 'n', 'ownerUid', 'recentJson', 'startedAt', 'wantBase', 'writer'])
     expect(await base()).toBeUndefined()
     // The same writer, on the link as it was, starts its session again.
     expect(await start('writer-1')).toMatchObject({ writer: 'writer-1', n: 0 })
@@ -243,6 +243,6 @@ describe('the session documents', () => {
     await frame('w', snapshot(1))
     const seen = await new Promise<Record<string, unknown> | null>((resolve) => db.watch(LIVE_COLLECTION, LINK, resolve, () => {}))
     // The whole session document, with the ring on it; the snapshot is a document of its own, read once per snapshot.
-    expect(Object.keys(seen!).sort()).toEqual(['baseN', 'count', 'expiresAt', 'id', 'linkMadeAt', 'n', 'ownerUid', 'recentJson', 'startedAt', 'wantBase', 'writer'])
+    expect(Object.keys(seen!).sort()).toEqual(['baseN', 'controlGen', 'count', 'expiresAt', 'id', 'linkMadeAt', 'n', 'ownerUid', 'recentJson', 'startedAt', 'wantBase', 'writer'])
   })
 })

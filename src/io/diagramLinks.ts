@@ -1,4 +1,4 @@
-import { dropDiagramSteps } from '../model/flows.ts'
+import { dropDiagramSteps } from '../model/flowTargets.ts'
 import type { Saved, StoredDiagram } from './storage.ts'
 import { childrenOf } from './systems.ts'
 

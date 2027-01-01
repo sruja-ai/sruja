@@ -4,7 +4,7 @@ import { faultText, isAcceptedSignIn } from '../http.ts'
 import { mayRead } from '../accessRules.ts'
 import { matchesTeam, signInIsFresh } from '../routes/reader.ts'
 import { isLive, isSameLink } from '../shareDocs.ts'
-import { linkFreshBoundMs, type LiveDeps, type LiveTiming, type Peer, type Room } from './liveAdmit.ts'
+import { holdsControl, linkFreshBoundMs, type LiveDeps, type LiveTiming, type Peer, type Room } from './liveAdmit.ts'
 import { askForSnapshot, readBase, type LiveSession } from './liveRecords.ts'
 
 /*
@@ -32,6 +32,21 @@ export type CatchingUp = {
 export type CatchUpHost = CatchingUp & {
   timing: LiveTiming
   revalidate(room: Room): Promise<void>
+}
+
+/**
+ * Asks the socket that holds control for a snapshot where a reader lost frames: the owner, or the reader it let write,
+ * since only that socket's frame is kept. Once, for the frame the session is at; a snapshot clears the ask.
+ */
+export function askControllerForSnapshot(room: Room, session: LiveSession, say: CatchingUp['say'], counts: LiveCounts): void {
+  if (room.base && (room.base.id !== session.id || room.base.n !== session.baseN)) room.base = undefined
+  const controller = [...room.peers].find(holdsControl)
+  if (controller && session.wantBase && session.id === controller.session && room.askedFor !== session.n) {
+    room.askedFor = session.n
+    counts.asked++
+    say(controller, { type: 'snapshot-please', after: session.n })
+  }
+  if (!session.wantBase) room.askedFor = undefined
 }
 
 // A delayed sweep must not allow a frame through on stale authority.

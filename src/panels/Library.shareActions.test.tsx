@@ -82,7 +82,10 @@ it('copies a team link without local routing and opens settings for an anyone li
     idToken: async () => 'token', whenChanged: () => () => {},
   })
   shareServiceIs(service)
-  draw()
+  // Start the hook harness with My links loaded so its hooks have stable slots.
+  await vi.waitFor(() => expect(draw()).not.toContain('Loading links…'))
+  panel.dispose()
+  panel.reset()
   await vi.waitFor(() => expect(draw()).toContain('Shared orders'))
 
   click('Shared orders')

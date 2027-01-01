@@ -77,6 +77,7 @@
 
 .ovpage__switch {
   display: grid;
+  min-height: var(--control-l);
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--space-4) var(--space-12);
   align-items: center;
@@ -213,6 +214,21 @@
 .ovpage__tab[aria-selected='true'] .ovpage__tab-count {
   background: var(--accent-soft);
   color: var(--accent-strong);
+}
+
+/* Keep Ownership visible on phones. The tab's accessible name includes the full count. */
+.ovpage__tab-count-short {
+  display: none;
+}
+
+@media (width < 600px) {
+  .ovpage__tab-count-words {
+    display: none;
+  }
+
+  .ovpage__tab-count-short {
+    display: inline;
+  }
 }
 
 .ovpage__panel {

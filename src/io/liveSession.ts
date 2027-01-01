@@ -3,6 +3,8 @@ import { SHARE_MAX_BYTES } from './shareProtocol.ts'
 /*
  * What the app and the share service agree on for a live session: the owner's diagram as it is being changed, shown to
  * readers of a team link until the owner ends it. Nothing of it is kept as a version, a decision or a discussion.
+ * The owner alone writes, unless it lets one reader write for a while (`LiveControlMessage`): exactly one socket writes at
+ * a time, and the owner takes control back whenever it chooses.
  *
  * The socket is opened at `wss://<service>/s/<id>/live`, from a page in the service's allowed origins. A browser cannot
  * put a header on a socket, so the sign-in is the first message, never the address: no token is in a URL, a header or
@@ -44,6 +46,11 @@ export const LIVE_LIMITS = {
   /** An id of a block or a connection, a name, and the words beside them. */
   idChars: 128,
   wordsChars: 2000,
+  /** Requests for control waiting for the owner on one session, and how long one waits for the answer. */
+  requests: 10,
+  requestSeconds: 60,
+  /** The most a shared profile name may hold to be named in the viewer list. */
+  labelChars: 80,
 } as const
 
 /** What a shared copy leaves out unless evidence is asked for, and the fields an evidence entry keeps (`model/sharedModel.ts`): where a value came from, the source that named it, and whether a retry count or design question is still unsettled. */
@@ -72,9 +79,10 @@ export const LIVE_ENDS: readonly LiveEnd[] = ['owner', 'access', 'link', 'expire
 /**
  * Why the service did not keep a frame. `stale`: its `n` was written already. `gap`: its `n` skips one or more. `base`: a
  * frame of changes before any snapshot. `retry`: nothing is wrong with the frame, but the service could not keep it just
- * now; send it again with the same number, which stayed free.
+ * now; send it again with the same number, which stayed free. `control`: the socket does not hold control of the drawing
+ * now, or named a generation it was not granted; nothing was kept, and the next `control` message says where to write on from.
  */
-export type LiveRefusal = 'stale' | 'gap' | 'base' | 'fast' | 'size' | 'shape' | 'private' | 'retry'
+export type LiveRefusal = 'stale' | 'gap' | 'base' | 'fast' | 'size' | 'shape' | 'private' | 'retry' | 'control'
 
 /** The owner begins the live session of the link the socket was opened for. `linkMadeAt` names the exact link, as every change to a link does. */
 export type LiveStart = { type: 'start'; token: string; linkMadeAt: string }
@@ -115,18 +123,48 @@ export type LiveChange =
  * The owner sends the diagram. `n` counts the frames of the session from 1, one at a time. The first is a `snapshot`,
  * the whole diagram as a shared copy carries it; a later frame is either another snapshot or `changes` since the frame
  * before. The service bounds a frame, checks its changes against `LiveChange`, and looks through a snapshot for what a
- * shared copy leaves out; it does not read the diagram.
+ * shared copy leaves out; it does not read the diagram. `g` is the generation of control the sender holds, as its last
+ * `control` message said: a reader the owner let write must send it, and the owner must send it after the first transfer.
  */
-export type LiveFrame = { type: 'frame'; n: number; snapshot?: unknown; changes?: LiveChange[] }
+export type LiveFrame = { type: 'frame'; n: number; g?: number; snapshot?: unknown; changes?: LiveChange[] }
 
-export type LiveClientMessage = LiveStart | LiveJoin | LiveFrame | { type: 'renew'; token: string } | { type: 'end' }
+/**
+ * Who writes. The owner starts in control. An admitted reader asks with `request`, and the owner answers that one request
+ * with `grant` or `decline`. The reader holding control hands it back with `release`; the owner takes it back at any time
+ * with `take`. Only the owner may `grant`, `decline` and `take`, and only a reader may `request` and `release`.
+ */
+export type LiveControlMessage =
+  | { type: 'request' }
+  | { type: 'grant'; id: string }
+  | { type: 'decline'; id: string }
+  | { type: 'release' }
+  | { type: 'take' }
+
+export type LiveClientMessage = LiveStart | LiveJoin | LiveFrame | LiveControlMessage | { type: 'renew'; token: string } | { type: 'end' }
 
 export type ViewerList = { count: number; names: string[] }
 
+/**
+ * Who controls the drawing now, sent to every socket on each transfer and once on admission. `you` is true only on the
+ * socket that holds control. `g` is the generation to write with, and `n` the last frame kept, to write on from.
+ * `label` names the reader by a guest label for this connection and session alone.
+ */
+export type LiveControl = { type: 'control'; holder: 'owner' | 'reader'; you: boolean; label?: string; g: number; n: number }
+
+/** To the owner: the requests waiting for an answer, as they are now. */
+export type LiveRequests = { type: 'requests'; pending: { id: string; label: string; at: string }[] }
+
+/** To a reader that asked for control: `pending` while it waits, then `declined` or `expired`; `unavailable` where it could not be asked. */
+export type LiveRequestState = { type: 'request'; id?: string; label?: string; state: 'pending' | 'declined' | 'expired' | 'unavailable' }
+
 export type LiveServerMessage =
+  | { type: 'grant-refused'; id: string }
   | { type: 'viewers'; list: ViewerList | null }
   | { type: 'started'; session: string }
   | { type: 'joined'; session: string; n: number }
+  | LiveControl
+  | LiveRequests
+  | LiveRequestState
   | { type: 'snapshot'; session: string; n: number; diagram: unknown }
   | { type: 'changes'; session: string; n: number; changes: LiveChange[] }
   | { type: 'ack'; n: number }

@@ -1,3 +1,4 @@
+import { azureSummary } from '../exampleCatalog.ts'
 import type { Model, ModelEdge, ModelNode } from '../../model/types.ts'
 import { core } from '../core/manifest.ts'
 import type { Example } from '../types.ts'
@@ -65,9 +66,7 @@ const flows: Model['flows'] = [
 ]
 
 export const azureExample: Example = {
-  id: 'azure-orders',
-  name: 'Orders on Azure',
-  description: 'Azure Load Balancer in front of Container Apps, Cosmos DB behind it, Azure Cache for Redis beside it, and a Service Bus queue to one side.',
+  ...azureSummary,
   // The example is a file like any other: it lists the packs it was drawn with, core first.
   model: {
     version: 1,

@@ -1,4 +1,5 @@
 import type { StateCreator } from 'zustand'
+import type { ComparisonMarks } from '../canvas/comparisonMarks.ts'
 import type { Design } from '../io/drawingDifferences.ts'
 import type { Point } from '../model/ops.ts'
 import type { AnchorSide } from '../model/types.ts'
@@ -45,10 +46,10 @@ export type PlanLabel = { key: string; item: string; status: string }
 /** The design whose differences are marked on the open diagram, as it was read when the comparison was made. */
 export type ShownComparison = {
   openRole?: 'current' | 'target'
-  plan?: { base: Design['model']; labels: readonly PlanLabel[] }
+  plan?: { other: Design['model']; base: Design['model']; labels: readonly PlanLabel[] }
   otherId: string
   otherName: string
-  other: Design
+  marksFor: (mine: Design) => ComparisonMarks
 }
 
 /** A block for the canvas to bring into view once its diagram is drawn. */

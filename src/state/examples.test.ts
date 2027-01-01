@@ -3,11 +3,13 @@ import { shareServiceIs } from '../io/share.ts'
 import { noteShare, shareOf } from '../io/shareRecords.ts'
 import { UNTITLED_DIAGRAM } from '../io/storage.ts'
 import type { StorageLike } from '../io/storage.ts'
+import { counted } from '../model/notes.ts'
+import { packExamples } from '../packs/exampleCatalog.ts'
 import { core } from '../packs/core/manifest.ts'
 import { manifest as componentDesign } from '../packs/componentDesign/manifest.ts'
 import { manifest as gcpDataLake } from '../packs/gcpDataLake/manifest.ts'
 import { model, node } from '../testing/fixtures.ts'
-import { bundledExamples, examplesFor, openDescribed, openDescribedMermaid, openExample } from './examples.ts'
+import { bundledPackExamples, ordersExample, packSamplesFor, openDescribed, openDescribedMermaid, openExample } from './examples.ts'
 import { createDiagramsState, diagramsKept, systemsKept, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { setOrigin } from './teamLinks.ts'
@@ -57,25 +59,24 @@ it('keep the chosen journeys of a described system pointing at their new ids', a
     expect(root!.model.overview!.journeys).toEqual([{ diagram: inner.id, flow: 'f1' }])
   })
 
-    it('start with the core one, drawn with the packs that are on', () => {
-    const [orders] = examplesFor([core])
+  it('builds the core example for the walkthrough', () => {
+    const orders = ordersExample()
 
-    expect(orders?.packName).toBe('Core cloud backend')
-    expect(orders?.model.nodes.length).toBe(7)
+    expect(orders.packName).toBe('Core cloud backend')
+    expect(orders.model.nodes.length).toBe(7)
   })
 
   it('go on with the sample of each pack that has one, named after its pack', () => {
-    const samples = examplesFor([core, componentDesign, gcpDataLake])
+    const samples = packSamplesFor([componentDesign, gcpDataLake])
 
     expect(samples.map((sample) => [sample.id, sample.packName, sample.model.nodes.length])).toEqual([
-      ['orders', 'Core cloud backend', 7],
       ['component-booking', 'Component design', 10],
       ['gcp-data-lake', 'GCP data lake', 27],
     ])
   })
 
   it('list, between them, every bundled pack that has a sample, switched on or not', async () => {
-    const samples = await bundledExamples()
+    const samples = [ordersExample(), ...await bundledPackExamples()]
 
     expect(samples.map((sample) => sample.id)).toEqual(['orders', 'aws-orders', 'azure-orders', 'component-booking', 'gcp-data-lake'])
     expect(samples[1]?.model.packs.map((ref) => ref.id)).toEqual(['core', 'aws'])
@@ -86,7 +87,7 @@ it('keep the chosen journeys of a described system pointing at their new ids', a
 })
 
 describe('opening an example', () => {
-  const lake = examplesFor([core, gcpDataLake]).find((sample) => sample.packId === 'gcp-data-lake')
+  const lake = packSamplesFor([gcpDataLake]).find((sample) => sample.packId === 'gcp-data-lake')
   if (!lake) throw new Error('the data lake pack has no sample')
 
   it('takes the place of an empty, unnamed diagram, and its name', async () => {
@@ -322,11 +323,14 @@ describe('a system described in words', () => {
 })
 
 describe('the Library samples', () => {
-  it('keeps Orders first for the review and includes the bundled pack drawings', async () => {
-    const [orders, ...packs] = await bundledExamples()
-    expect(orders?.packId).toBe(core.id)
-    expect(orders?.name).toBe('Orders system example')
-    expect(packs.map(sample => sample.id)).toEqual(['aws-orders', 'azure-orders', 'component-booking', 'gcp-data-lake'])
+  it('keeps Orders first and matches the lightweight catalog to every bundled drawing', async () => {
+    const orders = ordersExample()
+    const packs = await bundledPackExamples()
+    expect(orders.packId).toBe(core.id)
+    expect(orders.name).toBe('Orders system example')
+    expect(packExamples).toEqual(packs.map(({ id, name, description, packId, packName, model }) => ({
+      id, name, description, packId, packName, ...counted(model.nodes), scenarios: model.flows?.length ?? 0,
+    })))
   })
 
   it('reports refusal without a success toast when opening an example fails to persist', async () => {

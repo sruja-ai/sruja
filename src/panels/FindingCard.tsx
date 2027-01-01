@@ -17,6 +17,7 @@ import { CommentTime } from './CommentTime.tsx'
 import { TextField } from './fields.tsx'
 import { FindingInputsList } from './FindingInputsList.tsx'
 import { QuestionRecords } from './QuestionRecords.tsx'
+import { ReviewTerms } from './ReviewTerms.tsx'
 import { PolicyControl } from './PolicyControl.tsx'
 import { accountWords } from './reviewReturn.ts'
 import { CopyAgentContext } from './CopyAgentContext.tsx'
@@ -255,6 +256,7 @@ export function FindingCard({
               {question.suggestion}
             </span>
           )}
+          <ReviewTerms question={question} />
           {question.ref && (
             <span className="finding__ref">
               <BookOpen size={12} aria-hidden="true" />

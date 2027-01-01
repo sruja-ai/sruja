@@ -198,7 +198,10 @@ function normalizedModelOf(model: Model): Model {
 function stableTextOf(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stableTextOf).join(',')}]`
   if (typeof value === 'object' && value !== null) {
-    const entries = Object.entries(value as Record<string, unknown>).sort(([one], [other]) => (one < other ? -1 : one > other ? 1 : 0))
+    // JSON omits undefined object fields (e.g. a retained block's parent), but preserves explicit nulls.
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, held]) => held !== undefined)
+      .sort(([one], [other]) => (one < other ? -1 : one > other ? 1 : 0))
     return `{${entries.map(([key, held]) => `${JSON.stringify(key)}:${stableTextOf(held)}`).join(',')}}`
   }
   return value === undefined ? 'null' : JSON.stringify(value)

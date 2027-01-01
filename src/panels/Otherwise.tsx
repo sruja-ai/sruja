@@ -34,7 +34,7 @@ export function Otherwise({ model, base, flowId, lastShared }: { model: Model; b
       <p className="empty-state__text">
         Plays <strong>{base.name}</strong> up to here, then goes its own way. Record what happens instead, or start from a draft and write what happens next.
       </p>
-      <button type="button" className="button button--primary" onClick={() => useUi.getState().setRecording(true)}>
+      <button type="button" className="button button--primary" onClick={() => useUi.getState().startRecording(flowId)}>
         <Circle size={14} aria-hidden="true" />
         Record what happens instead
       </button>

@@ -1,11 +1,11 @@
 import { callOf } from '../../../model/connections.ts'
 import type { ModelEdge } from '../../../model/types.ts'
-import { originalReason, type Rule, type RuleContext } from '../../../rules/types.ts'
+import { originalReason, originalSuggestion, type Rule, type RuleContext } from '../../../rules/types.ts'
 import { elementUnconfirmed, restingOn, unconfirmedInputsOf, waitingGuessedOn } from './unconfirmedInputs.ts'
 
 type Asked = NonNullable<Parameters<RuleContext['raise']>[1]>
-/** A call that outlasts a caller, what to raise for it, and the plain words its saved key keeps when the result is unverified. */
-type Outlast = [edge: ModelEdge, asked: Asked, original?: string]
+/** A call that outlasts a caller, what to raise for it, and the plain words its saved key keeps when the displayed explanation changes. */
+type Outlast = [edge: ModelEdge, asked: Asked, original?: string, savedSuggestion?: string]
 
 const GIVES_UP = 'gives up first, and every attempt after that is work nobody is waiting for.'
 
@@ -48,6 +48,16 @@ export const timeoutBudget: Rule = {
       const blockDoubted = elementUnconfirmed(block) ? [`${nameOf(block.id)} being a ${kind}`] : []
       // What each caller waits for this block, least patient first, with the connection the wait was read from.
       const incoming = edges.filter((edge) => edge.to === block.id)
+      // A caller can have separate deadlines for different requests to the same service.
+      const requestName = (line: ModelEdge) => {
+        const label = line.label?.trim()
+        return label && !incoming.some(other => other !== line && other.from === line.from && other.label?.trim() === label)
+          ? `“${label}”` : undefined
+      }
+      const connection = (line: ModelEdge) => {
+        const name = incoming.some(other => other !== line && other.from === line.from) && requestName(line)
+        return `the ${name ? name + ' ' : ''}connection from ${nameOf(line.from)} to ${nameOf(block.id)}`
+      }
       const callers = incoming
         .filter((edge) => waits(edge))
         .map((edge) => ({ from: edge.from, ms: chosen(edge), waitsOn: edge }))
@@ -88,7 +98,7 @@ export const timeoutBudget: Rule = {
             const mayWait = waits(line) || whole || waitingGuessedOn(line, nameOf).length > 0
             const mayWaitLong = timeGuessed || (time !== null && time >= longest)
             if (!mayWait || !mayWaitLong) return []
-            if (whole) return [`the connection from ${nameOf(line.from)} to ${nameOf(block.id)}`]
+            if (whole) return [connection(line)]
             return [
               ...(waits(line) ? [] : waitingGuessedOn(line, nameOf)),
               ...(time === null || timeGuessed ? [`the time that ${nameOf(line.from)} waits for ${nameOf(block.id)}`] : []),
@@ -111,7 +121,7 @@ export const timeoutBudget: Rule = {
                 ]),
             ...callers.flatMap((caller) =>
               elementUnconfirmed(caller.waitsOn)
-                ? [`the connection from ${nameOf(caller.from)} to ${nameOf(block.id)}`]
+                ? [connection(caller.waitsOn)]
                 : [
                     ...unconfirmedInputsOf(caller.waitsOn, ['timeoutMs']).map(() => `the time that ${nameOf(caller.from)} waits for ${nameOf(block.id)}`),
                     ...waitingGuessedOn(caller.waitsOn, nameOf),
@@ -125,21 +135,33 @@ export const timeoutBudget: Rule = {
           else outlasts.push([edge, { severity: 'warn', why: `${plain} ${restingOn(guesses)}`, outcome: 'unverified' }, plain])
         } else {
           const impatient = nameOf(hasty.from)
+          const why = `${takes}, and ${impatient} waits only ${inTime(hasty.ms)} for ${nameOf(block.id)}, though ${nameOf(patient.from)} waits ${inTime(patient.ms)}. Nothing in the drawing says whose requests come this far. If ${impatient}\u2019s do, ${impatient} ${GIVES_UP}`
+          const suggestion = `Check whether ${impatient}\u2019s requests come this far. If they do, give this call a timeout that leaves room within what ${impatient} waits. If not, put this question aside.`
+          if (hasty.from !== patient.from) {
+            outlasts.push([edge, { severity: 'info', kind: 'advisory', why, suggestion }])
+            continue
+          }
+          const short = requestName(hasty.waitsOn)
+          const long = requestName(patient.waitsOn)
+          const shorterRequest = short ?? `the ${inTime(hasty.ms)} request`
           outlasts.push([
             edge,
             {
               severity: 'info',
               kind: 'advisory',
-              why: `${takes}, and ${impatient} waits only ${inTime(hasty.ms)} for ${nameOf(block.id)}, though ${nameOf(patient.from)} waits ${inTime(patient.ms)}. Nothing in the drawing says whose requests come this far. If ${impatient}\u2019s do, ${impatient} ${GIVES_UP}`,
-              suggestion: `Check whether ${impatient}\u2019s requests come this far. If they do, give this call a timeout that leaves room within what ${impatient} waits. If not, put this question aside.`,
+              why: `${takes}. ${impatient} waits ${inTime(hasty.ms)} for ${short ?? 'one request'} and ${inTime(patient.ms)} for ${long ?? 'another'} to ${nameOf(block.id)}. If ${shorterRequest} triggers this call, the caller may give up before it finishes.`,
+              suggestion: `Check whether ${shorterRequest} triggers this call. If so, keep the total time including retries below ${inTime(hasty.ms)}.`,
             },
+            why,
+            suggestion,
           ])
         }
       }
     }
 
-    return outlasts.flatMap(([edge, asked, original]) => {
+    return outlasts.flatMap(([edge, asked, original, savedSuggestion]) => {
       const findings = raise([edge], asked)
+      if (original && savedSuggestion) return findings.map(finding => ({ ...finding, [originalReason]: original, [originalSuggestion]: savedSuggestion }))
       return original === undefined ? findings : findings.map((finding) => ({ ...finding, [originalReason]: original }))
     })
   },

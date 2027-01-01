@@ -416,6 +416,16 @@ select.text-input {
   box-shadow: var(--shadow-s);
 }
 
+/* The export sheet's formats are four names in a narrow column, and the longest, Animated SVG, wrapped onto a
+   second line and grew past the control. There each name keeps one line; the shared control keeps wrapping for
+   choices that may need it. */
+.export .segmented__option {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-inline: var(--space-6);
+  white-space: nowrap;
+}
+
 /* A property that is a list of choices. */
 .chips {
   display: flex;

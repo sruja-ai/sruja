@@ -147,7 +147,7 @@ export function useShortcuts(): void {
       // This listener runs before React. Leave the account draft's keys and
       // clipboard alone even when the active control is a button.
       if (document.querySelector('dialog.plan-canvas[open]')) return
-      if (event.target instanceof Element && event.target.closest('dialog.assistant')) return
+      if (event.target instanceof Element && event.target.closest('dialog.assistant, dialog.drawing-chat')) return
       if (liveSurfaceOpen() && !((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's')) return
       // While presenting no key changes the diagram: the keys belong to the presentation.
       if (useUi.getState().presenting) {

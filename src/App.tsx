@@ -178,7 +178,7 @@ export function App({ draft }: { draft?: EditorDraft } = {}) {
         (explicit ? 'visible' : resumePanel(useDiagrams.getState().id, addressSearch))
       if (drawing) {
         if (explicit) history.replaceState(history.state, '', location.pathname)
-        useUi.setState({ drawingChat: drawing, ...(drawing === 'visible' && { overview: false }) })
+        useUi.setState({ drawingChat: drawing, ...(drawing === 'visible' && { overview: false, panelOpen: false }) })
       }
       useUi.getState().setTips(await welcome(first, followed.opened || openedLinked || !!draft || !!drawing))
       // A system opened from a link for the first time offers a tour of what is beneath it.

@@ -1,10 +1,9 @@
+import type { FlowScope } from './flowTargets.ts'
 import { cleanExternalLinks } from './externalLinks.ts'
+import { SCENE_PURPOSES, STEP_TYPES } from './types.ts'
 import { isRecord, isText } from './guards.ts'
 import type { Flow, Model, Step, StepType } from './types.ts'
 
-export const STEP_TYPES: readonly StepType[] = ['intro', 'message', 'response', 'process', 'timeout', 'retry', 'fallback', 'note', 'conclusion']
-
-export type FlowScope = Pick<Model, 'nodes' | 'edges'>
 export type ReadFlowsOptions = {
   /**
    * Resolves a step's `diagram` to its blocks and connections when reading a bundle, `'defer'` to
@@ -47,10 +46,32 @@ export function readFlows(value: unknown, model: FlowScope, warnings: string[], 
       warnings.push(`${where}: another flow already has the id "${entry.id}", so it is left out`)
       return
     }
-    const { id, name, steps, base, branchAfter, externalLinks, ...rest } = entry
+    const { id, name, steps, brief, base, branchAfter, externalLinks, ...rest } = entry
     const flow: Flow = { ...rest, id, name, steps: readSteps(steps, `${where}.steps`, ids, home, warnings, options?.around) }
-    if (isText(base)) flow.base = base
-    if (isText(branchAfter)) flow.branchAfter = branchAfter
+    if (brief === true) {
+      flow.brief = true
+      if (base !== undefined || branchAfter !== undefined) warnings.push(`${where}: a brief cannot branch from another flow`)
+      for (const step of flow.steps) {
+        if (!step.scene) {
+          warnings.push(`${where}: missing scene details, using Implementation`)
+          step.scene = { purpose: 'Implementation', heading: '' }
+        }
+        if (step.diagram !== undefined || step.into || step.out) {
+          warnings.push(`${where}: scenes stay in this diagram. Check the focus.`)
+          if (step.diagram !== undefined) {
+            delete step.nodes
+            delete step.edge
+            delete step.failedNodes
+            step.scene.missingFocus = true
+          }
+          delete step.diagram
+          delete step.into
+          delete step.out
+        }
+      }
+    } else if (brief !== undefined) warnings.push(`${where}: invalid brief flag`)
+    if (!flow.brief && isText(base)) flow.base = base
+    if (!flow.brief && isText(branchAfter)) flow.branchAfter = branchAfter
     const links = cleanExternalLinks(externalLinks, `${where}.`, warnings)
     if (links) flow.externalLinks = links
     flows.push(flow)
@@ -85,7 +106,7 @@ function readSteps(value: unknown[], where: string, ids: Set<string>, home: Scop
     }
     ids.add(entry.id)
 
-    const { id, type, caption, actor, nodes, failedNodes, edge, parallel, diagram, into, out, ...rest } = entry
+    const { id, type, caption, scene, actor, nodes, failedNodes, edge, parallel, diagram, into, out, ...rest } = entry
     // A kind of step this version does not know still has something to say, so it is shown as a note.
     const kind = isStepType(type) ? type : 'note'
     if (kind !== type) warnings.push(`${at}: is of the kind "${type}", which this version does not know, so it is shown as a note`)
@@ -123,6 +144,30 @@ function readSteps(value: unknown[], where: string, ids: Set<string>, home: Scop
       }
     }
 
+    if (scene !== undefined) {
+      const purpose = SCENE_PURPOSES.find((value) => isRecord(scene) && scene.purpose === value)
+      if (isRecord(scene) && purpose && isText(scene.heading)) {
+        const { durationMs, implementations, open, missingFocus } = scene
+        step.scene = { ...scene, purpose, heading: scene.heading }
+        if (durationMs !== undefined && !(typeof durationMs === 'number' && Number.isInteger(durationMs) && durationMs >= 2000 && durationMs <= 60000)) {
+          delete step.scene.durationMs
+          warnings.push(`${at}: invalid scene duration, using automatic timing`)
+        }
+        if (implementations !== undefined && !(Array.isArray(implementations) && implementations.every(isText))) {
+          delete step.scene.implementations
+          warnings.push(`${at}: invalid implementation links`)
+        }
+        if (open !== undefined && open !== true) {
+          delete step.scene.open
+          warnings.push(`${at}: invalid open flag`)
+        }
+        if (missingFocus !== undefined && missingFocus !== true) {
+          delete step.scene.missingFocus
+          warnings.push(`${at}: invalid missing focus flag`)
+        }
+        if (edge !== step.edge || (Array.isArray(nodes) && nodes.length !== (step.nodes?.length ?? 0)) || (Array.isArray(failedNodes) && failedNodes.length !== (step.failedNodes?.length ?? 0))) step.scene.missingFocus = true
+      } else warnings.push(`${at}: invalid scene details`)
+    }
     if (Array.isArray(parallel)) {
       const together = readSteps(parallel, `${at}.parallel`, ids, home, warnings, around)
       if (together.length > 0) step.parallel = together

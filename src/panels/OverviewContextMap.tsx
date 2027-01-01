@@ -6,6 +6,7 @@ import { badgeAt, bundleIdOfJoin, bundlesOf, NARROW_SHEET, ownEcho, settleZoom, 
 import type { OverviewTarget, SystemContext } from './systemOverview.ts'
 import { IconButton } from './IconButton.tsx'
 import { renderedTextWidth } from './renderedTextWidth.ts'
+import { useContextSheet } from './useContextSheet.ts'
 import './overviewContextMap.css'
 
 /*
@@ -46,8 +47,7 @@ type Ask = { kind: 'join' | 'participant'; id: string }
 export function OverviewContextMap({ context, systemName, onOpen }: { context: SystemContext; systemName: string; onOpen?: (target: OverviewTarget) => void }) {
   const [zoom, setZoom] = useState(1)
   const figure = useRef<HTMLElement>(null)
-  const sheet = useRef<HTMLDivElement>(null)
-  const [room, setRoom] = useState({ width: 0, height: 0 })
+  const { sheet, room, measureRoom } = useContextSheet()
   // Joins that run the same way share one drawn line, with a count; the join that runs back the
   // other way keeps a line of its own, so a pair reads as the two ways it runs.
   const bundles = useMemo(() => bundlesOf(context.relations), [context])
@@ -79,17 +79,6 @@ export function OverviewContextMap({ context, systemName, onOpen }: { context: S
   const outside = context.participants.filter((one) => one.role === 'external').length
   const said = `${context.participants.length} around ${systemName}: ${people} people or apps, ${outside} outside, with the drawn joins between them. Choose one to see its connections.`
 
-  useEffect(() => {
-    const seen = sheet.current
-    if (!seen || typeof ResizeObserver !== 'function') return
-    const watch = new ResizeObserver((entries) => {
-      const rect = entries[0]?.contentRect
-      setRoom({ width: rect?.width ?? 0, height: rect?.height ?? 0 })
-    })
-    watch.observe(seen)
-    return () => watch.disconnect()
-  }, [])
-
   // A new topology takes the fit of the whole drawing — its own size on a narrow sheet, so the
   // words stay readable and the lines reliable to tap, with Fit there for who wants it all at once.
   // A moved room only tightens the zoom it already has, and a measurement that merely follows the
@@ -112,19 +101,18 @@ export function OverviewContextMap({ context, systemName, onOpen }: { context: S
     const seen = sheet.current
     if (!seen) return
     seen.scrollTo({ left: (seen.scrollWidth - seen.clientWidth) / 2, top: (seen.scrollHeight - seen.clientHeight) / 2 })
-  }, [zoom, layout])
+  }, [zoom, layout, sheet])
 
   const step = (by: number) => setZoom((at) => stepZoom(at, by))
   // What a click or the keyboard chose stays chosen; what the pointer only skims over lasts while
   // the pointer is on it, so a hover never takes what an explicit choice put there.
   const [selected, choose] = useState<Ask | null>(null)
   const [previewed, preview] = useState<Ask | null>(null)
-  // A touch browser can synthesize mouseenter over the old tap point as the sheet scrolls.
-  // Leave the chosen connection in place unless a pointer can actually hover.
-  const hover = (ask: Ask) => {
-    if (typeof matchMedia !== 'function' || matchMedia('(any-hover: hover)').matches) preview(ask)
-  }
   const [openBundle, setOpenBundle] = useState<string | null>(null)
+  // Touch browsers can synthesize a mouse entry when scrolling a shape under the last tap.
+  const hover = (pointer: string, ask: Ask) => {
+    if (pointer === 'mouse' && window.matchMedia('(any-hover: hover)').matches) preview(ask)
+  }
   const shown = previewed ?? selected
   // Stable while the drawing stands, so the listeners below need not be reattached for it.
   const settleOn = useCallback((ask: Ask | null) => {
@@ -218,8 +206,8 @@ export function OverviewContextMap({ context, systemName, onOpen }: { context: S
               aria-label={describeBundle(bundleById.get(edge.id)!)}
               aria-pressed={activeEdge === edge.id}
               onFocus={() => chooseJoin(edge.id)}
-              onMouseEnter={() => hover({ kind: 'join', id: edge.id })}
-              onMouseLeave={() => preview(null)}
+              onPointerEnter={(event) => hover(event.pointerType, { kind: 'join', id: edge.id })}
+              onPointerLeave={() => preview(null)}
               onClick={() => chooseJoin(edge.id)}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' || event.key === ' ') {
@@ -249,8 +237,8 @@ export function OverviewContextMap({ context, systemName, onOpen }: { context: S
                 transform={`translate(${node.x} ${node.y})`}
                 className={participant?.id === node.id ? 'overview-map__group is-active' : 'overview-map__group'}
                 onFocus={() => chooseParticipant(node.id)}
-                onMouseEnter={() => hover({ kind: 'participant', id: node.id })}
-                onMouseLeave={() => preview(null)}
+                onPointerEnter={(event) => hover(event.pointerType, { kind: 'participant', id: node.id })}
+                onPointerLeave={() => preview(null)}
                 tabIndex={0}
                 role="button"
                 aria-label={`${spoken}. Activate to show its connections.`}
@@ -309,7 +297,7 @@ export function OverviewContextMap({ context, systemName, onOpen }: { context: S
         <IconButton label="Zoom into the context" onClick={() => step(ZOOM_STEP)}>
           <Plus size={16} />
         </IconButton>
-        <IconButton label="Fit the context to its sheet" onClick={() => setZoom(fitOf(room, layout))}>
+        <IconButton label="Fit the context to its sheet" onClick={() => setZoom(fitOf(measureRoom(), layout))}>
           <Maximize size={16} />
         </IconButton>
         <IconButton label="Actual size of the context" onClick={() => setZoom(1)}>

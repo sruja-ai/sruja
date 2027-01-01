@@ -1,7 +1,7 @@
 import { takenIds, targetOf } from '../model/defaults.ts'
 import { joinsLikeBlock, isGroup } from '../model/groups.ts'
 import { withLinkedSystems } from '../model/linkedSystems.ts'
-import { forget } from '../model/flows.ts'
+import { forget } from '../model/flowTargets.ts'
 import type { Model, ModelEdge, ModelNode } from '../model/types.ts'
 import { sameValue } from './designDiff.ts'
 import type { PlanBundle } from './planBundle.ts'

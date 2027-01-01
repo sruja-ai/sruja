@@ -2,7 +2,9 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { loadSaved, pageStorage } from '../io/storage.ts'
 import { AccountPlans } from './AccountPlans.tsx'
 import { savedPairs, type PlanPair } from '../io/targetHistory.ts'
-import { comparisonMarks, markedBlocks } from '../canvas/comparisonMarks.ts'
+import '../canvas/banner.css'
+import '../canvas/comparison.css'
+import { compareWith, markedBlocks } from '../canvas/comparisonMarks.ts'
 import type { DiagramSummary } from '../io/storage.ts'
 import type { Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
@@ -98,19 +100,21 @@ function CompareForm() {
   }, [mode, openId, others, picked, refresh])
 
   const labels = marked?.plan?.base === mine && marked.otherId === picked?.id &&
-    marked.openRole === (reverse ? 'target' : 'current') && sameValue(marked.other.model, other)
+    marked.openRole === (reverse ? 'target' : 'current') && sameValue(marked.plan.other, other)
     ? marked.plan.labels : undefined
 
   const showOnDiagram = (otherPacks: readonly PackManifest[], labels?: readonly PlanLabel[]) => {
     if (!picked || !other) return
     const ui = useUi.getState()
     const design = { model: other, packs: otherPacks }
+    const marksFor = compareWith(design)
     const openRole = mode === 'target' ? (reverse ? 'target' : 'current') : undefined
-    ui.setComparisonShown({ otherId: picked.id, otherName: picked.name, other: design, openRole,
-      plan: labels?.length ? { base: mine, labels } : undefined })
+    ui.setComparisonShown({ otherId: picked.id, otherName: picked.name, marksFor, openRole,
+      plan: labels?.length ? { base: mine, other, labels } : undefined })
     if (ui.overview) ui.setOverview(false)
     // A difference outside the view would be marked where nobody sees it, so the view moves when one is.
-    ui.setShowRequest(markedBlocks(mine, comparisonMarks({ model: mine, packs }, design)))
+    const marked = markedBlocks(mine, marksFor({ model: mine, packs }))
+    ui.setShowRequest(marked)
     ui.setComparing(false)
   }
 

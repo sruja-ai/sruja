@@ -12,6 +12,7 @@ import type { StoredDiagram } from '../io/storage.ts'
 import { resolvedTheme, systemPrefersDark } from '../state/theme.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
+import { downloadFailedWords } from './exportWords.ts'
 import { lazyPart } from './lazyPart.ts'
 
 /**
@@ -57,28 +58,29 @@ function ExportForm() {
   const packs = useDiagram((state) => state.packs)
   const name = useDiagrams((state) => state.name)
   const homeId = useDiagrams.getState().id
-  const [format, setFormat] = useState<ExportFormat>('svg')
+  const playable = useMemo(() => (model.flows ?? []).filter((flow) => stepsOf(model, flow).length > 0), [model])
+  const ui = useUi.getState()
+  const brief = playable.findIndex((flow) => flow.brief && ui.tab === 'flows' && flow.id === ui.flowId)
+  const [format, setFormat] = useState<ExportFormat>(brief >= 0 ? 'animated-svg' : 'svg')
   // The picture starts in the theme the app is in.
   const [look, setLook] = useState<ExportLook>(() => (resolvedTheme(useUi.getState().theme, systemPrefersDark()) === 'dark' ? 'dark' : 'light'))
   // How the file is coloured for whoever opens it: by default it follows their own appearance.
   const [scenarioLook, setScenarioLook] = useState<ScenarioLook>('auto')
   // Which scenario the file plays, as its place among those with something to play. Kept while the sheet is open.
-  const [scenario, setScenario] = useState(0)
+  const [scenario, setScenario] = useState(Math.max(0, brief))
   const [scale, setScale] = useState(2)
   // Whether the picture carries its key. What was chosen last time is kept.
   const [legend, setLegend] = useState(() => useUi.getState().legendInExport)
   const [working, setWorking] = useState(false)
   // What came of the last copy: nothing yet, it worked, or the browser would not allow it.
   const [copying, setCopying] = useState<'idle' | 'copied' | 'refused'>('idle')
-  // The animated preview handed back by the controls, as a data address for the sheet's own <img>.
-  const [scenarioPreview, setScenarioPreview] = useState<string | null>(null)
+  // Undefined while loading, null when unavailable, otherwise the preview URL.
+  const [scenarioPreview, setScenarioPreview] = useState<string | null | undefined>(undefined)
   // The download of the animated file, handed back by the controls once its preview — and with it the warnings —
   // is on screen. Nothing until then, so the Download button stands closed while they are on their way.
   const [scenarioDownload, setScenarioDownload] = useState<{ download: () => Promise<void> } | null>(null)
   const close = () => useUi.getState().setExporting(false)
 
-  // A scenario is offered only where one has something to play.
-  const playable = useMemo(() => (model.flows ?? []).filter((flow) => stepsOf(model, flow).length > 0), [model])
   const isScenario = format === 'animated-svg'
   const formats = playable.length > 0 ? [...FORMATS, SCENARIO_FORMAT] : FORMATS
 
@@ -111,7 +113,10 @@ function ExportForm() {
         await exportDiagram(model, packs, format, { look, scale, legend }, name, insides)
       }
     } catch {
-      useUi.getState().toast('error', 'The picture could not be made. An SVG or Mermaid may still work.')
+      // The sheet stays open, so another format is one press away instead of a reopened sheet.
+      useUi.getState().toast('error', downloadFailedWords(format))
+      setWorking(false)
+      return
     }
     setWorking(false)
     close()
@@ -204,7 +209,7 @@ function ExportForm() {
                 </select>
                 <span className="field__hint">{format === 'png' ? 'Larger stays sharp on a projector. 2× is usually enough.' : 'The size the picture opens at. It can be resized later.'}</span>
               </label>
-              <label className="choice">
+              {!(isScenario && playable[scenario]?.brief) && <label className="choice">
                 <input
                   id="export-legend"
                   type="checkbox"
@@ -215,7 +220,7 @@ function ExportForm() {
                   }}
                 />
                 <span>Legend: what each colour stands for, under the picture.</span>
-              </label>
+              </label>}
             </>
           )}
         </div>
@@ -225,13 +230,19 @@ function ExportForm() {
             {mermaid}
           </pre>
         ) : isScenario ? (
-          scenarioPreview && (
+          scenarioPreview === null ? null : scenarioPreview ? (
             <figure className="export__preview">
               <div className="export__picture">
                 <img src={scenarioPreview} alt="Preview of the scenario as it will be saved" />
               </div>
               <figcaption className="export__caption">The scenario as it will play.</figcaption>
             </figure>
+          ) : (
+            // The picture is asked for as its own fetch. Its room is kept, and says so, until the picture
+            // arrives, so the sheet neither collapses and jumps back nor shows nothing where it will be.
+            <div className="export__preview" role="status">
+              <div className="export__picture export__picture--waiting">Making the preview…</div>
+            </div>
           )
         ) : drawing ? (
           // The drawing stands on checks when nothing is painted behind it, so clear space can be told from white.

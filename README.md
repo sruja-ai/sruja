@@ -11,18 +11,49 @@
 
 **Draw your architecture. See where it can fail.**
 
-You’re editing a document with a teammate. You type a sentence and the server
-tries to save it. The edit log never replies. How long should the server wait?
-
 Sruja reviews your architecture as you draw. It points to the connection
 that needs a decision and shows what changes when you make one.
 
-**[Try the example in your browser](https://app.sruja.ai/?example=shared-document&review=1)** · [Explore other systems](https://sruja.ai/examples/)
+**[Try a review in your browser](https://app.sruja.ai/?example=shared-document&review=1)** · [Explore other systems](https://sruja.ai/examples/)
 
-Set a 1.5-second timeout on the highlighted connection. Watch one question
-disappear. The other two are still worth asking.
+In the shared-document example, set a 1.5-second timeout on the highlighted
+connection and watch one question disappear. No installation or sign-in required.
 
-Free and open source. No installation or sign-in required.
+## Sruja reviews itself
+
+How long should our share service wait for a notification to go through?
+Our diagram had one arrow for three calls. Sruja asked what happens if
+the other end stops replying.
+
+[![Watch Sruja review itself in 33 seconds. Email has a seven-second timeout. Slack and Teams default to five seconds each.](docs/images/sruja-review.png)](docs/images/sruja-review.mp4?raw=1)
+
+[Watch the review (MP4, 33 seconds)](docs/images/sruja-review.mp4?raw=1) · [Open the full review](https://app.sruja.ai/?example=sruja&review=1) · [See what we checked in the code](docs/evaluation/sruja-on-sruja.md#dry-run-on-the-notices-connection)
+
+We checked the code and found two answers. [Email](server/src/mailer.ts)
+gets seven seconds. [Slack](server/src/slackProvider.ts) and
+[Teams](server/src/teamsReviewTransport.ts) default to five.
+One timeout on the diagram would misrepresent at least one call.
+
+**Try it yourself.** Download the [three-connection example](docs/examples/sruja-notices.json?raw=1)
+and import it through **Library** in [Sruja](https://app.sruja.ai/).
+Open **Questions**, select the **Sign-in notice** connection and enter
+`7000` in **Timeout (ms)**. Return to **Review**. The timeout question
+disappears. What happens if the share service itself fails?
+
+## Who can open a forwarded diagram link?
+
+You choose **Anyone with the link** and send a diagram to a teammate.
+They forward it. Can the next person read it? Can Sruja’s share service?
+
+[![The browser encrypts the diagram before upload. The share service stores the encrypted copy. The browser puts the key in the link.](docs/images/sruja-share.svg)](https://app.sruja.ai/?example=sruja&present=1)
+
+**Anyone with the full link can open the diagram.** The key travels with
+the link, so the share service can store the copy without seeing its contents.
+
+[Step through the flow](https://app.sruja.ai/?example=sruja&present=1) · [Explore Sruja’s architecture](https://app.sruja.ai/?example=sruja) · [Download the video (MP4, 17 seconds)](docs/images/sruja-share.mp4?raw=1)
+
+To reproduce this animation, import [the four blocks from Sruja’s architecture](docs/examples/sruja-share.json?raw=1)
+and choose **More → Export → Animated SVG**. Select **Share a diagram** and turn off **Legend**.
 
 ## Getting started
 
@@ -45,8 +76,6 @@ timeout, but only your team can decide how long a request should wait.
 
 Use it on your own to sketch a design, or walk your team through a flow before you
 build it. Your diagrams stay in this browser unless you share them or save them elsewhere.
-
-[Explore Sruja’s own architecture](https://app.sruja.ai/?example=sruja) · [Play the sharing flow](https://app.sruja.ai/?example=sruja&present=1)
 
 ## Go deeper
 

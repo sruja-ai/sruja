@@ -47,11 +47,19 @@ export function parseMessage(text: string): ParsedMessage {
       return isText(token, TOKEN_MAX) ? { ok: true, message: { type: 'renew', token } } : NO
     case 'end':
       return { ok: true, message: { type: 'end' } }
+    case 'request':
+    case 'release':
+    case 'take':
+      return { ok: true, message: { type: value.type } }
+    case 'grant':
+    case 'decline':
+      return isText(value.id, WORD_MAX) ? { ok: true, message: { type: value.type, id: value.id } } : NO
     case 'frame': {
-      const { n, snapshot, changes } = value
+      const { n, snapshot, changes, g } = value
       if (typeof n !== 'number' || !Number.isFinite(n) || (snapshot === undefined) === (changes === undefined)) return NO
       if (changes !== undefined && !Array.isArray(changes)) return NO
-      return { ok: true, message: { type: 'frame', n, ...(snapshot !== undefined ? { snapshot } : { changes: changes as LiveChange[] }) } }
+      if (g !== undefined && (typeof g !== 'number' || !Number.isInteger(g) || g < 0 || g >= 2 ** 31)) return NO
+      return { ok: true, message: { type: 'frame', n, ...(g === undefined ? {} : { g }), ...(snapshot !== undefined ? { snapshot } : { changes: changes as LiveChange[] }) } }
     }
     default:
       return NO

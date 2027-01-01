@@ -1,9 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { UNTITLED_DIAGRAM } from '../io/storage.ts'
 import type { StorageLike } from '../io/storage.ts'
-import { core } from '../packs/core/manifest.ts'
 import { model, node } from '../testing/fixtures.ts'
-import { examplesFor, openExample } from '../state/examples.ts'
+import { openExample, ordersExample } from '../state/examples.ts'
 import { createDiagramsState, useDiagramStorage, useDiagrams } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -52,7 +51,7 @@ describe('opening a challenge', () => {
   it('leaves review closed for a regular example', async () => {
     useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
 
-    await openExample(examplesFor([core])[0]!)
+    await openExample(ordersExample())
 
     expect(useUi.getState()).toMatchObject({ tab: 'properties', reviewMarks: false })
   })

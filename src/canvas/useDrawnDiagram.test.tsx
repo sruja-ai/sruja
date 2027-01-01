@@ -1,3 +1,4 @@
+import { compareWith } from './comparisonMarks.ts'
 import { previewDrawing } from './previewDrawing.ts'
 import type { ReactFlowInstance } from '@xyflow/react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -216,10 +217,15 @@ it('reveals an offscreen Review target without animating the camera in reduced m
   expect(fitView).toHaveBeenCalledWith(expect.objectContaining({ nodes: [{ id: 'api' }], duration: 0 }))
 })
 
-const otherDesign = { otherId: 'other', otherName: 'Other', other: { model: { ...diagram, nodes: diagram.nodes.filter((own) => own.id !== 'worker'), edges: [diagram.edges[0]!] }, packs: useDiagram.getInitialState().packs } }
+const withoutWorker = { ...diagram, nodes: diagram.nodes.filter((own) => own.id !== 'worker'), edges: [diagram.edges[0]!] }
+const otherDesign = {
+  otherId: 'other',
+  otherName: 'Other',
+  marksFor: compareWith({ model: withoutWorker, packs: useDiagram.getInitialState().packs }),
+}
 
-function differenceClasses() {
-  useDiagram.setState({ model: diagram })
+function differenceClasses(drawing = diagram) {
+  useDiagram.setState({ model: drawing })
   let found: string[] = []
   function Diagram() {
     const { nodes, edges } = useDrawnDiagram()
@@ -237,6 +243,13 @@ it('marks what is only in this design and dims what is the same in both', () => 
   useUi.getState().setComparisonShown(null)
   expect(differenceClasses()).toEqual([])
   expect(marks()).toEqual({ nodes: [], edges: [] })
+})
+
+it('updates marks after editing the open design without reopening Compare', () => {
+  useUi.getState().setComparisonShown(otherDesign)
+  expect(differenceClasses()).toEqual(['worker', 'worker->db'])
+  expect(differenceClasses(withoutWorker)).toEqual([])
+  expect(differenceClasses()).toEqual(['worker', 'worker->db'])
 })
 
 it.each(['projector', 'forced-colors', 'prefers-contrast'] as const)('keeps the outlines of a comparison and dims nothing in %s', (setting) => {

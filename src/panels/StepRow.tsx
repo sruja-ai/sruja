@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp, GitBranch, X } from 'lucide-react'
 import { useEffect, useId, useRef } from 'react'
 import { OpensIcon } from '../canvas/icons.tsx'
-import { STEP_TYPES } from '../model/flows.ts'
+import { STEP_TYPES } from '../model/types.ts'
 import type { StoredDiagram } from '../io/storage.ts'
 import type { Model, Step, StepType } from '../model/types.ts'
 import { throughBlock } from '../model/playback.ts'

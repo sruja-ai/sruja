@@ -1,3 +1,4 @@
+import { createBrief } from '../model/brief.ts'
 import * as flows from '../model/flows.ts'
 import type { Step } from '../model/types.ts'
 import type { DiagramCore } from './store.ts'
@@ -8,6 +9,7 @@ import type { DiagramCore } from './store.ts'
  */
 
 export type FlowsSlice = {
+  addBrief: (source: string | undefined, prompts: boolean) => string
   /** Adds an empty flow and returns its id. */
   addFlow: (name?: string) => string
   renameFlow: (id: string, name: string) => void
@@ -29,6 +31,12 @@ export type FlowsSlice = {
 
 export function createFlowsSlice(core: DiagramCore): FlowsSlice {
   return {
+    addBrief: (source, prompts) => {
+      const model = core.state().model
+      const next = createBrief(model, model.flows?.find((flow) => flow.id === source), prompts)
+      core.commit(next)
+      return next.flows!.at(-1)!.id
+    },
     addFlow: (name) => {
       const next = flows.addFlow(core.state().model, name)
       core.commit(next)

@@ -19,7 +19,7 @@ function renderPlayer(steps: Step[], query = ''): string {
         ok: true,
         id: 'd1',
         name: 'Ping',
-        model: { ...base, flows: [{ id: 'ping', name: 'Ping', steps }] },
+        model: { ...base, flows: [{ id: 'ping', name: 'Ping', brief: steps[0]?.scene ? true : undefined, steps }] },
         others: [],
         leftOut: [],
         warnings: [],
@@ -63,4 +63,8 @@ it.each(['system-ride-matching-late', 'learn-banking'])('introduces %s with the 
   }
   expect(html).toContain('Press Play to follow')
   expect(html).not.toContain('Send ping')
+})
+
+it('shows a heading-only brief scene in the embed', () => {
+  expect(renderPlayer([{ id: 's', type: 'note', caption: '', scene: { heading: 'A private copy', purpose: 'Outcome' } }])).toContain('A private copy')
 })

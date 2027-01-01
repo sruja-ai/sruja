@@ -13,6 +13,8 @@ import { IconButton } from './IconButton.tsx'
 import { CopyAgentContext } from './CopyAgentContext.tsx'
 import { useDraft } from './useDraft.ts'
 import { StepRow } from './StepRow.tsx'
+import { CreateBrief } from './CreateBrief.tsx'
+import { BriefEditor } from './BriefEditor.tsx'
 import { Otherwise } from './Otherwise.tsx'
 
 /*
@@ -44,12 +46,12 @@ export function FlowsPanel() {
   // A new scenario starts recording at once: the next thing to do is click blocks.
   const add = () => {
     const id = useDiagram.getState().addFlow()
-    useUi.getState().setFlow(id)
-    useUi.getState().setRecording(true)
+    useUi.getState().startRecording(id)
   }
 
   return (
     <div className="flows">
+      <CreateBrief key={open?.id} flows={flows} current={open} />
       {!recording && flows.length > 0 && (
         <button type="button" className="flows__journeys" onClick={() => visitOverview('journeys')}>
           <CornerUpLeft size={14} aria-hidden="true" />
@@ -103,7 +105,7 @@ export function FlowsPanel() {
               </button>
             </>
           )}
-          {open && <FlowEditor key={open.id} flowId={open.id} away={away} />}
+          {open?.brief ? <BriefEditor key={open.id} model={model} flow={open} /> : open && <FlowEditor key={open.id} flowId={open.id} away={away} />}
         </>
       )}
     </div>
@@ -113,6 +115,7 @@ export function FlowsPanel() {
 /** What is said about a scenario in the list: whose steps it shares, and how many it has. */
 function detailOf(model: Model, flow: Flow): string {
   const count = stepsOf(model, flow).length
+  if (flow.brief) return `Brief · ${count} scenes`
   const steps = `${count} ${count === 1 ? 'step' : 'steps'}`
   if (flow.base === undefined) return steps
   const base = flowsOf(model).find((own) => own.id === flow.base)
@@ -260,7 +263,7 @@ function FlowEditor({ flowId, away }: { flowId: string; away: boolean }) {
             label={recording ? 'Stop recording' : 'Record: click blocks on the canvas, in order, to add steps'}
             tip={recording ? 'Stop recording' : 'Record steps'}
             pressed={recording}
-            onClick={() => (recording ? void stopRecording() : useUi.getState().setRecording(true))}
+            onClick={() => (recording ? void stopRecording() : useUi.getState().startRecording(flowId))}
           >
             <Circle size={16} fill={recording ? 'currentColor' : 'none'} />
           </IconButton>
@@ -316,7 +319,7 @@ function FlowEditor({ flowId, away }: { flowId: string; away: boolean }) {
         ) : (
           <div className="empty-state flows__empty">
             <p className="empty-state__text">Nothing recorded yet. Click the record button, then click blocks on the canvas in the order things happen.</p>
-            <button type="button" className="button button--primary" onClick={() => useUi.getState().setRecording(true)}>
+            <button type="button" className="button button--primary" onClick={() => useUi.getState().startRecording(flowId)}>
               <Circle size={14} aria-hidden="true" />
               Start recording
             </button>

@@ -1,3 +1,6 @@
+import { EditLive, type Edit } from './EditLive.tsx'
+import type { ReactNode } from 'react'
+import { moveBlocks } from '../model/ops.ts'
 import type { ViewerList } from '../io/liveSession.ts'
 import { Viewers } from './Viewers.tsx'
 import { LiveCanvas, LiveNode, LiveEdge } from './LiveCanvas.tsx'
@@ -18,9 +21,9 @@ import { runRules } from '../rules/engine.ts'
 const liveNodeTypes = { block: LiveNode, group: LiveNode, note: LiveNode }
 const liveEdgeTypes = { flow: LiveEdge }
 
-type Props = { viewers: ViewerList | null | undefined; model: Model | null; version: number; status: string; leave(): void }
+type Props = { preventExit?: boolean; edit?: Edit; actions?: ReactNode; exit?: string; owner: boolean; viewers: ViewerList | null | undefined; model: Model | null; version: number; status: string; leave(): void }
 
-export function LiveView({ viewers, model, status, version, leave }: Props) {
+export function LiveView({ viewers, model, status, version, leave, edit, actions, exit, owner, preventExit }: Props) {
   const [inspect, setInspect] = useState(true)
   const workspace = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
@@ -40,15 +43,16 @@ export function LiveView({ viewers, model, status, version, leave }: Props) {
     <main className="live-view" aria-label="Live view" tabIndex={-1} ref={workspace} data-inspect={inspect}>
       <header className="live-view__top">
         <img src={import.meta.env.BASE_URL + 'favicon.svg'} width="22" height="22" alt="Sruja" />
-        <span role="status">{status} · Read only</span>
+        <span role="status">{status} · {edit ? 'Editing live' : 'Read only'}</span>
+        {actions}
         {model && <Viewers list={viewers} />}
         {model && <button className="button" aria-expanded={inspect} onClick={() => setInspect(!inspect)}>
           {inspect ? 'Hide inspector' : 'Show inspector'}
         </button>}
-        <button className="button" onClick={leave}>Leave live view</button>
+        <button className="button" disabled={preventExit} onClick={leave}>{exit ?? 'Leave live view'}</button>
       </header>
-      {model && <ReactFlowProvider><Drawing model={model} /></ReactFlowProvider>}
-      {inspect && <p>Leave to return to your copy. Discussion and approvals stay on published version {version}.</p>}
+      {model && <ReactFlowProvider><Drawing model={model} edit={edit} /></ReactFlowProvider>}
+      {inspect && <p>{owner ? 'Review changes before keeping them in your copy.' : 'Leave to return to your copy.'} Discussion and approvals stay on published version {version}.</p>}
     </main>
   )
 }
@@ -85,7 +89,7 @@ function FrameDrawing({ model }: { model: Model }) {
   return null
 }
 
-function Drawing({ model }: { model: Model }) {
+function Drawing({ model, edit }: { model: Model; edit?: Edit }) {
   const [pick, setPick] = useState('')
   const titles = new Map(model.nodes.map(node => [node.id, node.name || node.type]))
   for (const edge of model.edges) titles.set(edge.id, edge.label || [titles.get(edge.from), titles.get(edge.to)].join(' → '))
@@ -111,7 +115,13 @@ function Drawing({ model }: { model: Model }) {
         <LiveCanvas model={model} packs={packs}>
           <LinkWords.Provider value={words.length ? maskId : null}>
             <ReactFlow id="live-view" nodes={nodes} edges={edges} nodeTypes={liveNodeTypes} edgeTypes={liveEdgeTypes} minZoom={0.001} maxZoom={3}
-              nodesDraggable={false} nodesConnectable={false} edgesReconnectable={false}
+              nodesDraggable={!!edit}
+              onNodeDrag={(_, node) => {
+                if (edit) edit(model, moveBlocks(model, [{ id: node.id, ...node.position }]))
+              }}
+              onNodeDragStop={(_, node) => {
+                if (edit) edit(model, moveBlocks(model, [{ id: node.id, ...node.position }]))
+              }} nodesConnectable={false} edgesReconnectable={false}
               deleteKeyCode={null} onPaneClick={() => choose('')}
               onNodeClick={(_, node) => choose(node.id)} onEdgeClick={(_, edge) => choose(edge.id)}>
               <FrameDrawing model={model} />
@@ -136,6 +146,7 @@ function Drawing({ model }: { model: Model }) {
           <option value="">Whole drawing</option>
           {[...titles].map(([id, title]) => <option key={id} value={id}>{title}</option>)}
         </select></label>
+        {edit && <EditLive key={pick} model={model} edit={edit} pick={pick} choose={choose} />}
         {review ? <>
           {!visible.length && <p>No live findings for this selection.</p>}
           {visible.map(row => <details className={'finding is-' + row.severity} key={JSON.stringify([row.ruleId, row.targetId, row.question])}>

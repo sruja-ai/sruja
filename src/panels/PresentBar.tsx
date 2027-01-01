@@ -71,7 +71,7 @@ export function PresentBar() {
   const caption = frame?.caption || (ended ? `The end of "${stage?.flow.name ?? ''}".` : 'No caption written yet for this step.')
   // What the step lights, read from the drawing (roadmap #176): owners, docs, decisions, what is out of action.
   const step = stage ? stepsOf(model, stage.flow)[index] : undefined
-  const context = useMemo(() => (step === undefined ? [] : stepContextOf(model, step)), [step, model])
+  const context = useMemo(() => (step === undefined || step.scene ? [] : stepContextOf(model, step)), [step, model])
 
   // WebKit needs an explicit tab stop to scroll a clipped caption with the keyboard.
   const [overflow, setOverflow] = useState(false)
@@ -84,7 +84,7 @@ export function PresentBar() {
     observer.observe(el)
     for (const child of el.children) observer.observe(child)
     return () => observer.disconnect()
-  }, [caption, context, frame?.actor])
+  }, [caption, context, frame?.actor, step?.scene])
 
   return (
     <section className="present" aria-label="Presenting" aria-describedby="present-caption" ref={barRef} tabIndex={-1}>
@@ -156,6 +156,7 @@ export function PresentBar() {
           event.currentTarget.scrollTop += event.key === 'ArrowDown' ? line : -line
         }}
       >
+        {step?.scene && <strong className="present__actor">{step.scene.heading || step.scene.purpose}</strong>}
         {frame?.actor && <span className="present__actor">{frame.actor}</span>}
         <p className="present__text" ref={textRef}>
           {caption.split('\n').map((line, at) => (
@@ -178,6 +179,7 @@ export function PresentBar() {
         <ol className="present__transcript visually-hidden" aria-label="Transcript">
           {stepsOf(model, stage.flow).map((own, at) => (
             <li key={own.id} aria-current={at === index ? 'step' : undefined}>
+              {own.scene && `${own.scene.heading || own.scene.purpose}. `}
               {[own, ...(own.parallel ?? [])].map((part) => part.caption).join(' ') || 'No caption written yet for this step.'}
             </li>
           ))}
@@ -191,6 +193,7 @@ export function PresentBar() {
             <span>Back to “{home}”</span>
           </button>
         )}
+        {stage?.flow.brief && <IconButton label="Restart brief" onClick={() => void goToStep(0)}><RotateCcw size={16} /></IconButton>}
         <button type="button" className="button" disabled={index <= 0} onClick={() => void stepPresentation('back')}>
           <ChevronLeft size={16} aria-hidden="true" />
           Back

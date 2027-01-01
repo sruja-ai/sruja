@@ -1,13 +1,15 @@
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
-import { LIVE_CLOSE, LIVE_LIMITS, type LiveEnd, type LiveFrame, type LiveServerMessage, type LiveStatus } from '../../../src/io/liveSession.ts'
+import { LIVE_CLOSE, LIVE_LIMITS, type LiveEnd, type LiveServerMessage, type LiveStatus } from '../../../src/io/liveSession.ts'
 import { faultText } from '../http.ts'
 import type { ShareRecord } from '../records.ts'
-import { catchUp, confirmAccess, mayStay, type CatchUpHost } from './liveCatchUp.ts'
-import { LEASE_MS, NO_TRANSPORT, TIMING, admitJoin, admitStart, renew, type Admitting, type LiveCounts, type LiveDeps, type LiveTiming, type Peer, type Room } from './liveAdmit.ts'
+import { askControllerForSnapshot, catchUp, mayStay, type CatchUpHost } from './liveCatchUp.ts'
+import { admitted, isControlMessage, leaveControl, onControlMessage, reconcileControl, type ControlHost } from './liveControlRoom.ts'
+import { keepFrame, type FrameHost } from './liveFrame.ts'
+import { NO_TRANSPORT, TIMING, admitJoin, admitStart, holdsControl, renew, type Admitting, type LiveCounts, type LiveDeps, type LiveTiming, type Peer, type Room } from './liveAdmit.ts'
 import { onLink, recheck, revalidate, sawLinkRead, type Linking } from './liveLink.ts'
-import { checkFrame, parseMessage, type KeptFrame } from './liveRules.ts'
-import { LIVE_COLLECTION, endSession, isRunning, readSession, sessionOf, writeFrame, type LiveSession } from './liveRecords.ts'
+import { parseMessage } from './liveRules.ts'
+import { LIVE_COLLECTION, endSession, liveStatus, sessionOf, type LiveSession } from './liveRecords.ts'
 import { viewerReports } from './liveViewers.ts'
 import { sweepRooms } from './liveSweep.ts'
 import { refuseUpgrade, upgradeWebSocket } from './ws.ts'
@@ -18,6 +20,10 @@ import { refuseUpgrade, upgradeWebSocket } from './ws.ts'
  * in. Each instance with a socket on a link watches two documents: the link, for who may open it now, and the session,
  * for every frame the writer's instance keeps. So a frame written on one instance reaches the readers of another, a
  * reader removed from the link is closed at once, and nothing here reads the link per frame.
+ *
+ * The owner starts in control of the drawing and may let one reader write for a while (`liveControlRoom.ts`); only the
+ * socket that holds control keeps a frame, and a reader's is kept under the generation of its grant. While a reader
+ * holds control the owner's socket is sent what readers are, so the owner's copy is current when control comes back.
  *
  * A watch that has failed for good delivers nothing more, and what it last said is worth nothing after that: the room
  * it watched ends, with the session in it, rather than go on delivering to people it can no longer vouch for.
@@ -76,14 +82,19 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
     if (peer.transport.pending() > LIVE_LIMITS.bufferBytes) drop(peer, LIVE_CLOSE.refused)
   }
 
-  /** Ends one socket. The room goes with its last socket; a writer's end ends its session, by the key it wrote with, whether or not the room has heard of the session. */
+  /** What a socket's going means for the room: a writer's end ends its session, by the key it wrote with, whether or not the room has heard of the session; a reader that held control, or asked for it, gives it back; the room goes with its last socket. */
+  const departed = (peer: Peer, reason: LiveEnd): void => {
+    if (peer.role === 'writer' && peer.writer !== undefined) return endNow(peer.room, reason, peer.writer)
+    track(leaveControl(deps.db, peer, date))
+    if (!peer.room.peers.size) closeRoom(peer.room)
+  }
+  /** Ends one socket. */
   const drop = (peer: Peer, code: number, reason: LiveEnd = 'owner'): void => {
     if (!peer.room.peers.has(peer)) return
     peer.room.peers.delete(peer)
     clearTimeout(peer.authTimer)
     peer.transport.close(code)
-    if (peer.role === 'writer' && peer.writer !== undefined) endNow(peer.room, reason, peer.writer)
-    else if (!peer.room.peers.size) closeRoom(peer.room)
+    departed(peer, reason)
   }
   const closeRoom = (room: Room) => {
     reports.remove(room)
@@ -116,7 +127,12 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
     rooms.set(id, room)
     // Both watches deliver whole documents, so neither can be asked for a few fields: the session document is kept small.
     room.stopLink = deps.linkDb.watch('shares', id, (data, version) => onLink(linking, room, data, version), lost(room, 'link'))
-    room.stopSession = deps.db.watch(LIVE_COLLECTION, id, (data) => track(onSession(room, sessionOf(data)).catch(fault)), lost(room, 'session'))
+    let lastVersion = ''
+    room.stopSession = deps.db.watch(LIVE_COLLECTION, id, (data, version) => {
+      if (version && version < lastVersion) return
+      if (version) lastVersion = version
+      track(onSession(room, sessionOf(data)).catch(fault))
+    }, lost(room, 'session'))
     return room
   }
 
@@ -150,6 +166,8 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
       if (!peer.who) continue
       room.peers.delete(peer)
       clearTimeout(peer.authTimer)
+      // A reader let go gives back what it held, by its key: only where the session, as it is now, still says it holds it.
+      if (peer.role === 'reader') track(leaveControl(deps.db, peer, date))
       say(peer, { type: 'ended', reason })
       peer.transport.close(LIVE_CLOSE.ended)
     }
@@ -197,59 +215,25 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
       // The writer's instance stopped renewing the lease, as a crash leaves it, or has renewed it since this was heard.
       return void (await expireLease(room))
     }
-    if (room.base && (room.base.id !== session.id || room.base.n !== session.baseN)) room.base = undefined
-    const writer = [...room.peers].find((peer) => peer.role === 'writer')
-    if (writer && session.wantBase && session.id === writer.session && room.askedFor !== session.n) {
-      room.askedFor = session.n
-      counts.asked++
-      say(writer, { type: 'snapshot-please', after: session.n })
-    }
-    if (!session.wantBase) room.askedFor = undefined
+    // Who holds control, as the document now has it, is applied to every socket before anything is sent: a socket made
+    // the writer is set to write on from here, and one that stopped holding it is caught up like a reader, from where its
+    // own frames stopped. A socket that holds control is sent nothing back of what it keeps.
+    await reconcileControl(controlHost, room, session)
+    if (room.finishing || room.session !== session) return
+    askControllerForSnapshot(room, session, say, counts)
     for (const peer of [...room.peers]) {
       // A socket still signing in is bound by its own admission, which has the session as it read it.
       if (!peer.who) continue
       if (peer.session !== session.id) {
         say(peer, { type: 'ended', reason: 'owner' })
         drop(peer, LIVE_CLOSE.ended)
-      } else if (peer.role === 'reader') await catchUp(catchUpHost, room, peer, session)
+      } else if (!holdsControl(peer)) await catchUp(catchUpHost, room, peer, session)
     }
   }
 
-  /** Keeps one frame for the writer, one write at a time and in the order sent. */
-  const frame = (peer: Peer, message: LiveFrame): void => {
-    peer.writing = track(
-      peer.writing
-        .then(async () => {
-        if (!(await confirmAccess(catchUpHost, peer.room))) {
-          if (!peer.room.finishing && peer.room.peers.has(peer)) drop(peer, LIVE_CLOSE.unavailable, 'fault')
-          return
-        }
-        if (!peer.room.peers.has(peer) || peer.role !== 'writer') return
-        const kept = checkFrame(message, { n: peer.writtenN, baseN: peer.writtenBaseN }, peer.rate!, now())
-        if (!kept.ok) return say(peer, { type: 'refused', reason: kept.reason, ...(kept.n === undefined ? {} : { n: kept.n }), ...(kept.kept === undefined ? {} : { kept: kept.kept }) })
-        let written: Awaited<ReturnType<typeof writeFrame>>
-        try {
-          written = await writeFrame(deps.db, peer.room.id, peer.writer!, kept as KeptFrame, date(), LEASE_MS)
-        } catch (error) {
-          // Not kept, and nothing wrong with the frame: its number is still the next one, and the owner is told to send it again.
-          fault(error)
-          if (peer.room.peers.has(peer)) say(peer, { type: 'refused', reason: 'retry', n: kept.n })
-          return
-        }
-        if (written === 'ok') {
-          peer.writtenN = kept.n
-          if (kept.snapshot !== undefined) peer.writtenBaseN = kept.n
-          counts.frames++
-          say(peer, { type: 'ack', n: kept.n })
-        } else if (written === 'gone') drop(peer, LIVE_CLOSE.forbidden)
-          // Both ends were written by the frame's own transaction, under its own condition: the room is only told.
-          else await finish(peer.room, written, undefined, false)
-        })
-        .catch(fault),
-    )
-  }
-
   const catchUpHost: CatchUpHost = { deps, now, counts, timing, say, drop, revalidate: (room) => track(revalidate(linking, room)) }
+  const controlHost: ControlHost = { ...catchUpHost, date }
+  const frameHost: FrameHost = { ...controlHost, track, finish }
 
   const hub: Admitting = {
     deps, now, counts, timing, say, drop, endWith: endNow,
@@ -257,6 +241,7 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
     sawLinkRead: (room, record, version, started) => sawLinkRead(linking, room, record, version, started),
     mayStay: (peer) => mayStay(catchUpHost, peer),
     catchUp: (room, peer, session) => track(catchUp(catchUpHost, room, peer, session)),
+    admitted: (peer, session) => admitted(controlHost, peer, session),
   }
 
   const onMessage = (peer: Peer, text: string): void => {
@@ -290,19 +275,19 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
       return drop(peer, LIVE_CLOSE.unauthorized)
     }
     if (message.type === 'renew') return void track(renew(hub, peer, message.token).catch(fault))
-    if (message.type === 'frame') return peer.role === 'writer' ? frame(peer, message) : drop(peer, LIVE_CLOSE.forbidden)
+    // A frame is the owner's, or a reader's that has held control; from any other reader it is out of turn, as before.
+    if (message.type === 'frame') return peer.role === 'writer' || peer.heldControl ? keepFrame(frameHost, peer, message) : drop(peer, LIVE_CLOSE.forbidden)
     if (message.type === 'end') return peer.role === 'writer' ? endNow(peer.room, 'owner', peer.writer) : drop(peer, LIVE_CLOSE.refused)
+    if (isControlMessage(message)) return void track(onControlMessage(controlHost, peer, message).catch(fault))
     return drop(peer, LIVE_CLOSE.refused)
   }
 
-  /** The socket is gone. A writer's going ends its session, by the key it wrote with, heard of or not; a reader's changes nothing but the count. */
+  /** The socket is gone: what that means for the room is `departed`'s, with the shutdown its own reason. */
   const gone = (peer: Peer): void => {
     sockets.delete(peer)
     clearTimeout(peer.authTimer)
-    const room = peer.room
-    if (!room.peers.delete(peer)) return
-    if (peer.role === 'writer' && peer.writer !== undefined) endNow(room, closed ? 'shutdown' : 'owner', peer.writer)
-    else if (!room.peers.size) closeRoom(room)
+    if (!peer.room.peers.delete(peer)) return
+    departed(peer, closed ? 'shutdown' : 'owner')
   }
   const upgrade: LiveSessions['upgrade'] = (req, socket, head) => {
     try {
@@ -314,7 +299,7 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
       // Track the peer before processing any frames sent with the handshake, including an immediate close.
       const room = roomFor(id)
       const peer: Peer = {
-        id: crypto.randomUUID(), transport: NO_TRANSPORT, room, role: 'signing-in', session: '', admittedLink: '', writtenN: 0, writtenBaseN: 0,
+        id: crypto.randomUUID(), key: crypto.randomUUID(), transport: NO_TRANSPORT, room, role: 'signing-in', session: '', admittedLink: '', writtenN: 0, writtenBaseN: 0,
         writing: Promise.resolve(), sentN: 0, syncing: Promise.resolve(), admitting: false, renewWindow: 0, renews: 0,
       }
       sockets.add(peer)
@@ -370,6 +355,7 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
         if (writer) await track(endSession(deps.db, room.id, { writer: writer.writer }, 'shutdown', date()).catch(fault))
         for (const peer of [...room.peers]) {
           room.peers.delete(peer)
+          if (peer.role === 'reader') track(leaveControl(deps.db, peer, date))
           say(peer, { type: 'ended', reason: 'shutdown' })
           peer.transport.close(1001, 'shutdown')
         }
@@ -387,11 +373,7 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
       ])
       clearTimeout(timer)
     },
-    async status(record) {
-      const session = await readSession(deps.db, record.id)
-      if (!session || !isRunning(session, date()) || session.linkMadeAt.getTime() !== record.createdAt.getTime()) return { live: null }
-      return { live: { session: session.id, startedAt: session.startedAt.toISOString(), n: session.n } }
-    },
+    status: (record) => liveStatus(deps.db, record, date),
     sockets: () => sockets.size,
     size: () => [...rooms.values()].reduce((sum, room) => sum + room.peers.size, 0),
     counts: () => ({ ...counts }),

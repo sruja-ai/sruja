@@ -1,0 +1,222 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "person",
+      "type": "user",
+      "name": "You",
+      "props": {}
+    },
+    {
+      "id": "app",
+      "type": "client",
+      "name": "Web app",
+      "props": {}
+    },
+    {
+      "id": "server",
+      "type": "service",
+      "name": "Share service",
+      "props": {}
+    },
+    {
+      "id": "files",
+      "type": "fileStore",
+      "name": "Shared copies",
+      "props": {}
+    }
+  ],
+  "edges": [
+    {
+      "id": "draw",
+      "from": "person",
+      "to": "app",
+      "props": {},
+      "label": "Edits"
+    },
+    {
+      "id": "upload",
+      "from": "app",
+      "to": "server",
+      "props": {
+        "timeoutMs": 60000
+      },
+      "label": "Uploads"
+    },
+    {
+      "id": "store",
+      "from": "server",
+      "to": "files",
+      "props": {},
+      "label": "Saves copy"
+    }
+  ],
+  "layout": {
+    "person": {
+      "x": 486,
+      "y": 50,
+      "w": 264,
+      "h": 120
+    },
+    "app": {
+      "x": 486,
+      "y": 289,
+      "w": 264,
+      "h": 120
+    },
+    "server": {
+      "x": 486,
+      "y": 528,
+      "w": 264,
+      "h": 120
+    },
+    "files": {
+      "x": 922,
+      "y": 528,
+      "w": 264,
+      "h": 120
+    }
+  },
+  "dismissed": [],
+  "packs": [
+    {
+      "id": "core",
+      "version": "1.0.0"
+    }
+  ],
+  "flows": [
+    {
+      "id": "share",
+      "name": "Share a diagram",
+      "steps": [
+        {
+          "id": "share-1",
+          "type": "message",
+          "caption": "Choose Anyone with the link to share a snapshot.",
+          "edge": "draw"
+        },
+        {
+          "id": "share-2",
+          "type": "message",
+          "caption": "The browser encrypts the diagram and sends the encrypted copy.",
+          "edge": "upload"
+        },
+        {
+          "id": "share-3",
+          "type": "message",
+          "caption": "The service saves that copy in Cloud Storage.",
+          "edge": "store"
+        },
+        {
+          "id": "share-4",
+          "type": "message",
+          "caption": "The browser makes a link containing the key. Anyone with the full link can open the copy.",
+          "nodes": [
+            "app"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "flow1",
+      "name": "Who can open a forwarded diagram?",
+      "steps": [
+        {
+          "id": "s1",
+          "type": "process",
+          "caption": "A teammate needs to read a snapshot without creating an account.",
+          "nodes": [
+            "person",
+            "app"
+          ],
+          "scene": {
+            "purpose": "Problem",
+            "heading": "Who can open a forwarded diagram?"
+          }
+        },
+        {
+          "id": "s2",
+          "type": "process",
+          "caption": "The share service must store the snapshot without being able to read it.",
+          "nodes": [
+            "app",
+            "server"
+          ],
+          "scene": {
+            "purpose": "Requirement",
+            "heading": "Keep the contents private",
+            "implementations": [
+              "s4",
+              "s5"
+            ]
+          }
+        },
+        {
+          "id": "s3",
+          "type": "message",
+          "caption": "The author chooses “Anyone with the link” in the web app.",
+          "edge": "draw",
+          "scene": {
+            "purpose": "User action",
+            "heading": "Share a snapshot"
+          }
+        },
+        {
+          "id": "s4",
+          "type": "message",
+          "caption": "The browser encrypts the diagram, then sends only the encrypted copy.",
+          "edge": "upload",
+          "scene": {
+            "purpose": "Implementation",
+            "heading": "Encrypt before upload"
+          }
+        },
+        {
+          "id": "s5",
+          "type": "message",
+          "caption": "The share service saves that copy in Cloud Storage.",
+          "edge": "store",
+          "scene": {
+            "purpose": "Implementation",
+            "heading": "Store the encrypted copy"
+          }
+        },
+        {
+          "id": "s6",
+          "type": "message",
+          "caption": "The browser adds the key after the # in the link. That part stays out of the upload.",
+          "nodes": [
+            "app"
+          ],
+          "scene": {
+            "purpose": "Decision",
+            "heading": "Keep the key in the link"
+          }
+        },
+        {
+          "id": "s8",
+          "type": "note",
+          "caption": "Anyone who receives the full link gets the key too. The author cannot choose who sees a forwarded copy.",
+          "scene": {
+            "purpose": "Trade-off",
+            "heading": "Forward the link, forward the key"
+          }
+        },
+        {
+          "id": "s9",
+          "type": "process",
+          "caption": "A teammate can open the snapshot with the full link. Share it only with people you trust.",
+          "nodes": [
+            "person",
+            "app"
+          ],
+          "scene": {
+            "purpose": "Outcome",
+            "heading": "No sign-in needed"
+          }
+        }
+      ],
+      "brief": true
+    }
+  ]
+}

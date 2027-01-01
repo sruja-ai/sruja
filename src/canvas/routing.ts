@@ -120,18 +120,20 @@ export function routeLinks(shapes: readonly Shape[], links: readonly Link[]): Ma
   // The words go on last, each keeping clear of the blocks, of the lines and of the words already placed. The badge of a
   // connection's questions goes with its words, as one box, so the two keep clear of everything together.
   const allBlocks = shapes.filter((shape) => !shape.group).map(({ x, y, w, h }) => ({ x, y, w, h }))
-  // A block's count of open questions, its mark of unknown evidence and its warning of a type no
-  // pack defines each hang over a corner of the block in pixels of the block's own drawing (nodes.css
-  // keeps a count 9px out of a 20px badge, the evidence mark 8px, and both ring themselves with 2px
-  // of canvas colour), so on the canvas each covers the same room at any zoom. Where that room
-  // falls outside the block — the corner square it protrudes over — is an obstacle for the words of
-  // a connection and for the badge of its own questions, so neither runs under a count or a mark
-  // (issue #1406). The rest of a badge lies on its own block, which is an obstacle already.
+  // The 20px badge and its 2px ring extend up to 11px past each edge. Reserve both
+  // strips outside the block so a label cannot slide under the top or side of the badge.
   const badgeCorners = shapes.flatMap((shape) => {
     if (shape.group || shape.note) return []
     const corners: Rect[] = []
-    if (shape.counted) corners.push({ x: shape.x + shape.w, y: shape.y - 11, w: 11, h: 11 })
-    if (shape.unproven || shape.untyped) corners.push({ x: shape.x - 11, y: shape.y - 11, w: 11, h: 11 })
+    const y = shape.y - 11
+    if (shape.counted) {
+      const right = shape.x + shape.w
+      corners.push({ x: right - 13, y, w: 24, h: 11 }, { x: right, y, w: 11, h: 24 })
+    }
+    if (shape.unproven || shape.untyped) {
+      const x = shape.x - 11
+      corners.push({ x, y, w: 24, h: 11 }, { x, y, w: 11, h: 24 })
+    }
     return corners
   })
   const lines = [...routes].flatMap(([id, route]) => pieces(route.points).map(([from, to]) => ({ id, ...thin(from, to) })))

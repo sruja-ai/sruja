@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { EvidenceRecord, ModelEdge, Props } from '../../../model/types.ts'
 import { updateConnection } from '../../../model/ops.ts'
 import { askedBy, edge, model, node, openedTrap } from '../../../testing/fixtures.ts'
+import { originalReason, originalSuggestion } from '../../../rules/types.ts'
 import { mergeFindings, questionKey } from '../../../rules/engine.ts'
 
 const rule = 'core-timeout-budget'
@@ -110,6 +111,42 @@ describe(rule, () => {
     // The rule stays an invariant; this one finding is asked gently, so it cannot block the gate.
     expect(findings[0]).toMatchObject({ kind: 'advisory' })
     expect(findings[0]?.outcome).toBeUndefined()
+  })
+
+  it('distinguishes two requests from one caller and keeps the saved review key', () => {
+    const drawing = (ms: number, labels: string[]) => model(
+      [node('app', 'client'), node('server', 'service'), node('provider', 'service')],
+      [
+        ...[50000, 60000].map((timeoutMs, i): ModelEdge => ({
+          ...edge('app', 'server', { timeoutMs }), id: 'request-' + i, label: labels[i] ?? '',
+          evidence: { '': { origin: 'inferred' } },
+        })),
+        edge('server', 'provider', { timeoutMs: ms }),
+      ],
+    )
+    const review = (ms: number, labels: string[]) => mergeFindings(askedBy(rule, drawing(ms, labels)))[0]!
+    const labels = ['Ask or draft', 'Uploads']
+    const advice = review(55000, labels)
+    expect(advice.kind).toBe('advisory')
+    expect(advice.why).toContain('50 s for “Ask or draft”')
+    expect(advice.why).toContain('1 min for “Uploads”')
+    expect(advice.suggestion).toContain('“Ask or draft”')
+    expect(advice.why).not.toContain('though app waits')
+    const saved = {
+      ...advice,
+      why: 'This call can take up to 55 s, and app waits only 50 s for server, though app waits 1 min. Nothing in the drawing says whose requests come this far. If app’s do, app gives up first, and every attempt after that is work nobody is waiting for.',
+      suggestion: 'Check whether app’s requests come this far. If they do, give this call a timeout that leaves room within what app waits. If not, put this question aside.',
+    }
+    delete saved[originalReason]
+    delete saved[originalSuggestion]
+    expect(questionKey(advice)).toBe(questionKey(saved))
+    const overrun = review(65000, labels)
+    expect(overrun.outcome).toBe('unverified')
+    expect(overrun.why).toContain('“Ask or draft”')
+    expect(overrun.why).toContain('“Uploads”')
+    expect(review(55000, []).why).toContain('50 s')
+    expect(review(55000, ['Read', 'Read']).why).not.toContain('though app waits')
+    expect(askedBy(rule, drawing(35000, labels))).toEqual([])
   })
 
   it('is quiet when a call fits within what every caller waits', () => {

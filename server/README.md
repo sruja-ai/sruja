@@ -119,6 +119,7 @@ Set the following service environment variables to `true` only after the prerequ
 | `SLACK_NOTIFY` | `VITE_SLACK_NOTIFY` | [A Slack app with three scopes and a redirect URL](#private-slack-notification-of-a-review) |
 | `GITHUB_SIGN_IN` | None. The app reads it from `GET /config` | [A GitHub OAuth app in Firebase](#turning-github-sign-in-on) |
 | `LIVE_SESSIONS` with `LIVE_FIRESTORE_DATABASE` | `VITE_LIVE_SESSIONS=1` and the service must advertise it in `GET /config` | [A database of their own, and the rest](#turning-live-sessions-on) |
+| `LIVE_CONTROL` | None yet. The app reads `liveControl` from `GET /config` | [Control of the drawing](#control-of-the-drawing) |
 | `GOOGLE_SMTP_USER` with `GOOGLE_SMTP_APP_PASSWORD`, optional `GOOGLE_SMTP_FROM` | None | [Google Workspace mailbox and app password](#emailing-the-owner-when-a-sign-in-is-added) |
 
 The optional teammate access scan uses `GET /s/<name>/review?view=assignments` for each owned team link. Only callers allowed to request reviews can read this list. Each outstanding assignment includes a version number and address for matching in the browser. Decisions, notes, account IDs and versions no longer in history are excluded.
@@ -786,10 +787,70 @@ service stopping). The reasons are `owner`, `access` (the owner lost the link, o
 again), `expired`, `limit`, `lease`, `fault` (below) and `shutdown`. A reader that is more than 1 MiB behind on its
 socket is closed with 4008 `refused`, so one slow reader holds nobody up.
 
+**Control of the drawing.** Off by default: the owner alone writes, as above, and nothing is said of control to any socket.
+With `LIVE_CONTROL=true` on the service, `GET /config` says `liveControl: true`, and the owner may let one reader write for a
+while. Exactly one connection writes at any instant, and the owner takes control back whenever it chooses. Turn it on only
+after the editor that understands these messages is published (#1193) and an independent access review has passed: an
+editor from before it ignores every message below, so an owner running one could never take control back.
+
+The owner starts in control, and every socket is told once who controls, as the session is when it joins:
+`{"type":"control","holder":"owner","you":true,"g":0,"n":k}`. `you` is true only on the socket that holds control; `g` is the
+generation of control, one more with every transfer; `n` is the last frame kept, to write on from. `g` only grows within a
+session, so a `control` message no newer than the last one received says nothing new and may be ignored. An admitted reader asks
+with `{"type":"request"}` and is answered `{"type":"request","id":"…","state":"pending","label":"Guest 123"}`. The owner is told
+`{"type":"requests","pending":[{"id":"…","label":"…","at":"…"}]}` whenever the waiting list changes, and answers one request
+with `{"type":"grant","id":"…"}` or `{"type":"decline","id":"…"}`. If a grant fails, the owner receives
+`{"type":"grant-refused","id":"…"}` and the current waiting list. A list change alone never confirms a grant.
+A reader whose request was declined is told
+`{"type":"request","id":"…","state":"declined"}`; one that nobody answered within `LIVE_LIMITS.requestSeconds` is told
+`expired`, and its request is removed by whichever instance next sweeps. A socket may have one request waiting and an
+account one: a second tab of the same account is `unavailable`, as are the owner's own reader tab, a reader that holds
+control, and an eleventh request while ten wait. A socket that asks again while its request waits is answered with that
+request, so nothing is duplicated. A request leaves with the socket that asked.
+
+A grant is bound to the socket that asked and to a generation. The session document records `controller: {key, label, g,
+expiresAt}` and moves `controlGen` one past the last; the requester is told `{"type":"control","holder":"reader","you":true,
+"label":"…","g":1,"n":k}`, every other socket the same with `you:false`, and the owner's list empties. From then only that
+socket's frames are kept, and only under its generation: a reader's frame carries `g`, as
+`{"type":"frame","n":k+1,"g":1,"changes":[…]}`; the owner must also send `g` after the first transfer. An identical retry of the last frame is acknowledged without a second write. Each frame is authorized in its own transaction against
+the document as it is: the owner by its writer key and no `controller`, a reader by `controller.key`, `controller.g` and
+the session's id. So a frame held up on the way from a socket that has lost control since is refused on whichever
+instance it lands (`refused control`, nothing kept), and so is one from the same account's other tab or from an earlier
+generation; two grants at once let exactly one reader write, since Firestore keeps one transaction the winner. `n` is
+never reset by a transfer: the new controller is told the last frame kept and sends the next, and the service sets each
+socket to write on from there. A socket that holds control is sent nothing back of what it keeps; every other socket, the
+owner's included, is sent what readers are sent, so the owner's copy is current when control comes back.
+
+With control enabled the service refuses a delta with `base` before evicting any change from the 16-frame, 64 KiB buffer. The writer resends that sequence as a full snapshot. A new writer receives all accepted changes before control.
+
+Control returns to the owner, one more generation, on `{"type":"release"}` from the controller; on `{"type":"take"}` from
+the owner at any time; when the controller's socket goes for any reason, its instance writing the return by the key and
+generation it held, only where the document still names them (a reader-only instance does this as it stops or when its
+watch fails, and writes nothing else); when it loses the link; and when the grant's lease runs out. That lease is
+`LIVE_LIMITS.leaseSeconds`, renewed by the controller's instance every `LIVE_LIMITS.heartbeatSeconds` and with each of its
+frames, as the writer's instance renews the session's, and whichever instance finds it run out returns control. A grant
+whose lease has run out is never brought back: neither a renewal nor a frame after it, which returns control and is
+refused. The owner may not grant while a reader holds control: it takes back first, and is told that the request still
+waits. A grant or a decline for a request that is gone gives nothing and tells the owner what waits now.
+
+Control requests and grants use a stable `Guest N` label for each connection in this session.
+The viewer list handles name consent separately so a private tab never exposes a name through control.
+The document holds the socket's key, that label and a hash of the account, so two tabs of one
+account are told from two accounts; no account id, address or token is in it, in a message, in a snapshot or in a log,
+and nothing of control is in the link, its history or the default database. The end of a session clears `controller` and
+`requests` with the ring.
+
+Delegation gives no other right. `end`, `grant`, `decline` and `take` from a reader close its socket (4008), and a frame
+from a reader that never held control closes it (4003), as before. The owner's going or ending the session is unchanged,
+whoever holds control. A service from before this one ignores the control fields, keeps only the owner's frames and
+closes a reader's, so do not roll back while a reader holds control: end the session first. Turning `LIVE_CONTROL` off
+again is a new deployment, whose old instances return what they held as they stop.
+
 The bounds, all in `src/io/liveSession.ts` and measured in bytes of UTF-8: fifteen frames a second after a burst of
 thirty; changes of 32 KiB and 100 entries at most; a message of `SHARE_MAX_BYTES` and 4 KiB at most, cut into 64 text
 frames at most; a session of fifty-five minutes and 30,000 frames; 100 readers on one link on one instance; 500 sockets
-on an instance.
+on an instance; 10 requests for control waiting at once, each good for 60 seconds; and a grant of control good for the
+session's own lease, 90 seconds.
 
 **What is kept, and where.** Sessions live in the database `LIVE_FIRESTORE_DATABASE` names and nowhere else; links,
 their history, decisions and discussions stay in the default database, and neither is ever asked for the other.
@@ -852,6 +913,11 @@ With both settings on, `GET /config` says `liveSessions: true`, and `GET /s/<nam
 link with `{"live":{"session":"…","startedAt":"…","n":k}}` or `{"live":null}`. Turning it off again is a new deployment:
 an old instance ends its sockets as it stops (`shutdown`), a new one answers no upgrade, and the TTL removes what is
 left. Rolling back to a service from before this one is safe: it never reads the collection or the database.
+
+`LIVE_CONTROL` is a setting of its own on top of these, off by default and `GET /config` says `liveControl: true` only with
+it: `gcloud run services update "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --update-env-vars LIVE_CONTROL=true`.
+Before setting it, the editor that understands control of the drawing must be published (#1193), with the browser walk of
+#1194 run against it and an independent access review passed, since an editor from before cannot take control back.
 
 ### Private Slack notification of a review
 
