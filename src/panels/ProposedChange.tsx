@@ -4,7 +4,7 @@ import { ProposalViewport } from '../canvas/ProposalViewport.tsx'
 import { draftStructureProblem } from '../state/draftStructure.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { RefObject } from 'react'
-import { acceptRest, allItems, checkedDraft, consequences, diagramProposal, draftRevision, handoffProposal, newBlockerWords, type ProposedChange } from '../io/proposedChange.ts'
+import { acceptRest, allItems, checkedDraft, consequences, diagramProposal, draftRevision, handoffProposal, newBlockerWords, riskWords, type ProposedChange } from '../io/proposedChange.ts'
 import { editableFieldsOf, handoffReplyOf, targetTitleOf, type EditScope } from '../io/proposedChangeRequest.ts'
 import { findingChanges, type FindingChanges } from '../io/findingChanges.ts'
 import { changedBetween } from '../io/proposalChange.ts'
@@ -289,12 +289,8 @@ export function ProposalReview({ plan, packs, recheck, onApplied, onEdit, onDisc
   const assumptions = [...selected].filter(i => plan.items[i]?.unverified)
   // The cost in the review's words: distinct blockers with their places and outcome, then the counts that are not
   // blockers — what the person assumed and what lost coverage are named apart, never summed into one "unverified".
-  const riskWords = risk ? [
-    newBlockerWords(risk) || 'no new blockers',
-    risk.worsened > 0 ? `${risk.worsened} worse` : '',
-    assumptions.length > 0 ? `${assumptions.length} unresolved ${assumptions.length === 1 ? 'assumption' : 'assumptions'}` : '',
-    risk.unverified > 0 ? `${risk.unverified} ${risk.unverified === 1 ? 'check' : 'checks'} lost coverage` : '',
-  ].filter(Boolean).join(' · ') : ''
+  // The hosted preview reads the same counts through riskWords, so the two never disagree.
+  const riskSummary = risk ? [newBlockerWords(risk) || 'no new blockers', riskWords(risk, assumptions.length)].filter(Boolean).join(' · ') : ''
   const notRun = review && risk ? couldNotRun(risk.unverified, leftOutPacks(review.draft)) : null
   const unresolvedDecisions = review ? unresolvedDecisionLines(review.draft, packs) : []
   const group = plan.items[0]?.group
@@ -323,8 +319,8 @@ export function ProposalReview({ plan, packs, recheck, onApplied, onEdit, onDisc
         {onDiscard ? <button className="button" type="button" onClick={discard}>Discard</button> : <button className="button" type="button" onClick={recheck}>Re-check</button>}</div> : <>
         <div className="proposal__body">
           <div role="status">
-            {risk && docked && <strong>{risk.settled} resolved · {riskWords}</strong>}
-            {risk && !docked && <strong>{accepted.size ? 'Selected' : 'Proposed'} · Settles {risk.settled} {risk.settled === 1 ? 'question' : 'questions'} · {riskWords}</strong>}
+            {risk && docked && <strong>{risk.settled} resolved · {riskSummary}</strong>}
+            {risk && !docked && <strong>{accepted.size ? 'Selected' : 'Proposed'} · Settles {risk.settled} {risk.settled === 1 ? 'question' : 'questions'} · {riskSummary}</strong>}
             {issue || (!review && 'Checking the draft…')}
           </div>
           {issue && stepFlows.length > 0 && <button type="button" className="button" onClick={() => showInFlows(stepFlows[0]!.id)}>Show in Flows</button>}
