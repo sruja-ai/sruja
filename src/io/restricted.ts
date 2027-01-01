@@ -53,7 +53,8 @@ function details(value: unknown, id?: string): Restricted {
     || !Number.isSafeInteger(value.version) || !Number.isSafeInteger(value.revision)
     || ![30, 90, 365].includes(Number(value.days)) || !Array.isArray(value.readers)
     || !value.readers.every(email => typeof email === 'string')) throw new Error('Unexpected link details.')
-  return value as Restricted
+  const { image: _picture, ...metadata } = value
+  return metadata as Restricted
 }
 
 export function restrictedUrl(id: string) {
@@ -98,7 +99,18 @@ export async function prepareRestricted() {
       checkAccount(account)
       if (previous !== storage.getItem(key)) throw new Error('Reopen Share to check the destination.')
       const body = target ? { action: 'publish', madeAt: target.madeAt, revision: target.revision } : { action: 'create', source }
-      const link = details(await request(id, { ...body, image, title, days }), id)
+      let link: Restricted
+      try {
+        link = details(await request(id, { ...body, image, title, days }), id)
+      } catch (error) {
+        // A timeout can hide a successful publish. Read only this exact destination.
+        checkAccount(account)
+        const saved = await request(id)
+        link = details(saved, id)
+        if (saved.image !== image || link.title !== title || link.days !== days ||
+          link.version !== (target?.version ?? 0) + 1 || link.revision !== (target?.revision ?? 0) + 1 ||
+          (target && link.madeAt !== target.madeAt)) throw error
+      }
       try {
         storage.setItem(key, JSON.stringify([id, link.madeAt]))
       } catch {

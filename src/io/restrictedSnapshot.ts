@@ -34,7 +34,7 @@ export async function snapshot() {
   const svg = svgOf(drawing, packs, { look: 'light', scale: 1 }, coloursOf('light'))
   const source = await sourceOf(diagramId)
   for (const scale of [1, 0.75, 0.5, 0.25]) {
-    const blob = await pngFrom(svg, scale)
+    const blob = await pngFrom(svg, scale, 15_900_000)
     if (blob.size > 380000) continue
     const image = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader()
