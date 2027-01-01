@@ -4,7 +4,7 @@ import { packRegistry } from '../packs/appRegistry.ts'
 import type { Registry } from '../packs/registry.ts'
 import type { StoredDiagram, SystemRecord } from './storage.ts'
 import { useUi } from '../state/ui.ts'
-import { parseDrawing } from './parseDrawing.ts'
+import { CheckerUnavailableError } from '../model/validate.ts'
 import type { DrawingOptions, ImportResult } from './parseDrawing.ts'
 import { CUSTOM_BLOCK_LIMIT } from '../model/defaults.ts'
 import { withReadableResourceMatches } from '../model/resourceMatches.ts'
@@ -16,6 +16,11 @@ export type { ImportResult }
  * The reading itself is `parseDrawing`, which takes its registry, so it works without the app.
  */
 export async function importDiagram(text: string, registry: Registry = packRegistry, options?: DrawingOptions): Promise<ImportResult> {
+  // Downloading a diagram needs none of the file reader. Treat a missing
+  // reader like a missing validator so callers preserve the original file.
+  const { parseDrawing } = await import('./parseDrawing.ts').catch((cause: unknown) => {
+    throw new CheckerUnavailableError(cause)
+  })
   return parseDrawing(text, registry, options)
 }
 
