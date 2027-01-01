@@ -8,9 +8,9 @@ import { writeFrame, type FrameHolder } from './liveRecords.ts'
 /*
  * Keeping one frame from the socket that holds control, one write at a time and in the order sent. The room's word on
  * who holds control spares a write where it says the socket does not; the store decides it in the write itself, under
- * the generation the sender holds, so a frame held up on the way from a socket that has lost control since is not kept
- * on any instance. The link is confirmed before the write as before any delivery, so a frame is never kept on a stale
- * word of who may open the link.
+ * the generation the frame names, so a frame held up in the queue or on the way from a socket that has lost control
+ * since is not kept on any instance, nor is one from before a transfer kept over what was kept after it. The link is
+ * confirmed before the write as before any delivery, so a frame is never kept on a stale word of who may open the link.
  */
 
 const fault = (error: unknown) => console.error('live session fault', faultText(error))
@@ -24,9 +24,14 @@ export type FrameHost = Omit<CatchUpHost, 'drop'> & {
   finish(room: Room, reason: LiveEnd, writerKey?: string, writeEnd?: boolean): Promise<void>
 }
 
-/** The key a frame is kept under: the owner's, with the generation it holds, or a reader's own key and the generation of its grant. */
-export const holderOf = (peer: Peer): FrameHolder =>
-  peer.writer !== undefined ? { writer: peer.writer, ...(peer.controlG === undefined ? {} : { g: peer.controlG }) } : { key: peer.key, g: peer.controlG!, session: peer.session }
+/**
+ * The key a frame is kept under, and the generation it names: a reader's own key with the generation of its grant,
+ * which its frame carries; the owner's writer key with the generation its frame carries, where it carries one. The
+ * generation is read from the frame and never from what the socket has heard since it sent: a frame is kept or refused
+ * under the generation its sender wrote with.
+ */
+export const holderOf = (peer: Peer, message: LiveFrame): FrameHolder =>
+  peer.writer !== undefined ? { writer: peer.writer, ...(message.g === undefined ? {} : { g: message.g }) } : { key: peer.key, g: message.g!, session: peer.session }
 
 export function keepFrame(host: FrameHost, peer: Peer, message: LiveFrame): void {
   const { deps, now, counts, say, drop, date } = host
@@ -38,13 +43,13 @@ export function keepFrame(host: FrameHost, peer: Peer, message: LiveFrame): void
           return
         }
         if (!peer.room.peers.has(peer)) return
-        // A reader proves its grant with the generation it was given; the owner's frames carried none before control, and may still.
-        if (!holdsControl(peer) || (peer.role === 'reader' && message.g !== peer.controlG)) return say(peer, { type: 'refused', reason: 'control', n: message.n })
+        // The generation the frame names must be the one the socket holds, as the room last heard: a reader's is its grant's, which it must send; the owner's is checked where it sent one, and one of its sending none is kept only while no transfer has passed, after which the generation it held is not known. Nothing was kept.
+        if (!holdsControl(peer) || (message.g === undefined ? peer.role !== 'writer' || peer.controlG !== 0 : message.g !== peer.controlG)) return say(peer, { type: 'refused', reason: 'control', n: message.n })
         const kept = checkFrame(message, { n: peer.writtenN, baseN: peer.writtenBaseN }, peer.rate!, now())
         if (!kept.ok) return say(peer, { type: 'refused', reason: kept.reason, ...(kept.n === undefined ? {} : { n: kept.n }), ...(kept.kept === undefined ? {} : { kept: kept.kept }) })
         let written: Awaited<ReturnType<typeof writeFrame>>
         try {
-          written = await writeFrame(deps.db, peer.room.id, holderOf(peer), kept as KeptFrame, date(), LEASE_MS)
+          written = await writeFrame(deps.db, peer.room.id, holderOf(peer, message), kept as KeptFrame, date(), LEASE_MS)
         } catch (error) {
           // Not kept, and nothing wrong with the frame: its number is still the next one, and the sender is told to send it again.
           fault(error)
@@ -52,13 +57,16 @@ export function keepFrame(host: FrameHost, peer: Peer, message: LiveFrame): void
           return
         }
         if (written === 'ok') {
+          peer.sentN = Math.max(peer.sentN, kept.n)
           peer.writtenN = kept.n
           if (kept.snapshot !== undefined) peer.writtenBaseN = kept.n
           counts.frames++
           say(peer, { type: 'ack', n: kept.n })
         } else if (written === 'gone') drop(peer, LIVE_CLOSE.forbidden)
-        // Not kept: the document said another socket holds control, or this one at another generation. Its `control` says where to write on from.
+        // Not kept: the document said another socket holds control, or this one at another generation than the frame names. Its `control` says where to write on from.
         else if (written === 'control') say(peer, { type: 'refused', reason: 'control', n: kept.n })
+        // The document is further than the socket's instance heard: the frame's number was kept already, or skips one.
+        else if (typeof written === 'object') say(peer, { type: 'refused', reason: written.refused, n: kept.n, kept: written.kept })
           // Both ends were written by the frame's own transaction, under its own condition: the room is only told.
           else await host.finish(peer.room, written, undefined, false)
       })

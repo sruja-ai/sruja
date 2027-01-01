@@ -1,16 +1,18 @@
 import { LIVE_CLOSE, LIVE_LIMITS, type LiveClientMessage, type LiveControlMessage } from '../../../src/io/liveSession.ts'
 import { faultText } from '../http.ts'
 import { holdsControl, LEASE_MS, type LiveDeps, type Peer, type Room } from './liveAdmit.ts'
-import { confirmAccess, type CatchUpHost } from './liveCatchUp.ts'
+import { catchUp, confirmAccess, type CatchUpHost } from './liveCatchUp.ts'
 import { accountKey, controlLabel, declineControl, expireRequests, grantControl, renewControl, requestControl, returnControl, withdrawControl } from './liveControl.ts'
 import { FrameRate } from './liveRules.ts'
-import type { LiveSession } from './liveRecords.ts'
+import { sessionDoc, sessionOf, type LiveSession } from './liveRecords.ts'
 
 /*
  * Control of the drawing as each instance applies it to its own sockets. The store says who holds control and what
  * waits (`liveControl.ts`); the watch of the session brings each change here, and every socket bound to the session is
  * brought into line with it: told once per generation who controls, set to write on from where the session is, and told
- * what became of its request. A socket just admitted is told the same by its admission, before the watch has spoken.
+ * what became of its request. A socket that comes to hold control is brought up to the session first, through its last
+ * frame, and told only then: a watch can skip deliveries, so told first it would write on from a diagram that lacks
+ * what was kept meanwhile. A socket just admitted is told the same by its admission, before the watch has spoken.
  * Nothing here decides who holds control: every change is the store's, and a frame is authorized there, in its own
  * transaction, whatever this instance last heard.
  */
@@ -28,15 +30,18 @@ function running(peer: Peer): LiveSession | undefined {
   return session && session.id === peer.session && session.end === undefined ? session : undefined
 }
 
+/** Whether the document, as given, names this socket as the one that writes: the controller's key, or the owner where nobody controls. */
+const holdsNow = (peer: Peer, session: LiveSession): boolean => (session.controller ? session.controller.key === peer.key : peer.role === 'writer')
+
 /**
- * Brings one socket into line with who holds control. It holds control where the document names its key, or, where the
- * document names nobody, where it is the owner's socket. A socket made the writer writes on from where the session is,
- * so the sequence of frames continues across the transfer; a socket that stopped holding it reads on from where its own
- * frames stopped, so it is not sent back what it kept.
+ * Brings one socket into line with who holds control. One that comes to hold control, or that held it through a
+ * transfer its instance heard of only as one delivery, writes on from where the session is: the numbers it kept itself
+ * are worth nothing now, since frames may have been kept meanwhile. A socket that stopped holding it reads on from
+ * where its own frames stopped, so it is not sent back what it kept.
  */
 function syncControl(peer: Peer, session: LiveSession): void {
-  const mine = session.controller ? session.controller.key === peer.key : peer.role === 'writer'
-  if (mine && peer.controlG === undefined) {
+  const mine = holdsNow(peer, session)
+  if (mine && peer.controlG !== session.controlGen) {
     peer.writtenN = session.n
     peer.writtenBaseN = session.baseN
     peer.rate ??= new FrameRate(LIVE_LIMITS.framesPerSecond, LIVE_LIMITS.burst)
@@ -48,9 +53,10 @@ function syncControl(peer: Peer, session: LiveSession): void {
 
 /** Tells one socket who controls the drawing now, once per generation, with `you` only where it holds control. With control off the socket is only brought into line. */
 function tellControl(hub: ControlHost, peer: Peer, session: LiveSession, again = false): void {
+  // A generation no newer than the last this socket was told of says nothing new, and brings nothing to line.
+  if (!again && peer.toldG !== undefined && peer.toldG >= session.controlGen) return
   syncControl(peer, session)
   if (!hub.deps.control || !peer.who || peer.session !== session.id) return
-  if (!again && peer.toldG === session.controlGen) return
   peer.toldG = session.controlGen
   hub.say(peer, { type: 'control', holder: session.controller ? 'reader' : 'owner', you: peer.controlG !== undefined, ...(session.controller ? { label: session.controller.label } : {}), g: session.controlGen, n: session.n })
 }
@@ -66,12 +72,13 @@ function tellRequests(hub: ControlHost, peer: Peer, session: LiveSession, again 
 }
 
 /** A reader's request is no longer waiting: granted, which its `control` says; declined by the owner; or run out. */
-function settled(hub: ControlHost, peer: Peer): void {
+function settled(hub: ControlHost, peer: Peer, session: LiveSession): void {
   const id = peer.requestId
   const ranOut = peer.requestExpiresAt !== undefined && hub.now() >= peer.requestExpiresAt
   peer.requestId = undefined
   peer.requestExpiresAt = undefined
-  if (!hub.deps.control || peer.controlG !== undefined) return
+  // Granted, the reader is told by its `control` alone.
+  if (!hub.deps.control || session.controller?.key === peer.key) return
   hub.say(peer, { type: 'request', id, state: ranOut ? 'expired' : 'declined' })
 }
 
@@ -81,13 +88,35 @@ export function admitted(hub: ControlHost, peer: Peer, session: LiveSession): vo
   tellRequests(hub, peer, session)
 }
 
-/** The session as its watch last has it, applied to every socket bound to it. */
-export function reconcileControl(hub: ControlHost, room: Room, session: LiveSession): void {
-  for (const peer of [...room.peers]) {
-    if (!peer.who || peer.session !== session.id) continue
-    tellControl(hub, peer, session)
-    if (peer.requestId !== undefined && !session.requests.some((one) => one.id === peer.requestId)) settled(hub, peer)
+/**
+ * The session as its watch last has it, applied to every socket bound to it. What waits is told first, to everyone. A
+ * socket that comes to hold control by this delivery, or whose generation moves under it, is brought up to the session
+ * through its last frame before it is told: told first, it would write on from a diagram that lacks the frames kept
+ * while the watch skipped deliveries.
+ */
+export async function reconcileControl(hub: ControlHost, room: Room, session: LiveSession): Promise<void> {
+  const bound = () => [...room.peers].filter((peer) => peer.who && peer.session === session.id)
+  for (const peer of bound()) {
+    const id = peer.requestId
+    if (id && !session.requests.some((one) => one.id === id)) {
+      // A watch can skip the request entirely. Its absence alone cannot distinguish
+      // a decline from a delivery that predates the request.
+      if (session.controller?.key === peer.key) settled(hub, peer, session)
+      else {
+        const current = sessionOf((await sessionDoc(hub.deps.db, room.id).get()).data?.())
+        if (room.session !== session || room.finishing) return
+        if (current?.id === session.id && peer.requestId === id && room.peers.has(peer)
+          && !current.requests.some((one) => one.id === id)) settled(hub, peer, current)
+      }
+    }
     tellRequests(hub, peer, session)
+  }
+  for (const peer of bound()) {
+    if (holdsNow(peer, session) && peer.controlG !== session.controlGen && peer.sentN < session.n) await catchUp(hub, room, peer, session)
+    // A newer delivery, or the room's end, came meanwhile: that brings every socket into line, this one included.
+    if (room.session !== session || room.finishing) return
+    if (holdsNow(peer, session) && peer.sentN < session.n) continue
+    if (room.peers.has(peer)) tellControl(hub, peer, session)
   }
 }
 
@@ -129,7 +158,7 @@ async function ask(hub: ControlHost, peer: Peer): Promise<void> {
   if (waiting) return hub.say(peer, { type: 'request', id: waiting.id, state: 'pending' })
   // The link is read again where the room's word on it has grown old: a request is a small write, and made on the same footing as a frame.
   if (peer.requestId !== undefined || !(await confirmAccess(hub, peer.room)) || !running(peer)) return refusedAsk(hub, peer)
-  const kept = await requestControl(hub.deps.db, peer.room.id, { session: session.id, key: peer.key, account: accountKey(session.id, peer.who.uid), label: controlLabel(session.id, peer.who, peer.showName) }, hub.date())
+  const kept = await requestControl(hub.deps.db, peer.room.id, { session: session.id, key: peer.key, account: accountKey(session.id, peer.who.uid), label: controlLabel(session.id, peer.key) }, hub.date())
     .catch((error: unknown) => { fault(error); return 'unavailable' as const })
   if (kept === 'unavailable' || !running(peer)) return peer.room.peers.has(peer) ? refusedAsk(hub, peer) : undefined
   peer.requestId = kept.id
@@ -179,8 +208,9 @@ async function take(hub: ControlHost, peer: Peer): Promise<void> {
   if (!taken.ok) toldAgain(hub, peer, true)
 }
 
-/** The reader holding control hands it back. Where it did not hold it, it is told again who does. */
+/** The reader holding control hands it back, once every frame it sent before has been kept or refused: control is not returned over a write of its own still in the queue. Where it did not hold it, it is told again who does. */
 async function release(hub: ControlHost, peer: Peer): Promise<void> {
+  await peer.writing
   const session = running(peer)
   if (!session || peer.controlG === undefined) return toldAgain(hub, peer, true)
   await returnControl(hub.deps.db, peer.room.id, { session: session.id, key: peer.key, g: peer.controlG }, hub.date()).catch(fault)

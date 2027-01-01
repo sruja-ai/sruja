@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto'
 import { LIVE_LIMITS } from '../../../src/io/liveSession.ts'
-import type { Who } from '../http.ts'
 import type { LiveDb } from './liveDb.ts'
 import { isRunning, sessionDoc, sessionOf, type LiveControlRequest } from './liveRecords.ts'
 
@@ -19,14 +18,10 @@ export const REQUEST_MS = LIVE_LIMITS.requestSeconds * 1000
 /** A reader's account as a request keeps it: hashed with the session, so two tabs of one account are told from two accounts without the document holding an account. */
 export const accountKey = (sessionId: string, uid: string): string => createHash('sha256').update(sessionId).update(uid).digest('hex')
 
-/**
- * What a reader is called in the control messages: the profile name they share, as the viewer list shows it, or a
- * number from the session and the account that names no one outside this session. Never the address, never the account.
- */
-export function controlLabel(sessionId: string, who: Who, showName: boolean | undefined): string {
-  const name = who.displayName?.trim()
-  if (showName && name && !name.includes('@') && name.length <= LIVE_LIMITS.labelChars) return name
-  const number = Number.parseInt(createHash('sha256').update('guest').update(sessionId).update(who.uid).digest('hex').slice(0, 6), 16) % 1_000_000
+// A viewer can hide their name on another instance after requesting control.
+// Use a session-only label here so a stored request cannot outlive consent.
+export function controlLabel(sessionId: string, key: string): string {
+  const number = Number.parseInt(createHash('sha256').update('guest').update(sessionId).update(key).digest('hex').slice(0, 6), 16) % 1_000_000
   return `Guest ${number}`
 }
 

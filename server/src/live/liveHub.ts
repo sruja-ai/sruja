@@ -127,7 +127,12 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
     rooms.set(id, room)
     // Both watches deliver whole documents, so neither can be asked for a few fields: the session document is kept small.
     room.stopLink = deps.linkDb.watch('shares', id, (data, version) => onLink(linking, room, data, version), lost(room, 'link'))
-    room.stopSession = deps.db.watch(LIVE_COLLECTION, id, (data) => track(onSession(room, sessionOf(data)).catch(fault)), lost(room, 'session'))
+    let lastVersion = ''
+    room.stopSession = deps.db.watch(LIVE_COLLECTION, id, (data, version) => {
+      if (version && version < lastVersion) return
+      if (version) lastVersion = version
+      track(onSession(room, sessionOf(data)).catch(fault))
+    }, lost(room, 'session'))
     return room
   }
 
@@ -213,8 +218,8 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
     // Who holds control, as the document now has it, is applied to every socket before anything is sent: a socket made
     // the writer is set to write on from here, and one that stopped holding it is caught up like a reader, from where its
     // own frames stopped. A socket that holds control is sent nothing back of what it keeps.
-    reconcileControl(controlHost, room, session)
-    if (room.finishing) return
+    await reconcileControl(controlHost, room, session)
+    if (room.finishing || room.session !== session) return
     askControllerForSnapshot(room, session, say, counts)
     for (const peer of [...room.peers]) {
       // A socket still signing in is bound by its own admission, which has the session as it read it.

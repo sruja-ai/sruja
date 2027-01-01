@@ -120,9 +120,12 @@ describe('a reader asks and the owner answers', () => {
     expect(kept).not.toContain('example.org')
   })
 
-  it('names a reader by the profile name it shares', async () => {
+  it('keeps a profile private across tabs during a request and grant', async () => {
     world.signUp('ben', { displayName: 'Ben Okafor' })
-    expect((await handed(world, true)).label).toBe('Ben Okafor')
+    const { owner, reader } = await ownerAndReader(world, true, true)
+    await joinReader(world, 'ben', true, 0, false)
+    expect((await grantTo(owner, reader)).label).toMatch(/^Guest \d+$/)
+    expect(JSON.stringify(await raw(world))).not.toContain('Ben Okafor')
   })
 
   it('keeps a reader that does not share its name a guest, profile name or not, and never shows an address as a name', async () => {
@@ -590,22 +593,11 @@ describe('the control transactions on the store', () => {
     expect(await requestControl(next.db, LINK, reader(next.session, 'cat'), next.now())).toBe('unavailable')
   })
 
-  it('names a reader by a shared profile name, or by a number of the session and the socket that names no account', () => {
-    const who = { uid: 'ben', displayName: 'Ben Okafor' }
-    expect(controlLabel('session', 'socket-1', who, true)).toBe('Ben Okafor')
-    expect(controlLabel('session', 'socket-1', who, false)).toMatch(/^Guest \d+$/)
-    expect(controlLabel('session', 'socket-1', who, undefined)).toMatch(/^Guest \d+$/)
-    expect(controlLabel('session', 'socket-1', { uid: 'ben', displayName: 'ben@example.org' }, true)).toMatch(/^Guest \d+$/)
-    expect(controlLabel('session', 'socket-1', { uid: 'ben', displayName: 'x'.repeat(LIVE_LIMITS.labelChars + 1) }, true)).toMatch(/^Guest \d+$/)
-    // A name is trimmed before it is measured, as the viewer list measures it.
-    expect(controlLabel('session', 'socket-1', { uid: 'ben', displayName: ` ${'x'.repeat(LIVE_LIMITS.labelChars)} ` }, true)).toBe('x'.repeat(LIVE_LIMITS.labelChars))
-    expect(controlLabel('session', 'socket-1', { uid: 'ben' }, true)).toMatch(/^Guest \d+$/)
-    // The number is a socket's, held within a session and changed by the session: the same socket is the same guest under any account, another socket of the same account is another guest, and nothing of the account is in it.
-    const guest = controlLabel('session', 'socket-1', who, false)
-    expect(controlLabel('session', 'socket-1', { uid: 'cat' }, false)).toBe(guest)
-    expect(controlLabel('session', 'socket-2', who, false)).not.toBe(guest)
-    expect(controlLabel('another', 'socket-1', who, false)).not.toBe(guest)
-    expect(accountKey('session', 'ben')).toMatch(/^[0-9a-f]{64}$/)
+  it('scopes guest labels to a session and socket', () => {
+    const guest = controlLabel('session', 'socket-1')
+    expect(controlLabel('session', 'socket-1')).toBe(guest)
+    expect(controlLabel('session', 'socket-2')).not.toBe(guest)
+    expect(controlLabel('another', 'socket-1')).not.toBe(guest)
   })
 
   it('keeps the owner’s frame that names no generation only while none has passed, and holds its number to the document in the transaction that writes it', async () => {
@@ -619,8 +611,9 @@ describe('the control transactions on the store', () => {
     expect(await writeFrame(db, LINK, { writer: 'owner-socket' }, changes(1), now(), lease)).toBe('control')
     expect(await writeFrame(db, LINK, { writer: 'owner-socket', g: 1 }, changes(1), now(), lease)).toBe('control')
     expect(await writeFrame(db, LINK, at, changes(1), now(), lease)).toBe('ok')
-    // The number is the document's to check, whatever the sender's instance last heard: a frame writing a number again, or skipping one, is refused by the transaction itself.
-    expect(await writeFrame(db, LINK, at, changes(1), now(), lease)).toEqual({ refused: 'stale', kept: 1 })
+    // An identical retry succeeds without appending or counting the frame again.
+    expect(await writeFrame(db, LINK, at, changes(1), now(), lease)).toBe('ok')
+    expect(await stored()).toMatchObject({ count: 1, n: 1 })
     expect(await writeFrame(db, LINK, at, changes(3), now(), lease)).toEqual({ refused: 'gap', kept: 1 })
     // The one frame that may name the last number kept is its sender's own, kept a moment before and answered with a fault: the same again is answered as kept, nothing is written twice, and anything else at that number is stale.
     expect(await writeFrame(db, LINK, at, changes(2), now(), lease)).toBe('ok')

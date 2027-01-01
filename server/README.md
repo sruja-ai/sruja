@@ -795,7 +795,7 @@ A grant is bound to the socket that asked and to a generation. The session docum
 expiresAt}` and moves `controlGen` one past the last; the requester is told `{"type":"control","holder":"reader","you":true,
 "label":"…","g":1,"n":k}`, every other socket the same with `you:false`, and the owner's list empties. From then only that
 socket's frames are kept, and only under its generation: a reader's frame carries `g`, as
-`{"type":"frame","n":k+1,"g":1,"changes":[…]}`; the owner's may. Each frame is authorized in its own transaction against
+`{"type":"frame","n":k+1,"g":1,"changes":[…]}`; the owner must also send `g` after the first transfer. An identical retry of the last frame is acknowledged without a second write. Each frame is authorized in its own transaction against
 the document as it is: the owner by its writer key and no `controller`, a reader by `controller.key`, `controller.g` and
 the session's id. So a frame held up on the way from a socket that has lost control since is refused on whichever
 instance it lands (`refused control`, nothing kept), and so is one from the same account's other tab or from an earlier
@@ -814,9 +814,9 @@ whose lease has run out is never brought back: neither a renewal nor a frame aft
 refused. The owner may not grant while a reader holds control: it takes back first, and is told that the request still
 waits. A grant or a decline for a request that is gone gives nothing and tells the owner what waits now.
 
-A reader is named in `control` and `requests` by the profile name it shares, as the viewer list shows it (no address,
-`LIVE_LIMITS.labelChars` at most), or by `Guest N`, a number from a hash of the session and the account that names no one
-outside the session. The document holds the socket's key, that label and a hash of the account, so two tabs of one
+Control requests and grants use a stable `Guest N` label for each connection in this session.
+The viewer list handles name consent separately so a private tab never exposes a name through control.
+The document holds the socket's key, that label and a hash of the account, so two tabs of one
 account are told from two accounts; no account id, address or token is in it, in a message, in a snapshot or in a log,
 and nothing of control is in the link, its history or the default database. The end of a session clears `controller` and
 `requests` with the ring.

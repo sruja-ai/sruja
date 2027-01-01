@@ -1,6 +1,7 @@
 import { LIVE_ENDS, LIVE_LIMITS, type LiveChange, type LiveEnd, type LiveStatus } from '../../../src/io/liveSession.ts'
 import { SUMMARY_FIELDS, fromData, when } from '../shareDocs.ts'
 import { stampOf, type LiveDb } from './liveDb.ts'
+import type { ShareDoc, ShareTransaction } from '../shareDb.ts'
 import type { ShareRecord } from '../records.ts'
 import { utf8Bytes, type KeptFrame } from './liveRules.ts'
 
@@ -19,8 +20,9 @@ import { utf8Bytes, type KeptFrame } from './liveRules.ts'
  *
  * Control of the drawing is kept here too, so that every instance watches it and a frame is authorized against it in
  * the frame's own transaction: the owner writes unless `controller` names the one reader it let write, at a generation
- * (`controlGen`) that moves with every transfer. A reader's frame names the generation it was granted, and one from
- * another socket, or from an earlier generation, is not kept.
+ * (`controlGen`) that moves with every transfer. A reader's frame names the generation it was granted, the owner's the
+ * one it holds once any has passed, and one from another socket, or from an earlier generation, is not kept; nor is
+ * the document's number written again or skipped, whatever the sender's instance last heard.
  *
  * `expiresAt` is the lease while the session runs, renewed by the writer's instance, and a day after it ended. The
  * TTL policy on `liveSessions.expiresAt` takes both documents from there (server/README.md).
@@ -66,8 +68,11 @@ export type LiveSession = {
 /** The snapshot of a session, as its own document holds it. */
 export type LiveBase = { id: string; n: number; diagram: unknown }
 
-/** Who keeps a frame: the owner, by the key it wrote with, or a reader, by the key and generation of its grant in the session it joined. */
+/** Who keeps a frame: the owner, by the key it wrote with and the generation its frame names, where it names one; or a reader, by the key and generation of its grant in the session it joined. */
 export type FrameHolder = { writer: string; g?: number } | { key: string; g: number; session: string }
+
+/** What keeping a frame came to where its number was not kept: refused as a duplicate or a gap by the document, with the number the document holds. */
+export type FrameRefused = { refused: 'stale' | 'gap'; kept: number }
 
 /** What a read of both documents asks for: the session's fields, and the snapshot's. A watch asks for nothing less than the whole session document, which is why that one is kept small. */
 const READ_FIELDS = ['id', 'linkMadeAt', 'ownerUid', 'writer', 'startedAt', 'n', 'baseN', 'count', 'wantBase', 'controlGen', 'controller', 'requests', 'end', 'endedAt', 'expiresAt', 'recentJson', 'baseJson']
@@ -217,16 +222,21 @@ const endFields = (db: LiveDb, end: LiveEnd, now: Date): Record<string, unknown>
 
 /**
  * Keeps one frame for the socket that holds control, or says why not: `'gone'` where the owner's session is no longer
- * the one it wrote, `'control'` where the sender does not hold control now (the owner while a reader does, or a reader
- * from another socket or an earlier generation, or one whose grant's lease has run out, which this very frame returns),
- * `'lease'` where the session's lease has run out and this frame ended
- * it, or `'limit'` where this frame found the session past its limits and ended it. Control is decided here, against
- * the document, in the transaction that writes: whichever instance the frame came from, it is kept only where the
- * document still says this socket may write. A frame never brings back a lease that has run out: the writer's instance
- * stopped keeping it, and the session is ended here and now, as any instance would end it, with the snapshot removed
- * in the same transaction. A reader's frame moves its grant's lease forward as the owner's moves the session's.
+ * the one it wrote, `'control'` where the sender does not hold control now (the owner while a reader does, a reader
+ * from another socket or an earlier generation, or one whose grant's lease has run out, which this very frame returns;
+ * the owner at another generation than the document's, or naming none where one has passed), `'lease'` where the
+ * session's lease has run out and this frame ended it, or `'limit'` where this frame found the session past its
+ * limits and ended it. Control is decided here, against the document, in the transaction that writes: whichever
+ * instance the frame came from, it is kept only where the document still says this socket may write, under the
+ * generation the frame itself names. So is the number: the document's is the last word, since the sender's instance
+ * may not have heard of frames kept after a delivery it skipped. A frame is kept only at the document's next number,
+ * never one kept already nor one that skips; the one frame that may name the last number kept is its sender's own,
+ * kept a moment before and answered with a fault, and the same again is answered as kept with nothing written. A
+ * frame never brings back a lease that has run out: the writer's instance stopped keeping it, and the session is
+ * ended here and now, as any instance would end it, with the snapshot removed in the same transaction. A reader's
+ * frame moves its grant's lease forward as the owner's moves the session's.
  */
-export function writeFrame(db: LiveDb, linkId: string, holder: FrameHolder, frame: KeptFrame, now: Date, leaseMs: number): Promise<'ok' | 'gone' | 'control' | 'lease' | 'limit'> {
+export function writeFrame(db: LiveDb, linkId: string, holder: FrameHolder, frame: KeptFrame, now: Date, leaseMs: number): Promise<'ok' | 'gone' | 'control' | 'lease' | 'limit' | FrameRefused> {
   return db.runTransaction(async (tx) => {
     const doc = sessionDoc(db, linkId)
     const current = sessionOf((await tx.get(doc)).data?.())
@@ -234,7 +244,8 @@ export function writeFrame(db: LiveDb, linkId: string, holder: FrameHolder, fram
     // Least privilege first: a frame from a socket that does not hold control changes nothing, not even an ended session.
     if ('writer' in holder) {
       if (current.writer !== holder.writer) return 'gone'
-      if (current.controller || (holder.g !== undefined && holder.g !== current.controlGen)) return 'control'
+      // The owner names the generation it writes with where its frame carries one; one that carries none is kept only while no transfer has passed, since after one the generation its sender held is not known.
+      if (current.controller || (holder.g === undefined ? current.controlGen !== 0 : holder.g !== current.controlGen)) return 'control'
     } else if (current.id !== holder.session || current.controller?.key !== holder.key || current.controller.g !== holder.g) return 'control'
     else if (current.controller.expiresAt <= now) {
       // The controller's instance stopped renewing the grant: it is returned here, as any instance would return it, and the frame is not kept.
@@ -252,6 +263,10 @@ export function writeFrame(db: LiveDb, linkId: string, holder: FrameHolder, fram
       await tx.delete(baseDoc(db, linkId))
       return 'limit'
     }
+    // The number is held to the document here, as the last word: a frame kept again would send a reader the same number twice, and one that skips a number would leave it with a diagram that never was. The one frame that may name the last number kept is its sender's own, kept a moment before and answered with a fault: the same again is answered as kept, and nothing is written.
+    if (frame.n < current.n) return { refused: 'stale', kept: current.n }
+    if (frame.n === current.n) return (await keptAgain(tx, baseDoc(db, linkId), current, frame)) ? 'ok' : { refused: 'stale', kept: current.n }
+    if (frame.n > current.n + 1) return { refused: 'gap', kept: current.n }
     const expiresAt = new Date(now.getTime() + leaseMs)
     const grant = current.controller ? { controller: { ...current.controller, expiresAt } } : {}
     if (frame.snapshot !== undefined) {
@@ -265,6 +280,13 @@ export function writeFrame(db: LiveDb, linkId: string, holder: FrameHolder, fram
     }
     return 'ok'
   }, 'single-read')
+}
+
+/** Whether a frame naming the last number kept is that very frame kept again: the same snapshot as the base holds, or the same changes as the ring holds at that number. */
+async function keptAgain(tx: ShareTransaction, base: ShareDoc, current: LiveSession, frame: KeptFrame): Promise<boolean> {
+  if (frame.snapshot !== undefined) return current.baseN === frame.n && (await tx.get(base)).data?.()?.baseJson === frame.snapshot
+  const kept = current.recent.find((one) => one.n === frame.n)
+  return kept !== undefined && JSON.stringify(kept.changes) === JSON.stringify(frame.changes ?? [])
 }
 
 /**

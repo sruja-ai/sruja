@@ -49,7 +49,7 @@ export const LIVE_LIMITS = {
   /** Requests for control waiting for the owner on one session, and how long one waits for the answer. */
   requests: 10,
   requestSeconds: 60,
-  /** The most a shared profile name may hold to be named as who controls the drawing. */
+  /** The most a shared profile name may hold to be named in the viewer list. */
   labelChars: 80,
 } as const
 
@@ -124,7 +124,7 @@ export type LiveChange =
  * the whole diagram as a shared copy carries it; a later frame is either another snapshot or `changes` since the frame
  * before. The service bounds a frame, checks its changes against `LiveChange`, and looks through a snapshot for what a
  * shared copy leaves out; it does not read the diagram. `g` is the generation of control the sender holds, as its last
- * `control` message said: a reader the owner let write must send it, and the owner may.
+ * `control` message said: a reader the owner let write must send it, and the owner must send it after the first transfer.
  */
 export type LiveFrame = { type: 'frame'; n: number; g?: number; snapshot?: unknown; changes?: LiveChange[] }
 
@@ -147,7 +147,7 @@ export type ViewerList = { count: number; names: string[] }
 /**
  * Who controls the drawing now, sent to every socket on each transfer and once on admission. `you` is true only on the
  * socket that holds control. `g` is the generation to write with, and `n` the last frame kept, to write on from.
- * `label` names the reader by the profile name they share, or a label good for this session alone.
+ * `label` names the reader by a guest label for this connection and session alone.
  */
 export type LiveControl = { type: 'control'; holder: 'owner' | 'reader'; you: boolean; label?: string; g: number; n: number }
 
