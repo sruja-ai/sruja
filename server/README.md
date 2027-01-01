@@ -785,7 +785,7 @@ session, so a `control` message no newer than the last one received says nothing
 with `{"type":"request"}` and is answered `{"type":"request","id":"…","state":"pending","label":"Guest 123"}`. The owner is told
 `{"type":"requests","pending":[{"id":"…","label":"…","at":"…"}]}` whenever the waiting list changes, and answers one request
 with `{"type":"grant","id":"…"}` or `{"type":"decline","id":"…"}`. If a grant fails, the owner receives
-`{"type":"grant-failed","id":"…"}` and the current waiting list. A list change alone never confirms a grant.
+`{"type":"grant-refused","id":"…"}` and the current waiting list. A list change alone never confirms a grant.
 A reader whose request was declined is told
 `{"type":"request","id":"…","state":"declined"}`; one that nobody answered within `LIVE_LIMITS.requestSeconds` is told
 `expired`, and its request is removed by whichever instance next sweeps. A socket may have one request waiting and an

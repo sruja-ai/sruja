@@ -367,7 +367,7 @@ describe('a reader asks and the owner answers', () => {
     expect((await reader.closed).code).toBe(LIVE_CLOSE.refused)
     expect(await owner.next('requests')).toEqual({ type: 'requests', pending: [] })
     owner.grant(asked.id!)
-    expect(await owner.next('grant-failed')).toMatchObject({ id: asked.id })
+    expect(await owner.next('grant-refused')).toMatchObject({ id: asked.id })
     expect(await owner.next('requests')).toEqual({ type: 'requests', pending: [] })
 
     const holder = await joinReader(world, 'ben', true)

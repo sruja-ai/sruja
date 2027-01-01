@@ -158,7 +158,7 @@ export type LiveRequests = { type: 'requests'; pending: { id: string; label: str
 export type LiveRequestState = { type: 'request'; id?: string; label?: string; state: 'pending' | 'declined' | 'expired' | 'unavailable' }
 
 export type LiveServerMessage =
-  | { type: 'grant-failed'; id: string }
+  | { type: 'grant-refused'; id: string }
   | { type: 'viewers'; list: ViewerList | null }
   | { type: 'started'; session: string }
   | { type: 'joined'; session: string; n: number }

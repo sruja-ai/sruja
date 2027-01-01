@@ -187,7 +187,7 @@ function toldAgain(hub: ControlHost, peer: Peer, control: boolean): void {
 async function grant(hub: ControlHost, peer: Peer, id: string): Promise<void> {
   const failed = () => {
     if (!peer.room.peers.has(peer)) return
-    hub.say(peer, { type: 'grant-failed', id })
+    hub.say(peer, { type: 'grant-refused', id })
     toldAgain(hub, peer, false)
   }
   const session = await givable(hub, peer)

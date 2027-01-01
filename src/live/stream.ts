@@ -190,7 +190,7 @@ export function stream(opts: StreamOptions) {
       if (msg.type === 'ended') return stop(msg.reason === 'access' || msg.reason === 'link' ? 'denied' : 'ended')
       if (owner && msg.type === 'started') { session = msg.session; started = true; return schedule(0) }
       if (msg.type === 'request') { notice = undefined; request = msg; return announce() }
-      if (msg.type === 'grant-failed' && granting === msg.id) {
+      if (msg.type === 'grant-refused' && granting === msg.id) {
         clearTimeout(deadline)
         granting = undefined
         changing = false
