@@ -221,10 +221,14 @@ export function Conversation({ user, visible, close }: { user: SignedIn | null; 
   // Parse once per turn, not once per keystroke: a fresh draft object for the same answer would
   // bring the proposal back into view every time the question or the scope is edited.
   const draft = useMemo(() => sample ? example : previous?.intent === 'draft' && proposalOf(previous.answer), [sample, previous])
-  // A new proposal or the sample is the thing to look at, so it comes into view where it stands,
-  // instead of waiting below the edge of the panel.
+  // A new proposal or the sample is the thing to look at, so it takes the focus and comes into view
+  // where it stands. The draft keeps its identity while the question is typed or the scope is
+  // changed, so nothing here takes the focus back.
   useEffect(() => {
-    if (visible && draft) proposal.current?.scrollIntoView({ block: 'start' })
+    if (visible && draft) {
+      proposal.current?.focus({ preventScroll: true })
+      proposal.current?.scrollIntoView({ block: 'start' })
+    }
   }, [draft, visible])
   return <div className="assistant__body">
     <p className="assistant__intro">Draft a new system or ask about the one open. You choose who answers and what context is sent — by default none. Only you can add a draft to your library.</p>
@@ -267,8 +271,9 @@ export function Conversation({ user, visible, close }: { user: SignedIn | null; 
               <option value="diagram">Current diagram</option>
             </select>
           </label>
-          {options.scope === 'none' && selected.length > 0 && <p>
-            {selected.length === 1 ? 'One block is' : `${selected.length} blocks are`} selected. Nothing from the diagram is sent unless you choose Selected blocks or Current diagram.
+          {options.scope === 'none' && <p>
+            The current diagram is excluded. The previous question and answer, if included, can still carry details from it.
+            {selected.length > 0 && ` To include the ${selected.length === 1 ? 'selected block' : `${selected.length} selected blocks`}, choose Selected blocks or Current diagram.`}
           </p>}
           {other.length > 0 && <label>Compare with
             <select name="assistant-related" value={options.related} onChange={e => choose({ ...options, related: e.target.value })}>
@@ -312,7 +317,7 @@ export function Conversation({ user, visible, close }: { user: SignedIn | null; 
       <strong>{previous.question}</strong>
       {previous.intent === 'ask' && <p>{previous.answer}</p>}
     </section>}
-    {draft && <section ref={proposal} aria-label={sample ? 'Sample proposal' : 'Proposed diagram'}>
+    {draft && <section ref={proposal} tabIndex={-1} aria-label={sample ? 'Sample proposal' : 'Proposed diagram'}>
       <strong>{sample ? 'Sample proposal · no AI request' : 'Proposed diagram · check before opening'}</strong>
       {sample && <p>A built-in example to look at here. Open in Sruja adds it as a separate system and leaves your diagram unchanged.</p>}
       <div className="mcp-page"><Preview key={JSON.stringify(draft)} draft={draft} open={open} /></div>

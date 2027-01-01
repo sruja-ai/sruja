@@ -91,12 +91,22 @@ describe('the Ask AI conversation', () => {
     const html = panel.draw()
     expect(html).toContain('Exclude current diagram')
     expect(html).not.toContain('No current diagram')
-    expect(html).toContain('One block is selected. Nothing from the diagram is sent unless you choose Selected blocks or Current diagram.')
+    // The excluded diagram is not sent by scope, but an included turn can still carry its details.
+    expect(html).toContain('The current diagram is excluded. The previous question and answer, if included, can still carry details from it.')
+    expect(html).toContain('To include the selected block, choose Selected blocks or Current diagram.')
     expect(html).toContain('No diagram context included. Leave out secrets.')
     expect(html).not.toContain('Context to copy')
     expect(html).not.toContain('Context to send')
     // The agent route stays discoverable from the panel whatever model is chosen.
     expect(html).toContain('Connect via MCP')
+  })
+
+  it('carries the same caveat when no block is selected', () => {
+    useUi.setState({ selected: { nodes: [], edges: [] } })
+    const html = panel.draw()
+    expect(html).toContain('The previous question and answer, if included, can still carry details from it.')
+    expect(html).not.toContain('choose Selected blocks or Current diagram')
+    expect(html).toContain('Selected blocks (0)')
   })
 
   it('sends the selected block only after it is chosen by name', () => {
@@ -140,6 +150,9 @@ describe('the Ask AI conversation', () => {
     expect(sample).toContain('Sample proposal · no AI request')
     expect(sample).toContain('A built-in example to look at here.')
     expect(sample).toContain('preview:Order receipts')
+    // The sample region is focusable and named, so opening it can hand it the focus.
+    expect(sample).toContain('tabindex="-1"')
+    expect(sample).toContain('aria-label="Sample proposal"')
 
     panel.click('Hide sample')
     write('assistant-question', 'Design the queue')
@@ -149,6 +162,7 @@ describe('the Ask AI conversation', () => {
     const proposal = panel.draw()
     expect(proposal).toContain('Proposed diagram · check before opening')
     expect(proposal).toContain('preview:Queue proposal')
+    expect(proposal).toContain('aria-label="Proposed diagram"')
     expect(proposal).not.toContain('no AI request')
     // With a hosted model the agent route stays discoverable beside the copy-and-paste one.
     expect(proposal).toContain('Connect via MCP')
