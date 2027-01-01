@@ -38,7 +38,7 @@ const FORMATS: readonly { value: ExportFormat; label: string }[] = [
   { value: 'mermaid', label: 'Mermaid' },
 ]
 
-/** The fourth format, offered beside the others when a scenario of the diagram has something to play. */
+/** The fourth format, offered beside the others whether or not the diagram has a scenario to play. */
 const SCENARIO_FORMAT: { value: ExportFormat; label: string } = { value: 'animated-svg', label: 'Animated SVG' }
 
 const LOOKS: readonly { value: ExportLook; label: string }[] = [
@@ -80,9 +80,21 @@ function ExportForm() {
   // is on screen. Nothing until then, so the Download button stands closed while they are on their way.
   const [scenarioDownload, setScenarioDownload] = useState<{ download: () => Promise<void> } | null>(null)
   const close = () => useUi.getState().setExporting(false)
+  /** Closes the sheet and opens the Flows tab, where a scenario is recorded. Creates nothing. */
+  const addScenario = () => {
+    const ui = useUi.getState()
+    ui.setExporting(false)
+    if (!ui.panelOpen) ui.togglePanel()
+    ui.setTab('flows')
+    // Closed with the keys, the sheet gives the focus back to More, and from there Tab goes through the canvas controls
+    // that the open panel covers on a phone. The next frame has the Flows tab drawn, and takes the focus there.
+    requestAnimationFrame(() => document.getElementById('tab-flows')?.focus())
+  }
 
   const isScenario = format === 'animated-svg'
-  const formats = playable.length > 0 ? [...FORMATS, SCENARIO_FORMAT] : FORMATS
+  const formats = [...FORMATS, SCENARIO_FORMAT]
+  // True when the animated format is chosen and no scenario has a step: nothing can be shown, controlled or saved.
+  const nothingToPlay = isScenario && playable.length === 0
 
   // A look at what comes out, made the way the file is made: the Mermaid text itself, or the drawing that an SVG or a PNG is made from.
   const mermaid = useMemo(() => mermaidOf(model, packs), [model, packs])
@@ -99,10 +111,15 @@ function ExportForm() {
   }, [copying])
 
   const download = async () => {
+    // The animated file is saved only through the download the controls handed over, and never once no scenario has a
+    // step. That holds for a download handed over before the last step went, which stays with the sheet after the
+    // controls unmount.
+    const animated = isScenario ? scenarioDownload : null
+    if (isScenario && (nothingToPlay || !animated)) return
     setWorking(true)
     try {
-      if (isScenario && scenarioDownload) {
-        await scenarioDownload.download()
+      if (animated) {
+        await animated.download()
       } else {
         // A block with a diagram inside it keeps the mark in the picture (the change, systems).
         const insides = new Set(
@@ -163,24 +180,32 @@ function ExportForm() {
           {isPicture && (
             <>
               {isScenario ? (
-                // The controls stand here while they load; until then only the marker of their mount shows.
-                <Suspense fallback={<span data-scenario-controls="" hidden />}>
-                  <ExportScenarioControls
-                    model={model}
-                    homeId={homeId}
-                    packs={packs}
-                    playable={playable}
-                    scenario={scenario}
-                    onScenarioChange={setScenario}
-                    scenarioLook={scenarioLook}
-                    onScenarioLookChange={setScenarioLook}
-                    scale={scale}
-                    legend={legend}
-                    name={name}
-                    onPreview={setScenarioPreview}
-                    onDownloadChange={setScenarioDownload}
-                  />
-                </Suspense>
+                nothingToPlay ? (
+                  // Nothing to control, so the controls are not mounted and the emitter is never fetched.
+                  <>
+                    <p className="panel-hint">An animation needs a scenario with at least one step.</p>
+                    <button type="button" className="button" onClick={addScenario}>Add a scenario</button>
+                  </>
+                ) : (
+                  // The controls stand here while they load; until then only the marker of their mount shows.
+                  <Suspense fallback={<span data-scenario-controls="" hidden />}>
+                    <ExportScenarioControls
+                      model={model}
+                      homeId={homeId}
+                      packs={packs}
+                      playable={playable}
+                      scenario={scenario}
+                      onScenarioChange={setScenario}
+                      scenarioLook={scenarioLook}
+                      onScenarioLookChange={setScenarioLook}
+                      scale={scale}
+                      legend={legend}
+                      name={name}
+                      onPreview={setScenarioPreview}
+                      onDownloadChange={setScenarioDownload}
+                    />
+                  </Suspense>
+                )
               ) : (
                 <label className="field">
                   <span className="field__label">Background</span>
@@ -229,6 +254,9 @@ function ExportForm() {
           <pre className="export__code" tabIndex={0} aria-label="The Mermaid text">
             {mermaid}
           </pre>
+        ) : nothingToPlay ? (
+          // No scenario has a step, so nothing is on its way and no place is kept for a preview.
+          null
         ) : isScenario ? (
           scenarioPreview === null ? null : scenarioPreview ? (
             <figure className="export__preview">
@@ -277,7 +305,7 @@ function ExportForm() {
           <button type="button" className="button" onClick={close}>
             Cancel
           </button>
-          <button type="button" className="button button--primary" disabled={working || (isScenario && !scenarioDownload)} onClick={() => void download()}>
+          <button type="button" className="button button--primary" disabled={working || (isScenario && (nothingToPlay || !scenarioDownload))} onClick={() => void download()}>
             <Download size={14} aria-hidden="true" />
             {working ? 'Making it…' : `Download .${extension}`}
           </button>

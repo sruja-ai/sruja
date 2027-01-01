@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // import stands before theirs.
 import { panelReactHooks, panelTest } from '../testing/panelTest.ts'
 import type { Flow } from '../model/types.ts'
+import { addFlow } from '../model/flows.ts'
 import { core } from '../packs/core/manifest.ts'
 import { exportDiagram } from '../io/exportFile.ts'
 import { useDiagrams } from '../state/diagrams.ts'
@@ -34,6 +35,9 @@ vi.mock('react', async (original) => ({
 /** The ordering diagram and its outage scenario, the one the export is held to. */
 const orders = scenarioModel()
 
+/** The tab of the Flows panel that the sheet hands the focus on to. It is stood in, so what the sheet asks of it can be followed. */
+const flowsTab = { focus: vi.fn() }
+
 /** Puts a diagram with these flows on the screen, with the packs of a real session. */
 const showing = (flows: Flow[]) => useDiagram.setState({ model: { ...orders.model, flows }, packs: [core] })
 
@@ -45,15 +49,19 @@ beforeEach(() => {
   // The sheet asks the browser two things a server cannot answer: the computer's theme and the reader's
   // wish for less motion. A browser is stood in that answers neither dark nor reduced motion.
   vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) })
+  // The next frame runs at once here, so the focus the sheet asks for on it is seen before the press returns.
+  vi.stubGlobal('requestAnimationFrame', (run: () => void) => (run(), 1))
   // The card of the sheet watches the page for the focus, and the picture asks the theme's colours of
   // it. A page is stood in that has neither: the events of a target, and a probe that reads as no colour.
   vi.stubGlobal('document', Object.assign(new EventTarget(), {
     activeElement: null,
+    getElementById: (id: string) => (id === 'tab-flows' ? flowsTab : undefined),
     createElement: () => ({ style: {}, dataset: {}, remove: () => undefined }),
     body: { append: () => undefined },
   }))
   vi.stubGlobal('HTMLElement', class extends EventTarget {})
   vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: () => '' }))
+  flowsTab.focus.mockReset()
   useDiagram.setState(createInitialState(), true)
   useDiagrams.setState({ id: 'home', name: 'Orders system' })
   useUi.setState({ exporting: true, toasts: [] })
@@ -66,14 +74,13 @@ afterEach(() => {
 })
 
 describe('the formats of the export sheet', () => {
-  it('keeps the three formats it had when no scenario can play', () => {
+  it('offers Animated SVG as the fourth format even when no scenario can play', () => {
     useDiagram.setState({ model: model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1')]), packs: [core] })
     const html = panel.draw()
-    expect(html).toContain('>SVG</button>')
-    expect(html).toContain('>PNG</button>')
-    expect(html).toContain('>Mermaid</button>')
-    expect(html).not.toContain('Animated SVG')
-    expect(html).not.toContain('Scenario')
+    const at = (words: string) => html.indexOf(`>${words}</button>`)
+    expect(at('Animated SVG')).toBeGreaterThan(at('Mermaid'))
+    expect(html.match(/role="radio"/g)).toHaveLength(4)
+    expect(html).not.toContain('An animation needs a scenario')
   })
 
   it('offers Animated SVG as the fourth format when a scenario has something to play', () => {
@@ -113,6 +120,29 @@ describe('choosing Animated SVG', () => {
     expect(panel.button(/Download \.svg/).disabled).toBe(true)
   })
 
+  it('closes the download again when the last scenario loses its steps while the sheet is open', () => {
+    openOrders()
+    panel.draw()
+    panel.click('Animated SVG')
+    // The controls hand the sheet its download once their preview is on screen.
+    const stale = vi.fn(async () => undefined)
+    const controls = vi.mocked(jsxDEV).mock.calls
+      .map(([, props]) => props as { onDownloadChange?: (handed: { download: () => Promise<void> } | null) => void })
+      .findLast(props => props.onDownloadChange)
+    controls!.onDownloadChange!({ download: stale })
+    panel.draw()
+    expect(panel.button(/Download \.svg/).disabled).toBe(false)
+    // The scenario loses its last step while the sheet is open, from a live share, a second tab or a collaborator's
+    // undo. The controls go with it, but the download they handed over stays with the sheet.
+    showing([])
+    panel.draw()
+    expect(panel.button(/Download \.svg/).disabled).toBe(true)
+    // The rule holds in the handler too, not only on the button.
+    panel.button(/Download \.svg/).onClick()
+    expect(stale).not.toHaveBeenCalled()
+    expect(exportDiagram).not.toHaveBeenCalled()
+  })
+
   it('says the preview is on its way, in the room the picture takes', () => {
     openOrders()
     panel.draw()
@@ -121,6 +151,59 @@ describe('choosing Animated SVG', () => {
     // sheet neither collapses and jumps back when the picture arrives nor shows nothing where it will be.
     expect(chosen).toMatch(/<(?:figure|div|p)[^>]*class="export__preview[^"]*"[^>]*role="status"/)
     expect(chosen).toContain('Making the preview')
+  })
+
+  it('says why nothing can play and offers to add a scenario, with the download closed', () => {
+    useDiagram.setState({ model: model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1')]), packs: [core] })
+    panel.draw()
+    const chosen = panel.click('Animated SVG')
+    expect(chosen).toContain('An animation needs a scenario with at least one step.')
+    // Throws if the button is missing.
+    panel.button('Add a scenario')
+    // Nothing to control, so the controls are not mounted and the emitter is never fetched.
+    expect(chosen).not.toContain('data-scenario-controls')
+    expect(chosen).not.toContain('id="export-scenario"')
+    // Nothing is on its way either, so the preview's waiting place is not kept.
+    expect(chosen).not.toContain('Making the preview')
+    expect(chosen).not.toContain('export__preview')
+    expect(panel.button(/Download \.svg/).disabled).toBe(true)
+  })
+
+  it('says the same when every scenario is empty', () => {
+    // A scenario with no steps has nothing to play, so the sheet treats it like no scenario at all.
+    const withEmpty = addFlow(model([node('svc1', 'service')]))
+    showing(withEmpty.flows ?? [])
+    panel.draw()
+    expect(panel.click('Animated SVG')).toContain('An animation needs a scenario with at least one step.')
+  })
+
+  it('closes the sheet and opens Flows in the panel when adding a scenario', () => {
+    useDiagram.setState({ model: model([node('svc1', 'service')]), packs: [core] })
+    useUi.setState({ panelOpen: false })
+    panel.draw()
+    panel.click('Animated SVG')
+    panel.click('Add a scenario')
+    expect(useUi.getState()).toMatchObject({ exporting: false, tab: 'flows', panelOpen: true })
+    // Nothing is created from the sheet; the Flows tab offers to record one.
+    expect(useDiagram.getState().model.flows ?? []).toHaveLength(0)
+  })
+
+  it('leaves an open panel open when adding a scenario', () => {
+    useDiagram.setState({ model: model([node('svc1', 'service')]), packs: [core] })
+    useUi.setState({ panelOpen: true })
+    panel.draw()
+    panel.click('Animated SVG')
+    panel.click('Add a scenario')
+    expect(useUi.getState()).toMatchObject({ exporting: false, tab: 'flows', panelOpen: true })
+  })
+
+  it('gives the focus to the Flows tab, where the sheet would otherwise hand it back to More behind the panel', () => {
+    useDiagram.setState({ model: model([node('svc1', 'service')]), packs: [core] })
+    panel.draw()
+    panel.click('Animated SVG')
+    expect(flowsTab.focus).not.toHaveBeenCalled()
+    panel.click('Add a scenario')
+    expect(flowsTab.focus).toHaveBeenCalledOnce()
   })
 })
 
