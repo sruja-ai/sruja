@@ -22,9 +22,9 @@ The new walk starts two service instances with separate Firestore clients, a sha
 
 - The owner chooses the guest number shown on the request. The server keys the decision by the pending request ID. The walk checks competing requests, a second tab, privacy, decline, grant, release and reclaim.
 - The controller adds, renames, moves, connects and removes blocks. A second writer cannot edit with the inspector, keyboard, paste or drag. A viewer can zoom independently.
-- A duplicated frame and a held edit arriving after reclaim must not change the next controller's drawing. Disconnecting a controller returns control to the owner. Rejoining gives read access only. Removing access closes the controller. An old join cannot enter a restarted session.
-- The walk compares the local team JSON and copy count before and after handoffs, retains edits explicitly, checks an owner-only external link and verifies the published version stays at 1. It ends by closing the owner page. The adjacent server tests cover competing grants, expiry, instance shutdown, link replacement and take/write races.
-- The editor uses a temporary model after handoff. Keeping changes requires the original owner model to still be current. Publishing uses the existing owner workflow. The walk does not publish a new version.
+- A duplicate must get one acknowledgement and one stale refusal, with one increment in the stored sequence and frame count. A held edit arriving after reclaim must get a control refusal with both counters unchanged. Disconnecting a controller returns control to the owner. Rejoining gives read access only. Removing access closes the controller. An old join cannot enter a restarted session.
+- The walk compares full in-memory and persisted models, including private external links, and copy counts before and after handoffs. The owner cannot end while a guest has control. It ends by closing the owner page. The adjacent server tests cover competing grants, expiry, instance shutdown, link replacement and take/write races.
+- The editor uses a temporary model after handoff. Keeping changes requires the original owner model to still be current. The walk calls the publishing client as the controller and verifies the service refuses it. Keeping edits leaves version 1 unchanged. An explicit owner publish produces version 2 with both edits and no private link.
 
 ## Release decision
 
@@ -32,6 +32,6 @@ Keep LIVE_CONTROL disabled. These local tests use synthetic identities and simul
 
 ## Local result on 1 January 2027
 
-Both walks completed in Chromium and WebKit. The emulator suite ran 1,107 tests successfully. The full app check completed with 8,609 tests successful and one skipped when run separately from the emulator. A concurrent run hit timing problems in the CLI architecture check and two import-sheet cases. The normal bundle, live-enabled bundle and cold editor were within their respective limits.
+Both walks completed in Chromium and WebKit. The emulator suite ran 1,110 tests successfully. The full app check completed with 8,611 tests successful and one skipped when run separately from the emulator. A concurrent run hit timing problems in the CLI architecture check and two import-sheet cases. The normal bundle, live-enabled bundle and cold editor were within their respective limits.
 
 The architecture model covers the link session but does not describe control transfers. Its advisory questions did not add a handoff check. The tests above exercise ordering and data isolation across that boundary.
