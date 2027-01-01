@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "packs": [
+    {
+      "id": "core",
+      "version": "1.0.0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "server",
+      "type": "service",
+      "name": "Share service",
+      "props": {}
+    },
+    {
+      "id": "email",
+      "name": "Email",
+      "type": "externalSystem",
+      "props": {}
+    },
+    {
+      "id": "slack",
+      "name": "Slack",
+      "type": "externalSystem",
+      "props": {}
+    },
+    {
+      "id": "teams",
+      "name": "Teams",
+      "type": "externalSystem",
+      "props": {}
+    }
+  ],
+  "edges": [
+    {
+      "id": "send-email",
+      "from": "server",
+      "to": "email",
+      "label": "Sign-in notice",
+      "line": "straight",
+      "props": {}
+    },
+    {
+      "id": "send-slack",
+      "from": "server",
+      "to": "slack",
+      "label": "Review notice",
+      "line": "straight",
+      "props": {
+        "timeoutMs": 5000
+      }
+    },
+    {
+      "id": "send-teams",
+      "from": "server",
+      "to": "teams",
+      "label": "Review notice",
+      "line": "straight",
+      "props": {
+        "timeoutMs": 5000
+      }
+    }
+  ],
+  "layout": {
+    "server": {
+      "x": 0,
+      "y": 152,
+      "w": 176,
+      "h": 96
+    },
+    "email": {
+      "x": 400,
+      "y": 0,
+      "w": 176,
+      "h": 80
+    },
+    "slack": {
+      "x": 400,
+      "y": 160,
+      "w": 176,
+      "h": 80
+    },
+    "teams": {
+      "x": 400,
+      "y": 320,
+      "w": 176,
+      "h": 80
+    }
+  },
+  "flows": [],
+  "dismissed": []
+}
