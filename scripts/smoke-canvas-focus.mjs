@@ -163,6 +163,7 @@ export async function checkReviewHighlight(browser, url) {
       if (hasTouch) await activate(connectionPill.getByRole('button', { name: 'Show all', exact: true }))
       else await page.keyboard.press('Escape')
       await connectionPill.waitFor({ state: 'detached' })
+      if (!hasTouch) assert(await email.locator('.finding__main').isVisible(), 'Escape clears the connection highlight and leaves Review open')
       await page.waitForFunction(() => document.querySelector('.react-flow__edge[data-id="e6"].selected') === null && document.querySelector('.react-flow .is-dimmed') === null)
 
       if (hasTouch) await activate(page.getByRole('button', { name: 'Review panel', exact: true }))
@@ -189,6 +190,7 @@ export async function checkReviewHighlight(browser, url) {
       if (hasTouch) await activate(pill.getByRole('button', { name: 'Show all', exact: true }))
       else await page.keyboard.press('Escape')
       await focusedNode.waitFor({ state: 'detached' })
+      if (!hasTouch) assert(await block.isVisible(), 'Escape clears the block highlight and leaves Review open')
       await dimmed.first().waitFor({ state: 'detached' })
       await page.reload()
       await nodes.nth(6).waitFor()
