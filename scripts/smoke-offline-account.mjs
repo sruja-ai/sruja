@@ -255,9 +255,8 @@ try {
   console.log('Writes after reconnect', writes)
   assert.equal(writes, 5)
   await other.bringToFront()
-  // Both sides can allocate the same block id offline. Inspect the actual drawing,
-  // since the comparison may correctly present the pair as a rename.
   await remote.getByText('Plan history (5)').waitFor({ timeout: 30000 })
+  await remote.getByText('Background edit', { exact: true }).first().waitFor()
   await button(remote, 'Current')
   await button(remote, 'Edit diagram')
   assert.match(await remote.locator('select[name=plan-block]').textContent(), /Background edit/)

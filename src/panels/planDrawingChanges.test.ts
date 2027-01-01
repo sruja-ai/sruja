@@ -5,6 +5,14 @@ import { encodePlan } from '../io/planBundle.ts'
 import { appendPlanBlock, connectPlanBlocks } from './planDrawingChanges.ts'
 
 describe('account diagram edits', () => {
+  it('reserves the other diagram’s block ids so separate additions do not look like a rename', () => {
+    const target = appendPlanBlock(emptyModel(), 'service')
+    const current = appendPlanBlock(emptyModel(), 'service', target.model)
+    expect(current.id).not.toBe(target.id)
+    expect(current.model.nodes[0]!.id).toBe(current.id)
+    expect(Object.keys(current.model.layout)).toEqual([current.id])
+  })
+
   it('adds blocks and connections without inventing settings or changing the saved drawing', async () => {
     const first = appendPlanBlock(emptyModel(), 'service')
     const next = appendPlanBlock(first.model, 'database')

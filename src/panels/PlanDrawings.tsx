@@ -46,7 +46,7 @@ export function PlanDrawings({ bundle, edit, onEditing }: Props) {
       }}>Edit diagram</button>}
       <button className="button" type="button" onClick={() => downloadDiagram(model, name)}>Download diagram</button>
     </div>
-    {draft && <PlanDrawingEditor model={draft} original={original} change={setDraft} cancel={finish} save={async () => {
+    {draft && <PlanDrawingEditor other={bundle[side === 'current' ? 'target' : 'current'].model} model={draft} original={original} change={setDraft} cancel={finish} save={async () => {
       if (!edit) throw new Error('Editing is unavailable. Download the diagram to keep your changes.')
       await edit(side, draft)
       finish()

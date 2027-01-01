@@ -11,12 +11,13 @@ import { appendPlanBlock, connectPlanBlocks } from './planDrawingChanges.ts'
 type Props = {
   model: Model
   original: Model
+  other: Model
   change(model: Model): void
   save(): Promise<void>
   cancel(): void
 }
 
-export function PlanDrawingEditor({ model, original, change, save, cancel }: Props) {
+export function PlanDrawingEditor({ model, original, other, change, save, cancel }: Props) {
   const [selected, select] = useState(model.nodes[0]?.id)
   const [type, setType] = useState('service')
   const [to, setTo] = useState('')
@@ -80,7 +81,7 @@ export function PlanDrawingEditor({ model, original, change, save, cancel }: Pro
         </select>
       </label>
       <button type="button" className="button" onClick={() => {
-        const added = appendPlanBlock(model, type)
+        const added = appendPlanBlock(model, type, other)
         change(added.model)
         choose(added.id)
       }}>Add block</button>
