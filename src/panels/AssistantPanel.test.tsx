@@ -93,7 +93,7 @@ describe('the Ask AI conversation', () => {
     expect(html).not.toContain('No current diagram')
     // The excluded diagram is not sent by scope, but an included turn can still carry its details.
     expect(html).toContain('The current diagram is excluded. The previous question and answer, if included, can still carry details from it.')
-    expect(html).toContain('To include the selected block, choose Selected blocks or Current diagram.')
+    expect(html).toContain('For a question about your selection, choose Selected blocks and check the preview.')
     expect(html).toContain('No diagram context included. Leave out secrets.')
     expect(html).not.toContain('Context to copy')
     expect(html).not.toContain('Context to send')
@@ -105,7 +105,7 @@ describe('the Ask AI conversation', () => {
     useUi.setState({ selected: { nodes: [], edges: [] } })
     const html = panel.draw()
     expect(html).toContain('The previous question and answer, if included, can still carry details from it.')
-    expect(html).not.toContain('choose Selected blocks or Current diagram')
+    expect(html).not.toContain('For a question about your selection')
     expect(html).toContain('Selected blocks (0)')
   })
 

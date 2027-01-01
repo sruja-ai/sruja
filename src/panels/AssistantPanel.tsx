@@ -273,7 +273,7 @@ export function Conversation({ user, visible, close }: { user: SignedIn | null; 
           </label>
           {options.scope === 'none' && <p>
             The current diagram is excluded. The previous question and answer, if included, can still carry details from it.
-            {selected.length > 0 && ` To include the ${selected.length === 1 ? 'selected block' : `${selected.length} selected blocks`}, choose Selected blocks or Current diagram.`}
+            {selected.length > 0 && ' For a question about your selection, choose Selected blocks and check the preview.'}
           </p>}
           {other.length > 0 && <label>Compare with
             <select name="assistant-related" value={options.related} onChange={e => choose({ ...options, related: e.target.value })}>
