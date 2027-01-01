@@ -17,6 +17,7 @@ export const esMessages: Record<MessageKey, string> = {
   'empty.text': 'Empieza con el nombre de un bloque y elige su tipo ahora o después. Abre Review para ver preguntas sobre tu diseño.',
   'empty.reviewTypeHint': '¿Qué es «{name}»? Elige un tipo, como servicio o base de datos, para que Review pueda aplicar las comprobaciones correspondientes.',
   'empty.describeSystem': 'Describir tu sistema',
+  'empty.drawingChat': 'Chat para dibujar',
   'empty.addBlock': 'Añadir un bloque',
   'empty.importExisting': 'Importar un sistema existente',
   'empty.moreWays': 'Más formas de empezar',
