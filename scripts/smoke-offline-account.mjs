@@ -14,7 +14,9 @@ const host = process.env.FIREBASE_AUTH_EMULATOR_HOST
 assert.match(host ?? '', /^127\.0\.0\.1:\d+$/)
 const emulator = 'http://' + host
 const outDir = await mkdtemp(join(tmpdir(), 'sruja-offline-'))
-const browser = await chromium.launch()
+const context = await chromium.launchPersistentContext('', {
+  viewport: { width: 390, height: 844 }, hasTouch: true, channel: 'chromium',
+})
 let writes = 0
 let online = true
 let owner
@@ -73,7 +75,6 @@ try {
   await build({ configFile: false, publicDir: false, logLevel: 'error', plugins: [{
     name: 'seed', resolveId(id) { if (id === 'seed') return 'seed' }, load(id) { if (id === 'seed') return seed },
   }], build: { outDir, emptyOutDir: false, rolldownOptions: { input: 'seed', output: { entryFileNames: 'seed.js' } } } })
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true })
   context.setDefaultTimeout(15000)
   await context.route(/^https:/, async route => {
     const url = new URL(route.request().url())
@@ -153,6 +154,9 @@ try {
   await cdp.send('ServiceWorker.enable')
   const registrationId = await Promise.race([registration, new Promise((_, reject) =>
     setTimeout(() => reject(new Error('No offline worker registration')), 10000).unref())])
+  // Prefer a real browser wakeup. Drive the registered handler if Chromium defers scheduling.
+  for (let i = 0; i < 50 && writes === 1; i++) await new Promise(resolve => setTimeout(resolve, 100))
+  console.log(writes === 1 ? 'Dispatching registered event via CDP' : 'Chromium scheduled the registered event')
   if (writes === 1) await cdp.send('ServiceWorker.dispatchSyncEvent', { origin, registrationId, tag: 'sruja-progress', lastChance: false })
   for (let i = 0; i < 100 && writes === 1; i++) await new Promise(resolve => setTimeout(resolve, 100))
   assert.equal(writes, 2)
@@ -173,7 +177,7 @@ try {
   await back.getByText(/Removed this offline copy/).waitFor()
   console.log('Offline refresh and removal passed')
 } finally {
-  await browser.close()
+  await context.close()
   server.close()
   await rm(outDir, { recursive: true, force: true })
 }

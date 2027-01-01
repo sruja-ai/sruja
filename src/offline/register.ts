@@ -1,4 +1,4 @@
-type WithSync = ServiceWorkerRegistration & { sync?: { register(tag: string): Promise<void> } }
+type WithSync = ServiceWorkerRegistration & { sync?: { getTags(): Promise<string[]>; register(tag: string): Promise<void> } }
 
 export async function prepareOffline() {
   if (!('serviceWorker' in navigator) || !window.isSecureContext) {
@@ -21,7 +21,15 @@ export async function prepareOffline() {
       check()
     })
   }
-  return !!(registration as WithSync).sync
+  // Private profiles may expose the API even when scheduling is disabled.
+  try {
+    const sync = (registration as WithSync).sync
+    if (!sync) return false
+    await sync.getTags()
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** Registration is best effort. The running editor retries on startup, reconnect and focus too. */
