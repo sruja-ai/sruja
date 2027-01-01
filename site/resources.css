@@ -21,3 +21,6 @@
 @media (max-width: 32rem) {
   .screen { max-width: 18rem; margin: auto; }
 }
+.review-sample { padding: clamp(24px, 4vw, 48px); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 16px 44px #1c205317; }
+.review-sample .kicker { margin-bottom: 24px; }
+.review-sample span { color: var(--indigo-deep); display: block; }

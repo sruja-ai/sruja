@@ -14,6 +14,7 @@ const connectionState = vi.hoisted((): { value: Followed<SlackConnection>; refre
 const io = vi.hoisted(() => ({
   notifyReviewerInSlack: vi.fn(),
   startSlackConnect: vi.fn(),
+  attachSlackWorkspace: vi.fn(),
   disconnectSlack: vi.fn(),
   tellSendSettled: vi.fn(),
   withToken: vi.fn(async (ask: (token: string) => unknown) => ask('token')),
@@ -52,7 +53,7 @@ beforeEach(() => {
   panel.reset()
   connectionState.value = { status: 'loading', heard: null, refusal: null }
   connectionState.refresh.mockReset()
-  for (const one of [io.notifyReviewerInSlack, io.startSlackConnect, io.disconnectSlack, io.tellSendSettled]) one.mockReset()
+  for (const one of [io.notifyReviewerInSlack, io.startSlackConnect, io.attachSlackWorkspace, io.disconnectSlack, io.tellSendSettled]) one.mockReset()
   io.withToken.mockImplementation(async (ask: (token: string) => unknown) => ask('token'))
   vi.stubGlobal('window', { location: { href: 'https://app.sruja.ai/' }, open: vi.fn(() => ({ opener: {}, location: 'about:blank', close: vi.fn() })) })
 })
@@ -71,6 +72,18 @@ describe('VersionReviewSlack', () => {
     expect(panel.draw()).toBe('')
     connectionState.value = { status: 'loading', heard: connected, refusal: null }
     expect(textOf(panel.draw())).toBe('Private Slack notification')
+  })
+
+  it('checks membership without opening Slack or sending a message for an existing installation', async () => {
+    ready({ connected: false, available: 'Acme' })
+    expect(textOf(panel.draw())).toContain('Sruja Reviews is installed in Acme')
+    io.attachSlackWorkspace.mockResolvedValue({ ok: true, value: { workspace: 'Acme' } })
+    panel.click('Use workspace')
+    await settled()
+    expect(io.attachSlackWorkspace).toHaveBeenCalledWith(SHARE, 'token')
+    expect(window.open).not.toHaveBeenCalled()
+    expect(io.notifyReviewerInSlack).not.toHaveBeenCalled()
+    expect(connectionState.refresh).toHaveBeenCalledOnce()
   })
 
   it('lets the owner connect: the window opens inside the press and goes to Slack once the service names its page', async () => {
@@ -288,10 +301,10 @@ describe('VersionReviewSlack', () => {
     expect(io.tellSendSettled).toHaveBeenCalledOnce()
   })
 
-  it('offers Disconnect Slack to the owner when revoked so they can switch workspaces, and hides it from non-owners', async () => {
+  it('offers Disconnect Slack to the owner when the connection is inactive, and hides it from non-owners', async () => {
     ready({ connected: false, revoked: true })
     const html = textOf(panel.draw())
-    expect(html).toContain('disconnect it to choose another workspace')
+    expect(html).toContain('This Slack connection is no longer active')
     expect(panel.button('Connect Slack')).toBeDefined()
     expect(panel.button('Disconnect Slack')).toBeDefined()
     expect(() => panel.button(`Notify ${BEN} in Slack`)).toThrow()

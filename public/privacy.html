@@ -379,10 +379,13 @@
         </li>
         <li>
           <strong>Private Slack reviews:</strong> if enabled, the owner can connect a Slack workspace to a team link,
-          including one limited to named people. Sruja stores the workspace and bot token on the share service.
+          including one limited to named people. Sruja stores one encrypted bot token per invited workspace on the share service.
           It sends the owner's email to Slack to verify the connection. When the owner or a publisher chooses
           to notify an assigned reviewer, Sruja looks up that person's email in Slack. The private message contains
-          the version number and a link. Disconnecting removes the stored connection. Messages already sent remain
+          the version number and a link. Disconnecting removes the connection for that link only. When Slack
+          reports an uninstall or bot revocation, Sruja removes the workspace token. Otherwise Sruja stops
+          using it after 30 days. Automatic deletion can take a day or more, with up to seven more days in backups.
+          Messages already sent remain
           in Slack under the workspace's retention settings.
         </li>
       </ul>

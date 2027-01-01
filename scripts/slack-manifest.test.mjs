@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
 import { slackAuthorizeUrl } from '../server/src/slackProvider.ts'
 
-const generate = (origin) => spawnSync(process.execPath, [fileURLToPath(new URL('./slack-manifest.mjs', import.meta.url))], {
+const generate = (origin, ...args) => spawnSync(process.execPath, [fileURLToPath(new URL('./slack-manifest.mjs', import.meta.url)), ...args], {
   encoding: 'utf8',
   env: { SLACK_CALLBACK_ORIGIN: origin, SLACK_CLIENT_SECRET: 'private-placeholder' },
 })
@@ -31,4 +31,11 @@ it.each(['', 'invalid', 'http://share.example', 'https://me:secret@share.example
   expect(stdout).toBe('')
   expect(stderr).toContain('SLACK_CALLBACK_ORIGIN')
   expect(stderr).not.toContain('secret')
+})
+
+it('adds only lifecycle events once the signed endpoint is available', () => {
+  expect(JSON.parse(generate('https://share.example').stdout).settings.event_subscriptions).toBeUndefined()
+  expect(JSON.parse(generate('https://share.example', '--events').stdout).settings.event_subscriptions).toEqual({
+    request_url: 'https://share.example/slack/events', bot_events: ['app_uninstalled', 'tokens_revoked'],
+  })
 })

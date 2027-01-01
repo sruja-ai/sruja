@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { disconnectSlack, fetchSlackConnection, notifyReviewerInSlack, startSlackConnect } from '../io/linkSlack.ts'
+import { disconnectSlack, fetchSlackConnection, notifyReviewerInSlack, startSlackConnect, attachSlackWorkspace } from '../io/linkSlack.ts'
 import type { SlackConnection } from '../io/linkSlack.ts'
 import type { ReviewerView } from '../io/linkReview.ts'
 import { onSlackConnection } from '../io/slackConnectionChange.ts'
@@ -75,6 +75,17 @@ export function VersionReviewSlack({ share, linkMadeAt, version, reviewers, owne
     setBusy('connect')
     setCheck(false)
     setNotice(null)
+    if (heard && !heard.connected && heard.available) {
+      const reply = await withToken((token) => attachSlackWorkspace(share, token))
+      if (!mounted.current) return
+      setBusy(null)
+      if (reply === null) return say('warning', SIGNED_OUT)
+      if (!reply.ok) say('warning', reply.reason === 'slack-owner'
+        ? 'Use the same work email in Slack and Sruja. Only full members can connect this link.'
+        : 'Could not connect this link. Check the workspace and try again.')
+      refresh()
+      return
+    }
     // The window opens inside the press, before the service has named the page, or the browser blocks it.
     const popup = openSlackWindow()
     if (popup === 'blocked') {
@@ -146,7 +157,7 @@ export function VersionReviewSlack({ share, linkMadeAt, version, reviewers, owne
       <div className="discussion__buttons version-review-slack__actions">
         {state.kind === 'ready' && !connected && owner && (
           <button type="button" className="button" aria-disabled={busy !== null} onClick={() => void connect()}>
-            {busy === 'connect' ? 'Connecting…' : 'Connect Slack'}
+            {busy === 'connect' ? 'Connecting…' : !state.connection.connected && state.connection.available ? 'Use workspace' : 'Connect Slack'}
           </button>
         )}
         {check && !connected && (

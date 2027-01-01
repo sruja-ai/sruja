@@ -48,7 +48,7 @@ describe('the Slack notification block helpers', () => {
     expect(slackConnectionWords({ connected: false }, true)).toContain('Connect this link to your Slack workspace')
     expect(slackConnectionWords({ connected: false }, false)).toContain('The owner can connect Slack')
     expect(slackConnectionWords({ connected: false, revoked: true }, true)).toContain('Connect it again')
-    expect(slackConnectionWords({ connected: false, revoked: true }, true)).toContain('disconnect it to choose another workspace')
+    expect(slackConnectionWords({ connected: false, revoked: true }, true)).toContain('This Slack connection is no longer active')
     expect(slackConnectionWords({ connected: false, revoked: true }, false)).toContain('The owner can connect it again')
   })
 

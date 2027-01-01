@@ -28,7 +28,7 @@ export type SlackProvider = {
   postDirect(token: string, userId: string, text: string): Promise<SlackSend>
 }
 
-export type SlackProviderSettings = { clientId: string; clientSecret: string }
+export type SlackProviderSettings = { clientId: string; clientSecret: string; appId?: string }
 
 const API = 'https://slack.com/api/'
 const INSTALL = 'https://slack.com/api/oauth.v2.access'
@@ -100,6 +100,7 @@ export function slackProvider(settings: SlackProviderSettings, post: Post = (url
       // Nothing heard back is not a refusal: Slack may have spent the code, and the person starts again either way.
       const answer = sorted(await ask(post, INSTALL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form }, timeoutMs), true)
       if (!answer.ok) return { ok: false, reason: answer.reason === 'uncertain' ? 'uncertain' : 'invalid' }
+      if (settings.appId && (answer.body.app_id !== settings.appId || answer.body.is_enterprise_install === true)) return { ok: false, reason: 'invalid' }
       const { access_token, scope, team, authed_user } = answer.body
       if (typeof access_token !== 'string' || access_token === '' || !isRecord(team) || typeof team.id !== 'string' || typeof team.name !== 'string') return { ok: false, reason: 'invalid' }
       // Without the account that approved, nobody can be shown to have been the owner: the install is not kept.

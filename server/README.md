@@ -329,8 +329,9 @@ and cost at most one small document read beyond the link's own record. (#1002)
 | `GET /s/<name>/live` | For someone who may open the link: the live session running on it now, or that none is. Answers only with live sessions on. Counts against the read budget, like opening the link. |
 | `PUT /s/<name>/hooks` | Let the link owner configure publication notifications for Google Chat, Slack, Teams or Logic Apps. |
 | `GET /s/<name>/slack` | For people who may ask for a review: the Slack workspace the owner connected to this link, or that none is. Never its token. |
-| `POST /s/<name>/slack` | `{"action":"connect"}` (owner): the page of Slack's own where the workspace is picked. `{"action":"notify","linkMadeAt":"…","version":2,"reviewer":"ben@acme.example"}`: tell that one reviewer privately. See below. |
-| `DELETE /s/<name>/slack` | Forget the workspace (owner). |
+| `POST /s/<name>/slack` | `{"action":"connect"}` (owner): start Slack OAuth for the invited workspace. `{"action":"use-workspace"}` (owner) checks membership and connects a previously installed workspace. `{"action":"notify","linkMadeAt":"…","version":2,"reviewer":"ben@acme.example"}`: tell that one reviewer privately. See below. |
+| `DELETE /s/<name>/slack` | Disconnect this link only (owner). |
+| `POST /slack/events` | Verify Slack’s signature over the raw body and process URL verification, uninstall and bot token revocation. |
 | `GET /slack/callback` | The fixed page Slack sends the browser back to after a connect. It exchanges nothing: it checks the one-time `state` and redirects the code and state to the app fragment so the owner finishes from their own session. |
 
 ### The Workspace directory
@@ -955,32 +956,17 @@ presence. Sruja never calls a method of it: the service speaks to Slack in three
 `users.lookupByEmail` and `chat.postMessage`, and the tests pin those addresses. A workspace admin who reads the install
 screen will see *View people in a workspace* beside the two permissions the feature needs; that is the cost of the address
 lookup, and the owner should know it before connecting. The list of scopes is written as Slack's guidance writes it,
-comma-separated, and the scopes Slack says it granted are kept with the installation. An install missing
-`users:read.email` or `users:read` fails the owner lookup at finish and is refused (`slack-scope`) without storing a
-token; a token granted those two without `chat:write` is connected but tells nobody (`slack-scope`) until the owner
-connects again.
+comma-separated, and the scopes Slack says it granted are kept with the installation. The hosted service requires exactly those three scopes.
 
-Add the service's single fixed callback URL, `<service origin>/slack/callback`, under *Redirect URLs*. One entry covers
-every link because the link id travels inside the one-time `state`, and `SLACK_CALLBACK_ORIGIN` must be a clean `https://`
-origin with no path. No signing secret, event subscription or user token is involved. Set `SLACK_CLIENT_ID`,
-`SLACK_CLIENT_SECRET`, `SLACK_CALLBACK_ORIGIN` (that origin) and `SLACK_NOTIFY=true` on the service, and
-`VITE_SLACK_NOTIFY=1` on the site build together with `VITE_VERSION_REVIEW=1`. With the switch off every `/slack` path is
-a path that is not there. With only one of the two credentials set, or without a clean `https://` origin, nothing is
-connected or sent and the connect answers 503 `setup`. The secret lives in the service's environment and goes to Slack
-alone.
-
-**Installation.** The owner of a link presses **Connect Slack** on a review card. The service writes a one-time `state`
-to the link document (`slackPending`), bound to the link and to that owner (and to `expectedTeamId` when explicitly
-supplied or when reconnecting a revoked installation), good for ten minutes, and answers the page of Slack's own with
-that state. The person picks the workspace in Slack itself: no teammate list is ever read, and no account is created or
-matched in Sruja. Slack sends the window back to `/slack/callback` with its code and the state; that route exchanges
-nothing and redirects the code and state to the app in the URL fragment. The app strips the fragment immediately and
-sends an authenticated `POST /s/<name>/slack` (`action: 'finish'`) from the owner's own verified session. The service
-atomically claims `slackPending` with a `finishId`, exchanges the code with Slack for the bot token, checks that
-`installed.teamId` matches `expectedTeamId` when set, checks that Slack's `authed_user.id` matches the owner's verified
-email as a full member of that workspace, and writes the installation (with its own random `id`) to the link. Any
-refusal clears that claimed `slackPending`. Changing the link's owner deletes both `slack` and `slackPending` in the
-same transaction. A link has one workspace; the owner can disconnect it, and connect again.
+**Installation.** A maintainer pairs each invited Google Workspace domain with one Slack team ID.
+Only the link owner can choose **Connect Slack**. The service records a ten-minute state bound to
+that link, owner and team. The callback checks the state and redirects to the editor fragment.
+The editor clears the fragment and finishes from the signed-in owner's session. The service claims
+the state once, exchanges the code and checks the app ID, workspace, scopes and installer's Slack
+user ID against the full member found by verified work email. A second owner can choose **Use workspace**
+to connect another link. The service verifies their membership and rechecks the installation and
+ownership in the transaction that connects the link. Disconnecting or transferring the link clears
+its binding and any pending connection.
 
 **Workspace isolation.** An installation belongs to one Slack workspace, as Slack said at the install, and a notice goes
 nowhere but there. At every notice the person is found again in that workspace by the address the review names, and
@@ -1007,22 +993,20 @@ or cut off for rate, may send: Slack said nothing was posted. A reviewer who is 
 and is told again. One message a second to a channel is Slack's own limit, and each request posts at most once, so no
 batch is ever sent; a 429 is answered with `slack-limited` and nothing is posted.
 
-**What is kept.** The installation is one JSON string, `slack`, on the link's document, with the pending connect in
-`slackPending`; a publish keeps both, and an ownership change deletes both in the same transaction. Each claim is kept on
-the review's document, beside its decisions (in both `notified` and `notifiedByWorkspace`). No answer carries the token,
-no log holds it, and the browser keeps nothing of it. Stopping the link takes everything with it. No new collection, TTL
-policy or index is needed.
+**What is kept.** The service encrypts the token using AES-GCM with a fresh IV and authenticates
+the app, domain, team, installation ID and expiry. The `slackWorkspaces` document expires after
+30 days. Each link keeps workspace metadata and a reference in `slack`, plus `slackPending` during
+connection. The review stores notice outcomes. Disconnecting one link preserves other links.
+A signed uninstall or bot revocation replaces the credential with a short-lived timestamp to reject
+outstanding callbacks. Reinstalling creates a new ID so other links require fresh opt-in.
+The hosted service ignores any old per-link tokens. Revoke and remove those before migration.
 
 #### Turning Slack notifications on
 
-Off until the service environment has `SLACK_NOTIFY=true`, and the site build has `VITE_SLACK_NOTIFY=1`. Reading the
-connection state needs the switch and no app: it says whether a workspace is connected. Turn it on only after the
-Slack app exists with its three scopes and its redirect URL, and after reviews are on, since a notice needs a review
-assignment. A service from before this one sends nothing to Slack and, at the next publish, drops the `slack` field
-with the rest of the link document it rewrites: rolling back is safe for who is told, and the owner connects again
-after rolling forward. An independent access review and a maintainer's approval of the new credentials are required
-before rollout, as with any new credential. No live installation is made in development: the tests and the browser
-walk stand a fake in for Slack.
+Follow the [pilot setup and rollback](../docs/sharing-deploy.md#the-slack-app-for-private-review-notifications-optional).
+The service requires configured secrets, an invited domain, review writes and a separate send switch.
+The signed events endpoint stays available while sending is paused and the pilot configuration remains.
+An independent access review and maintainer approval are required before rollout.
 
 ## Snapshot errors
 

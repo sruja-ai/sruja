@@ -16,15 +16,15 @@ const APP = 'https://app.example'
 /** Run the production provider against a local Slack API fixture. */
 const fakeSlack = () => {
   const posts = []
-  const provider = slackProvider({ clientId: '123.456', clientSecret: 'fake-secret' }, async (url, init) => {
+  const provider = slackProvider({ clientId: '123.456', clientSecret: 'fake-secret', appId: 'ASMOKE' }, async (url, init) => {
     const request = new Request(url, init)
     if (url === 'https://slack.com/api/oauth.v2.access') {
       const form = await request.formData()
       assert.equal(form.get('redirect_uri'), SERVICE + '/slack/callback')
       assert.equal(form.get('code'), '1.2.3')
       return Response.json({
-        ok: true, access_token: TOKEN, scope: 'chat:write,users:read,users:read.email',
-        team: { id: 'T-SMOKE', name: 'Acme' }, authed_user: { id: 'UANA1' },
+        ok: true, app_id: 'ASMOKE', access_token: TOKEN, scope: 'chat:write,users:read,users:read.email',
+        team: { id: 'T000SMOKE', name: 'Acme' }, authed_user: { id: 'UANA1' },
       })
     }
     assert.equal(request.headers.get('Authorization'), 'Bearer ' + TOKEN)
@@ -32,7 +32,7 @@ const fakeSlack = () => {
       const email = new URL(url).searchParams.get('email')
       const id = email === BEN ? 'UBEN1' : email === `ana@${DOMAIN}` ? 'UANA1' : null
       if (!id) return Response.json({ ok: false, error: 'users_not_found' })
-      return Response.json({ ok: true, user: { id, team_id: 'T-SMOKE', profile: { email } } })
+      return Response.json({ ok: true, user: { id, team_id: 'T000SMOKE', profile: { email } } })
     }
     assert.equal(url, 'https://slack.com/api/chat.postMessage')
     posts.push(await request.json())
@@ -63,6 +63,7 @@ async function join(browser, url, service, uid, phone, reviewHash) {
   // its own rather than a redirect, because a route answers only the first address of a redirect chain.
   await context.route('https://slack.com/**', async (route) => {
     const asked = new URL(route.request().url())
+    assert.equal(asked.searchParams.get('team'), 'T000SMOKE')
     const back = `${asked.searchParams.get('redirect_uri')}?code=1.2.3&state=${encodeURIComponent(asked.searchParams.get('state') ?? '')}`
     return route.fulfill({ status: 200, contentType: 'text/html', body: `<!doctype html><meta http-equiv="refresh" content="0;url=${back.replaceAll('&', '&amp;')}"><title>Slack</title>` })
   })
@@ -209,8 +210,12 @@ async function phoneWalk(browser, url, service, slack) {
     // The owner can disconnect; what was sent stands, and nothing more can be.
     await ana.act(slackBlock.getByRole('button', { name: 'Disconnect Slack' }))
     await slackBlock.getByText('Slack is disconnected from this link. Messages already sent, or already handed to Slack, stand; no new notices will be sent.').waitFor()
-    await slackBlock.getByRole('button', { name: 'Connect Slack', exact: true }).waitFor()
-    assert.equal(await slackBlock.getByRole('button', { name: /Notify .* in Slack/ }).count(), 0, 'A reviewer could be told with no workspace')
+    const reuse = slackBlock.getByRole('button', { name: 'Use workspace' })
+    await reuse.waitFor()
+    assert.equal(await slackBlock.getByRole('button', { name: /Notify .* in Slack/ }).count(), 0)
+    await ana.act(reuse)
+    await slackBlock.getByText('Connected to the Slack workspace Acme').waitFor()
+    assert.equal(ana.page.context().pages().length, 1)
     assert.equal(slack.posts.length, 1)
     assert.deepEqual(ana.errors, [])
   } catch (error) {
@@ -230,7 +235,7 @@ async function revokedDisconnectWalk(browser, url, service) {
         return route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify({ connected: false, revoked: true, workspace: { id: 'T-SMOKE', name: 'Acme', at: '2026-12-24T00:00:00.000Z' } }),
+          body: JSON.stringify({ connected: false, revoked: true, workspace: { id: 'T000SMOKE', name: 'Acme', at: '2026-12-24T00:00:00.000Z' } }),
         })
       }
       if (route.request().method() === 'DELETE') showRevoked = false
@@ -238,12 +243,12 @@ async function revokedDisconnectWalk(browser, url, service) {
     })
     await ana.open()
     const slackBlock = ana.card(1).getByLabel('Slack notification for version 1')
-    await slackBlock.getByText('disconnect it to choose another workspace').waitFor()
+    await slackBlock.getByText('This Slack connection is no longer active').waitFor()
     await slackBlock.getByRole('button', { name: 'Connect Slack', exact: true }).waitFor()
     assert.equal(await slackBlock.getByRole('button', { name: /Notify .* in Slack/ }).count(), 0, 'A reviewer could be told while revoked')
     await ana.act(slackBlock.getByRole('button', { name: 'Disconnect Slack' }))
     await slackBlock.getByText('Slack is disconnected from this link. Messages already sent, or already handed to Slack, stand; no new notices will be sent.').waitFor()
-    await slackBlock.getByText('Connect this link to your Slack workspace').waitFor()
+    await slackBlock.getByRole('button', { name: 'Use workspace' }).waitFor()
     assert.equal(await slackBlock.getByRole('button', { name: 'Disconnect Slack' }).count(), 0, 'Disconnect stayed visible after clearing revoked link')
     assert.deepEqual(ana.errors, [])
   } finally {
@@ -263,7 +268,12 @@ export async function checkSlackNotify(browser) {
     await warm.goto(vite.resolvedUrls.local[0], { waitUntil: 'load' })
     await warm.close()
     const slack = fakeSlack()
-    const service = await startService(vite, FIRST, { SLACK_NOTIFY: true, SLACK: slack.provider, SLACK_CALLBACK_ORIGIN: SERVICE, APP_ORIGIN: APP })
+    const { aFakeDb } = await vite.ssrLoadModule('/server/test/shareDb.ts')
+    const { shareRecords } = await vite.ssrLoadModule('/server/src/shareRecords.ts')
+    const { slackWorkspaces } = await vite.ssrLoadModule('/server/src/slackWorkspaces.ts')
+    const db = aFakeDb()
+    const workspaces = slackWorkspaces(db, { appId: 'ASMOKE', pairs: DOMAIN + '=T000SMOKE', key: btoa('x'.repeat(32)) })
+    const service = await startService(vite, FIRST, { RECORDS: shareRecords(db, undefined, workspaces), SLACK_NOTIFY: true, SLACK: slack.provider, SLACK_CALLBACK_ORIGIN: SERVICE, APP_ORIGIN: APP })
     await connectAndNotify(browser, vite.resolvedUrls.local[0], service, slack)
     await phoneWalk(browser, vite.resolvedUrls.local[0], service, slack)
     await revokedDisconnectWalk(browser, vite.resolvedUrls.local[0], service)

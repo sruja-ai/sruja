@@ -37,7 +37,7 @@ export const linkInState = (state: unknown): { id: string; nonce: string } | nul
 }
 
 /**
- * One link's Slack installation: which workspace, and the bot token that speaks for the app there. The token stays on the
+ * One link’s Slack binding identifies the workspace and the encrypted installation it uses. The token stays on the
  * service: no answer gives it back, and no log holds it. `id` tells one installation from the next under the same workspace, so
  * a result that comes back late cannot act on a later one.
  */
@@ -46,7 +46,9 @@ export type SlackInstallation = {
   /** Slack's id of the workspace, as the install itself said. A notice goes nowhere but this workspace. */
   teamId: string
   teamName: string
-  token: string
+  /** A public installation stores a reference only. Older private installations held a per-link token. */
+  grantId?: string
+  token?: string
   /** The scopes Slack granted at the install. */
   scopes: string[]
   /** The account that installed it. The installation is the owner's alone: it goes when the owner does. */
@@ -72,11 +74,12 @@ const emailOf = (text: string): string => text.trim().toLowerCase()
 
 /** An installation as its document keeps it, or null where it cannot be read: an unreadable one tells nobody. */
 export function readSlack(stored: unknown): SlackInstallation | null {
-  if (!isRecord(stored) || !isText(stored.id) || !isText(stored.teamId) || !isText(stored.token) || typeof stored.teamName !== 'string') return null
+  if (!isRecord(stored) || !isText(stored.id) || !isText(stored.teamId) || typeof stored.teamName !== 'string') return null
+  if (isText(stored.grantId) === isText(stored.token)) return null
   if (!Array.isArray(stored.scopes) || !stored.scopes.every((one) => typeof one === 'string')) return null
   if (!isTime(stored.at) || typeof stored.by !== 'string') return null
   return {
-    id: stored.id, teamId: stored.teamId, teamName: stored.teamName, token: stored.token, scopes: stored.scopes as string[], by: stored.by, at: stored.at,
+    id: stored.id, teamId: stored.teamId, teamName: stored.teamName, ...(isText(stored.grantId) ? { grantId: stored.grantId } : { token: stored.token as string }), scopes: stored.scopes as string[], by: stored.by, at: stored.at,
     ...(stored.revoked === true ? { revoked: true } : {}),
   }
 }

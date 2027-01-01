@@ -56,12 +56,17 @@ it('builds linked, indexable walkthroughs from the files available to the publis
       } else {
         const crumbs = graph.find(node => node['@type'] === 'BreadcrumbList')
         expect(crumbs.itemListElement.at(-1).item).toBe(url)
-        if (!['examples/', 'features/', 'docs/', 'whats-new/'].includes(path)) expect(types).toContain('Article')
+        if (!['examples/', 'features/', 'docs/', 'whats-new/', 'integrations/slack/'].includes(path)) expect(types).toContain('Article')
         expect(html).toContain('href="/features/"')
         expect(html).toContain('href="/docs/"')
         expect(html).toContain('href="/whats-new/"')
       }
     }
+    const slack = await read('integrations/slack/index.html')
+    expect(sitemap).toContain('https://sruja.ai/integrations/slack/')
+    expect(slack).toContain('Connect Slack')
+    expect(slack).toContain('Use workspace')
+    expect(slack).not.toContain('slack.com/oauth')
     const gallery = await read('examples/index.html')
     const { systems } = await import('./build-examples.mjs')
     expect(gallery.match(/<iframe /g)).toHaveLength(1)

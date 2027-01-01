@@ -13,7 +13,7 @@ import type { withToken } from './withToken.ts'
  */
 
 /** The Slack workspace a link is connected to, as a sender is told of it: its id and name, and never the token. */
-export type SlackConnection = { connected: false; revoked?: true } | { connected: true; workspace: { id: string; name: string; at: string } }
+export type SlackConnection = { connected: false; revoked?: true; available?: string } | { connected: true; workspace: { id: string; name: string; at: string } }
 
 /** What became of a notice, or of an earlier one to the same assignment when `duplicate` is set. */
 export type SlackNotice = { state: 'sent' | 'uncertain' | 'sending'; duplicate?: true }
@@ -31,7 +31,9 @@ const isTime = (value: unknown): value is string => isText(value) && Number.isFi
 
 function readConnection(body: unknown): SlackConnection | null {
   if (!isRecord(body) || typeof body.connected !== 'boolean') return null
-  if (body.connected === false) return body.revoked === true ? { connected: false, revoked: true } : { connected: false }
+  if (body.connected === false) return {
+    connected: false, ...(body.revoked === true ? { revoked: true } : {}), ...(isText(body.available) ? { available: body.available } : {}),
+  }
   const { workspace } = body
   if (!isRecord(workspace) || !isText(workspace.id) || typeof workspace.name !== 'string' || !isTime(workspace.at)) return null
   return { connected: true, workspace: { id: workspace.id, name: workspace.name, at: workspace.at } }
@@ -69,6 +71,10 @@ async function askSlack<T>(path: string, init: RequestInit, read: (body: unknown
 /** Whether a Slack workspace is connected to the link, and which. Answered only to people who may ask for a review. */
 export function fetchSlackConnection(id: string, token: string): Promise<Reply<SlackConnection>> {
   return askSlack(`${sharePath(id)}/slack`, { headers: { Authorization: `Bearer ${token}` } }, readConnection, WAIT_ASK)
+}
+
+export function attachSlackWorkspace(id: string, token: string): Promise<Reply<{ workspace: string }>> {
+  return askSlack(sharePath(id) + '/slack', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'use-workspace' }) }, readConnected, WAIT_READ)
 }
 
 /** Starts a connect for the owner: the page of Slack's own where the workspace is picked, bound to this link. */

@@ -17,7 +17,12 @@ if (!origin || !URL.canParse(origin) || !origin.startsWith('https://') || new UR
       redirect_urls: [`${origin}/slack/callback`],
       scopes: { bot: SLACK_SCOPES },
     },
-    settings: { org_deploy_enabled: false, socket_mode_enabled: false, token_rotation_enabled: false },
+    settings: {
+      org_deploy_enabled: false, socket_mode_enabled: false, token_rotation_enabled: false,
+      ...(process.argv.includes('--events') ? {
+        event_subscriptions: { request_url: origin + '/slack/events', bot_events: ['app_uninstalled', 'tokens_revoked'] },
+      } : {}),
+    },
   }
   process.stdout.write(JSON.stringify(manifest, null, 2) + '\n')
 }
