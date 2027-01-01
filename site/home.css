@@ -182,7 +182,7 @@ button { font: inherit; cursor: pointer; }
 .cap-mobile { display: none; }
 .screens img { width: 100%; border-radius: 12px; border: 1px solid var(--line); box-shadow: 0 10px 32px #25225a0d; }
 .screens a { position: relative; display: block; cursor: zoom-in; }
-.zoom-cue { position: absolute; right: 12px; bottom: 12px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; background: rgba(255, 255, 255, 0.94); color: var(--ink); font-size: 0.8rem; font-weight: 600; box-shadow: 0 2px 10px #14142b1a; pointer-events: none; }
+.zoom-cue { display: block; width: fit-content; margin: 10px 0 0 auto; padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; background: rgba(255, 255, 255, 0.94); color: var(--ink); font-size: 0.8rem; font-weight: 600; box-shadow: 0 2px 10px #14142b1a; pointer-events: none; }
 @media (max-width: 42rem) {
   .cap-desktop { display: none; }
   .cap-mobile { display: inline; }
