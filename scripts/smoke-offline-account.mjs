@@ -218,6 +218,7 @@ try {
   const item = canvas.locator('.react-flow__node.selected').first()
   await item.waitFor()
   await shot('desktop')
+  assert.equal(await canvas.getByLabel('Block name', { exact: true }).inputValue(), 'Offline delivery worker')
   const drag = async (element, x, y) => {
     const box = await element.boundingBox()
     const start = [box.x + box.width / 2, box.y + box.height / 2]

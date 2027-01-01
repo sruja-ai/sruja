@@ -159,7 +159,7 @@ function Workspace({ initial, other, name, side, save, leave }: Props) {
     }
   }
   return <dialog ref={dialog} className="plan-canvas" aria-label="Edit account diagram"
-    onInputCapture={event => {
+    onChange={event => {
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) setTyping(true)
     }} onBlurCapture={() => setTyping(false)}
     onKeyDown={shortcuts} onCancel={event => { event.preventDefault(); finishField(closeButton.current) }}>

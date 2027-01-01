@@ -131,7 +131,8 @@ export default defineConfig({
             // What the first load shares with the parts fetched later. It loads at startup too, so it has a budget of its own
             // in scripts/bundle-budget.json, under a name that stays the same.
             // Keep canvas glyphs with the icon library when a lazy viewer uses them too.
-            { name: 'shared', test: (id) => startup.has(id) && !pullsCanvas.has(id) && id.includes('/src/') && !id.includes('/canvas/icon'), minShareCount: 2, priority: -1 },
+            // Keep the system map and its facets with the editor entry when adding lazy canvas tools.
+            { name: 'shared', test: (id) => startup.has(id) && !pullsCanvas.has(id) && id.includes('/src/') && !id.includes('/canvas/icon') && !/\/io\/(systemMap|mapFacets)\.ts$/.test(id), minShareCount: 2, priority: -1 },
           ],
         },
       },
