@@ -34,7 +34,7 @@ describe('revision restore preview', () => {
     after.layout.a = { x: 12, y: 5, w: 230, h: 64 }
     const diff = revisionDiff(drawing(), after)
     expect(diff.rows).toEqual([{ id: 'a', kind: 'block', change: 'changed', label: 'Gateway',
-      details: expect.arrayContaining(['API → Gateway', 'Position', 'Size', 'Group', 'Locked', 'Notes', 'About', 'Evidence', 'Settings · zone']) }])
+      details: expect.arrayContaining(['API → Gateway', 'Position (10, 5) → (12, 5)', 'Size 200 × 64 → 230 × 64', 'Group', 'Locked', 'Notes', 'About', 'Evidence', 'Settings · zone']) }])
     expect(JSON.stringify(diff)).not.toContain('secret')
   })
 
@@ -66,7 +66,7 @@ describe('revision restore preview', () => {
     after.futureData = { confidential: true }
     const result = revisionDiff(drawing(), after)
     expect(result.rows).toHaveLength(1)
-    expect(result.rows[0]?.details).toEqual(['Position'])
+    expect(result.rows[0]?.details).toEqual(['Position (10, 5) → (11, 5)'])
     expect(result.other).toEqual(['Block order', 'Dismissed questions', 'Other diagram settings'])
   })
 

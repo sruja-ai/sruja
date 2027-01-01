@@ -13,7 +13,7 @@
 }
 
 .revision-pair .plan-artwork {
-  background: #fff;
+  background: var(--panel);
   max-height: 38vh;
 }
 
@@ -33,23 +33,23 @@
 }
 
 .revision-compare [data-change] {
-  padding: 3px 8px;
+  padding: var(--space-4) var(--space-8);
   border-radius: var(--radius-s);
 }
 
 .revision-compare [data-change="added"] {
-  color: #065f46;
-  background: #d1fae5;
+  color: color-mix(in srgb, var(--group-zone) 52%, var(--ink-900));
+  background: color-mix(in srgb, var(--group-zone) 14%, var(--panel));
 }
 
 .revision-compare [data-change="removed"] {
-  color: #9f1239;
-  background: #ffe4e6;
+  color: var(--high);
+  background: var(--high-soft);
 }
 
 .revision-compare [data-change="changed"] {
-  color: #1e40af;
-  background: #dbeafe;
+  color: var(--info);
+  background: var(--info-soft);
 }
 
 .revision-changes {

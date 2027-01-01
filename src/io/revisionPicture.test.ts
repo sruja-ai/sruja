@@ -37,6 +37,18 @@ describe('revision pictures', () => {
     expect(viewBox(zoom[0])).not.toEqual(viewBox(pair[0]))
   })
 
+  it('shows displacement even when focused on a single moved block', () => {
+    const before = drawing()
+    const after = drawing()
+    after.layout.api!.x = 300
+    const { rows } = revisionDiff(before, after)
+    const pair = revisionViews(revisionPicture(before, rows), revisionPicture(after, rows), rows[0])
+    expect(viewBox(pair[0])).toEqual(viewBox(pair[1]))
+    const [x, , width] = viewBox(pair[0])!.split(' ').map(Number)
+    expect(x).toBeLessThan(0)
+    expect(x! + width!).toBeGreaterThan(480)
+  })
+
   it('highlights a changed link by generated SVG id and uses the actual routed line', () => {
     const before = drawing()
     before.edges[0]!.id = 'a}</style><script>'

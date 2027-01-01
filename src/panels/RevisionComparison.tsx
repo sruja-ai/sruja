@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { PlanBundle } from '../io/planBundle.ts'
 import { revisionDiff, type RevisionRow } from '../io/revisionDiff.ts'
 import { revisionPicture, revisionViews } from '../io/revisionPicture.ts'
@@ -37,6 +37,7 @@ export function RevisionComparison({ open, saved, number }: { open: Pair; saved:
 function DrawingComparison({ open, saved, number, diff }: {
   open: Drawing; saved: Drawing; number: number; diff: ReturnType<typeof compare>
 }) {
+  const panes = useRef<(HTMLDivElement | null)[]>([])
   const [zoom, setZoom] = useState(1)
   const [selected, select] = useState<RevisionRow>()
   const { rows, notes } = diff
@@ -49,6 +50,7 @@ function DrawingComparison({ open, saved, number, diff }: {
   function focus(row?: RevisionRow) {
     setZoom(1)
     select(row)
+    for (const pane of panes.current) pane?.scrollTo(0, 0)
   }
   return <>
     <div className="revision-key" role="status">
@@ -62,8 +64,15 @@ function DrawingComparison({ open, saved, number, diff }: {
       {[open, saved].map((drawing, index) => {
         const title = index ? 'After restore · #' + number : 'Open drawing'
         return <div key={title}>
-          <strong>{title}</strong>
-          <div className="plan-artwork" tabIndex={0} role="region" aria-label={title}>
+          <strong>{title}{selected?.change === (index ? 'removed' : 'added') && ' · Item absent'}</strong>
+          <div className="plan-artwork" data-theme="light" tabIndex={0} role="region" aria-label={title}
+            ref={element => { panes.current[index] = element }}
+            onScroll={({ currentTarget }) => {
+              const peer = panes.current[1 - index]
+              if (peer && (peer.scrollLeft !== currentTarget.scrollLeft || peer.scrollTop !== currentTarget.scrollTop)) {
+                peer.scrollTo(currentTarget.scrollLeft, currentTarget.scrollTop)
+              }
+            }}>
             <img src={views[index]} alt={drawing.name + ' · ' + title} style={{ width: zoom * 100 + '%' }} />
           </div>
           <span>{drawing.name}</span>

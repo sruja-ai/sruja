@@ -58,15 +58,14 @@ export function revisionPicture(model: Model, rows: RevisionRow[]) {
 }
 
 // Use a common scale and origin so a removed item leaves a visible gap.
-// When focusing a move, center each view on the item at its own position.
+// Include both positions in a focused view so movement remains visible.
 export function revisionViews(before: ReturnType<typeof revisionPicture>, after: ReturnType<typeof revisionPicture>, row?: RevisionRow) {
   const full = boundsOf([before.frame, after.frame])!
   const left = row && before.locate(row)
   const right = row && after.locate(row)
-  const w = Math.max(360, left?.w ?? 0, right?.w ?? 0) + 96
-  const h = Math.max(140, w * 0.45, left?.h ?? 0, right?.h ?? 0) + 96
-  function focus(box?: Rect) {
-    return box ? { x: box.x + (box.w - w) / 2, y: box.y + (box.h - h) / 2, w, h } : full
-  }
-  return [before.source(focus(left ?? right)), after.source(focus(right ?? left))] as const
+  const box = left && right ? boundsOf([left, right]) : left ?? right
+  const w = Math.max(360, box?.w ?? 0) + 96
+  const h = Math.max(140, w * 0.45, box?.h ?? 0) + 96
+  const frame = box ? { x: box.x + (box.w - w) / 2, y: box.y + (box.h - h) / 2, w, h } : full
+  return [before.source(frame), after.source(frame)] as const
 }

@@ -92,8 +92,8 @@ export function revisionDiff(before: Model, after: Model): { rows: RevisionRow[]
     if (!sameValue(a.links.get(from.id), b.links.get(to.id))) info.push('Linked system')
     const old = before.layout[from.id]
     const next = after.layout[to.id]
-    if (old?.x !== next?.x || old?.y !== next?.y) info.push('Position')
-    if (old?.w !== next?.w || old?.h !== next?.h) info.push('Size')
+    if (old?.x !== next?.x || old?.y !== next?.y) info.push(old && next ? 'Position (' + old.x + ', ' + old.y + ') → (' + next.x + ', ' + next.y + ')' : 'Position')
+    if (old?.w !== next?.w || old?.h !== next?.h) info.push(old && next ? 'Size ' + old.w + ' × ' + old.h + ' → ' + next.w + ' × ' + next.h : 'Size')
     return info
   })
   const connections = compare('connection', a.edges, b.edges, (edge, removed) =>
