@@ -196,9 +196,13 @@ The preview reads from **Open drawing** to **After restore**. A red minus marks 
 
 Use **Download diagram** for a separate JSON copy of the selected drawing. **Cancel preview** leaves the plan unchanged.
 
-To recover one change, select a row for a block or connection. For a changed item, use **Restore from** to choose the entire item or one changed setting. Choose **Review selection**, inspect the resulting drawing and choose **Confirm restore**. Only the selected drawing changes. A restored setting carries its historical evidence. Connection interaction and call mode stay together. When the endpoints or block type have changed, restore the whole item to keep evidence in its original context. Use **Back to changes** to reconsider without saving.
+Select one or more blocks and connections to recover together. Switch between **Current** and **Target** without losing your selection. Click a selected row again to deselect it. **Show all** resets the zoom and **Clear selection** removes all choices.
 
-Restore an endpoint or parent group before restoring its connection or child. Remove dependent connections first when removing a block. Sruja stops a selection that would remove other work, such as a flow reference or comment. Each confirmed selection creates one revision.
+For a changed item, choose the entire item or an individual setting. Use **Also include** to select additional settings. Each setting keeps the evidence recorded with its historical value. Connection interaction and call mode stay together. If the endpoints or block type changed, restore the whole item to keep evidence in context.
+
+Choose **Review selection**. Inspect both previews and the **Required changes** list. For example, restoring a missing connection can also restore its endpoint blocks and their parent groups. Removing a block can remove or rewire its connections. Check for changes to group contents, too. If a flow, comment or review record would be left without its subject, the restore stops. **Back to changes** keeps your choices so you can adjust them without saving.
+
+**Confirm restore** saves the selection and its dependencies together as one revision. Earlier progress reports stay in history. The new revision starts with unspecified statuses.
 
 With no row selected, choose **Restore as new revision** and **Confirm restore** to restore both drawings. This starts a fresh set of unspecified implementation statuses and keeps earlier reports. The replaced drawings become the newest recovery point. To undo a restore, preview that point and restore it in turn. The local Library stays unchanged.
 

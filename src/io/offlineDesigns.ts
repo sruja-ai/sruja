@@ -4,7 +4,7 @@ import { localHistoryTransaction } from './localVersions.ts'
 import { decodePlan, encodePlan, type PlanBundle } from './planBundle.ts'
 
 /** Retain the account version that the edit started from, independently of the refreshed offline copy. */
-export type DesignEdit = { id: string; token: string; base: PlanInfo; bundle: PlanBundle; restoreId?: string | { source: string; side: 'current' | 'target' } }
+export type DesignEdit = { id: string; token: string; base: PlanInfo; bundle: PlanBundle; restoreId?: string | { source: string; side: 'current' | 'target' | 'both' } }
 
 const prefix = 'offlineDesign'
 const uuid = (value: unknown): value is string =>
@@ -27,17 +27,19 @@ function validBase(base: unknown, id: string): base is PlanInfo {
     && typeof base.at === 'number' && Number.isSafeInteger(base.at) && base.at >= 0 && base.at <= 8640000000000000
 }
 
-// A full restore includes both names. A selective restore must keep the other
-// drawing and still retain a recovery copy of the head it replaced.
+// A full restore includes both names. A selection must change exactly the
+// declared sides and retain a recovery copy of the head it replaced.
 function validRestore(bundle: PlanBundle, restoreId: unknown): restoreId is DesignEdit['restoreId'] {
   if (restoreId === undefined) return true
   const [head, base] = bundle.history
   if (!head || !base || !bundle.revisions?.some(row => row.id === base.id)) return false
   if (isRecord(restoreId)) {
     const { side, source } = restoreId
-    if (Object.keys(restoreId).length !== 2 || (side !== 'current' && side !== 'target')) return false
-    const unchanged = side === 'current' ? 'target' : 'current'
-    return head[unchanged] === base[unchanged] && head[side] !== base[side] && bundle.history.slice(2).some(row => row.id === source)
+    const current = head.current !== base.current
+    const target = head.target !== base.target
+    if (!current && !target) return false
+    const scope = current && target ? 'both' : current ? 'current' : 'target'
+    return Object.keys(restoreId).length === 2 && scope === side && bundle.history.slice(2).some(row => row.id === source)
   }
   return bundle.history.slice(2).some(row => row.id === restoreId && row.current === head.current && row.target === head.target)
 }

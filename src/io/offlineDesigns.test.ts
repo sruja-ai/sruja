@@ -79,6 +79,23 @@ describe('offline diagram edits', () => {
     expect(await readDesign(owner, first.id)).toEqual(first)
   })
 
+  it('stores a cross-drawing selection atomically only when both drawings changed', async () => {
+    const batch = await edit()
+    const { current, target, history } = batch.bundle
+    batch.bundle.revisions = [{ id: 'base', current, target }]
+    history.push({ ...history[1]!, id: 'older' })
+    batch.restoreId = { source: 'older', side: 'both' }
+    for (const side of ['current', 'target'] as const) {
+      await expect(writeDesign(owner, batch.id, undefined, batch)).rejects.toThrow()
+      const model = { ...emptyModel(), dismissed: ['rule:' + side] }
+      batch.bundle[side] = { name: side, model }
+      history[0]![side] = await draftRevision(model)
+    }
+    expect(await writeDesign(owner, batch.id, undefined, batch)).toBe(true)
+    expect(await queuedDesigns(owner)).toEqual([batch])
+    expect(await queuedDesigns('other')).toEqual([])
+  })
+
   it('never clears newer edits or recreates one removed by another tab', async () => {
     const first = await edit()
     const next = { ...first, token: crypto.randomUUID() }

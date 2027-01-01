@@ -1,4 +1,4 @@
-import { selectiveRestore, type Selection } from './selectiveRestore.ts'
+import { planRestore, type Selection } from './selectiveRestore.ts'
 import type { Model } from '../model/types.ts'
 import { packsOfModel } from '../packs/appRegistry.ts'
 import { requestBackgroundSync } from '../offline/register.ts'
@@ -39,12 +39,14 @@ export async function saveDesign(uid: string, plan: AccountPlan, previous: Desig
 }
 
 /** Resolve the selection against the pinned account plan. Never replay old progress. */
-export function restoreRevision(uid: string, plan: AccountPlan, revisionId: string, selection?: Selection) {
+export function restoreRevision(uid: string, plan: AccountPlan, revisionId: string, selection?: readonly Selection[]) {
   const source = plan.bundle.revisions?.find(row => row.id === revisionId)
   if (!source) throw new Error('This revision has no saved drawings. Reopen plan history.')
   if (selection) {
-    const pair = selectiveRestore(plan.bundle, source, selection)
-    return queuePair(uid, plan, undefined, pair, progressScope(uid), { source: revisionId, side: selection.side })
+    const { pair } = planRestore(plan.bundle, source, selection)
+    const sides = new Set(selection.map(change => change.side))
+    const side = sides.size === 2 ? 'both' : selection[0]!.side
+    return queuePair(uid, plan, undefined, pair, progressScope(uid), { source: revisionId, side })
   }
   return queuePair(uid, plan, undefined, { current: source.current, target: source.target }, progressScope(uid), revisionId)
 }

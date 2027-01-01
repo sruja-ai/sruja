@@ -1,27 +1,35 @@
 import { useContext, useLayoutEffect, useRef, useState } from 'react'
 import { PlanSync } from './planSync.ts'
-import { RevisionComparison, type PickedChange } from './RevisionComparison.tsx'
-import { selectiveRestore } from '../io/selectiveRestore.ts'
+import { RevisionComparison } from './RevisionComparison.tsx'
+import { description, reviewSelection, type PickedChange } from './revisionChoice.ts'
 import type { PlanBundle } from '../io/planBundle.ts'
 import type { PlanSnapshot } from '../io/targetHistory.ts'
 import { implementationProgress } from '../model/implementationProgress.ts'
 
 type Revision = NonNullable<PlanBundle['revisions']>[number]
 
+function Summary({ title, changes }: { title: string; changes: PickedChange[] }) {
+  return <div role="group" aria-label={title}>
+    <strong>{title} ({changes.length})</strong>
+    <ul>{changes.map(item =>
+      <li key={JSON.stringify([item.side, item.kind, item.id, item.setting])}>{description(item)}</li>)}</ul>
+  </div>
+}
+
 function RevisionPreview({ revision, number, close }: { revision: Revision; number: number; close: () => void }) {
   const sync = useContext(PlanSync)
   const restore = sync?.restoreRevision
   const [confirm, setConfirm] = useState(false)
-  const [picked, setPicked] = useState<PickedChange>()
-  const [preview, setPreview] = useState<ReturnType<typeof selectiveRestore>>()
-  function choose(selection?: PickedChange) {
+  const [picked, setPicked] = useState<PickedChange[]>([])
+  const [preview, setPreview] = useState<ReturnType<typeof reviewSelection>>()
+  function choose(selection: PickedChange[]) {
     setError('')
     setPicked(selection)
   }
   function review() {
     setError('')
     try {
-      setPreview(picked && sync?.bundle ? selectiveRestore(sync.bundle, revision, picked) : undefined)
+      setPreview(picked.length && sync?.bundle ? reviewSelection(sync.bundle, revision, picked) : undefined)
       setConfirm(true)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'This selection cannot be restored separately.')
@@ -30,7 +38,7 @@ function RevisionPreview({ revision, number, close }: { revision: Revision; numb
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const title = useRef<HTMLElement>(null)
-  const warning = useRef<HTMLParagraphElement>(null)
+  const warning = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const anchor = confirm ? warning.current : title.current
     anchor?.focus({ preventScroll: true })
@@ -40,7 +48,8 @@ function RevisionPreview({ revision, number, close }: { revision: Revision; numb
     if (!restore || saving) return
     setSaving(true)
     try {
-      await restore(revision.id, picked)
+      if (preview && preview.open !== sync?.bundle) throw new Error('The plan changed. Review your selection again.')
+      await restore(revision.id, picked.length ? picked : undefined)
       close()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not restore. Download the drawings or try again.')
@@ -50,22 +59,28 @@ function RevisionPreview({ revision, number, close }: { revision: Revision; numb
   return <section aria-label="Revision preview" className="target-picker">
     <strong ref={title} tabIndex={-1}>Preview · Revision #{number}</strong>
     {sync?.bundle && <RevisionComparison key={confirm ? 'confirm' : 'compare'} open={sync.bundle}
-      saved={preview ?? revision} number={number} choose={restore && !confirm ? choose : undefined} partial={preview && picked?.side} />}
-    {confirm && <p ref={warning} tabIndex={-1} className="plan-warning">
-      {picked ? <>{picked.setting !== undefined ? 'Restore ' + (picked.kind === 'connection' && ['interaction', 'call'].includes(picked.setting) ? 'interaction and call' : picked.setting) + ' for' : picked.change === 'removed' ? 'Remove' : 'Restore'} “{picked.label}” on {picked.side === 'current' ? 'Current' : 'Target'} only? The other drawing stays unchanged.</>
-        : <>Restore both drawings from #{number}? Current becomes “{revision.current.name}” and Target becomes “{revision.target.name}”.</>} Statuses start fresh. The previous drawings stay in history. This saves locally and syncs when online.</p>}
+      saved={preview?.pair ?? revision} number={number} choose={restore && !confirm ? choose : undefined}
+      picked={picked} partial={!!preview} />}
+    {confirm && <div ref={warning} tabIndex={-1} className="plan-warning restore-summary">
+      {preview ? <>
+        <Summary title="Your selection" changes={picked} />
+        {!!preview.dependencies.length && <Summary title="Required changes" changes={preview.dependencies} />}
+        <p>Apply these changes together as one revision? Other edits stay in place.</p>
+      </> : <p>Restore both drawings from #{number}? Current becomes “{revision.current.name}” and Target becomes “{revision.target.name}”.</p>}
+      <p>Statuses start fresh. The previous drawings stay in history. This saves locally and syncs when online.</p>
+    </div>}
     {error && <p role="alert">{error}</p>}
     {!restore && !saving && <p>Resolve pending changes and open an editable account plan to restore.</p>}
     <div className="target-tools">
       <button type="button" className="button" disabled={saving} onClick={close}>Cancel preview</button>
       {confirm && <button type="button" className="button" disabled={saving} onClick={() => {
-        choose()
+        setError('')
         setPreview(undefined)
         setConfirm(false)
       }}>Back to changes</button>}
       <button key={confirm ? 'confirm' : 'preview'} type="button" className="button button--primary" disabled={!restore || saving}
         onClick={() => confirm ? void apply() : review()}>
-        {saving ? 'Restoring…' : confirm ? 'Confirm restore' : picked ? 'Review selection' : 'Restore as new revision'}
+        {saving ? 'Restoring…' : confirm ? 'Confirm restore' : picked.length ? 'Review selection' : 'Restore as new revision'}
       </button>
     </div>
   </section>
