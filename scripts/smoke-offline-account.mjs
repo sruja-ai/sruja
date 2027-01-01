@@ -511,7 +511,7 @@ try {
   assert.doesNotMatch(await readComparison(), /1 changed/)
   await button(preview, 'Back to changes')
   assert.equal(writes, beforeBackground + 3)
-  await backgroundChange.click()
+  assert.equal(await backgroundChange.getAttribute('aria-pressed'), 'true')
   await button(preview, 'Review selection')
   if (process.env.PLAN_SHOTS) await other.screenshot({ path: process.env.PLAN_SHOTS + '/selected-restore-desktop.png' })
   const applied = other.waitForResponse(reply => reply.request().method() === 'PUT' && reply.ok())
@@ -552,6 +552,99 @@ try {
   assert.deepEqual(settingResult.target.model.edges.at(-1), { ...selected.target.model.edges.at(-1), label: 'Leave this label' })
   assert.equal(writes, beforeBackground + 6)
   console.log('Selective connection setting restore preserved the newer label')
+  // Stage a connected pair plus an unrelated rename in one account revision.
+  // Working offline here avoids a timing dependency on the autosave interval.
+  const beforeBatch = writes
+  await button(remote, 'Open canvas')
+  const canvasChoice = peer.locator('select[name=canvas-selection]')
+  await canvasChoice.selectOption({ index: 1 })
+  await device.setOffline(true)
+  const blockName = peer.getByLabel('Block name', { exact: true })
+  await blockName.fill('Keep this target name')
+  await button(peer, 'Add block')
+  await blockName.fill('Batch receiver')
+  const receiverId = await canvasChoice.inputValue()
+  await button(peer, 'Add block')
+  await blockName.fill('Batch sender')
+  const senderId = await canvasChoice.inputValue()
+  await peer.locator('select[name=canvas-connect]').selectOption(receiverId)
+  await button(peer, 'Connect')
+  await peer.getByLabel('Connection label', { exact: true }).fill('Batch dispatch')
+  await button(peer, 'Done')
+  const queued = remote.getByText(/Diagram edits saved on this device/)
+  await queued.waitFor()
+  assert.equal(writes, beforeBatch)
+  const nextPut = () => other.waitForResponse(reply => reply.request().method() === 'PUT' && reply.ok())
+  const staged = nextPut()
+  await device.setOffline(false)
+  await staged
+  await queued.waitFor({ state: 'hidden' })
+  const batch = accepted.at(-1).bundle
+  assert.equal(writes, beforeBatch + 1)
+  assert.equal(batch.history.length, settingResult.history.length + 1)
+  assert.equal(batch.target.model.edges.at(-1).label, 'Batch dispatch')
+
+  await previewLatest(batch.history.length)
+  const receiver = comparison.getByRole('button', { name: /Batch receiver.*block removed/i })
+  const sender = comparison.getByRole('button', { name: /Batch sender.*block removed/i })
+  await receiver.click()
+  await button(preview, 'Clear selection')
+  assert.equal(await receiver.getAttribute('aria-pressed'), 'false')
+  await receiver.click()
+  await sender.click()
+  await button(preview, 'Current')
+  await button(preview, 'Target')
+  const required = preview.locator('[aria-label="Required changes"]')
+  for (const size of ['desktop', 'phone']) {
+    assert.equal(await receiver.getAttribute('aria-pressed'), 'true')
+    assert.equal(await sender.getAttribute('aria-pressed'), 'true')
+    await button(preview, 'Review selection')
+    assert.match(await required.innerText(), /Batch dispatch|Batch sender.*Batch receiver/i)
+    assert.ok(await preview.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+    assert.equal(writes, beforeBatch + 1)
+    if (process.env.PLAN_SHOTS) {
+      await required.scrollIntoViewIfNeeded()
+      await other.screenshot({ path: process.env.PLAN_SHOTS + '/batch-restore-' + size + '.png' })
+    }
+    if (size === 'desktop') {
+      await button(preview, 'Back to changes')
+      await other.setViewportSize({ width: 390, height: 844 })
+    }
+  }
+  const confirmBatch = async (previous, count) => {
+    const sent = nextPut()
+    await button(preview, 'Confirm restore')
+    await sent
+    await remote.getByText(/Restored to your account as a new revision/).waitFor()
+    const result = accepted.at(-1).bundle
+    assert.equal(writes, count)
+    assert.deepEqual(result.history.slice(1), previous.history)
+    assert.ok(result.history[0].items.every(item => !item.status))
+    assert.equal(result.revisions[0].id, previous.history[0].id)
+    assert.deepEqual(result.revisions[0].target, previous.target)
+    assert.deepEqual(result.current, previous.current)
+    return result
+  }
+  const removedPair = await confirmBatch(batch, beforeBatch + 2)
+  const kept = removedPair.target.model
+  assert.equal(kept.nodes[0].name, 'Keep this target name')
+  assert.deepEqual(kept.nodes, batch.target.model.nodes.filter(node => ![receiverId, senderId].includes(node.id)))
+  assert.deepEqual(kept.edges, settingResult.target.model.edges)
+  assert.deepEqual(kept.layout, settingResult.target.model.layout)
+
+  // In the opposite direction, selecting the connection requires both missing endpoints.
+  await previewLatest(removedPair.history.length)
+  await comparison.getByRole('button', { name: /Batch dispatch.*connection added/i }).click()
+  await button(preview, 'Review selection')
+  assert.match(await required.innerText(), /Batch receiver/)
+  assert.match(await required.innerText(), /Batch sender/)
+  const recoveredPair = await confirmBatch(removedPair, beforeBatch + 3)
+  const byId = model => Object.fromEntries(model.nodes.map(node => [node.id, node]))
+  assert.deepEqual(byId(recoveredPair.target.model), byId(batch.target.model))
+  assert.deepEqual(recoveredPair.target.model.edges, batch.target.model.edges)
+  assert.deepEqual(recoveredPair.target.model.layout, batch.target.model.layout)
+  console.log('Multi-select removed connected blocks and restored both endpoints in one revision per confirmation')
+
   const latest = await compare(blank)
   await latest.locator('.account-plan').first().click()
   await latest.getByText('Plan history (' + original.history.length + ')').waitFor()
@@ -571,7 +664,7 @@ try {
   await button(offlinePreview, 'Confirm restore')
   await latest.getByText(/Restored on this device/).waitFor()
   await latest.getByText(/Diagram edits saved on this device/).waitFor()
-  assert.equal(writes, beforeBackground + 6)
+  assert.equal(writes, beforeBatch + 3)
   blank.once('dialog', dialog => dialog.accept())
   await button(latest, 'Discard diagram edits')
   await latest.getByText(/Diagram edits saved on this device/).waitFor({ state: 'hidden' })
