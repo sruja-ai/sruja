@@ -20,7 +20,8 @@ it('generates a bot manifest with the same three scopes and callback as Connect 
     scopes: { bot: ['chat:write', 'users:read', 'users:read.email'] },
   })
   expect(manifest.oauth_config.scopes.bot.join(',')).toBe(auth.searchParams.get('scope'))
-  expect(manifest.features.bot_user.display_name).toBe('Sruja Reviews')
+  expect(manifest.display_information).toMatchObject({ name: 'Sruja', background_color: '#4F46E5' })
+  expect(manifest.features.bot_user.display_name).toBe('Sruja')
   expect(manifest.features.app_home.messages_tab_read_only_enabled).toBe(true)
 })
 

@@ -1,6 +1,6 @@
 import { attachWorkspace } from './slackWorkspace.ts'
 import { mayPublish } from '../accessRules.ts'
-import { counted as countedAddress, corsOf, readToLimit, reply, type Allowed } from '../http.ts'
+import { corsOf, readToLimit, reply, type Allowed } from '../http.ts'
 import type { ShareRecord, SlackSettlement } from '../records.ts'
 import { linkInState, readSlackConnect, readSlackFinish, readSlackNotice, slackRecipientOf, slackWorkspaceOf, slackInstalledBy, SLACK_SCOPES, stateOf, type SlackPending } from '../slackRules.ts'
 import type { Env } from '../service.ts'
@@ -87,11 +87,15 @@ export async function slackCallback(request: Request, env: Env, allowed: Allowed
   const code = asked.get('code') ?? ''
   const state = asked.get('state') ?? ''
   const app = appOrigin(env)
-  // Counted by address, as an anonymous put is: one address cannot hammer the lookup.
-  const within = env.UPLOADS ? (await env.UPLOADS.limit({ key: `slack-callback:${countedAddress(env.clientAddress(request))}` })).success : true
-  const named = within && env.RECORDS ? linkInState(state) : null
-  const waiting = named && app !== null && code !== '' && code.length <= CODE_LIMIT ? await env.RECORDS!.pendingSlackConnect(named.id, state, new Date(now)).catch(() => null) : null
-  if (!named || !waiting || app === null) return notConnectedPage(app === null ? null : named ? `${app}/#s=${named.id}` : `${app}/`)
+  const named = linkInState(state)
+  if (!app || !named || !env.RECORDS) return notConnectedPage(app && `${app}/`)
+  const back = `${app}/#s=${named.id}`
+  if (!code || code.length > CODE_LIMIT) return notConnectedPage(back)
+  // Hosting can share a proxy address across workspaces. Count by link in memory so
+  // made-up links cannot create Firestore counters or exhaust another link's quota.
+  if (env.UPLOADS && !(await env.UPLOADS.limit({ key: `slack-callback:${named.id}`, max: 20 })).success) return notConnectedPage(back)
+  const waiting = await env.RECORDS.pendingSlackConnect(named.id, state, new Date(now)).catch(() => null)
+  if (!waiting) return notConnectedPage(back)
   const fragment = new URLSearchParams({ 'slack-finish': '1', link: named.id, code, state })
   return new Response(null, { status: 302, headers: { Location: `${app}/#${fragment}`, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', ...corsOf(allowed) } })
 }

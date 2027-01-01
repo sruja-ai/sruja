@@ -6,9 +6,9 @@ if (!origin || !URL.canParse(origin) || !origin.startsWith('https://') || new UR
   process.stderr.write('Set SLACK_CALLBACK_ORIGIN to the HTTPS share service origin without a path, query or fragment.\n')
   process.exitCode = 1
 } else {
-  const name = 'Sruja Reviews'
+  const name = 'Sruja'
   const manifest = {
-    display_information: { name, description: 'Send a private link to an assigned architecture reviewer in Slack.' },
+    display_information: { name, background_color: '#4F46E5', description: 'Send a private link to an assigned architecture reviewer in Slack.' },
     features: {
       bot_user: { display_name: name, always_online: false },
       app_home: { messages_tab_enabled: true, messages_tab_read_only_enabled: true },

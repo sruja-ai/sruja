@@ -1,0 +1,30 @@
+{
+  "hosting": {
+    "site": "sruja-connect",
+    "public": "public",
+    "redirects": [
+      { "source": "/slack", "destination": "https://sruja.ai/integrations/slack/", "type": 302 }
+    ],
+    "rewrites": [
+      { "source": "/slack/callback", "run": { "serviceId": "sruja-share", "region": "asia-south1" } },
+      { "source": "/slack/events", "run": { "serviceId": "sruja-share", "region": "asia-south1" } },
+      { "source": "/mcp", "run": { "serviceId": "sruja-share", "region": "asia-south1" } },
+      { "source": "/mcp/authorize", "run": { "serviceId": "sruja-share", "region": "asia-south1" } },
+      { "source": "/mcp/register", "run": { "serviceId": "sruja-share", "region": "asia-south1" } },
+      { "source": "/mcp/token", "run": { "serviceId": "sruja-share", "region": "asia-south1" } },
+      { "source": "/.well-known/oauth-protected-resource", "run": { "serviceId": "sruja-share", "region": "asia-south1" } },
+      { "source": "/.well-known/oauth-protected-resource/mcp", "run": { "serviceId": "sruja-share", "region": "asia-south1" } },
+      { "source": "/.well-known/oauth-authorization-server", "run": { "serviceId": "sruja-share", "region": "asia-south1" } }
+    ],
+    "headers": [
+      {
+        "source": "**",
+        "headers": [
+          { "key": "Cache-Control", "value": "no-store" },
+          { "key": "Referrer-Policy", "value": "no-referrer" },
+          { "key": "X-Content-Type-Options", "value": "nosniff" }
+        ]
+      }
+    ]
+  }
+}

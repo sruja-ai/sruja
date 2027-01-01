@@ -76,7 +76,7 @@ describe('VersionReviewSlack', () => {
 
   it('checks membership without opening Slack or sending a message for an existing installation', async () => {
     ready({ connected: false, available: 'Acme' })
-    expect(textOf(panel.draw())).toContain('Sruja Reviews is installed in Acme')
+    expect(textOf(panel.draw())).toContain('Sruja is installed in Acme')
     io.attachSlackWorkspace.mockResolvedValue({ ok: true, value: { workspace: 'Acme' } })
     panel.click('Use workspace')
     await settled()

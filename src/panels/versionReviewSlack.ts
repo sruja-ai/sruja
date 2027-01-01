@@ -74,7 +74,7 @@ export function slackConnectionWords(connection: SlackConnection, owner: boolean
     return `Connected to the Slack workspace ${connection.workspace.name}. Only the reviewers you name get a private message with the version number and a link to that version: no diagram data, notes, or email addresses, and nothing posted to a channel.`
   }
   if (owner && connection.available) {
-    return 'Sruja Reviews is installed in ' + connection.available + '. Choose Use workspace to verify your Slack membership and connect only this link. You choose when to send a message.'
+    return 'Sruja is installed in ' + connection.available + '. Choose Use workspace to verify your Slack membership and connect only this link. You choose when to send a message.'
   }
   if (connection.revoked) {
     return owner
