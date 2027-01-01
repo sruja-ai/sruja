@@ -56,7 +56,8 @@ export async function checkAccountMenu(browser) {
         await page.evaluate(() => window.discussionSmoke.signIn('ana'))
         const name = 'Account: ana@acme.example'
         const account = sheet('Account')
-        for (const [row, heading] of [['My links', 'My links'], ['Watched links', 'Watching']]) {
+        // Open Watching first, before the Library has fetched My links.
+        for (const [row, heading] of [['Watched links', 'Watching'], ['My links', 'My links']]) {
           await open(name)
           await account.getByText('Workspace acme.example').waitFor()
           await account.getByRole('button', { name: row, exact: true }).press('Enter')

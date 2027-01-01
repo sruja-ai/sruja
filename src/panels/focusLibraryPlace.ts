@@ -6,13 +6,19 @@ import type { LibraryPlace } from '../state/uiSheets.ts'
  */
 export function focusLibraryPlace(place: LibraryPlace): () => void {
   // Watching is drawn only once somebody is signed in. My links is always there.
-  const heading = document.getElementById(`library-${place}`) ?? document.getElementById('library-my-links')
+  const target = () => document.getElementById(`library-${place}`)
+  const heading = target() ?? document.getElementById('library-my-links')
   const list = heading?.closest('.library')
   if (!heading || !list) return () => {}
   heading.focus({ preventScroll: true })
-  // Runs once when it starts watching, and again after each change of height.
-  const resizes = new ResizeObserver(() => heading.scrollIntoView({ block: 'start' }))
+  // Watching can arrive after the dialog. Follow it only while the user is still waiting.
+  const resizes = new ResizeObserver(() => {
+    const current = target() ?? heading
+    if (current !== heading && document.activeElement === heading) current.focus({ preventScroll: true })
+    current.scrollIntoView({ block: 'start' })
+  })
   resizes.observe(list)
+  if (heading.parentElement) resizes.observe(heading.parentElement)
   const events = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const
   const stop = () => {
     resizes.disconnect()

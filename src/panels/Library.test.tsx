@@ -89,6 +89,7 @@ describe('the Library', () => {
     firebaseAuthIs(as({ current: () => who }))
     shareServiceIs('https://share.example')
 
+    await vi.waitFor(() => expect(renderToStaticMarkup(<Library />)).toContain('Watching'))
     const html = renderToStaticMarkup(<Library />)
     const head = html.indexOf('library__head')
     const device = html.indexOf('On this device')
@@ -257,14 +258,13 @@ describe('the Library', () => {
     expect(library).toMatch(/mode === 'team'/)
   })
 
-  it('shows My links and Watching only where a share service is on, with sign-in at the head of My links', () => {
+  it('shows My links and Watching only where a share service is on, with sign-in at the head of My links', async () => {
     firebaseAuthIs(as())
     expect(renderToStaticMarkup(<Library />)).not.toContain('My links')
 
     shareServiceIs('https://share.example')
-    const html = renderToStaticMarkup(<Library />)
-    expect(html).toContain('My links')
-    expect(html).toContain('Sign in with Google')
+    expect(renderToStaticMarkup(<Library />)).toContain('My links')
+    await vi.waitFor(() => expect(renderToStaticMarkup(<Library />)).toContain('Sign in with Google'))
 
     // Signed in, the watched links stand under their own heading, as My links has always held them.
     const who = { uid: 'user-1', email: 'a@example.com', hd: 'example.com' }

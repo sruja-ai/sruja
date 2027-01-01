@@ -1,3 +1,4 @@
+import { compareWith } from '../canvas/comparisonMarks.ts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadSaved } from '../io/storage.ts'
 import type { Saved, StorageLike } from '../io/storage.ts'
@@ -1421,7 +1422,7 @@ describe('the tab that is open after another diagram goes on screen', () => {
   })
 
   it('ends a comparison marked on the diagram before', async () => {
-    useUi.getState().setComparisonShown({ otherId: firstId(), otherName: 'First overview', other: { model: model([node('svc1', 'service')]), packs: [] } })
+    useUi.getState().setComparisonShown({ otherId: firstId(), otherName: 'First overview', marksFor: compareWith({ model: model([node('svc1', 'service')]), packs: [] }) })
 
     await now().open(firstId())
 

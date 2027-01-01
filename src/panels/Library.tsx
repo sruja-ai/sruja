@@ -15,7 +15,6 @@ import { usePhoneWindow } from '../state/layout.ts'
 import { useUi } from '../state/ui.ts'
 import { useViewOnlyChrome } from '../state/editingLock.ts'
 import { Dialog } from './Dialog.tsx'
-import { MyLinks } from './MyLinks.tsx'
 import { lazyPart } from './lazyPart.ts'
 import { SampleList } from './SampleList.tsx'
 import { focusLibraryPlace } from './focusLibraryPlace.ts'
@@ -35,6 +34,7 @@ import { useWhereItLives } from './whereItLives.ts'
  * diagram's Properties: none of them are copied here.
  */
 
+const MyLinks = lazyPart(() => import('./MyLinks.tsx').then(part => ({ default: part.MyLinks })))
 const WorkspaceDirectory = lazyPart(() => import('./WorkspaceDirectory.tsx').then((part) => ({ default: part.WorkspaceDirectory })))
 const PortfolioSheet = lazyPart(() => import('./PortfolioSheet.tsx').then(part => ({ default: part.PortfolioSheet })))
 const ProjectBrowser = lazyPart(() => import('./ProjectBrowser.tsx').then(part => ({ default: part.ProjectBrowser })))
@@ -171,16 +171,18 @@ function LibrarySheet() {
             {teamLinksOn && (
               <section className="library__section">
                 <h3 className="help__heading" id="library-my-links" tabIndex={-1}>My links</h3>
-                <MyLinks
-                  watchingChanges={watchingChanges}
-                  onWatchingChanged={onWatchingChanged}
-                  onOpen={(one: MyShare) => {
-                    // A team link opens by its id, so its link can be copied from a row. An anonymous one
-                    // opens by its key, which only the browser that made it has: its settings stand in.
-                    if (one.mode === 'team') void copyText(linkTo(window.location.href, { id: one.id, key: null }))
-                    else useUi.getState().setLinkSettings({ id: one.id, mode: one.mode, title: one.title || one.id, expiresAt: one.expiresAt })
-                  }}
-                />
+                <Suspense fallback={<p role="status">Loading links…</p>}>
+                  <MyLinks
+                    watchingChanges={watchingChanges}
+                    onWatchingChanged={onWatchingChanged}
+                    onOpen={(one: MyShare) => {
+                      // A team link opens by its id, so its link can be copied from a row. An anonymous one
+                      // opens by its key, which only the browser that made it has: its settings stand in.
+                      if (one.mode === 'team') void copyText(linkTo(window.location.href, { id: one.id, key: null }))
+                      else useUi.getState().setLinkSettings({ id: one.id, mode: one.mode, title: one.title || one.id, expiresAt: one.expiresAt })
+                    }}
+                  />
+                </Suspense>
               </section>
             )}
 

@@ -29,6 +29,9 @@ const startupModules: Plugin = {
         const dependency = bundle[file]
         if (dependency?.type === 'chunk') initial.add(dependency)
       }
+      if (chunk.moduleIds.some(id => /\/(comparisonMarks|drawingDifferences)\.ts$/.test(id))) {
+        this.error('Load drawing differences with Compare designs, outside editor startup.')
+      }
       if (chunk.moduleIds.some(id => /\/(previewFlow\.ts|ProposalLegend\.tsx)$/.test(id))) {
         this.error('Load the proposal drawing with the review, outside editor startup.')
       }
