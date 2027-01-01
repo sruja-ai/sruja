@@ -16,6 +16,7 @@ export function HandOff({ turn, owner, send }: { turn: Turn; owner: boolean; sen
     <span role="status">{control.you ? 'You have control' : holder + ' has control'}{control.you && busy && ' · Syncing…'}</span>
     {notice && <span role="status">{notice}</span>}
     {owner ? <>
+      {!control.you && <span>Take back control before ending the session.</span>}
       {!control.you && <button className="button button--primary" onClick={() => send({ type: 'take' })}>Take back control</button>}
       {requests.map(({ id, label }) => <div key={id} className="live-turn">
         <span>{label} requests control</span>

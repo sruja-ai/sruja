@@ -94,13 +94,24 @@ export function stream(opts: StreamOptions) {
     socket = undefined
     old?.close()
   }
+  // Closing the socket is irreversible. A voluntary end must wait for the
+  // owner's control message, queued after all outstanding guest edits.
+  function end() {
+    if (!owner || stopped || (control && (!writer() || busy()))) return
+    stop('ended')
+  }
   function stop(phase?: Phase) {
     if (stopped) return
     stopped = true
     if (owner && started && socket?.readyState === 1) socket.send(JSON.stringify({ type: 'end' }))
     detach()
     if (phase && owner && staged() && sent && opts.current() && phase !== 'denied') opts.review?.(sent)
+    const incomplete = owner && staged() && (!writer() || busy()) && phase !== 'denied'
     reset()
+    if (incomplete) {
+      notice = 'The connection ended before synchronization. This local preview may be missing edits.'
+      announce()
+    }
     if (phase) {
       opts.display(null)
       opts.status(phase)
@@ -277,5 +288,5 @@ export function stream(opts: StreamOptions) {
     }
   }
   connect()
-  return { changed: () => { if (!staged()) schedule() }, stop, edit, command }
+  return { changed: () => { if (!staged()) schedule() }, stop, end, edit, command }
 }

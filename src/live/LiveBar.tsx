@@ -211,9 +211,9 @@ function Session(scope: Scope) {
           {turn.notice && <span role="status">{turn.notice}</span>}
         </> : controls}
         edit={phase === 'live' && turn.control?.you && !turn.changing ? (before, next) => connection.current?.edit(before, next) : undefined}
-        preventExit={!!turn.control?.you && turn.busy}
+        preventExit={!!turn.control && (offer.owner ? !turn.control.you || turn.busy : turn.control.you && turn.busy)}
         exit={review ? 'Discard edits' : offer.owner ? 'End session' : undefined}
-        leave={offer.owner && !review ? () => connection.current?.stop('ended') : leave} />,
+        leave={offer.owner && !review ? () => connection.current?.end() : leave} />,
       workspace,
     )
   }
@@ -241,7 +241,7 @@ function Session(scope: Scope) {
           <button className="button button--primary" onClick={() => begin(offer)}>Start sharing live</button>
         </div>
       </Dialog>}
-      {active && offer.owner && <button className="button" onClick={() => connection.current?.stop('ended')}>End session</button>}
+      {active && offer.owner && <button className="button" disabled={!!turn.control && (!turn.control.you || turn.busy)} onClick={() => connection.current?.end()}>End session</button>}
       {phase && !active && <>
         {turn.notice && <span>{turn.notice}</span>}
         {phase === 'ended' && offer.owner && hasPublishBase(id) &&

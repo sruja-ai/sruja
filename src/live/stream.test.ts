@@ -37,14 +37,16 @@ function setup(session?: string) {
     ...emptyModel(), nodes: [{ id: 'api', name: 'API', type: 'service', props: {} }],
     layout: { api: { x: 1, y: 2, w: 180, h: 80 } },
   }
+  const review = vi.fn()
+  const turn = vi.fn()
   const status = vi.fn()
   const display = vi.fn()
   const current = vi.fn(() => true)
-  const link = stream({ share: 'abcdefghijklmnop', madeAt: '2026-12-10T00:00:00Z', session,
+  const link = stream({ share: 'abcdefghijklmnop', madeAt: '2026-12-10T00:00:00Z', session, review, turn,
     token: async force => force ? 'renewed' : 'secret', current, drawing: () => model, display, status })
   const ws = sockets[0]!
   ws.onopen()
-  return { link, model, ws, display, current, status }
+  return { link, model, ws, display, current, status, review, turn }
 }
 
 it('keeps credentials out of the address and coalesces drags while waiting for an ack', async () => {
@@ -183,4 +185,38 @@ it('unlocks the owner only on a matching grant failure, never on a list refresh'
   link.changed()
   await vi.advanceTimersByTimeAsync(500)
   expect(ws.sent.at(-1)).toMatchObject({ type: 'frame', n: 2, g: 0 })
+})
+
+async function delegated() {
+  const world = setup()
+  const { ws } = world
+  await ws.receive({ type: 'started', session: 'chosen' })
+  await ws.receive({ type: 'control', g: 0, n: 0, holder: 'owner', you: true })
+  await ws.receive({ type: 'ack', n: 1 })
+  await ws.receive({ type: 'control', g: 1, n: 1, holder: 'reader', you: false })
+  return world
+}
+
+it('requires confirmed reclaim and the final guest edit before ending', async () => {
+  const { link, ws, model, review } = await delegated()
+  link.end()
+  expect(review).not.toHaveBeenCalled()
+  link.command({ type: 'take' })
+  link.end()
+  expect(ws.sent.at(-1)).toEqual({ type: 'take' })
+  await ws.receive({ type: 'snapshot', session: 'chosen', n: 2,
+    diagram: { ...model, nodes: [{ ...model.nodes[0], name: 'Accepted' }] } })
+  await vi.dynamicImportSettled()
+  link.end()
+  expect(review).not.toHaveBeenCalled()
+  await ws.receive({ type: 'control', g: 2, n: 2, holder: 'owner', you: true })
+  link.end()
+  expect(ws.sent.at(-1)).toEqual({ type: 'end' })
+  expect(review).toHaveBeenCalledWith(expect.objectContaining({ nodes: [expect.objectContaining({ name: 'Accepted' })] }))
+})
+
+it('warns when a disconnect leaves the final state unknown', async () => {
+  const { ws, turn } = await delegated()
+  ws.onclose({ code: 1006 })
+  expect(turn.mock.calls.at(-1)![0].notice).toContain('missing edits')
 })
