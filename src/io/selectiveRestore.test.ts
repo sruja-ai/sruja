@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emptyModel } from '../model/defaults.ts'
 import type { Model } from '../model/types.ts'
-import { changedSettings, selectiveRestore } from './selectiveRestore.ts'
+import { changedSettings, planRestore, selectiveRestore } from './selectiveRestore.ts'
 
 function drawing(): Model {
   return {
@@ -109,5 +109,93 @@ describe('selective revision recovery', () => {
     open.current.model.dismissed = ['rule:e']
     saved.current.model.edges = []
     expect(() => selectiveRestore(open, saved, edge)).toThrow(/review record/)
+  })
+})
+
+describe('atomic revision recovery', () => {
+  function nested() {
+    const model = drawing()
+    model.nodes[0]!.parent = 'inner'
+    model.nodes.push({ id: 'inner', name: 'Inner', parent: 'outer', type: 'group', props: {} },
+      { id: 'outer', name: 'Outer', type: 'group', props: {} })
+    return model
+  }
+
+  it('adds missing endpoints and ancestor groups exactly once and keeps existing endpoints', () => {
+    const open = pair(drawing())
+    open.current.model.nodes.shift()
+    open.current.model.edges = []
+    open.current.model.nodes[0]!.name = 'Newer worker'
+    const plan = planRestore(open, pair(nested()), [edge])
+    expect(plan.required).toEqual([node, { ...node, id: 'inner' }, { ...node, id: 'outer' }])
+    expect(plan.pair.current.model.nodes[0]!.name).toBe('Newer worker')
+    expect(plan.pair.current.model.edges).toEqual(drawing().edges)
+    expect(planRestore(open, pair(nested()), [edge, ...plan.required].reverse())).toEqual({ pair: plan.pair, required: [] })
+  })
+
+  it('removes dependent children and connections while retaining unrelated work', () => {
+    const open = pair(nested())
+    const saved = pair(drawing())
+    saved.current.model.nodes.shift()
+    saved.current.model.edges = []
+    open.current.model.nodes[1]!.name = 'Later edit'
+    const plan = planRestore(open, saved, [{ ...node, id: 'outer' }])
+    expect(plan.required).toEqual([node, { ...node, id: 'inner' }, edge])
+    expect(plan.pair.current.model.nodes).toEqual([open.current.model.nodes[1]])
+    expect(plan.pair.current.model.edges).toEqual([])
+    expect(plan.pair.current.model.layout).toEqual({})
+  })
+
+  it('rewires surviving connections to missing endpoints before removal', () => {
+    const saved = pair(drawing())
+    saved.current.model.nodes[0]!.id = 'c'
+    saved.current.model.edges[0]!.from = 'c'
+    const plan = planRestore(pair(drawing()), saved, [node])
+    expect(plan.required).toEqual([{ ...node, id: 'c' }, edge])
+    expect(plan.pair.current.model.edges).toEqual(saved.current.model.edges)
+    expect(plan.pair.current.model.nodes.map(row => row.id)).toEqual(['b', 'c'])
+    const reviewed = pair(drawing())
+    reviewed.current.model.flows = [{ id: 'flow', name: 'Flow', steps: [{ id: 'm', caption: 'Read', type: 'message', edge: 'e' }] }]
+    expect(() => planRestore(reviewed, saved, [node])).toThrow(/flow/)
+  })
+
+  it('combines both drawings and individual settings with their evidence regardless of input order', () => {
+    const open = pair(drawing())
+    open.current.model.nodes[0]!.name = 'Latest'
+    open.current.model.nodes[0]!.props = { retries: 5, zones: 2, cost: 2 }
+    open.current.model.nodes[0]!.evidence!.zones = { origin: 'human', confirmedBy: 'Pat' }
+    const saved = pair(drawing())
+    saved.target.model = drawing()
+    const picks = [{ ...node, setting: 'zones' }, { ...edge, side: 'target' as const }, { ...node, setting: 'retries' }]
+    const plan = planRestore(open, saved, picks)
+    expect(planRestore(open, saved, picks.reverse())).toEqual(plan)
+    expect(plan.pair.current.model.nodes[0]).toEqual({ ...drawing().nodes[0], name: 'Latest', props: { zones: 1, retries: 3, cost: 2 } })
+    expect(plan.required).toEqual([{ ...node, side: 'target' }, { ...node, id: 'b', side: 'target' }])
+    expect(plan.pair.target.model).toEqual(saved.target.model)
+  })
+
+  it('rejects a whole batch when a dependent removal breaks a flow or review', () => {
+    const open = pair(nested())
+    open.current.model.flows = [{ id: 'f', name: 'Flow', steps: [{ id: 's', caption: 'Send', type: 'message', edge: 'e' }] }]
+    const saved = pair(emptyModel())
+    saved.target.model = drawing()
+    const snapshot = structuredClone(open)
+    const restore = () => planRestore(open, saved, [{ ...edge, side: 'target' }, { ...node, id: 'outer' }])
+    expect(restore).toThrow(/flow/)
+    expect(open).toEqual(snapshot)
+    delete open.current.model.flows
+    open.current.model.comments = [{ id: 'review', author: 'Reviewer', target: 'e', text: 'Wait', at: 'today' }]
+    expect(restore).toThrow(/comment/)
+  })
+
+  it('rejects duplicates, mixed scopes and settings that would silently expand into whole blocks', () => {
+    const open = pair(nested())
+    const saved = pair(drawing())
+    saved.current.model.nodes[0]!.props.zones = 7
+    const change = { ...node, setting: 'zones' }
+    expect(() => planRestore(open, saved, [])).toThrow()
+    expect(() => planRestore(open, saved, [node, node])).toThrow()
+    expect(() => planRestore(open, saved, [change, node])).toThrow()
+    expect(() => planRestore(open, saved, [{ ...node, id: 'outer' }, change])).toThrow(/dependency/)
   })
 })
