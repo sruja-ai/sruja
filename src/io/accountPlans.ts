@@ -3,7 +3,7 @@ import { cachedPlans, forgetCachedPlan, refreshCachedPlan } from './offlinePlans
 import { progressScope } from './progressJournal.ts'
 import { firebaseAuth } from './firebaseAuth.ts'
 import { askShareServiceFor, sharingOn, WAIT_READ, WAIT_SEND } from './shareRequest.ts'
-import { decodePlan, encodePlan, type PlanBundle } from './planBundle.ts'
+import { decodePlan, encodePlan, retainRevisions, type PlanBundle } from './planBundle.ts'
 
 export type PlanInfo = { id: string; version: string; name: string; at: number }
 export type AccountPlan = { info: PlanInfo; bundle: PlanBundle; fromDevice?: true }
@@ -80,6 +80,7 @@ export async function openPlan(uid: string, id: string): Promise<AccountPlan> {
 }
 
 export async function syncPlan(uid: string, bundle: PlanBundle, previous?: PlanInfo): Promise<AccountPlan> {
+  bundle = retainRevisions(bundle)
   const text = await encodePlan(bundle).catch(() => {
     throw new InvalidAccountPlan('Only supported plans up to 700 KB can sync. Copy the plan to keep your edits.')
   })
@@ -119,7 +120,7 @@ export function advancePlan(local: PlanBundle, remote: PlanBundle): PlanBundle {
   if (head.id !== base.id && additions.some(row => same(row, head))) {
     throw new Error('Both copies have progress edits. Keep them separate by creating a new account plan.')
   }
-  return { ...local, history: [...additions, ...remote.history] }
+  return retainRevisions({ ...local, history: [...additions, ...remote.history] }, remote)
 }
 
 export async function updatePlan(uid: string, local: PlanBundle, selected: PlanInfo) {

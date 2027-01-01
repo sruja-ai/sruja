@@ -37,6 +37,7 @@ describe('queued account diagrams', () => {
     expect(await sendDesign('owner', edit)).toBe('saved')
     expect(syncPlan).toHaveBeenCalledWith('owner', {
       current: drawing, target: edit.bundle.target, history: [head, ...remote.bundle.history],
+      revisions: [{ id: 'status', current: drawing, target: drawing }],
     }, remote.info)
     expect(writeDesign).toHaveBeenCalledWith(expect.any(String), 'a', 'first', null)
   })

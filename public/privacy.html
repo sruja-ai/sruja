@@ -151,6 +151,9 @@
         Editing an account plan in Open canvas automatically saves both diagrams, notes and plan history
         in this browser’s IndexedDB and syncs changes to your account when connected, even while the canvas
         stays open. In Edit diagram, Save diagram starts the same process.
+        Account plan history can include up to five earlier pairs of drawings with notes. Removing content
+        from an active drawing can leave it in history and in offline copies. Restoring a pair creates a new
+        revision. Deleting the account plan leaves copies already stored on devices.
         Pending edits use browser storage, including the account and plan identifiers, change labels,
         statuses and revision references. They survive sign-out and retry when the editor is online under
         the same account, even with the comparison closed. Use a trusted browser profile. You can discard

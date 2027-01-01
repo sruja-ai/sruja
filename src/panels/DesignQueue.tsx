@@ -14,7 +14,8 @@ export function PendingDesign({ uid, edit, plan, removed, disabled }: {
   const [error, setError] = useState('')
   const changed = plan && !plan.fromDevice && designConflict(edit, plan.bundle)
   const merged = plan && nextDesign(edit, plan)
-  const tooLarge = merged && new TextEncoder().encode(JSON.stringify({ version: 1, ...merged })).length > maxPlanBytes
+  const tooLarge = plan && !changed && (!merged ||
+    new TextEncoder().encode(JSON.stringify({ version: merged.revisions ? 2 : 1, ...merged })).length > maxPlanBytes)
   async function discard() {
     if (!window.confirm('Discard the diagram edits on this device? This cannot undo edits already sent to your account.')) return
     try {
@@ -27,7 +28,7 @@ export function PendingDesign({ uid, edit, plan, removed, disabled }: {
   return <div className="target-picker plan-warning">
     {!plan && <strong>{edit.base.name}</strong>}
     <p role="status">{removed ? 'Account plan unavailable. Download your diagrams to keep them.'
-      : tooLarge ? 'This revision and account history exceed 700 KB. Download your edits or reduce the diagram size.'
+      : tooLarge ? 'This revision and its recovery history exceed 700 KB. Download your edits or reduce the diagram size.'
       : changed ? 'Another device changed the diagrams. Sync paused. Download your edits before switching to the account version.'
       : 'Diagram edits saved on this device. Sync pending.'}</p>
     {changed && !removed && plan && <details className="plan-history">

@@ -1,13 +1,55 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
+import { PlanSync } from './planSync.ts'
+import { PlanDrawings } from './PlanDrawings.tsx'
+import type { PlanBundle } from '../io/planBundle.ts'
 import type { PlanSnapshot } from '../io/targetHistory.ts'
 import { implementationProgress } from '../model/implementationProgress.ts'
 
+type Revision = NonNullable<PlanBundle['revisions']>[number]
+
+function RevisionPreview({ revision, number, close }: { revision: Revision; number: number; close: () => void }) {
+  const restore = useContext(PlanSync)?.restoreRevision
+  const [confirm, setConfirm] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  async function apply() {
+    if (!restore || saving) return
+    setSaving(true)
+    try {
+      await restore(revision.id)
+      close()
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not restore. Download the drawings or try again.')
+      setSaving(false)
+    }
+  }
+  return <section aria-label="Revision preview" className="target-picker">
+    <strong>Preview · Revision #{number}</strong>
+    <PlanDrawings bundle={revision} />
+    {confirm && <p className="plan-warning">Restore both drawings from #{number}? This creates a new revision with unspecified statuses. The previous drawings stay in history. The revision saves on this device and syncs automatically when online.</p>}
+    {error && <p role="alert">{error}</p>}
+    {!restore && !saving && <p>Resolve pending changes and open an editable account plan to restore.</p>}
+    <div className="target-tools">
+      <button type="button" className="button" disabled={saving} onClick={close}>Cancel preview</button>
+      <button type="button" className="button button--primary" disabled={!restore || saving}
+        onClick={() => confirm ? void apply() : setConfirm(true)}>
+        {saving ? 'Restoring…' : confirm ? 'Confirm restore' : 'Restore as new revision'}
+      </button>
+    </div>
+  </section>
+}
+
 export function PlanHistory({ history, clear, busy, account }: { account?: boolean; history: PlanSnapshot[]; clear: () => void; busy: boolean }) {
   const [confirm, setConfirm] = useState(false)
+  const [preview, setPreview] = useState<string>()
+  const sync = useContext(PlanSync)
+  const revisions = account ? sync?.bundle?.revisions : undefined
   return <details className="plan-history">
     <summary>Plan history ({history.length})</summary>
     <p>Newest first. Only reported statuses count toward progress.</p>
+    {account && <p>Up to five earlier drawing pairs are available within the 700 KB plan limit. Entries without a preview keep their progress reports.</p>}
     {history.map((entry, index) => {
+      const revision = revisions?.find(row => row.id === entry.id)
       const previous = history[index + 1]
       const same = previous && previous.current === entry.current && previous.target === entry.target
       const progress = implementationProgress(same ? previous.items : [], entry.items)
@@ -16,6 +58,10 @@ export function PlanHistory({ history, clear, busy, account }: { account?: boole
         <p>{progress.total} changes · {progress.built} built · {progress.inProgress} in progress · {progress.unspecified} unspecified</p>
         {previous && !same && <p>New diagram revision. Statuses start fresh.</p>}
         {same && progress.changes.map((change, i) => <p key={i}>{change.item} · {change.before} → {change.after}</p>)}
+        {revision && (preview === entry.id
+          ? <RevisionPreview revision={revision} number={history.length - index} close={() => setPreview(undefined)} />
+          : <div className="target-tools"><button className="button" type="button"
+              onClick={() => { setConfirm(false); setPreview(entry.id) }}>Preview revision</button></div>)}
         <details>
           <summary>Saved changes</summary>
           <p>Current {entry.current.slice(7, 15)} → Target {entry.target.slice(7, 15)}</p>
@@ -23,12 +69,12 @@ export function PlanHistory({ history, clear, busy, account }: { account?: boole
         </details>
       </section>
     })}
-    {confirm ? <>
+    {!preview && (confirm ? <>
       <p>Remove this plan and its history from {account ? 'your account' : 'this browser'}?{account && ' Other devices may retain offline copies.'} Local diagrams stay in your Library. This cannot be undone.</p>
       <div className="target-tools">
         <button className="button" type="button" disabled={busy} onClick={() => setConfirm(false)}>Cancel</button>
         <button className="button" type="button" disabled={busy} onClick={clear}>{account ? 'Remove account plan' : 'Remove saved plan'}</button>
       </div>
-    </> : <button className="button" type="button" disabled={busy} onClick={() => setConfirm(true)}>{account ? 'Delete from account' : 'Forget plan'}</button>}
+    </> : <button className="button" type="button" disabled={busy} onClick={() => setConfirm(true)}>{account ? 'Delete from account' : 'Forget plan'}</button>)}
   </details>
 }

@@ -13,7 +13,7 @@ import { lazyPart } from './lazyPart.ts'
 const PlanCanvas = lazyPart(() => import('./PlanCanvas.tsx').then(part => ({ default: part.PlanCanvas })))
 
 type Props = {
-  bundle: PlanBundle
+  bundle: Pick<PlanBundle, 'current' | 'target'>
   edit?: (side: 'current' | 'target', model: Model) => Promise<void>
   canvasAccount?: CanvasAccount
   onEditing?: (editing: boolean | 'canvas') => void

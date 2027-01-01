@@ -188,6 +188,16 @@ On another device, sign in to the same account and choose **Current vs target �
 
 Different changes merge automatically when both devices have the same diagram revisions. If the same item has two different edits, compare the earlier status with **Mine** and **Account**. Choose **Keep mine** or **Use account** for each conflict, then **Apply choices**. When a diagram has changed, copy your unsynced edits before choosing **Discard edits and review latest**. No statuses carry over automatically to a new diagram revision.
 
+#### Recover an earlier account drawing
+
+Open an account plan, then expand **Plan history**. Choose **Preview revision** to inspect **Current** and **Target**. Use **Download diagram** for a separate JSON copy of the selected drawing. **Cancel preview** leaves the plan unchanged.
+
+Choose **Restore as new revision** and **Confirm restore** to restore both drawings. This starts a fresh set of unspecified implementation statuses and keeps earlier reports. The replaced drawings become the newest recovery point. To undo a restore, preview that point and restore it in turn. The local Library stays unchanged.
+
+A restore uses the same device queue as diagram edits. Finish pending edits first. Offline, wait for the device save message. A competing drawing change pauses sync for review. If the plan cannot retain the replaced drawings within its size limit, download the earlier pair instead.
+
+Account plans retain up to five distinct earlier drawing pairs within 700 KB, including the active drawings and progress history. The number can shrink as the plan grows. Several edits made before sync can form one revision. Older entries without stored drawings show progress only. Update Sruja on your other devices before editing these plans. Older editors cannot read the new recovery format.
+
 #### Working offline
 
 While online, open an account plan and choose **Offline access → Make available offline**. Wait for **Available offline**. On this browser, reopen the editor under the same account and go to **Changes → Current vs target → Available offline on this device**. Choose the plan and expand **View diagrams** to switch between current and target, zoom or download a drawing. The saved version can be out of date. You can update implementation statuses offline.

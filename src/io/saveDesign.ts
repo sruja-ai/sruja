@@ -11,7 +11,7 @@ import { readProgress } from './offlineProgress.ts'
 import { notifyQueue, progressScope } from './progressJournal.ts'
 import { draftRevision } from './proposedChange.ts'
 import { targetChanges, itemLabel } from './targetChanges.ts'
-import { encodePlan } from './planBundle.ts'
+import { encodePlan, retainRevisions, type PlanBundle } from './planBundle.ts'
 
 export async function saveDesign(uid: string, plan: AccountPlan, previous: DesignEdit | undefined, side: 'current' | 'target', model: Model): Promise<DesignEdit> {
   const scope = progressScope(uid)
@@ -31,11 +31,24 @@ export async function saveDesign(uid: string, plan: AccountPlan, previous: Desig
       return saveDesign(uid, saved, undefined, side, model)
     }
   }
+  const before = previous?.bundle ?? plan.bundle
+  return queuePair(uid, plan, previous, {
+    current: before.current, target: before.target, [side]: { ...before[side], model },
+  }, scope)
+}
+
+/** Resolve the selection against the pinned account plan. Never replay old progress. */
+export function restoreRevision(uid: string, plan: AccountPlan, revisionId: string) {
+  const source = plan.bundle.revisions?.find(row => row.id === revisionId)
+  if (!source) throw new Error('This revision has no saved drawings. Reopen plan history.')
+  return queuePair(uid, plan, undefined, { current: source.current, target: source.target }, progressScope(uid), true)
+}
+
+async function queuePair(uid: string, plan: AccountPlan, previous: DesignEdit | undefined,
+  pair: Pick<PlanBundle, 'current' | 'target'>, scope: string, restoring = false): Promise<DesignEdit> {
   const base = previous?.base ?? plan.info
   const id = base.id
-  const before = previous?.bundle ?? plan.bundle
-  const pair = { current: before.current, target: before.target, [side]: { ...before[side], model } }
-  const history = previous ? before.history.slice(1) : before.history
+  const history = previous ? previous.bundle.history.slice(1) : plan.bundle.history
   const current = await draftRevision(pair.current.model)
   const target = await draftRevision(pair.target.model)
   // A reversal is durable too. If an earlier upload lost its reply the
@@ -47,7 +60,14 @@ export async function saveDesign(uid: string, plan: AccountPlan, previous: Desig
   ))
   const items = reverted ? history[0]!.items : rows.map(row => ({ key: row.key, item: itemLabel(row), status: '' }))
   const head = { id: crypto.randomUUID(), at: Date.now(), current, target, items }
-  const bundle = { ...pair, history: [head, ...history] }
+  // Repeated local saves coalesce. Only account revisions become recovery points.
+  const next = { ...pair, history: [head, ...history] }
+  const bundle = previous
+    ? retainRevisions({ ...next, revisions: previous.bundle.revisions })
+    : retainRevisions(next, plan.bundle)
+  if (restoring && !bundle.revisions?.some(row => row.id === history[0]!.id)) {
+    throw new Error('Restore would exceed 700 KB with the latest drawings preserved. Download the earlier drawings instead.')
+  }
   await encodePlan(bundle).catch(() => { throw new Error('Check the diagram and plan size. Only supported plans up to 700 KB can sync.') })
   if (await readProgress(scope, id)) throw new Error('Finish syncing implementation progress first.')
   if (firebaseAuth().current()?.uid !== uid || progressScope(uid) !== scope) throw new Error('Reopen this account plan.')

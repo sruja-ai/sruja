@@ -12,5 +12,6 @@ export const PlanSync = createContext<{
   plans?: PlanInfo[]
   browse(): void
   engine?: ProgressSync
+  restoreRevision?: (id: string) => Promise<void>
   remove(): Promise<boolean>
 } | null>(null)

@@ -8,7 +8,7 @@ import { useDesignQueue } from './useDesignQueue.ts'
 import { PendingDesign } from './DesignQueue.tsx'
 import { designConflict, holdDesign, onDesignSaved } from '../io/designSync.ts'
 import { progressScope } from '../io/progressJournal.ts'
-import { saveDesign } from '../io/saveDesign.ts'
+import { restoreRevision, saveDesign } from '../io/saveDesign.ts'
 import type { DesignEdit } from '../io/offlineDesigns.ts'
 import { PlanDrawings } from './PlanDrawings.tsx'
 import { OfflineEdits } from './OfflineEdits.tsx'
@@ -122,6 +122,15 @@ function Connected({ children, guardRef }: Props) {
   }
 
   return <PlanSync.Provider value={!who ? null : { identity, busy: busy || !!progress?.saving || locked, editingDesign: locked, bundle,
+    restoreRevision: editable && !locked && active && progress ? async id => {
+      if (active.read() !== progress) throw new Error('The plan changed. Preview the revision again.')
+      update({ busy: true })
+      try {
+        await restoreRevision(uid, progress.plan, id)
+      } finally {
+        update({ busy: false })
+      }
+    } : undefined,
     engine: active, upload, plans, browse, remove: () => run(async () => {
       if (!progress || progress.draft) throw new Error('Review unsynced edits first.')
       const warning = await removePlan(uid, progress.plan.info)

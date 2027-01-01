@@ -2,7 +2,7 @@ import { InvalidAccountPlan, MissingAccountPlan, openPlan, syncPlan, type Accoun
 import { readDesign, writeDesign, type DesignEdit } from './offlineDesigns.ts'
 import { notifyQueue, progressScope, queueKey } from './progressJournal.ts'
 import { firebaseAuth } from './firebaseAuth.ts'
-import type { PlanBundle } from './planBundle.ts'
+import { retainRevisions, type PlanBundle } from './planBundle.ts'
 
 export function designConflict(edit: DesignEdit, remote: PlanBundle) {
   const base = edit.bundle.history[1]!
@@ -20,11 +20,16 @@ export function nextDesign(edit: DesignEdit, remote: AccountPlan): PlanBundle | 
   // Undo may restore the exact pre-sync design. Acknowledge it without
   // adding a revision or resetting progress in the account.
   if (head.current === base.current && head.target === base.target) return remote.bundle
-  return {
+  const next = retainRevisions({
     current: head.current === base.current ? remote.bundle.current : edit.bundle.current,
     target: head.target === base.target ? remote.bundle.target : edit.bundle.target,
     history: [head, ...remote.bundle.history],
-  }
+  }, remote.bundle)
+  // A status-only update can consume the space needed for a recovery copy
+  // between confirmation and upload. Keep the restore queued in that case.
+  const restoring = edit.bundle.history.slice(2).some(row => row.current === head.current && row.target === head.target)
+  if (restoring && !next.revisions?.some(row => row.id === remote.bundle.history[0]!.id)) return
+  return next
 }
 
 // Keep account data inside the sync module, off the global DOM event bus.
