@@ -67,8 +67,8 @@ example so each connection can carry its own timeout.
 Download the [notification example](docs/examples/sruja-notices.json?raw=1)
 and import it through **Library** in [Sruja](https://app.sruja.ai/).
 
-- **Try the fix.** Open **Questions**, select **Sign-in notice** and enter
-  `7000` in **Timeout (ms)**. Return to **Review** to see the question disappear.
+- **Try the fix.** In **Review**, select **Sign-in notice** and enter
+  `7000` in **Timeout (ms)**. Press Enter to apply the change. The question disappears from the review.
 - **Export the animation.** Choose **More → Export → Animated SVG**, select
   **What if email hangs?** and download the SVG.
 

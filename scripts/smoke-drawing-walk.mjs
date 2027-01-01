@@ -164,8 +164,8 @@ export async function draw(page, scenario, log, step, shot) {
   if (persona === 'architect') await structure(page, byIndex, place, step, shot)
   await step('Read review', async () => {
     if (!(await page.locator('#tab-review[aria-selected="true"]').isVisible())) {
-      if (keys) await button('Questions').press('Enter')
-      else await button('Questions').click()
+      if (keys) await button('Review').press('Enter')
+      else await button('Review').click()
     }
     const cards = page.locator('.finding[data-question]')
     await cards.first().waitFor()
@@ -199,8 +199,12 @@ async function retryWorkflow(page, edges, log, step, shot) {
   const change = async (index, value) => {
     const path = edges.nth(index).locator('.link__hit')
     const pos = await path.evaluate((el) => {
-      const p = el.getPointAtLength(el.getTotalLength() * 0.3).matrixTransform(el.getScreenCTM())
-      return [p.x, p.y]
+      // Two calls can share a short segment near their source. Click an exposed part of this edge.
+      for (const fraction of [0.3, 0.7, 0.5, 0.85, 0.15]) {
+        const p = el.getPointAtLength(el.getTotalLength() * fraction).matrixTransform(el.getScreenCTM())
+        if (document.elementFromPoint(p.x, p.y)?.closest('.react-flow__edge') === el.closest('.react-flow__edge')) return [p.x, p.y]
+      }
+      throw new Error('No exposed point on the connection')
     })
     await page.mouse.click(...pos)
     for (const [label, text] of [
@@ -213,7 +217,7 @@ async function retryWorkflow(page, edges, log, step, shot) {
       assert.equal(await box.inputValue(), text)
     }
   }
-  const questions = page.getByRole('button', { name: 'Questions', exact: true })
+  const questions = page.getByRole('button', { name: 'Review', exact: true })
   const finding = page.locator('.finding[data-question*="core-retry-amplification"]')
   await step('Set two retries on both calls', async () => {
     await change(0, '2')
@@ -281,6 +285,8 @@ async function structure(page, byIndex, place, step, shot) {
   await step('Open a nested drawing', async () => {
     await first.click({ button: 'right' })
     await page.getByRole('menuitem', { name: 'Zoom in', exact: true }).click()
+    const diagrams = page.locator('#diagrams-toggle')
+    if (await diagrams.getAttribute('aria-expanded') === 'false') await diagrams.click()
     await page.getByRole('treeitem', { name: /, inside/, selected: true }).waitFor()
     await page.locator('.react-flow__node-group').waitFor()
   })

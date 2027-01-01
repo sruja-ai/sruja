@@ -126,7 +126,7 @@ export function PresentBar() {
           >
             <Crosshair size={16} />
           </IconButton>
-          <IconButton label="Show the whole architecture" tip={fullView ? 'Focus on this step' : undefined} pressed={fullView} onClick={() => usePresentFocus.getState().showFull(!fullView)}>
+          <IconButton label="Show the whole architecture" shortcut="A" tip={fullView ? 'Focus on this step (A)' : undefined} pressed={fullView} onClick={() => usePresentFocus.getState().showFull(!fullView)}>
             <Layers size={16} aria-hidden="true" />
           </IconButton>
           {canFill && !filling && (
@@ -219,6 +219,7 @@ export function PresentBar() {
             />
           ))}
         </div>
+        <span className="present__shortcuts" aria-hidden="true"><span>A {fullView ? 'Focus step' : 'Full view'}</span><span>Esc Exit</span></span>
         <span className="present__count">
           {index >= count ? count : index + 1} / {count}
         </span>

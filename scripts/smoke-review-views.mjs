@@ -64,7 +64,7 @@ export async function checkReviewViews(browser, url) {
   await button('Show types and connections').press('Enter')
   await button('Draw it').press('Enter')
 
-  await button('Questions').press('Enter')
+  await button('Review').press('Enter')
   const reviewTab = page.getByRole('tab', { name: /Review/ })
   if ((await reviewTab.getAttribute('aria-selected')) !== 'true') {
     await reviewTab.click()

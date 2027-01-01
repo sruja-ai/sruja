@@ -85,7 +85,7 @@ beforeEach(() => {
   useDiagram.setState(createInitialState(), true)
   useDiagrams.setState(createDiagramsState(), true)
   useDiagramStorage(keptStorage())
-  useWalkthrough.setState({ quickReviewId: null, at: null, sampleId: null, sampleRefused: false, askedFor: false, openedSample: null })
+  useWalkthrough.setState({ quickReviewId: null, at: null, sampleId: null, sampleRefused: false, openedSample: null })
   useUi.setState({ tips: false, presenting: null, panelOpen: true, tab: 'review', reviewField: undefined, selected: { nodes: [], edges: [] }, reviewFocus: null, viewOnly: false, morePage: null })
   vi.stubGlobal('HTMLElement', class {})
   vi.stubGlobal('requestAnimationFrame', (run: (time: number) => void) => {
@@ -200,12 +200,6 @@ describe('the offer of the walkthrough', () => {
     expect(panel.draw()).toContain('class="button button--primary walkthrough__action"')
   })
 
-  it('shows the walkthrough on a blank canvas when explicitly requested from More', () => {
-    useUi.setState({ tips: true })
-    useWalkthrough.getState().ask()
-    expect(panel.draw()).toContain('Take the walkthrough')
-  })
-
   it('is not shown over a diagram of the person’s own, even on a first visit, whatever way its first block arrived', async () => {
     useUi.setState({ tips: true })
     await useDiagram.getState().open(model([node('svc1', 'service')]))
@@ -222,52 +216,16 @@ describe('the offer of the walkthrough', () => {
     expect(words(panel.draw())).toContain('Take the walkthrough')
   })
 
-  it('offers again over a diagram of the person’s own when asked for from More, until Not now', async () => {
-    useUi.setState({ tips: true })
-    await useDiagram.getState().open(model([node('svc1', 'service')]))
-    expect(panel.draw()).toBe('')
-
-    useWalkthrough.getState().ask()
-    const said = words(panel.draw())
-    expect(said).toContain('Take the walkthrough')
-    expect(said).toContain('Not now')
-
-    panel.click('Not now')
-    expect(panel.draw()).toBe('')
-    expect(useWalkthrough.getState().askedFor).toBe(false)
-  })
-
-  // The homepage's one-change prompt has the bar while its diagram is on screen (#1273). Asked for by name, the offer takes
-  // its place: one bar, the one asked for.
-  it('takes the place of the homepage’s one-change prompt over its example when asked for from More', async () => {
+  it('starts the Library walkthrough in place of the example’s one-change prompt', async () => {
     await openExampleLink({ id: 'shared-document', present: false, review: true })
     expect(panel.draw()).toContain('Set a 1.5 s timeout')
-
-    useUi.setState({ tips: true })
-    useWalkthrough.getState().ask()
-
-    const said = words(panel.draw())
-    expect(said).toContain('Take the walkthrough')
-    expect(said).toContain('Not now')
-    expect(said).not.toContain('Set a 1.5 s timeout')
+    await startWalkthrough()
     expect(useWalkthrough.getState().quickReviewId).toBeNull()
+    expect(useWalkthrough.getState().at).toBe(0)
+    expect(panel.draw()).not.toContain('Set a 1.5 s timeout')
   })
 
-  // The prompt says nothing once its connection is gone, but it still held the bar: the offer asked for is shown all the same.
-  it('is offered over the homepage’s example once its connection is gone, when asked for from More', async () => {
-    await openExampleLink({ id: 'shared-document', present: false, review: true })
-    useDiagram.getState().removeElements([], ['save-edit'])
-    expect(panel.draw()).toBe('')
-
-    useUi.setState({ tips: true })
-    useWalkthrough.getState().ask()
-
-    expect(words(panel.draw())).toContain('Take the walkthrough')
-  })
-
-  // A short screen in landscape with a finger keeps its room for the drawing: an offer nobody asked for stays off it. What
-  // was asked for by name is wanted, as a running step is, and stands there.
-  it('stays off a short touch screen over the sample, but stands there once asked for from More', async () => {
+  it('keeps the automatic offer off a short touch screen over the sample', async () => {
     await openSample()
     vi.stubGlobal('window', { matchMedia: (query: string) => ({ matches: query === LANDSCAPE_REVIEW, addEventListener: vi.fn(), removeEventListener: vi.fn() }) })
     // The harness keeps each hook's first value for the whole test, and the window is asked on the first draw, which was before the stub.
@@ -275,9 +233,6 @@ describe('the offer of the walkthrough', () => {
 
     useUi.setState({ tips: true })
     expect(panel.draw()).toBe('')
-
-    useWalkthrough.getState().ask()
-    expect(words(panel.draw())).toContain('Take the walkthrough')
   })
 
   it('is not shown on a returning visit, nor while a talk is on', async () => {

@@ -85,10 +85,10 @@ function SearchDialogBox() {
       }
     } else if (event.key === 'ArrowDown' && event.target === input.current) {
       event.preventDefault()
-      setActive((index) => Math.min(index + 1, Math.max(count - 1, 0)))
+      setActive(Math.min(current + 1, Math.max(count - 1, 0)))
     } else if (event.key === 'ArrowUp' && event.target === input.current) {
       event.preventDefault()
-      setActive((index) => Math.max(index - 1, 0))
+      setActive(Math.max(current - 1, 0))
     } else if (event.key === 'Enter' && event.target === input.current) {
       event.preventDefault()
       const hit = hits[current]

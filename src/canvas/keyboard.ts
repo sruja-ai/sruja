@@ -1,3 +1,4 @@
+import { usePresentFocus } from './presentFocus.ts'
 import { useReactFlow } from '@xyflow/react'
 import type { ReactFlowInstance } from '@xyflow/react'
 import { useEffect } from 'react'
@@ -329,6 +330,14 @@ function onPresentKey(event: KeyboardEvent): void {
       event.preventDefault()
       void stepPresentation('last')
       break
+    case 'a':
+    case 'A': {
+      if (event.altKey || event.repeat) return
+      event.preventDefault()
+      const focus = usePresentFocus.getState()
+      focus.showFull(!focus.full)
+      break
+    }
     case 'f':
     case 'F':
       useUi.getState().setFollowCamera(!useUi.getState().followCamera)

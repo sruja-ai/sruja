@@ -18,6 +18,7 @@ function visibleSubject(flow: ReactFlowInstance, ids: string[]): boolean {
   const covers = feet()
   return ids.some(id => {
     const box = flow.getNodesBounds([id])
+    if (!box.width || !box.height) return false
     const cx = x + (box.x + box.width / 2) * zoom
     const cy = y + (box.y + box.height / 2) * zoom
     return cx >= 0 && cx < canvas.clientWidth && cy >= 0 && cy < canvas.clientHeight &&

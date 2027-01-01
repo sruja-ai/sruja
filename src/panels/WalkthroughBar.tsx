@@ -45,7 +45,6 @@ export function WalkthroughBar() {
   const at = useWalkthrough((state) => state.at)
   const quickReviewId = useWalkthrough(state => state.quickReviewId)
   const sampleRefused = useWalkthrough((state) => state.sampleRefused)
-  const askedFor = useWalkthrough((state) => state.askedFor)
   // What had focus before the keys came into the bar, so a dismissal from the keys can send them back there.
   const backTo = useRef<Element | null>(null)
   const dismiss = (event?: MouseEvent<HTMLButtonElement>) => {
@@ -58,8 +57,8 @@ export function WalkthroughBar() {
 
   if (presenting) return null
   if (!sampleRefused && quickReviewId !== null && openId === quickReviewId) return <QuickReview />
-  // An explicit request or its retry is independent of the automatic hint on a sample.
-  if (at === null && !askedFor && !sampleRefused && (!hasDrawing || !offered || !overSample || landscape)) return null
+  // Allow another attempt to open the sample even when automatic hints are off.
+  if (at === null && !sampleRefused && (!hasDrawing || !offered || !overSample || landscape)) return null
   return (
     // The canvas leaves Escape to what is focused inside (canvas/keyboard.ts).
     <section
