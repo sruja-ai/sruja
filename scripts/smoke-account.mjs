@@ -85,6 +85,31 @@ export async function checkAccountMenu(browser) {
         await waitForFocus(signIn, 'the sheet after signing out')
         await page.keyboard.press('Escape')
         await waitForFocus(opener('Sign in'), 'the button after signing out')
+
+        // Library follows sign-ins and sign-outs even if it opened before any account list loaded.
+        await page.getByRole('button', { name: /^(Sruja — )?Library/ }).first().click()
+        const library = sheet('Library')
+        const signInPrompt = library.getByTestId('my-links-signed-out')
+        await signInPrompt.waitFor()
+        assert.equal(await library.getByTestId('sign-in').count(), 0)
+        const choices = signInPrompt.getByRole('button', { name: 'Sign in', exact: true })
+        await choices.press('Enter')
+        const google = signInPrompt.getByTestId('sign-in')
+        await google.waitFor()
+        // Collapsing the choices must not reset the pending guard of an open popup.
+        await choices.press('Enter')
+        await google.waitFor({ state: 'hidden' })
+        assert.equal(await google.count(), 1)
+        await choices.press('Enter')
+        await google.waitFor()
+        await page.evaluate(() => window.discussionSmoke.signIn('ana'))
+        await library.getByTestId('my-links').waitFor()
+        await page.evaluate(() => window.discussionSmoke.signIn(null))
+        await signInPrompt.waitFor()
+        assert.equal(await library.getByTestId('my-links').count(), 0)
+        assert.equal(await library.getByTestId('sign-in').count(), 0)
+        await page.keyboard.press('Escape')
+        await library.waitFor({ state: 'detached' })
       } finally {
         await page.close()
       }

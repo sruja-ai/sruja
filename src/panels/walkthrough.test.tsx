@@ -26,11 +26,6 @@ import { startWalkthrough } from './walkthroughOffer.ts'
 /** The words in English, as the bar says them on an English screen. */
 const en: Translate = (key, values) => translate('en', key, values)
 
-// Static rendering needs the active step synchronously.
-vi.mock('./lazyPart.ts', async () => {
-  const { WalkthroughStep: step } = await import('./WalkthroughStep.tsx')
-  return { lazyPart: () => step }
-})
 vi.mock('react/jsx-dev-runtime', { spy: true })
 // The bar is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))

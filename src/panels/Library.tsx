@@ -6,8 +6,8 @@ import { copyText } from '../io/systemClipboard.ts'
 import type { MyShare } from '../io/share.ts'
 import { sharingOn } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
-import { bundledExamples, bundledExamplesIfReady } from '../state/examples.ts'
-import type { Sample } from '../state/examples.ts'
+import { useAccount } from '../state/account.ts'
+import { LibrarySignIn } from './LibrarySignIn.tsx'
 import type { DiagramSummary } from '../io/storage.ts'
 import { recentDiagrams, useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
 import { systemsOf } from '../io/systemMap.ts'
@@ -43,7 +43,7 @@ const NeedsAttentionCount = lazy<(props: { onSummary: (summary: string) => void 
 
 // Read directly, so a build with notices off drops the import. A part that cannot be fetched is left out of the Library.
 const WaitingDiscussions = import.meta.env.VITE_DISCUSSION_NOTICES === '1' ? lazy<() => React.ReactNode>(() => import('./WaitingDiscussions.tsx').then((part) => ({ default: part.WaitingDiscussions }), () => ({ default: () => null }))) : null
-// The build switch of the version reviews (onDemandSheets.ts). Fetched with the Library, not at startup.
+// The build switch of the version reviews (onDemandSheets.ts). Only signed-in accounts can have reviews waiting.
 const WaitingReviews = import.meta.env.VITE_VERSION_REVIEW === '1' ? lazyPart(() => import('./WaitingReviews.tsx').then((part) => ({ default: part.WaitingReviews }))) : null
 
 /** The Library sheet. App draws it, as it draws the other sheets. */
@@ -71,12 +71,9 @@ function LibrarySheet() {
   const remoteProviders = providers.filter((provider) => provider.id !== 'local')
   const { create, importFile, openRemote } = useDiagrams.getState()
   const teamLinksOn = sharingOn() && firebaseAuth().available
-  // The examples, once the bundled packs have been read: read already, drawn at once; still being read, drawn by the
-  // effect below the moment they arrive.
-  const [samples, setSamples] = useState<Sample[] | null>(() => bundledExamplesIfReady() ?? null)
-  useEffect(() => {
-    void bundledExamples().then(setSamples)
-  }, [])
+  const { account, checkAgain } = useAccount(teamLinksOn)
+  // Mounting the directory, links or review queue starts Firebase. Follow the existing session first.
+  const signedIn = teamLinksOn && account.state === 'signed-in'
 
   // Only as the Library opens: coming back from one of its other sheets leaves the focus to that sheet.
   useEffect(() => {
@@ -144,8 +141,8 @@ function LibrarySheet() {
 
         <div className="library__columns">
           <div className="library__main">
-            {WaitingDiscussions && <Suspense fallback={null}><WaitingDiscussions /></Suspense>}
-            {teamLinksOn && WaitingReviews && <Suspense fallback={null}><WaitingReviews /></Suspense>}
+            {signedIn && WaitingDiscussions && <Suspense fallback={null}><WaitingDiscussions /></Suspense>}
+            {signedIn && WaitingReviews && <Suspense fallback={null}><WaitingReviews /></Suspense>}
 
             {summary && <p role="status" className="dialog__text">{summary}</p>}
             <div className="library__opens">
@@ -159,7 +156,7 @@ function LibrarySheet() {
           </div>
 
           <div className="library__side">
-            {teamLinksOn && (
+            {signedIn && (
               <section className="library__section">
                 <h3 className="help__heading">Workspace</h3>
                 <Suspense fallback={<p role="status">Loading directory…</p>}>
@@ -171,22 +168,24 @@ function LibrarySheet() {
             {teamLinksOn && (
               <section className="library__section">
                 <h3 className="help__heading" id="library-my-links" tabIndex={-1}>My links</h3>
-                <Suspense fallback={<p role="status">Loading links…</p>}>
-                  <MyLinks
-                    watchingChanges={watchingChanges}
-                    onWatchingChanged={onWatchingChanged}
-                    onOpen={(one: MyShare) => {
-                      // A team link opens by its id, so its link can be copied from a row. An anonymous one
-                      // opens by its key, which only the browser that made it has: its settings stand in.
-                      if (one.mode === 'team') void copyText(linkTo(window.location.href, { id: one.id, key: null }))
-                      else useUi.getState().setLinkSettings({ id: one.id, mode: one.mode, title: one.title || one.id, expiresAt: one.expiresAt })
-                    }}
-                  />
-                </Suspense>
+                {signedIn ? (
+                  <Suspense fallback={<p role="status">Loading links…</p>}>
+                    <MyLinks
+                      watchingChanges={watchingChanges}
+                      onWatchingChanged={onWatchingChanged}
+                      onOpen={(one: MyShare) => {
+                        // A team link opens by its id, so its link can be copied from a row. An anonymous one
+                        // opens by its key, which only the browser that made it has: its settings stand in.
+                        if (one.mode === 'team') void copyText(linkTo(window.location.href, { id: one.id, key: null }))
+                        else useUi.getState().setLinkSettings({ id: one.id, mode: one.mode, title: one.title || one.id, expiresAt: one.expiresAt })
+                      }}
+                    />
+                  </Suspense>
+                ) : <LibrarySignIn account={account} checkAgain={checkAgain} />}
               </section>
             )}
 
-            {samples && samples.length > 0 && <SampleList samples={samples} close={close} />}
+            <SampleList close={close} />
 
             {!teamLinksOn && (
               <section className="library__section">
