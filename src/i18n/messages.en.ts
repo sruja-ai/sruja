@@ -13,7 +13,7 @@ export const enMessages = {
   'startup.noscript.needsJs': 'It runs in your browser and needs JavaScript. Turn JavaScript on for this site, then reload the page.',
 
   'empty.title': 'Start a system diagram',
-  'empty.text': 'Name a block and choose its type now or later. Open Review to see questions about your design.',
+  'empty.text': 'Name your first block. You can choose its type later.',
   'empty.reviewTypeHint': 'What is “{name}”? Choose a type, such as Service or Database, so Review can run the checks for that type.',
   'empty.describeSystem': 'Describe your system',
   'empty.drawingChat': 'Drawing chat',
@@ -23,7 +23,7 @@ export const enMessages = {
   'empty.newSystem': 'New system',
   'empty.showDiagrams': 'Show diagrams',
   'empty.checkDeployment': 'Check a deployment',
-  'empty.checkHint': 'Looks for a Compose or Kubernetes deployment file and traces what a change would touch.',
+  'empty.checkHint': 'Check what a change affects in Compose or Kubernetes.',
   'empty.openExample': 'Open an example',
   'library.guidedExamples': 'Explore animated examples',
   'library.examples': 'Examples',

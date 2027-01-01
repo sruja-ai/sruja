@@ -48,7 +48,7 @@ describe('the sheet that shows a scenario as a sequence', () => {
 
     expect(said).toContain('A request')
     expect(said).toContain('data:image/svg+xml')
-    expect(said).toContain('sequenceDiagram')
+    expect(said).toMatch(/<details class="dialog__details"><summary>Mermaid source<\/summary>[\s\S]*sequenceDiagram[\s\S]*<\/details>/)
   })
 
   it('offers the Mermaid to copy and the picture to keep', () => {

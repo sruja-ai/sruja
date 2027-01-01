@@ -271,7 +271,7 @@ function DescribeForm() {
             {trouble}
           </p>
         )}
-        <button type="button" className="button" disabled={working || text.trim() === ''} onClick={() => void draw()}>
+        <button type="button" className="button button--primary" disabled={working || text.trim() === ''} onClick={() => void draw()}>
           {working ? 'Drawing…' : showsFirst ? press : 'Draw it'}
         </button>
       </div>

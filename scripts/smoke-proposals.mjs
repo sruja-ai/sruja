@@ -51,11 +51,11 @@ try {
         assert.ok(text.includes('do not guess'))
         assert.ok(text.length <= 6000)
       }
-      await page.locator('.lens-switch').getByText('About', { exact: true }).click()
+      await page.locator('.lens-switch').getByText('Diagram', { exact: true }).click()
       await copy('Block: Orders API', 1)
       await page.locator('#tab-flows').click()
       await copy('Scenario:', 2)
-      await page.locator('.lens-switch').getByRole('button', { name: 'Questions', exact: true }).click()
+      await page.locator('.lens-switch').getByRole('button', { name: 'Review', exact: true }).click()
       await copy('Question:', 3)
       await button('More').click()
       await page.getByRole('button', { name: /^Allow browser agent review/ }).click()

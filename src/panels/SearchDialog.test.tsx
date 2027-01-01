@@ -79,9 +79,12 @@ describe('the system search dialog', () => {
       ]),
     )
 
-    // With empty query, the list is empty; we verify the underlying search scoping and live model through render with SearchDialog or systemDiagrams.
+    // An empty search offers tools without listing any blocks.
     const html = renderToStaticMarkup(<SearchDialog />)
     expect(html).toContain('Find a block in this system')
+    expect(html).toContain('Export')
+    expect(html).toContain('Version history')
+    expect(html).not.toContain('Orders legacy')
   })
 })
 

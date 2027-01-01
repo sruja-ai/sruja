@@ -32,8 +32,10 @@
   color: var(--ink-700);
 }
 
-.ovpage__purpose--unknown {
-  color: var(--ink-500);
+.ovpage__name + .ovpage__improve {
+  margin: 0;
+  padding-inline: 0;
+  color: var(--accent-strong);
 }
 
 .ovpage__improve {
@@ -620,9 +622,14 @@
   gap: var(--space-4);
 }
 
-.overview__journey-order {
-  color: var(--ink-500);
-  font-size: var(--text-xs);
+.overview__journey:has(> .overview__choose) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.overview__journey + .overview__journey {
+  border-top: 1px solid var(--line);
 }
 
 .overview__journey-open {
@@ -630,7 +637,8 @@
   flex-direction: column;
   align-items: start;
   gap: var(--space-2);
-  border: 1px solid var(--line-strong);
+  overflow-wrap: anywhere;
+  border: 0;
   border-radius: var(--radius-s);
   background: var(--panel);
   padding: var(--space-10) var(--space-12);
@@ -640,7 +648,6 @@
 }
 
 .overview__journey-open:hover {
-  border-color: var(--accent);
   background: var(--accent-soft);
 }
 

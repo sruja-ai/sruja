@@ -120,6 +120,9 @@ describe('the panel state', () => {
     now().followWindow(true)
     expect([now().paletteOpen, now().panelOpen]).toEqual([false, false])
 
+    now().followWindow(false)
+    expect([now().paletteOpen, now().panelOpen]).toEqual([false, true])
+
     // One shown by hand stays shown, whatever the window is. The other goes on following it.
     now().togglePalette()
     now().followWindow(false)

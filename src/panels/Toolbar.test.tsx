@@ -79,20 +79,22 @@ describe('the top bar', () => {
     expect(bar).toEqual(['Hide diagrams', 'Sruja — Library', 'Undo', 'Redo', 'Review panel', 'Drawing chat', 'More'])
   })
 
-  it('names the two sides of the drawing and the overview, and marks the one on show', () => {
+  it('shows four ordered activities with one active and a separate overview switch', () => {
     const html = renderToStaticMarkup(<Toolbar />)
-    // The switch is two named sides, not an icon to decode: what is on show is pressed.
-    expect(html).toContain('aria-label="The drawing, or the overview"')
-    expect(html).toMatch(/id="topbar-diagram"[^>]*aria-pressed="true"/)
-    expect(html).toMatch(/id="topbar-overview"[^>]*aria-pressed="false"/)
+    const navigation = html.match(/class="lens-switch"[^>]*>(.*?)<\/div>/)?.[1] ?? ''
+    const activities = Array.from(navigation.matchAll(/<button\b[^>]*>([^<]*)/g), match => match[1])
+    expect(activities).toEqual(['Diagram', 'Review', 'Flows', 'Changes'])
+    expect(navigation.match(/aria-pressed="true"/g)).toHaveLength(1)
+    expect(html).toContain('id="topbar-overview"')
+    expect(html).not.toContain('id="topbar-diagram"')
 
     useUi.setState({ overview: true })
     const open = renderToStaticMarkup(<Toolbar />)
     expect(open).not.toContain('Present a scenario')
     expect(open).not.toContain('topbar__crumb')
     expect(open).not.toContain('Review panel')
-    expect(open).toMatch(/id="topbar-diagram"[^>]*aria-pressed="false"/)
-    expect(open).toMatch(/id="topbar-overview"[^>]*aria-pressed="true"/)
+    expect(open).toContain('id="topbar-diagram"')
+    expect(open).not.toContain('class="lens-switch"')
   })
 
   it('opens the Library from the single brand button on desktop, and leaves the diagram title non-interactive', () => {
@@ -305,7 +307,7 @@ describe('the top bar', () => {
 
     // The way stands even at the top — Up is put away there, and the switcher offers the systems —
     // but no crumb is drawn, for the name would be said twice.
-    expect(here).toContain('Open the diagram above')
+    expect(here).not.toContain('Open the diagram above')
     expect(here).not.toContain('topbar__crumb-name')
     expect(html.match(/topbar__diagram-name/g)?.length).toBe(1)
     // The link to here stands under the name, outside any strip.
@@ -369,7 +371,7 @@ describe('the way here in the bar', () => {
     useDiagrams.getState().renameSystem('s1', 'Payments overview')
     const same = renderToStaticMarkup(<Toolbar />)
     expect(strip(same)).not.toContain('system-switcher__trigger')
-    expect(strip(same)).toContain('Open the diagram above')
+    expect(strip(same)).not.toContain('Open the diagram above')
     expect(same.replace(/<[^>]*>/g, '\n').match(/^Payments overview$/gm)).toHaveLength(1)
 
     await useDiagrams.getState().open('payment-api')
@@ -421,7 +423,7 @@ describe('the way here in the bar', () => {
 
   it('stands Up to the left of the way, off at the root and on elsewhere', async () => {
     await seedWay('top')
-    expect(strip(renderToStaticMarkup(<Toolbar />))).toMatch(/aria-label="Open the diagram above"[^>]*disabled/)
+    expect(strip(renderToStaticMarkup(<Toolbar />))).not.toContain('Open the diagram above')
 
     await seedWay('fraud')
     const here = strip(renderToStaticMarkup(<Toolbar />))

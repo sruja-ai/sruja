@@ -50,7 +50,7 @@ import { Toasts } from './panels/Toasts.tsx'
 import { Toolbar } from './panels/Toolbar.tsx'
 import { useDocumentTitle } from './panels/documentTitle.ts'
 import { useDiagrams } from './state/diagrams.ts'
-import { noRoomForPanels, useNoRoomForPanels } from './state/layout.ts'
+import { narrowWindow, noRoomForPanels, useNarrowWindow, useNoRoomForPanels } from './state/layout.ts'
 import { dismissPresentation, presentFromLink } from './state/playback.ts'
 import { useSaving } from './state/saving.ts'
 import { observeOpenDiagram } from './state/reviewStats.ts'
@@ -120,6 +120,7 @@ export function App({ draft }: { draft?: EditorDraft } = {}) {
   // comparison of their values: what is kept of the interface between visits changes only when one of them does.
   const prefs = useUi(useShallow(prefsOf))
   const noRoom = useNoRoomForPanels()
+  const overlayInspector = useNarrowWindow()
   const phone = usePhoneWindow()
   const driveSaving = useUi((state) => state.driveSaving)
 
@@ -188,7 +189,7 @@ export function App({ draft }: { draft?: EditorDraft } = {}) {
       if (followed.slack) setSlackFinish(followed.slack)
       if (followed.teams) setTeamsFinish(followed.teams)
       // Mount only the panels that will stay open. Diagram settings fetch all optional packs on mount.
-      syncInspector(noRoomForPanels(), Boolean(draft?.deploymentResult))
+      syncInspector(narrowWindow(), Boolean(draft?.deploymentResult))
       setReady(true)
     }
     start().catch((error: unknown) => {
@@ -215,11 +216,11 @@ export function App({ draft }: { draft?: EditorDraft } = {}) {
 
   // Leave starter actions unobstructed until a person explicitly asks for a panel.
   // The panel follows the selection only beside the canvas. Over it, clearing a selection must not close the panel in use.
-  const picked = useUi(state => state.selected.nodes.length + state.selected.edges.length > 0) && !noRoom
+  const picked = useUi(state => state.selected.nodes.length + state.selected.edges.length > 0) && !overlayInspector
   const blank = model.nodes.length === 0 && !model.challenge
   useEffect(() => {
-    if (ready) syncInspector(noRoom, Boolean(deploymentResult))
-  }, [blank, noRoom, ready, model.challenge, picked, deploymentResult])
+    if (ready) syncInspector(overlayInspector, Boolean(deploymentResult))
+  }, [blank, noRoom, overlayInspector, ready, model.challenge, picked, deploymentResult])
 
   useTheme(theme)
   useEffect(() => {

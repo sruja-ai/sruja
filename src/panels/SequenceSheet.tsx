@@ -1,5 +1,5 @@
 import { Check, Copy, Download } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { exportSequence, coloursOf } from '../io/exportFile.ts'
 import type { ExportFormat, ExportLook } from '../io/exportFile.ts'
 import { mermaidSequenceOf, sequenceSvgOf } from '../io/sequence.ts'
@@ -55,6 +55,7 @@ function SequenceForm() {
   // The picture starts in the theme the app is in.
   const [look] = useState<ExportLook>(() => (resolvedTheme(useUi.getState().theme, systemPrefersDark()) === 'dark' ? 'dark' : 'light'))
   const [working, setWorking] = useState(false)
+  const source = useRef<HTMLDetailsElement>(null)
   const [copying, setCopying] = useState<'idle' | 'copied' | 'refused'>('idle')
   const close = () => useUi.getState().setSequencing(false)
 
@@ -82,7 +83,9 @@ function SequenceForm() {
   }
 
   const copy = async () => {
-    setCopying((await copyText(mermaid)) ? 'copied' : 'refused')
+    const copied = await copyText(mermaid)
+    if (!copied && source.current) source.current.open = true
+    setCopying(copied ? 'copied' : 'refused')
   }
 
   return (
@@ -96,13 +99,16 @@ function SequenceForm() {
           <figure className="sequence__picture">
             <img src={picture ?? ''} alt={`The scenario "${flow.name}" drawn as lifelines`} />
           </figure>
-          <pre className="export__code" tabIndex={0} aria-label="The Mermaid text of the sequence">
-            {mermaid}
-          </pre>
+          <details className="dialog__details" ref={source}>
+            <summary>Mermaid source</summary>
+            <pre className="export__code" tabIndex={0} aria-label="The Mermaid text of the sequence">
+              {mermaid}
+            </pre>
+          </details>
           <div className="dialog__actions">
-            <button type="button" className="button" onClick={() => void copy()}>
+            <button type="button" className="button button--primary" onClick={() => void copy()}>
               {copying === 'copied' ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-              {copying === 'copied' ? 'Copied' : 'Copy'}
+              {copying === 'copied' ? 'Copied' : 'Copy Mermaid'}
             </button>
             <span className={copying === 'refused' ? 'export__note is-warning' : 'export__note'} role="status">
               {copying === 'copied' && 'The text is on the clipboard. Paste it anywhere that draws Mermaid.'}

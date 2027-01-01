@@ -6,7 +6,6 @@ import { useDiagrams } from '../state/diagrams.ts'
 import type { Theme, UiState } from '../state/ui.ts'
 import { useUi } from '../state/ui.ts'
 import { viewOnlyChrome } from '../state/editingLock.ts'
-import { useWalkthrough } from '../state/walkthrough.ts'
 
 /*
  * What the More sheet offers, worked out from what is on screen. It is plain data, like the menu of a right click on
@@ -14,7 +13,7 @@ import { useWalkthrough } from '../state/walkthrough.ts'
  */
 
 export type MoreAction =
-  | 'challenges'
+  | 'search'
   | 'compare'
   | 'timeline'
   | 'discussion'
@@ -25,7 +24,6 @@ export type MoreAction =
   | 'tidy'
   | 'describe'
   | 'custom-blocks'
-  | 'walkthrough'
   | 'policy'
   | 'file-links'
   | 'download'
@@ -121,6 +119,38 @@ const THEMES: readonly { value: Theme; label: string; hint?: string }[] = [
   { value: 'projector', label: 'Projector', hint: 'Strong contrast, for a bright room.' },
 ]
 
+const advancedTools: readonly MoreItem[] = [
+  { label: 'Compare with what is deployed…', action: 'compare-deployed', hint: 'Check docker-compose, Kubernetes or Terraform against this diagram' },
+  { label: 'System dossier', action: 'dossier', hint: 'Owners, runbooks, docs and open questions, diagram by diagram' },
+  { label: 'Import from Backstage…', action: 'backstage', hint: 'Owners and links from a catalog-info.yaml' },
+  { label: 'Check against a policy', action: 'policy', hint: 'Questions from a policy, and what it does not reach' },
+  { label: 'Custom blocks', action: 'custom-blocks', hint: 'Block types this drawing defines' },
+]
+
+const comparisonTools: readonly MoreItem[] = [
+  { label: 'Compare designs', action: 'compare' },
+  { label: 'Version history', action: 'timeline' },
+]
+
+const describeTool: MoreItem = { label: 'Describe a system', action: 'describe', hint: 'From an outline or Mermaid flowchart' }
+
+const tidyTool: MoreItem = { label: 'Tidy diagram', action: 'tidy' }
+
+const illustrateTool: MoreItem = { label: 'Illustrate', action: 'illustrate', hint: 'Isometric diagrams and animated SVGs' }
+const exportTool: MoreItem = { label: 'Export', action: 'export', hint: 'A picture, or Mermaid text' }
+
+/** Only commands that open a sheet. Searching never runs a change or downloads a file. */
+export function findTools(query: string, overview: boolean): readonly MoreItem[] {
+  const tools = [exportTool, ...comparisonTools, illustrateTool, describeTool, ...(overview ? [] : [tidyTool]), ...advancedTools]
+  const words = query.trim().toLowerCase()
+  if (!words) return tools.slice(0, 3)
+  const terms = words.replace(/^>/, '').trim().split(/\s+/)
+  return tools.filter(tool => {
+    const text = [tool.label, tool.hint].join(' ').toLowerCase()
+    return terms.every(term => text.includes(term))
+  })
+}
+
 export function moreItems(view: MoreView, t: Translate): MoreSection[] {
   // A diagram without layers has no bands to hide.
   const showing: MoreItem[] = []
@@ -134,6 +164,7 @@ export function moreItems(view: MoreView, t: Translate): MoreSection[] {
     : { label: 'Download', action: 'download', shortcut: `${CMD}+S`, hint: 'The diagram as a file' }
 
   const offTheBar: MoreItem[] = [
+    ...(view.phone ? [{ label: 'Find a block or tool', action: 'search' as const }] : []),
     ...(view.phone && view.sharing ? [view.publishOffer
       ? { label: 'Publish', action: 'publish' as const }
       : { label: 'Share', action: 'share' as const }] : []),
@@ -157,19 +188,18 @@ export function moreItems(view: MoreView, t: Translate): MoreSection[] {
         ...(view.hasFileLinks ? [{ label: 'Choose links for a copy…', action: 'file-links' as const }] : []),
         // Where a place to keep files is set up: the sheet asks which folder, and links the diagram to what it made.
         ...(view.hasDriveProvider ? [{ label: 'Save to Google Drive…', action: 'save-drive' as const }] : []),
-        { label: 'Illustrate', action: 'illustrate', hint: 'Isometric diagrams and animated SVGs' },
-        { label: 'Export', action: 'export', hint: 'A picture, or Mermaid text' },
+        illustrateTool,
+        exportTool,
       ],
     },
     {
       key: 'tools',
       title: 'Tools',
       items: [
-        { label: 'Describe a system', action: 'describe', hint: 'From an outline or Mermaid flowchart' },
+        describeTool,
         // Tidying lays out the drawing, which is not on show under the overview.
-        ...(view.overviewOpen ? [] : [{ label: 'Tidy diagram', action: 'tidy' as const, hint: 'Lay it out left to right, along its connections' }]),
-        { label: 'Compare designs', action: 'compare', hint: 'What a change settles, keeps and adds' },
-        { label: 'Version history', action: 'timeline', hint: 'Save, compare and restore versions' },
+        ...(view.overviewOpen ? [] : [tidyTool]),
+        ...comparisonTools,
         ...(view.discussion ? [{ label: 'Team discussion', action: 'discussion' as const, hint: 'What the readers of its team link ask and answer' }] : []),
         ...(view.versionReview ? [{ label: 'Version review', action: 'version-review' as const, hint: 'Which version of its team link is approved, and by whom' }] : []),
       ],
@@ -179,19 +209,12 @@ export function moreItems(view: MoreView, t: Translate): MoreSection[] {
       title: 'Advanced tools',
       fold: true,
       items: [
-        { label: 'Compare with what is deployed…', action: 'compare-deployed', hint: 'Check docker-compose, Kubernetes or Terraform against this diagram' },
-        { label: 'System dossier', action: 'dossier', hint: 'Owners, runbooks, docs and open questions, diagram by diagram' },
-        { label: 'Import from Backstage…', action: 'backstage', hint: 'Owners and links from a catalog-info.yaml' },
-        { label: 'Check against a policy', action: 'policy', hint: 'Questions from a policy, and what it does not reach' },
-        { label: 'Custom blocks', action: 'custom-blocks', hint: 'Block types this drawing defines' },
+        ...advancedTools,
       ],
     },
     {
-      key: 'learn',
-      title: 'Learn',
+      key: 'help',
       items: [
-        { label: 'Challenges', action: 'challenges', hint: 'Fix a small design until every goal is met' },
-        { label: 'Walkthrough', action: 'walkthrough', hint: 'A first review, step by step, in a small sample' },
         { label: 'Help and shortcuts', action: 'help', shortcut: '?' },
       ],
     },
@@ -221,6 +244,7 @@ export function moreItems(view: MoreView, t: Translate): MoreSection[] {
 const SHEETS: Partial<Record<MoreAction, (ui: UiState) => void>> = {
   // Asks which folder, then links what it made to this diagram.
   'save-drive': (ui) => ui.setDriveSaving(true),
+  search: (ui) => ui.setSearchOpen(true),
   illustrate: (ui) => ui.setExporting(true, {}),
   export: (ui) => ui.setExporting(true),
   share: (ui) => ui.setSharing(true),
@@ -248,7 +272,7 @@ export function carryOut(action: MoreAction): void {
     ui.setMorePage('file-links')
     return
   }
-  if (action === 'challenges' || action === 'account') {
+  if (action === 'account') {
     ui.setMorePage(action)
     return
   }
@@ -262,14 +286,6 @@ export function carryOut(action: MoreAction): void {
   }
   if (action === 'help') {
     ui.setMorePage('shortcuts')
-    return
-  }
-  // The walkthrough's offer comes back, even where it was put away: the row is the way to find it again. Asked for by name,
-  // the offer stands over any diagram, not only over a sample (panels/WalkthroughBar.tsx), until it is put away or taken.
-  if (action === 'walkthrough') {
-    ui.setTips(true)
-    useWalkthrough.getState().ask()
-    ui.setMorePage(null)
     return
   }
   if (action.startsWith('theme:')) {

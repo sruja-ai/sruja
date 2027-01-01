@@ -7,7 +7,7 @@ import type { Saved } from './storage.ts'
  * stands, and the last system here with a word of explanation where nothing asked for is kept.
  */
 
-export const lenses = ['about', 'questions', 'changes'] as const
+export const lenses = ['about', 'questions', 'flows', 'changes'] as const
 export type Lens = typeof lenses[number]
 
 export function lensOf(value: unknown): Lens | undefined {
@@ -15,12 +15,12 @@ export function lensOf(value: unknown): Lens | undefined {
 }
 
 export function lensForTab(tab: string): Lens {
-  return tab === 'review' ? 'questions' : tab === 'changes' ? 'changes' : 'about'
+  return tab === 'review' ? 'questions' : tab === 'changes' ? 'changes' : tab === 'flows' || tab === 'journeys' ? 'flows' : 'about'
 }
 
 export function overviewForLens(tab: OverviewTab, lens?: Lens): OverviewTab {
   if (!lens || lensForTab(tab) === lens) return tab
-  return lens === 'questions' ? 'review' : lens === 'changes' ? 'changes' : 'home'
+  return lens === 'questions' ? 'review' : lens === 'changes' ? 'changes' : lens === 'flows' ? 'journeys' : 'home'
 }
 
 export type OverviewTab = 'changes' | 'home' | 'journeys' | 'diagrams' | 'ownership' | 'review'

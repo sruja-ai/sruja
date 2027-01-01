@@ -193,7 +193,7 @@ async function publisherAndReader(browser, url, service, made) {
     assert.equal(landed.question, DIES)
     assert(landed.onMain, 'the focus is not on the card itself')
     assert.deepEqual(landed.marked, [API], 'another card is marked, or none is')
-    assert.equal(await ben.page.locator('.lens-switch').getByRole('button', { name: 'Questions' }).getAttribute('aria-pressed'), 'true')
+    assert.equal(await ben.page.locator('.lens-switch').getByRole('button', { name: 'Review' }).getAttribute('aria-pressed'), 'true')
     assert(landed.panel, 'the review is not on show')
     await ben.page.locator('.react-flow__node.selected').filter({ hasText: API }).waitFor()
     assert.equal(await ben.page.evaluate(() => window.copied.length), 0, 'the reader copied something')

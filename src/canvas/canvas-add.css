@@ -18,7 +18,7 @@
   color: var(--ink-700);
   font-size: var(--text-l);
   font-weight: var(--weight-semibold);
-  box-shadow: var(--shadow-m);
+  box-shadow: var(--shadow-s);
   cursor: pointer;
   transition: opacity var(--dur-fast) var(--ease);
 }

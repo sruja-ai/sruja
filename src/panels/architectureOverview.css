@@ -46,6 +46,16 @@
   margin-top: var(--space-6);
 }
 
+.architecture-links .button:not(.button--primary) {
+  background: transparent;
+  color: var(--accent-strong);
+  border-color: transparent;
+}
+
+.architecture-links .button:not(.button--primary):hover {
+  background: var(--panel);
+}
+
 .architecture-links .button {
   min-width: 0;
   max-width: 100%;
@@ -68,8 +78,8 @@
   align-content: start;
   gap: var(--space-4);
   border-radius: var(--radius-s);
-  border: 1px solid var(--line);
-  background: var(--panel);
+  border: 0;
+  background: transparent;
   padding: var(--space-12);
   font-size: var(--text-m);
   font-weight: var(--weight-semibold);
@@ -78,7 +88,7 @@
 
 .architecture-tools > button:hover {
   background: var(--accent-soft);
-  border-color: var(--accent);
+  color: var(--ink-900);
 }
 
 .architecture-tools > button span {

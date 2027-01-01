@@ -80,7 +80,7 @@ beforeEach(() => {
   useDiagram.setState(createInitialState(), true)
   useDiagrams.setState(createDiagramsState(), true)
   useDiagramStorage(keptStorage())
-  useWalkthrough.setState({ quickReviewId: null, at: null, sampleId: null, sampleRefused: false, askedFor: false, openedSample: null })
+  useWalkthrough.setState({ quickReviewId: null, at: null, sampleId: null, sampleRefused: false, openedSample: null })
   useUi.setState({ tips: false, presenting: null, panelOpen: true, tab: 'review', quickAdd: null, describing: false, importing: false })
   vi.stubGlobal('HTMLElement', class {})
   vi.stubGlobal('requestAnimationFrame', (run: (time: number) => void) => {

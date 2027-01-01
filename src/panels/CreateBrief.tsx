@@ -10,7 +10,7 @@ export function CreateBrief({ flows, current }: { flows: Flow[]; current?: Flow 
   const [creating, setCreating] = useState(false)
   const recording = useUi((state) => state.recording)
   if (recording) return null
-  if (!creating) return <button type="button" className="button" onClick={() => setCreating(true)}>Create product brief</button>
+  if (!creating) return <button type="button" className="link-button" onClick={() => setCreating(true)}>Create product brief</button>
   return (
     <section className="flows__editor" aria-label="Create product brief">
       <label className="field">Start from

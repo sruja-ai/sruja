@@ -30,6 +30,14 @@
   color: var(--ink-700);
 }
 
+.timeline__layout:has(> div:last-child:empty) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.timeline__layout > div:last-child:empty {
+  display: none;
+}
+
 .timeline__layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

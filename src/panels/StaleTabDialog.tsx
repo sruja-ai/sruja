@@ -29,7 +29,7 @@ export function StaleTabDialog() {
     <Dialog title="This diagram changed in another tab" onClose={close}>
       <p className="dialog__text">{staleTabWords(staleTab.name, staleTab.deleted)}</p>
       <div className="dialog__actions">
-        <button type="button" className="button" data-first onClick={download}>
+        <button type="button" className="button button--primary" data-first onClick={download}>
           Download it
         </button>
         <button type="button" className="button button--danger" onClick={() => window.location.reload()}>

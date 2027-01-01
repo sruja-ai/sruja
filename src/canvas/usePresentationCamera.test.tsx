@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
+import { usePresentFocus } from './presentFocus.ts'
 import { usePresentationCamera } from './usePresentationCamera.ts'
 
 // Run the camera's subscriptions on a single server render and keep their unmount callbacks (as fitCamera.test.tsx does).
@@ -31,6 +32,7 @@ function unmount() {
 afterEach(() => {
   unmount()
   vi.unstubAllGlobals()
+  usePresentFocus.getState().showFull(false)
   useUi.setState(useUi.getInitialState(), true)
   useDiagram.setState(useDiagram.getInitialState(), true)
 })
@@ -39,8 +41,8 @@ afterEach(() => {
  * A talk on the first step of a two-step service-to-database flow, on a canvas 1024 by 900 with the talk's bar at its
  * foot. The observers the camera asks for are kept, so the test can tell them the canvas changed size.
  */
-function scene({ presenting = true, follow = true } = {}) {
-  const size = { w: 1024, h: 900 }
+function scene({ presenting = true, follow = true, full = false, width = 1024, offset = 0 } = {}) {
+  const size = { w: width, h: 900 }
   const element = { get clientWidth() { return size.w }, get clientHeight() { return size.h } }
   // The canvas around the flow, sized as the flow is.
   const canvas = {
@@ -61,7 +63,9 @@ function scene({ presenting = true, follow = true } = {}) {
   })
   const setViewport = vi.fn()
   const flow = {
+    getNodes: () => [{ id: 'svc' }, { id: 'db' }],
     getNodesBounds: () => BLOCK,
+    getViewport: () => ({ x: offset, y: 0, zoom: 1 }),
     setViewport,
   } as unknown as ReactFlowInstance
   useDiagram.setState({
@@ -76,6 +80,7 @@ function scene({ presenting = true, follow = true } = {}) {
     },
   })
   useUi.setState({ presenting: presenting ? { flowId: 'f1', index: 0, away: null } : null, followCamera: follow })
+  if (full) usePresentFocus.getState().showFull(true)
   function Camera() {
     usePresentationCamera(flow)
     return null
@@ -120,6 +125,15 @@ describe('the camera of a talk on a canvas that changes size', () => {
     expect(setViewport).toHaveBeenCalledTimes(1)
   })
 
+  it('recovers an offscreen step on a phone with following off', () => {
+    const { setViewport } = scene({ follow: false, width: 390, offset: -3000 })
+    expect(setViewport).toHaveBeenCalledTimes(1)
+    const { x, zoom } = setViewport.mock.calls[0]![0]
+    const center = x + (BLOCK.x + BLOCK.width / 2) * zoom
+    expect(center).toBeGreaterThan(0)
+    expect(center).toBeLessThan(390)
+  })
+
   it('leaves the camera to a presenter who turned following off', () => {
     const { setViewport, observers, resize } = scene({ follow: false })
     expect(observers).toHaveLength(0)
@@ -130,5 +144,17 @@ describe('the camera of a talk on a canvas that changes size', () => {
   it('asks nothing of the canvas size while no talk is on', () => {
     const { observers } = scene({ presenting: false })
     expect(observers).toHaveLength(0)
+  })
+
+  it('fits the whole architecture when the presenter asks for it, though the step lights one block', () => {
+    const { setViewport } = scene({ full: true })
+    // The whole diagram is fitted at the talk's own ceiling of 1, not at the close-in zoom a step asks for.
+    expect(setViewport.mock.calls[0]?.[0]?.zoom).toBe(1)
+  })
+
+  it('takes the whole architecture back when the talk ends, so the next one opens on its steps alone', () => {
+    usePresentFocus.getState().showFull(true)
+    scene({ presenting: false })
+    expect(usePresentFocus.getState().full).toBe(false)
   })
 })

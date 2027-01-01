@@ -1,3 +1,4 @@
+import { Database, Server, Plus } from 'lucide-react'
 import { useReactFlow } from '@xyflow/react'
 import { isUntouchedSystem } from '../io/untouchedSystem.ts'
 import { startersOf } from '../packs/resolve.ts'
@@ -49,15 +50,15 @@ export function EmptyCanvas() {
   }
 
   // The deployment check opens here, in the same tab, and the way back is the browser's: what is drawn is kept in the browser.
-  const checkDeployment = <a className="button" href="?check=1">{t('empty.checkDeployment')}</a>
+  const checkDeployment = <a className="button" href="?check=1" title={t('empty.checkHint')} aria-describedby={chatVisible ? undefined : 'deployment-hint'}>{t('empty.checkDeployment')}</a>
 
   return (
     <div className="canvas-empty">
       <div className="canvas-empty__content">
         <div className="canvas-empty__art" aria-hidden="true">
-          <span className="canvas-empty__block" />
+          <span className="canvas-empty__block"><Server size={18} /></span>
           <span className="canvas-empty__link" />
-          <span className="canvas-empty__block canvas-empty__block--far" />
+          <span className="canvas-empty__block canvas-empty__block--far"><Database size={18} /></span>
         </div>
         <h2 className="canvas-empty__title">{t('empty.title')}</h2>
         {chatVisible ? <div className="canvas-empty__actions">
@@ -67,7 +68,7 @@ export function EmptyCanvas() {
         <p className="canvas-empty__text">{t('empty.text')}</p>
         <div className="canvas-empty__actions">
           <button type="button" id="empty-add-block" className="button button--primary" onClick={addBlock} aria-haspopup="dialog">
-            {t('empty.addBlock')}
+            <Plus size={16} aria-hidden="true" /> {t('empty.addBlock')}
           </button>
           <button type="button" id="empty-import" className="button" onClick={() => { declineWalkthrough(); useUi.getState().setImporting(true) }} aria-haspopup="dialog">
             {t('empty.importExisting')}
@@ -77,7 +78,7 @@ export function EmptyCanvas() {
             {t('empty.openExample')}
           </button>
         </div>
-        <p className="canvas-empty__hint">{t('empty.checkHint')}</p>
+        <p className="visually-hidden canvas-empty__hint" id="deployment-hint">{t('empty.checkHint')}</p>
         <details className="canvas-empty__more">
           <summary>{t('empty.moreWays')}</summary>
           <div className="canvas-empty__options">

@@ -73,7 +73,7 @@ function Ask({ request }: { request: DeleteRequest }) {
         </>
       )}
       <div className="dialog__actions">
-        <button type="button" className="button" data-first onClick={close}>
+        <button type="button" className="button button--quiet" data-first onClick={close}>
           Cancel
         </button>
         <button

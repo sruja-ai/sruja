@@ -175,16 +175,24 @@
   white-space: normal;
 }
 
-@media (width < 600px) and (height < 500px) {
+@media (width < 600px) {
+  /* Keep both counts above the controls when the system has questions elsewhere. */
   .statusbar--labelled .statusbar__totals {
     flex-basis: 100%;
   }
-}
 
-@media (width < 600px) {
+  .statusbar--labelled .statusbar__size,
+  .statusbar--labelled .statusbar__totals:not(:has(.statusbar__system)) {
+    display: none;
+  }
+
   .statusbar--labelled {
     padding-inline: var(--space-6);
     column-gap: var(--space-6);
+  }
+
+  .statusbar--labelled .button {
+    padding-inline: var(--space-6);
   }
 
   .statusbar--labelled .statusbar__side--right {
@@ -558,19 +566,24 @@
   height: var(--control-l);
   padding: 0 var(--space-14);
   border-radius: var(--radius-s);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line);
   background: var(--panel);
   font-size: var(--text-l);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-medium);
   color: var(--ink-900);
-  box-shadow: var(--shadow-s);
   transition:
     background-color var(--dur-fast) var(--ease),
     border-color var(--dur-fast) var(--ease);
 }
 
 .button:hover {
+  border-color: var(--line-strong);
   background: var(--panel-quiet);
+}
+
+.button--primary,
+.button--danger {
+  font-weight: var(--weight-semibold);
 }
 
 .button--primary {
@@ -591,7 +604,14 @@
   color: var(--high);
 }
 
-.button--danger:hover {
+.button:disabled {
+  background: var(--panel-quiet);
+  color: var(--ink-500);
+  border-color: var(--line);
+  cursor: not-allowed;
+}
+
+.button--danger:hover:not(:disabled) {
   border-color: var(--high);
   background: color-mix(in srgb, var(--high) 20%, var(--panel));
 }
@@ -712,9 +732,8 @@
   border-color: var(--accent);
 }
 
-/* A destination, not a lens: drawn like About and Changes beside it, so the Questions count is the one active cue (#971). */
-.lens-switch .all-systems-link {
-  white-space: nowrap;
+.lens-switch button[aria-pressed='true'] {
+  font-weight: var(--weight-semibold);
 }
 
 @media not (width < 980px) {
@@ -762,5 +781,11 @@
   .lens-switch button {
     padding-inline: var(--space-2);
     font-size: var(--text-s);
+  }
+}
+
+@media not (width < 1180px) {
+  .lens-switch button {
+    padding-inline: var(--space-6);
   }
 }

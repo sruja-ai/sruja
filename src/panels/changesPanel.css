@@ -36,8 +36,8 @@
   min-height: var(--space-44);
   text-align: start;
   color: var(--accent-strong);
-  background: var(--panel);
-  border: 1px solid var(--line);
+  background: transparent;
+  border: 0;
   font-size: var(--text-m);
   font-weight: var(--weight-semibold);
   border-radius: var(--radius-s);
@@ -46,7 +46,7 @@
 
 .changes-group > button:hover {
   background: var(--accent-soft);
-  border-color: var(--accent);
+  color: var(--ink-900);
 }
 
 .changes-group > button > span {

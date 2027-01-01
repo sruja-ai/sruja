@@ -125,18 +125,23 @@ function PolicyForm() {
       <div className="policy">
         <AppliedControl edit={edit} bundled={bundled} />
         <p className="dialog__text">
-          Policies use advisory design checks to offer advice about this drawing and do not block CI (only pack
-          invariants do). Created or imported policies stay in this session until you add them to this diagram’s review
-          to save them with the file; results and set-aside notes here stay in this session, also when you add a policy
-          to the review. Set-aside notes apply only to policy checks. Policy checks on the owner property are separate
-          from Owner in About.
+          Created or imported policies stay in this session until you add them to this diagram’s review.
+          Results and set-aside notes stay in this session only.
         </p>
-        <button type="button" className="button policy__view-results" disabled={checked.length === 0}
-          onClick={() => focusPolicyElement(document.getElementById(resultsId))}>
-          View policy results
-        </button>
-
-        <button type="button" className="button policy__view-results" id="policy-new" onClick={() => edit()}>New policy</button>
+        <details className="dialog__details">
+          <summary>How policy checks work</summary>
+          <p className="dialog__text">
+            Policy checks offer advice and do not block CI (only pack invariants do).
+            Set-aside notes apply only to policy checks. The owner property is separate from Owner in About.
+          </p>
+        </details>
+        <div className="policy__actions">
+          <button type="button" className="button policy__view-results" disabled={checked.length === 0}
+            onClick={() => focusPolicyElement(document.getElementById(resultsId))}>
+            View policy results
+          </button>
+          <button type="button" className="button" id="policy-new" onClick={() => edit()}>New policy</button>
+        </div>
         <div className="policy__fetch">
           <select id="policy-source" className="text-input" aria-label="Policy to copy" value={copy} onChange={(event) => setCopy(event.target.value)}>
             <option value="">Choose a policy to copy</option>

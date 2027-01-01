@@ -65,7 +65,12 @@ export async function checkEmptyCanvas(browser, url) {
       }
 
       if (width === 1440) {
-        // The diagrams sidebar is docked here; the drawing's own review is asked for and put away again.
+        const diagrams = page.locator('#diagrams-toggle')
+        assert.equal(await diagrams.getAttribute('aria-expanded'), 'false')
+        await diagrams.click()
+        await page.locator('#map-filter').waitFor()
+        await diagrams.click()
+        await page.locator('#map-filter').waitFor({ state: 'hidden' })
         await page.locator('#inspector-panel').waitFor({ state: 'hidden' })
         await button('Review panel').press('Enter')
         await page.locator('#inspector-panel').waitFor()
@@ -227,7 +232,8 @@ export async function checkEmptyCanvas(browser, url) {
       await page.close()
     }
   }
-  await checkRequestedTour(browser, url)
+  await checkRequestedExample(browser, url, 'walkthrough')
+  await checkRequestedExample(browser, url, 'challenge')
   await checkSketch(browser, url)
   await checkFirstExample(browser, url)
   await checkChosenPackKept(browser, url)
@@ -477,20 +483,26 @@ async function checkFirstExample(browser, url) {
 }
 
 
-/** Opening the walkthrough explicitly should reach the first step even on an overview-sized phone. */
-async function checkRequestedTour(browser, url) {
+/** Explicit learning activities should open directly, even on an overview-sized phone. */
+async function checkRequestedExample(browser, url, activity) {
   const page = await browser.newPage({ viewport: { width: 375, height: 812 }, hasTouch: true })
   page.setDefaultTimeout(5000)
   try {
     await page.goto(url)
     await page.getByRole('button', { name: /^Library/ }).tap()
     const library = page.getByRole('dialog', { name: 'Library' })
-    const summary = library.locator('.library__examples summary')
+    const summary = library.locator('.library__examples > summary')
     await summary.waitFor()
     assert.equal(await library.getByRole('button', { name: 'Take the walkthrough' }).count(), 0)
     await summary.tap()
-    await library.getByRole('button', { name: 'Take the walkthrough' }).tap()
-    await page.locator('.walkthrough__step').waitFor()
+    if (activity === 'challenge') {
+      await library.getByText('Challenges', { exact: true }).tap()
+      await library.locator('.library__examples details button').first().tap()
+      await page.locator('.challenge__goals').waitFor()
+    } else {
+      await library.getByRole('button', { name: 'Take the walkthrough' }).tap()
+      await page.locator('.walkthrough__step').waitFor()
+    }
     await page.locator('.react-flow__node').first().waitFor()
     assert.equal(await page.locator('.ovpage').count(), 0)
   } finally {

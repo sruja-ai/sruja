@@ -14,7 +14,7 @@ import { wayTo } from '../io/systems.ts'
 import { sharingOn } from '../io/share.ts'
 import { usePublishOffer } from '../state/publishOffer.ts'
 import { useNarrowWindow, useNoRoomForPanels, usePhoneWindow } from '../state/layout.ts'
-import { LensSwitch } from './LensSwitch.tsx'
+import { AllSystemsLink, LensSwitch } from './LensSwitch.tsx'
 import { resumeDiagram, visitOverview } from '../state/overviewNavigation.ts'
 import { useUi } from '../state/ui.ts'
 import { editingLocked, useEditingLocked, useViewOnlyChrome } from '../state/editingLock.ts'
@@ -108,23 +108,26 @@ export function Toolbar() {
             {publishOffer ? <Upload size={16} /> : <Share2 size={16} />}
           </IconButton>
         )}
-        {/* The switch between the drawing and the overview, named on both sides where there is room
-            to name them — the overview is not a side a reader should have to discover by an icon
-            alone. On a phone the bar keeps its width, so the switch is one button, named in words,
-            and it says where it goes: to the overview, or back to the drawing. */}
+        {/* System destinations stay separate from the four activities on the drawing. */}
         {phone ? (
           <button type="button" id="topbar-overview" className="topbar__overview" aria-label={overviewOpen ? 'Back to the diagram' : 'System overview'} aria-pressed={overviewOpen} onClick={() => (overviewOpen ? resumeDiagram() : visitOverview())}>
             {overviewOpen ? <ArrowLeft size={16} aria-hidden="true" /> : <Telescope size={16} aria-hidden="true" />}
             <span>{overviewOpen ? 'Diagram' : 'Overview'}</span>
           </button>
         ) : (
-          <div className="topbar__switch" role="group" aria-label="The drawing, or the overview">
-            <button type="button" id="topbar-diagram" className="topbar__switch-side" aria-pressed={!overviewOpen} onClick={resumeDiagram}>
-              Diagram
-            </button>
-            <button type="button" id="topbar-overview" className="topbar__switch-side" aria-pressed={overviewOpen} onClick={() => visitOverview()}>
-              Overview
-            </button>
+          <div className="topbar__switch" role="group" aria-label="System navigation">
+            {overviewOpen ? (
+              <button type="button" id="topbar-diagram" className="topbar__switch-side" onClick={resumeDiagram}>
+                Diagram
+              </button>
+            ) : (
+              <>
+                <AllSystemsLink />
+                <button type="button" id="topbar-overview" className="topbar__switch-side" onClick={() => visitOverview()}>
+                  Overview
+                </button>
+              </>
+            )}
           </div>
         )}
         {/* The review panel has a button of its own, as the blocks panel has on the canvas. In a window too narrow for
@@ -245,14 +248,14 @@ function Crumbs({ focusAfterRemoval }: { focusAfterRemoval: RefObject<HTMLButton
   return (
     <nav className="topbar__trail" aria-label="The way here">
       {/* Up, at the left of the way: the diagram the tree names above this one, nothing at the top. */}
-      <span className="topbar__stop">
-        <IconButton label="Open the diagram above" shortcut="Alt+↑" disabled={way.length === 0} onClick={() => void useDiagrams.getState().up()}>
-          <ArrowUp size={16} />
-        </IconButton>
-        <span className="topbar__crumb-arrow" aria-hidden="true">
-          ›
+      {way.length > 0 && (
+        <span className="topbar__stop">
+          <IconButton label="Open the diagram above" shortcut="Alt+↑" onClick={() => void useDiagrams.getState().up()}>
+            <ArrowUp size={16} />
+          </IconButton>
+          <span className="topbar__crumb-arrow" aria-hidden="true">›</span>
         </span>
-      </span>
+      )}
       {switcher && (
         <span className="topbar__stop">
           {/* Renaming the system to this diagram's name takes the switcher away, so the Library button gets the focus. */}

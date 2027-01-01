@@ -3,13 +3,12 @@ import type { Watching } from '../io/share.ts'
 import { createDiagramsState, useDiagrams } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
-import { useWalkthrough } from '../state/walkthrough.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { installCatalog, resetCatalogs, translatorFor } from '../i18n/catalog.ts'
 import { useLocale } from '../i18n/localeStore.ts'
 import { enMessages } from '../i18n/messages.en.ts'
 import { esMessages } from '../i18n/messages.es.ts'
-import { carryOut, moreItems as moreItemsWith, unseenCount } from './more.ts'
+import { carryOut, findTools, moreItems as moreItemsWith, unseenCount } from './more.ts'
 import type { MoreAction, MoreView } from './more.ts'
 
 const en = translatorFor('en')
@@ -20,6 +19,18 @@ const everything: MoreView = { hasLayers: true, layersShown: true, paletteOpen: 
 const items = (view: MoreView) => moreItems(view).flatMap((section) => section.items)
 
 describe('what the More sheet offers', () => {
+  it('searches tools by name or hint and respects the overview', () => {
+    expect(findTools('kubernetes', false).map(tool => tool.action)).toEqual(['compare-deployed'])
+    expect(findTools('> policy', false).map(tool => tool.action)).toEqual(['policy'])
+    expect(findTools('svg', false).map(tool => tool.action)).toEqual(['illustrate'])
+    expect(findTools('tidy', true)).toEqual([])
+    const all = findTools('>', false)
+    expect(all.map(tool => tool.action)).toContain('tidy')
+    expect(all.map(tool => tool.action)).not.toContain('download')
+    expect(findTools('', false)).toHaveLength(3)
+    expect(items({ ...everything, phone: true })).toContainEqual({ label: 'Find a block or tool', action: 'search' })
+  })
+
   it('holds everything that was taken off the top bar', () => {
     expect(labels(moreItems(everything))).toEqual([
       'Download',
@@ -35,8 +46,6 @@ describe('what the More sheet offers', () => {
       'Import from Backstage…',
       'Check against a policy',
       'Custom blocks',
-      'Challenges',
-      'Walkthrough',
       'Help and shortcuts',
       'Match the computer',
       'Light',
@@ -54,11 +63,11 @@ describe('what the More sheet offers', () => {
   it('folds advanced tools and themes independently', () => {
     const sections = moreItems(everything)
 
-    expect(sections.map((section) => section.title)).toEqual(['File', 'Tools', 'Advanced tools', 'Learn', 'Theme', 'Language', undefined])
+    expect(sections.map((section) => section.title)).toEqual(['File', 'Tools', 'Advanced tools', undefined, 'Theme', 'Language', undefined])
     expect(labels([sections[0]!])).toEqual(['Download', 'Save to Google Drive…', 'Illustrate', 'Export'])
     expect(labels([sections[1]!])).toEqual(['Describe a system', 'Tidy diagram', 'Compare designs', 'Version history'])
     expect(labels([sections[2]!])).toEqual(['Compare with what is deployed…', 'System dossier', 'Import from Backstage…', 'Check against a policy', 'Custom blocks'])
-    expect(labels([sections[3]!])).toEqual(['Challenges', 'Walkthrough', 'Help and shortcuts'])
+    expect(labels([sections[3]!])).toEqual(['Help and shortcuts'])
     expect(labels([sections[5]!])).toEqual(['English', 'Español'])
     expect(sections.filter((section) => section.fold).map((section) => section.key)).toEqual(['advanced', 'theme', 'language'])
     expect(sections[6]!.title).toBeUndefined()
@@ -76,7 +85,7 @@ describe('what the More sheet offers', () => {
   it('leaves nothing out: every action of the sheet is still on it', () => {
     const actions = moreItems(everything).flatMap((section) => section.items.map((item) => item.action))
 
-    for (const action of ['describe', 'download', 'save-drive', 'export', 'tidy', 'help', 'compare', 'custom-blocks', 'policy', 'challenges', 'theme:light', 'toggle-mini-map'] as const) {
+    for (const action of ['describe', 'download', 'save-drive', 'export', 'tidy', 'help', 'compare', 'custom-blocks', 'policy', 'theme:light', 'toggle-mini-map'] as const) {
       expect(actions).toContain(action)
     }
   })
@@ -98,7 +107,7 @@ describe('what the More sheet offers', () => {
     const own = ['Tidy diagram', 'Hide the layer bands', 'Hide diagrams', 'Hide the review panel', 'Hide the mini-map']
     const overview = labels(moreItems({ ...everything, overviewOpen: true }))
     for (const label of own) expect(overview).not.toContain(label)
-    // Everything else stands: the file, the other tools, the learning and the themes.
+    // Everything else stands: the file, the other tools, shortcuts and the themes.
     expect(overview).toEqual(labels(moreItems(everything)).filter((label) => !own.includes(label)))
     // The untitled section of show-and-hide rows goes with them, and is not left empty.
     expect(moreItems({ ...everything, overviewOpen: true }).some((section) => section.key === 'showing')).toBe(false)
@@ -140,14 +149,13 @@ describe('what the More sheet offers', () => {
     expect(items({ ...everything, locale: 'es' }).filter((item) => item.chosen).map((item) => item.label)).toEqual(['Match the computer', 'Español'])
   })
 
-  it('says a challenge is finished by its goals, and not by a review gone silent', () => {
-    expect(items(everything).find((item) => item.action === 'challenges')?.hint).toBe('Fix a small design until every goal is met')
-
-    // The page of the challenges promises the same: a challenge clears when its goals are met, though the review may
-    // still have questions the challenge never took on. The sheet is drawn in a page, so its words are read from the source.
-    const [menu] = Object.values(import.meta.glob<string>('./MoreMenu.tsx', { eager: true, query: '?raw', import: 'default' }))
-    expect(menu).toContain('Fix a small system until every goal is met, then read why it matters.')
-    expect(menu).not.toContain('nothing left to ask')
+  it('keeps learning activities out of the editor menu', () => {
+    for (const overviewOpen of [true, false]) {
+      const sections = moreItems({ ...everything, overviewOpen })
+      expect(sections.some(section => section.title === 'Learn')).toBe(false)
+      expect(labels(sections)).not.toContain('Challenges')
+      expect(labels(sections)).not.toContain('Walkthrough')
+    }
   })
 
   it('offers the looking-or-drawing switch on a phone, where the bar has no room to name it', () => {
@@ -264,27 +272,10 @@ describe('doing what a row of the More sheet says', () => {
     expect(useUi.getState().morePage).toBe(null)
   })
 
-  it('opens the challenges', () => {
-    carryOut(row('challenges').action)
-
-    expect(useUi.getState().morePage).toBe('challenges')
-  })
-
   it('opens the shortcuts, as the ? key does', () => {
     carryOut(row('help').action)
 
     expect(useUi.getState().morePage).toBe('shortcuts')
-  })
-
-  it('brings the walkthrough back, and closes the sheet so the offer and the diagram are in view', () => {
-    useUi.setState({ tips: false, morePage: 'main' })
-    useWalkthrough.getState().end()
-
-    carryOut(row('walkthrough').action)
-
-    expect(useUi.getState()).toMatchObject({ tips: true, morePage: null })
-    // Asked for by name, so the bar offers over any diagram, not only over the sample.
-    expect(useWalkthrough.getState().askedFor).toBe(true)
   })
 
   it('downloads the open diagram as a file, and closes the sheet', () => {

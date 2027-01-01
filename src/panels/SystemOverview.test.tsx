@@ -90,7 +90,7 @@ describe('the system overview page', () => {
     openOn('pay-components')
     const shown = renderToStaticMarkup(<SystemOverview />)
     expect(shown).toContain('Payments platform')
-    expect(shown).toContain('What this system is for is not written down yet.')
+    expect(shown).not.toContain('ovpage__purpose')
     expect(shown).toContain('Resume diagram')
     expect(shown).toContain('Payment service, inside')
     expect(shown).toContain('Write what it is for')

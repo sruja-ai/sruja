@@ -436,7 +436,7 @@ export async function checkConfirmationJump(browser, url) {
       }, JSON.stringify(saved))
       await page.goto(url)
       const activate = button => phone ? button.tap() : button.press('Enter')
-      await activate(page.locator('.lens-switch').getByRole('button', { name: 'Questions', exact: true }))
+      await activate(page.locator('.lens-switch').getByRole('button', { name: 'Review', exact: true }))
       const confirm = page.locator('.review__confirm-jump')
       const proven = page.locator('.review__blocker-jump')
       await confirm.waitFor()

@@ -26,8 +26,7 @@ export type PanelsSlice = {
   /** What was open before both side panels were hidden, so the same ones come back. */
   panelsBeforeHide: { paletteOpen: boolean; panelOpen: boolean } | null
   /**
-   * Whether the person has shown or hidden each panel by hand. Until they have, a panel follows the window: shown
-   * where there is room for both beside the canvas, and put away where there is not.
+   * Whether the person has shown or hidden each panel by hand. Diagrams starts closed and the inspector follows the window.
    */
   panelsChosen: { palette: boolean; panel: boolean }
   /** The blocks panel shows only its icons. */
@@ -55,7 +54,7 @@ export type PanelsSlice = {
   /** Shows the review panel on its questions. Where that meant showing the panel, it is then the person's own choice. */
   showReview: () => void
   hideReview: () => void
-  /** Puts away each panel the person has said nothing about when the window is too narrow for it (`narrow`), and shows them again when it is not. */
+  /** Restore automatic panel defaults on resize while preserving explicit choices. */
   followWindow: (narrow: boolean) => void
   /** Hides both side panels for a clean canvas. Pressed again, it brings back the ones that were open. */
   toggleAllPanels: () => void
@@ -74,7 +73,7 @@ export const createPanelsSlice: StateCreator<UiState, [], [], PanelsSlice> = (se
   drawingChat: 'closed',
   askAi: 'closed',
   showChat: (chat) => set(state => ({ ...minimizedChats(state), [chat]: 'visible', panelOpen: false })),
-  paletteOpen: true,
+  paletteOpen: false,
   panelOpen: true,
   panelsBeforeHide: null,
   panelsChosen: { palette: false, panel: false },
@@ -108,7 +107,7 @@ export const createPanelsSlice: StateCreator<UiState, [], [], PanelsSlice> = (se
     }),
   followWindow: (narrow) =>
     set((state) => ({
-      paletteOpen: state.panelsChosen.palette ? state.paletteOpen : !narrow,
+      paletteOpen: state.panelsChosen.palette ? state.paletteOpen : false,
       panelOpen: state.drawingChat === 'visible' || state.askAi === 'visible'
         ? false
         : state.panelsChosen.panel ? state.panelOpen : !narrow,

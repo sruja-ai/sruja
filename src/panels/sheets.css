@@ -303,6 +303,7 @@
 /* The scenario drawn as a sequence (spec 12): the picture of lifelines over the Mermaid of it. */
 .sequence {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-12);
 }
 

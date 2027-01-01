@@ -1,3 +1,4 @@
+import { usePresentFocus } from './presentFocus.ts'
 import { compareWith } from './comparisonMarks.ts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readClipboard, clipboardToPaste } from '../io/systemClipboard.ts'
@@ -501,7 +502,7 @@ describe('the keys, pressed into the app itself', () => {
       },
     }
     useDiagramStorage(storage)
-    useUi.setState({ ...pageStart, selected: { nodes: [], edges: [] } }, true)
+    useUi.setState({ ...pageStart, paletteOpen: true, selected: { nodes: [], edges: [] } }, true)
     useDiagram.setState({ ...diagramStart, model: theModel(), history: emptyHistory(), gesture: null, putOnScreen: true }, true)
     seedTheTree()
     useDiagrams.setState(
@@ -1587,6 +1588,16 @@ describe('the keys, pressed into the app itself', () => {
       expect(at()).toBe(0)
       press('End')
       expect(at()).toBe(2)
+    })
+
+    it('A toggles the whole architecture without changing the current step', () => {
+      onStage(1)
+      usePresentFocus.getState().showFull(false)
+      press('a')
+      expect(usePresentFocus.getState().full).toBe(true)
+      press('A')
+      expect(usePresentFocus.getState().full).toBe(false)
+      expect(at()).toBe(1)
     })
 
     it('f turns the following camera off and on again', () => {

@@ -88,11 +88,13 @@ export function StatusBar() {
       <span className="statusbar__side">
         <span className="statusbar__counts">
           <span className="statusbar__totals">
-            {count(tally.blocks, 'block')}
-            {tally.notes > 0 && ` · ${count(tally.notes, 'note')}`} · {count(model.edges.length, 'connection')}
+            <span className="statusbar__size">
+              {count(tally.blocks, 'block')}
+              {tally.notes > 0 && ` · ${count(tally.notes, 'note')}`} · {count(model.edges.length, 'connection')}
+            </span>
             {labelled && labelledSystemWords && (
               <span className="statusbar__system" title={`${questionWords(system.counts)} in the whole system (${said} in this diagram).`}>
-                {' · '}
+                <span className="statusbar__size">{' · '}</span>
                 {labelledSystemWords}
               </span>
             )}

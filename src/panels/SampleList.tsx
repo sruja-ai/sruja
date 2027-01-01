@@ -1,6 +1,8 @@
 import { Suspense, useState } from 'react'
 import { markOverviewLanding } from '../state/overviewNavigation.ts'
 import { useDiagrams } from '../state/diagrams.ts'
+import { challengeSample } from '../challenges/open.ts'
+import { ChallengeList } from './ChallengeList.tsx'
 import { SampleButton } from './SampleButton.tsx'
 import { lazyPart } from './lazyPart.ts'
 import { focusReview } from './reviewFocus.ts'
@@ -56,18 +58,36 @@ export function SampleList({ close }: { close: () => void }) {
 
 function Samples({ close }: { close: () => void }) {
   const [orders] = useState(ordersExample)
+  const cleared = useUi(state => state.cleared)
   return (
-    <ul className="samples">
-      <SampleButton
-        sample={{ ...orders, ...counted(orders.model.nodes), scenarios: orders.model.flows?.length ?? 0 }}
-        onOpen={keyboard => {
+    <>
+      <details className="dialog__details">
+        <summary>Challenges</summary>
+        <p className="dialog__text">Fix a small system until every goal is met, then read why it matters.</p>
+        <ChallengeList cleared={cleared} onOpen={challenge => {
           close()
-          void reviewOrders(orders, keyboard)
-        }}
-      />
-      <Suspense fallback={<li role="status">Loading examples…</li>}>
-        <PackSamples close={close} renderUnavailable={notice => <li>{notice}</li>} />
-      </Suspense>
-    </ul>
+          void openExample(challengeSample(challenge)).then(opened => {
+            if (opened === 'refused') return
+            // The user chose a challenge, so keep its goals visible even on a phone.
+            markOverviewLanding(useDiagrams.getState().id)
+            const ui = useUi.getState()
+            if (ui.overview) ui.setOverview(false)
+            if (!ui.panelOpen) ui.togglePanel()
+          })
+        }} />
+      </details>
+      <ul className="samples">
+        <SampleButton
+          sample={{ ...orders, ...counted(orders.model.nodes), scenarios: orders.model.flows?.length ?? 0 }}
+          onOpen={keyboard => {
+            close()
+            void reviewOrders(orders, keyboard)
+          }}
+        />
+        <Suspense fallback={<li role="status">Loading examples…</li>}>
+          <PackSamples close={close} renderUnavailable={notice => <li>{notice}</li>} />
+        </Suspense>
+      </ul>
+    </>
   )
 }

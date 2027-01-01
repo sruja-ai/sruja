@@ -54,8 +54,12 @@ export async function checkDrill(browser, url) {
         await block.waitFor()
         await checkStep()
       }
-      // This block is not part of the step on show, so on a phone the bar may cover its lower half: press near its top.
-      await page.locator(`.react-flow__node[data-id="${leaf.id}"]`).click({ position: { x: 24, y: 12 } })
+      // Restore the rest of the architecture before advancing from an unrelated block.
+      const leafBlock = page.locator(`.react-flow__node[data-id="${leaf.id}"]`)
+      assert.equal(await leafBlock.count(), 0)
+      await page.getByRole('button', { name: 'Show the whole architecture' }).click()
+      await checkStep()
+      await leafBlock.click({ position: { x: 24, y: 12 } })
       assert.equal(await page.locator('.present__tick[aria-current="step"]').getAttribute('aria-label'), count === 1 ? 'The end' : 'Step 2')
     } finally {
       await page.close()

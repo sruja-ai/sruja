@@ -11,7 +11,7 @@ describe('the preferences kept from one visit to the next', () => {
   const first = {
     theme: 'system',
     locale: 'en',
-    paletteOpen: true,
+    paletteOpen: false,
     panelOpen: true,
     panelsChosen: { palette: false, panel: false },
     paletteCompact: false,
@@ -48,7 +48,7 @@ describe('the preferences kept from one visit to the next', () => {
     expect(kept.paletteOpen).toBeUndefined()
     expect(kept.panelOpen).toBeUndefined()
     expect(uiPrefsOf(kept, true)).toMatchObject({ paletteOpen: false, panelOpen: false, panelsChosen: { palette: false, panel: false } })
-    expect(uiPrefsOf(kept)).toMatchObject({ paletteOpen: true, panelOpen: true })
+    expect(uiPrefsOf(kept)).toMatchObject({ paletteOpen: false, panelOpen: true })
   })
 
   it('are read back as they were kept, the small map among them, and the key to the diagram among none of them', () => {

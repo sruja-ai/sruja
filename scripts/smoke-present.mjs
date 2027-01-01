@@ -542,7 +542,7 @@ export async function checkAutoPlay(browser, url) {
       const lines = bar.locator('.present__transcript li')
       // A second row of buttons makes the bar tall enough to cover the blocks of the step.
       const assertOneButtonRow = async (state) => {
-        const tops = await bar.locator('.present__row').last().locator('.button').evaluateAll((buttons) => buttons.map((own) => Math.round(own.getBoundingClientRect().top)))
+        const tops = await bar.locator('.present__row').last().locator('.present__transport button').evaluateAll((buttons) => buttons.map((own) => Math.round(own.getBoundingClientRect().top)))
         assert.equal(new Set(tops).size, 1, `${label}: the buttons of the bar wrap while ${state}`)
       }
       const marked = () => lines.evaluateAll((items) => items.findIndex((item) => item.getAttribute('aria-current') === 'step'))
@@ -565,6 +565,20 @@ export async function checkAutoPlay(browser, url) {
       // Pause holds the talk for longer than any step would stay.
       await button('Pause').click()
       const held = await step()
+      // The second step of Orders connects the load balancer to the API. Switching
+      // views must keep that exchange paused at the same point in the story.
+      const blocks = page.locator('.react-flow__node:visible')
+      const links = page.locator('.react-flow__edge')
+      assert.equal(await blocks.count(), 2, 'unrelated blocks remain in the focused step')
+      await links.first().waitFor({ state: 'attached' })
+      assert.equal(await links.count(), 1, 'unrelated connections remain in the focused step')
+      assert.equal(await page.locator('.react-flow__background:visible, .block__summary:visible').count(), 0)
+      await button('Show the whole architecture').click()
+      await blocks.nth(6).waitFor()
+      await button('Show the whole architecture').click()
+      await blocks.nth(2).waitFor({ state: 'hidden' })
+      assert.equal(await blocks.count(), 2)
+      assert.equal(await step(), held)
       await page.waitForTimeout(LONGEST_HOLD)
       assert.equal(await step(), held, 'the talk went on while paused')
 

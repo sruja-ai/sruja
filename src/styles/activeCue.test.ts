@@ -10,11 +10,10 @@ function declarationsOf(css: string, selector: string): string {
 }
 
 describe('the lens group of the top bar', () => {
-  it('leaves All systems the colour and weight of its neighbouring links, so the Questions count is the one active cue', () => {
-    const body = declarationsOf(sheets['./app-bar.css']!, '.lens-switch .all-systems-link')
+  it('gives the current activity a persistent cue', () => {
+    const body = declarationsOf(sheets['./app-bar.css']!, ".lens-switch button[aria-pressed='true']")
 
-    expect(body).not.toMatch(/(^|;)\s*color\s*:/)
-    expect(body).not.toMatch(/(^|;)\s*font-weight\s*:/)
-    expect(body).toMatch(/white-space:\s*nowrap/)
+    expect(body).toContain('background: var(--accent-soft)')
+    expect(body).toContain('color: var(--accent-strong)')
   })
 })

@@ -16,14 +16,6 @@
 /* On a phone the name of the scenario needs the room the word "Scenario" took. The word stays as the name of the list for
    a screen reader. */
 @media (width < 720px) {
-  .present__flow > .present__label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-
   .present__row:has(> .present__flow) {
     gap: var(--space-4);
   }
@@ -61,5 +53,19 @@
 @media (width < 720px) and (orientation: portrait) {
   .present:has(.present__flow) {
     padding-inline: var(--space-12);
+  }
+}
+
+.present__shortcuts {
+  display: none;
+}
+
+@media not (width < 900px) {
+  .present__shortcuts {
+    display: flex;
+    gap: var(--space-12);
+    font-size: var(--text-s);
+    color: var(--ink-500);
+    white-space: nowrap;
   }
 }

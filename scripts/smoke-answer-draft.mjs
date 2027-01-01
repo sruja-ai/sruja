@@ -13,7 +13,7 @@ export async function checkAnswerDraft(browser, url) {
       page.setDefaultTimeout(12000)
       await page.goto(new URL('?example=hospital-appointments', url).href)
       await resumeIfLanded(page)
-      await page.locator('.lens-switch').getByRole('button', { name: 'Questions', exact: true }).click()
+      await page.locator('.lens-switch').getByRole('button', { name: 'Review', exact: true }).click()
       const open = page.locator('.review__group .finding[data-question*=":invariant:violated:"]').first()
       await open.waitFor()
       const key = await open.getAttribute('data-question')
