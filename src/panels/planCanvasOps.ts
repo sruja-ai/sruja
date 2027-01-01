@@ -1,4 +1,5 @@
-import { freshId, takenIds } from '../model/defaults.ts'
+import { planIds } from '../io/planReferences.ts'
+import { freshId } from '../model/defaults.ts'
 import { dropNode, parentsFirst } from '../model/groups.ts'
 import { moveBlocks, removeElements, resizeBlock, type Move, type Point } from '../model/ops.ts'
 import type { Model } from '../model/types.ts'
@@ -39,9 +40,9 @@ export function canvasConnect(model: Model, other: Model, from: string, to: stri
   const connected = connectPlanBlocks(model, from, to)
   if (connected === model) return model
   const edge = connected.edges.at(-1)!
-  const reserved = takenIds(other)
+  const reserved = planIds(other)
   if (!reserved.has(edge.id)) return connected
-  const id = freshId(new Set([...takenIds(model), ...reserved]))('e')
+  const id = freshId(new Set([...planIds(model), ...reserved]))('e')
   return { ...connected, edges: [...model.edges, { ...edge, id }] }
 }
 

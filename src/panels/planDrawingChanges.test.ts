@@ -29,3 +29,15 @@ describe('account diagram edits', () => {
     })).resolves.toBeTruthy()
   })
 })
+
+it('reserves orphan comment targets for new account blocks and connections', () => {
+  const first = appendPlanBlock(emptyModel(), 'service')
+  const orphan = { id: 'c', author: 'Reviewer', target: first.id, text: 'Wait', at: 'today' }
+  expect(appendPlanBlock({ ...emptyModel(), comments: [orphan] }, 'service').id).not.toBe(first.id)
+  const next = appendPlanBlock(first.model, 'database')
+  const original = connectPlanBlocks(next.model, first.id, next.id).edges[0]!
+  const comments = [{ ...orphan, target: 'question:' + original.id }]
+  const changed = connectPlanBlocks({ ...next.model, comments }, next.id, first.id)
+  expect(changed.edges[0]!.id).not.toBe(original.id)
+  expect(changed.comments).toEqual(comments)
+})

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyModel } from '../model/defaults.ts'
 import { MissingAccountPlan, openPlan, syncPlan, type AccountPlan } from './accountPlans.ts'
 import { readDesign, writeDesign, type DesignEdit } from './offlineDesigns.ts'
-import { designConflict, sendDesign } from './designSync.ts'
+import { designAcknowledged, designConflict, sendDesign } from './designSync.ts'
 
 vi.mock('./accountPlans.ts', async original => ({
   ...await original<typeof import('./accountPlans.ts')>(), openPlan: vi.fn(), syncPlan: vi.fn(),
@@ -28,6 +28,15 @@ describe('queued account diagrams', () => {
   it('does not replace a restored pair with an edit from before the intervening revision', () => {
     expect(designConflict(edit, remote.bundle)).toBe(false)
     expect(designConflict(edit, { ...remote.bundle, history: [remote.bundle.history[0]!, head, base] })).toBe(true)
+  })
+
+  it('recognizes a cross-tab acknowledgement only by account plan, revision and both fingerprints', () => {
+    const saved = { ...remote, bundle: { ...remote.bundle, history: [...remote.bundle.history, head] } }
+    expect(designAcknowledged(edit, saved)).toBe(true)
+    expect(designAcknowledged(edit, remote)).toBe(false)
+    expect(designAcknowledged(edit, { ...saved, fromDevice: true })).toBe(false)
+    expect(designAcknowledged(edit, { ...saved, info: { ...info, id: 'other' } })).toBe(false)
+    expect(designAcknowledged(edit, { ...saved, bundle: { ...saved.bundle, history: [{ ...head, current: 'other' }] } })).toBe(false)
   })
 
   beforeEach(() => {

@@ -85,13 +85,18 @@ export function useCanvasSaving(account: CanvasAccount, side: 'current' | 'targe
 
   useLayoutEffect(() => {
     const base = { ...cursor }
-    if (focused || pending || base.previous || account.previous || plan.fromDevice || status.state !== 'clean' ||
-      base.plan.info.version === plan.info.version) return
+    if (focused || uncommitted || account.previous || plan.fromDevice || status.state !== 'clean') return
+    // Another tab can finish this device's queue without firing onDesignSaved
+    // here. Only adopt a refreshed plan containing our actual revision.
+    if (pending || base.previous) {
+      if (!pending || pending.token !== base.previous?.token || !account.io.designAcknowledged(pending, plan)) return
+    } else if (base.plan.info.version === plan.info.version) return
     const incoming = plan.bundle[side].model
     if (!writer.reset(incoming)) return
     cursor.advance(plan)
-    if (!sameDiagram(incoming, base.plan.bundle[side].model)) adopt(incoming)
-  }, [cursor, account.previous, focused, pending, plan, side, writer, status, adopt])
+    if (pending) setPending(undefined)
+    if (!sameDiagram(incoming, (pending ?? base.plan).bundle[side].model)) adopt(incoming)
+  }, [cursor, account.io, account.previous, focused, uncommitted, pending, plan, side, writer, status, adopt])
 
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {

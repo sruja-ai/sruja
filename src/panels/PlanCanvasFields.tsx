@@ -1,3 +1,4 @@
+import { hasPlanReferences } from '../io/planReferences.ts'
 import { interactionOf } from '../model/connections.ts'
 import { joinsLikeBlock } from '../model/groups.ts'
 import { isNote } from '../model/notes.ts'
@@ -16,6 +17,7 @@ type Props = { model: Model; id: string; change: (model: Model) => void }
 
 // The edge operation trims labels. Keep a space between words while the next word is being typed.
 function ConnectionFields({ model, edge, change }: Omit<Props, 'id'> & { edge: ModelEdge }) {
+  const pinned = hasPlanReferences(model, [], [edge.id])
   const label = edge.label ?? ''
   const { draft, setDraft } = useDraft(label)
   return <>
@@ -28,14 +30,19 @@ function ConnectionFields({ model, edge, change }: Omit<Props, 'id'> & { edge: M
     </label>
     {(['from', 'to'] as const).map(end => {
       const other = end === 'from' ? edge.to : edge.from
+      const unavailable = new Set(model.edges.filter(link => link.id !== edge.id &&
+        (end === 'from' ? link.to : link.from) === other).map(link => link[end]))
       return <label key={end} className="field">{end === 'from' ? 'From' : 'To'}
-        <select className="text-input" name={'plan-connection-' + end} value={edge[end]}
-          onChange={event => change(updateEdge(model, edge.id, { [end]: event.target.value }))}>
+        <select className="text-input" name={'plan-connection-' + end} disabled={pinned} value={edge[end]}
+          onChange={event => {
+            if (!pinned && !unavailable.has(event.target.value)) change(updateEdge(model, edge.id, { [end]: event.target.value }))
+          }}>
           {model.nodes.filter(node => node.id !== other && joinsLikeBlock(node)).map(node =>
-            <option key={node.id} value={node.id}>{node.name} · {node.id}</option>)}
+            <option key={node.id} value={node.id} disabled={node.id !== edge[end] && unavailable.has(node.id)}>{node.name} · {node.id}</option>)}
         </select>
       </label>
     })}
+    {pinned && <p>A flow, comment or review record refers to this connection. Resolve it before changing its endpoints.</p>}
   </>
 }
 

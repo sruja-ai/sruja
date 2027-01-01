@@ -213,3 +213,10 @@ describe('atomic revision recovery', () => {
     expect(() => planRestore(open, saved, [{ ...node, id: 'outer' }, change])).toThrow(/dependency/)
   })
 })
+
+it('does not attach an orphan comment to an item restored by id', () => {
+  const open = pair(drawing())
+  open.current.model.edges = []
+  open.current.model.comments = [{ id: 'c', author: 'Reviewer', target: 'e', text: 'Wait', at: 'today' }]
+  expect(() => planRestore(open, pair(drawing()), [edge])).toThrow(/record uses this ID/)
+})

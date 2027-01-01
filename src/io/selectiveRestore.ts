@@ -1,7 +1,6 @@
-import { takenIds, targetOf } from '../model/defaults.ts'
+import { hasPlanReferences, planIds } from './planReferences.ts'
 import { joinsLikeBlock, isGroup } from '../model/groups.ts'
 import { withLinkedSystems } from '../model/linkedSystems.ts'
-import { forget } from '../model/flowTargets.ts'
 import type { Model, ModelEdge, ModelNode } from '../model/types.ts'
 import { sameValue } from './designDiff.ts'
 import type { PlanBundle } from './planBundle.ts'
@@ -68,7 +67,7 @@ function restoreSide(open: Model, saved: Model, side: keyof Pair, requests: read
   const originals = new Map(open.nodes.map(node => [node.id, node]))
   const blocks = new Map(saved.nodes.map(node => [node.id, node]))
   const edges = new Map(saved.edges.map(edge => [edge.id, edge]))
-  const reserved = takenIds(open)
+  const reserved = planIds(open)
   const layers = new Set(open.layers?.map(layer => layer.id))
   const children = new Map<string, string[]>()
   const connections = new Map<string, string[]>()
@@ -196,10 +195,7 @@ function restoreSide(open: Model, saved: Model, side: keyof Pair, requests: read
 function validate(model: Model, removedNodes: string[], removedEdges: string[], rewired: string[]) {
   // A surviving edge can keep its ID while changing route. A dismissal
   // or review on the old route must not follow it to the new endpoints.
-  const refs = takenIds({ ...model, nodes: [], edges: [] })
-  const affected = new Set([...removedNodes, ...removedEdges, ...rewired])
-  if ([...affected].some(id => refs.has(id)) || !sameValue(model.flows, forget(model, removedNodes, [...removedEdges, ...rewired]).flows) ||
-    model.comments?.some(comment => affected.has(comment.target) || affected.has(targetOf(comment.target)))) {
+  if (hasPlanReferences(model, removedNodes, [...removedEdges, ...rewired])) {
     throw new Error('A flow, comment or review record still refers to this item. Resolve it before removing or rewiring the item.')
   }
   const nodes = new Map(model.nodes.map(node => [node.id, node]))

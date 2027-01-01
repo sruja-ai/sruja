@@ -5,6 +5,12 @@ import { notifyQueue, progressScope, queueKey } from './progressJournal.ts'
 import { firebaseAuth } from './firebaseAuth.ts'
 import { retainRevisions, type PlanBundle } from './planBundle.ts'
 
+export function designAcknowledged(edit: DesignEdit, remote: AccountPlan) {
+  const expected = edit.bundle.history[0]!
+  return !remote.fromDevice && remote.info.id === edit.id && remote.bundle.history.some(row =>
+    row.id === expected.id && row.current === expected.current && row.target === expected.target)
+}
+
 export function designConflict(edit: DesignEdit, remote: PlanBundle) {
   const base = edit.bundle.history[1]!
   return !continuousRevision(remote.history, base)
@@ -72,8 +78,7 @@ async function transmit(uid: string, edit: DesignEdit): Promise<'saved' | 'revie
     let saved = remote
     if (firebaseAuth().current()?.uid !== uid || progressScope(uid) !== scope) return 'retry'
     if ((await readDesign(scope, edit.id))?.token !== edit.token) return 'retry'
-    const head = edit.bundle.history[0]!
-    if (!remote.bundle.history.some(row => row.id === head.id && row.current === head.current && row.target === head.target)) {
+    if (!designAcknowledged(edit, remote)) {
       const next = nextDesign(edit, remote)
       if (!next) return 'review'
       if (next !== remote.bundle) saved = await syncPlan(uid, next, remote.info)

@@ -6,7 +6,7 @@ import type { PlanBundle } from '../io/planBundle.ts'
 import { OfflineAccess } from './OfflineAccess.tsx'
 import { useDesignQueue } from './useDesignQueue.ts'
 import { PendingDesign } from './DesignQueue.tsx'
-import { designConflict, holdDesign, onDesignSaved } from '../io/designSync.ts'
+import { designAcknowledged, designConflict, holdDesign, onDesignSaved } from '../io/designSync.ts'
 import { progressScope } from '../io/progressJournal.ts'
 import { restoreRevision, saveDesign } from '../io/saveDesign.ts'
 import type { DesignEdit } from '../io/offlineDesigns.ts'
@@ -21,7 +21,7 @@ import { PlanSync } from './planSync.ts'
 
 type Props = { children: ReactNode; guardRef: RefObject<(() => boolean) | null> }
 // Keep account I/O in the comparison bundle when loading the canvas.
-const canvasIO = { designConflict, holdDesign, onDesignSaved, progressScope, saveDesign }
+const canvasIO = { designAcknowledged, designConflict, holdDesign, onDesignSaved, progressScope, saveDesign }
 export type CanvasIO = typeof canvasIO
 const noPlan = () => undefined
 const noSubscribe = () => () => {}
