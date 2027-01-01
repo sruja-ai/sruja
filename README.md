@@ -9,7 +9,40 @@
 Sruja reviews software architecture as you draw. It points to a risky
 connection and asks what happens when it fails.
 
-**[Try a review in your browser](https://app.sruja.ai/?example=shared-document&review=1)** · [Explore other systems](https://sruja.ai/examples/)
+**[Try the checkout review](https://app.sruja.ai/?example=checkout-incident&review=1)** · [Explore other systems](https://sruja.ai/examples/)
+
+## You tapped Pay once. Why could Payments get nine requests?
+
+[![One checkout request can produce up to nine payment requests. Setting retries to zero on Orders → Payments brings that limit down to three.](docs/images/checkout-review.svg)](https://app.sruja.ai/?example=checkout-incident&review=1)
+
+Imagine your payment succeeds but the reply gets lost. Checkout can try
+Orders three times. Each attempt can call Payments three times. That gives
+**up to nine requests** for one purchase. The number of charges depends on
+how Payments handles duplicates.
+
+**Try the fix.** In [the checkout example](https://app.sruja.ai/?example=checkout-incident&review=1),
+open **More → Illustrate** to preview the change. In **Review**, open the
+properties of **Orders → Payments** and set **Retries** to **0**. The stacked
+retry warning clears. Checkout can still make up to three attempts.
+
+[Export your own animated SVG](docs/guide.md#illustrate-a-diagram) · [Check the fix in CI](docs/retry-walkthrough.md)
+
+## Getting started
+
+[Try the shared-document example](https://app.sruja.ai/?example=shared-document&review=1)
+without installing anything or signing in. Set a 1.5-second timeout on the
+highlighted connection and watch the question disappear.
+
+**To review your own system**
+
+1. [Open Sruja](https://app.sruja.ai/) and draw one request from a service to
+   a database. Or choose **Import existing system** to bring in a Mermaid
+   flowchart, Docker Compose file or Kubernetes manifest.
+2. Open **Review** and select a question to see the connection behind it.
+3. Update the connection and check which questions remain.
+
+Your diagrams stay in this browser unless you share them or save them elsewhere.
+[Read the guide](docs/guide.md)
 
 ## Sruja reviews itself
 
@@ -40,23 +73,6 @@ and import it through **Library** in [Sruja](https://app.sruja.ai/).
   **What if email hangs?** and download the SVG.
 
 </details>
-
-## Getting started
-
-[Try the shared-document example](https://app.sruja.ai/?example=shared-document&review=1)
-without installing anything or signing in. Set a 1.5-second timeout on the
-highlighted connection and watch the question disappear.
-
-**To review your own system**
-
-1. [Open Sruja](https://app.sruja.ai/) and draw one request from a service to
-   a database. Or choose **Import existing system** to bring in a Mermaid
-   flowchart, Docker Compose file or Kubernetes manifest.
-2. Open **Review** and select a question to see the connection behind it.
-3. Update the connection and check which questions remain.
-
-Your diagrams stay in this browser unless you share them or save them elsewhere.
-[Read the guide](docs/guide.md)
 
 ## Who can open a forwarded diagram link?
 

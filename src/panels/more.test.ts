@@ -24,6 +24,7 @@ describe('what the More sheet offers', () => {
     expect(labels(moreItems(everything))).toEqual([
       'Download',
       'Save to Google Drive…',
+      'Illustrate',
       'Export',
       'Describe a system',
       'Tidy diagram',
@@ -54,7 +55,7 @@ describe('what the More sheet offers', () => {
     const sections = moreItems(everything)
 
     expect(sections.map((section) => section.title)).toEqual(['File', 'Tools', 'Advanced tools', 'Learn', 'Theme', 'Language', undefined])
-    expect(labels([sections[0]!])).toEqual(['Download', 'Save to Google Drive…', 'Export'])
+    expect(labels([sections[0]!])).toEqual(['Download', 'Save to Google Drive…', 'Illustrate', 'Export'])
     expect(labels([sections[1]!])).toEqual(['Describe a system', 'Tidy diagram', 'Compare designs', 'Version history'])
     expect(labels([sections[2]!])).toEqual(['Compare with what is deployed…', 'System dossier', 'Import from Backstage…', 'Check against a policy', 'Custom blocks'])
     expect(labels([sections[3]!])).toEqual(['Challenges', 'Walkthrough', 'Help and shortcuts'])
@@ -303,6 +304,14 @@ describe('doing what a row of the More sheet says', () => {
 
     expect(save).toHaveBeenCalledOnce()
     expect(useUi.getState().morePage).toBeNull()
+  })
+
+  it('opens Illustrate independently of the ordinary export controls', () => {
+    carryOut('illustrate')
+    expect(useUi.getState().illustration).toEqual({})
+    useUi.getState().setExporting(false)
+    carryOut('export')
+    expect(useUi.getState().illustration).toBeUndefined()
   })
 
   it('opens the export sheet over the diagram', () => {

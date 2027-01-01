@@ -177,6 +177,12 @@ export function FindingCard({
           <span className="visually-hidden">Show it on the canvas.</span>
         )}
       </button>
+      {question.findings[0]?.ruleId === 'core-retry-amplification' && !putAside && (
+        <button type="button" className="link-button finding__open"
+          onClick={() => useUi.getState().setExporting(true, { target: question.findings[0]!.targetId })}>
+          Animate this finding
+        </button>
+      )}
       {/* The way into the why and the suggestion stands under the question, so a list of questions reads as a list of questions,
           and the actions stand beside it in the same row. They are there at rest, since a finger has no hover to show them with,
           and in the row they never stand over the head, which keeps its whole width. */}

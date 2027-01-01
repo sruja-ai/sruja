@@ -1,0 +1,49 @@
+.illustration__controls,
+.illustration__actions,
+.illustration__choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  min-width: 0;
+}
+.illustration__controls,
+.illustration__actions {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.illustration__choice {
+  flex: 1 1 260px;
+}
+.illustration__choice select {
+  min-width: 0;
+  flex: 1;
+  text-overflow: ellipsis;
+}
+.illustration__image {
+  display: block;
+  width: 100%;
+  max-height: 58dvh;
+  object-fit: contain;
+  min-height: 0;
+  border-radius: var(--radius-m);
+}
+.illustration__hint {
+  margin: 0;
+  color: var(--ink-700);
+  font-size: var(--text-s);
+}
+.illustration__actions .button--primary {
+  margin-left: auto;
+}
+.illustration__controls .segmented__option {
+  white-space: nowrap;
+  min-width: 78px;
+}
+@media (width < 600px) {
+  .illustration__controls .segmented {
+    width: 100%;
+  }
+  .illustration__controls .segmented__option {
+    flex: 1;
+  }
+}

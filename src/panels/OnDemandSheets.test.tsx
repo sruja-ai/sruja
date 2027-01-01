@@ -74,6 +74,8 @@ it('closes the sheet it opens, for every sheet', async () => {
   // Team discussion and Version review are sheets only in a build with their switch on (onDemandSheets.ts).
   useUi.setState({ customBlocks: true, exporting: true, sharing: true, checking: true, describing: true, importing: true, backstage: true, dossier: true, needsAttention: true, impact: { diagramId: 'd', blockId: 'b' }, linkImpact: { url: 'https://tracker.example.com/1', name: 'PAY-1' }, linkingSystem: 'b', timeline: true, comparing: true, sequencing: true, discussion: true, versionReview: true })
   for (const sheet of ALL) {
+    if (sheet.name === 'Illustrate') useUi.getState().setExporting(true, {})
+    if (sheet.name === 'Export') useUi.getState().setExporting(true)
     expect(sheet.isOpen(useUi.getState()), sheet.name).toBe(true)
     sheet.close(useUi.getState())
     expect(sheet.isOpen(useUi.getState()), sheet.name).toBe(false)
