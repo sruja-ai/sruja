@@ -408,8 +408,20 @@ try {
   const original = beforeRestore.bundle
   assert.equal(original.version, 2)
   assert.notDeepEqual(source.current, original.current)
+  assert.deepEqual(source.target, original.target)
   assert.equal(original.revisions[0].id, source.history[0].id)
   const preview = remote.locator('[aria-label="Revision preview"]')
+  const comparison = preview.locator('[aria-label="Revision comparison"]')
+  const comparisonImages = comparison.locator('.plan-artwork img')
+  const backgroundChange = comparison.getByRole('button', { name: /Background edit/ })
+  const readComparison = async () => {
+    await comparisonImages.nth(1).waitFor()
+    assert.equal(await comparisonImages.count(), 2)
+    await comparisonImages.evaluateAll(images => Promise.all(images.map(img => img.decode())))
+    assert.ok(await preview.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+    assert.ok(await comparison.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+    return comparison.innerText()
+  }
   const previewLatest = async length => {
     const summary = remote.getByText('Plan history (' + length + ')', { exact: true })
     await summary.waitFor()
@@ -421,7 +433,19 @@ try {
   await previewLatest(original.history.length)
   for (const side of ['Current', 'Target']) {
     await button(preview, side)
-    await preview.locator('.plan-artwork img').evaluate(img => img.decode())
+    const summary = await readComparison()
+    if (side === 'Current') {
+      // Restoring the previous pair removes the block from the open drawing.
+      assert.match(summary, /\b1\s+removed\b/i)
+      assert.match(decodeURIComponent(await comparisonImages.first().getAttribute('src')), /#be123c/i)
+      if (process.env.PLAN_SHOTS) await other.screenshot({ path: process.env.PLAN_SHOTS + '/revision-comparison-phone.png' })
+      await backgroundChange.click()
+      assert.equal(await backgroundChange.getAttribute('aria-pressed'), 'true')
+      await readComparison()
+    } else {
+      assert.match(summary, /No drawing changes/i)
+      assert.equal(await backgroundChange.count(), 0)
+    }
     const download = other.waitForEvent('download')
     await button(preview, 'Download diagram')
     const file = await download
@@ -436,6 +460,11 @@ try {
 
   await other.setViewportSize({ width: 1366, height: 900 })
   await previewLatest(original.history.length)
+  assert.match(await readComparison(), /\b1\s+removed\b/i)
+  if (process.env.PLAN_SHOTS) await other.screenshot({ path: process.env.PLAN_SHOTS + '/revision-comparison-desktop.png' })
+  await button(preview, 'Zoom in')
+  await readComparison()
+  await button(preview, 'Zoom out')
   await button(preview, 'Restore as new revision')
   assert.equal(writes, beforeBackground + 1)
   const confirmed = other.waitForResponse(reply => reply.request().method() === 'PUT' && reply.ok())
@@ -457,6 +486,9 @@ try {
   assert.deepEqual(undoRestore.current, original.current)
   assert.deepEqual(undoRestore.target, original.target)
   await previewLatest(recovery.bundle.history.length)
+  // The direction reverses when previewing the displaced version.
+  assert.match(await readComparison(), /\b1\s+added\b/i)
+  await backgroundChange.waitFor()
   await button(preview, 'Cancel preview')
   assert.equal(writes, beforeBackground + 2)
   console.log('Read-only downloads, cancellation, conditional restore and recovery of the replaced revision passed')
@@ -471,6 +503,9 @@ try {
   await latest.getByText('Plan history (' + original.history.length + ')').click()
   await latest.getByRole('button', { name: 'Preview revision', exact: true }).first().click()
   const offlinePreview = latest.locator('[aria-label="Revision preview"]')
+  const offlineComparison = offlinePreview.locator('[aria-label="Revision comparison"]')
+  await offlineComparison.getByRole('button', { name: /Background edit/ }).waitFor()
+  assert.match(await offlineComparison.innerText(), /\b1\s+removed\b/i)
   await button(offlinePreview, 'Restore as new revision')
   await button(offlinePreview, 'Confirm restore')
   await latest.getByText(/Restored on this device/).waitFor()
