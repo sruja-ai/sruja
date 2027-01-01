@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.26.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.25.1...sruja-v0.26.0) (2027-01-01)
+
+
+### Features
+
+* **export:** animated SVG of a scenario on a shared timeline ([#1433](https://github.com/sruja-ai/sruja/issues/1433)) ([92331c9](https://github.com/sruja-ai/sruja/commit/92331c9da66d3b334f8739ebbdd9b1977469534c))
+* **playback:** add the shared scenario timeline, travel curves and route sampler ([#1425](https://github.com/sruja-ai/sruja/issues/1425)) ([6a9da72](https://github.com/sruja-ai/sruja/commit/6a9da72417db18370723bf63d878135fc43ea472))
+
+
+### Bug Fixes
+
+* **canvas:** keep connection labels clear of block badges ([#1431](https://github.com/sruja-ai/sruja/issues/1431)) ([d42ddb9](https://github.com/sruja-ai/sruja/commit/d42ddb98cfdfe0ed29ab21a89eafb1bd4d21cc0e))
+* **check:** keep the selected deployment risk visible in Review ([#1423](https://github.com/sruja-ai/sruja/issues/1423)) ([943a258](https://github.com/sruja-ai/sruja/commit/943a25817965b260e277cbf8ebf3b6197fb890af))
+* **onboarding:** give the blank canvas three clear routes and a same-tab deployment check ([55886db](https://github.com/sruja-ai/sruja/commit/55886dbcedc5bb3f8f1107aa35b88f3fcfedd698)), refs [#1407](https://github.com/sruja-ai/sruja/issues/1407)
+* **onboarding:** simplify the blank canvas and open deployment checks in the same tab ([#1428](https://github.com/sruja-ai/sruja/issues/1428)) ([55886db](https://github.com/sruja-ai/sruja/commit/55886dbcedc5bb3f8f1107aa35b88f3fcfedd698))
+* **overview:** label traced paths as not recorded in key journeys ([#1434](https://github.com/sruja-ai/sruja/issues/1434)) ([7bb2c82](https://github.com/sruja-ai/sruja/commit/7bb2c82b196bd44c486e6a4c9c77846db1c0c840))
+* **review:** count distinct blockers and affected places in proposal previews ([#1426](https://github.com/sruja-ai/sruja/issues/1426)) ([eefbef7](https://github.com/sruja-ai/sruja/commit/eefbef7b03f160b7c38148b9697b239e50d1ce84))
+* **review:** count distinct blockers and places in proposal summaries ([#1403](https://github.com/sruja-ai/sruja/issues/1403)) ([eefbef7](https://github.com/sruja-ai/sruja/commit/eefbef7b03f160b7c38148b9697b239e50d1ce84))
+
 ## [0.25.1](https://github.com/sruja-ai/sruja/compare/sruja-v0.25.0...sruja-v0.25.1) (2026-12-31)
 
 
