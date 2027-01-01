@@ -1,6 +1,6 @@
 import { rectOf } from '../model/groups.ts'
 import { isNote } from '../model/notes.ts'
-import { outlineOf } from '../model/brief.ts'
+import { outlineOf } from '../model/briefOutline.ts'
 import type { Flow, Model } from '../model/types.ts'
 import { EXPORT_MAX_MS } from '../model/scenarioTimeline.ts'
 import type { ScenarioTimeline, TimelineStep } from '../model/scenarioTimeline.ts'

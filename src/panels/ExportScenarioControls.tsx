@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { outlineOf } from '../model/brief.ts'
+import { outlineOf } from '../model/briefOutline.ts'
 import { useUi } from '../state/ui.ts'
 import { coloursOf } from '../io/exportFile.ts'
 import { exportScenarioSvg } from '../io/exportScenario.ts'

@@ -12,12 +12,12 @@ import { BlockForm } from './BlockForm.tsx'
 import { ChallengePanel } from './ChallengePanel.tsx'
 import { DiagramPage } from './DiagramPage.tsx'
 import { Findings } from './Findings.tsx'
-import { FlowsPanel } from './FlowsPanel.tsx'
 import { LinkForm } from './LinkForm.tsx'
 import { NoteForm } from './NoteForm.tsx'
 import { SharedForm } from './SharedForm.tsx'
 import { useChallengeProgress } from './challengeProgress.ts'
 
+const FlowsPanel = lazyPart(() => import('./FlowsPanel.tsx').then(part => ({ default: part.FlowsPanel })))
 const ChangesPanel = lazyPart(() => import('./ChangesPanel.tsx').then(part => ({ default: part.ChangesPanel })))
 
 /** The right-hand panel: the properties of what is selected, the challenge, the review questions, the layers and the scenarios. */
@@ -126,7 +126,7 @@ export function Inspector({ insideMenuShown = false, deploymentResult }: { insid
         ) : shown === 'review' ? (
           <>{deploymentResult && <DeploymentReview {...deploymentResult} />}<Findings /></>
         ) : shown === 'flows' ? (
-          <FlowsPanel />
+          <Suspense fallback="Opening flows…"><FlowsPanel /></Suspense>
         ) : (
           <Properties insideMenuShown={insideMenuShown} />
         )}

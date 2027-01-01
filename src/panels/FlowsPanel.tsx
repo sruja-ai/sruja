@@ -1,6 +1,6 @@
 import { currentAgentContext } from './currentAgentContext.ts'
 import { Circle, CopyPlus, CornerUpLeft, GitBranch, Play, Plus, Rows3, Trash2 } from 'lucide-react'
-import { Suspense, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { addVariant as appendVariant, duplicateFlow as cloneFlow, flowsOf, moveStep as shiftStep, removeFlow as dropFlow, removeStep as dropStep, renameFlow as titleFlow, stepsOf, updateStep as patchStep } from '../model/flows.ts'
 import type { Flow, Model, Step } from '../model/types.ts'
 import { openFlowOf, present, recordBackUp, recordingHomeModel, stopRecording, updateRecordingHomeModel } from '../state/playback.ts'
@@ -14,10 +14,8 @@ import { CopyAgentContext } from './CopyAgentContext.tsx'
 import { useDraft } from './useDraft.ts'
 import { StepRow } from './StepRow.tsx'
 import { CreateBrief } from './CreateBrief.tsx'
-import { lazyPart } from './lazyPart.ts'
+import { BriefEditor } from './BriefEditor.tsx'
 import { Otherwise } from './Otherwise.tsx'
-
-const BriefEditor = lazyPart(() => import('./BriefEditor.tsx').then((part) => ({ default: part.BriefEditor })))
 
 /*
  * The Flows tab: the scenarios of the diagram, and the steps of the one open. A step chosen here
@@ -108,7 +106,7 @@ export function FlowsPanel() {
               </button>
             </>
           )}
-          {open?.brief ? <Suspense fallback="Opening brief…"><BriefEditor key={open.id} model={model} flow={open} /></Suspense> : open && <FlowEditor key={open.id} flowId={open.id} away={away} />}
+          {open?.brief ? <BriefEditor key={open.id} model={model} flow={open} /> : open && <FlowEditor key={open.id} flowId={open.id} away={away} />}
         </>
       )}
     </div>

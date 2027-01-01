@@ -1,11 +1,9 @@
+import type { FlowScope } from './flowTargets.ts'
 import { cleanExternalLinks } from './externalLinks.ts'
-import { SCENE_PURPOSES } from './types.ts'
+import { SCENE_PURPOSES, STEP_TYPES } from './types.ts'
 import { isRecord, isText } from './guards.ts'
 import type { Flow, Model, Step, StepType } from './types.ts'
 
-export const STEP_TYPES: readonly StepType[] = ['intro', 'message', 'response', 'process', 'timeout', 'retry', 'fallback', 'note', 'conclusion']
-
-export type FlowScope = Pick<Model, 'nodes' | 'edges'>
 export type ReadFlowsOptions = {
   /**
    * Resolves a step's `diagram` to its blocks and connections when reading a bundle, `'defer'` to

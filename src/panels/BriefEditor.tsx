@@ -1,4 +1,5 @@
-import { blankScene, focusLabel, focusPatch, linkWarning, outlineOf } from '../model/brief.ts'
+import { blankScene, focusPatch } from '../model/brief.ts'
+import { focusLabel, linkWarning, outlineOf } from '../model/briefOutline.ts'
 import { isNote } from '../model/notes.ts'
 import { briefTimeline, EXPORT_MAX_MS } from '../model/scenarioTimeline.ts'
 import { SCENE_PURPOSES } from '../model/types.ts'

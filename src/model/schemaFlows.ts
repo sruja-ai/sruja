@@ -1,5 +1,4 @@
-import { SCENE_PURPOSES } from './types.ts'
-import { STEP_TYPES } from './flows.ts'
+import { SCENE_PURPOSES, STEP_TYPES } from './types.ts'
 
 /** Shared definitions for scenarios, variants and product briefs. */
 export const flowDefinitions = {
