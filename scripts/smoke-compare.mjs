@@ -73,6 +73,13 @@ export async function checkCompare(browser, url) {
       if (width === 600) {
         const pill = await fit.boundingBox()
         assert.ok(pill && pill.y + pill.height <= title.y, 'Fit all leaves the comparison heading visible')
+      } else {
+        await page.locator('#tab-review').focus()
+        await page.setViewportSize({ width: 900, height: 500 })
+        await page.locator('.canvas > .comparison-banner').waitFor()
+        await page.setViewportSize({ width, height })
+        await page.locator('.app__foot > .comparison-banner').waitFor()
+        assert.equal(await page.evaluate(() => document.activeElement?.id), 'tab-review', 'moving the banner keeps keyboard focus in Review')
       }
       await banner.getByRole('button', { name: 'Back to comparison' }).tap()
       await page.getByRole('dialog', { name: 'Compare designs' }).waitFor()

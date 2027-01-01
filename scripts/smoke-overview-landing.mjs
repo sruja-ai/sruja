@@ -79,6 +79,8 @@ try {
       const box = await banner.boundingBox()
       const recordingFit = await pill.boundingBox()
       assert.ok(box.y >= recordingFit.y + recordingFit.height && box.y + box.height <= height, 'recording clears Fit all and stays on screen')
+      assert.ok(recordingFit.y + recordingFit.height <= (await page.locator('.react-flow__controls').boundingBox()).y,
+        'recording leaves room for zoom below Fit all')
     }
     const before = await zoom(page)
     await activate(pill.getByRole('button', { name: action, exact: true }))

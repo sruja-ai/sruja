@@ -38,7 +38,6 @@ import { ToolHint } from './ToolHint.tsx'
 import { SelectionFrame } from './SelectionFrame.tsx'
 import { LinkWordsCut } from './LinkWordsCut.tsx'
 import { ComparisonBanner } from './ComparisonBanner.tsx'
-import { BannerPosition } from './BannerPosition.tsx'
 import { PlayButton } from './PlayButton.tsx'
 import { CanvasAdd } from './CanvasAdd.tsx'
 import { useCanvasChangeHandlers } from './useCanvasChangeHandlers.ts'
@@ -337,8 +336,8 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           <DeleteDialog />
         </>
       )}
-      {recording && <BannerPosition><Suspense fallback={null}><RecordingBanner /></Suspense></BannerPosition>}
-      {comparisonShown && comparison && <BannerPosition><ComparisonBanner shown={comparisonShown} marks={comparison} /></BannerPosition>}
+      {recording && <Suspense fallback={null}><RecordingBanner /></Suspense>}
+      {comparisonShown && <ComparisonBanner shown={comparisonShown} marks={comparison} />}
       {/* The key to the marks a previewed proposal leaves on the canvas, at its foot. */}
       {proposalLegend}
       {/* The questions of a badge are listed beside it, over everything on the canvas. A talk shows the diagram and nothing else. */}
