@@ -93,8 +93,9 @@ beforeEach(() => {
   props.scenarioLook = 'auto'
   props.scale = 2
   // The controls ask the browser two things a server cannot answer: nothing directly, but the picture reads the
-  // theme's colours of it, and the reader's wish for less motion. A browser is stood in that answers neither.
-  vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) })
+  // theme's colours of it, and the reader's wish for less motion. A browser is stood in that answers neither, and
+  // takes no notice when the wish changes.
+  vi.stubGlobal('window', { matchMedia: () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }) })
   vi.stubGlobal('document', Object.assign(new EventTarget(), {
     activeElement: null,
     createElement: () => ({ style: {}, dataset: {}, remove: () => undefined }),
@@ -163,7 +164,7 @@ describe('the scenario controls of the export sheet', () => {
   })
 
   it('shows a still with its note when the reader has asked for less motion', async () => {
-    vi.stubGlobal('window', { matchMedia: (query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)' }) })
+    vi.stubGlobal('window', { matchMedia: (query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)', addEventListener: () => undefined, removeEventListener: () => undefined }) })
     const chosen = await vi.waitFor(() => {
       const html = panel.draw()
       expect(previewSvgOf()).toBeTruthy()
@@ -171,6 +172,38 @@ describe('the scenario controls of the export sheet', () => {
     })
     expect(chosen).toContain('may still see it move when it is shown as an image')
     expect(previewSvgOf()).not.toContain('<animate')
+  })
+
+  it('draws a still once the reader turns on reduced motion while the sheet is open', async () => {
+    // A browser the test can switch over while the sheet is open, and that tells the sheet when it does.
+    let reduced = false
+    const listeners: Array<() => void> = []
+    vi.stubGlobal('window', {
+      matchMedia: (query: string) => ({
+        get matches() {
+          return query === '(prefers-reduced-motion: reduce)' && reduced
+        },
+        addEventListener: (_: 'change', listener: () => void) => {
+          listeners.push(listener)
+        },
+        removeEventListener: (_: 'change', listener: () => void) => {
+          const at = listeners.indexOf(listener)
+          if (at >= 0) listeners.splice(at, 1)
+        },
+      }),
+    })
+    panel.draw()
+    await vi.waitFor(() => {
+      panel.draw()
+      expect(previewSvgOf()).toContain('<animateMotion')
+    })
+    expect(listeners).toHaveLength(1)
+    reduced = true
+    for (const listener of [...listeners]) listener()
+    await vi.waitFor(() => {
+      panel.draw()
+      expect(previewSvgOf()).not.toContain('<animate')
+    })
   })
 
   it('says when the minute of the file trims a long scenario', async () => {

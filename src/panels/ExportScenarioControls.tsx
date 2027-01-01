@@ -15,7 +15,7 @@ import type { ScenarioLook } from '../io/scenarioSvg.ts'
  */
 
 /** Whether the reader has asked for less motion, read from the browser the way the player reads it. */
-const prefersReducedMotion = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const reducedMotionNow = (): boolean => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** The looks of a file that plays by itself: it can be drawn for the viewer's own appearance, and it is never clear. */
 const SCENARIO_LOOKS: readonly { value: ScenarioLook; label: string }[] = [
@@ -48,7 +48,16 @@ export type ExportScenarioControlsProps = {
 export function ExportScenarioControls({ model, homeId, packs, playable, scenario, onScenarioChange, scenarioLook, onScenarioLookChange, scale, legend, name, onPreview, onDownloadChange }: ExportScenarioControlsProps) {
   // Which scenario the file plays, as its place among those with something to play.
   const flow = playable[Math.min(scenario, playable.length - 1)]
-  const reducedMotion = prefersReducedMotion()
+  // The wish can change while the sheet is open, so the browser is asked once and then followed, rather than
+  // asked at every draw: a sheet left open over a change of the setting would otherwise keep the old answer.
+  const [reducedMotion, setReducedMotion] = useState(reducedMotionNow)
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const query = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const follow = (): void => setReducedMotion(query.matches)
+    query.addEventListener('change', follow)
+    return () => query.removeEventListener('change', follow)
+  }, [])
   // The outcome of the last fetch of the emitter, with the choices it was fetched for. The choices on the
   // sheet stand for nothing while the fetch for them is still on its way: an older picture does not show,
   // and an older "could not be loaded" does not stay.
