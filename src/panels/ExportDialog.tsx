@@ -1,6 +1,6 @@
 import { Check, Copy, Download } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
-import { coloursOf, exportDiagram, exportScenarioSvg } from '../io/exportFile.ts'
+import { Suspense, useEffect, useMemo, useState } from 'react'
+import { coloursOf, exportDiagram } from '../io/exportFile.ts'
 import type { ExportFormat, ExportLook } from '../io/exportFile.ts'
 import { mermaidOf, svgOf } from '../io/exports.ts'
 import type { ScenarioLook } from '../io/scenarioSvg.ts'
@@ -12,6 +12,7 @@ import type { StoredDiagram } from '../io/storage.ts'
 import { resolvedTheme, systemPrefersDark } from '../state/theme.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
+import { lazyPart } from './lazyPart.ts'
 
 /**
  * The sheet for keeping the diagram as something other than its file: a picture, an animated scenario, or
@@ -22,9 +23,6 @@ import { Dialog } from './Dialog.tsx'
 
 /** How long the Copy button says it has copied. */
 const COPIED_FOR = 2000
-
-/** Whether the reader has asked for less motion, read from the browser the way the player reads it. */
-const prefersReducedMotion = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export function ExportDialog() {
   const open = useUi((state) => state.exporting)
@@ -48,14 +46,11 @@ const LOOKS: readonly { value: ExportLook; label: string }[] = [
   { value: 'transparent', label: 'Transparent' },
 ]
 
-/** The looks of a file that plays by itself: it can be drawn for the viewer's own appearance, and it is never clear. */
-const SCENARIO_LOOKS: readonly { value: ScenarioLook; label: string }[] = [
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-  { value: 'auto', label: 'Auto' },
-]
-
 const SCALES = [1, 2, 3]
+
+// The controls of the animated format are their own fetch: the scenario picker, the notes, the warnings and
+// the preview's emitter stay out of the sheet, and arrive only when the format is chosen.
+const ExportScenarioControls = lazyPart(() => import('./ExportScenarioControls.tsx').then((module) => ({ default: module.ExportScenarioControls })))
 
 function ExportForm() {
   const model = useDiagram((state) => state.model)
@@ -75,14 +70,17 @@ function ExportForm() {
   const [working, setWorking] = useState(false)
   // What came of the last copy: nothing yet, it worked, or the browser would not allow it.
   const [copying, setCopying] = useState<'idle' | 'copied' | 'refused'>('idle')
+  // The animated preview handed back by the controls, as a data address for the sheet's own <img>.
+  const [scenarioPreview, setScenarioPreview] = useState<string | null>(null)
+  // The download of the animated file, handed back by the controls once its preview — and with it the warnings —
+  // is on screen. Nothing until then, so the Download button stands closed while they are on their way.
+  const [scenarioDownload, setScenarioDownload] = useState<{ download: () => Promise<void> } | null>(null)
   const close = () => useUi.getState().setExporting(false)
 
   // A scenario is offered only where one has something to play.
   const playable = useMemo(() => (model.flows ?? []).filter((flow) => stepsOf(model, flow).length > 0), [model])
-  const flow = playable[Math.min(scenario, playable.length - 1)]
   const isScenario = format === 'animated-svg'
   const formats = playable.length > 0 ? [...FORMATS, SCENARIO_FORMAT] : FORMATS
-  const reducedMotion = prefersReducedMotion()
 
   // A look at what comes out, made the way the file is made: the Mermaid text itself, or the drawing that an SVG or a PNG is made from.
   const mermaid = useMemo(() => mermaidOf(model, packs), [model, packs])
@@ -91,23 +89,6 @@ function ExportForm() {
     const colours = coloursOf(look === 'transparent' ? 'current' : look)
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgOf(model, packs, { look, scale: 1, legend }, colours))}`
   }, [model, packs, look, legend, isScenario])
-  // The scenario on the clock the file keeps, or its still where the reader has asked for less motion, with what its timeline says worth telling. The emitter is fetched for this format alone, so the rest of the sheet never carries it, and the picture and its warnings arrive together when it does.
-  const [scenarioPreview, setScenarioPreview] = useState<{ url: string; warnings: string[] } | null>(null)
-  useEffect(() => {
-    if (!isScenario || flow === undefined) return
-    let live = true
-    void import('../io/scenarioSvg.ts').then(({ scenarioPreviewOf }) => {
-      if (!live) return
-      const colours = coloursOf(scenarioLook === 'dark' ? 'dark' : 'light')
-      const dark = scenarioLook === 'auto' ? coloursOf('dark') : null
-      const { svg, warnings } = scenarioPreviewOf(model, homeId, packs, flow, { look: scenarioLook, scale: 1, legend }, colours, dark, reducedMotion)
-      setScenarioPreview({ url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, warnings })
-    })
-    return () => {
-      live = false
-    }
-  }, [isScenario, flow, model, homeId, packs, scenarioLook, legend, reducedMotion])
-  const warnings = scenarioPreview?.warnings ?? []
 
   useEffect(() => {
     if (copying !== 'copied') return
@@ -118,8 +99,8 @@ function ExportForm() {
   const download = async () => {
     setWorking(true)
     try {
-      if (isScenario && flow !== undefined) {
-        await exportScenarioSvg(model, homeId, packs, flow, { look: scenarioLook, scale, legend }, name)
+      if (isScenario && scenarioDownload) {
+        await scenarioDownload.download()
       } else {
         // A block with a diagram inside it keeps the mark in the picture (the change, systems).
         const insides = new Set(
@@ -176,41 +157,42 @@ function ExportForm() {
 
           {isPicture && (
             <>
-              {isScenario && flow !== undefined && (
+              {isScenario ? (
+                // The controls stand here while they load; until then only the marker of their mount shows.
+                <Suspense fallback={<span data-scenario-controls="" hidden />}>
+                  <ExportScenarioControls
+                    model={model}
+                    homeId={homeId}
+                    packs={packs}
+                    playable={playable}
+                    scenario={scenario}
+                    onScenarioChange={setScenario}
+                    scenarioLook={scenarioLook}
+                    onScenarioLookChange={setScenarioLook}
+                    scale={scale}
+                    legend={legend}
+                    name={name}
+                    onPreview={setScenarioPreview}
+                    onDownloadChange={setScenarioDownload}
+                  />
+                </Suspense>
+              ) : (
                 <label className="field">
-                  <span className="field__label">Scenario</span>
-                  <select id="export-scenario" className="text-input" value={Math.min(scenario, playable.length - 1)} onChange={(event) => setScenario(Number(event.target.value))}>
-                    {playable.map((own, index) => (
-                      <option key={own.id} value={index}>
-                        {own.name}
+                  <span className="field__label">Background</span>
+                  <select
+                    id="export-background"
+                    className="text-input"
+                    value={look}
+                    onChange={(event) => setLook(event.target.value as ExportLook)}
+                  >
+                    {LOOKS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
                       </option>
                     ))}
                   </select>
-                  {warnings.map((words) => (
-                    <span key={words} className="field__hint">
-                      {words}
-                    </span>
-                  ))}
                 </label>
               )}
-              <label className="field">
-                <span className="field__label">Background</span>
-                <select
-                  id="export-background"
-                  className="text-input"
-                  value={isScenario ? scenarioLook : look}
-                  onChange={(event) => (isScenario ? setScenarioLook(event.target.value as ScenarioLook) : setLook(event.target.value as ExportLook))}
-                >
-                  {(isScenario ? SCENARIO_LOOKS : LOOKS).map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-                {isScenario && scenarioLook === 'auto' && (
-                  <span className="field__hint">Auto follows the viewer's system appearance, not the web page's own theme.</span>
-                )}
-              </label>
               <label className="field">
                 <span className="field__label">Scale</span>
                 <select id="export-scale" className="text-input" value={scale} onChange={(event) => setScale(Number(event.target.value))}>
@@ -244,15 +226,12 @@ function ExportForm() {
           </pre>
         ) : isScenario ? (
           scenarioPreview && (
-            <>
-              <figure className="export__preview">
-                <div className="export__picture">
-                  <img src={scenarioPreview.url} alt="Preview of the scenario as it will be saved" />
-                </div>
-                <figcaption className="export__caption">The scenario as it will play.</figcaption>
-              </figure>
-              <p className="panel-hint">A viewer who has turned on reduced motion may still see it move when it is shown as an image; a page can inline the SVG to respect it.</p>
-            </>
+            <figure className="export__preview">
+              <div className="export__picture">
+                <img src={scenarioPreview} alt="Preview of the scenario as it will be saved" />
+              </div>
+              <figcaption className="export__caption">The scenario as it will play.</figcaption>
+            </figure>
           )
         ) : drawing ? (
           // The drawing stands on checks when nothing is painted behind it, so clear space can be told from white.
@@ -287,7 +266,7 @@ function ExportForm() {
           <button type="button" className="button" onClick={close}>
             Cancel
           </button>
-          <button type="button" className="button button--primary" disabled={working} onClick={() => void download()}>
+          <button type="button" className="button button--primary" disabled={working || (isScenario && !scenarioDownload)} onClick={() => void download()}>
             <Download size={14} aria-hidden="true" />
             {working ? 'Making it…' : `Download .${extension}`}
           </button>
