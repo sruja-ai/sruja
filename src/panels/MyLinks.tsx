@@ -13,6 +13,7 @@ import { keepSignInRefusal } from './signInRefusal.ts'
 import { useSignOut } from './useSignOut.ts'
 import type { MyShare, Refusal, Watching } from '../io/share.ts'
 import { useOwnLinks } from '../state/ownLinks.ts'
+import { RestrictedList } from './RestrictedShare.tsx'
 import { useUi } from '../state/ui.ts'
 
 const AccessReview = lazyPart(() => import('./AccessReview.tsx').then(part => ({ default: part.AccessReview })))
@@ -258,6 +259,7 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
         only what the diagram itself carries.
       </p>
       {who.hd && <>
+        <RestrictedList key={owner} />
         <button type="button" className="button" aria-expanded={reviewing} onClick={() => setReviewing(!reviewing)}>
           {reviewing ? 'Close access review' : 'Review teammate access'}
         </button>

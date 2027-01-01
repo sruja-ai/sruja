@@ -122,13 +122,13 @@ export async function exportSequence(
 }
 
 /** Draws the picture on a canvas at the scale asked for, and reads the pixels back as a PNG. */
-async function pngFrom(svg: string, scale: number): Promise<Blob> {
+export async function pngFrom(svg: string, scale: number, maxPixels = Infinity): Promise<Blob> {
   const picture = new Image()
   picture.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
   await picture.decode()
 
   // The scale is kept down if the picture would otherwise be too large to draw.
-  const fit = Math.min(scale, PIXEL_LIMIT / Math.max(picture.width, picture.height))
+  const fit = Math.min(scale, Math.sqrt(maxPixels / (picture.width * picture.height)), PIXEL_LIMIT / Math.max(picture.width, picture.height))
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(picture.width * fit))
   canvas.height = Math.max(1, Math.round(picture.height * fit))

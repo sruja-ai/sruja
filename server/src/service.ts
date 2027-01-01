@@ -36,6 +36,7 @@ export type ObjectStore = {
 }
 
 export type Env = {
+  RESTRICTED?: (request: Request, env: Env, allowed: ReturnType<typeof allowedFrom>, now: () => number) => Promise<Response>
   ASSISTANT?: (request: Request, env: Env, allowed: ReturnType<typeof allowedFrom>, at: number) => Promise<Response>
   MCP?: { issuer: string; db: import('./shareDb.ts').ShareDb; handle: (request: Request, env: Env, allowed: ReturnType<typeof allowedFrom>, at: number) => Promise<Response> }
   SHARES: ObjectStore
@@ -127,6 +128,7 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   if (env.MCP && (pathname === '/mcp' || pathname.startsWith('/mcp/') || pathname.startsWith('/.well-known/oauth-'))) {
     return env.MCP.handle(request, env, allowed, now())
   }
+  if (env.RESTRICTED && (pathname === '/restricted' || pathname.startsWith('/restricted/'))) return env.RESTRICTED(request, env, allowed, now)
   if (pathname === '/config') return answerConfig(request, env, allowed)
   if (pathname === '/plans' || pathname.startsWith('/plans/')) return privatePlans(request, env, allowed, now(), pathname)
   if (pathname === '/directory' && request.method === 'GET') return searchDirectory(request, env, allowed, now)

@@ -1109,7 +1109,7 @@
             "type": "adapter",
             "name": "Team data",
             "props": {},
-            "notes": "Keeps team versions in Firestore. Account plans use separate owner-scoped records.",
+            "notes": "Keeps team versions in Firestore. Account plans use separate owner-scoped records. When restricted sharing is enabled, a separate collection holds single-drawing pictures and named viewer grants. The service checks the verified Google account before returning a picture.",
             "evidence": {
               "": {
                 "origin": "inferred",

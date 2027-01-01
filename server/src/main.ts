@@ -2,6 +2,7 @@ import { assistant } from './assistant.ts'
 import { mcp } from './mcp/endpoint.ts'
 import { createServer } from 'node:http'
 import { Storage } from '@google-cloud/storage'
+import { restrictedLinks } from './restricted.ts'
 import { Firestore } from '@google-cloud/firestore'
 import { onThisMachine } from '../../src/io/shareProtocol.ts'
 import { answer } from './service.ts'
@@ -105,6 +106,7 @@ const env: Omit<Env, 'clientAddress'> = {
   // Without this the owner path never runs: every Authorization is refused.
   verifyFirebase: session?.verifyFirebase,
   RECORDS: records,
+  RESTRICTED: session && process.env.RESTRICTED_LINKS === 'true' ? restrictedLinks(firestoreShareDb(firestore)) : undefined,
   PLAN_DB: firestoreShareDb(firestore),
   NOTIFY,
   // Live sessions answer no socket and no `/live` path until they run: the switch alone is not enough.

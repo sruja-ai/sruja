@@ -19,6 +19,7 @@ export type ShareConfig = {
   /** The service lets the owner of a live session hand control of the drawing to one reader at a time. */
   liveControl?: true
   personalTeams?: true
+  restrictedLinks?: true
   /** Set when the service accepts GitHub accounts. */
   githubSignIn?: true
   /** The key of the check the service wants proof of a person from, or null where it asks for none. */
@@ -47,6 +48,7 @@ async function fetchShareConfig(): Promise<Reply<ShareConfig>> {
     turnstile: typeof said.turnstile === 'string' ? said.turnstile : null,
     maxBytes: said.maxBytes, days: said.days,
     ...(said.personalTeams === true ? { personalTeams: true } : {}),
+    ...(said.restrictedLinks === true ? { restrictedLinks: true } : {}),
     ...(said.githubSignIn === true ? { githubSignIn: true } : {}),
     ...(import.meta.env.VITE_LIVE_SESSIONS === '1' && said.liveSessions === true ? { liveSessions: true } : {}),
     ...(import.meta.env.VITE_LIVE_SESSIONS === '1' && said.liveSessions === true && said.liveControl === true ? { liveControl: true } : {}),

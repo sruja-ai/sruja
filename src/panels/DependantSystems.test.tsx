@@ -47,7 +47,12 @@ beforeEach(() => {
   team = listedSystems()
   team.signIn(BEN)
   answers = {}
-  shareFetchIs(async (input) => answers[String(input).split('/').at(-2)!]!())
+  shareFetchIs(async (input) => {
+    const id = String(input).split('/').at(-2)
+    if (id === CHECKOUT) return answers[CHECKOUT]!()
+    if (id === LEDGER) return answers[LEDGER]!()
+    throw new Error('Unexpected system in test request')
+  })
   openTeamSystem.mockClear()
   panel.reset()
 })

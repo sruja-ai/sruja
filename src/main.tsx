@@ -18,6 +18,11 @@ delete shell.__srujaMcp
 
 if (request !== undefined || new URLSearchParams(window.location.search).getAll('mcp').includes('1')) {
   void import('./mcp/startMcp.tsx').then(({ startMcp }) => startMcp(request ?? null, startEditor)).catch(() => shell.__srujaStartupFailed?.())
+} else if (/^#restricted=[A-Za-z0-9_-]{16}$/.test(location.hash)) {
+  const id = location.hash.slice('#restricted='.length)
+  void import('./RestrictedViewer.tsx').then(({ RestrictedViewer }) => {
+    createRoot(document.getElementById('root')!).render(<RestrictedViewer id={id} />)
+  }).catch(() => shell.__srujaStartupFailed?.())
 } else if (location.search === '?check=1' && !location.hash) {
   // The check page mounts no app, so nothing would set the theme: it takes the one the editor would show — the
   // choice kept in the browser, else the computer's — so going from the editor to the check is not a change of colour.
