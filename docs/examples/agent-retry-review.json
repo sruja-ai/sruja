@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "packs": [{ "id": "core", "version": "1.0.0" }],
+  "nodes": [
+    { "id": "agent", "type": "externalSystem", "name": "Coding agent", "props": {} },
+    { "id": "cli", "type": "client", "name": "Command line", "props": {} },
+    { "id": "app", "type": "client", "name": "Web app", "props": {} },
+    { "id": "s1", "type": "service", "name": "Checkout", "props": { "instances": 2 } },
+    { "id": "s2", "type": "service", "name": "Orders", "props": { "instances": 2 } },
+    { "id": "s3", "type": "service", "name": "Payments", "props": { "instances": 2 } }
+  ],
+  "edges": [
+    { "id": "suggest", "from": "agent", "to": "cli", "line": "straight", "props": {} },
+    { "id": "link", "from": "app", "to": "cli", "line": "straight", "props": {} },
+    { "id": "e1", "from": "s1", "to": "s2", "line": "straight", "props": { "call": "sync", "retries": 2, "timeoutMs": 4000, "idempotent": true, "circuitBreaker": true } },
+    { "id": "e2", "from": "s2", "to": "s3", "line": "straight", "props": { "call": "sync", "retries": 2, "timeoutMs": 1000, "idempotent": true, "circuitBreaker": true } }
+  ],
+  "layout": {
+    "agent": { "x": 0, "y": 0, "w": 160, "h": 112 },
+    "cli": { "x": 244, "y": 0, "w": 160, "h": 112 },
+    "app": { "x": 488, "y": 0, "w": 160, "h": 112 },
+    "s1": { "x": 0, "y": 260, "w": 160, "h": 112 },
+    "s2": { "x": 244, "y": 260, "w": 160, "h": 112 },
+    "s3": { "x": 488, "y": 260, "w": 160, "h": 112 }
+  },
+  "flows": [
+    {
+      "id": "review-retries",
+      "name": "Would you approve two retries?",
+      "steps": [
+        { "id": "propose", "type": "message", "edge": "suggest", "caption": "Payment requests time out. Your agent suggests a fix." },
+        { "id": "review", "type": "response", "edge": "link", "caption": "Sruja flags a new risk before you accept the change." },
+        { "id": "upstream", "type": "retry", "edge": "e1", "caption": "Checkout already calls Orders up to three times." },
+        { "id": "downstream", "type": "retry", "edge": "e2", "caption": "Orders could call Payments three times per attempt." },
+        { "id": "cost", "type": "process", "nodes": ["s1", "s2", "s3"], "caption": "Retries could triple the load when Payments is slow." },
+        { "id": "discard", "type": "conclusion", "nodes": ["s1", "s2"], "caption": "Discard the change. Only Checkout retries." }
+      ]
+    }
+  ],
+  "dismissed": []
+}

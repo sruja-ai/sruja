@@ -14,25 +14,23 @@
 Sruja reviews your architecture as you draw. It points to the connection
 that needs a decision and shows what changes when you make one.
 
-**[Try a review in your browser](https://app.sruja.ai/?example=shared-document&review=1)** · [Explore other systems](https://sruja.ai/examples/)
+## Would you approve two retries?
 
-## One link. Two stored copies.
+Payments is timing out. Your coding agent suggests that Orders retry twice.
+Follow the proposal through [Sruja’s own architecture](https://app.sruja.ai/?example=sruja),
+then count how many calls a single checkout could send to Payments.
 
-You share a diagram for the first time using **Anyone with the link**.
-Sruja saves the encrypted copy, but the reply gets lost.
-**What happens when you try again?**
+![Sruja’s CLI passes the agent’s suggestion to the web app for review. Checkout already tries Orders up to three times. If Orders also gets three tries, one checkout could reach Payments nine times instead of three.](docs/images/sruja-agent-review.svg)
 
-![Sruja’s share service saves a copy. After a 60-second timeout, a manual retry uses a new ID. Storage now holds two encrypted copies, and the link opens only the second.](docs/images/sruja-share.svg)
+**[Try the proposed design](https://app.sruja.ai/?example=checkout-incident&review=1)**. On a phone, choose **Resume diagram** then **See 6 questions**.
+In **Review**, open **What happens when retries stack on retries?**
+Set **Retries** on **Orders → Payments** to **0**. The warning clears,
+and Checkout still gets its two retries.
 
-The browser remembers the share ID only after it gets a reply. When you
-retry, it picks a new ID and storage keeps both copies. How would you
-design the retry so it updates the original copy?
+[Download the video (MP4, 21 seconds)](docs/images/sruja-agent-review.mp4?raw=1) · [Explore other systems](https://sruja.ai/examples/)
 
-[Explore Sruja’s architecture](https://app.sruja.ai/?example=sruja) · [Play the normal flow](https://app.sruja.ai/?example=sruja&present=1) · [Download the video (MP4, 20 seconds)](docs/images/sruja-share.mp4?raw=1)
-
-Open [the scenario file](docs/examples/sruja-share-timeout.json?raw=1)
-in Sruja to edit the steps in **Flows** and try **Export → Animated SVG**.
-We added larger captions and live counts to the export above.
+To make your own version, import [the flow (JSON)](docs/examples/agent-retry-review.json?raw=1)
+and choose **Export → Animated SVG**. We added call counts and close-ups to the export above.
 
 ## Getting started
 
@@ -61,6 +59,8 @@ timeout, but only your team can decide how long a request should wait.
 
 Use it on your own to sketch a design, or walk your team through a flow before you
 build it. Your diagrams stay in this browser unless you share them or save them elsewhere.
+
+[Play Sruja’s sharing flow](https://app.sruja.ai/?example=sruja&present=1)
 
 ## Go deeper
 
