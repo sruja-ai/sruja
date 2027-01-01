@@ -1,14 +1,13 @@
 // A scripted rehearsal of #1148. The browser can expose a consequence, but only a participant can explain it.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
-import { createServer } from 'vite'
+import { preview } from 'vite'
 import { point } from './smoke-drawing-gestures.mjs'
 
-const vite = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false } })
+const vite = await preview({ configFile: false, base: '/editor/', preview: { host: '127.0.0.1', port: 0 } })
 let browser
 try {
   console.log('Scripted Chromium rehearsal. Timings exclude human discovery and explanation.')
-  await vite.listen()
   browser = await chromium.launch()
   for (const [width, height] of [[1440, 900], [390, 844]]) {
     const phone = width === 390
