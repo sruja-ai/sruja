@@ -8,8 +8,8 @@ let browser
 try {
   await vite.listen()
   browser = await chromium.launch()
-  async function example(width, id, height = width === 390 ? 844 : 900) {
-    const page = await browser.newPage({ viewport: { width, height }, hasTouch: width < 720, reducedMotion: 'reduce' })
+  async function example(width, id, height = width === 390 ? 844 : 900, hasTouch = width < 720) {
+    const page = await browser.newPage({ viewport: { width, height }, hasTouch, reducedMotion: 'reduce' })
     page.setDefaultTimeout(6000)
     await page.goto(vite.resolvedUrls.local[0] + '?example=' + id)
     return page
@@ -27,6 +27,39 @@ try {
     assert.ok(fit.x >= 0 && fit.x + fit.width <= width, 'Fit all stays on screen')
     await page.locator('.canvas-fitall__away').tap()
     await pill.waitFor({ state: 'hidden' })
+    await page.close()
+  }
+  // The Review panel floats over the canvas at these widths. Test both actions with it open.
+  for (const [width, height, action, touch] of [
+    [600, 320, 'Dismiss Fit all', true],
+    [667, 331, 'Fit all', true],
+    [844, 390, 'Dismiss Fit all', true],
+    [667, 375, 'Dismiss Fit all', false],
+    [600, 720, 'Fit all', true],
+  ]) {
+    const page = await example(width, 'payments-platform&d=pay-top', height, touch)
+    const pill = page.locator('.canvas-fitall')
+    await pill.waitFor()
+    const activate = button => touch ? button.tap() : button.click()
+    await activate(page.getByRole('button', { name: 'Review panel', exact: true }))
+    const panel = page.locator('.inspector')
+    await panel.waitFor()
+    const fit = await pill.boundingBox()
+    const canvas = await page.locator('.canvas').boundingBox()
+    assert.ok(fit.y >= canvas.y && fit.x >= canvas.x && fit.x + fit.width <= (await panel.boundingBox()).x,
+      `Fit all must stay on the exposed canvas at ${width}×${height}`)
+    for (const selector of ['.canvas-add', '.canvas-play', '.react-flow__controls']) {
+      const box = await page.locator(selector).boundingBox()
+      assert.ok(box.x + box.width <= fit.x || fit.x + fit.width <= box.x || fit.y + fit.height <= box.y || box.y + box.height <= fit.y,
+        `Fit all overlaps ${selector} at ${width}×${height}`)
+    }
+    const before = await zoom(page)
+    await activate(pill.getByRole('button', { name: action, exact: true }))
+    await pill.waitFor({ state: 'hidden' })
+    if (action === 'Fit all') {
+      await page.waitForFunction(scale => new DOMMatrix(getComputedStyle(document.querySelector('.react-flow__viewport')).transform).a < scale, before)
+    } else assert.equal(await zoom(page), before, 'dismiss keeps the current zoom')
+    assert.ok(await panel.isVisible(), 'the action leaves Review open')
     await page.close()
   }
   {
