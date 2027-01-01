@@ -271,6 +271,12 @@
   max-height: 360px;
 }
 
+/* The picture's room while it is still on its way: the same height, so nothing moves when it lands. */
+.export__picture--waiting {
+  color: var(--ink-500);
+  font-size: var(--text-m);
+}
+
 .export__caption {
   font-size: var(--text-s);
   line-height: var(--leading-body);
