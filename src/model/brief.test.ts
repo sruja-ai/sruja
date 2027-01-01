@@ -12,7 +12,7 @@ import { briefTimeline } from './scenarioTimeline.ts'
 import type { Flow, Model } from './types.ts'
 import { parseModel } from './validate.ts'
 
-const source: Flow = { id: 'share', name: 'Share', steps: [{ id: 'upload', caption: 'Encrypt <here> & upload', type: 'message', edge: 'send' }] }
+const source: Flow = { id: 'share', name: 'Share', steps: [{ id: 'upload', actor: 'Patient', caption: 'Encrypt <here> & upload', type: 'message', edge: 'send' }] }
 const before: Model = { ...model([node('browser', 'service'), node('server', 'service')], [edge('browser', 'server', {}, 'send')]), flows: [source] }
 const store = useDiagram.getState
 const current = () => store().model.flows!.at(-1)!
@@ -28,6 +28,7 @@ it('copies local scenes once, keeps the original, and undoes and redoes the enti
   store().addBrief(source.id, true)
   const brief = current()
   expect(brief.steps).toHaveLength(7)
+  expect(brief.steps[2]!.scene?.heading).toBe('Patient')
   expect(brief.steps[2]).toMatchObject({ caption: source.steps[0]!.caption, edge: 'send', type: 'message' })
   expect(store().model.flows![0]).toEqual(source)
   store().undo()

@@ -608,7 +608,7 @@ describe('a step that names what is no longer in the diagram', () => {
 it('exports a whole brief or nothing, escaping prose and excluding unselected data', () => {
   const { model, homeId } = scenarioModel()
   const flow: Flow = { id: 'brief', name: 'A "title"', brief: true, steps: [
-    { id: 'a', type: 'message', edge: 'gateway->orders', caption: '<script> & '.repeat(20), scene: { purpose: 'Implementation', heading: '<Encrypt>', durationMs: 54000 } },
+    { id: 'a', type: 'message', edge: 'gateway->orders', nodes: ['db'], caption: '<script> & '.repeat(20), scene: { purpose: 'Implementation', heading: '<Encrypt>', durationMs: 54000 } },
     { id: 'b', type: 'note', caption: 'Final outcome', scene: { purpose: 'Outcome', heading: 'Close', durationMs: 6000 } },
   ] }
   const options = { look: 'auto', scale: 2, floorMs: 3000, maxMs: 60000 } as const
@@ -619,6 +619,8 @@ it('exports a whole brief or nothing, escaping prose and excluding unselected da
   expect(preview().warnings.join(' ')).toContain('Long text')
   expect(svg).toContain('&lt;script&gt; &amp;')
   expect(svg).toContain('&lt;Encrypt&gt;')
+  expect(svg.match(/<animateMotion/g)).toHaveLength(1)
+  expect(svg).toContain('Orders DB')
   expect(svg).toContain('Final outcome')
   expect(svg).toContain('dur="60s"')
   expect(svg).not.toMatch(/<script|Private notes|href=/)

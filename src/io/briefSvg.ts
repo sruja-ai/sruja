@@ -32,13 +32,18 @@ function focus(model: Model, step: TimelineStep, motion: Motion) {
   if (!a) return { height: 0, picture: '' }
   const horizontal = blocks.length === 2 && b && Math.abs(b.box.x - a.box.x) > Math.abs(b.box.y - a.box.y)
   blocks.sort((l, r) => horizontal ? l.box.x - r.box.x : l.box.y - r.box.y || l.box.x - r.box.x)
-  const width = horizontal ? 270 : 508
-  const labels = blocks.map(({ node }) => wrappedLines(node.name, 26, width - 84))
-  const height = 44 + Math.max(1, ...labels.map((lines) => lines.length)) * 32
-  const gap = 72
   const travel = travelling[0]
   const edge = model.edges.find((own) => own.id === travel?.edge)
-  const cards = blocks.map(({ node }, index) => {
+  // Keep the travelled pair adjacent above extra highlights, preserving their spatial order.
+  const endpoints = edge ? blocks.filter(({ node }) => node.id === edge.from || node.id === edge.to) : []
+  const ordered = endpoints.length === 2 && blocks.length > 2
+    ? [...endpoints, ...blocks.filter((block) => !endpoints.includes(block))]
+    : blocks
+  const width = horizontal ? 270 : 508
+  const labels = ordered.map(({ node }) => wrappedLines(node.name, 26, width - 84))
+  const height = 44 + Math.max(1, ...labels.map((lines) => lines.length)) * 32
+  const gap = 72
+  const cards = ordered.map(({ node }, index) => {
     const x = horizontal ? 40 + index * 370 : 106
     const y = horizontal ? 0 : index * (height + gap)
     const lines = labels[index]!
@@ -49,8 +54,8 @@ function focus(model: Model, step: TimelineStep, motion: Motion) {
 <path transform="translate(20 ${height / 2 - 15}) scale(1.25)" d="${path}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"/>
 ${lines.map((line, at) => `<text x="66" y="${height / 2 + 9 + (at - (lines.length - 1) / 2) * 32}" font-size="26" font-weight="600" fill="var(--ink)">${escapeSvgText(line)}</text>`).join('')}</g>`
   })
-  if (edge && travel && blocks.length === 2) {
-    const reverse = blocks[0]!.node.id !== (travel.back ? edge.to : edge.from)
+  if (edge && travel && endpoints.length === 2) {
+    const reverse = ordered[0]!.node.id !== (travel.back ? edge.to : edge.from)
     const length = horizontal ? 96 : gap - 4
     const origin = horizontal ? `312 ${height / 2}` : `360 ${height + 2}`
     cards.push(`<g transform="translate(${origin}) rotate(${horizontal ? 0 : 90})${reverse ? ` translate(${length} 0) scale(-1 1)` : ''}">

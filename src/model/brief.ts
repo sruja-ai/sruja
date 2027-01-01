@@ -14,6 +14,8 @@ export function createBrief(model: Model, source?: Flow, prompts = true): Model 
   const append = (purpose: Scene['purpose'], step?: Step) => {
     const scene: Step = { ...blankScene(purpose), id: nextStepId(result) }
     if (step) {
+      // Use the editable headline so the speaker also appears in the outline and SVG.
+      scene.scene!.heading = step.actor ?? ''
       scene.caption = step.caption
       scene.type = step.type
       if (step.diagram !== undefined) scene.scene!.missingFocus = true
