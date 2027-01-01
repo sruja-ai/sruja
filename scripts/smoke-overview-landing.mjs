@@ -15,13 +15,15 @@ try {
     return page
   }
   const zoom = page => page.locator('.react-flow__viewport').evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a)
-  for (const [width, height] of [[320, 690], [390, 844], [667, 375]]) {
+  for (const [width, height] of [[320, 690], [390, 844], [568, 320], [667, 331], [667, 375]]) {
     const page = await example(width, 'payments-platform&d=pay-top', height)
     const pill = page.locator('.canvas-fitall')
     await pill.waitFor()
     const fit = await pill.boundingBox()
     const controls = await page.locator('.react-flow__controls').boundingBox()
     assert.ok(fit.x >= controls.x + controls.width || fit.y + fit.height <= controls.y, `Fit all overlaps zoom controls at ${width}×${height}`)
+    const play = await page.locator('.canvas-play').boundingBox()
+    assert.ok(fit.x + fit.width <= play.x || fit.y >= play.y + play.height, `Fit all overlaps Play at ${width}×${height}`)
     assert.ok(fit.x >= 0 && fit.x + fit.width <= width, 'Fit all stays on screen')
     await page.locator('.canvas-fitall__away').tap()
     await pill.waitFor({ state: 'hidden' })

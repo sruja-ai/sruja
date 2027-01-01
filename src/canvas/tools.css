@@ -591,10 +591,10 @@
       padding-left: var(--space-8);
     }
   }
-  /* On a short canvas the same controls form a row along the bottom. */
+  /* Leave a gap above the zoom row and below the focus controls on a short canvas. */
   @container (height < 300px) {
     .canvas-fitall {
-      bottom: calc(var(--space-48) + var(--space-32));
+      bottom: calc(var(--space-44) + var(--space-32));
     }
   }
 }
