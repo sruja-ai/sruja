@@ -215,6 +215,20 @@ Restart Gemini CLI and run `/mcp` to verify the connection (and `/mcp auth sruja
 - With a local project: `Use Sruja's project_context to list diagrams under architecture/, then run review_open on one and summarize any blocking questions.`
 - With hosted or self-hosted remote MCP: `Use Sruja to draw checkout, an order queue, and a receipt worker. Add two reliability questions and give me the preview link.`
 
+## Check a diagram against code
+
+Use **Changes → Check against code** to investigate a claim such as whether an upload times out after 60 seconds.
+
+1. Choose up to ten blocks or connections from the open diagram. Review the prompt for sensitive names, notes and settings.
+2. Copy the prompt into a coding agent that can read the intended repository checkout. A Sruja MCP project grant covers the architecture folder. The agent needs its own permission to inspect source files.
+3. Paste the agent’s plain JSON reply into the same dialog. Changing the selection or reopening the dialog starts a new request. Closing the dialog discards the results.
+
+For a linked editor started with `--ask codex`, allow sharing, select items on the canvas and open **Ask**. Review the disclosure before pressing **Check against code with Codex**. This starts one billed turn under the existing read-only project access.
+
+Disagreements appear first. Supported and contradicted claims require a repository-relative file and line. Inconclusive means more evidence is needed. Sruja checks the reply format and request, but cannot establish that the cited code exists or that the agent used the right checkout. Inspect the cited lines yourself. Code can show how a backup schedule is created. Checking the live schedule requires separate evidence.
+
+These findings stay outside the diagram and its review rules. Only confirm a specific value in Properties after checking it.
+
 ## See also
 
 - [Hosted remote MCP guide](remote-mcp.md) — temporary sessions, Workspace policy, and proposing changes to approved diagrams

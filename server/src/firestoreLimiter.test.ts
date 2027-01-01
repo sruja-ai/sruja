@@ -176,9 +176,9 @@ describe('when the count cannot be read', () => {
     },
   }) as unknown as Firestore
 
-  // Feedback, review, notice and access requests have no Turnstile behind them: the count is an account's only bound
+  // Feedback, review, notice, plan and access requests have no Turnstile behind them: the count is an account's only bound
   // there, so when it cannot be read the request is refused rather than let through uncounted (#995).
-  it.each(['feedback:', 'feedback-read:', 'review:', 'review-read:', 'reviews:', 'notices:', 'notices-read:', 'access:'])(
+  it.each(['feedback:', 'feedback-read:', 'review:', 'review-read:', 'reviews:', 'notices:', 'notices-read:', 'access:', 'plans:'])(
     'refuses an account request keyed "%s" through an outage, because nothing else bounds it',
     async (prefix) => {
       const log = vi.spyOn(console, 'error').mockImplementation(() => {})

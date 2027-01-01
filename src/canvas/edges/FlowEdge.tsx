@@ -95,6 +95,7 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
   const zoom = useViewportStore((state) => (selected || renaming ? state.transform[2] : 1))
   const canEdit = useUi((state) => !editingLocked(state) && !state.presenting && !state.recording)
   const marked = useUi(showMarks)
+  const showAssumptions = useUi(state => showMarks(state) && state.showAssumptions)
   const fact = useMemo(() => (edge ? edgeFactState(edge) : NO_FACT), [edge])
   // A connection whose block is missing, or has not been given a size yet, has no line to draw.
   if (!data?.route) return null
@@ -198,7 +199,7 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
       {/* The words are drawn outside the cut, in the same layer as their line, so a selected line cannot cover them. */}
       {label && !renaming && labelCenter && (
         <g
-          className={['link__label', selected ? 'is-selected' : null, selected && canEdit ? 'is-draggable' : null, data.derived ? 'is-derived' : null, marked && fact.assumed ? 'is-assumed' : null].filter(Boolean).join(' ')}
+          className={['link__label', selected ? 'is-selected' : null, selected && canEdit ? 'is-draggable' : null, data.derived ? 'is-derived' : null, showAssumptions && fact.assumed ? 'is-assumed' : null].filter(Boolean).join(' ')}
           data-fact-state={!marked || fact.state === 'none' ? undefined : fact.state}
           transform={`translate(${labelCenter.x} ${labelCenter.y})`}
           onDoubleClick={startRename}
@@ -221,7 +222,7 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
                   </tspan>
                 ))}
           </text>
-          {marked && fact.assumed && (
+          {showAssumptions && fact.assumed && (
             <>
               <line
                 className="link__fact-underline"
@@ -276,7 +277,7 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
             </g>
           )}
           {data.going === 'retry' && (
-            <g className="link__again" transform={fact.assumed && marked ? 'translate(0 42)' : 'translate(0 24)'} aria-hidden="true">
+            <g className="link__again" transform={fact.assumed && showAssumptions ? 'translate(0 42)' : 'translate(0 24)'} aria-hidden="true">
               <text textAnchor="middle">again</text>
             </g>
           )}

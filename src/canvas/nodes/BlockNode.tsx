@@ -69,6 +69,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
   // The words are broken into lines here, so that the block can be made tall enough for all of them.
   const shape = data.shape ?? 'card'
   const marked = useUi(showMarks)
+  const showAssumptions = useUi(state => showMarks(state) && state.showAssumptions)
   const summary = useMemo(() => (node ? blockSummary(packs, node.type, node.props, node.evidence) : ''), [packs, node])
   const fact = useMemo(() => (node ? nodeFactState(node, packs) : NO_FACT), [node, packs])
   const lines = useMemo(() => (node ? blockLines(node.name, summary, width, shape) : NO_LINES), [node, summary, width, shape])
@@ -127,7 +128,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
         shaped && `block--shaped block--${shape}`,
         selected && 'is-selected',
         !entry && 'block--unknown',
-        marked && fact.assumed && 'block--assumed',
+        showAssumptions && fact.assumed && 'block--assumed',
         isKindOf(packs, node.type, 'externalSystem') && 'block--external',
         node.locked && 'block--locked',
         acceptsLink && 'block--can-receive',
@@ -231,7 +232,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
           {questions.count}
         </button>
       )}
-      {marked && fact.assumed && (
+      {showAssumptions && fact.assumed && (
         <span className="block__fact-assumed" aria-label="Assumed from unconfirmed evidence">
           assumed
         </span>

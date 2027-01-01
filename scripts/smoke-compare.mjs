@@ -50,6 +50,9 @@ export async function checkCompare(browser, url) {
   const alone = first.getByRole('dialog', { name: 'Compare designs' })
   await alone.getByText(/duplicate this diagram and change the copy/).waitFor()
   assert.equal(await alone.locator('.compare__choice').count(), 0, 'the inside of a block is offered as another design')
+  await alone.getByRole('tab', { name: 'Current vs target' }).click()
+  await alone.getByRole('button', { name: 'Open Library' }).waitFor()
+  assert.equal(await alone.locator('select[name="comparison-design"]').count(), 0)
   await first.close()
   // Compare a large drawing with Review floating over its right side.
   for (const [width, height] of [[600, 320], [844, 390]]) {
@@ -165,6 +168,53 @@ export async function checkCompare(browser, url) {
         await shortContext.close()
       }
       await act(dialog.getByRole('button', { name: PROPOSAL, exact: true }))
+
+      const savedModels = () => page.evaluate(() => JSON.parse(localStorage.getItem('sruja')).diagrams.map(d => d.model))
+      const before = await savedModels()
+      await act(dialog.getByRole('tab', { name: 'Current vs target' }))
+      const plan = dialog.getByRole('region', { name: 'Transition plan' })
+      await plan.getByText('1 to add').waitFor()
+      await plan.getByText('2 to remove').waitFor()
+      assert.equal(await dialog.getByRole('button', { name: /Apply|Accept/ }).count(), 0)
+      await act(dialog.getByRole('button', { name: 'Swap roles' }))
+      await plan.getByText('2 to add').waitFor()
+      await plan.getByText('1 to remove').waitFor()
+      await plan.getByLabel('Show implementation status').check()
+      const status = plan.locator('select[name="change-status"]').first()
+      assert.equal(await status.inputValue(), '')
+      await status.selectOption('In progress')
+      await act(plan.getByRole('button', { name: 'Highlight on target diagram' }))
+      const overlay = page.locator('.comparison-status')
+      await act(overlay.locator('summary'))
+      await overlay.getByText('In progress').waitFor()
+      if (width === 1440) {
+        for (const viewport of [{ width: 844, height: 390 }, { width, height }]) {
+          await page.setViewportSize(viewport)
+          const parent = viewport.width === width ? '.canvas' : '.app__foot'
+          await page.locator(parent + ' > .comparison-banner').waitFor({ timeout: 4000 })
+          await page.locator('.comparison-status[open] > summary:focus').waitFor({ timeout: 4000 })
+        }
+      }
+      await act(page.getByRole('button', { name: 'Back to comparison' }))
+      await plan.getByRole('button', { name: 'Highlight on target diagram' }).waitFor()
+      assert.equal(await status.inputValue(), 'In progress')
+      // Enter does not wait for the asynchronous history read to enable the button.
+      await act(plan.getByRole('button', { name: 'Save plan', exact: true, disabled: false }))
+      await plan.getByText('Plan history (1)').waitFor()
+      await status.selectOption('Built')
+      const highlight = plan.getByRole('button', { name: 'Highlight on target diagram' })
+      assert.ok(await highlight.isDisabled())
+      await act(plan.getByRole('button', { name: 'Save progress' }))
+      await act(plan.getByText('Plan history (2)'))
+      await plan.getByText(/In progress → Built/).waitFor()
+      assert.ok(await highlight.isEnabled())
+      await act(dialog.getByRole('button', { name: 'Swap roles' }))
+      await plan.getByText('No implementation statuses reported.').waitFor()
+      await act(dialog.getByRole('button', { name: 'Swap roles' }))
+      await plan.getByText('Plan history (2)').waitFor()
+      assert.equal(await status.inputValue(), 'Built')
+      assert.deepEqual(await savedModels(), before)
+      await act(dialog.getByRole('tab', { name: 'Another diagram' }))
 
       const section = dialog.getByRole('region', { name: 'What is drawn differently' })
       const textOf = async (name) => (await section.getByRole('region', { name, exact: true }).innerText()).replace(/\s+/g, ' ')

@@ -9,6 +9,7 @@ import { loadCatalog } from './i18n/catalog.ts'
 import { useLocale } from './i18n/localeStore.ts'
 import { reportAppError, reportUncaughtErrors } from './io/errorReport.ts'
 import { pageStorage } from './io/storage.ts'
+import { watchProgress } from './io/watchProgress.ts'
 import { resolvedTheme, storedTheme } from './state/theme.ts'
 
 const shell = window as Window & { __srujaMcp?: string | null; __srujaStartupFailed?: () => void }
@@ -40,6 +41,7 @@ if (request !== undefined || new URLSearchParams(window.location.search).getAll(
 function startEditor(root = createRoot(document.getElementById('root')!), draft?: EditorDraft) {
   reportUncaughtErrors(window)
   exposeStoresInDevelopment()
+  watchProgress()
 
   // Resolve and load the active catalog before React mounts, so the static shell holds until the first
   // paint and a Spanish first load never flashes English. A Spanish catalog that does not arrive keeps

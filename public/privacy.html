@@ -138,8 +138,33 @@
         Your diagrams, preferences, links to files you opened and notes about links you shared are kept in your browser's
         local storage. For a team link, this includes a copy of what you last published. Undo history and unsent
         discussion messages are kept in session storage for the open tab. A diagram is sent to Sruja's share service only
-        when you share or publish it. Signing out does not remove diagrams from your browser, though it clears the
+        when you share it, publish it or sync an account plan. Signing out does not remove diagrams from your browser, though it clears the
         departing signed-in account's drawing chat history in this tab.
+      </p>
+
+      <h2>Account plans (optional)</h2>
+      <p>
+        When you choose to sync a plan, the share service can read both selected diagrams, their notes,
+        revision identifiers and saved implementation history. It stores them in Firestore under your
+        signed-in account. While an account plan is open, the editor checks for updates and automatically
+        sends your progress edits with the account plan. Changes to local Library drawings require a separate upload.
+        Editing an account plan in Open canvas automatically saves both diagrams, notes and plan history
+        in this browser’s IndexedDB and syncs changes to your account when connected, even while the canvas
+        stays open. In Edit diagram, Save diagram starts the same process.
+        Account plan history can include up to five earlier pairs of drawings with notes. Removing content
+        from an active drawing can leave it in history and in offline copies. Restoring a pair creates a new
+        revision. Deleting the account plan leaves copies already stored on devices.
+        Pending edits use browser storage, including the account and plan identifiers, change labels,
+        statuses and revision references. They survive sign-out and retry when the editor is online under
+        the same account, even with the comparison closed. Use a trusted browser profile. You can discard
+        pending edits in Current vs target or clear site data to remove them from this browser.
+        Make available offline saves the editor files in the browser cache and both diagrams and plan
+        history in IndexedDB for this service and account. These copies have no additional encryption.
+        Signing out hides them but keeps them on the device. Supported browsers may sync pending
+        diagram edits and progress for these plans after the editor closes using your signed-in session.
+        Remove offline copy leaves pending edits and the account plan intact.
+        Other team members do not get access through the plan. You can remove the
+        account copy from Plan history. Other devices may retain offline copies. Signing out and deleting local copies leave the account copy in place.
       </p>
 
       <h2 id="drawing-chat">Drawing chat (hosted, optional)</h2>

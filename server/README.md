@@ -28,6 +28,21 @@ deletes its document. A permanent `restrictedIds` marker holds only the random l
 and a boolean to prevent URL reuse. A `restrictedQuotas` document keyed by a hash of
 the owner UID holds the latest creation time to serialize concurrent quota checks.
 
+## Private target plans
+
+A signed-in user can explicitly sync a current drawing, target drawing and implementation history.
+The service can read this data. It stores the latest complete copy per plan in Firestore under
+`planAccounts/{account}/plans/{id}`, with a summary index on the parent document. The verified
+Firebase user ID determines the account, including for people in the same Workspace. Existing share
+links grant no access. A plan stays until its owner deletes it. Treat the index and plan documents
+together when restoring backups or removing an account. Deleting a parent alone leaves subcollections.
+
+`GET /plans` lists summaries. `GET /plans/{id}` returns the selected plan. `PUT` takes a name, JSON
+text and the version last read (`null` to create). `DELETE` takes the last version. A stale write or
+delete returns 409. Each user can keep ten plans, each up to 700,000 UTF-8 bytes of JSON text. All
+operations use the Firebase bearer token, the existing session freshness checks and a combined
+limit of 20 requests per minute per user.
+
 ## Optional hosted architecture assistant
 
 The share service offers no paid models by default. Its runtime service account needs access to the provider secrets you enable. Keep keys in Secret Manager and bind them to the Cloud Run service. Never set them as browser build variables. Use dedicated API projects, choose text models supported by [Anthropic Messages](https://platform.claude.com/docs/en/api/messages/create) or [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create), and set spend controls with each provider.

@@ -107,6 +107,7 @@ const env: Omit<Env, 'clientAddress'> = {
   verifyFirebase: session?.verifyFirebase,
   RECORDS: records,
   RESTRICTED: session && process.env.RESTRICTED_LINKS === 'true' ? restrictedLinks(firestoreShareDb(firestore)) : undefined,
+  PLAN_DB: firestoreShareDb(firestore),
   NOTIFY,
   // Live sessions answer no socket and no `/live` path until they run: the switch alone is not enough.
   LIVE_SESSIONS: storage.enabled,

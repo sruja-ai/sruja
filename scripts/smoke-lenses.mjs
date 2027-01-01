@@ -14,8 +14,9 @@ try {
     const errors = []
     page.on('pageerror', error => errors.push(error.message))
     const lens = name => page.locator('.lens-switch').getByRole('button', { name, exact: true })
-    async function verify(name) {
-      await page.locator('.lens-switch [aria-pressed=true]').filter({ hasText: name }).waitFor()
+    async function verify(name, overview = false) {
+      if (overview) await page.getByRole('tab', { name, selected: true }).waitFor()
+      else await page.locator('.lens-switch [aria-pressed=true]').filter({ hasText: name }).waitFor()
       assert.equal(new URL(page.url()).searchParams.get('lens'), name.toLowerCase())
       assert.equal(await page.evaluate(() => document.body.scrollWidth <= innerWidth), true)
       const selected = await page.evaluate(async () => (await import('/src/state/ui.ts')).useUi.getState().selected.nodes)
@@ -77,12 +78,12 @@ try {
     await verify('Changes')
     await page.locator('#topbar-overview').click()
     await page.locator('.ovpage').waitFor()
-    await lens('Changes').click()
+    await page.getByRole('tab', { name: 'Changes' }).click()
     await page.locator('.ovpage .changes-panel').waitFor()
-    await verify('Changes')
+    await verify('Changes', true)
     await page.reload()
     await page.locator('.ovpage .changes-panel').waitFor()
-    await lens('Questions').click()
+    await page.getByRole('tab', { name: /Review/ }).click()
     await page.locator('#overview-panel-review').waitFor()
     await page.goBack()
     await page.locator('.ovpage .changes-panel').waitFor()

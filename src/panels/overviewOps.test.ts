@@ -82,6 +82,15 @@ describe('the questions an operational reader is shown', () => {
 })
 
 describe('what the evidence record says of a target', () => {
+  it('keeps human confirmation independent of origin and respects reopened unknowns', () => {
+    const diagram = { ...diagramOf('d1', 'Orders'), model: model([
+      { ...node('api', 'service'), evidence: { '': { origin: 'inferred', confirmedBy: 'Ada' } } },
+      { ...node('db', 'database'), evidence: { '': { origin: 'human', certainty: 'unknown' } } },
+    ]) }
+    expect(evidenceWordOf([diagram], 'd1', 'api')).toBe('recorded')
+    expect(evidenceWordOf([diagram], 'd1', 'db')).toBe('unknown')
+  })
+
   it('tells a confirmed word from an unconfirmed one, and silence from both', () => {
     const diagram = {
       ...diagramOf('d1', 'Orders, inside'),

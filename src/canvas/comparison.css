@@ -51,3 +51,20 @@
 .comparison-key.is-changed {
   border-style: dashed;
 }
+
+.comparison-status {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+
+.comparison-status summary {
+  cursor: pointer;
+  color: var(--accent-strong);
+}
+
+.comparison-status ul {
+  margin: var(--space-6) 0;
+  max-height: 24vh;
+  overflow: auto;
+  padding-left: var(--space-16);
+}

@@ -46,6 +46,20 @@ describe('the comparison of two designs', () => {
     expect(said).toContain('Orders DB')
   })
 
+  it('reverses both the review and the settings without claiming delivery', () => {
+    const compare = (reverse: boolean) => renderToStaticMarkup(
+      <ComparisonResult mine={mine()} other={proposed()} packs={[core]} otherName="Tomorrow" withDrawing evolution={{ openName: 'Today', reverse }} />,
+    ).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+    const forward = compare(false)
+    expect(forward).toMatch(/New in target.*How much data.*No longer raised in target.*What happens if the primary/)
+    expect(forward).not.toContain('Settled by')
+    expect(forward).not.toContain('Built')
+    expect(forward).toContain('1 (default) → 2')
+    const backward = compare(true)
+    expect(backward).toMatch(/New in target.*What happens if the primary.*No longer raised in target.*How much data/)
+    expect(backward).toContain('2 → 1 (default)')
+  })
+
   it('offers to show the differences on the diagram only when something drawn here differs', () => {
     const shown = (other: ReturnType<typeof mine>) => renderToStaticMarkup(<ComparisonResult mine={mine()} other={other} packs={[core]} otherName="The proposal" withDrawing onShow={() => {}} />)
     expect(shown(proposed())).toContain('Show on the diagram')

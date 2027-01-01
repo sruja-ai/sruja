@@ -660,41 +660,6 @@
   }
 }
 
-.changes-panel {
-  display: grid;
-  gap: var(--space-12);
-  padding: var(--space-16);
-  overflow-wrap: anywhere;
-}
-
-.changes-panel h3 {
-  font-size: var(--text-l);
-  margin: 0;
-}
-
-.changes-panel button {
-  display: grid;
-  gap: var(--space-4);
-  text-align: start;
-  color: var(--accent-strong);
-  background: var(--panel);
-  border: 1px solid var(--line);
-  font-size: var(--text-m);
-  font-weight: var(--weight-semibold);
-  border-radius: var(--radius-s);
-  padding: var(--space-12);
-}
-
-.changes-panel button:hover {
-  border-color: var(--accent);
-}
-
-.changes-panel span {
-  font-size: var(--text-s);
-  font-weight: var(--weight-regular);
-  color: var(--ink-700);
-}
-
 @media not (width < 980px) {
   .topbar .topbar__trail {
     flex-shrink: 0;

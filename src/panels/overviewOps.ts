@@ -1,3 +1,4 @@
+import { needsConfirmation } from '../model/evidence.ts'
 import { presentationKey } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
 import type { Severity } from '../rules/types.ts'
@@ -53,7 +54,7 @@ export function questionRowsOf(
           severity: question.severity,
           question: question.question,
           why: question.why,
-          unconfirmed: question.findings.some((finding) => wordOf(members, diagram.diagramId, finding.targetId) === 'unconfirmed'),
+          unconfirmed: question.findings.some((finding) => needsReview(members, diagram.diagramId, finding.targetId)),
           // The key a target hands the review is the card's on-screen name, the one the review opens,
           // marks and scrolls by — not the saved key, which no card on the screen carries alone.
           targets: question.findings.map((finding) => ({ targetId: finding.targetId, name: diagram.nameOf(finding.targetId), key: presentationKey(question), ...read(finding.targetId) })),
@@ -81,20 +82,22 @@ export function ownerReadsOf(dossier: Dossier, members: readonly StoredDiagram[]
   }
 }
 
-/** Whether what is recorded about a target was confirmed by anyone: 'unconfirmed', 'recorded', or null when nothing says. */
-export function evidenceWordOf(members: readonly StoredDiagram[], diagramId: string, targetId: string): 'unconfirmed' | 'recorded' | null {
+/** Whole-item evidence only. A recorded source does not imply verification. */
+export function evidenceWordOf(members: readonly StoredDiagram[], diagramId: string, targetId: string): 'unknown' | 'unconfirmed' | 'recorded' | null {
   const diagram = members.find((one) => one.id === diagramId)
   if (!diagram) return null
   const record = (evidence: Model['nodes'][number]['evidence']) => {
     const own = evidence?.['']
     if (own === undefined) return null
-    return own.origin === 'inferred' || own.origin === 'generated' ? 'unconfirmed' : 'recorded'
+    if (own.certainty === 'unknown') return 'unknown'
+    return needsConfirmation(own) ? 'unconfirmed' : 'recorded'
   }
   return record(diagram.model.nodes.find((node) => node.id === targetId)?.evidence) ?? record(diagram.model.edges.find((edge) => edge.id === targetId)?.evidence)
 }
 
-function wordOf(members: readonly StoredDiagram[], diagramId: string, targetId: string): 'unconfirmed' | 'recorded' | null {
-  return evidenceWordOf(members, diagramId, targetId)
+function needsReview(members: readonly StoredDiagram[], diagramId: string, targetId: string) {
+  const state = evidenceWordOf(members, diagramId, targetId)
+  return state === 'unknown' || state === 'unconfirmed'
 }
 
 /** How fresh the reading of the system is, in one line: how many diagrams were reviewed, how long ago. */

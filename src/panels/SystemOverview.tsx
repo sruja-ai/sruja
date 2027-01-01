@@ -1,11 +1,12 @@
+import { ArchitectureOverview } from './ArchitectureOverview.tsx'
 import { ChangesPanel } from './ChangesPanel.tsx'
 import type { ReactNode } from 'react'
 import { questionWords } from '../io/reviewCounts.ts'
-import { visitOverview } from '../state/overviewNavigation.ts'
-import { ArrowRight, ChevronDown, ChevronRight, Pencil } from 'lucide-react'
+import { AllSystemsLink } from './LensSwitch.tsx'
+import { ArrowRight, ChevronRight, Pencil } from 'lucide-react'
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { packRegistry } from '../packs/appRegistry.ts'
-import { LEVEL_LABEL } from '../model/levels.ts'
+import { DiagramsTree } from './OverviewDiagramsTree.tsx'
 import type { StoredDiagram } from '../io/storage.ts'
 import { diagramsWithLive, useDiagrams, useDiagramsKept, useSystemsKept } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
@@ -19,12 +20,12 @@ import { OverviewEditor } from './OverviewEditor.tsx'
 import { OverviewJourneys, OverviewKeyJourneys } from './OverviewJourneys.tsx'
 import { OverviewConcerns } from './OverviewConcerns.tsx'
 import { OverviewOwnership, OverviewReview } from './OverviewOps.tsx'
-import { backToDiagram, revealSelectedTab, TABS, type TabId, walkTabs } from './overviewTabs.ts'
+import { backToDiagram, openOverviewTab, revealSelectedTab, TABS, walkTabs } from './overviewTabs.ts'
 import { useHorizontalScrollCue } from './scrollCue.ts'
 import { derivedPathsOf, overviewWordsOf, recordsJourneysOf, recordedJourneysOf } from './overviewJourneys.ts'
 import type { OverviewWords } from './overviewJourneys.ts'
-import { blockRowsOf, overviewDataOf, systemContextOf } from './systemOverview.ts'
-import type { OverviewBlockRow, OverviewDiagramRow, OverviewSystem, OverviewTarget, SystemContext } from './systemOverview.ts'
+import { overviewDataOf, systemContextOf } from './systemOverview.ts'
+import type { OverviewSystem, OverviewTarget, SystemContext } from './systemOverview.ts'
 import './overview.css'
 
 const DependantSystems = import.meta.env.VITE_DEPENDANTS === '1' ? lazyPart(() => import('./DependantSystems.tsx').then((part) => ({ default: part.DependantSystems }))) : null
@@ -53,7 +54,6 @@ export function SystemOverview({ tour }: { tour?: ReactNode } = {}) {
   const tabCue = useHorizontalScrollCue<HTMLDivElement>(String(review.total))
   const tabRow = tabCue.ref
   const tab = useUi((state) => state.overviewTab)
-  const setTab = (next: TabId) => visitOverview(next)
   const [writing, setWriting] = useState(false)
   const [journeysPath, setJourneysPath] = useState<string | null>(null)
 
@@ -90,13 +90,14 @@ export function SystemOverview({ tour }: { tour?: ReactNode } = {}) {
 /** Shows the Journeys tab, with the traced path named opened as the reader lands. */
   const seeJourneys = (pathId?: string): void => {
     setJourneysPath(pathId ?? null)
-    setTab('journeys')
+    openOverviewTab('journeys')
   }
 
   if (read === null) {
     return (
       <main className="ovpage" ref={page} tabIndex={-1} aria-label="System overview">
         <div className="ovpage__scroll">
+          <AllSystemsLink />
           <p className="overview__empty">Open a diagram, and the system it belongs to is read here: who uses it, what it reaches, and every diagram beneath it.</p>
         </div>
       </main>
@@ -132,16 +133,19 @@ export function SystemOverview({ tour }: { tour?: ReactNode } = {}) {
           </div>
           {/* This button only returns to the drawing, so it is named for the return and the diagram it returns to,
               never for the edit the bar's own button starts. */}
-          <button type="button" className="ovpage__switch" aria-label={`Resume diagram ${openName}`} onClick={backToDiagram}>
-            <span>Resume diagram</span>
-            {!diagramNameRepeatsHeading && <strong>{openName}</strong>}
-            <ArrowRight size={16} aria-hidden="true" />
-          </button>
+          <div className="ovpage__destinations">
+            <AllSystemsLink />
+            <button type="button" className="ovpage__switch" aria-label={`Resume diagram ${openName}`} onClick={backToDiagram}>
+              <span>Resume diagram</span>
+              {!diagramNameRepeatsHeading && <strong>{openName}</strong>}
+              <ArrowRight size={16} aria-hidden="true" />
+            </button>
+          </div>
         </header>
 
         {tour}
         <div className={['ovpage__tabs-wrap', tabCue.left && 'is-more-left', tabCue.right && 'is-more-right'].filter(Boolean).join(' ')}>
-          <div ref={tabRow} className="ovpage__tabs" role="tablist" aria-label="Parts of the overview" onKeyDown={(event) => walkTabs(event, tab, setTab)}>
+          <div ref={tabRow} className="ovpage__tabs" role="tablist" aria-label="Parts of the overview" onKeyDown={(event) => walkTabs(event, tab)}>
             {TABS.map((one) => (
               <button
                 key={one.id}
@@ -153,7 +157,7 @@ export function SystemOverview({ tour }: { tour?: ReactNode } = {}) {
                 aria-controls={`overview-panel-${one.id}`}
                 tabIndex={tab === one.id ? 0 : -1}
                 className="ovpage__tab"
-                onClick={() => setTab(one.id)}
+                onClick={() => openOverviewTab(one.id)}
               >
                 {one.label}
                 {one.id === 'journeys' && count > 0 && (
@@ -172,6 +176,7 @@ export function SystemOverview({ tour }: { tour?: ReactNode } = {}) {
         </div>
 
         <div role="tabpanel" id={`overview-panel-${tab}`} aria-labelledby={`overview-tab-${tab}`} className="ovpage__panel">
+          {tab === 'home' && <ArchitectureOverview review={review} members={members} openId={openId} openName={openName} model={model} />}
           {tab === 'home' && (
             <OverviewHome
               system={system}
@@ -309,91 +314,5 @@ function OverviewHome({
       <OverviewConcerns members={members} onOpen={onOpen} />
       {DependantSystems && root && <Suspense fallback={null}><DependantSystems rootId={root.id} /></Suspense>}
     </div>
-  )
-}
-
-/** Every diagram of the system, from the whole to the parts, each opening with the browser's own history. */
-function DiagramsTree({
-  system,
-  members,
-  onOpen,
-}: {
-  system: OverviewSystem
-  members: readonly StoredDiagram[]
-  onOpen: (target: OverviewTarget) => void
-}) {
-  return (
-    <ol className="overview__diagrams">
-      {system.diagrams.map((row) => (
-        <DiagramRow key={row.id} row={row} members={members} current={row.id === system.currentDiagramId} onOpen={onOpen} />
-      ))}
-    </ol>
-  )
-}
-
-/** One diagram of the system: its name and level, its counts, and its blocks one ask away. */
-function DiagramRow({
-  row,
-  members,
-  current,
-  onOpen,
-}: {
-  row: OverviewDiagramRow
-  members: readonly StoredDiagram[]
-  current: boolean
-  onOpen: (target: OverviewTarget) => void
-}) {
-  const [shown, setShown] = useState(false)
-  const diagram = members.find((one) => one.id === row.id)
-  const blocks = useMemo(() => (diagram ? blockRowsOf(diagram.model, packRegistry.activeFor(diagram.model.packs).packs) : []), [diagram])
-
-  return (
-    <li className="overview__diagram" aria-level={row.depth + 1} style={{ paddingInlineStart: `calc(var(--space-8) + ${row.depth * 20}px)` }}>
-      <div className="overview__diagram-row">
-        <button
-          type="button"
-          className="overview__diagram-name"
-          aria-current={current || undefined}
-          title={`Open "${row.name}"`}
-          onClick={() => onOpen({ diagramId: row.id })}
-        >
-          {row.name}
-          {row.level !== undefined && <span className="overview__level">{LEVEL_LABEL[row.level]}</span>}
-          {current && <span className="overview__here">Last viewed</span>}
-        </button>
-        <span className="overview__counts">
-          {`${row.blocks} block${row.blocks === 1 ? '' : 's'} inside${row.questions > 0 ? ` · ${row.questions} open question${row.questions === 1 ? '' : 's'}` : ''}`}
-        </span>
-        {blocks.length > 0 && (
-          <button
-            type="button"
-            className="overview__fold"
-            aria-expanded={shown}
-            aria-label={shown ? `Hide the parts of "${row.name}"` : `Show the parts of "${row.name}"`}
-            onClick={() => setShown((at) => !at)}
-          >
-            {shown ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
-          </button>
-        )}
-      </div>
-      {shown && <BlockList diagramId={row.id} blocks={blocks} onOpen={onOpen} />}
-    </li>
-  )
-}
-
-/** The parts of one diagram, in reading order, each opening the diagram with that block picked. */
-function BlockList({ diagramId, blocks, onOpen }: { diagramId: string; blocks: readonly OverviewBlockRow[]; onOpen: (target: OverviewTarget) => void }) {
-  return (
-    <ul className="overview__blocks">
-      {blocks.map((block) => (
-        <li key={block.id}>
-          <button type="button" className="overview__block" title={`Open "${block.name}"`} onClick={() => onOpen({ diagramId, blockId: block.id })}>
-            {block.name}
-            <span className="overview__block-type">{block.typeLabel}</span>
-            {block.opens !== undefined && <span className="overview__block-opens">has a drawing inside</span>}
-          </button>
-        </li>
-      ))}
-    </ul>
   )
 }
