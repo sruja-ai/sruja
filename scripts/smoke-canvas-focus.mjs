@@ -159,6 +159,11 @@ export async function checkReviewHighlight(browser, url) {
 
       const connectionPill = page.locator('.canvas-block-focus[aria-label="Connection focus"]')
       await connectionPill.waitFor()
+      if (!hasTouch) {
+        const actions = await page.locator('.selection-bar--edge').boundingBox()
+        const focus = await connectionPill.boundingBox()
+        assert.ok(focus.y + focus.height <= actions.y, 'Connection focus overlaps quick actions')
+      }
       assert.match(await connectionPill.textContent(), /Focusing Connection: Notification service/)
       if (hasTouch) await activate(connectionPill.getByRole('button', { name: 'Show all', exact: true }))
       else await page.keyboard.press('Escape')
