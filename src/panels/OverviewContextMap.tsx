@@ -228,8 +228,8 @@ export function OverviewContextMap({ context, systemName, onOpen }: { context: S
               aria-label={describeBundle(bundleById.get(edge.id)!)}
               aria-pressed={activeEdge === edge.id}
               onFocus={() => chooseJoin(edge.id)}
-              onMouseEnter={() => preview({ kind: 'join', id: edge.id })}
-              onMouseLeave={() => preview(null)}
+              onPointerEnter={(event) => { if (event.pointerType === 'mouse') preview({ kind: 'join', id: edge.id }) }}
+              onPointerLeave={() => preview(null)}
               onClick={() => chooseJoin(edge.id)}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' || event.key === ' ') {
@@ -259,8 +259,8 @@ export function OverviewContextMap({ context, systemName, onOpen }: { context: S
                 transform={`translate(${node.x} ${node.y})`}
                 className={participant?.id === node.id ? 'overview-map__group is-active' : 'overview-map__group'}
                 onFocus={() => chooseParticipant(node.id)}
-                onMouseEnter={() => preview({ kind: 'participant', id: node.id })}
-                onMouseLeave={() => preview(null)}
+                onPointerEnter={(event) => { if (event.pointerType === 'mouse') preview({ kind: 'participant', id: node.id }) }}
+                onPointerLeave={() => preview(null)}
                 tabIndex={0}
                 role="button"
                 aria-label={`${spoken}. Activate to show its connections.`}
