@@ -157,7 +157,7 @@
   }
 }
 
-@media (height < 500px) {
+@media (width < 980px) and (height < 500px) and (orientation: landscape) {
   .plan-canvas[open] {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: auto minmax(0, 1fr) auto;

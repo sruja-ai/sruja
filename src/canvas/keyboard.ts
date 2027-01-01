@@ -144,6 +144,9 @@ export function useShortcuts(): void {
     // The local editor remains mounted while the reader views the remote drawing.
     const liveSurfaceOpen = () => !!document.querySelector('.app__body > .live-view') || document.querySelector('.live-strip [role="dialog"][aria-modal="true"]') !== null
     const onKeyDown = (event: KeyboardEvent) => {
+      // This listener runs before React. Leave the account draft's keys and
+      // clipboard alone even when the active control is a button.
+      if (document.querySelector('dialog.plan-canvas[open]')) return
       if (event.target instanceof Element && event.target.closest('dialog.assistant')) return
       if (liveSurfaceOpen() && !((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's')) return
       // While presenting no key changes the diagram: the keys belong to the presentation.
@@ -229,7 +232,7 @@ export function useShortcuts(): void {
 
     // Pasting goes through the browser's own paste event, so no permission is asked for.
     const onPaste = (event: ClipboardEvent) => {
-      if (liveSurfaceOpen()) return
+      if (liveSurfaceOpen() || document.querySelector('dialog.plan-canvas[open]')) return
       if (inManagedSurface(event.target)) return
       if (isTyping(event.target)) return
       // Nothing is pasted while the overview is on show: there is no canvas on show to paste into.

@@ -749,6 +749,19 @@ describe('the keys, pressed into the app itself', () => {
       await settle()
     })
 
+    it('leaves undo, save, movement and paste to the account canvas', async () => {
+      useUi.setState({ selected: { nodes: ['b2'], edges: [] } })
+      copySelection()
+      const original = drawn()
+      documentFinds['dialog.plan-canvas[open]'] = {}
+      expect(press('z', { ctrl: true }).prevented).toBe(false)
+      expect(press('s', { ctrl: true }).prevented).toBe(false)
+      expect(press('ArrowRight').prevented).toBe(false)
+      expect(pasteFrom(copiedInTab.current()?.text ?? '').prevented).toBe(false)
+      await settle()
+      expect(drawn()).toEqual(original)
+    })
+
     it('Ctrl+Enter starts the talk of the flow the diagram has', () => {
       press('Enter', { ctrl: true })
       expect(useUi.getState().presenting?.flowId).toBe('f1')

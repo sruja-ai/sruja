@@ -30,6 +30,9 @@ export function PlanCanvas(props: Props) {
 
 function Workspace({ initial, other, name, side, save, leave }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const closeButton = useRef<HTMLButtonElement>(null)
+  const saveButton = useRef<HTMLButtonElement>(null)
+  const [typing, setTyping] = useState(false)
   const surface = useRef<HTMLDivElement>(null)
   const rail = useRef<HTMLElement>(null)
   const [{ model, history }, setView] = useState(() => ({ model: initial, history: emptyHistory() }))
@@ -132,8 +135,19 @@ function Workspace({ initial, other, name, side, save, leave }: Props) {
       setSaving(false)
     }
   }
+  // Number and pack fields commit on blur. Let React render that edit before
+  // checking for unsaved changes or submitting the active version.
+  function finishField(button: HTMLButtonElement | null) {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    requestAnimationFrame(() => button?.click())
+  }
   function shortcuts(event: KeyboardEvent) {
     event.stopPropagation()
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+      event.preventDefault()
+      if (!busy) finishField(saveButton.current)
+      return
+    }
     if (busy || (event.target instanceof HTMLElement && event.target.closest('input,textarea,select,[contenteditable]'))) return
     const key = event.key.toLowerCase()
     if ((event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y')) {
@@ -145,15 +159,18 @@ function Workspace({ initial, other, name, side, save, leave }: Props) {
     }
   }
   return <dialog ref={dialog} className="plan-canvas" aria-label="Edit account diagram"
-    onKeyDown={shortcuts} onCancel={event => { event.preventDefault(); close() }}>
+    onInputCapture={event => {
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) setTyping(true)
+    }} onBlurCapture={() => setTyping(false)}
+    onKeyDown={shortcuts} onCancel={event => { event.preventDefault(); finishField(closeButton.current) }}>
     <header className="plan-canvas-bar">
       <strong title={name}>{side === 'current' ? 'Current' : 'Target'} · {name}</strong>
       <button type="button" className="button" aria-label="Undo" title="Undo" disabled={!history.past.length || busy} onClick={() => step(true)}><Undo2 size={16} /></button>
       <button type="button" className="button" aria-label="Redo" title="Redo" disabled={!history.future.length || busy} onClick={() => step(false)}><Redo2 size={16} /></button>
-      <button type="button" className="button button--primary" disabled={!dirty || !!unnamed || busy} onClick={() => void submit()}>
+      <button ref={saveButton} type="button" className="button button--primary" disabled={(!dirty && !typing) || !!unnamed || busy} onClick={() => void submit()}>
         {saving ? 'Saving…' : 'Save diagram'}
       </button>
-      <button type="button" className="button" aria-label="Close canvas" title="Close canvas" disabled={busy} onClick={close}><X size={16} /></button>
+      <button ref={closeButton} type="button" className="button" aria-label="Close canvas" title="Close canvas" disabled={busy} onClick={close}><X size={16} /></button>
     </header>
     <div className="plan-canvas-tools" inert={busy}>
       <select name="canvas-type" aria-label="Block type" className="text-input" value={type} onChange={event => setType(event.target.value)}>
@@ -228,7 +245,7 @@ function Workspace({ initial, other, name, side, save, leave }: Props) {
         <button type="button" className="button" aria-label="Fit all" title="Fit all" onClick={() => void flow.fitView({ padding: 24, maxZoom: 1.1 })}><Maximize size={16} /></button>
       </div>
       {error || unnamed ? <span role="alert">{error || 'Name the new block before saving.'}</span> :
-        <span role="status">{dirty ? 'Unsaved changes' : model.nodes.length + ' blocks · ' + model.edges.length + ' connections'} · Save to sync. Earlier statuses stay in history.</span>}
+        <span role="status">{dirty || typing ? 'Unsaved changes' : model.nodes.length + ' blocks · ' + model.edges.length + ' connections'} · Save to sync. Earlier statuses stay in history.</span>}
     </footer>
   </dialog>
 }
