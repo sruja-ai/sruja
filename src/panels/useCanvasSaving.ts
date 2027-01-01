@@ -89,14 +89,23 @@ export function useCanvasSaving(account: CanvasAccount, side: 'current' | 'targe
     // Another tab can finish this device's queue without firing onDesignSaved
     // here. Only adopt a refreshed plan containing our actual revision.
     if (pending || base.previous) {
-      if (!pending || pending.token !== base.previous?.token || !account.io.designAcknowledged(pending, plan)) return
+      if (!pending || pending.token !== base.previous?.token) return
+      if (!account.io.designAcknowledged(pending, plan)) {
+        let active = true
+        void account.io.drainedUndo(uid, pending, plan).then(done => {
+          if (!active || !done || cursor.previous?.token !== pending.token || writer.read().state !== 'clean') return
+          cursor.advance(plan)
+          setPending(undefined)
+        }).catch(() => {}) // An unreadable queue must keep its pending state.
+        return () => { active = false }
+      }
     } else if (base.plan.info.version === plan.info.version) return
     const incoming = plan.bundle[side].model
     if (!writer.reset(incoming)) return
     cursor.advance(plan)
     if (pending) setPending(undefined)
     if (!sameDiagram(incoming, (pending ?? base.plan).bundle[side].model)) adopt(incoming)
-  }, [cursor, account.io, account.previous, focused, uncommitted, pending, plan, side, writer, status, adopt])
+  }, [uid, cursor, account.io, account.previous, focused, uncommitted, pending, plan, side, writer, status, adopt])
 
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {

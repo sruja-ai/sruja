@@ -11,6 +11,18 @@ export function designAcknowledged(edit: DesignEdit, remote: AccountPlan) {
     row.id === expected.id && row.current === expected.current && row.target === expected.target)
 }
 
+// Another tab can drain a queued undo without adding a history row. Verify
+// absence in storage, not just the asynchronously refreshed queue in the UI.
+export async function drainedUndo(uid: string, edit: DesignEdit, plan: AccountPlan) {
+  const scope = progressScope(uid)
+  const [head, base] = edit.bundle.history
+  if (!head || !base || plan.fromDevice || plan.info.id !== edit.id ||
+      head.current !== base.current || head.target !== base.target ||
+      !continuousRevision(plan.bundle.history, base)) return false
+  const queued = await readDesign(scope, edit.id)
+  return !queued && firebaseAuth().current()?.uid === uid && progressScope(uid) === scope
+}
+
 export function designConflict(edit: DesignEdit, remote: PlanBundle) {
   const base = edit.bundle.history[1]!
   return !continuousRevision(remote.history, base)
