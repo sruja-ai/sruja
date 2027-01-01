@@ -49,7 +49,8 @@ const server = createServer(async (req, res) => {
       writes++
       if (loseReply) {
         loseReply = false
-        res.destroy()
+        res.writeHead(503)
+        res.end('{}')
         return
       }
     }
@@ -321,11 +322,11 @@ try {
   assert.equal(await peer.getByLabel('Connection label', { exact: true }).inputValue(), 'Offline dispatch')
   await peer.locator('select[name=canvas-selection]').selectOption({ index: 1 })
   assert.equal(await peer.getByRole('textbox', { name: 'Block notes' }).inputValue(), 'Latest phone revision')
-  // Commit a write but drop the response. The peer must see that revision
+  // Commit a write but return a gateway error. The peer must see that revision
   // without reopening, and can then build on it before the first device retries.
   await button(peer, 'Fit all')
   loseReply = true
-  const lost = observer.waitForEvent('requestfailed', request => request.method() === 'PUT')
+  const lost = observer.waitForResponse(reply => reply.status() === 503 && reply.request().method() === 'PUT')
   await notes.fill('Committed without reply')
   await button(canvas, 'Fit all')
   await lost

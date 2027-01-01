@@ -41,6 +41,23 @@ describe('queued account diagrams', () => {
     expect(writeDesign).toHaveBeenCalledWith(expect.any(String), 'a', 'first', null)
   })
 
+  it('acknowledges undo to the original diagrams without a write or status reset', async () => {
+    const undone = { ...edit, bundle: { ...edit.bundle, history: [{ ...head, target: base.target }, base] } }
+    vi.mocked(readDesign).mockResolvedValue(undone)
+    expect(await sendDesign('owner', undone)).toBe('saved')
+    expect(syncPlan).not.toHaveBeenCalled()
+    expect(writeDesign).toHaveBeenCalledWith(expect.any(String), 'a', 'first', null)
+  })
+
+  it('keeps a queued undo when a prior write committed despite a lost reply', async () => {
+    const undone = { ...edit, bundle: { ...edit.bundle, history: [{ ...base, id: 'undo' }, base] } }
+    vi.mocked(readDesign).mockResolvedValue(undone)
+    vi.mocked(openPlan).mockResolvedValue({ ...remote, bundle: edit.bundle })
+    expect(await sendDesign('owner', undone)).toBe('review')
+    expect(syncPlan).not.toHaveBeenCalled()
+    expect(writeDesign).not.toHaveBeenCalled()
+  })
+
   it('recovers a lost response even after a subsequent account revision', async () => {
     vi.mocked(openPlan).mockResolvedValue({ ...remote, bundle: { ...remote.bundle, history: [{ ...head, id: 'later', target: 'later' }, head, base] } })
     expect(await sendDesign('owner', edit)).toBe('saved')
