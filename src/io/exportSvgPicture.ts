@@ -2,7 +2,8 @@ import { iconMarkup } from '../canvas/iconSet.ts'
 import { LINK_WORDS, routesOf, WORDS, WORDS_MARGIN } from '../canvas/routing.ts'
 import type { Route } from '../canvas/routing.ts'
 import { drawnBounds } from './drawnBounds.ts'
-import { blockHeight, blockLines, shapeBoxOf, wordsHeight } from '../model/blockText.ts'
+import { blockLines, shapeBoxOf, wordsHeight } from '../model/blockText.ts'
+import { drawnBoxOf } from './drawnBox.ts'
 import { callOf, wordsOf } from '../model/connections.ts'
 import type { BlockLines } from '../model/blockText.ts'
 import { GROUP_KIND_LABEL, GROUP_NAME_SIZE, groupKind, isGroup, kindOf, rectOf } from '../model/groups.ts'
@@ -25,11 +26,11 @@ import type { ExportColours, ExportOptions } from './exports.ts'
  * files shown on one page do not collide. The static picture asks for neither and is drawn exactly as before.
  */
 
-/** What the decoration hook is told of the part it decorates: which kind it is, and the id it goes by. */
-export type SvgPart = { kind: 'block' | 'group' | 'link'; id: string }
+/** What the decoration hook is told of the part it decorates: which kind it is, the id it goes by, the name the file made up for its group, and for a connection the id its drawn line carries. */
+export type SvgPart = { kind: 'block' | 'group'; id: string; name: string } | { kind: 'link'; id: string; pathId: string; name: string }
 
-/** Hooks that let a caller add markup inside the group of each block, group, note and connection. */
-export type SvgHooks = { decorate?: (part: SvgPart) => string }
+/** Hooks that let a caller add markup inside the group of each block, group, note and connection, and inside the group of a connection's words. */
+export type SvgHooks = { decorate?: (part: SvgPart) => string; decorateWords?: (part: SvgPart) => string }
 
 /** The picture in layers: `svgPicture` joins them into a file, and the animated export keeps them apart to add its own. */
 export type SvgLayers = { open: string; defs: string; background: string | null; body: string; legend: string | null; left: number; top: number; width: number; height: number; total: number }
@@ -94,7 +95,9 @@ export function svgLayers(model: Model, packs: readonly PackManifest[], options:
   const total = height + (key?.height ?? 0)
 
   const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${svgNumber(left)} ${svgNumber(top)} ${svgNumber(width)} ${svgNumber(total)}" width="${svgNumber(width * options.scale)}" height="${svgNumber(total * options.scale)}" font-family="${attribute(colours.font)}">`
-  const defs = `<defs><marker id="${prefix}arrow" viewBox="-10 -10 20 20" refX="0" refY="0" markerWidth="16" markerHeight="16" markerUnits="strokeWidth" orient="auto-start-reverse"><path d="M-9 -5L0 0L-9 5Z" fill="${colours.link}" stroke="${colours.link}" stroke-width="1" stroke-linejoin="round"/></marker>${
+  // A decorated picture carries a second arrow in the accent colour, for the line an animated export draws over a travelled connection. The static picture asks for neither and is written exactly as before.
+  const accentArrow = decorate ? `<marker id="${prefix}arrowA" viewBox="-10 -10 20 20" refX="0" refY="0" markerWidth="16" markerHeight="16" markerUnits="strokeWidth" orient="auto-start-reverse"><path d="M-9 -5L0 0L-9 5Z" fill="${colours.accent}" stroke="${colours.accent}" stroke-width="1" stroke-linejoin="round"/></marker>` : ''
+  const defs = `<defs><marker id="${prefix}arrow" viewBox="-10 -10 20 20" refX="0" refY="0" markerWidth="16" markerHeight="16" markerUnits="strokeWidth" orient="auto-start-reverse"><path d="M-9 -5L0 0L-9 5Z" fill="${colours.link}" stroke="${colours.link}" stroke-width="1" stroke-linejoin="round"/></marker>${accentArrow}${
     words.length === 0 ? '' : cutUnder(words, { x: left, y: top, w: width, h: height }, prefix)
   }</defs>`
   // Under the key as well as under the drawing: the key's words are drawn for this colour, and would be hard to read on whatever
@@ -102,22 +105,47 @@ export function svgLayers(model: Model, packs: readonly PackManifest[], options:
   const background = options.look === 'transparent' ? null : `<rect class="background" x="${svgNumber(left)}" y="${svgNumber(top)}" width="${svgNumber(width)}" height="${svgNumber(total)}" fill="${colours.canvas}"/>`
 
   const body: string[] = []
+  // Every decorated part carries a name the file makes up for its group, an index under the prefix,
+  // so that a style rule can name the group without ever naming an id of the diagram. What the hook
+  // is told of a part carries that name, so no caller works the names out again.
+  const named = decorate || hooks?.decorateWords
+    ? new Map(model.edges.map((edge, index) => [edge.id, { pathId: `${prefix}e${index}`, group: `${prefix}l${index}`, words: `${prefix}w${index}` }]))
+    : undefined
+  let drawnBlocks = 0
   // The wrapped part keeps what it drew, and whatever the hook returns goes inside its group, so that an animation rides on the drawing.
-  const wrapBlock = (id: string, picture: string, kind: 'block' | 'group' = 'block'): string => (decorate ? `<g data-${kind}="${attribute(id)}">${picture}${decorate({ kind, id })}</g>` : picture)
-  // A connection that is not in the picture draws no line, and so has no group to decorate.
-  const wrapLink = (id: string, line: string): string => (line === '' ? '' : decorate ? `<g data-link="${attribute(id)}">${line}${decorate({ kind: 'link', id })}</g>` : line)
+  const wrapBlock = (id: string, picture: string, kind: 'block' | 'group' = 'block'): string => {
+    if (!decorate) return picture
+    const name = `${prefix}b${drawnBlocks++}`
+    return `<g data-${kind}="${attribute(id)}" id="${attribute(name)}">${picture}${decorate({ kind, id, name })}</g>`
+  }
+  // A connection that is not in the picture draws no line, and so has no group to decorate. Its drawn line
+  // carries an id of its own only when a hook decorates, so the static picture stays written exactly as before.
+  const wrapLink = (id: string, line: string): string => {
+    if (line === '') return ''
+    const own = named?.get(id)
+    if (!decorate || own === undefined) return line
+    return `<g data-link="${attribute(id)}" id="${attribute(own.group)}">${line}${decorate({ kind: 'link', id, pathId: own.pathId, name: own.group })}</g>`
+  }
 
   // Groups first, so what is inside them is drawn over them.
   for (const group of model.nodes.filter(isGroup)) body.push(wrapBlock(group.id, groupSvg(model, group, colours), 'group'))
   // Then the lines, cut under the words; then the words, so that no line is drawn over them.
   body.push(words.length === 0 ? '<g>' : `<g mask="url(#${prefix}${LINK_WORDS})">`)
-  for (const edge of model.edges) body.push(wrapLink(edge.id, edgeSvg(edge, routes.get(edge.id), colours, prefix)))
+  for (const edge of model.edges) {
+    body.push(wrapLink(edge.id, edgeSvg(edge, routes.get(edge.id), colours, prefix, named?.get(edge.id)?.pathId ?? '')))
+  }
   body.push('</g>')
   for (const edge of model.edges) {
     const route = routes.get(edge.id)
     const edgeWords = wordsOf(edge)
     // Words that come from what a connection says it does are drawn lighter than a label someone wrote, so the two can be told apart.
-    if (route?.label && edgeWords) body.push(wordsSvg(edgeWords, route.lines, route.whole, route.label, colours, !edge.label?.trim()))
+    if (route?.label && edgeWords) {
+      const drawn = wordsSvg(edgeWords, route.lines, route.whole, route.label, colours, !edge.label?.trim())
+      // The words stand outside the line's group, so that they paint over the masked lines; a caller that animates them gets a group of their own to hold the markup.
+      const hook = hooks?.decorateWords
+      const own = named?.get(edge.id)
+      body.push(hook && own ? `<g data-link-words="${attribute(edge.id)}" id="${attribute(own.words)}">${drawn}${hook({ kind: 'link', id: edge.id, pathId: own.pathId, name: own.words })}</g>` : drawn)
+    }
   }
   for (const thing of model.nodes) {
     const kind = kindOf(thing)
@@ -140,7 +168,8 @@ export function svgLayers(model: Model, packs: readonly PackManifest[], options:
 /* The key to the picture                                                                           */
 /* ---------------------------------------------------------------------------------------------- */
 
-const LINE_DASH = { waits: '', sends: ' stroke-dasharray="5 5"', unspecified: ' stroke-dasharray="1 5"' }
+/** How the edge of a line is drawn for what the connection says it does: a call waits, a send runs ahead, and what is left unspecified runs dotted. */
+export const LINE_DASH = { waits: '', sends: ' stroke-dasharray="5 5"', unspecified: ' stroke-dasharray="1 5"' }
 
 /** How the key is set out: in columns of this width, a row this high, with a title above each part. A line's sample, the air after an entry, and where the words of a block start after its tile, are here too. */
 const KEY = { size: 12, row: 22, title: 16, column: 200, part: 14, text: 11, line: 44, tile: 26, gap: 24 }
@@ -260,12 +289,13 @@ function groupSvg(model: Model, group: ModelNode, colours: ExportColours): strin
   ].join('')
 }
 
-function edgeSvg(edge: ModelEdge, route: Route | undefined, colours: ExportColours, prefix: string): string {
+function edgeSvg(edge: ModelEdge, route: Route | undefined, colours: ExportColours, prefix: string, pathId: string): string {
   // A connection to a block that is not in the diagram has no line to draw.
   if (!route) return ''
   const call = callOf(edge)
   const dash = LINE_DASH[call === 'sync' ? 'waits' : call === 'async' ? 'sends' : 'unspecified']
-  return `<path class="link" d="${route.d}" fill="none" stroke="${colours.link}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"${dash} marker-end="url(#${prefix}arrow)"/>`
+  const own = pathId === '' ? '' : ` id="${attribute(pathId)}"`
+  return `<path class="link"${own} d="${route.d}" fill="none" stroke="${colours.link}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"${dash} marker-end="url(#${prefix}arrow)"/>`
 }
 
 /**
@@ -286,15 +316,14 @@ function wordsSvg(words: string, lines: readonly string[], whole: boolean, at: R
 }
 
 function blockSvg(model: Model, packs: readonly PackManifest[], block: ModelNode, colours: ExportColours, ring: string, insides?: ReadonlySet<string>, statedOnly = false): string {
-  const { x, y, w, h, shape } = shapeBoxOf(model, block, packs)
+  // The box the block is drawn with, grown if its words need the room, so an outline drawn from it is the box that was drawn.
+  const { x, y, w, h: tall, shape } = drawnBoxOf(model, block, packs, statedOnly)
   const entry = paletteEntry(packs, block.type)
   // A type no active pack defines is drawn plain and grey, as it is on the canvas.
   const colour = paletteColour(entry?.colour, colours.link)
   const outlined = isKindOf(packs, block.type, 'externalSystem') || !entry
   const lines = blockLines(block.name, blockSummary(packs, block.type, block.props, block.evidence, statedOnly ? 'stated' : 'full'), w, shape)
   const icon = iconMarkup(iconOf(packs, block.type), 18)?.replaceAll('currentColor', colour)
-  // A block is never drawn shorter than its words, since it is never shown shorter on the canvas.
-  const tall = Math.max(h, blockHeight(lines, shape, block.locked))
   const middle = y + tall / 2
   const dash = outlined ? ' stroke-dasharray="5 4"' : ''
   const markAt = shape === 'card' ? x + w - 1 : x + w - (block.locked ? 50 : 22)
@@ -349,7 +378,7 @@ function columned(lines: BlockLines, from: number, x: number, colours: ExportCol
 }
 
 /** Text for inside an attribute, where a quote would end the attribute. A font's name can hold one. */
-const attribute = (text: string) => escapeSvgText(text).replaceAll('"', '&quot;')
+export const attribute = (text: string) => escapeSvgText(text).replaceAll('"', '&quot;')
 
 /** A palette colour for an attribute: a type's own colour when it is six hex digits, else the fallback. A diagram file can name any text, and an export is opened as a document. */
 const paletteColour = (text: string | undefined, fallback: string) => (typeof text === 'string' && /^#[0-9A-Fa-f]{6}$/.test(text) ? text : fallback)

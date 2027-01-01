@@ -14,11 +14,11 @@ import { downloadBlob, fileStem } from './importExport.ts'
  * `exports.ts`, which needs nothing from the browser.
  */
 
-export type ExportFormat = 'mermaid' | 'svg' | 'png'
+export type ExportFormat = 'mermaid' | 'svg' | 'png' | 'animated-svg'
 export type ExportLook = ExportOptions['look']
 
-const EXTENSIONS: Record<ExportFormat, string> = { mermaid: 'mmd', svg: 'svg', png: 'png' }
-const TYPES: Record<ExportFormat, string> = { mermaid: 'text/vnd.mermaid', svg: 'image/svg+xml', png: 'image/png' }
+const EXTENSIONS: Record<ExportFormat, string> = { mermaid: 'mmd', svg: 'svg', png: 'png', 'animated-svg': 'svg' }
+const TYPES: Record<ExportFormat, string> = { mermaid: 'text/vnd.mermaid', svg: 'image/svg+xml', png: 'image/png', 'animated-svg': 'image/svg+xml' }
 
 /** The longest side a picture may have, so a large diagram at a high scale cannot exhaust the memory. */
 const PIXEL_LIMIT = 8192
@@ -76,6 +76,7 @@ export async function exportDiagram(
   name?: string,
   insides?: ReadonlySet<string>,
 ): Promise<void> {
+  if (format === 'animated-svg') throw new Error('An animated SVG is saved by the scenario export, not here.')
   const filename = `${fileStem(name)}.${EXTENSIONS[format]}`
 
   if (format === 'mermaid') {
