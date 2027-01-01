@@ -6,6 +6,10 @@ import { deploymentDiagram } from './diagram.ts'
 import { architectureIssues, finding, summary } from './finding.ts'
 import { CheckError, localFile, lookup } from './github.ts'
 import { scan } from './scan.ts'
+// The check page mounts no app, so the token sheets the app imports are asked for here: the page takes the
+// editor's theme with them, instead of a look of its own written by hand.
+import '../styles/tokens.css'
+import '../styles/base.css'
 import './check.css'
 
 type Props = { explore: (draft: EditorDraft) => void }

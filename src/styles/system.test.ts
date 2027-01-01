@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
  */
 
 // The sheets and the components, as text. Read at build time, so this test needs nothing from the file system.
-const sheets = import.meta.glob<string>(['./*.css', '../panels/**/*.css', '../canvas/**/*.css'], {
+const sheets = import.meta.glob<string>(['./*.css', '../panels/**/*.css', '../canvas/**/*.css', '../check/**/*.css'], {
   eager: true,
   query: '?raw',
   import: 'default',
@@ -198,6 +198,20 @@ describe('the look as a system', () => {
       expect(length, name).toBeGreaterThan(100)
     }
     expect(Object.keys(components).length).toBeGreaterThan(10)
+  })
+
+  it('takes the underline off a button that is a link', () => {
+    // "Check a deployment" on the empty canvas is a link dressed as a button; the browser's underline for links
+    // showed under that one alone, beside three buttons with none.
+    const button = Object.entries(sheets).filter(([path]) => path.endsWith('app-bar.css')).flatMap(([, css]) => declarations(css ?? '', 'app-bar.css')).filter((rule) => rule.selector === '.button')
+    expect(button.find((rule) => rule.property === 'text-decoration')?.value).toBe('none')
+  })
+
+  it("keeps the empty canvas's four starts on one row of a wide canvas", () => {
+    // In 560px the four starts wrapped three and one, the one alone under the others. The first rule is the wide
+    // canvas's; the narrower containers have their own below it.
+    const widths = Object.entries(sheets).filter(([path]) => path.endsWith('empty-canvas.css')).flatMap(([, css]) => declarations(css ?? '', 'empty-canvas.css')).filter((rule) => rule.selector === '.canvas-empty__content' && rule.property === 'width')
+    expect(widths[0]?.value).toBe('min(100%, 760px)')
   })
 
   it('takes every colour, weight, space between lines, space and layer from a token, or has a reason written here', () => {
