@@ -6,8 +6,6 @@ import { copyText } from '../io/systemClipboard.ts'
 import type { MyShare } from '../io/share.ts'
 import { sharingOn } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
-import { bundledExamples, bundledExamplesIfReady } from '../state/examples.ts'
-import type { Sample } from '../state/examples.ts'
 import type { DiagramSummary } from '../io/storage.ts'
 import { recentDiagrams, useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
 import { systemsOf } from '../io/systemMap.ts'
@@ -71,13 +69,6 @@ function LibrarySheet() {
   const remoteProviders = providers.filter((provider) => provider.id !== 'local')
   const { create, importFile, openRemote } = useDiagrams.getState()
   const teamLinksOn = sharingOn() && firebaseAuth().available
-  // The examples, once the bundled packs have been read: read already, drawn at once; still being read, drawn by the
-  // effect below the moment they arrive.
-  const [samples, setSamples] = useState<Sample[] | null>(() => bundledExamplesIfReady() ?? null)
-  useEffect(() => {
-    void bundledExamples().then(setSamples)
-  }, [])
-
   // Only as the Library opens: coming back from one of its other sheets leaves the focus to that sheet.
   useEffect(() => {
     const { libraryAt } = useUi.getState()
@@ -186,7 +177,7 @@ function LibrarySheet() {
               </section>
             )}
 
-            {samples && samples.length > 0 && <SampleList samples={samples} close={close} />}
+            <SampleList close={close} />
 
             {!teamLinksOn && (
               <section className="library__section">

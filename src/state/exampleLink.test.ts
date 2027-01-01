@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import lessons from '../../site/examples/lessons.json'
+import { packRegistry } from '../packs/appRegistry.ts'
 import { overlapsOf } from '../model/overlaps.ts'
 import { importDiagram } from '../io/importExport.ts'
 import { drawingIds, drawingText, titleOf } from '../io/drawings.ts'
@@ -170,6 +171,21 @@ describe('a link to an example', () => {
     expect(payments?.about?.owner).toBe('Priya Raman')
     expect(payments?.about?.runbook).toBe('https://wiki.payments.example/runbooks/payment-service')
     expect(new Set(kept.map((diagram) => diagram.model.checked?.at)).size).toBe(4)
+  })
+
+  it.each(['orders', 'learn-ride-matching', 'system-ride-matching-late'])('opens %s without listing the optional packs', async id => {
+    const list = vi.spyOn(packRegistry, 'list')
+    try {
+      expect(await openExampleLink({ id, present: false })).toMatch(/^(new|in place)$/)
+      expect(list).not.toHaveBeenCalled()
+    } finally {
+      list.mockRestore()
+    }
+  })
+
+  it('still resolves a pack sample by its link', async () => {
+    expect(await openExampleLink({ id: 'aws-orders', present: false })).toMatch(/^(new|in place)$/)
+    expect(useDiagrams.getState().name).toBe('Orders on AWS')
   })
 
   it('opens the order example beside a diagram that is kept, which is left as it was', async () => {
