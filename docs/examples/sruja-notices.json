@@ -21,13 +21,13 @@
     },
     {
       "id": "slack",
-      "name": "Slack",
+      "name": "Slack (off)",
       "type": "externalSystem",
       "props": {}
     },
     {
       "id": "teams",
-      "name": "Teams",
+      "name": "Teams (off)",
       "type": "externalSystem",
       "props": {}
     }
@@ -96,7 +96,7 @@
         {
           "id": "review-1",
           "type": "message",
-          "caption": "Three notification paths. Can one timeout cover them all?",
+          "caption": "Email is configured. Slack and Teams review notifications are off.",
           "nodes": [
             "server",
             "email",
@@ -113,13 +113,13 @@
         {
           "id": "review-3",
           "type": "message",
-          "caption": "The Slack client defaults to 5 seconds per request.",
+          "caption": "The inactive Slack client sets a 5-second default per request.",
           "edge": "send-slack"
         },
         {
           "id": "review-4",
           "type": "message",
-          "caption": "Teams also defaults to 5 seconds per request. The server has no Teams provider connected.",
+          "caption": "The Teams client also defaults to 5 seconds. The server has no Teams provider.",
           "edge": "send-teams"
         },
         {

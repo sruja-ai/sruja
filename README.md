@@ -18,18 +18,18 @@ example and watch the question disappear. No installation or sign-in required.
 ## Sruja reviews itself
 
 Our diagram had one arrow for notifications. Sruja asked **“What happens when
-the downstream hangs?”** We checked the code and found three paths with
-two different timeout settings.
+the downstream hangs?”** To answer, we had to separate what runs today
+from what the code allows.
 
-[![Review of three notification paths. Email requests a seven-second timeout. Slack and Teams default to five seconds per request.](docs/images/sruja-review.svg)](https://app.sruja.ai/?example=sruja&review=1)
+**Sign-in email is configured. Private Slack and Teams review notifications
+are off.** The animation compares the timeout settings in the code.
 
-The [email sender](server/src/mailer.ts) requests a seven-second timeout.
-The [Slack](server/src/slackProvider.ts) and [Teams](server/src/teamsReviewTransport.ts)
-clients default to five seconds per request. We split the arrow into three
-connections in the example so each can carry its own timeout.
+[![Email requests a seven-second timeout. The disabled Slack and Teams clients default to five seconds per request.](docs/images/sruja-review.svg)](https://app.sruja.ai/?example=sruja&review=1)
 
-[The server](server/src/main.ts) requires credentials for email and both
-credentials and a feature flag for Slack. The Teams provider is still unset.
+The [email sender](server/src/mailer.ts) requests seven seconds. The
+[Slack](server/src/slackProvider.ts) and [Teams](server/src/teamsReviewTransport.ts)
+clients default to five seconds per request. We split the arrow in the example
+so each connection can carry its own timeout.
 
 [Open the full review](https://app.sruja.ai/?example=sruja&review=1) · [See how we checked the code](docs/evaluation/sruja-on-sruja.md#dry-run-on-the-notices-connection)
 
