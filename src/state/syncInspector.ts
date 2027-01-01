@@ -5,6 +5,7 @@ import { useUi } from './ui.ts'
 export function syncInspector(noRoom: boolean, hasDeploymentResult: boolean): void {
   const ui = useUi.getState()
   if (ui.panelsChosen.panel || ui.previewLock) return
+  if (ui.drawingChat === 'visible' || ui.askAi === 'visible') return
   if (hasDeploymentResult && ui.tab === 'review' && ui.panelOpen) return
   const picked = ui.selected.nodes.length + ui.selected.edges.length > 0
   // Touch opens properties over the drawing and clears the saved panel preference.

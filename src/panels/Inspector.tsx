@@ -1,10 +1,11 @@
 import { DeploymentReview, type DeploymentResult } from '../check/DeploymentReview.tsx'
 import { X } from 'lucide-react'
-import { Suspense } from 'react'
+import { Suspense, useCallback, useRef } from 'react'
 import { focusNextFrame } from './focusNextFrame.ts'
 import { lazyPart } from './lazyPart.ts'
 import { useDiagramCounts } from '../state/systemReview.ts'
 import { isNote } from '../model/notes.ts'
+import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { BlockForm } from './BlockForm.tsx'
@@ -27,6 +28,16 @@ export function Inspector({ insideMenuShown = false, deploymentResult }: { insid
   const openQuestions = useDiagramCounts().questions
   const progress = useChallengeProgress()
 
+  // Inspector stays mounted when its contents give way to chat. Keep only this diagram and tab's last offset.
+  const diagram = useDiagrams(state => state.id)
+  const last = useRef<{ diagram: string; tab: typeof tab; top: number } | null>(null)
+  const body = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return
+    const saved = last.current
+    if (saved?.diagram === diagram && saved.tab === tab) el.scrollTop = saved.top
+    return () => { last.current = { diagram, tab, top: el.scrollTop } }
+  }, [diagram, tab])
+
   const closePanel = () => {
     useUi.getState().togglePanel()
     focusNextFrame(() => document.getElementById('review-trigger') ?? document.querySelector<HTMLElement>('button[aria-label="Review panel"]'))
@@ -42,7 +53,7 @@ export function Inspector({ insideMenuShown = false, deploymentResult }: { insid
     return (
       <aside className="inspector" aria-label="Details">
         <div className="inspector__head inspector__head--close-only">{closeButton}</div>
-        <div className="inspector__body quiet-scroll"><Suspense fallback="Opening changes…"><ChangesPanel /></Suspense></div>
+        <div ref={body} className="inspector__body quiet-scroll"><Suspense fallback="Opening changes…"><ChangesPanel /></Suspense></div>
       </aside>
     )
   }
@@ -97,7 +108,7 @@ export function Inspector({ insideMenuShown = false, deploymentResult }: { insid
         </div>
         {closeButton}
       </div>
-      <div id="inspector-panel" className="inspector__body quiet-scroll" role="tabpanel" aria-labelledby={`tab-${shown}`}>
+      <div ref={body} id="inspector-panel" className="inspector__body quiet-scroll" role="tabpanel" aria-labelledby={`tab-${shown}`}>
         {shown === 'challenge' ? (
           <ChallengePanel />
         ) : shown === 'review' ? (

@@ -42,19 +42,18 @@ const PAGE_NAMES = { 'file-links': 'Choose links for a copy', main: 'More', chal
  */
 export function MoreMenu() {
   const [choosing, choose] = useState<import('./selectedContext.ts').Snapshot | null>(null)
-  const [chat, setChat] = useState<'closed' | 'visible' | 'minimized'>('closed')
   const narrow = !useRoomForAssistant()
   const overview = useUi(state => state.overview)
   const drawing = useUi(state => state.drawingChat)
+  const chat = useUi(state => state.askAi)
   const viewOnly = useViewOnlyChrome()
   const showChat = () => {
-    if (drawing === 'visible') useUi.setState({ drawingChat: 'minimized' })
     setPage(null)
-    setChat('visible')
+    useUi.getState().showChat('askAi')
   }
   const leaveChat = (end: boolean) => {
-    setChat(end ? 'closed' : 'minimized')
-    document.querySelector<HTMLButtonElement>('#assistant-toggle, button[aria-label="More"]')?.focus()
+    useUi.setState({ askAi: end ? 'closed' : 'minimized' })
+    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('#assistant-toggle, button[aria-label="More"]')?.focus())
   }
   const page = useUi((state) => state.morePage)
   const setPage = useUi((state) => state.setMorePage)
@@ -73,8 +72,8 @@ export function MoreMenu() {
   return <>
     {Assistant && !overview && (!viewOnly || drawing !== 'closed') && <IconButton id="drawing-toggle" label={drawing === 'visible' ? 'Hide drawing chat' : drawing === 'minimized' ? 'Resume drawing chat' : 'Drawing chat'}
       pressed={drawing === 'visible'} onClick={() => {
-        if (chat === 'visible') setChat('minimized')
-        useUi.setState({ drawingChat: drawing === 'visible' ? 'minimized' : 'visible' })
+        if (drawing === 'visible') useUi.setState({ drawingChat: 'minimized' })
+        else useUi.getState().showChat('drawingChat')
       }}><MessageSquare size={16} /></IconButton>}
     {Assistant && !overview && !narrow && <button id="assistant-toggle" type="button" className="button" aria-expanded={chat === 'visible'}
       onClick={() => chat === 'visible' ? leaveChat(false) : showChat()}>{chat === 'minimized' ? 'Resume AI' : 'Ask AI'}</button>}

@@ -1,0 +1,7 @@
+/* Give the conversation its own track beside the canvas without shrinking the toolbar. */
+@media not (width < 900px) {
+  .app:has(> :is(.drawing-chat, .assistant)[open]) {
+    grid-template-columns: minmax(0, 1fr) clamp(340px, 30vw, 460px);
+  }
+  .app:has(> :is(.drawing-chat, .assistant)[open]) > .topbar { grid-column: 1 / -1; }
+}
