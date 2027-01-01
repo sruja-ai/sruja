@@ -35,7 +35,7 @@ export function TargetPlan({ pair, onSaved, current, target, currentName, target
   const engine = sync?.engine
   const live = engine?.read()
   const { ready, history, latest, stale, error } = cloud ? {
-    ready: true, history: cloud.history, latest: cloud.history[0], stale: false, error: live?.error,
+    ready: true, history: cloud.history, latest: cloud.history[0], stale: false, error: sync?.editingDesign && !live?.removed ? undefined : live?.error,
   } : localPlan
   const busy = localPlan.busy || !!sync?.busy
   const [destination, setDestination] = useState('')

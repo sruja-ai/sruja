@@ -1,3 +1,4 @@
+import { onDesignSaved } from './designSync.ts'
 import { requestBackgroundSync } from '../offline/register.ts'
 import { forgetCachedPlan } from './offlinePlans.ts'
 import { readProgress, type OfflineProgress } from './offlineProgress.ts'
@@ -146,7 +147,10 @@ export class ProgressSync {
       }
     }
     const poll = setInterval(refresh, 20_000)
-    window.addEventListener('sruja-design-synced', refresh)
+    const unsubscribe = onDesignSaved((scope, saved) => {
+      if (scope !== this.journal?.scope || saved.info.id !== this.view.plan.info.id) return
+      if (!this.view.draft && !this.view.pending && !this.view.saving) this.set({ plan: saved })
+    })
     window.addEventListener('focus', refresh)
     window.addEventListener('online', reconnect)
     window.addEventListener('pagehide', leaving)
@@ -161,7 +165,7 @@ export class ProgressSync {
       }
       clearTimeout(this.timer)
       clearInterval(poll)
-      window.removeEventListener('sruja-design-synced', refresh)
+      unsubscribe()
       window.removeEventListener('focus', refresh)
       window.removeEventListener('online', reconnect)
       window.removeEventListener('pagehide', leaving)

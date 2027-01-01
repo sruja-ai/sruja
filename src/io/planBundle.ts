@@ -10,7 +10,7 @@ import { validPlans, type PlanSnapshot } from './targetHistory.ts'
 type PlanDrawing = { name: string; model: Model }
 export type PlanBundle = { current: PlanDrawing; target: PlanDrawing; history: PlanSnapshot[] }
 
-const maxBytes = 700_000
+export const maxPlanBytes = 700_000
 
 function only(value: object, keys: string[]) {
   return Object.keys(value).every(key => keys.includes(key))
@@ -30,7 +30,7 @@ async function drawing(value: unknown): Promise<PlanDrawing> {
 
 /** Read both diagrams and their history together. A plan contains no Library or sign-in state. */
 export async function decodePlan(text: string): Promise<PlanBundle> {
-  if (text.length > maxBytes || new TextEncoder().encode(text).length > maxBytes) throw new Error('Plan is too large.')
+  if (text.length > maxPlanBytes || new TextEncoder().encode(text).length > maxPlanBytes) throw new Error('Plan is too large.')
   const value: unknown = JSON.parse(text)
   if (!isRecord(value) || value.version !== 1 || !only(value, ['version', 'current', 'target', 'history'])
     || !isJsonValue(value) || !validPlans(value.history) || shapeProblems(value.history).length) throw new Error('Invalid plan.')

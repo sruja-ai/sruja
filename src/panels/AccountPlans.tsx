@@ -6,6 +6,8 @@ import type { PlanBundle } from '../io/planBundle.ts'
 import { OfflineAccess } from './OfflineAccess.tsx'
 import { useDesignQueue } from './useDesignQueue.ts'
 import { PendingDesign } from './DesignQueue.tsx'
+import { holdDesign } from '../io/designSync.ts'
+import { progressScope } from '../io/progressJournal.ts'
 import { saveDesign } from '../io/saveDesign.ts'
 import type { DesignEdit } from '../io/offlineDesigns.ts'
 import { PlanDrawings } from './PlanDrawings.tsx'
@@ -88,8 +90,12 @@ function Connected({ children, guardRef }: Props) {
   useEffect(() => {
     if (!active) return
     if (editing) {
+      const release = holdDesign(progressScope(uid), editing.plan.info.id)
       guardRef.current = () => window.confirm('Leave without saving your diagram edits?')
-      return () => { guardRef.current = null }
+      return () => {
+        release()
+        guardRef.current = null
+      }
     }
     const stop = active.start()
     guardRef.current = () => {
@@ -104,7 +110,7 @@ function Connected({ children, guardRef }: Props) {
       guardRef.current = null
       stop()
     }
-  }, [active, guardRef, editing])
+  }, [active, guardRef, editing, uid])
   function browse() {
     void run(async () => update({ plans: await listPlans(uid) }))
   }

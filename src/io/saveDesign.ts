@@ -1,18 +1,36 @@
 import type { Model } from '../model/types.ts'
 import { packsOfModel } from '../packs/appRegistry.ts'
 import { requestBackgroundSync } from '../offline/register.ts'
-import type { AccountPlan } from './accountPlans.ts'
+import { activeSend } from './designSync.ts'
+import { cachedPlan } from './offlinePlans.ts'
+import { openPlan, type AccountPlan } from './accountPlans.ts'
 import { drawingDifferences } from './drawingDifferences.ts'
 import { firebaseAuth } from './firebaseAuth.ts'
-import { writeDesign, type DesignEdit } from './offlineDesigns.ts'
+import { readDesign, writeDesign, type DesignEdit } from './offlineDesigns.ts'
 import { readProgress } from './offlineProgress.ts'
 import { notifyQueue, progressScope } from './progressJournal.ts'
 import { draftRevision } from './proposedChange.ts'
 import { targetChanges, itemLabel } from './targetChanges.ts'
 import { encodePlan } from './planBundle.ts'
 
-export async function saveDesign(uid: string, plan: AccountPlan, previous: DesignEdit | undefined, side: 'current' | 'target', model: Model) {
+export async function saveDesign(uid: string, plan: AccountPlan, previous: DesignEdit | undefined, side: 'current' | 'target', model: Model): Promise<DesignEdit> {
   const scope = progressScope(uid)
+  // A save already travelling to the account when editing began may have
+  // finished. Continue only from the exact revision this editor started on.
+  if (previous) {
+    await activeSend(scope, previous.id)
+    if (!await readDesign(scope, previous.id)) {
+      const matches = (value: AccountPlan | undefined) => {
+        const head = value?.bundle.history[0]
+        const edited = previous.bundle.history[0]!
+        return head && head.id === edited.id && head.current === edited.current && head.target === edited.target
+      }
+      const cached = await cachedPlan(scope, previous.id)
+      const saved = cached && matches(cached) ? cached : await openPlan(uid, previous.id)
+      if (!matches(saved)) throw new Error('The account revision changed. Download your edits before reopening.')
+      return saveDesign(uid, saved, undefined, side, model)
+    }
+  }
   const base = previous?.base ?? plan.info
   const id = base.id
   const before = previous?.bundle ?? plan.bundle

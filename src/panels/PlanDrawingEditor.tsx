@@ -46,21 +46,21 @@ export function PlanDrawingEditor({ model, original, change, save, cancel }: Pro
     <legend>Diagram edits</legend>
     {block && <>
       <label>Block
-        <select className="text-input" value={block.id} onChange={event => choose(event.target.value)}>
+        <select name="plan-block" className="text-input" value={block.id} onChange={event => choose(event.target.value)}>
           {model.nodes.map(node => <option key={node.id} value={node.id}>{node.name} · {node.id}</option>)}
         </select>
       </label>
       <label>Block name
-        <input className="text-input" value={block.name}
+        <input name="plan-block-name" className="text-input" value={block.name}
           onChange={event => change(updateBlock(model, block.id, { name: event.target.value }))} />
       </label>
       <label>Block notes
-        <textarea className="text-input" rows={3} value={block.notes ?? ''}
+        <textarea name="plan-block-notes" className="text-input" rows={3} value={block.notes ?? ''}
           onChange={event => change(updateBlock(model, block.id, { notes: event.target.value }))} />
       </label>
       {targets.length > 0 && <div className="plan-editor-row">
         <label>Connect to
-          <select className="text-input" value={to} onChange={event => setTo(event.target.value)}>
+          <select name="plan-destination" className="text-input" value={to} onChange={event => setTo(event.target.value)}>
             <option value="">Choose a destination</option>
             {targets.map(node => <option key={node.id} value={node.id}>{node.name} · {node.id}</option>)}
           </select>
@@ -73,7 +73,7 @@ export function PlanDrawingEditor({ model, original, change, save, cancel }: Pro
     </>}
     <div className="plan-editor-row">
       <label>New block type
-        <select className="text-input" value={type} onChange={event => setType(event.target.value)}>
+        <select name="plan-block-type" className="text-input" value={type} onChange={event => setType(event.target.value)}>
           {groupPalette(packsOfModel(model)).map(([category, entries]) => <optgroup key={category} label={category}>
             {entries.map(entry => <option value={entry.type} key={entry.type}>{entry.label}</option>)}
           </optgroup>)}
