@@ -255,6 +255,22 @@ export async function openExampleLink(link: ExampleLink, { asked = false, confir
     } else {
       useUi.getState().toast('info', 'That diagram is not in the example the link opened.')
     }
+  } else if (link.block) {
+    // Block IDs are local to a diagram. Only search the example we just opened.
+    const opened = [
+      { id: useDiagrams.getState().id, model: found.model },
+      ...(found.others ?? []).map((entry) => ({ id: localIdOf(entry.id), model: entry.model })),
+    ]
+    const matches = opened.filter((one) => one.model.nodes.some((node) => node.id === link.block))
+    if (matches.length === 1) {
+      const target = matches[0]!
+      if (target.id !== useDiagrams.getState().id) await useDiagrams.getState().open(target.id)
+      if (useDiagrams.getState().id === target.id) selectedBlock = link.block
+    } else if (matches.length > 1) {
+      useUi.getState().toast('info', 'That block appears in more than one diagram. Include the diagram in the link.')
+    } else {
+      useUi.getState().toast('info', 'That block is not in the example the link opened.')
+    }
   }
   // Apply Review after resolving any child diagram so opening the target diagram cannot clear it,
   // and keep the marks scoped to this landing without overwriting the user's saved preference.
@@ -262,7 +278,7 @@ export async function openExampleLink(link: ExampleLink, { asked = false, confir
     useUi.setState({ tab: 'review', reviewMarks: true, reviewMarksFromLink: true, reviewField: undefined })
   }
   // Select the connection only after opening succeeds (including any unsaved-work confirmation).
-  if (link.id === 'shared-document' && link.review && !link.present && !link.diagram) {
+  if (link.id === 'shared-document' && link.review && !link.present && !link.diagram && !link.block) {
     useUi.getState().select({ edges: ['save-edit'] }, { keepTab: true, fromReview: true })
     useWalkthrough.setState({ quickReviewId: useDiagrams.getState().id, at: null, sampleId: null, sampleRefused: false })
   }

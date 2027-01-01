@@ -26,6 +26,7 @@ vi.mock('react/jsx-dev-runtime', { spy: true })
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 afterEach(() => {
   vi.clearAllMocks()
+  vi.unstubAllGlobals()
 })
 
 type Clicked = { preventDefault?: () => void }
@@ -41,8 +42,8 @@ type Shown = {
   'data-participant'?: string
   onClick?: (event: Clicked) => void
   onKeyDown?: (event: Pressed) => void
-  onMouseEnter?: (event: Clicked) => void
-  onMouseLeave?: (event: Clicked) => void
+  onPointerEnter?: (event: { pointerType: string }) => void
+  onPointerLeave?: () => void
 }
 
 /** One draw, with the boxes, the joins, the cards and the named controls it attached. */
@@ -164,16 +165,14 @@ describe('the boxes of the context drawing', () => {
   })
 
   it('previews with the pointer through its own handler, opening nothing on the way', () => {
+    vi.stubGlobal('window', { matchMedia: (query: string) => ({ matches: query === '(any-hover: hover)' }) })
     const opened: OverviewTarget[] = []
     const page = draw(map((target) => void opened.push(target)))
-    const box = page.box('Card network')
-    expect(typeof box.onMouseEnter).toBe('function')
-    box.onMouseEnter!({})
-    expect(opened).toEqual([])
-    const line = page.joins()[0]!
-    expect(typeof line.onMouseEnter).toBe('function')
-    line.onMouseEnter!({})
-    expect(opened).toEqual([])
+    for (const target of [page.box('Card network'), page.joins()[0]!]) {
+      target.onPointerEnter!({ pointerType: 'mouse' })
+      target.onPointerLeave!()
+      expect(opened).toEqual([])
+    }
   })
 
   it('opens, from its explicit control, exactly the drawing the participant is named in', () => {
