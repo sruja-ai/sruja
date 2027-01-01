@@ -35,6 +35,9 @@ vi.mock('react', async (original) => ({
 /** The ordering diagram and its outage scenario, the one the export is held to. */
 const orders = scenarioModel()
 
+/** The tab of the Flows panel that the sheet hands the focus on to. It is stood in, so what the sheet asks of it can be followed. */
+const flowsTab = { focus: vi.fn() }
+
 /** Puts a diagram with these flows on the screen, with the packs of a real session. */
 const showing = (flows: Flow[]) => useDiagram.setState({ model: { ...orders.model, flows }, packs: [core] })
 
@@ -46,15 +49,19 @@ beforeEach(() => {
   // The sheet asks the browser two things a server cannot answer: the computer's theme and the reader's
   // wish for less motion. A browser is stood in that answers neither dark nor reduced motion.
   vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) })
+  // The next frame runs at once here, so the focus the sheet asks for on it is seen before the press returns.
+  vi.stubGlobal('requestAnimationFrame', (run: () => void) => (run(), 1))
   // The card of the sheet watches the page for the focus, and the picture asks the theme's colours of
   // it. A page is stood in that has neither: the events of a target, and a probe that reads as no colour.
   vi.stubGlobal('document', Object.assign(new EventTarget(), {
     activeElement: null,
+    getElementById: (id: string) => (id === 'tab-flows' ? flowsTab : undefined),
     createElement: () => ({ style: {}, dataset: {}, remove: () => undefined }),
     body: { append: () => undefined },
   }))
   vi.stubGlobal('HTMLElement', class extends EventTarget {})
   vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: () => '' }))
+  flowsTab.focus.mockReset()
   useDiagram.setState(createInitialState(), true)
   useDiagrams.setState({ id: 'home', name: 'Orders system' })
   useUi.setState({ exporting: true, toasts: [] })
@@ -188,6 +195,15 @@ describe('choosing Animated SVG', () => {
     panel.click('Animated SVG')
     panel.click('Add a scenario')
     expect(useUi.getState()).toMatchObject({ exporting: false, tab: 'flows', panelOpen: true })
+  })
+
+  it('gives the focus to the Flows tab, where the sheet would otherwise hand it back to More behind the panel', () => {
+    useDiagram.setState({ model: model([node('svc1', 'service')]), packs: [core] })
+    panel.draw()
+    panel.click('Animated SVG')
+    expect(flowsTab.focus).not.toHaveBeenCalled()
+    panel.click('Add a scenario')
+    expect(flowsTab.focus).toHaveBeenCalledOnce()
   })
 })
 

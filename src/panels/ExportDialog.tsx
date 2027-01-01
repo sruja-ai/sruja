@@ -86,6 +86,9 @@ function ExportForm() {
     ui.setExporting(false)
     if (!ui.panelOpen) ui.togglePanel()
     ui.setTab('flows')
+    // Closed with the keys, the sheet gives the focus back to More, and from there Tab goes through the canvas controls
+    // that the open panel covers on a phone. The next frame has the Flows tab drawn, and takes the focus there.
+    requestAnimationFrame(() => document.getElementById('tab-flows')?.focus())
   }
 
   const isScenario = format === 'animated-svg'

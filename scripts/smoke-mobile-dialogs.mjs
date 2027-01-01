@@ -92,3 +92,67 @@ export async function checkMobileDialogs(browser, url) {
   }
   await checkMoreScroll(browser, url)
 }
+
+/** The control that has the focus, and whether it is what stands at its centre: a panel open over the canvas hides what is under it. */
+async function focusedControl(page) {
+  return page.evaluate(() => {
+    const element = document.activeElement
+    if (!element || element === document.body) return { name: 'body', shown: false }
+    const { x, y, width, height } = element.getBoundingClientRect()
+    const top = document.elementFromPoint(x + width / 2, y + height / 2)
+    return {
+      name: (element.getAttribute('aria-label') ?? element.textContent ?? '').trim(),
+      shown: top === element || (top !== null && element.contains(top)),
+    }
+  })
+}
+
+/** Add a scenario in the Export sheet, pressed with the keys, hands the focus to the Flows tab it opens. Closed with the keys, the sheet
+ * gives the focus back to More, and from there Tab goes through the controls of the canvas that the open panel covers (#1471). */
+export async function checkExportScenarioFocus(browser, url) {
+  for (const [width, height] of [[375, 667], [320, 568]]) {
+    const at = `${width}px`
+    const context = await browser.newContext({
+      viewport: { width, height },
+      hasTouch: true,
+      reducedMotion: 'reduce',
+      isMobile: browser.browserType().name() !== 'firefox',
+    })
+    const page = await context.newPage()
+    page.setDefaultTimeout(5000)
+    try {
+      await page.goto(url)
+      await page.locator('#empty-add-block').tap()
+      await page.locator('#quick-add-name').fill('Orders')
+      await page.locator('.quick-add__controls .button--primary').tap()
+      await page.locator('.react-flow__node').first().waitFor()
+      await page.getByRole('button', { name: 'More', exact: true }).tap()
+      await page.getByRole('button', { name: /^Export/ }).tap()
+      const sheet = page.getByRole('dialog', { name: /Export/ })
+      await sheet.waitFor()
+      const format = sheet.getByRole('radio', { name: 'Animated SVG', exact: true })
+      await format.tap()
+      await format.focus()
+      await page.keyboard.press('Tab')
+      assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), 'Add a scenario', `${at}: Tab from the format does not reach Add a scenario`)
+      await page.keyboard.press('Enter')
+      await sheet.waitFor({ state: 'hidden' })
+      // The body of the Flows tab is loaded on demand, and until it is drawn a Tab from the panel goes past it. The stops are
+      // read once the panel has settled, as a person's presses would be.
+      await page.getByRole('button', { name: 'Record a scenario', exact: true }).waitFor()
+      // The focus is given on the frame after the sheet has gone and the panel is drawn.
+      await page.waitForFunction(() => document.activeElement?.id === 'tab-flows', null, { timeout: 3000 }).catch(() => {})
+      const stops = [await focusedControl(page)]
+      for (let press = 1; press <= 4 && stops.at(-1).name !== 'Record a scenario'; press++) {
+        await page.keyboard.press('Tab')
+        stops.push(await focusedControl(page))
+      }
+      assert.equal(stops[0].name, 'Flows', `${at}: the focus after Add a scenario is on ${JSON.stringify(stops[0])}, not the Flows tab`)
+      assert.equal(stops.at(-1).name, 'Record a scenario', `${at}: Record a scenario is not reached in four presses: ${JSON.stringify(stops.map((stop) => stop.name))}`)
+      const covered = stops.filter((stop) => !stop.shown)
+      assert.deepEqual(covered, [], `${at}: stops the panel covers`)
+    } finally {
+      await context.close()
+    }
+  }
+}
