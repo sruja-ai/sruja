@@ -45,16 +45,17 @@ describe('automatic progress sync', () => {
   })
 
   it('ignores a refresh that arrives after typing', async () => {
-    const later = Promise.withResolvers<AccountPlan>()
+    let finish!: (plan: AccountPlan) => void
+    const later = new Promise<AccountPlan>(resolve => { finish = resolve })
     const remote = plan('two', 'Built')
     vi.mocked(listPlans).mockResolvedValue([remote.info])
-    vi.mocked(openPlan).mockReturnValue(later.promise)
+    vi.mocked(openPlan).mockReturnValue(later)
     const engine = new ProgressSync('user', plan('one'))
     const reading = engine.refresh()
     await Promise.resolve()
     expect(openPlan).toHaveBeenCalled()
     engine.edit('queue', 'Planned')
-    later.resolve(remote)
+    finish(remote)
     await reading
     expect(engine.read().draft?.[0]?.status).toBe('Planned')
     expect(engine.read().plan.info.version).toBe('one')

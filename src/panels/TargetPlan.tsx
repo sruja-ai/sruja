@@ -111,8 +111,8 @@ export function TargetPlan({ pair, onSaved, current, target, currentName, target
           <strong>{progress.built} of {progress.total} built</strong>{remaining.map(text => <span key={text}> · {text}</span>)} · Self-reported
         </>}
       </p>}
-      {(pair || cloud) && !live?.pending && <div className="target-tools">
-        <button type="button" className="button button--primary" disabled={!ready || busy || !changed || live?.removed || live?.invalid} onClick={() => void save(false)}>
+      {(pair || cloud) && !live?.pending && !live?.removed && !live?.invalid && !(cloud && error && !changed) && <div className="target-tools">
+        <button type="button" className="button button--primary" disabled={!ready || busy || !changed} onClick={() => void save(false)}>
           {busy ? 'Saving…' : cloud ? (error ? 'Retry sync' : 'Sync progress') : latest ? 'Save progress' : 'Save plan'}
         </button>
         {ready && !error && <span role="status">{changed ? (cloud ? 'Syncing…' : 'Unsaved · This browser only')
