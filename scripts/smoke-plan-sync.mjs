@@ -40,8 +40,9 @@ async function device(width, uid, saved) {
       fn(user)
       return () => listeners.delete(fn)
     } })
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copied = text } } })
     window.identify = id => {
-      user = { uid: id, email: id + '@example.org', personalGoogle: true }
+      user = id ? { uid: id, email: id + '@example.org', personalGoogle: true } : null
       for (const fn of listeners) fn(user)
     }
   }, uid)
@@ -80,7 +81,12 @@ try {
   const a = await device(1440, 'owner', saved)
   await a.d.getByLabel('Target diagram', { exact: true }).selectOption('future')
   await a.d.getByLabel('Show implementation status').check()
+  await a.page.evaluate(() => window.identify(null))
+  await a.d.getByText('Sync across devices').waitFor()
   await a.status.selectOption('Planned')
+  await a.page.evaluate(() => window.identify('owner'))
+  await a.d.getByText('owner@example.org').waitFor()
+  assert.equal(await a.status.inputValue(), 'Planned')
   await a.button('Save plan')
   await a.d.getByText('Sync across devices').click()
   assert.equal(writes, 0)
@@ -95,8 +101,12 @@ try {
   await b.d.getByText('Plan history (2)').waitFor()
   await b.check()
   await a.status.selectOption('Built')
+  await a.d.getByLabel('Show implementation status').uncheck()
   await a.button('Sync progress')
   await a.d.getByText(/Another device changed/).waitFor()
+  await a.button('Copy plan')
+  assert.match(await a.page.evaluate(() => window.copied), /Implementation · Built/)
+  await a.d.getByLabel('Show implementation status').check()
   assert.equal(await a.status.inputValue(), 'Built')
   await a.button('Back to local plans')
   await a.open()
@@ -125,6 +135,19 @@ try {
   await b.d.getByText('Revised queue', { exact: true }).waitFor()
   await b.d.getByText('Plan history (3)').click()
   await b.d.getByText(/Planned → In progress/).waitFor()
+  const broken = await answer(new Request(url + 'plans/' + crypto.randomUUID(), {
+    method: 'PUT', headers: { Authorization: 'Bearer other', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ version: null, name: 'Unknown format', text: '{"version":2}' }),
+  }), service)
+  assert.ok(broken.ok)
+  await c.button('Hide account plans')
+  await c.button('Open account plans')
+  await c.d.locator('.account-plan').tap()
+  await c.button('Delete unopened plan')
+  await c.button('Cancel')
+  await c.button('Delete unopened plan')
+  await c.button('Remove account plan')
+  await c.d.getByText(/No account plans yet/).waitFor()
   await b.page.evaluate(() => window.identify('other'))
   await b.d.getByText('other@example.org').waitFor()
   assert.equal(await b.d.getByText(/Notification queue/).count(), 0)

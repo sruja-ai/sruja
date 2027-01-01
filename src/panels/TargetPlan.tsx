@@ -82,7 +82,7 @@ export function TargetPlan({ pair, onSaved, current, target, currentName, target
     const lines = rows.map(row => [
       `${actions[row.change]} ${row.kind} · ${row.label}`,
       ...row.settings.map(setting),
-      visible && status.get(row.key) ? `Implementation · ${status.get(row.key)}` : '',
+      (visible || cloud) && status.get(row.key) ? `Implementation · ${status.get(row.key)}` : '',
     ].filter(Boolean).join(' · '))
     const text = [`Current · ${currentName}`, `Target · ${targetName}`, evidence, 'Design comparison. Verify deployment separately.', ...lines].join('\n')
     setNotice(await copyText(text) ? 'Plan copied.' : 'Could not copy the plan.')
@@ -110,13 +110,13 @@ export function TargetPlan({ pair, onSaved, current, target, currentName, target
         {ready && <span role="status">{changed ? (cloud ? 'Unsynced changes' : 'Unsaved · This browser only')
           : (cloud ? 'Synced · ' : 'Saved locally · ') + new Date(latest!.at).toLocaleString()}</span>}
       </div>}
-      {sync && pair && !changed && <details className="plan-history">
+      {sync && pair && !changed && <details key={sync.identity} className="plan-history">
         <summary>Sync across devices</summary>
         <p>Save both diagrams, notes and plan history to {sync.identity}. The Sruja service can read them. Nested diagrams stay here.</p>
         <p>Continue in the account plan on any device. Local copies stay separate.</p>
         {!sync.plans && <button type="button" className="button" disabled={busy} onClick={sync.browse}>Find existing plan</button>}
         {!!sync.plans?.length && <label className="target-resume">Destination
-          <select className="text-input" value={selected?.id ?? ''} disabled={busy} onChange={event => setDestination(event.target.value)}>
+          <select name="account-destination" className="text-input" value={selected?.id ?? ''} disabled={busy} onChange={event => setDestination(event.target.value)}>
             <option value="">New account plan</option>
             {sync.plans.map(plan => <option key={plan.id} value={plan.id}>{plan.name} · {new Date(plan.at).toLocaleString()}</option>)}
           </select>

@@ -138,8 +138,16 @@
         Your diagrams, preferences, links to files you opened and notes about links you shared are kept in your browser's
         local storage. For a team link, this includes a copy of what you last published. Undo history and unsent
         discussion messages are kept in session storage for the open tab. A diagram is sent to Sruja's share service only
-        when you share or publish it. Signing out does not remove diagrams from your browser, though it clears the
+        when you share it, publish it or sync an account plan. Signing out does not remove diagrams from your browser, though it clears the
         departing signed-in account's drawing chat history in this tab.
+      </p>
+
+      <h2>Account plans (optional)</h2>
+      <p>
+        When you choose to sync a plan, the share service can read both selected diagrams, their notes,
+        revision identifiers and saved implementation history. It stores them in Firestore under your
+        signed-in account. Other team members do not get access through the plan. You can remove the
+        account copy from Plan history. Signing out and deleting local copies leave the account copy in place.
       </p>
 
       <h2 id="drawing-chat">Drawing chat (hosted, optional)</h2>
