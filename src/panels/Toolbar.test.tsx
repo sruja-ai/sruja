@@ -305,7 +305,7 @@ describe('the top bar', () => {
 
     // The way stands even at the top — Up is put away there, and the switcher offers the systems —
     // but no crumb is drawn, for the name would be said twice.
-    expect(here).toContain('Open the diagram above')
+    expect(here).not.toContain('Open the diagram above')
     expect(here).not.toContain('topbar__crumb-name')
     expect(html.match(/topbar__diagram-name/g)?.length).toBe(1)
     // The link to here stands under the name, outside any strip.
@@ -369,7 +369,7 @@ describe('the way here in the bar', () => {
     useDiagrams.getState().renameSystem('s1', 'Payments overview')
     const same = renderToStaticMarkup(<Toolbar />)
     expect(strip(same)).not.toContain('system-switcher__trigger')
-    expect(strip(same)).toContain('Open the diagram above')
+    expect(strip(same)).not.toContain('Open the diagram above')
     expect(same.replace(/<[^>]*>/g, '\n').match(/^Payments overview$/gm)).toHaveLength(1)
 
     await useDiagrams.getState().open('payment-api')
@@ -421,7 +421,7 @@ describe('the way here in the bar', () => {
 
   it('stands Up to the left of the way, off at the root and on elsewhere', async () => {
     await seedWay('top')
-    expect(strip(renderToStaticMarkup(<Toolbar />))).toMatch(/aria-label="Open the diagram above"[^>]*disabled/)
+    expect(strip(renderToStaticMarkup(<Toolbar />))).not.toContain('Open the diagram above')
 
     await seedWay('fraud')
     const here = strip(renderToStaticMarkup(<Toolbar />))

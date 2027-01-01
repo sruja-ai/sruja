@@ -65,7 +65,12 @@ export async function checkEmptyCanvas(browser, url) {
       }
 
       if (width === 1440) {
-        // The diagrams sidebar is docked here; the drawing's own review is asked for and put away again.
+        const diagrams = page.locator('#diagrams-toggle')
+        assert.equal(await diagrams.getAttribute('aria-expanded'), 'false')
+        await diagrams.click()
+        await page.locator('#map-filter').waitFor()
+        await diagrams.click()
+        await page.locator('#map-filter').waitFor({ state: 'hidden' })
         await page.locator('#inspector-panel').waitFor({ state: 'hidden' })
         await button('Review panel').press('Enter')
         await page.locator('#inspector-panel').waitFor()

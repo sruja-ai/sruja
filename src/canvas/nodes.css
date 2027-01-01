@@ -45,7 +45,7 @@
   --xy-controls-button-border-color-default: transparent;
   --xy-controls-button-color-default: var(--ink-700);
   --xy-controls-button-color-hover-default: var(--ink-900);
-  --xy-controls-box-shadow-default: var(--shadow-m);
+  --xy-controls-box-shadow-default: var(--shadow-s);
   --xy-handle-background-color-default: var(--accent);
   --xy-handle-border-color-default: var(--panel);
 }

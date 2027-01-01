@@ -2,8 +2,7 @@ import assert from 'node:assert/strict'
 import { libraryExample, resumeIfLanded } from './smoke-landing.mjs'
 
 /*
- * The diagrams sidebar stands beside the drawing where there is room for it, and is asked for from the bar where there
- * is not (#936): the toggle says which way it points, opens the sidebar over the drawing as its own overlay, and takes
+ * The bar opens Diagrams beside the drawing on desktop and over it on narrow screens (#936): the toggle says which way it points, opens the sidebar over the drawing as its own overlay, and takes
  * the focus back when the overlay is put away. There are no tabs in it: the one tree of diagrams is all the sidebar holds.
  */
 export async function checkBlocksButton(browser, url) {
@@ -51,8 +50,13 @@ export async function checkBlocksButton(browser, url) {
   try {
     await page.goto(url)
     await page.locator('.canvas-empty').waitFor()
-    // Where there is room, the diagrams stand beside the drawing without asking: docked, at the width the sidebar keeps.
+    // On desktop the sidebar docks on request and stays docked on the next visit.
     const docked = page.locator('.diagram-sidebar')
+    assert.equal(await docked.count(), 0)
+    await page.locator('#diagrams-toggle').click()
+    await docked.waitFor()
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('sruja') ?? '{}').prefs?.paletteOpen === true)
+    await page.reload()
     await docked.waitFor()
     assert.equal(await docked.evaluate(el => el.dataset.overlay !== 'true' && Math.round(el.getBoundingClientRect().width) === 264), true, '1440px: the diagrams sidebar is not docked at its own width')
     assert.equal(await page.locator('.canvas-blocks').count(), 0, '1440px: a wide window shows the blocks button')

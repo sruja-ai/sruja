@@ -219,9 +219,9 @@
   border-radius: var(--radius-pill);
   background: var(--accent);
   color: var(--on-accent);
-  font-size: var(--text-xl);
+  font-size: var(--text-l);
   font-weight: var(--weight-semibold);
-  box-shadow: var(--shadow-m);
+  box-shadow: var(--shadow-s);
   cursor: pointer;
   transition:
     background-color var(--dur-fast) var(--ease),

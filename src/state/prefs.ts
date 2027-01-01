@@ -38,8 +38,8 @@ function mapFoldedOf(value: unknown): Record<string, string[]> {
 }
 
 /**
- * The interface as it was kept, with what each setting is on a first visit. A panel nothing is kept of follows the
- * window: shown where it is wide (`narrow` false), and put away where it is too narrow for both beside the canvas.
+ * The interface as it was kept, with what each setting is on a first visit. Diagrams opens on request.
+ * The inspector follows the available space until the person chooses otherwise.
  */
 export function uiPrefsOf(
   prefs: Prefs,
@@ -48,7 +48,7 @@ export function uiPrefsOf(
   return {
     theme: prefs.theme ?? 'system',
     locale: isLocale(prefs.locale) ? prefs.locale : 'en',
-    paletteOpen: prefs.paletteOpen ?? !narrow,
+    paletteOpen: prefs.paletteOpen ?? false,
     panelOpen: prefs.panelOpen ?? !narrow,
     panelsChosen: { palette: prefs.paletteOpen !== undefined, panel: prefs.panelOpen !== undefined },
     paletteCompact: prefs.paletteCompact ?? false,

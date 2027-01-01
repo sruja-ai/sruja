@@ -501,7 +501,7 @@ describe('the keys, pressed into the app itself', () => {
       },
     }
     useDiagramStorage(storage)
-    useUi.setState({ ...pageStart, selected: { nodes: [], edges: [] } }, true)
+    useUi.setState({ ...pageStart, paletteOpen: true, selected: { nodes: [], edges: [] } }, true)
     useDiagram.setState({ ...diagramStart, model: theModel(), history: emptyHistory(), gesture: null, putOnScreen: true }, true)
     seedTheTree()
     useDiagrams.setState(

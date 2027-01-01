@@ -108,7 +108,7 @@ export async function checkHeader(browser, url) {
           saved = (await page.evaluate(() => localStorage.getItem('sruja'))).replaceAll('Orders system example', LONG_NAME)
         }
         if (width === 1440 && what === 'a root') {
-          assert(bar.controls.some((one) => one.name === 'Open the diagram above'), `${at}: Up navigation button missing`)
+          assert(!bar.controls.some((one) => one.name === 'Open the diagram above'), `${at}: Up has no destination at the root`)
           await checkOneLibraryOpener(browser, url, query, at)
         }
         if (width === 1440 && what === 'an inner diagram') {

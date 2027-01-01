@@ -23,35 +23,37 @@
 
 .canvas-empty__art {
   position: relative;
-  width: 232px;
-  height: 64px;
+  width: 160px;
+  height: 52px;
   margin: 0 auto var(--space-16);
-  animation: canvas-empty-float 5s ease-in-out infinite;
+  color: var(--accent-strong);
 }
 
 .canvas-empty__block {
   position: absolute;
   top: 0;
   left: 0;
-  width: 96px;
-  height: 56px;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
   border-radius: var(--radius-m);
   background: var(--panel);
   border: 1px solid var(--line-strong);
-  box-shadow: var(--shadow-m);
+  box-shadow: var(--shadow-s);
 }
 
 .canvas-empty__block--far {
   left: auto;
   right: 0;
-  width: 96px;
+  color: var(--ink-700);
 }
 
 .canvas-empty__link {
   position: absolute;
-  top: 27px;
-  left: 94px;
-  width: 44px;
+  top: 25px;
+  left: 52px;
+  width: 56px;
   height: 2px;
   background: var(--link);
 }
@@ -60,7 +62,7 @@
   content: '';
   position: absolute;
   top: -3px;
-  left: -6px;
+  left: -4px;
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -73,7 +75,7 @@
   margin: 0;
   font-size: var(--text-2xl);
   font-weight: var(--weight-semibold);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 
 .canvas-empty__text {
@@ -100,6 +102,19 @@
   gap: var(--space-8);
 }
 
+.canvas-empty__actions .button:not(.button--primary) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--ink-700);
+}
+
+.canvas-empty__actions .button:not(.button--primary):is(:hover, :focus-visible) {
+  background: var(--panel);
+  border-color: var(--line);
+  color: var(--ink-900);
+}
+
 .canvas-empty__more {
   margin-top: var(--space-12);
 }
@@ -122,23 +137,6 @@
 .canvas-empty__options h3 {
   font-size: var(--text-m);
   margin: var(--space-8) 0 0;
-}
-
-@keyframes canvas-empty-float {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-4px);
-  }
-}
-
-/* Nothing moves when the reader has asked for less motion. */
-@media (prefers-reduced-motion: reduce) {
-  .canvas-empty__art {
-    animation: none;
-  }
 }
 
 /* On short screens keep the starting actions above the status bar. */

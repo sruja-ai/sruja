@@ -245,14 +245,14 @@ function Crumbs({ focusAfterRemoval }: { focusAfterRemoval: RefObject<HTMLButton
   return (
     <nav className="topbar__trail" aria-label="The way here">
       {/* Up, at the left of the way: the diagram the tree names above this one, nothing at the top. */}
-      <span className="topbar__stop">
-        <IconButton label="Open the diagram above" shortcut="Alt+↑" disabled={way.length === 0} onClick={() => void useDiagrams.getState().up()}>
-          <ArrowUp size={16} />
-        </IconButton>
-        <span className="topbar__crumb-arrow" aria-hidden="true">
-          ›
+      {way.length > 0 && (
+        <span className="topbar__stop">
+          <IconButton label="Open the diagram above" shortcut="Alt+↑" onClick={() => void useDiagrams.getState().up()}>
+            <ArrowUp size={16} />
+          </IconButton>
+          <span className="topbar__crumb-arrow" aria-hidden="true">›</span>
         </span>
-      </span>
+      )}
       {switcher && (
         <span className="topbar__stop">
           {/* Renaming the system to this diagram's name takes the switcher away, so the Library button gets the focus. */}

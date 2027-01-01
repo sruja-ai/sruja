@@ -15,7 +15,7 @@ export const esMessages: Record<MessageKey, string> = {
   'startup.noscript.needsJs': 'Funciona en tu navegador y necesita JavaScript. Activa JavaScript para este sitio y vuelve a cargar la página.',
 
   'empty.title': 'Empieza un diagrama de sistema',
-  'empty.text': 'Empieza con el nombre de un bloque y elige su tipo ahora o después. Abre Review para ver preguntas sobre tu diseño.',
+  'empty.text': 'Empieza con el nombre de un bloque. Puedes elegir su tipo después.',
   'empty.reviewTypeHint': '¿Qué es «{name}»? Elige un tipo, como servicio o base de datos, para que Review pueda aplicar las comprobaciones correspondientes.',
   'empty.describeSystem': 'Describir tu sistema',
   'empty.drawingChat': 'Chat para dibujar',
@@ -25,7 +25,7 @@ export const esMessages: Record<MessageKey, string> = {
   'empty.newSystem': 'Nuevo sistema',
   'empty.showDiagrams': 'Mostrar diagramas',
   'empty.checkDeployment': 'Comprobar un despliegue',
-  'empty.checkHint': 'Busca un archivo de despliegue de Compose o Kubernetes y rastrea qué tocaría un cambio.',
+  'empty.checkHint': 'Comprueba qué afecta un cambio en Compose o Kubernetes.',
   'empty.openExample': 'Abrir un ejemplo',
   'library.guidedExamples': 'Ver ejemplos animados',
   'library.examples': 'Ejemplos',

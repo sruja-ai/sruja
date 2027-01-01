@@ -388,9 +388,9 @@ async function run() {
     await page.waitForTimeout(450)
     assert.equal(await openId(page), AUTH_ID, 'Alt+Up opens the Authorization, the tree parent')
 
-    // Up is nothing at the top of a system: the button says so.
+    // The root has no parent to navigate to.
     await jumpTo(page, 'Payments overview')
-    assert.ok(await page.getByRole('button', { name: 'Open the diagram above' }).isDisabled(), 'Up is off at the root')
+    assert.equal(await upButton.count(), 0, 'Up is absent at the root')
 
     // ---------------------------------------------------------------- 6. a way eight levels deep, folded, walked by the keys
     console.error('step 6.');

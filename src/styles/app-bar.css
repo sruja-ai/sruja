@@ -764,3 +764,9 @@
     font-size: var(--text-s);
   }
 }
+
+@media not (width < 1180px) {
+  .lens-switch button {
+    padding-inline: var(--space-6);
+  }
+}
