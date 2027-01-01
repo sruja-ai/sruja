@@ -124,6 +124,7 @@ export async function recordBackUp(to?: string): Promise<void> {
     if (!after.trail.some((stop) => stop.diagram === ctx.homeId)) finishRecording()
     return
   }
+  if (!useUi.getState().recording) return
   useUi.getState().setRecordingContext(nextStack.length === 0 ? null : { ...ctx, stack: nextStack })
 }
 

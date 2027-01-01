@@ -46,8 +46,7 @@ export function FlowsPanel() {
   // A new scenario starts recording at once: the next thing to do is click blocks.
   const add = () => {
     const id = useDiagram.getState().addFlow()
-    useUi.getState().setFlow(id)
-    useUi.getState().setRecording(true)
+    useUi.getState().startRecording(id)
   }
 
   return (
@@ -264,7 +263,7 @@ function FlowEditor({ flowId, away }: { flowId: string; away: boolean }) {
             label={recording ? 'Stop recording' : 'Record: click blocks on the canvas, in order, to add steps'}
             tip={recording ? 'Stop recording' : 'Record steps'}
             pressed={recording}
-            onClick={() => (recording ? void stopRecording() : useUi.getState().setRecording(true))}
+            onClick={() => (recording ? void stopRecording() : useUi.getState().startRecording(flowId))}
           >
             <Circle size={16} fill={recording ? 'currentColor' : 'none'} />
           </IconButton>
@@ -320,7 +319,7 @@ function FlowEditor({ flowId, away }: { flowId: string; away: boolean }) {
         ) : (
           <div className="empty-state flows__empty">
             <p className="empty-state__text">Nothing recorded yet. Click the record button, then click blocks on the canvas in the order things happen.</p>
-            <button type="button" className="button button--primary" onClick={() => useUi.getState().setRecording(true)}>
+            <button type="button" className="button button--primary" onClick={() => useUi.getState().startRecording(flowId)}>
               <Circle size={14} aria-hidden="true" />
               Start recording
             </button>
