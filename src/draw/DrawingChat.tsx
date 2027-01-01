@@ -247,7 +247,7 @@ function Conversation({ user: initialUser, writer }: { user: SignedIn | null; wr
       {(previous || sample) && <div className="drawing-preview mcp-page" tabIndex={-1} ref={preview}>
         {!previous && <div className="drawing-sample-actions">
           <button className="drawing-link" disabled={pending} onClick={() => setSample(false)}>Hide sample</button>
-          {site && <button className="button" disabled={pending} onClick={() => revise([{ message: 'Start with the receipts sample.', draft: example }])}>Use this sample</button>}
+          {site && <button className="button" disabled={pending} onClick={() => revise([{ message: 'Start with the receipts sample.', draft: example }])}>Continue in chat</button>}
         </div>}
         {hasMessage && saved && <small>Reopen Drawing chat in the original diagram to finish your message.</small>}
         {renderedPreview}

@@ -145,7 +145,6 @@ export function useShortcuts(): void {
     const liveSurfaceOpen = () => !!document.querySelector('.app__body > .live-view') || document.querySelector('.live-strip [role="dialog"][aria-modal="true"]') !== null
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.target instanceof Element && event.target.closest('dialog.assistant')) return
-      if (document.querySelector('.open-router-dialog')) return
       if (liveSurfaceOpen() && !((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's')) return
       // While presenting no key changes the diagram: the keys belong to the presentation.
       if (useUi.getState().presenting) {

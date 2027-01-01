@@ -60,6 +60,11 @@ try {
     await panel.getByText('Review retries before shipping.').waitFor()
     assert.equal(posts.length, 1)
     assert.equal(posts[0].context, 'Current diagram\n1. "Orders" ("unclassified")')
+    // Opening the sample hands the focus to its named region, on the phone's modal too (#1408).
+    await button('Try sample draft').click()
+    await panel.getByText('Sample proposal · no AI request').waitFor()
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Sample proposal')
+    await button('Hide sample').click()
     await button('Minimize').click()
     await open('Resume AI')
     await panel.getByText('Review retries before shipping.').waitFor()
@@ -73,21 +78,21 @@ try {
     assert.match(posts[1].context, /Review retries/)
     assert.equal(await page.locator('.react-flow__node').count(), 1)
     assert.equal(await panel.evaluate(el => el.scrollWidth <= el.clientWidth), true)
+    // Typing a follow-up beside the proposal must not yank the view back to the proposal (#1408).
+    await panel.locator('textarea').evaluate(node => node.scrollIntoView({ block: 'center' }))
+    const steady = await panel.locator('.assistant__body').evaluate(node => node.scrollTop)
+    await panel.locator('textarea').pressSequentially('and a fallback?')
+    assert.equal(await panel.locator('textarea').inputValue(), 'and a fallback?')
+    assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'TEXTAREA')
+    const pulled = await panel.locator('.assistant__body').evaluate((node, before) => Math.abs(node.scrollTop - before), steady)
+    assert.ok(pulled < 10, 'typing pulled the panel ' + pulled + 'px back to the proposal')
+    await panel.locator('textarea').fill('')
     await button('Open in Sruja').click()
     await page.locator('.react-flow__node').filter({ hasText: 'Receipts queue' }).waitFor()
     await page.reload()
     await page.locator('.react-flow__node').filter({ hasText: 'Receipts queue' }).waitFor()
     assert.deepEqual(errors, [])
     console.log('Assistant chat, follow-up, review and separate import passed at', width)
-    const checkLegacy = async () => {
-      await button('More').click()
-      const advanced = button('Advanced tools')
-      if (await advanced.getAttribute('aria-expanded') === 'false') await advanced.click()
-      await page.getByRole('button', { name: /^Ask about this diagram/ }).click()
-      await page.getByText(/Personal OpenRouter access is unavailable/).waitFor()
-      assert.equal(await button('Connect OpenRouter').count(), 0)
-      await page.keyboard.press('Escape')
-    }
     await page.evaluate(async () => {
       const { useDiagrams } = await import('/src/state/diagrams.ts')
       const { setOrigin } = await import('/src/state/teamLinks.ts')
@@ -96,7 +101,6 @@ try {
     await open('Ask AI')
     await panel.getByText(/Team-linked diagrams/).waitFor()
     await button('End chat').click()
-    await checkLegacy()
     await page.route('**/src/io/firebaseAuth.ts*', async route => {
       const response = await route.fetch()
       const body = await response.text() + '\nconst testUser = {uid:"user",email:"user@example.org",hd:"example.org"}; api = {available:true,current:()=>testUser,whenChanged:()=>()=>{},idToken:async()=>testUser.uid};'
@@ -110,7 +114,6 @@ try {
     await panel.getByText(/No model is enabled/).waitFor()
     assert.equal(await button('Connect OpenRouter').count(), 0)
     await button('End chat').click()
-    await checkLegacy()
     assert.deepEqual(errors, [])
     console.log('Team and Workspace restrictions passed at', width)
     await page.close()

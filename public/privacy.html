@@ -112,8 +112,9 @@
         <li>You can draw without an account. Your diagrams stay in your browser unless you save or share them elsewhere.</li>
         <li>
           Optional <strong>Drawing chat</strong> sends your brief (and, on revisions, the current draft) through Sruja's share service
-          to the OpenAI Responses API (<a href="#drawing-chat">Drawing chat</a>). It is separate from <strong>Ask about this diagram</strong>,
-          which sends your question and preview directly from your browser to OpenRouter on your own account.
+          to the OpenAI Responses API (<a href="#drawing-chat">Drawing chat</a>). It is separate from asking with your own
+          <strong>OpenRouter</strong> account in the <strong>Ask AI</strong> panel (<a href="#ask-about-this-diagram">Ask about this diagram</a>),
+          which sends your question and chosen context directly from your browser to OpenRouter on your own account.
         </li>
         <li>
           <strong>Anyone with the link</strong> shares are encrypted in your browser. The share service cannot read them.
@@ -143,7 +144,8 @@
 
       <h2 id="drawing-chat">Drawing chat (hosted, optional)</h2>
       <p>
-        Hosted drawing chat is separate from <strong>Ask about this diagram</strong> (OpenRouter below). When enabled on
+        Hosted drawing chat is separate from asking with your own <strong>OpenRouter</strong> account in the
+        <strong>Ask AI</strong> panel (below). When enabled on
         the share service, requests go from your browser to Sruja's share service and then to the
         <strong>OpenAI Responses</strong> API (<code>/v1/responses</code>), rather than directly to OpenRouter on your
         own account. Previewing the sample sends nothing.
@@ -190,9 +192,10 @@
         </li>
       </ul>
 
-      <h2>Ask about this diagram (optional)</h2>
+      <h2 id="ask-about-this-diagram">Ask about this diagram (optional)</h2>
       <p>
-        Connecting opens OpenRouter to authorize a key on your own account. The site host receives
+        In the <strong>Ask AI</strong> panel, choosing an OpenRouter model and connecting opens OpenRouter to
+        authorize a key on your own account. The site host receives
         a one-time code and state in the return URL. A separate page clears them from the address. Only the
         browser tab with the matching verifier can exchange the code directly with OpenRouter.
         Sruja keeps the key in tab memory until you disconnect, close the tab, reload, sign in, switch accounts
@@ -200,8 +203,12 @@
         the key at OpenRouter. You can <a href="https://openrouter.ai/settings/keys" rel="noreferrer">revoke it there</a>.
       </p>
       <p>
-        Only when you choose Send does the browser send your question and the previewed block names, types and
-        connections directly to OpenRouter for processing by a model provider. OpenRouter charges your account.
+        Only when you choose Send question or Generate proposal does the browser send your question and the
+        chosen context directly to OpenRouter for processing by a model provider. The chosen context can be the
+        selected blocks alone, the previewed block names, types and connections, one other local diagram you
+        pick, accepted decisions you choose to include, documentation and schema URLs you choose to include, and
+        the previous question and answer when you include it. With the current diagram excluded and nothing else
+        chosen, only the question is sent. The exact text is shown before sending. OpenRouter charges your account.
         Review the <a href="https://openrouter.ai/docs/guides/privacy/provider-logging" rel="noreferrer">provider policies</a>
         before sending sensitive information. The editor does not save the questions or answers in your drawing.
       </p>
@@ -235,8 +242,10 @@
         </li>
         <li>
           <strong>How Google user data is used:</strong> Sruja reads and writes your chosen Drive diagram file so you can
-          open and save it in the editor. For a diagram opened from Drive, choosing Send in Ask about this diagram
-          shares only your question and the displayed preview with OpenRouter and a model provider. The Drive file
+          open and save it in the editor. For a diagram opened from Drive, sending a
+          question or draft request with OpenRouter in the Ask AI panel shares only your question and the chosen context with
+          OpenRouter and a
+          model provider. The Drive file
           itself, its file ID and your Google access token stay out of the request. Sruja does not sell Google user
           data or use it for advertising or model training. Sruja's use of information received from Google APIs adheres to the
           <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
