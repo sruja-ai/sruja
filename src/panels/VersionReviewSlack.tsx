@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { disconnectSlack, fetchSlackConnection, notifyReviewerInSlack, startSlackConnect } from '../io/linkSlack.ts'
+import { disconnectSlack, fetchSlackConnection, notifyReviewerInSlack, startSlackConnect, attachSlackWorkspace } from '../io/linkSlack.ts'
 import type { SlackConnection } from '../io/linkSlack.ts'
 import type { ReviewerView } from '../io/linkReview.ts'
+import { onSlackConnection } from '../io/slackConnectionChange.ts'
 import { withToken } from '../io/withToken.ts'
 import { tellSendSettled } from './discussionSends.ts'
 import { followForAccount, type Followed } from './followForAccount.ts'
@@ -35,9 +36,15 @@ export function VersionReviewSlack({ share, linkMadeAt, version, reviewers, owne
   const connection = useFollowing(follow, { status: 'loading', heard: null, refusal: null })
   const [busy, setBusy] = useState<'connect' | 'disconnect' | string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
-  // Offered once a connect has started in its own window, since the answer lands there and not here.
+  // Wait for the popup only while the owner is connecting this link.
   const [check, setCheck] = useState(false)
   const mounted = useRef(true)
+
+  const { refresh, heard } = connection
+  if (check && heard?.connected) setCheck(false)
+  useEffect(() => {
+    if (check) return onSlackConnection(share, refresh)
+  }, [check, share, refresh])
 
   useEffect(() => {
     mounted.current = true
@@ -66,7 +73,19 @@ export function VersionReviewSlack({ share, linkMadeAt, version, reviewers, owne
   const connect = async () => {
     if (busy !== null) return
     setBusy('connect')
+    setCheck(false)
     setNotice(null)
+    if (heard && !heard.connected && heard.available) {
+      const reply = await withToken((token) => attachSlackWorkspace(share, token))
+      if (!mounted.current) return
+      setBusy(null)
+      if (reply === null) return say('warning', SIGNED_OUT)
+      if (!reply.ok) say('warning', reply.reason === 'slack-owner'
+        ? 'Use the same work email in Slack and Sruja. Only full members can connect this link.'
+        : 'Could not connect this link. Check the workspace and try again.')
+      refresh()
+      return
+    }
     // The window opens inside the press, before the service has named the page, or the browser blocks it.
     const popup = openSlackWindow()
     if (popup === 'blocked') {
@@ -89,12 +108,12 @@ export function VersionReviewSlack({ share, linkMadeAt, version, reviewers, owne
       return say('warning', 'Could not open Slack. Nothing was changed.')
     }
     setCheck(true)
-    say('info', 'Finish in the Slack window. When it says this link is connected, come back and press Check again.')
   }
 
   const disconnect = async () => {
     if (busy !== null) return
     setBusy('disconnect')
+    setCheck(false)
     setNotice(null)
     const reply = await withToken((token) => disconnectSlack(share, token))
     if (!mounted.current) return
@@ -138,11 +157,10 @@ export function VersionReviewSlack({ share, linkMadeAt, version, reviewers, owne
       <div className="discussion__buttons version-review-slack__actions">
         {state.kind === 'ready' && !connected && owner && (
           <button type="button" className="button" aria-disabled={busy !== null} onClick={() => void connect()}>
-            {busy === 'connect' ? 'Connecting…' : 'Connect Slack'}
+            {busy === 'connect' ? 'Connecting…' : !state.connection.connected && state.connection.available ? 'Use workspace' : 'Connect Slack'}
           </button>
         )}
-        {/* Offered once a connect has started in its own window: the answer lands there, and this brings it back. */}
-        {check && (
+        {check && !connected && (
           <button type="button" className="button" onClick={() => { setCheck(false); setNotice(null); connection.refresh() }}>
             Check again
           </button>
@@ -153,7 +171,9 @@ export function VersionReviewSlack({ share, linkMadeAt, version, reviewers, owne
           </button>
         )}
       </div>
-      <p className={notice?.tone === 'warning' ? 'share__note is-warning' : 'share__note'} role="status">{notice?.text}</p>
+      <p className={notice?.tone === 'warning' ? 'share__note is-warning' : 'share__note'} role="status">
+        {check && !connected ? 'Finish in the Slack window and return here. If the workspace does not appear, choose Check again.' : notice?.text}
+      </p>
     </div>
   )
 }

@@ -1,0 +1,188 @@
+import { createHmac } from 'node:crypto'
+import { expect, it, vi } from 'vitest'
+import { aFakeDb } from '../../test/shareDb.ts'
+import { answer, type Env } from '../service.ts'
+import { shareRecords } from '../shareRecords.ts'
+import { slackPilot } from '../slackPilot.ts'
+import { slackProvider, type SlackInstall, type SlackProvider } from '../slackProvider.ts'
+import { SLACK_SCOPES } from '../slackRules.ts'
+import { slackWorkspaces } from '../slackWorkspaces.ts'
+import { slackEvents } from '../slackEvents.ts'
+
+const first = 'abcdefghijklmnop'
+const next = 'qrstuvwxyz012345'
+const settings = { appId: 'ATEST', pairs: 'example.org=TTEST,elsewhere.org=TOTHER', key: btoa('x'.repeat(32)) }
+const token = 'xoxb-test-only'
+const secret = 'test-signing-secret'
+const domain = 'example.org'
+const use = { action: 'use-workspace' }
+const diagram = { version: 1, nodes: [{ id: 'shop', name: 'Checkout', type: 'service' }], edges: [] }
+
+async function pilot() {
+  const db = aFakeDb()
+  let now = Date.UTC(2027, 0, 1)
+  const made = new Date(now).toISOString()
+  const clock = () => new Date(now)
+  const workspaces = slackWorkspaces(db, settings, clock)
+  const grant = db.collection('slackWorkspaces').doc('ATEST-TTEST')
+  const install: SlackInstall = { teamId: 'TTEST', teamName: 'Acme', scopes: [...SLACK_SCOPES], token, authedUserId: 'UANA' }
+  const provider: SlackProvider = {
+    authorizeUrl: (_, state) => 'https://slack.com/oauth/v2/authorize?state=' + state,
+    install: vi.fn(async () => install),
+    lookupByEmail: async (value, email) => {
+      expect(value).toBe(token)
+      return { ok: true, user: { id: email.startsWith('ana@') ? 'UANA' : 'UBEN', team_id: 'TTEST', profile: { email } } }
+    },
+    postDirect: vi.fn(async () => ({ ok: true as const, ts: '1' })),
+  }
+  const env: Env = {
+    RECORDS: shareRecords(db, clock, workspaces), SLACK: provider, SLACK_EVENTS: slackEvents(workspaces, secret),
+    SLACK_CALLBACK_ORIGIN: 'https://share.example', REVIEW_WRITES: true, SLACK_NOTIFY: true,
+    clientAddress: () => '192.0.2.1', SHARES: { head: async () => null, get: async () => null, put: async () => {}, delete: async () => {} },
+  }
+  async function call(uid: string, id: string, body?: unknown, path = '/slack', method = body ? 'POST' : 'GET', hd = domain) {
+    const request = new Request('https://share.example/s/' + id + path, {
+      method, headers: { Authorization: 'Bearer ' + uid, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    })
+    const who = { uid, email: uid + '@' + hd, emailVerified: true, hd, authTime: now / 1000, signInProvider: 'google.com' }
+    const res = await answer(request, { ...env, verifyFirebase: async () => who }, () => now)
+    const text = await res.text()
+    expect(text).not.toContain(token)
+    return { status: res.status, body: text ? JSON.parse(text) : null }
+  }
+  const publish = (uid: string, id: string, hd = domain) => call(uid, id, { title: 'Checkout', diagram, days: 90, audience: 'workspace' }, '', 'PUT', hd)
+  expect((await publish('ana', first)).status).toBe(201)
+  expect((await publish('ben', next)).status).toBe(201)
+  const connect = async () => {
+    const start = await call('ana', first, { action: 'connect' })
+    const params = new URL(start.body.url).searchParams
+    expect(params.get('team')).toBe('TTEST')
+    return call('ana', first, { action: 'finish', code: '1.2.3', state: params.get('state') })
+  }
+  function event(event: object, extra = {}, offset = 0, tamper = false) {
+    const time = now / 1000 + offset
+    const body = JSON.stringify({ type: 'event_callback', api_app_id: 'ATEST', team_id: 'TTEST', event_time: time, event, ...extra })
+    const tag = createHmac('sha256', secret).update('v0:' + time + ':' + body).digest('hex')
+    return answer(new Request('https://share.example/slack/events', {
+      method: 'POST', headers: { 'x-slack-request-timestamp': String(time), 'x-slack-signature': 'v0=' + tag },
+      body: tamper ? body + ' ' : body,
+    }), env, () => now)
+  }
+  const uninstall = () => event({ type: 'app_uninstalled' })
+  return { call, connect, publish, provider, install, grant, event, uninstall, made, tick: (ms = 2000) => { now += ms } }
+}
+
+it('requires an unambiguous invitation, HTTPS and separate credentials', () => {
+  const db = aFakeDb()
+  expect(slackPilot(db, {})).toBeUndefined()
+  const config = { SLACK_NOTIFY: 'true', SLACK_APP_ID: settings.appId, SLACK_CALLBACK_ORIGIN: 'https://share.example',
+    SLACK_TOKEN_KEY: settings.key, SLACK_PILOT_WORKSPACES: settings.pairs, SLACK_SIGNING_SECRET: secret }
+  expect(slackPilot(db, config)?.workspaces.app).toBe(settings.appId)
+  for (const key of Object.keys(config).filter(k => k !== 'SLACK_NOTIFY')) expect(() => slackPilot(db, { ...config, [key]: '' })).toThrow()
+  for (const pairs of ['*=TTEST', 'example.org=TTEST,abc.org=TTEST', 'example.org=TTEST,example.org=TOTHER']) {
+    expect(() => slackWorkspaces(db, { ...settings, pairs })).toThrow()
+  }
+})
+
+it('rejects a workspace not invited, a different Slack team and unexpected scopes', async () => {
+  const { call, connect, publish, grant, install } = await pilot()
+  const other = 'ab1234567890abcd'
+  expect((await publish('cat', other, 'outside.org')).status).toBe(201)
+  expect((await call('cat', other, undefined, '/slack', 'GET', 'outside.org')).status).toBe(404)
+  expect((await call('ana', first, { action: 'connect', teamId: 'TOTHER' })).status).toBe(409)
+  install.teamId = 'TOTHER'
+  expect((await connect()).body.error).toBe('slack-team')
+  install.teamId = 'TTEST'
+  install.scopes.push('channels:read')
+  expect((await connect()).body.error).toBe('slack-scope')
+  expect((await grant.get()).exists).toBe(false)
+})
+
+it('refuses an OAuth response belonging to another Slack app', async () => {
+  const provider = slackProvider({ clientId: '1', clientSecret: '2', appId: 'ATEST' }, async () => Response.json({
+    ok: true, app_id: 'AOTHER', access_token: token, team: { id: 'TTEST', name: 'Acme' }, authed_user: { id: 'UANA' },
+  }))
+  expect(await provider.install('1', 'https://share.example/slack/callback')).toEqual({ ok: false, reason: 'invalid' })
+})
+
+it('reuses an encrypted grant only for a verified full member who owns the second link', async () => {
+  const { call, connect, grant, provider, tick } = await pilot()
+  expect((await connect()).status).toBe(200)
+  const data = (await grant.get()).data?.()
+  expect(data?.ciphertext).toEqual(expect.any(String))
+  expect(JSON.stringify(data)).not.toContain(token)
+  expect((await call('ben', next)).body).toMatchObject({ connected: false, available: 'Acme' })
+  expect((await call('ana', next, use)).status).toBe(403)
+  const lookup = provider.lookupByEmail
+  provider.lookupByEmail = async (_, email) => ({ ok: true, user: { id: 'UBEN', team_id: 'TTEST', profile: { email }, is_restricted: true } })
+  expect((await call('ben', next, use)).body.error).toBe('slack-owner')
+  provider.lookupByEmail = lookup
+  expect((await call('ben', next, use)).body.connected).toBe(true)
+  expect((await call('ana', first, undefined, '/slack', 'DELETE')).status).toBe(204)
+  expect((await call('ben', next)).body.connected).toBe(true)
+  expect(provider.install).toHaveBeenCalledTimes(1)
+  expect(provider.postDirect).not.toHaveBeenCalled()
+  tick(30 * 86400_000)
+  expect((await call('ben', next)).body).toEqual({ connected: false, revoked: true })
+})
+
+it('a disconnect during member lookup cancels reuse', async () => {
+  const { call, connect, provider } = await pilot()
+  await connect()
+  const lookup = provider.lookupByEmail
+  provider.lookupByEmail = async (value, email) => {
+    await call('ben', next, undefined, '/slack', 'DELETE')
+    return lookup(value, email)
+  }
+  expect((await call('ben', next, use)).body.error).toBe('slack-withdrawn')
+  expect((await call('ben', next)).body.connected).toBe(false)
+})
+
+it('checks the signature, freshness and app before revoking, and ignores user token events', async () => {
+  const { call, connect, event, grant } = await pilot()
+  await connect()
+  const remove = { type: 'app_uninstalled' }
+  expect((await event({}, { type: 'url_verification', challenge: 'abc' })).status).toBe(200)
+  expect(await (await event({}, { type: 'url_verification', challenge: 'abc' })).json()).toEqual({ challenge: 'abc' })
+  expect((await event(remove, {}, 0, true)).status).toBe(401)
+  expect((await event(remove, {}, -301)).status).toBe(401)
+  expect((await event(remove, { api_app_id: 'AOTHER' })).status).toBe(400)
+  await event(remove, { team_id: 'TOTHER' })
+  await event({ type: 'tokens_revoked', tokens: { oauth: ['UANA'] } })
+  expect((await call('ana', first)).body.connected).toBe(true)
+  await event({ type: 'tokens_revoked', tokens: { bot: ['UBOT'] } })
+  expect((await grant.get()).data?.()?.ciphertext).toBeUndefined()
+  expect((await call('ana', first)).body.revoked).toBe(true)
+})
+
+it('uninstall prevents an in-flight OAuth finish from restoring the credential', async () => {
+  const { connect, provider, uninstall, grant } = await pilot()
+  const lookup = provider.lookupByEmail
+  provider.lookupByEmail = async (value, email) => {
+    await uninstall()
+    return lookup(value, email)
+  }
+  expect((await connect()).status).toBe(403)
+  expect((await grant.get()).data?.()?.ciphertext).toBeUndefined()
+})
+
+it('uninstall interrupts a claimed delivery and reinstall requires fresh opt-in on other links', async () => {
+  const { call, connect, provider, uninstall, tick, made, event } = await pilot()
+  await connect()
+  await call('ben', next, use)
+  const version = { linkMadeAt: made, version: 1 }
+  expect((await call('ana', first, { ...version, action: 'request', reviewers: ['ben@example.org'] }, '/review')).status).toBe(201)
+  const lookup = provider.lookupByEmail
+  provider.lookupByEmail = async (value, email) => {
+    await uninstall()
+    return lookup(value, email)
+  }
+  expect((await call('ana', first, { ...version, action: 'notify', reviewer: 'ben@example.org' })).status).toBe(409)
+  expect(provider.postDirect).not.toHaveBeenCalled()
+  provider.lookupByEmail = lookup
+  tick()
+  expect((await connect()).status).toBe(200)
+  await event({ type: 'app_uninstalled' }, {}, -2)
+  expect((await call('ana', first)).body.connected).toBe(true)
+  expect((await call('ben', next)).body).toMatchObject({ connected: false, available: 'Acme' })
+})

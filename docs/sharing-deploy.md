@@ -254,38 +254,89 @@ curl https://sruja-share-xxxxx-uc.a.run.app/config      # what it asks for and w
 
 ### The Slack app, for private review notifications (optional)
 
-Nothing here is needed until [private Slack notifications](../server/README.md#private-slack-notification-of-a-review)
-are wanted, and a maintainer approves the new credential. No Slack app is made by any script.
+Sruja maintains one [unlisted, distributed Slack app](https://docs.slack.dev/app-management/distribution/)
+for invited companies. The pilot covers [private review messages](team-links.md#tell-a-reviewer-in-slack).
+Channel webhooks are a separate setting. The admin approves the app under their own workspace policy.
+Some organizations only allow Marketplace apps. Confirm eligibility before inviting anyone.
+Review [Slack’s API terms](https://slack.com/terms-of-service/api) and obtain the required approval
+before commercial distribution. An unlisted pilot has no Marketplace badge.
 
-1. In Slack, make an app with a bot token and exactly three scopes: `chat:write`, `users:read.email`
-   and `users:read`. The last is asked for only because Slack requires it to be requested at the same time as
-   `users:read.email`; Sruja never lists a workspace's people with it. The install screen will say *View people in a
-   workspace*, so tell the owner who connects before they see it. Under *Redirect URLs* add the service's single fixed
-   callback: the service address from step 8 followed by `/slack/callback`, for example
-   `https://sruja-share-xxxxx-uc.a.run.app/slack/callback`. One registered URL covers every link because the link id
-   travels in the one-time `state`; a custom domain from step 9 needs its own entry.
-2. Put the app's client secret in Secret Manager, as the Turnstile secret was in step 6:
+**Prepare offline.** From the repository root, set the service origin from step 8 and generate
+the initial [manifest](https://docs.slack.dev/reference/app-manifest/) without event subscriptions.
+The browser walkthrough uses simulated Slack responses.
 
-   ```sh
-   echo -n 'the-slack-client-secret' | \
-     gcloud secrets versions add slack-client-secret --data-file=- --project="$PROJECT_ID"
-   gcloud secrets add-iam-policy-binding slack-client-secret \
-     --member="serviceAccount:$RUNTIME_SERVICE_ACCOUNT" --role=roles/secretmanager.secretAccessor \
-     --project="$PROJECT_ID"
-   ```
+```sh
+export SLACK_CALLBACK_ORIGIN="https://sruja-share-xxxxx-uc.a.run.app"
+node scripts/slack-manifest.mjs
+node scripts/smoke-slack-notify.mjs
+```
 
-3. After approval, set the settings on the running service, as [the service's own notes](../server/README.md#updating-an-existing-service)
-   say, with the service address as `SLACK_CALLBACK_ORIGIN`:
+**Operator setup.** Obtain an independent access review and maintainer approval before provisioning
+credentials, changing settings or deploying. Use a development workspace controlled by Sruja.
 
-   ```sh
-   gcloud run services update "$SERVICE" --project "$PROJECT_ID" --region="$REGION" \
-     --update-env-vars SLACK_NOTIFY=true,SLACK_CLIENT_ID="$SLACK_CLIENT_ID",SLACK_CALLBACK_ORIGIN="https://sruja-share-xxxxx-uc.a.run.app" \
-     --update-secrets SLACK_CLIENT_SECRET=slack-client-secret:latest
-   ```
+1. Create **Sruja Reviews** from the initial manifest at [Slack apps](https://api.slack.com/apps).
+   Check the bot scopes against the [permission table](../server/README.md#private-slack-notification-of-a-review).
+   Keep user scopes, token rotation and organization-wide deployment off for this pilot.
+2. Store the client secret, signing secret and an independent random 32-byte base64 key as separate
+   secrets in Secret Manager. Grant the service identity access to these versions only. Bind the values
+   to `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET` and `SLACK_TOKEN_KEY`. Keep all three out of
+   editor builds, public issues, manifests and logs. Retain the same encryption key across revisions.
+   To replace it, disconnect and revoke the affected installations first.
+3. Set `SLACK_APP_ID`, `SLACK_CLIENT_ID`, `SLACK_CALLBACK_ORIGIN`, and the editor’s `APP_ORIGIN`
+   on the service. Both origins must be HTTPS without trailing slashes. Set `SLACK_PILOT_WORKSPACES`
+   to verified pairs like `example.org=T0123456789`. Use the Google Workspace domain and the Slack
+   team ID from `app.slack.com/client/T…/…`. Separate pairs with commas, one domain per team and
+   one team per domain. Never infer membership from the Slack subdomain. Restrict Firestore to
+   the service, enable TTL on `slackWorkspaces.expiresAt` and verify the policy is active.
+   Exclude OAuth callback query strings from request logs and tracing. Keep `SLACK_NOTIFY=false`.
+4. Deploy the service with those settings. With the pilot configured, the signed
+   `POST /slack/events` endpoint is available even while sending is disabled.
+   Run `node scripts/slack-manifest.mjs --events` and update the app manifest. Confirm Slack verifies
+   the URL and subscribes to `app_uninstalled` and `tokens_revoked`. Verify an unsigned request gets 401.
+   This endpoint never sends a message. Test revocation before rollout.
+5. In **Manage Distribution**, complete Slack’s checklist and choose **Activate Public Distribution**.
+   Link to `https://sruja.ai/integrations/slack/` after the site is published. Start OAuth from the
+   review card in the editor so the installation has one-time state bound to the signed-in owner.
+   Never give an admin an OAuth URL copied from a different session.
+6. With `REVIEW_WRITES=true`, enable `SLACK_NOTIFY=true`. Build the editor with
+   `VITE_VERSION_REVIEW=1` and `VITE_SLACK_NOTIFY=1`. Verify a non-invited account sees no control.
+   In the invited workspace, use a synthetic diagram and two full members with matching work emails.
+   If admin approval takes time, restart **Connect Slack** after approval. The owner's state lasts
+   ten minutes. The Slack user finishing OAuth must be the Sruja link owner. If only admins can
+   install, have an invited admin connect a synthetic team link they own first. Other owners then
+   choose **Use workspace**.
+7. Verify **Notify in Slack** sends one private message without a preview. Publish version 2 and
+   open the first message to confirm it still selects version 1. Have a second owner choose
+   **Use workspace** on a different link. Confirm no OAuth prompt and no message on connection.
+   Test disconnect, denied access, uninstall, and fresh opt-in after reinstall.
 
-4. Set the GitHub repository variable `VITE_SLACK_NOTIFY` to `1`, with `VITE_VERSION_REVIEW` set as well, and
-   start a new build of `main`. Until then the site shows no Slack controls, and the service answers
-   every `/slack` path as a path that is not there.
+**Verify retention and callback logging before activation.** Check every log sink that routes Cloud Run
+requests, including any organization exports. The following example adds a narrow exclusion for OAuth
+callback requests to the default sink. Inspect existing exclusions first and skip it if already covered.
+Do not log the callback query in application logs, load balancers or trace exporters. Use a synthetic
+callback with no OAuth code to confirm the exclusion while an ordinary health request still appears.
+
+```sh
+gcloud firestore fields ttls update expiresAt --collection-group=slackWorkspaces --enable-ttl --project "$PROJECT_ID"
+gcloud firestore fields ttls list --project "$PROJECT_ID" --filter="name:slackWorkspaces"
+gcloud logging sinks list --project "$PROJECT_ID"
+gcloud logging sinks describe _Default --project "$PROJECT_ID" --format='yaml(exclusions)'
+gcloud logging sinks update _Default --project "$PROJECT_ID" \
+  --add-exclusion='name=sruja-slack-oauth,filter=resource.type="cloud_run_revision" AND resource.labels.service_name="sruja-share" AND httpRequest.requestUrl=~"^https?://[^/]+/slack/callback[?]"'
+```
+
+**Code rollback.** Before rolling back to a release without workspace isolation, route traffic only
+to a revision where Slack is off. Verify the destination revision has no Slack credentials and
+`SLACK_NOTIFY` is absent or false. Earlier code can otherwise accept installations outside the pilot
+and save tokens on links. Keep the signed event handler available until revocation is verified or
+revoke and remove the workspace credentials before retiring it. Never restore grants from backups.
+
+**Stop the pilot.** Disable sends with `SLACK_NOTIFY=false`. Leave the event endpoint and invitation
+mapping in place while the workspace admin removes the app. Verify the encrypted token is gone,
+then remove the configuration, secret bindings and editor switch. If the event never arrives,
+verify revocation in Slack and remove the corresponding workspace document before decommissioning.
+A token expires for Sruja use after 30 days even if Firestore cleanup is delayed. Expiration
+does not remove the app from Slack. Exclude expired and revoked grants from any backup restore.
 
 ### 9. Optional: map a custom domain
 

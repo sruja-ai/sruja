@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { emptyModel } from '../model/defaults.ts'
 import { fakeTeamService } from '../testing/teamService.ts'
 import { fetchSlackConnection, disconnectSlack, finishSlackConnect, notifyReviewerInSlack, slackFinishIn, startSlackConnect } from './linkSlack.ts'
@@ -43,6 +43,7 @@ beforeEach(async () => {
   expect((await sendLinkReview(LINK, { action: 'request', linkMadeAt: state.ok ? state.value.linkMadeAt : '', version: 1, reviewers: ['ben@acme.example'] }, 'ana')).ok).toBe(true)
 })
 afterEach(() => {
+  vi.unstubAllGlobals()
   shareServiceIs(null)
   shareFetchIs(fetch)
 })
@@ -69,6 +70,30 @@ async function connect() {
   const finished = await finishSlackConnect(handoff.link, handoff.code, handoff.state, 'ana')
   expect(finished).toEqual({ ok: true, value: { workspace: 'Acme' } })
 }
+
+it('signals only a successful connection and sends no credentials to the original tab', async () => {
+  const postMessage = vi.fn()
+  const close = vi.fn()
+  const channel = vi.fn(function () { return { postMessage, close } })
+  vi.stubGlobal('window', { BroadcastChannel: channel })
+  const handoff = await startAndCallback()
+  await finishSlackConnect(LINK, handoff.code, handoff.state, 'ben')
+  expect(channel).not.toHaveBeenCalled()
+  await finishSlackConnect(LINK, handoff.code, handoff.state, 'ana')
+  expect(channel).toHaveBeenCalledWith('sruja-slack-' + LINK)
+  expect(postMessage.mock.calls).toEqual([['refresh']])
+  expect(close).toHaveBeenCalledOnce()
+})
+
+it('keeps the confirmed connection when the browser cannot notify the original tab', async () => {
+  const close = vi.fn()
+  vi.stubGlobal('window', { BroadcastChannel: class {
+    postMessage() { throw new Error('unavailable') }
+    close = close
+  } })
+  await connect()
+  expect(close).toHaveBeenCalledOnce()
+})
 
 it('reads the connection as a sender is told of it, and never a token', async () => {
   expect(await fetchSlackConnection(LINK, 'ana')).toEqual({ ok: true, value: { connected: false } })

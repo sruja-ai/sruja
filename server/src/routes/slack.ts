@@ -1,7 +1,8 @@
+import { attachWorkspace } from './slackWorkspace.ts'
 import { mayPublish } from '../accessRules.ts'
 import { counted as countedAddress, corsOf, readToLimit, reply, type Allowed } from '../http.ts'
 import type { ShareRecord, SlackSettlement } from '../records.ts'
-import { linkInState, readSlackConnect, readSlackFinish, readSlackNotice, slackRecipientOf, slackWorkspaceOf, slackInstalledBy, stateOf, type SlackPending } from '../slackRules.ts'
+import { linkInState, readSlackConnect, readSlackFinish, readSlackNotice, slackRecipientOf, slackWorkspaceOf, slackInstalledBy, SLACK_SCOPES, stateOf, type SlackPending } from '../slackRules.ts'
 import type { Env } from '../service.ts'
 import { reviewNoticeLink, reviewNoticeMessage } from '../words.ts'
 import { verifiedPerson } from './reader.ts'
@@ -113,10 +114,23 @@ export async function teamSlack(request: Request, env: Env, name: string, record
   const person = verifiedPerson(who)
   const records = env.RECORDS!
   const provider = env.SLACK
+  const workspaces = records.slackWorkspaces
+  const invitedTeam = workspaces?.teamFor(link)
+  const owner = who.uid === link.ownerUid
+  if (workspaces && (!invitedTeam || !person.email || !person.email.toLowerCase().endsWith('@' + link.teamDomain))) {
+    return reply(404, allowed, { error: 'none' })
+  }
 
   // Only someone who may ask for a review may hear which workspace is connected: it is theirs to use.
   if (request.method === 'GET') {
-    return mayPublish(link, person.uid, new Date(now)) ? reply(200, allowed, connectionOf(link)) : reply(403, allowed, { error: 'word' })
+    if (!mayPublish(link, person.uid, new Date(now))) return reply(403, allowed, { error: 'word' })
+    if (workspaces) {
+      const grant = await workspaces.read(link, new Date(now))
+      if (!grant || link.slack?.grantId !== grant.id || link.slack.teamId !== grant.teamId || link.slack.revoked || !slackInstalledBy(link.slack, link.ownerUid)) {
+        return reply(200, allowed, { connected: false, revoked: !!link.slack, ...(grant && owner ? { available: grant.teamName } : {}) })
+      }
+    }
+    return reply(200, allowed, connectionOf(link))
   }
   // The owner alone connects, finishes and disconnects the workspace, as with channels.
   if (request.method === 'DELETE') {
@@ -131,6 +145,11 @@ export async function teamSlack(request: Request, env: Env, name: string, record
   const body = await readBody(request)
   if (body === 'word') return reply(400, allowed, { error: 'word' })
 
+  if (body && typeof body === 'object' && 'action' in body && body.action === 'use-workspace') {
+    if (!owner || !workspaces || !provider) return reply(403, allowed, { error: 'word' })
+    return attachWorkspace(workspaces, records, provider, link, person.email, allowed, now)
+  }
+
   const connectAsked = readSlackConnect(body)
   if (connectAsked !== 'word') {
     if (who.uid !== link.ownerUid) return reply(403, allowed, { error: 'word' })
@@ -138,7 +157,10 @@ export async function teamSlack(request: Request, env: Env, name: string, record
     // Without the app's two halves, or without a clean https origin Slack can send the person back to, nothing starts.
     if (!provider || origin === null) return reply(503, allowed, { error: 'setup' })
     // Pin to the caller-supplied workspace id, or to the revoked workspace being reconnected (disconnect first to switch).
-    const expectedTeamId = connectAsked.teamId ?? (slackInstalledBy(link.slack, who.uid) && link.slack?.revoked === true ? link.slack.teamId : undefined)
+    if (workspaces && ((connectAsked.teamId && connectAsked.teamId !== invitedTeam) || await workspaces.read(link, new Date(now)))) {
+      return reply(409, allowed, { error: 'slack-team' })
+    }
+    const expectedTeamId = invitedTeam ?? connectAsked.teamId ?? (slackInstalledBy(link.slack, who.uid) && link.slack?.revoked === true ? link.slack.teamId : undefined)
     const pending: SlackPending = {
       state: stateOf(name, crypto.randomUUID()), by: who.uid, at: new Date(now).toISOString(), redirect: `${origin}/slack/callback`,
       ...(expectedTeamId === undefined ? {} : { expectedTeamId }),
@@ -146,7 +168,9 @@ export async function teamSlack(request: Request, env: Env, name: string, record
     const outcome = await records.beginSlackConnect(name, link, pending).catch(() => null)
     if (outcome === null) return reply(503, allowed, { error: 'unknown' })
     if (outcome !== 'ok') return ownerWriteRefusal(outcome, allowed)
-    return reply(200, allowed, { url: provider.authorizeUrl(pending.redirect, pending.state) })
+    const url = new URL(provider.authorizeUrl(pending.redirect, pending.state))
+    if (invitedTeam) url.searchParams.set('team', invitedTeam)
+    return reply(200, allowed, { url: url.href })
   }
 
   const finished = readSlackFinish(body)
@@ -169,7 +193,11 @@ export async function teamSlack(request: Request, env: Env, name: string, record
         : reply(400, allowed, { error: 'slack-refused' })
     }
     // When the connect named an expected workspace (explicitly or when reconnecting a revoked link), Slack must confirm that exact workspace.
-    if (claimedPending.expectedTeamId !== undefined && installed.teamId !== claimedPending.expectedTeamId) {
+    if (workspaces && (installed.scopes.length !== SLACK_SCOPES.length || !SLACK_SCOPES.every(scope => installed.scopes.includes(scope)))) {
+      await dropPending()
+      return reply(409, allowed, { error: 'slack-scope' })
+    }
+    if ((invitedTeam && installed.teamId !== invitedTeam) || (claimedPending.expectedTeamId !== undefined && installed.teamId !== claimedPending.expectedTeamId)) {
       await dropPending()
       return reply(409, allowed, { error: 'slack-team' })
     }
@@ -191,13 +219,17 @@ export async function teamSlack(request: Request, env: Env, name: string, record
     const outcome = await records.finishSlackConnect(name, link, finished.state, claimedPending.finishId, installed, who.uid, new Date(now)).catch(() => null)
     if (outcome === null) return reply(503, allowed, { error: 'unknown' })
     if (outcome === 'gone') return reply(404, allowed, { error: 'none' })
-    if (outcome !== 'ok') return reply(403, allowed, { error: 'word' })
+    if (outcome !== 'ok') {
+      await dropPending()
+      return reply(403, allowed, { error: 'word' })
+    }
     return reply(200, allowed, { connected: true, workspace: { id: installed.teamId, name: installed.teamName, at: new Date(now).toISOString() } })
   }
 
   const asked = readSlackNotice(body)
   if (typeof asked === 'string') return reply(400, allowed, { error: asked })
   if (!provider) return reply(503, allowed, { error: 'setup' })
+  if (workspaces && !asked.reviewer.endsWith('@' + link.teamDomain)) return reply(409, allowed, { error: 'slack-team' })
   const claimed = await records.claimSlackNotice(link, person, asked).catch(() => null)
   if (claimed === null) return reply(503, allowed, { error: 'unknown' })
   if (claimed === false) return reply(403, allowed, { error: 'restricted' })
@@ -211,7 +243,12 @@ export async function teamSlack(request: Request, env: Env, name: string, record
 
   // The claim is kept: from here everything that happens is settled on that exact claim, installation, workspace and generation alone.
   const settle = (outcome: SlackSettlement) => records.settleSlackNotice(name, link, asked.version, claimed.email, claimed, outcome).catch(() => {})
-  const revoke = () => records.revokeSlack(name, link, claimed.slackId, claimed.teamId).catch(() => {})
+  const revoke = async () => {
+    if (workspaces && link.slack?.id === claimed.slackId && link.slack.grantId) {
+      await workspaces.remove(claimed.teamId, { grantId: link.slack.grantId })
+    }
+    await records.revokeSlack(name, link, claimed.slackId, claimed.teamId).catch(() => {})
+  }
   const wordOf = (error: string | undefined, fallback: 'slack-refused' | 'slack-scope') => error !== undefined && NO_SCOPE.has(error) ? 'slack-scope' : fallback
   // A lookup that cannot be made sent nothing, so it is only a failure; a post that cannot be made may have landed, so it is uncertain.
   const looked = await provider.lookupByEmail(claimed.token, claimed.email).catch((): { ok: false; reason: 'failed'; error?: string } => ({ ok: false, reason: 'failed' }))

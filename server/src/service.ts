@@ -84,6 +84,7 @@ export type Env = {
   APP_ORIGIN?: string
   /** Whether a review assignment may be told to a reviewer in Slack. Off, every `/s/<name>/slack` path is a path that is not there. */
   SLACK_NOTIFY?: boolean
+  SLACK_EVENTS?: (request: Request, now: number) => Promise<Response>
   /**
    * Talks to Slack for a link's installation: the code of an install, a lookup by address, and one direct message. Wired in `main.ts` only
    * where both halves of the app's credentials are set; without it nothing is connected or sent.
@@ -138,6 +139,7 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   if (pathname === '/me/notices/read' && request.method === 'POST') return markNoticesRead(request, env, allowed, now())
 
   // Slack's answer to a connect arrives at one fixed path, with no sign-in of ours: it is known by the state it carries.
+  if (pathname === '/slack/events' && request.method === 'POST' && env.SLACK_EVENTS) return env.SLACK_EVENTS(request, now())
   if (pathname === '/slack/callback') return env.SLACK_NOTIFY ? slackCallback(request, env, allowed, now()) : reply(404, allowed, { error: 'unknown' })
   if (pathname === '/teams/callback') return env.TEAMS_NOTIFY ? teamsCallback(request, env, allowed, now()) : reply(404, allowed, { error: 'unknown' })
 

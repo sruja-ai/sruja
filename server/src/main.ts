@@ -19,6 +19,7 @@ import { firestoreLimiter } from './firestoreLimiter.ts'
 import { firestoreShareDb } from './firestoreShareDb.ts'
 import { sessionDeps } from './firebaseSession.ts'
 import { chatPoster } from './notify.ts'
+import { slackPilot } from './slackPilot.ts'
 import { slackProvider } from './slackProvider.ts'
 import { googleMailer } from './mailer.ts'
 import { signInNotice } from './signInNotice.ts'
@@ -63,18 +64,19 @@ const mailer = googleMailer({
 })
 const session = googleClientId ? { ...sessionDeps(googleClientId, GITHUB_SIGN_IN, process.env.GITHUB_CLIENT_ID), ...(mailer ? { noticeSignInAdded: signInNotice(mailer) } : {}) } : null
 
-// The Slack app the service installs into a Workspace. Both halves or none: with one, nothing is connected or sent, and the
-// routes say `setup` rather than half-do it. The secret stays in this environment and goes to Slack alone.
+// The hosted pilot needs the OAuth client and a configured workspace store before any link can connect.
 const slackClientId = process.env.SLACK_CLIENT_ID ?? ''
 const slackSecret = process.env.SLACK_CLIENT_SECRET ?? ''
-const SLACK = slackClientId && slackSecret ? slackProvider({ clientId: slackClientId, clientSecret: slackSecret }) : undefined
+const SLACK = slackClientId && slackSecret ? slackProvider({ clientId: slackClientId, clientSecret: slackSecret, appId: process.env.SLACK_APP_ID }) : undefined
 
 // The poster the chat channels are told with, which `notify.ts` keeps apart from the server so it can be tried.
 const NOTIFY = chatPoster()
 
 const port = Number(process.env.PORT ?? 8080)
 const firestore = new Firestore()
-const records = shareRecords(firestoreShareDb(firestore))
+const db = firestoreShareDb(firestore)
+const pilot = slackPilot(db, process.env)
+const records = shareRecords(db, undefined, pilot?.workspaces)
 // Off by default, and on only with a database of their own to keep sessions in: never the one the links and their
 // backups are in (live/liveStorage.ts). Read the deployment notes in the README before turning it on.
 const storage = liveStorage(process.env)
@@ -126,7 +128,8 @@ const env: Omit<Env, 'clientAddress'> = {
   GITHUB_SIGN_IN: GITHUB_SIGN_IN && session !== null,
   APP_ORIGIN: process.env.APP_ORIGIN ?? 'https://app.sruja.ai',
   // Turn on only after the Slack app exists with its three scopes and its redirect URL. See the README.
-  SLACK_NOTIFY: process.env.SLACK_NOTIFY === 'true',
+  SLACK_NOTIFY: process.env.SLACK_NOTIFY === 'true' && !!pilot && !!SLACK && process.env.REVIEW_WRITES === 'true',
+  SLACK_EVENTS: pilot?.events,
   SLACK,
   SLACK_CALLBACK_ORIGIN: process.env.SLACK_CALLBACK_ORIGIN ?? '',
   // Off by default and unprovisioned until maintainer approves Entra app, Azure Bot, and secret storage. See docs/teams-review-notifications.md.

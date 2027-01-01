@@ -1,4 +1,5 @@
 import { isRecord, isText } from '../model/guards.ts'
+import { signalSlackConnection } from './slackConnectionChange.ts'
 export { slackFinishIn } from './slackFinishAddress.ts'
 import { sharePath } from './shareProtocol.ts'
 import { askShareServiceFor, readRefusal, WAIT_ASK, WAIT_READ } from './shareRequest.ts'
@@ -12,7 +13,7 @@ import type { withToken } from './withToken.ts'
  */
 
 /** The Slack workspace a link is connected to, as a sender is told of it: its id and name, and never the token. */
-export type SlackConnection = { connected: false; revoked?: true } | { connected: true; workspace: { id: string; name: string; at: string } }
+export type SlackConnection = { connected: false; revoked?: true; available?: string } | { connected: true; workspace: { id: string; name: string; at: string } }
 
 /** What became of a notice, or of an earlier one to the same assignment when `duplicate` is set. */
 export type SlackNotice = { state: 'sent' | 'uncertain' | 'sending'; duplicate?: true }
@@ -30,7 +31,9 @@ const isTime = (value: unknown): value is string => isText(value) && Number.isFi
 
 function readConnection(body: unknown): SlackConnection | null {
   if (!isRecord(body) || typeof body.connected !== 'boolean') return null
-  if (body.connected === false) return body.revoked === true ? { connected: false, revoked: true } : { connected: false }
+  if (body.connected === false) return {
+    connected: false, ...(body.revoked === true ? { revoked: true } : {}), ...(isText(body.available) ? { available: body.available } : {}),
+  }
   const { workspace } = body
   if (!isRecord(workspace) || !isText(workspace.id) || typeof workspace.name !== 'string' || !isTime(workspace.at)) return null
   return { connected: true, workspace: { id: workspace.id, name: workspace.name, at: workspace.at } }
@@ -70,6 +73,10 @@ export function fetchSlackConnection(id: string, token: string): Promise<Reply<S
   return askSlack(`${sharePath(id)}/slack`, { headers: { Authorization: `Bearer ${token}` } }, readConnection, WAIT_ASK)
 }
 
+export function attachSlackWorkspace(id: string, token: string): Promise<Reply<{ workspace: string }>> {
+  return askSlack(sharePath(id) + '/slack', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'use-workspace' }) }, readConnected, WAIT_READ)
+}
+
 /** Starts a connect for the owner: the page of Slack's own where the workspace is picked, bound to this link. */
 export function startSlackConnect(id: string, token: string): Promise<Reply<{ url: string }>> {
   return askSlack(`${sharePath(id)}/slack`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'connect' }) }, readConnectPage, WAIT_ASK)
@@ -80,8 +87,10 @@ export function startSlackConnect(id: string, token: string): Promise<Reply<{ ur
  * only for the owner whose connect it was: the workspace is not connected unless this account owns the link and Slack's approver holds
  * this account's address.
  */
-export function finishSlackConnect(link: string, code: string, state: string, token: string): Promise<Reply<{ workspace: string }>> {
-  return askSlack(`${sharePath(link)}/slack`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'finish', code, state }) }, readConnected, WAIT_READ)
+export async function finishSlackConnect(link: string, code: string, state: string, token: string): Promise<Reply<{ workspace: string }>> {
+  const reply = await askSlack(`${sharePath(link)}/slack`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'finish', code, state }) }, readConnected, WAIT_READ)
+  if (reply.ok) signalSlackConnection(link)
+  return reply
 }
 
 /** What the service's answer to a finished connect came to, without its words. `handoff` is what to try again once the owner is signed in. */
