@@ -200,6 +200,14 @@ describe('the look as a system', () => {
     expect(Object.keys(components).length).toBeGreaterThan(10)
   })
 
+  it("keeps the export sheet's format names on one line", () => {
+    // Four format names share a narrow column; the longest, Animated SVG, used to wrap and grow past the control.
+    // One line keeps it inside the control's own height, which stays the height of every such control.
+    const format = Object.entries(sheets).filter(([path]) => path.endsWith('inspector.css')).flatMap(([, css]) => declarations(css ?? '', 'inspector.css')).filter((rule) => rule.selector === '.export .segmented__option')
+    expect(format.find((rule) => rule.property === 'white-space')?.value).toBe('nowrap')
+    expect(format.some((rule) => rule.property === 'height')).toBe(false)
+  })
+
   it('takes every colour, weight, space between lines, space and layer from a token, or has a reason written here', () => {
     const found = Object.entries(sheets).flatMap(([path, css]) => handWritten(css ?? '', path.split('/').pop() ?? path))
     expect(found).toEqual([])
