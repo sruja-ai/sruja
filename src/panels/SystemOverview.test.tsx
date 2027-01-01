@@ -188,20 +188,21 @@ describe('the system overview page', () => {
     const shopSystem = { systemId: 's1', systems: { s1: { id: 's1', name: 'Shop platform', rootDiagramId: 'top', createdAt: '', updatedAt: '' } } }
 
     it.each([
-      ['no', [], 'none recorded', null],
-      ['one', [['shopper', 'platform']], 'traced, none recorded', '1 traced'],
-      ['several', [['shopper', 'platform'], ['admin', 'platform']], 'traced, none recorded', '2 traced'],
-    ] as const)('with %s traced paths, names the heading and the count as traced', (_, joins, heading, count) => {
+      ['no', [], 'none recorded', null, null],
+      ['one', [['shopper', 'platform']], 'traced, none recorded', '1 traced', '1'],
+      ['several', [['shopper', 'platform'], ['admin', 'platform']], 'traced, none recorded', '2 traced', '2'],
+    ] as const)('with %s traced paths, names the heading and the count as traced', (_, joins, heading, count, short) => {
       saved = drawnWithoutFlows(['shopper', 'admin'], [...joins], shopSystem)
       saveSaved(saved, storage)
       openOn('top')
       const shown = renderToStaticMarkup(<SystemOverview />)
       expect(shown).toContain(`>${heading}</span>`)
-      if (count === null) {
+      if (count === null || short === null) {
         expect(shown).not.toContain('ovpage__tab-count')
       } else {
-        // The count is visible text, so the tab's accessible name reads it too.
-        expect(shown).toMatch(new RegExp(`id="overview-tab-journeys"[^>]*>Journeys<span class="ovpage__tab-count">${count}</span></button>`))
+        // The count is visible text, so the tab's accessible name reads it too; the short count beside it is
+        // for a phone's eyes alone.
+        expect(shown).toMatch(new RegExp(`id="overview-tab-journeys" aria-label="Journeys ${count}"[^>]*>Journeys<span class="ovpage__tab-count"><span class="ovpage__tab-count-words">${count}</span><span class="ovpage__tab-count-short" aria-hidden="true">${short}</span></span></button>`))
       }
     })
 
@@ -249,6 +250,20 @@ describe('the system overview page', () => {
       const shown = renderToStaticMarkup(<SystemOverview />)
       expect(shown).toContain('>1 of 2 recorded</span>')
       expect(shown).not.toContain('>1 recorded</span>')
+    })
+
+    // On a phone the words of the count ("3 recorded") widened the tab until Ownership hid behind the scroll
+    // hint. The number alone keeps every tab in the row; the words stay as the tab's accessible name.
+    it('carries a short count beside the words, for a phone', () => {
+      withTwoFlows(false)
+      expect(renderToStaticMarkup(<SystemOverview />)).toContain('<span class="ovpage__tab-count-words">2 recorded</span><span class="ovpage__tab-count-short" aria-hidden="true">2</span>')
+      withTwoFlows(true)
+      expect(renderToStaticMarkup(<SystemOverview />)).toContain('<span class="ovpage__tab-count-words">1 of 2 recorded</span><span class="ovpage__tab-count-short" aria-hidden="true">1/2</span>')
+    })
+
+    it('shows the short count alone on a phone, and the words everywhere else', () => {
+      expect(overviewCss).toMatch(/\.ovpage__tab-count-short\s*\{\s*display:\s*none/)
+      expect(overviewCss).toMatch(/@media \(width < 600px\)\s*\{[^}]*\.ovpage__tab-count-words\s*\{\s*display:\s*none/s)
     })
   })
 

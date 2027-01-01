@@ -107,11 +107,9 @@ export function SystemOverview({ tour }: { tour?: ReactNode } = {}) {
   const words = overviewWordsOf(members)
   const recorded = recordsJourneysOf(members)
   const traced = recorded ? [] : derivedPathsOf(context.participants, context.relations)
-  // Visible text, not a title: the tab's accessible name reads it, and touch and keyboard users never see a title.
-  // A chosen subset is counted against every recorded flow, so it is not read as all of them.
-  const journeyCountWords = recorded
-    ? words.chosen ? `${words.journeys.length} of ${recordedJourneysOf(members).length} recorded` : `${words.journeys.length} recorded`
-    : `${traced.length} traced`
+  const count = recorded ? words.journeys.length : traced.length
+  const total = recorded && words.chosen ? recordedJourneysOf(members).length : null
+  const fullCount = total === null ? `${count} ${recorded ? 'recorded' : 'traced'}` : `${count} of ${total} recorded`
   // A new system names its first diagram "<system> overview", which only repeats the heading.
   const diagramNameRepeatsHeading = openName === system.name || openName === `${system.name} overview`
 
@@ -150,6 +148,7 @@ export function SystemOverview({ tour }: { tour?: ReactNode } = {}) {
                 type="button"
                 role="tab"
                 id={`overview-tab-${one.id}`}
+                aria-label={one.id === 'journeys' && count > 0 ? `${one.label} ${fullCount}` : undefined}
                 aria-selected={tab === one.id}
                 aria-controls={`overview-panel-${one.id}`}
                 tabIndex={tab === one.id ? 0 : -1}
@@ -157,8 +156,11 @@ export function SystemOverview({ tour }: { tour?: ReactNode } = {}) {
                 onClick={() => setTab(one.id)}
               >
                 {one.label}
-                {one.id === 'journeys' && (recorded ? words.journeys.length > 0 : traced.length > 0) && (
-                  <span className="ovpage__tab-count">{journeyCountWords}</span>
+                {one.id === 'journeys' && count > 0 && (
+                  <span className="ovpage__tab-count">
+                    <span className="ovpage__tab-count-words">{fullCount}</span>
+                    <span className="ovpage__tab-count-short" aria-hidden="true">{total === null ? count : `${count}/${total}`}</span>
+                  </span>
                 )}
                 {one.id === 'review' && review.total > 0 && <span className="ovpage__tab-count" title={questionWords(review.counts)}>{review.total}</span>}
               </button>

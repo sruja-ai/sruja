@@ -39,6 +39,7 @@ type Shown = {
   className?: string
   children?: unknown
   'aria-current'?: boolean
+  'aria-selected'?: boolean
   onClick?: (event: Clicked) => void
   onKeyDown?: (event: Pressed) => void
 }
@@ -215,7 +216,7 @@ describe('walking the system overview page', () => {
       draw().byId(`overview-tab-${name}`).onClick!({})
       expect(useUi.getState()).toMatchObject({ overview: true, overviewTab: name })
       const after = draw()
-      expect(after.markup).toContain(`id="overview-tab-${name}" aria-selected="true"`)
+      expect(after.byId(`overview-tab-${name}`)['aria-selected']).toBe(true)
       expect(after.markup.match(/aria-selected="true"/g)).toHaveLength(1)
       expect(after.markup).toContain(`id="overview-panel-${name}" aria-labelledby="overview-tab-${name}"`)
       if (body !== '') expect(after.markup).toContain(body)
