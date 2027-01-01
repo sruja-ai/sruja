@@ -8,6 +8,12 @@
   ],
   "nodes": [
     {
+      "id": "owner",
+      "type": "user",
+      "name": "You",
+      "props": {}
+    },
+    {
       "id": "server",
       "type": "service",
       "name": "Share service",
@@ -33,6 +39,14 @@
     }
   ],
   "edges": [
+    {
+      "id": "add-login",
+      "label": "Add GitHub sign-in",
+      "from": "owner",
+      "to": "server",
+      "line": "straight",
+      "props": {}
+    },
     {
       "id": "send-email",
       "from": "server",
@@ -86,53 +100,68 @@
       "y": 240,
       "w": 176,
       "h": 80
+    },
+    "owner": {
+      "x": -344,
+      "y": 120,
+      "w": 176,
+      "h": 80
     }
   },
   "flows": [
     {
       "id": "review",
-      "name": "Review notification timeouts",
+      "name": "What if email hangs?",
       "steps": [
         {
           "id": "review-1",
+          "scene": {
+            "purpose": "User action",
+            "heading": "You add GitHub sign-in",
+            "durationMs": 3000
+          },
+          "caption": "Sruja sends a security notice.",
           "type": "message",
-          "caption": "Email is configured. Slack and Teams review notifications are planned.",
-          "nodes": [
-            "server",
-            "email",
-            "slack",
-            "teams"
-          ]
+          "edge": "add-login"
         },
         {
           "id": "review-2",
-          "type": "message",
-          "caption": "The email code requests a 7-second timeout for a sign-in notice.",
-          "edge": "send-email"
+          "scene": {
+            "purpose": "Problem",
+            "heading": "Email stops responding",
+            "durationMs": 4200
+          },
+          "caption": "Sruja flags the missing timeout. How long should you wait?",
+          "type": "timeout",
+          "edge": "send-email",
+          "failedNodes": [
+            "email"
+          ]
         },
         {
           "id": "review-3",
+          "scene": {
+            "purpose": "Decision",
+            "heading": "7 seconds, then stop",
+            "durationMs": 4200
+          },
+          "caption": "We found the limit in the code and added it to the diagram.",
           "type": "message",
-          "caption": "The planned Slack integration uses a 5-second default per request in code.",
-          "edge": "send-slack"
+          "edge": "send-email"
         },
         {
           "id": "review-4",
-          "type": "message",
-          "caption": "The planned Teams integration has the same 5-second default in code.",
-          "edge": "send-teams"
-        },
-        {
-          "id": "review-5",
-          "type": "message",
-          "caption": "Split the arrow so each connection can have its own timeout.",
-          "nodes": [
-            "email",
-            "slack",
-            "teams"
-          ]
+          "scene": {
+            "purpose": "Outcome",
+            "heading": "Sign-in still works",
+            "durationMs": 4000
+          },
+          "caption": "Sruja logs the email failure and lets you sign in.",
+          "type": "response",
+          "edge": "add-login"
         }
-      ]
+      ],
+      "brief": true
     }
   ],
   "dismissed": []

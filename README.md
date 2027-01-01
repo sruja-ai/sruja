@@ -6,47 +6,48 @@
 
 **Draw your architecture. See where it can fail.**
 
-Sruja is a browser-based diagram editor that reviews your architecture as you draw.
-It highlights risks like a service waiting indefinitely for a reply and shows
-which connection needs attention.
+Sruja reviews software architecture as you draw. It points to a risky
+connection and asks what happens when it fails.
 
 **[Try a review in your browser](https://app.sruja.ai/?example=shared-document&review=1)** · [Explore other systems](https://sruja.ai/examples/)
 
-Set a 1.5-second timeout on the highlighted connection in the shared-document
-example and watch the question disappear. No installation or sign-in required.
-
 ## Sruja reviews itself
 
-Our diagram had one arrow for notifications. Sruja asked **“What happens when
-the downstream hangs?”** To answer, we had to separate what runs today
-from what the code allows.
+**Should a slow email server keep you from signing in?**
 
-**Sign-in email is configured. Private Slack and Teams review notifications
-are planned.** The animation compares the timeout settings in the code.
+[![You add GitHub sign-in. Email stalls. Sruja flags a missing timeout in the diagram. The code allows seven seconds and sign-in continues if email fails.](docs/images/sruja-review.svg)](https://app.sruja.ai/?example=sruja&review=1)
 
-[![Email requests a seven-second timeout. The clients for the planned Slack and Teams integrations default to five seconds per request.](docs/images/sruja-review.svg)](https://app.sruja.ai/?example=sruja&review=1)
+Our diagram had one arrow for all notifications. When Sruja flagged a missing
+timeout, we checked the [email sender](server/src/mailer.ts). It already
+requests a seven-second limit. If delivery fails, [sign-in continues](server/src/signInNotice.ts).
 
-The [email sender](server/src/mailer.ts) requests seven seconds. The
-[Slack](server/src/slackProvider.ts) and [Teams](server/src/teamsReviewTransport.ts)
-clients default to five seconds per request. We split the arrow in the example
-so each connection can carry its own timeout.
+**The gap was in our diagram.** Private [Slack](server/src/slackProvider.ts)
+and [Teams](server/src/teamsReviewTransport.ts) review notifications are planned.
+Their clients default to five seconds per request. We split the arrow in the
+example so each connection can carry its own timeout.
 
 [Open the full review](https://app.sruja.ai/?example=sruja&review=1) · [See how we checked the code](docs/evaluation/sruja-on-sruja.md#dry-run-on-the-notices-connection)
 
 <details>
 <summary>Try the fix or recreate this animation in Sruja</summary>
 
-Download the [three-connection example](docs/examples/sruja-notices.json?raw=1)
+Download the [notification example](docs/examples/sruja-notices.json?raw=1)
 and import it through **Library** in [Sruja](https://app.sruja.ai/).
 
 - **Try the fix.** Open **Questions**, select **Sign-in notice** and enter
   `7000` in **Timeout (ms)**. Return to **Review** to see the question disappear.
 - **Export the animation.** Choose **More → Export → Animated SVG**, select
-  **Review notification timeouts** and turn off **Legend**.
+  **What if email hangs?** and download the SVG.
 
 </details>
 
 ## Getting started
+
+[Try the shared-document example](https://app.sruja.ai/?example=shared-document&review=1)
+without installing anything or signing in. Set a 1.5-second timeout on the
+highlighted connection and watch the question disappear.
+
+**To review your own system**
 
 1. [Open Sruja](https://app.sruja.ai/) and draw one request from a service to
    a database. Or choose **Import existing system** to bring in a Mermaid
