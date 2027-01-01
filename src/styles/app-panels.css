@@ -519,6 +519,15 @@
   text-align: left;
 }
 
+/* Keep the collapsed More sheet within a desktop viewport, including Illustrate. */
+@media (pointer: fine) and (not (width < 600px)) {
+  .popover__body .more__row {
+    padding-block: var(--space-2);
+    min-height: var(--space-24);
+    line-height: var(--leading-tight);
+  }
+}
+
 .more__row:hover,
 .more__row:focus-visible {
   background: var(--panel-quiet);
