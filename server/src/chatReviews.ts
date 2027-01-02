@@ -1,5 +1,5 @@
 import { SHARE_ID } from '../../src/io/shareProtocol.ts'
-import { mayPublish, mayRead, mayReadAddress, type Person } from './accessRules.ts'
+import { bindReader, mayPublish, mayRead, mayReadAddress, type Person } from './accessRules.ts'
 import type { Env } from './service.ts'
 import { readToLimit, reply } from './http.ts'
 import type { ShareRecord } from './records.ts'
@@ -100,7 +100,9 @@ export function chatReviews(db: ShareDb, provider: ChatProvider, domain: string,
       const row = await eligible(tx)
       if (!row || row.generation !== first.generation || row.prior) return row?.prior
       const { review, link, doc, generation } = row
-      if (!reviewerFor(review, { uid: account.uid, email }) || !link.access?.revision) return
+      const recipient = { uid: account.uid, email }
+      // Check the UID on bound invitations without binding an unopened invitation on the user's behalf.
+      if (!bindReader(link, recipient).ok || reviewerFor(review, recipient)?.email !== email || !link.access?.revision) return
       const notices = review.chat ??= {}
       notices[email] = { ...account, claim, generation, space, revision: link.access.revision,
         owner: link.ownerUid, epoch: link.ownershipEpoch ?? 0, at: clock().toISOString(), state: 'sending' }
@@ -127,9 +129,11 @@ export function chatReviews(db: ShareDb, provider: ChatProvider, domain: string,
     if (!body.ok) return reply(400, null)
     let event: unknown
     try { event = JSON.parse(new TextDecoder().decode(body.bytes)) } catch { return reply(400, null) }
+    if (record(event) && (event.type === 'ADDED_TO_SPACE' || event.type === 'REMOVED_FROM_SPACE')) return reply(200, null, {})
     const target = click(event, now)
     if (!target) return reply(400, null)
     const { id, version, claim, action, reason } = target
+    const { space, message, user, time } = target
     async function resolve(tx: ShareTransaction) {
       const at = clock()
       const row = await load(tx, id, version, at)
@@ -139,10 +143,10 @@ export function chatReviews(db: ShareDb, provider: ChatProvider, domain: string,
         const email = reviewer.email
         const entry = review.chat?.[email]
         if (reviewer.uid || !email.endsWith('@' + domain) || entry?.claim !== claim || entry.state !== 'sent' ||
-          entry.space !== target!.space || !entry.message || entry.message !== target!.message || entry.user !== target!.user ||
+          entry.space !== space || !entry.message || entry.message !== message || entry.user !== user ||
           entry.generation !== generationOf(review, email) || entry.revision !== link.access?.revision ||
           entry.owner !== link.ownerUid || entry.epoch !== (link.ownershipEpoch ?? 0) ||
-          !entry.grant || entry.grant.until <= at.getTime() || entry.grant.since > target!.time ||
+          !entry.grant || entry.grant.until <= at.getTime() || entry.grant.since > time ||
           !mayRead(link, entry.uid) || !mayReadAddress(link, email) || reviewerFor(review, { uid: entry.uid, email }) !== reviewer) continue
         return { ...row, email, entry, grant: entry.grant, at }
       }

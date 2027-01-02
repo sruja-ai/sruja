@@ -5,7 +5,7 @@ import type { ChatProvider } from './chatReviews.ts'
 const api = 'https://chat.googleapis.com/v1/'
 const audience = 'https://connect.sruja.ai/chat/interactions'
 
-export function chatProvider(project: string, domain: string, verify: (uid: string, email: string, authTime?: number) => Promise<boolean>,
+export function chatProvider(project: string, domain: string, verify: (uid: string, email: string, authTime?: number, expectedSub?: string) => Promise<boolean>,
   auth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/chat.bot'] }), client = new OAuth2Client(), send = fetch): ChatProvider {
   async function call(path: string, body?: object) {
     const token = await auth.getAccessToken()
@@ -32,7 +32,7 @@ export function chatProvider(project: string, domain: string, verify: (uid: stri
       const user = await getAuth().getUserByEmail(email)
       const sub = user.customClaims?.hdSub
       if (user.customClaims?.hd !== domain || typeof sub !== 'string' || !/^\d+$/.test(sub) ||
-        !await verify(user.uid, email, authTime)) return
+        !await verify(user.uid, email, authTime, sub)) return
       return { uid: user.uid, user: 'users/' + sub }
     },
     async direct(user) {
