@@ -22,15 +22,26 @@ const AUTHOR_MOST = 80
 /** The room round the drawing when it stands alone. */
 const ALONE_ROOM = 40
 const FONT_FAMILY = 'Noto Sans, ui-sans-serif, system-ui, sans-serif'
+let inlineClipCounter = 0
 
-/** The drawing of `diagram`: the card with its frame, or alone at its own size when `frame` is false. The author is read only for the card. */
-export function publicDiagramSvg(diagram: PublicDiagram, options: { author: string; frame: boolean }): string {
+function resolveClipPrefix(explicit?: string): string {
+  if (explicit !== undefined) {
+    const safe = explicit.replace(/[^a-zA-Z0-9_-]/g, '')
+    if (safe !== '') return `${safe}-`
+  }
+  inlineClipCounter += 1
+  return `d${inlineClipCounter}-`
+}
+
+/** The drawing of `diagram`: the card with its frame, or alone at its own size when `frame` is false. Inline drawings use scoped clip IDs so multiple drawings on one page cannot collide. */
+export function publicDiagramSvg(diagram: PublicDiagram, options: { author: string; frame: boolean; clipPrefix?: string }): string {
   if (!options.frame) {
     const bounds = drawingBounds(diagram)
     const width = bounds.w + 2 * ALONE_ROOM
     const height = bounds.h + 2 * ALONE_ROOM
     const alone: Placing = { at: (x, y) => [x, y], by: (length) => length, scale: 1 }
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${number(width)}" height="${number(height)}" viewBox="${number(bounds.x - ALONE_ROOM)} ${number(bounds.y - ALONE_ROOM)} ${number(width)} ${number(height)}"><g font-family="${FONT_FAMILY}">${clipsSvg(diagram, alone)}${drawingSvg(diagram, alone)}</g></svg>`
+    const clipPrefix = resolveClipPrefix(options.clipPrefix)
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${number(width)}" height="${number(height)}" viewBox="${number(bounds.x - ALONE_ROOM)} ${number(bounds.y - ALONE_ROOM)} ${number(width)} ${number(height)}"><g font-family="${FONT_FAMILY}">${clipsSvg(diagram, alone, clipPrefix)}${drawingSvg(diagram, alone, clipPrefix)}</g></svg>`
   }
   const bounds = drawingBounds(diagram)
   const scale = Math.min(1, (AREA.width - 2 * AREA.room) / bounds.w, (AREA.height - 2 * AREA.room) / bounds.h)

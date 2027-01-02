@@ -28,6 +28,32 @@ deletes its document. A permanent `restrictedIds` marker holds only the random l
 and a boolean to prevent URL reuse. A `restrictedQuotas` document keyed by a hash of
 the owner UID holds the latest creation time to serialize concurrent quota checks.
 
+## Public showcase pages (`SHOWCASE`)
+
+Off by default. While `SHOWCASE` is unset or not `true`, every public page and moderation route returns 404 as an address that does not exist (public page paths still carry the three public headers below). Publishing, withdrawing, reporting, and copy endpoints arrive in #1495.
+
+| Environment variable | Purpose | Default |
+| --- | --- | --- |
+| `SHOWCASE` | Set to `true` to serve public pages and emergency moderation controls | Off (`false`) |
+| `SHOWCASE_MODERATORS` | Comma-separated Firebase UIDs allowed to hide/show pages, suspend/restore accounts, and read open reports | Empty (nobody) |
+| `SHOWCASE_MAX_CONCURRENT_READS` | Per-instance limit on concurrent public reads (`GET /<id>` and `GET /<id>/card.png`) | `32` |
+
+| Request | Who | Result |
+| --- | --- | --- |
+| `GET /<id>` (`[a-z0-9]{16}`) | Anyone | `GET` or `HEAD`. HTML page with inline SVG (`publicDiagramSvg(..., { frame: false })` or the stock drawing when `stockCard` is true), plain action links, selectable address, and zero scripts of its own (only the Umami counter). Rendered HTML is cached in a bounded in-memory LRU cache (64 entries, 8 MiB) checked only after live visibility and suspension checks pass. 404 if off, missing, hidden, withdrawn, or author suspended. |
+| `GET /<id>/card.png` | Anyone | `GET` or `HEAD`. Stored PNG card under the same checks; 404 otherwise. |
+| `POST /showcase/pages/<id>/hide` | `SHOWCASE_MODERATORS` | Sets `state: 'hidden'` while retaining `payload/current` and `card/current` behind the `state === 'visible'` read check so `/show` can restore the page. Writes one moderation log entry without reported addresses. |
+| `POST /showcase/pages/<id>/show` | `SHOWCASE_MODERATORS` | Restores a hidden page to `visible` when its payload is present (or `stockCard` is true). Refuses withdrawn pages with 409. Writes one moderation log entry. |
+| `POST /showcase/accounts/<uid>/suspend` | `SHOWCASE_MODERATORS` | Marks `showcaseAccounts/{uid}.suspended = true` (preserving unrelated fields on the account document) and hides every currently `visible` page of that author (`hiddenBySuspension: true`), leaving individually hidden and withdrawn pages unchanged. Writes one moderation log entry. |
+| `POST /showcase/accounts/<uid>/restore` | `SHOWCASE_MODERATORS` | Clears suspension (preserving unrelated account fields) and restores only pages with `hiddenBySuspension: true`. Writes one moderation log entry. |
+| `GET /me/moderation/reports` | `SHOWCASE_MODERATORS` | Up to 100 newest open reports from `showcaseReports`, projecting only non-reporter fields and capping `details` at 1,000 characters. |
+
+Every public answer and public error (`404`, `503`) carries `Cache-Control: no-store`, `X-Robots-Tag: noindex`, and a strict `Content-Security-Policy` with no `'self'` or inline scripts (`script-src https://cloud.umami.is; connect-src https://gateway.umami.is`). Every URL emitted by the page or Open Graph metadata is built from `https://sruja.ai` and `https://app.sruja.ai`, never from request headers.
+
+Public reads past `SHOWCASE_MAX_CONCURRENT_READS` return `503` with `Retry-After: 5` and log `showcase read bound reached` so private sharing stays responsive on the same instance. Monitor that log message with an alert before enabling `SHOWCASE`.
+
+**Hide vs. withdraw retention.** `withdraw` (#1495) permanently removes `payload/current` and `card/current` and sets `state: 'withdrawn'`. `hide` keeps those sub-documents behind the `state === 'visible'` check so emergency hides can be reversed by `POST /showcase/pages/<id>/show`. Public reads use lock-free checks of `showcasePages/{id}` and `showcaseAccounts/{ownerUid}` so high read traffic cannot block a moderator's hide or suspend write.
+
 ## Private target plans
 
 A signed-in user can explicitly sync a current drawing, target drawing and implementation history.
@@ -1079,7 +1105,8 @@ Then **More → Share** offers a link.
 
 ### As a container
 
-The image is built from the repository root, because the service imports `src/io/shareProtocol.ts`:
+The image is built from the repository root, because the service and the card import shared `src/` files, and
+the Slack preview bundles the editor's exporter with the dependencies named in the root `bun.lock`:
 
 ```sh
 docker build -f server/Dockerfile -t sruja-share .

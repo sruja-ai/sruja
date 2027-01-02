@@ -63,11 +63,11 @@ export async function fetchShare(id: string): Promise<Reply<Uint8Array<ArrayBuff
   return { ok: true, value: new Uint8Array(await response.arrayBuffer()) }
 }
 
-/** Puts encrypted bytes under a share name, authorized by its edit word; `proof` is the service's proof-of-person answer, when required. */
-export async function sendShare(share: { id: string; bytes: Uint8Array<ArrayBuffer>; word: string }, proof: string | null): Promise<Reply<{ expiresAt: string }>> {
+/** Puts encrypted bytes under a share name, authorized by its edit word; `proof` is the service's proof-of-person answer, when required, and `token` the person's sign-in, sent so the service can count the put as theirs and ask no proof of them. */
+export async function sendShare(share: { id: string; bytes: Uint8Array<ArrayBuffer>; word: string }, proof: string | null, token: string | null): Promise<Reply<{ expiresAt: string }>> {
   const response = await askShareServiceFor(
     sharePath(share.id),
-    { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream', [EDIT_HEADER]: share.word, ...(proof ? { [PROOF_HEADER]: proof } : {}) }, body: share.bytes },
+    { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream', [EDIT_HEADER]: share.word, ...(proof ? { [PROOF_HEADER]: proof } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: share.bytes },
     WAIT_SEND,
   )
   if (typeof response === 'string') return { ok: false, reason: response }

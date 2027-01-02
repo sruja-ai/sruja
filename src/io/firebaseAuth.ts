@@ -41,6 +41,10 @@ export const isPersonalAccount = (who: Pick<SignedIn, 'personalGoogle' | 'person
 /** Whether this account can use team links of any kind. */
 export const canUseTeamLinks = (who: SignedIn | null): who is SignedIn => who !== null && (Boolean(who.hd) || isPersonalAccount(who))
 
+/** Whether the share service takes this sign-in for a sealed put: a Google sign-in as it stands, or a GitHub one the service has confirmed. Anyone else — nobody, or a GitHub sign-in without its confirm — shares as a guest, with the check. */
+export const sealsWithSignIn = (who: Pick<SignedIn, 'provider' | 'personalGithub'> | null): boolean =>
+  who !== null && (who.provider === 'github' ? who.personalGithub === true : who.provider !== 'unknown')
+
 export type AuthApi = {
   available: boolean
   /** Load the provider code before offering popup buttons. In-memory adapters need no preparation. */

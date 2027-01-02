@@ -140,8 +140,9 @@ path and any trailing slash. Retry after the change takes effect.
 
 In [Cloudflare Turnstile](https://dash.cloudflare.com/?to=/:account/turnstile), add a widget for the
 hostname `app.sruja.ai`. It gives a site key and a secret key. For anonymous snapshot uploads, the service
-checks the Turnstile token before storing the snapshot. A publisher who signs in with a verified Google
-account can upload a snapshot without a Turnstile token. Set the optional `TURNSTILE_HOSTNAME` to the
+checks the Turnstile token before storing the snapshot. A publisher signed in with an accepted account
+(Google, or a GitHub account the service has confirmed) can upload a snapshot without a Turnstile token.
+Set the optional `TURNSTILE_HOSTNAME` to the
 hostname of the page hosting the widget, for example `app.sruja.ai`, to refuse tokens made for another host.
 It is compared exactly with the hostname Turnstile reports, not with the widget's parent domain. If the app
 is served from more than one hostname (for example the GitHub Pages origin in `ALLOWED_ORIGINS`), leave
@@ -341,7 +342,9 @@ connections and labels. Google Chat never receives the PNG.
 The service [requests a single-use upload URL](https://docs.slack.dev/reference/methods/files.getUploadURLExternal/),
 posts raw PNG bytes and [completes the file privately](https://docs.slack.dev/reference/methods/files.completeUploadExternal/)
 without specifying a channel. The card uses a [Slack file ID](https://docs.slack.dev/reference/block-kit/composition-objects/slack-file-object/).
-Each process allows two previews in flight. Check memory under the production container limit before enabling.
+Each process allows two previews in flight. A preview renders in the service process, outside the card
+worker's heap limit, so the two share one container: before enabling, measure memory under the production
+container limit in the deployed image while cards and previews render at the same time.
 A busy renderer, missing layout, excessive dimensions, upload errors or rejected image blocks can yield a link-only card.
 After an uncertain message response, check Slack before retrying. The assignment remains claimed.
 
@@ -462,16 +465,31 @@ Nothing at the scale this is meant for. Cloud Run scales to zero when idle and i
 instances. A diagram of forty blocks is a share of 15 kB. The bucket holds those shares and nothing
 else, and the lifecycle rule takes each one away after its year.
 
+## Public showcase pages (`SHOWCASE`)
+
+Public pages (`GET /<id>`, `GET /<id>/card.png`) and emergency moderation controls stay off until `SHOWCASE=true`. Do not enable the flag until #1495, the `firebase.json` hosting rewrite (#1500), and an independent access and deletion review are complete.
+
+1. Keep `server/firestore.rules` deny-all (`allow read, write: if false;`). The service alone reads and writes `showcasePages`, `showcaseAccounts`, `showcaseReports`, and `showcaseModerationLog`.
+2. Configure the runtime environment variables:
+   - `SHOWCASE=true` (omit or set `false` to disable all public and moderation routes immediately; off answers 404).
+   - `SHOWCASE_MODERATORS=<uid1>,<uid2>` (comma-separated Firebase UIDs authorized to hide/show pages, suspend/restore accounts, and read `GET /me/moderation/reports`). When setting multiple UIDs via `gcloud`, use the `^;^` separator so commas stay intact:
+     `gcloud run services update sruja-share --region="$REGION" --project="$PROJECT_ID" --update-env-vars="^;^SHOWCASE_MODERATORS=<uid1>,<uid2>"`
+   - `SHOWCASE_MAX_CONCURRENT_READS=32` (optional; per-instance cap on concurrent public reads. Over the bound returns `503` with `Retry-After: 5` while sealed uploads and team publishes continue normally).
+3. Create a log-based metric and alert policy on Cloud Run for the `showcase read bound reached` warning message, scoped to `resource.labels.service_name="sruja-share"`, with notification channels attached before enabling traffic.
+4. Note the retention difference between `hide` and `withdraw`: `hide` sets `state: 'hidden'` and retains `payload/current` and `card/current` so `POST /showcase/pages/<id>/show` can restore the page, whereas `withdraw` (#1495) permanently removes both sub-documents.
+
 ## Card drawing image and measurements
 
 The container copies `server/fonts/NotoSans-Regular.ttf`, its SIL OFL 1.1 licence (`OFL.txt`) and
 checksums (`sha256.txt`) alongside the service, along with the shared modules under `src/model`,
 `src/packs`, `src/rules`, `src/canvas/bandLabels.ts` and the listed `src/io/` files. No network
 calls, system fonts or files outside the image are used when drawing a card. The rasteriser
-(`@resvg/resvg-js`) is loaded only inside the short-lived worker child process
-(`server/src/card/worker.ts`), never when the HTTP service starts. The service runs on Bun. The isolated
-renderer uses Node 26 so V8 enforces its per-process heap limit. The image smoke test draws a
-stock card under the same 256 MiB container limit.
+(`@resvg/resvg-js`) is never loaded when the HTTP service starts: a card loads it inside the
+short-lived worker child process (`server/src/card/worker.ts`), and an opt-in Slack preview loads
+it lazily in the service itself (`server/src/slackPreview.ts`), only while a preview is sent.
+The service runs on Bun. The isolated renderer uses Node 26 so V8 enforces its per-process heap
+limit. The image smoke test draws a stock card and renders a Slack preview under the same 256 MiB
+container limit.
 
 `server/src/card/measure.ts` is left out of the image. To re-measure time and peak RSS inside the
 built container at the service's 256 MiB limit:

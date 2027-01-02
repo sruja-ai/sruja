@@ -1,7 +1,7 @@
 import { reviewBlocks } from '../slackCard.ts'
 import { attachWorkspace } from './slackWorkspace.ts'
 import { mayPublish } from '../accessRules.ts'
-import { corsOf, readToLimit, reply, type Allowed } from '../http.ts'
+import { corsOf, faultText, readToLimit, reply, type Allowed } from '../http.ts'
 import type { ShareRecord, SlackSettlement } from '../records.ts'
 import { linkInState, readSlackConnect, readSlackFinish, readSlackNotice, slackRecipientOf, slackWorkspaceOf, slackInstalledBy, stateOf, type SlackPending } from '../slackRules.ts'
 import type { Env } from '../service.ts'
@@ -289,8 +289,9 @@ export async function teamSlack(request: Request, env: Env, name: string, record
     try {
       const { uploadPreview } = await import('../slackPreview.ts')
       file = await uploadPreview(claimed.previewJson, png => upload(claimed.token, png, current))
-    } catch {
-      // A renderer or file outage cannot have sent a DM. Keep the link available.
+    } catch (error) {
+      // A renderer or file outage cannot have sent a DM. Keep the link available, and leave a trace of what was lost.
+      console.error('slack preview fault', faultText(error))
     }
     if (!await current()) {
       await settle({ state: 'failed' })

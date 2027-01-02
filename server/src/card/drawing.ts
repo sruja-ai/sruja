@@ -66,7 +66,7 @@ export function drawingBounds(diagram: PublicDiagram): Rect {
 /** The packs a copy lists, which alone say what its blocks are. */
 const packsOf = (diagram: PublicDiagram): PackManifest[] => cardPacks.filter((pack) => diagram.packs.some((ref) => ref.id === pack.id))
 
-export function drawingLayers(diagram: PublicDiagram, placing: Placing, clip?: Rect): { bands: string; connections: string; shapes: string } {
+export function drawingLayers(diagram: PublicDiagram, placing: Placing, clip?: Rect, clipPrefix = ''): { bands: string; connections: string; shapes: string } {
   const model = modelOf(diagram)
   const packs = packsOf(diagram)
   return {
@@ -74,13 +74,13 @@ export function drawingLayers(diagram: PublicDiagram, placing: Placing, clip?: R
     connections: diagram.edges.map((edge) => connectionSvg(edge, model, placing, clip)).join(''),
     shapes: [
       ...diagram.nodes.filter((node) => isKindOf(packs, node.type, 'group')).map((node) => groupSvg(node, model, placing)),
-      ...diagram.nodes.filter((node) => !isKindOf(packs, node.type, 'group')).map((node) => blockSvg(node, model, packs, placing)),
+      ...diagram.nodes.filter((node) => !isKindOf(packs, node.type, 'group')).map((node) => blockSvg(node, model, packs, placing, clipPrefix)),
     ].join(''),
   }
 }
 
-export function drawingSvg(diagram: PublicDiagram, placing: Placing): string {
-  const { bands, connections, shapes } = drawingLayers(diagram, placing)
+export function drawingSvg(diagram: PublicDiagram, placing: Placing, clipPrefix = ''): string {
+  const { bands, connections, shapes } = drawingLayers(diagram, placing, undefined, clipPrefix)
   return bands + connections + shapes
 }
 
@@ -239,7 +239,7 @@ function groupSvg(node: PublicNode, model: Model, placing: Placing): string {
 
 /* Blocks */
 
-function blockSvg(node: PublicNode, model: Model, packs: readonly PackManifest[], placing: Placing): string {
+function blockSvg(node: PublicNode, model: Model, packs: readonly PackManifest[], placing: Placing, clipPrefix = ''): string {
   const box = rectOf(model, node.id)
   const [x, y] = placing.at(box.x, box.y)
   const w = placing.by(box.w)
@@ -249,11 +249,11 @@ function blockSvg(node: PublicNode, model: Model, packs: readonly PackManifest[]
   const shape = `x="${number(x)}" y="${number(y)}" width="${number(w)}" height="${number(h)}" rx="${corner}"`
   return `<rect class="block" ${shape} fill="${CARD_COLOURS.panel}"/>` +
     `<rect ${shape} fill="${colour}" fill-opacity="0.13" stroke="${colour}" stroke-opacity="0.6" stroke-width="1"/>` +
-    blockName(node, x, y, w, h, placing.scale)
+    blockName(node, x, y, w, h, placing.scale, clipPrefix)
 }
 
 /** A block's name over as many lines as fit it, the last cut with an ellipsis; nothing when the box has no room for a line. The room inside shrinks with the drawing, so a small block still holds a line. The words are clipped to the box, so they never draw over another. */
-function blockName(node: PublicNode, x: number, y: number, w: number, h: number, scale: number): string {
+function blockName(node: PublicNode, x: number, y: number, w: number, h: number, scale: number, clipPrefix = ''): string {
   const size = clamp(NAME.size * scale, NAME.smallest, NAME.size)
   const pad = clamp(NAME.pad * scale, NAME.leastPad, NAME.pad)
   const lineHeight = NAME.line * size
@@ -265,7 +265,8 @@ function blockName(node: PublicNode, x: number, y: number, w: number, h: number,
   if (lines.length === 0) return ''
   const middle = number(x + w / 2)
   const top = y + pad + (innerH - lines.length * lineHeight) / 2
-  return `<text class="block-name" x="${middle}" y="${number(top + lineHeight * 0.78)}" text-anchor="middle" font-size="${number(size)}" fill="${CARD_COLOURS.ink}" clip-path="url(#clip-${node.id})">` +
+  const clipId = `clip-${clipPrefix}${node.id}`
+  return `<text class="block-name" x="${middle}" y="${number(top + lineHeight * 0.78)}" text-anchor="middle" font-size="${number(size)}" fill="${CARD_COLOURS.ink}" clip-path="url(#${clipId})">` +
     lines.map((line, at) => `<tspan x="${middle}" dy="${at === 0 ? 0 : number(lineHeight)}">${escapeXml(line)}</tspan>`).join('') +
     '</text>'
 }
@@ -289,12 +290,12 @@ function atWordEnd(line: string, size: number, width: number): string {
 }
 
 /** The clips that keep each block's words inside its box. */
-export function clipsSvg(diagram: PublicDiagram, placing: Placing): string {
+export function clipsSvg(diagram: PublicDiagram, placing: Placing, clipPrefix = ''): string {
   const model = modelOf(diagram)
   const packs = packsOf(diagram)
   return '<defs>' + diagram.nodes.filter((node) => !isKindOf(packs, node.type, 'group')).map((node) => {
     const box = rectOf(model, node.id)
     const [x, y] = placing.at(box.x + 1, box.y + 1)
-    return `<clipPath id="clip-${node.id}"><rect x="${number(x)}" y="${number(y)}" width="${number(Math.max(0, placing.by(box.w) - 2))}" height="${number(Math.max(0, placing.by(box.h) - 2))}"/></clipPath>`
+    return `<clipPath id="clip-${clipPrefix}${node.id}"><rect x="${number(x)}" y="${number(y)}" width="${number(Math.max(0, placing.by(box.w) - 2))}" height="${number(Math.max(0, placing.by(box.h) - 2))}"/></clipPath>`
   }).join('') + '</defs>'
 }

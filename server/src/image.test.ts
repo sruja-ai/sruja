@@ -9,8 +9,6 @@ const read = (path: string) => readFileSync(resolve(ROOT, path), 'utf8')
 const ENTRIES = ['server/src/main.ts', 'server/src/card/drawer.ts', 'server/src/card/worker.ts']
 /** Bundled into the image at build time, so the shared files it loads are inlined there instead of being copied. */
 const BUNDLE = 'server/src/slackDrawing.ts'
-/** The one file the bundle reads without importing it: the light theme the editor's tokens name. */
-const THEME = 'src/styles/tokens.css'
 
 /**
  * Collect the files and packages loaded by each entry. A top-level `import type` is erased.
@@ -42,6 +40,17 @@ const at = (path: string) => resolve(ROOT, path)
 const shared = (entry: string) => loadedFrom(entry, { stopAt: at(BUNDLE) }).files.filter((file) => !file.startsWith('server/'))
 /** The files the Dockerfile inlines into the bundle: a deploy watches them, and the image never copies them on their own. */
 const bundled = () => loadedFrom(BUNDLE).files.filter((file) => file !== BUNDLE)
+/** The files the bundle's inputs name beside themselves at runtime instead of importing: each has to ship as a file. */
+const readAtRuntime = () => {
+  const files = new Set<string>()
+  for (const file of loadedFrom(BUNDLE).files) {
+    for (const [, path] of read(file).matchAll(/new URL\(\s*'([^']+)'\s*,\s*import\.meta\.url\s*\)/g)) {
+      if (path !== undefined) files.add(relative(ROOT, resolve(dirname(at(file)), path)))
+    }
+  }
+  return [...files].sort()
+}
+const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 // A directory is copied whole, so relative imports inside it resolve in the image; a file is named.
 const covers = (source: string, file: string) => (/\.[^/]+$/.test(source) ? file === source : file.startsWith(`${source}/`))
 
@@ -59,15 +68,38 @@ it('copies every shared file the service or the card loads into the image, and d
   for (const source of copied) expect(loaded.some((file) => covers(source, file)), source).toBe(true)
 
   // The private Slack preview is drawn by the editor's exporter, bundled at build time. Only the bundle and the
-  // tokens it reads ship, and a change to anything the bundler takes is a change to the service.
+  // files it reads ship, and a change to anything the bundler takes is a change to the service.
   const drawing = bundled()
   expect(drawing).toContain('src/io/exportSvgPicture.ts')
+  // Everything the bundler is given sits under the one folder and the one file its stage copies, and is a script or
+  // JSON. Anything else would be written out as an asset that nothing copies into the image.
+  for (const file of drawing) {
+    expect(file.startsWith('src/') || file === 'cli/src/packs.ts', file).toBe(true)
+    expect(/\.(?:[cm]?[jt]sx?|json)$/.test(file), file).toBe(true)
+  }
+  const runtime = readAtRuntime()
+  expect(runtime).toContain('src/styles/tokens.css')
   const dockerfile = read('server/Dockerfile')
+  // The bundle stands in for the service's own source file, so it and the files it reads land after that source.
+  const row = (pattern: RegExp) => {
+    const found = dockerfile.search(pattern)
+    expect(found, String(pattern)).toBeGreaterThan(-1)
+    return dockerfile.slice(0, found).split('\n').length
+  }
+  const shipped = (file: string) => row(new RegExp('^COPY --from=bundle (?:--\\S+ )?\\S+ /app/' + literal(file) + '$', 'm'))
   expect(dockerfile).toContain(`rolldown ${BUNDLE}`)
-  expect(dockerfile).toMatch(/^COPY --from=bundle (?:--\S+ )?\S+ \/app\/server\/src\/slackDrawing\.ts$/m)
-  expect(dockerfile).toMatch(/^COPY --from=bundle (?:--\S+ )?\S+ \/app\/src\/styles\/tokens\.css$/m)
-  // Everything the bundler is given sits under the one folder and the one file its stage copies.
-  for (const file of drawing) expect(file.startsWith('src/') || file === 'cli/src/packs.ts', file).toBe(true)
+  const own = row(/^COPY --from=build (?:--\S+ )?\S+ \/app\/server \/app\/server$/m)
+  expect(own).toBeLessThan(shipped('server/src/slackDrawing.ts'))
+  for (const file of runtime) {
+    expect(file.startsWith('src/'), file).toBe(true)
+    expect(own, file).toBeLessThan(shipped(file))
+  }
+  // The image installs only production dependencies, and the preview loads both of its packages at runtime.
+  const pkg = JSON.parse(read('server/package.json')) as { dependencies: Record<string, string>; devDependencies: Record<string, string> }
+  for (const name of ['@resvg/resvg-js', 'dejavu-fonts-ttf']) {
+    expect(name in pkg.dependencies, name).toBe(true)
+    expect(name in pkg.devDependencies, name).toBe(false)
+  }
 
   // A later pattern wins over an earlier one.
   const watched = [...read('.github/workflows/deploy-share.yml').matchAll(/^ {6}- '([^']+)'$/gm)].map(([, path]) => path!)
@@ -75,17 +107,20 @@ it('copies every shared file the service or the card loads into the image, and d
     const last = watched.findLast(path => matchesGlob(file, path.replace(/^!/, '')))
     return last !== undefined && !last.startsWith('!')
   }
-  for (const file of [...loaded, ...drawing, THEME, 'cli/src/packs.ts', 'bun.lock']) expect(deployed(file), file).toBe(true)
+  for (const file of [...loaded, ...drawing, ...runtime, 'cli/src/packs.ts', 'bun.lock']) expect(deployed(file), file).toBe(true)
   // Nothing under `src/` is watched that nothing loads, and the editor's tests alone deploy nothing.
   for (const path of watched.filter(path => path.startsWith('src/') && !path.startsWith('!'))) {
-    expect([...loaded, ...drawing, THEME].some(file => matchesGlob(file, path)), path).toBe(true)
+    expect([...loaded, ...drawing, ...runtime].some(file => matchesGlob(file, path)), path).toBe(true)
   }
   expect(deployed('src/model/schema.test.ts')).toBe(false)
   expect(deployed('server/src/slackPreview.test.ts')).toBe(false)
-  // The service's tests load the exporter's libraries, so the editor's are installed before they run.
+  // The service's tests load the exporter's libraries, so the editor's are installed before they run, from a
+  // lockfile, without development dependencies.
   for (const workflow of ['ci', 'deploy-share']) {
     const job = read(`.github/workflows/${workflow}.yml`).split('working-directory: server')[1]
-    expect(job?.split('emulators:exec')[0]).toContain('bun install --cwd .. --frozen-lockfile --production')
+    const step = job?.split('emulators:exec')[0] ?? ''
+    const install = step.match(/^ *bun install --cwd \.\.([^\n]*)$/m)?.[1]?.split(/\s+/) ?? []
+    for (const flag of ['--frozen-lockfile', '--production']) expect(install, `${workflow}: ${flag}`).toContain(flag)
   }
 })
 
@@ -100,7 +135,10 @@ it('copies the font beside the service, and keeps tests and development tools ou
 it('loads the rasteriser only in the worker at startup, and nowhere the service starts from', () => {
   const service = loadedFrom('server/src/main.ts', { staticOnly: true })
   expect(service.packages).not.toContain('@resvg/resvg-js')
-  expect(service.files.some((file) => file.startsWith('server/src/card/'))).toBe(false)
+  // Serving public pages may use the pure SVG helpers, never the worker, drawer, or stock PNG loader.
+  expect(service.files.some((file) => file.endsWith('card/worker.ts'))).toBe(false)
+  expect(service.files.some((file) => file.endsWith('card/drawer.ts'))).toBe(false)
+  expect(service.files.some((file) => file.endsWith('card/stock.ts'))).toBe(false)
   expect(service.files).not.toContain('server/src/slackPreview.ts')
   // Take that one module out, and nothing the service reaches loads the rasteriser.
   const withoutPreview = loadedFrom('server/src/main.ts', { stopAt: at('server/src/slackPreview.ts') })
@@ -113,6 +151,13 @@ it('loads the rasteriser only in the worker at startup, and nowhere the service 
   expect(drawer.files.some((file) => file.endsWith('card/worker.ts'))).toBe(false)
   expect(drawer.files.some((file) => file.endsWith('resvg'))).toBe(false)
   expect(loadedFrom('server/src/card/worker.ts').packages).toEqual(['@resvg/resvg-js'])
+})
+
+// The image smoke test is the only check of the built image, so it must render a Slack preview there, not only a card.
+it('renders a Slack preview in the image smoke test, beside the card', () => {
+  const smoke = read('scripts/smoke-share-image.sh')
+  expect(smoke).toContain('src/slackPreview.ts')
+  expect(smoke).toContain('src/card/drawer.ts')
 })
 
 // A moving image tag would let upstream changes into the image unreviewed, so every stage pins one digest or
