@@ -11,7 +11,7 @@ const CHANGES_KEPT = 150
 /** An invitation or offer nobody answered lapses, since a Workspace can give an address to someone else. */
 const OPEN_FOR = 30 * 24 * 60 * 60 * 1000
 
-export type Person = { slackUntil?: number; slackAuthTime?: number; external?: true; uid: string; email: string }
+export type Person = { actionUntil?: number; actionAuthTime?: number; external?: true; uid: string; email: string }
 type LinkWithAccess = Pick<ShareRecord, 'ownerUid' | 'access' | 'teamDomain' | 'personalTeam'>
 export type AccessOutcome = { ok: true; ownerUid: string; access: AccessState } | { ok: false; reason: 'not-allowed' | 'nothing-open' | 'bad-request' | 'full' | 'readers-full' | 'changed' }
 

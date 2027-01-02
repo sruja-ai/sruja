@@ -149,9 +149,17 @@ async function connectAndNotify(browser, url, service, slack) {
 
     // One private message, with the exact version link and nothing else; a second ask is not offered.
     const made = (await (await service.request(`${SERVICE}/s/${LINK}/review`, { headers: { Authorization: 'Bearer ana' } })).json()).linkMadeAt
-    const notify = slackBlock.getByRole('button', { name: `Notify ${BEN} in Slack` })
+    const delivery = card.getByRole('combobox', { name: /Send private review cards/ })
+    await card.getByRole('button', { name: `Notify ${BEN} in Google Chat` }).waitFor()
+    await delivery.selectOption('slack')
+    await card.getByRole('button', { name: `Notify ${BEN} in Slack`, exact: true }).waitFor()
+    await delivery.selectOption('both')
+    assert.equal(slack.chat.length, 0)
+    const notify = card.getByRole('button', { name: `Notify ${BEN} in Slack and Google Chat` })
     await ana.act(notify)
-    await slackBlock.getByText(`Told ${BEN} in Slack. The private message links to this version.`).waitFor()
+    await card.getByText('Google Chat: sent', { exact: true }).waitFor()
+    assert.equal(slack.chat.length, 1)
+    assert.ok(JSON.stringify(slack.chat[0]).includes(`${APP}/#s=${LINK}&v=1&m=${encodeURIComponent(made)}`))
     const actions = slack.posts[0].blocks.find(block => block.type === 'actions')
     const target = actions.elements[0].value
     assert.ok(target.startsWith(LINK + '.1.'))
@@ -161,7 +169,7 @@ async function connectAndNotify(browser, url, service, slack) {
       blocks: reviewBlocks(1, `${APP}/#s=${LINK}&v=1&m=${encodeURIComponent(made)}`, target),
       unfurl_links: false, unfurl_media: false,
     }])
-    await slackBlock.getByText('Told in Slack').waitFor()
+    await card.getByText('Slack: sent', { exact: true }).waitFor()
     assert.equal(await notify.count(), 0, 'A reviewer already told was offered again')
     assert(!/xoxb/.test(await storageOf(ana.page)), 'The token reached the browser’s storage')
 
@@ -175,6 +183,18 @@ async function connectAndNotify(browser, url, service, slack) {
       const ben = await join(browser, url, service, 'ben', phone, new URL(slack.posts[0].text.split(' ').at(-1)).hash)
       try {
         await ben.open()
+        await ben.act(ben.button('Enable Google Chat actions'))
+        await ben.button('Disable Google Chat actions').waitFor()
+        await ben.fits('Google Chat permission')
+        if (!phone) {
+          await service.access('add-reader', 'cat')
+          await ben.again()
+          await ben.act(ben.button('Enable Google Chat actions'))
+          await ben.button('Disable Google Chat actions').waitFor()
+          assert.equal(slack.chat.length, 1, 'Reauthorizing must reuse the original DM')
+        }
+        await ben.act(ben.button('Disable Google Chat actions'))
+        await ben.button('Enable Google Chat actions').waitFor()
         await ben.act(ben.button('Enable Slack actions'))
         await ben.button('Disable Slack actions').waitFor()
         await ben.fits('Slack permission')
@@ -293,6 +313,8 @@ export async function checkSlackNotify(browser) {
     await warm.goto(vite.resolvedUrls.local[0], { waitUntil: 'load' })
     await warm.close()
     const slack = fakeSlack()
+    const { chatReviews } = await vite.ssrLoadModule('/server/src/chatReviews.ts')
+    slack.chat = []
     const { aFakeDb } = await vite.ssrLoadModule('/server/test/shareDb.ts')
     const { shareRecords } = await vite.ssrLoadModule('/server/src/shareRecords.ts')
     const { slackWorkspaces } = await vite.ssrLoadModule('/server/src/slackWorkspaces.ts')
@@ -301,6 +323,12 @@ export async function checkSlackNotify(browser) {
       const db = aFakeDb()
       const workspaces = slackWorkspaces(db, { appId: 'ASMOKE', pairs: DOMAIN + '=T000SMOKE', key: btoa('x'.repeat(32)) })
       return startService(vite, FIRST, { RECORDS: shareRecords(db, undefined, workspaces), SLACK_NOTIFY: true,
+        CHAT_REVIEWS: chatReviews(db, {
+          authenticate: async () => false,
+          account: async email => email === BEN ? { uid: 'ben', user: 'users/123' } : undefined,
+          direct: async () => 'spaces/DM',
+          post: async (_, claim, card) => { slack.chat.push(card); return 'spaces/DM/messages/' + claim },
+        }, DOMAIN, APP),
         SLACK_INTERACTIONS: slackInteractions(db, workspaces, slack.provider, 'fake-signing-secret', async () => true),
         SLACK: slack.provider, SLACK_CALLBACK_ORIGIN: SERVICE, APP_ORIGIN: APP })
     }

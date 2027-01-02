@@ -332,6 +332,7 @@ and cost at most one small document read beyond the link's own record. (#1002)
 | `POST /s/<name>/slack` | `{"action":"connect"}` (owner): start Slack OAuth for the invited workspace. `{"action":"use-workspace"}` (owner) checks membership and connects a previously installed workspace. `{"action":"notify","linkMadeAt":"…","version":2,"reviewer":"ben@acme.example"}`: tell that one reviewer privately. See below. |
 | `DELETE /s/<name>/slack` | Disconnect this link only (owner). |
 | `POST /slack/interactions` | Optional signed Slack buttons and form submissions. Requires `SLACK_ACTIONS=true`, Slack notifications and review writes. |
+| `POST /chat/interactions` | Optional Google Chat card actions. See the [pilot requirements](../docs/sharing-deploy.md#google-chat-review-pilot). |
 | `POST /slack/events` | Verify Slack’s signature over the raw body and process URL verification, uninstall and bot token revocation. |
 | `GET /slack/callback` | The fixed page Slack sends the browser back to after a connect. It exchanges nothing: it checks the one-time `state` and redirects the code and state to the app fragment so the owner finishes from their own session. |
 

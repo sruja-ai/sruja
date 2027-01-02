@@ -10,6 +10,7 @@ export type ReviewOutcome = 'approve' | 'changes'
  * made under the same id. A decision always names the version it is about: it can never land on a newer one.
  */
 export type ReviewRequest =
+  | { action: 'chat-actions'; revision: string; linkMadeAt: string; version: number; enable: boolean }
   | { action: 'slack-actions'; linkMadeAt: string; version: number; enable: boolean }
   | { action: 'request'; linkMadeAt: string; version: number; reviewers: string[]; grantRevision?: string; note?: string }
   | { action: ReviewOutcome; linkMadeAt: string; version: number; reason: string }
@@ -27,6 +28,8 @@ export type ReviewerView = {
   /** Whether they can still open the link, so can still decide. Told only to people who may ask for a review. A named reviewer who lost access is not dropped. */
   canOpen?: boolean
   /** Whether they were told in Slack for this assignment: sent, on its way, or one Slack did not confirm. Told only to people who may ask for a review. */
+  chatAvailable?: boolean
+  chatNotified?: ReviewerNotice
   notified?: ReviewerNotice
   /** Whether they were told in Microsoft Teams for this assignment under the active installation. Told only to people who may ask for a review. */
   teamsNotified?: ReviewerNotice
@@ -39,8 +42,10 @@ export type ReviewerNotice = { state: 'sent' | 'sending' | 'uncertain'; at: stri
 
 /** One version a publisher asked to have reviewed, and how its review stands. */
 export type ReviewView = {
+  chatRevision?: string
+  chatActions?: boolean
   slackActions?: boolean
-  comments?: { by: string; at: string; text: string }[]
+  comments?: { chat?: true; by: string; at: string; text: string }[]
   version: number
   /** Whether the version can still be opened. One that left the history keeps its decisions and loses its diagram. */
   inHistory: boolean
