@@ -234,7 +234,6 @@ async function connectAndNotify(browser, url, service, slack) {
           await viewer.locator('img').evaluate(img => img.decode())
           if (process.env.SMOKE_SHOTS) await viewer.screenshot({ path: process.env.SMOKE_SHOTS + '/orbit-' + phone + '.png' })
           await viewer.getByRole('button', { name: 'Close' }).click()
-          await resumeIfLanded(ben.page)
         }
         await ben.card(1).getByRole('button', { name: 'Enable Google Chat actions' }).waitFor({ timeout: 8000 })
         await ben.act(ben.button('Enable Google Chat actions'))
