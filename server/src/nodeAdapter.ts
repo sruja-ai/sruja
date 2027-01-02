@@ -6,7 +6,7 @@ import { Readable } from 'node:stream'
  * request is already in Node's own types.
  */
 
-export function toRequest(req: IncomingMessage): Request {
+export function toRequest(req: IncomingMessage, res?: ServerResponse): Request {
   const method = req.method ?? 'GET'
   const url = `http://${req.headers.host ?? 'localhost'}${req.url ?? '/'}`
   const headers = new Headers()
@@ -15,10 +15,23 @@ export function toRequest(req: IncomingMessage): Request {
     for (const one of Array.isArray(value) ? value : [value]) headers.append(name, one)
   }
 
+  let signal: AbortSignal | undefined
+  if (res) {
+    const controller = new AbortController()
+    const onClose = () => {
+      // Only abort when the response closes before finishing; req.on('close') fires as soon as the body finishes reading.
+      if (!res.writableEnded) controller.abort()
+    }
+    res.once('close', onClose)
+    res.once('finish', () => res.off('close', onClose))
+    signal = controller.signal
+  }
+
   const bodyless = method === 'GET' || method === 'HEAD' || method === 'OPTIONS'
   return new Request(url, {
     method,
     headers,
+    ...(signal ? { signal } : {}),
     ...(bodyless ? {} : { body: Readable.toWeb(req) as ReadableStream, duplex: 'half' as const }),
   })
 }

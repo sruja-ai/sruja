@@ -222,27 +222,29 @@ describe('public showcase reads', () => {
     expect(new Uint8Array(await cardRes.arrayBuffer())).toEqual(PNG_BYTES)
   })
 
-  it('shows the stock drawing when a page was given the stock card or its payload is unreadable', async () => {
+  it('keeps the inline diagram when card.png used a fallback, and shows the stock drawing only when payload is unreadable', async () => {
     const { db, call } = makeWorld()
-    await seedPage(db, PAGE_ID, { title: 'Stock Page', stockCard: true })
+    await seedPage(db, PAGE_ID, { title: 'Stock Card Page', stockCard: true })
     await seedPage(db, PAGE_ID_2, { title: 'Corrupt Page' })
     await db
       .collection(`${SHOWCASE_COLLECTIONS.pages}/${PAGE_ID_2}/${SHOWCASE_SUBDOCS.payload}`)
       .doc(SHOWCASE_SUBDOCS.current)
       .set({ text: '{not valid json' })
 
-    for (const [id, title] of [
-      [PAGE_ID, 'Stock Page'],
-      [PAGE_ID_2, 'Corrupt Page'],
-    ] as const) {
-      const response = await call(`/${id}`)
-      expect(response.status).toBe(200)
-      expectPublicHeaders(response)
-      const html = await response.text()
-      expect(html).toContain(title)
-      expect(html).not.toContain('class="block"')
-      expect(html).toContain('viewBox="0 0 1200 630"')
-    }
+    const fallbackCardPage = await call(`/${PAGE_ID}`)
+    expect(fallbackCardPage.status).toBe(200)
+    expectPublicHeaders(fallbackCardPage)
+    const fallbackHtml = await fallbackCardPage.text()
+    expect(fallbackHtml).toContain('Stock Card Page')
+    expect(fallbackHtml).toContain('class="block"')
+
+    const corruptPage = await call(`/${PAGE_ID_2}`)
+    expect(corruptPage.status).toBe(200)
+    expectPublicHeaders(corruptPage)
+    const corruptHtml = await corruptPage.text()
+    expect(corruptHtml).toContain('Corrupt Page')
+    expect(corruptHtml).not.toContain('class="block"')
+    expect(corruptHtml).toContain('viewBox="0 0 1200 630"')
   })
 
   it('keeps markup inert in title, author, block, group, and layer names', async () => {

@@ -3,6 +3,7 @@ import { chatReviews, chatScope } from './chatReviews.ts'
 import { assistant } from './assistant.ts'
 import { mcp } from './mcp/endpoint.ts'
 import { createServer } from 'node:http'
+import { gunzipSync, gzipSync } from 'node:zlib'
 import { Storage } from '@google-cloud/storage'
 import { restrictedLinks } from './restricted.ts'
 import { Firestore } from '@google-cloud/firestore'
@@ -27,7 +28,7 @@ import { slackProvider } from './slackProvider.ts'
 import { googleMailer } from './mailer.ts'
 import { signInNotice } from './signInNotice.ts'
 import { createShowcaseReadBound, parseShowcaseModerators, parseShowcaseReadLimit } from './routes/showcase.ts'
-import { renderShowcaseErrorPage, renderShowcasePage } from './showcasePage.ts'
+import { renderShowcaseErrorPage, renderShowcaseInlineSvg, renderShowcasePage } from './showcasePage.ts'
 import { createShowcaseStore } from './showcaseStore.ts'
 
 /*
@@ -151,14 +152,42 @@ const env: Omit<Env, 'clientAddress'> = {
   verifyTeamsRecipientAddress: session?.verifyTeamsRecipientAddress,
   TEAMS_CALLBACK_ORIGIN: process.env.TEAMS_CALLBACK_ORIGIN ?? '',
   SHOWCASE: process.env.SHOWCASE === 'true'
-    ? {
-        enabled: true,
-        store: createShowcaseStore(firestoreShareDb(firestore)),
-        moderators: parseShowcaseModerators(process.env.SHOWCASE_MODERATORS),
-        readBound: createShowcaseReadBound(parseShowcaseReadLimit(process.env.SHOWCASE_MAX_CONCURRENT_READS)),
-        renderPage: renderShowcasePage,
-        renderErrorPage: renderShowcaseErrorPage,
-      }
+    ? (() => {
+        // Lazily load the card drawer on first publish so startup never touches card/drawer.ts or card/stock.ts.
+        let drawerPromise: Promise<import('./card/drawer.ts').CardDrawer> | undefined
+        let bareFn: (() => Uint8Array<ArrayBuffer>) | undefined
+        const copyBytes = (buf: Buffer): Uint8Array<ArrayBuffer> => {
+          const copy = new Uint8Array(new ArrayBuffer(buf.byteLength))
+          copy.set(buf)
+          return copy
+        }
+        const getDrawer = () => {
+          drawerPromise ??= Promise.all([import('./card/drawer.ts'), import('./card/stock.ts')]).then(([drawerMod, stockMod]) => {
+            bareFn = () => copyBytes(stockMod.bareCardPng())
+            return drawerMod.cardDrawer()
+          })
+          return drawerPromise
+        }
+        return {
+          enabled: true,
+          store: createShowcaseStore(firestoreShareDb(firestore)),
+          moderators: parseShowcaseModerators(process.env.SHOWCASE_MODERATORS),
+          readBound: createShowcaseReadBound(parseShowcaseReadLimit(process.env.SHOWCASE_MAX_CONCURRENT_READS)),
+          cacheCodec: {
+            compress: (html: string) => gzipSync(html),
+            decompress: (bytes: Uint8Array) => gunzipSync(bytes).toString('utf8'),
+          },
+          drawCard: async (diagram, author, options) => {
+            const drawer = await getDrawer()
+            const drawn = await drawer.draw({ stock: false, diagram, author }, options)
+            return { png: copyBytes(drawn.png), drawn: drawn.drawn, peakRssBytes: drawn.peakRssBytes }
+          },
+          bareCardPng: () => (bareFn ? bareFn() : new Uint8Array(new ArrayBuffer(0))),
+          renderPage: renderShowcasePage,
+          renderInlineSvg: renderShowcaseInlineSvg,
+          renderErrorPage: renderShowcaseErrorPage,
+        }
+      })()
     : undefined,
 }
 
@@ -196,7 +225,7 @@ const server = createServer((req, res) => {
     // caller could name for themselves. Behind a load balancer the right-most `X-Forwarded-For` entry becomes that
     // hop's address, not the browser's; check again if a custom domain is put in front of Cloud Run.
     const from = addressOf(req)
-    const request = toRequest(req)
+    const request = toRequest(req, res)
     const response = await answer(request, { ...env, clientAddress: () => from })
     await writeResponse(res, response)
   })().catch((error: unknown) => {

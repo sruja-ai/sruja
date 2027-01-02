@@ -142,7 +142,22 @@ it('copies the font beside the service, and keeps tests and development tools ou
 it('loads the rasteriser only in the worker at startup, and nowhere the service starts from', () => {
   const service = loadedFrom('server/src/main.ts', { staticOnly: true })
   expect(service.packages).not.toContain('@resvg/resvg-js')
-  // Serving public pages may use the pure SVG helpers, never the worker, drawer, or stock PNG loader.
+  // Publish lazily imports card/drawer.ts and card/stock.ts inside getDrawer(); no non-card server source file may statically import them.
+  const scanServer = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const full = resolve(dir, entry.name)
+      if (entry.isDirectory()) return full.endsWith('/server/src/card') ? [] : scanServer(full)
+      return entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts') ? [full] : []
+    })
+  for (const file of scanServer(resolve(ROOT, 'server/src'))) {
+    const source = readFileSync(file, 'utf8')
+    const rel = relative(ROOT, file)
+    expect(source, rel).not.toMatch(/^import\s+(?!type\b).*card\/(drawer|stock|worker)\.ts/m)
+    // slackPreview.ts is lazily loaded and verified below via withoutPreview.
+    if (rel !== 'server/src/slackPreview.ts') {
+      expect(source, rel).not.toMatch(/^import\s+(?!type\b).*@resvg\/resvg-js/m)
+    }
+  }
   expect(service.files.some((file) => file.endsWith('card/worker.ts'))).toBe(false)
   expect(service.files.some((file) => file.endsWith('card/drawer.ts'))).toBe(false)
   expect(service.files.some((file) => file.endsWith('card/stock.ts'))).toBe(false)

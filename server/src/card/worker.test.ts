@@ -61,3 +61,8 @@ it('rasterises far off-screen routed waypoints alongside many clipped block name
   const answer = asAnswer(answerCard({ stock: false, diagram: copyOf({ nodes, edges }), author: 'Ada' }))
   expect(pngSize(Buffer.from(answer.png, 'base64'))).toEqual({ width: 1200, height: 630 })
 })
+
+it('filters bidi, control, and lone surrogates from the author name before drawing', () => {
+  const answer = asAnswer(answerCard({ stock: true, diagram: copyOf({ title: 'Safe' }), author: 'Ada\u202E\u0007\uD800 Lovelace' }))
+  expect(pngSize(Buffer.from(answer.png, 'base64'))).toEqual({ width: 1200, height: 630 })
+})

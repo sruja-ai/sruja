@@ -19,7 +19,7 @@ import { reviewsWaiting, teamReview } from './routes/review.ts'
 import { slackCallback, teamSlack } from './routes/slack.ts'
 import { teamTeams, teamsCallback } from './routes/teams.ts'
 import { answerSealed } from './routes/share.ts'
-import { answerShowcase, type ShowcaseConfig } from './routes/showcase.ts'
+import { answerShowcase, isShowcasePath, type ShowcaseConfig } from './routes/showcase.ts'
 import { putTeam, signInForTeam, teamHead, teamOpen, teamOneVersion, teamVersions, teamWatch } from './routes/team.ts'
 
 /*
@@ -124,13 +124,17 @@ const HEADERS = `Content-Type, Authorization, ${EDIT_HEADER}, ${PROOF_HEADER}, $
 export async function answer(request: Request, env: Env, now: () => number = Date.now): Promise<Response> {
   const allowed = allowedFrom(request, env)
 
+  const { pathname } = new URL(request.url)
+
   if (request.method === 'OPTIONS') {
+    if (isShowcasePath(pathname)) {
+      const showcaseOptions = await answerShowcase(request, env, allowed, now(), pathname)
+      if (showcaseOptions !== null) return showcaseOptions
+    }
     return allowed
       ? reply(204, allowed, undefined, { 'Access-Control-Allow-Methods': METHODS, 'Access-Control-Allow-Headers': HEADERS, 'Access-Control-Max-Age': '86400' })
       : reply(204, null)
   }
-
-  const { pathname } = new URL(request.url)
   if ((pathname === '/assistant' || pathname === '/assistant/draw') && env.ASSISTANT) return env.ASSISTANT(request, env, allowed, now())
   if (env.MCP && (pathname === '/mcp' || pathname.startsWith('/mcp/') || pathname.startsWith('/.well-known/oauth-'))) {
     return env.MCP.handle(request, env, allowed, now())

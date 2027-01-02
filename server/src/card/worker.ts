@@ -4,6 +4,7 @@ import { readPublicDiagram } from '../../../src/io/publicDiagramRead.ts'
 import { CARD_FONT, fontFile } from './fonts.ts'
 import { cardPacks } from './packs.ts'
 import { publicDiagramSvg, stockCardSvg } from './svg.ts'
+import { cleanAuthorName } from '../showcaseText.ts'
 
 /*
  * The child that draws a card: one request in, one answer out. The service itself never carries the
@@ -21,7 +22,7 @@ const REQUEST_MOST_BYTES = 512 * 1024
 export function answerCard(request: unknown): CardAnswer {
   if (typeof request !== 'object' || request === null || typeof (request as CardRequest).stock !== 'boolean') return { ok: false, reason: 'the request is not readable' }
   const { stock, diagram, author } = request as CardRequest
-  const name = typeof author === 'string' ? author : ''
+  const name = cleanAuthorName(author)
   if (diagram !== undefined && typeof diagram !== 'object') return { ok: false, reason: 'the request is not readable' }
   try {
     return stock ? stockAnswer(diagram, name) : diagramAnswer(diagram, name)

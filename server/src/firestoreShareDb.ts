@@ -6,6 +6,7 @@ export function firestoreShareDb(db: Firestore): ShareDb {
   const client = db as unknown as Omit<ShareDb, 'deleteField'>
   return {
     deleteField: FieldValue.delete(),
+    increment: (delta) => FieldValue.increment(delta),
     collection: (name) => client.collection(name),
     collectionGroup: (name) => client.collectionGroup(name),
     getAll: (...args) => client.getAll(...args),

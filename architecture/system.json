@@ -1174,13 +1174,13 @@
             "type": "component",
             "name": "Public pages",
             "props": {},
-            "notes": "Serves GET /<id>, GET /<id>/card.png, and moderator emergency controls behind SHOWCASE (off by default). Public reads are concurrency-bounded per instance (SHOWCASE_MAX_CONCURRENT_READS, default 32), returning 503 with Retry-After over the bound so private sharing stays responsive. Uses lock-free reads of showcasePages and showcaseAccounts, strict CSP with no own scripts, Cache-Control: no-store, X-Robots-Tag: noindex, and fixed sruja.ai/app.sruja.ai URLs. Renders inline SVG via pure card/svg.ts helpers with scoped clip IDs; never imports card/worker.ts, card/drawer.ts, or @resvg/resvg-js. Moderation routes require fresh sign-in from SHOWCASE_MODERATORS; hide retains payload/card so show can restore, while withdraw (#1495) removes them.",
+            "notes": "Handles public showcase pages (GET /<id>, GET /<id>/card.png), publish/withdraw (POST /showcase/pages, DELETE /showcase/pages/<id>), copy/opened/report (GET /copy, POST /opened, POST /report), GET /me/showcase, and moderator emergency controls behind SHOWCASE (off by default). Publish requires fresh sign-in (and Turnstile for github.com per #1495), enforces per-account daily/live limits and suspension atomically in a transaction with payload/current (including pre-rendered inline SVG) and card/current (<= 300 kB PNG). Withdraw marks state=withdrawn and deletes payload/current and card/current atomically. Reports require Turnstile, are rate-limited per network address, store zero reporter identity, and return a neutral refusal when a page is unavailable. Public reads are concurrency-bounded (SHOWCASE_MAX_CONCURRENT_READS, default 32), check visibility/suspension/payload lock-free, and cache gzip-compressed HTML in memory. Never imports card/worker.ts or @resvg/resvg-js; lazily loads card/drawer.ts only on publish.",
             "evidence": {
               "": {
                 "origin": "inferred",
                 "actor": "Antigravity",
-                "tool": "server/src/routes/showcase.ts, server/src/showcaseStore.ts, server/src/showcasePage.ts",
-                "at": "2027-01-02T05:55:00.000Z"
+                "tool": "server/src/routes/showcase.ts, server/src/routes/showcaseWrite.ts, server/src/showcaseStore.ts, server/src/showcasePage.ts",
+                "at": "2027-01-02T06:40:00.000Z"
               }
             }
           }
@@ -1319,6 +1319,30 @@
                 "actor": "Antigravity",
                 "tool": "server/src/showcaseStore.ts",
                 "at": "2027-01-02T05:55:00.000Z"
+              }
+            }
+          },
+          {
+            "id": "showcase-draw-card",
+            "from": "showcase",
+            "to": "cards",
+            "label": "Draw card on publish",
+            "line": "straight",
+            "props": {
+              "timeoutMs": 6000
+            },
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Antigravity",
+                "tool": "server/src/main.ts, server/src/routes/showcaseWrite.ts, server/src/card/drawer.ts",
+                "at": "2027-01-02T06:40:00.000Z"
+              },
+              "timeoutMs": {
+                "origin": "inferred",
+                "actor": "Antigravity",
+                "tool": "server/src/card/drawer.ts",
+                "at": "2027-01-02T06:40:00.000Z"
               }
             }
           }
