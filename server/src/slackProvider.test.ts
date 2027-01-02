@@ -107,14 +107,24 @@ describe('the Slack provider', () => {
     expect(await slackProvider(SETTINGS, hanging, 10).postDirect('xoxb-1', 'U1', 'hi')).toEqual({ ok: false, reason: 'uncertain' })
   })
 
-  it('speaks to Slack in three places only, so the companion scope buys nothing but the address lookup', () => {
+  it('opens the review form with a trigger on the fixed Slack endpoint', async () => {
+    const post = line(200, '{"ok":true}')
+    const view = { type: 'modal' }
+    expect(await slackProvider(SETTINGS, post).openModal!('bot', 'trigger', view)).toBe(true)
+    expect(post).toHaveBeenCalledWith('https://slack.com/api/views.open', expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ trigger_id: 'trigger', view }),
+      headers: { Authorization: 'Bearer bot', 'Content-Type': JSON_TYPE },
+    }))
+  })
+
+  it('limits Slack API calls to installation, lookup, notification and opening a modal', () => {
     // `users:read` is asked for because Slack requires it beside `users:read.email`. It would also allow listing a workspace's
     // people; this holds the provider to the addresses a connect and a notice need, as the wording test holds the words.
     const source = readFileSync(new URL('./slackProvider.ts', import.meta.url), 'utf8')
     const literal = [...source.matchAll(/https:\/\/slack\.com\/[A-Za-z0-9./]+/g)].map((one) => one[0]).toSorted()
     expect(literal).toEqual(['https://slack.com/api/', 'https://slack.com/api/oauth.v2.access', 'https://slack.com/oauth/v2/authorize'])
-    // Two method addresses are built on the API root: the lookup and the post, and no third.
-    expect([...source.matchAll(/\$\{API\}([A-Za-z.]+)/g)].map((one) => one[1]).toSorted()).toEqual(['chat.postMessage', 'users.lookupByEmail'])
+    // Check every method built on the API root.
+    expect([...source.matchAll(/\$\{API\}([A-Za-z.]+)/g)].map((one) => one[1]).toSorted()).toEqual(['chat.postMessage', 'users.lookupByEmail', 'views.open'])
     expect(source).not.toMatch(/users\.(list|info)\b|conversations\.|search\.|team\.info|auth\.revoke/)
   })
 })

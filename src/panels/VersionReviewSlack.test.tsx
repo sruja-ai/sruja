@@ -214,7 +214,7 @@ describe('VersionReviewSlack', () => {
     panel.click(`Notify ${BEN} in Slack`)
     expect(io.notifyReviewerInSlack).toHaveBeenCalledWith(SHARE, { linkMadeAt: MADE, version: 2, reviewer: BEN }, 'token')
     await settled()
-    expect(textOf(panel.draw())).toBe(`Private Slack notification Connected to the Slack workspace Acme. Only the reviewers you name get a private message with the version number and a link to that version: no diagram data, notes, or email addresses, and nothing posted to a channel. ${BEN} Notify in Slack ${CY} Told in Slack ${DEE} Can no longer open this link Disconnect Slack Told ${BEN} in Slack. They decide in Sruja; nothing else was sent.`)
+    expect(textOf(panel.draw())).toBe(`Private Slack notification Connected to the Slack workspace Acme. Only the reviewers you name get a private message with the version number and a link to that version: no diagram data, notes, or email addresses, and nothing posted to a channel. ${BEN} Notify in Slack ${CY} Told in Slack ${DEE} Can no longer open this link Disconnect Slack Told ${BEN} in Slack. The private message links to this version.`)
     // The review is asked for again, since its own answer says who was told; the workspace did not change.
     expect(io.tellSendSettled).toHaveBeenCalledOnce()
     expect(connectionState.refresh).not.toHaveBeenCalled()

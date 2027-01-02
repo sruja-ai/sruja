@@ -113,7 +113,7 @@ export function slackProvider(settings: SlackProviderSettings, post: Post = (url
       return answer.ok ? { ok: true, user: answer.body.user } : { ok: false, reason: answer.reason === 'uncertain' ? 'failed' : answer.reason, ...(answer.error === undefined ? {} : { error: answer.error }) }
     },
     async openModal(token, trigger, view) {
-      const answer = await ask(post, API + 'views.open', {
+      const answer = await ask(post, `${API}views.open`, {
         method: 'POST', headers: { ...bearer(token), 'Content-Type': 'application/json; charset=utf-8' },
         body: JSON.stringify({ trigger_id: trigger, view }),
       }, Math.min(timeoutMs, 2000))

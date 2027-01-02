@@ -53,7 +53,7 @@ describe('the Slack notification block helpers', () => {
   })
 
   it('never says a message was delivered where the service did not say so', () => {
-    expect(slackNoticeWords({ state: 'sent' }, BEN)).toBe(`Told ${BEN} in Slack. They decide in Sruja; nothing else was sent.`)
+    expect(slackNoticeWords({ state: 'sent' }, BEN)).toBe(`Told ${BEN} in Slack. The private message links to this version.`)
     expect(slackNoticeWords({ state: 'sent', duplicate: true }, BEN)).toBe(`${BEN} was already told in Slack. Nothing was sent again.`)
     expect(slackNoticeWords({ state: 'sending', duplicate: true }, BEN)).toContain('already on its way')
     expect(slackNoticeWords({ state: 'uncertain' }, BEN)).toContain('Slack did not confirm the message')
