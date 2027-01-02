@@ -27,7 +27,7 @@ async function checkDraftHeader(page, width, height) {
   for (const control of controls) {
     await control.tap({ trial: true })
     const box = await control.boundingBox()
-    assert(box.width >= 44 && box.height >= 44, `${control} is too small at ${at}`)
+    assert(box.width >= 44 && box.height >= 44, `${control} is ${box.width}×${box.height} at ${at}, expected at least 44×44`)
     assert(box.x >= left && box.x + box.width <= actions.x, `${control} overlaps another control at ${at}`)
     left = box.x + box.width
   }
@@ -62,6 +62,12 @@ export async function checkEmptyCanvas(browser, url) {
       }
       if (width >= 600 && height <= 390) {
         await checkDraftHeader(page, width, height)
+        if (width === 600) {
+          // Reproduce wider Linux button labels even on machines with narrower fonts.
+          const wider = await page.addStyleTag({ content: '.topbar button { letter-spacing: 1px }' })
+          await checkDraftHeader(page, width, height)
+          await wider.evaluate(style => style.remove())
+        }
       }
 
       if (width === 1440) {
