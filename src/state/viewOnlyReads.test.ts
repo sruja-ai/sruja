@@ -61,6 +61,12 @@ describe('the viewOnly read checker', () => {
     ].join('\n')
     expect(viewOnlyReadLines(source, 'x.ts')).toEqual([9, 10, 11, 12, 13, 14, 15, 16, 17])
   })
+  // A .ts file's `<T>` arrow is a generic, not a tag: the jsx plugin is for .tsx files only, where Babel 8 would
+  // otherwise read the generic as a tag and refuse the file.
+  it('parses a generic arrow in a .ts file and JSX in a .tsx file', () => {
+    expect(viewOnlyReadLines('const f = <T>(x: T): T => x.viewOnly', 'x.ts')).toEqual([1])
+    expect(viewOnlyReadLines('const el = <button onClick={() => ui.viewOnly}>lock</button>', 'x.tsx')).toEqual([1])
+  })
   // narrowed and enabled in Task 3; widened in Task 4
   // Parses every source file with Babel: under 0.5 s alone, but 5.4 s beside the whole suite on a shared CI runner, so the
   // default 5 s is not enough.
