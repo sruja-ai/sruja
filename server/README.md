@@ -240,7 +240,7 @@ for sruja.ai. A self-hosted build can use different settings.
 | Feature | Site build | Cloud Run | Next decision |
 | --- | --- | --- | --- |
 | Team discussion | `VITE_TEAM_DISCUSSION=1` | `FEEDBACK_WRITES` always on (set in code) | Keep available. Verify the standalone build before retiring the switches. |
-| Discussion notices | `VITE_DISCUSSION_NOTICES=1` | `NOTICE_WRITES=true` | Verify the waiting lists with a test account: a second account asks a fresh question, and the owner sees the Library dot on returning to the tab at least five minutes after its last fetch. |
+| Discussion notices | `VITE_DISCUSSION_NOTICES=1` | `NOTICE_WRITES=true` | Verify the waiting lists with a test account: a second account asks a fresh question, and the owner sees the Library dot on returning to the tab (or opening the Library) at least five minutes after its last fetch. |
 | Version reviews | `VITE_VERSION_REVIEW=1` | `REVIEW_WRITES=true` | Verify the reviewer queue and expired access with an authorized fixture. |
 | Dependants | `VITE_DEPENDANTS=1` | `DEPENDANTS=true` | Check visibility across teams before recording dependencies. |
 | Private Slack notifications | `VITE_SLACK_NOTIFY=1` | `SLACK_NOTIFY=true`, pilot workspace `sruja.ai` | A live installation exists. Review the pilot workspace's access before widening. |
