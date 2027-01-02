@@ -23,6 +23,8 @@ FROM oven/bun:1.5.0-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=card-runtime /usr/local/bin/node /usr/local/bin/node
+# Node 26 links against libatomic on both amd64 and arm64. Use the same pinned Debian build.
+COPY --from=card-runtime /usr/lib/*-linux-gnu/libatomic.so.1.* /usr/lib/libatomic.so.1
 COPY --from=build --chown=bun:bun /app/server /app/server
 COPY --from=build --chown=bun:bun /app/src /app/src
 USER bun
