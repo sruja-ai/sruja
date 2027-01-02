@@ -20,6 +20,16 @@ describe('a diagram blocks are moved to', () => {
   })
 })
 
+describe('the inbox sheet', () => {
+  it('opens and closes', () => {
+    expect(now().inbox).toBe(false)
+    now().setInbox(true)
+    expect(now().inbox).toBe(true)
+    now().setInbox(false)
+    expect(now().inbox).toBe(false)
+  })
+})
+
 describe('the panel state', () => {
   it.each([
     ['following a finding', () => now().select({ edges: ['e1'] }, { keepTab: true })],

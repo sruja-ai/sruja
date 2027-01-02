@@ -440,6 +440,21 @@
   cursor: not-allowed;
 }
 
+/* A count on the inbox bell. The label says the number for ears, so the badge stays quiet to them. */
+.icon-button__count {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  min-width: var(--space-14);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-none);
+}
+
 /* The account button: the words "Sign in", or the first letter of the address of whoever is signed in. */
 .account.is-signed-out > .icon-button {
   width: auto;

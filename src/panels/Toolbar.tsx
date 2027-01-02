@@ -19,7 +19,6 @@ import { resumeDiagram, visitOverview } from '../state/overviewNavigation.ts'
 import { useUi } from '../state/ui.ts'
 import { editingLocked, useEditingLocked, useViewOnlyChrome } from '../state/editingLock.ts'
 import { SystemSwitcher } from './SystemSwitcher.tsx'
-import { useWhereItLives } from './whereItLives.ts'
 import { WhereItLivesLine } from './WhereItLivesLine.tsx'
 import { usePopover } from './popover.ts'
 import { useUnseenWatched } from './useUnseenWatched.ts'
@@ -27,6 +26,8 @@ import { useWaitingDiscussions } from './useWaitingDiscussions.ts'
 import { AccountMenu } from './AccountMenu.tsx'
 import { IconButton } from './IconButton.tsx'
 import { MoreMenu } from './MoreMenu.tsx'
+import { InboxButton } from './InboxButton.tsx'
+import { PhoneStorage } from './PhoneStorage.tsx'
 import { brandButtonLabel, hasNews, nameButtonLabel, type LibraryNews } from './nameButtonLabel.ts'
 
 /**
@@ -151,6 +152,7 @@ export function Toolbar() {
           </IconButton>
         )}
         <MoreMenu />
+        <InboxButton news={news} />
         {/* Below 1100 the button would cut the diagram's name or wrap the bar, so More has a row for the account. */}
         {hasAccountButton && <AccountMenu />}
       </div>
@@ -304,16 +306,6 @@ function Crumbs({ focusAfterRemoval }: { focusAfterRemoval: RefObject<HTMLButton
         </span>
       )}
     </nav>
-  )
-}
-
-/** In view mode there is no editing row. The Library button carries a short cue and the sheet gives the full status. */
-function PhoneStorage() {
-  const { said } = useWhereItLives()
-  return (
-    <span id="phone-storage" className="topbar__storage">
-      {said.compact ?? said.words}
-    </span>
   )
 }
 
