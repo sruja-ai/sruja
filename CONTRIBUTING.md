@@ -80,6 +80,8 @@ npx vitest run src/packs/core/rules/noTimeout.test.ts
 npm run lint -- src/packs/core/rules/noTimeout.test.ts
 ```
 
+When two or more local Orca agents are working, each Vitest run in the app or share service uses at most two workers. On smaller machines, each run gets one worker if there are fewer than two CPUs per agent. Vitest checks once at startup. Solo runs, CI and shells outside Orca keep their usual defaults. To override the limit for one run, use `npm test -- --maxWorkers=1` or set `VITEST_MAX_WORKERS`.
+
 The regular suite generates diagrams of 1 to 32 blocks and checks that renaming, moving, saving and deleting blocks preserve the right IDs, connections and Unicode names. Each case prints its seed in the test name. To replay a failure, substitute the reported seed for 17 below.
 
 ```sh

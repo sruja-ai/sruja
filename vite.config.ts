@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 import { build, type Plugin } from 'vite'
 import { TEST_RUNNER_EXCLUDES } from './scripts/testRunnerExcludes.ts'
+import { testWorkerLimit } from './scripts/testWorkers.ts'
 
 // Only modules reachable by static imports from an entry belong in startup JS.
 // Two lazy sheets sharing a helper should not pull it into the first load.
@@ -162,6 +163,7 @@ export default defineConfig({
     // threads reuses worker threads across files (~35% less CPU time than spawning 199 child processes)
     // without vmThreads' cross-realm instanceof caveats.
     pool: 'threads',
+    maxWorkers: testWorkerLimit(),
     css: {
       // Two tests read the style sheets as text, to hold the wording and the colours to what they
       // should be. Left to itself, the test runner hands an imported style sheet back empty.
