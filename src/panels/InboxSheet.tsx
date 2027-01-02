@@ -6,6 +6,7 @@ import { useUi } from '../state/ui.ts'
 import { CommentTime } from './CommentTime.tsx'
 import { Dialog } from './Dialog.tsx'
 import { refreshNotices } from './followNotices.ts'
+import { NoticeRow } from './NoticeRow.tsx'
 import { SignInButtons } from './SignInButtons.tsx'
 import { useInboxReviews } from './useLinkReview.ts'
 import { openInboxReview } from './versionReviewOpen.ts'
@@ -88,19 +89,14 @@ function InboxRow({ entry, now, opening, onOpen, setOpening }: { entry: InboxEnt
   }
   const one = entry.notice
   return (
-    <button
-      type="button"
-      className="inbox__row"
-      onClick={() => {
+    <NoticeRow
+      notice={one}
+      now={now}
+      marks={{ unread: entry.unread, actionable: entry.actionable }}
+      onOpen={(one) => {
         useUi.getState().setInbox(false)
         useUi.getState().setDiscussion(true, { share: one.link, title: one.title, thread: one.thread })
       }}
-    >
-      {entry.unread && <span className="inbox__unread" role="img" aria-label="Unread" />}
-      <span className="inbox__kind">{one.kind === 'reply' ? 'Reply' : 'Question'}</span>
-      <span className="inbox__what"><strong>{one.title}</strong> · {one.words}</span>
-      <span className="inbox__place">{one.by} {one.kind === 'reply' ? 'replied' : 'asked a question'} · <CommentTime at={one.at} relative now={now} /></span>
-      {entry.actionable && <span className="inbox__tag">Waiting for your answer</span>}
-    </button>
+    />
   )
 }

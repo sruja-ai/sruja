@@ -82,7 +82,7 @@ it('merges both queues newest first, marking unseen news apart from questions st
 it('keeps one row per thread when the same thread arrives twice', () => {
   useNotices.getState().show([noticeRow('t1', OLD), noticeRow('t1', LATE, { messages: 2, kind: 'reply' })])
   hear('ready', [])
-  expect((panel.draw().match(/inbox__row/g) ?? []).length).toBe(1)
+  expect((panel.draw().match(/waiting-discussions__row/g) ?? []).length).toBe(1)
 })
 
 it('opens the thread of a notice and closes the inbox', () => {

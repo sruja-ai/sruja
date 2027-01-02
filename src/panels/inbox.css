@@ -33,16 +33,6 @@
   color: var(--ink-500);
 }
 
-.inbox__unread {
-  position: absolute;
-  top: var(--space-12);
-  right: var(--space-12);
-  width: var(--space-8);
-  height: var(--space-8);
-  border-radius: var(--radius-pill);
-  background: var(--accent);
-}
-
 .inbox__place {
   font-size: var(--text-s);
   color: var(--ink-500);
@@ -51,15 +41,6 @@
 .inbox__note {
   font-size: var(--text-s);
   color: var(--ink-700);
-}
-
-.inbox__tag {
-  justify-self: start;
-  padding: var(--space-2) var(--space-8);
-  border-radius: var(--radius-pill);
-  background: var(--accent-soft);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
 }
 
 .inbox__state {

@@ -20,7 +20,7 @@ export function commentDate(at: string): string | null {
 
 /**
  * Returns how long ago a comment was written, as words: "just now", "5m ago", "3h ago", "2d ago", or the short date and
- * time once a week has gone by. Null when `at` is not an ISO timestamp. `now` is passed, so one list says every age by
+ * time once a week has gone by. Null when `at` is not an ISO timestamp. `now` is handed in, so one list says every age by
  * the same clock.
  */
 export function relativeCommentDate(at: string, now: number): string | null {
