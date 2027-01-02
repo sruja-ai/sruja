@@ -44,7 +44,7 @@ export function reviewScene(model: Model) {
     }
     if (!side) return undefined
     // The quadratic's midpoint sits lift/2 off the chord: the block half-width (0.22), a
-    // margin, and the depth of any same-side block the bend must also pass.
+    // margin, and the depth of any same-side block the bend must also clear.
     const lift = 2 * (0.32 + depth)
     return { x: (a.x + b.x) / 2 + nx * side * lift, y: (a.y + b.y) / 2 + ny * side * lift }
   })
