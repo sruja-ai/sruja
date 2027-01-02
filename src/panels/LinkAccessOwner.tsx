@@ -107,11 +107,11 @@ export function LinkAccessOwner({ owned, busy, change }: {
       {owned.changes.length > 0 && (
         <details className="link-settings__more">
           <summary>Recent access changes</summary>
-          <p className="share__note">You can’t take back earlier downloads, copies or messages.</p>
+          <p className="share__note">You can’t take back earlier downloads, copies or messages. Up to 150 access changes are kept. Times are in UTC.</p>
           <ul className="link-access__list link-access__history">
-            {owned.changes.map(({ at, by, kind, who }, index) => (
+            {owned.changes.map(({ at, by, kind, who, fromRole, role }, index) => (
               <li key={`${at}-${index}`}>
-                {CHANGE_WORDS[kind]}{who ? ` · ${who}` : ''} · {by} · <time dateTime={at}>{new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</time>
+                {role ? `${fromRole ? fromRole + ' → ' : 'Granted '}${role}` : CHANGE_WORDS[kind]}{who ? ` · ${who}` : ''} · {by} · <time dateTime={at}>{new Date(at).toISOString()}</time>
               </li>
             ))}
           </ul>

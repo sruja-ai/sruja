@@ -1,5 +1,5 @@
 import type { FeedbackEvent, FeedbackRequest } from '../../src/io/linkFeedback.ts'
-import type { Person } from './accessRules.ts'
+import { mayComment, type Person } from './accessRules.ts'
 import { liveThread, mayResolve, taskSummary, threadData, visibleThread, type StoredThread } from './feedbackDocs.ts'
 import { isThreadId, REPLY_LIMIT, targetWords, THREAD_LIMIT } from './feedbackRules.ts'
 import type { FeedbackResult, ShareRecord } from './records.ts'
@@ -143,13 +143,16 @@ export function feedbackRecords(db: ShareDb, id: string) {
     const ids = threadIds(data)
     const linkMadeAt = link.createdAt.toISOString()
     if (asked === 'tasks') return { tasks: await openTasks(tx, link, ids, now) }
+    const writable = Boolean(person.email) && mayComment(link, person.uid)
+    if (asked && !writable) return { error: 'feedback-role' }
     if (!asked) {
-      if (!ids.length) return { linkMadeAt, threads: [] }
+      const permissions = writable ? {} : { canComment: false }
+      if (!ids.length) return { linkMadeAt, ...permissions, threads: [] }
       // Project only history metadata. The link read in this transaction guards against a concurrent publish.
       const history = await versions().select('n', 'linkMadeAt', 'publishedAt').where('n', '<=', link.version ?? 1).get()
       const kept = new Set(history.docs.map((doc) => doc.data()).filter((row) => belongsTo(link, row.linkMadeAt, row.publishedAt)).map((row) => Number(row.n)))
       const rows = await readAll(tx, data)
-      return { linkMadeAt, threads: rows.flatMap((row) => liveThread(link, row.data, now)
+      return { linkMadeAt, ...permissions, threads: rows.flatMap((row) => liveThread(link, row.data, now)
         ? [visibleThread(JSON.parse(String(row.data.thread)), row.id, link, person, now, kept)] : []) }
     }
 

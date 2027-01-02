@@ -1,3 +1,4 @@
+import { reviewAudit } from './reviewAudit.ts'
 import { useState } from 'react'
 import { sendReviewChange, tellSendSettled } from './discussionSends.ts'
 import type { LinkReview, ReviewDecision, ReviewView } from '../io/linkReview.ts'
@@ -21,12 +22,10 @@ type Props = {
 
 /** The review of one version: who asked, what each reviewer decided, what changed, and the form for a person who can decide. */
 export function VersionReviewCard({ share, state, review, openingVersion, onOpen }: Props) {
-  const { version, inHistory, reviewers, decisions, replaced, canDecide, canReplace } = review
+  const { version, inHistory, reviewers, replaced, canDecide, canReplace } = review
   const isToDecide = canDecide && review.mine === null
   // Told only to people who may ask for a review. For everyone else `canOpen` is left out.
   const shutOut = reviewers.filter((one) => one.canOpen === false && one.decision?.outcome !== 'approve')
-  // A decision that stands is beside its reviewer. The ones it took the place of are listed apart.
-  const earlier = decisions.length - reviewers.filter((one) => one.decision !== null).length
   const since = approvedBefore(version, state.reviews)
   return (
     <li className="discussion__thread">
@@ -85,15 +84,30 @@ export function VersionReviewCard({ share, state, review, openingVersion, onOpen
       {inHistory && since !== null && !since.inHistory && <p className="share__note">Version {since.version} was approved before this one. It is no longer kept, so the changes since cannot be shown.</p>}
       {since === null && isToDecide && <p className="share__note">No version was approved before this one, so there is nothing to compare it with. Open it to see all of it.</p>}
       {canDecide && <VersionReviewDecision share={share} linkMadeAt={state.linkMadeAt} version={version} hasDecided={review.mine !== null} />}
-      {earlier > 0 && (
-        <details className="version-review__earlier">
-          <summary>All {decisions.length} decisions, oldest first</summary>
-          <ol className="discussion__messages">
-            {decisions.map((one, at) => <li key={at}><Decision decision={one} /></li>)}
-          </ol>
-        </details>
-      )}
+      <ReviewAudit review={review} />
     </li>
+  )
+}
+
+function ReviewAudit({ review }: { review: ReviewView }) {
+  const { events } = reviewAudit(review)
+  return (
+    <details className="version-review__earlier">
+      <summary>Review audit trail · Version {review.version}</summary>
+      <p className="share__note">{review.decisions.length > 1 ? `All ${review.decisions.length} decisions, oldest first.` : review.decisions.length ? 'One decision recorded.' : 'No decisions yet.'} Only each reviewer’s latest decision counts. History is kept for the life of this link.</p>
+      <ol className="discussion__messages">
+        {events.map((event, index) => (
+          <li key={index}>
+            <time className="share__note" dateTime={event.at}>{new Date(event.at).toISOString()}</time>
+            <div><strong>{event.by}</strong> · {event.action}
+              {event.reviewers && ` from ${event.reviewers.join(', ')}`}
+              {event.from && ` · ${event.from} → ${event.to}`}
+            </div>
+            {event.note && <p className="comments__words">{event.note}</p>}
+          </li>
+        ))}
+      </ol>
+    </details>
   )
 }
 

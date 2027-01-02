@@ -1,3 +1,5 @@
+import { downloadBlob } from '../io/importExport.ts'
+import { reviewReport } from './reviewAudit.ts'
 import { RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
@@ -64,6 +66,15 @@ function LinkReviews({ share }: { share: string }) {
       <p className="visually-hidden" role="status">{openingVersion === null ? '' : `Opening version ${openingVersion}…`}</p>
       {heard?.canRequest && !isAsked && <VersionReviewRequest key={`${owner} ${heard.linkMadeAt}`} share={share} linkMadeAt={heard.linkMadeAt} latestVersion={heard.version} />}
       {heard && heard.reviews.length === 0 && !heard.canRequest && <p className="dialog__text">Nobody has asked for a review of a version yet. The owner and the publishers of this link can.</p>}
+      {heard && heard.reviews.length > 0 && status === 'ready' && (
+        <div>
+          <button type="button" className="button" onClick={() => {
+            const report = reviewReport(share, heard)
+            downloadBlob(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }), 'review-history.json')
+          }}>Download review history</button>
+          <p className="share__note">The JSON file includes reviewer emails, decisions and notes for all reviewed versions.</p>
+        </div>
+      )}
       {heard && heard.reviews.length > 0 && (
         <ul key={owner} className="discussion__threads">
           {heard.reviews.map((review) => (

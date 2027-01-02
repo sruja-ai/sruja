@@ -115,6 +115,8 @@
 
 .link-settings__footer {
   flex: none;
+  max-height: 55%;
+  overflow: auto;
   padding-top: var(--space-12);
   border-top: 1px solid var(--line);
   overflow-wrap: anywhere;
@@ -136,19 +138,13 @@
   margin-left: auto;
 }
 
-@media (max-height: 480px) {
-  .dialog__body:has(> .link-settings) {
-    overflow: auto;
-  }
-
-  .dialog__body > .link-settings {
-    flex: none;
-    overflow: visible;
-  }
-}
-
-@media (max-width: 480px) {
+@media (width < 600px) {
   .link-settings .link-access__person {
     flex-basis: 100%;
   }
+}
+
+.link-settings .link-settings__role {
+  width: auto;
+  max-width: 100%;
 }

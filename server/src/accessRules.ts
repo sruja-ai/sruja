@@ -45,7 +45,8 @@ export function readAccess(stored: unknown): AccessState | null {
   }
   if (audience === undefined && readers === undefined) return { ...previous, audience: 'workspace', readers: [] }
   if (audience !== 'workspace' && audience !== 'named') return null
-  if (!Array.isArray(readers) || readers.length > READER_LIMIT || !readers.every(isNamed)) return null
+  if (!Array.isArray(readers) || readers.length > READER_LIMIT || !readers.every(one => isNamed(one) &&
+    (!('role' in one) || one.role === 'viewer' || one.role === 'commenter'))) return null
   return { ...previous, audience, readers }
 }
 
@@ -107,6 +108,15 @@ export function mayRead(link: LinkWithAccess, uid: string): boolean {
   return access?.audience === 'named' && (uid === link.ownerUid || access.publishers.some((one) => one.uid === uid) || access.readers.some((one) => one.uid === uid))
 }
 
+// Legacy readers and the general Workspace audience could already discuss. Explicit
+// grants follow the bound account, even if an address is subsequently reassigned.
+export function mayComment(link: LinkWithAccess, uid: string): boolean {
+  if (!mayRead(link, uid)) return false
+  if (link.ownerUid === uid || link.access?.publishers.some(person => person.uid === uid)) return true
+  const grants = link.access?.readers.filter(person => person.uid === uid) ?? []
+  return grants.length ? grants.every(person => person.role !== 'viewer') : workspaceWide(link)
+}
+
 export const needsBinding = (link: LinkWithAccess, person: Person): boolean => link.access?.readers.some((one) => isOpenFor(one, person)) ?? false
 
 /** Changes that only the owner can make, so `by` was the owner's address at the time. */
@@ -162,7 +172,7 @@ export function accessFor(link: LinkWithAccess, person: Person, now: number): Li
           owned: {
             ...(link.personalTeam ? { personalTeam: true } : {}),
           audience: access.audience,
-            readers: access.readers.map((one) => ({ email: one.email, bound: one.uid !== undefined, ...(one.external ? { external: true as const } : {}) })),
+            readers: access.readers.map((one) => ({ email: one.email, bound: one.uid !== undefined, ...(one.role ? { role: one.role } : {}), ...(one.external ? { external: true as const } : {}) })),
             publishers: access.publishers.map((one) => ({ email: one.email, accepted: one.uid !== undefined })),
             ...(access.offer ? { offeredTo: access.offer.email } : {}),
             changes: access.changes.toReversed(),
@@ -179,8 +189,8 @@ export function changeAccess(link: LinkWithAccess, person: Person, asked: Access
   const self = emailOf(person.email)
   const at = new Date(now).toISOString()
   const refused = (reason: Extract<AccessOutcome, { ok: false }>['reason']): AccessOutcome => ({ ok: false, reason })
-  const changed = (kind: AccessChangeKind, next: Partial<AccessState>, who?: string, ownerUid = link.ownerUid): AccessOutcome => {
-    const change: AccessChange = { at, by: self, kind, ...(who === undefined ? {} : { who }) }
+  const changed = (kind: AccessChangeKind, next: Partial<AccessState>, who?: string, ownerUid = link.ownerUid, roles: Pick<AccessChange, 'role' | 'fromRole'> = {}): AccessOutcome => {
+    const change: AccessChange = { at, by: self, kind, ...roles, ...(who === undefined ? {} : { who }) }
     const { offer, ...rest } = { ...access, ...next }
     return { ok: true, ownerUid, access: { ...rest, ...(offer ? { offer } : {}), changes: changesWith(access.changes, change), revision: crypto.randomUUID() } }
   }
@@ -196,7 +206,25 @@ export function changeAccess(link: LinkWithAccess, person: Person, asked: Access
     if (asked.audience === access.audience) return { ok: true, ownerUid: link.ownerUid, access }
     return changed(asked.audience === 'named' ? 'restricted' : 'opened', { audience: asked.audience })
   }
-  if (asked.action === 'add-readers') {
+  if (asked.action === 'grant-role' || asked.action === 'set-role') {
+    if (part !== 'owner') return refused('not-allowed')
+    const email = emailOf(asked.email)
+    if (!validReader(email, self, link)) return refused('bad-request')
+    const matches = access.readers.filter(one => one.email === email)
+    if (asked.action === 'grant-role') {
+      if (matches.length) return refused('changed')
+      if (access.readers.length >= READER_LIMIT) return refused('readers-full')
+      const reader = { email, by: self, since: at, role: asked.role }
+      return changed('named-reader', { readers: [...access.readers, reader] }, email, link.ownerUid, { role: asked.role })
+    }
+    const reader = matches[0]
+    if (!reader || matches.length !== 1 || reader.external) return refused('changed')
+    const fromRole = reader.role ?? 'commenter'
+    if (fromRole === asked.role) return { ok: true, ownerUid: link.ownerUid, access }
+    const readers = access.readers.map(one => one === reader ? { ...one, role: asked.role } : one)
+    return changed('named-reader', { readers }, email, link.ownerUid, { fromRole, role: asked.role })
+  }
+  if (asked.action === 'add-readers' || asked.action === 'add-viewers') {
     if (part !== 'owner') return refused('not-allowed')
     if (!asked.emails.length || asked.emails.length > READER_LIMIT) return refused('bad-request')
     const emails = [...new Set(asked.emails.map(emailOf))]
@@ -205,8 +233,9 @@ export function changeAccess(link: LinkWithAccess, person: Person, asked: Access
     const added = emails.filter(email => !known.has(email))
     if (access.readers.length + added.length > READER_LIMIT) return refused('readers-full')
     if (!added.length) return { ok: true, ownerUid: link.ownerUid, access }
-    const readers = [...access.readers, ...added.map(email => ({ email, by: self, since: at }))]
-    const changes = added.reduce((log, who) => changesWith(log, { at, by: self, kind: 'named-reader', who }), access.changes)
+    const grant = asked.action === 'add-viewers' ? { role: 'viewer' as const } : {}
+    const readers = [...access.readers, ...added.map(email => ({ email, by: self, since: at, ...grant }))]
+    const changes = added.reduce((log, who) => changesWith(log, { at, by: self, kind: 'named-reader', who, ...grant }), access.changes)
     return { ok: true, ownerUid: link.ownerUid, access: { ...access, readers, changes, revision: crypto.randomUUID() } }
   }
   if (asked.action === 'add-reader' || asked.action === 'remove-reader') {
@@ -277,7 +306,7 @@ export function changeShownAccess(link: LinkWithAccess, person: Person, { change
   if (!mayRead(link, person.uid)) return { ok: false, reason: 'not-allowed' }
   if (change.action !== 'settle' && revision !== revisionOf(access)) return { ok: false, reason: 'changed' }
   if ((change.action !== 'invite' && change.action !== 'offer') || !needsReader(access, change.email)) return changeAccess(link, person, change, now)
-  const named = changeAccess(link, person, { action: 'add-reader', email: change.email }, now)
+  const named = changeAccess(link, person, { action: 'grant-role', role: 'viewer', email: change.email }, now)
   return named.ok ? changeAccess({ ...link, access: named.access }, person, change, now) : named
 }
 
@@ -313,9 +342,9 @@ export function grantReviewReaders(link: ShareRecord, person: Person, emails: st
   const by = emailOf(person.email)
   const at = now.toISOString()
   const readers = added.map(email => ({
-    email, by, since: at,
+    email, by, since: at, role: 'viewer' as const,
     ...(!link.personalTeam && email.split('@')[1] !== link.teamDomain ? { external: true as const } : {}),
   }))
-  const changes = added.reduce((log, who) => changesWith(log, { at, by, kind: 'named-reader', who }), access.changes)
+  const changes = added.reduce((log, who) => changesWith(log, { at, by, kind: 'named-reader', role: 'viewer', who }), access.changes)
   return { ...access, readers: [...access.readers, ...readers], changes, revision: crypto.randomUUID() }
 }

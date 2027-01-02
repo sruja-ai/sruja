@@ -16,7 +16,7 @@ function isPublisher(value: unknown): value is { email: string; accepted: boolea
 }
 
 function isReader(value: unknown): value is { email: string; bound: boolean } {
-  return isRecord(value) && isText(value.email) && typeof value.bound === 'boolean'
+  return isRecord(value) && isText(value.email) && typeof value.bound === 'boolean' && (value.role === undefined || value.role === 'viewer' || value.role === 'commenter')
 }
 
 function readAccess(value: unknown): LinkAccess | null {
