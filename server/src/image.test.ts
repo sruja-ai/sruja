@@ -9,16 +9,16 @@ const read = (path: string) => readFileSync(resolve(ROOT, path), 'utf8')
  * Returns the files outside `server/` that are loaded when the service starts, relative to the repository root. An
  * `import type` is left out, because Node removes it. `import { type A }` counts: Node still loads that file.
  */
-function sharedFilesLoaded(): string[] {
+function sharedFilesLoaded(entry = 'main.ts'): string[] {
   const seen = new Set<string>()
   const visit = (file: string) => {
-    if (seen.has(file)) return
+    if (seen.has(file) || (entry === 'main.ts' && file === resolve(ROOT, 'server/src/slackDrawing.ts'))) return
     seen.add(file)
     const text = readFileSync(file, 'utf8')
     const imports = text.matchAll(/^(?:import|export)\s+(?!type\b)(?:[^'";]*?\sfrom\s+)?'(\.[^']+)'|\bimport\('(\.[^']+)'\)/gm)
     for (const [, from, lazy] of imports) visit(resolve(dirname(file), (from ?? lazy)!))
   }
-  visit(resolve(ROOT, 'server/src/main.ts'))
+  visit(resolve(ROOT, 'server/src', entry))
   return [...seen].map((file) => relative(ROOT, file)).filter((file) => !file.startsWith('server/')).sort()
 }
 
@@ -26,10 +26,16 @@ function sharedFilesLoaded(): string[] {
 it('copies every shared file the service loads into the image, and deploys when one changes', () => {
   const loaded = sharedFilesLoaded()
   expect(loaded).toContain('src/io/shareProtocol.ts')
-  const copied = [...read('server/Dockerfile').matchAll(/^COPY (src\/.+) \.\/src\/io\/$/gm)].flatMap(([, files]) => files!.split(' '))
+  const copied = [...read('server/Dockerfile').matchAll(/^COPY (src\/.+) \.\/shared\/io\/$/gm)].flatMap(([, files]) => files!.split(' '))
   expect(copied.sort()).toEqual(loaded)
-  const watched = [...read('.github/workflows/deploy-share.yml').matchAll(/^ {6}- '(src\/.+)'$/gm)].map(([, file]) => file)
-  expect(watched.sort()).toEqual(loaded)
+  const watched = [...read('.github/workflows/deploy-share.yml').matchAll(/^ {6}- '([^']+)'$/gm)].map(([, file]) => file!)
+  const drawing = sharedFilesLoaded('slackDrawing.ts')
+  expect(drawing).toContain('src/io/exportSvgPicture.ts')
+  expect(read('server/Dockerfile')).toContain('rolldown server/src/slackDrawing.ts')
+  for (const file of [...loaded, ...drawing, 'src/styles/tokens.css', 'package-lock.json']) {
+    const last = watched.findLast(pattern => matchesGlob(file, pattern.replace(/^!/, '')))
+    expect(last && !last.startsWith('!'), file).toBe(true)
+  }
 })
 
 // The moving `26-slim` tag would let upstream changes into the image unreviewed, so every stage pins one digest.

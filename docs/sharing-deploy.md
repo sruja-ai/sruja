@@ -317,7 +317,8 @@ credentials, changing settings or deploying. Use a development workspace control
 
 Keep `SLACK_PREVIEWS` unset by default. This server flag applies to all invited pilot workspaces.
 The editor only offers the unchecked box when the service reports a capable installation.
-Each send needs a fresh selection. Google Chat never receives the PNG.
+Each send needs a fresh selection. Slack can retain the visible block and group names, icons,
+connections and labels. Google Chat never receives the PNG.
 
 1. Obtain separate approval from the maintainer and workspace admin for file uploads, retention and reinstallation.
    Review the output of `node scripts/slack-manifest.mjs --events --actions --previews` with the existing

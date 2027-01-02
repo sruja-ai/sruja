@@ -945,8 +945,11 @@ sent without that press. Sruja sends no email and never posts the card to a chan
 The card links to the exact version with `#s=<id>&v=<version>&m=<linkMadeAt>`. By default it excludes diagram data, notes and addresses.
 With the [preview pilot](../docs/sharing-deploy.md#private-slack-diagram-previews) enabled, a sender may add
 `"preview": true` to one notify request. The service renders a PNG from the retained version in the claim.
-Only the first diagram’s block names, positions and connections are drawn. Names may be shortened.
-Canvas notes, properties, evidence, nested diagrams and connection labels stay out of the image.
+The preview uses the native light SVG exporter and bundled font for the entry diagram. It shows
+block and group names, icons, outlines, positions, routes and connection labels, including labels derived
+from interactions and protocols. The exporter may shorten text. Canvas notes, property summaries,
+evidence, comments and nested diagrams stay out of the image. Install root dependencies as well as
+server dependencies before running preview tests. The service image bundles the exporter at build time.
 The service rechecks the claim and retained content before transferring bytes, completing the file and posting.
 It creates no public URL. Slack can retain uploaded content independently of link access and message delivery.
 [Optional actions](../docs/sharing-deploy.md#the-slack-app-for-private-review-notifications-optional) require an assigned reviewer to enable that version in Sruja with a fresh Google session. The signed-in reviewer posts `{"action":"slack-actions","version":1,"linkMadeAt":"…","enable":true}` to the review route. Send false to disable. This is separate from the chat channels above, which are told of every publish.

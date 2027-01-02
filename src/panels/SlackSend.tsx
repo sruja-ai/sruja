@@ -13,7 +13,7 @@ export function SlackSend({ reviewer, channels, previews, busy, send }: Props) {
   return <>
     {previews && <label className="share__note">
       <input name="slackPreview" type="checkbox" checked={include} disabled={!!busy} onChange={event => setInclude(event.target.checked)} />
-      Include a diagram preview in Slack for {reviewer}. Slack may retain block names and connections after access is removed, even if the message never arrives.
+      Include a diagram preview in Slack for {reviewer}. Slack may retain block names, connections and their labels after access is removed, even if the message never arrives.
     </label>}
     <button type="button" className="button" aria-label={`Notify ${reviewer} in ${channels}`} aria-disabled={!!busy} onClick={() => {
       if (busy) return

@@ -339,6 +339,8 @@ jobs:
       - name: Test the share service with Firestore
         working-directory: server
         run: |
+          # Native Slack previews import the editor's icon and routing libraries.
+          npm ci --prefix .. --omit=dev --ignore-scripts --prefer-offline --no-audit --no-fund
           npm ci --prefer-offline --no-audit --no-fund
           npx --yes firebase-tools@15.40.0 emulators:exec --only firestore 'npm test'
 
