@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { PublicNode } from '../../../src/io/publicDiagramFormat.ts'
-import { blockColour, GROUP_COLOURS } from './colours.ts'
+import { blockColour, CARD_COLOURS, GROUP_COLOURS } from './colours.ts'
 import { copyOf, edge, lightTokens, node } from './fixtures.ts'
 import { markSvg } from './mark.ts'
 import { cardPacks } from './packs.ts'
@@ -54,12 +54,42 @@ it('wraps a name over lines that fit the box, and cuts the last with an ellipsis
   expect(svg).toContain('<clipPath id="clip-n1"><rect ')
 })
 
-it('never writes an empty text, and leaves out a name it cannot draw', () => {
-  const svg = publicDiagramSvg(copyOf({ title: 'सेवा', nodes: [node('n1', 'service', '订单 🎉', 0, 0, 200, 80)] }), { author: 'خدمة', frame: true })
-  expect(svg).not.toMatch(/<text[^>]*>\s*<\/text>/)
-  expect(svg).not.toContain('订单')
-  expect(svg).toContain('class="block"')
-  expect(svg).toContain('sruja.ai')
+it('never writes an empty text, and leaves out a name it cannot draw on the PNG card while keeping Unicode inline', () => {
+  const card = publicDiagramSvg(copyOf({ title: 'सेवा', nodes: [node('n1', 'service', '订单 🎉', 0, 0, 200, 80)] }), { author: 'خدمة', frame: true })
+  expect(card).not.toMatch(/<text[^>]*>\s*<\/text>/)
+  expect(card).not.toContain('订单')
+  expect(card).toContain('class="block"')
+  expect(card).toContain('sruja.ai')
+
+  const inline = publicDiagramSvg(copyOf({
+    title: 'सेवा',
+    nodes: [node('n1', 'service', '订单', 0, 0, 200, 80), node('n2', 'service', 'सेवा', 260, 0, 200, 80)],
+    edges: [edge('e1', 'n1', 'n2', { label: 'Pay order' })],
+  }), { author: 'خدمة', frame: false })
+  expect(inline).toContain('订单')
+  expect(inline).toContain('सेवा')
+  expect(inline).toContain('Pay order')
+})
+
+it('uses dark ink for group labels for readable contrast while keeping group outline colours', () => {
+  const group: PublicNode = { ...node('n1', 'group', 'Zone A', 0, 0, 300, 160), props: { kind: 'zone' } }
+  const svg = publicDiagramSvg(copyOf({ nodes: [group] }), { author: '', frame: false })
+  expect(svg).toContain(`stroke="${GROUP_COLOURS.zone}"`)
+  expect(svg).toContain(`<text class="group-name"`)
+  expect(svg).toContain(`fill="${CARD_COLOURS.ink}"`)
+  expect(svg).not.toMatch(/class="group-name"[^>]*fill="#2f9e6e"/)
+})
+
+it('expands inline viewBox to include meaningful nearby waypoints while ignoring extreme outliers', () => {
+  const nodes = [node('n1', 'service', 'A', 0, 0, 100, 60), node('n2', 'service', 'B', 300, 0, 100, 60)]
+  const nearby = publicDiagramSvg(copyOf({ nodes, edges: [edge('e1', 'n1', 'n2', { routing: { waypoints: [{ x: 200, y: 260 }] } })] }), { author: '', frame: false })
+  const nearbyView = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(nearby)!.slice(1).map(Number) as [number, number, number, number]
+  expect(nearbyView[1] + nearbyView[3]).toBeGreaterThan(260)
+
+  const extreme = publicDiagramSvg(copyOf({ nodes, edges: [edge('e1', 'n1', 'n2', { routing: { waypoints: [{ x: 100000, y: -100000 }] } })] }), { author: '', frame: false })
+  const extremeView = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(extreme)!.slice(1).map(Number) as [number, number, number, number]
+  expect(extremeView[2]).toBeLessThan(2000)
+  expect(extremeView[3]).toBeLessThan(2000)
 })
 
 it('writes markup as text', () => {

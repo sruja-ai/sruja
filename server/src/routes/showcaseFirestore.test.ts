@@ -120,6 +120,7 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)(
       expect(pageRes.status).toBe(200)
       expect(pageRes.headers.get('Cache-Control')).toBe('no-store')
       expect(pageRes.headers.get('X-Robots-Tag')).toBe('noindex')
+      expect(pageRes.headers.get('Referrer-Policy')).toBe('no-referrer')
       expect(pageRes.headers.get('Content-Security-Policy')).toBe(SHOWCASE_CSP)
       expect(await pageRes.text()).toContain('Orders API')
 
@@ -250,13 +251,14 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)(
 
     try {
       const diagram = copyOf({ title: 'Emulator Publish' })
+      const wrap = (creditName = 'Ada Emulator') => ({ diagram, creditConfirmed: true, creditName })
 
       // Confirmed GitHub without proof refused.
-      expect((await call('/showcase/pages', { method: 'POST', who: whoFor(authorUid, 'github.com'), body: diagram })).status).toBe(403)
+      expect((await call('/showcase/pages', { method: 'POST', who: whoFor(authorUid, 'github.com'), body: wrap() })).status).toBe(403)
 
       // Publish twice (at daily limit 2).
-      const p1 = await call('/showcase/pages', { method: 'POST', who: whoFor(authorUid), body: diagram })
-      const p2 = await call('/showcase/pages', { method: 'POST', who: whoFor(authorUid), body: diagram })
+      const p1 = await call('/showcase/pages', { method: 'POST', who: whoFor(authorUid), body: wrap() })
+      const p2 = await call('/showcase/pages', { method: 'POST', who: whoFor(authorUid), body: wrap('Emulator Alias') })
       expect(p1.status).toBe(201)
       expect(p2.status).toBe(201)
       const id1 = ((await p1.json()) as { id: string }).id
@@ -264,17 +266,19 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)(
       createdIds.push(id1, id2)
 
       // Third publish hits daily limit.
-      expect((await call('/showcase/pages', { method: 'POST', who: whoFor(authorUid), body: diagram })).status).toBe(429)
+      expect((await call('/showcase/pages', { method: 'POST', who: whoFor(authorUid), body: wrap() })).status).toBe(429)
 
-      // Copy, opened, and author list work (opens summed from sharded counter subdocs).
+      // Copy, opened, and author list work (opens summed from sharded counter subdocs via AggregateField.sum).
       expect((await call(`/showcase/pages/${id1}/copy`)).status).toBe(200)
       expect((await call(`/showcase/pages/${id1}/opened`, { method: 'POST' })).status).toBe(200)
 
       const listRes = await call('/me/showcase', { who: whoFor(authorUid) })
       expect(listRes.status).toBe(200)
-      const listedPages = ((await listRes.json()) as { pages: { id: string; opens: number }[] }).pages
+      const listedPages = ((await listRes.json()) as { pages: { id: string; opens: number; authorName: string }[] }).pages
       expect(listedPages.map((p) => p.id).sort()).toEqual([id1, id2].sort())
       expect(listedPages.find((p) => p.id === id1)?.opens).toBe(1)
+      expect(listedPages.find((p) => p.id === id1)?.authorName).toBe('Ada Emulator')
+      expect(listedPages.find((p) => p.id === id2)?.authorName).toBe('Emulator Alias')
 
       // Anonymous report with Turnstile succeeds and stores no reporter identity.
       const repRes = await call(`/showcase/pages/${id1}/report`, {
@@ -290,7 +294,7 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)(
       const reportData = reportSnap.docs[0]!.data()
       expect(Object.keys(reportData).sort()).toEqual(['createdAt', 'details', 'reason', 'status', 'targetId', 'targetType'])
 
-      // Withdraw deletes payload/current and card/current and returns 404 everywhere.
+      // Withdraw scrubs title and authorName to "", deletes payload/current and card/current, and returns 404 everywhere.
       expect((await call(`/showcase/pages/${id1}`, { method: 'DELETE', who: whoFor(otherUid) })).status).toBe(403)
       expect((await call(`/showcase/pages/${id1}`, { method: 'DELETE', who: whoFor(authorUid) })).status).toBe(200)
       expect((await call(`/${id1}`)).status).toBe(404)
@@ -298,6 +302,8 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)(
       expect((await call(`/showcase/pages/${id1}/copy`)).status).toBe(404)
       expect((await db.collection(`${SHOWCASE_COLLECTIONS.pages}/${id1}/${SHOWCASE_SUBDOCS.payload}`).doc(SHOWCASE_SUBDOCS.current).get()).exists).toBe(false)
       expect((await db.collection(`${SHOWCASE_COLLECTIONS.pages}/${id1}/${SHOWCASE_SUBDOCS.card}`).doc(SHOWCASE_SUBDOCS.current).get()).exists).toBe(false)
+      const withdrawnDoc = (await db.collection(SHOWCASE_COLLECTIONS.pages).doc(id1).get()).data()
+      expect(withdrawnDoc).toMatchObject({ state: 'withdrawn', ownerUid: authorUid, title: '', authorName: '' })
 
       // Neutral refusal on report for withdrawn page.
       const withdrawnReport = await call(`/showcase/pages/${id1}/report`, {
@@ -371,7 +377,7 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)(
     try {
       const diagram = copyOf({ title: 'Flood Target' })
       for (let i = 0; i < 3; i += 1) {
-        const res = await call('/showcase/pages', 'POST', authorUid, diagram)
+        const res = await call('/showcase/pages', 'POST', authorUid, { diagram, creditConfirmed: true, creditName: 'Flood Author' })
         expect(res.status).toBe(201)
         createdIds.push(((await res.json()) as { id: string }).id)
       }

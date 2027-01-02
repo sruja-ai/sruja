@@ -5,7 +5,16 @@ import { aFakeDb } from '../../test/shareDb.ts'
 import { copyOf, node } from '../card/fixtures.ts'
 import type { Who } from '../http.ts'
 import { renderShowcaseErrorPage, renderShowcasePage } from '../showcasePage.ts'
-import { SHOWCASE_COLLECTIONS, SHOWCASE_REPORTS_LIMIT, SHOWCASE_REPORT_DETAILS_MAX, SHOWCASE_SUBDOCS, createShowcaseStore, type ShowcaseStore } from '../showcaseStore.ts'
+import {
+  SHOWCASE_COLLECTIONS,
+  SHOWCASE_REPORTS_LIMIT,
+  SHOWCASE_REPORT_DETAILS_MAX,
+  SHOWCASE_SUBDOCS,
+  SHOWCASE_SVG_VERSION,
+  createShowcaseStore,
+  showcasePayloadDigest,
+  type ShowcaseStore,
+} from '../showcaseStore.ts'
 import { answer, type Env } from '../service.ts'
 import { shareRecords } from '../shareRecords.ts'
 import { SHOWCASE_CSP, createShowcasePageCache, createShowcaseReadBound, parseShowcaseModerators, parseShowcaseReadLimit } from './showcase.ts'
@@ -35,14 +44,16 @@ const user = (uid: string, extra: Partial<Who> = {}): Who => ({
 function expectPublicHeaders(response: Response) {
   expect(response.headers.get('Cache-Control')).toBe('no-store')
   expect(response.headers.get('X-Robots-Tag')).toBe('noindex')
+  expect(response.headers.get('Referrer-Policy')).toBe('no-referrer')
   const csp = response.headers.get('Content-Security-Policy')
   expect(csp).toBe(SHOWCASE_CSP)
   expect(csp).toContain("default-src 'none'")
-  expect(csp).toContain('script-src https://cloud.umami.is')
+  expect(csp).toContain("script-src 'none'")
+  expect(csp).toContain("connect-src 'none'")
   expect(csp).not.toMatch(/script-src[^;]*'self'/)
   expect(csp).not.toMatch(/script-src[^;]*'unsafe-inline'/)
   expect(csp).not.toMatch(/script-src[^;]*'unsafe-eval'/)
-  expect(csp).toContain('connect-src https://gateway.umami.is')
+  expect(csp).not.toContain('umami')
   expect(csp).toContain("base-uri 'none'")
   expect(csp).toContain("form-action 'none'")
   expect(csp).toContain("frame-ancestors 'none'")
@@ -160,16 +171,28 @@ describe('showcase configuration helpers', () => {
 })
 
 describe('SHOWCASE off by default', () => {
-  it('answers every showcase and public route as 404 while disabled, keeping public headers on public paths', async () => {
+  it('answers page-shaped GET/HEAD with neutral HTML and card/API routes with 404 JSON while disabled', async () => {
     const { db, call } = makeWorld({ enabled: false })
     await seedPage(db, PAGE_ID)
 
-    for (const path of [`/${PAGE_ID}`, `/${PAGE_ID}/card.png`]) {
-      const response = await call(path)
-      expect(response.status, path).toBe(404)
-      expectPublicHeaders(response)
-      expect(await response.json()).toEqual({ error: 'unknown' })
-    }
+    const pageRes = await call(`/${PAGE_ID}`)
+    expect(pageRes.status).toBe(404)
+    expect(pageRes.headers.get('Content-Type')).toBe('text/html; charset=utf-8')
+    expectPublicHeaders(pageRes)
+    const pageHtml = await pageRes.text()
+    expect(pageHtml).toContain('Ask the sender for a current link.')
+    expect(pageHtml.toLowerCase()).not.toContain('<script')
+
+    const headPage = await call(`/${PAGE_ID}`, { method: 'HEAD' })
+    expect(headPage.status).toBe(404)
+    expect(headPage.headers.get('Content-Type')).toBe('text/html; charset=utf-8')
+    expectPublicHeaders(headPage)
+    expect(await headPage.text()).toBe('')
+
+    const cardRes = await call(`/${PAGE_ID}/card.png`)
+    expect(cardRes.status).toBe(404)
+    expectPublicHeaders(cardRes)
+    expect(await cardRes.json()).toEqual({ error: 'unknown' })
 
     for (const [method, path] of [
       ['POST', `/showcase/pages/${PAGE_ID}/hide`],
@@ -186,9 +209,17 @@ describe('SHOWCASE off by default', () => {
 })
 
 describe('public showcase reads', () => {
-  it('serves the inline SVG HTML page and stored PNG card with strict headers and plain links', async () => {
+  it('serves the inspectable zero-script HTML page and stored PNG card with outline, zoom controls, metadata, and strict headers', async () => {
     const { db, call } = makeWorld()
-    await seedPage(db, PAGE_ID, { title: 'Checkout Flow', authorName: 'Ada Lovelace' })
+    const diagram = copyOf({
+      title: 'Checkout Flow',
+      nodes: [
+        node('n1', 'service', '订单 API', 0, 0, 180, 80),
+        node('n2', 'database', 'Payments Ledger', 260, 0, 180, 80),
+      ],
+      edges: [{ id: 'e1', from: 'n1', to: 'n2', label: 'Pay order', props: { interaction: 'sends' } }],
+    })
+    await seedPage(db, PAGE_ID, { title: 'Checkout Flow', authorName: 'Ada Lovelace', diagram })
 
     const pageRes = await call(`/${PAGE_ID}`)
     expect(pageRes.status).toBe(200)
@@ -196,24 +227,43 @@ describe('public showcase reads', () => {
     expectPublicHeaders(pageRes)
     const html = await pageRes.text()
     expect(html).toContain('Checkout Flow')
-    expect(html).toContain('Ada Lovelace')
-    expect(html).toContain('Orders API')
-    expect(html).toContain('<svg xmlns="http://www.w3.org/2000/svg"')
-    expect(html).toContain('max-width: 100%')
-    expect(html).toContain('height: auto')
-    expect(html).toContain('user-select: all')
+    expect(html).toContain('Shared by Ada Lovelace')
+    expect(html).toContain('Public architecture diagram · ')
+    expect(html).toContain('Open an editable copy to trace dependencies and check for risks. No sign-in. The original stays unchanged.')
+    expect(html).toContain('Licence: <a href="https://sruja.ai/terms#public-pages">CC-BY-4.0</a>')
+    // Unicode block names and edge labels stay intact in inline SVG and outline.
+    expect(html).toContain('订单 API')
+    expect(html).toContain('Payments Ledger')
+    expect(html).toContain('Pay order')
+    // Zero-JS zoom controls, focusable two-axis scroll region, and expandable outline.
+    expect(html).toContain('id="zoom-fit"')
+    expect(html).toContain('id="zoom-actual"')
+    expect(html).toContain('id="zoom-large"')
+    expect(html).toContain('View actual size')
+    expect(html).toContain('tabindex="0"')
+    expect(html).toContain('<details class="outline">')
+    expect(html).toContain('Diagram outline (2 blocks, 1 connection)')
+    expect(html).toContain('async')
+    // Labelled readonly URL input; no visitor X/LinkedIn buttons; zero scripts/Umami.
+    expect(html).toContain('<input id="page-address" class="page-url" type="text" readonly')
+    expect(html).not.toContain('x.com/intent/post')
+    expect(html).not.toContain('linkedin.com/sharing/share-offsite')
+    expect(html.toLowerCase()).not.toContain('<script')
+    expect(html.toLowerCase()).not.toContain('umami')
+    // Social metadata includes site_name, image:type, twitter:image:alt, and counts in description.
+    expect(html).toContain('<meta property="og:site_name" content="Sruja" />')
+    expect(html).toContain('<meta property="og:image:type" content="image/png" />')
+    expect(html).toContain('<meta name="twitter:image:alt"')
+    expect(html).toContain('2 blocks, 1 connection')
+    // Contrast fixes: darkened hover background without opacity lowering white text below 4.5:1.
+    expect(html).toContain('.btn-primary:hover')
+    expect(html).toContain('background: #3d5ad8;')
+    expect(html).not.toContain('opacity: 0.92')
     expect(html).toContain(`https://sruja.ai/${PAGE_ID}`)
     expect(html).toContain(`https://sruja.ai/${PAGE_ID}/card.png`)
     expect(html).toContain(`https://app.sruja.ai/?p=${PAGE_ID}`)
     expect(html).toContain(`https://app.sruja.ai/report.html?id=${PAGE_ID}`)
-    expect(html).toContain('https://sruja.ai/terms#public-pages')
-    expect(html).toContain('https://x.com/intent/post?url=')
-    expect(html).toContain('https://www.linkedin.com/sharing/share-offsite/?url=')
     expect(html).toContain('clip-p-' + PAGE_ID + '-n1')
-    // Only the Umami counter script tag exists; zero inline script or same-origin script.
-    const scriptStarts = html.toLowerCase().split('<script').slice(1)
-    expect(scriptStarts).toHaveLength(1)
-    expect(scriptStarts[0]).toContain('src="https://cloud.umami.is/script.js"')
 
     const cardRes = await call(`/${PAGE_ID}/card.png`)
     expect(cardRes.status).toBe(200)
@@ -222,7 +272,46 @@ describe('public showcase reads', () => {
     expect(new Uint8Array(await cardRes.arrayBuffer())).toEqual(PNG_BYTES)
   })
 
-  it('keeps the inline diagram when card.png used a fallback, and shows the stock drawing only when payload is unreadable', async () => {
+  it('omits credit cleanly when authorName is empty and regenerates inline SVG when svgVersion is stale', async () => {
+    const { db, call } = makeWorld()
+    const diagram = copyOf({ title: 'Versioned Page', nodes: [node('n1', 'service', '订单', 0, 0, 180, 80)] })
+    const payloadText = JSON.stringify(diagram)
+    await seedPage(db, PAGE_ID, { title: 'Versioned Page', authorName: '', diagram })
+    await db
+      .collection(`${SHOWCASE_COLLECTIONS.pages}/${PAGE_ID}/${SHOWCASE_SUBDOCS.payload}`)
+      .doc(SHOWCASE_SUBDOCS.current)
+      .set({
+        text: payloadText,
+        svg: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><text>STALE_V1_SVG</text></svg>',
+        textDigest: showcasePayloadDigest(payloadText),
+        svgVersion: SHOWCASE_SVG_VERSION - 1,
+      })
+
+    const res = await call(`/${PAGE_ID}`)
+    expect(res.status).toBe(200)
+    const html = await res.text()
+    expect(html).not.toContain('Shared by ')
+    expect(html).not.toContain('STALE_V1_SVG')
+    expect(html).toContain('订单')
+    expect(renderShowcasePage(
+      {
+        id: PAGE_ID,
+        ownerUid: AUTHOR_UID,
+        authorName: '',
+        title: 'Direct Call',
+        licence: 'CC0-1.0',
+        state: 'visible',
+        createdAt: new Date(NOW).toISOString(),
+        updatedAt: new Date(NOW).toISOString(),
+        opens: 0,
+      },
+      payloadText,
+      '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><text>OLD_DIRECT</text></svg>',
+      SHOWCASE_SVG_VERSION - 1,
+    )).not.toContain('OLD_DIRECT')
+  })
+
+  it('keeps the inline diagram when card.png used a fallback, and omits Open a copy when payload is invalid', async () => {
     const { db, call } = makeWorld()
     await seedPage(db, PAGE_ID, { title: 'Stock Card Page', stockCard: true })
     await seedPage(db, PAGE_ID_2, { title: 'Corrupt Page' })
@@ -237,6 +326,7 @@ describe('public showcase reads', () => {
     const fallbackHtml = await fallbackCardPage.text()
     expect(fallbackHtml).toContain('Stock Card Page')
     expect(fallbackHtml).toContain('class="block"')
+    expect(fallbackHtml).toContain('Open a copy in Sruja')
 
     const corruptPage = await call(`/${PAGE_ID_2}`)
     expect(corruptPage.status).toBe(200)
@@ -245,6 +335,8 @@ describe('public showcase reads', () => {
     expect(corruptHtml).toContain('Corrupt Page')
     expect(corruptHtml).not.toContain('class="block"')
     expect(corruptHtml).toContain('viewBox="0 0 1200 630"')
+    expect(corruptHtml).not.toContain('Open a copy in Sruja')
+    expect(corruptHtml).toContain('A copy of this diagram is not currently available.')
   })
 
   it('keeps markup inert in title, author, block, group, and layer names', async () => {
@@ -414,6 +506,9 @@ describe('public showcase reads', () => {
       expect(res.status).toBe(503)
       expect(res.headers.get('Retry-After')).toBe('5')
       expectPublicHeaders(res)
+      const errHtml = await res.text()
+      expect(errHtml).toContain('>Retry<')
+      expect(errHtml).toContain(`href="https://sruja.ai/${PAGE_ID}"`)
       expect(errorSpy).toHaveBeenCalledWith('showcase read failed', '14 backend down')
 
       const modRes = await call(`/showcase/pages/${PAGE_ID}/hide`, { method: 'POST', who: user(MODERATOR_UID) })
@@ -645,6 +740,7 @@ describe('public read bound isolation', () => {
       expect(overPage.status).toBe(503)
       expect(overPage.headers.get('Retry-After')).toBe('5')
       expectPublicHeaders(overPage)
+      expect(await overPage.text()).toContain('>Retry<')
 
       const overCard = await call(`/${PAGE_ID}/card.png`)
       expect(overCard.status).toBe(503)

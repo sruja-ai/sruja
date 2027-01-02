@@ -210,19 +210,81 @@ describe('SHOWCASE off and OPTIONS headers', () => {
   })
 })
 
+const publishBody = (diagram: PublicDiagram, creditName: string | undefined = 'Ada Lovelace', creditConfirmed: unknown = true) => ({
+  diagram,
+  creditConfirmed,
+  ...(creditName !== undefined ? { creditName } : {}),
+})
+
 describe('publish, withdraw, copy, opened, and author list access table', () => {
+  it('requires explicit credit confirmation and rejects unsafe credit names without inferring from email or token name', async () => {
+    const { call, drawSpy } = makeWorld()
+    const diagram = copyOf({ title: 'Credit Test' })
+
+    // Raw diagram without wrapper / creditConfirmed is refused.
+    expect((await call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: diagram })).status).toBe(400)
+    // creditConfirmed: false refused.
+    expect((await call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: publishBody(diagram, 'Ada', false) })).status).toBe(400)
+    // Unsafe creditName refused cleanly with 400 (never silently stripped).
+    const unsafe = await call('/showcase/pages', {
+      method: 'POST',
+      who: googleUser(AUTHOR_UID),
+      body: publishBody(diagram, 'Ada\u202E\u0007 Lovelace'),
+    })
+    expect(unsafe.status).toBe(400)
+    expect(await unsafe.json()).toMatchObject({ error: 'credit' })
+    // Lone surrogate in creditName refused.
+    expect((await call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: publishBody(diagram, 'Ada\uD800') })).status).toBe(400)
+    // Unknown wrapper field refused.
+    expect((await call('/showcase/pages', {
+      method: 'POST',
+      who: googleUser(AUTHOR_UID),
+      body: { diagram, creditConfirmed: true, extraKey: 'nope' },
+    })).status).toBe(400)
+    expect(drawSpy).not.toHaveBeenCalled()
+
+    // Explicit empty credit omits attribution and never falls back to displayName or email.
+    const omitted = await call('/showcase/pages', {
+      method: 'POST',
+      who: googleUser(AUTHOR_UID, { displayName: 'Should Not Leak', email: 'secret@example.org' }),
+      body: publishBody(diagram, ''),
+    })
+    expect(omitted.status).toBe(201)
+    const omittedJson = (await omitted.json()) as { id: string; authorName: string }
+    expect(omittedJson.authorName).toBe('')
+    const omittedHtml = await (await call(`/${omittedJson.id}`)).text()
+    expect(omittedHtml).not.toContain('Should Not Leak')
+    expect(omittedHtml).not.toContain('secret@example.org')
+    expect(omittedHtml).not.toContain('Shared by ')
+
+    // Explicit alias freezes chosen credit into POST response, page, and GET /me/showcase.
+    const aliased = await call('/showcase/pages', {
+      method: 'POST',
+      who: googleUser(AUTHOR_UID, { displayName: 'Real Name' }),
+      body: publishBody(diagram, 'Public Alias'),
+    })
+    expect(aliased.status).toBe(201)
+    const aliasedJson = (await aliased.json()) as { id: string; authorName: string }
+    expect(aliasedJson.authorName).toBe('Public Alias')
+    const listJson = (await (await call('/me/showcase', { who: googleUser(AUTHOR_UID) })).json()) as {
+      pages: { id: string; authorName: string }[]
+    }
+    expect(listJson.pages.find((p) => p.id === aliasedJson.id)?.authorName).toBe('Public Alias')
+    expect(listJson.pages.find((p) => p.id === omittedJson.id)?.authorName).toBe('')
+  })
+
   it('enforces auth, freshness, Origin, and #1495 GitHub Turnstile requirement on publish', async () => {
     const { call, drawSpy } = makeWorld({ turnstile: true })
     const diagram = copyOf({ title: 'Orders Service' })
 
     // Anonymous refused.
-    expect((await call('/showcase/pages', { method: 'POST', who: null, body: diagram })).status).toBe(401)
+    expect((await call('/showcase/pages', { method: 'POST', who: null, body: publishBody(diagram) })).status).toBe(401)
     // Stale sign-in refused.
-    expect((await call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID, { authTime: 0 }), body: diagram })).status).toBe(401)
+    expect((await call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID, { authTime: 0 }), body: publishBody(diagram) })).status).toBe(401)
     // Disallowed origin refused.
-    expect((await call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), headers: { Origin: 'https://evil.example' }, body: diagram })).status).toBe(403)
+    expect((await call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), headers: { Origin: 'https://evil.example' }, body: publishBody(diagram) })).status).toBe(403)
     // Confirmed GitHub sign-in WITHOUT Turnstile refused per #1495 (unlike #1549 sealed links).
-    const ghNoProof = await call('/showcase/pages', { method: 'POST', who: githubUser(AUTHOR_UID), body: diagram })
+    const ghNoProof = await call('/showcase/pages', { method: 'POST', who: githubUser(AUTHOR_UID), body: publishBody(diagram, 'Grace Hopper') })
     expect(ghNoProof.status).toBe(403)
     expect(await ghNoProof.json()).toEqual({ error: 'proof' })
     expect(drawSpy).not.toHaveBeenCalled()
@@ -233,7 +295,7 @@ describe('publish, withdraw, copy, opened, and author list access table', () => 
       method: 'POST',
       who: githubUser(AUTHOR_UID),
       headers: { [PROOF_HEADER]: 'bad-token' },
-      body: diagram,
+      body: publishBody(diagram, 'Grace Hopper'),
     })
     expect(ghBadProof.status).toBe(403)
     badFetch.mockRestore()
@@ -244,7 +306,7 @@ describe('publish, withdraw, copy, opened, and author list access table', () => 
       method: 'POST',
       who: githubUser(AUTHOR_UID),
       headers: { [PROOF_HEADER]: 'good-token' },
-      body: diagram,
+      body: publishBody(diagram, 'Grace Hopper'),
     })
     expect(ghOk.status).toBe(201)
     okFetch.mockRestore()
@@ -255,7 +317,7 @@ describe('publish, withdraw, copy, opened, and author list access table', () => 
       who: googleUser(AUTHOR_UID),
       url: 'https://evil.example/showcase/pages',
       headers: { Host: 'evil.example', 'X-Forwarded-Host': 'evil.example' },
-      body: diagram,
+      body: publishBody(diagram, 'Ada Lovelace'),
     })
     expect(googleOk.status).toBe(201)
     expect(googleOk.headers.get('Cache-Control')).toBe('no-store')
@@ -273,7 +335,7 @@ describe('publish, withdraw, copy, opened, and author list access table', () => 
 
     // Suspended author refused before drawCard runs.
     await db.collection(SHOWCASE_COLLECTIONS.accounts).doc(OTHER_UID).set({ suspended: true })
-    const suspRes = await call('/showcase/pages', { method: 'POST', who: googleUser(OTHER_UID), body: diagram })
+    const suspRes = await call('/showcase/pages', { method: 'POST', who: googleUser(OTHER_UID), body: publishBody(diagram) })
     expect(suspRes.status).toBe(403)
     expect(await suspRes.json()).toEqual({ error: 'suspended' })
     expect(drawSpy).not.toHaveBeenCalled()
@@ -281,8 +343,8 @@ describe('publish, withdraw, copy, opened, and author list access table', () => 
     // Two concurrent publishes when daily limit is 1 allow exactly one consistent page.
     const oneLimit = makeWorld({ limits: { dailyPublishes: 1, livePages: 5 } })
     const [r1, r2] = await Promise.all([
-      oneLimit.call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: diagram }),
-      oneLimit.call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: diagram }),
+      oneLimit.call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: publishBody(diagram) }),
+      oneLimit.call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: publishBody(diagram) }),
     ])
     expect([r1.status, r2.status].sort()).toEqual([201, 429])
     const pagesSnap = await oneLimit.db.collection(SHOWCASE_COLLECTIONS.pages).get()
@@ -292,17 +354,17 @@ describe('publish, withdraw, copy, opened, and author list access table', () => 
     expect((await oneLimit.db.collection(`${SHOWCASE_COLLECTIONS.pages}/${winnerId}/${SHOWCASE_SUBDOCS.card}`).doc(SHOWCASE_SUBDOCS.current).get()).exists).toBe(true)
 
     // Next UTC day resets daily count, but livePages cap still holds.
-    const res1 = await call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: diagram })
-    const res2 = await call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: diagram })
+    const res1 = await call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: publishBody(diagram) })
+    const res2 = await call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: publishBody(diagram) })
     expect([res1.status, res2.status]).toEqual([201, 201])
     drawSpy.mockClear()
-    const overDaily = await call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: diagram })
+    const overDaily = await call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: publishBody(diagram) })
     expect(overDaily.status).toBe(429)
     expect(await overDaily.json()).toEqual({ error: 'daily-limit' })
     expect(drawSpy).not.toHaveBeenCalled()
 
     const nextDay = NOW + 24 * 60 * 60 * 1000
-    const overLive = await call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: diagram, at: nextDay })
+    const overLive = await call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: publishBody(diagram), at: nextDay })
     expect(overLive.status).toBe(429)
     expect(await overLive.json()).toEqual({ error: 'live-limit' })
     expect(SHOWCASE_DAILY_PUBLISH_LIMIT).toBe(10)
@@ -310,12 +372,12 @@ describe('publish, withdraw, copy, opened, and author list access table', () => 
     // Withdrawing one live page frees a live slot on the next day.
     const id1 = ((await res1.json()) as { id: string }).id
     expect((await call(`/showcase/pages/${id1}`, { method: 'DELETE', who: googleUser(AUTHOR_UID), at: nextDay })).status).toBe(200)
-    expect((await call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: diagram, at: nextDay })).status).toBe(201)
+    expect((await call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: publishBody(diagram), at: nextDay })).status).toBe(201)
   })
 
-  it('withdraws only for the author, deletes payload/card atomically, evicts cache, and keeps reads atomic during withdraw', async () => {
+  it('withdraws only for the author, scrubs title/authorName, deletes payload/card atomically, evicts cache, and keeps reads atomic during withdraw', async () => {
     const { db, cache, call } = makeWorld()
-    const pub = await call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: copyOf({ title: 'Withdraw Me' }) })
+    const pub = await call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: publishBody(copyOf({ title: 'Withdraw Me' }), 'Ada Lovelace') })
     const { id } = (await pub.json()) as { id: string }
 
     // Warm the cache and verify full read, copy, and opened.
@@ -370,23 +432,24 @@ describe('publish, withdraw, copy, opened, and author list access table', () => 
     expect([200, 404]).toContain(raced.status)
     if (raced.status === 200) expect(await raced.text()).toContain('Orders API')
 
-    // After withdraw: page, card, copy, and opened all return 404; sub-docs are gone.
+    // After withdraw: page, card, copy, and opened all return 404; sub-docs are gone; title/authorName scrubbed.
     expect((await call(`/${id}`)).status).toBe(404)
     expect((await call(`/${id}/card.png`)).status).toBe(404)
     expect((await call(`/showcase/pages/${id}/copy`)).status).toBe(404)
     expect((await call(`/showcase/pages/${id}/opened`, { method: 'POST' })).status).toBe(404)
-    // Non-owner DELETE on a withdrawn page returns 404 (matching missing pages) so state is not leaked.
     expect((await call(`/showcase/pages/${id}`, { method: 'DELETE', who: googleUser(OTHER_UID) })).status).toBe(404)
     expect((await call('/showcase/pages/0000000000000000', { method: 'DELETE', who: googleUser(OTHER_UID) })).status).toBe(404)
     expect((await db.collection(`${SHOWCASE_COLLECTIONS.pages}/${id}/${SHOWCASE_SUBDOCS.payload}`).doc(SHOWCASE_SUBDOCS.current).get()).exists).toBe(false)
     expect((await db.collection(`${SHOWCASE_COLLECTIONS.pages}/${id}/${SHOWCASE_SUBDOCS.card}`).doc(SHOWCASE_SUBDOCS.current).get()).exists).toBe(false)
+    const scrubbed = (await db.collection(SHOWCASE_COLLECTIONS.pages).doc(id).get()).data?.()
+    expect(scrubbed).toMatchObject({ state: 'withdrawn', ownerUid: AUTHOR_UID, title: '', authorName: '' })
   })
 
   it('lists only the author own pages on GET /me/showcase without payload bytes', async () => {
     const { call } = makeWorld()
-    await call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: copyOf({ title: 'First' }), at: NOW })
-    await call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: copyOf({ title: 'Second' }), at: NOW + 1000 })
-    await call('/showcase/pages', { method: 'POST', who: googleUser(OTHER_UID), body: copyOf({ title: 'Other' }), at: NOW + 2000 })
+    await call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: publishBody(copyOf({ title: 'First' }), 'Ada'), at: NOW })
+    await call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: publishBody(copyOf({ title: 'Second' }), 'Ada Alias'), at: NOW + 1000 })
+    await call('/showcase/pages', { method: 'POST', who: googleUser(OTHER_UID), body: publishBody(copyOf({ title: 'Other' }), 'Other'), at: NOW + 2000 })
 
     expect((await call('/me/showcase', { who: null })).status).toBe(401)
     expect((await call('/me/showcase', { who: googleUser(AUTHOR_UID, { authTime: 0 }) })).status).toBe(401)
@@ -394,8 +457,9 @@ describe('publish, withdraw, copy, opened, and author list access table', () => 
     const res = await call('/me/showcase', { who: googleUser(AUTHOR_UID) })
     expect(res.status).toBe(200)
     expect(res.headers.get('X-Robots-Tag')).toBe('noindex')
-    const body = (await res.json()) as { pages: { title: string; url: string; payload?: unknown }[] }
+    const body = (await res.json()) as { pages: { title: string; authorName: string; url: string; payload?: unknown }[] }
     expect(body.pages.map((p) => p.title)).toEqual(['Second', 'First'])
+    expect(body.pages.map((p) => p.authorName)).toEqual(['Ada Alias', 'Ada'])
     expect(body.pages[0]?.payload).toBeUndefined()
     expect(body.pages[0]?.url).toMatch(/^https:\/\/sruja\.ai\/[a-z0-9]{16}$/)
   })
@@ -411,15 +475,15 @@ describe('safety, PNG cap, reports, exclusion markers, and cache rotation', () =
     const badTitle = await call('/showcase/pages', {
       method: 'POST',
       who: googleUser(AUTHOR_UID),
-      body: { ...copyOf({ title: 'Clean' }), title: 'Bad \uD800 Title' },
+      body: publishBody({ ...copyOf({ title: 'Clean' }), title: 'Bad \uD800 Title' }),
     })
     expect(badTitle.status).toBe(400)
 
-    // Unsafe chars in authorName are stripped cleanly and oversized card falls back to bare.
+    // Oversized card falls back to bare while keeping valid inline SVG and explicit credit.
     const ok = await call('/showcase/pages', {
       method: 'POST',
-      who: googleUser(AUTHOR_UID, { displayName: 'Ada\u202E\u0007\uD800 Lovelace' }),
-      body: copyOf({ title: 'Clean Title' }),
+      who: googleUser(AUTHOR_UID),
+      body: publishBody(copyOf({ title: 'Clean Title' }), 'Ada Lovelace'),
     })
     expect(ok.status).toBe(201)
     const body = (await ok.json()) as { id: string; authorName: string; stockCard: boolean; card: string }
@@ -458,7 +522,7 @@ describe('safety, PNG cap, reports, exclusion markers, and cache rotation', () =
   it('requires Turnstile and rate-limits anonymous reports with zero reporter identity and neutral unavailable refusals', async () => {
     const { db, call } = makeWorld({ turnstile: true, maxPerIp: 4 })
     const okFetch = mockTurnstile(true)
-    const pub = await call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: copyOf({ title: 'Reportable' }) })
+    const pub = await call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: publishBody(copyOf({ title: 'Reportable' })) })
     const { id } = (await pub.json()) as { id: string }
 
     // Missing proof refused even if signed in.
@@ -551,13 +615,13 @@ describe('safety, PNG cap, reports, exclusion markers, and cache rotation', () =
       const hostile = await call('/showcase/pages', {
         method: 'POST',
         who: googleUser(AUTHOR_UID),
-        body: { ...built.diagram, [markers.hostileKey]: markers.unknownKey, comments: [markers.comment] },
+        body: publishBody({ ...built.diagram, [markers.hostileKey]: markers.unknownKey, comments: [markers.comment] } as PublicDiagram),
       })
       expect(hostile.status).toBe(400)
       const hostileBody = await hostile.text()
       for (const marker of Object.values(markers)) expect(hostileBody).not.toContain(marker)
 
-      const pub = await call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: built.diagram })
+      const pub = await call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: publishBody(built.diagram) })
       expect(pub.status).toBe(201)
       const { id } = (await pub.json()) as { id: string }
 
@@ -584,7 +648,7 @@ describe('safety, PNG cap, reports, exclusion markers, and cache rotation', () =
     const big = copyOf({ title: 'Max Size Diagram', nodes, edges })
     const ids: string[] = []
     for (let i = 0; i < 24; i += 1) {
-      const res = await call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: { ...big, title: `Max ${i}` } })
+      const res = await call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: publishBody({ ...big, title: `Max ${i}` }) })
       expect(res.status).toBe(201)
       ids.push(((await res.json()) as { id: string }).id)
     }
@@ -626,6 +690,62 @@ describe('safety, PNG cap, reports, exclusion markers, and cache rotation', () =
     expect(body.pages[0]).toMatchObject({ id: liveId, state: 'visible' })
   })
 
+  it('uses sum() aggregation for live pages and skips counter reads for withdrawn pages in GET /me/showcase', async () => {
+    const db = aFakeDb()
+    const sumCalls: string[] = []
+    const getCalls: string[] = []
+    const trackedDb: typeof db = {
+      ...db,
+      collection(name) {
+        const col = db.collection(name)
+        return {
+          ...col,
+          get: async () => {
+            if (name.endsWith('/counters')) getCalls.push(name)
+            return col.get()
+          },
+          sum: async (field) => {
+            sumCalls.push(name)
+            return col.sum!(field)
+          },
+        }
+      },
+    }
+    const store = createShowcaseStore(trackedDb)
+    const liveId = 'sumlive000000001'
+    const wdId = 'sumwith000000001'
+    await db.collection(SHOWCASE_COLLECTIONS.pages).doc(liveId).set({
+      ownerUid: AUTHOR_UID,
+      authorName: 'Ada',
+      title: 'Live',
+      licence: 'CC-BY-4.0',
+      state: 'visible',
+      createdAt: new Date(NOW).toISOString(),
+      updatedAt: new Date(NOW).toISOString(),
+      opens: 0,
+    })
+    await db.collection(`${SHOWCASE_COLLECTIONS.pages}/${liveId}/${SHOWCASE_SUBDOCS.counters}`).doc('s0').set({ opens: 4 })
+    await db.collection(`${SHOWCASE_COLLECTIONS.pages}/${liveId}/${SHOWCASE_SUBDOCS.counters}`).doc('s1').set({ opens: 3 })
+    await db.collection(SHOWCASE_COLLECTIONS.pages).doc(wdId).set({
+      ownerUid: AUTHOR_UID,
+      authorName: '',
+      title: '',
+      licence: 'CC-BY-4.0',
+      state: 'withdrawn',
+      createdAt: new Date(NOW).toISOString(),
+      updatedAt: new Date(NOW).toISOString(),
+      withdrawnAt: new Date(NOW).toISOString(),
+      opens: 2,
+    })
+    await db.collection(`${SHOWCASE_COLLECTIONS.pages}/${wdId}/${SHOWCASE_SUBDOCS.counters}`).doc('s0').set({ opens: 99 })
+
+    const listed = await store.listAuthorPages(AUTHOR_UID)
+    expect(getCalls).toEqual([])
+    expect(sumCalls).toEqual([`${SHOWCASE_COLLECTIONS.pages}/${liveId}/${SHOWCASE_SUBDOCS.counters}`])
+    expect(listed.find((p) => p.id === liveId)?.opens).toBe(7)
+    expect(listed.find((p) => p.id === wdId)?.opens).toBe(2)
+  })
+
   it('caps concurrent publishes per account to one draw, rate-limits attempts, and keeps /opened off readBound', async () => {
     let releaseDraw!: () => void
     const drawGate = new Promise<void>((resolve) => {
@@ -640,7 +760,7 @@ describe('safety, PNG cap, reports, exclusion markers, and cache rotation', () =
       },
     })
     const diagram = copyOf({ title: 'Flood Test' })
-    const burst = Array.from({ length: 60 }, () => call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: diagram }))
+    const burst = Array.from({ length: 60 }, () => call('/showcase/pages', { method: 'POST', who: googleUser(AUTHOR_UID), body: publishBody(diagram) }))
     await Promise.resolve()
     await Promise.resolve()
     await Promise.resolve()
@@ -672,7 +792,7 @@ describe('safety, PNG cap, reports, exclusion markers, and cache rotation', () =
     const req = new Request('https://share.internal/showcase/pages', {
       method: 'POST',
       headers: { Authorization: `Bearer ${AUTHOR_UID}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(copyOf({ title: 'Disconnected' })),
+      body: JSON.stringify(publishBody(copyOf({ title: 'Disconnected' }))),
       signal: controller.signal,
     })
     const env: Env = {

@@ -39,7 +39,7 @@ it('says when the copy is missing or the request is not readable', () => {
 it('never draws a block\'s words over the next block, even where the font runs wider than the estimate', () => {
   // "|" is estimated at 0.28 em and drawn by Noto Sans at 0.55 em: more of them fit the estimate than the box.
   // The next block's name cannot be drawn, so its whole inside, and the gap before it, must stay free of ink.
-  const svg = publicDiagramSvg(copyOf({ nodes: [node('n1', 'service', '|||| |||| |||| |||| ||||', 0, 0, 120, 60), node('n2', 'service', '订单', 122, 0, 120, 60)] }), { author: '', frame: false })
+  const svg = publicDiagramSvg(copyOf({ nodes: [node('n1', 'service', '|||| |||| |||| |||| ||||', 0, 0, 120, 60), node('n2', 'service', '订单', 122, 0, 120, 60)] }), { author: '', frame: false, filterText: true })
   const [viewX, viewY] = /viewBox="([-\d.]+) ([-\d.]+)/.exec(svg)!.slice(1).map(Number) as [number, number]
   const [x, y, w, h] = [...svg.matchAll(/<rect class="block" x="([-\d.]+)" y="([-\d.]+)" width="([-\d.]+)" height="([-\d.]+)"/g)].map((match) => match.slice(1).map(Number) as [number, number, number, number])[1]!
   const image = new Resvg(svg, { font: { fontFiles: [fontFile()], loadSystemFonts: false, defaultFontFamily: CARD_FONT.family } }).render()

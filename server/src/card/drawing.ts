@@ -1,6 +1,6 @@
 import { BAND_NAME, bandLabels } from '../../../src/canvas/bandLabels.ts'
 import type { PublicDiagram, PublicEdge, PublicNode } from '../../../src/io/publicDiagramFormat.ts'
-import { callOf } from '../../../src/model/connections.ts'
+import { callOf, wordsOf } from '../../../src/model/connections.ts'
 import { boundsOf, groupKind, rectOf } from '../../../src/model/groups.ts'
 import type { Rect } from '../../../src/model/groups.ts'
 import { bandsOf } from '../../../src/model/layers.ts'
@@ -9,7 +9,7 @@ import type { Model, ModelNode } from '../../../src/model/types.ts'
 import { isKindOf } from '../../../src/packs/resolve.ts'
 import type { PackManifest } from '../../../src/packs/types.ts'
 import { blockColour, CARD_COLOURS, GROUP_COLOURS } from './colours.ts'
-import { CARD_MEASURE, drawableText } from './fonts.ts'
+import { CARD_MEASURE, drawableText, inlineText } from './fonts.ts'
 import { cardPacks } from './packs.ts'
 
 /*
@@ -56,37 +56,66 @@ export function modelOf(diagram: PublicDiagram): Model {
   }
 }
 
-/** Where the copy's blocks are, with the room a band leaves round them. The connections' own points are not counted: however far one is routed, the blocks still fill the picture. */
-export function drawingBounds(diagram: PublicDiagram): Rect {
+export type DrawingOptions = {
+  /** Apply the Noto Sans PNG glyph filter. True for card rasterisation; false for inline HTML/SVG so Unicode scripts remain intact. */
+  filterText?: boolean
+  /** Render edge labels along connection paths (used for inline detail view). */
+  edgeLabels?: boolean
+}
+
+const textFilterOf = (options?: DrawingOptions) => (options?.filterText === false ? inlineText : drawableText)
+
+/** Where the copy's blocks are, with the room a band leaves round them. When `includeRoutes` is true (inline detail view), meaningful nearby waypoints expand the viewBox without letting extreme outliers explode its size. */
+export function drawingBounds(diagram: PublicDiagram, includeRoutes = false): Rect {
   const model = modelOf(diagram)
   const all = boundsOf(model.nodes.map((node) => rectOf(model, node.id)))!
-  return { x: all.x - ROOM, y: all.y - ROOM, w: all.w + 2 * ROOM, h: all.h + 2 * ROOM }
+  let minX = all.x
+  let minY = all.y
+  let maxX = all.x + all.w
+  let maxY = all.y + all.h
+  if (includeRoutes) {
+    const margin = Math.min(2000, Math.max(400, Math.max(all.w, all.h) * 0.5))
+    for (const edge of diagram.edges) {
+      for (const point of edge.routing?.waypoints ?? []) {
+        if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) continue
+        if (point.x < all.x - margin || point.x > all.x + all.w + margin) continue
+        if (point.y < all.y - margin || point.y > all.y + all.h + margin) continue
+        minX = Math.min(minX, point.x)
+        minY = Math.min(minY, point.y)
+        maxX = Math.max(maxX, point.x)
+        maxY = Math.max(maxY, point.y)
+      }
+    }
+  }
+  return { x: minX - ROOM, y: minY - ROOM, w: maxX - minX + 2 * ROOM, h: maxY - minY + 2 * ROOM }
 }
 
 /** The packs a copy lists, which alone say what its blocks are. */
 const packsOf = (diagram: PublicDiagram): PackManifest[] => cardPacks.filter((pack) => diagram.packs.some((ref) => ref.id === pack.id))
 
-export function drawingLayers(diagram: PublicDiagram, placing: Placing, clip?: Rect, clipPrefix = ''): { bands: string; connections: string; shapes: string } {
+export function drawingLayers(diagram: PublicDiagram, placing: Placing, clip?: Rect, clipPrefix = '', options?: DrawingOptions): { bands: string; connections: string; shapes: string } {
   const model = modelOf(diagram)
   const packs = packsOf(diagram)
+  const filter = textFilterOf(options)
+  const showEdgeLabels = options?.edgeLabels === true
   return {
-    bands: bandsSvg(diagram, model, placing).join(''),
-    connections: diagram.edges.map((edge) => connectionSvg(edge, model, placing, clip)).join(''),
+    bands: bandsSvg(diagram, model, placing, filter).join(''),
+    connections: diagram.edges.map((edge) => connectionSvg(edge, model, placing, clip, filter, showEdgeLabels)).join(''),
     shapes: [
-      ...diagram.nodes.filter((node) => isKindOf(packs, node.type, 'group')).map((node) => groupSvg(node, model, placing)),
-      ...diagram.nodes.filter((node) => !isKindOf(packs, node.type, 'group')).map((node) => blockSvg(node, model, packs, placing, clipPrefix)),
+      ...diagram.nodes.filter((node) => isKindOf(packs, node.type, 'group')).map((node) => groupSvg(node, model, placing, filter)),
+      ...diagram.nodes.filter((node) => !isKindOf(packs, node.type, 'group')).map((node) => blockSvg(node, model, packs, placing, clipPrefix, filter)),
     ].join(''),
   }
 }
 
-export function drawingSvg(diagram: PublicDiagram, placing: Placing, clipPrefix = ''): string {
-  const { bands, connections, shapes } = drawingLayers(diagram, placing, undefined, clipPrefix)
+export function drawingSvg(diagram: PublicDiagram, placing: Placing, clipPrefix = '', options?: DrawingOptions): string {
+  const { bands, connections, shapes } = drawingLayers(diagram, placing, undefined, clipPrefix, options)
   return bands + connections + shapes
 }
 
 /* Bands */
 
-function bandsSvg(diagram: PublicDiagram, model: Model, placing: Placing): string[] {
+function bandsSvg(diagram: PublicDiagram, model: Model, placing: Placing, filter: (text: string) => string): string[] {
   if (diagram.layers === undefined) return []
   const bands = bandsOf(model)
   const labels = bandLabels(bands, model.nodes.map((node) => rectOf(model, node.id)))
@@ -95,7 +124,7 @@ function bandsSvg(diagram: PublicDiagram, model: Model, placing: Placing): strin
     const label = labels[at]!
     const [x, y] = placing.at(band.x, band.y)
     const [tx, ty] = placing.at(label.atEnd ? label.x + label.w : label.x, label.y + BAND_NAME.ascent)
-    const name = drawableText(band.layer.name).toUpperCase()
+    const name = filter(band.layer.name).toUpperCase()
     return [
       `<rect class="layer-band" x="${number(x)}" y="${number(y)}" width="${number(placing.by(band.w))}" height="${number(placing.by(band.h))}" rx="16" fill="${CARD_COLOURS.ink}" fill-opacity="0.035" stroke="${CARD_COLOURS.ink}" stroke-opacity="0.17" stroke-width="1" stroke-dasharray="6 5"/>`,
       ...(name === '' ? [] : [`<text class="layer-name" x="${number(tx)}" y="${number(ty)}"${label.atEnd ? ' text-anchor="end"' : ''} font-size="${number(size)}" letter-spacing="0.05em" fill="${CARD_COLOURS.quiet}">${escapeXml(name)}</text>`]),
@@ -185,13 +214,56 @@ function clippedPolylines(points: readonly Point[], clip: Rect): { points: Point
   return out
 }
 
-function connectionSvg(edge: PublicEdge, model: Model, placing: Placing, clip?: Rect): string {
+function pointAlongPolyline(points: readonly Point[], share: number): Point {
+  const t = clamp(share, 0.1, 0.9)
+  let total = 0
+  const lengths: number[] = []
+  for (let i = 0; i < points.length - 1; i++) {
+    const d = Math.hypot(points[i + 1]![0] - points[i]![0], points[i + 1]![1] - points[i]![1])
+    lengths.push(d)
+    total += d
+  }
+  if (total === 0) return points[0] ?? [0, 0]
+  let target = total * t
+  for (let i = 0; i < lengths.length; i++) {
+    const len = lengths[i]!
+    if (target <= len || i === lengths.length - 1) {
+      const a = points[i]!
+      const b = points[i + 1]!
+      const local = len > 0 ? clamp(target / len, 0, 1) : 0
+      return [a[0] + (b[0] - a[0]) * local, a[1] + (b[1] - a[1]) * local]
+    }
+    target -= len
+  }
+  return points.at(-1)!
+}
+
+function edgeLabelSvg(edge: PublicEdge, points: readonly Point[], filter: (text: string) => string): string {
+  const raw = filter(wordsOf(edge)).trim()
+  if (raw === '') return ''
+  const size = 11
+  const padX = 5
+  const padY = 2
+  const boxH = size + padY * 2 + 2
+  const textW = Math.ceil(CARD_MEASURE(raw, size))
+  const boxW = textW + padX * 2
+  const [px, py] = pointAlongPolyline(points, edge.routing?.labelAt ?? 0.5)
+  const rectX = px - boxW / 2
+  const rectY = py - boxH / 2
+  return (
+    `<rect class="edge-label-bg" x="${number(rectX)}" y="${number(rectY)}" width="${number(boxW)}" height="${number(boxH)}" rx="4" fill="${CARD_COLOURS.panel}" fill-opacity="0.94"/>` +
+    `<text class="edge-label" x="${number(px)}" y="${number(py + size * 0.36)}" text-anchor="middle" font-size="${size}" fill="${CARD_COLOURS.author}">${escapeXml(raw)}</text>`
+  )
+}
+
+function connectionSvg(edge: PublicEdge, model: Model, placing: Placing, clip?: Rect, filter: (text: string) => string = drawableText, showEdgeLabels = false): string {
   const from = rectOf(model, edge.from)
   const to = rectOf(model, edge.to)
   const waypoints = (edge.routing?.waypoints ?? []).map((point) => [point.x, point.y] as Point)
   const start = edge.routing?.from ? anchorPoint(from, edge.routing.from) : borderPoint(from, waypoints[0] ?? centreOf(to))
   const end = edge.routing?.to ? anchorPoint(to, edge.routing.to) : borderPoint(to, waypoints.at(-1) ?? centreOf(from))
   const line: Point[] = [start, ...waypoints, end]
+  const rawLine: Point[] = showEdgeLabels ? line.map((point) => placing.at(point[0], point[1])) : []
 
   // The line stops at the base of its arrowhead, whose tip is the last point. The head is sized for the picture, so it is as long however small the drawing.
   let head = ''
@@ -218,12 +290,13 @@ function connectionSvg(edge: PublicEdge, model: Model, placing: Placing, clip?: 
     const dashOffset = asyncEdge && piece.offset > 0.01 ? ` stroke-dashoffset="${number(piece.offset)}"` : ''
     return `<polyline class="connection" points="${piece.points.map((point) => point.map(number).join(',')).join(' ')}" fill="none" stroke="${CARD_COLOURS.link}" stroke-width="1.5"${dash}${dashOffset}/>`
   }).join('')
-  return `${lines}${head}`
+  const label = showEdgeLabels ? edgeLabelSvg(edge, rawLine, filter) : ''
+  return `${lines}${head}${label}`
 }
 
 /* Groups */
 
-function groupSvg(node: PublicNode, model: Model, placing: Placing): string {
+function groupSvg(node: PublicNode, model: Model, placing: Placing, filter: (text: string) => string): string {
   const box = rectOf(model, node.id)
   const kind = groupKind(node)
   const [x, y] = placing.at(box.x, box.y)
@@ -231,15 +304,17 @@ function groupSvg(node: PublicNode, model: Model, placing: Placing): string {
   const h = placing.by(box.h)
   const size = clamp(GROUP_NAME.size * placing.scale, GROUP_NAME.smallest, GROUP_NAME.size)
   const pad = clamp(GROUP_NAME.pad * placing.scale, 3, GROUP_NAME.pad)
-  const name = fitted(drawableText(node.name), size, w - 2 * pad)
+  const rawName = filter(node.name)
+  const name = fitted(rawName, size, w - 2 * pad)
   const dash = kind === 'zone' ? ' stroke-dasharray="2 4"' : DASHED_GROUPS.has(kind) ? ' stroke-dasharray="6 4"' : ''
+  // Use dark ink token for group labels so contrast passes WCAG AA on light/tinted backgrounds.
   return `<rect class="group" x="${number(x)}" y="${number(y)}" width="${number(w)}" height="${number(h)}" rx="16" fill="${GROUP_COLOURS[kind]}" fill-opacity="0.06" stroke="${GROUP_COLOURS[kind]}" stroke-opacity="0.7" stroke-width="1.5"${dash}/>` +
-    (drawableText(node.name) === '' ? '' : `<text class="group-name" x="${number(x + pad)}" y="${number(y + pad + size)}" font-size="${number(size)}" fill="${GROUP_COLOURS[kind]}">${escapeXml(name)}</text>`)
+    (rawName === '' ? '' : `<text class="group-name" x="${number(x + pad)}" y="${number(y + pad + size)}" font-size="${number(size)}" fill="${CARD_COLOURS.ink}">${escapeXml(name)}</text>`)
 }
 
 /* Blocks */
 
-function blockSvg(node: PublicNode, model: Model, packs: readonly PackManifest[], placing: Placing, clipPrefix = ''): string {
+function blockSvg(node: PublicNode, model: Model, packs: readonly PackManifest[], placing: Placing, clipPrefix = '', filter: (text: string) => string = drawableText): string {
   const box = rectOf(model, node.id)
   const [x, y] = placing.at(box.x, box.y)
   const w = placing.by(box.w)
@@ -249,11 +324,11 @@ function blockSvg(node: PublicNode, model: Model, packs: readonly PackManifest[]
   const shape = `x="${number(x)}" y="${number(y)}" width="${number(w)}" height="${number(h)}" rx="${corner}"`
   return `<rect class="block" ${shape} fill="${CARD_COLOURS.panel}"/>` +
     `<rect ${shape} fill="${colour}" fill-opacity="0.13" stroke="${colour}" stroke-opacity="0.6" stroke-width="1"/>` +
-    blockName(node, x, y, w, h, placing.scale, clipPrefix)
+    blockName(node, x, y, w, h, placing.scale, clipPrefix, filter)
 }
 
 /** A block's name over as many lines as fit it, the last cut with an ellipsis; nothing when the box has no room for a line. The room inside shrinks with the drawing, so a small block still holds a line. The words are clipped to the box, so they never draw over another. */
-function blockName(node: PublicNode, x: number, y: number, w: number, h: number, scale: number, clipPrefix = ''): string {
+function blockName(node: PublicNode, x: number, y: number, w: number, h: number, scale: number, clipPrefix = '', filter: (text: string) => string = drawableText): string {
   const size = clamp(NAME.size * scale, NAME.smallest, NAME.size)
   const pad = clamp(NAME.pad * scale, NAME.leastPad, NAME.pad)
   const lineHeight = NAME.line * size
@@ -261,7 +336,7 @@ function blockName(node: PublicNode, x: number, y: number, w: number, h: number,
   const innerH = h - 2 * pad
   const most = Math.floor(innerH / lineHeight)
   if (most < 1 || innerW < CARD_MEASURE('…', size)) return ''
-  const lines = nameLines(drawableText(node.name), size, innerW, most)
+  const lines = nameLines(filter(node.name), size, innerW, most)
   if (lines.length === 0) return ''
   const middle = number(x + w / 2)
   const top = y + pad + (innerH - lines.length * lineHeight) / 2

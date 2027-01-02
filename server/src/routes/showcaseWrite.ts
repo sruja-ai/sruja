@@ -16,6 +16,7 @@ import {
   limitRefusal,
   newShowcasePageId,
   pageSummary,
+  parsePublishRequest,
   parseReportBody,
   requireFreshUser,
 } from './showcaseWriteHelpers.ts'
@@ -101,14 +102,17 @@ export async function answerShowcaseAction(
       } catch {
         return apiReply(400, allowed, { error: 'shape', reason: 'not valid JSON' })
       }
-      const checked = readPublicDiagram(parsed, cardPacks)
+      const requestBody = parsePublishRequest(parsed)
+      if (!requestBody.ok) return apiReply(400, allowed, { error: requestBody.error, reason: requestBody.reason })
+      const checked = readPublicDiagram(requestBody.diagram, cardPacks)
       if (!checked.ok) return apiReply(400, allowed, { error: 'shape', reason: checked.reason })
       const payloadText = JSON.stringify(checked.diagram)
       if (publicBytes(payloadText) > PUBLIC_LIMITS.bytes) return apiReply(413, allowed, { error: 'size' })
       if (!showcase.drawCard) return apiReply(503, allowed, { error: 'setup' })
       if (request.signal.aborted) return apiReply(499, allowed, { error: 'aborted' })
 
-      const authorName = cleanAuthorName(auth.displayName)
+      // Freeze only the explicitly confirmed credit (or "" to omit); never infer from email or token name.
+      const authorName = requestBody.creditName
       const at = new Date(now).toISOString()
       const day = at.slice(0, 10)
       // Pre-check suspension and limits before spawning the isolated card drawer.
