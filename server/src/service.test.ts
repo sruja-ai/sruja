@@ -2040,4 +2040,37 @@ describe('an owned anonymous link with a My links record', () => {
 
     expect((await put({}, { ...env, RECORDS: store as never }, `/s/${id}`)).status).toBe(200)
   })
+
+  it('takes the My links record with it when the link is stopped', async () => {
+    const id = 'ownedlink0000002'
+    const records = new Map<string, ShareRecord>()
+    const store = {
+      async get(rid: string) {
+        return records.get(rid) ?? null
+      },
+      async put(rid: string, record: Omit<ShareRecord, 'id'>) {
+        records.set(rid, { id: rid, ...record })
+      },
+      async delete(rid: string) {
+        records.delete(rid)
+      },
+      async listFor() {
+        return []
+      },
+    }
+    await put({}, { ...env, RECORDS: store as never }, `/s/${id}`)
+    records.set(id, {
+      id,
+      ownerUid: 'user-1',
+      mode: 'link',
+      title: 'Owned',
+      wordDigest: 'x',
+      createdAt: new Date(MADE),
+      updatedAt: new Date(MADE),
+      expiresAt: new Date(MADE + DAY),
+    })
+
+    expect((await call('DELETE', `/s/${id}`, { headers: { 'X-Sruja-Edit': WORD } }, { ...env, RECORDS: store as never })).status).toBe(204)
+    expect(records.get(id)).toBeUndefined()
+  })
 })

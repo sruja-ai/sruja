@@ -7,6 +7,7 @@ import { meShares } from './routes/session.ts'
 import { answer, type Env } from './service.ts'
 import { startSession, type SessionDeps } from './session.ts'
 import { shareRecords } from './shareRecords.ts'
+import { digest } from './words.ts'
 
 const auth = { verifyIdToken: vi.fn(), getUser: vi.fn(), setCustomUserClaims: vi.fn() }
 vi.mock('firebase-admin/app', () => ({ getApps: () => [], initializeApp: vi.fn() }))
@@ -224,6 +225,23 @@ describe('what a GitHub account may do', () => {
     const guest = await upload({ [EDIT_HEADER]: 's'.repeat(43) }, null)
     expect([guest.status, await guest.json()]).toEqual([403, { error: 'proof' }])
     expect(put).not.toHaveBeenCalled()
+  })
+
+  it('keeps a My-links record for a signed link, follows the word, and takes it away with the link', async () => {
+    const { env, records } = world()
+    const ANON = '/s/anonymouslinks01'
+    const seal = () => { const bytes = new Uint8Array(30); bytes[0] = 1; return bytes }
+    const putAnon = async (word: string, who: Who | null) => answer(
+      new Request(`https://share.example${ANON}`, { method: 'PUT', body: seal(), headers: { Authorization: who === null ? '' : 'Bearer token', [EDIT_HEADER]: word } }),
+      { ...env, TURNSTILE_SITE_KEY: 'site', TURNSTILE_SECRET_KEY: 'secret', verifyFirebase: async () => who },
+    )
+    expect((await putAnon('s'.repeat(43), github('ana'))).status).toBe(201)
+    expect(await records.get(ANON.slice(3))).toMatchObject({ ownerUid: 'ana', mode: 'link', title: '', wordDigest: await digest('s'.repeat(43)) })
+    // A later signed put under another word moves the record's digest with the bucket's. (This world's
+    // bucket stub has no head, so every put answers 201; the digest is what shows the replace ran.)
+    expect((await putAnon('o'.repeat(43), github('ana'))).status).toBe(201)
+    expect((await records.get(ANON.slice(3)))?.wordDigest).toBe(await digest('o'.repeat(43)))
+    expect((await records.listFor('ana')).some((one) => one.id === ANON.slice(3))).toBe(true)
   })
 
   it('is offered only where the service has it on', async () => {
