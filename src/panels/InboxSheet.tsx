@@ -4,6 +4,8 @@ import type { InboxEntry } from '../io/collaborationInbox.ts'
 import { useNotices } from '../state/notices.ts'
 import { useUi } from '../state/ui.ts'
 import { CommentTime } from './CommentTime.tsx'
+import type { HistoryEntry } from './discussionHistory.ts'
+import { readHistory } from './discussionHistory.ts'
 import { Dialog } from './Dialog.tsx'
 import { refreshNotices } from './followNotices.ts'
 import { NoticeRow } from './NoticeRow.tsx'
@@ -32,6 +34,7 @@ export function InboxSheet() {
   const entries = collaborationInbox(reviews.heard?.waiting ?? [], notices, read)
   const reviewsMissing = reviews.refusal !== null && reviews.refusal !== 'team'
   const answered = reviews.status !== 'loading' && (reviews.refusal === null || reviews.refusal === 'team') && refusal === null
+  const recent = readHistory()
   return (
     <Dialog title="Inbox" onClose={() => useUi.getState().setInbox(false)}>
       {entries.length > 0 && (
@@ -41,6 +44,14 @@ export function InboxSheet() {
       )}
       {entries.length === 0 && reviews.status === 'loading' && <p className="inbox__state" role="status">Looking…</p>}
       {entries.length === 0 && answered && <p className="inbox__state" role="status">Nothing waits for you.</p>}
+      {recent.length > 0 && (
+        <section className="inbox__recent" aria-labelledby="inbox-recent">
+          <h3 id="inbox-recent" className="help__heading">Recently read</h3>
+          <ul className="inbox__list">
+            {recent.map((one) => <li key={`${one.link}:${one.thread}`}><RecentRow entry={one} now={shownAt} /></li>)}
+          </ul>
+        </section>
+      )}
       {reviewsMissing && (
         <p className="inbox__state is-warning" role="status">
           {reviews.refusal !== null && queueRefusalWords(reviews.refusal)}
@@ -65,6 +76,25 @@ function openEntry(entry: InboxEntry, setOpening: (key: string | null) => void):
   if (entry.kind !== 'review') return
   setOpening(entry.key)
   void openInboxReview(entry.review).finally(() => setOpening(null))
+}
+
+/** A discussion that was already read, so the person can go back to it: nothing here is unread, and reopening re-checks access at the thread itself. */
+function RecentRow({ entry, now }: { entry: HistoryEntry; now: number }) {
+  return (
+    <button
+      type="button"
+      className="waiting-discussions__row"
+      onClick={() => {
+        useUi.getState().setInbox(false)
+        useUi.getState().setDiscussion(true, { share: entry.link, title: entry.title, thread: entry.thread })
+      }}
+    >
+      <span><strong>{entry.title}</strong> · {entry.words}</span>
+      <span className="waiting-discussions__place">
+        {now === 0 ? <CommentTime at={entry.at} /> : <CommentTime at={entry.at} relative now={now} />} · {entry.messages} {entry.messages === 1 ? 'message' : 'messages'}
+      </span>
+    </button>
+  )
 }
 
 function InboxRow({ entry, now, reviewAt, opening, onOpen, setOpening }: { entry: InboxEntry; now: number; reviewAt?: number; opening: boolean; onOpen: (entry: InboxEntry, setOpening: (key: string | null) => void) => void; setOpening: (key: string | null) => void }) {

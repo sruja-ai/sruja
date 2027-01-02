@@ -6,12 +6,14 @@ import type { Notice } from '../io/linkNotices.ts'
 import { useNotices } from '../state/notices.ts'
 import { useUi } from '../state/ui.ts'
 import { panelReactHooks, panelTest } from '../testing/panelTest.ts'
+import type { HistoryEntry } from './discussionHistory.ts'
 
 const refresh = vi.hoisted(() => vi.fn())
 const reviews = vi.hoisted(() => ({ state: null as unknown }))
 const openInboxReview = vi.hoisted(() => vi.fn(async () => {}))
 const refreshNotices = vi.hoisted(() => vi.fn())
 const closeDialog = vi.hoisted(() => ({ onClose: null as null | (() => void) }))
+const readHistory = vi.hoisted(() => vi.fn((): HistoryEntry[] => []))
 vi.mock('react/jsx-dev-runtime', { spy: true })
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 vi.mock('react', async (original) => ({ ...(await original<typeof import('react')>()), ...panelReactHooks(() => panel.slots()) }))
@@ -25,6 +27,7 @@ vi.mock('./useLinkReview.ts', () => {
 })
 vi.mock('./versionReviewOpen.ts', () => ({ openInboxReview }))
 vi.mock('./followNotices.ts', () => ({ refreshNotices }))
+vi.mock('./discussionHistory.ts', () => ({ recordReadThreads: vi.fn(), readHistory }))
 
 import { InboxSheet } from './InboxSheet.tsx'
 
@@ -53,6 +56,8 @@ beforeEach(() => {
   refresh.mockReset()
   openInboxReview.mockReset()
   refreshNotices.mockReset()
+  readHistory.mockReset()
+  readHistory.mockReturnValue([])
   useNotices.getState().clear()
   useUi.setState({ inbox: true, discussion: false, discussionThread: null })
   vi.spyOn(Date, 'now').mockImplementation(() => NOW)
@@ -164,6 +169,23 @@ it('closes when the dialog says so, the way Escape does', () => {
   expect(closeDialog.onClose).not.toBeNull()
   closeDialog.onClose?.()
   expect(useUi.getState().inbox).toBe(false)
+})
+
+it('lists what was recently read under the waiting rows, and reopens that thread', () => {
+  hear('ready', [])
+  readHistory.mockReturnValue([{ link: LINK, thread: 'read1', title: 'Payments', words: 'Ledger', at: OLD, messages: 2 }])
+  const drawn = panel.draw()
+  expect(words(drawn)).toContain('Recently read')
+  expect(words(drawn)).toContain('Payments · Ledger')
+  expect(drawn).not.toContain('aria-label="Unread"')
+  panel.button(/Payments · Ledger/).onClick()
+  expect(useUi.getState()).toMatchObject({ inbox: false, discussion: true, discussionThread: { share: LINK, title: 'Payments', thread: 'read1' } })
+})
+
+it('says nothing about recently read where there is none', () => {
+  hear('ready', [])
+  readHistory.mockReturnValue([])
+  expect(panel.draw()).not.toContain('Recently read')
 })
 
 it('says there is nothing only after both queues answered', () => {

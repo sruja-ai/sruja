@@ -816,13 +816,19 @@
             "type": "adapter",
             "name": "Local copies",
             "props": {},
-            "notes": "Keeps saved diagrams and local plan history in this browser. Pending account progress uses browser storage scoped to the service and signed-in user. It includes change labels, statuses and revision references. Opting in stores both account diagrams and plan history in IndexedDB on this device. The account canvas automatically queues edits to both diagrams and history in IndexedDB after a pause, separate from the local Library. The compact editor queues changes on explicit save. Offline copies and queued changes can include earlier drawing pairs. A confirmed restore queues both drawings or selected changes across either drawing, including reviewed dependencies, as one new revision with unspecified statuses. The queue preserves the replaced drawing pair. Signing out hides these copies but retains them.",
+            "notes": "Keeps saved diagrams and local plan history in this browser. Pending account progress uses browser storage scoped to the service and signed-in user. It includes change labels, statuses and revision references. Opting in stores both account diagrams and plan history in IndexedDB on this device. The account canvas automatically queues edits to both diagrams and history in IndexedDB after a pause, separate from the local Library. The compact editor queues changes on explicit save. Offline copies and queued changes can include earlier drawing pairs. A confirmed restore queues both drawings or selected changes across either drawing, including reviewed dependencies, as one new revision with unspecified statuses. The queue preserves the replaced drawing pair. Signing out hides these copies but retains them. The inbox keeps the discussions this person recently read in this tab's session storage, per sign-in: ids, the diagram title, the place it was asked about and the activity time only, never message text, at most 20 threads for 30 days, and it dies with the tab.",
             "evidence": {
               "": {
                 "origin": "inferred",
                 "actor": "Codex",
                 "tool": "src/state/diagrams.ts:561, src/io/offlineProgress.ts, src/io/progressJournal.ts, src/io/offlinePlans.ts, src/io/offlineDesigns.ts, src/panels/PlanCanvas.tsx, src/io/canvasAutosave.ts, src/panels/useCanvasSaving.ts",
                 "at": "2026-12-27T16:19:40.452Z"
+              },
+              "inbox": {
+                "origin": "human",
+                "actor": "GLM 5.3 Flash",
+                "tool": "src/panels/discussionHistory.ts",
+                "at": "2027-01-02T16:35:00.000Z"
               }
             }
           },

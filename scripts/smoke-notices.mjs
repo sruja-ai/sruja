@@ -80,6 +80,25 @@ async function questionAndReply(browser, url, service) {
     await ana.reload()
     await ana.home(/Library$/).waitFor()
 
+    // What was read comes back under "Recently read", also after a reload, and opens the same thread again.
+    await ana.page.getByRole('button', { name: 'Inbox' }).click()
+    const anaInbox = ana.page.getByRole('dialog', { name: 'Inbox' })
+    await anaInbox.getByText('Recently read').waitFor()
+    await anaInbox.getByRole('button', { name: /Orders · Ledger/ }).click()
+    await ana.discussion.locator('.discussion__thread').filter({ hasText: 'Who owns the ledger?' }).waitFor()
+    await ana.page.keyboard.press('Escape')
+
+    // Another account on the same device reads none of it: the sheet closes on a switch, and comes back empty until they have read their own.
+    await ana.page.evaluate((who) => window.discussionSmoke.signIn(who), 'ben')
+    await anaInbox.waitFor({ state: 'detached' })
+    await ana.page.getByRole('button', { name: 'Inbox' }).click()
+    await ana.page.getByRole('dialog', { name: 'Inbox' }).getByText('Recently read').waitFor({ state: 'detached' })
+    await ana.page.keyboard.press('Escape')
+    await ana.page.evaluate((who) => window.discussionSmoke.signIn(who), 'ana')
+    await ana.page.getByRole('button', { name: 'Inbox' }).click()
+    await ana.page.getByRole('dialog', { name: 'Inbox' }).getByText('Recently read').waitFor()
+    await ana.page.keyboard.press('Escape')
+
     // The asker, on a phone, is told of the reply even though the thread was resolved, and can go to the block.
     await say('ana', { action: 'reply', id, text: 'The payments team.' })
     await say('ana', { action: 'resolve', id })
@@ -120,6 +139,20 @@ async function questionAndReply(browser, url, service) {
     await ben.act(ben.home(/^Library — [^—]*$/))
     await ben.library.waitFor()
     assert.equal(await ben.library.getByText('Discussions waiting for you').count(), 0, 'A removed reader was still told of the discussion')
+    await ben.page.keyboard.press('Escape')
+    await ben.library.waitFor({ state: 'detached' })
+
+    // What ben already read stays findable, and the thread itself, not the inbox, answers that access is gone.
+    await ben.page.getByRole('button', { name: 'Inbox' }).click()
+    const benRecent = ben.page.getByRole('dialog', { name: 'Inbox' })
+    await benRecent.getByText('Recently read').waitFor()
+    const ledgerRow = benRecent.getByRole('button', { name: /Orders · Ledger/ })
+    await ledgerRow.waitFor()
+    // From the keyboard, the way a person can always reach it.
+    await ledgerRow.focus()
+    await ledgerRow.press('Enter')
+    await ben.discussion.waitFor()
+    await ben.page.keyboard.press('Escape')
 
     // With everything read, the inbox says so, and the bell goes quiet.
     await ana.reload()

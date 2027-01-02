@@ -4,6 +4,7 @@ import type { FeedbackThread } from '../io/linkFeedback.ts'
 import { NOTICE_LIMIT } from '../io/linkNotices.ts'
 import type { Refusal } from '../io/shareRequest.ts'
 import { withToken } from '../io/withToken.ts'
+import { recordReadThreads } from './discussionHistory.ts'
 import { followAccount, signedInAs } from '../state/account.ts'
 import { useNotices } from '../state/notices.ts'
 import { useUi } from '../state/ui.ts'
@@ -91,7 +92,15 @@ export async function markThreadsRead(shown: readonly FeedbackThread[]): Promise
   for (const { id } of threads) sending.add(id)
   try {
     const reply = await withToken(async (token) => (ownerOf(firebaseAuth().current()) === owner ? await sendNoticesRead({ threads }, token) : null))
-    if (reply?.ok && ownerOf(firebaseAuth().current()) === owner) useNotices.getState().markRead(threads)
+    if (reply?.ok && ownerOf(firebaseAuth().current()) === owner) {
+      // The service forgets a notice once it is read; the history keeps where the person just was, ids alone.
+      const told = new Map(useNotices.getState().notices.map((one) => [one.thread, one]))
+      recordReadThreads(threads.flatMap(({ id, messages }) => {
+        const one = told.get(id)
+        return one === undefined ? [] : [{ link: one.link, thread: one.thread, title: one.title, words: one.words, at: one.at, messages }]
+      }))
+      useNotices.getState().markRead(threads)
+    }
   } finally {
     for (const { id } of threads) sending.delete(id)
   }

@@ -70,7 +70,7 @@ it('keeps working when the storage is full', () => {
 })
 
 it('drops rows that hold no ids, and none of them a message text', () => {
-  recordReadThreads([{ ...entry({}), words: 9 }, entry({ thread: 't2' }), { ...entry({}), text: 'private words' } as unknown as HistoryEntry])
+  recordReadThreads([{ ...entry({}), words: 9 }, entry({ thread: 't2' }), { ...entry({}), text: 'private words' }] as unknown as HistoryEntry[])
   const read = readHistory()
   expect(read.map((one) => one.thread)).toEqual(['t2', 't1'])
   for (const one of read) expect(Object.keys(one).sort()).toEqual(['at', 'link', 'messages', 'thread', 'title', 'words'])
