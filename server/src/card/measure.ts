@@ -35,10 +35,10 @@ export async function measuredLines(requests: readonly string[], drawer: CardDra
     const { name, request } = JSON.parse(line) as Named
     const started = performance.now()
     const picture: Picture = isSlackPreview(request)
-      ? previewReport(await drawer.preview(request.diagramJson))
+      ? previewReport(await drawer.preview(request.diagramJson, { animated: (request as SlackPreviewRequest).animated === true }))
       : await drawer.draw(request).then((card) => ({ png: card.png, report: report(card) }))
     const ms = Math.round(performance.now() - started)
-    if (outDir !== undefined && picture.png) writeFileSync(resolve(outDir, `${name.replace(/[^a-z0-9]+/gi, '-')}.png`), picture.png)
+    if (outDir !== undefined && picture.png) writeFileSync(resolve(outDir, `${name.replace(/[^a-z0-9]+/gi, '-')}${picture.png.subarray(0, 3).toString('ascii') === 'GIF' ? '.gif' : '.png'}`), picture.png)
     lines.push(`${JSON.stringify({ name, ...picture.report, ms })}\n`)
   }
   return lines
@@ -51,10 +51,13 @@ function report({ png, drawn, peakRssBytes }: DrawnCard): Report {
   return { drawn, width: png.readUInt32BE(16), height: png.readUInt32BE(20), pngBytes: png.length, peakRssBytes }
 }
 
-/** A preview has no stand-in: one the worker would not draw is reported as drawn none, not as a stock card. */
+/** A preview has no stand-in: one the worker would not draw is reported as drawn none, not as a stock card. An animated preview is a GIF, whose size is kept where the GIF header keeps it. */
 function previewReport(drawn: DrawnPreview | undefined): Picture {
   if (drawn === undefined) return { report: { drawn: 'none', width: 0, height: 0, pngBytes: 0, peakRssBytes: 0 } }
-  return { png: drawn.png, report: { drawn: 'preview', width: drawn.png.readUInt32BE(16), height: drawn.png.readUInt32BE(20), pngBytes: drawn.png.length, peakRssBytes: drawn.peakRssBytes } }
+  const gif = drawn.png.subarray(0, 3).toString('ascii') === 'GIF'
+  const width = gif ? drawn.png.readUInt16LE(6) : drawn.png.readUInt32BE(16)
+  const height = gif ? drawn.png.readUInt16LE(8) : drawn.png.readUInt32BE(20)
+  return { png: drawn.png, report: { drawn: 'preview', width, height, pngBytes: drawn.png.length, peakRssBytes: drawn.peakRssBytes } }
 }
 
 /* What is prepared */
@@ -136,6 +139,7 @@ function limits(): Named[] {
     { name: 'limit: names 120', request: { stock: false, diagram: copy(grid(9, 3, 240, 100, 60, () => longest(PUBLIC_LIMITS.name, 'W')), [], layers.slice(1)), author: AUTHOR } },
     { name: 'limit: layers and groups', request: { stock: false, diagram: copy(groups, [], layers), author: AUTHOR } },
     { name: 'slack preview: largest', request: largestPreview() },
+    { name: 'slack preview: animated: largest', request: largestAnimated() },
   ]
 }
 
@@ -154,6 +158,23 @@ function largestPreview(): SlackPreviewRequest {
   }
   for (let at = 0; at < 200; at++) edges.push({ id: `e${at}`, from: `n${(at * 7) % 100}`, to: `n${(at * 13 + 5) % 100}`, label: `Link ${at} `.padEnd(32, 'L') })
   return { kind: 'slack-preview', diagramJson: JSON.stringify({ version: 1, nodes, layout, edges }) }
+}
+
+/**
+ * The largest picture an animated Slack preview accepts: the scene declines more than twelve blocks or
+ * twenty-four connections, and the camera is fixed at 960 by 540, so this is the heaviest GIF the worker
+ * draws, whatever the stored diagram looks like.
+ */
+function largestAnimated(): SlackPreviewRequest {
+  const nodes: { id: string; type: string; name: string }[] = []
+  const layout: Record<string, { x: number; y: number; w: number; h: number }> = {}
+  const edges: { id: string; from: string; to: string; label: string }[] = []
+  for (let at = 0; at < 12; at++) {
+    nodes.push({ id: `n${at}`, type: 'service', name: `Block ${at} `.padEnd(256, 'W') })
+    layout[`n${at}`] = { x: (at % 4) * 205 - 512, y: Math.floor(at / 4) * 170 - 340, w: 200, h: 70 }
+  }
+  for (let at = 0; at < 24; at++) edges.push({ id: `e${at}`, from: `n${at % 12}`, to: `n${(at + 5) % 12}`, label: `Link ${at} `.padEnd(32, 'L') })
+  return { kind: 'slack-preview', diagramJson: JSON.stringify({ version: 1, nodes, layout, edges }), animated: true }
 }
 
 function labels(): Named[] {

@@ -349,10 +349,13 @@ posts raw PNG bytes and [completes the file privately](https://docs.slack.dev/re
 without specifying a channel. The card uses a [Slack file ID](https://docs.slack.dev/reference/block-kit/composition-objects/slack-file-object/).
 Each process allows two previews in flight. A preview is drawn in the same worker child as a card, under
 the same time and memory limits, so the service never carries the rasteriser, and a preview that runs out of
-either becomes a link-only card. The largest picture the exporter accepts needs more memory than a card
-does, so before enabling, measure it in the deployed image as for a card below, with the
-`slack preview: largest` case beside a card draw. Enable only if the whole container stays below the limit
-with about 30 MiB to spare, the headroom the card measurement is held to, with no restart.
+either becomes a link-only card. This holds for the explicitly chosen animated GIF as well: its twenty-four
+frames peak above a static picture (about 199 MiB beside 188 MiB for the largest measured case on macOS
+arm64, Node 26, a 48 MiB heap, drawn in well under the time limit), so before enabling, measure both in the
+deployed image as for a card below, with the `slack preview: largest` and `slack preview: animated: largest`
+cases beside a card draw. Enable only if the whole container stays below the limit with about 30 MiB to
+spare, the headroom the card measurement is held to, with no restart; where an animated preview exceeds the
+limit it becomes a link-only card while a static one may still be drawn.
 A busy renderer, missing layout, excessive dimensions, upload errors or rejected image blocks can yield a link-only card.
 After an uncertain message response, check Slack before retrying. The assignment remains claimed.
 
