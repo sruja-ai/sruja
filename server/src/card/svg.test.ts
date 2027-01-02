@@ -90,6 +90,14 @@ it('expands inline viewBox to include meaningful nearby waypoints while ignoring
   const extremeView = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(extreme)!.slice(1).map(Number) as [number, number, number, number]
   expect(extremeView[2]).toBeLessThan(2000)
   expect(extremeView[3]).toBeLessThan(2000)
+
+  const labelledOutlier = publicDiagramSvg(copyOf({
+    nodes,
+    edges: [edge('e1', 'n1', 'n2', { label: 'Far detour', props: { interaction: 'sends' }, routing: { waypoints: [{ x: 100000, y: 100000 }] } })],
+  }), { author: '', frame: false })
+  const labelledView = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(labelledOutlier)!.slice(1).map(Number) as [number, number, number, number]
+  expect(labelledView[2]).toBeLessThan(2000)
+  expect(labelledView[3]).toBeLessThan(2000)
 })
 
 it('wraps long inline edge labels inside viewBox, paints labels after blocks, and keeps tight arrowheads clear', () => {

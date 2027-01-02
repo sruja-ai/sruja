@@ -76,11 +76,16 @@ export function drawingBounds(diagram: PublicDiagram, includeRoutes = false, opt
   let maxY = all.y + all.h
   if (includeRoutes) {
     const margin = Math.min(2000, Math.max(400, Math.max(all.w, all.h) * 0.5))
+    const isNearby = (x: number, y: number) =>
+      Number.isFinite(x) &&
+      Number.isFinite(y) &&
+      x >= all.x - margin &&
+      x <= all.x + all.w + margin &&
+      y >= all.y - margin &&
+      y <= all.y + all.h + margin
     for (const edge of diagram.edges) {
       for (const point of edge.routing?.waypoints ?? []) {
-        if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) continue
-        if (point.x < all.x - margin || point.x > all.x + all.w + margin) continue
-        if (point.y < all.y - margin || point.y > all.y + all.h + margin) continue
+        if (!isNearby(point.x, point.y)) continue
         minX = Math.min(minX, point.x)
         minY = Math.min(minY, point.y)
         maxX = Math.max(maxX, point.x)
@@ -90,6 +95,7 @@ export function drawingBounds(diagram: PublicDiagram, includeRoutes = false, opt
     if (options?.edgeLabels === true) {
       const filter = textFilterOf(options)
       for (const label of layoutEdgeLabels(diagram, model, filter, 1)) {
+        if (!isNearby(label.rect.x, label.rect.y) || !isNearby(label.rect.x + label.rect.w, label.rect.y + label.rect.h)) continue
         minX = Math.min(minX, label.rect.x)
         minY = Math.min(minY, label.rect.y)
         maxX = Math.max(maxX, label.rect.x + label.rect.w)

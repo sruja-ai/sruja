@@ -78,8 +78,8 @@ export function renderDiagramOutline(diagram: PublicDiagram): string {
     const timing = callOf(edge)
     const meaning = describeConnection(edge, fromName, toName)
     const labelPart = edge.label && edge.label.trim() !== '' ? ` · “${bdi(edge.label.trim())}”` : ''
-    // Wrap each endpoint and label in <bdi> so RTL names preserve source → target visual order.
-    return `<li><strong dir="ltr">${bdi(fromName)} &rarr; ${bdi(toName)}</strong>${labelPart} <span class="outline-meta">(<bdi>${escapeHtml(meaning)}</bdi>; ${escapeHtml(timing)})</span></li>`
+    // Wrap each endpoint and label in <bdi>, and set dir="ltr" on the English summary sentence so RTL names do not flip it.
+    return `<li><strong dir="ltr">${bdi(fromName)} &rarr; ${bdi(toName)}</strong>${labelPart} <span class="outline-meta">(<bdi dir="ltr">${escapeHtml(meaning)}</bdi>; ${escapeHtml(timing)})</span></li>`
   })
 
   const summary = `Diagram outline (${pluralize(diagram.nodes.length, 'block')}, ${pluralize(diagram.edges.length, 'connection')})`

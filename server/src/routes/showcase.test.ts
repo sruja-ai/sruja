@@ -328,6 +328,7 @@ describe('public showcase reads', () => {
     const html = await (await call(`/${PAGE_ID}`)).text()
     expect(html).toContain('<strong dir="ltr"><bdi>الطلبات</bdi> &rarr; <bdi>المدفوعات</bdi></strong>')
     expect(html).toContain('“<bdi>دفع</bdi>”')
+    expect(html).toContain('<bdi dir="ltr">الطلبات sends messages to المدفوعات</bdi>')
   })
 
   it('keeps the inline diagram when card.png used a fallback, and omits Open a copy when payload is invalid', async () => {
