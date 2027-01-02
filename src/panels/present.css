@@ -69,3 +69,10 @@
     white-space: nowrap;
   }
 }
+
+/* Leave room for full-size step targets on touch screens. */
+@media (pointer: coarse) {
+  .present__shortcuts {
+    display: none;
+  }
+}

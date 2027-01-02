@@ -392,6 +392,34 @@ async function run() {
     assert.equal(deepBack.diagrams.filter((diagram) => diagram.systemId === payments.id).length, chain, 'the deep chain did not come back whole')
     console.log(`extra: ${chain} diagrams deep, the deletion asked for ${expected}, and the undo brought them all back`)
 
+    /* ---- Extra: view-only refuses every structural move. ---- */
+    // The view-friendly way shows its switch where the window is a phone's width.
+    // Clear the previous selection and close the tree before both panels cover the phone canvas.
+    await page.keyboard.press('Escape')
+    const tree = page.locator('.diagram-sidebar')
+    if (await tree.isVisible()) {
+      await page.locator('#diagrams-toggle').click()
+      await tree.waitFor({ state: 'hidden' })
+    }
+    await page.setViewportSize({ width: 390, height: 800 })
+    await page.waitForTimeout(400)
+    await page.keyboard.press('1')
+    await page.waitForTimeout(700)
+    const locked = await saved(page)
+    await page.click(`.react-flow__node[data-id="${apiId}"]`)
+    await page.keyboard.press('Delete')
+    await page.waitForTimeout(300)
+    assert.equal(await page.locator('[role="dialog"]').count(), 0, 'the ask opened while the diagram was only looked at')
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.waitForTimeout(700)
+    // The view moves with the window; the tree may not.
+    const shapeOf = (source) => source.diagrams.map((diagram) => `${diagram.id}:${diagram.name}:${JSON.stringify(diagram.parent)}`).sort()
+    const systemsOf = (source) => Object.values(source.systems).map((system) => `${system.id}:${system.name}`).sort()
+    const now2 = await saved(page)
+    assert.deepEqual(shapeOf(now2), shapeOf(locked), 'view-only let something change')
+    assert.deepEqual(systemsOf(now2), systemsOf(locked), 'view-only let a system change')
+    console.log('extra: view-only refuses the structural moves')
+
     /* ---- Extra: clipboard. ---- */
     // The copy stands a step from its original: the corner is clicked, where only the original is.
     await page.locator(`.react-flow__node[data-id="${apiId}"]`).click({ position: { x: 10, y: 10 } })
@@ -415,27 +443,6 @@ async function run() {
     await page.waitForTimeout(300)
     assert.ok(await page.locator(`.react-flow__node[data-id="${apiId}"]`).isVisible(), 'the cut took the block with its inside away')
     console.log('extra: the clipboard behaves — copies carry no inside, cuts keep what hangs from a block')
-
-    /* ---- Extra: view-only refuses every structural move. ---- */
-    // The view-friendly way shows its switch where the window is a phone's width.
-    await page.setViewportSize({ width: 390, height: 800 })
-    await page.waitForTimeout(400)
-    await page.keyboard.press('1')
-    await page.waitForTimeout(700)
-    const locked = await saved(page)
-    await page.click(`.react-flow__node[data-id="${apiId}"]`)
-    await page.keyboard.press('Delete')
-    await page.waitForTimeout(300)
-    assert.equal(await page.locator('[role="dialog"]').count(), 0, 'the ask opened while the diagram was only looked at')
-    await page.setViewportSize({ width: 1440, height: 900 })
-    await page.waitForTimeout(700)
-    // The view moves with the window; the tree may not.
-    const shapeOf = (source) => source.diagrams.map((diagram) => `${diagram.id}:${diagram.name}:${JSON.stringify(diagram.parent)}`).sort()
-    const systemsOf = (source) => Object.values(source.systems).map((system) => `${system.id}:${system.name}`).sort()
-    const now2 = await saved(page)
-    assert.deepEqual(shapeOf(now2), shapeOf(locked), 'view-only let something change')
-    assert.deepEqual(systemsOf(now2), systemsOf(locked), 'view-only let a system change')
-    console.log('extra: view-only refuses the structural moves')
 
     /* ---- Extra: a large subtree, from a save written first — delete, undo, ids back. ---- */
     const big = await browser.newContext({ viewport: { width: 1440, height: 900 } })
