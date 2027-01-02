@@ -14,12 +14,19 @@ on:
       # Keep test-only pushes in Check and out of Cloud Run.
       - '!server/src/**/*.test.ts'
       - '!server/test/**'
-      - 'src/io/hostedDraft.ts'
       - 'src/io/assistantPrompt.ts'
-      - 'src/io/shareProtocol.ts'
       - 'src/io/directoryEntry.ts'
+      - 'src/io/hostedDraft.ts'
       - 'src/io/linkNotices.ts'
       - 'src/io/liveSession.ts'
+      - 'src/io/publicDiagramFormat.ts'
+      - 'src/io/publicDiagramRead.ts'
+      - 'src/io/shareProtocol.ts'
+      # The card draws from the model, the packs and the rules, and the service from the files above.
+      - 'src/model/**'
+      - 'src/packs/**'
+      - 'src/rules/**'
+      - 'src/canvas/bandLabels.ts'
   # Apply workflow-only or configuration changes explicitly without a service code
   # change: run it by hand from the Actions tab. Only main can deploy; see the job condition.
   workflow_dispatch:
