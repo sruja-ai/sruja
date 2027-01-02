@@ -430,6 +430,18 @@ Nothing at the scale this is meant for. Cloud Run scales to zero when idle and i
 instances. A diagram of forty blocks is a share of 15 kB. The bucket holds those shares and nothing
 else, and the lifecycle rule takes each one away after its year.
 
+## Public showcase pages (`SHOWCASE`)
+
+Public pages (`GET /<id>`, `GET /<id>/card.png`) and emergency moderation controls stay off until `SHOWCASE=true`. Do not enable the flag until #1495, the `firebase.json` hosting rewrite (#1500), and an independent access and deletion review are complete.
+
+1. Keep `server/firestore.rules` deny-all (`allow read, write: if false;`). The service alone reads and writes `showcasePages`, `showcaseAccounts`, `showcaseReports`, and `showcaseModerationLog`.
+2. Configure the runtime environment variables:
+   - `SHOWCASE=true` (omit or set `false` to disable all public and moderation routes immediately; off answers 404).
+   - `SHOWCASE_MODERATORS=<uid1>,<uid2>` (comma-separated Firebase UIDs authorized to hide/show pages, suspend/restore accounts, and read `GET /me/moderation/reports`).
+   - `SHOWCASE_MAX_CONCURRENT_READS=32` (optional; per-instance cap on concurrent public reads. Over the bound returns `503` with `Retry-After: 5` while sealed uploads and team publishes continue normally).
+3. Create a log-based metric and alert policy on Cloud Run for the `showcase read bound reached` warning message, scoped to `resource.labels.service_name="sruja-share"`, with notification channels attached before enabling traffic.
+4. Note the retention difference between `hide` and `withdraw`: `hide` sets `state: 'hidden'` and retains `payload/current` and `card/current` so `POST /showcase/pages/<id>/show` can restore the page, whereas `withdraw` (#1495) permanently removes both sub-documents.
+
 ## Card drawing image and measurements
 
 The container copies `server/fonts/NotoSans-Regular.ttf`, its SIL OFL 1.1 licence (`OFL.txt`) and

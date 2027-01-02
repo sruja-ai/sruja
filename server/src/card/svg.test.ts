@@ -203,6 +203,23 @@ it('bands a layer across the whole drawing, named where the canvas names it', ()
   expect(svg).toContain('stroke-dasharray="6 5"')
 })
 
+it('scopes clipPath IDs for frame: false inline drawings so multiple drawings cannot collide', () => {
+  const diagram = copyOf({ nodes: [node('n1', 'service', 'A name far too long for a box this size', 0, 0, 90, 40)] })
+  const first = publicDiagramSvg(diagram, { author: '', frame: false })
+  const second = publicDiagramSvg(diagram, { author: '', frame: false })
+  const idOf = (svg: string) => /<clipPath id="([^"]+)">/.exec(svg)?.[1]
+  const refOf = (svg: string) => /clip-path="url\(#([^"]+)\)"/.exec(svg)?.[1]
+  expect(idOf(first)).toBeTruthy()
+  expect(idOf(second)).toBeTruthy()
+  expect(idOf(first)).not.toBe(idOf(second))
+  expect(refOf(first)).toBe(idOf(first))
+  expect(refOf(second)).toBe(idOf(second))
+
+  const explicit = publicDiagramSvg(diagram, { author: '', frame: false, clipPrefix: 'pub-abc<123>' })
+  expect(idOf(explicit)).toBe('clip-pub-abc123-n1')
+  expect(refOf(explicit)).toBe('clip-pub-abc123-n1')
+})
+
 it('uses only the tokens\' colours, the packs\' colours and the mark\'s own', () => {
   const tokens = Object.values(lightTokens())
   const svg = publicDiagramSvg(copyOf({ layers: [{ id: 'l1', name: 'Ingest', order: 0, orientation: 'column' }], nodes: [{ ...node('n1', 'service', 'A', 0, 0, 100, 60), layer: 'l1' }, { ...node('n2', 'group', 'G', 200, 0, 300, 200), props: { kind: 'network' } }], edges: [edge('e1', 'n1', 'n2', { props: { interaction: 'sends' } })] }), { author: 'X', frame: true })
