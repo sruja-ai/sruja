@@ -3,6 +3,7 @@ node_modules
 dist
 dist-cli
 dist-home
+docs-site/dist
 # What the Firebase command remembers between uploads of the home page.
 .firebase
 # The agent plugins for Claude Code and Codex (npm run build:plugins).
