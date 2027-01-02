@@ -23,8 +23,10 @@ it('opens a copy as a diagram the existing validation takes without a warning', 
   source.nodes[0]!.parent = 'g'
   source.layers = [{ id: 'ingest', name: 'Ingest', order: 0, orientation: 'column' }]
   source.nodes[0]!.layer = 'ingest'
+  source.edgeLayout = { 'api->api': { from: { side: 'right' }, waypoints: [{ x: 5, y: 6 }], labelAt: 0.25 } }
   const { read, opened } = await openedOf(source)
   expect(opened.warnings).toEqual([])
+  expect(opened.model.edgeLayout).toEqual({ e1: { from: { side: 'right' }, waypoints: [{ x: 5, y: 6 }], labelAt: 0.25 } })
   // The existing validation draws a group ahead of what it holds, so nodes are compared by id.
   expect(Object.fromEntries(opened.model.nodes.map(n => [n.id, [n.type, n.name, n.props, n.parent, n.layer]]))).toEqual({
     n1: ['service', 'api', { instances: 3 }, 'n2', 'l1'],
@@ -51,9 +53,16 @@ const settings: Props[] = [{}, { instances: 2 }, { timeoutMs: 1500 }, { circuitB
 it.each(Array.from({ length: 32 }, (_, i) => i + 1))('a copy read back equals the copy made, with new ids, and asks the same rules, seed %i', async seed => {
   const random = generator(seed)
   const count = seed
-  const nodes = Array.from({ length: count }, (_, i) => node(`b${i}`, types[random(types.length)]!, { ...settings[random(settings.length)] }))
-  nodes.forEach((n, i) => { n.name = names[(seed + i) % names.length]! })
-  const edges = Array.from({ length: count }, (_, i) => { const from = random(count); let to = random(count); if (to === from) to = (to + 1) % count; return edge(`b${from}`, `b${to}`, { ...settings[random(settings.length)] }, `x${i}`) })
+  const nodes = Array.from({ length: count }, (_, i) => node(`b${i}`, i === 0 && count > 2 ? 'group' : types[random(types.length)]!, { ...settings[random(settings.length)] }))
+  nodes.forEach((n, i) => {
+    n.name = names[(seed + i) % names.length]!
+    if (i > 0 && i % 2 === 0 && count > 2) n.parent = 'b0'
+  })
+  const edges = Array.from({ length: count }, (_, i) => {
+    const from = random(count); let to = random(count); if (to === from) to = (to + 1) % count
+    return edge(`b${from}`, `b${to}`, i === 0 ? { call: 'async' } : { ...settings[random(settings.length)] }, `x${i}`)
+  })
+  if (seed % 3 === 0) edges[0]!.label = 'orders'
   const source = model(nodes, edges)
   const copy = publicCopyOf(source, { title: `Seed ${seed}`, licence: 'CC0-1.0' }, [core])
   expect(copy.ok, `seed ${seed}`).toBe(true)

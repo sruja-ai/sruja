@@ -2,7 +2,7 @@
 // setting goes through. The editor builds a copy with them and the share service checks one with
 // them, so this file imports nothing from the canvas, the panels or React.
 import type { BlockShape } from '../model/blockShapes.ts'
-import type { LayerOrientation, Layout, PackRef } from '../model/types.ts'
+import type { EdgeAnchor, LayerOrientation, Layout, PackRef } from '../model/types.ts'
 import type { JsonValue, LineStyle, Props } from '../model/types.ts'
 import type { PropField } from '../packs/types.ts'
 
@@ -38,8 +38,14 @@ export type PublicNode = {
   props: Props
 }
 
+/** How a connection was routed by hand: where it leaves and enters its blocks, the points it runs through, and where along it the words sit. Places and side names only. */
+export type PublicRouting = { from?: EdgeAnchor; to?: EdgeAnchor; waypoints?: { x: number; y: number }[]; labelAt?: number }
+export const PUBLIC_SIDES = ['top', 'right', 'bottom', 'left'] as const
+/** The most points a hand-routed connection may run through. A route with more is left out as a whole. */
+export const PUBLIC_WAYPOINTS = 12
+
 /** A connection as the public keeps it. Its two ends name blocks of the same copy. */
-export type PublicEdge = { id: string; from: string; to: string; line?: LineStyle; label?: string; props: Props }
+export type PublicEdge = { id: string; from: string; to: string; line?: LineStyle; label?: string; props: Props; routing?: PublicRouting }
 
 /** What goes to the service when a diagram is made public, and nothing more. Any other key is refused. */
 export type PublicDiagram = {
@@ -53,11 +59,18 @@ export type PublicDiagram = {
   edges: PublicEdge[]
 }
 
-const UNSAFE_TEXT = /[\p{Cc}\u{202A}-\u{202E}\u{2066}-\u{2069}\u{200B}\u{200E}\u{200F}\u{FEFF}]/u
+const UNSAFE_TEXT = /[\p{Cc}\u{2028}\u{2029}\u{202A}-\u{202E}\u{2066}-\u{2069}\u{200B}\u{200E}\u{200F}\u{2060}\u{061C}\u{FEFF}\u{115F}\u{1160}\u{3164}\u{FFA0}\u{E0000}-\u{E007F}]/u
 
-/** Returns whether `value` is text a public copy may carry: not blank, at most `max` code points, a whole string, and with nothing in it that hides or redirects words. */
+/** Returns whether `value` is text a public copy may carry: not blank, at most `max` code points, a whole string, and with nothing in it that hides or redirects words. The joiners U+200C and U+200D stay, because real scripts and emoji need them. */
 export function publicText(value: unknown, max: number): value is string {
   return typeof value === 'string' && value.trim() !== '' && [...value].length <= max && !/\p{Cs}/u.test(value) && !UNSAFE_TEXT.test(value)
+}
+
+const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/
+
+/** Returns whether `value` is shaped like a pack's version, and short. A version is the one text a copy takes from a file without the author reading it. */
+export function publicVersion(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 32 && VERSION.test(value)
 }
 
 /** Returns whether `value` may be kept for `field`: a finite number in range within three decimal places, a boolean, or one of the field's options. Text and multi-choice fields keep nothing. */

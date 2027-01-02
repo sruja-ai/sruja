@@ -1,9 +1,12 @@
 import { expect, it } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
+import { manifest as aws } from '../packs/aws/manifest.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { publicCopyOf } from './publicDiagram.ts'
+import { readPublicDiagram } from './publicDiagramRead.ts'
 
 const meta = { title: 'Checkout', licence: 'CC-BY-4.0' } as const
+const whole = (target: object, source: object) => Object.assign(target, source)
 
 it('keeps the drawing and its settings, and counts what it left out', () => {
   const source = model(
@@ -86,6 +89,103 @@ it('refuses, and says what stopped it', () => {
   const thin = model([node('a', 'service', {})], [])
   thin.layout['a'] = { x: 0, y: 0, w: 0, h: 64 }
   expect(publicCopyOf(thin, title, [core]).ok).toBe(false)
+})
+
+it('lists the built-in packs a copy needs, core first, with their installed versions', () => {
+  const listed = model([node('a', 'service', {}), node('b', 'ec2', {})], [], [], [{ id: 'aws', version: 'MARKER-version' }, { id: 'core', version: 'MARKER-core' }, { id: 'ghost', version: '9.9.9' }])
+  const copy = publicCopyOf(listed, meta, [core, aws])
+  expect(copy.ok && copy.diagram.packs).toEqual([{ id: 'core', version: core.version }, { id: 'aws', version: aws.version }])
+  const unlisted = model([node('b', 'ec2', {})], [], [], [{ id: 'core', version: core.version }])
+  const needed = publicCopyOf(unlisted, meta, [core, aws])
+  expect(needed.ok && needed.diagram.packs).toEqual([{ id: 'core', version: core.version }, { id: 'aws', version: aws.version }])
+  const read = needed.ok ? readPublicDiagram(JSON.parse(JSON.stringify(needed.diagram)), [core, aws]) : { ok: false }
+  expect(read.ok).toBe(true)
+})
+
+it('keeps what an older connection meant by call, and never counts call', () => {
+  const source = model([node('a', 'service', {}), node('b', 'queue', {})], [edge('a', 'b', { call: 'async' }, 'x'), edge('b', 'a', { call: 'sync' }, 'y'), edge('a', 'b', { call: 'async', interaction: 'reads' }, 'z')])
+  const copy = publicCopyOf(source, meta, [core])
+  expect(copy.ok && copy.diagram.edges.map(e => e.props)).toEqual([{ interaction: 'sends' }, {}, { interaction: 'reads' }])
+  expect(copy.ok && copy.leftOut).toEqual({})
+})
+
+it('counts everything it left out, by kind', () => {
+  const source = model([node('a', 'service', {})], [edge('a', 'a', {}, 'x')], ['rule:target'])
+  source.nodes[0]!.notes = 'a note on the block'
+  source.nodes[0]!.opens = 'd2'
+  source.nodes[0]!.views = [{ label: 'Deployed', diagram: 'd3' }]
+  source.nodes[0]!.standIn = { diagram: 'd4', block: 'b' }
+  whole(source, {
+    comments: [{ id: 'c', target: 'a', author: 'x', at: 't', text: 'w' }], about: { owner: 'x' }, decisions: [{ id: 'd', target: 'a', statement: 's', status: 'accepted' }],
+    responsibilities: [{ aspect: 'a', responsible: 'r' }], policies: [{}], enabledRules: ['core-no-owner'], flows: [{}],
+    deployed: { scope: 'x', mappings: {}, ignored: [] }, resourceMatches: [{}, {}], linkedSystems: [{ block: 'a', link: 'L' }],
+    checked: { by: 'x', at: 't' }, reviewBaseline: { at: 't', by: 'x', snapshot: 's' }, overview: { purpose: 'p' },
+    blocks: [{}], blockSources: {}, blockShapes: {}, concerns: [{}, {}], externalLinks: [{ url: 'https://x' }], aFieldOfTheFuture: { a: 1 },
+  })
+  const copy = publicCopyOf(source, meta, [core])
+  expect(copy.ok).toBe(true)
+  if (!copy.ok) return
+  expect(copy.leftOut).toEqual({
+    notes: 1, markers: 3, concerns: 2, comments: 1, about: 1, externalLinks: 1, responsibilities: 1, decisions: 1, policies: 2, scenarios: 1,
+    dismissed: 1, deployed: 4, checked: 2, overview: 1, definitions: 1, other: 1,
+  })
+})
+
+it('keeps how the author routed a connection by hand', () => {
+  const source = model([node('a', 'service', {}), node('b', 'queue', {})], [edge('a', 'b', {}, 'x')])
+  source.edgeLayout = { x: { from: { side: 'left', offset: 0.25 }, waypoints: [{ x: 10, y: 20 }, { x: 30, y: 40 }], labelAt: 0.5 } }
+  const copy = publicCopyOf(source, meta, [core])
+  expect(copy.ok && copy.diagram.edges[0]!.routing).toEqual({ from: { side: 'left', offset: 0.25 }, waypoints: [{ x: 10, y: 20 }, { x: 30, y: 40 }], labelAt: 0.5 })
+  expect(copy.ok && copy.leftOut).toEqual({})
+})
+
+it('leaves out a route it cannot carry, and counts it', () => {
+  const source = model([node('a', 'service', {}), node('b', 'queue', {})], [edge('a', 'b', {}, 'x'), edge('b', 'a', {}, 'y'), edge('a', 'b', {}, 'z'), edge('b', 'a', {}, 'w')])
+  whole(source, { edgeLayout: {
+    x: { waypoints: Array.from({ length: 13 }, () => ({ x: 1, y: 1 })) },
+    y: { to: { side: 'diagonal' } },
+    z: { waypoints: [{ x: 1e9, y: 0 }] },
+    w: { labelAt: 1.5 },
+  } })
+  const copy = publicCopyOf(source, meta, [core])
+  expect(copy.ok && copy.diagram.edges.map(e => e.routing)).toEqual([undefined, undefined, undefined, undefined])
+  expect(copy.ok && copy.leftOut).toEqual({ routing: 4 })
+})
+
+it('writes layers in their order, with a whole number and a direction the editor draws', () => {
+  const source = model([node('a', 'service', {})], [])
+  whole(source, { layers: [{ id: 'b', name: 'Second', order: 1.5, orientation: 'column' }, { id: 'a', name: 'First', order: -1, orientation: 'diagonal' }] })
+  source.nodes[0]!.layer = 'b'
+  const copy = publicCopyOf(source, meta, [core])
+  expect(copy.ok && copy.diagram.layers).toEqual([{ id: 'l1', name: 'First', order: 0, orientation: 'column' }, { id: 'l2', name: 'Second', order: 1, orientation: 'column' }])
+  expect(copy.ok && copy.diagram.nodes[0]!.layer).toBe('l2')
+})
+
+it('treats a blank label as no label', () => {
+  const source = model([node('a', 'service', {})], [edge('a', 'a', { timeoutMs: 1 }, 'x')])
+  source.edges[0]!.label = '   '
+  const copy = publicCopyOf(source, meta, [core])
+  expect(copy.ok && copy.diagram.edges[0]!.label).toBeUndefined()
+  expect(copy.ok && copy.leftOut).toEqual({})
+})
+
+it('carries no marker planted anywhere in the file', () => {
+  const marker = 'MARKER-77c1'
+  const source = model([node('a', 'service', {}), node('n', 'note', {})], [edge('a', 'a', {}, 'x')], [`${marker}:a`], [{ id: 'core', version: marker }])
+  source.nodes[0]!.notes = marker
+  source.nodes[0]!.about = { owner: marker }
+  source.nodes[0]!.opens = marker
+  source.nodes[0]!.evidence = { timeoutMs: { origin: 'human', actor: marker } }
+  whole(source, {
+    comments: [{ id: 'c', target: 'a', author: marker, at: 't', text: marker }], decisions: [{ id: 'd', target: 'a', statement: marker, status: 'accepted' }],
+    deployed: { scope: marker, mappings: {}, ignored: [] }, checked: { by: marker, at: 't' }, overview: { purpose: marker }, externalLinks: [{ url: `https://${marker}` }],
+  })
+  source.layers = [{ id: 'L', name: 'Layer', order: 0, orientation: 'column' }]
+  const copy = publicCopyOf(source, meta, [core])
+  expect(copy.ok).toBe(true)
+  if (!copy.ok) return
+  expect(JSON.stringify(copy.diagram)).not.toContain(marker)
+  expect(readPublicDiagram(JSON.parse(JSON.stringify(copy.diagram)), [core]).ok).toBe(true)
 })
 
 // The four modules of the public copy, as text. Read at build time, as the wording test reads the sources.
