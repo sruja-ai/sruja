@@ -64,7 +64,8 @@ function optOut(db: ShareDb, user: string) {
 }
 
 // These verified Workspace triggers never look up reviews or turn message text into a card action.
-async function conversation(db: ShareDb, chat: Record<string, unknown>, now: number) {
+type WatchProgress = (user: unknown, space: unknown, time: number, operation: string) => void
+async function conversation(db: ShareDb, chat: Record<string, unknown>, now: number, watch: WatchProgress) {
   if (record(chat.removedFromSpacePayload)) return reply(200, null, {})
   const { addedToSpacePayload: added, messagePayload: received, appCommandPayload: command } = chat
   const payload = [added, received, command].find(record)
@@ -91,6 +92,7 @@ async function conversation(db: ShareDb, chat: Record<string, unknown>, now: num
   const marker = optOut(db, user)
   const time = typeof chat.eventTime === 'string' ? Date.parse(chat.eventTime) : NaN
   if (!marker || !Number.isFinite(time) || Math.abs(now - time) > 300000) return respond('Please send your notification preference again.')
+  watch(user, payload.space.name, time, text)
   const paused = await db.runTransaction(async tx => {
     const previous = (await tx.get(marker)).data?.()
     // Retain the last explicit choice so retries cannot undo a newer start or stop.
@@ -208,14 +210,39 @@ export function chatReviews(db: ShareDb, provider: ChatProvider, scope: string |
     if (!body.ok) return reply(400, null)
     let event: unknown
     try { event = JSON.parse(new TextDecoder().decode(body.bytes)) } catch { return reply(400, null) }
+    // Start before Firestore reads, but never send to a destination supplied only by the event.
+    let progress: Promise<unknown> | undefined
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const watch: WatchProgress = (user, space, time, operation) => {
+      if (typeof user !== 'string' || !/^users\/\d+$/.test(user) || typeof space !== 'string') return
+      async function notifyProgress() {
+        const direct = await provider.direct(String(user))
+        if (!direct || direct !== space) return
+        const key = await fingerprintOf('progress:' + direct + ':' + time + ':' + operation)
+        await provider.post(direct, key, { text: 'Sruja is still checking your request. Please wait for confirmation before trying again.' })
+      }
+      timer = setTimeout(() => {
+        progress = notifyProgress().catch(() => undefined)
+      }, Math.max(0, 1200 - (clock().getTime() - now)))
+    }
+    try {
+      return await respond(event, now, watch, limiter)
+    } finally {
+      clearTimeout(timer)
+      await progress
+    }
+  }
+
+  async function respond(event: unknown, now: number, watch: WatchProgress, limiter?: Env['UPLOADS']) {
     if (record(event) && record(event.chat)) {
-      const response = await conversation(db, event.chat, now)
+      const response = await conversation(db, event.chat, now, watch)
       if (response) return response
     }
     const target = click(event, now)
     if (!target) return reply(400, null)
     const { id, version, claim, action, reason } = target
     const { space, message, user, time } = target
+    watch(user, space, time, claim + ':' + action)
     async function resolve(tx: ShareTransaction) {
       const at = clock()
       const row = await load(tx, id, version, at)
@@ -235,36 +262,23 @@ export function chatReviews(db: ShareDb, provider: ChatProvider, scope: string |
     }
     const card = await db.runTransaction(resolve)
     if (!card) return unavailable()
-    // Only send a progress message to the private conversation verified against the stored card.
-    // Keep the HTTP request open until any in-flight notice finishes, so the final receipt comes last.
-    let progress: Promise<unknown> | undefined
-    const timer = setTimeout(() => {
-      progress = provider.post(card.entry.space, crypto.randomUUID(), {
-        text: 'Sruja is still checking your review. Please wait for confirmation before trying again.',
-      }).catch(() => undefined)
-    }, Math.max(0, 1400 - (clock().getTime() - now)))
-    try {
-      const { uid } = card.entry
-      if (limiter && !(await limiter.limit({ key: 'review:' + uid })).success) return reply(429, null)
-      const change = readReview({ action: action === 'comment' ? 'changes' : action, version, reason, linkMadeAt: card.link.createdAt.toISOString() })
-      if (typeof change === 'string' || !('reason' in change)) return receipt('Enter a valid message of up to 1,000 characters.')
-      const account = await provider.account(card.email, card.domain, card.grant.authTime)
-      if (account?.uid !== uid || account.user !== card.entry.user) return unavailable()
-      const saved = await db.runTransaction(async tx => {
-        const fresh = await resolve(tx)
-        if (!fresh || fresh.domain !== card.domain || fresh.entry.uid !== uid || fresh.grant.since !== card.grant.since || fresh.email !== card.email) return false
-        const { link, review, at, data } = fresh
-        if (action === 'comment') return saveReviewComment(db, tx, link, review, fresh.email, change.reason, 'chat:' + claim + ':' + target.time, at)
-        const result = await reviewRecords(db, id).review(tx, link, data, { uid, email: fresh.email }, at, change)
-        return 'outcome' in result
-      })
-      if (saved === 'full') return receipt('Comment limit reached. Continue in Sruja.')
-      const label = action === 'comment' ? 'Comment added' : action === 'approve' ? 'Approval recorded' : 'Changes requested'
-      return saved ? receipt(label + ' for version ' + version + ' in Sruja.') : unavailable()
-    } finally {
-      clearTimeout(timer)
-      await progress
-    }
+    const { uid } = card.entry
+    if (limiter && !(await limiter.limit({ key: 'review:' + uid })).success) return reply(429, null)
+    const change = readReview({ action: action === 'comment' ? 'changes' : action, version, reason, linkMadeAt: card.link.createdAt.toISOString() })
+    if (typeof change === 'string' || !('reason' in change)) return receipt('Enter a valid message of up to 1,000 characters.')
+    const account = await provider.account(card.email, card.domain, card.grant.authTime)
+    if (account?.uid !== uid || account.user !== card.entry.user) return unavailable()
+    const saved = await db.runTransaction(async tx => {
+      const fresh = await resolve(tx)
+      if (!fresh || fresh.domain !== card.domain || fresh.entry.uid !== uid || fresh.grant.since !== card.grant.since || fresh.email !== card.email) return false
+      const { link, review, at, data } = fresh
+      if (action === 'comment') return saveReviewComment(db, tx, link, review, fresh.email, change.reason, 'chat:' + claim + ':' + target.time, at)
+      const result = await reviewRecords(db, id).review(tx, link, data, { uid, email: fresh.email }, at, change)
+      return 'outcome' in result
+    })
+    if (saved === 'full') return receipt('Comment limit reached. Continue in Sruja.')
+    const label = action === 'comment' ? 'Comment added' : action === 'approve' ? 'Approval recorded' : 'Changes requested'
+    return saved ? receipt(label + ' for version ' + version + ' in Sruja.') : unavailable()
   }
   return { supports, notify, interact }
 }

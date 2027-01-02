@@ -715,3 +715,31 @@ it('gives delayed review feedback only in the verified DM and saves the action o
     vi.useRealTimers()
   }
 })
+
+it('checks the actual private conversation before giving progress on slow preferences and initial lookups', async () => {
+  const p = await bothProviders()
+  const { message } = conversation(p)
+  await p.notify()
+  const transaction = p.db.runTransaction.bind(p.db)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    vi.spyOn(p.db, 'runTransaction').mockImplementation(async fn => {
+      await vi.advanceTimersByTimeAsync(2100)
+      return transaction(fn)
+    })
+    expect((await message('stop')).text).toContain('paused')
+    expect(p.chat.post).toHaveBeenCalledTimes(2)
+    vi.mocked(p.chat.direct).mockResolvedValueOnce('spaces/another')
+    await message('start')
+    expect(p.chat.post).toHaveBeenCalledTimes(2)
+    expect((await p.click('approve')).text).toContain('check your access')
+    expect(p.chat.post).toHaveBeenCalledTimes(3)
+    await p.click('approve')
+    const ids = vi.mocked(p.chat.post).mock.calls.map(call => call[1])
+    expect(ids[3]).toBe(ids[2])
+    expect(new Set(ids).size).toBe(3)
+  } finally {
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  }
+})
