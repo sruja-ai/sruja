@@ -1,3 +1,4 @@
+import { Building2, LockKeyhole } from 'lucide-react'
 import { useCallback, useId, useRef, useState } from 'react'
 import { READER_LIMIT } from '../io/shareProtocol.ts'
 import { ReaderBatch } from './ReaderBatch.tsx'
@@ -32,25 +33,29 @@ export function LinkReaders({ owned, busy, change }: {
 
   return (
     <>
-      <h4 className="link-access__heading">Who can open it</h4>
-      <p className="share__note" role="status">
-        {named ? 'Only you, accepted publishers and named readers can open this link.' : 'Everyone in your Workspace can open this link.'}
-        {!owned.personalTeam && ' Changing this keeps the reader list.'}
-      </p>
-      {hasExternal && <p className="share__note">Remove external readers before opening this link to your Workspace.</p>}
-      {!owned.personalTeam && !hasExternal && <div className="link-access__actions">
-        <button type="button" className="button" data-access-next ref={toggle} aria-disabled={busy || confirm} onClick={() => {
-          if (busy || confirm) return
-          if (named) setConfirm(true)
-          else change({ action: 'set-audience', audience: 'named' })
-        }}>
-          {named ? 'Open to Workspace…' : 'Limit to named people'}
-        </button>
-      </div>}
+      <div className="link-settings__audience">
+        <span className="link-settings__icon" aria-hidden="true">{named ? <LockKeyhole size={18} /> : <Building2 size={18} />}</span>
+        <div>
+          <h4 className="link-access__heading">{named ? 'Restricted' : 'Workspace'}</h4>
+          <p className="share__note" role="status">
+            {named ? 'Only you, accepted publishers and named readers can open this link.' : 'Everyone in your Workspace can open this link.'}
+          </p>
+        </div>
+        {hasExternal && <p className="share__note">Remove external readers before opening this link to your Workspace.</p>}
+        {!owned.personalTeam && !hasExternal && <div className="link-access__actions">
+          <button type="button" className="button" data-access-next ref={toggle} aria-disabled={busy || confirm} onClick={() => {
+            if (busy || confirm) return
+            if (named) setConfirm(true)
+            else change({ action: 'set-audience', audience: 'named' })
+          }}>
+            {named ? 'Open to Workspace…' : 'Limit to named people'}
+          </button>
+        </div>}
+      </div>
       {!owned.personalTeam && confirm && named && (
         <div className="link-access__group">
           <p className="share__note" role="status">
-            Everyone in your Workspace will be able to open this link and see earlier versions. Channels will resume on the next publish.
+            Everyone in your Workspace will be able to open this link and see earlier versions. Your reader list stays saved. Channels will resume on the next publish.
           </p>
           <div className="link-access__actions">
             <button type="button" className="button" ref={focusCancel} onClick={cancel}>Keep restricted</button>
@@ -62,18 +67,35 @@ export function LinkReaders({ owned, busy, change }: {
           </div>
         </div>
       )}
-      <h4 className="link-access__heading">Named readers</h4>
-      <p className="share__note">Only people you name in a version review need to approve it.</p>
+      <div className="link-access__row link-access__divider">
+        <h4 className="link-access__heading">Named readers</h4>
+        <span className="share__note">{readers.length} of {READER_LIMIT} readers</span>
+      </div>
       {!named && <p className="share__note">This list limits access only when you choose named people. Add pending reviewers before restricting access so they can still decide.</p>}
-      {named && readers.length > 0 && <p className="share__note">Removing a reader keeps any review assignment. If they lose access, replace them in Version review.</p>}
-      <p className="share__note">{readers.length} of {READER_LIMIT} readers</p>
+      <form className="link-settings__add" onSubmit={(event) => {
+        event.preventDefault()
+        if (busy || !email || known) return
+        setSubmitted(email)
+        change({ action: 'add-reader', email })
+      }}>
+        <label className="field" htmlFor={readerId}>
+          <span className="field__label">{owned.personalTeam ? hasGithub ? 'Email address the reader signs in with' : 'Reader’s Google account email' : 'Reader’s Workspace email'}</span>
+          <input id={readerId} data-access-next ref={input} type="email" className="text-input" required maxLength={255} value={clear ? '' : address} onChange={(event) => {
+            setAddress(event.target.value)
+            setSubmitted('')
+          }} />
+        </label>
+        {known && !clear && <p className="share__note" role="status">This address is already on the list.</p>}
+        <div className="link-access__actions"><button type="submit" className="button" aria-disabled={busy || known}>Add reader</button></div>
+      </form>
       <ReaderBatch personal={owned.personalTeam} hasGithub={hasGithub} readers={readers} busy={busy} change={change} />
+      {readers.length === 0 && <p className="share__note">Adding a reader doesn’t request a review.</p>}
       {(readers.length > 8 || search) && (
         <input name="find-reader" type="search" aria-label="Find a reader" placeholder="Find a reader" className="text-input"
           value={search} onChange={event => setSearch(event.target.value)} />
       )}
       {readers.length > 0 && !filtered.length && <p className="share__note" role="status">No matching readers.</p>}
-      {readers.length === 0 ? <p className="share__note">No readers named yet.</p> : (
+      {readers.length > 0 && (
         <ul className="link-access__list">
           {filtered.map((reader) => {
             const same = readers.filter((one) => one.email === reader.email)
@@ -99,22 +121,7 @@ export function LinkReaders({ owned, busy, change }: {
           })}
         </ul>
       )}
-      <form className="link-access__group" onSubmit={(event) => {
-        event.preventDefault()
-        if (busy || !email || known) return
-        setSubmitted(email)
-        change({ action: 'add-reader', email })
-      }}>
-        <label className="field" htmlFor={readerId}>
-          <span className="field__label">{owned.personalTeam ? hasGithub ? 'Email address the reader signs in with' : 'Reader’s Google account email' : 'Reader’s Workspace email'}</span>
-          <input id={readerId} ref={input} type="email" className="text-input" required maxLength={255} value={clear ? '' : address} onChange={(event) => {
-            setAddress(event.target.value)
-            setSubmitted('')
-          }} />
-        </label>
-        {known && !clear && <p className="share__note" role="status">This address is already on the list.</p>}
-        <div className="link-access__actions"><button type="submit" className="button" aria-disabled={busy || known}>Add reader</button></div>
-      </form>
+      {named && readers.length > 0 && <p className="share__note">Removing a reader keeps any review assignment. If they lose access, replace them in Version review.</p>}
     </>
   )
 }
