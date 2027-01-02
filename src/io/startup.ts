@@ -91,6 +91,12 @@ export async function followPageLinks(address: { hash: string; search: string },
     let landed: Promise<void> | null = null
     const openedWith = (fileIds: readonly string[]) => {
       takeOutOfAddress(withoutExample(address.search), false)
+      // This callback also runs after a sign-in retry, only once the exact version has opened.
+      // The fragment selects a view. Permission still requires a separate reviewer action.
+      if (import.meta.env.VITE_VERSION_REVIEW === '1' && !talk && !hasFinding && link.key === null &&
+        link.version && link.linkMadeAt && fields.getAll('review').length === 1 && fields.get('review') === 'chat' && !linkTargetIn(hash)) {
+        useUi.setState({ versionReview: true, reviewTarget: { share: link.id, version: link.version, linkMadeAt: link.linkMadeAt } })
+      }
       if (!hasFinding) return
       // Resolve the imported ids before another opening can replace the file-to-local mapping.
       const imported = fileIds.map(localIdOf)

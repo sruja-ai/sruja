@@ -466,7 +466,7 @@ it('sends one private card per provider and shares the decision and comments acr
   expect(chat.post).toHaveBeenCalledTimes(1)
   const body = JSON.stringify(vi.mocked(chat.post).mock.calls[0]![2])
   expect(body).not.toMatch(/@|Checkout|private note|users\//)
-  expect(body).toContain('&v=1&m=' + encodeURIComponent(version.linkMadeAt))
+  expect(body).toContain('&v=1&m=' + encodeURIComponent(version.linkMadeAt) + '&review=chat')
   expect((await click('approve')).text).toContain('Open the version')
   expect((await permission()).status).toBe(200)
   expect((await click('changes')).text).toContain('Enter a valid')

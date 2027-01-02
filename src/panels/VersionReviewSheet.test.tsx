@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { panelReactHooks, panelTest } from '../testing/panelTest.ts'
 import type { LinkReview, ReviewDecision, ReviewView } from '../io/linkReview.ts'
 import { useDiagrams } from '../state/diagrams.ts'
+import { useUi } from '../state/ui.ts'
 import { setOrigin } from '../state/teamLinks.ts'
 import type { Followed } from './followForAccount.ts'
 
@@ -46,6 +47,18 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('the version review of a team link', () => {
+  it('limits a card to its original review and restores the full list on manual reopen', () => {
+    useUi.setState({ versionReview: true, reviewTarget: { share: LINK, version: 1, linkMadeAt: AT } })
+    const both = [review(2), review(1)]
+    const opened = show(2, both)
+    expect(opened).toContain('Open version 1')
+    expect(opened).not.toContain('Open version 2')
+    expect(show(2, both, { linkMadeAt: '2026-12-21T10:00:00.000Z' })).toContain('unavailable')
+    expect(show(2, [review(2)])).not.toContain('Open version 2')
+    useUi.getState().setVersionReview(false)
+    expect(show(2, both)).toContain('Open version 2')
+  })
+
   it('offers a request only to someone who can ask, and only while the latest version has none', () => {
     show(2, [], { canRequest: true })
     expect(panel.button('Ask for a review of version 2')).toBeDefined()

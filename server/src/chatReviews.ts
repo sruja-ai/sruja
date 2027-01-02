@@ -191,7 +191,7 @@ export function chatReviews(db: ShareDb, provider: ChatProvider, scope: string |
       return 'claimed' as const
     })
     if (result !== 'claimed') return result
-    const url = reviewNoticeLink(app, id, version, linkMadeAt)
+    const url = reviewNoticeLink(app, id, version, linkMadeAt) + '&review=chat'
     const message = await provider.post(space, claim, reviewCard(version, url, [id, version, claim].join('.'))).catch(() => undefined)
     return db.runTransaction(async tx => {
       const row = await load(tx, id, version, clock())

@@ -67,6 +67,7 @@ export type SheetsSlice = {
   discussionThread: DiscussionThreadPlace | null
   /** Whether the reviews of the versions of the open diagram's team link are open. */
   versionReview: boolean
+  reviewTarget: { share: string; version: number; linkMadeAt: string } | null
   /** Which tab CompareDialog opens on. */
   compareMode: CompareMode
   /** Whether the sheet for tidying the drawing is open. */
@@ -195,6 +196,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   discussion: false,
   discussionThread: null,
   versionReview: false,
+  reviewTarget: null,
   compareMode: 'diagrams',
   tidying: false,
   describing: false,
@@ -246,7 +248,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
       return { timelineVisits: next }
     }),
   setDiscussion: (discussion, thread) => set({ discussion, discussionThread: discussion ? thread ?? null : null }),
-  setVersionReview: (versionReview) => set({ versionReview }),
+  setVersionReview: (versionReview) => set({ versionReview, reviewTarget: null }),
   setTidying: (tidying) => set({ tidying }),
   setDescribing: (describing) => set({ describing }),
   setImporting: (importing) => set({ importing }),

@@ -80,7 +80,7 @@ async function join(browser, url, service, uid, phone, reviewHash) {
   })
   if (reviewHash) await page.addInitScript((who) => sessionStorage.setItem('smoke-user', who), uid)
   await page.goto(url + (reviewHash ?? '?example=orders'))
-  await resumeIfLanded(page)
+  if (!reviewHash?.includes('&review=chat')) await resumeIfLanded(page)
   if (!reviewHash) await page.evaluate((who) => { window.discussionSmoke.cameFromLink(); window.discussionSmoke.signIn(who) }, uid)
   person.dialog = page.getByRole('dialog', { name: 'Version review' })
   person.act = (control) => phone ? control.tap() : control.press('Enter')
@@ -187,9 +187,9 @@ async function connectAndNotify(browser, url, service, slack) {
     await ana.fits('desktop with Slack connected')
 
     for (const phone of [false, true]) {
-      const ben = await join(browser, url, service, 'ben', phone, new URL(slack.posts[0].text.split(' ').at(-1)).hash)
+      const ben = await join(browser, url, service, 'ben', phone, new URL(slack.chat[0].cardsV2[0].card.sections[0].widgets[1].buttonList.buttons[0].onClick.openLink.url).hash)
       try {
-        await ben.open()
+        await ben.card(1).getByRole('button', { name: 'Enable Google Chat actions' }).waitFor({ timeout: 8000 })
         await ben.act(ben.button('Enable Google Chat actions'))
         await ben.button('Disable Google Chat actions').waitFor()
         await ben.fits('Google Chat permission')
@@ -363,7 +363,7 @@ export async function runReviewWalk(browser, shots) {
       const link = slack.chat[0].cardsV2[0].card.sections[0].widgets[1].buttonList.buttons[0].onClick.openLink.url
       const ben = await join(browser, url, service, 'ben', false, new URL(link).hash)
       try {
-        await ben.open()
+        await ben.ready()
         await ben.page.getByText(/Opened .* from a shared link/).waitFor({ state: 'hidden' })
         await captureReview(ben, ben.button('Enable Google Chat actions'), shots + '/02-review.png')
       } finally {

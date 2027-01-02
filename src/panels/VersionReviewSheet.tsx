@@ -29,6 +29,7 @@ export function VersionReviewSheet() {
 
 function LinkReviews({ share }: { share: string }) {
   const { status, heard, refusal, refresh } = useLinkReview(share)
+  const target = useUi((state) => state.reviewTarget)
   const [openingVersion, setOpeningVersion] = useState<number | null>(null)
 
   if (status === 'signed-out') {
@@ -41,6 +42,9 @@ function LinkReviews({ share }: { share: string }) {
   }
   const owner = ownerOf(firebaseAuth().current())
   const isAsked = heard?.reviews.some((one) => one.version === heard.version) === true
+  const reviews = target
+    ? heard?.reviews.filter((review) => target.share === share && heard.linkMadeAt === target.linkMadeAt && review.version === target.version)
+    : heard?.reviews
   const onOpen = (version: number, action: ReviewAction) => {
     if (openingVersion !== null) return
     setOpeningVersion(version)
@@ -62,11 +66,14 @@ function LinkReviews({ share }: { share: string }) {
       </p>
       {refusal === 'word' && <SignInButtons then={refresh} />}
       <p className="visually-hidden" role="status">{openingVersion === null ? '' : `Opening version ${openingVersion}…`}</p>
-      {heard?.canRequest && !isAsked && <VersionReviewRequest key={`${owner} ${heard.linkMadeAt}`} share={share} linkMadeAt={heard.linkMadeAt} latestVersion={heard.version} />}
-      {heard && heard.reviews.length === 0 && !heard.canRequest && <p className="dialog__text">Nobody has asked for a review of a version yet. The owner and the publishers of this link can.</p>}
-      {heard && heard.reviews.length > 0 && (
+      {target && reviews && <p className="share__note">{reviews.length
+        ? `Close this panel to inspect version ${target.version}. To return, choose More → Version review.`
+        : `The requested review for version ${target.version} is unavailable.`}</p>}
+      {!target && heard?.canRequest && !isAsked && <VersionReviewRequest key={`${owner} ${heard.linkMadeAt}`} share={share} linkMadeAt={heard.linkMadeAt} latestVersion={heard.version} />}
+      {!target && heard && heard.reviews.length === 0 && !heard.canRequest && <p className="dialog__text">Nobody has asked for a review of a version yet. The owner and the publishers of this link can.</p>}
+      {heard && reviews && reviews.length > 0 && (
         <ul key={owner} className="discussion__threads">
-          {heard.reviews.map((review) => (
+          {reviews.map((review) => (
             <VersionReviewCard key={`${heard.linkMadeAt} ${review.version}`} share={share} state={heard} review={review} openingVersion={openingVersion} onOpen={onOpen} />
           ))}
         </ul>
