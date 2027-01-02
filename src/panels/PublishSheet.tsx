@@ -1,3 +1,4 @@
+import { useUi } from '../state/ui.ts'
 import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { Dialog, type DialogOpener } from './Dialog.tsx'
@@ -102,6 +103,9 @@ export function PublishSheet({ sheet, actions, owner = true, lifetime, access, a
         )}
 
         <div className="dialog__actions">
+          {import.meta.env.VITE_VERSION_REVIEW === '1' && own && !denied && !own.publishing && !own.reloading && (
+            <button type="button" className="button" onClick={() => { actions.close(); useUi.getState().setVersionReview(true) }}>Version review</button>
+          )}
           <button type="button" className="button" onClick={actions.linkSettings}>
             Link settings…
           </button>

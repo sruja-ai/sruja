@@ -21,7 +21,7 @@ export type ShareMode = 'link' | 'team'
 export type Landing = { diagram: string; block?: string }
 
 /** Someone named by address, with who named them and when. `uid` is the account that accepted: from then on the address gives nothing. */
-export type NamedPerson = { email: string; uid?: string; by: string; since: string }
+export type NamedPerson = { external?: true; email: string; uid?: string; by: string; since: string }
 
 /** Who may read or publish to a team link besides its owner, who is offered the ownership, and the last changes, oldest first. */
 export type AccessState = { audience: Audience; readers: NamedPerson[]; publishers: NamedPerson[]; offer?: NamedPerson; changes: AccessChange[]; /** Another text after every change of access. Missing on links nobody has changed since it was added. */ revision?: string }

@@ -233,7 +233,8 @@ export async function teamSlack(request: Request, env: Env, name: string, record
   const asked = readSlackNotice(body)
   if (typeof asked === 'string') return reply(400, allowed, { error: asked })
   if (!provider) return reply(503, allowed, { error: 'setup' })
-  if (workspaces && !asked.reviewer.endsWith('@' + link.teamDomain)) return reply(409, allowed, { error: 'slack-team' })
+  if (workspaces && !asked.reviewer.endsWith('@' + link.teamDomain) &&
+    !(link.access?.audience === 'named' && link.access.readers.some(one => one.external && one.email === asked.reviewer))) return reply(409, allowed, { error: 'slack-team' })
   const claimed = await records.claimSlackNotice(link, person, asked).catch(() => null)
   if (claimed === null) return reply(503, allowed, { error: 'unknown' })
   if (claimed === false) return reply(403, allowed, { error: 'restricted' })

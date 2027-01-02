@@ -5,7 +5,7 @@ import { hookMessage, landingOf, noticeLink } from '../words.ts'
 import type { Landing, LinkIdentity, OwnerWrite, ShareRecord, TeamPublish } from '../records.ts'
 import type { Env } from '../service.ts'
 import { changeAccess, initialWorkspaceAccess, mayPublish, workspaceWide } from '../accessRules.ts'
-import { matchesTeam, mayOpen, signInForTeam, signInIsFresh, verifiedPerson } from './reader.ts'
+import { externalReader, matchesTeam, mayOpen, signInForTeam, signInIsFresh, verifiedPerson } from './reader.ts'
 import { belongsTo } from '../shareDocs.ts'
 
 /*
@@ -25,13 +25,13 @@ type TeamAccess = { record: ShareRecord; who: Who } | Response
  * Checks the sign-in first so an unverifiable token is refused before the link is looked up and cannot reveal whether
  * an id is live; no token returns 404. Then checks existence, expiry (store TTL lags up to a day), and Workspace access.
  */
-export async function admitTeammate(request: Request, env: Env, record: ShareRecord | null, expired: boolean, at: number, allowed: Allowed): Promise<TeamAccess> {
+export async function admitTeammate(request: Request, env: Env, record: ShareRecord | null, expired: boolean, at: number, allowed: Allowed, allowExternal = false): Promise<TeamAccess> {
   const who = await signInForTeam(request, env, at)
   if (who === 'refused') return reply(401, allowed, { error: 'word' })
   if (who === null) return reply(404, allowed, { error: 'none' })
   if (!record || record.mode !== 'team' || expired) return reply(404, allowed, { error: 'none' })
-  if (!matchesTeam(record, who, at)) return reply(403, allowed, { error: 'team' })
-  if (!(await mayOpen(env.RECORDS!, record, who, at))) return reply(403, allowed, { error: 'restricted' })
+  if (!matchesTeam(record, who, at) && !(allowExternal && externalReader(record, who, at))) return reply(403, allowed, { error: 'team' })
+  if (!(await mayOpen(env.RECORDS!, record, who, at, allowExternal))) return reply(403, allowed, { error: 'restricted' })
   return { record, who }
 }
 
@@ -39,12 +39,12 @@ export async function admitTeammate(request: Request, env: Env, record: ShareRec
  * Like `admitTeammate`, but also answers no token with 401 and someone from outside the link's Workspace as if the
  * link did not exist, so that they cannot tell which ids are in use.
  */
-export async function admitWithoutTelling(request: Request, env: Env, record: ShareRecord | null, expired: boolean, at: number, allowed: Allowed): Promise<TeamAccess> {
+export async function admitWithoutTelling(request: Request, env: Env, record: ShareRecord | null, expired: boolean, at: number, allowed: Allowed, allowExternal = false): Promise<TeamAccess> {
   const who = await signInForTeam(request, env, at)
   if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
-  if (!who.hd && !record?.personalTeam) return reply(403, allowed, { error: 'team' })
-  if (!record || expired || record.mode !== 'team' || !matchesTeam(record, who, at)) return reply(404, allowed, { error: 'none' })
-  if (!(await mayOpen(env.RECORDS!, record, who, at))) return reply(403, allowed, { error: 'restricted' })
+  if (!who.hd && !record?.personalTeam && !(allowExternal && record && externalReader(record, who, at))) return reply(403, allowed, { error: 'team' })
+  if (!record || expired || record.mode !== 'team' || (!matchesTeam(record, who, at) && !(allowExternal && externalReader(record, who, at)))) return reply(404, allowed, { error: 'none' })
+  if (!(await mayOpen(env.RECORDS!, record, who, at, allowExternal))) return reply(403, allowed, { error: 'restricted' })
   return { record, who }
 }
 
@@ -65,7 +65,7 @@ export const ownerWriteRefusal = (outcome: Exclude<OwnerWrite, 'ok'>, allowed: A
 
 // The current version without its diagram.
 export async function teamHead(request: Request, env: Env, record: ShareRecord | null, gone: boolean, allowed: Allowed, now: () => number): Promise<Response> {
-  const access = await admitTeammate(request, env, record, gone, now(), allowed)
+  const access = await admitTeammate(request, env, record, gone, now(), allowed, true)
   if (access instanceof Response) return access
   if (!(await withinReadBudget(env, access.who.uid))) return reply(429, allowed, { error: 'often' })
   return reply(200, allowed, {
@@ -78,7 +78,7 @@ export async function teamHead(request: Request, env: Env, record: ShareRecord |
 
 // The whole history of a team link: when each version was published, by whom, and what it said — never a diagram body.
 export async function teamVersions(request: Request, env: Env, name: string, record: ShareRecord | null, gone: boolean, allowed: Allowed, now: () => number): Promise<Response> {
-  const access = await admitTeammate(request, env, record, gone, now(), allowed)
+  const access = await admitTeammate(request, env, record, gone, now(), allowed, true)
   if (access instanceof Response) return access
   if (!(await withinReadBudget(env, access.who.uid))) return reply(429, allowed, { error: 'often' })
   // A publish after this snapshot could have followed a revocation.
@@ -97,7 +97,7 @@ export async function teamVersions(request: Request, env: Env, name: string, rec
 
 // One version as it was published. A number that was never kept is a version that is not there, like the link itself.
 export async function teamOneVersion(request: Request, env: Env, name: string, old: number, record: ShareRecord | null, gone: boolean, allowed: Allowed, now: () => number): Promise<Response> {
-  const access = await admitTeammate(request, env, record, gone, now(), allowed)
+  const access = await admitTeammate(request, env, record, gone, now(), allowed, true)
   if (access instanceof Response) return access
   if (!(await withinReadBudget(env, access.who.uid))) return reply(429, allowed, { error: 'often' })
   if (old > (access.record.version ?? 1)) return reply(404, allowed, { error: 'none' })
@@ -140,7 +140,7 @@ export async function teamWatch(request: Request, env: Env, name: string, record
 
 // Return the diagram only after checking current access and updating the watch.
 export async function teamOpen(request: Request, env: Env, name: string, record: ShareRecord | null, gone: boolean, allowed: Allowed, now: () => number): Promise<Response> {
-  const access = await admitTeammate(request, env, record, gone, now(), allowed)
+  const access = await admitTeammate(request, env, record, gone, now(), allowed, true)
   if (access instanceof Response) return access
   if (!(await withinReadBudget(env, access.who.uid))) return reply(429, allowed, { error: 'often' })
   let diagram: unknown = null

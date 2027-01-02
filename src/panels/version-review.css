@@ -87,3 +87,26 @@
     align-content: center;
   }
 }
+
+.review-grant {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  padding: var(--space-12);
+  border: 1px solid var(--ink-500);
+  border-radius: var(--radius-m);
+  font-size: var(--text-m);
+  line-height: var(--leading-body);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.review-grant > span {
+  display: grid;
+  gap: var(--space-4);
+}
+.review-grant input {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  accent-color: var(--accent-strong);
+}

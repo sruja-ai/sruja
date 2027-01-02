@@ -44,7 +44,7 @@ async function pilot() {
     const request = new Request('https://share.example/s/' + id + path, {
       method, headers: { Authorization: 'Bearer ' + uid, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     })
-    const who = { uid, email: uid + '@' + hd, emailVerified: true, hd, authTime: now / 1000, signInProvider: 'google.com' }
+    const who = { uid, email: uid + '@' + hd, emailVerified: true, ...(hd === 'gmail.com' ? { personalGoogle: true } : { hd }), authTime: now / 1000, signInProvider: 'google.com' }
     const res = await answer(request, { ...env, verifyFirebase: async () => who }, () => now)
     const text = await res.text()
     expect(text).not.toContain(token)
@@ -185,4 +185,58 @@ it('uninstall interrupts a claimed delivery and reinstall requires fresh opt-in 
   await event({ type: 'app_uninstalled' }, {}, -2)
   expect((await call('ana', first)).body.connected).toBe(true)
   expect((await call('ben', next)).body).toMatchObject({ connected: false, available: 'Acme' })
+})
+
+it('grants named access atomically, sends one private notice and checks the bound Google account on every read', async () => {
+  const { call, connect, provider, made } = await pilot()
+  const reviewer = 'visitor@gmail.com'
+  const version = { version: 1, linkMadeAt: made }
+  const request = { ...version, action: 'request', reviewers: [reviewer] }
+  const visitor = (path: string, body?: unknown) => call('visitor', first, body, path, body ? 'POST' : 'GET', 'gmail.com')
+  const ask = (grantRevision?: string, reviewers = [reviewer]) => call('ana', first, { ...request, reviewers, grantRevision }, '/review')
+  const access = (change?: unknown) => call('ana', first, change, '/access')
+  const audience = (audience: string) => access({ action: 'set-audience', audience })
+  expect((await connect()).status).toBe(200)
+  expect((await ask((await access()).body.revision)).status).toBeGreaterThanOrEqual(400)
+  const revision = (await audience('named')).body.revision
+  expect((await ask()).status).toBeGreaterThanOrEqual(400)
+  expect((await ask('stale')).status).toBeGreaterThanOrEqual(400)
+  expect((await ask(revision, [reviewer, 'ana@example.org'])).status).toBeGreaterThanOrEqual(400)
+  expect((await access()).body.owned.readers).toEqual([])
+  expect((await visitor('')).status).toBe(403)
+  expect((await ask(revision)).status).toBe(201)
+  expect(provider.postDirect).not.toHaveBeenCalled()
+  expect((await audience('workspace')).status).toBe(403)
+  expect((await visitor('')).status).toBe(200)
+  expect((await visitor('/access')).body.part).toBe('reader')
+  expect((await visitor('/review')).body.canRequest).toBe(false)
+  expect((await visitor('/slack')).status).toBeGreaterThanOrEqual(400)
+  expect((await visitor('/access', { action: 'set-audience', audience: 'workspace' })).status).toBeGreaterThanOrEqual(400)
+  expect((await call('visitor', first, undefined, '', 'GET', 'another.org')).status).toBe(403)
+  const notify = () => call('ana', first, { ...version, action: 'notify', reviewer })
+  expect((await notify()).body.state).toBe('sent')
+  await notify()
+  expect(provider.postDirect).toHaveBeenCalledTimes(1)
+  expect((await visitor('/review', { ...version, action: 'approve', reason: '' })).status).toBe(200)
+  expect((await access({ action: 'remove-reader', email: reviewer })).status).toBe(200)
+  expect((await visitor('')).status).toBe(403)
+  expect((await visitor('/review')).status).toBe(403)
+  expect((await audience('workspace')).status).toBe(200)
+  expect((await visitor('')).status).toBe(403)
+})
+
+it('cancels delivery when a named external reader is removed during Slack lookup', async () => {
+  const { call, connect, provider, made } = await pilot()
+  await connect()
+  const reviewer = 'visitor@gmail.com'
+  const version = { version: 1, linkMadeAt: made }
+  const grantRevision = (await call('ana', first, { action: 'set-audience', audience: 'named' }, '/access')).body.revision
+  expect((await call('ana', first, { ...version, action: 'request', reviewers: [reviewer], grantRevision }, '/review')).status).toBe(201)
+  const lookup = provider.lookupByEmail
+  provider.lookupByEmail = async (value, email) => {
+    await call('ana', first, { action: 'remove-reader', email }, '/access')
+    return lookup(value, email)
+  }
+  expect((await call('ana', first, { ...version, action: 'notify', reviewer })).status).toBe(409)
+  expect(provider.postDirect).not.toHaveBeenCalled()
 })

@@ -72,7 +72,7 @@ export async function teamAccess(request: Request, env: Env, name: string, recor
   if (gone && request.method === 'GET' && new URL(request.url).searchParams.get('for') === 'renewal') {
     return renewalAccess(request, env, record, allowed, now())
   }
-  const access = await admitWithoutTelling(request, env, record, gone, now(), allowed)
+  const access = await admitWithoutTelling(request, env, record, gone, now(), allowed, request.method === 'GET')
   if (access instanceof Response) return access
   // An invitation or an offer is for whoever holds the address, so one that is not verified counts as none.
   const person = verifiedPerson(access.who)

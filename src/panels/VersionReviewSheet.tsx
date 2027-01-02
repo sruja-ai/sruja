@@ -49,7 +49,7 @@ function LinkReviews({ share }: { share: string }) {
   return (
     <div className="discussion">
       <p className="share__note">
-        Named people approve one exact version of this link, or ask for changes. It is optional. It does not change the diagram or who can open the link.
+        Reviewers approve a published version or ask for changes. Your diagram stays unchanged.
       </p>
       {heard && <p className="version-review__standing">{approvalWords(heard)}</p>}
       <div className="discussion__bar">

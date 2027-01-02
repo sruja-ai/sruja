@@ -11,7 +11,7 @@ const CHANGES_KEPT = 150
 /** An invitation or offer nobody answered lapses, since a Workspace can give an address to someone else. */
 const OPEN_FOR = 30 * 24 * 60 * 60 * 1000
 
-export type Person = { uid: string; email: string }
+export type Person = { external?: true; uid: string; email: string }
 type LinkWithAccess = Pick<ShareRecord, 'ownerUid' | 'access' | 'teamDomain' | 'personalTeam'>
 export type AccessOutcome = { ok: true; ownerUid: string; access: AccessState } | { ok: false; reason: 'not-allowed' | 'nothing-open' | 'bad-request' | 'full' | 'readers-full' | 'changed' }
 
@@ -162,7 +162,7 @@ export function accessFor(link: LinkWithAccess, person: Person, now: number): Li
           owned: {
             ...(link.personalTeam ? { personalTeam: true } : {}),
           audience: access.audience,
-            readers: access.readers.map((one) => ({ email: one.email, bound: one.uid !== undefined })),
+            readers: access.readers.map((one) => ({ email: one.email, bound: one.uid !== undefined, ...(one.external ? { external: true as const } : {}) })),
             publishers: access.publishers.map((one) => ({ email: one.email, accepted: one.uid !== undefined })),
             ...(access.offer ? { offeredTo: access.offer.email } : {}),
             changes: access.changes.toReversed(),
@@ -192,7 +192,7 @@ export function changeAccess(link: LinkWithAccess, person: Person, asked: Access
   }
   if (asked.action === 'set-audience') {
     if (part !== 'owner') return refused('not-allowed')
-    if (link.personalTeam && asked.audience !== 'named') return refused('not-allowed')
+    if ((link.personalTeam || access.readers.some(one => one.external)) && asked.audience !== 'named') return refused('not-allowed')
     if (asked.audience === access.audience) return { ok: true, ownerUid: link.ownerUid, access }
     return changed(asked.audience === 'named' ? 'restricted' : 'opened', { audience: asked.audience })
   }
@@ -301,4 +301,20 @@ export function moveByOperator(link: LinkWithAccess, shownOwnerUid: string, pers
       revision: crypto.randomUUID(),
     },
   }
+}
+
+/** Explicit consent on the review form covers only the reviewers of this request. */
+export function grantReviewReaders(link: ShareRecord, person: Person, emails: string[], revision: string, now: Date): AccessState | null {
+  const access = currentAccess(link, now.getTime())
+  if (person.uid !== link.ownerUid || access.audience !== 'named' || revisionOf(access) !== revision) return null
+  const added = [...new Set(emails.map(emailOf))].filter(email => !mayReadAddress(link, email))
+  if (!added.length || added.some(email => !isAddress(email)) || access.readers.length + added.length > READER_LIMIT) return null
+  const by = emailOf(person.email)
+  const at = now.toISOString()
+  const readers = added.map(email => ({
+    email, by, since: at,
+    ...(!link.personalTeam && email.split('@')[1] !== link.teamDomain ? { external: true as const } : {}),
+  }))
+  const changes = added.reduce((log, who) => changesWith(log, { at, by, kind: 'named-reader', who }), access.changes)
+  return { ...access, readers: [...access.readers, ...readers], changes, revision: crypto.randomUUID() }
 }

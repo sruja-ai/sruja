@@ -1,3 +1,4 @@
+import { useUi } from '../state/ui.ts'
 import { Bell, BellRing, Check, Copy, Link } from 'lucide-react'
 import { embedCode } from '../io/embed.ts'
 import { EmbedCode } from '../player/EmbedCode.tsx'
@@ -308,6 +309,9 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
                   <Copy size={14} aria-hidden="true" />
                   Download the file
                 </button>
+              )}
+              {import.meta.env.VITE_VERSION_REVIEW === '1' && teamLink && !denied && !busy && (
+                <button type="button" className="button" onClick={() => { actions.close(); useUi.getState().setVersionReview(true) }}>Version review</button>
               )}
               {(link !== null || (teamLink !== null && !nothingToMake && sheet.canTeam)) && (
                 <button type="button" className="button" onClick={actions.copy}>

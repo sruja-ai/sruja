@@ -1,6 +1,6 @@
 import { reviewerBindings } from './teamsReviewer.ts'
 import type { ReviewRequest } from '../../src/io/linkReview.ts'
-import { mayPublish, type Person } from './accessRules.ts'
+import { grantReviewReaders, mayPublish, type Person } from './accessRules.ts'
 import type { ReviewResult, ShareRecord } from './records.ts'
 import { approvedIn, decidedBy, decisionsBy, fingerprintOf, liveReview, mayReplaceReviewer, reviewData, reviewerFor, reviewView, type StoredReview } from './reviewDocs.ts'
 import { DECISION_LIMIT, outcomeOf, REPLACE_LIMIT, reviewersOf } from './reviewRules.ts'
@@ -37,6 +37,8 @@ export function reviewRecords(db: ShareDb, id: string) {
 
   /** Called only inside the transaction that checked the current link and its reader. */
   async function review(tx: ShareTransaction, link: ShareRecord, _data: Fields, person: Person, now: Date, asked?: ReviewRequest): Promise<ReviewResult> {
+    if (person.external && (link.access?.audience !== 'named' || !link.access.readers.some(one =>
+      one.external && one.uid === person.uid && one.email === person.email.toLowerCase()))) return { error: 'review-role' }
     const linkMadeAt = link.createdAt.toISOString()
     if (!asked) {
       const rows = (await reviews.get()).docs.map((one) => one.data()).filter((data) => liveReview(link, data, now))
@@ -62,7 +64,9 @@ export function reviewRecords(db: ShareDb, id: string) {
       if (!version) return { error: 'review-missing' }
       // Two publishers asking about one version at once both find nothing here; the second to land finds the first.
       if (liveReview(link, (await tx.get(doc)).data?.(), now)) return { error: 'review-exists' }
-      const reviewers = reviewersOf(link, person, version.publishedBy, asked.reviewers)
+      const grant = asked.grantRevision === undefined ? null : grantReviewReaders(link, person, asked.reviewers, asked.grantRevision, now)
+      if (asked.grantRevision !== undefined && !grant) return { error: 'reviewers' }
+      const reviewers = reviewersOf(grant ? { ...link, access: grant } : link, person, version.publishedBy, asked.reviewers)
       if (reviewers === 'reviewers') return { error: reviewers }
       const review: StoredReview = {
         version: asked.version,
@@ -74,6 +78,8 @@ export function reviewRecords(db: ShareDb, id: string) {
         reviewers,
         decisions: [],
       }
+      // Commit both changes together. A failed review must never grant access.
+      if (grant) tx.update(db.collection('shares').doc(id), { access: JSON.stringify(grant), mcpReaders: db.deleteField })
       await tx.set(doc, reviewData(link, review))
       return { version: review.version, outcome: 'waiting' }
     }

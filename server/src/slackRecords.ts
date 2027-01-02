@@ -42,6 +42,8 @@ async function noticeDue(tx: ShareTransaction, db: ShareDb, current: ShareRecord
   // The version's own copy must still be kept: a link to one that left the history opens nothing.
   if (!(await publishedVersionOf(db, tx, current.id, current, asked.version))) return { error: 'review-missing' }
   const email = asked.reviewer
+  if (workspaces && !email.endsWith('@' + current.teamDomain) &&
+    !(current.access?.audience === 'named' && current.access.readers.some(one => one.external && one.email === email))) return { error: 'reviewer-shut-out' }
   const reviewer = review.reviewers.find((one) => one.email === email)
   // Replaced meanwhile, or never named: the address sent is not on the review.
   if (!reviewer) return { error: 'reviewer-gone' }

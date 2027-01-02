@@ -1,4 +1,4 @@
-import { signInIsFresh } from './reader.ts'
+import { externalReader, signInIsFresh } from './reader.ts'
 import { isPersonalAccount, readToLimit, reply, withinReadBudget, type Allowed, type Who } from '../http.ts'
 import type { ReviewQueue, WaitingReview } from '../../../src/io/linkReview.ts'
 import type { ShareRecord } from '../records.ts'
@@ -28,9 +28,10 @@ async function readChange(request: Request) {
 }
 
 export async function teamReview(request: Request, env: Env, record: ShareRecord | null, gone: boolean, allowed: Allowed, now: number): Promise<Response> {
-  const access = await admitWithoutTelling(request, env, record, gone, now, allowed)
+  const access = await admitWithoutTelling(request, env, record, gone, now, allowed, true)
   if (access instanceof Response) return access
   const person = verifiedPerson(access.who)
+  if (externalReader(access.record, access.who, now)) person.external = true
   if (request.method === 'POST') {
     if (!env.REVIEW_WRITES) return reply(503, allowed, { error: 'setup' })
     if (env.UPLOADS && !(await env.UPLOADS.limit({ key: `review:${person.uid}` })).success) return reply(429, allowed, { error: 'often' })
@@ -48,6 +49,7 @@ export async function teamReview(request: Request, env: Env, record: ShareRecord
 
   const asked = request.method === 'POST' ? await readChange(request) : undefined
   if (typeof asked === 'string') return reply(400, allowed, { error: asked })
+  if (person.external && (asked?.action === 'request' || asked?.action === 'replace')) return reply(403, allowed, { error: 'word' })
   // Keep errors from the store, including fragments of unreadable review data, out of request logs.
   const result = await env.RECORDS!.review(access.record, person, asked).catch(() => null)
   if (result === null) return reply(503, allowed, { error: 'unknown' })
@@ -100,8 +102,8 @@ export async function reviewsWaiting(request: Request, env: Env, allowed: Allowe
 
   async function waitingOn(id: string, versions: ReadonlySet<number>): Promise<WaitingReview[]> {
     const record = await records.get(id, 'summary')
-    if (!record || !(await mayOpen(records, record, who as Who, now))) return []
-    const state = await records.review(record, person)
+    if (!record || !(await mayOpen(records, record, who as Who, now, true))) return []
+    const state = await records.review(record, externalReader(record, who as Who, now) ? { ...person, external: true } : person)
     if (!state || !('reviews' in state)) return []
     return state.reviews.flatMap((one) => (versions.has(one.version) && one.canDecide && one.mine === null
       ? [{ id, title: record.title, version: one.version, latestVersion: state.version, askedBy: one.askedBy, askedAt: one.askedAt, note: one.note }] : []))
