@@ -13,7 +13,7 @@ import { reviewNoticeLink } from './words.ts'
 
 export type ChatProvider = {
   authenticate(request: Request): Promise<boolean>
-  account(email: string, authTime?: number): Promise<{ uid: string; user: string } | undefined>
+  account(email: string, domain: string, authTime?: number): Promise<{ uid: string; user: string } | undefined>
   direct(user: string): Promise<string | undefined>
   post(space: string, claim: string, body: object): Promise<string | undefined>
 }
@@ -63,28 +63,37 @@ function click(event: unknown, now: number) {
     reason: Array.isArray(values) ? values[0] : '' }
 }
 
-export function chatReviews(db: ShareDb, provider: ChatProvider, domain: string, app: string, clock = () => new Date()) {
+// The pilot restriction always wins. Dropping a setting must never silently enable every Workspace.
+export function chatScope(settings: { CHAT_DOMAIN?: string; CHAT_ALL_WORKSPACES?: string }) {
+  if (settings.CHAT_DOMAIN !== undefined) return settings.CHAT_DOMAIN.trim().toLowerCase()
+  return settings.CHAT_ALL_WORKSPACES === 'true' ? true : undefined
+}
+
+export function chatReviews(db: ShareDb, provider: ChatProvider, scope: string | true, app: string, clock = () => new Date()) {
+  const supports = (domain: string | undefined): domain is string =>
+    !!domain && (scope === true || scope === domain)
+
   async function load(tx: ShareTransaction, id: string, version: number, now: Date) {
     const data = (await tx.get(db.collection('shares').doc(id))).data?.()
     if (!data || !isLive(data, now)) return
     const link = fromData(id, data)
-    if (link.mode !== 'team' || link.teamDomain !== domain || !link.access?.revision) return
+    if (link.mode !== 'team' || link.personalTeam || !supports(link.teamDomain) || !link.access?.revision) return
     const doc = db.collection('shares/' + id + '/reviews').doc(String(version))
     const row = (await tx.get(doc)).data?.()
     if (!liveReview(link, row, now)) return
     const review = JSON.parse(String(row.review)) as StoredReview
-    if (review.version === version) return { data, link, doc, review }
+    if (review.version === version) return { data, link, doc, review, domain: link.teamDomain }
   }
 
   async function notify(original: ShareRecord, sender: Person, asked: SlackNoticeRequest) {
     const { reviewer: email, version, linkMadeAt } = asked
-    const { id } = original
-    if (!email.endsWith('@' + domain)) return
+    const { id, teamDomain: domain } = original
+    if (!supports(domain) || !email.endsWith('@' + domain)) return
     // Check eligibility before resolving a private account, then repeat after the network calls.
     async function eligible(tx: ShareTransaction) {
       const now = clock()
       const row = await load(tx, id, version, now)
-      if (!row) return
+      if (!row || row.domain !== domain) return
       const { link, review } = row
       if (link.createdAt.toISOString() !== linkMadeAt || link.ownerUid !== original.ownerUid ||
         link.ownershipEpoch !== original.ownershipEpoch || link.access?.revision !== original.access?.revision ||
@@ -98,7 +107,7 @@ export function chatReviews(db: ShareDb, provider: ChatProvider, domain: string,
     }
     const first = await db.runTransaction(eligible)
     if (!first || first.prior) return first?.prior
-    const account = await provider.account(email)
+    const account = await provider.account(email, domain)
     if (!account) return
     const space = await provider.direct(account.user)
     if (!space) return
@@ -145,7 +154,7 @@ export function chatReviews(db: ShareDb, provider: ChatProvider, domain: string,
       const at = clock()
       const row = await load(tx, id, version, at)
       if (!row) return
-      const { link, review } = row
+      const { link, review, domain } = row
       for (const reviewer of review.reviewers) {
         const email = reviewer.email
         const entry = review.chat?.[email]
@@ -164,11 +173,11 @@ export function chatReviews(db: ShareDb, provider: ChatProvider, domain: string,
     if (limiter && !(await limiter.limit({ key: 'review:' + uid })).success) return reply(429, null)
     const change = readReview({ action: action === 'comment' ? 'changes' : action, version, reason, linkMadeAt: card.link.createdAt.toISOString() })
     if (typeof change === 'string' || !('reason' in change)) return receipt('Enter a valid message of up to 1,000 characters.')
-    const account = await provider.account(card.email, card.grant.authTime)
+    const account = await provider.account(card.email, card.domain, card.grant.authTime)
     if (account?.uid !== uid || account.user !== card.entry.user) return unavailable()
     const saved = await db.runTransaction(async tx => {
       const fresh = await resolve(tx)
-      if (!fresh || fresh.entry.uid !== uid || fresh.grant.since !== card.grant.since || fresh.email !== card.email) return false
+      if (!fresh || fresh.domain !== card.domain || fresh.entry.uid !== uid || fresh.grant.since !== card.grant.since || fresh.email !== card.email) return false
       const { link, review, at, data } = fresh
       if (action === 'comment') return saveReviewComment(db, tx, link, review, fresh.email, change.reason, 'chat:' + claim + ':' + target.time, at)
       const result = await reviewRecords(db, id).review(tx, link, data, { uid, email: fresh.email }, at, change)
@@ -178,5 +187,5 @@ export function chatReviews(db: ShareDb, provider: ChatProvider, domain: string,
     const label = action === 'comment' ? 'Comment added' : action === 'approve' ? 'Approval recorded' : 'Changes requested'
     return saved ? receipt(label + ' for version ' + version + ' in Sruja.') : unavailable()
   }
-  return { domain, notify, interact }
+  return { supports, notify, interact }
 }

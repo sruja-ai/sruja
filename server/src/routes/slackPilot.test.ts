@@ -1,4 +1,4 @@
-import { chatReviews, type reviewCard, type ChatProvider } from '../chatReviews.ts'
+import { chatReviews, chatScope, type reviewCard, type ChatProvider } from '../chatReviews.ts'
 import { createHmac } from 'node:crypto'
 import { expect, it, vi } from 'vitest'
 import { aFakeDb } from '../../test/shareDb.ts'
@@ -572,4 +572,55 @@ it('rejects a non-add-on callback and ignores Workspace installation events', as
   for (const field of ['addedToSpacePayload', 'removedFromSpacePayload']) {
     expect(await (await send({ chat: { [field]: {} } })).json()).toEqual({})
   }
+})
+
+it('requires explicit multi-Workspace activation and preserves any pilot restriction', () => {
+  expect(chatScope({})).toBeUndefined()
+  expect(chatScope({ CHAT_ALL_WORKSPACES: 'false' })).toBeUndefined()
+  expect(chatScope({ CHAT_ALL_WORKSPACES: 'true' })).toBe(true)
+  expect(chatScope({ CHAT_ALL_WORKSPACES: 'true', CHAT_DOMAIN: domain })).toBe(domain)
+  expect(chatScope({ CHAT_ALL_WORKSPACES: 'true', CHAT_DOMAIN: '' })).toBe('')
+})
+
+it('serves two verified Workspaces on one app and rejects cross-Workspace delivery and clicks', async () => {
+  const p = await bothProviders()
+  const other = 'elsewhere.org'
+  const id = 'secondteamlink12'
+  const email = 'dan@' + other
+  expect((await p.publish('cat', id, other)).status).toBe(201)
+  const review = (uid: string, change?: object, hd = other) => p.call(uid, id, change, '/review', change ? 'POST' : 'GET', hd)
+  const notify = { ...p.version, action: 'chat-notify', reviewer: email }
+  expect((await review('cat', { ...p.version, action: 'request', reviewers: [email] })).status).toBe(201)
+  expect((await review('cat', notify)).status).toBe(403)
+  p.env.CHAT_REVIEWS = chatReviews(p.db, p.chat, true, 'https://app.example.org', p.clock)
+  expect((await review('cat', notify, domain)).status).toBe(404)
+  expect((await review('cat', { ...notify, reviewer: p.email, domain })).status).toBe(409)
+  expect(p.chat.account).not.toHaveBeenCalled()
+  expect((await p.notify()).body.state).toBe('sent')
+  expect((await p.permission()).status).toBe(200)
+  vi.mocked(p.chat.account).mockResolvedValue({ uid: 'dan', user: 'users/456' })
+  vi.mocked(p.chat.direct).mockResolvedValue('spaces/other')
+  vi.mocked(p.chat.post).mockResolvedValue('spaces/other/messages/def')
+  expect((await review('cat', notify)).body.state).toBe('sent')
+  expect(p.chat.account).toHaveBeenCalledWith(email, other)
+  expect(p.chat.post).toHaveBeenCalledTimes(2)
+  const revision = (await review('dan')).body.reviews[0].chatRevision
+  expect((await review('dan', { ...p.version, action: 'chat-actions', enable: true, revision })).status).toBe(200)
+  const target = id + '.1.' + vi.mocked(p.chat.post).mock.calls[1]![1]
+  async function approve(user: string) {
+    const body = JSON.stringify({
+      commonEventObject: { parameters: { target, action: 'approve' } },
+      chat: { user: { type: 'HUMAN', name: user }, eventTime: p.clock().toISOString(), buttonClickedPayload: {
+        space: { name: 'spaces/other', spaceType: 'DIRECT_MESSAGE' }, message: { name: 'spaces/other/messages/def' },
+      } },
+    })
+    return (await answer(new Request('https://connect.example.org/chat/interactions', { method: 'POST', body }), p.env, () => p.clock().getTime())).text()
+  }
+  expect(await approve('users/123')).toContain('Open the version')
+  expect(await approve('users/456')).toContain('Approval recorded')
+  expect(p.chat.account).toHaveBeenLastCalledWith(email, other, expect.any(Number))
+  expect((await review('cat')).body.reviews[0].outcome).toBe('approved')
+  expect((await p.review('ana')).body.reviews[0].outcome).toBe('waiting')
+  vi.mocked(p.chat.account).mockResolvedValue({ uid: 'ben', user: 'users/123' })
+  expect((await p.click('approve')).text).toContain('Approval recorded')
 })

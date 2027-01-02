@@ -488,7 +488,11 @@ Run the editor and share service under your organization's control. This uses th
 
 ## Google Chat review pilot
 
-Google Chat reviews default off. The publication webhook cannot receive review actions. Keep it separate. A publisher chooses Google Chat, Slack or both on a saved review, then sends to an assigned reviewer. Each provider reports its own status. A missing Chat conversation or account leaves the review in Sruja and does not prevent a Slack delivery.
+Google Chat reviews default off. Use one Google Workspace add-on and one connector across organizations. For customers outside the developer organization, complete [Marketplace publication and review](https://developers.google.com/workspace/marketplace/how-to-publish). Each customer's Workspace policies determine whether an administrator must approve installation. Reviewers need a private conversation with the app. No customer-specific cloud project or callback is required.
+
+The service derives the Workspace from the stored team link. The sender and reviewer must belong to that verified Workspace. External readers can still use Sruja when invited. A publisher cannot approve their own request.
+
+The publication webhook cannot receive review actions. Keep it separate. A publisher chooses Google Chat, Slack or both on a saved review, then sends to an assigned reviewer. Each provider reports its own status. A missing Chat conversation or account leaves the review in Sruja and does not prevent a Slack delivery.
 
 ### Before enabling
 
@@ -496,6 +500,8 @@ Google Chat reviews default off. The publication webhook cannot receive review a
 2. Deploy the connector hosting configuration and verify that only the exact `/chat/interactions` path under `/chat` reaches the share service. Preserve the Authorization header, disable caching and exclude bodies and tokens from logs. Use `https://connect.sruja.ai/chat/interactions` as the endpoint and HTTP URL audience. Check that the [verified caller](https://developers.google.com/workspace/chat/verify-requests-from-chat) is the project-specific service account shown in Chat configuration. Reject a wrong audience or caller.
 3. Enable the Chat API in the app project. Verify that application default credentials for the runtime can obtain an app token scoped to `https://www.googleapis.com/auth/chat.bot` for that project. Check [direct message lookup](https://developers.google.com/workspace/chat/api/reference/rest/v1/spaces/findDirectMessage) with a consenting test account. Verify that its Google subject matches the Chat user resource. Stop if the runtime cannot mint that scoped token or if the app uses another event format. Do not broaden access or fall back to a space.
 4. The service needs Firebase Google sign-in, review writes, `CHAT_DOMAIN` set to one approved lowercase Workspace domain, and `CHAT_PROJECT_NUMBER` set to the numeric app project number. Only after the preceding checks set `CHAT_REVIEWS=true`. The editor uses the capability returned by the review service. Keep the existing Slack setup for combined delivery.
+
+For general availability after Marketplace approval, remove `CHAT_DOMAIN` and explicitly set `CHAT_ALL_WORKSPACES=true`. A configured `CHAT_DOMAIN` always takes precedence. With neither setting, Chat stays off. Check separate synthetic reviews in two Workspaces and confirm that a reviewer from one cannot receive or act on the other's cards.
 
 ### Acceptance and rollback
 
