@@ -19,6 +19,7 @@ import { reviewsWaiting, teamReview } from './routes/review.ts'
 import { slackCallback, teamSlack } from './routes/slack.ts'
 import { teamTeams, teamsCallback } from './routes/teams.ts'
 import { answerSealed } from './routes/share.ts'
+import { answerShowcase, type ShowcaseConfig } from './routes/showcase.ts'
 import { putTeam, signInForTeam, teamHead, teamOpen, teamOneVersion, teamVersions, teamWatch } from './routes/team.ts'
 
 /*
@@ -108,6 +109,8 @@ export type Env = {
   LIVE?: { status(record: ShareRecord): Promise<LiveStatus> }
   /** Whether the owner of a live session may let one reader write for a while (`LIVE_CONTROL`). Off by default: the owner alone writes, and `/config` says nothing of it. */
   LIVE_CONTROL?: boolean
+  /** Public diagram pages and emergency moderation controls behind `SHOWCASE`. Off by default. */
+  SHOWCASE?: ShowcaseConfig
 }
 
 // Helpers the routes answer with, kept importable from here where they were first defined.
@@ -140,6 +143,9 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
 
   if (pathname === '/me/notices' && request.method === 'GET') return myNotices(request, env, allowed, now())
   if (pathname === '/me/notices/read' && request.method === 'POST') return markNoticesRead(request, env, allowed, now())
+
+  const showcaseAnswer = await answerShowcase(request, env, allowed, now(), pathname)
+  if (showcaseAnswer !== null) return showcaseAnswer
 
   // Slack's answer to a connect arrives at one fixed path, with no sign-in of ours: it is known by the state it carries.
   if (pathname === '/chat/interactions' && request.method === 'POST' && env.REVIEW_WRITES && env.CHAT_REVIEWS) {

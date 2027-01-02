@@ -26,6 +26,9 @@ import { slackPilot } from './slackPilot.ts'
 import { slackProvider } from './slackProvider.ts'
 import { googleMailer } from './mailer.ts'
 import { signInNotice } from './signInNotice.ts'
+import { createShowcaseReadBound, parseShowcaseModerators, parseShowcaseReadLimit } from './routes/showcase.ts'
+import { renderShowcaseErrorPage, renderShowcasePage } from './showcasePage.ts'
+import { createShowcaseStore } from './showcaseStore.ts'
 
 /*
  * The share service on Cloud Run: one process, one bucket, and the Firestore count that keeps one address to twenty
@@ -147,6 +150,16 @@ const env: Omit<Env, 'clientAddress'> = {
   TEAMS: undefined,
   verifyTeamsRecipientAddress: session?.verifyTeamsRecipientAddress,
   TEAMS_CALLBACK_ORIGIN: process.env.TEAMS_CALLBACK_ORIGIN ?? '',
+  SHOWCASE: process.env.SHOWCASE === 'true'
+    ? {
+        enabled: true,
+        store: createShowcaseStore(firestoreShareDb(firestore)),
+        moderators: parseShowcaseModerators(process.env.SHOWCASE_MODERATORS),
+        readBound: createShowcaseReadBound(parseShowcaseReadLimit(process.env.SHOWCASE_MAX_CONCURRENT_READS)),
+        renderPage: renderShowcasePage,
+        renderErrorPage: renderShowcaseErrorPage,
+      }
+    : undefined,
 }
 
 const server = createServer((req, res) => {

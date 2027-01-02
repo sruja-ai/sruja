@@ -1069,7 +1069,7 @@
             "type": "interface",
             "name": "Requests",
             "props": {},
-            "notes": "Routes account requests separately from diagram requests.",
+            "notes": "Routes account requests separately from diagram requests and showcase public pages/moderation controls behind SHOWCASE.",
             "evidence": {
               "": {
                 "origin": "inferred",
@@ -1159,13 +1159,28 @@
             "type": "component",
             "name": "Card drawing",
             "props": {},
-            "notes": "Draws a 1200 by 630 PNG card from a public copy in an isolated child process (server/src/card/worker.ts), one at a time per instance, with timeMs 6000, memoryBytes 160 MiB, heapMiB 48 and minimal env (MALLOC_ARENA_MAX=2, no inherited secrets). Connection segments are clipped to the drawing area before rasterising. Only the worker loads @resvg/resvg-js and the committed Noto Sans Regular font; no system fonts or network access are used. If drawing exceeds a limit or stops, the drawer falls back to a stock card and then a committed brand-only PNG. Not yet wired to a route (#1494, #1495).",
+            "notes": "Draws a 1200 by 630 PNG card from a public copy in an isolated child process (server/src/card/worker.ts), one at a time per instance, with timeMs 6000, memoryBytes 160 MiB, heapMiB 48 and minimal env (MALLOC_ARENA_MAX=2, no inherited secrets). Connection segments are clipped to the drawing area before rasterising. Only the worker loads @resvg/resvg-js and the committed Noto Sans Regular font; no system fonts or network access are used. If drawing exceeds a limit or stops, the drawer falls back to a stock card and then a committed brand-only PNG. Publish route arrives in #1495.",
             "evidence": {
               "": {
                 "origin": "inferred",
                 "actor": "Antigravity",
                 "tool": "server/src/card/drawer.ts, server/src/card/worker.ts, server/src/card/svg.ts",
                 "at": "2027-01-02T03:40:00.000Z"
+              }
+            }
+          },
+          {
+            "id": "showcase",
+            "type": "component",
+            "name": "Public pages",
+            "props": {},
+            "notes": "Serves GET /<id>, GET /<id>/card.png, and moderator emergency controls behind SHOWCASE (off by default). Public reads are concurrency-bounded per instance (SHOWCASE_MAX_CONCURRENT_READS, default 32), returning 503 with Retry-After over the bound so private sharing stays responsive. Uses lock-free reads of showcasePages and showcaseAccounts, strict CSP with no own scripts, Cache-Control: no-store, X-Robots-Tag: noindex, and fixed sruja.ai/app.sruja.ai URLs. Renders inline SVG via pure card/svg.ts helpers with scoped clip IDs; never imports card/worker.ts, card/drawer.ts, or @resvg/resvg-js. Moderation routes require fresh sign-in from SHOWCASE_MODERATORS; hide retains payload/card so show can restore, while withdraw (#1495) removes them.",
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Antigravity",
+                "tool": "server/src/routes/showcase.ts, server/src/showcaseStore.ts, server/src/showcasePage.ts",
+                "at": "2027-01-02T05:55:00.000Z"
               }
             }
           }
@@ -1274,6 +1289,38 @@
                 "at": "2027-01-02T03:40:00.000Z"
               }
             }
+          },
+          {
+            "id": "serve-showcase",
+            "from": "routes",
+            "to": "showcase",
+            "label": "Public & moderation",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Antigravity",
+                "tool": "server/src/service.ts, server/src/routes/showcase.ts",
+                "at": "2027-01-02T05:55:00.000Z"
+              }
+            }
+          },
+          {
+            "id": "showcase-store",
+            "from": "showcase",
+            "to": "records",
+            "label": "Pages & moderation",
+            "line": "straight",
+            "props": {},
+            "evidence": {
+              "": {
+                "origin": "inferred",
+                "actor": "Antigravity",
+                "tool": "server/src/showcaseStore.ts",
+                "at": "2027-01-02T05:55:00.000Z"
+              }
+            }
           }
         ],
         "layout": {
@@ -1316,6 +1363,12 @@
           "cards": {
             "x": 922,
             "y": 528,
+            "w": 264,
+            "h": 120
+          },
+          "showcase": {
+            "x": 922,
+            "y": 50,
             "w": 264,
             "h": 120
           }
