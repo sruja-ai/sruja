@@ -60,12 +60,19 @@
   display: none;
 }
 
-@media (width >= 900px) and (pointer: fine) {
+@media not (width < 900px) {
   .present__shortcuts {
     display: flex;
     gap: var(--space-12);
     font-size: var(--text-s);
     color: var(--ink-500);
     white-space: nowrap;
+  }
+}
+
+/* Leave room for full-size step targets on touch screens. */
+@media (pointer: coarse) {
+  .present__shortcuts {
+    display: none;
   }
 }
