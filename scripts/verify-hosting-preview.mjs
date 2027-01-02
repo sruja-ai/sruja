@@ -18,14 +18,19 @@ export const PARITY_PATHS = Object.freeze([
   '/features',
   '/docs/',
   '/whats-new/',
-  '/terms/',
-  '/terms',
-  '/policies/',
+  '/terms.html',
+  '/privacy.html',
+  '/404.html',
   '/robots.txt',
   '/sitemap.xml',
   '/home.css',
+  '/home.js',
+  '/fonts/space-grotesk-latin.woff2',
+  '/images/sruja-logo.svg',
   '/nonexistent-xyz-1491/',
 ])
+
+const securityHeaders = ['content-security-policy', 'x-content-type-options', 'referrer-policy']
 
 export const SHOWCASE_PROBE_ID = 'abcdefghijklmnop'
 export const SHOWCASE_DISABLED_PAGE_TEXT = 'This public page is not available. Ask the sender for a current link.'
@@ -75,6 +80,7 @@ async function probe(baseOrigin, path, method = 'GET') {
   const bytes = Buffer.from(await response.arrayBuffer())
   return {
     status: response.status,
+    headers: response.headers,
     contentType: normalizedContentType(response.headers),
     location: redirectTargetPath(response.headers.get('location'), baseOrigin),
     xRobotsTag: (response.headers.get('x-robots-tag') ?? '').trim().toLowerCase(),
@@ -87,7 +93,7 @@ function summarizeResponse(entry) {
   const parts = [`${entry.status}`, entry.contentType || '(no content-type)']
   if (entry.status >= 300 && entry.status < 400 && entry.location) {
     parts.push(`-> ${entry.location}`)
-  } else if (entry.status === 200) {
+  } else {
     parts.push(`sha256:${entry.hash.slice(0, 12)}`)
   }
   return parts.join(' ')
@@ -155,7 +161,9 @@ export async function verifyHostingPreview({
   log(formatRow('Path', 'Live', 'Preview', 'Result'))
   log('-'.repeat(134))
 
-  for (const path of PARITY_PATHS) {
+  const pagePath = `/d/${SHOWCASE_PROBE_ID}`
+  const paths = checkRule ? PARITY_PATHS : [...PARITY_PATHS, pagePath]
+  for (const path of paths) {
     const [liveRes, previewRes] = await Promise.all([probe(live, path), probe(preview, path)])
     const reasons = []
     if (previewRes.status !== liveRes.status) {
@@ -167,8 +175,13 @@ export async function verifyHostingPreview({
     if (liveRes.status >= 300 && liveRes.status < 400 && previewRes.location !== liveRes.location) {
       reasons.push(`location "${previewRes.location}" != "${liveRes.location}"`)
     }
-    if (liveRes.status === 200 && previewRes.hash !== liveRes.hash) {
+    if (liveRes.status === previewRes.status && previewRes.hash !== liveRes.hash) {
       reasons.push(`body hash ${previewRes.hash} != ${liveRes.hash}`)
+    }
+    if (path === '/' || path === '/home.css') {
+      for (const name of securityHeaders) {
+        if (liveRes.headers.get(name) !== previewRes.headers.get(name)) reasons.push(`${name} differs`)
+      }
     }
     const ok = reasons.length === 0
     if (!ok) failures.push(`${path}: ${reasons.join('; ')}`)
@@ -178,7 +191,6 @@ export async function verifyHostingPreview({
   if (checkRule) {
     log('')
     log('Checking /d/** rewrite against sruja-share (SHOWCASE off):')
-    const pagePath = `/d/${SHOWCASE_PROBE_ID}`
     const cardPath = `/d/${SHOWCASE_PROBE_ID}/card.png`
     const checks = [
       { path: pagePath, validate: checkShowcasePageResponse, expected: '404 text/html (share service)' },
@@ -191,13 +203,16 @@ export async function verifyHostingPreview({
       const label = `${check.method ?? 'GET'} ${check.path}`
       const entry = await probe(preview, check.path, check.method)
       const reasons = check.validate(entry)
+      if (check.method === 'OPTIONS' && entry.status === 204) {
+        reasons.push('This rehearsal requires SHOWCASE off. With SHOWCASE on, page OPTIONS returns 204.')
+      }
       const ok = reasons.length === 0
       if (!ok) failures.push(`${label}: ${reasons.join('; ')}`)
       log(formatRow(label, check.expected, summarizeResponse(entry), ok ? 'PASS' : `FAIL (${reasons.join('; ')})`))
     }
   } else {
     log('')
-    log('Skipping /d/** rewrite check (--no-rule).')
+    log('Compared the diagram page GET with live to verify rule removal (--no-rule).')
   }
 
   log('')
@@ -205,7 +220,7 @@ export async function verifyHostingPreview({
     log(`FAILED (${failures.length} ${failures.length === 1 ? 'mismatch' : 'mismatches'})`)
     return { ok: false, failures }
   }
-  const count = PARITY_PATHS.length + (checkRule ? 3 : 0)
+  const count = paths.length + (checkRule ? 3 : 0)
   log(`PASSED (${count}/${count} checks matched)`)
   return { ok: true, failures: [] }
 }

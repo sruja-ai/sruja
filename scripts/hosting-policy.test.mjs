@@ -92,7 +92,11 @@ test('only a manual rehearsal on main can use the website publisher for a previe
   assert.deepEqual(triggers.match(/^  \S.*$/gm), ['  workflow_dispatch:'])
   assert.match(workflow, /^    if: github\.ref == 'refs\/heads\/main'$/m)
   assert.match(workflow, /^    environment: app-hosting$/m)
-  assert.match(workflow, /^permissions:\n  actions: read\n  contents: read\n  id-token: write\n\n/m)
+  assert.deepEqual(workflow.match(/^ *permissions:.*$/gm), ['    permissions:'])
+  assert.match(workflow, /^    permissions:\n      actions: read\n      contents: read\n      id-token: write\n    runs-on:/m)
+  assert.match(workflow, /gh run list .*--workflow ci\.yml --branch main --event push/)
+  assert.match(workflow, /--status success --limit 1 --json databaseId,headSha/)
+  assert.match(workflow, /"\$head_sha" != "\$GITHUB_SHA"[^]*?exit 1[^]*?uses: actions\/checkout/)
   for (const key of ['FIREBASE_TOOLS_VERSION', 'FIREBASE_TOOLS_SHA256']) {
     const setting = new RegExp(key + ': (\\S+)')
     assert.equal(workflow.match(setting)[1], publish.match(setting)[1])
@@ -110,23 +114,42 @@ test('only a manual rehearsal on main can use the website publisher for a previe
   assert.ok(workflow.includes("!inputs.with_rule && '--no-rule'"))
   assert.match(workflow, /mv dist dist-home "\$RUNNER_TEMP\/"/)
   assert.match(workflow, /"\$CHANNEL" == live/)
-  assert.match(workflow, /hosting:channel:deploy "\$CHANNEL" --project "\$PROJECT" --non-interactive/)
+  // Count CLI commands separately from the download, checksum and chmod.
+  const invocations = workflow.split('\n').filter(line =>
+    /\bfirebase["']?\s/.test(line) && !/^\s*(curl|chmod|echo) /.test(line))
+  assert.equal(invocations.length, 1)
+  assert.equal(invocations[0].trim(), [
+    '"$RUNNER_TEMP/firebase" --config "$RUNNER_TEMP/firebase.preview.json"',
+    'hosting:channel:deploy "$CHANNEL" --project "$PROJECT" --non-interactive --no-authorized-domains',
+    '2>&1 | tee "$RUNNER_TEMP/preview-deploy.log"',
+  ].join(' '))
+  assert.deepEqual(workflow.match(/hosting:[\w:-]+/g), ['hosting:channel:deploy'])
+  assert.doesNotMatch(workflow, /:live\b/i)
   assert.doesNotMatch(workflow, /PUBLISH_TO_FIREBASE|\bdeploy\s+--only\s+hosting|(?:^|\s)deploy(?:\s|$)/m)
 })
 
 test('preview verification rejects stale assets and marketing 404s on service routes', async () => {
   let broken = false
+  let rule = false
+  let enabled = false
   let probes = 0
   const serve = preview => {
     const server = createServer((req, res) => {
       if (req.url.startsWith('/d/')) {
         probes++
         const json = req.method === 'OPTIONS' || req.url.endsWith('/card.png')
-        if (broken || !preview) return res.writeHead(404, { 'Content-Type': 'text/html' }).end('Nothing at this address')
+        if (enabled && req.method === 'OPTIONS') return res.writeHead(204).end()
+        if (broken || !preview || !rule) return res.writeHead(404, { 'Content-Type': 'text/html' }).end('Nothing at this address')
         res.writeHead(404, { 'Content-Type': json ? 'application/json' : 'text/html', 'X-Robots-Tag': 'noindex' })
         return res.end(json ? '{"error":"unknown"}' : 'This public page is not available. Ask the sender for a current link.')
       }
       if (req.url === '/features') return res.writeHead(301, { Location: '/features/' }).end()
+      if (broken && preview) {
+        res.setHeader('Content-Security-Policy', 'changed')
+        res.setHeader('X-Content-Type-Options', 'nosniff')
+        res.setHeader('Referrer-Policy', 'no-referrer')
+      }
+      if (req.url === '/nonexistent-xyz-1491/') return res.writeHead(404).end(broken && preview ? 'generic' : 'custom')
       res.end(broken && preview && req.url === '/home.css' ? 'stale' : 'same')
     })
     return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)))
@@ -139,14 +162,21 @@ test('preview verification rejects stale assets and marketing 404s on service ro
   })
   try {
     assert.equal((await verify(false)).ok, true)
-    assert.equal(probes, 0)
+    assert.equal(probes, 2)
+    rule = true
+    assert.equal((await verify(false)).ok, false)
     assert.deepEqual((await verify(true)).failures, [])
-    assert.equal(probes, 3)
+    assert.equal(probes, 7)
+    enabled = true
+    assert.match((await verify(true)).failures[0], /SHOWCASE off/)
+    enabled = false
     broken = true
     const result = await verify(true)
     assert.equal(result.ok, false)
-    assert.equal(result.failures.length, 4)
-    assert.match(result.failures[0], /home\.css: body hash/)
+    assert.equal(result.failures.length, 6)
+    assert.match(result.failures[0], /^\/: content-security-policy differs.*x-content-type-options differs.*referrer-policy differs/)
+    assert.match(result.failures[1], /home\.css: body hash.*content-security-policy differs/)
+    assert.match(result.failures[2], /nonexistent-xyz-1491\/: body hash/)
   } finally {
     live.close()
     preview.close()

@@ -508,14 +508,19 @@ temporary config stay together under `$RUNNER_TEMP`. Firebase Auth domain sync i
      --attribute-condition="assertion.repository=='$REPO' && assertion.ref=='refs/heads/main' && has(assertion.environment) && assertion.environment=='app-hosting' && ((assertion.workflow_ref=='$REPO/.github/workflows/ci.yml@refs/heads/main' && assertion.event_name=='push') || (assertion.workflow_ref=='$REPO/.github/workflows/rehearse-hosting.yml@refs/heads/main' && assertion.event_name=='workflow_dispatch'))"
    ```
 
-2. Run **Rehearse hosting** manually on `main` with `with_rule` on.
-3. Read the deployment failure. Grant `sruja-app-publisher` only the named permission on
-   `sruja-share`. Record just the permission name below. Never record credentials.
+2. Dispatch **Rehearse hosting** on `main` with `with_rule` on only after Check has published the main tip.
+   The job checks that the latest successful main push matches the dispatched commit.
+   Keep `SHOWCASE` off during rehearsal. With it on, page OPTIONS returns 204 and verification fails.
+3. Read the deployment failure. Bind a custom role containing only the missing permission to
+   `sruja-app-publisher` on the `sruja-share` service, or use the narrowest predefined role
+   containing it. Record the role and permission names below. Never record credentials.
 4. Rerun until it passes and record the passing run link below in a follow-up docs commit.
 5. On the same channel, turn `with_rule` off to revert only the rule. Then turn it on again for a
    marketing-only publish with the rule present. Both runs must pass.
 6. Check the table from `scripts/verify-hosting-preview.mjs`. Marketing responses must match
-   `https://sruja.ai` in status, content type, redirect path and successful body bytes.
+   `https://sruja.ai` in status, content type, redirect path and body bytes, including 404s.
+   The job also compares the three configured security headers on `/` and `/home.css`.
+   With the rule off, the diagram page GET must match live too.
    With the rule on and `SHOWCASE` off, `OPTIONS /d/<id>` and `GET /d/<id>/card.png` must return
    404 JSON `{"error":"unknown"}`. A browser GET of the page must return the service's neutral
    HTML 404 with `noindex`, distinct from the marketing 404. Any mismatch fails the job.
@@ -523,9 +528,15 @@ temporary config stay together under `$RUNNER_TEMP`. Firebase Auth domain sync i
 
 Once #1491 and #1500 are finished, narrow the `github-app` condition back to the production-only expression in [`docs/app-hosting.md`](app-hosting.md).
 
+```sh
+gcloud iam workload-identity-pools providers update-oidc github \
+  --location=global --project=sruja-share --workload-identity-pool=github-app \
+  --attribute-condition="assertion.repository=='sruja-ai/sruja' && assertion.ref=='refs/heads/main' && assertion.workflow_ref=='sruja-ai/sruja/.github/workflows/ci.yml@refs/heads/main' && assertion.event_name=='push' && has(assertion.environment) && assertion.environment=='app-hosting'"
+```
+
 #### Record
 
-- Missing permission: to be recorded after the first run
+- Missing permission and role: to be recorded after the first run
 - Passing run: to be recorded after the first run
 
 ## Card drawing image and measurements
