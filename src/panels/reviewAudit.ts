@@ -10,7 +10,7 @@ export function reviewAudit(review: ReviewView) {
   const events: { at: string; by: string; action: string; note: string; reviewers?: string[]; from?: string; to?: string }[] = [
     { at: review.askedAt, by: review.askedBy, action: 'Requested review', reviewers: original, note: review.note },
     ...review.replaced.map(({ at, by, from, to }) => ({ at, by, action: 'Replaced reviewer', from, to, note: '' })),
-    ...(review.comments ?? []).map(({ at, by, text }) => ({ at, by, action: 'Commented via Slack', note: text })),
+    ...(review.comments ?? []).map(({ at, by, text, chat }) => ({ at, by, action: chat ? 'Commented via Google Chat' : 'Commented via Slack', note: text })),
     ...review.decisions.map(({ at, by, outcome, reason }) => ({ at, by, action: outcome === 'approve' ? 'Approved' : 'Requested changes', note: reason })),
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   return {

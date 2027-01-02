@@ -52,7 +52,7 @@ For an external reviewer, use **Only people I name**. As owner, enter their Gmai
 
 **This shares the link’s history and future versions**, including review notes and decisions. For a single snapshot, publish a separate link. Replacing a reviewer keeps their reader access. Remove them in **Link settings** to end access. Remove all external readers before opening the link to your Workspace.
 
-Open **Review audit trail** on a version to check the original reviewers, replacements, Slack comments, decisions and reasons in time order. Only assigned reviewers can decide. A Viewer assigned to review a version can approve it or request changes without gaining discussion rights. A later decision supersedes the previous one for that reviewer on that version only.
+Open **Review audit trail** on a version to check the original reviewers, replacements, Slack and Google Chat comments, decisions and reasons in time order. Only assigned reviewers can decide. A Viewer assigned to review a version can approve it or request changes without gaining discussion rights. A later decision supersedes the previous one for that reviewer on that version only.
 
 **Download review history** saves a JSON snapshot for all reviewed versions, including email addresses and notes. Keep the file in an approved location before the link expires or is stopped. It is an unsigned snapshot. The service keeps review records for the lifetime of the link, even when the diagram version leaves history.
 
