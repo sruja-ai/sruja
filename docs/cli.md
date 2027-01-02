@@ -500,7 +500,7 @@ The core pack defines these five invariants:
 | `core-latency-budget-chain` | A downstream latency target does not exceed the budget promised by its caller. |
 | `core-retry-amplification` | Retries do not multiply beyond the configured limit along a call path. |
 | `core-timeout-budget` | A call's timeout and retries fit within what its caller waits. |
-| `core-unconfirmed-evidence` | Guessed, generated or open-question values needed by an invariant are confirmed. |
+| `core-unconfirmed-evidence` | Every inferred or generated value without confirmation, and every open design question, is resolved, whether or not another invariant needs that value. |
 
 A rule may raise both. The timeout-budget rule proves an overrun plainly, but asks an advisory
 question when the drawing does not say whose requests reach a call.

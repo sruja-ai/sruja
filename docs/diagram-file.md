@@ -57,9 +57,11 @@ to upgrade a copy or restore a version `1` backup. The CLI exits `2` on unsuppor
 - `nodes` and `edges` say what the system is. `layout` says where each block sits, so a reload puts
   everything back where it was.
 - `blocks` lists custom block types defined by this drawing. A diagram can define at most 20.
-  If the limit is exceeded, the whole file is refused. A browser file already open keeps its types.
-  When a custom type's library or pack is unavailable, its definition stays in the file and the
-  editor can show its blocks as plain blocks until that type is available again.
+  Each entry has a type id, a core type it extends, a label, icon, one of twelve colors, category,
+  defaults and up to eight custom properties. If the limit is exceeded, the whole file is refused.
+  A type originally added from a library is copied into this `blocks` list, so the diagram carries
+  its definition without the library file. If the type is absent from both this list and the active
+  packs, it remains a plain block until a pack defining it is available.
 - `blockShapes` maps a custom type id to its outline, for example `{ "paymentLedger": "cylinder" }`.
   The choices are `cylinder`, `hexagon`, `pill` and `document`. The default card and empty maps are
   omitted. A type with no entry inherits the outline of the custom type it extends, if it has one.
@@ -71,18 +73,20 @@ to upgrade a copy or restore a version `1` backup. The CLI exits `2` on unsuppor
   The checksum is of the type as it was added. A type changed since then counts as the diagram's
   own, and adding the library again does not replace it. A malformed entry is left out with a
   warning, and removing a type removes its entry.
-- `props` is open. Which properties a block or a connection has, their types and their defaults come
-  from the pack that defines them. `src/model/schema.json` is the schema for the core pack alone.
-  It lists `user`, `client`, `service`, `job`, `database`, `fileStore`, `cache`, `queue`,
-  `loadBalancer`, `externalSystem`, `group` and `note`.
+- `props` is open. Which properties a block or connection has, their types and defaults come from
+  the pack that defines them. `src/model/schema.json` documents the core pack: `user`, `client`,
+  `service`, `job`, `database`, `fileStore`, `cache`, `queue`, `loadBalancer`, `externalSystem`,
+  `group`, `note`, `apiGateway`, `cdn`, `eventLog`, `identityProvider`, `searchIndex`,
+  `softwareSystem`, `unclassified` and `core.general`.
 - `packs` lists core first, then every other pack the diagram was drawn with. If a listed pack is
   unavailable, its blocks can still open as plain blocks, but the CLI refuses to review against a
   pack that is missing.
 - `challenge` is optional: the id of the challenge the diagram was opened from, such as
   `"one-of-everything"`. It is kept so the Challenge tab comes back after reload, download and
   upload. An unknown challenge id stays in the file and opens without that tab.
-- `level` is optional: `system-context`, `containers` or `components`. An unknown value is left out
-  with a warning when the file opens.
+- `level` is optional and names the C4 view: `system-context` shows the system and its surrounding
+  people and systems, `containers` shows the parts that make up the system, and `components` shows
+  the parts inside one container. An unknown value is left out with a warning when the file opens.
 - `layers` lists stages or concerns, such as ingestion and storage, in display order. A layer can
   be `{ "id": "storage", "name": "Storage", "order": 2, "orientation": "column" }`; a block
   names it with `"layer": "storage"`. A reference to a missing layer is ignored with a warning.

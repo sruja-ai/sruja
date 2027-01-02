@@ -129,7 +129,7 @@ export const DOCS_PAGES = [
   {
     slug: 'reference/review',
     group: 'Reference',
-    navLabel: 'Review',
+    navLabel: 'Review reference',
     title: 'Review reference for engineers and coding agents',
     description:
       'Reproduce CLI checks and diffs, understand local and hosted MCP boundaries, and find the supported diagram and policy formats.',
