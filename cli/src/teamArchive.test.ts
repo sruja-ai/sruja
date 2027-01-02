@@ -27,7 +27,7 @@ import { runCli } from './run.ts'
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const FOLDER = 'docs/examples/team-archive'
 const GUIDE = readFileSync(join(ROOT, 'docs/company-extensions.md'), 'utf8')
-const COMMAND = 'npm run -s cli -- '
+const COMMAND = 'bun run --silent cli '
 
 /** The fenced blocks of the guide, in order. */
 const blocks = [...GUIDE.matchAll(/^```(\w+)\n([\s\S]*?)^```$/gm)].map(([, language, text]) => ({ language, text: text!.trimEnd() }))

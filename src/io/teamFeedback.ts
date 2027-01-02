@@ -74,7 +74,7 @@ export async function fetchLinkFeedback(id: string, token: string): Promise<Repl
   if (!response.ok) return { ok: false, reason: await readRefusal(response), status: response.status }
   const body: unknown = await response.json().catch(() => null)
   if (!isRecord(body) || !isTime(body.linkMadeAt) || !Array.isArray(body.threads) || !body.threads.every(isThread)) return { ok: false, reason: 'bad-answer' }
-  return { ok: true, value: { linkMadeAt: body.linkMadeAt, threads: body.threads } }
+  return { ok: true, value: { linkMadeAt: body.linkMadeAt, threads: body.threads, ...(body.canComment === false ? { canComment: false } : {}) } }
 }
 
 /**

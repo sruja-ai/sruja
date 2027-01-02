@@ -1,3 +1,4 @@
+import { reviewAudit } from './reviewAudit.ts'
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -53,6 +54,7 @@ describe('the version review of a team link', () => {
     const opened = show(2, both)
     expect(opened).toContain('Open version 1')
     expect(opened).not.toContain('Open version 2')
+    expect(opened).not.toContain('Download review history')
     expect(show(2, both, { linkMadeAt: '2026-12-21T10:00:00.000Z' })).toContain('unavailable')
     expect(show(2, [review(2)])).not.toContain('Open version 2')
     useUi.getState().setVersionReview(false)
@@ -125,4 +127,23 @@ describe('the version review of a team link', () => {
     panel.click('Open version 1')
     expect(openReviewedVersion).toHaveBeenCalledExactlyOnceWith(LINK, 2, 'view')
   })
+})
+
+it('preserves original assignments, replacements and changed decisions in the audit trail', () => {
+  const first = { ...decision(CAT, 'changes', 'No backup'), at: '2026-12-20T10:02:00Z' }
+  const last = { ...decision(CAT, 'approve', 'Failover verified'), at: '2026-12-20T10:04:00Z' }
+  const version = review(4, {
+    outcome: 'approved', reviewers: [{ by: CAT, decision: last, canOpen: true }],
+    replaced: [{ by: 'ana@acme.example', from: BEN, to: CAT, at: '2026-12-20T10:01:00Z' }],
+    decisions: [first, last], comments: [
+      { by: CAT, at: '2026-12-20T10:03:00Z', text: 'Testing' },
+      { by: CAT, at: '2026-12-20T10:03:30Z', text: 'Verified', chat: true },
+    ],
+  })
+  const audit = reviewAudit(version)
+  expect(audit.events.map(event => event.action)).toEqual(['Requested review', 'Replaced reviewer', 'Requested changes', 'Commented via Slack', 'Commented via Google Chat', 'Approved'])
+  expect(audit.events[0]).toMatchObject({ reviewers: [BEN] })
+  expect(audit.reviewers).toEqual([{ by: CAT, decision: last }])
+  expect(show(5, [version])).toContain('Review audit trail · Version 4')
+  expect(panel.button('Download review history')).toBeDefined()
 })

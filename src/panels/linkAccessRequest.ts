@@ -37,8 +37,8 @@ function accessTrouble({ reason, status }: Refused, asked?: LinkAccessChange): P
   if (reason === 'changed') return { trouble: ACCESS_CHANGED, retryable: false }
   if (reason === 'readers-full') return { trouble: shareRefusalReason(reason, 'open'), retryable: false }
   if (status === 409 && asked?.action === 'remove-reader') return { trouble: 'That reader is no longer on the list.', retryable: true }
-  if (status === 400 && asked?.action === 'add-reader') return { trouble: isGithubSignInOn() ? 'Use the verified address your teammate signs in with, different from your own.' : 'Use a teammate’s verified Google email, different from your own.', retryable: false }
-  if (status === 400 && asked?.action === 'add-readers') return { trouble: isGithubSignInOn() ? 'No readers were added. Check the address each teammate signs in with and exclude your own.' : 'No readers were added. Check each teammate’s Google email and exclude your own.', retryable: false }
+  if (status === 400 && (asked?.action === 'add-reader' || asked?.action === 'grant-role')) return { trouble: isGithubSignInOn() ? 'Use the verified address your teammate signs in with, different from your own.' : 'Use a teammate’s verified Google email, different from your own.', retryable: false }
+  if (status === 400 && (asked?.action === 'add-readers' || asked?.action === 'add-viewers')) return { trouble: isGithubSignInOn() ? 'No readers were added. Check the address each teammate signs in with and exclude your own.' : 'No readers were added. Check each teammate’s Google email and exclude your own.', retryable: false }
   if (status === 404 && !asked) return { trouble: null, retryable: false }
   if (status === 404) return { trouble: 'This link has stopped working.', retryable: true }
   if (status === 409) return { trouble: 'That invitation or offer is no longer open.', retryable: true }
@@ -84,6 +84,9 @@ function isAsAsked(asked: LinkAccessChange, { part, owned, invitedBy, offeredBy 
   if (!owned) return false
   switch (asked.action) {
     case 'set-audience': return owned.audience === asked.audience
+    case 'grant-role':
+    case 'set-role': return owned.readers.some(one => one.email === emailOf(asked.email) && (one.role ?? 'commenter') === asked.role)
+    case 'add-viewers': return asked.emails.every(email => owned.readers.some(reader => reader.email === emailOf(email) && reader.role === 'viewer'))
     case 'add-readers': return asked.emails.every(email => owned.readers.some(reader => reader.email === emailOf(email)))
     case 'add-reader': return owned.readers.some((one) => one.email === emailOf(asked.email))
     case 'remove-reader': return !owned.readers.some((one) => one.email === emailOf(asked.email))

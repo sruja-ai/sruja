@@ -7,7 +7,7 @@
  * example with a recorded step and a decision nobody has bound: the warning route, where a step that travels the removed
  * connection is said and shown in Flows, nothing is drawn, and the canvas stays editable.
  *
- * Run `node scripts/smoke-reroute-preview.mjs`, or `SMOKE_BROWSER=chromium node scripts/smoke-reroute-preview.mjs`: WebKit
+ * Run `bun scripts/smoke-reroute-preview.mjs`, or `SMOKE_BROWSER=chromium bun scripts/smoke-reroute-preview.mjs`: WebKit
  * is the engine when none is named, as `smoke-webkit.mjs` names it. `SMOKE_SHOTS` names a folder for screenshots on the way.
  */
 import assert from 'node:assert/strict'

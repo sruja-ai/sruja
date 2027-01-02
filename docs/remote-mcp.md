@@ -21,6 +21,14 @@ The assistant can include a sanitized `source` on blocks and connections, and ex
 - **Hosted drafts**, including temporary ones, are readable by the service. The browser key authorizes retrieval of temporary drafts. It does not encrypt their contents. Expiry stops access before storage cleanup finishes.
 - **Local preview** builds the drawing in the browser. Any information you give Claude or Codex is still visible to that provider. A downloaded JSON file is readable by anyone with access to it.
 
+### Session limits
+
+| Choice | What you can do | Limit |
+| --- | --- | --- |
+| Temporary session, when enabled | Create drafts without signing in. Team diagrams stay private. | Three drafts in 15 minutes. |
+| Private drafts | Open a draft as its signed-in owner. | 20 per account per UTC hour. Each lasts 24 hours. |
+| Selected team diagrams | Read only the versions and fields you approve. | At most one hour. A permission change can end access earlier. |
+
 ## Set up the tool
 
 For [Claude on the web](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp), add a custom connector named Sruja with the remote address below. Use OAuth and automatic client registration. Choose Connect to open Sruja in the browser.
@@ -87,13 +95,16 @@ Choose **Create private drafts** to enable `draw_diagram`. Leave the link select
 
 Personal links with a named audience allow only the owner to connect. For Workspace links, [a provisioned administrator](sharing-deploy.md#workspace-connector-policy) sets policy in **MCP connections**. The default is **Off**, including for owners. A folder or department name does not create an independent policy.
 
-| Workspace setting | Who can select a diagram |
-| --- | --- |
-| Owners | The link owner |
-| Delegated | The owner and existing readers of individual listed versions the owner enables |
-| Readers | The owner and existing readers of listed diagrams |
+| Workspace setting | Who can select a diagram | What a reader can share |
+| --- | --- | --- |
+| Off (default) | Nobody, including the owner | Nothing |
+| Owners | Link owner only | Nothing as a reader |
+| Delegated | Owner and existing readers of the listed versions the owner enables | Diagram structure only |
+| Readers | Owner and existing readers of listed diagrams | Structure and individually selected accepted decisions, if enabled |
 
-Readers still need ordinary access. An invitation alone is insufficient. Unlisted diagrams remain owner-only when access is enabled. Admins separately control proposals and sharing accepted decisions. In Delegated mode readers get topology only. In Readers mode they can also select individual accepted statements if enabled. Changing policy cancels current team grants and owner delegations. Unlisting ends reader grants. Republishing requires fresh consent.
+An invitation alone does not grant access. Unlisted diagrams remain owner-only when access is enabled. Admins control proposals and sharing accepted decisions separately.
+
+Changing the policy cancels current team grants and owner delegations. Unlisting ends reader grants. Republishing requires fresh consent.
 
 These controls apply to hosted MCP. They cannot recall text sent to an assistant, enforce restrictions on exported files or prevent someone from pasting content into other tools.
 
@@ -142,7 +153,7 @@ For a bundled system whose diagram cannot be opened independently, use the [loca
 
 The share service uses [MCP authorization](https://modelcontextprotocol.io/specification/latest/basic/authorization)
 and stateless Streamable HTTP. A public client registers one exact callback or a matching localhost and 127.0.0.1 pair with identical port and path. The code binds to the selected callback. The service
-accepts loopback callbacks on explicit ports and the hosted Claude callback. It never fetches
+accepts only the [listed callbacks for local clients, Claude and ChatGPT](coding-agents.md#troubleshoot-sign-in). It never fetches
 a client metadata URL. Code exchange requires S256 PKCE, the registered client and callback,
 and the exact resource URL. The supported scopes are `diagram:read` and `draft:create`. The returned access token is limited to the capabilities selected at consent. Existing read-only grants remain read-only.
 

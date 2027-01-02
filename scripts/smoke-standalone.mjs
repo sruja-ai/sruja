@@ -8,7 +8,7 @@
  * and reimported in a second profile, with no attempt outside the serving origin. The shared
  * browser harness lives in standalone-harness.mjs, the review walk in standalone-review-walk.mjs.
  *
- * Run `node scripts/package-standalone.mjs`, then `node scripts/smoke-standalone.mjs`. Set
+ * Run `bun scripts/package-standalone.mjs`, then `bun scripts/smoke-standalone.mjs`. Set
  * `SMOKE_STANDALONE=<tarball>` to pick a bundle. Set `SMOKE_STANDALONE_UPGRADE=<newer tarball>`
  * alongside it to rehearse symlink upgrade, diagram/finding comparison, rollback to the original
  * archive, and restore from the untouched pre-upgrade backup (issue #874). Upgrade mode requires
@@ -37,7 +37,7 @@ const SECOND_NAME = 'Payments service'
 async function resolveTarball(value, label) {
   const named = value ? resolve(value) : join(ROOT, RELEASE_DIR, bundleName(pkg.version))
   await access(named).catch(() => {
-    throw new Error(`No ${label} bundle at ${named}. Run node scripts/package-standalone.mjs first, or set the path explicitly.`)
+    throw new Error(`No ${label} bundle at ${named}. Run bun scripts/package-standalone.mjs first, or set the path explicitly.`)
   })
   return named
 }

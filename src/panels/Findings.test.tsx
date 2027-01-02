@@ -416,7 +416,7 @@ describe('whether a question blocks a check', () => {
     useUi.setState({ toasts: [], reviewOpen: [], reviewFocus: null, questionTip: null, reviewScope: 'diagram', reviewView: 'full' })
   }
 
-  // The evidence on #197: `npm run cli -- check --json` exits 1 with `orders->payments` (warn · invariant · violated) in
+  // The evidence on #197: `bun run cli check --json` exits 1 with `orders->payments` (warn · invariant · violated) in
   // `blocking`, and `orders->ledger` (info · advisory) out of it. Each card says the same, without "Why this question" opened.
   it("says on each card of the fixture whether it blocks CI, in plain words, at rest and in its accessible name", async () => {
     await openMixedKinds()

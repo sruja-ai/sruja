@@ -1,7 +1,9 @@
 import { defineConfig } from 'vitest/config'
+import { testWorkerLimit } from '../scripts/testWorkers.ts'
 
 export default defineConfig({
   test: {
+    maxWorkers: testWorkerLimit(),
     coverage: {
       // What counts as covered (issue #322): the service's own production code, under src and
       // scripts. Test files are the only code left out — a file no test touches still counts, at

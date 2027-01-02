@@ -124,7 +124,7 @@ switch, clean, stash or reset it.
   Not: "the map's narrow ask unlocks the tree even when compact is kept".
 
 ### Before finishing any task
-- For code changes, run the affected tests and `npm run lint`. Run `npm run check` for shared or saved-data changes.
+- For code changes, run the affected tests and `bun run lint`. Run `bun run check` for shared or saved-data changes.
 - Don't add `any`, `@ts-ignore`, lint-disable comments or `console.log`.
 
 ### AI-session artifacts stay out of git

@@ -1,3 +1,7 @@
+import { downloadBlob } from '../io/importExport.ts'
+import { fetchLinkReview } from '../io/teamReview.ts'
+import { withToken } from '../io/withToken.ts'
+import { reviewReport } from './reviewAudit.ts'
 import { RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
@@ -24,6 +28,37 @@ export function VersionReviewSheet() {
     <Dialog title="Version review" onClose={() => useUi.getState().setVersionReview(false)}>
       {origin === null ? <p className="dialog__text">This diagram did not come from a team link, so it has no versions to review.</p> : <LinkReviews key={origin.share} share={origin.share} />}
     </Dialog>
+  )
+}
+
+function ReviewDownload({ share, linkMadeAt }: { share: string; linkMadeAt: string }) {
+  const [state, setState] = useState<'idle' | 'reading' | 'unavailable'>('idle')
+  const download = async (button: HTMLButtonElement) => {
+    const owner = ownerOf(firebaseAuth().current())
+    const current = () => button.isConnected && owner !== null && owner === ownerOf(firebaseAuth().current())
+    setState('reading')
+    try {
+      const fresh = await withToken(token => current() ? fetchLinkReview(share, token) : Promise.resolve(null))
+      if (!current()) return
+      if (!fresh?.ok || fresh.value.linkMadeAt !== linkMadeAt) {
+        setState('unavailable')
+        return
+      }
+      const report = reviewReport(share, fresh.value)
+      downloadBlob(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }), 'review-history.json')
+      setState('idle')
+    } catch {
+      if (current()) setState('unavailable')
+    }
+  }
+  return (
+    <div>
+      <button type="button" className="button" disabled={state === 'reading'} onClick={event => void download(event.currentTarget)}>
+        {state === 'reading' ? 'Checking latest decisions…' : 'Download review history'}
+      </button>
+      {state === 'unavailable' && <p className="share__note is-warning" role="alert">Couldn’t verify current decisions. Check access and try again.</p>}
+      <p className="share__note">The JSON file includes reviewer emails, decisions and notes for all reviewed versions.</p>
+    </div>
   )
 }
 
@@ -72,6 +107,9 @@ function LinkReviews({ share }: { share: string }) {
         : `The requested review for version ${target.version} is unavailable.`}</p>}
       {!target && heard?.canRequest && !isAsked && <VersionReviewRequest key={`${owner} ${heard.linkMadeAt}`} share={share} linkMadeAt={heard.linkMadeAt} latestVersion={heard.version} />}
       {!target && heard && heard.reviews.length === 0 && !heard.canRequest && <p className="dialog__text">Nobody has asked for a review of a version yet. The owner and the publishers of this link can.</p>}
+      {!target && heard && heard.reviews.length > 0 && status === 'ready' && (
+        <ReviewDownload key={`download ${owner} ${heard.linkMadeAt}`} share={share} linkMadeAt={heard.linkMadeAt} />
+      )}
       {heard && reviews && reviews.length > 0 && (
         <ul key={owner} className="discussion__threads">
           {reviews.map((review) => (

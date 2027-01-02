@@ -3,9 +3,6 @@
  * Uses stable nested URLs organized around user tasks. Contributor procedures,
  * evaluations, implementation specs and deployment runbooks stay intentionally
  * outside this list and outside the search index.
- *
- * Note: /docs/getting-started/first-review/ is reserved for PR #1514 and is
- * intentionally not included here as a placeholder.
  */
 
 export const SITE_ORIGIN = 'https://sruja.ai'
@@ -13,6 +10,7 @@ export const APP_ORIGIN = 'https://app.sruja.ai'
 export const DOCS_BASE = '/docs/'
 export const REPO_URL = 'https://github.com/sruja-ai/sruja'
 export const REPO_BLOB_BASE = `${REPO_URL}/blob/main/`
+export const REPO_RAW_BASE = 'https://raw.githubusercontent.com/sruja-ai/sruja/main/'
 export const REPO_TREE_BASE = `${REPO_URL}/tree/main/`
 
 export const DOCS_GROUPS = [
@@ -36,7 +34,18 @@ export const DOCS_PAGES = [
     format: 'html',
   },
   {
+    slug: 'getting-started/first-review',
+    group: 'Get started',
+    navLabel: 'First review',
+    title: 'Review your first architecture',
+    description:
+      'Try a browser review, trace one flow from an existing repository with Sruja tools, or sketch the known parts without MCP.',
+    source: 'docs/first-review.md',
+    format: 'markdown',
+  },
+  {
     slug: 'concepts/glossary',
+    previousTitleId: 'concepts',
     group: 'Get started',
     navLabel: 'Concepts & glossary',
     title: 'Concepts and glossary',
@@ -47,9 +56,10 @@ export const DOCS_PAGES = [
   },
   {
     slug: 'design/editor',
+    previousTitleId: 'user-guide',
     group: 'Design',
     navLabel: 'Editor guide',
-    title: 'User guide',
+    title: 'Editor guide',
     description:
       'Every task in the Sruja editor with steps and keyboard shortcuts, imports, sharing, scenarios, policies and local projects.',
     source: 'docs/guide.md',
@@ -58,7 +68,7 @@ export const DOCS_PAGES = [
   {
     slug: 'design/proposals',
     group: 'Design',
-    navLabel: 'Architecture proposals',
+    navLabel: 'Draft from code',
     title: 'Draft an architecture proposal',
     description:
       'Use Codex or Claude Code with local MCP context to inspect permitted source files and draft reviewable architecture proposals.',
@@ -67,6 +77,7 @@ export const DOCS_PAGES = [
   },
   {
     slug: 'review/policies',
+    previousTitleId: 'policies',
     group: 'Review and verify',
     navLabel: 'Design policies',
     title: 'Design policies',
@@ -77,9 +88,10 @@ export const DOCS_PAGES = [
   },
   {
     slug: 'review/core-pack-questions',
+    previousTitleId: 'what-the-core-pack-asks',
     group: 'Review and verify',
-    navLabel: 'Core pack questions',
-    title: 'What the core pack asks',
+    navLabel: 'Built-in checks',
+    title: 'Built-in review questions',
     description:
       'Complete reference of every question in the built-in core rule pack, its strength and when it fires.',
     source: 'docs/core-pack-questions.md',
@@ -88,7 +100,7 @@ export const DOCS_PAGES = [
   {
     slug: 'agents/overview',
     group: 'Coding agents',
-    navLabel: 'Overview',
+    navLabel: 'Connect an agent',
     title: 'Connect coding agents to Sruja',
     description:
       'Connect Claude Code, Codex, Gemini CLI or another MCP client to review Sruja diagrams locally or over hosted MCP.',
@@ -118,7 +130,7 @@ export const DOCS_PAGES = [
   {
     slug: 'automation/retry-walkthrough',
     group: 'Automation',
-    navLabel: 'Retry walkthrough',
+    navLabel: 'Test retries in CI',
     title: 'Find and fix a retry problem before merging',
     description:
       'Worked example tracing a stacked retry problem from the Sruja editor to a failing CI gate, recovery check and MCP review.',
@@ -126,9 +138,23 @@ export const DOCS_PAGES = [
     format: 'markdown',
   },
   {
-    slug: 'reference/cli',
+    slug: 'reference/review',
     group: 'Reference',
-    navLabel: 'CLI and MCP',
+    navLabel: 'Review reference',
+    title: 'Review reference for engineers and coding agents',
+    description:
+      'Reproduce CLI checks and diffs, understand local and hosted MCP boundaries, and find the supported diagram and policy formats.',
+    source: 'docs/review-reference.md',
+    format: 'markdown',
+  },
+  {
+    slug: 'reference/cli',
+    previousSections: {
+      'maintainer-setup-for-npm': 'public-npm-installation',
+      'not-in-this-slice': 'current-limits',
+    },
+    group: 'Reference',
+    navLabel: 'CLI and MCP commands',
     title: 'Headless review: CLI and MCP reference',
     description:
       'Reference for sruja check, questions, diff, architecture-check, freshness and the stdio MCP server, including exit codes and limits.',
@@ -148,6 +174,7 @@ export const DOCS_PAGES = [
 ]
 
 export const DOCS_RESOURCES = [
+  { label: 'Document index (JSON)', href: '/docs/document-index.json', external: false },
   { label: 'Examples gallery', href: '/examples/', external: false },
   { label: 'Design review checklist', href: '/system-design-review-checklist/', external: false },
   { label: 'What’s new', href: '/whats-new/', external: false },
@@ -186,3 +213,7 @@ export function pageFsDir(slug) {
 export const DOCS_SOURCE_TO_SLUG = new Map(
   DOCS_PAGES.filter((page) => page.format === 'markdown').map((page) => [page.source, page.slug]),
 )
+
+export function markdownSourceFor(page) {
+  return page.format === 'markdown' ? { path: page.source, url: `${REPO_RAW_BASE}${page.source}` } : null
+}

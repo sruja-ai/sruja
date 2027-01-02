@@ -17,11 +17,11 @@ this repository.
 
 ## Make the bundle
 
-From a checkout of the repository, on a machine with Node 26 and the
+From a checkout of the repository, on a machine with Bun and the
 dependencies installed. The packaging is tested on macOS; Windows is untested:
 
 ```sh
-node scripts/package-standalone.mjs
+bun scripts/package-standalone.mjs
 ```
 
 Two files land in `release-standalone/`:
@@ -197,9 +197,9 @@ its own with the redirect above, and walks it in a fresh browser with every
 request that would leave the serving origin blocked and counted:
 
 ```sh
-npx playwright install chromium   # once, where the browser is not installed yet
-node scripts/package-standalone.mjs
-node scripts/smoke-standalone.mjs
+bun run playwright install chromium   # once, where the browser is not installed yet
+bun scripts/package-standalone.mjs
+bun scripts/smoke-standalone.mjs
 ```
 
 It verifies a sibling `SHA256SUMS.txt` when present (requiring exactly one
@@ -220,7 +220,7 @@ origin using the documented symlink switch:
 ```sh
 SMOKE_STANDALONE=/path/to/old/sruja-standalone-<old>.tar.gz \
 SMOKE_STANDALONE_UPGRADE=/path/to/new/sruja-standalone-<new>.tar.gz \
-node scripts/smoke-standalone.mjs
+bun scripts/smoke-standalone.mjs
 ```
 
 The rehearsal requires a sibling `SHA256SUMS.txt` beside **both** archives,
@@ -236,7 +236,7 @@ backups in a fresh browser context, and runs the startup-failure check.
 ## Verified upgrade and rollback rehearsal (#874)
 
 Recorded on macOS with Node `v26.11.0` and headless Chromium `160.0.8195.19`
-using two clean release tags built with `node scripts/package-standalone.mjs`:
+using two clean release tags built with `bun scripts/package-standalone.mjs`:
 
 | Release tag | Commit | Archive size | SHA-256 | Packaging time |
 | --- | --- | --- | --- | --- |
@@ -246,7 +246,7 @@ using two clean release tags built with `node scripts/package-standalone.mjs`:
 ### Manual vs automated steps
 
 - **Manual:** check out each release tag in an isolated temporary worktree, run
-  `node scripts/package-standalone.mjs`, confirm `shasum -a 256 -c SHA256SUMS.txt`,
+  `bun scripts/package-standalone.mjs`, confirm `shasum -a 256 -c SHA256SUMS.txt`,
   and invoke `scripts/smoke-standalone.mjs` with `SMOKE_STANDALONE` and
   `SMOKE_STANDALONE_UPGRADE` (plus negative upgrade-mode checks for a missing
   manifest on either side, wrong checksum on either side, missing entry, and

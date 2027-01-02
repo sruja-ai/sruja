@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { createServer } from 'vite'
 import { resumeIfLanded } from './smoke-landing.mjs'
@@ -141,7 +142,27 @@ async function twoPeople(browser, url, service) {
     await ben.says(`Version 1 was approved by ${BEN}`)
     await ben.says('The latest is version 2. It is newer and has not been approved.')
     assert.equal(await ben.card(2).count(), 0, 'Version 2 was given a review nobody asked for')
-    await ben.dialog.getByText('All 2 decisions, oldest first').tap()
+    await ben.dialog.getByText('Review audit trail · Version 1').tap()
+    await ben.dialog.getByText(/All 2 decisions, oldest first/).waitFor()
+    ana.offline = true
+    const staleDownloads = []
+    ana.page.on('download', file => staleDownloads.push(file))
+    await ana.button('Download review history').click()
+    await ana.says('Couldn’t verify current decisions')
+    assert.equal(staleDownloads.length, 0)
+    ana.offline = false
+    const [download] = await Promise.all([
+      // Ana's open sheet still shows changes requested on version 1.
+      ana.page.waitForEvent('download'),
+      ana.button('Download review history').click(),
+    ])
+    const report = JSON.parse(await readFile(await download.path(), 'utf8'))
+    assert.equal(report.latestVersion, 2)
+    assert.equal(report.reviews[0].version, 1)
+    assert.equal(report.reviews[0].outcome, 'approved')
+    assert.deepEqual(report.reviews[0].events.map(event => event.action), ['Requested review', 'Replaced reviewer', 'Requested changes', 'Approved'])
+    assert.equal(report.reviews[0].events.at(-1).by, BEN)
+    assert.equal(report.reviews[0].events.at(-2).note, 'Put a queue before the ledger')
 
     // The new version needs its own request. Ben sees what changed since the approved one. His answer is lost on the way.
     await ana.again()
@@ -200,7 +221,7 @@ async function twoPeople(browser, url, service) {
     await decide(ben, 'Change your decision on version 2', 'Ask for changes', 'Too late')
     await ben.says('Ask the owner to add you as a reader')
     // The reviews go as soon as the next read is refused, which the refusal itself asks for.
-    await ben.dialog.getByText('Is the ledger right?').waitFor({ state: 'detached' })
+    await ben.page.waitForFunction(() => !document.body.textContent.includes('Is the ledger right?'))
     assert.equal(await ben.dialog.locator('.discussion__thread').count(), 0, 'A removed reader still saw the reviews')
     await ben.page.evaluate(() => window.discussionSmoke.signIn('eve'))
     await ben.says('This link opens nothing.')

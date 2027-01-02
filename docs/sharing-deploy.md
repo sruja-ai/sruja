@@ -267,8 +267,8 @@ The browser walkthrough uses simulated Slack responses.
 
 ```sh
 export SLACK_CALLBACK_ORIGIN="https://connect.sruja.ai"
-node scripts/slack-manifest.mjs
-node scripts/smoke-slack-notify.mjs
+bun scripts/slack-manifest.mjs
+bun scripts/smoke-slack-notify.mjs
 ```
 
 **Operator setup.** Obtain an independent access review and maintainer approval before provisioning
@@ -294,7 +294,7 @@ credentials, changing settings or deploying. Use a development workspace control
    Exclude OAuth callback query strings from request logs and tracing, including any Hosting request logs. Keep `SLACK_NOTIFY=false`.
 4. Deploy the service with those settings. With the pilot configured, the signed
    `POST /slack/events` endpoint is available even while sending is disabled.
-   Run `node scripts/slack-manifest.mjs --events` and update the app manifest. Confirm Slack verifies
+   Run `bun scripts/slack-manifest.mjs --events` and update the app manifest. Confirm Slack verifies
    the URL and subscribes to `app_uninstalled` and `tokens_revoked`. Verify an unsigned request gets 401.
    This endpoint never sends a message. Test revocation before rollout.
 5. In **Manage Distribution**, complete Slack’s checklist and choose **Activate Public Distribution**.
@@ -313,7 +313,7 @@ credentials, changing settings or deploying. Use a development workspace control
    **Use workspace** on a different link. Confirm no OAuth prompt and no message on connection.
    Test disconnect, denied access, uninstall, and fresh opt-in after reinstall.
 
-**Optional review actions.** Deploy the connector rewrite and service first. Keep `SLACK_ACTIONS` off until the pilot has approval for interactive reviews. Generate the manifest with `node scripts/slack-manifest.mjs --events --actions` and check that **Interactivity & Shortcuts** points to `https://connect.sruja.ai/slack/interactions`. Preserve event subscriptions and the three existing scopes. Keep request bodies out of logs. Set `SLACK_ACTIONS=true` on the service and verify an unsigned form POST gets 401. Test a new synthetic assignment with a consenting reviewer. Confirm the first click asks them to opt in, a comment leaves the review pending, and a decision applies to the pinned version. Measure the [Slack acknowledgement deadline](https://docs.slack.dev/interactivity/handling-user-interaction/) including cold starts. Check Sruja before retrying a timeout. Old messages stay unchanged.
+**Optional review actions.** Deploy the connector rewrite and service first. Keep `SLACK_ACTIONS` off until the pilot has approval for interactive reviews. Generate the manifest with `bun scripts/slack-manifest.mjs --events --actions` and check that **Interactivity & Shortcuts** points to `https://connect.sruja.ai/slack/interactions`. Preserve event subscriptions and the three existing scopes. Keep request bodies out of logs. Set `SLACK_ACTIONS=true` on the service and verify an unsigned form POST gets 401. Test a new synthetic assignment with a consenting reviewer. Confirm the first click asks them to opt in, a comment leaves the review pending, and a decision applies to the pinned version. Measure the [Slack acknowledgement deadline](https://docs.slack.dev/interactivity/handling-user-interaction/) including cold starts. Check Sruja before retrying a timeout. Old messages stay unchanged.
 
 Set `SLACK_ACTIONS=false` to stop interactions and send link-only cards. This preserves saved decisions and comments. To invalidate outstanding permissions before reactivating, wait 24 hours or disconnect the affected links.
 
@@ -355,7 +355,7 @@ Run the checks that repeat every protection from [the security review](security/
 
 ```sh
 cd server
-SHARE_SERVICE=https://sruja-share-xxxxx-uc.a.run.app BUCKET=sruja-shares-<project> npm run smoke
+SHARE_SERVICE=https://sruja-share-xxxxx-uc.a.run.app BUCKET=sruja-shares-<project> bun run smoke
 ```
 
 That script covers `/health`, `/config`, the origin allow-list, the proof of a person, the size cap,
@@ -393,8 +393,8 @@ cannot claim a link, and an address in the right Workspace is not enough.
    ```sh
    cd server
    gcloud auth application-default login
-   GOOGLE_CLOUD_PROJECT=<project> node scripts/move-team-link.ts <link id> <email>
-   GOOGLE_CLOUD_PROJECT=<project> node scripts/move-team-link.ts <link id> <email> --confirm <code the first run shows>
+   GOOGLE_CLOUD_PROJECT=<project> bun scripts/move-team-link.ts <link id> <email>
+   GOOGLE_CLOUD_PROJECT=<project> bun scripts/move-team-link.ts <link id> <email> --confirm <code the first run shows>
    ```
 
 The script refuses an account from another Workspace, one that has changed its Google account since it last signed in, a disabled account, an address that is not verified and a link that has expired.
@@ -429,6 +429,34 @@ to check the publishers and chat channels.
 Nothing at the scale this is meant for. Cloud Run scales to zero when idle and is capped at five
 instances. A diagram of forty blocks is a share of 15 kB. The bucket holds those shares and nothing
 else, and the lifecycle rule takes each one away after its year.
+
+## Card drawing image and measurements
+
+The container copies `server/fonts/NotoSans-Regular.ttf`, its SIL OFL 1.1 licence (`OFL.txt`) and
+checksums (`sha256.txt`) alongside the service, along with the shared modules under `src/model`,
+`src/packs`, `src/rules`, `src/canvas/bandLabels.ts` and the listed `src/io/` files. No network
+calls, system fonts or files outside the image are used when drawing a card. The rasteriser
+(`@resvg/resvg-js`) is loaded only inside the short-lived worker child process
+(`server/src/card/worker.ts`), never when the HTTP service starts. The service runs on Bun. The isolated
+renderer uses Node 26 so V8 enforces its per-process heap limit. The image smoke test draws a
+stock card under the same 256 MiB container limit.
+
+`server/src/card/measure.ts` is left out of the image. To re-measure time and peak RSS inside the
+built container at the service's 256 MiB limit:
+
+```sh
+docker build -f server/Dockerfile -t sruja-share-card .
+cd server && bun src/card/measure.ts prepare > /tmp/card-requests.jsonl && cd ..
+mkdir -p "$HOME/card-out"
+docker run --rm -i --memory=256m -e CARD_OUT=/out \
+  -v "$HOME/card-out:/out" \
+  -v "$PWD/server/src/card/measure.ts:/app/server/src/card/measure.ts:ro" \
+  -v "$PWD/src/io/publicDiagram.ts:/app/src/io/publicDiagram.ts:ro" \
+  sruja-share-card bun src/card/measure.ts < /tmp/card-requests.jsonl
+```
+
+Set `-e CARD_MEMORY=<bytes>` below the measured peak to verify that the memory limit kills the
+worker and falls back to the stock or brand-only PNG while the parent stays up.
 
 ## If the address or the pages change
 

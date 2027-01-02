@@ -153,11 +153,11 @@ test('only main gets push checks and both PRs and queued changes trigger CI', ()
 
 test('coverage runs the root tests once and local check still runs tests', () => {
   const { scripts } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)))
-  assert.equal(scripts.check, 'npm run check:build && npm run test')
-  assert.doesNotMatch(scripts['check:build'], /npm run test|vitest/)
+  assert.equal(scripts.check, 'bun run check:build && bun run test')
+  assert.doesNotMatch(scripts['check:build'], /bun run test|vitest/)
   assert.match(scripts.coverage, /vitest run --coverage/)
-  assert.match(checkStep('id: coverage\n'), /run: npm run coverage$/)
-  assert.doesNotMatch(job('server'), /npm run typecheck/)
+  assert.match(checkStep('id: coverage\n'), /run: bun run coverage$/)
+  assert.doesNotMatch(job('server'), /bun run typecheck/)
 })
 
 test('only a successful guidance step can export a range', () => {
@@ -219,7 +219,7 @@ test('required gates remain visible on guidance and edited PRs', () => {
   assert.match(job('conventional-title'), /if: github.event_name == 'pull_request'\n.*\n.*\n    steps:/)
   assert.ok(job('scope').includes('git diff --check "$RANGE" --'))
   assert.ok(job('check').includes('test "${{ needs.scope.outputs.documents }}" = success'))
-  assert.ok(job('check').includes('run: npm run lines'))
+  assert.ok(job('check').includes('run: bun run lines'))
 })
 
 test('a failed or timed-out scope cannot skip verification even if it emitted a range', () => {
@@ -233,10 +233,10 @@ test('a failed or timed-out scope cannot skip verification even if it emitted a 
   assert.ok(job('verify-cli').includes("needs.check.result == 'success' && " + full))
   assert.ok(job('coveralls').includes("    if: ${{ !cancelled() && needs.check.result == 'success' && " + product +
     " && github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}"))
-  assert.ok(job('check').includes("if: env.DOCS_ONLY != 'true'\n        run: npm ci "))
-  assert.match(checkStep('npm run check:build'), /if: env.DOCS_ONLY != 'true'[\s\S]*if \[\[ "\$FULL" == true \]\]; then\s+npm run check:build\s+else\s+node_modules\/\.bin\/vite build/)
-  for (const step of ['run: npm ci --prefix server',
-    'name: Verify the MCP', 'run: npm run budget', 'run: npm run budget:editor', 'name: Record test coverage', 'uses: actions/upload-artifact']) {
+  assert.ok(job('check').includes("if: env.DOCS_ONLY != 'true'\n        run: bun install --frozen-lockfile"))
+  assert.match(checkStep('bun run check:build'), /if: env.DOCS_ONLY != 'true'[\s\S]*if \[\[ "\$FULL" == true \]\]; then\s+bun run check:build\s+else\s+bun --bun run vite build/)
+  for (const step of ['run: bun install --cwd server --frozen-lockfile',
+    'name: Verify the MCP', 'run: bun run budget', 'run: bun run budget:editor', 'name: Record test coverage', 'uses: actions/upload-artifact']) {
     assert.ok(job('check').includes("if: env.FULL == 'true'\n        " + step), step)
   }
 })
@@ -244,8 +244,8 @@ test('a failed or timed-out scope cannot skip verification even if it emitted a 
 test('full verification preserves smoke tests, emulator tests and main dependencies', () => {
   assert.ok(job('chromium').startsWith("    needs: browser-walks\n    if: github.event_name != 'pull_request' && github.event_name != 'merge_group'\n"))
   assert.ok(job('browser-walks').startsWith("    if: github.event_name != 'pull_request' && github.event_name != 'merge_group'\n"))
-  assert.match(job('browser-walks'), /run: npm run smoke:chromium\n/)
-  assert.match(job('browser-walks'), /run: SMOKE_PERF_REPORT=1 npm run smoke:perf/)
+  assert.match(job('browser-walks'), /run: bun run smoke:chromium\n/)
+  assert.match(job('browser-walks'), /run: SMOKE_PERF_REPORT=1 bun run smoke:perf/)
   assert.match(job('server'), /emulators:exec/)
   for (const name of ['publish-sites', 'release']) {
     const release = name === 'release'

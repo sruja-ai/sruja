@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { aFakeDb } from '../test/shareDb.ts'
 import { shareRecords } from './shareRecords.ts'
 
-it('rechecks a queued author after revocation and isolates failed writes from other links and later starts', async () => {
+it.each(['revoked', 'viewer'])('rechecks a queued author after access changes to %s and isolates failed writes', async mode => {
   const db = aFakeDb()
   const now = new Date('2026-12-26T12:00:00Z')
   const store = shareRecords(db, () => now)
@@ -26,12 +26,16 @@ it('rechecks a queued author after revocation and isolates failed writes from ot
   expect(await store.feedback(other, reader, start)).toHaveProperty('id')
   expect(transactions).toHaveBeenCalledTimes(2)
   const revoked = await store.changeAccess('one', first, () => ({
-    ok: true, ownerUid: owner.uid, access: { audience: 'named', readers: [], publishers: [], changes: [] },
+    ok: true, ownerUid: owner.uid, access: {
+      audience: mode === 'revoked' ? 'named' : 'workspace',
+      readers: mode === 'revoked' ? [] : [{ email: reader.email, by: owner.email, since: now.toISOString(), role: 'viewer' }],
+      publishers: [], changes: [],
+    },
   }))
   expect(revoked).toMatchObject({ ok: true })
   fail()
   await failed
-  expect(await waiting).toBe(false)
+  expect(await waiting).toEqual(mode === 'revoked' ? false : { error: 'feedback-role' })
   expect(await later).toHaveProperty('id')
   expect(await store.feedback(first, owner)).toMatchObject({ threads: [{ messages: [{ by: owner.email }] }] })
 })

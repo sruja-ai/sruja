@@ -29,7 +29,7 @@ The [prototype contract](spec/extension-lock.md) explains how to check the files
 A reviewer can [record evidence and a decision](policies.md#evidence-and-decisions) for each policy check.
 An unanswered question or a quiet review gives no assurance that a control is met.
 
-Run the commands below from a checkout, after `npm ci`.
+Run the commands below from a checkout, after `bun install --frozen-lockfile`.
 
 ## 1. Define the type and share it
 
@@ -49,7 +49,7 @@ The mapping says that `example/archive` is a Team archive, that `copies` is **Re
 In the browser, open **More → Compare with what is deployed… → Resource inventory** and choose both files.
 
 ```sh
-npm run -s cli -- resources docs/examples/team-archive/mapping.json docs/examples/team-archive/inventory-production.json docs/examples/team-archive/diagram.json
+bun run --silent cli resources docs/examples/team-archive/mapping.json docs/examples/team-archive/inventory-production.json docs/examples/team-archive/diagram.json
 ```
 
 ```text
@@ -64,7 +64,7 @@ Resource "archive/001" marks attribute "adminToken" as sensitive. Its value was 
 This inventory is complete, so an archive it does not list is reported as absent. Nothing is removed from the diagram.
 
 ```sh
-npm run -s cli -- resources docs/examples/team-archive/mapping.json docs/examples/team-archive/inventory-staging.json docs/examples/team-archive/diagram.json
+bun run --silent cli resources docs/examples/team-archive/mapping.json docs/examples/team-archive/inventory-staging.json docs/examples/team-archive/diagram.json
 ```
 
 ```text
@@ -87,7 +87,7 @@ More in [Compare a resource inventory with a diagram](resource-inventory.md).
 Open **More → Check against a policy**, import each policy file, and choose **Add to this diagram’s review** for each.
 
 ```sh
-npm run -s cli -- questions docs/examples/team-archive/diagram.json
+bun run --silent cli questions docs/examples/team-archive/diagram.json
 ```
 
 The review asks three questions, each on its own:
@@ -107,7 +107,7 @@ More in [Policies](policies.md).
 Preview the update, then add the file in **More → Custom blocks** and choose **Update the diagram**.
 
 ```sh
-npm run -s cli -- library docs/examples/team-archive/library-1.1.0.json docs/examples/team-archive/diagram.json
+bun run --silent cli library docs/examples/team-archive/library-1.1.0.json docs/examples/team-archive/diagram.json
 ```
 
 ```text
@@ -128,13 +128,13 @@ Adding a version that the diagram already has changes nothing. The preview ends 
 `The diagram already has all of this version.`
 
 ```sh
-npm run -s cli -- library docs/examples/team-archive/library-1.0.0.json docs/examples/team-archive/diagram.json
+bun run --silent cli library docs/examples/team-archive/library-1.0.0.json docs/examples/team-archive/diagram.json
 ```
 
 ## Let an agent read it
 
 ```sh
-npm run -s cli -- mcp --allow docs/examples/team-archive
+bun run --silent cli mcp --allow docs/examples/team-archive
 ```
 
 An agent connected to this server can ask for the same questions and the same comparison:

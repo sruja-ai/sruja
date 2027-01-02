@@ -14,12 +14,19 @@ on:
       # Keep test-only pushes in Check and out of Cloud Run.
       - '!server/src/**/*.test.ts'
       - '!server/test/**'
-      - 'src/io/hostedDraft.ts'
       - 'src/io/assistantPrompt.ts'
-      - 'src/io/shareProtocol.ts'
       - 'src/io/directoryEntry.ts'
+      - 'src/io/hostedDraft.ts'
       - 'src/io/linkNotices.ts'
       - 'src/io/liveSession.ts'
+      - 'src/io/publicDiagramFormat.ts'
+      - 'src/io/publicDiagramRead.ts'
+      - 'src/io/shareProtocol.ts'
+      # The card draws from the model, the packs and the rules, and the service from the files above.
+      - 'src/model/**'
+      - 'src/packs/**'
+      - 'src/rules/**'
+      - 'src/canvas/bandLabels.ts'
   # Apply workflow-only or configuration changes explicitly without a service code
   # change: run it by hand from the Actions tab. Only main can deploy; see the job condition.
   workflow_dispatch:
@@ -46,14 +53,17 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: server/package-lock.json
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+          no-cache: true
 
       - name: Test the service
         working-directory: server
         run: |
-          npm ci --prefer-offline --no-audit --no-fund
-          npx --yes firebase-tools@15.40.0 emulators:exec --only firestore 'npm test'
+          bun install --frozen-lockfile
+          bunx --package firebase-tools@15.40.0 firebase emulators:exec --only firestore --project demo-sruja-bun 'bun run test'
 
       - id: auth
         uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0

@@ -1,4 +1,4 @@
-// Run against VITE_SHARE_SERVICE=https://share.example npm run dev -- --port 5288.
+// Run against VITE_SHARE_SERVICE=https://share.example bun run dev --port 5288.
 // Exercise the real consent, token exchange, server and editor with in-memory storage
 // and a test Turnstile provider. No requests go to the production share service.
 import { readFile } from 'node:fs/promises'

@@ -13,7 +13,7 @@ import type { Model } from '../src/model/types.ts'
  * block a merge unless the team names the exact ones that must. It runs with no account, no hosted
  * service and no network: two files, read here.
  *
- *   node scripts/compare-diagrams.ts --base main.json --head branch.json [--output job-summary.md] [--fail-on <key>…]
+ *   bun scripts/compare-diagrams.ts --base main.json --head branch.json [--output job-summary.md] [--fail-on <key>…]
  *
  * Exit codes: 0 nothing to fail on (findings are advisory); 1 a named `--fail-on` finding is new;
  * 2 the input could not be read — which is a different thing from a question worth answering.
@@ -87,7 +87,7 @@ async function main(argv: readonly string[]): Promise<number> {
   const args = parseArgs(argv)
   for (const unknown of args.unknowns) console.error(`compare-diagrams: the flag "${unknown}" is not one of this command's; it was left out.`)
   if (args.base === '' || args.head === '') {
-    console.error('Usage: node scripts/compare-diagrams.ts --base <file> --head <file> [--output <file>] [--fail-on <finding-key>…]')
+    console.error('Usage: bun scripts/compare-diagrams.ts --base <file> --head <file> [--output <file>] [--fail-on <finding-key>…]')
     return 2
   }
   let baseText: string

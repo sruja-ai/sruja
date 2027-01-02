@@ -5,10 +5,10 @@
  * with real clicks, real keys, real history and measured rectangles. Nothing here reads the source;
  * what is asserted is what the page does.
  *
- * Run `npm run build` first, then:
- *   node scripts/phase4-acceptance.mjs                    (chromium)
- *   SMOKE_BROWSER=webkit node scripts/phase4-acceptance.mjs
- *   node scripts/phase4-acceptance.mjs --shots            (also writes the screenshots)
+ * Run `bun run build` first, then:
+ *   bun scripts/phase4-acceptance.mjs                    (chromium)
+ *   SMOKE_BROWSER=webkit bun scripts/phase4-acceptance.mjs
+ *   bun scripts/phase4-acceptance.mjs --shots            (also writes the screenshots)
  */
 import { build } from 'vite'
 import { encryptShare, freshLinkText } from '../src/io/shareCrypto.ts'

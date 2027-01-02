@@ -29,7 +29,7 @@ test('jobs that apt-install Playwright system packages keep at least the 20-minu
   for (const [workflow, name] of [['smoke-browsers', 'smoke'], ['ci', 'browser-walks']]) {
     const text = job(workflow, name)
     // The reason for the budget: revisit it if the apt install ever goes.
-    assert.match(text, /npx playwright install-deps /, `${workflow}.yml ${name} no longer installs system packages`)
+    assert.match(text, /bun run playwright install-deps /, `${workflow}.yml ${name} no longer installs system packages`)
   }
   // browser-walks sets one job-wide budget; smoke binds timeout-minutes to a per-browser matrix
   // budget, so every listed browser needs its own numeric entry, and webkit's measured slow
@@ -63,7 +63,7 @@ test('CI runs every group of browser checks, and each check is in one group', ()
 })
 
 test('each step of the walks runs in the groups or in the separate one', () => {
-  const steps = job('ci', 'browser-walks').split('      - run: npx vite build\n')[1].split(/^      - /m).slice(1)
+  const steps = job('ci', 'browser-walks').split('      - run: bun --bun run vite build\n')[1].split(/^      - /m).slice(1)
   assert.ok(steps.length > 10)
   for (const step of steps) assert.match(step, /^if: matrix\.group [!=]= 'separate'\n/)
 })

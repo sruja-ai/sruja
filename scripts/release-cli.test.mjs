@@ -13,7 +13,7 @@ test('npm publishing requires a signed release, explicit opt-in and OIDC', () =>
   assert.doesNotMatch(job, /NODE_AUTH_TOKEN|NPM_TOKEN|packages: write/)
   assert.match(job, /needs: publish\n    if: github.repository == 'sruja-ai\/sruja' && vars.NPM_PUBLISH_ENABLED == 'true' && startsWith/)
   assert.match(job, /id-token: write/)
-  assert.doesNotMatch(job, /actions\/checkout|npm ci/)
+  assert.doesNotMatch(job, /actions\/checkout|npm ci|bun install/)
   assert.match(job, /gh attestation verify .*--repo/)
   assert.match(job, /--source-ref "\$GITHUB_REF" --source-digest "\$GITHUB_SHA"/)
 })

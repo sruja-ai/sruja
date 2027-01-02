@@ -92,6 +92,10 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+          no-cache: true
       - name: Run the example compare step in throwaway repositories
         env:
           EXAMPLE_CHECK: '1'
@@ -122,19 +126,23 @@ jobs:
         run: git diff --exit-code --no-renames --diff-filter=a --name-status HEAD^1 HEAD -- src/testing/corpus/releases src/testing/corpus/releaseInputs
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          # The one place the version of Node is written. `package.json` asks for the same.
+          # Keep Node for V8 coverage and the published CLI compatibility checks.
           node-version-file: .nvmrc
-          cache: npm
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+          no-cache: true
       - if: env.DOCS_ONLY != 'true'
-        run: npm ci --prefer-offline --no-audit --no-fund
+        run: bun install --frozen-lockfile
       - name: Evaluate Sruja architecture (advisory)
         if: github.event_name == 'pull_request' && env.DOCS_ONLY != 'true'
         continue-on-error: true
-        run: node scripts/architecture-evaluation.mjs
+        run: bun scripts/architecture-evaluation.mjs
       # The check type-checks the share service too, so its dependencies are installed here: the
       # server job installs them again for its own emulator run.
       - if: env.FULL == 'true'
-        run: npm ci --prefix server --prefer-offline --no-audit --no-fund
+        run: bun install --cwd server --frozen-lockfile
       # Product runs include these tests in Vitest coverage.
       - if: env.DOCS_ONLY == 'true'
         run: node --test scripts/docs-ci.test.mjs
@@ -143,18 +151,18 @@ jobs:
       # never fails it; only a file that is over the limit and not in the baseline does, which is
       # the ratchet's whole point.
       - if: env.FULL == 'true' || env.DOCS_ONLY == 'true'
-        run: npm run lines
+        run: bun run lines
       - if: env.FULL == 'true'
         name: Build and check the public docs site
-        run: npm run build:home && npm run check:docs
+        run: bun run build:home && bun run check:docs
       # Where the share service is, for the build (server/README.md). A repository variable: a copy of the repository has none, and offers no Share.
       # Rebuild the site from main with current deployment settings even on a queue hit.
       - if: env.DOCS_ONLY != 'true'
         run: |
           if [[ "$FULL" == true ]]; then
-            npm run check:build
+            bun run check:build
           else
-            node_modules/.bin/vite build
+            bun --bun run vite build
           fi
         env: &site-build
           VITE_SHARE_SERVICE: ${{ vars.SHARE_SERVICE_URL }}
@@ -185,7 +193,7 @@ jobs:
         name: Verify the MCP client against source and a clean CLI install
         run: |
           python3 scripts/mcp-example.py
-          npm run build:cli
+          bun run build:cli
           mkdir -p "$RUNNER_TEMP/cli"
           archive=$(npm pack ./dist-cli --silent --pack-destination "$RUNNER_TEMP/cli")
           node scripts/smoke-cli-package.mjs "$RUNNER_TEMP/cli/$archive"
@@ -204,18 +212,18 @@ jobs:
         run: |
           base=$(mktemp -d)
           git archive HEAD^1 | tar -x -C "$base"
-          if git diff --quiet HEAD^1 HEAD -- package.json package-lock.json .npmrc; then
+          if git diff --quiet HEAD^1 HEAD -- package.json bun.lock .bun-version bunfig.toml .npmrc; then
             ln -s "$PWD/node_modules" "$base/node_modules"
           else
-            npm ci --prefix "$base" --prefer-offline --no-audit --no-fund
+            (cd "$base" && bun install --frozen-lockfile)
           fi
-          (cd "$base" && node_modules/.bin/vite build --logLevel error)
+          (cd "$base" && bun --bun run vite build --logLevel error)
           echo "BUDGET_BASELINE=$base/dist" >> "$GITHUB_ENV"
       - if: env.FULL == 'true'
-        run: npm run budget
+        run: bun run budget
       # Use Chrome already installed on the Ubuntu runner for this one cold navigation.
       - if: env.FULL == 'true'
-        run: npm run budget:editor
+        run: bun run budget:editor
         env:
           BUDGET_BROWSER: chrome
       - if: env.FULL == 'true' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.event_name == 'push')
@@ -226,13 +234,13 @@ jobs:
           # Main checks absolute limits. Only PRs have a merge base for the growth check.
           if [ -n "$BUDGET_BASELINE" ]; then
             base=$(dirname "$BUDGET_BASELINE")
-            (cd "$base" && node_modules/.bin/vite build --logLevel error --outDir dist-team)
+            (cd "$base" && bun --bun run vite build --logLevel error --outDir dist-team)
             export BUDGET_BASELINE="$base/dist-team"
           fi
           out=$(mktemp -d)
-          node_modules/.bin/vite build --logLevel error --outDir "$out"
-          node scripts/bundle-budget.mjs "$out"
-          BUDGET_BROWSER=chrome node scripts/editor-budget.mjs "$out"
+          bun --bun run vite build --logLevel error --outDir "$out"
+          bun scripts/bundle-budget.mjs "$out"
+          BUDGET_BROWSER=chrome bun scripts/editor-budget.mjs "$out"
       # Each scope must reach 80% aggregate branch coverage (issue #322, OpenSSF). The coverage
       # artifact keeps both JSON summaries. The service's emulator-gated suites skip themselves
       # here because this job runs no emulator, so those branches count as untouched.
@@ -242,12 +250,12 @@ jobs:
         name: Record test coverage of the page, CLI and scripts
         id: coverage
         continue-on-error: true
-        run: npm run coverage
+        run: bun run coverage
       - if: env.FULL == 'true'
         name: Record test coverage of the share service
         id: coverageServer
         continue-on-error: true
-        run: npm run coverage:server
+        run: bun run coverage:server
       - if: env.FULL == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -334,13 +342,20 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: server/package-lock.json
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+          no-cache: true
       - name: Test the share service with Firestore
         working-directory: server
         run: |
-          npm ci --prefer-offline --no-audit --no-fund
-          npx --yes firebase-tools@15.40.0 emulators:exec --only firestore 'npm test'
+          bun install --frozen-lockfile
+          bunx --package firebase-tools@15.40.0 firebase emulators:exec --only firestore --project demo-sruja-bun 'bun run test'
+      - name: Check startup and shutdown of the production image
+        run: |
+          docker build -f server/Dockerfile -t sruja-share:test .
+          sh scripts/smoke-share-image.sh sruja-share:test
 
   # Runs after the merge, not on pull requests, where it was most of the wait. The groups run at the
   # same time, because one after another they took 17 minutes. scripts/smoke-groups.mjs says what is
@@ -360,11 +375,15 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci --prefer-offline --no-audit --no-fund
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+          no-cache: true
+      - run: bun install --frozen-lockfile
       - id: pw
         name: Read Playwright version
-        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/playwright-core'].version")" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(bun -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
       - id: pw-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -372,60 +391,60 @@ jobs:
           key: ${{ runner.os }}-playwright-chromium-${{ steps.pw.outputs.version }}
       - run: |
           if [ "${{ steps.pw-cache.outputs.cache-hit }}" = "true" ]; then
-            npx playwright install-deps chromium
+            bun run playwright install-deps chromium
           else
-            npx playwright install --with-deps chromium
+            bun run playwright install --with-deps chromium
           fi
       # The check job already verifies TypeScript. Build here with smoke defaults.
-      - run: npx vite build
+      - run: bun --bun run vite build
       - if: matrix.group != 'separate'
         env:
           SMOKE_GROUP: ${{ matrix.group }}
-        run: npm run smoke:chromium
+        run: bun run smoke:chromium
       # The security policy of the live app, on a page opened again with a saved diagram.
       - if: matrix.group == 'separate'
-        run: node scripts/smoke-hosting-policy.mjs
+        run: bun scripts/smoke-hosting-policy.mjs
       - if: matrix.group == 'separate'
-        run: node scripts/smoke-diagrams.mjs
+        run: bun scripts/smoke-diagrams.mjs
       - if: matrix.group == 'separate'
-        run: node scripts/smoke-lenses.mjs
+        run: bun scripts/smoke-lenses.mjs
       - if: matrix.group == 'separate'
-        run: node scripts/smoke-proposals.mjs
+        run: bun scripts/smoke-proposals.mjs
       - if: matrix.group == 'separate'
-        run: node scripts/smoke-all-systems.mjs
+        run: bun scripts/smoke-all-systems.mjs
       - if: matrix.group == 'separate'
-        run: node scripts/smoke-review-counts.mjs
+        run: bun scripts/smoke-review-counts.mjs
       - if: matrix.group == 'separate'
-        run: node scripts/smoke-overview-landing.mjs
+        run: bun scripts/smoke-overview-landing.mjs
       - if: matrix.group == 'separate'
-        run: VITE_TEAM_DISCUSSION=1 VITE_VERSION_REVIEW=1 node scripts/smoke-portfolio.mjs
+        run: VITE_TEAM_DISCUSSION=1 VITE_VERSION_REVIEW=1 bun scripts/smoke-portfolio.mjs
       # The race of two tabs on one diagram (the change, cross-tab): the tab that fell behind keeps
       # its version, is refused, and writes nothing on the way out.
       - if: matrix.group == 'separate'
-        run: npm run smoke:crosstab
+        run: bun run smoke:crosstab
       # A page that goes wrong while it is drawn (the change, crash): the net under it offers the
       # drawing as it stands on screen before the reload, and what was kept stands. It builds its
       # own build for it (dist-crash, with the walk's ask in it).
       - if: matrix.group == 'separate'
-        run: npm run smoke:crash
+        run: bun run smoke:crash
       # The keys' travel inside a dialog (the change, keyboard): round what the keys can reach, both
       # ways, with the disabled and the hidden no stop at all, and the focus given back to what
       # opened the card. It builds its own build for it (dist-dialog, with the walk's dialog in it).
       - if: matrix.group == 'separate'
-        run: npm run smoke:dialog
+        run: bun run smoke:dialog
       # The marks and badges of a block (the change, #371): the mark of a diagram a block opens
       # hangs on its bottom edge, clear of the count of questions at the top corner, in the drawing
       # as in a scenario's playback; at the fit view of a phone it is drawn within its block and
       # its room to press — and the count's — leaves the name standing and pressable; and the view
       # survives a reload.
       - if: matrix.group == 'separate'
-        run: npm run smoke:badges
+        run: bun run smoke:badges
       # The timed checks of spec 19 (N.2b): the move between levels and the peek card, held to their
       # margins on a development build (minify off) at 300 blocks. It builds into dist-perf, its own.
       # The rendering margin cannot hold on a shared runner (no GPU); CI records the numbers, the
-      # gate itself is `npm run smoke:perf` on a development machine.
+      # gate itself is `bun run smoke:perf` on a development machine.
       - if: matrix.group == 'separate'
-        run: SMOKE_PERF_REPORT=1 npm run smoke:perf
+        run: SMOKE_PERF_REPORT=1 bun run smoke:perf
 
   # Publish, release and the merge rules need this name. It passes only when every group did, so a
   # failure keeps the site as it was. A skipped job satisfies the check on PRs and merge groups.
@@ -487,9 +506,11 @@ jobs:
             /docs/concepts.md
             /docs/core-pack-questions.md
             /docs/diagram-file.md
+            /docs/first-review.md
             /docs/guide.md
             /docs/policies.md
             /docs/remote-mcp.md
+            /docs/review-reference.md
             /docs/retry-walkthrough.md
             /firebase.json
             /public/

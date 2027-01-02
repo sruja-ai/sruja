@@ -10,7 +10,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, posix, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { CONTRIBUTOR_EXCLUDED_PATTERNS, DOCS_PAGES, SITE_ORIGIN, pageUrlPath } from '../docs-site/manifest.mjs'
+import { CONTRIBUTOR_EXCLUDED_PATTERNS, DOCS_PAGES, SITE_ORIGIN, markdownSourceFor, pageUrlPath } from '../docs-site/manifest.mjs'
 
 const SHOWCASE_SEGMENT_RE = /^[a-z0-9]{16}$/
 
@@ -107,6 +107,16 @@ function stripQueryAndHash(raw) {
   return { pathname, hash }
 }
 
+function isContributorExcludedSource(sourcePath) {
+  return CONTRIBUTOR_EXCLUDED_PATTERNS.some((pattern) => {
+    if (pattern.endsWith('/')) {
+      const directory = pattern.slice(0, -1)
+      return sourcePath === directory || sourcePath.startsWith(`${directory}/`)
+    }
+    return sourcePath === pattern
+  })
+}
+
 function resolveLocalFile(distDir, currentRelHtml, rawPath) {
   const { pathname, hash } = stripQueryAndHash(decodeAttr(rawPath))
   const currentUrlDir = '/' + posix.dirname(currentRelHtml).replace(/^\.$/, '')
@@ -193,6 +203,61 @@ export function checkDocsBuild(distDir) {
     const html = readFileSync(htmlFull, 'utf8')
     if (!html.includes(`rel="canonical" href="${expectedCanonical}"`)) {
       errors.push(`${htmlRel}: missing or mismatched canonical URL (expected ${expectedCanonical})`)
+    }
+  }
+
+  const documentIndexPath = join(root, 'docs/document-index.json')
+  if (!existsSync(documentIndexPath)) {
+    errors.push('Missing docs/document-index.json')
+  } else {
+    let documentIndex
+    let parsedDocumentIndex = false
+    try {
+      documentIndex = JSON.parse(readFileSync(documentIndexPath, 'utf8'))
+      parsedDocumentIndex = true
+    } catch {
+      errors.push('Invalid JSON in docs/document-index.json')
+    }
+    if (parsedDocumentIndex && (documentIndex === null || typeof documentIndex !== 'object' || Array.isArray(documentIndex))) {
+      errors.push('docs/document-index.json must contain an object')
+    } else if (parsedDocumentIndex) {
+      if (documentIndex.schemaVersion !== 1) {
+        errors.push('docs/document-index.json must use schemaVersion 1')
+      }
+      if (!Array.isArray(documentIndex.documents)) {
+        errors.push('docs/document-index.json must have a documents array')
+      } else {
+        if (documentIndex.documents.length !== DOCS_PAGES.length) {
+          errors.push(`docs/document-index.json must list ${DOCS_PAGES.length} curated pages`)
+        }
+        for (const page of DOCS_PAGES) {
+          const canonicalUrl = `${SITE_ORIGIN}${pageUrlPath(page.slug)}`
+          const matches = documentIndex.documents.filter((entry) => entry?.canonicalUrl === canonicalUrl)
+          if (matches.length !== 1) {
+            errors.push(`document-index.json: expected one entry for ${canonicalUrl}`)
+            continue
+          }
+          const entry = matches[0]
+          if (entry.title !== page.title || entry.group !== page.group) {
+            errors.push(`document-index.json: metadata does not match manifest for ${canonicalUrl}`)
+          }
+          const expectedSource = markdownSourceFor(page)
+          const sourceMatches = expectedSource === null
+            ? entry.markdownSource === null || entry.markdownSource === undefined
+            : entry.markdownSource?.path === expectedSource.path && entry.markdownSource?.url === expectedSource.url
+          if (!sourceMatches) {
+            errors.push(`document-index.json: Markdown source does not match manifest for ${canonicalUrl}`)
+          }
+          if (typeof entry.markdownSource?.path === 'string' && isContributorExcludedSource(entry.markdownSource.path)) {
+            errors.push(`document-index.json: contributor material leaked from "${entry.markdownSource.path}"`)
+          }
+        }
+        for (const entry of documentIndex.documents) {
+          if (!DOCS_PAGES.some((page) => `${SITE_ORIGIN}${pageUrlPath(page.slug)}` === entry?.canonicalUrl)) {
+            errors.push(`document-index.json: unexpected unlisted page "${String(entry?.canonicalUrl)}"`)
+          }
+        }
+      }
     }
   }
 
