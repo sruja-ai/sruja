@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="canonical" href="https://app.sruja.ai/google-chat.html" />
+    <meta name="description" content="Set up Sruja in Google Chat, send a private review card, respond to a diagram version or get help." />
+    <title>Google Chat setup and support · Sruja</title>
+    <style>
+      /* Static pages use the same palette as privacy.html without loading the editor. */
+      :root {
+        color-scheme: light;
+        --ink: #15181e;
+        --canvas: #f5f6f8;
+        --panel: #fff;
+        --line: #e4e7ec;
+        --link: #3d5ad8;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          color-scheme: dark;
+          --ink: #eceef3;
+          --canvas: #14161b;
+          --panel: #1b1e25;
+          --line: #2a2f3a;
+          --link: #9aabf7;
+        }
+      }
+      body {
+        margin: 0;
+        background: var(--canvas);
+        color: var(--ink);
+        font: 1rem/1.6 ui-sans-serif, system-ui, sans-serif;
+        overflow-wrap: anywhere;
+      }
+      main { max-width: 40rem; margin: auto; padding: 2rem 1.25rem 4rem; }
+      header, nav, footer { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem 1rem; }
+      header { font-weight: 600; gap: 0.6rem; }
+      h1 { font-size: 2rem; line-height: 1.2; margin: 1.5rem 0 0.75rem; }
+      h2 { font-size: 1.25rem; line-height: 1.35; margin: 2rem 0 0.5rem; }
+      a { color: var(--link); font-weight: 500; text-underline-offset: 0.2em; }
+      a:focus-visible { outline: 2px solid; outline-offset: 3px; }
+      nav a, footer a { padding: 0.25rem 0; }
+      ol { padding-left: 1.4rem; }
+      li { margin-bottom: 0.75rem; }
+      li::marker { color: var(--link); font-weight: 600; }
+      section { background: var(--panel); border: 1px solid var(--line); border-radius: 1rem; padding: 0 1.25rem; margin: 2rem 0; }
+      section h2 { margin-top: 1.25rem; }
+      footer { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header><img src="/favicon.svg" alt="" width="36" height="36" /> Sruja</header>
+      <h1>Review a diagram in Google Chat</h1>
+      <p>
+        A private card opens the exact version your teammate asked you to review.
+        You can respond in Sruja or give that card permission to record your response.
+      </p>
+      <nav aria-label="On this page">
+        <a href="#setup">Set up</a>
+        <a href="#send">Send a card</a>
+        <a href="#respond">Respond</a>
+        <a href="#admin">For admins</a>
+        <a href="#support">Get help</a>
+      </nav>
+
+      <h2 id="setup">Set up your account</h2>
+      <p>
+        Both people need work accounts in the same Google Workspace domain with Sruja team reviews and Chat
+        delivery enabled. Personal accounts and external reviewers can’t use these cards.
+      </p>
+      <ol>
+        <li>Sign in to <a href="https://app.sruja.ai/">Sruja</a> with your work Google account.</li>
+        <li>
+          In Google Chat, use <strong>Find apps</strong> to search for <strong>Sruja</strong>.
+          Install it if needed and open a direct message. If you can’t find it, check with your administrator.
+        </li>
+        <li>
+          Look for the welcome message. Send <code>/help</code> for instructions.
+          You can use the app without setting up a channel or webhook.
+        </li>
+      </ol>
+
+      <h2 id="send">Send a private card</h2>
+      <p>
+        As the owner or a publisher, open <strong>Version review</strong> for a published team link.
+        Ask a teammate with access to review the version and save the request. Neither the requester nor the
+        person who published that version can review it.
+      </p>
+      <p>
+        Under <strong>Send private review cards via</strong>, select <strong>Google Chat</strong>.
+        Choose <strong>Notify in Google Chat</strong> beside the reviewer.
+        The card includes a version number and link. Sending it grants no diagram access.
+      </p>
+
+      <section aria-labelledby="respond">
+        <h2 id="respond">Respond to your card</h2>
+        <ol>
+          <li>Choose <strong>Open version</strong> on the card. Sruja opens the review for that version. Select <strong>Open version</strong> in the panel to inspect the diagram. Choose <strong>More → Version review</strong> to return or to open the review from an older card.</li>
+          <li>
+            To respond from Chat, choose <strong>Enable Google Chat actions</strong> in the version review.
+            Only do this if you received the message yourself. Permission lasts up to 24 hours.
+          </li>
+          <li>
+            Return to the card. Enter a message of up to 1,000 characters for <strong>Comment</strong>
+            or <strong>Request changes</strong>. A message is optional for <strong>Approve</strong>.
+            A comment leaves the review open. A decision ends card actions.
+          </li>
+        </ol>
+        <p><strong>Everyone with access to the link can see your saved response and email address.</strong>
+          Google processes the card and text you submit. <a href="/privacy.html#google-chat">See what Sruja stores</a>.</p>
+      </section>
+
+      <h2>Pause cards or turn off actions</h2>
+      <p>
+        Send <code>stop</code> by direct message to pause new cards, or <code>start</code> to resume them.
+        Existing cards stay in Chat. To withdraw permission on a pending review, choose
+        <strong>Disable Google Chat actions</strong> in Sruja.
+      </p>
+      <p>
+        To remove an app you installed, open the direct message, select the app name and choose
+        <strong>Uninstall</strong>. Ask your administrator to remove an organization installation.
+      </p>
+
+      <h2 id="admin">For Workspace administrators</h2>
+      <p>
+        Check that Chat and Marketplace policies allow Sruja for the intended users.
+        A super administrator can open <strong>Apps → Google Workspace Marketplace apps → Apps list</strong>
+        in the Admin console, find Sruja in the Marketplace and choose <strong>Admin install</strong>.
+        Review permissions and select the intended groups or organizational units.
+        <a href="https://support.google.com/a/answer/172482?hl=en">Google’s installation guide</a>
+        explains how to change or remove access.
+      </p>
+      <p>
+        Installation alone gives no one access to team links or permission to act on a review.
+        Each reviewer still needs to sign in to Sruja and open a direct conversation.
+      </p>
+
+      <h2 id="support">Get help</h2>
+      <p>
+        <strong>No card?</strong> Check the work account in both apps, your direct conversation and your link access.
+        If delivery is uncertain, check Chat and the Sruja Library under <strong>Waiting for your review</strong>
+        before asking for another notification.
+      </p>
+      <p>
+        <strong>Can’t respond?</strong> Reopen the version in Sruja and check for a saved response.
+        If access changed or permission expired, you may need to enable actions again.
+        You can finish a pending review in Sruja if you still have access.
+      </p>
+      <p>
+        Email <a href="mailto:support@sruja.ai">support@sruja.ai</a> with the step that failed, the time and
+        your time zone. Leave out private diagrams, share links, credentials and other people’s addresses.
+      </p>
+      <footer>
+        <a href="/">Open Sruja</a>
+        <a href="/privacy.html">Privacy policy</a>
+        <a href="/terms.html">Terms of service</a>
+      </footer>
+    </main>
+  </body>
+</html>

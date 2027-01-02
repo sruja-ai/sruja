@@ -54,7 +54,8 @@ export async function teamReview(request: Request, env: Env, record: ShareRecord
   const asked = request.method === 'POST' ? await readChange(request) : undefined
   if (typeof asked === 'string') return reply(400, allowed, { error: asked })
   const chat = env.CHAT_REVIEWS
-  const internal = chat && chat.domain === access.record.teamDomain && access.who.hd === chat.domain && !person.external && env.REVIEW_WRITES
+  const domain = access.record.teamDomain
+  const internal = chat && !access.record.personalTeam && chat.supports(domain) && access.who.hd === domain && !person.external && env.REVIEW_WRITES
   if (asked?.action === 'notify') {
     if (!internal || !chat) return reply(403, allowed, { error: 'word' })
     const state = await chat.notify(access.record, person, asked).catch(() => null)
@@ -85,7 +86,7 @@ export async function teamReview(request: Request, env: Env, record: ShareRecord
         delete review.chatActions
         delete review.chatRevision
       } else if (result.canRequest && review.inHistory && access.record.access?.revision) {
-        for (const one of review.reviewers) if (one.by.endsWith('@' + chat.domain)) one.chatAvailable = true
+        for (const one of review.reviewers) if (one.by.endsWith('@' + domain)) one.chatAvailable = true
       }
     }
   }
