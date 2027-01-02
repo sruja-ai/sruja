@@ -123,6 +123,7 @@ export const enMessages = {
   'context.heading.behavior': 'How it behaves',
   'context.empty.purpose': 'No purpose recorded yet.',
   'context.empty.requirements': 'No requirements recorded yet.',
+  'context.shared.excerptsLeftOut': 'Shared links leave requirement excerpts out. Any shown here were already in this copy.',
   'context.empty.decisions': 'Nothing decided here yet.',
   'context.empty.putAside': 'Nothing put aside with a reason.',
   'context.empty.open': 'Nothing open.',

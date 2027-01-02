@@ -8,6 +8,7 @@ import type { BriefingDecision } from '../model/reviewBriefing.ts'
 import { mergeFindings, presentationKey } from '../rules/engine.ts'
 import { previewJourney } from '../state/diagramNav.ts'
 import { useDiagrams } from '../state/diagrams.ts'
+import { teamOriginOf } from '../state/teamOrigin.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { FormSection } from './fields.tsx'
@@ -100,6 +101,10 @@ export function ReviewContext() {
   const model = useDiagram((state) => state.model)
   const packs = useDiagram((state) => state.packs)
   const findings = useDiagram((state) => state.findings)
+  const openId = useDiagrams((state) => state.id)
+  // A diagram on a team link — the copy a link brought here, or the one published through it — carries only what
+  // sharing kept: the requirement excerpts stay in the source file.
+  const fromShare = openId !== '' && teamOriginOf(openId) !== null
   const briefing = reviewBriefingOf(model, packs)
   const openQuestions = mergeFindings(findings).toSorted(
     (a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity),
@@ -138,8 +143,9 @@ export function ReviewContext() {
       </FormSection>
 
       <FormSection title={t('context.heading.requirements')}>
+        {fromShare && <p className="decisions__words">{t('context.shared.excerptsLeftOut')}</p>}
         {briefing.requirements.length === 0 ? (
-          <p className="decisions__empty">{t('context.empty.requirements')}</p>
+          fromShare ? null : <p className="decisions__empty">{t('context.empty.requirements')}</p>
         ) : (
           <ul className="decisions">
             {briefing.requirements.map((excerpt) => {

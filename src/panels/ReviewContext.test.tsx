@@ -4,6 +4,7 @@ import { installCatalog } from '../i18n/catalog.ts'
 import { useLocale } from '../i18n/localeStore.ts'
 import { esMessages } from '../i18n/messages.es.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
+import { teamOriginOf } from '../state/teamOrigin.ts'
 import { useUi } from '../state/ui.ts'
 import { model, node } from '../testing/fixtures.ts'
 import { panelReactHooks, panelTest } from '../testing/panelTest.ts'
@@ -12,6 +13,7 @@ import { ReviewContext } from './ReviewContext.tsx'
 
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 vi.mock('react/jsx-dev-runtime', { spy: true })
+vi.mock('../state/teamOrigin.ts', () => ({ teamOriginOf: vi.fn(() => null) }))
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
   ...panelReactHooks(() => panel.slots(), { callback: true }),
@@ -29,8 +31,11 @@ function draw(over: Partial<Model> = {}) {
   return panel.draw()
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   panel.reset()
+  vi.mocked(teamOriginOf).mockReturnValue(null)
+  const { useDiagrams } = await import('../state/diagrams.ts')
+  useDiagrams.setState({ id: '' })
 })
 
 describe('the review context briefing', () => {
@@ -45,6 +50,19 @@ describe('the review context briefing', () => {
     expect(html).toContain('Nothing put aside with a reason.')
     expect(html).toContain('Nothing open.')
     expect(html).toContain('No scenarios recorded.')
+  })
+
+  it('says a shared link leaves the excerpts out, and still shows any the copy carries', async () => {
+    const { useDiagrams } = await import('../state/diagrams.ts')
+    useDiagrams.setState({ id: 'd1' })
+    vi.mocked(teamOriginOf).mockReturnValue({ share: 's1', version: 1 })
+    const bare = draw({ nodes: [] })
+    expect(bare).toContain('Shared links leave requirement excerpts out.')
+    expect(bare).toContain('were already in this copy')
+    expect(bare).not.toContain('No requirements recorded yet.')
+    const carried = draw({ requirements: [{ id: 'r1', text: 'Audit every change.', targets: ['svc1'] }] })
+    expect(carried).toContain('Shared links leave requirement excerpts out.')
+    expect(carried).toContain('Audit every change.')
   })
 
   it('shows an accepted decision with what it is about, and keeps a superseded one beneath it', () => {
