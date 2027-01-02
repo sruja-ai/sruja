@@ -60,7 +60,7 @@
   display: none;
 }
 
-@media not (width < 900px) {
+@media (width >= 900px) and (pointer: fine) {
   .present__shortcuts {
     display: flex;
     gap: var(--space-12);

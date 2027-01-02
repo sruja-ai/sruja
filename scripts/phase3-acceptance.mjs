@@ -418,12 +418,20 @@ async function run() {
 
     /* ---- Extra: view-only refuses every structural move. ---- */
     // The view-friendly way shows its switch where the window is a phone's width.
+    // Clear the previous selection and close the tree before both panels cover the phone canvas.
+    await page.keyboard.press('Escape')
+    const tree = page.locator('.diagram-sidebar')
+    if (await tree.isVisible()) {
+      await page.locator('#diagrams-toggle').click()
+      await tree.waitFor({ state: 'hidden' })
+    }
     await page.setViewportSize({ width: 390, height: 800 })
     await page.waitForTimeout(400)
     await page.keyboard.press('1')
     await page.waitForTimeout(700)
     const locked = await saved(page)
-    await page.click(`.react-flow__node[data-id="${apiId}"]`)
+    // A pasted copy can overlap the middle of the original. Use the same exposed corner as the cut check above.
+    await page.locator(`.react-flow__node[data-id="${apiId}"]`).click({ position: { x: 10, y: 10 } })
     await page.keyboard.press('Delete')
     await page.waitForTimeout(300)
     assert.equal(await page.locator('[role="dialog"]').count(), 0, 'the ask opened while the diagram was only looked at')
