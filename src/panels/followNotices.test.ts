@@ -10,7 +10,7 @@ import { useNotices } from '../state/notices.ts'
 import { useUi } from '../state/ui.ts'
 import { promiseGate } from '../testing/promiseGate.ts'
 import { fakeTeamService } from '../testing/teamService.ts'
-import { followNotices, markThreadsRead } from './followNotices.ts'
+import { followNotices, markThreadsRead, refreshNotices } from './followNotices.ts'
 
 const LINK = 'abcdefghijklmnop'
 const DOMAIN = 'acme.example'
@@ -202,4 +202,41 @@ it('keeps a thread waiting when marking it read did not go through, and tries ag
   shareFetchIs((input, init) => service.request(input, init))
   await markThreadsRead(shown)
   expect(waiting()).toEqual([])
+})
+
+it('keeps the refusal of the last ask, and clears it when an ask succeeds', async () => {
+  await ask('ben')
+  stop = followNotices()
+  await settled(['question 1'])
+  expect(useNotices.getState().refusal).toBeNull()
+  shareFetchIs(async () => Response.json({ error: 'word' }, { status: 401 }))
+  await comeBack(5 * MINUTE)
+  expect(waiting()).toEqual([])
+  expect(useNotices.getState().refusal).toBe('word')
+  shareFetchIs((input, init) => service.request(input, init))
+  refreshNotices()
+  await settled(['question 1'])
+  expect(useNotices.getState().refusal).toBeNull()
+})
+
+it('keeps the list through a passing refusal, with no refusal stored', async () => {
+  await ask('ben')
+  stop = followNotices()
+  await settled(['question 1'])
+  shareFetchIs(async () => { throw new TypeError('offline') })
+  await comeBack(5 * MINUTE)
+  expect(waiting()).toEqual(['question 1'])
+  expect(useNotices.getState().refusal).toBeNull()
+})
+
+it('asks again at once when the inbox retries, and nothing when nobody is signed in', async () => {
+  refreshNotices()
+  await quiet()
+  expect(asks).toEqual([])
+  await ask('ben')
+  stop = followNotices()
+  await settled(['question 1'])
+  refreshNotices()
+  await quiet()
+  expect(asks).toEqual(['/me/notices', '/me/notices'])
 })
