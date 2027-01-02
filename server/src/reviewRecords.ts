@@ -113,11 +113,11 @@ export function reviewRecords(db: ShareDb, id: string) {
     if (asked.action === 'slack-actions') {
       const install = link.slack
       if (!install || install.revoked || !slackInstalledBy(install, link.ownerUid) || !link.access?.revision ||
-        !person.slackUntil || person.slackUntil <= now.getTime() || reviewer.uid || reviewer.email !== person.email.toLowerCase()) return { error: 'review-role' }
+        !person.slackAuthTime || !person.slackUntil || person.slackUntil <= now.getTime() || reviewer.uid || reviewer.email !== person.email.toLowerCase()) return { error: 'review-role' }
       const notice = noticeEntryFor(review, install.teamId, reviewer.email, generationOf(review, reviewer.email))
       if (!notice?.recipient || notice.state !== 'sent' || notice.slackId !== install.id) return { error: 'review-role' }
       const grants = review.slackGrants ??= {}
-      if (asked.enable) grants[notice.claimId] = { uid: person.uid, until: person.slackUntil, revision: link.access.revision, nonce: crypto.randomUUID() }
+      if (asked.enable) grants[notice.claimId] = { uid: person.uid, authTime: person.slackAuthTime, until: person.slackUntil, revision: link.access.revision, nonce: crypto.randomUUID() }
       else delete grants[notice.claimId]
       await tx.set(doc, reviewData(link, review))
       return { version: review.version, outcome: 'waiting' }

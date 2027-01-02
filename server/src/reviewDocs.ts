@@ -27,7 +27,7 @@ export type StoredReview = {
   version: number
   /** Of the version's diagram as it was published. A decision that finds other content under the same number is refused. */
   fingerprint: string
-  slackGrants?: Record<string, { uid: string; until: number; revision: string; nonce: string }>
+  slackGrants?: Record<string, { uid: string; authTime: number; until: number; revision: string; nonce: string }>
   comments?: { by: string; at: string; text: string; viewId: string }[]
   asked: { uid: string; by: string; at: string }
   publishedBy: string

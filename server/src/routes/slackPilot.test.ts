@@ -335,6 +335,8 @@ it('requires a signed DM for this app, recipient, workspace and message, plus ex
   expect(vi.mocked(provider.openModal!).mock.calls[0]![2]).not.toHaveProperty('submit')
   expect((await permission()).status).toBe(200)
   expect((await visitor()).body.reviews[0].slackActions).toBe(true)
+  env.UPLOADS = { limit: async () => ({ success: false }) }
+  expect((await interact(payload)).status).toBe(429)
   env.REVIEW_WRITES = false
   expect((await interact(payload)).status).toBe(404)
 })
@@ -356,6 +358,19 @@ it('stores a comment once without voting and confirms a single version-specific 
   expect(after.decisions).toHaveLength(1)
   expect(after.comments).toEqual(before.comments)
   expect(JSON.stringify(after)).not.toMatch(/UBEN|VTEST|nonce/)
+})
+
+it('limits comments per reviewer and checks the sign-in that enabled the actions', async () => {
+  const { interact, permission, modal, visitor, verifyAccount, made, tick } = await interactiveReview()
+  await permission()
+  tick()
+  for (let i = 0; i < 6; i++) {
+    const form = await modal('comment', 'More details')
+    form.view.id = 'V' + i
+    expect((await interact(form)).text).toContain(i < 5 ? 'Comment added' : 'Comment limit reached')
+  }
+  expect(verifyAccount).toHaveBeenCalledWith('visitor', 'visitor@gmail.com', Date.parse(made) / 1000)
+  expect((await visitor()).body.reviews[0].comments).toHaveLength(5)
 })
 
 it('requires a reason for changes and preserves it in the editor', async () => {

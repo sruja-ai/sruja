@@ -53,6 +53,7 @@ export async function teamReview(request: Request, env: Env, record: ShareRecord
     const { who } = access
     if (!env.SLACK_INTERACTIONS || !env.SLACK_NOTIFY || who.signInProvider !== 'google.com' ||
       !who.authTime || !signInIsFresh(who, now)) return reply(403, allowed, { error: 'word' })
+    person.slackAuthTime = who.authTime
     person.slackUntil = Math.min(now + 86400000, who.authTime * 1000 + TEAM_SESSION_MS)
   }
   if (person.external && (asked?.action === 'request' || asked?.action === 'replace')) return reply(403, allowed, { error: 'word' })

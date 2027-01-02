@@ -1,5 +1,6 @@
 import { SHARE_ID } from '../../src/io/shareProtocol.ts'
 import { mayRead, mayReadAddress } from './accessRules.ts'
+import type { Limiter } from './firestoreLimiter.ts'
 import { reply } from './http.ts'
 import { fingerprintOf, liveReview, reviewData, reviewerFor, type StoredReview } from './reviewDocs.ts'
 import { publishedVersionOf, reviewRecords } from './reviewRecords.ts'
@@ -59,10 +60,10 @@ async function resolveCard(db: ShareDb, tx: ShareTransaction, workspaces: SlackW
 }
 
 export function slackInteractions(db: ShareDb, workspaces: SlackWorkspaces, provider: SlackProvider, secret: string,
-  verifyAccount: (uid: string, email: string) => Promise<boolean>, clock = () => new Date()) {
+  verifyAccount: (uid: string, email: string, authTime: number) => Promise<boolean>, clock = () => new Date()) {
   const verify = signedSlackBody(secret)
   const read = (target: Target) => db.runTransaction(tx => resolveCard(db, tx, workspaces, target, clock()))
-  return async (request: Request, now: number) => {
+  return async (request: Request, now: number, limiter?: Limiter) => {
     if (request.headers.get('content-type')?.split(';')[0]?.trim() !== 'application/x-www-form-urlencoded') return invalid()
     const signed = await verify(request, now)
     if (signed instanceof Response) return signed
@@ -76,6 +77,7 @@ export function slackInteractions(db: ShareDb, workspaces: SlackWorkspaces, prov
     const user = payload.user.id
     if (payload.is_enterprise_install === true) return invalid()
     if (payload.user.team_id !== undefined && payload.user.team_id !== team) return invalid()
+    if (limiter && !(await limiter.limit({ key: `slack-action:${team}:${user}`, max: 30 })).success) return reply(429, null)
     if (payload.type === 'block_actions') {
       const { actions, container, trigger_id: trigger } = payload
       if (!Array.isArray(actions) || actions.length !== 1 || !object(actions[0]) || !object(container) ||
@@ -105,7 +107,8 @@ export function slackInteractions(db: ShareDb, workspaces: SlackWorkspaces, prov
     if (!target || !action) return invalid()
     const card = await read(target)
     if (!card?.binding || card.binding.nonce !== meta[2]) return update(unavailable)
-    const { uid } = card.binding
+    const { uid, authTime } = card.binding
+    if (!Number.isFinite(authTime)) return update(unavailable)
     const viewId = view.id
     const change = readReview({ action: action === 'comment' ? 'changes' : action, version: target.version,
       linkMadeAt: card.link.createdAt.toISOString(), reason: view.state.values.review.body.value ?? '' })
@@ -113,7 +116,7 @@ export function slackInteractions(db: ShareDb, workspaces: SlackWorkspaces, prov
       return reply(200, null, { response_action: 'errors', errors: { review: 'Enter a valid message of up to 1,000 characters.' } })
     }
     // Network calls stay outside the retried transaction. Never follow a response_url supplied by a payload.
-    const [verified, lookup] = await Promise.all([verifyAccount(uid, card.email), provider.lookupByEmail(card.token, card.email)])
+    const [verified, lookup] = await Promise.all([verifyAccount(uid, card.email, authTime), provider.lookupByEmail(card.token, card.email)])
     const recipient = lookup.ok && slackRecipientOf(team, card.email, lookup.user)
     if (!verified || !recipient || typeof recipient === 'string' || recipient.id !== user) return update(unavailable)
 
@@ -128,7 +131,7 @@ export function slackInteractions(db: ShareDb, workspaces: SlackWorkspaces, prov
       if (action === 'comment') {
         const comments = review.comments ??= []
         if (comments.some(one => one.viewId === viewId)) return true
-        if (comments.length >= 50) return false
+        if (comments.length >= 50 || comments.filter(one => one.by === fresh.email).length >= 5) return 'full'
         const published = await publishedVersionOf(db, tx, target.id, link, target.version)
         if (!published || await fingerprintOf(published.diagramJson) !== review.fingerprint) return false
         if (clock().getTime() - now >= 2500) return false
@@ -139,6 +142,7 @@ export function slackInteractions(db: ShareDb, workspaces: SlackWorkspaces, prov
       const result = await reviewRecords(db, target.id).review(tx, link, fresh.data, { uid, email: fresh.email }, at, change)
       return 'outcome' in result
     })
+    if (saved === 'full') return update('Comment limit reached. Continue the discussion in Sruja.')
     const receipt = action === 'comment' ? 'Comment added' : action === 'approve' ? 'Approval recorded' : 'Changes requested'
     return update(saved ? `${receipt} for version ${target.version} in Sruja.` : unavailable)
   }
