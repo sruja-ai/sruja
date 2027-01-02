@@ -64,7 +64,7 @@ export function cleanRequirementExcerpts(raw: unknown, warnings: string[] = []):
   return out.length === 0 ? undefined : out
 }
 
-/** The well-shaped excerpts that name one target, in file order. Stored models are not guaranteed to have been read through the cleaner, so it runs here too: anything unreadable is shown nowhere, never a reason to fail. */
+/** The well-shaped excerpts that name one target, in file order. Stored models are not guaranteed to have been read through the cleaner, so it runs here too: anything unreadable is shown nowhere, never a reason to reject. */
 export function excerptsAbout(model: Pick<Model, 'requirements'>, target: string): RequirementExcerpt[] {
   return cleanRequirementExcerpts(model.requirements)?.filter((one) => one.targets.includes(target)) ?? []
 }
