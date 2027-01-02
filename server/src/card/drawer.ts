@@ -160,8 +160,15 @@ function runChild(request: CardRequest, options: Resolved, signal?: AbortSignal)
   })
 }
 
-/** A drawer for one instance: `draw` runs the worker for a request and always answers with a picture. */
-export type CardDrawer = { draw(request: CardDrawing, callOptions?: { signal?: AbortSignal }): Promise<DrawnCard> }
+/**
+ * A drawer for one instance. `draw` runs the worker for a card request and always answers with a picture.
+ * `preview` runs it for a Slack preview on the same line, so cards and previews never run two children at
+ * once, and answers with the picture or nothing: a preview has no stand-in.
+ */
+export type CardDrawer = {
+  draw(request: CardDrawing, callOptions?: { signal?: AbortSignal }): Promise<DrawnCard>
+  preview(diagramJson: string, callOptions?: { signal?: AbortSignal }): Promise<Buffer | undefined>
+}
 
 // Bun accepts --max-old-space-size but does not enforce the V8 limit. Resolve Node
 // in the parent so the worker can still start with an empty environment except MALLOC_ARENA_MAX.
@@ -241,6 +248,17 @@ export function cardDrawer(options: CardDrawerOptions = {}): CardDrawer {
         if (signal?.aborted) return bare()
         const stock = await runChild({ stock: true, diagram: request.diagram, author: request.author }, resolved, signal)
         return stock.ok && withinCap(stock.png) ? { png: stock.png, drawn: 'stock', peakRssBytes: stock.peakRssBytes } : bare()
+      } finally {
+        releaseSlot()
+      }
+    },
+    async preview(diagramJson, callOptions) {
+      const signal = callOptions?.signal
+      if (!(await acquireSlot(signal))) return undefined
+      try {
+        // Not held to a card's picture size cap: a preview keeps the size it had before the worker drew it.
+        const drawn = await runChild({ kind: 'slack-preview', diagramJson }, resolved, signal)
+        return drawn.ok && drawn.png.byteLength > 0 ? drawn.png : undefined
       } finally {
         releaseSlot()
       }

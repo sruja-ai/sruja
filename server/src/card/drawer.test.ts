@@ -1,11 +1,12 @@
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { cardDrawer } from './drawer.ts'
-import { copyOf } from './fixtures.ts'
+import { copyOf, previewModel } from './fixtures.ts'
 import { bareCardPng } from './stock.ts'
 import type { CardDrawing } from './worker.ts'
 
@@ -230,4 +231,62 @@ it('falls back from oversized PNG renders to stock and then bare', async () => {
   // Both exceed tiny cap -> bare card fallback.
   const bareFallback = await cardDrawer({ worker: bigDiagramWorker, maxPngBytes: 16 }).draw(request())
   expect(bareFallback.drawn).toBe('bare')
+})
+
+/** A worker that answers with something that is not an answer, and exits well. */
+function garbageWorker(): string {
+  const file = resolve(dir, `garbage-${Math.random().toString(36).slice(2)}.mjs`)
+  writeFileSync(file, `process.stdin.resume(); process.stdin.on('end', () => { process.stdout.write('not json\\n') })\n`)
+  return file
+}
+
+it('draws a Slack preview in the real worker, with no picture but the preview', async () => {
+  const png = await cardDrawer().preview(JSON.stringify(previewModel))
+  expect(png && createHash('sha256').update(png).digest('hex')).toBe('8bcce2a0e03fe96712b6fa85b18af4ee4fd29814b9b56efbe19c574266205951')
+})
+
+it('draws a Slack preview in one child and starts no stock child for it', async () => {
+  const log = resolve(dir, 'preview-once.log')
+  expect(await cardDrawer({ worker: fakeWorker(noting(log)) }).preview('{}')).toBeDefined()
+  expect(readFileSync(log, 'utf8').trim().split('\n')).toHaveLength(2)
+})
+
+it('answers a preview nothing when the child hangs, crashes or cannot start, with no second child', async () => {
+  const log = resolve(dir, 'preview-faults.log')
+  expect(await cardDrawer({ timeMs: 1_500, worker: fakeWorker(HANGING) }).preview('{}')).toBeUndefined()
+  expect(await cardDrawer({ worker: garbageWorker() }).preview('{}')).toBeUndefined()
+  expect(await cardDrawer({ execPath: '/nonexistent/node' }).preview('{}')).toBeUndefined()
+  expect(existsSync(log)).toBe(false)
+})
+
+it('answers a preview nothing at once when the line is full', async () => {
+  const drawer = cardDrawer({ maxWaiting: 0, timeMs: 1_500, worker: fakeWorker(HANGING) })
+  const order: string[] = []
+  const [first, second] = await Promise.all([drawer.preview('{}').then((png) => { order.push('first'); return png }), drawer.preview('{}').then((png) => { order.push('second'); return png })])
+  expect([first, second]).toEqual([undefined, undefined])
+  expect(order).toEqual(['second', 'first'])
+})
+
+it('does not hold a preview to the picture size cap a card is held to', async () => {
+  // A card over the cap falls back to stock and then to the bare picture; a preview has no fallback and no card cap.
+  expect((await cardDrawer({ maxPngBytes: 10 }).draw(request())).drawn).toBe('bare')
+  const png = await cardDrawer({ maxPngBytes: 10 }).preview(JSON.stringify(previewModel))
+  expect(png?.length).toBe(17312)
+})
+
+it('reads a preview request as large as the largest diagram, full of quotes', async () => {
+  // A stored diagram is at most 512 KiB of text. This one is 255 KiB of quotation marks, written as 512 KiB of
+  // escaped quotes, and the request writes each of those as two characters again: about 1 MiB on the wire. The
+  // exporter leaves notes out, so the picture is the small one.
+  const json = JSON.stringify({ ...previewModel, nodes: previewModel.nodes.map((one, at) => (at === 0 ? { ...one, notes: '"'.repeat(255 * 1024) } : one)) })
+  expect(json.length).toBeLessThanOrEqual(512 * 1024)
+  const png = await cardDrawer().preview(json)
+  expect(png && createHash('sha256').update(png).digest('hex')).toBe('8bcce2a0e03fe96712b6fa85b18af4ee4fd29814b9b56efbe19c574266205951')
+})
+
+it('runs a card and a preview one after the other, never two children at once', async () => {
+  const log = resolve(dir, 'line.log')
+  const drawer = cardDrawer({ worker: fakeWorker(noting(log)) })
+  await Promise.all([drawer.draw(request()), drawer.preview('{}')])
+  expect(readFileSync(log, 'utf8').trim().split('\n').map((line) => line.split(' ')[1])).toEqual(['start', 'end', 'start', 'end'])
 })

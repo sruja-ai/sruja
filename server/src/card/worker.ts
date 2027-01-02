@@ -2,6 +2,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { Resvg } from '@resvg/resvg-js'
 import { readPublicDiagram } from '../../../src/io/publicDiagramRead.ts'
+import { SHARE_MAX_BYTES } from '../../../src/io/shareProtocol.ts'
 import { previewPicture } from '../slackDrawing.ts'
 import { CARD_FONT, fontFile } from './fonts.ts'
 import { cardPacks } from './packs.ts'
@@ -26,8 +27,11 @@ export function isSlackPreview(request: CardRequest): request is SlackPreviewReq
   return (request as SlackPreviewRequest).kind === 'slack-preview'
 }
 
-/** The most of a request that is read, so a caller cannot make the child hold more than a copy and a little. */
-const REQUEST_MOST_BYTES = 512 * 1024
+/**
+ * The most of a request that is read, so a caller cannot make the child hold more than a copy and a little.
+ * A Slack preview carries a whole diagram, at most `SHARE_MAX_BYTES`, and a quote in it is written as two characters.
+ */
+const REQUEST_MOST_BYTES = 2 * SHARE_MAX_BYTES + 1024
 
 export function answerCard(request: unknown): CardAnswer {
   if (typeof request !== 'object' || request === null) return { ok: false, reason: 'the request is not readable' }
