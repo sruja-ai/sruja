@@ -88,14 +88,16 @@ async function questionAndReply(browser, url, service) {
     await ana.discussion.locator('.discussion__thread').filter({ hasText: 'Who owns the ledger?' }).waitFor()
     await ana.page.keyboard.press('Escape')
 
-    // Another account on the same device reads none of it: the sheet closes on a switch, and comes back empty until they have read their own.
-    await ana.page.evaluate((who) => window.discussionSmoke.signIn(who), 'ben')
-    await anaInbox.waitFor({ state: 'detached' })
+    // Another account on the same device reads none of it. Signed in while the inbox is open, the sheet stays open and
+    // empties out, with nothing of the first account's history, until they have read their own.
     await ana.page.getByRole('button', { name: 'Inbox' }).click()
-    const benView = ana.page.getByRole('dialog', { name: 'Inbox' })
-    await benView.getByText('Nothing waits for you.').waitFor()
-    assert.equal(await benView.getByText('Recently read').count(), 0, 'Ben was shown Ana\'s recently read discussions')
+    await anaInbox.getByText('Recently read').waitFor()
+    await ana.page.evaluate((who) => window.discussionSmoke.signIn(who), 'ben')
+    await anaInbox.getByText('Nothing waits for you.').waitFor()
+    assert.equal(await anaInbox.getByText('Recently read').count(), 0, 'Ben was shown Ana\'s recently read discussions')
+    assert.equal(await anaInbox.getByRole('button', { name: /Orders · Ledger/ }).count(), 0, 'Ben was shown one of Ana\'s rows')
     await ana.page.keyboard.press('Escape')
+    await anaInbox.waitFor({ state: 'detached' })
     await ana.page.evaluate((who) => window.discussionSmoke.signIn(who), 'ana')
     await ana.page.getByRole('button', { name: 'Inbox' }).click()
     await ana.page.getByRole('dialog', { name: 'Inbox' }).getByText('Recently read').waitFor()

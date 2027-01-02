@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { firebaseAuth, firebaseAuthIs } from '../io/firebaseAuth.ts'
+import type { SignedIn } from '../io/firebaseAuth.ts'
 import type { WaitingReview } from '../io/linkReview.ts'
 import type { Notice } from '../io/linkNotices.ts'
 import { useNotices } from '../state/notices.ts'
@@ -195,6 +197,32 @@ it('leaves out of recently read a thread that waits again', () => {
   const drawn = panel.draw()
   expect((drawn.match(/waiting-discussions__row/g) ?? []).length).toBe(1)
   expect(drawn).not.toContain('Recently read')
+})
+
+it("shows another account nothing of the first account's history, with the real store", async () => {
+  const real = await vi.importActual<typeof import('./discussionHistory.ts')>('./discussionHistory.ts')
+  const kept = new Map<string, string>()
+  const original = firebaseAuth()
+  let who: SignedIn | null = { uid: 'ana', hd: 'acme.example', email: 'ana@acme.example' }
+  vi.stubGlobal('sessionStorage', { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => kept.set(key, value), removeItem: (key: string) => kept.delete(key) })
+  firebaseAuthIs({ available: true, current: () => who, idToken: async () => who?.uid ?? null, signInWithGithub: async () => null, signInWithGoogle: async () => null, signOut: async () => {}, whenChanged: () => () => {} })
+  readHistory.mockImplementation(real.readHistory)
+  try {
+    hear('ready', [])
+    real.recordReadThreads([{ link: LINK, thread: 'read1', title: 'Payments', words: 'Ledger', at: OLD, messages: 2 }])
+    expect(words(panel.draw())).toContain('Payments · Ledger')
+    who = { uid: 'ben', hd: 'acme.example', email: 'ben@acme.example' }
+    const asBen = panel.draw()
+    expect(asBen).not.toContain('Recently read')
+    expect(asBen).toContain('Nothing waits for you.')
+    who = null
+    expect(panel.draw()).not.toContain('Recently read')
+    who = { uid: 'ana', hd: 'acme.example', email: 'ana@acme.example' }
+    expect(words(panel.draw())).toContain('Payments · Ledger')
+  } finally {
+    firebaseAuthIs(original)
+    vi.unstubAllGlobals()
+  }
 })
 
 it('says there is nothing only after both queues answered', () => {
