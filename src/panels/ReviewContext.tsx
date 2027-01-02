@@ -3,6 +3,7 @@ import { assessment } from '../model/concerns.ts'
 import type { Model } from '../model/types.ts'
 import { reviewBriefingOf } from '../model/reviewBriefing.ts'
 import type { BriefingDecision } from '../model/reviewBriefing.ts'
+import { mergeFindings, presentationKey } from '../rules/engine.ts'
 import { previewJourney } from '../state/diagramNav.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
@@ -88,11 +89,20 @@ function DecisionItem({ entry }: { entry: BriefingDecision }) {
   )
 }
 
+const SEVERITY_ORDER = ['high', 'warn', 'info'] as const
+
 export function ReviewContext() {
   const model = useDiagram((state) => state.model)
   const packs = useDiagram((state) => state.packs)
+  const findings = useDiagram((state) => state.findings)
   const briefing = reviewBriefingOf(model, packs)
-  const noOpen = briefing.unresolvedConcerns.length === 0 && briefing.comments.length === 0
+  const openQuestions = mergeFindings(findings).toSorted(
+    (a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity),
+  )
+  const high = openQuestions.filter((one) => one.severity === 'high').length
+  const consider = openQuestions.filter((one) => one.severity === 'warn').length
+  const info = openQuestions.filter((one) => one.severity === 'info').length
+  const noOpen = openQuestions.length === 0 && briefing.unresolvedConcerns.length === 0 && briefing.comments.length === 0
   return (
     <div className="review-context">
       <FormSection title="What this is">
@@ -188,6 +198,25 @@ export function ReviewContext() {
 
       <FormSection title="What is open">
         {noOpen && <p className="decisions__empty">Nothing open.</p>}
+        {openQuestions.length > 0 && (
+          <>
+            <p className="decisions__words">
+              {openQuestions.length} {openQuestions.length === 1 ? 'question stands' : 'questions stand'} ({high} high / {consider} consider / {info} info)
+            </p>
+            <ul className="decisions">
+              {openQuestions.slice(0, 3).map((question) => (
+                <li key={presentationKey(question)} className="decisions__one">
+                  <button type="button" className="link-button" onClick={() => useUi.getState().setTab('review')}>
+                    {question.question}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <button type="button" className="button" onClick={() => useUi.getState().setTab('review')}>
+              Open the review
+            </button>
+          </>
+        )}
         {briefing.unresolvedConcerns.length > 0 && (
           <>
             <h4 className="decisions__words">Unresolved concerns</h4>

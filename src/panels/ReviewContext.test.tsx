@@ -63,11 +63,25 @@ describe('the review context briefing', () => {
     expect(html).not.toContain('not a list')
   })
 
-  it('selects the block a decision is about when its name is pressed', () => {
+  it('selects the block a decision is about when its name is pressed, without changing the model', () => {
     draw({
       decisions: [{ id: 'd1', target: 'svc1', statement: 'Add a read replica.', status: 'accepted' }],
     })
+    const before = structuredClone(useDiagram.getState().model)
     panel.click('Open Orders API')
     expect(useUi.getState().selected).toEqual({ nodes: ['svc1'], edges: [] })
+    expect(useDiagram.getState().model).toEqual(before)
+  })
+
+  it('shows the standing questions and opens the review from the briefing', async () => {
+    useDiagram.setState(createInitialState(), true)
+    await useDiagram.getState().open(model([node('db1', 'database')]))
+    useUi.setState({ panelOpen: true, tab: 'context', selected: { nodes: [], edges: [] }, toasts: [] })
+    const html = panel.draw()
+    expect(html).toContain('2 questions stand (1 high / 1 consider / 0 info)')
+    expect(html).toContain('What happens if the primary fails?')
+    expect(html).not.toContain('Nothing open.')
+    panel.click('Open the review')
+    expect(useUi.getState().tab).toBe('review')
   })
 })
