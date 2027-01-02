@@ -186,6 +186,9 @@ async function checkPolicyDiscoveryFromPacks(browser, url) {
         await page.keyboard.press('Enter')
       }
       await dialog.waitFor()
+      const explanation = dialog.getByText('How policy checks work', { exact: true })
+      if (phone) await explanation.tap()
+      else await explanation.press('Enter')
       await dialog.getByText(/do not block CI/i).waitFor()
       await dialog.getByText(/Owner in About/i).waitFor()
       const newPolicy = dialog.getByRole('button', { name: 'New policy', exact: true })

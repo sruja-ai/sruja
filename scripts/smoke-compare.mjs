@@ -48,7 +48,7 @@ export async function checkCompare(browser, url) {
   await first.getByRole('button', { name: 'More', exact: true }).click()
   await first.getByRole('button', { name: /^Compare designs/ }).click()
   const alone = first.getByRole('dialog', { name: 'Compare designs' })
-  await alone.getByText(/duplicate this diagram and change the copy/).waitFor()
+  await alone.getByText(/duplicate this diagram in the Library and edit the copy/).waitFor()
   assert.equal(await alone.locator('.compare__choice').count(), 0, 'the inside of a block is offered as another design')
   await alone.getByRole('tab', { name: 'Current vs target' }).click()
   await alone.getByRole('button', { name: 'Open Library' }).waitFor()
@@ -145,8 +145,10 @@ export async function checkCompare(browser, url) {
             const proposal = document.querySelector('section.proposal')
             const scroller = proposal?.closest('.dialog__card')
             if (!scroller) return false
-            const offset = proposal.getBoundingClientRect().top - scroller.getBoundingClientRect().top
-            return offset >= -1 && offset <= 8
+            const top = proposal.getBoundingClientRect().top
+            const header = scroller.querySelector('.dialog__header')
+            const start = scroller.getBoundingClientRect().top + parseFloat(getComputedStyle(scroller).scrollPaddingTop)
+            return header && top >= header.getBoundingClientRect().bottom - 1 && Math.abs(top - start) <= 8
           }, undefined, { timeout: 10000 }).catch((cause) => {
             throw new Error(`${at}: picking ${name} did not bring its result to the start of the sheet`, { cause })
           })

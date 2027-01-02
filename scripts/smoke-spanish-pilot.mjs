@@ -11,6 +11,7 @@
  * Run from the browser smoke (npm run smoke:chromium / smoke:webkit / smoke:firefox) against a built dist/.
  */
 import assert from 'node:assert/strict'
+import { openDiagrams } from './smoke-landing.mjs'
 
 /** A system of two diagrams, the second the inside of the first's block, so the app has its own history to walk. */
 const SEED = JSON.stringify({
@@ -137,6 +138,7 @@ async function checkSpanishJourney(browser, url) {
     assert.equal(await page.locator('.canvas-empty').count(), 0)
 
     // Onto the second diagram of the system, so there is a page of the app's own history to come Back to.
+    await openDiagrams(page)
     await page.locator('[role="treeitem"]').filter({ hasText: 'Gateway, inside' }).locator('.map-tree__line').click()
     await page.locator('.canvas-empty').waitFor()
     assert.equal(await page.locator('.canvas-empty h2').innerText(), 'Empieza un diagrama de sistema')
