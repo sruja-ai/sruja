@@ -40,13 +40,13 @@ Off by default. While `SHOWCASE` is unset or not `true`, every public page and m
 
 | Request | Who | Result |
 | --- | --- | --- |
-| `GET /<id>` (`[a-z0-9]{16}`) | Anyone | HTML page with inline SVG (`publicDiagramSvg(..., { frame: false })` or the stock drawing when `stockCard` is true), plain action links, selectable address, and zero scripts of its own (only the Umami counter). 404 if off, missing, hidden, withdrawn, or author suspended. |
-| `GET /<id>/card.png` | Anyone | Stored PNG card under the same checks; 404 otherwise. |
+| `GET /<id>` (`[a-z0-9]{16}`) | Anyone | `GET` or `HEAD`. HTML page with inline SVG (`publicDiagramSvg(..., { frame: false })` or the stock drawing when `stockCard` is true), plain action links, selectable address, and zero scripts of its own (only the Umami counter). Rendered HTML is cached in a bounded in-memory LRU cache (64 entries, 8 MiB) checked only after live visibility and suspension checks pass. 404 if off, missing, hidden, withdrawn, or author suspended. |
+| `GET /<id>/card.png` | Anyone | `GET` or `HEAD`. Stored PNG card under the same checks; 404 otherwise. |
 | `POST /showcase/pages/<id>/hide` | `SHOWCASE_MODERATORS` | Sets `state: 'hidden'` while retaining `payload/current` and `card/current` behind the `state === 'visible'` read check so `/show` can restore the page. Writes one moderation log entry without reported addresses. |
 | `POST /showcase/pages/<id>/show` | `SHOWCASE_MODERATORS` | Restores a hidden page to `visible` when its payload is present (or `stockCard` is true). Refuses withdrawn pages with 409. Writes one moderation log entry. |
-| `POST /showcase/accounts/<uid>/suspend` | `SHOWCASE_MODERATORS` | Marks `showcaseAccounts/{uid}.suspended = true` and hides every currently `visible` page of that author (`hiddenBySuspension: true`), leaving individually hidden and withdrawn pages unchanged. Writes one moderation log entry. |
-| `POST /showcase/accounts/<uid>/restore` | `SHOWCASE_MODERATORS` | Clears suspension and restores only pages with `hiddenBySuspension: true`. Writes one moderation log entry. |
-| `GET /me/moderation/reports` | `SHOWCASE_MODERATORS` | Open reports from `showcaseReports`, newest first, projecting only non-reporter fields. |
+| `POST /showcase/accounts/<uid>/suspend` | `SHOWCASE_MODERATORS` | Marks `showcaseAccounts/{uid}.suspended = true` (preserving unrelated fields on the account document) and hides every currently `visible` page of that author (`hiddenBySuspension: true`), leaving individually hidden and withdrawn pages unchanged. Writes one moderation log entry. |
+| `POST /showcase/accounts/<uid>/restore` | `SHOWCASE_MODERATORS` | Clears suspension (preserving unrelated account fields) and restores only pages with `hiddenBySuspension: true`. Writes one moderation log entry. |
+| `GET /me/moderation/reports` | `SHOWCASE_MODERATORS` | Up to 100 newest open reports from `showcaseReports`, projecting only non-reporter fields and capping `details` at 1,000 characters. |
 
 Every public answer and public error (`404`, `503`) carries `Cache-Control: no-store`, `X-Robots-Tag: noindex`, and a strict `Content-Security-Policy` with no `'self'` or inline scripts (`script-src https://cloud.umami.is; connect-src https://gateway.umami.is`). Every URL emitted by the page or Open Graph metadata is built from `https://sruja.ai` and `https://app.sruja.ai`, never from request headers.
 

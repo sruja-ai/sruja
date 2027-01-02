@@ -87,6 +87,10 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)(
       await seed(visibleId, 'visible')
       await seed(hiddenId, 'hidden')
       await seed(withdrawnId, 'withdrawn')
+      await db.collection(SHOWCASE_COLLECTIONS.accounts).doc(AUTHOR_UID).set({
+        publishedToday: 3,
+        termsAcceptedAt: '2027-01-01T00:00:00.000Z',
+      })
       await db.collection(SHOWCASE_COLLECTIONS.reports).doc(reportOldId).set({
         targetId: visibleId,
         targetType: 'page',
@@ -138,11 +142,21 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)(
       // Withdrawn cannot be restored.
       expect((await call(`/showcase/pages/${withdrawnId}/show`, 'POST', MOD_UID)).status).toBe(409)
 
-      // Suspend hides only visible pages; restore brings back only suspension-hidden pages.
+      // Suspend hides only visible pages; restore brings back only suspension-hidden pages and preserves unrelated account fields.
       expect((await call(`/showcase/accounts/${AUTHOR_UID}/suspend`, 'POST', MOD_UID)).status).toBe(200)
+      expect((await db.collection(SHOWCASE_COLLECTIONS.accounts).doc(AUTHOR_UID).get()).data()).toMatchObject({
+        suspended: true,
+        publishedToday: 3,
+        termsAcceptedAt: '2027-01-01T00:00:00.000Z',
+      })
       expect((await call(`/${visibleId}`)).status).toBe(404)
       expect((await call(`/${visibleId}/card.png`)).status).toBe(404)
       expect((await call(`/showcase/accounts/${AUTHOR_UID}/restore`, 'POST', MOD_UID)).status).toBe(200)
+      expect((await db.collection(SHOWCASE_COLLECTIONS.accounts).doc(AUTHOR_UID).get()).data()).toMatchObject({
+        suspended: false,
+        publishedToday: 3,
+        termsAcceptedAt: '2027-01-01T00:00:00.000Z',
+      })
       expect((await call(`/${visibleId}`)).status).toBe(200)
       expect((await call(`/${hiddenId}`)).status).toBe(404)
       expect((await call(`/${withdrawnId}`)).status).toBe(404)

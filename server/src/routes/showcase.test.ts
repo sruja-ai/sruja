@@ -5,10 +5,10 @@ import { aFakeDb } from '../../test/shareDb.ts'
 import { copyOf, node } from '../card/fixtures.ts'
 import type { Who } from '../http.ts'
 import { renderShowcaseErrorPage, renderShowcasePage } from '../showcasePage.ts'
-import { SHOWCASE_COLLECTIONS, SHOWCASE_SUBDOCS, createShowcaseStore, type ShowcaseStore } from '../showcaseStore.ts'
+import { SHOWCASE_COLLECTIONS, SHOWCASE_REPORTS_LIMIT, SHOWCASE_REPORT_DETAILS_MAX, SHOWCASE_SUBDOCS, createShowcaseStore, type ShowcaseStore } from '../showcaseStore.ts'
 import { answer, type Env } from '../service.ts'
 import { shareRecords } from '../shareRecords.ts'
-import { SHOWCASE_CSP, createShowcaseReadBound, parseShowcaseModerators, parseShowcaseReadLimit } from './showcase.ts'
+import { SHOWCASE_CSP, createShowcasePageCache, createShowcaseReadBound, parseShowcaseModerators, parseShowcaseReadLimit } from './showcase.ts'
 
 const NOW = Date.UTC(2027, 0, 2, 12, 0, 0)
 const PAGE_ID = 'abcd1234efgh5678'
@@ -211,9 +211,9 @@ describe('public showcase reads', () => {
     expect(html).toContain('https://www.linkedin.com/sharing/share-offsite/?url=')
     expect(html).toContain('clip-p-' + PAGE_ID + '-n1')
     // Only the Umami counter script tag exists; zero inline script or same-origin script.
-    const scripts = [...html.matchAll(/<script\b[^>]*>[\s\S]*?<\/script>/gi)].map((m) => m[0])
-    expect(scripts).toHaveLength(1)
-    expect(scripts[0]).toContain('src="https://cloud.umami.is/script.js"')
+    const scriptStarts = html.toLowerCase().split('<script').slice(1)
+    expect(scriptStarts).toHaveLength(1)
+    expect(scriptStarts[0]).toContain('src="https://cloud.umami.is/script.js"')
 
     const cardRes = await call(`/${PAGE_ID}/card.png`)
     expect(cardRes.status).toBe(200)
@@ -297,6 +297,129 @@ describe('public showcase reads', () => {
     expect(html).toContain(`content="https://sruja.ai/${PAGE_ID}"`)
     expect(html).toContain(`content="https://sruja.ai/${PAGE_ID}/card.png"`)
     expect(html).toContain(`href="https://sruja.ai/${PAGE_ID}"`)
+  })
+
+  it('supports HEAD on visible page, card, and 404 responses with identical headers and empty body', async () => {
+    const { db, call } = makeWorld()
+    await seedPage(db, PAGE_ID)
+
+    const headPage = await call(`/${PAGE_ID}`, { method: 'HEAD' })
+    expect(headPage.status).toBe(200)
+    expect(headPage.headers.get('Content-Type')).toBe('text/html; charset=utf-8')
+    expectPublicHeaders(headPage)
+    expect(await headPage.text()).toBe('')
+
+    const headCard = await call(`/${PAGE_ID}/card.png`, { method: 'HEAD' })
+    expect(headCard.status).toBe(200)
+    expect(headCard.headers.get('Content-Type')).toBe('image/png')
+    expectPublicHeaders(headCard)
+    expect(await headCard.text()).toBe('')
+
+    const headMissing = await call('/0000000000000000', { method: 'HEAD' })
+    expect(headMissing.status).toBe(404)
+    expectPublicHeaders(headMissing)
+    expect(await headMissing.text()).toBe('')
+  })
+
+  it('caches rendered HTML while still rechecking visibility/suspension on every request and bounding cache size', async () => {
+    const db = aFakeDb()
+    const store = createShowcaseStore(db)
+    await seedPage(db, PAGE_ID, { ownerUid: AUTHOR_UID, title: 'Cached Page' })
+    await seedPage(db, PAGE_ID_2, { ownerUid: AUTHOR_UID, title: 'Second Page' })
+    await seedPage(db, PAGE_ID_3, { ownerUid: AUTHOR_UID, title: 'Third Page' })
+
+    const renderSpy = vi.fn(renderShowcasePage)
+    const cache = createShowcasePageCache(2)
+    const env: Env = {
+      SHARES: { head: async () => null, get: async () => null, put: async () => {}, delete: async () => {} },
+      ALLOWED_ORIGINS: APP_ORIGIN,
+      clientAddress: () => '192.0.2.10',
+      SHOWCASE: {
+        enabled: true,
+        store,
+        moderators: parseShowcaseModerators(MODERATOR_UID),
+        readBound: createShowcaseReadBound(32),
+        pageCache: cache,
+        renderPage: renderSpy,
+        renderErrorPage: renderShowcaseErrorPage,
+      },
+    }
+    const call = (path: string, method = 'GET', who?: Who) =>
+      answer(
+        new Request(`https://share.internal${path}`, {
+          method,
+          headers: who ? { Authorization: `Bearer ${who.uid}` } : undefined,
+        }),
+        { ...env, verifyFirebase: async () => who ?? null },
+        () => NOW,
+      )
+
+    // Twenty concurrent reads render the page once and serve the cached HTML to the rest.
+    const burst = await Promise.all(Array.from({ length: 20 }, () => call(`/${PAGE_ID}`)))
+    for (const response of burst) {
+      expect(response.status).toBe(200)
+      expectPublicHeaders(response)
+      expect(await response.text()).toContain('Cached Page')
+    }
+    expect(renderSpy).toHaveBeenCalledTimes(1)
+
+    // Payload change invalidates even when updatedAt does not change.
+    const updated = copyOf({ title: 'Updated Payload' })
+    await db
+      .collection(`${SHOWCASE_COLLECTIONS.pages}/${PAGE_ID}/${SHOWCASE_SUBDOCS.payload}`)
+      .doc(SHOWCASE_SUBDOCS.current)
+      .set({ text: JSON.stringify(updated) })
+    const afterEdit = await call(`/${PAGE_ID}`)
+    expect(afterEdit.status).toBe(200)
+    expect(await afterEdit.text()).toContain('Orders API')
+    expect(renderSpy).toHaveBeenCalledTimes(2)
+
+    // Cache stays bounded and evicts the oldest entry beyond capacity.
+    await call(`/${PAGE_ID_2}`)
+    expect(cache.size).toBe(2)
+    await call(`/${PAGE_ID_3}`)
+    expect(cache.size).toBe(2)
+
+    // Hiding immediately returns 404 even when the page was cached.
+    await seedPage(db, PAGE_ID, { ownerUid: AUTHOR_UID, title: 'Cached Again' })
+    await call(`/${PAGE_ID}`)
+    expect((await call(`/showcase/pages/${PAGE_ID}/hide`, 'POST', user(MODERATOR_UID))).status).toBe(200)
+    expect((await call(`/${PAGE_ID}`)).status).toBe(404)
+
+    // Suspending immediately returns 404 for cached pages without waiting for eviction.
+    await call(`/${PAGE_ID_3}`)
+    expect((await call(`/showcase/accounts/${AUTHOR_UID}/suspend`, 'POST', user(MODERATOR_UID))).status).toBe(200)
+    expect((await call(`/${PAGE_ID_3}`)).status).toBe(404)
+  })
+
+  it('logs faultText when a store or render error returns 503 and does not cache the failure', async () => {
+    const db = aFakeDb()
+    const baseStore = createShowcaseStore(db)
+    await seedPage(db, PAGE_ID)
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const failingStore: ShowcaseStore = {
+      ...baseStore,
+      readPublicPage: async () => {
+        throw Object.assign(new Error('backend down'), { code: 14 })
+      },
+      hidePage: async () => {
+        throw Object.assign(new Error('hide failed'), { code: 13 })
+      },
+    }
+    const { call } = makeWorld({ store: failingStore })
+    try {
+      const res = await call(`/${PAGE_ID}`)
+      expect(res.status).toBe(503)
+      expect(res.headers.get('Retry-After')).toBe('5')
+      expectPublicHeaders(res)
+      expect(errorSpy).toHaveBeenCalledWith('showcase read failed', '14 backend down')
+
+      const modRes = await call(`/showcase/pages/${PAGE_ID}/hide`, { method: 'POST', who: user(MODERATOR_UID) })
+      expect(modRes.status).toBe(503)
+      expect(errorSpy).toHaveBeenCalledWith('showcase page moderation failed', '13 hide failed')
+    } finally {
+      errorSpy.mockRestore()
+    }
   })
 
   it('returns 404 with all three public headers for missing pages, wrong methods, hidden, withdrawn, and suspended pages', async () => {
@@ -384,6 +507,10 @@ describe('moderation controls and reports', () => {
 
   it('suspends and restores an account without un-hiding individually hidden or withdrawn pages', async () => {
     const { db, call } = makeWorld()
+    await db.collection(SHOWCASE_COLLECTIONS.accounts).doc(AUTHOR_UID).set({
+      publishedToday: 3,
+      termsAcceptedAt: '2027-01-01T00:00:00.000Z',
+    })
     await seedPage(db, PAGE_ID, { ownerUid: AUTHOR_UID, state: 'visible' })
     await seedPage(db, PAGE_ID_2, { ownerUid: AUTHOR_UID, state: 'hidden' })
     await seedPage(db, PAGE_ID_3, { ownerUid: AUTHOR_UID, state: 'withdrawn' })
@@ -392,6 +519,11 @@ describe('moderation controls and reports', () => {
     const suspendRes = await call(`/showcase/accounts/${AUTHOR_UID}/suspend`, { method: 'POST', who: user(MODERATOR_UID) })
     expect(suspendRes.status).toBe(200)
     expect(await suspendRes.json()).toEqual({ uid: AUTHOR_UID, suspended: true, hiddenPages: 1 })
+    expect((await db.collection(SHOWCASE_COLLECTIONS.accounts).doc(AUTHOR_UID).get()).data?.()).toMatchObject({
+      suspended: true,
+      publishedToday: 3,
+      termsAcceptedAt: '2027-01-01T00:00:00.000Z',
+    })
     expect((await call(`/${PAGE_ID}`)).status).toBe(404)
     expect((await call(`/${PAGE_ID}/card.png`)).status).toBe(404)
     expect((await call(`/${PAGE_ID_OTHER}`)).status).toBe(200)
@@ -399,6 +531,11 @@ describe('moderation controls and reports', () => {
     const restoreRes = await call(`/showcase/accounts/${AUTHOR_UID}/restore`, { method: 'POST', who: user(MODERATOR_UID) })
     expect(restoreRes.status).toBe(200)
     expect(await restoreRes.json()).toEqual({ uid: AUTHOR_UID, suspended: false, restoredPages: 1 })
+    expect((await db.collection(SHOWCASE_COLLECTIONS.accounts).doc(AUTHOR_UID).get()).data?.()).toMatchObject({
+      suspended: false,
+      publishedToday: 3,
+      termsAcceptedAt: '2027-01-01T00:00:00.000Z',
+    })
     expect((await call(`/${PAGE_ID}`)).status).toBe(200)
     expect((await call(`/${PAGE_ID_2}`)).status).toBe(404)
     expect((await call(`/${PAGE_ID_3}`)).status).toBe(404)
@@ -445,6 +582,30 @@ describe('moderation controls and reports', () => {
     expect(body.reports.map((r) => r.id)).toEqual(['r-new', 'r-old'])
     expect(JSON.stringify(body)).not.toContain('leaked@example.org')
     expect(JSON.stringify(body)).not.toContain('198.51.100.1')
+  })
+
+  it('caps open reports to the newest 100 and truncates oversized details', async () => {
+    const { db, call } = makeWorld()
+    const total = SHOWCASE_REPORTS_LIMIT + 20
+    for (let i = 0; i < total; i += 1) {
+      const id = `r-${String(i).padStart(3, '0')}`
+      await db.collection(SHOWCASE_COLLECTIONS.reports).doc(id).set({
+        targetId: PAGE_ID,
+        targetType: 'page',
+        reason: 'spam',
+        details: i === total - 1 ? 'x'.repeat(SHOWCASE_REPORT_DETAILS_MAX + 250) : 'short',
+        createdAt: new Date(NOW + i * 1000).toISOString(),
+        status: 'open',
+      })
+    }
+
+    const res = await call('/me/moderation/reports', { who: user(MODERATOR_UID) })
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { reports: { id: string; details?: string }[] }
+    expect(body.reports).toHaveLength(SHOWCASE_REPORTS_LIMIT)
+    expect(body.reports[0]?.id).toBe(`r-${String(total - 1).padStart(3, '0')}`)
+    expect(body.reports[0]?.details?.length).toBe(SHOWCASE_REPORT_DETAILS_MAX)
+    expect(body.reports.at(-1)?.id).toBe(`r-${String(20).padStart(3, '0')}`)
   })
 })
 

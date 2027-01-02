@@ -72,6 +72,9 @@ export type ShowcaseStore = {
   openReports(): Promise<ShowcaseReport[]>
 }
 
+export const SHOWCASE_REPORTS_LIMIT = 100
+export const SHOWCASE_REPORT_DETAILS_MAX = 1000
+
 export const SHOWCASE_COLLECTIONS = {
   pages: 'showcasePages',
   accounts: 'showcaseAccounts',
@@ -138,13 +141,17 @@ function asOpenReport(id: string, data: Record<string, unknown>): ShowcaseReport
   if (data.status !== 'open') return null
   if (typeof data.targetId !== 'string' || typeof data.reason !== 'string') return null
   const targetType = data.targetType === 'review' ? 'review' : 'page'
+  const details =
+    typeof data.details === 'string' && data.details !== ''
+      ? [...data.details].slice(0, SHOWCASE_REPORT_DETAILS_MAX).join('')
+      : undefined
   // Only copy safe report fields; never forward any reporter identity or address.
   return {
     id,
     targetId: data.targetId,
     targetType,
     reason: data.reason,
-    ...(typeof data.details === 'string' && data.details !== '' ? { details: data.details } : {}),
+    ...(details !== undefined ? { details } : {}),
     createdAt: isoTime(data.createdAt),
     status: 'open',
   }
@@ -242,9 +249,11 @@ export function createShowcaseStore(db: ShareDb): ShowcaseStore {
       const accountRef = accountDoc(uid)
       const ownedQuery = pages().select('state', 'hiddenBySuspension').where('ownerUid', '==', uid)
       return db.runTransaction(async (tx) => {
-        const [, ownedSnap] = await Promise.all([tx.get(accountRef), tx.get(ownedQuery)])
+        const [accountSnap, ownedSnap] = await Promise.all([tx.get(accountRef), tx.get(ownedQuery)])
         const toHide = ownedSnap.docs.filter((doc) => doc.data().state === 'visible')
-        await tx.set(accountRef, { suspended: true, suspendedAt: at })
+        // Preserve unrelated account fields (such as publish counts or terms acceptance).
+        if (accountSnap.exists) tx.update(accountRef, { suspended: true, suspendedAt: at })
+        else await tx.set(accountRef, { suspended: true, suspendedAt: at })
         for (const doc of toHide) {
           tx.update(pages().doc(doc.id), {
             state: 'hidden',
@@ -263,12 +272,13 @@ export function createShowcaseStore(db: ShareDb): ShowcaseStore {
       const accountRef = accountDoc(uid)
       const ownedQuery = pages().select('state', 'hiddenBySuspension').where('ownerUid', '==', uid)
       return db.runTransaction(async (tx) => {
-        const [, ownedSnap] = await Promise.all([tx.get(accountRef), tx.get(ownedQuery)])
+        const [accountSnap, ownedSnap] = await Promise.all([tx.get(accountRef), tx.get(ownedQuery)])
         const toRestore = ownedSnap.docs.filter((doc) => {
           const data = doc.data()
           return data.state === 'hidden' && data.hiddenBySuspension === true
         })
-        await tx.set(accountRef, { suspended: false, restoredAt: at })
+        if (accountSnap.exists) tx.update(accountRef, { suspended: false, restoredAt: at })
+        else await tx.set(accountRef, { suspended: false, restoredAt: at })
         for (const doc of toRestore) {
           tx.update(pages().doc(doc.id), {
             state: 'visible',
@@ -291,7 +301,9 @@ export function createShowcaseStore(db: ShareDb): ShowcaseStore {
         if (report) rows.push(report)
       }
       // Sort in Sruja code so no composite Firestore index is required and ISO/Timestamp values compare consistently.
-      return rows.sort((a, b) => (a.createdAt > b.createdAt ? -1 : a.createdAt < b.createdAt ? 1 : 0))
+      return rows
+        .sort((a, b) => (a.createdAt > b.createdAt ? -1 : a.createdAt < b.createdAt ? 1 : 0))
+        .slice(0, SHOWCASE_REPORTS_LIMIT)
     },
   }
 }

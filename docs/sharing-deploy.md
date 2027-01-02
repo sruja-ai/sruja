@@ -437,7 +437,8 @@ Public pages (`GET /<id>`, `GET /<id>/card.png`) and emergency moderation contro
 1. Keep `server/firestore.rules` deny-all (`allow read, write: if false;`). The service alone reads and writes `showcasePages`, `showcaseAccounts`, `showcaseReports`, and `showcaseModerationLog`.
 2. Configure the runtime environment variables:
    - `SHOWCASE=true` (omit or set `false` to disable all public and moderation routes immediately; off answers 404).
-   - `SHOWCASE_MODERATORS=<uid1>,<uid2>` (comma-separated Firebase UIDs authorized to hide/show pages, suspend/restore accounts, and read `GET /me/moderation/reports`).
+   - `SHOWCASE_MODERATORS=<uid1>,<uid2>` (comma-separated Firebase UIDs authorized to hide/show pages, suspend/restore accounts, and read `GET /me/moderation/reports`). When setting multiple UIDs via `gcloud`, use the `^;^` separator so commas stay intact:
+     `gcloud run services update sruja-share --region="$REGION" --project="$PROJECT_ID" --update-env-vars="^;^SHOWCASE_MODERATORS=<uid1>,<uid2>"`
    - `SHOWCASE_MAX_CONCURRENT_READS=32` (optional; per-instance cap on concurrent public reads. Over the bound returns `503` with `Retry-After: 5` while sealed uploads and team publishes continue normally).
 3. Create a log-based metric and alert policy on Cloud Run for the `showcase read bound reached` warning message, scoped to `resource.labels.service_name="sruja-share"`, with notification channels attached before enabling traffic.
 4. Note the retention difference between `hide` and `withdraw`: `hide` sets `state: 'hidden'` and retains `payload/current` and `card/current` so `POST /showcase/pages/<id>/show` can restore the page, whereas `withdraw` (#1495) permanently removes both sub-documents.
