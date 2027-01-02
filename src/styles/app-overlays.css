@@ -573,6 +573,12 @@
     display: none;
   }
 
+  /* Wider system fonts can squeeze the draft field below a touch target.
+     Keep All systems in Library and Overview while naming in landscape. */
+  .topbar:has(.topbar__named[data-naming]) .all-systems-link {
+    display: none;
+  }
+
   .topbar:has(.topbar__named[data-naming]) .topbar__switch-side {
     padding-inline: var(--space-4);
   }
