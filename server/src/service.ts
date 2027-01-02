@@ -1,6 +1,7 @@
 import type { chatReviews } from './chatReviews.ts'
 import { EDIT_HEADER, PROOF_HEADER, SHARE_ID, VERSION_HEADER } from '../../src/io/shareProtocol.ts'
 import type { LiveStatus } from '../../src/io/liveSession.ts'
+import type { CardDrawer } from './card/drawer.ts'
 import type { SlackProvider } from './slackProvider.ts'
 import type { TeamsServiceProvider } from './teamsReviewAuth.ts'
 import type { ShareRecord, ShareStore } from './records.ts'
@@ -94,6 +95,8 @@ export type Env = {
    * where both halves of the app's credentials are set; without it nothing is connected or sent.
    */
   SLACK?: SlackProvider
+  /** The instance's drawer, for a picture drawn in the isolated worker. A test or the browser walk puts its own here; otherwise the first preview makes one. */
+  CARD?: CardDrawer
   /** Where this service can be reached, for the page Slack sends the person back to after a connect. Without it no connect starts. */
   SLACK_CALLBACK_ORIGIN?: string
   /** Whether private Microsoft Teams review notifications are enabled. Off by default; every `/s/<name>/teams` route returns 404. */

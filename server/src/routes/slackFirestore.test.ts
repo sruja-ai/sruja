@@ -1,6 +1,7 @@
 import { Firestore } from '@google-cloud/firestore'
 import { expect, it } from 'vitest'
 import { VERSION_HEADER } from '../../../src/io/shareProtocol.ts'
+import { cardDrawer } from '../card/drawer.ts'
 import { firestoreShareDb } from '../firestoreShareDb.ts'
 import { answer, type Env } from '../service.ts'
 import { shareRecords } from '../shareRecords.ts'
@@ -34,7 +35,7 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('connects a link, and claims, send
   const grant = db.collection('slackWorkspaces').doc(appId + '-TACME')
   const workspaces = slackWorkspaces(store, { appId, previews: true, pairs: 'example.org=TACME', key: btoa('x'.repeat(32)) }, () => made)
   const env: Env = {
-    RECORDS: shareRecords(store, () => made, workspaces), REVIEW_WRITES: true, SLACK_NOTIFY: true, SLACK: provider,
+    RECORDS: shareRecords(store, () => made, workspaces), REVIEW_WRITES: true, SLACK_NOTIFY: true, SLACK: provider, CARD: cardDrawer(),
     SLACK_CALLBACK_ORIGIN: 'https://share.example', APP_ORIGIN: 'https://app.example', clientAddress: () => '192.0.2.1',
     SHARES: { head: async () => null, get: async () => null, put: async () => {}, delete: async () => {} },
   }

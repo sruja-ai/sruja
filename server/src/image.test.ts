@@ -142,12 +142,13 @@ it('copies the font beside the service, and keeps tests and development tools ou
   for (const line of ['src/**/*.test.ts', 'server/src/card/measure.ts', 'server/src/card/fixtures.ts']) expect(ignored, line).toContain(line)
 })
 
-// The rasteriser is loaded only where a card is drawn, in the worker, and nowhere the service starts from.
-// The opt-in Slack preview is the service's one route to it: lazy, so a start never loads it.
-it('loads the rasteriser only in the worker at startup, and nowhere the service starts from', () => {
+// The rasteriser is loaded only in the worker, where a card or an opt-in Slack preview is drawn, and nowhere the
+// service reaches, lazily or not.
+it('loads the rasteriser only in the worker, nowhere the service reaches', () => {
   const service = loadedFrom('server/src/main.ts', { staticOnly: true })
   expect(service.packages).not.toContain('@resvg/resvg-js')
-  // Publish lazily imports card/drawer.ts and card/stock.ts inside getDrawer(); no non-card server source file may statically import them.
+  // No server source file outside card/ may statically import the drawer, the stock loader or the worker: SHOWCASE
+  // publishing and the Slack preview reach the instance's one drawer through card/lazy.ts, which loads it on first use.
   const scanServer = (dir: string): string[] =>
     readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
       const full = resolve(dir, entry.name)
@@ -158,33 +159,33 @@ it('loads the rasteriser only in the worker at startup, and nowhere the service 
     const source = readFileSync(file, 'utf8')
     const rel = relative(ROOT, file)
     expect(source, rel).not.toMatch(/^import\s+(?!type\b).*card\/(drawer|stock|worker)\.ts/m)
-    // slackPreview.ts is lazily loaded and verified below via withoutPreview.
-    if (rel !== 'server/src/slackPreview.ts') {
-      expect(source, rel).not.toMatch(/^import\s+(?!type\b).*@resvg\/resvg-js/m)
-    }
+    // The rasteriser is the worker's alone.
+    expect(source, rel).not.toMatch(/^import\s+(?!type\b).*@resvg\/resvg-js/m)
   }
   expect(service.files.some((file) => file.endsWith('card/worker.ts'))).toBe(false)
   expect(service.files.some((file) => file.endsWith('card/drawer.ts'))).toBe(false)
   expect(service.files.some((file) => file.endsWith('card/stock.ts'))).toBe(false)
   expect(service.files).not.toContain('server/src/slackPreview.ts')
-  // Take that one module out, and nothing the service reaches loads the rasteriser.
-  const withoutPreview = loadedFrom('server/src/main.ts', { stopAt: at('server/src/slackPreview.ts') })
-  expect(withoutPreview.packages).not.toContain('@resvg/resvg-js')
-  expect(withoutPreview.files).toContain('server/src/routes/slack.ts')
-  expect(loadedFrom('server/src/slackPreview.ts', { stopAt: at(BUNDLE) }).packages).toEqual(['@resvg/resvg-js'])
+  // Lazily or not, nothing the service reaches carries the rasteriser or the worker.
+  const whole = loadedFrom('server/src/main.ts')
+  expect(whole.packages).not.toContain('@resvg/resvg-js')
+  expect(whole.files.some((file) => file.endsWith('card/worker.ts'))).toBe(false)
+  expect(loadedFrom('server/src/slackPreview.ts', { stopAt: at(BUNDLE) }).packages).not.toContain('@resvg/resvg-js')
   const drawer = loadedFrom('server/src/card/drawer.ts')
   expect(drawer.packages).not.toContain('@resvg/resvg-js')
   // The drawer runs the worker as a child; it never imports it.
   expect(drawer.files.some((file) => file.endsWith('card/worker.ts'))).toBe(false)
   expect(drawer.files.some((file) => file.endsWith('resvg'))).toBe(false)
-  expect(loadedFrom('server/src/card/worker.ts').packages).toEqual(['@resvg/resvg-js'])
+  // The worker draws a preview through the exporter at the path the image fills with the bundle.
+  expect(loadedFrom('server/src/card/worker.ts').files).toContain(BUNDLE)
+  expect(loadedFrom('server/src/card/worker.ts', { stopAt: at(BUNDLE) }).packages).toEqual(['@resvg/resvg-js'])
 })
 
 // The image smoke test is the only check of the built image, so it must render a Slack preview there, not only a card.
 it('renders a Slack preview in the image smoke test, beside the card', () => {
   const smoke = read('scripts/smoke-share-image.sh')
-  // Each probe has to render, not merely import.
-  expect(smoke).toMatch(/previewPng\(/)
+  // Each probe has to draw, not merely import: a card through the drawer, and a preview through the same drawer.
+  expect(smoke).toMatch(/cardDrawer\(\)\.preview\(/)
   expect(smoke).toMatch(/cardDrawer\(\)\.draw\(/)
 })
 
@@ -235,4 +236,11 @@ it('includes bundled skills after excluding documentation from share deploys', (
   expect(triggers('server/src/skills/sruja-drawing/SKILL.md')).toBe(true)
   expect(triggers('server/README.md')).toBe(false)
   expect(triggers('server/src/assistant.test.ts')).toBe(false)
+})
+
+// A card's child must not pay for a preview: the exporter loads only when a preview is asked. The heaviest card
+// draws at 132 MiB without it and 174 MiB with it, over the worker's 160 MiB cap on Linux.
+it('loads the exporter in the worker only for a preview, never for a card', () => {
+  expect(loadedFrom('server/src/card/worker.ts', { staticOnly: true }).files).not.toContain(BUNDLE)
+  expect(loadedFrom('server/src/card/worker.ts').files).toContain(BUNDLE)
 })

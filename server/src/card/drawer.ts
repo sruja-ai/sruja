@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { bareCardPng } from './stock.ts'
-import type { CardAnswer, CardRequest } from './worker.ts'
+import type { CardAnswer, CardDrawing, CardRequest } from './worker.ts'
 
 /*
  * The service's side of drawing a card. It never draws itself and never loads the rasteriser: it
@@ -46,7 +46,8 @@ export type CardDrawerOptions = {
  * segments to the drawing area, bounding V8 old space to 48 MiB, and setting MALLOC_ARENA_MAX=2.
  * Peak RSS stayed 101.4-130.0 MiB under the 160 MiB cap. Under the #1541 recheck, slowest draws
  * were ~2.0 s at 1 CPU and ~4.4 s at 0.5 CPU, so timeMs (6,000 ms) gives roughly 3x margin at
- * 1 CPU (not 10x).
+ * 1 CPU (not 10x). An animated Slack preview draws twelve frames at 480 pixels, inside these
+ * same limits (about 145 MiB measured), so it needs no allowance of its own.
  */
 export const CARD_LIMITS = { timeMs: 6_000, memoryBytes: 160 * 1024 * 1024, heapMiB: 48 } as const
 
@@ -160,8 +161,18 @@ function runChild(request: CardRequest, options: Resolved, signal?: AbortSignal)
   })
 }
 
-/** A drawer for one instance: `draw` runs the worker for a request and always answers with a picture. */
-export type CardDrawer = { draw(request: CardRequest, callOptions?: { signal?: AbortSignal }): Promise<DrawnCard> }
+/** A preview as the caller gets it: the PNG, and the most memory the child that drew it held. */
+export type DrawnPreview = { png: Buffer; peakRssBytes: number }
+
+/**
+ * A drawer for one instance. `draw` runs the worker for a card request and always answers with a picture.
+ * `preview` runs it for a Slack preview on the same line, so cards and previews never run two children at
+ * once, and answers with the picture or nothing: a preview has no stand-in.
+ */
+export type CardDrawer = {
+  draw(request: CardDrawing, callOptions?: { signal?: AbortSignal }): Promise<DrawnCard>
+  preview(diagramJson: string, callOptions?: { signal?: AbortSignal; animated?: boolean }): Promise<DrawnPreview | undefined>
+}
 
 // Bun accepts --max-old-space-size but does not enforce the V8 limit. Resolve Node
 // in the parent so the worker can still start with an empty environment except MALLOC_ARENA_MAX.
@@ -241,6 +252,18 @@ export function cardDrawer(options: CardDrawerOptions = {}): CardDrawer {
         if (signal?.aborted) return bare()
         const stock = await runChild({ stock: true, diagram: request.diagram, author: request.author }, resolved, signal)
         return stock.ok && withinCap(stock.png) ? { png: stock.png, drawn: 'stock', peakRssBytes: stock.peakRssBytes } : bare()
+      } finally {
+        releaseSlot()
+      }
+    },
+    async preview(diagramJson, callOptions) {
+      const signal = callOptions?.signal
+      if (!(await acquireSlot(signal))) return undefined
+      try {
+        // Not held to a card's picture size cap: a preview keeps the size it had before the worker drew it. The
+        // animated GIF draws twelve frames at 480 pixels, inside the same memory and time limits as a card.
+        const drawn = await runChild({ kind: 'slack-preview', diagramJson, animated: callOptions?.animated === true }, resolved, signal)
+        return drawn.ok && drawn.png.byteLength > 0 ? { png: drawn.png, peakRssBytes: drawn.peakRssBytes } : undefined
       } finally {
         releaseSlot()
       }

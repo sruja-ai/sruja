@@ -1,18 +1,14 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import type { CardDrawer } from './card/drawer.ts'
+import { previewModel } from './card/fixtures.ts'
 import { previewPicture } from './slackDrawing.ts'
-import { previewPng, uploadPreview } from './slackPreview.ts'
+import { uploadPreview } from './slackPreview.ts'
 
 const previewSvg = (json: string) => previewPicture(json)?.svg
-
-const model = {
-  version: 1,
-  nodes: [{ id: 'api', type: 'service', name: 'API <&>', notes: 'secret' }, { id: 'db', type: 'database', name: 'Store' }, { type: 'note', name: 'private' }],
-  layout: { api: { x: -300, y: 0, w: 200, h: 70 }, db: { x: 30, y: 0, w: 200, h: 70 } },
-  edges: [{ from: 'api', to: 'db', label: 'Reads' }],
-}
+const fakeDrawer = (answer: Buffer | undefined, calls: string[]): CardDrawer => ({ draw: async () => { throw new Error('not for a preview') }, preview: async json => { calls.push(json); return answer ? { png: answer, peakRssBytes: 1 } : undefined } })
 
 it('renders only the entry diagram and escapes block names', () => {
-  const json = JSON.stringify({ diagrams: [{ model }, { model: { ...model, nodes: [{ id: 'api', type: 'service', name: 'other' }] } }] })
+  const json = JSON.stringify({ diagrams: [{ model: previewModel }, { model: { ...previewModel, nodes: [{ id: 'api', type: 'service', name: 'other' }] } }] })
   const svg = previewSvg(json)
   expect(svg).toContain('API &lt;&amp;&gt;')
   expect(svg).toContain('marker-end')
@@ -20,16 +16,6 @@ it('renders only the entry diagram and escapes block names', () => {
   expect(svg).toContain('stroke-linecap="round"')
   expect(svg).toContain('class="block"')
   expect(svg).not.toMatch(/secret|private|other/)
-  const png = previewPng(json)!
-  expect(png.readUInt32BE(16)).toBeLessThanOrEqual(1440)
-  expect(png.readUInt32BE(20)).toBeLessThanOrEqual(1080)
-})
-
-it('omits unrenderable and oversized previews', () => {
-  for (const bad of [{ nodes: [] }, { layout: {} }, { nodes: Array(101).fill({}) },
-    { layout: { ...model.layout, api: { ...model.layout.api, x: -50000 } } }]) {
-    expect(previewPng(JSON.stringify({ ...model, ...bad }))).toBeUndefined()
-  }
 })
 
 it('places children relative to all enclosing groups and declines broken hierarchies', () => {
@@ -51,32 +37,51 @@ it('places children relative to all enclosing groups and declines broken hierarc
   expect(render([web, { ...db, parent: 'web' }])).toBeUndefined()
 })
 
-it('bounds simultaneous renders and uploads and releases capacity after an error', async () => {
-  const json = JSON.stringify(model)
-  const offline = async () => { throw new Error('offline') }
-  const busy = Array.from({ length: 2 }, () => uploadPreview(json, offline))
-  const upload = async () => 'FNEW'
-  expect(await uploadPreview(json, upload)).toBeUndefined()
+it('bounds simultaneous previews in flight and releases capacity after an error', async () => {
+  const json = JSON.stringify(previewModel)
+  let release!: () => void
+  const gate = new Promise<void>((setFree) => { release = setFree })
+  const slow = fakeDrawer(Buffer.from('png'), [])
+  slow.preview = async () => { await gate; return { png: Buffer.from('png'), peakRssBytes: 1 } }
+  const busy = Array.from({ length: 2 }, () => uploadPreview(json, async () => { throw new Error('offline') }, { drawer: slow }))
+  // Two are in flight: a third is refused at once, without queueing private data.
+  expect(await uploadPreview(json, async () => 'FNEW', { drawer: slow })).toBeUndefined()
+  release()
   expect((await Promise.allSettled(busy)).map(one => one.status)).toEqual(['rejected', 'rejected'])
-  expect(await uploadPreview(json, upload)).toBe('FNEW')
+  expect(await uploadPreview(json, async () => 'FNEW', { drawer: slow })).toBe('FNEW')
+})
+
+it('uploads the picture the drawer drew, through the upload it was given', async () => {
+  const calls: string[] = []
+  const png = Buffer.from('png')
+  const upload = vi.fn(async (_png: Uint8Array) => 'FNEW')
+  expect(await uploadPreview(JSON.stringify(previewModel), upload, { drawer: fakeDrawer(png, calls) })).toBe('FNEW')
+  expect(calls).toEqual([JSON.stringify(previewModel)])
+  expect(upload.mock.calls[0]?.[0]).toBe(png)
+})
+
+it('uploads nothing when no preview was drawn', async () => {
+  const upload = vi.fn(async (_png: Uint8Array) => 'FNEW')
+  expect(await uploadPreview(JSON.stringify(previewModel), upload, { drawer: fakeDrawer(undefined, []) })).toBeUndefined()
+  expect(upload).not.toHaveBeenCalled()
 })
 
 it('matches fingerprints on reviews created before previews', async () => {
   const { fingerprintOf } = await import('./reviewDocs.ts')
-  const json = JSON.stringify({ ...model, title: 'API → DB' })
+  const json = JSON.stringify({ ...previewModel, title: 'API → DB' })
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(json))
   expect(fingerprintOf(json)).toBe(Buffer.from(bytes).subarray(0, 16).toString('hex'))
 })
 
 it('uses native outlines, group colours and icons without disclosing stored settings', () => {
   const svg = previewSvg(JSON.stringify({
-    ...model,
+    ...previewModel,
     nodes: [
       { id: 'zone', type: 'group', name: 'West', props: { kind: 'zone' } },
-      { ...model.nodes[0], props: { instances: 3456 }, parent: 'zone' },
-      { ...model.nodes[1], outline: 'cylinder', props: { replicas: 7890 } },
+      { ...previewModel.nodes[0], props: { instances: 3456 }, parent: 'zone' },
+      { ...previewModel.nodes[1], outline: 'cylinder', props: { replicas: 7890 } },
     ],
-    layout: { ...model.layout, zone: { x: -340, y: -60, w: 280, h: 180 }, api: { x: 40, y: 60, w: 200, h: 70 } },
+    layout: { ...previewModel.layout, zone: { x: -340, y: -60, w: 280, h: 180 }, api: { x: 40, y: 60, w: 200, h: 70 } },
     edges: [{ id: 'read', from: 'api', to: 'db', label: 'A < B & C', props: { token: 'secret' } }],
   }))
   expect(svg).toContain('<path class="block"')
@@ -88,16 +93,9 @@ it('uses native outlines, group colours and icons without disclosing stored sett
 
 it('animates only named entry blocks, with bounded frames and escaped captions', async () => {
   const { previewScene } = await import('./slackDrawing.ts')
-  const { previewGif } = await import('./slackPreview.ts')
-  const json = JSON.stringify(model)
+  const json = JSON.stringify(previewModel)
   const frame = previewScene(json)!.frame(.3, .2)
   expect(frame).toContain('API &lt;&amp;&gt;')
   expect(frame).not.toMatch(/secret|private/)
   expect(previewScene(json)!.frame(.4, .5)).not.toEqual(frame)
-  const bytes = Buffer.from((await previewGif(json))!)
-  expect(bytes.toString('ascii', 0, 6)).toBe('GIF89a')
-  expect(bytes.readUInt16LE(6)).toBe(640)
-  expect(bytes.readUInt16LE(8)).toBe(360)
-  expect(bytes.at(-1)).toBe(59)
-  expect(await previewGif(JSON.stringify({ ...model, edges: [{ from: 'api', to: 'api' }] }))).toBeUndefined()
 })

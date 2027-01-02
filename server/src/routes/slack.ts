@@ -288,7 +288,7 @@ export async function teamSlack(request: Request, env: Env, name: string, record
   if (claimed.previewJson && upload) {
     try {
       const { uploadPreview } = await import('../slackPreview.ts')
-      file = await uploadPreview(claimed.previewJson, image => upload(claimed.token, image, current), asked.animated)
+      file = await uploadPreview(claimed.previewJson, image => upload(claimed.token, image, current), { animated: asked.animated, drawer: env.CARD })
     } catch (error) {
       // A renderer or file outage cannot have sent a DM. Keep the link available, and leave a trace of what was lost.
       console.error('slack preview fault', faultText(error))
