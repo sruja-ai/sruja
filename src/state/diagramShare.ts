@@ -256,7 +256,9 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
         const name = had?.id ?? newShareId()
         const word = had?.word ?? newShareWord()
         const sealed = await encryptShare(plain, had?.key)
-        const sent = await sendShare({ id: name, bytes: sealed.bytes, word }, proof)
+        // The sign-in is read here, at the send, so the put carries whoever is signed in now.
+        const token = await firebaseAuth().idToken()
+        const sent = await sendShare({ id: name, bytes: sealed.bytes, word }, proof, token)
         if (!sent.ok) return sent
 
         const record: ShareRecord = { id: name, key: sealed.key, word, expiresAt: sent.value.expiresAt, of: shareDigest(text) }

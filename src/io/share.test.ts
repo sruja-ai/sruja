@@ -193,7 +193,7 @@ describe('sending a share', () => {
     const asked = line(() => json(201, { id: ID, expiresAt: '2027-12-12T09:30:00.000Z' }))
     const { bytes } = await sealed('{"diagrams":[]}')
 
-    expect(await sendShare({ id: ID, bytes, word: WORD }, null)).toEqual({ ok: true, value: { expiresAt: '2027-12-12T09:30:00.000Z' } })
+    expect(await sendShare({ id: ID, bytes, word: WORD }, null, null)).toEqual({ ok: true, value: { expiresAt: '2027-12-12T09:30:00.000Z' } })
     const request = asked[0]!
     expect(request?.method).toBe('PUT')
     expect(request?.url).toBe(`${SERVICE}/s/${ID}`)
@@ -209,30 +209,39 @@ describe('sending a share', () => {
     const asked = line(() => json(201, { id: ID, expiresAt: '2027-12-12T09:30:00.000Z' }))
     const { bytes } = await sealed()
 
-    await sendShare({ id: ID, bytes, word: WORD }, 'a-proof')
+    await sendShare({ id: ID, bytes, word: WORD }, 'a-proof', null)
 
     expect(asked[0]?.headers.get('X-Sruja-Proof')).toBe('a-proof')
+  })
+
+  it('carries the bearer of a signed-in person where one was given', async () => {
+    const asked = line(() => json(201, { id: ID, expiresAt: '2027-12-12T09:30:00.000Z' }))
+    const { bytes } = await sealed()
+
+    await sendShare({ id: ID, bytes, word: WORD }, null, 'a-token')
+
+    expect(asked[0]?.headers.get('Authorization')).toBe('Bearer a-token')
   })
 
   it("gives the service's reason when it keeps nothing", async () => {
     line(() => json(403, { error: 'proof' }))
     const { bytes } = await sealed()
 
-    expect(await sendShare({ id: ID, bytes, word: WORD }, null)).toEqual({ ok: false, reason: 'proof' })
+    expect(await sendShare({ id: ID, bytes, word: WORD }, null, null)).toEqual({ ok: false, reason: 'proof' })
   })
 
   it("gives the service's reason when what was sent was not shaped as a seal", async () => {
     line(() => json(400, { error: 'shape' }))
     const { bytes } = await sealed()
 
-    expect(await sendShare({ id: ID, bytes, word: WORD }, null)).toEqual({ ok: false, reason: 'shape' })
+    expect(await sendShare({ id: ID, bytes, word: WORD }, null, null)).toEqual({ ok: false, reason: 'shape' })
   })
 
   it('says the answer was no good when the service keeps it and says nothing useful', async () => {
     line(() => json(201, { id: ID }))
     const { bytes } = await sealed()
 
-    expect(await sendShare({ id: ID, bytes, word: WORD }, null)).toEqual({ ok: false, reason: 'bad-answer' })
+    expect(await sendShare({ id: ID, bytes, word: WORD }, null, null)).toEqual({ ok: false, reason: 'bad-answer' })
   })
 
   it('says nothing answered when the line goes before the answer', async () => {
@@ -241,7 +250,7 @@ describe('sending a share', () => {
     })
     const { bytes } = await sealed()
 
-    expect(await sendShare({ id: ID, bytes, word: WORD }, null)).toEqual({ ok: false, reason: 'no-answer' })
+    expect(await sendShare({ id: ID, bytes, word: WORD }, null, null)).toEqual({ ok: false, reason: 'no-answer' })
   })
 })
 
