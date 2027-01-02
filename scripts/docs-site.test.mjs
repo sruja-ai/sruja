@@ -117,8 +117,8 @@ it('builds standalone with local images and passes all link, CSP and sitemap che
     expect(paths).toContain('docs/design/proposals/')
     expect(paths).toContain('docs/agents/remote-mcp/')
     expect(paths).toContain('docs/automation/retry-walkthrough/')
-    expect(paths).toContain('docs/reference/cli/')
     expect(paths).toContain('docs/reference/review/')
+    expect(paths).toContain('docs/reference/cli/')
     expect(paths).not.toContain('docs/getting-started/first-review/')
     for (const group of DOCS_GROUPS) {
       expect(DOCS_PAGES.some((page) => page.group === group)).toBe(true)
