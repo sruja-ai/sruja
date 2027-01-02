@@ -179,3 +179,55 @@ it('returns the brand-only picture without crashing when spawn hits EMFILE', () 
   const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', timeout: 10_000 })
   expect(out.trim()).toBe('bare')
 })
+
+it('returns bare when queueWaitMs expires without leaking the slot', async () => {
+  const log = resolve(dir, 'queue-timeout.log')
+  const drawer = cardDrawer({ worker: fakeWorker(noting(log)), queueWaitMs: 30, maxWaiting: 2 })
+  const first = drawer.draw(request())
+  const timedOut = await drawer.draw(request())
+  expect(timedOut.drawn).toBe('bare')
+  expect((await first).drawn).toBe('diagram')
+  // Slot must be released cleanly so a subsequent draw succeeds.
+  expect((await drawer.draw(request())).drawn).toBe('diagram')
+})
+
+it('honours caller AbortSignal while queued and while running without leaking slots', async () => {
+  const log = resolve(dir, 'abort-queued.log')
+  const drawer = cardDrawer({ worker: fakeWorker(noting(log)), queueWaitMs: 5_000, maxWaiting: 2 })
+  const first = drawer.draw(request())
+  const queuedAbort = new AbortController()
+  const queued = drawer.draw(request(), { signal: queuedAbort.signal })
+  queuedAbort.abort()
+  expect((await queued).drawn).toBe('bare')
+  expect((await first).drawn).toBe('diagram')
+
+  const runDrawer = cardDrawer({ worker: fakeWorker(HANGING), timeMs: 5_000 })
+  const runAbort = new AbortController()
+  const running = runDrawer.draw(request(), { signal: runAbort.signal })
+  setTimeout(() => runAbort.abort(), 50)
+  expect((await running).drawn).toBe('bare')
+  expect((await cardDrawer({ worker: fakeWorker(noting(resolve(dir, 'after-abort.log'))) }).draw(request())).drawn).toBe('diagram')
+})
+
+it('falls back from oversized PNG renders to stock and then bare', async () => {
+  const oversized = Buffer.alloc(bareCardPng().byteLength + 2048, 0x42).toString('base64')
+  const bigDiagramWorker = resolve(dir, `big-diagram-${Math.random().toString(36).slice(2)}.mjs`)
+  writeFileSync(bigDiagramWorker, `
+    const big = ${JSON.stringify(oversized)}
+    const small = ${JSON.stringify(blankPngBase64)}
+    let request = ''
+    process.stdin.on('data', (chunk) => { request += chunk })
+    process.stdin.on('end', () => {
+      const png = JSON.parse(request).stock ? small : big
+      process.stdout.write(JSON.stringify({ ok: true, png, peakRssBytes: 1 }) + '\\n')
+    })
+  `)
+  // stock PNG fits within maxPngBytes while diagram PNG exceeds it.
+  const stockFallback = await cardDrawer({ worker: bigDiagramWorker, maxPngBytes: bareCardPng().byteLength + 10 }).draw(request())
+  expect(stockFallback.drawn).toBe('stock')
+  expect(stockFallback.png.byteLength).toBeLessThanOrEqual(bareCardPng().byteLength + 10)
+
+  // Both exceed tiny cap -> bare card fallback.
+  const bareFallback = await cardDrawer({ worker: bigDiagramWorker, maxPngBytes: 16 }).draw(request())
+  expect(bareFallback.drawn).toBe('bare')
+})

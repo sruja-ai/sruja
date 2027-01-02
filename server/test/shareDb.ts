@@ -311,7 +311,15 @@ export function aFakeDb(txGot?: string[]): FakeDb {
             limit: (count: number) => ({
               async get() {
                 const rows = under(name).filter(({ data }) => matches(data, field, op, value))
-                rows.sort((one, other) => (Number(one.data[by]) - Number(other.data[by])) * (direction === 'asc' ? 1 : -1))
+                rows.sort((one, other) => {
+                  const a = one.data[by]
+                  const b = other.data[by]
+                  let order = 0
+                  if (a instanceof Date && b instanceof Date) order = a.getTime() - b.getTime()
+                  else if (typeof a === 'string' && typeof b === 'string') order = a < b ? -1 : a > b ? 1 : 0
+                  else order = Number(a) - Number(b)
+                  return order * (direction === 'asc' ? 1 : -1)
+                })
                 return { docs: rows.slice(0, count).map(({ id, data }) => ({ id, data: () => data })) }
               },
             }),

@@ -27,7 +27,7 @@ const COLLECTION = 'uploadCounts'
  * them, so when the count cannot be read they are refused rather than let through uncounted. MCP and assistant
  * calls also require a working limiter.
  */
-const ACCOUNT_ONLY_KEYS = ['feedback:', 'feedback-read:', 'review:', 'review-read:', 'reviews:', 'notices:', 'notices-read:', 'access:', 'plans:']
+const ACCOUNT_ONLY_KEYS = ['feedback:', 'feedback-read:', 'review:', 'review-read:', 'reviews:', 'notices:', 'notices-read:', 'access:', 'plans:', 'showcase-report:']
 
 export type Limiter = { limit(options: { key: string; max?: number }): Promise<{ success: boolean }> }
 

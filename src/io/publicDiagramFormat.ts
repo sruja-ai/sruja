@@ -59,11 +59,12 @@ export type PublicDiagram = {
   edges: PublicEdge[]
 }
 
-const UNSAFE_TEXT = /[\p{Cc}\u{2028}\u{2029}\u{202A}-\u{202E}\u{2066}-\u{2069}\u{200B}\u{200E}\u{200F}\u{2060}\u{061C}\u{FEFF}\u{115F}\u{1160}\u{3164}\u{FFA0}\u{E0000}-\u{E007F}]/u
+/** Characters that hide or redirect words and are disallowed in public text. */
+export const UNSAFE_PUBLIC_TEXT = /[\p{Cc}\u{2028}\u{2029}\u{202A}-\u{202E}\u{2066}-\u{2069}\u{200B}\u{200E}\u{200F}\u{2060}\u{061C}\u{FEFF}\u{115F}\u{1160}\u{3164}\u{FFA0}\u{E0000}-\u{E007F}]/u
 
 /** Returns whether `value` is text a public copy may carry: not blank, at most `max` code points, a whole string, and with nothing in it that hides or redirects words. The joiners U+200C and U+200D stay, because real scripts and emoji need them. */
 export function publicText(value: unknown, max: number): value is string {
-  return typeof value === 'string' && value.trim() !== '' && [...value].length <= max && !/\p{Cs}/u.test(value) && !UNSAFE_TEXT.test(value)
+  return typeof value === 'string' && value.trim() !== '' && [...value].length <= max && !/\p{Cs}/u.test(value) && !UNSAFE_PUBLIC_TEXT.test(value)
 }
 
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/

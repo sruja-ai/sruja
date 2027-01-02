@@ -1,8 +1,10 @@
 import type { PublicDiagram } from '../../src/io/publicDiagramFormat.ts'
+import { PUBLIC_LIMITS, publicBytes } from '../../src/io/publicDiagramFormat.ts'
 import { readPublicDiagram } from '../../src/io/publicDiagramRead.ts'
 import { cardPacks } from './card/packs.ts'
 import { publicDiagramSvg, stockCardSvg } from './card/svg.ts'
-import type { ShowcasePageRecord } from './showcaseStore.ts'
+import { SHOWCASE_STORED_SVG_MAX_BYTES, type ShowcasePageRecord } from './showcaseStore.ts'
+import { cleanAuthorName, cleanShowcaseText } from './showcaseText.ts'
 
 /*
  * Renders the HTML document for a public diagram page. Contains no script of
@@ -168,31 +170,45 @@ function validatedDiagram(payloadText: string | null): PublicDiagram | null {
   }
 }
 
-export function renderShowcasePage(page: ShowcasePageRecord, payloadText: string | null): string {
+export function renderShowcasePage(
+  page: ShowcasePageRecord,
+  payloadText: string | null,
+  preRenderedSvg?: string | null,
+): string {
+  const safeRawTitle = cleanShowcaseText(page.title, PUBLIC_LIMITS.title) || 'Untitled diagram'
+  const safeRawAuthor = cleanAuthorName(page.authorName)
   const pageUrl = `${PUBLIC_SITE_ORIGIN}/${page.id}`
   const cardUrl = `${PUBLIC_SITE_ORIGIN}/${page.id}/card.png`
   const copyUrl = `${PUBLIC_APP_ORIGIN}/?p=${page.id}`
   const reportUrl = `${PUBLIC_APP_ORIGIN}/report.html?id=${page.id}`
   const termsUrl = `${PUBLIC_SITE_ORIGIN}/terms#public-pages`
-  const shareXUrl = `https://x.com/intent/post?url=${encodeURIComponent(pageUrl)}&text=${encodeURIComponent(page.title)}`
+  const shareXUrl = `https://x.com/intent/post?url=${encodeURIComponent(pageUrl)}&text=${encodeURIComponent(safeRawTitle)}`
   const shareLinkedInUrl = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(pageUrl)}`
 
-  const title = escapeHtml(page.title)
-  const author = escapeHtml(page.authorName)
+  const title = escapeHtml(safeRawTitle)
+  const author = escapeHtml(safeRawAuthor)
   const licence = escapeHtml(page.licence)
-  const description = page.authorName
-    ? `${page.title} — architecture diagram shared by ${page.authorName} on Sruja.`
-    : `${page.title} — architecture diagram shared on Sruja.`
+  const description = safeRawAuthor
+    ? `${safeRawTitle} — architecture diagram shared by ${safeRawAuthor} on Sruja.`
+    : `${safeRawTitle} — architecture diagram shared on Sruja.`
   const escapedDescription = escapeHtml(description)
-  const escapedAlt = escapeHtml(`${page.title} architecture diagram`)
+  const escapedAlt = escapeHtml(`${safeRawTitle} architecture diagram`)
 
-  // Defense in depth: re-validate the stored copy before rendering inline SVG.
+  // Reuse service-rendered SVG stored at publish time when available and matching
+  // the payload digest; otherwise re-validate the stored copy before rendering.
   // Pages that were given the stock card always show the stock drawing.
-  const diagram = page.stockCard === true ? null : validatedDiagram(payloadText)
-  const svg =
-    diagram !== null
-      ? publicDiagramSvg(diagram, { author: page.authorName, frame: false, clipPrefix: `p-${page.id}` })
-      : stockCardSvg(page.title, page.authorName)
+  let svg: string
+  if (page.stockCard === true) {
+    svg = stockCardSvg(safeRawTitle, safeRawAuthor)
+  } else if (typeof preRenderedSvg === 'string' && preRenderedSvg !== '') {
+    svg = preRenderedSvg
+  } else {
+    const diagram = validatedDiagram(payloadText)
+    svg =
+      diagram !== null
+        ? publicDiagramSvg(diagram, { author: safeRawAuthor, frame: false, clipPrefix: `p-${page.id}` })
+        : stockCardSvg(safeRawTitle, safeRawAuthor)
+  }
 
   const byLine = author
     ? `By ${author} · Licence: ${licence}`
@@ -247,6 +263,15 @@ export function renderShowcasePage(page: ShowcasePageRecord, payloadText: string
     </main>
   </body>
 </html>`
+}
+
+export function renderShowcaseInlineSvg(diagram: PublicDiagram, authorName: string, id: string): string | null {
+  try {
+    const svg = publicDiagramSvg(diagram, { author: cleanAuthorName(authorName), frame: false, clipPrefix: `p-${id}` })
+    return publicBytes(svg) <= SHOWCASE_STORED_SVG_MAX_BYTES ? svg : null
+  } catch {
+    return null
+  }
 }
 
 export function renderShowcaseErrorPage(title: string, message: string): string {

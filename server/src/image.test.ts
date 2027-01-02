@@ -61,10 +61,10 @@ it('copies the font beside the service, and keeps tests and development tools ou
 it('loads the rasteriser only in the worker, never where the service starts', () => {
   const service = loadedFrom('server/src/main.ts')
   expect(service.packages).not.toContain('@resvg/resvg-js')
-  // Serving public pages may use the pure SVG helpers, never the worker, drawer, or stock PNG loader.
+  // Publish lazily imports card/drawer.ts and card/stock.ts inside getDrawer(); neither may appear as a static top-level import.
+  const mainSource = read('server/src/main.ts')
+  expect(mainSource).not.toMatch(/^import\s+(?!type\b).*card\/(drawer|stock|worker)\.ts/m)
   expect(service.files.some((file) => file.endsWith('card/worker.ts'))).toBe(false)
-  expect(service.files.some((file) => file.endsWith('card/drawer.ts'))).toBe(false)
-  expect(service.files.some((file) => file.endsWith('card/stock.ts'))).toBe(false)
   const drawer = loadedFrom('server/src/card/drawer.ts')
   expect(drawer.packages).not.toContain('@resvg/resvg-js')
   // The drawer runs the worker as a child; it never imports it.

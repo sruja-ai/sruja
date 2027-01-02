@@ -1,10 +1,11 @@
 import { Firestore } from '@google-cloud/firestore'
 import { expect, it } from 'vitest'
+import { PROOF_HEADER } from '../../../src/io/shareProtocol.ts'
 import { copyOf } from '../card/fixtures.ts'
 import { firestoreShareDb } from '../firestoreShareDb.ts'
 import type { Who } from '../http.ts'
 import { answer, type Env } from '../service.ts'
-import { renderShowcaseErrorPage, renderShowcasePage } from '../showcasePage.ts'
+import { renderShowcaseErrorPage, renderShowcaseInlineSvg, renderShowcasePage } from '../showcasePage.ts'
 import { SHOWCASE_COLLECTIONS, SHOWCASE_SUBDOCS, createShowcaseStore } from '../showcaseStore.ts'
 import { SHOWCASE_CSP, createShowcaseReadBound, parseShowcaseModerators } from './showcase.ts'
 
@@ -39,6 +40,7 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)(
         moderators: parseShowcaseModerators(MOD_UID),
         readBound: createShowcaseReadBound(16),
         renderPage: renderShowcasePage,
+        renderInlineSvg: renderShowcaseInlineSvg,
         renderErrorPage: renderShowcaseErrorPage,
       },
     }
@@ -178,6 +180,137 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)(
       }
       const logs = await db.collection(SHOWCASE_COLLECTIONS.moderationLog).where('targetId', 'in', [visibleId, AUTHOR_UID]).get()
       for (const doc of logs.docs) await doc.ref.delete()
+      await db.terminate()
+    }
+  },
+  30_000,
+)
+
+it.runIf(process.env.FIRESTORE_EMULATOR_HOST)(
+  'publishes atomically, enforces limits, withdraws, copies, opens, and stores anonymous reports on Firestore emulator',
+  async () => {
+    const db = new Firestore({ projectId: 'sruja-share-test' })
+    const shareDb = firestoreShareDb(db)
+    const store = createShowcaseStore(shareDb)
+    const authorUid = `emu-pub-${crypto.randomUUID().slice(0, 8)}`
+    const otherUid = `emu-other-${crypto.randomUUID().slice(0, 8)}`
+    const modUid = `emu-mod-${crypto.randomUUID().slice(0, 8)}`
+    const png = new Uint8Array(new ArrayBuffer(16))
+    png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    const createdIds: string[] = []
+    const reportIds: string[] = []
+
+    const env: Env = {
+      SHARES: { head: async () => null, get: async () => null, put: async () => {}, delete: async () => {} },
+      ALLOWED_ORIGINS: 'https://app.sruja.ai',
+      TURNSTILE_SITE_KEY: 'site',
+      TURNSTILE_SECRET_KEY: 'secret',
+      clientAddress: () => '198.51.100.12',
+      SHOWCASE: {
+        enabled: true,
+        store,
+        moderators: parseShowcaseModerators(modUid),
+        readBound: createShowcaseReadBound(16),
+        limits: { dailyPublishes: 2, livePages: 2 },
+        drawCard: async () => ({ png, drawn: 'diagram', peakRssBytes: 1 }),
+        bareCardPng: () => png,
+        renderPage: renderShowcasePage,
+        renderInlineSvg: renderShowcaseInlineSvg,
+        renderErrorPage: renderShowcaseErrorPage,
+      },
+    }
+
+    const whoFor = (uid: string, provider: 'google.com' | 'github.com' = 'google.com'): Who => ({
+      uid,
+      displayName: `User ${uid}`,
+      email: `${uid}@example.org`,
+      emailVerified: true,
+      ...(provider === 'github.com' ? { personalGithub: true } : { personalGoogle: true }),
+      authTime: NOW / 1000,
+      signInProvider: provider,
+    })
+
+    const call = (path: string, init: { method?: string; who?: Who | null; body?: unknown; headers?: Record<string, string> } = {}) => {
+      const headers = new Headers(init.headers)
+      if (init.who) headers.set('Authorization', `Bearer ${init.who.uid}`)
+      if (init.body !== undefined && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
+      return answer(
+        new Request(`https://share.internal${path}`, {
+          method: init.method ?? 'GET',
+          headers,
+          body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+        }),
+        { ...env, verifyFirebase: async () => init.who ?? null },
+        () => NOW,
+      )
+    }
+
+    const origFetch = globalThis.fetch
+    globalThis.fetch = (async () => new Response(JSON.stringify({ success: true }), { status: 200 })) as typeof fetch
+
+    try {
+      const diagram = copyOf({ title: 'Emulator Publish' })
+
+      // Confirmed GitHub without proof refused.
+      expect((await call('/showcase/pages', { method: 'POST', who: whoFor(authorUid, 'github.com'), body: diagram })).status).toBe(403)
+
+      // Publish twice (at daily limit 2).
+      const p1 = await call('/showcase/pages', { method: 'POST', who: whoFor(authorUid), body: diagram })
+      const p2 = await call('/showcase/pages', { method: 'POST', who: whoFor(authorUid), body: diagram })
+      expect(p1.status).toBe(201)
+      expect(p2.status).toBe(201)
+      const id1 = ((await p1.json()) as { id: string }).id
+      const id2 = ((await p2.json()) as { id: string }).id
+      createdIds.push(id1, id2)
+
+      // Third publish hits daily limit.
+      expect((await call('/showcase/pages', { method: 'POST', who: whoFor(authorUid), body: diagram })).status).toBe(429)
+
+      // Copy, opened, and author list work.
+      expect((await call(`/showcase/pages/${id1}/copy`)).status).toBe(200)
+      expect((await call(`/showcase/pages/${id1}/opened`, { method: 'POST' })).status).toBe(200)
+      expect((await db.collection(SHOWCASE_COLLECTIONS.pages).doc(id1).get()).data()?.opens).toBe(1)
+
+      const listRes = await call('/me/showcase', { who: whoFor(authorUid) })
+      expect(listRes.status).toBe(200)
+      expect(((await listRes.json()) as { pages: { id: string }[] }).pages.map((p) => p.id).sort()).toEqual([id1, id2].sort())
+
+      // Anonymous report with Turnstile succeeds and stores no reporter identity.
+      const repRes = await call(`/showcase/pages/${id1}/report`, {
+        method: 'POST',
+        who: whoFor(otherUid),
+        headers: { [PROOF_HEADER]: 'emu-token' },
+        body: { reason: 'spam', details: 'Emu test report' },
+      })
+      expect(repRes.status).toBe(201)
+      const reportSnap = await db.collection(SHOWCASE_COLLECTIONS.reports).where('targetId', '==', id1).get()
+      expect(reportSnap.docs).toHaveLength(1)
+      reportIds.push(reportSnap.docs[0]!.id)
+      const reportData = reportSnap.docs[0]!.data()
+      expect(Object.keys(reportData).sort()).toEqual(['createdAt', 'details', 'reason', 'status', 'targetId', 'targetType'])
+
+      // Withdraw deletes payload/current and card/current and returns 404 everywhere.
+      expect((await call(`/showcase/pages/${id1}`, { method: 'DELETE', who: whoFor(otherUid) })).status).toBe(403)
+      expect((await call(`/showcase/pages/${id1}`, { method: 'DELETE', who: whoFor(authorUid) })).status).toBe(200)
+      expect((await call(`/${id1}`)).status).toBe(404)
+      expect((await call(`/${id1}/card.png`)).status).toBe(404)
+      expect((await call(`/showcase/pages/${id1}/copy`)).status).toBe(404)
+      expect((await db.collection(`${SHOWCASE_COLLECTIONS.pages}/${id1}/${SHOWCASE_SUBDOCS.payload}`).doc(SHOWCASE_SUBDOCS.current).get()).exists).toBe(false)
+      expect((await db.collection(`${SHOWCASE_COLLECTIONS.pages}/${id1}/${SHOWCASE_SUBDOCS.card}`).doc(SHOWCASE_SUBDOCS.current).get()).exists).toBe(false)
+
+      // Neutral refusal on report for withdrawn page.
+      const withdrawnReport = await call(`/showcase/pages/${id1}/report`, {
+        method: 'POST',
+        headers: { [PROOF_HEADER]: 'emu-token' },
+        body: { reason: 'spam' },
+      })
+      expect(withdrawnReport.status).toBe(404)
+      expect(await withdrawnReport.json()).toEqual({ error: 'unavailable' })
+    } finally {
+      globalThis.fetch = origFetch
+      for (const id of createdIds) await db.recursiveDelete(db.collection(SHOWCASE_COLLECTIONS.pages).doc(id))
+      await db.collection(SHOWCASE_COLLECTIONS.accounts).doc(authorUid).delete()
+      for (const id of reportIds) await db.collection(SHOWCASE_COLLECTIONS.reports).doc(id).delete()
       await db.terminate()
     }
   },
